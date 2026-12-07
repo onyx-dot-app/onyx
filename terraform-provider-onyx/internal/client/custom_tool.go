@@ -62,12 +62,6 @@ type validateToolResponse struct {
 	Methods []MethodSpec `json:"methods"`
 }
 
-// normalizeHeaders replaces a nil slice with an empty one.
-//
-// The update path stores custom_headers only when the field is non-null, so a
-// nil slice would serialize as null and silently keep the headers the action
-// already had. An empty list clears them, which is what "no headers" means
-// in the configuration.
 func normalizeHeaders(headers []Header) []Header {
 	if headers == nil {
 		return []Header{}

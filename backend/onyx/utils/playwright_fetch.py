@@ -60,8 +60,6 @@ DEFAULT_HEADERS: dict[str, str] = {
         "image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
     ),
     "Accept-Language": "en-US,en;q=0.9",
-    # Brotli decoding has been flaky in brotlicffi/httpx for certain chunked responses;
-    # stick to gzip/deflate to keep connectivity checks stable.
     "Accept-Encoding": "gzip, deflate",
     "Connection": "keep-alive",
     "Upgrade-Insecure-Requests": "1",
@@ -74,12 +72,8 @@ DEFAULT_HEADERS: dict[str, str] = {
     "Sec-CH-UA-Platform": '"macOS"',
 }
 
-# Grace period after page navigation to allow bot-detection challenges
-# (Cloudflare / Imperva / etc.) and SPA content rendering to complete.
 DEFAULT_BOT_CHALLENGE_GRACE_MS = 5000
 
-# Total per-navigation budget for Playwright `goto` / wait_for_load_state.
-# Generous because we *want* to absorb a Cloudflare interstitial.
 DEFAULT_NAVIGATION_TIMEOUT_MS = 30000
 MAX_RENDERED_DOCUMENT_BYTES = 20 * 1024 * 1024
 
@@ -156,7 +150,6 @@ def _launch_context(
         }
     )
 
-    # Hide common automation tells used by bot-detection scripts.
     context.add_init_script("""
         Object.defineProperty(navigator, 'webdriver', {
             get: () => undefined
@@ -235,19 +228,6 @@ def _looks_like_bot_challenge(status: int, cf_ray_header: str | None) -> bool:
     return cf_ray_header is not None or status == 403
 
 
-# Strings that appear in Cloudflare challenge HTML bodies (Managed Challenge,
-# Turnstile interstitial, "I'm Under Attack" mode, etc.). If a rendered page
-# still contains any of these after our grace period, the JS challenge did
-# not resolve (or we were actively rejected) and the body is the challenge
-# page itself rather than the real content.
-#
-# Why these specifically:
-# - `challenges.cloudflare.com` — script src on every CF challenge page
-# - `/cdn-cgi/challenge-platform/` — CF's challenge JS path
-# - `cf-chl-bypass` — class on CF challenge container divs
-# - `cf-mitigated` — appears in some challenge bodies as well as headers
-# - `Just a moment...` — title on the legacy IUAM challenge page
-# - `Verifying you are human` — Managed Challenge / Turnstile UI string
 _CLOUDFLARE_CHALLENGE_BODY_MARKERS = (
     "challenges.cloudflare.com",
     "/cdn-cgi/challenge-platform/",
@@ -315,7 +295,6 @@ def _ssrf_allows_within(
     try:
         return future.result(timeout=seconds)
     except FutureTimeoutError:
-        # Drop the lookup if it is still queued behind stalled ones.
         future.cancel()
         return False
 
@@ -490,7 +469,6 @@ def install_ssrf_guard(
         try:
             handle_paused(event)
         except PlaywrightError:
-            # Usually the page closed. Otherwise do not leave the request paused.
             logger.debug("Could not answer a paused request", exc_info=True)
             try:
                 session.send(
@@ -500,7 +478,6 @@ def install_ssrf_guard(
             except PlaywrightError:
                 pass
 
-    # Playwright route handlers do not run for subsequent HTTP redirect hops.
     session.on("Fetch.requestPaused", guard_request)
     session.send(
         "Fetch.enable",
@@ -534,7 +511,6 @@ def read_bounded_page_html(page: Page) -> str | None:
     return html
 
 
-# A page that sends requests without end can keep the guard busy forever.
 MAX_FALLBACK_PAUSED_REQUESTS = 1000
 _WATCHDOG_POLL_SECONDS = 0.25
 _fallback_slots = threading.BoundedSemaphore(OPEN_URL_PLAYWRIGHT_MAX_CONCURRENCY)
@@ -679,10 +655,6 @@ def fetch_rendered_html(
         decide whether to use the rendered HTML (challenge pages often render
         real content after JS executes despite the original 4xx status code).
     """
-    # Playwright bypasses our `requests`-level SSRF protection, so revalidate
-    # the URL here before letting Chromium navigate to it. Note: there is a
-    # small TOCTOU window between validation and the actual navigation, the
-    # same window that ssrf_safe_get accepts for HTTPS URLs.
     if not _ssrf_allows(url, allow_private_network=allow_private_network):
         logger.warning("Refusing Playwright fallback for %s", url)
         return None
@@ -730,7 +702,6 @@ def _render_page(
     allow_private_network: bool,
 ) -> RenderedPage | None:
     with playwright_session(
-        # Playwright reads a timeout of 0 as no timeout.
         [watchdog.launch_flag],
         max(1.0, watchdog.remaining_seconds() * 1000),
     ) as context:
@@ -745,8 +716,6 @@ def _render_page(
             lookup_seconds=watchdog.remaining_seconds,
         )
         try:
-            # Use "commit" instead of "domcontentloaded" to avoid hanging
-            # on bot-detection pages that may never fire domcontentloaded.
             response = page.goto(
                 url,
                 timeout=navigation_timeout_ms,
@@ -759,7 +728,6 @@ def _render_page(
             if status is not None and _looks_like_bot_challenge(status, cf_ray):
                 page.wait_for_timeout(bot_challenge_grace_ms)
 
-            # Best-effort wait for network to settle (SPA / CF challenge JS).
             try:
                 page.wait_for_load_state("networkidle", timeout=bot_challenge_grace_ms)
             except PlaywrightTimeoutError:
@@ -791,10 +759,6 @@ def _render_page(
 def _log_render_failure(url: str, exc: Exception) -> None:
     msg = str(exc)
     if "Executable doesn't exist" in msg:
-        # Friendlier message for the common "venv has Playwright but
-        # Chromium binary not installed" footgun. Production Docker
-        # images install it during build (see backend/Dockerfile),
-        # but local dev `pip install`s won't.
         logger.warning(
             "Playwright fallback unavailable for %s: Chromium binary not "
             "installed. Run `playwright install chromium` in your venv.",

@@ -15,15 +15,12 @@ redis_backend_use_ssl = shared_config.redis_backend_use_ssl
 
 result_backend = shared_config.result_backend
 result_backend_transport_options = shared_config.result_backend_transport_options
-result_expires = shared_config.result_expires  # 86400 seconds is the default
+result_expires = shared_config.result_expires
 
 task_default_priority = shared_config.task_default_priority
 task_acks_late = shared_config.task_acks_late
 task_queues = shared_config.worker_task_queues(OnyxCeleryWorker.SCHEDULED_TASKS)
 
-# Dedicated Craft scheduled-tasks worker configuration. Headless agent fires
-# can be long-running, so we use threads (consistent with every other Onyx
-# Celery worker) and a prefetch of 1 so a single thread never hoards work.
 worker_concurrency = CELERY_WORKER_SCHEDULED_TASKS_CONCURRENCY
 worker_pool = "threads"
 worker_prefetch_multiplier = 1

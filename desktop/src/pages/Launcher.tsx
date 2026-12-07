@@ -45,22 +45,17 @@ import {
 
 type Mode = "ask" | "search";
 
-// One question and its answer. Follow-ups add turns to the same chat.
 interface Turn {
   question: string;
-  // Names of the files sent with the question.
   files: string[];
   text: string;
-  // What the answer is doing while no text streams (searching, reading).
   status: string | null;
   citations: Citation[];
   streaming: boolean;
   error: string | null;
-  // Set when the answer waits for a tool approval, which only the main window can give.
   approval: { tool: string | null } | null;
 }
 
-// A file for the next question: uploading while `file` and `error` are null.
 interface Attachment {
   key: number;
   name: string;
@@ -69,17 +64,12 @@ interface Attachment {
   error: string | null;
 }
 
-// Cleared on sign-out and server change (launcher.rs `reset`).
 const HISTORY_KEY = "onyx.launcher.history";
 const HISTORY_SIZE = 20;
 const MAX_ATTACHMENTS = 10;
-// The app's own limit (api.rs MAX_UPLOAD_BYTES): a file is in memory while it
-// uploads. The server's limit can be lower.
 const MAX_FILE_BYTES = 250 * 1024 * 1024;
-// Uploads that read files into memory at one time; the others wait.
 const PARALLEL_UPLOADS = 2;
 const AGENT_REFRESH_MS = 60_000;
-// How long a question waits for the first agent list before it goes as is.
 const AGENT_WAIT_MS = 3_000;
 
 function loadHistory(): string[] {
@@ -91,14 +81,12 @@ function loadHistory(): string[] {
   }
 }
 
-// History is optional: a full or unavailable store never blocks a question.
 function remember(question: string) {
   const history = loadHistory().filter((q) => q !== question);
   history.push(question);
   try {
     localStorage.setItem(HISTORY_KEY, JSON.stringify(history.slice(-HISTORY_SIZE)));
   } catch {
-    // Not saved; the question still runs.
   }
 }
 
@@ -111,8 +99,6 @@ const EXTENSIONS: Record<string, string> = {
   "application/pdf": "pdf",
 };
 
-// The server finds a file's kind from its extension; a pasted screenshot can
-// arrive without a name.
 function attachmentName(file: File): string {
   if (file.name.includes(".")) return file.name;
   const extension = EXTENSIONS[file.type];
@@ -120,9 +106,6 @@ function attachmentName(file: File): string {
   return extension ? `${base}.${extension}` : base;
 }
 
-// Copies from a key press. execCommand runs inside the key event, which
-// every web view allows; the async clipboard API is the fallback. Resolves
-// true once the text is on the clipboard.
 async function copyText(text: string): Promise<boolean> {
   const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const area = document.createElement("textarea");
@@ -154,7 +137,6 @@ function megabytes(bytes: number): number {
   return Math.floor(bytes / (1024 * 1024));
 }
 
-// "unchanged": the list was fresh, or a newer refresh replaced this one.
 type AgentRefresh = Agent[] | "failed" | "unchanged";
 
 interface UploadJob {
@@ -166,7 +148,6 @@ interface UploadJob {
 function agentMatches(agents: Agent[], filter: string): Agent[] {
   const needle = filter.trim().toLowerCase();
   const matching = agents.filter((a) => a.name.toLowerCase().includes(needle));
-  // Names that start with the filter come first.
   return [
     ...matching.filter((a) => a.name.toLowerCase().startsWith(needle)),
     ...matching.filter((a) => !a.name.toLowerCase().startsWith(needle)),
@@ -185,7 +166,6 @@ function Launcher() {
   const resultsRef = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useState<Mode>("ask");
 
-  // A notification click is for the answer, even if Search was open.
   useEffect(() => {
     const unlisten = listen("launcher-show-answer", () => setMode("ask"));
     return () => {
@@ -193,56 +173,42 @@ function Launcher() {
     };
   }, []);
   const [query, setQuery] = useState("");
-  // The panel keeps its chat, results and query while hidden; ⌘N starts over.
   const [turns, setTurns] = useState<Turn[]>([]);
   const [chatSessionId, setChatSessionId] = useState<string | null>(null);
   const [hits, setHits] = useState<SearchHit[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
-  // Each ask or search gets an id; updates from a replaced request are ignored.
   const askId = useRef(0);
   const searchId = useRef(0);
-  // Position in the question history while ↑/↓ browse it; null otherwise.
   const historyAt = useRef<number | null>(null);
 
-  // Agents. null is the server's default agent.
   const [agents, setAgents] = useState<Agent[]>([]);
   const [agentId, setAgentId] = useState<number | null>(null);
   // "Always Start with an Agent": the default agent cannot start a chat.
   const [defaultDisabled, setDefaultDisabled] = useState(false);
   const agentsRequest = useRef(0);
-  // The agent of the chat on screen; a different agent starts a new chat.
   const [chatAgentId, setChatAgentId] = useState<number | null>(null);
   const agentsLoadedAt = useRef<number | null>(null);
-  // The first agent list is loading; a question waits for the saved agent.
   const [agentsPending, setAgentsPending] = useState(false);
-  // The question the user submitted while the first agent list loaded.
   const [askQueued, setAskQueued] = useState<string | null>(null);
   const [agentWaitOver, setAgentWaitOver] = useState(false);
   const [pickerIndex, setPickerIndex] = useState(0);
   const [pickerDismissed, setPickerDismissed] = useState(false);
-  // The draft that ⌘K set aside to show the picker; null when "@" opened it.
   const pickerDraft = useRef<string | null>(null);
-  // Each ⌘K gets an id; ⌘N drops one that still waits for the agent list.
   const pickerRequest = useRef(0);
 
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const attachmentKey = useRef(0);
   const uploadQueue = useRef<UploadJob[]>([]);
   const activeUploads = useRef(new Set<number>());
-  // Keys of the chips on screen. A file whose chip is gone is deleted, unless
-  // it was sent with a question.
   const liveKeys = useRef(new Set<number>());
-  // Read once each time the launcher shows.
   const uploadLimit = useRef<Promise<number> | null>(null);
   const [dragging, setDragging] = useState(false);
 
-  // Search source filter; the sources come from the last unfiltered results.
   const [lastSearch, setLastSearch] = useState("");
   const [sources, setSources] = useState<string[]>([]);
   const [sourceFilter, setSourceFilter] = useState<string | null>(null);
 
-  // A short confirmation ("Copied the answer") in the hint row.
   const [notice, setNotice] = useState<string | null>(null);
   const noticeTimer = useRef<number | undefined>(undefined);
   const serverUrl = useRef<string | null>(null);
@@ -253,7 +219,6 @@ function Launcher() {
     noticeTimer.current = window.setTimeout(() => setNotice(null), 2500);
   }
 
-  // Failures keep the list the launcher has; servers without the list have no agents.
   async function refreshAgents(force = false): Promise<AgentRefresh> {
     const loadedAt = agentsLoadedAt.current;
     if (!force && loadedAt !== null && Date.now() - loadedAt < AGENT_REFRESH_MS) {
@@ -273,7 +238,6 @@ function Launcher() {
       agentsLoadedAt.current = Date.now();
       return result.agents;
     } catch {
-      // The default agent still answers.
       return request === agentsRequest.current ? "failed" : "unchanged";
     } finally {
       if (request === agentsRequest.current) setAgentsPending(false);
@@ -281,13 +245,11 @@ function Launcher() {
   }
 
   useEffect(() => {
-    // Back from hiding: typing replaces the last query, ↓ reaches the answer.
     function focus() {
       inputRef.current?.focus();
       inputRef.current?.select();
       void refreshAgents();
       uploadLimit.current = null;
-      // The server can change while the launcher is hidden (onboarding, sign-in).
       void getPrefs().then(
         (prefs) => (serverUrl.current = prefs.serverUrl),
         () => undefined
@@ -302,7 +264,6 @@ function Launcher() {
     resultsRef.current?.scrollTo({ top: resultsRef.current.scrollHeight });
   }, [turns.length]);
 
-  // Easter egg: five quick clicks on the logo bring Aonyx onto the screen.
   const logoClicks = useRef<number[]>([]);
   function onLogoClick() {
     const now = Date.now();
@@ -345,14 +306,12 @@ function Launcher() {
   async function runAsk(question: string, sent: Attachment[]) {
     const id = ++askId.current;
     const files = sent.flatMap((a) => (a.file ? [a.file] : []));
-    // Set once the question may have reached the server.
     let sending = false;
     const notSent = () => {
       if (!sending) returnFiles(id, sent);
       sending = true;
     };
     const last = turns.at(-1);
-    // A follow-up continues the chat once its last answer is complete, with the same agent.
     const followUp =
       chatSessionId !== null &&
       last !== undefined &&
@@ -380,7 +339,6 @@ function Launcher() {
         { chatSessionId: followUp ? chatSessionId : null, agentId, files },
         (event) => {
           if (event.kind === "session") sending = true;
-          // A refused question (for example a usage limit) gets its files back.
           else if (event.kind === "notSent") sending = false;
           else if (event.kind === "error") notSent();
           if (id !== askId.current) return;
@@ -391,12 +349,10 @@ function Launcher() {
           updateLast((t) => {
             switch (event.kind) {
               case "delta":
-                // Answer text replaces the progress line; a later tool step sets it again.
                 return { ...t, text: t.text + event.text, status: event.text ? null : t.status };
               case "status":
                 return { ...t, status: event.text };
               case "restart":
-                // The earlier text was narration ("Retrying with a simpler query.").
                 return {
                   ...t,
                   status: event.text ? null : t.text.trim() || t.status,
@@ -423,8 +379,6 @@ function Launcher() {
     }
   }
 
-  // The files of a question that was not sent go back to the input. After ⌘N
-  // or a newer question, nothing will send them, so they are deleted.
   function returnFiles(id: number, sent: Attachment[]) {
     if (sent.length === 0) return;
     if (id !== askId.current) {
@@ -439,7 +393,6 @@ function Launcher() {
     const id = ++searchId.current;
     setSearching(true);
     setSearchError(null);
-    // A new query's filters come from its own results.
     if (text !== lastSearch) setSources([]);
     setLastSearch(text);
     setSourceFilter(filter);
@@ -462,17 +415,14 @@ function Launcher() {
     void runSearch(lastSearch, sourceFilter === source ? null : source);
   }
 
-  // ── Agents ──
 
   const agent = agentId === null ? null : (agents.find((a) => a.id === agentId) ?? null);
-  // Stays open when no agent matches, so Enter does not send the filter.
   const pickerOpen =
     mode === "ask" && query.startsWith("@") && !pickerDismissed && agents.length > 0;
   const pickerMatches = pickerOpen ? agentMatches(agents, query.slice(1)).slice(0, 50) : [];
   const highlighted = pickerMatches[Math.min(pickerIndex, pickerMatches.length - 1)];
   const highlightedId = highlighted?.id ?? null;
 
-  // The input keeps focus, so the list does not scroll to the highlighted row itself.
   useEffect(() => {
     if (highlightedId === null) return;
     resultsRef.current
@@ -484,11 +434,9 @@ function Launcher() {
     const id = next === null || next.id === DEFAULT_AGENT_ID ? null : next.id;
     if (id === null && defaultDisabled) return;
     setAgentId(id);
-    // Remembering is optional; the choice still applies now.
     void setLauncherAgent(id).catch(() => undefined);
   }
 
-  // ⌘K's set-aside draft comes back; a typed "@…" is kept as text when cancelled.
   function closePicker(cancelled: boolean) {
     const draft = pickerDraft.current;
     pickerDraft.current = null;
@@ -508,7 +456,6 @@ function Launcher() {
     const request = ++pickerRequest.current;
     if (mode !== "ask") setMode("ask");
     if (agents.length === 0) {
-      // An earlier load can have failed; try again before saying there are none.
       const result = await refreshAgents(true);
       if (request !== pickerRequest.current) return;
       if (result === "failed") {
@@ -521,7 +468,6 @@ function Launcher() {
         return;
       }
     } else {
-      // The list may be up to a minute old; an agent added meanwhile shows up.
       void refreshAgents(true);
     }
     const draft = inputRef.current?.value ?? query;
@@ -532,7 +478,6 @@ function Launcher() {
     inputRef.current?.focus();
   }
 
-  // ── Attachments ──
 
   const uploading = attachments.some((a) => a.file === null && a.error === null);
   const failed = attachments.some((a) => a.error !== null);
@@ -546,7 +491,6 @@ function Launcher() {
     return uploadLimit.current;
   }
 
-  // Starts queued uploads while fewer than PARALLEL_UPLOADS run.
   function pumpUploads() {
     while (activeUploads.current.size < PARALLEL_UPLOADS) {
       const job = uploadQueue.current.shift();
@@ -560,7 +504,6 @@ function Launcher() {
   }
 
   async function runUpload({ key, file, name }: UploadJob) {
-    // Checked before the file is read into memory.
     const limit = await serverUploadLimit();
     if (!liveKeys.current.has(key)) return;
     if (file.size > limit) {
@@ -573,7 +516,6 @@ function Launcher() {
       const live = () => liveKeys.current.has(key);
       const uploaded = await uploadFile(file, name, key, live);
       if (liveKeys.current.has(key)) settle(key, { file: uploaded });
-      // Removed while the server finished it.
       else {
         const isImage = file.type.startsWith("image/");
         deleteFile({ key, name, isImage, file: uploaded, error: null });
@@ -609,8 +551,6 @@ function Launcher() {
     pumpUploads();
   }
 
-  // A file the server did not delete comes back as a failed chip; removing it
-  // again tries again.
   function deleteFile(a: Attachment) {
     if (!a.file) return;
     void deleteUserFile(a.file.userFileId).catch(() => {
@@ -622,7 +562,6 @@ function Launcher() {
     });
   }
 
-  // Stops the uploads of chips that go away and deletes their files.
   function discardAttachments(list: Attachment[]) {
     for (const a of list) {
       liveKeys.current.delete(a.key);
@@ -667,22 +606,18 @@ function Launcher() {
     inputRef.current?.focus();
   }
 
-  // ── Result actions ──
 
   const lastTurn = turns.at(-1);
   const answer = lastTurn && !lastTurn.streaming && lastTurn.text ? lastTurn.text : null;
 
-  // The source for ⌘<n>: the answer's citation [n], or the nth search result.
   function sourceLink(n: number): string | null {
     if (mode === "ask") {
       return lastTurn?.citations.find((c) => c.number === n)?.link ?? null;
     }
-    // The results on screen are from the search before.
     if (searching) return null;
     return hits?.[n - 1]?.link ?? null;
   }
 
-  // Search results and citations can link to a server path.
   function absoluteLink(link: string): string {
     if (!serverUrl.current) return link;
     try {
@@ -700,8 +635,6 @@ function Launcher() {
     return (window.getSelection()?.toString() ?? "") !== "";
   }
 
-  // ⌘C copies the focused source's link, or the answer, when no text is
-  // selected; ⌘⇧C always copies the answer.
   function onCopyKey(event: KeyboardEvent<HTMLDivElement>): boolean {
     if (!event.shiftKey) {
       if (hasTextSelection()) return false;
@@ -735,15 +668,10 @@ function Launcher() {
     return true;
   }
 
-  // An IME composition (Japanese, Chinese, Korean) uses Enter and Esc itself.
-  // WebKit can send the confirming Enter after compositionend, with keyCode 229.
   function composing(event: KeyboardEvent<HTMLElement>): boolean {
     return event.nativeEvent.isComposing || event.keyCode === 229;
   }
 
-  // Esc and ⌘ shortcuts work wherever focus is inside the launcher. They are
-  // handled while the event goes down to the focused control, so a focused
-  // result row never also acts on them (its Enter opens the link).
   function onPanelKeyDownCapture(event: KeyboardEvent<HTMLDivElement>) {
     if (composing(event)) return;
     const key = event.key.toLowerCase();
@@ -771,7 +699,6 @@ function Launcher() {
     }
   }
 
-  // Answer links, citation buttons, source filters and search result rows (role="button").
   function results(): HTMLElement[] {
     return Array.from(
       resultsRef.current?.querySelectorAll<HTMLElement>(
@@ -783,7 +710,6 @@ function Launcher() {
   function onPanelKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (composing(event)) return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      // Arrow keys move between the input and the citations or results.
       const items = results();
       const at = items.indexOf(document.activeElement as HTMLElement);
       const onInput = document.activeElement === inputRef.current;
@@ -795,11 +721,8 @@ function Launcher() {
     }
   }
 
-  // The server takes no new message in a chat that waits for approval. A
-  // question to another agent starts a new chat, so it can still go.
   const awaitingApproval = turns.at(-1)?.approval != null && chatAgentId === agentId;
 
-  // ↑ in an empty input steps back through recent questions; ↓ steps forward.
   function browseHistory(event: KeyboardEvent<HTMLInputElement>): boolean {
     const browsing = historyAt.current !== null;
     if (event.key === "ArrowUp" && (query === "" || browsing)) {
@@ -820,7 +743,6 @@ function Launcher() {
     return false;
   }
 
-  // ↑/↓ move through the agent list, Enter or Tab picks.
   function pickerKey(event: KeyboardEvent<HTMLInputElement>): boolean {
     if (!pickerOpen) return false;
     const count = pickerMatches.length;
@@ -836,10 +758,7 @@ function Launcher() {
   }
 
   function submitAsk(text: string) {
-    // The server takes no new message while an answer waits for approval:
-    // keep the draft; ⌘↵ approves in the window, ⌘N starts a new chat.
     if (awaitingApproval) return;
-    // Without the saved agent, this question and the next would go to different chats.
     if (agentsPending && !agentWaitOver) {
       setAskQueued(text);
       return;
@@ -860,23 +779,19 @@ function Launcher() {
       flash("Remove the files that could not be attached.");
       return;
     }
-    // Files returned from a refused question can join newer ones.
     if (attachments.length > MAX_ATTACHMENTS) {
       flash(`Remove files to send at most ${MAX_ATTACHMENTS}.`);
       return;
     }
     const sent = attachments.filter((a) => a.file !== null);
-    // Sent files stay on the server; their chips leave without a delete.
     for (const a of attachments) liveKeys.current.delete(a.key);
     remember(text);
     historyAt.current = null;
-    // The question and its files move into the thread, like a chat input.
     setQuery("");
     setAttachments([]);
     void runAsk(text, sent);
   }
 
-  // A queued question goes once the first agent list settles, or after AGENT_WAIT_MS.
   useEffect(() => {
     if (askQueued === null) return;
     if (agentsPending && !agentWaitOver) {
@@ -884,7 +799,6 @@ function Launcher() {
       return () => window.clearTimeout(timer);
     }
     setAskQueued(null);
-    // A draft edited after Enter waits for another Enter.
     if (mode === "ask" && query.trim() === askQueued) submitAsk(askQueued);
     setAgentWaitOver(false);
   }, [askQueued, agentsPending, agentWaitOver]);
@@ -896,7 +810,6 @@ function Launcher() {
       event.preventDefault();
       event.stopPropagation();
     } else if (event.key === "Backspace" && query === "" && mode === "ask" && lastAttachment) {
-      // Backspace in an empty input removes the last chip: the files, then the agent.
       event.preventDefault();
       removeAttachment(lastAttachment.key);
     } else if (
@@ -906,7 +819,6 @@ function Launcher() {
       agentId !== null &&
       !defaultDisabled
     ) {
-      // Backspace in an empty input removes the agent chip.
       event.preventDefault();
       chooseAgent(null);
     } else if (event.key === "Tab") {
@@ -1000,7 +912,6 @@ function Launcher() {
               setPickerIndex(0);
               if (!next.startsWith("@")) {
                 setPickerDismissed(false);
-                // Deleting ⌘K's "@" closes the picker and brings the draft back.
                 if (pickerDraft.current !== null) {
                   closePicker(true);
                   return;
@@ -1173,7 +1084,6 @@ function agentOptionId(id: number): string {
   return `launcher-agent-${id}`;
 }
 
-// The input keeps focus and names the highlighted option (aria-activedescendant).
 function AgentPicker({ agents, highlighted, selected, onPick }: AgentPickerProps) {
   if (agents.length === 0) {
     return (
@@ -1198,7 +1108,6 @@ function AgentPicker({ agents, highlighted, selected, onPick }: AgentPickerProps
             description={a.description || undefined}
             descriptionMaxLines={1}
             suffix={a.id === (selected ?? DEFAULT_AGENT_ID) ? "Current" : undefined}
-            // The input keeps focus, so typing still filters the list.
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => onPick(a)}
           />
@@ -1279,7 +1188,6 @@ function TurnView({ turn }: { turn: Turn }) {
   );
 }
 
-// Shown while an answer works without streaming text.
 function StatusLine({ text }: { text: string }) {
   return (
     <div role="status" className="flex items-center gap-2">
@@ -1308,7 +1216,6 @@ function SearchView({
   sourceFilter,
   onToggleSource,
 }: SearchViewProps) {
-  // Filters show once results come from more than one source, and stay while one is on.
   const filters =
     sources.length > 1 || sourceFilter !== null ? (
       <div className="flex flex-wrap gap-1 pb-3">

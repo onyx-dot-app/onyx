@@ -25,9 +25,6 @@ function getOnboardingCompletedKey(userId: string): string {
   return `onyx:onboardingCompleted:${userId}`;
 }
 
-// Saved progress lets onboarding resume at the same step after the user
-// leaves the page (e.g. for an admin page) and comes back. It lives until
-// onboarding is finished or dismissed.
 function getOnboardingProgressKey(userId: string): string {
   return `onyx:onboardingProgress:${userId}`;
 }
@@ -49,7 +46,6 @@ function readOnboardingProgress(userId: string): OnboardingStep | null {
     const saved = localStorage.getItem(getOnboardingProgressKey(userId));
     return isOnboardingStep(saved) ? saved : null;
   } catch {
-    // Storage can be unavailable (e.g. blocked); onboarding then starts fresh.
     return null;
   }
 }
@@ -57,17 +53,13 @@ function readOnboardingProgress(userId: string): OnboardingStep | null {
 function writeOnboardingProgress(userId: string, step: OnboardingStep): void {
   try {
     localStorage.setItem(getOnboardingProgressKey(userId), step);
-  } catch {
-    // Storage can be unavailable; the step just is not resumed later.
-  }
+  } catch {}
 }
 
 function clearOnboardingProgress(userId: string): void {
   try {
     localStorage.removeItem(getOnboardingProgressKey(userId));
-  } catch {
-    // Storage can be unavailable; nothing to clear then.
-  }
+  } catch {}
 }
 
 function useOnboardingState(activeAgent?: MinimalAgent): {
@@ -79,7 +71,6 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
   const [state, dispatch] = useReducer(onboardingReducer, initialState);
   const { user, isAdmin } = useUser();
 
-  // Get provider data from ProviderContext instead of duplicating the call
   const {
     llmProviders,
     isLoadingProviders,
@@ -87,7 +78,6 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
     refreshProviderInfo,
   } = useProviderStatus();
 
-  // Only fetch persona-specific providers (different endpoint)
   const { refetch: refreshPersonaProviders } = useLanguageModelsForAgent(
     activeAgent?.id
   );
@@ -95,8 +85,6 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
   const userName = getUserAddressedName(user);
   const hasInitializedForUserRef = useRef<string | undefined>(undefined);
 
-  // The sequence follows the role alone, so a failed provider request never
-  // leaves a member in the admin sequence.
   useEffect(() => {
     dispatch({
       type: OnboardingActionType.SET_STEPS,
@@ -111,8 +99,6 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
   useEffect(() => {
     if (
       isLoadingProviders ||
-      // A failed provider request leaves no list; resuming then would treat
-      // a connected provider as missing.
       llmProviders === undefined ||
       !user ||
       hasInitializedForUserRef.current === user.id
@@ -122,7 +108,6 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
     hasInitializedForUserRef.current = user.id;
     const steps = onboardingSteps(isAdmin);
 
-    // Pre-populate state with existing data
     if (userName) {
       dispatch({
         type: OnboardingActionType.UPDATE_DATA,
@@ -134,8 +119,6 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
       payload: { llmProviders: (llmProviders ?? []).map((p) => p.provider) },
     });
 
-    // Resume where the user left off, as long as every earlier step is still
-    // done.
     const savedStep = readOnboardingProgress(user.id);
     const furthestReachable = !userName
       ? OnboardingStep.Name
@@ -158,8 +141,6 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
       });
       dispatch({ type: OnboardingActionType.GO_TO_STEP, step: savedStep });
     }
-    // Otherwise the flow starts at its first step: no step is skipped, even
-    // one that is already done.
   }, [
     llmProviders,
     isLoadingProviders,
@@ -175,8 +156,6 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
       isButtonActive: false,
     });
 
-    // A name already filled in (saved earlier or typed before) lets the
-    // Name step continue without another keystroke.
     if (state.currentStep === OnboardingStep.PreStep) {
       dispatch({
         type: OnboardingActionType.SET_BUTTON_ACTIVE,
@@ -209,7 +188,6 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
   }, [state, refreshProviderInfo, refreshPersonaProviders, activeAgent]);
 
   const prevStep = useCallback(() => {
-    // The step landed on decides whether Next can be pressed there.
     const target = prevStepIn(state.steps, state.currentStep);
     if (target !== undefined) {
       const isActive =
@@ -308,24 +286,18 @@ export function useShowOnboarding({
     !DEBUG_FORCE_ONBOARDING &&
     userId !== undefined &&
     dismissedUserId === userId;
-  // The user whose onboarding decision is final. Until it matches `userId`,
-  // `showOnboarding` and `onboardingDismissed` can still change.
   const [resolvedUserId, setResolvedUserId] = useState<string | undefined>(
     undefined
   );
   const { isAdmin, user } = useUser();
-  // Everyone sets a name: a user without one gets onboarding, in their own
-  // sequence (members see only the name step).
   const needsName = !!user && !getUserAddressedName(user);
 
-  // Read localStorage once userId is available to check if onboarding was dismissed
   useEffect(() => {
     if (userId !== undefined && readOnboardingCompleted(userId)) {
       setDismissedUserId(userId);
     }
   }, [userId]);
 
-  // Initialize onboarding state — single source of truth for provider data
   const {
     state: onboardingState,
     actions: onboardingActions,
@@ -335,17 +307,11 @@ export function useShowOnboarding({
 
   const isLoadingProviders = isLoadingOnboarding;
 
-  // Track which user we've already evaluated onboarding for.
-  // Re-check when userId changes (logout/login, account switching without full reload).
   const hasCheckedOnboardingForUserId = useRef<string | undefined>(undefined);
 
-  // Evaluate onboarding once per user after data loads. A user without a
-  // name always gets it. Otherwise only an admin does, when no LLM provider
-  // is configured and they have no chat sessions yet.
   useEffect(() => {
     if (userId === undefined) return;
 
-    // Debugging: show it once per user, whatever the user has done.
     if (DEBUG_FORCE_ONBOARDING) {
       if (isLoadingProviders || isLoadingChatSessions) return;
       if (hasCheckedOnboardingForUserId.current !== userId) {
@@ -356,8 +322,6 @@ export function useShowOnboarding({
       return;
     }
 
-    // If onboarding was previously dismissed, never show it again. Storage is
-    // read here too: the effect above sets the state one render later.
     if (onboardingDismissed || readOnboardingCompleted(userId)) {
       hasCheckedOnboardingForUserId.current = userId;
       setShowOnboarding(false);
@@ -365,16 +329,12 @@ export function useShowOnboarding({
       return;
     }
 
-    // Wait for data to load
     if (isLoadingProviders || isLoadingChatSessions) {
       return;
     }
 
-    // Onboarding left mid-way comes back, even once a provider exists.
     const hasSavedProgress = readOnboardingProgress(userId) !== null;
 
-    // Only check once per user — but allow self-correction from true→false
-    // when provider data arrives (e.g. after a transient fetch error).
     if (hasCheckedOnboardingForUserId.current === userId) {
       if (
         showOnboarding &&
@@ -395,13 +355,11 @@ export function useShowOnboarding({
       return;
     }
 
-    // Skip onboarding if user has any chat sessions
     if (chatSessionsCount > 0) {
       setShowOnboarding(false);
       return;
     }
 
-    // Show onboarding if no LLM providers are configured.
     setShowOnboarding(isAdmin && hasAnyProvider === false);
   }, [
     needsName,
@@ -416,12 +374,6 @@ export function useShowOnboarding({
     onboardingState.stepIndex,
   ]);
 
-  // Save the step while onboarding is showing, so a return resumes it. Users
-  // who never see onboarding get nothing saved, and neither does the pre-step:
-  // only a started onboarding has progress to resume. Only admins see the
-  // full flow, so only their progress is saved.
-  // On a user switch, the first run still holds the previous user's step, so
-  // it saves nothing.
   const progressUserIdRef = useRef(userId);
   useEffect(() => {
     if (progressUserIdRef.current !== userId) {
@@ -448,9 +400,7 @@ export function useShowOnboarding({
     clearOnboardingProgress(userId);
     try {
       localStorage.setItem(getOnboardingCompletedKey(userId), "true");
-    } catch {
-      // Storage can be unavailable; onboarding stays dismissed for this visit.
-    }
+    } catch {}
   }, [userId]);
 
   const hideOnboarding = dismissOnboarding;
@@ -462,9 +412,6 @@ export function useShowOnboarding({
     onboardingState,
     onboardingActions,
     isLoadingOnboarding,
-    // The onboarding decision for the current user is final: the user is
-    // known, and either onboarding was dismissed or the provider and chat
-    // session requests have settled.
     isOnboardingResolved: userId !== undefined && resolvedUserId === userId,
     hideOnboarding,
     finishOnboarding,
@@ -478,8 +425,6 @@ export function useShowOnboarding({
  */
 export function useOnboardingLayout(visible: boolean, isReady: boolean) {
   const [laidOut, setLaidOut] = useState(visible && isReady);
-  // The page loader unmounts the panel with no exit, so `onExited` never
-  // comes: the layout clears while the loader shows, visible or not.
   if (!isReady) {
     if (laidOut) setLaidOut(false);
   } else if (visible && !laidOut) {

@@ -69,13 +69,9 @@ export default function RestEndpointFields({
   const t = useTranslations("admin.integrations.add.rest");
   const tAdd = useTranslations("admin.integrations.add");
   const [specUrl, setSpecUrl] = useState("");
-  // Save drops the actions of these operations, so show them before Save.
   const [skipped, setSkipped] = useState<string[]>([]);
   const [rejected, setRejected] = useState(false);
-  // The control whose failure `importError` shows; each control clears only its own.
   const [errorSource, setErrorSource] = useState<"file" | "url" | null>(null);
-  // True from a file pick until its text arrives, so an empty or unreadable
-  // file is told apart from the clear button, which also reports "".
   const readingFileRef = useRef(false);
 
   async function runImport(
@@ -85,15 +81,12 @@ export default function RestEndpointFields({
     try {
       const view = await importOpenApiSpec(body);
       setSkipped(view.skipped);
-      // Saving a spec with no endpoints would drop every current action.
       if (view.endpoints.length === 0) {
         setErrorSource("spec_url" in body ? "url" : "file");
         onImportErrorChange(t("import.noActions"));
         return;
       }
       const specUrl = "spec_url" in body ? body.spec_url : null;
-      // A file gives no URL to resolve a relative server against, and a spec
-      // with no single server gives no URL, so the Base URL stays.
       onChange({
         ...restDraftFrom(view),
         baseUrl:
@@ -133,7 +126,6 @@ export default function RestEndpointFields({
                 setErrorSource("file");
                 onImportErrorChange(tAdd("api.tooLarge"));
               }}
-              // Called before setValue, which may start an import.
               onReadingChange={(reading) => {
                 if (reading) readingFileRef.current = true;
                 onImportingChange(reading);
@@ -141,8 +133,6 @@ export default function RestEndpointFields({
               setValue={(text) => {
                 const fromFile = readingFileRef.current;
                 readingFileRef.current = false;
-                // A blank or unreadable file is a failed import; a clear
-                // keeps the current spec.
                 const failed = !text.trim() && (fromFile || text !== "");
                 setRejected(failed);
                 const over = specTextTooLarge(text);
@@ -159,8 +149,6 @@ export default function RestEndpointFields({
                   void runImport({ openapi_document: text });
               }}
             />
-            {/* A refused or unreadable file is never attached, so the control
-                has no clear button; this one keeps the current spec. */}
             {rejected && errorSource === "file" && importError !== null && (
               <Button
                 type="button"

@@ -40,7 +40,6 @@ import { SWR_KEYS } from "@/lib/swr-keys";
 import type { ErrorResponseBody } from "@/lib/fetcher";
 import SettingsSection from "@/views/settings/SettingsSection";
 
-// Loaded on first use: it bundles the cropper.
 const ProfilePhotoCropModal = dynamic(
   () => import("@/views/settings/ProfilePhotoCropModal"),
   { ssr: false }
@@ -54,7 +53,6 @@ export default function AccountSettings() {
   const { user, isAdmin, authTypeMetadata, refreshUser } = useUser();
   const [isPhotoBusy, setIsPhotoBusy] = useState(false);
   const [isPhotoMenuOpen, setIsPhotoMenuOpen] = useState(false);
-  // The picked photo, while the crop dialog is open.
   const [photoToCrop, setPhotoToCrop] = useState<File | null>(null);
   const { mutate } = useSWRConfig();
   const { refreshChatSessions } = useChatSessions();
@@ -64,7 +62,6 @@ export default function AccountSettings() {
 
   const profileImageUrl = buildUserProfileImageUrl(user);
 
-  // Refreshing the user updates every avatar that reads it.
   async function changeProfileImage(request: () => Promise<Response>) {
     setIsPhotoBusy(true);
     try {
@@ -90,7 +87,6 @@ export default function AccountSettings() {
       },
       disabled: isPhotoBusy,
       onImageAccepted: (file) => {
-        // The backend upload cap.
         if (file.size > 10 * 1024 * 1024) {
           toast.error(t("profile.photo.errors.tooLarge"));
           return;
@@ -336,8 +332,6 @@ export default function AccountSettings() {
             description={t("profile.photo.description")}
             center
           >
-            {/* One trigger in both states, so it keeps focus when the photo
-                changes. Without a photo, a click picks one and opens no menu. */}
             <Dropdown
               open={isPhotoMenuOpen}
               onOpenChange={setIsPhotoMenuOpen}

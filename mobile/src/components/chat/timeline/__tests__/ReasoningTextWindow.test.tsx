@@ -7,7 +7,6 @@ import {
   ReasoningTextWindow,
 } from "@/components/chat/timeline/ReasoningTextWindow";
 
-// StreamingMarkdown wraps a native markdown module; capture its props instead of rendering it.
 let mockMarkdownProps: {
   content: string;
   isStreaming: boolean;
@@ -24,7 +23,6 @@ jest.mock("@/components/chat/StreamingMarkdown", () => ({
   },
 }));
 
-// The "View full text" Button navigates via expo-router's `router`.
 jest.mock("expo-router", () => ({ router: { navigate: jest.fn() } }));
 
 const DISPLAYED = "the body";
@@ -73,7 +71,6 @@ describe("ReasoningTextWindow", () => {
       renderWindow(true);
       const scroll = windowScroll();
       const scrollToEnd = jest.fn();
-      // The ref target is the same instance the component holds.
       scroll.instance.scrollToEnd = scrollToEnd;
       growContentTo(500);
       expect(scrollToEnd).toHaveBeenCalledWith({ animated: false });
@@ -98,8 +95,6 @@ describe("ReasoningTextWindow", () => {
       expect(windowScroll().props.scrollEnabled).toBe(true);
     });
 
-    // An enabled ScrollView wins the pan on iOS even with nothing to scroll, so a short finished
-    // step would become a band where the conversation refuses to scroll.
     it("stays inert when the finished reasoning fits in the window", () => {
       renderWindow(false);
       growContentTo(REASONING_WINDOW_MAX_HEIGHT - 1);
@@ -134,7 +129,6 @@ describe("ReasoningTextWindow", () => {
       expect(screen.queryByText("View full text")).toBeNull();
     });
 
-    // The window never mounts a Modal itself; auto-collapse would destroy it mid-read.
     it("renders no sheet of its own", () => {
       renderWindow(false, jest.fn());
       growContentTo(500);

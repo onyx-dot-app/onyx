@@ -77,7 +77,6 @@ def store_image_and_create_section(
         - ImageSection object with image reference
         - The file_id in FileStore or None if storage failed
     """
-    # Storage logic
     try:
         file_store = get_default_file_store()
         file_id = file_store.save_file(
@@ -91,7 +90,6 @@ def store_image_and_create_section(
         logger.error("Failed to store image: %s", e)
         raise e
 
-    # Create an ImageSection with empty text (will be filled by LLM later in the pipeline)
     return (
         ImageSection(image_file_id=file_id, link=link),
         file_id,

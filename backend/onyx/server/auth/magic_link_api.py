@@ -60,10 +60,8 @@ logger = setup_logger()
 
 router = APIRouter(prefix="/auth/magic-link")
 
-# The web page for a link that expired or was already used.
 MAGIC_LINK_INVALID_CODE = "MAGIC_LINK_INVALID"
 
-# The page the emailed link opens. It POSTs the token to /redeem.
 MAGIC_LINK_WEB_PATH = "/auth/magic-link"
 
 _PLAYGROUND_MODULE = "onyx.server.tenants.provisioning"
@@ -85,13 +83,11 @@ def _refuse_when_sso_only() -> None:
 
 class MagicLinkRequest(BaseModel):
     email: EmailStr
-    # Playground: the person chose "start a new team" on the join-or-new page.
     start_new_team: bool = False
     next_url: str | None = None
 
 
 class MagicLinkRequested(BaseModel):
-    # The address the link went to, as the "check your email" page shows it.
     email: str
 
 
@@ -127,9 +123,6 @@ async def request_magic_link(
     _refuse_when_sso_only()
 
     email = payload.email.lower()
-    # Decided by the address alone, so refused before any email goes out. The
-    # stricter new-account rules run at redemption, once it is known whether
-    # the address has an account.
     verify_email_domain(
         email, valid_email_domains=get_security_settings().valid_email_domains
     )
@@ -138,7 +131,6 @@ async def request_magic_link(
             _PLAYGROUND_MODULE, "check_playground_address", None
         )(email)
 
-    # The same for every address, so it says nothing about accounts.
     send_claim = await reserve_send(email)
     if send_claim is None:
         raise OnyxError(
@@ -161,12 +153,10 @@ async def request_magic_link(
         await asyncio.to_thread(send_magic_link_email, email, link)
     except Exception as e:
         logger.exception("Failed to send the magic link email")
-        # Nothing reached the inbox, so the address may ask again at once.
         await release_send(email, send_claim)
         raise OnyxError(
             OnyxErrorCode.SERVICE_UNAVAILABLE, "Failed to send the sign-in email."
         ) from e
-    # The newest request wins: an older link opened here asks for the address.
     response.set_cookie(
         MAGIC_LINK_BROWSER_COOKIE,
         browser_secret,
@@ -187,26 +177,18 @@ async def redeem_magic_link(
     user_manager: UserManager = Depends(get_user_manager),
     strategy: Strategy[User, uuid.UUID] = Depends(auth_backend.get_strategy),
 ) -> MagicLinkRedeemed:
-    # Before the token is used up, so it still works if SSO-only is lifted.
     _refuse_when_sso_only()
 
     record = await peek_magic_link(payload.token)
     if record is None:
-        # Unknown, expired and already used look the same. The page offers a
-        # new link.
         raise OnyxError(OnyxErrorCode.INVALID_TOKEN, MAGIC_LINK_INVALID_CODE)
 
-    # A link signs in only where it was asked for, or for the person who knows
-    # where it went. Otherwise a forwarded link would sign its reader in to the
-    # sender's account.
     needs_address = not opened_where_requested(
         record, request.cookies.get(MAGIC_LINK_BROWSER_COOKIE)
     )
     if needs_address and payload.email is None:
         return MagicLinkRedeemed(state="confirm_email")
 
-    # Use the token up before comparing the address, so each link gets one
-    # guess, even with many requests at once.
     record = await consume_magic_link(payload.token)
     if record is None:
         raise OnyxError(OnyxErrorCode.INVALID_TOKEN, MAGIC_LINK_INVALID_CODE)
@@ -221,14 +203,11 @@ async def redeem_magic_link(
             referral_source=record.referral_source,
         )
     except OnyxError as error:
-        # Without EE the helper answers False: no refusal is a question.
         is_team_choice = fetch_ee_implementation_or_noop(
             _PLAYGROUND_MODULE, "is_team_choice_refusal", False
         )
         if record.start_new_team or not is_team_choice(error):
             raise
-        # The inbox is proven, so the answer rides a fresh token rather than
-        # a second email. It goes back to this page only, so it is proven.
         token = await store_magic_link(
             record.model_copy(update={"start_new_team": True, "proven": True})
         )
@@ -240,8 +219,6 @@ async def redeem_magic_link(
     login_response = await auth_backend.login(strategy, user)
     await user_manager.on_after_login(user, request, login_response)
 
-    # The session cookie is on the backend's response. Set-Cookie may repeat,
-    # so append each rather than assign, which would collapse them.
     for header_name, header_value in login_response.headers.items():
         if header_name.lower() == "set-cookie":
             response.headers.append(header_name, header_value)

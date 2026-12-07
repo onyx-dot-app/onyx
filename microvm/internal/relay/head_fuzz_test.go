@@ -32,8 +32,6 @@ func FuzzReadHead(f *testing.F) {
 		}
 		h.Stamp(token)
 		out := h.Bytes()
-		// Stamp adds fields and Bytes a space after each colon, so the output
-		// can pass the input limits: check the fields, and reparse when it fits.
 		again := h
 		if len(out) <= MaxHeadBytes {
 			again, err = ReadHead(bufio.NewReaderSize(bytes.NewReader(out), len(out)))

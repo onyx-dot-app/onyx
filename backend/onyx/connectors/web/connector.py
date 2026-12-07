@@ -101,9 +101,6 @@ class ScrapeSessionContext:
         self.to_visit = to_visit
         self.url_rewrites = url_rewrites or {}
         self.visited_links: set[str] = set()
-        # Ids already emitted this run. Rewrite rules can map two fetched URLs
-        # onto the same storage id; only the first one wins (a duplicate id
-        # would overwrite the earlier document in the index).
         self.emitted_doc_ids: set[str] = set()
         self.content_hashes: set[int] = set()
 
@@ -129,8 +126,6 @@ class ScrapeSessionContext:
             self.playwright.stop()
             self.playwright = None
 
-        # Teardown orphans Chromium helpers onto the docfetching subreaper;
-        # drain them now instead of letting zombies pile up until the run ends
         reap_zombie_children()
 
 
@@ -145,12 +140,8 @@ class ScrapeResult:
 
 
 WEB_CONNECTOR_MAX_SCROLL_ATTEMPTS = 20
-# Threshold for determining when to replace vs append iframe content
 IFRAME_TEXT_LENGTH_THRESHOLD = 700
-# Message indicating JavaScript is disabled, which often appears when scraping fails
 JAVASCRIPT_DISABLED_MESSAGE = "You have JavaScript disabled in your browser"
-# Grace period after page navigation to allow bot-detection challenges
-# and SPA content rendering to complete
 PAGE_RENDER_TIMEOUT_MS = 5000
 
 
@@ -162,8 +153,6 @@ def protected_url_check(url: str) -> None:
     - To be extra safe, all IPs associated with the URL must be global
     - This is to prevent misuse and not explicit attacks
     """
-    # The web connector is only guarded at the most restrictive SSRF level; at
-    # VALIDATE_LLM / DISABLED admin-configured connectors may reach private IPs.
     if not connector_ssrf_enforced(get_security_settings().ssrf_protection_level):
         return
 
@@ -175,8 +164,6 @@ def protected_url_check(url: str) -> None:
         raise ValueError("URL must include a hostname")
 
     try:
-        # This may give a large list of IP addresses for domains with extensive DNS configurations
-        # such as large distributed systems of CDNs
         info = socket.getaddrinfo(parse.hostname, None)
     except socket.gaierror as e:
         raise ConnectionError(f"DNS resolution failed for {parse.hostname}: {e}")
@@ -199,8 +186,6 @@ class WebPageHTTPError(Exception):
 
 
 def check_internet_connection(url: str) -> None:
-    # SSRF guard on the fetch primitive itself, so no call site can reach an
-    # internal target. No-op unless SSRF protection is at its strictest level.
     protected_url_check(url)
 
     try:
@@ -212,12 +197,8 @@ def check_internet_connection(url: str) -> None:
 
         response.raise_for_status()
     except requests.exceptions.HTTPError as e:
-        # Extract status code from the response, defaulting to -1 if response is None
         status_code = e.response.status_code if e.response is not None else -1
 
-        # For 403 errors, we do have internet connection, but the request is blocked by the server
-        # this is usually due to bot detection. Future calls (via Playwright) will usually get
-        # around this.
         if status_code == 403:
             logger.warning(
                 "Received 403 Forbidden for %s, will retry with browser automation", url
@@ -284,15 +265,12 @@ def get_internal_links(
         if not href:
             continue
 
-        # Account for malformed backslashes in URLs
         href = href.replace("\\", "/")
 
-        # "#!" indicates the page is using a hashbang URL, which is a client-side routing technique
         if should_ignore_pound and "#" in href and "#!" not in href:
             href = href.split("#")[0]
 
         if not is_valid_url(href):
-            # Relative path handling
             href = urljoin(url, href)
 
         if _same_site(base_url, href):
@@ -309,8 +287,6 @@ def extract_urls_from_sitemap(sitemap_url: str) -> list[str]:
     allow_private_network = not connector_ssrf_enforced(level)
     allow_loopback = level == SSRFProtectionLevel.DISABLED
 
-    # Note: brotli compression is handled automatically by the requests library
-    # as long as the brotli package is installed in the venv.
     try:
         response = ssrf_safe_get(
             sitemap_url,
@@ -328,7 +304,6 @@ def extract_urls_from_sitemap(sitemap_url: str) -> list[str]:
         ]
 
         if len(urls) == 0 and len(soup.find_all("urlset")) == 0:
-            # the given url doesn't look like a sitemap, let's try to find one
             urls = list_pages_for_site(
                 sitemap_url, allow_private_network, allow_loopback
             )
@@ -364,11 +339,9 @@ def _ensure_valid_url(url: str) -> str:
 def _handle_cookies(context: BrowserContext, url: str) -> None:
     """Handle cookies for the given URL to help with bot detection"""
     try:
-        # Parse the URL to get the domain
         parsed_url = urlparse(url)
         domain = parsed_url.netloc
 
-        # Add some common cookies that might help with bot detection
         cookies: list[dict[str, str]] = [
             {
                 "name": "cookieconsent",
@@ -390,7 +363,6 @@ def _handle_cookies(context: BrowserContext, url: str) -> None:
             },
         ]
 
-        # Add cookies to the context
         for cookie in cookies:
             try:
                 context.add_cookies([cookie])  # ty: ignore[invalid-argument-type]
@@ -409,9 +381,9 @@ class WebConnector(LoadConnector, SlimConnector):
 
     def __init__(
         self,
-        base_url: str,  # Can't change this without disrupting existing users
+        base_url: str,
         web_connector_type: str = WEB_CONNECTOR_VALID_SETTINGS.RECURSIVE.value,
-        mintlify_cleanup: bool = True,  # Mostly ok to apply to other websites as well
+        mintlify_cleanup: bool = True,
         batch_size: int = INDEX_BATCH_SIZE,
         scroll_before_scraping: bool = False,
         url_rewrites: list[UrlRewriteRule] | None = None,
@@ -427,7 +399,6 @@ class WebConnector(LoadConnector, SlimConnector):
         if is_recursive_crawl_refused(web_connector_type):
             raise ConnectorValidationError(RECURSIVE_MODE_PLAYGROUND_MESSAGE)
         self.authorization_url: str = _ensure_valid_url(base_url)
-        # Config arrives as raw JSON (list[dict]); validate into rule models.
         rules = _URL_REWRITES_ADAPTER.validate_python(url_rewrites or [])
         self.url_rewrites = _parse_url_rewrites(rules)
         if web_connector_type == WEB_CONNECTOR_VALID_SETTINGS.RECURSIVE.value:
@@ -485,7 +456,6 @@ class WebConnector(LoadConnector, SlimConnector):
         # under their canonical (final) URL.
         storage_url = _rewrite_url(initial_url, session_ctx.url_rewrites)
 
-        # Handle cookies for the URL
         _handle_cookies(session_ctx.playwright_context, initial_url)
 
         level = get_security_settings().ssrf_protection_level
@@ -510,7 +480,6 @@ class WebConnector(LoadConnector, SlimConnector):
                     )
                     return result
                 page_text, metadata = extract_pdf_text(response.content)
-                # Last-Modified may change without content changes; leave doc_updated_at unset.
                 result.doc = Document(
                     id=storage_url,
                     sections=[TextSection(link=storage_url, text=page_text)],
@@ -530,19 +499,12 @@ class WebConnector(LoadConnector, SlimConnector):
             authorization_url=self.authorization_url,
         )
         try:
-            # Use "commit" instead of "domcontentloaded" to avoid hanging on bot-detection pages
-            # that may never fire domcontentloaded. "commit" waits only for navigation to be
-            # committed (response received), then we add a short wait for initial rendering.
             page_response = page.goto(
                 initial_url,
-                timeout=30000,  # 30 seconds
-                wait_until="commit",  # Wait for navigation to commit
+                timeout=30000,
+                wait_until="commit",
             )
 
-            # Bot-detection JS challenges (CloudFlare, Imperva, etc.) need a moment
-            # to start network activity after commit before networkidle is meaningful.
-            # We detect this via the cf-ray header (CloudFlare) or a 403 response,
-            # which is the common entry point for JS-challenge-based bot detection.
             is_bot_challenge = page_response is not None and (
                 page_response.header_value("cf-ray") is not None
                 or page_response.status == 403
@@ -550,7 +512,6 @@ class WebConnector(LoadConnector, SlimConnector):
             if is_bot_challenge:
                 page.wait_for_timeout(PAGE_RENDER_TIMEOUT_MS)
 
-            # Wait for network activity to settle (handles SPAs, CF challenges, etc.)
             try:
                 page.wait_for_load_state("networkidle", timeout=PAGE_RENDER_TIMEOUT_MS)
             except TimeoutError:
@@ -574,7 +535,6 @@ class WebConnector(LoadConnector, SlimConnector):
                 logger.info("%s: %s redirected to %s", index, initial_url, final_url)
                 session_ctx.visited_links.add(initial_url)
 
-            # If we got here, the request was successful
             if not slim and self.scroll_before_scraping:
                 try:
                     # document.body can be null for non-HTML responses,
@@ -588,20 +548,17 @@ class WebConnector(LoadConnector, SlimConnector):
                     previous_height = page.evaluate("document.body.scrollHeight")
                     while scroll_attempts < WEB_CONNECTOR_MAX_SCROLL_ATTEMPTS:
                         page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
-                        # Wait for content to load, but catch timeout if page never reaches networkidle
-                        # (e.g., CloudFlare protection keeps making requests)
                         try:
                             page.wait_for_load_state(
                                 "networkidle", timeout=PAGE_RENDER_TIMEOUT_MS
                             )
                         except TimeoutError:
-                            # If networkidle times out, just give it a moment for content to render
                             time.sleep(1)
-                        time.sleep(0.5)  # let javascript run
+                        time.sleep(0.5)
 
                         new_height = page.evaluate("document.body.scrollHeight")
                         if new_height == previous_height:
-                            break  # Stop scrolling when no more content is loaded
+                            break
                         previous_height = new_height
                         scroll_attempts += 1
                 except Exception as scroll_err:
@@ -641,7 +598,6 @@ class WebConnector(LoadConnector, SlimConnector):
                 )
                 return result
 
-            # after this point, we don't need the caller to retry
             parsed_html = web_html_cleanup(soup, self.mintlify_cleanup)
 
             """For websites containing iframes that need to be scraped,
@@ -664,8 +620,6 @@ class WebConnector(LoadConnector, SlimConnector):
                     else:
                         parsed_html.cleaned_text += "\n" + document_text
 
-            # Sometimes pages with #! will serve duplicate content
-            # There are also just other ways this can happen
             hashed_text = hash((parsed_html.title, parsed_html.cleaned_text))
             if hashed_text in session_ctx.content_hashes:
                 logger.info(
@@ -701,8 +655,8 @@ class WebConnector(LoadConnector, SlimConnector):
         if not self.to_visit_list:
             raise ValueError("No URLs to visit")
 
-        base_url = self.to_visit_list[0]  # For the recursive case
-        check_internet_connection(base_url)  # make sure we can connect to the base url
+        base_url = self.to_visit_list[0]
+        check_internet_connection(base_url)
 
         session_ctx = ScrapeSessionContext(
             base_url, self.to_visit_list, self.url_rewrites
@@ -729,12 +683,10 @@ class WebConnector(LoadConnector, SlimConnector):
                 "%s: %s %s", index, "Slim-visiting" if slim else "Visiting", initial_url
             )
 
-            # Add retry mechanism with exponential backoff
             retry_count = 0
 
             while retry_count < self.MAX_RETRIES:
                 if retry_count > 0:
-                    # Add a random delay between retries (exponential backoff)
                     delay = min(2**retry_count + random.uniform(0, 1), 10)
                     logger.info(
                         "Retry %s/%s for %s after %ss delay",
@@ -758,8 +710,6 @@ class WebConnector(LoadConnector, SlimConnector):
                                 initial_url,
                                 result.doc.id,
                             )
-                            # Skip-and-move-on, not a transient failure: don't
-                            # burn the remaining retries re-scraping this URL.
                             break
                         session_ctx.emitted_doc_ids.add(result.doc.id)
                         batch.append(
@@ -781,7 +731,7 @@ class WebConnector(LoadConnector, SlimConnector):
                 finally:
                     retry_count += 1
 
-                break  # success / don't retry
+                break
 
             if len(batch) >= self.batch_size:
                 session_ctx.initialize()
@@ -818,17 +768,13 @@ class WebConnector(LoadConnector, SlimConnector):
         yield from self.load_from_state(slim=True)  # ty: ignore[invalid-yield]
 
     def validate_connector_settings(self) -> None:
-        # Make sure we have at least one valid URL to check
         if not self.to_visit_list:
             raise ConnectorValidationError(
                 "No URL configured. Please provide at least one valid URL."
             )
 
-        # We'll just test the first URL for connectivity and correctness
         test_url = self.to_visit_list[0]
 
-        # SSRF check runs for every connector type so an internal target is
-        # rejected at creation rather than at index time.
         try:
             protected_url_check(test_url)
         except ValueError as e:
@@ -836,21 +782,14 @@ class WebConnector(LoadConnector, SlimConnector):
                 f"Protected URL check failed for '{test_url}': {e}"
             )
         except ConnectionError as e:
-            # Typically DNS or other network issues
             raise ConnectorValidationError(str(e))
 
-        # Recursive/sitemap defer page fetches to index time; skip the connectivity
-        # probe for them (the SSRF check above still ran).
         if (
             self.web_connector_type == WEB_CONNECTOR_VALID_SETTINGS.SITEMAP.value
             or self.web_connector_type == WEB_CONNECTOR_VALID_SETTINGS.RECURSIVE.value
         ):
             return None
 
-        # Make a quick request to see if we get a valid response. This re-runs the
-        # SSRF check internally (intentional, cheap defense-in-depth). Classify by
-        # status code, not message text: the message holds the URL, whose digits
-        # can look like a status code (e.g. port 33403).
         try:
             check_internet_connection(test_url)
         except WebPageHTTPError as e:
@@ -862,7 +801,6 @@ class WebConnector(LoadConnector, SlimConnector):
                 raise ConnectorValidationError(
                     f"Page not found for '{test_url}': {e}"
                 ) from e
-            # Could be a 5xx or another error, treat as unexpected
             raise UnexpectedValidationError(
                 f"Unexpected error validating '{test_url}': {e}"
             ) from e

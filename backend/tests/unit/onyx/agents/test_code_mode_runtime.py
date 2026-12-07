@@ -203,8 +203,6 @@ def test_a_program_saved_while_running_is_not_run_again_on_restore() -> None:
     """
     echo_calls: list[str] = []
     history, saved = _suspended_before_read(echo_calls)
-    # Built by hand: the owner was lost while the program ran, so no answer is
-    # pending any more.
     assert saved.progress is not None
     saved.progress.pending_tool_calls = {}
     assert saved.steps[0].tools[READ.id].status == ExecutionStatus.RUNNING
@@ -330,7 +328,6 @@ def test_store_keeps_values_written_before_the_compaction_boundary() -> None:
     )
     value, requests = _load_in_new_turn(EARLIER_TURN, checkpoint)
     assert value == "'kept'"
-    # The model does not see the compacted store call.
     assert not any(
         isinstance(message, ToolResultMessage) for message in requests[0].messages
     )
@@ -398,7 +395,6 @@ def test_a_running_cell_ends_by_its_own_time_limit_before_the_run_suspends() -> 
     try:
         assert run.wait_until_settled(timeout=10).status == RunStatus.SUSPENDED
         assert run.wait_for_idle(5)
-        # The cell ended at its own time limit before the run suspended.
         details = _saved_result(run.capture().run_state, "loop").details
         assert isinstance(details, CodeModeExecutionResult)
         assert details.closing is not None
@@ -531,8 +527,6 @@ def test_a_raising_before_tool_call_fails_the_run_when_no_one_watches_the_cell()
     cells = CodeCells(OPENAI_CODE_MODE)
     secret_tool = FakeTool("secret", lambda _i, _c: ToolResult(content="secret"))
     code_mode = CodeModeTool([secret_tool], cells=cells, limits=LIMITS)
-    # The first observation ends at the yield; no wait call watches the
-    # cell after that.
     call = ToolCall(
         id="call",
         name=EXECUTE_CODE_TOOL_NAME,
@@ -566,7 +560,6 @@ def test_a_raising_before_tool_call_fails_the_run_when_no_one_watches_the_cell()
         run.result(timeout=10)
     assert failed.value.failure.kind == RunFailureKind.EXECUTION
     assert run.wait_for_idle(5)
-    # The cell's closing record is still saved.
     details = _saved_result(run.capture().run_state, "call").details
     assert isinstance(details, CodeModeExecutionResult)
     assert details.closing is not None

@@ -29,7 +29,6 @@ from onyx.connectors.youtrack.source_operations import YouTrackSourceOperations
 T = TypeVar("T")
 
 PROBE_PAGE_SIZE: int = 1
-# The gateway reads the base URL from the config, so no check runs without it.
 REQUIRED_FIELDS: frozenset[str] = frozenset({"base_url"})
 
 

@@ -37,7 +37,6 @@ export function scheduleError(
   mode: EditorMode,
   payload: EditorPayload
 ): ScheduleErrorCode | null {
-  // A payload of another mode fails as an empty one of this mode would.
   switch (mode) {
     case "interval": {
       if (!("unit" in payload)) return "intervalNotPositiveInteger";

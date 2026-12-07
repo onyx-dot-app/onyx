@@ -98,9 +98,6 @@ export function useModelDetailManagers(
   const settings = useSettings();
   const temperatureOverrideEnabled =
     user?.preferences?.temperature_override_enabled;
-  // Fail closed while the settings fetch is in flight: the placeholder says
-  // enabled, which would flash the control into a workspace that withheld
-  // it. Temperature fails closed here too, by way of an undefined user.
   const reasoningOverrideEnabled =
     !settings.isLoading && (settings.reasoning_override_enabled ?? true);
   return useMemo(() => {
@@ -169,35 +166,23 @@ interface ModelDetailPaneProps {
 function ModelDetailPane({ option, managers, onBack }: ModelDetailPaneProps) {
   const t = useTranslations("chat.modelSelector");
   const { user } = useUser();
-  // Backend pins temperature to 1 (or omits it) for reasoning models, so
-  // the slider is locked at 1.
   const temperatureManager = managers.temperature;
   const reasoningManager = managers.reasoning;
   const temperatureEnabled = !option.supportsReasoning && !!temperatureManager;
   const capabilityStop = maxReasoningStop(option.supportedReasoningEfforts);
-  // Models that always reason omit "off", so the slider needs a floor as well
-  // as a ceiling.
   const minSupportedStop = minReasoningStop(option.supportedReasoningEfforts);
-  // The admin cap further limits which stops users may request, but a stale cap
-  // below the floor still leaves the floor selectable.
   const cappedStop = cappedReasoningStop(
     capabilityStop,
     option.reasoningEffortMax
   );
   const maxSupportedStop =
     capabilityStop >= 0 ? Math.max(minSupportedStop, cappedStop) : cappedStop;
-  // A reasoning model with no supported levels takes no effort parameter at
-  // all (e.g. o1-mini), so the row stays disabled.
   const reasoningEnabled =
     option.supportsReasoning && !!reasoningManager && maxSupportedStop >= 0;
 
-  // The slider spans all stops for uniform geometry and clamps input to the
-  // supported band, flooring even below an admin cap the model can't honor.
   const clampStop = (stop: number) =>
     Math.max(minSupportedStop, Math.min(stop, maxSupportedStop));
 
-  // temperature is always concrete, so the override flag decides when the
-  // admin default applies.
   const [localTemperature, setLocalTemperature] = useState(() =>
     initialTemperature(
       option,
@@ -205,8 +190,6 @@ function ModelDetailPane({ option, managers, onBack }: ModelDetailPaneProps) {
       user?.preferences.temperature_default ?? null
     )
   );
-  // A stored level the model doesn't support (e.g. xhigh after switching
-  // models) displays clamped to the highest supported stop.
   const storedStop = reasoningStopIndex(
     reasoningManager?.reasoningEffort ??
       option.reasoningEffortDefault ??
@@ -341,9 +324,6 @@ function ModelDetailPane({ option, managers, onBack }: ModelDetailPaneProps) {
               if (effort) reasoningManager?.updateReasoningEffort(effort);
             }}
           />
-          {/* Labels anchor at the slider's index/lastStop fractions so they
-                line up with the stops. End labels align to the row edges to
-                avoid overflow. */}
           <div className="relative h-4 w-full">
             {ALL_REASONING_STOPS.map((stop, index) => {
               const lastStop = ALL_REASONING_STOPS.length - 1;
@@ -352,8 +332,6 @@ function ModelDetailPane({ option, managers, onBack }: ModelDetailPaneProps) {
                   key={stop}
                   className={cn(
                     "absolute top-0",
-                    // rtl: the Radix slider mirrors, so labels position
-                    // from the inline start and negate their shift.
                     index === lastStop
                       ? "-translate-x-full rtl:translate-x-full"
                       : index > 0 && "-translate-x-1/2 rtl:translate-x-1/2"
@@ -473,7 +451,6 @@ export default function ModelSelectorContent({
     [llmProviders, currentModelName, includeHiddenModels, providerNames]
   );
 
-  // "Auto" selects the admin-configured router; router rows never list.
   const autoOption = useMemo<LLMOption | undefined>(() => {
     if (!modelRoutingEnabled || routingModelId == null) return undefined;
     const backing: LLMOption | undefined = llmOptions.find(
@@ -518,8 +495,6 @@ export default function ModelSelectorContent({
     new Set([defaultGroupKey])
   );
 
-  // Applied once the options first resolve, so a pick that moves the first
-  // selected group does not swap the expanded group while the menu fades out.
   const defaultGroupAppliedRef = useRef(false);
   useEffect(() => {
     if (defaultGroupAppliedRef.current || groupedOptions.length === 0) return;
@@ -541,16 +516,10 @@ export default function ModelSelectorContent({
 
   const isGroupOpen = (key: string) => isSearching || expandedGroups.has(key);
 
-  // A lone group needs no header, and an admin can drop them workspace-wide.
   const showFlatList = hideProviderGrouping || groupedOptions.length === 1;
   const isLoadingMore = !isLoading && (modelPaging?.isLoading ?? false);
-  // A search with no local hit may still be matching on the server.
   const showEmpty = groupedOptions.length === 0 && !isLoadingMore;
 
-  // Providers whose remaining models scrolling may page in, in display order:
-  // every listed provider in a flat list, only the expanded groups otherwise.
-  // Providers sharing a display name share a group, so each group may hold
-  // several.
   const pageableProviderIds = useMemo(
     () => [
       ...new Set(
@@ -564,9 +533,6 @@ export default function ModelSelectorContent({
     [groupedOptions, showFlatList, expandedGroups]
   );
 
-  // Server search only when nothing loaded matches. The query is remembered so
-  // a merged page, which changes `modelPaging`, does not re-run it. A skipped
-  // search stays unremembered and retries once the page load settles.
   const lastServerSearchRef = useRef("");
   const trimmedQuery = searchQuery.trim();
   useEffect(() => {
@@ -585,9 +551,6 @@ export default function ModelSelectorContent({
     return () => clearTimeout(handle);
   }, [trimmedQuery, modelPaging, filteredOptions]);
 
-  // Scrolling to the bottom pages the expanded providers, or the current
-  // server search's remaining matches. The list container remounts when the
-  // detail pane closes, so the listener re-attaches on that change too.
   const loadNextWindow = useCallback(() => {
     if (!modelPaging || modelPaging.isLoading) return;
     if (isSearching) {
@@ -638,7 +601,6 @@ export default function ModelSelectorContent({
     const selected = isSelected(option);
     const disabled = isDisabled?.(option) ?? false;
 
-    // Skip the model-id description when it would just repeat the display name.
     const description: string | undefined = option.isAuto
       ? t("autoItem.description")
       : option.modelName !== option.displayName
@@ -802,7 +764,6 @@ export default function ModelSelectorContent({
                         </Collapsible.Content>
                       </Collapsible.Root>
                     );
-                    // null children render as PopoverMenu divider lines.
                     return groupIndex > 0 ? [null, collapsible] : [collapsible];
                   })),
           ...(isLoadingMore

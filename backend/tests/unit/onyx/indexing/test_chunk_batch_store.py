@@ -53,7 +53,6 @@ def test_batch_files_do_not_repeat_the_document() -> None:
         for batch_file in store._batch_files():
             assert b"DOCUMENT-TEXT-MARKER" not in batch_file.read_bytes()
 
-        # The write path reads the stream more than once.
         for _ in range(2):
             stored = list(store.stream())
             assert stored == first_batch + second_batch
@@ -62,7 +61,6 @@ def test_batch_files_do_not_repeat_the_document() -> None:
 
 def test_scrub_keeps_the_documents_of_other_chunks() -> None:
     kept_document = _make_doc("kept")
-    # Two objects with one id, as when each chunk carries its own copy.
     failed_documents = [_make_doc("failed"), _make_doc("failed")]
     chunks = [
         _make_chunk(failed_documents[0], 0),

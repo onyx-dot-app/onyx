@@ -1,5 +1,3 @@
-// Reserves the connector's height so a tabbed group's first row lines up with the sequential steps
-// around it, which get that height from the connector itself.
 import { View } from "react-native";
 
 import { timelineTokens } from "./timelineTokens";

@@ -35,8 +35,6 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# How long an entry outlives its logical expiry (and how long a tombstone
-# lingers); past this, rejections classify as NOT_FOUND.
 SESSION_TOKEN_GRACE_PERIOD_SECONDS = 60 * 60
 
 # The cookie outlives the logical expiry by the grace window so a dead token is
@@ -89,7 +87,6 @@ class SessionRejection(BaseModel):
     model_config = ConfigDict(frozen=True, strict=True)
 
     reason: SessionRejectionReason
-    # None when nothing was stored or the value was unparseable.
     token_value: SessionTokenValue | None
 
 
@@ -181,8 +178,6 @@ def classify_session_token_value(
         return SessionRejection(
             reason=SessionRejectionReason.MALFORMED, token_value=value
         )
-    # Pre-upgrade values (no issued_at / expires_at) fall through as valid:
-    # their physical TTL is their pre-upgrade logical expiry.
     if value.expires_at is not None and value.expires_at <= datetime.now(timezone.utc):
         return SessionRejection(
             reason=SessionRejectionReason.EXPIRED, token_value=value
@@ -221,8 +216,6 @@ def _session_cookie_clear_header() -> str | None:
         or _REASON_TO_ERROR_CODE[rejection.reason] != OnyxErrorCode.SESSION_UNRECOGNIZED
     ):
         return None
-    # The same cookie as the transport's async get_logout_response, built
-    # synchronously so sync endpoints can send it.
     logout_response = Response()
     logout_response.set_cookie(
         cookie_transport.cookie_name,

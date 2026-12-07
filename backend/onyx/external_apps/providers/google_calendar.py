@@ -81,8 +81,6 @@ _ENDPOINTS: list[EndpointSpec] = [
 
 
 _SELF_HOSTED_SCOPE = "https://www.googleapis.com/auth/calendar"
-# No Calendar scope is restricted, so this is just the least-privilege spelling
-# of the above — the whole catalog survives.
 _CLOUD_SCOPE = (
     "https://www.googleapis.com/auth/calendar.events "
     "https://www.googleapis.com/auth/calendar.calendarlist.readonly "

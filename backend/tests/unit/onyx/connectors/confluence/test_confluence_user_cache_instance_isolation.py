@@ -28,7 +28,6 @@ def test_username_email_cache_is_instance_isolated() -> None:
         source_operations._get_user_email_by_username(client_a, username)
         == "a@example.com"
     )
-    # repeat call for the same instance is served from cache
     assert (
         source_operations._get_user_email_by_username(client_a, username)
         == "a@example.com"

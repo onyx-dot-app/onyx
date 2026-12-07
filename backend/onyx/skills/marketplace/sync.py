@@ -66,15 +66,9 @@ from shared_configs.contextvars import (
 
 logger = setup_logger()
 
-# A short lease that each sync step renews, so a dead worker frees it soon.
 SYNC_LOCK_TIMEOUT_SECONDS: Final = 5 * 60
-# Celery thread pools do not enforce time limits, so the heartbeat stops a
-# sync that runs past this, for example on a download that hangs.
 SYNC_MAX_SECONDS: Final = 30 * 60
-# The time a fetch batch build leaves for the apply before SYNC_MAX_SECONDS.
 SYNC_APPLY_RESERVE_SECONDS: Final = 2 * 60
-# All count from the start of the run. The read leaves the rest of
-# SYNC_MAX_SECONDS for the fetch batch in flight and the apply.
 SYNC_BUDGET: Final = ReadBudget(
     max_bytes=SKILL_WRITE_MAX_BYTES,
     seconds=SYNC_MAX_SECONDS - 10 * 60,
@@ -191,7 +185,6 @@ def sync_marketplace(
             heartbeat,
             started=started,
         )
-        # The generator holds the marketplace files only for the local entries.
         del repository
         file_store = get_default_file_store()
         resolved: dict[
@@ -201,7 +194,6 @@ def sync_marketplace(
         for built in built_entries:
             key = built.entry_key
             if isinstance(built, ReadyEntry):
-                # Unchanged, so the apply needs only its result, not its files.
                 resolved[key] = entry_result(built)
                 continue
             if isinstance(built, LocalPlugin | RemotePlugin):
@@ -230,7 +222,6 @@ def sync_marketplace(
                 file_manifest=built.file_manifest,
                 skill_paths=built.skill_paths,
             )
-            # Freed before the generator builds the next bundle.
             del built, bundle
         deferred = sum(
             isinstance(entry, BlockedPlugin)
@@ -254,11 +245,8 @@ def sync_marketplace(
                     created_by=login,
                     db_session=db_session,
                 )
-                # The lease may have ended during the read or the apply; a
-                # newer sync may own the marketplace.
                 heartbeat()
                 db_session.commit()
-                # Committed rows reference the staged bundles from here on.
                 applied = True
         except OnyxError as exc:
             if exc.error_code != OnyxErrorCode.CONFLICT:
@@ -274,8 +262,6 @@ def sync_marketplace(
                 _BUNDLE_CLEANUP,
             )
     delete_files_best_effort(result.cleanup_file_ids, _BUNDLE_CLEANUP)
-    # Only built or fetched entries count as read; a run that read none would
-    # repeat itself.
     to_read = sum(isinstance(entry, LocalPlugin | RemotePlugin) for entry in pending)
     return result.model_copy(update={"more_to_store": 0 < deferred < to_read})
 
@@ -351,13 +337,10 @@ def run_marketplace_sync(marketplace_id: UUID, full: bool) -> None:
             return
         more = False
         try:
-            # Running before queued is cleared, so a request in between sees one.
             cache.set(_running_key(marketplace_id), b"1", ex=SYNC_LOCK_TIMEOUT_SECONDS)
             cache.delete(_queued_key(marketplace_id))
             more = _sync_once(marketplace_id, lock, full)
         finally:
-            # Only the lock owner queues the next run and clears the flag; a
-            # newer run may own the marketplace now.
             owned = lock.owned()
             if owned:
                 if more:
@@ -372,7 +355,6 @@ def run_marketplace_sync(marketplace_id: UUID, full: bool) -> None:
             return
         full = False
         if not DISABLE_VECTOR_DB:
-            # Sent after the release, so the next run can take the lock.
             try:
                 _send_sync_task(marketplace_id, get_current_tenant_id(), full=False)
             except Exception:

@@ -71,8 +71,6 @@ from onyx.connectors.slack.capability_checks import (
 )
 from onyx.connectors.source_operations import get_source_operations_class
 
-# Named perm-sync checks per source. Per-connector work registers named checks
-# here.
 _DOC_PERMISSION_SYNC_CHECKS_BY_SOURCE: dict[DocumentSource, list[CapabilityCheck]] = {
     DocumentSource.SLACK: build_slack_doc_permission_sync_checks(),
     DocumentSource.CONFLUENCE: build_confluence_doc_permission_sync_checks(),
@@ -90,9 +88,6 @@ _DOC_PERMISSION_SYNC_CHECKS_BY_SOURCE: dict[DocumentSource, list[CapabilityCheck
     DocumentSource.ZENDESK: build_zendesk_doc_permission_sync_checks(),
 }
 
-# Slack registers nothing here by design: it has no group sync (channel access
-# resolves usergroups to individual users, so there is no usergroup-to-document
-# mapping).
 _EXTERNAL_GROUP_SYNC_CHECKS_BY_SOURCE: dict[DocumentSource, list[CapabilityCheck]] = {
     DocumentSource.ONEDRIVE: build_onedrive_group_sync_checks(),
     DocumentSource.CONFLUENCE: build_confluence_group_sync_checks(),

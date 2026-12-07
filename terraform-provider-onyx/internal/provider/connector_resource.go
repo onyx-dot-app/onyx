@@ -161,15 +161,11 @@ func (r *connectorResource) upsertFromModel(ctx context.Context, model connector
 		PruneFreq:               int64Pointer(model.PruneFreq),
 		CheckFreq:               int64Pointer(model.CheckFreq),
 		IndexingStart:           stringPointer(model.IndexingStart),
-		// Required by the request body but ignored by both handlers: access
-		// control is applied when a credential is associated, on the cc-pair.
-		AccessType: "public",
-		Groups:     []int64{},
+		AccessType:              "public",
+		Groups:                  []int64{},
 	}, true
 }
 
-// addCheckFreqUnsupportedError reports a configured check_freq that the server
-// did not store. Servers before v5.0.0 ignore the field.
 func addCheckFreqUnsupportedError(configured bool, remote *client.Connector, diags *diag.Diagnostics) {
 	if configured && remote.CheckFreq == nil {
 		diags.AddAttributeError(path.Root("check_freq"), "check_freq is not supported",
@@ -177,7 +173,6 @@ func addCheckFreqUnsupportedError(configured bool, remote *client.Connector, dia
 	}
 }
 
-// applyRemote copies the server's view of a connector into the model.
 func applyRemote(ctx context.Context, model *connectorResourceModel, remote *client.Connector, diags *diag.Diagnostics) bool {
 	config, ok := normalizedFromJSONObject(remote.ConnectorSpecificConfig, "connector_specific_config", diags)
 	if !ok {
@@ -220,11 +215,9 @@ func (r *connectorResource) Create(ctx context.Context, req resource.CreateReque
 		return
 	}
 
-	// Create returns only the id, so read back for the computed attributes.
 	remote, err := r.client.GetConnector(ctx, id)
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to read back the new Onyx connector", err.Error())
-		// Persist the id so the next apply updates instead of creating a duplicate.
 		plan.ID = types.StringValue(strconv.FormatInt(id, 10))
 		resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 		return

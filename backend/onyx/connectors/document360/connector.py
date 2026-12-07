@@ -23,11 +23,6 @@ from onyx.connectors.models import (
 from onyx.file_processing.html_utils import parse_html_page_basic
 from onyx.utils.retry_wrapper import retry_builder
 
-# Limitations and Potential Improvements
-# 1. The "Categories themselves contain potentially relevant information" but they're not pulled in
-# 2. Only the HTML Articles are supported, Document360 also has a Markdown and "Block" format
-# 3. The contents are not as cleaned up as other HTML connectors
-
 DOCUMENT360_BASE_URL = "https://portal.document360.io"
 DOCUMENT360_API_BASE_URL = "https://apihub.document360.io/v2"
 
@@ -166,7 +161,6 @@ class Document360Connector(LoadConnector, PollConnector):
                 source=DocumentSource.DOCUMENT360,
                 semantic_identifier=article_details["title"],
                 doc_updated_at=updated_at,
-                # NOTE: doc_created_at population not yet verified against live data
                 doc_created_at=created_at,
                 primary_owners=authors,
                 metadata={

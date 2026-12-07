@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-// Keep a short text buffer so packet bursts do not become visible pauses.
 const SMOOTHING_WINDOW_MS = 200;
 const MIN_CHARS_PER_SECOND = 30;
 const FINISH_DRAIN_MS = 500;
@@ -32,7 +31,6 @@ export function useTypewriter(
   visiblePrefixLength: number = 0,
   skipAnimation?: () => boolean
 ): UseTypewriterResult {
-  // Ref so the rAF loop reads latest length without restarting.
   const targetRef = useRef(target);
 
   // Mirror `enabled` so the restart effect can short-circuit when the
@@ -41,7 +39,6 @@ export function useTypewriter(
   // animate a jump after audio ends).
   const enabledRef = useRef(enabled);
 
-  // Read inside the rAF loop without restarting it.
   const streamFinishedRef = useRef(streamFinished);
 
   useEffect(() => {
@@ -50,22 +47,15 @@ export function useTypewriter(
     streamFinishedRef.current = streamFinished;
   }, [target, enabled, streamFinished]);
 
-  // Fix the finishing rate once so the remaining tail drains in bounded time.
   const drainRateRef = useRef<number | null>(null);
 
-  // Exposed so callers can suppress auto-scroll while the drain runs.
   const [isDraining, setIsDraining] = useState(false);
   const isDrainingRef = useRef(false);
 
-  // Start after the restored prefix, or show all content for
-  // history/voice. Transitions mid-stream are handled via enabledRef in
-  // the restart effect so a flip to false doesn't dump the buffered tail
-  // *and* doesn't spin up the rAF loop on later growth.
   const [displayedLength, setDisplayedLength] = useState<number>(
     enabled ? Math.min(visiblePrefixLength, target.length) : target.length
   );
 
-  // Retain fractional progress between frames, including high-refresh displays.
   const displayedLengthRef = useRef(displayedLength);
 
   useEffect(() => {
@@ -76,8 +66,6 @@ export function useTypewriter(
     }
   }, [visiblePrefixLength, target.length]);
 
-  // Clamp (not reset) on target shrink — preserves already-revealed chars
-  // across user-cancel freeze and regeneration.
   const prevTargetLengthRef = useRef(target.length);
   useEffect(() => {
     if (target.length < prevTargetLengthRef.current) {
@@ -88,8 +76,6 @@ export function useTypewriter(
     prevTargetLengthRef.current = target.length;
   }, [target.length]);
 
-  // Self-scheduling rAF loop. Pauses when caught up so idle/historical
-  // messages don't run a 60fps no-op updater for their entire lifetime.
   const rafIdRef = useRef<number | null>(null);
   const runningRef = useRef(false);
   const startLoopRef = useRef<(() => void) | null>(null);
@@ -106,8 +92,6 @@ export function useTypewriter(
       }
       const prev = displayedLengthRef.current;
       if (prev >= targetLen) {
-        // Caught up — pause the loop. The sibling effect below will
-        // restart it when `target` grows.
         runningRef.current = false;
         rafIdRef.current = null;
         if (isDrainingRef.current) {
@@ -180,15 +164,12 @@ export function useTypewriter(
     };
   }, [skipAnimation]);
 
-  // Restart the loop when target grows past what's currently displayed.
   useEffect(() => {
     if (target.length > displayedLength && startLoopRef.current) {
       startLoopRef.current();
     }
   }, [target.length, displayedLength]);
 
-  // When the user navigates away and back (tab switch, window focus),
-  // snap to all collected content so they see the full response immediately.
   useEffect(() => {
     const handleVisibility = () => {
       if (document.visibilityState === "visible") {

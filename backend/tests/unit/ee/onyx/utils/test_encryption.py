@@ -107,7 +107,6 @@ class TestLegacyCompatibility:
             decrypt_with_keyring(other, LEGACY_VECTOR)
 
     def test_legacy_secret_is_trimmed_to_an_aes_key_size(self) -> None:
-        # 20 bytes trims to 16, so the 16-byte prefix reads the same bytes.
         data = encrypt_with_keyring(build_keyring("f" * 20, "", ""), "data")
         assert (
             decrypt_with_keyring(build_keyring("f" * 16, "", ""), data).plaintext
@@ -155,7 +154,6 @@ class TestEnvelope:
         assert parsed[0].key_id == LEGACY_KEY_ID
         assert is_current_ciphertext(keyring, data)
         assert decrypt_with_keyring(_legacy_only(), data).plaintext == "same secret"
-        # The AES-CBC key bytes themselves never serve AES-GCM.
         assert keyring.legacy_key is not None
         assert keyring.keys[LEGACY_KEY_ID] != keyring.legacy_key
         assert len(keyring.keys[LEGACY_KEY_ID]) == 32
@@ -202,7 +200,6 @@ class TestFailsSafely:
     def test_tampered_header_fails_authentication(self) -> None:
         keyring = build_keyring("", _keys_json(k2026=KEY_A, k2027=KEY_A), "k2026")
         data = encrypt_with_keyring(keyring, "payload")
-        # Same key material under another id: only the authenticated header differs.
         swapped = data.replace(b"k2026", b"k2027", 1)
         with pytest.raises(DecryptionError, match="authentication"):
             decrypt_with_keyring(keyring, swapped)
@@ -233,7 +230,6 @@ class TestFailsSafely:
     def test_malformed_envelope_never_reads_as_legacy(
         self, data: bytes, caplog: pytest.LogCaptureFixture
     ) -> None:
-        # The message names the envelope: the legacy reader was never tried.
         with pytest.raises(DecryptionError, match="^Envelope"):
             decrypt_with_keyring(_staged("k2026"), data)
         with pytest.raises(DecryptionError, match="^Envelope"):
@@ -251,7 +247,6 @@ class TestFailsSafely:
         keyring = build_keyring("", _keys_json(k202=KEY_A, k2026=KEY_A), "k2026")
         data = bytearray(encrypt_with_keyring(keyring, "payload"))
         data[len(ENVELOPE_MAGIC) + 1] -= 1
-        # Same key material under the shorter id: only the authenticated header differs.
         with pytest.raises(DecryptionError, match="authentication"):
             decrypt_with_keyring(keyring, bytes(data))
 

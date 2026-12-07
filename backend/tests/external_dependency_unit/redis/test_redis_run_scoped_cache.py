@@ -45,7 +45,6 @@ def test_a_value_is_kept_for_its_run_under_the_tenant(tenant_id: str) -> None:
     ]
     assert len(keys) == 1
     assert keys[0].startswith(f"{tenant_id}:run_scoped_cache:run-a:")
-    # The key holds no name or URL from the source.
     assert "sites" not in keys[0]
     assert 0 < cast(int, get_raw_redis_client().ttl(keys[0])) <= 120
 

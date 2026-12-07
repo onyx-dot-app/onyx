@@ -87,12 +87,10 @@ def test_write_questions_sends_numbered_passages_and_asks_for_json() -> None:
     assert "people at Acme" in system.text and "engineer, sales" in system.text
     assert "Skip every passage with private information" in system.text
     assert user.text.startswith("[1] doc-1\n" + "x" * 800 + "\n\n[2] doc-2")
-    # OpenAI's JSON mode needs "json" in the input messages, not only the system.
     assert user.text.endswith("Return the questions as JSON.")
     assert f"[{sq.SQ_PASSAGES_MAX}] " in user.text
     assert f"[{sq.SQ_PASSAGES_MAX + 1}] " not in user.text
     assert request.options.structured_response_format == {"type": "json_object"}
-    # Without thinking, the model wrote questions from private passages.
     assert request.options.reasoning_effort == ReasoningEffort.LOW
     context = llm.invoke.call_args.kwargs["context"]
     assert context.flow == LLMFlow.SUGGESTED_QUESTIONS
@@ -105,12 +103,12 @@ def test_write_questions_drops_questions_that_break_the_rules() -> None:
     llm = _llm(
         [
             item(1, "How many days of leave do we get?"),
-            item(1, "Who approves a trip abroad?", "any"),  # second for doc-1
-            item(2, "How many days of leave do we get?"),  # duplicate
-            item(2, "Is remote work allowed?"),  # yes/no
-            item(2, "What does the document say about travel?"),  # names the source
-            item(2, "What is the travel budget"),  # not a question
-            item(2, "What is " + "very " * 20 + "long?"),  # too long
+            item(1, "Who approves a trip abroad?", "any"),
+            item(2, "How many days of leave do we get?"),
+            item(2, "Is remote work allowed?"),
+            item(2, "What does the document say about travel?"),
+            item(2, "What is the travel budget"),
+            item(2, "What is " + "very " * 20 + "long?"),
             item(9, "Which passage does not exist?"),
             item(2, "Which team owns the deploy pipeline?", "engineering"),
         ]
@@ -158,13 +156,11 @@ def test_documents_are_dealt_out_to_calls_that_run_at_once(
     calls = sorted(
         _prompt_documents(call.args[0]) for call in llm.invoke.call_args_list
     )
-    # In turn, so every call gets a mix; doc-1's passages stay in one call.
     assert calls == [
         ["doc-1", "doc-4", "doc-7", "doc-1"],
         ["doc-2", "doc-5"],
         ["doc-3", "doc-6"],
     ]
-    # Each call asks for its share of the run's questions.
     share = -(-sq.SQ_QUESTIONS_PER_RUN // 3)
     for call in llm.invoke.call_args_list:
         assert f"Write up to {share} questions." in call.args[0].messages[0].text
@@ -180,7 +176,6 @@ def test_each_call_keeps_at_most_its_share(monkeypatch: pytest.MonkeyPatch) -> N
 
     drafts = sq.write_questions(passages, [_asks_about_every_passage()], None, [])
 
-    # Two per call: neither call can fill the run alone.
     assert sorted(d.chunk.document_id for d in drafts) == [
         "doc-1",
         "doc-2",
@@ -218,7 +213,6 @@ def test_a_call_still_running_at_the_time_limit_counts_as_failed(
     kept = DraftQuestion(
         text="Who approves leave?", chunk=_chunk("doc-2"), best_for=None
     )
-    # The first call timed out; the second finished.
     run = MagicMock(return_value=[None, (1, [kept])])
     monkeypatch.setattr(sq, "run_functions_tuples_in_parallel", run)
 
@@ -292,7 +286,6 @@ def test_best_for_never_fails_the_output(best_for: Any, expected: Any) -> None:
     llm = _llm(
         [
             {"passage": 1, "question": "Who approves leave?", "best_for": best_for},
-            # No best_for at all.
             {"passage": 2, "question": "How long is parental leave?"},
         ]
     )

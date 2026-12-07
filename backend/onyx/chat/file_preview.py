@@ -126,8 +126,6 @@ def convert_chat_file_preview_pdf(file_record: FileRecord) -> IO[bytes]:
         ) from e
     data = b""
     if (file_record.file_size or 0) <= RENDER_PREVIEW_MAX_INPUT_BYTES:
-        # A temporary file holds the source, whose recorded size can be
-        # missing.
         with file_store.read_file(file_id, mode="b", use_tempfile=True) as source:
             data = source.read(RENDER_PREVIEW_MAX_INPUT_BYTES + 1)
     if not data or len(data) > RENDER_PREVIEW_MAX_INPUT_BYTES:
@@ -156,8 +154,6 @@ def convert_chat_file_preview_pdf(file_record: FileRecord) -> IO[bytes]:
             budget_seconds=RENDER_PREVIEW_BUDGET_SECONDS,
         )
     except RenderBudgetSpentError as e:
-        # The budget starts once the VM runs, so a retry of the file most
-        # likely runs out of it too.
         logger.warning("chat_file_preview_budget_spent file=%s", file_id)
         raise OnyxError(
             OnyxErrorCode.PREVIEW_UNAVAILABLE,
@@ -191,7 +187,5 @@ def convert_chat_file_preview_pdf(file_record: FileRecord) -> IO[bytes]:
         delete_files_best_effort([saved_file_id], "unlinked chat file preview")
         raise
     if not linked:
-        # Another conversion linked its PDF first, or the file is gone or
-        # being deleted.
         delete_files_best_effort([saved_file_id], "unlinked chat file preview")
     return BytesIO(rendered.pdf)

@@ -76,7 +76,6 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# Link tables whose rows the group row's deletion does not cascade to.
 _UNCASCADED_GROUP_LINKS = (
     User__UserGroup,
     UserGroup__ConnectorCredentialPair,
@@ -108,8 +107,6 @@ def make_all_cc_pairs_public__no_commit(db_session: Session) -> list[int]:
             .with_for_update(key_share=True)
         )
     )
-    # Group rows first: their foreign key rejects a pair leaving a group type
-    # while it still has them.
     db_session.execute(delete(UserGroup__CCPairDataAccess))
     if cc_pair_ids:
         db_session.execute(
@@ -117,19 +114,14 @@ def make_all_cc_pairs_public__no_commit(db_session: Session) -> list[int]:
             .where(ConnectorCredentialPair.id.in_(cc_pair_ids))
             .values(
                 access_type=AccessType.PUBLIC,
-                # null(): a plain None would store a JSON null in the JSONB column.
                 auto_sync_options=null(),
                 last_time_perm_sync=None,
                 last_time_external_group_sync=None,
-                # A public pair awaits no permission sync.
                 perm_sync_pending_since=None,
             )
         )
         mark_cc_pair_documents_for_sync__no_commit(db_session, cc_pair_ids)
 
-    # Not scoped to the changed pairs: with every pair public, nothing may keep a
-    # data-access group or a synced permission, whichever pair wrote it. A sync
-    # already in flight can still write some back, which grants nothing on a public pair.
     db_session.execute(delete(User__ExternalUserGroupId))
     db_session.execute(delete(PublicExternalUserGroup))
     db_session.execute(
@@ -147,8 +139,6 @@ def make_all_cc_pairs_public__no_commit(db_session: Session) -> list[int]:
             is_public=False,
         )
     )
-    # is_public stays: a node is readable through its now-public pair, and the
-    # next indexing run of a public pair sets it.
     db_session.execute(
         update(HierarchyNode)
         .where(
@@ -171,7 +161,6 @@ def _make_group_shared_resources_public__no_commit(
     shared_persona_ids: Select[tuple[int]] = select(
         Persona__UserGroup.persona_id
     ).where(Persona__UserGroup.user_group_id.in_(group_ids))
-    # A group's members read a persona shared with the group or owned by it.
     newly_public_persona: ColumnElement[bool] = and_(
         or_(
             Persona.id.in_(shared_persona_ids),
@@ -179,7 +168,6 @@ def _make_group_shared_resources_public__no_commit(
         ),
         Persona.is_public.is_(False),
     )
-    # A persona's files carry its access in the index, so they need a sync.
     db_session.execute(
         update(UserFile)
         .where(
@@ -194,8 +182,6 @@ def _make_group_shared_resources_public__no_commit(
     db_session.execute(
         update(Persona)
         .where(newly_public_persona)
-        # A private persona can hold a stale EDITOR here, which would make it
-        # editable by the whole org the moment it turns public.
         .values(is_public=True, public_permission=PersonaSharePermission.VIEWER)
     )
     db_session.execute(
@@ -246,8 +232,6 @@ def _make_group_shared_resources_public__no_commit(
             != PluginInstallationPolicy.NOT_AVAILABLE,
         ),
     )
-    # A synced plugin stays in its GitHub marketplace: the group's members get
-    # a user share instead.
     github_marketplace_ids = select(Marketplace.id).where(
         Marketplace.kind == MarketplaceKind.GITHUB
     )
@@ -302,10 +286,6 @@ def _make_group_shared_resources_public__no_commit(
             plugin_id,
             published_name,
         )
-    # Each member of a group that has access to an integration (a share, or a
-    # group setting above NOT_AVAILABLE) gets a user share, so the members keep
-    # it. The integration keeps its company setting: one that an admin closed
-    # stays closed, and none opens to the whole organization.
     not_available = PluginInstallationPolicy.NOT_AVAILABLE
     granted = (
         select(
@@ -371,7 +351,6 @@ def _keep_members_in_default_groups__no_commit(
     of these groups joins Admin, so the workspace keeps its admins, and a member
     left in no default group joins Basic. API keys count like users."""
     user_id = User.__table__.c.id
-    # The account types that take their permissions from groups.
     in_group_system: ColumnElement[bool] = User.account_type.in_(
         (AccountType.STANDARD, AccountType.SERVICE_ACCOUNT)
     )
@@ -415,8 +394,6 @@ def remove_custom_user_groups__no_commit(db_session: Session) -> int:
     resources public and every connector already public, the groups gate
     nothing a sync would need to rewrite."""
     lock_group_membership(db_session)
-    # Row-locked so a share edit that races this waits and then fails on the
-    # missing group. Unlocked, it could commit a share this run then drops.
     group_ids: list[int] = list(
         db_session.scalars(
             select(UserGroup.id)

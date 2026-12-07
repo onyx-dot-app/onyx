@@ -118,7 +118,6 @@ const LEVELS = {
     resolveLevel: null,
     errorStatusGroups: null,
   },
-  // A running run with errors sits under Errors, so this level lists those first.
   running: {
     icon: SvgLoader,
     sections: ["errors", "running"],
@@ -148,10 +147,8 @@ const LEVEL_ORDER: ActivityLevel[] = [
   "canceled",
 ];
 const DEFAULT_LEVEL: ActivityLevel = "errors";
-// The open sections a focused run can sit in: a failed run under Failures, any other run with open errors under Errors.
 const FOCUS_SECTIONS: ActivitySection[] = ["failures", "errors"];
 
-// Finished runs with nothing to resolve list after Resolved. Running runs, which can still report errors, list before it.
 const SETTLED: ActivitySection[] = ["success", "canceled"];
 
 interface ActivityCountTagsProps {
@@ -187,7 +184,6 @@ function ActivityCountTags({ failures, errors }: ActivityCountTagsProps) {
   );
 }
 
-// The panel module keeps exporting its visibility hook for callers that import it with the panel.
 export { useActivityPanelOpen } from "@/lib/connectors/ccPair/hooks";
 
 /** One card of a block, with the section its run was listed under. */
@@ -256,7 +252,6 @@ function BlockList({
     outlinedAttemptIds,
     onHoverPair,
   } = links;
-  // A hovered card marks its run on the chart (index runs only) and its connector's row.
   function hoverChange(item: ActivityItem, charted: boolean) {
     const marksRun = charted && onHoverAttempt !== undefined;
     if (!marksRun && onHoverPair === undefined) return undefined;
@@ -281,7 +276,6 @@ function BlockList({
       </Section>
       {block.cards.map(({ item, section, closed }) => {
         const { kind, attempt } = item.run;
-        // The chart draws index runs only.
         const charted = kind === "indexing";
         return (
           <ActivityCard
@@ -338,7 +332,6 @@ function ConnectorsFilter({ value, onChange }: ConnectorsFilterProps) {
   const [queryInput, setQueryInput] = useState("");
   const query = useDebouncedValue(queryInput.trim(), SEARCH_DELAY_MS);
   const choices = useConnectorChoices(query);
-  // Until the typed search's page arrives, the list says so rather than "no items".
   const pending = choices.isLoading || queryInput.trim() !== query;
   const options: DropdownItem[] = choices.connectors.map((row) => ({
     kind: "option",
@@ -367,7 +360,6 @@ function ConnectorsFilter({ value, onChange }: ConnectorsFilterProps) {
       </Section>
     ),
   };
-  // A failed page reads as an error, never as a list with no matches. The row is the retry, so the keyboard reaches it too.
   const errorRow: DropdownItem = {
     kind: "custom",
     id: "error",
@@ -471,7 +463,6 @@ export default function ActivityPanel({
   const search = useDebouncedValue(searchInput.trim(), SEARCH_DELAY_MS);
   const [level, setLevel] = useState<ActivityLevel>(DEFAULT_LEVEL);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  // Adds the level's resolved and superseded runs under Resolved.
   const [showResolved, setShowResolved] = useState(false);
   const [ccPairIds, setCcPairIds] = useState<number[]>([]);
   // The narrowing and counts the confirm states, fixed when it opens so a search
@@ -492,11 +483,9 @@ export default function ActivityPanel({
     resolveMatching,
   } = useResolveRunErrors();
 
-  // A panel hidden beside the column stays mounted for the stacked layout, so it stops polling until it shows.
   const [displayRef, displayed] = useIsDisplayed<HTMLDivElement>();
   const rootRef = useMemo(() => mergeRefs(ref, displayRef), [ref, displayRef]);
   const pollMs = displayed ? RUNS_POLL_MS : 0;
-  // The header counts poll like the feeds and keep the last count while a new range loads, so the tags do not blink.
   const headerCountSwr = { refreshInterval: pollMs, keepPreviousData: true };
   const timeRange = {
     since: range?.since ?? null,
@@ -520,7 +509,6 @@ export default function ActivityPanel({
     statusGroups,
   });
 
-  // The header counts every open failure and error the search would hide too.
   const unsearched: ActivityNarrowing = { ...narrowing, q: "" };
   const failureCount = useActivityRunsCount(
     scope,
@@ -573,9 +561,7 @@ export default function ActivityPanel({
       feed(isShown("canceled"))
     ),
   };
-  // The run count each section's page was last asked at for a focus, so one page loads at a time.
   const focusPagedAt = useRef<Partial<Record<ActivitySection, number>>>({});
-  // A focus request names an index run with open failures or errors, and an errors request any open error, so each shows the level, search and connectors that list both open sections, and a focus then pages to its run.
   const revealOpenSections = useEffectEvent(() => {
     focusPagedAt.current = {};
     setLevel((current) => {
@@ -603,7 +589,6 @@ export default function ActivityPanel({
       ({ run }) => run.kind === "indexing" && run.attempt.id === focusAttemptId
     )?.ccPairId ?? null;
   const focusListed = focusedPairId !== null;
-  // A focused card lifts its connector's row like a hovered one, until the focus ends.
   const reportFocusedPair = useEffectEvent((ccPairId: number | null) =>
     links.onFocusPair?.(ccPairId)
   );
@@ -616,11 +601,9 @@ export default function ActivityPanel({
   const rangeSet = range !== null;
   useEffect(() => {
     if (focusAttemptId === null || focusListed) return;
-    // Pages only once the reset above shows the unnarrowed sections, or the page lands on a feed about to start over.
     if (!focusRevealed) return;
     const focusFeeds = [openFailures, openErrors];
     if (focusFeeds.every((focusFeed) => !focusFeed.hasMore)) {
-      // Every open run in the chart's span is listed without the focused one, so the span is dropped. A span that lists the run stays.
       const settled = focusFeeds.every(
         (focusFeed) => focusFeed.loaded && !focusFeed.isLoading
       );
@@ -663,12 +646,10 @@ export default function ActivityPanel({
       feed(showResolved && isShown("errors"), errorStatusGroups)
     ),
   ];
-  // Only the enabled feeds, since a disabled one never loads and would hold the panel's loading and empty states.
   const resolvedStates = showResolved
     ? closed.filter((state) => isShown(state.section))
     : [];
 
-  // A card with a panel open stays in its section after its last open error resolves there, until the panel closes.
   const {
     sections: heldOpen,
     hold,
@@ -682,7 +663,6 @@ export default function ActivityPanel({
   );
   const openState = (section: ActivitySection): ActivitySectionState =>
     heldOpen.find((state) => state.section === section) ?? open[section];
-  // Only Resolved lists a closed run: a resolved run with no error rows also matches a section that resolves nothing, and a search finds superseded runs under their open section too.
   const sectionBlock = (section: ActivitySection): Block => {
     const state = openState(section);
     return {
@@ -714,7 +694,6 @@ export default function ActivityPanel({
   const empty = shownStates.every(
     (state) => state.loaded && state.runs.length === 0
   );
-  // Older items of the level, asked for only where Past Activities can show: an empty panel narrowed by the range, with the filters folded, since the design draws none beside open filters.
   const pastCount = useActivityRunsCount(
     scope,
     shownSections,
@@ -740,18 +719,15 @@ export default function ActivityPanel({
     narrowing,
     { level: "errors", statusGroups: errorStatusGroups, pollMs }
   );
-  // A disabled count keeps its last value, so only the levels resolved here count.
   const failuresToResolve = resolvesFailures ? failuresResolvable.count : 0;
   const errorsToResolve = resolvesErrors ? errorsResolvable.count : 0;
   const resolveAllCount = failuresToResolve + errorsToResolve;
-  // Waits until the counts match the search typed.
   const resolveAllSettled =
     searchInput.trim() === search &&
     !failuresResolvable.isLoading &&
     !errorsResolvable.isLoading;
   const resolveAllEnabled =
     canResolveAll && resolveAllSettled && !resolving && resolveAllCount > 0;
-  // Folding keeps the filters, so the toggle reads filled while any is set.
   const filtersActive =
     searchInput.trim() !== "" ||
     level !== DEFAULT_LEVEL ||
@@ -775,7 +751,6 @@ export default function ActivityPanel({
       height="fit"
       className={cn(BESIDE.panel, className)}
       data-testid="connector-activity"
-      // The stack trace opens beside this edge.
       data-side-panel=""
     >
       <Section
@@ -834,7 +809,6 @@ export default function ActivityPanel({
                     aria-label={filterToggleLabel}
                     onClick={() => setFiltersOpen((shown) => !shown)}
                   />
-                  {/* Absent on levels that list nothing open, disabled while nothing shown resolves. */}
                   {canResolveAll && (
                     <Button
                       icon={SvgCheckAll}
@@ -969,7 +943,6 @@ export default function ActivityPanel({
                   </Section>
                 ) : empty ? (
                   <>
-                    {/* The design insets the illustration 24 above and 28 below, 4 and 8 past IllustrationContent's own 20. */}
                     <Section height="fit" className="mt-1 mb-2">
                       <IllustrationContent
                         size="sm"
@@ -979,21 +952,18 @@ export default function ActivityPanel({
                         }
                       />
                     </Section>
-                    {pastCount !== null &&
-                      pastCount > 0 && (
-                        // Opens nothing in place: it widens the time filter so the older runs list.
-                        <Divider
-                          title={t("empty.past")}
-                          foldable
-                          chevronPosition="start"
-                          foldedChevron="down"
-                          open={false}
-                          onOpenChange={() => onClearRange?.()}
-                        />
-                      )}
+                    {pastCount !== null && pastCount > 0 && (
+                      <Divider
+                        title={t("empty.past")}
+                        foldable
+                        chevronPosition="start"
+                        foldedChevron="down"
+                        open={false}
+                        onOpenChange={() => onClearRange?.()}
+                      />
+                    )}
                   </>
                 ) : (
-                  // A block whose loaded cards all repeat under Resolved keeps its "more", so older runs stay reachable.
                   blocks
                     .filter(
                       (block) =>

@@ -9,10 +9,6 @@ import { copyText } from "@opal/utils";
 import { SvgAlertTriangle, SvgCheck, SvgCopy } from "@opal/icons";
 import { useOpalStrings } from "@opal/strings";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 type CopyState = "idle" | "copied" | "error";
 
 /** Omit that distributes over unions, preserving discriminated-union branches. */
@@ -31,10 +27,6 @@ export type CopyButtonProps = DistributiveOmit<
   /** Optional label. When provided, renders a text button. When omitted, renders icon-only. */
   children?: string;
 };
-
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
 
 /**
  * Button that copies text to the clipboard on click.
@@ -112,8 +104,6 @@ export function CopyButton({
     children,
     icon: getIcon(),
     onClick: handleCopy,
-    // A labeled button already says what it does, so only icon-only buttons
-    // get the default tooltip.
     tooltip: tooltip ?? (children === undefined ? strings.copy : undefined),
   } as ButtonProps;
 

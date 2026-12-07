@@ -16,7 +16,6 @@ from onyx.connectors.google_utils.shared_constants import (
 from tests.load_env_vars import load_env_vars
 from tests.utils.secret_names import TestSecret
 
-# Load environment variables at the module level
 load_env_vars()
 
 
@@ -139,7 +138,7 @@ def set_resource_limits() -> None:
     # macos is stingy ... these tests will fail randomly unless the descriptor limit is raised
     RLIMIT_MINIMUM = 2048
     soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
-    desired_soft = min(RLIMIT_MINIMUM, hard)  # Pick your target here
+    desired_soft = min(RLIMIT_MINIMUM, hard)
 
     print(f"Open file limit: soft={soft} hard={hard} soft_required={RLIMIT_MINIMUM}")
 

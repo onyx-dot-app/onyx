@@ -155,10 +155,6 @@ export const SOURCE_DESCRIPTION_KEYS = {
   [ValidSources.Zoom]: "sources.zoom.description",
 } as const satisfies Record<ValidSources, string>;
 
-// ---------------------------------------------------------------------------
-// Source metadata
-// ---------------------------------------------------------------------------
-
 export interface PartialSourceMetadata {
   icon: FC<{ size?: number; className?: string }>;
   displayName: string;
@@ -168,10 +164,7 @@ export interface PartialSourceMetadata {
   oauthSupported?: boolean;
   federated?: boolean;
   federatedTooltip?: string;
-  // Extra terms that the connector catalog search matches, such as acronyms
   searchAliases?: string[];
-  // federated connectors store the base source type if it's a source
-  // that has both indexed connectors and federated connectors
   baseSourceType?: ValidSources;
 }
 
@@ -186,7 +179,6 @@ const slackMetadata = {
   isPopular: true,
   docs: `${DOCS_ADMINS_PATH}/connectors/official/slack`,
   oauthSupported: true,
-  // Federated Slack is available as an option but not the default
   federated: true,
   federatedTooltip:
     "⚠️ WARNING: Federated Slack results in significantly greater latency and lower search quality.",
@@ -194,7 +186,6 @@ const slackMetadata = {
 };
 
 export const SOURCE_METADATA_MAP: SourceMap = {
-  // Knowledge Base & Wikis
   confluence: {
     icon: SvgConfluence,
     displayName: "Confluence",
@@ -300,7 +291,6 @@ export const SOURCE_METADATA_MAP: SourceMap = {
     docs: `${DOCS_ADMINS_PATH}/connectors/official/canvas`,
   },
 
-  // Cloud Storage
   google_drive: {
     icon: SvgGoogleDrive,
     displayName: "Google Drive",
@@ -367,7 +357,6 @@ export const SOURCE_METADATA_MAP: SourceMap = {
     docs: `${DOCS_ADMINS_PATH}/connectors/official/r2`,
   },
 
-  // Ticketing & Task Management
   jira: {
     icon: SvgJira,
     displayName: "Jira",
@@ -429,7 +418,6 @@ export const SOURCE_METADATA_MAP: SourceMap = {
     category: SourceCategory.TicketingAndTaskManagement,
   },
 
-  // Messaging
   slack: slackMetadata,
   federated_slack: slackMetadata,
   teams: {
@@ -484,7 +472,6 @@ export const SOURCE_METADATA_MAP: SourceMap = {
     docs: `${DOCS_ADMINS_PATH}/connectors/official/zulip`,
   },
 
-  // Sales
   salesforce: {
     icon: SvgSalesforce,
     displayName: "Salesforce",
@@ -524,7 +511,6 @@ export const SOURCE_METADATA_MAP: SourceMap = {
     category: SourceCategory.Sales,
   },
 
-  // Code Repository
   github: {
     icon: SvgGitHub,
     displayName: "GitHub",
@@ -545,7 +531,6 @@ export const SOURCE_METADATA_MAP: SourceMap = {
     docs: `${DOCS_ADMINS_PATH}/connectors/official/bitbucket`,
   },
 
-  // Others
   web: {
     icon: SvgGlobe,
     displayName: "Web",
@@ -565,7 +550,7 @@ export const SOURCE_METADATA_MAP: SourceMap = {
     displayName: "Uploaded Files",
     category: SourceCategory.Other,
     docs: `${DOCS_BASE_URL}/overview/core_features/chat#projects`,
-    isPopular: false, // Needs to be false to hide from the Add Connector page
+    isPopular: false,
   },
   chat_artifact: {
     icon: SvgFileText,
@@ -579,21 +564,18 @@ export const SOURCE_METADATA_MAP: SourceMap = {
     category: SourceCategory.AiObservability,
   },
 
-  // Other
   ingestion_api: {
     icon: SvgGlobe,
     displayName: "Ingestion",
     category: SourceCategory.Other,
   },
 
-  // Files of the former user library, kept for stored documents
   craft_file: {
     icon: SvgFileText,
     displayName: "Your Files",
     category: SourceCategory.Other,
   },
 
-  // Placeholder (non-null default)
   not_applicable: {
     icon: SvgGlobe,
     displayName: "Not Applicable",

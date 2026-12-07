@@ -10,8 +10,6 @@ import (
 	"testing"
 )
 
-// newRepo builds a temp directory holding the paths a caller might name, so
-// Resolve's existence checks have something real to stat.
 func newRepo(t *testing.T, paths ...string) string {
 	t.Helper()
 	root := t.TempDir()
@@ -134,8 +132,6 @@ func TestResolveGoTargets(t *testing.T) {
 			want:      []string{"-run", "TestResolve", "-v"},
 		},
 		{
-			// A path outside the named suite is left alone, so go test
-			// reports it rather than us silently pointing somewhere else.
 			name:      "path outside the suite is left for the runner to report",
 			args:      []string{"ods", "cli/internal/tui"},
 			wantSuite: "ods",
@@ -232,8 +228,6 @@ func TestResolveErrors(t *testing.T) {
 		if err == nil {
 			t.Fatal("expected an error for an unknown suite")
 		}
-		// The message has to name the alternatives, since that is the only
-		// discovery path a mistyped suite gets.
 		for _, name := range Names() {
 			if !strings.Contains(err.Error(), name) {
 				t.Fatalf("error %q does not mention suite %q", err, name)

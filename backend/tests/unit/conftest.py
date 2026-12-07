@@ -52,7 +52,5 @@ def _reset_leaked_ee_state() -> Generator[None, None, None]:
     """
     if global_version.is_ee_version():
         global_version.unset_ee()
-        # Entries resolved while the flag was flipped point at EE
-        # implementations; drop them along with the flag.
         fetch_versioned_implementation.cache_clear()
     yield

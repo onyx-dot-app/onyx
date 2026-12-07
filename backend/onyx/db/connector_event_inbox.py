@@ -38,13 +38,11 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# A network fetch in a handler can fail for a reason the next run will not see.
 MAX_EVENT_ATTEMPTS = 5
 _RETRY_BACKOFF_SECONDS = 60
 
 _MAX_ERROR_CHARS = 2000
 
-# First key of the two-key advisory lock that serializes one pair's claims.
 _CLAIM_LOCK_NAMESPACE = 7_310_142
 
 
@@ -399,7 +397,6 @@ def settle_events_from_finished_attempts(
     after the generator returns. Returns (completed, released). Does not
     commit.
     """
-    # Skip what another sweep holds, so two sweeps never release one claim.
     claimed = (
         select(
             ConnectorEventInbox.id,
@@ -522,9 +519,6 @@ def get_active_event_cc_pairs(
             .where(
                 Connector.source == source,
                 Connector.input_type == InputType.EVENT,
-                # Not just ACTIVE: a pair is SCHEDULED until its first run
-                # finishes, and a provider validates the callback URL during
-                # setup, before any run has happened.
                 ConnectorCredentialPair.status.in_(
                     ConnectorCredentialPairStatus.active_statuses()
                 ),

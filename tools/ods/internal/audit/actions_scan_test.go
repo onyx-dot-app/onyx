@@ -24,8 +24,6 @@ const (
 	changedFilesUntaggedSHA = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 )
 
-// fakeOSV serves canned advisories per action name and records every queried
-// name. Names listed in failing get a 500.
 type fakeOSV struct {
 	t          *testing.T
 	advisories map[string][]osvVuln
@@ -97,7 +95,6 @@ jobs:
       - uses: tj-actions/changed-files@`+changedFilesFixedSHA+`
       - uses: tj-actions/changed-files@`+changedFilesUntaggedSHA+`
 `)
-	// Same ref as ci.yml: collapses into the ci.yml finding.
 	writeFixture(t, root, ".github/workflows/release.yaml", `on: push
 jobs:
   release:
@@ -140,8 +137,6 @@ func loginActionAdvisory() osvVuln {
 	return v
 }
 
-// findingKeys summarizes findings as sorted "id package@version manifest
-// severity title" lines, since the scan does not order its output.
 func findingKeys(findings []Finding) []string {
 	keys := make([]string, 0, len(findings))
 	for _, f := range findings {
@@ -178,13 +173,11 @@ func TestScanActions_matchesAdvisoriesAcrossWorkflowsAndCompositeActions(t *test
 		t.Fatalf("expected findings\n%s\ngot\n%s", strings.Join(want, "\n"), strings.Join(got, "\n"))
 	}
 
-	// One query per action name; skipped files contribute nothing.
 	wantQueried := []string{"actions/checkout", "docker/login-action", "tj-actions/changed-files"}
 	if got := osv.queriedNames(); !reflect.DeepEqual(got, wantQueried) {
 		t.Fatalf("expected queries for %v, got %v", wantQueried, got)
 	}
 
-	// Both SHA pins share a single tag lookup; tag pins need none.
 	wantGH := [][]string{{"api", "repos/tj-actions/changed-files/tags?per_page=100", "--paginate"}}
 	if got := ghArgs(); !reflect.DeepEqual(got, wantGH) {
 		t.Fatalf("expected gh calls %q, got %q", wantGH, got)
@@ -227,8 +220,6 @@ func TestScanActions_toleratesPartialQueryFailures(t *testing.T) {
 }
 
 func TestScanActions_strictFailsOnAnyPartialFailure(t *testing.T) {
-	// writeActionsRepo includes an unparseable composite action, which only the
-	// first case keeps.
 	writeParseableActionsRepo := func(t *testing.T, root string) {
 		writeActionsRepo(t, root)
 		if err := os.Remove(filepath.Join(root, ".github/actions/broken/action.yml")); err != nil {
@@ -487,7 +478,6 @@ func TestExtractCompositeActions_manifestsAreRepoRelative(t *testing.T) {
 	if err != nil {
 		t.Fatalf("extractActions: %v", err)
 	}
-	// Sorted by manifest, then name@ref, regardless of walk order.
 	want := []actionRef{
 		{Name: "x/x", Ref: "v1", Manifest: ".github/actions/a/action.yml"},
 		{Name: "y/y", Ref: "v2", Manifest: ".github/actions/a/action.yml"},
@@ -498,8 +488,6 @@ func TestExtractCompositeActions_manifestsAreRepoRelative(t *testing.T) {
 	}
 }
 
-// rejectingExtractor stands in for the github/actions extractor, which never
-// rejects content on its own, so the strict error paths can be exercised.
 type rejectingExtractor struct{ filesystem.Extractor }
 
 func (rejectingExtractor) Extract(context.Context, *filesystem.ScanInput) (inventory.Inventory, error) {

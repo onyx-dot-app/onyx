@@ -6,8 +6,6 @@ services:
     build:
       context: ../../backend
       dockerfile: Dockerfile
-      # The shipped image; the Dockerfile's default (last) stage is the dev variant
-      # with debugging tools (published with a -dev tag suffix).
       target: runtime
     command: >
       /bin/sh -c "alembic upgrade head &&
@@ -32,7 +30,6 @@ services:
       - MODEL_SERVER_HOST=${MODEL_SERVER_HOST:-inference_model_server}
       - MODEL_SERVER_PORT=${MODEL_SERVER_PORT:-}
       - ENV_SEED_CONFIGURATION=${ENV_SEED_CONFIGURATION:-}
-      # MinIO configuration
       - S3_ENDPOINT_URL=${S3_ENDPOINT_URL:-http://minio:9000}
       - S3_AWS_ACCESS_KEY_ID=${S3_AWS_ACCESS_KEY_ID:-minioadmin}
       - S3_AWS_SECRET_ACCESS_KEY=${S3_AWS_SECRET_ACCESS_KEY:-minioadmin}
@@ -50,8 +47,6 @@ services:
     build:
       context: ../../backend
       dockerfile: Dockerfile
-      # The shipped image; the Dockerfile's default (last) stage is the dev variant
-      # with debugging tools (published with a -dev tag suffix).
       target: runtime
     command: /app/scripts/supervisord_entrypoint.sh
     depends_on:
@@ -71,7 +66,6 @@ services:
       - MODEL_SERVER_PORT=${MODEL_SERVER_PORT:-}
       - INDEXING_MODEL_SERVER_HOST=${INDEXING_MODEL_SERVER_HOST:-indexing_model_server}
       - ENV_SEED_CONFIGURATION=${ENV_SEED_CONFIGURATION:-}
-      # MinIO configuration
       - S3_ENDPOINT_URL=${S3_ENDPOINT_URL:-http://minio:9000}
       - S3_AWS_ACCESS_KEY_ID=${S3_AWS_ACCESS_KEY_ID:-minioadmin}
       - S3_AWS_SECRET_ACCESS_KEY=${S3_AWS_SECRET_ACCESS_KEY:-minioadmin}
@@ -94,7 +88,6 @@ services:
       args:
         - NEXT_PUBLIC_DISABLE_LOGOUT=${NEXT_PUBLIC_DISABLE_LOGOUT:-}
 
-        # Enterprise Edition only
         - NEXT_PUBLIC_THEME=${NEXT_PUBLIC_THEME:-}
     depends_on:
       - api_server
@@ -203,7 +196,6 @@ services:
       && /tmp/run-nginx.sh app.conf.template"
 
   minio:
-    # Same image as docker-compose.template.yml (see the note there).
     image: ${BASE_IMAGE_REGISTRY:-docker.io}/onyxdotapp/minio:RELEASE.2025-07-23T15-54-02Z-cpuv1@sha256:7330be2e7320a7a699b36f72bd06a94d8a21ec9f6f397345d9c38fc6751141f5
     restart: unless-stopped
     # TODO(security): prefix 127.0.0.1: to bind loopback, not 0.0.0.0 (LAN-exposed).
@@ -228,10 +220,7 @@ services:
     restart: unless-stopped
     ports:
       - "6379:6379"
-    # docker silently mounts /data even without an explicit volume mount, which enables
-    # persistence. explicitly setting save and appendonly forces ephemeral behavior.
     command: redis-server --save "" --appendonly no
-    # Use tmpfs to prevent creation of anonymous volumes for /data
     tmpfs:
       - /data
 

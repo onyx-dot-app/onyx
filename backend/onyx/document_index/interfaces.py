@@ -14,22 +14,12 @@ from onyx.document_index.opensearch.constants import DEFAULT_MAX_CHUNK_SIZE
 from onyx.indexing.models import DocMetadataAwareIndexChunk
 from shared_configs.model_server_models import Embedding
 
-# NOTE: "Document" in the naming convention is used to refer to the entire
-# document as represented in Onyx. What is actually stored in the index is the
-# document chunks. By the terminology of most search engines / vector databases,
-# the individual objects stored are called documents, but in this case it refers
-# to a chunk.
-
-
 __all__ = [
-    # Main interfaces - these are what you should inherit from
     "DocumentIndex",
-    # Data models - used in method signatures
     "DocumentInsertionRecord",
     "DocumentSectionRequest",
     "IndexingMetadata",
     "MetadataUpdateRequest",
-    # Capability mixins - for custom compositions or type checking
     "SchemaVerifiable",
     "Indexable",
     "Deletable",
@@ -89,20 +79,9 @@ class ContentMatchRequest(BaseModel):
 
     phrases: list[str]
     filters: IndexFilters
-    # When set, only these documents can match. Unlike
-    # `filters.attached_document_ids`, which widens the knowledge scope, this
-    # narrows the result.
     document_ids: list[str] | None = None
-    # A strict window on the updated date: undated documents never match.
-    # `filters.updated_at_range` instead follows search's looser rules
-    # (FILTER_SEMANTICS.md). Index dates are whole seconds, so both bounds
-    # also admit documents in their boundary second; check exact bounds in
-    # Postgres.
     updated_after: datetime | None = None
     updated_before: datetime | None = None
-    # Documents of these sources match only through one of the cc-pairs in
-    # `restricted_source_cc_pair_ids`, such as a source that censors records
-    # at read time except under a public connector.
     restricted_sources: list[DocumentSource] = Field(default_factory=list)
     restricted_source_cc_pair_ids: list[int] = Field(default_factory=list)
 
@@ -113,13 +92,11 @@ class ContentMatchKey(BaseModel):
     model_config = {"frozen": True}
 
     document_id: str
-    # The ordering date, to the second. None sorts last in either direction.
     date: datetime | None
 
 
 class ContentMatchCount(BaseModel):
     count: int
-    # False when counting stopped at its limit: `count` is then a lower bound.
     is_complete: bool
 
 
@@ -147,7 +124,6 @@ class DocumentSectionRequest(BaseModel):
     document_id: str
     min_chunk_ind: int | None = None
     max_chunk_ind: int | None = None
-    # A given document can have multiple chunking strategies.
     max_chunk_size: int = DEFAULT_MAX_CHUNK_SIZE
 
     @model_validator(mode="after")
@@ -194,15 +170,8 @@ class MetadataUpdateRequest(BaseModel):
     model_config = {"frozen": True}
 
     document_ids: list[str]
-    # Passed in to help with potential optimizations of the implementation. The
-    # keys should be redundant with document_ids.
-    # NOTE: Generally the chunk count should always be known, however for
-    # documents still using the legacy chunk ID system it may not be. Any chunk
-    # count value < 0 should represent an unknown chunk count.
     doc_id_to_chunk_cnt: dict[str, int]
-    # For the ones that are None, there is no update required to that field.
     access: DocumentAccess | None = None
-    # An empty set clears the field.
     cc_pair_ids: set[int] | None = None
     document_sets: set[str] | None = None
     boost: float | None = None
@@ -211,9 +180,6 @@ class MetadataUpdateRequest(BaseModel):
     project_ids: set[int] | None = None
     persona_ids: set[int] | None = None
     source_types: tuple[DocumentSource, ...] | None = None
-    # Source creation time. Patched onto existing chunks without re-embedding when
-    # a connector supplies a creation time for an already-indexed document.
-    # TODO: Can be removed after some time - used for backfill sync
     created_at: datetime | None = None
 
 

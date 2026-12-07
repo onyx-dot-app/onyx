@@ -23,9 +23,6 @@ export interface RehypeStreamingCursorOptions {
   anchor?: boolean;
 }
 
-// The cursor goes after these, never inside: code shows its text verbatim,
-// a link would make the cursor part of it, and KaTeX output is a fixed
-// layout. A closed details block hides its body, so the cursor goes after it.
 const OPAQUE_TAGS = new Set(["pre", "code", "a"]);
 
 function isOpaque(node: Element): boolean {
@@ -58,8 +55,6 @@ function cursor(anchor: boolean): Element {
   };
 }
 
-// A span may not be a direct child of these, so the cursor goes in their
-// last cell or item, or after them.
 const STRUCTURAL_TAGS = new Set([
   "table",
   "thead",
@@ -69,7 +64,6 @@ const STRUCTURAL_TAGS = new Set([
   "ul",
   "ol",
 ]);
-// These hold the cursor even while empty, e.g. a table cell still streaming.
 const CONTAINER_TAGS = new Set(["td", "th", "li"]);
 
 /**
@@ -106,8 +100,6 @@ function insertCursor(
   return true;
 }
 
-// Rehype plugin: put the streaming cursor inline after the last character.
-// Run it last, after the plugins that build the tree it walks.
 export function rehypeStreamingCursor(options?: RehypeStreamingCursorOptions) {
   const anchor = options?.anchor ?? false;
   return (tree: Root) => {

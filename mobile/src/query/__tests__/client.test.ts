@@ -4,7 +4,6 @@ import type { Query } from "@tanstack/react-query";
 import { dehydrateOptions } from "@/query/client";
 import { QUERY_KEYS } from "@/api/query-keys";
 
-// Avoid the real MMKV-backed storage at module load; the persister isn't exercised here.
 jest.mock("@/state/storage", () => ({
   makeMmkvStorage: () => ({
     getItem: () => null,
@@ -59,10 +58,6 @@ describe("dehydrateOptions PII exclusion", () => {
   });
 
   it("persists the source picker's inputs so a send right after launch isn't a guess", () => {
-    /*
-     * Connector *types* and per-agent tool ids — no content, no identity. Excluding them is what
-     * left every cold launch guessing at the user's saved source and tool choices.
-     */
     expect(wouldPersist(QUERY_KEYS.connectorSources(url))).toBe(true);
     expect(wouldPersist(QUERY_KEYS.federatedSources(url))).toBe(true);
     expect(wouldPersist(QUERY_KEYS.agentPreferences(url))).toBe(true);

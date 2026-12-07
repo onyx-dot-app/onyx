@@ -33,7 +33,7 @@ class DATestPAT(BaseModel):
 
     id: int
     name: str
-    token: str | None = None  # Raw token - only present on initial creation
+    token: str | None = None
     token_display: str
     created_at: str
     expires_at: str | None = None
@@ -46,7 +46,7 @@ class DATestScimToken(BaseModel):
 
     id: int
     name: str
-    raw_token: str | None = None  # Only present on initial creation
+    raw_token: str | None = None
     token_display: str
     is_active: bool
     created_at: str
@@ -56,7 +56,7 @@ class DATestScimToken(BaseModel):
 class DATestAPIKey(BaseModel):
     api_key_id: int
     api_key_display: str
-    api_key: str | None = None  # only present on initial creation
+    api_key: str | None = None
     api_key_name: str | None = None
     groups: list[dict] = []
 
@@ -172,7 +172,6 @@ class DATestPersona(BaseModel):
     label_ids: list[int]
     is_featured: bool = False
 
-    # Embedded prompt fields (no longer separate prompt_ids)
     system_prompt: str | None = None
     task_prompt: str | None = None
     datetime_aware: bool = True
@@ -229,17 +228,14 @@ class ErrorResponse(BaseModel):
 class StreamedResponse(BaseModel):
     full_message: str
     assistant_message_id: int
-    # What the question tagged, from its ID packet.
     mentions: list[RecordedMention]
     top_documents: list[SearchDoc]
     used_tools: list[ToolResult]
     tool_call_debug: list[ToolCallDebug] = Field(default_factory=list)
     error: ErrorResponse | None = None
 
-    # Track heartbeat packets for image generation and other tools
     heartbeat_packets: list[dict[str, Any]]
 
-    # Every placed packet in stream order, as {"placement": {...}, "obj": {...}}
     packets: list[dict[str, Any]] = Field(default_factory=list)
 
 
@@ -252,7 +248,6 @@ class DATestGatingType(str, Enum):
 class DATestSettings(BaseModel):
     """General settings"""
 
-    # is float to allow for fractional days for easier automated testing
     maximum_chat_retention_days: float | None = None
     gpu_enabled: bool | None = None
     product_gating: DATestGatingType = DATestGatingType.NONE
@@ -301,12 +296,11 @@ class DATestTool(BaseModel):
     enabled: bool
 
 
-# Discord Bot Models
 class DATestDiscordGuildConfig(BaseModel):
     """Discord guild config model for testing."""
 
     id: int
-    registration_key: str | None = None  # Only present on creation
+    registration_key: str | None = None
     guild_id: int | None = None
     guild_name: str | None = None
     enabled: bool = True

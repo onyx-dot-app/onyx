@@ -6,7 +6,6 @@ import { NextRequest } from "next/server";
 import { POST as logout } from "@/app/auth/logout/route";
 import { SERVER_SIDE_ONLY__AUTH_COOKIE_NAME } from "@/lib/constants";
 
-// Next resolves this build-time marker itself, so it has no module to load here.
 jest.mock("server-only", () => ({}), { virtual: true });
 
 jest.mock("@/lib/utilsSS", () => ({

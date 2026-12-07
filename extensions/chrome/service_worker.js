@@ -10,10 +10,8 @@ import {
   isNewTabOverrideChange,
 } from "./src/utils/storage.js";
 
-// Track side panel state per window
 const sidePanelOpenState = new Map();
 
-// Open welcome page on first install
 chrome.runtime.onInstalled.addListener((details) => {
   if (details.reason === "install") {
     chrome.storage.local.get(
@@ -30,7 +28,6 @@ chrome.runtime.onInstalled.addListener((details) => {
 async function setupSidePanel() {
   if (chrome.sidePanel) {
     try {
-      // Don't auto-open side panel on action click since we have a popup menu
       await chrome.sidePanel.setPanelBehavior({
         openPanelOnActionClick: false,
       });
@@ -87,7 +84,6 @@ async function toggleNewTabOverride() {
       message: `New Tab Override ${newValue ? "enabled" : "disabled"}`,
     });
 
-    // Send a message to inform all tabs about the change
     chrome.tabs.query({}, (tabs) => {
       tabs.forEach((tab) => {
         chrome.tabs.sendMessage(tab.id, {
@@ -101,8 +97,6 @@ async function toggleNewTabOverride() {
   }
 }
 
-// Note: This listener won't fire when a popup is defined in manifest.json
-// The popup will show instead. This is kept as a fallback if popup is removed.
 chrome.action.onClicked.addListener((tab) => {
   openSidePanel(tab.id);
 });

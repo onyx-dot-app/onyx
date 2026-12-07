@@ -35,9 +35,6 @@ from tests.integration.common_utils.test_models import (
     DATestPAT,
     DATestUser,
 )
-
-# Opt this directory into the shared @pytest.mark.secrets / test_secrets
-# infrastructure (see tests/utils/pytest_secrets.py).
 from tests.utils.pytest_secrets import (
     pytest_collection_modifyitems as pytest_collection_modifyitems,
 )
@@ -51,17 +48,8 @@ OPENAI_MODEL_NAME = CI_OPENAI_MODEL
 CLAUDE_CODE_PACKAGE = "@anthropic-ai/claude-code@2.1.221"
 CODEX_PACKAGE = "@openai/codex@0.146.0"
 
-# The dev admin account created by the playwright global setup / first-user
-# registration (see the project CLAUDE.md). Reused here rather than
-# UserManager.create()/reset_all() so this suite never wipes a shared,
-# already-running dev deployment.
 _DEV_ADMIN_EMAIL = "admin_user@example.com"
 
-# Set by the CI integration lane for this directory (see
-# .github/workflows/pr-integration-tests.yml). When truthy, every missing
-# prerequisite fails loudly instead of skipping, so the lane can never go
-# green by silently skipping; locally it stays unset and skips keep dev
-# boxes without npm, a running server, or provider keys usable.
 _STRICT_ENV = "GATEWAY_CLIENT_TESTS_REQUIRED"
 
 
@@ -156,8 +144,6 @@ def gateway_admin(_real_api_server: None) -> DATestUser:  # noqa: ARG001
     its data the way the root `admin_user` fixture does on role mismatch.
     """
     try:
-        # is_admin/is_active are placeholders; login_as_user overwrites them
-        # from the real /me response.
         return UserManager.login_as_user(
             DATestUser(
                 id="",
@@ -217,7 +203,6 @@ def anthropic_provider(
         provider=LlmProviderNames.ANTHROPIC,
         api_key=api_key,
         default_model_name=ANTHROPIC_MODEL_NAME,
-        # Never touch the shared dev deployment's default model.
         set_as_default=False,
     )
     try:

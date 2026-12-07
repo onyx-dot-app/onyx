@@ -1,12 +1,3 @@
-// A no-op `connect_app` tool the agent calls to ask the user to connect an org
-// app it isn't set up for yet. It does nothing itself: `context.ask` pauses the
-// turn and the api-server drives the connect card, then answers allow/deny (see
-// serve_client._handle_connect_app_permission).
-//
-// Module resolution: this file lives in /workspace/opencode-plugins, which has
-// no node_modules, so a bare runtime `import` of the SDK can't resolve. The type
-// import is erased; the `tool` helper is loaded at runtime by absolute path from
-// opencode's bundled SDK (same approach as the other plugins here).
 
 import type { Plugin } from "@opencode-ai/plugin";
 import type { tool as ToolFactory } from "@opencode-ai/plugin/tool";
@@ -50,8 +41,6 @@ export const ConnectApp: Plugin = async () => {
             .describe("One short sentence on why you need it, shown to the user"),
         },
         async execute(args, context) {
-          // Blocks until the user answers; resolves on connect, throws on
-          // decline. Requires opencode.json `connect_app: "ask"` to prompt.
           try {
             await context.ask({
               permission: "connect_app",
@@ -63,8 +52,6 @@ export const ConnectApp: Plugin = async () => {
               },
             });
           } catch {
-            // Return a normal result so the agent keeps control and picks an
-            // alternative, rather than letting the rejection abort the turn.
             return (
               `The user declined to connect external app ${args.external_app_id}. ` +
               `Do not retry connecting ` +

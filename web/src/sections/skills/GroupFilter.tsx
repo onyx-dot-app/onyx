@@ -23,8 +23,6 @@ export function useGroupFilter(items: readonly GroupedItem[]) {
       a.name.localeCompare(b.name, undefined, { sensitivity: "base" })
     );
   }, [items]);
-  // A group that left every item after a refresh clears the filter, so it
-  // does not come back on when the group returns.
   const active = groups.some((group) => group.id === selected)
     ? selected
     : null;

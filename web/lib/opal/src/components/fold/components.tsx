@@ -57,10 +57,6 @@ function Fold({ open, keepMounted = false, id, frame, children }: FoldProps) {
     return () => clearTimeout(timeout);
   }, [open]);
 
-  // Whether the content shows. A transition runs only on an element that
-  // already exists, so opening mounts the content hidden and shows it a frame
-  // later, which lets it fade in after the height. Open from the start, it
-  // shows at once, with no fade on page load.
   const [shown, setShown] = useState<boolean>(open);
   useEffect(() => {
     if (!open) {
@@ -77,7 +73,6 @@ function Fold({ open, keepMounted = false, id, frame, children }: FoldProps) {
     };
   }, [open]);
 
-  // The fade is on the content alone, so a frame around it stays visible.
   const content = (
     <div
       className="opal-fold-content"
@@ -87,9 +82,6 @@ function Fold({ open, keepMounted = false, id, frame, children }: FoldProps) {
     </div>
   );
 
-  // The grid animates the height. A frame wraps the grid rather than sitting
-  // inside its clip, so the frame's own height follows the animation and its
-  // bottom edge, border and all, rides the moving edge.
   const grid = (
     <div className="opal-fold-grid" data-open={open ? "true" : "false"}>
       <div className="opal-fold-inner">{mounted ? content : null}</div>
@@ -101,10 +93,7 @@ function Fold({ open, keepMounted = false, id, frame, children }: FoldProps) {
       id={id}
       className="opal-fold"
       data-open={open ? "true" : "false"}
-      // Fully closed: nothing inside, unless `keepMounted`.
       data-mounted={mounted ? "true" : "false"}
-      // Open or closing: the fold has height. Unlike `data-mounted`, false
-      // once closed even when `keepMounted` keeps the children.
       data-visible={open || closing ? "true" : "false"}
       aria-hidden={!open || undefined}
       inert={!open || undefined}

@@ -1,4 +1,3 @@
-// Binds via `useController`, never `register` — RN `TextInput` emits `onChangeText`, not a DOM event.
 import {
   useController,
   type Control,
@@ -18,7 +17,6 @@ import {
   type TextInputVariant,
 } from "@/components/ui/text-input";
 
-// RN TextInput only handles strings; binding a number/boolean field would corrupt form state.
 type StringFieldPath<TFieldValues extends FieldValues> = {
   [K in FieldPath<TFieldValues>]: FieldPathValue<TFieldValues, K> extends
     string | undefined
@@ -58,7 +56,6 @@ function resolveVariant(
   return "idle";
 }
 
-// Fallback message keeps the error variant and a11y alert in lockstep when an error has no message.
 function errorMessageOf(
   message: string | undefined,
   hasError: boolean,

@@ -1,8 +1,5 @@
 import type { Element, ElementContent, Root } from "hast";
 
-// Blocks get an explicit direction so mixed RTL/LTR messages align per
-// block. dir="auto" fails on loose-list li (their child p carries dir,
-// which the auto algorithm skips), so the direction is computed here.
 const DIRECTIONAL_TAGS = new Set([
   "p",
   "h1",
@@ -27,9 +24,6 @@ const OPAQUE_TAGS = new Set(["code", "pre"]);
 // engines). Digits and punctuation are weak, mirroring first-strong.
 const RTL_MARK = /[\u200F\u061C]/u;
 const LTR_MARK = /\u200E/u;
-// Strong R and AL code points outside the script regex: Hebrew and
-// Arabic signs, Syriac punctuation, NKo digits, the rial sign, and
-// Garay's strong ranges per UCD 16 (its digits are AN and stay weak).
 const RTL_STRONG_EXTRA =
   /[\u05BE\u05C0\u05C3\u05C6\u05F3\u05F4\u0608\u060B\u060D\u061B\u061E\u061F\u066D\u06D4\u0700-\u070D\u07C0-\u07C9\u085E\uFDFC\u{10D4A}-\u{10D65}\u{10D6F}-\u{10D85}\u{10D8E}\u{10D8F}]/u;
 const RTL_SCRIPT =
@@ -69,8 +63,6 @@ function stampDir(node: Root | Element): void {
       node.properties = { ...node.properties, dir: "ltr" };
     } else if (DIRECTIONAL_TAGS.has(node.tagName)) {
       const dir = firstStrongDir(node.children);
-      // No letters at all (bare numbers, emoji): leave the block
-      // unstamped so it inherits its container's direction.
       if (dir) {
         node.properties = { ...node.properties, dir };
       }

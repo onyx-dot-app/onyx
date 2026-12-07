@@ -25,8 +25,6 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# Potential Improvements
-# 1. Support fetching per collection via collection token (configured at connector creation)
 GURU_API_BASE = "https://api.getguru.com/api/v1/"
 GURU_QUERY_ENDPOINT = GURU_API_BASE + "search/query"
 GURU_CARDS_URL = "https://app.getguru.com/card/"
@@ -69,7 +67,7 @@ class GuruConnector(LoadConnector, PollConnector):
         if start_str is not None and end_str is not None:
             params["q"] = f"lastModified >= {start_str} AND lastModified < {end_str}"
 
-        current_url = GURU_QUERY_ENDPOINT  # This is how they handle pagination, a different url will be provided
+        current_url = GURU_QUERY_ENDPOINT
         while True:
             response = session.get(current_url, params=params)
             response.raise_for_status()
@@ -103,7 +101,6 @@ class GuruConnector(LoadConnector, PollConnector):
 
                 boards = [board.get("title") for board in card.get("boards", [])]
                 if boards:
-                    # In UI it's called Folders
                     metadata_dict["folders"] = boards
 
                 collection = card.get("collection", {})
@@ -126,10 +123,8 @@ class GuruConnector(LoadConnector, PollConnector):
                         source=DocumentSource.GURU,
                         semantic_identifier=title,
                         doc_updated_at=latest_time,
-                        # NOTE: doc_created_at population not yet verified against live data
                         doc_created_at=date_created,
                         primary_owners=[author] if author is not None else None,
-                        # Can add verifies and commenters later
                         metadata=metadata_dict,
                     )
                 )

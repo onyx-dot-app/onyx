@@ -49,7 +49,6 @@ function modelTokenVariants(modelName: string): string[][] {
     .split(/[^a-z0-9]+/)
     .filter((token) => token.length > 0)
     .map((token) => {
-      // Display names may shorten long numeric segments to suffixes.
       if (/^\d+$/.test(token) && token.length > 5) {
         return [token, token.slice(-5)];
       }
@@ -197,8 +196,6 @@ async function getModelCountInChatSelector(
 ): Promise<number> {
   const dialog = page.locator('[role="dialog"]').first();
 
-  // When used in expect.poll retries, a previous attempt may leave the
-  // popover open. Ensure a clean state before toggling it.
   if (await dialog.isVisible()) {
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "hidden", timeout: 5000 });
@@ -235,8 +232,6 @@ async function findProviderCard(
   page: Page,
   providerName: string
 ): Promise<Locator> {
-  // Exact, because the Edit and Delete buttons inside the card are labelled
-  // "Edit <name>" / "Delete <name>" and would match a substring.
   return page.getByLabel(providerName, { exact: true }).first();
 }
 
@@ -296,7 +291,6 @@ test.describe("LLM Provider Setup @exclusive", () => {
   test("admin can create, edit, and delete a provider from the LLM setup page", async ({
     page,
   }) => {
-    // Keep this flow deterministic without external LLM connectivity.
     await page.route("**/api/admin/llm/test", async (route) => {
       await route.fulfill({
         status: 200,
@@ -372,8 +366,6 @@ test.describe("LLM Provider Setup @exclusive", () => {
 
     const firstProviderName = uniqueName("PW Baseline Provider");
     const secondProviderName = uniqueName("PW Target Provider");
-    // Use unique model names so the search uniquely identifies the test-created
-    // model and doesn't collide with any pre-existing system provider.
     const ts = Date.now();
     const firstModelName = `pw-baseline-${ts}`;
     const secondModelName = `pw-target-${ts}`;
@@ -393,11 +385,9 @@ test.describe("LLM Provider Setup @exclusive", () => {
     try {
       await apiClient.setProviderAsDefault(firstProviderId, firstModelName);
 
-      // The default model select lives on Default Models, not AI Providers.
       await page.goto(ADMIN_ROUTES.LLM_MODELS.path);
       await page.waitForLoadState("networkidle");
 
-      // Open the Default Model select; its list is portalled.
       await page
         .locator("label")
         .filter({ hasText: "Chat Model" })
@@ -407,9 +397,6 @@ test.describe("LLM Provider Setup @exclusive", () => {
       const listbox = page.getByRole("listbox", { name: "Select model" });
       await listbox.waitFor({ state: "visible", timeout: 10000 });
 
-      // Search for the target model by its display name to filter the list
-      // to just its entry. The list's search box sits above the listbox and
-      // takes focus as it opens; the page has a search field too.
       const secondModelDisplayName = await getModelDisplayName(
         page,
         secondProviderId,
@@ -430,7 +417,6 @@ test.describe("LLM Provider Setup @exclusive", () => {
         .click();
       await defaultResponsePromise;
 
-      // Verify the default switched to the second provider
       await expect
         .poll(async () => {
           const defaultText = await getDefaultTextModel(page);

@@ -11,7 +11,6 @@ pub struct AppState {
     pub config: ConfigStore,
     pub api: Api,
     policy: Mutex<Policy>,
-    // Cached so the keychain is read once per run.
     token: Mutex<Option<(String, String)>>,
     /// The server whose stored session could not be read this run, and why.
     read_failure: Mutex<Option<(String, String)>>,
@@ -52,7 +51,6 @@ impl UploadEntry<'_> {
 
 impl Drop for UploadEntry<'_> {
     fn drop(&mut self) {
-        // A reloaded launcher can reuse the id for a newer upload; leave that one.
         let mut uploads = self.state.uploads.lock().unwrap_or_else(|p| p.into_inner());
         if uploads
             .get(&self.id)
@@ -130,7 +128,6 @@ impl AppState {
                 return Ok(name.clone());
             }
         }
-        // Retried, and only a name the server reported is cached.
         let mut last_error = String::new();
         for attempt in 0..3 {
             if attempt > 0 {
@@ -199,11 +196,6 @@ impl AppState {
         if skips_store(signed_out.as_deref(), server) {
             return None;
         }
-        // A sign-out that could not delete the token: the store is read at
-        // most once per launch for that server (a locked store asks each
-        // time), and any stored token is deleted. Only a new sign-in clears
-        // the record: the stored token can be older than the fingerprints
-        // (a renewal that could not be saved).
         let rejected = self.config.get().rejected_tokens.contains_key(server);
         let tried = rejected && self.rejected_cleanup_tried.swap(true, Ordering::SeqCst);
         let token = match rejected_store_access(rejected, tried) {
@@ -252,7 +244,6 @@ impl AppState {
             .get()
             .trusts_stored_token(server, TOKEN_NEEDS_RECORD)
         {
-            // Left by an earlier install: remove it so it signs no one in.
             if let Err(e) = session_store::clear(server) {
                 log::warn!("could not remove a session from an earlier install: {e}");
             }
@@ -290,9 +281,6 @@ impl AppState {
         if self.epoch() != epoch || self.server().ok().as_deref() != Some(server) {
             return Ok(false);
         }
-        // A rejected-token record goes in the same config write as the
-        // session record: if it fails, the sign-in fails, and the record
-        // still makes the next launch delete the stored token.
         let rejected = self.config.get().rejected_tokens.contains_key(server);
         save_then_record(
             sign_in_writes_config(TOKEN_NEEDS_RECORD, rejected),
@@ -345,8 +333,6 @@ impl AppState {
         if cache.as_ref() != Some(&(server.to_string(), old.to_string())) {
             return false;
         }
-        // The next renewal saves again. Until then the stored token is the
-        // older one, and a failed sign-out rejects both.
         match session_store::store(server, new) {
             Ok(()) => self.store_stale.store(false, Ordering::SeqCst),
             Err(e) => {
@@ -370,8 +356,6 @@ impl AppState {
             Some((cached_server, token)) if cached_server == server => Some(token),
             _ => None,
         };
-        // Each read of a locked store asks for a password: read only when the
-        // stored token can differ from the one in memory.
         let stale = self.store_stale.load(Ordering::SeqCst);
         let stored = if reads_store_at_sign_out(in_memory.is_some(), stale) {
             session_store::load(server).ok().flatten()
@@ -580,7 +564,6 @@ mod tests {
         assert!(sign_in_writes_config(false, true));
         assert!(sign_in_writes_config(true, false));
         assert!(!sign_in_writes_config(false, false));
-        // A failed write fails the sign-in.
         let undone = std::cell::Cell::new(false);
         let result = save_then_record(
             sign_in_writes_config(false, true),
@@ -589,7 +572,6 @@ mod tests {
             || undone.set(true),
         );
         assert!(result.is_err());
-        // The token it stored is deleted again.
         assert!(undone.get());
     }
 
@@ -675,7 +657,6 @@ mod tests {
         assert_eq!(reads, 1, "one unlock prompt per run");
         assert_eq!(failure, Some(("https://a".into(), "locked".into())));
 
-        // Another server reads its own entry.
         let token = read_token(&mut failure, "https://b", true, || {
             Ok(Some("t".to_string()))
         });

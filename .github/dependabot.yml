@@ -1,15 +1,5 @@
 version: 2
 
-# Base image digests are NOT managed here. Dependabot's Docker parser rejects any
-# `FROM` line that interpolates a variable, and every Dockerfile in this repo
-# prefixes its base with the `${BASE_IMAGE_REGISTRY}` build arg, so a `docker`
-# entry finds no dependencies and opens no pull requests. The
-# .github/workflows/update-base-image-digests.yml job covers them instead, by
-# running `ods update-base-digests`.
-#
-# Assignees are NOT set here: Dependabot assigns every listed login. The
-# .github/workflows/dependabot-assignee.yml job assigns each PR to one random
-# person instead.
 updates:
   - package-ecosystem: "github-actions"
     directory: "/"
@@ -68,11 +58,6 @@ updates:
     labels:
       - "dependabot:javascript"
       - "dependabot:sandbox"
-  # backend/requirements/*.txt are exports of uv.lock, written by the uv-export
-  # hooks. Security updates scan every manifest, so they treat these files as
-  # pip manifests and bump one of them alone, which leaves it out of sync with
-  # uv.lock. The uv entry above updates the same packages through uv.lock.
-  # `ignore` also applies to security updates; limit 0 turns off version updates.
   - package-ecosystem: "pip"
     directory: "/backend/requirements"
     schedule:
@@ -80,8 +65,6 @@ updates:
     open-pull-requests-limit: 0
     ignore:
       - dependency-name: "*"
-  # Security updates only (limit 0 turns off version updates). Each Go bump
-  # needs the Craft Firecracker KVM tests.
   - package-ecosystem: "gomod"
     directory: "/microvm"
     schedule:

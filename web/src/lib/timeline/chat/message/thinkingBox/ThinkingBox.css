@@ -1,6 +1,3 @@
-/* ThinkingBox.css */
-
-/* Apply transition to dark mode as well to ensure smooth color changes */
 html {
   transition:
     background-color 0.2s ease-in-out,
@@ -33,7 +30,6 @@ html {
   position: relative;
 }
 
-/* Simple direct rule to prevent border flash in dark mode */
 .dark .thinking-box * {
   border-color: rgba(255, 255, 255, 0.1);
 }
@@ -50,29 +46,24 @@ html {
   perspective: 1000px;
 }
 
-/* More subtle collapsed state */
 .thinking-box__container--collapsed {
   border-color: var(--thinking-border-color);
   opacity: 0.9;
 }
 
-/* No preview - make the bottom border curved too */
 .thinking-box__container--no-preview {
   border-bottom-left-radius: 0.75rem;
   border-bottom-right-radius: 0.75rem;
 }
 
-/* Remove the bottom border when there's no preview */
 .thinking-box__container--no-preview .thinking-box__header {
   border-bottom: none;
 }
 
-/* Style for the transitioning state to prevent flashing */
 .thinking-box__container--transitioning {
   pointer-events: none; /* Prevent interactions during transition */
 }
 
-/* Fix for the flashing white border in dark mode */
 .dark .thinking-box__container--transitioning {
   border-color: rgba(255, 255, 255, 0.1);
 }
@@ -153,7 +144,6 @@ html {
   overflow-wrap: break-word;
 }
 
-/* Preview container (collapsed state) */
 .thinking-box__preview {
   position: relative;
   height: 2.5rem;
@@ -163,7 +153,6 @@ html {
   transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* Active animation styling - highlight active thinking */
 .thinking-box__preview--crawling {
   height: 5rem;
   transition: all 0.5s cubic-bezier(0.16, 1, 0.3, 1);
@@ -182,7 +171,6 @@ html {
   transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* Create fade effect at top and bottom */
 .thinking-box__fade-container::before,
 .thinking-box__fade-container::after {
   content: "";
@@ -196,7 +184,6 @@ html {
   opacity: 0.95;
 }
 
-/* Enhanced gradients with smoother transitions */
 .thinking-box__fade-container::before {
   top: 0;
   background: linear-gradient(
@@ -235,7 +222,6 @@ html {
   );
 }
 
-/* Make gradients more visible during crawling */
 .thinking-box__preview--crawling .thinking-box__fade-container::before,
 .thinking-box__preview--crawling .thinking-box__fade-container::after {
   height: 1.5rem;
@@ -267,7 +253,6 @@ html {
   );
 }
 
-/* Enhanced text during crawling */
 .thinking-box__preview--crawling .thinking-box__preview-text {
   opacity: 0.98;
   font-size: 0.75rem;
@@ -278,7 +263,6 @@ html {
   display: none;
 }
 
-/* Animation for thinking indicator */
 @keyframes pulse {
   0% {
     opacity: 0.5;
@@ -291,7 +275,6 @@ html {
   }
 }
 
-/* Fade in animation */
 @keyframes fadeIn {
   from {
     opacity: 0;
@@ -301,7 +284,6 @@ html {
   }
 }
 
-/* Smooth scrolling effect */
 @keyframes scrollText {
   0% {
     transform: translateY(0);
@@ -323,7 +305,6 @@ html {
   transition: all 0.3s ease;
 }
 
-/* Enhanced masking during crawling */
 .thinking-box__preview--crawling .thinking-box__scroll-content {
   -webkit-mask-image: linear-gradient(
     to bottom,
@@ -342,12 +323,10 @@ html {
   padding: 0.75rem 1rem;
 }
 
-/* Make sure the preview adjusts immediately when new content arrives */
 .thinking-box__preview--crawling .thinking-box__scroll-content {
   transition: height 0.3s ease-out;
 }
 
-/* Enhance visibility of actual content */
 .thinking-box__preview--crawling .thinking-box__preview-text {
   opacity: 0.98;
   font-size: 0.75rem;
@@ -355,12 +334,10 @@ html {
   text-shadow: 0 0 0.1px rgba(0, 0, 0, 0.2);
 }
 
-/* Faster transition for expanding preview */
 .thinking-box__preview {
   transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* Enhanced hover feedback for collapsed header */
 .thinking-box__container--collapsed .thinking-box__header:hover {
   background-color: rgba(0, 0, 0, 0.03);
 }

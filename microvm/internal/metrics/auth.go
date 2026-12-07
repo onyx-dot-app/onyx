@@ -9,7 +9,6 @@ import (
 	"strings"
 )
 
-// maxTokenBytes bounds the token file read.
 const maxTokenBytes = 4096
 
 const bearerPrefix = "Bearer "

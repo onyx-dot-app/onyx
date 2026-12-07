@@ -48,11 +48,9 @@ test.describe("Chat retention control @exclusive", () => {
 
     await security.setCustomRetention("45");
 
-    // In-place conversion: the dropdown is gone, replaced by the input.
     await expect(security.retentionCustomInput).toBeVisible();
     await expect(security.retentionTrigger).toHaveCount(0);
 
-    // 45 is not a preset, so it round-trips back into the custom input.
     await security.reload();
     await expect(security.retentionCustomInput).toHaveValue("45");
   });
@@ -86,7 +84,6 @@ test.describe("Chat retention control @exclusive", () => {
 
     await security.cancelRetentionReduction();
 
-    // The value was not changed.
     await expect(security.retentionTrigger).toHaveValue("Forever");
   });
 });

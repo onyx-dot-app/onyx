@@ -60,10 +60,8 @@ from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.unit.onyx.agents.fakes import ScriptedLLM
 from tests.utils.secret_names import TestSecret
 
-# The provider reports a long cached prefix, so compaction pays.
 CACHED_TOKENS = 150_000
 EARLIER_QUESTION = "The launch code is CEDAR-7919. Write the background."
-# Longer than the kept tail, so compaction summarizes the first exchange.
 EARLIER_ANSWER = "Background noted. " + "Launch background detail. " * 12000
 
 
@@ -123,7 +121,6 @@ class CachedClaude(ScriptedLLM):
         context: GenerationContext | None = None,
     ) -> AssistantMessage:
         self.summaries.append(request)
-        # Who the usage records charge, and the call's time budget.
         self.summary_contexts.append(
             (get_current_user_id(), context.total_timeout_s if context else None)
         )
@@ -131,7 +128,6 @@ class CachedClaude(ScriptedLLM):
 
 
 def _send(text: str, session: ChatSession, user: User) -> list[AnswerStreamPart]:
-    # The web client accepts follow-ups; a turn without them does not qualify.
     return list(
         handle_stream_message_objects(
             new_msg_req=SendMessageRequest(
@@ -173,7 +169,6 @@ def _compaction(sent: MagicMock, response_id: int) -> dict[str, Any]:
 
 
 def _run_task(kwargs: dict[str, Any], **overrides: Any) -> None:
-    # Typed loosely: celery's stubs do not know the task's keyword arguments.
     task: Any = compact_chat_before_cache_expiry
     task.run(**{**kwargs, **overrides})
 
@@ -183,7 +178,6 @@ def _chat(
 ) -> tuple[User, ChatSession]:
     user = make_test_user(name)
     session = create_chat_session(db_session, user)
-    # A named chat is not auto-named, so no other request reads the model.
     session.description = "Launch planning"
     db_session.commit()
     return user, session
@@ -228,7 +222,6 @@ def test_idle_chat_is_compacted_before_its_cache_expires(
         kwargs = call.kwargs["kwargs"]
         assert kwargs["tenant_id"] == get_current_tenant_id()
         assert kwargs["chat_session_id"] == str(session.id)
-        # The 300 s Claude entry counts from the turn's last request.
         assert sent_at - 1 <= kwargs["deadline"] - 300 <= time.time()
         assert call.kwargs["queue"] == OnyxCeleryQueues.CHAT_COMPACTION
         assert call.kwargs["expires"] == datetime.fromtimestamp(kwargs["deadline"], UTC)
@@ -240,7 +233,6 @@ def test_idle_chat_is_compacted_before_its_cache_expires(
                 final_answer(_send("What is the code?", session, user))
                 == "The code is CEDAR-7919."
             )
-        # The entry expires in 40 s, which bounds the summary call.
         _run_task(kwargs, deadline=int(time.time()) + 40)
         summaries = _summaries(db_session, session.id)
         if moved_on:
@@ -248,7 +240,6 @@ def test_idle_chat_is_compacted_before_its_cache_expires(
             assert not summaries
             return
 
-        # The summary request extends the next turn's request.
         assert len(model.summaries) == 1
         charged_user, timeout = model.summary_contexts[0]
         assert charged_user == str(user.id)
@@ -298,8 +289,6 @@ def test_compaction_skips_a_chat_whose_cache_entry_no_longer_applies(
 ) -> None:
     user, session = _chat(db_session, make_test_user, "cache-expiry-skip")
     model = _model("The plan is ready.", "The revised plan is ready.")
-    # Project and agent instructions reach the request as a user message
-    # before the conversation.
     instructions = "Write for the launch team."
     with (
         patch("onyx.chat.process_message.get_llm_for_persona", return_value=model),
@@ -331,7 +320,6 @@ def test_compaction_skips_a_chat_whose_cache_entry_no_longer_applies(
             )
             final_answer(regenerated)
             kwargs = _compaction(sent, _response_id(regenerated))
-            # The user selects the first answer again.
             question = db_session.get(ChatMessage, question_id)
             assert question is not None
             question.latest_child_message_id = _response_id(latest)
@@ -343,7 +331,6 @@ def test_compaction_skips_a_chat_whose_cache_entry_no_longer_applies(
         if change == "model-switch":
             model.model_name = "claude-sonnet-4-5"
         elif change == "provider-switch":
-            # The same model through another saved provider configuration.
             model.model_configuration_id = 2
         elif change == "instructions":
             instructions = "Write for the finance team."
@@ -365,7 +352,6 @@ def test_compaction_skips_a_chat_whose_cache_entry_no_longer_applies(
             _run_task(kwargs, **overrides)
     assert not model.summaries
     assert not _summaries(db_session, session.id)
-    # An expected outcome, not a failure.
     assert not [record for record in caplog.records if record.levelname == "ERROR"]
 
 
@@ -374,9 +360,6 @@ def test_no_task_when_compaction_would_summarize_only_the_first_question(
     db_session: Session, make_test_user: MakeTestUser, sent: MagicMock
 ) -> None:
     user, session = _chat(db_session, make_test_user, "cache-expiry-short-tail")
-    # A long first question and a short exchange after it: the kept tail
-    # holds everything after the question, so the summary would hold no
-    # model output to anchor the cache-reading request.
     model = CachedClaude(
         [Delta(content="Noted."), Delta(content="Entry 0.")],
         summary="Unused.",
@@ -436,7 +419,6 @@ def test_a_rebuild_keeps_the_sandbox_copy_generation(
         tools, turn = construct_chat_tools(setup, user, 0, CancellationSignal(), False)
         assert turn is not None and any(tool.name for tool in tools)
         assert cache.get(key) == before
-        # A turn that runs its tools takes the next generation.
         construct_chat_tools(
             setup.model_copy(update={"request_rebuild": False}),
             user,
@@ -470,8 +452,6 @@ def test_rebuilt_request_reads_the_prompt_cache_of_the_last_turn(
     test_secrets: dict[TestSecret, str],
 ) -> None:
     user, session = _chat(db_session, make_test_user, "cache-expiry-live")
-    # The kept tail is a fifth of the limit, so the second ledger keeps the
-    # first exchange out of it.
     model = SummaryRecordingClaude(
         api_key=test_secrets[TestSecret.ANTHROPIC_API_KEY],
         model_provider="anthropic",
@@ -480,7 +460,6 @@ def test_rebuilt_request_reads_the_prompt_cache_of_the_last_turn(
         temperature=0,
     )
     model.summaries = []
-    # A unique prefix keeps earlier runs' cache entries out of the measurement.
     run = uuid4().hex
 
     def ledger(name: str, entries: int) -> str:
@@ -491,7 +470,6 @@ def test_rebuilt_request_reads_the_prompt_cache_of_the_last_turn(
 
     with (
         patch("onyx.chat.process_message.get_llm_for_persona", return_value=model),
-        # Too short to pay; the task still carries the last request's digest.
         patch(
             "onyx.chat.cache_expiry.compaction_before_expiry_pays",
             return_value=True,
@@ -510,12 +488,10 @@ def test_rebuilt_request_reads_the_prompt_cache_of_the_last_turn(
             user,
         )
         final_answer(latest)
-        # The rebuilt request's head matches the head the turn sent.
         _run_task(_compaction(sent, _response_id(latest)))
     assert len(model.summaries) == 1
     usage = model.summaries[0].usage
     assert usage is not None
     print("Compaction usage:", usage.model_dump())
-    # prompt_tokens includes the cached tokens that were read.
     assert usage.cache_read_input_tokens >= 0.8 * usage.prompt_tokens
     assert len(_summaries(db_session, session.id)) == 1

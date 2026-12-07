@@ -184,7 +184,6 @@ def test_step_inputs_reach_the_model_and_survive_partial_generation(
     snapshot = run.snapshot()
     accepted = snapshot.steps[1].input_messages[0]
     assert "Child found the answer" in accepted.text
-    # Accepted history keeps provenance; content metadata served preparation only.
     assert accepted.metadata == InputMessageMetadata(
         source=InputSource.AGENT_RESULT, source_run_id="child"
     )

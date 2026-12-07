@@ -84,7 +84,6 @@ class HighspotConnector(LoadConnector, PollConnector, SlimConnectorWithPermSync)
         if self._client is None:
             if not self.key or not self.secret:
                 raise ConnectorMissingCredentialError("Highspot")
-            # Ensure highspot_url is a string, use default if None
             base_url = (
                 self.highspot_url
                 if self.highspot_url is not None
@@ -193,11 +192,9 @@ class HighspotConnector(LoadConnector, PollConnector, SlimConnectorWithPermSync)
                                         "Item %s details not found, skipping", item_id
                                     )
                                     continue
-                                # Apply time filter if specified
                                 if start or end:
                                     updated_at = item_details.get("date_updated")
                                     if updated_at:
-                                        # Convert to datetime for comparison
                                         try:
                                             updated_time = datetime.fromisoformat(
                                                 updated_at
@@ -255,7 +252,6 @@ class HighspotConnector(LoadConnector, PollConnector, SlimConnectorWithPermSync)
                                         doc_updated_at=_parse_highspot_timestamp(
                                             item_details.get("date_updated")
                                         ),
-                                        # NOTE: doc_created_at population not yet verified against live data
                                         doc_created_at=_parse_highspot_timestamp(
                                             item_details.get("date_added")
                                         ),
@@ -324,7 +320,6 @@ class HighspotConnector(LoadConnector, PollConnector, SlimConnectorWithPermSync)
         can_download = item_details.get("can_download", False)
         content_type = item_details.get("content_type", "")
 
-        # Extract title and description once at the beginning
         title, description = self._extract_title_and_description(item_details)
         default_content = f"{title}\n{description}"
         logger.info(
@@ -348,7 +343,6 @@ class HighspotConnector(LoadConnector, PollConnector, SlimConnectorWithPermSync)
                 and can_download
             ):
                 content_response = self.client.get_item_content(item_id)
-                # Process and extract text from binary content based on type
                 if content_response:
                     text_content = extract_file_text(
                         BytesIO(content_response), content_name, False
@@ -445,8 +439,6 @@ class HighspotConnector(LoadConnector, PollConnector, SlimConnectorWithPermSync)
                                 logger.warning("Item without ID found, skipping")
                                 continue
 
-                            # Prefer the list payload; fall back to a per-item
-                            # detail fetch when the list omits the creation time.
                             date_added = item.get("date_added")
                             if date_added is None:
                                 try:
@@ -466,7 +458,6 @@ class HighspotConnector(LoadConnector, PollConnector, SlimConnectorWithPermSync)
                             slim_doc_batch.append(
                                 SlimDocument(
                                     id=f"HIGHSPOT_{item_id}",
-                                    # NOTE: doc_created_at population not yet verified against live data
                                     doc_created_at=_parse_highspot_timestamp(
                                         date_added
                                     ),

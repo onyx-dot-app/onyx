@@ -104,7 +104,6 @@ def extract_and_stage_tabular_file(
         link=link,
         skip_content=skip_content,
     )
-    # rewind so the callback can re-read what extraction consumed
     file.seek(0)
     staged_file_id = raw_file_callback(file, content_type)
 

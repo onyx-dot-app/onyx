@@ -5,8 +5,6 @@ import (
 	"fmt"
 )
 
-// ext4UUID returns the UUID in an ext4 superblock (first 4 KiB of the
-// device), or "" if there is no ext4 magic.
 func ext4UUID(b []byte) string {
 	const sb = 1024
 	if len(b) < sb+0x78 || binary.LittleEndian.Uint16(b[sb+0x38:]) != 0xEF53 {

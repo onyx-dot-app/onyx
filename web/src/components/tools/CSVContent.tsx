@@ -1,5 +1,4 @@
 import { parseCsv } from "@/lib/csv";
-// CsvContent
 import { IconLoader } from "@opal/loaders";
 import React, { useState, useEffect } from "react";
 import {
@@ -23,8 +22,6 @@ const CsvContent: React.FC<ContentComponentProps> = ({
   const [headers, setHeaders] = useState<string[]>([]);
   const [isFetching, setIsFetching] = useState(true);
 
-  // Cache parsed CSV across mounts so closing other modals doesn't force a refetch.
-  // Keyed by file id; safe because chat file ids are unique.
   const cacheKey = fileDescriptor.id;
   const cached = csvCache.get(cacheKey);
 

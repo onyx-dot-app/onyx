@@ -12,7 +12,6 @@ PROJECT_URL_PAT = "projects"
 JIRA_SERVER_API_VERSION = os.environ.get("JIRA_SERVER_API_VERSION") or "2"
 JIRA_CLOUD_API_VERSION = os.environ.get("JIRA_CLOUD_API_VERSION") or "3"
 
-# Permission sync reads who holds this permission in each project.
 BROWSE_PROJECTS_PERMISSION = "BROWSE_PROJECTS"
 HOLDER_TYPE_ANYONE = "anyone"
 HOLDER_TYPE_APPLICATION_ROLE = "applicationRole"
@@ -28,8 +27,6 @@ SUPPORTED_STATIC_HOLDER_TYPES = {
     HOLDER_TYPE_GROUP,
 }
 
-# Jira DC/Server returns project-role actors flat with this `type` discriminator;
-# Jira Cloud v3 instead wraps them in nested `actorGroup` / `actorUser` objects.
 ATLASSIAN_GROUP_ROLE_ACTOR_TYPE = "atlassian-group-role-actor"
 ATLASSIAN_USER_ROLE_ACTOR_TYPE = "atlassian-user-role-actor"
 
@@ -113,7 +110,6 @@ def extract_jira_project(url: str) -> tuple[str, str]:
     parsed_url = urlparse(url)
     jira_base = parsed_url.scheme + "://" + parsed_url.netloc
 
-    # Split the path by '/' and find the position of 'projects' to get the project name
     split_path = parsed_url.path.split("/")
     if PROJECT_URL_PAT in split_path:
         project_pos = split_path.index(PROJECT_URL_PAT)
@@ -136,7 +132,7 @@ def get_comment_strs(
         try:
             author: dict[str, Any] = comment.get("author") or {}
             if author.get("emailAddress") in comment_email_blacklist:
-                continue  # Skip adding comment if author's email is in blacklist
+                continue
 
             comment_strs.append(rich_text(comment.get("body")))
         except Exception as e:

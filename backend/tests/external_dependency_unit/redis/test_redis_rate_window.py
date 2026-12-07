@@ -73,7 +73,6 @@ def test_a_request_takes_its_cost_from_the_window(windows: RedisRateWindows) -> 
 
     assert windows.try_acquire([window], cost=400) == 0
     assert windows.try_acquire([window], cost=400) == 0
-    # 800 of 1000 are taken: 300 more do not fit, 200 do.
     assert 0 < windows.try_acquire([window], cost=300) <= 10
     assert windows.try_acquire([window], cost=200) == 0
 
@@ -147,7 +146,6 @@ def test_a_short_window_cannot_pass_the_budget_of_the_period(tenant_id: str) -> 
 
     taken = 0
     for _ in range(6):
-        # As if the short window emptied between the requests.
         limiter._windows.delete(short_window)
         if limiter.try_acquire(_API, 100) == 0:
             taken += 100
@@ -194,7 +192,6 @@ def test_a_refused_share_over_the_threshold_cuts_gently(
     window = RateWindow(key="w", limit=100, period_seconds=10)
     _send(windows, window, 500)
 
-    # 15 of 500 is 3 %: over the threshold, under a storm.
     result = windows.report_refusals(window, count=15)
 
     assert result == RefusalResult(
@@ -208,7 +205,6 @@ def test_a_storm_cuts_to_the_accepted_share(windows: RedisRateWindows) -> None:
     window = RateWindow(key="w", limit=100, period_seconds=10)
     _send(windows, window, 100)
 
-    # Google refused 70 of 100: the window keeps the 30 % that it accepted.
     result = windows.report_refusals(window, count=70)
 
     assert result == RefusalResult(
@@ -228,7 +224,6 @@ def test_no_second_cut_in_the_hold(windows: RedisRateWindows) -> None:
     _send(windows, window, 500)
     assert windows.report_refusals(window, count=15).applied
 
-    # The same burst goes on, at a share under a storm.
     _send(windows, window, 500)
     result = windows.report_refusals(window, count=15)
 
@@ -243,7 +238,6 @@ def test_a_storm_cuts_again_in_the_hold_after_the_recut_time(
     _send(windows, window, 100)
     assert windows.report_refusals(window, count=50).share == 0.5
 
-    # Too soon: the window has not seen the lower rate yet.
     _send(windows, window, 100)
     assert not windows.report_refusals(window, count=50).applied
 
@@ -296,12 +290,10 @@ def test_a_late_refusal_does_not_cut_again(
     first = windows.report_refusals(window, count=50, epoch=0)
     assert (first.share, first.applied) == (0.5, True)
 
-    # The rest of the burst arrives late: no cut, and no count.
     for _ in range(5):
         late = windows.report_refusals(window, count=50, epoch=0)
         assert (late.share, late.applied, late.late) == (0.5, False, True)
 
-    # Google goes on refusing the requests sent at the lower share.
     after = windows.try_acquire_with_shares([window], cost=0, requests=100)
     assert after.epochs == [1]
     again = windows.report_refusals(window, count=50, epoch=1)
@@ -318,12 +310,8 @@ def test_the_share_grows_fast_below_the_ceiling_and_slowly_near_it(
     monkeypatch.setattr(redis_rate_window, "SLOW_GROW_STEP", 0.02)
     monkeypatch.setattr(redis_rate_window, "SLOW_ZONE", 0.8)
     window = RateWindow(key="w", limit=1000, period_seconds=10)
-    # A storm cuts from 100 % to 50 %: the ceiling is 50 %.
     windows.try_acquire_with_shares([window], cost=600, requests=100)
     assert windows.report_refusals(window, count=50).share == 0.5
-    # Google refuses 90 % of the requests after the cut, while its quota
-    # recovers from the burst. The second cut goes to the floor, and the
-    # ceiling keeps 90 % of 50 %.
     windows.try_acquire_with_shares([window], cost=0, requests=100)
     assert windows.report_refusals(window, count=90, epoch=1).share == 0.1
 
@@ -331,12 +319,9 @@ def test_the_share_grows_fast_below_the_ceiling_and_slowly_near_it(
         time.sleep(0.12)  # test-flakes: allow the window reads the Redis clock
         return windows.try_acquire_with_shares([window], cost=0).shares[0]
 
-    # No growth in the hold.
     assert windows.try_acquire_with_shares([window], cost=0).shares[0] == 0.1
     time.sleep(0.3)  # test-flakes: allow the window reads the Redis clock
     grown = [share_after_one_interval() for _ in range(7)]
-    # Fast steps up to 80 % of the ceiling of 45 %, then slow steps. Past the
-    # ceiling, the ceiling moves up and the steps stay slow.
     assert grown == [0.2, 0.3, 0.4, 0.42, 0.44, 0.46, 0.48]
 
 
@@ -344,7 +329,6 @@ def test_a_cut_resets_the_refused_share(windows: RedisRateWindows) -> None:
     window = RateWindow(key="w", limit=100, period_seconds=10)
     _send(windows, window, 500)
     assert windows.report_refusals(window, count=15).applied
-    # The refusals before the cut do not count after it.
     _send(windows, window, 1000)
     assert windows.report_refusals(window).refused_share == 0.001
 
@@ -387,7 +371,6 @@ def test_a_user_cut_does_not_slow_another_user(tenant_id: str) -> None:
     limiter = _limiter(tenant_id, per_credential=10_000, per_user=1000)
     _send_requests(limiter, "a@x.com", 100)
 
-    # Google answered 403 userRateLimitExceeded to half of user A's requests.
     limiter.report_rate_limit(_API, "a@x.com", user_scope=True, count=50)
 
     assert limiter.try_acquire(_API, 500, "a@x.com") == 0
@@ -416,7 +399,6 @@ def test_a_user_refusal_does_not_count_for_the_project(tenant_id: str) -> None:
     _send_requests(limiter, "a@x.com", 100)
     limiter.report_rate_limit(_API, "a@x.com", user_scope=True, count=50)
 
-    # The project's refused share is still 0: one more refusal does not cut.
     limiter.report_rate_limit(_API, "a@x.com", user_scope=False, count=1)
     assert limiter.try_acquire(_API, 1000, "b@x.com") == 0
 
@@ -431,7 +413,6 @@ def test_the_requests_model_counts_each_call_as_one(tenant_id: str) -> None:
 def test_the_requests_model_counts_each_request_of_a_batch(tenant_id: str) -> None:
     limiter = _limiter(tenant_id, per_credential=3, per_user=None, count_requests=True)
     assert limiter.try_acquire(_API, 10, "a@x.com", request_count=2) == 0
-    # 2 of 3 requests are taken: a batch of 2 more does not fit, 1 does.
     assert limiter.try_acquire(_API, 10, "a@x.com", request_count=2) > 0
     assert limiter.try_acquire(_API, 10, "a@x.com") == 0
 
@@ -490,7 +471,6 @@ def test_a_call_takes_its_slot_over_the_budget_after_the_longest_wait(
     limiter.acquire(_API, 100)
     assert 0.3 <= time.monotonic() - started < 3
     assert overdrafts() == before + 1
-    # The window counts the slot that the call took over the budget.
     assert limiter.try_acquire(_API, 1) > 0
 
 
@@ -519,7 +499,6 @@ def test_a_new_call_does_not_take_the_room_that_a_waiter_waits_for(
 
     time.sleep(0.35)  # test-flakes: allow the window reads the Redis clock
 
-    # The window is empty, but the waiter came first and waits for 2 units.
     assert limiter.try_acquire(_API, 1) > 0
     assert limiter.try_acquire(_API, 2, turn=turn) == 0
 
@@ -532,7 +511,6 @@ def test_a_priority_call_goes_before_the_bulk_waiters(tenant_id: str) -> None:
 
     time.sleep(0.35)  # test-flakes: allow the window reads the Redis clock
 
-    # Group sync comes later, but it does not wait behind conversion.
     assert limiter.try_acquire(_API, 1, turn=WaitTurn(token="sync")) == 0
     assert limiter.try_acquire(_API, 1, turn=conversion) > 0
 
@@ -577,7 +555,6 @@ def test_every_call_of_a_bulk_worker_waits_after_the_other_callers(
     )
     conversion.acquire(_API, 1)
 
-    # A listing call of the conversion worker is bulk too.
     thread = threading.Thread(
         target=lambda: pytest.raises(ConnectorStopSignal, conversion.acquire, _API, 1)
     )
@@ -595,7 +572,6 @@ def test_every_call_of_a_bulk_worker_waits_after_the_other_callers(
     thread.join(timeout=10)
 
     assert len(queue) == 1
-    # A bulk place sorts after the place of every priority waiter.
     assert queue[0][1] >= 10**13
 
 
@@ -634,7 +610,6 @@ def test_a_stopped_call_gives_up_its_place(tenant_id: str) -> None:
     assert len(errors) == 1
 
     time.sleep(0.5)  # test-flakes: allow the window reads the Redis clock
-    # No waiter is left before a new call.
     assert limiter.try_acquire(_API, 1) == 0
 
 
@@ -658,9 +633,6 @@ def test_the_factory_builds_the_drive_limiter_and_wires_the_stop_signal(
         source_api_limiter.GOOGLE_DRIVE_BUDGETS,
         "drive",
         source_api_limiter.GOOGLE_DRIVE_BUDGETS["drive"].model_copy(
-            # 1800 units a minute is 300 in each 10 s window. Units, whatever
-            # quota model the environment sets. The full window from the
-            # start: test_source_api_limiter_gates tests the start share.
             update={
                 "per_credential": 1800,
                 "count_requests": False,
@@ -675,11 +647,9 @@ def test_the_factory_builds_the_drive_limiter_and_wires_the_stop_signal(
     )
     assert isinstance(limiter, RedisSourceApiLimiter)
     try:
-        # Three list pages fill the project window of 300 units.
         for _ in range(3):
             limiter.acquire("drive", 100, "a@x.com")
         assert limiter.try_acquire("drive", 100, "b@x.com") > 0
-        # The Docs API has its own budget.
         assert limiter.try_acquire("docs", 1, "a@x.com") == 0
 
         stop = True
@@ -726,7 +696,6 @@ def test_the_limiter_metrics_show_a_cut_and_the_recovery(
     monkeypatch.setattr(redis_rate_window, "GROW_INTERVAL_SECONDS", 0.1)
     monkeypatch.setattr(redis_rate_window, "GROW_STEP", 0.25)
     monkeypatch.setattr(redis_rate_window, "SLOW_GROW_STEP", 0.25)
-    # Only this test's users count toward the user gauges.
     monkeypatch.setattr(
         source_api_metrics, "_user_budgets", source_api_metrics._UserBudgets()
     )
@@ -755,10 +724,8 @@ def test_the_limiter_metrics_show_a_cut_and_the_recovery(
     assert limiter.try_acquire(_API, 1, "a@x.com") == 0
     assert (budget("project"), budget("user")) == (1000, 100)
 
-    # A storm: half of 20 requests refused.
     assert limiter.try_acquire(_API, 0, "a@x.com", request_count=19) == 0
     limiter.report_rate_limit(_API, "a@x.com", user_scope=False, count=10)
-    # More pushback for requests sent before the cut does not cut again.
     late = sample("onyx_source_api_limiter_late_refusals_total", scope="project")
     limiter.report_rate_limit(_API, "a@x.com", user_scope=False, count=10)
     assert (
@@ -772,7 +739,6 @@ def test_the_limiter_metrics_show_a_cut_and_the_recovery(
     assert cuts("user") == user_cuts + 1
     assert sample("onyx_source_api_limiter_cut_users") == 1
 
-    # After the hold, each request reads the grown share.
     time.sleep(0.45)  # test-flakes: allow the window reads the Redis clock
     assert limiter.try_acquire(_API, 1, "a@x.com") == 0
     assert (budget("project"), budget("user")) == (750, 75)

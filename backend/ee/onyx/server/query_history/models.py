@@ -16,7 +16,6 @@ from onyx.db.models import (
     TaskQueueState,
 )
 
-# Messages that clients do not display as conversation turns.
 HIDDEN_MESSAGE_TYPES = frozenset({MessageType.SYSTEM, MessageType.AGENT_RESULTS})
 
 
@@ -36,7 +35,6 @@ class MessageSnapshot(BaseModel):
     feedback_type: QAFeedbackType | None
     feedback_text: str | None
     time_created: datetime
-    # Messages a response accepted while it ran, in model order.
     accepted_inputs: list[AcceptedChatInputRecord] = []
 
     @classmethod
@@ -175,8 +173,6 @@ class ChatSessionSnapshot(BaseModel):
 
 class QuestionAnswerPairSnapshot(BaseModel):
     chat_session_id: UUID
-    # 1-indexed message number in the chat_session
-    # e.g. the first message pair in the chat_session is 1, the second is 2, etc.
     message_pair_num: int
     user_message: str
     accepted_inputs: list[AcceptedChatInputRecord]
@@ -194,8 +190,6 @@ class QuestionAnswerPairSnapshot(BaseModel):
         cls,
         chat_session_snapshot: ChatSessionSnapshot,
     ) -> list["QuestionAnswerPairSnapshot"]:
-        # Each answer pairs with the user message before it. An automatic
-        # follow-up answers a hidden question, so it pairs with no user message.
         message_pairs: list[tuple[MessageSnapshot | None, MessageSnapshot]] = []
         question: MessageSnapshot | None = None
         for message in chat_session_snapshot.messages:
@@ -270,8 +264,6 @@ class QueryHistoryExport(BaseModel):
             status=task_queue_state.status,
             start=datetime.fromisoformat(start),
             end=datetime.fromisoformat(end),
-            # start_time moves when the job starts or fails. The request time
-            # is the register time.
             start_time=task_queue_state.register_time,
         )
 

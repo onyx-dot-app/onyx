@@ -53,7 +53,6 @@ class UsagePeriod(BaseModel):
 
     anchor: WindowAnchor
     start: datetime
-    # None means the period never ends.
     end: datetime | None = None
 
     @field_validator("start", "end")

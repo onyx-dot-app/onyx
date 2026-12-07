@@ -9,7 +9,6 @@ import { useFormatBytes } from "@/hooks/useFormatBytes";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type { SkillLimitUsersResponse } from "@/lib/skills/limits";
 
-// Users the banner names; the rest show as a count.
 const SHOWN_USERS = 10;
 
 /** Admin banner: the active users past the per-user skill limit. */

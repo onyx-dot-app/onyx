@@ -21,7 +21,7 @@ from shared_configs.configs import MULTI_TENANT
 class ApiKeyDescriptor(BaseModel):
     api_key_id: int
     api_key_display: str
-    api_key: str | None = None  # only present on initial creation
+    api_key: str | None = None
     api_key_name: str | None = None
     groups: list[UserGroupInfo]
 
@@ -32,7 +32,7 @@ def generate_api_key(tenant_id: str | None = None) -> str:
     if not MULTI_TENANT or not tenant_id:
         return API_KEY_PREFIX + secrets.token_urlsafe(API_KEY_LENGTH)
 
-    encoded_tenant = quote(tenant_id)  # URL encode the tenant ID
+    encoded_tenant = quote(tenant_id)
     return f"{API_KEY_PREFIX}{encoded_tenant}.{secrets.token_urlsafe(API_KEY_LENGTH)}"
 
 
@@ -41,8 +41,6 @@ def _deprecated_hash_api_key(api_key: str) -> str:
 
 
 def hash_api_key(api_key: str) -> str:
-    # NOTE: no salt is needed, as the API key is randomly generated
-    # and overlaps are impossible
     if api_key.startswith(API_KEY_PREFIX):
         return hashlib.sha256(api_key.encode("utf-8")).hexdigest()
 
@@ -67,5 +65,5 @@ def get_hashed_api_key_from_request(request: Request) -> str | None:
         request,
         valid_prefixes=[API_KEY_PREFIX, DEPRECATED_API_KEY_PREFIX],
         hash_fn=hash_api_key,
-        allow_non_bearer=True,  # API keys historically support both formats
+        allow_non_bearer=True,
     )

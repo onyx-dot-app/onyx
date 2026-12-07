@@ -34,7 +34,6 @@ func TestMemoryKnobs(t *testing.T) {
 			t.Errorf("%s = %q, want %q", p, got, want)
 		}
 	}
-	// A kernel without page reporting has no knob.
 	PageReportingOrderPath = filepath.Join(dir, "missing")
 	if err := SetPageReportingOrder(0); err == nil {
 		t.Error("missing knob accepted")

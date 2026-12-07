@@ -36,8 +36,6 @@ def _with_appearance_cookie(
 ) -> dict[str, str]:
     headers = dict(user.headers)
     if appearance_cookie is not None:
-        # The client's cookie jar is skipped when a request has a Cookie
-        # header, so the appearance cookie joins the auth cookie there.
         headers["Cookie"] = (
             f"{headers['Cookie']}; {APPEARANCE_COOKIE_NAME}={appearance_cookie}"
         )
@@ -65,7 +63,6 @@ def test_appearance_save_reaches_me_and_cookie(
 ) -> None:
     user = user_factory()
 
-    # A new user gets the defaults, in the preferences and in the cookie.
     fresh = _me(user)
     assert fresh.json()["preferences"]["interface_font"] == "default"
     assert fresh.json()["preferences"]["response_font"] == "match"
@@ -76,7 +73,6 @@ def test_appearance_save_reaches_me_and_cookie(
         "motion": ["system"],
     }
 
-    # A partial save keeps the other field and returns the full cookie.
     saved = client.patch(
         f"{API_SERVER_URL}/user/appearance",
         json={"interface_font": "opendyslexic"},
@@ -95,7 +91,6 @@ def test_appearance_save_reaches_me_and_cookie(
     assert me.json()["preferences"]["response_font"] == "match"
     assert _appearance_cookie(me) == expected
 
-    # A stale cookie is reissued; a current one is left alone.
     stale = _me(user, _cookie_value("default", "match", "system"))
     assert _appearance_cookie(stale) == expected
     assert (
@@ -103,8 +98,6 @@ def test_appearance_save_reaches_me_and_cookie(
         is None
     )
 
-    # Motion rides the same cookie; settings without a first-paint effect
-    # save without changing it.
     reduced = client.patch(
         f"{API_SERVER_URL}/user/appearance",
         json={"motion": "reduced"},
@@ -130,7 +123,6 @@ def test_appearance_save_reaches_me_and_cookie(
     assert saved_preferences["popup_dismissal"] == "stay_on_screen"
     assert saved_preferences["dynamic_conversations"] is False
 
-    # The server rejects a value outside the options.
     invalid = client.patch(
         f"{API_SERVER_URL}/user/appearance",
         json={"interface_font": "comic-sans"},
@@ -150,7 +142,6 @@ def test_appearance_save_reaches_me_and_cookie(
 def test_anonymous_me_returns_default_appearance(admin_user: DATestUser) -> None:
     settings, settings_error = SettingsManager.get_settings(admin_user)
     assert not settings_error, settings_error
-    # Unset means disabled.
     was_enabled = bool(settings.get("anonymous_user_enabled"))
     _set_anonymous_access(admin_user, True)
     try:
@@ -177,6 +168,4 @@ def test_anonymous_me_returns_default_appearance(admin_user: DATestUser) -> None
             "motion": ["system"],
         }
     finally:
-        # The settings record is cached outside the database, so later tests
-        # would otherwise inherit anonymous access.
         _set_anonymous_access(admin_user, was_enabled)

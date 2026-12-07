@@ -20,12 +20,12 @@ func TestApplyIgnores(t *testing.T) {
 
 	ignores := []IgnoreEntry{
 		{ID: "GHSA-byid"},
-		{ID: "CVE-2026-9"},                          // matches GHSA-byalias via alias
-		{ID: "GHSA-expired", Expires: "2026-06-25"}, // yesterday -> expired
-		{ID: "GHSA-future", Expires: "2026-12-31"},  // future -> active
-		{ID: "GHSA-ecomismatch", Ecosystem: "PyPI"}, // ecosystem mismatch -> no match
-		{ID: "GHSA-dependabot", Ecosystem: "PyPI"},  // Dependabot's "pip" is OSV's "PyPI"
-		{ID: ""}, // empty id ignored
+		{ID: "CVE-2026-9"},
+		{ID: "GHSA-expired", Expires: "2026-06-25"},
+		{ID: "GHSA-future", Expires: "2026-12-31"},
+		{ID: "GHSA-ecomismatch", Ecosystem: "PyPI"},
+		{ID: "GHSA-dependabot", Ecosystem: "PyPI"},
+		{ID: ""},
 	}
 
 	kept, suppressed := applyIgnores(findings, ignores, now)
@@ -63,19 +63,15 @@ func TestApplyIgnores(t *testing.T) {
 func TestEntryExpiredInclusiveBoundary(t *testing.T) {
 	entry := &IgnoreEntry{ID: "x", Expires: "2026-06-26"}
 
-	// Same day, still valid (inclusive).
 	if entryExpired(entry, time.Date(2026, 6, 26, 23, 59, 0, 0, time.UTC)) {
 		t.Error("entry should be valid through the end of the expires day")
 	}
-	// Next day, expired.
 	if !entryExpired(entry, time.Date(2026, 6, 27, 0, 0, 1, 0, time.UTC)) {
 		t.Error("entry should be expired the day after expires")
 	}
-	// No expiry -> never expires.
 	if entryExpired(&IgnoreEntry{ID: "x"}, time.Now()) {
 		t.Error("entry with no expiry should never expire")
 	}
-	// Malformed date -> treated as non-expiring (still suppresses).
 	if entryExpired(&IgnoreEntry{ID: "x", Expires: "not-a-date"}, time.Now()) {
 		t.Error("malformed expiry should be treated as non-expiring")
 	}

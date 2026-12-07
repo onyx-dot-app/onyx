@@ -43,12 +43,9 @@ from agent_hook_io import give_feedback
 _REMOTE = "origin"
 _BRANCH = "main"
 _REF = f"{_REMOTE}/{_BRANCH}"
-# An explicit destination, so a `--single-branch` clone, whose configured refspec
-# covers only its own branch, gets origin/main.
 _REFSPEC = f"+refs/heads/{_BRANCH}:refs/remotes/{_REF}"
 _FETCH_TIMEOUT_SECONDS = 20
 _PROMPT_FETCH_INTERVAL_SECONDS = 60 * 60
-# A branch whose merge base with origin/main is older than this is stale.
 _STALE_AFTER_DAYS = 3
 _SECONDS_PER_DAY = 24 * 60 * 60
 _STAMP_NAME = "onyx-main-sync-check"
@@ -125,13 +122,8 @@ def _operation_in_progress(repo: Path) -> str | None:
 
 def _fetch(repo: Path) -> bool:
     """Refresh origin/main; False when the fetch fails or exceeds its time limit."""
-    # Never prompt for credentials, and fail fast on a dead connection rather
-    # than hang session start.
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", **_ssh_env(repo)}
     try:
-        # A new session lets a timeout stop the helpers git started (ssh,
-        # git-remote-https), not only git itself. DEVNULL keeps a surviving helper
-        # from holding a pipe open.
         proc = subprocess.Popen(
             [
                 "git",
@@ -210,10 +202,10 @@ def _report(repo: Path, fetched: bool | None) -> str | None:
     `fetched` is None when no fetch was tried.
     """
     if _git(repo, "rev-parse", "--verify", "--quiet", f"{_REF}^{{commit}}") is None:
-        return None  # no origin/main to compare with (no remote, not fetched yet)
+        return None
 
     if _git(repo, "merge-base", "--is-ancestor", _REF, "HEAD") is not None:
-        return None  # HEAD already contains everything on origin/main: nothing to do
+        return None
 
     base = _git(repo, "merge-base", "HEAD", _REF)
     reasons: list[str] = []
@@ -233,7 +225,6 @@ def _report(repo: Path, fetched: bool | None) -> str | None:
 
     branch = _git(repo, "branch", "--show-current") or "HEAD (detached)"
     on_main = branch == _BRANCH
-    # Untracked files count: a rebase or merge can collide with them too.
     dirty = bool(_git(repo, "status", "--porcelain"))
     stale_note = (
         ""
@@ -266,8 +257,6 @@ def _report(repo: Path, fetched: bool | None) -> str | None:
 
     in_progress = _operation_in_progress(repo)
     if in_progress:
-        # The branch is mid-update: committing, stashing or starting another
-        # merge or rebase would fail or lose the resolution.
         lines.append(
             f"A {in_progress} is already in progress. Do not stash or start another "
             "update. Resolve the conflicts, `git add` the files, and run "

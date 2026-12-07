@@ -8,7 +8,6 @@ import (
 	"time"
 )
 
-// fastPoll keeps the backoff shape but shrinks it so tests stay quick.
 func fastPoll(timeout time.Duration) pollSettings {
 	return pollSettings{
 		timeout:         timeout,

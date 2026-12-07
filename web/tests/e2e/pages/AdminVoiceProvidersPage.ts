@@ -81,7 +81,6 @@ export class AdminVoiceProvidersPage {
     await expect(this.apiSecretInput).toBeVisible();
     await expect(this.modelCheckbox("Zoom Scribe Live")).toBeVisible();
     await expect(this.languageSelect).toBeVisible();
-    // Zoom Scribe is speech to text only, so there is no voice to pick.
     await expect(this.modal.getByText("Voice", { exact: true })).toHaveCount(0);
   }
 

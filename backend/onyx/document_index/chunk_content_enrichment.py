@@ -67,8 +67,6 @@ def cleanup_content_for_chunks(
         if chunk.content.startswith(chunk.title):
             return chunk.content[len(chunk.title) :].lstrip()
 
-        # BLURB SIZE is by token instead of char but each token is at least 1 char
-        # If this prefix matches the content, it's assumed the title was prepended
         if chunk.content.startswith(chunk.title[:BLURB_SIZE]):
             return (
                 chunk.content.split(RETURN_SEPARATOR, 1)[-1]
@@ -85,10 +83,8 @@ def cleanup_content_for_chunks(
         )
 
     def _remove_contextual_rag(chunk: InferenceChunkUncleaned) -> str:
-        # remove document summary
         if chunk.doc_summary and chunk.content.startswith(chunk.doc_summary):
             chunk.content = chunk.content[len(chunk.doc_summary) :].lstrip()
-        # remove chunk context
         if chunk.chunk_context and chunk.content.endswith(chunk.chunk_context):
             chunk.content = chunk.content[
                 : len(chunk.content) - len(chunk.chunk_context)

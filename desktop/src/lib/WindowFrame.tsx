@@ -11,7 +11,6 @@ interface WindowFrameProps {
   children: ReactNode;
 }
 
-// Height of the title-bar row above the content.
 const TITLE_BAR = 24;
 
 // Shared layout for the small native windows (onboarding, login, preferences).
@@ -30,7 +29,6 @@ export function WindowFrame({ title, subtitle, children }: WindowFrameProps) {
         void fitWindow(content.offsetHeight + TITLE_BAR);
         return;
       }
-      // Content taller than the screen scrolls instead.
       const height = Math.min(content.offsetHeight + TITLE_BAR, window.screen.availHeight - 80);
       void getCurrentWindow().setSize(new LogicalSize(window.innerWidth, height));
     };
@@ -69,7 +67,6 @@ export function WindowFrame({ title, subtitle, children }: WindowFrameProps) {
 
 interface FieldProps {
   label: string;
-  // The id of the input this label names, for assistive technology.
   inputId: string;
   children: ReactNode;
 }

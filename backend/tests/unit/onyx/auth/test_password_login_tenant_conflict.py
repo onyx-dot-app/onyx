@@ -69,8 +69,6 @@ async def test_an_unmapped_address_is_still_a_generic_failure() -> None:
         result = await manager.authenticate(_credentials("nobody@example.com"))
 
     assert result is None
-    # The password is still hashed so timing does not leak whether the address
-    # is known.
     hasher.assert_called_once()
 
 

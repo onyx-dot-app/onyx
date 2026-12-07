@@ -62,7 +62,6 @@ def _acquire_user_file_locks(db_session: Session, user_file_ids: list[str]) -> N
     rows = lock_user_file_statuses(
         db_session, [UUID(user_file_id) for user_file_id in user_file_ids], nowait=True
     )
-    # Only a delete removes a row, so a missing row is a skip like DELETING.
     if len(rows) != len(set(user_file_ids)) or any(
         status == UserFileStatus.DELETING for _, status in rows
     ):
@@ -138,12 +137,6 @@ class UserFileIndexingAdapter(IndexingBatchAdapter):
         """Do all DB lookups and pre-compute file metadata from chunks."""
         updatable_ids = [doc.id for doc in context.updatable_docs]
 
-        # Pre-seed every updatable_id with 0 so user files reindexing to zero
-        # chunks (e.g. all chunks filtered out, or all embeddings failed) still
-        # appear in the dict. Without this, IndexingMetadata silently omits such
-        # docs and their stale chunks from a prior indexing remain in the vector
-        # DB. Mirrors DocumentIndexingBatchAdapter.prepare_enrichment so both
-        # adapters expose the same keyset contract.
         doc_id_to_new_chunk_cnt: dict[str, int] = dict.fromkeys(updatable_ids, 0)
         content_by_file: dict[str, list[str]] = defaultdict(list)
         for chunk in chunks:
@@ -177,8 +170,6 @@ class UserFileIndexingAdapter(IndexingBatchAdapter):
             )
         )
 
-        # Token counts need the LLM tokenizer, so after_index_write fills them
-        # in with no session open.
         user_file_id_to_raw_text = {
             str(user_file_id): " ".join(content_by_file.get(user_file_id, []))
             for user_file_id in updatable_ids
@@ -206,12 +197,9 @@ class UserFileIndexingAdapter(IndexingBatchAdapter):
         for user_file in user_files:
             if user_file.status == UserFileStatus.COMPLETED:
                 for assistant in user_file.assistants:
-                    # Skip assistants without owners
                     if assistant.user_id is None:
                         continue
 
-                    # Check if all OTHER files for this assistant are completed
-                    # (we already know current file is completed from the outer check)
                     all_files_completed = all(
                         f.status == UserFileStatus.COMPLETED
                         for f in assistant.user_files
@@ -282,8 +270,6 @@ class UserFileIndexingAdapter(IndexingBatchAdapter):
         if not isinstance(enrichment, UserFileChunkEnricher):
             raise TypeError("User file indexing requires a UserFileChunkEnricher")
         if index_to_secondary:
-            # Secondary (reindex-port) write: chunks are written; the PRESENT pass owns the
-            # terminal side-effects (status/chunk_count/plaintext/notifications) — leave them.
             return
         # A failed write left the old chunks in place, so the file is not
         # complete. Marking it so would also tell its owner it is ready, and
@@ -294,7 +280,6 @@ class UserFileIndexingAdapter(IndexingBatchAdapter):
             if doc.id not in failed_document_ids
         ]
         user_files = fetch_user_files_with_assistant_files(db_session, indexed_ids)
-        # The row lock of this step found no file DELETING.
         for user_file in user_files:
             user_file.status = UserFileStatus.COMPLETED
             user_file.last_project_sync_at = datetime.datetime.now(
@@ -307,7 +292,6 @@ class UserFileIndexingAdapter(IndexingBatchAdapter):
                 str(user_file.id)
             ]
 
-        # Notify assistant owners if all their files are now processed
         self._notify_assistant_owners_if_files_ready(user_files, db_session)
 
 

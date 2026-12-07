@@ -19,7 +19,6 @@ DEPLOYMENT_KEY_NAME: str = "fleet_telemetry_deployment_key"
 def get_or_create_deployment_key() -> str:
     """One random key per deployment. It stays the same across restarts and upgrades."""
     with get_session_with_tenant(tenant_id=POSTGRES_DEFAULT_SCHEMA) as db_session:
-        # Processes that start together all read the one key that the first insert stored.
         db_session.execute(
             insert(KVStore)
             .values(key=DEPLOYMENT_KEY_NAME, value=secrets.token_hex(32))

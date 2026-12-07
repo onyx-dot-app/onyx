@@ -42,9 +42,6 @@ from tests.external_dependency_unit.connectors.sharepoint.conftest import (
 
 pytestmark = pytest.mark.usefixtures("ee_permission_sync")
 
-# A corpus where a part of the files and folders have role assignments of
-# their own. Some of the files with their own have less access than their
-# folder.
 _CORPUS = {
     "num_sites": 2,
     "libraries_per_site": 1,
@@ -110,15 +107,11 @@ def test_an_inherited_file_gets_the_access_of_a_read_of_its_own(
 ) -> None:
     mock = own_mock_sharepoint
     mock.set_corpus(_CORPUS)
-    # One library and one folder have role assignments of their own, the
-    # other library inherits the site's, so files inherit from a folder, a
-    # library and a site.
     user = mock.summary()["user_emails"][-1]
     grants = [{"principal": {"kind": "user", "key": user}, "role": "read"}]
     mock.set_permissions(drive_id=mock.drive_ids()[0], grants=grants)
     mock.set_permissions(item_id=mock.summary()["folder_ids"][0], grants=grants)
     end = time.time()
-    # Today's reads: one for each file, on the fetching path.
     fetched = {
         document.id: document.external_access
         for document in load_all_from_connector(
@@ -139,7 +132,6 @@ def test_an_inherited_file_gets_the_access_of_a_read_of_its_own(
         if p.inherited_access_from is not None
     }
     inherits = set(sources)
-    # The listing names a source for exactly the files with none of their own.
     assert inherits == set(payloads) - unique
     assert inherits and set(payloads) & unique
     kinds = {source.kind for source in sources.values()}
@@ -148,8 +140,6 @@ def test_an_inherited_file_gets_the_access_of_a_read_of_its_own(
         SharepointSecurableKind.LIBRARY,
         SharepointSecurableKind.SITE,
     }
-    # For each library, one read of its items and one empty page that ends
-    # the read.
     assert mock.op_count("rest.list.items") == 2 * len(mock.drive_ids())
     listing_reads = mock.op_count(_ROLE_READS)
 
@@ -246,7 +236,6 @@ def test_a_change_of_a_folders_permissions_reaches_its_files(
         inherit=False,
         grants=[{"principal": {"kind": "user", "key": user}, "role": "read"}],
     )
-    # The same connector object, as a conversion worker keeps it.
     listing = list_stubs(connector, include_permissions=True)
 
     assert _convert(connector, listing.stubs) == _expected_access(mock)
@@ -291,8 +280,6 @@ def test_a_stale_read_of_the_library_gives_each_file_its_own_read(
     converted = _convert(connector, stale)
 
     assert converted == _expected_access(mock)
-    # A file that still inherits from the same securable keeps its access,
-    # and the changed file gets its new, narrower access.
     sibling = next(
         file_id
         for file_id, p in payloads.items()
@@ -353,7 +340,6 @@ def test_the_self_check_turns_inheritance_off_on_a_difference(
     )
     expected = _expected_access(mock)
 
-    # The first files of a run are always checked.
     with caplog.at_level(logging.ERROR):
         first = _convert(connector, inheriting[:1])
     assert first == {inheriting[0].id: expected[inheriting[0].id]}
@@ -442,7 +428,6 @@ def test_a_library_is_read_one_page_at_a_time(
     item_reads = mock.op_count("rest.list.items")
     assert item_reads > 2 * len(mock.drive_ids())
     assert len(page_reads) == item_reads
-    # Each library's pages ask for ever higher ids.
     after_ids = [int(page_filter.split()[-1]) for page_filter in page_reads]
     starts = [i for i, after_id in enumerate(after_ids) if after_id == 0]
     assert len(starts) == len(mock.drive_ids())
@@ -485,6 +470,5 @@ def test_a_library_that_grows_past_the_limit_during_the_read_is_not_used(
 
     sources = _sources(listing.stubs)
     assert sources and not any(sources.values())
-    # The read stops after the page that passes the limit.
     assert mock.op_count("rest.list.items") == 3 * len(mock.drive_ids())
     assert _convert(connector, listing.stubs) == _expected_access(mock)

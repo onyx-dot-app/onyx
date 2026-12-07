@@ -117,7 +117,6 @@ async def test_redis_logout_and_refresh_maintain_index(
         written_tokens.extend([logged_out, refreshed])
 
         await strategy.destroy_token(logged_out, user)
-        # A session written before the index existed joins it on refresh.
         get_raw_redis_client().srem(
             f"{REDIS_USER_SESSIONS_KEY_PREFIX}{user.id}", refreshed
         )
@@ -158,7 +157,6 @@ async def test_refresh_after_revoke_does_not_revive_session(
     try:
         token = await strategy.write_token(user)
         written_tokens.append(token)
-        # The refresh route authenticated the request while the session was live.
         assert await _read_user_id(token) == str(user.id)
 
         await strategy.revoke_user_sessions(str(user.id))
@@ -189,7 +187,6 @@ async def test_revoke_between_refresh_read_and_write_wins(
         def classify_then_revoke(
             raw_value: str | bytes | None,
         ) -> SessionTokenValue | SessionRejection:
-            # Refresh has read the live value; a revoke lands before it writes.
             nonlocal calls
             calls += 1
             result = classify_session_token_value(raw_value)

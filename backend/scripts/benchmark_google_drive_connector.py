@@ -130,8 +130,6 @@ def run_benchmark(
     from onyx.connectors.google_drive.models import GoogleDriveCheckpoint
     from onyx.file_processing import extract_file_text
 
-    # Text extraction reads the Unstructured API key from the key-value store,
-    # the run's only database read; the benchmark extracts locally.
     extract_file_text.get_unstructured_api_key = _no_unstructured_api_key  # ty: ignore[invalid-assignment]
 
     if conversion_workers is not None:
@@ -156,8 +154,6 @@ def run_benchmark(
         }
     )
     connector.set_raw_file_callback(_discard_raw_file)
-    # On Python 3.12+ cProfile runs on sys.monitoring, so one profiler sees
-    # every thread, the conversion workers included.
     profiler = cProfile.Profile()
     if profile_path is not None:
         profiler.enable()
@@ -208,7 +204,6 @@ def run_benchmark(
                 break
         if next_checkpoint is None:
             break
-        # Docfetching stores the checkpoint as JSON between connector calls.
         checkpoint = connector.validate_checkpoint_json(
             next_checkpoint.model_dump_json()
         )
@@ -236,7 +231,6 @@ def run_benchmark(
         and not done
     )
     missing = expected - set(retrieved) if coverage_measured else set()
-    # Missing with no failure: a later run would not retry them either.
     silently_missing = missing - failed_ids
     return {
         "elapsed_seconds": round(elapsed, 2),
@@ -254,8 +248,6 @@ def run_benchmark(
         "hierarchy_nodes": hierarchy_nodes,
         "connector_calls": connector_calls,
         "conversion_workers": drive_connector.DRIVE_CONVERSION_WORKERS,
-        # CPU seconds of this process (its threads share one GIL) and of the
-        # PDF subprocesses, over the run.
         "process_cpu_seconds": round(process_cpu, 1),
         "subprocess_cpu_seconds": round(children_cpu, 1),
         "stopped_at_max_docs": max_docs is not None and len(retrieved) >= max_docs,

@@ -24,8 +24,7 @@ const (
 	sysBlock    = "/sys/block"
 	loopControl = "/dev/loop-control"
 	mountOpts   = "noatime"
-	// FITRIM, _IOWR('X', 121, struct fstrim_range).
-	fitrim = 0xc0185879
+	fitrim      = 0xc0185879
 )
 
 // Ensure makes sure that DataDir supports reflink copies, in this mount
@@ -38,7 +37,6 @@ func Ensure(o Options) (*Store, error) {
 	if err == nil {
 		s := mounted(o)
 		if s != nil {
-			// The host lost the mount (for example a manual umount): mount it again.
 			if err := mountHost(o, s.Device, s.DevNumber); err != nil {
 				return nil, fmt.Errorf("loop store %s on %s: %w", s.Image, s.Device, err)
 			}
@@ -72,7 +70,6 @@ func Ensure(o Options) (*Store, error) {
 	}
 	defer release()
 	s.Device, s.DevNumber = dev, rdev
-	// Before the store hides the node file system at the data dir.
 	if rel := rootfsRel(o.DataDir, o.RootfsDir); rel != "" {
 		if err := copyRootfs(o, dev, rel); err != nil {
 			return nil, fmt.Errorf("copy the root drive into the loop store: %w", err)
@@ -90,9 +87,6 @@ func Ensure(o Options) (*Store, error) {
 	return s, checkHostView(o)
 }
 
-// copyRootfs copies the root drive that the init container put in the data
-// dir on the node file system into the store, through a private mount. A
-// crash leaves no data dir mount, so the next start copies again.
 func copyRootfs(o Options, dev, rel string) error {
 	tmp, err := os.MkdirTemp("", "craft-fc-store-")
 	if err != nil {
@@ -114,9 +108,6 @@ func copyRootfs(o Options, dev, rel string) error {
 	return nil
 }
 
-// nodeDir is a path to the parent of the data dir on the image's file
-// system (device imageDev), or "". In a container only the data dir is
-// mounted, so it looks at the host view first.
 func nodeDir(o Options, imageDev uint64) string {
 	parent := filepath.Dir(filepath.Clean(o.DataDir))
 	paths := []string{parent}
@@ -131,8 +122,6 @@ func nodeDir(o Options, imageDev uint64) string {
 	return ""
 }
 
-// mounted describes the loop store that is already mounted at the data dir (for
-// example after an agent restart), or returns nil for another file system.
 func mounted(o Options) *Store {
 	d, err := statDev(o.DataDir)
 	if err != nil {
@@ -143,8 +132,6 @@ func mounted(o Options) *Store {
 	if err != nil {
 		return nil
 	}
-	// The kernel path is relative to the root of the process that
-	// attached it, which can be an old container.
 	if filepath.Base(strings.TrimSpace(string(raw))) != ImageName {
 		return nil
 	}
@@ -186,8 +173,6 @@ func Trim(dir string) (uint64, error) {
 	return r.Len, nil
 }
 
-// makeImage makes a sparse XFS image: first as <image>.new, then one rename,
-// so an image is never half made.
 func makeImage(o Options, image string) error {
 	mkfs, err := exec.LookPath("mkfs.xfs")
 	if err != nil {
@@ -216,8 +201,6 @@ func makeImage(o Options, image string) error {
 	if err := f.Close(); err != nil {
 		return err
 	}
-	// -K: no discard of the new (sparse) file. -s size=4096: the image still
-	// mounts if the loop device takes the 4 KiB sectors of the node disk.
 	if out, err := exec.Command(mkfs, "-q", "-K", "-s", "size=4096", "-m", "reflink=1", "-L", "craft-fc", tmp).CombinedOutput(); err != nil {
 		_ = os.Remove(tmp)
 		return fmt.Errorf("mkfs.xfs: %w: %s", err, strings.TrimSpace(string(out)))
@@ -243,7 +226,6 @@ func makeImage(o Options, image string) error {
 	return nil
 }
 
-// syncDir makes a rename in dir durable.
 func syncDir(dir string) error {
 	d, err := os.Open(dir)
 	if err != nil {
@@ -256,9 +238,6 @@ func syncDir(dir string) error {
 	return err
 }
 
-// attach returns the loop device of image: the one it is attached to, or a
-// new one. release closes the new device; the mount keeps it, and
-// LO_FLAGS_AUTOCLEAR detaches it after the last unmount.
 func attach(image string) (dev string, rdev uint64, release func(), err error) {
 	var st unix.Stat_t
 	if err := unix.Stat(image, &st); err != nil {
@@ -277,7 +256,6 @@ func attach(image string) (dev string, rdev uint64, release func(), err error) {
 		return "", 0, nil, err
 	}
 	defer func() { _ = img.Close() }()
-	// Another process can take the free device first: try again.
 	for range 8 {
 		n, err := unix.IoctlRetInt(int(ctl.Fd()), unix.LOOP_CTL_GET_FREE)
 		if err != nil {
@@ -306,8 +284,6 @@ func attach(image string) (dev string, rdev uint64, release func(), err error) {
 	return "", 0, nil, errors.New("no free loop device after 8 tries")
 }
 
-// configure attaches imgFD to the loop device loopFD with direct I/O (no
-// second page cache copy) if the kernel takes it.
 func configure(loopFD, imgFD int, image string) error {
 	cfg := unix.LoopConfig{Fd: uint32(imgFD)}
 	cfg.Info.Flags = unix.LO_FLAGS_AUTOCLEAR | unix.LO_FLAGS_DIRECT_IO
@@ -320,8 +296,6 @@ func configure(loopFD, imgFD int, image string) error {
 	return err
 }
 
-// findAttached returns the loop device whose backing file is the inode
-// dev:ino.
 func findAttached(dev, ino uint64) (string, uint64, bool) {
 	ents, err := os.ReadDir(sysBlock)
 	if err != nil {
@@ -332,7 +306,6 @@ func findAttached(dev, ino uint64) (string, uint64, bool) {
 		if !strings.HasPrefix(name, "loop") {
 			continue
 		}
-		// Only attached devices have a backing file.
 		if _, err := os.Stat(filepath.Join(sysBlock, name, "loop", "backing_file")); err != nil {
 			continue
 		}
@@ -353,9 +326,6 @@ func findAttached(dev, ino uint64) (string, uint64, bool) {
 	return "", 0, false
 }
 
-// deviceNode returns /dev/<name> and its device number. A privileged
-// container has a copy of the node's /dev from its start, so a loop device
-// made later can be missing: then it makes the node.
 func deviceNode(name string) (string, uint64, error) {
 	raw, err := os.ReadFile(filepath.Join(sysBlock, name, "dev"))
 	if err != nil {
@@ -380,7 +350,6 @@ func deviceNode(name string) (string, uint64, error) {
 	return path, rdev, nil
 }
 
-// otherHostNS reports whether the host mount namespace (pid 1) is not ours.
 func otherHostNS(o Options) bool {
 	if !o.HostMountNS {
 		return false
@@ -398,8 +367,6 @@ func statDev(path string) (uint64, error) {
 	return st.Dev, nil
 }
 
-// mountHost mounts dev at the data dir in the host mount namespace, where
-// the VMs run, if it is not there.
 func mountHost(o Options, dev string, rdev uint64) error {
 	if !otherHostNS(o) {
 		return nil
@@ -419,9 +386,6 @@ func mountHost(o Options, dev string, rdev uint64) error {
 	return nil
 }
 
-// mountOwn mounts dev at the data dir in this mount namespace if it is not
-// there. With the default hostPath propagation (None), the agent container
-// does not see a host mount made after its start.
 func mountOwn(dataDir, dev string, rdev uint64) error {
 	d, err := statDev(dataDir)
 	if err != nil {
@@ -436,8 +400,6 @@ func mountOwn(dataDir, dev string, rdev uint64) error {
 	return nil
 }
 
-// checkHostView fails if the VMs (host mount namespace) would see another
-// file system at the data dir than the agent.
 func checkHostView(o Options) error {
 	if !otherHostNS(o) {
 		return nil

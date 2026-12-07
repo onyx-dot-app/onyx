@@ -45,13 +45,11 @@ def test_password_signup_upgrade(
     test_email = f"{seeded_account_type.value.lower()}_upgrade@example.com"
     UserManager.seed_non_web_user(seeded_account_type, test_email)
 
-    # Non-web users should not be in the Basic default group before upgrade
     basic_emails = _get_default_group_member_emails(admin_user, "Basic")
     assert test_email not in basic_emails, (
         f"{seeded_account_type.value} should not be in Basic default group"
     )
 
-    # Register with the same email — triggers the password signup upgrade
     upgraded_user = UserManager.create(email=test_email)
 
     assert not upgraded_user.is_admin
@@ -82,7 +80,6 @@ def test_password_signup_upgrade_propagates_permissions(
     through the Basic default group assignment."""
     admin_user: DATestUser = UserManager.create(email="admin@example.com")
 
-    # --- EXT_PERM_USER path ---
     ext_email = "ext_perms_check@example.com"
     UserManager.seed_non_web_user(AccountType.EXT_PERM_USER, ext_email)
 
@@ -97,7 +94,6 @@ def test_password_signup_upgrade_propagates_permissions(
         f"Upgraded EXT_PERM_USER should have 'basic' permission, got: {perms}"
     )
 
-    # --- BOT (Slack) path ---
     slack_email = "slack_perms_check@example.com"
     UserManager.seed_non_web_user(AccountType.BOT, slack_email)
 

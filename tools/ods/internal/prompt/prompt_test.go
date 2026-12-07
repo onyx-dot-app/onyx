@@ -31,7 +31,6 @@ func TestReadString_repromptsUntilAValueIsGiven(t *testing.T) {
 }
 
 func TestReadString_returnsTheErrorWhenInputEnds(t *testing.T) {
-	// A final line without a newline is not accepted: the input ended first.
 	_, err := readString(input("\npartial"), io.Discard, "Name: ")
 	if !errors.Is(err, io.EOF) {
 		t.Fatalf("expected io.EOF, got %v", err)

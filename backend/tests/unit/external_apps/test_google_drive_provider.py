@@ -37,12 +37,7 @@ def test_registered_as_managed_drive_provider() -> None:
 
 def test_scope_and_patterns_cover_read_and_upload() -> None:
     spec = _provider().spec
-    # The single `auth/drive` scope also authorizes the Docs, Sheets, and Slides
-    # APIs. Cloud requests narrower scopes instead — see
-    # test_google_cloud_scopes.py.
     assert spec.oauth.scope == "https://www.googleapis.com/auth/drive"
-    # The /upload host path is required for content uploads to be token-injected;
-    # the Docs, Sheets, and Slides APIs each live on their own host.
     assert spec.descriptor.upstream_url_patterns == [
         "https://www\\.googleapis\\.com/drive/.*",
         "https://www\\.googleapis\\.com/upload/drive/.*",
@@ -83,29 +78,29 @@ def test_catalog_recognises_helper_request_paths() -> None:
     ]
 
     helper_calls = [
-        ("GET", "/drive/v3/files"),  # search / list
-        ("GET", "/drive/v3/files/ABC123"),  # get metadata + alt=media download
-        ("GET", "/drive/v3/files/ABC123/export"),  # native-doc export
-        ("GET", "/drive/v3/drives"),  # list shared drives
-        ("POST", "/drive/v3/files"),  # create-folder
-        ("POST", "/upload/drive/v3/files"),  # upload new content
-        ("PATCH", "/drive/v3/files/ABC123"),  # update metadata / trash
-        ("PATCH", "/upload/drive/v3/files/ABC123"),  # replace content
-        ("DELETE", "/drive/v3/files/ABC123"),  # delete
-        ("GET", "/v1/documents/ABC123"),  # read a Google Doc (Docs API)
-        ("POST", "/v1/documents"),  # create a Google Doc
-        ("POST", "/v1/documents/ABC123:batchUpdate"),  # edit a Google Doc
-        ("GET", "/v4/spreadsheets/ABC123"),  # sheet structure (Sheets API)
-        ("GET", "/v4/spreadsheets/ABC123/values/Sheet1%21A1%3AC10"),  # read values
-        ("POST", "/v4/spreadsheets"),  # create a spreadsheet
-        ("PUT", "/v4/spreadsheets/ABC123/values/Sheet1%21A1"),  # update values
-        ("POST", "/v4/spreadsheets/ABC123/values/Sheet1:append"),  # append values
-        ("POST", "/v4/spreadsheets/ABC123/values/Sheet1%21A2:clear"),  # clear values
-        ("POST", "/v4/spreadsheets/ABC123:batchUpdate"),  # structural edit
-        ("GET", "/v1/presentations/ABC123"),  # deck structure (Slides API)
-        ("GET", "/v1/presentations/ABC123/pages/p1"),  # one page
-        ("POST", "/v1/presentations"),  # create a presentation
-        ("POST", "/v1/presentations/ABC123:batchUpdate"),  # edit a presentation
+        ("GET", "/drive/v3/files"),
+        ("GET", "/drive/v3/files/ABC123"),
+        ("GET", "/drive/v3/files/ABC123/export"),
+        ("GET", "/drive/v3/drives"),
+        ("POST", "/drive/v3/files"),
+        ("POST", "/upload/drive/v3/files"),
+        ("PATCH", "/drive/v3/files/ABC123"),
+        ("PATCH", "/upload/drive/v3/files/ABC123"),
+        ("DELETE", "/drive/v3/files/ABC123"),
+        ("GET", "/v1/documents/ABC123"),
+        ("POST", "/v1/documents"),
+        ("POST", "/v1/documents/ABC123:batchUpdate"),
+        ("GET", "/v4/spreadsheets/ABC123"),
+        ("GET", "/v4/spreadsheets/ABC123/values/Sheet1%21A1%3AC10"),
+        ("POST", "/v4/spreadsheets"),
+        ("PUT", "/v4/spreadsheets/ABC123/values/Sheet1%21A1"),
+        ("POST", "/v4/spreadsheets/ABC123/values/Sheet1:append"),
+        ("POST", "/v4/spreadsheets/ABC123/values/Sheet1%21A2:clear"),
+        ("POST", "/v4/spreadsheets/ABC123:batchUpdate"),
+        ("GET", "/v1/presentations/ABC123"),
+        ("GET", "/v1/presentations/ABC123/pages/p1"),
+        ("POST", "/v1/presentations"),
+        ("POST", "/v1/presentations/ABC123:batchUpdate"),
     ]
     for method, path in helper_calls:
         matched = [r for r in routes if r[0] == method and path_matches(r[1], path)]

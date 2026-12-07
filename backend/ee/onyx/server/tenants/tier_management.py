@@ -12,9 +12,8 @@ from ee.onyx.server.license.models import CustomerTier
 from onyx.cache.factory import get_cache_backend
 from onyx.utils.logger import setup_logger
 
-# Per-tenant cached CustomerTier; TTL bounds upgrade-visible delay if push is missed.
 TENANT_TIER_KEY = "customer_tier"
-TENANT_TIER_CACHE_TTL_SECONDS = 86400  # 24h fallback; CP push is the primary refresh
+TENANT_TIER_CACHE_TTL_SECONDS = 86400
 
 TENANT_TIER_MISS_KEY = "customer_tier_miss"
 TENANT_TIER_MISS_TTL_SECONDS = 60
@@ -61,7 +60,6 @@ def update_tenant_tier(
             "trial_end": trial_end.isoformat() if trial_end is not None else None,
         }
     )
-    # Tier first: a reader checks the miss marker only when it finds no tier.
     cache.set(TENANT_TIER_KEY, payload, ex=TENANT_TIER_CACHE_TTL_SECONDS)
     cache.delete(TENANT_TIER_MISS_KEY)
 

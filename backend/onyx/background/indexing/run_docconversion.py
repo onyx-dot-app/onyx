@@ -76,18 +76,9 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# A conversion or docprocessing task that waits longer than this is dropped.
-# The window keeps each attempt's queue short, so a task waits only when the
-# workers are down. The stalled-chain check sends a dropped batch again.
 DOCCONVERSION_TASK_EXPIRES_SECONDS = 4 * 60 * 60
-# How long a worker process keeps the connector of an attempt. A build loads
-# the credential and signs in, so one build for each task is too many.
 _CONNECTOR_CACHE_SECONDS = 10 * 60
 _CONNECTOR_CACHE_MAX_ENTRIES = 16
-# The attempt fails when more than this many stub batches failed, and they are
-# more than this share of the converted batches. A batch failed when it
-# failed as a whole, or when more than this share of its documents failed.
-# Docfetching and docprocessing use the same limits for failed documents.
 _FAILED_BATCH_THRESHOLD = 3
 _FAILED_BATCH_RATIO_THRESHOLD = 0.1
 
@@ -106,8 +97,6 @@ class ConversionContext(BaseModel):
     is_connector_public: bool
     include_permissions: bool
     docprocessing_priority: OnyxCeleryPriority
-    # A FUTURE attempt below HIGH checks again for each batch: the priority
-    # rises when its port-flow reindex starts to finalize.
     recheck_finalizing: bool
     search_settings_id: int | None
     is_backfill: bool
@@ -151,13 +140,9 @@ def _build_context(
                 tenant_id=tenant_id,
             ),
             should_stop=lambda: bool(redis_connector.stop.fenced),
-            # Many conversion threads share the budget: their calls wait after
-            # listing and permission sync.
             bulk_source_api_calls=True,
             cc_pair_id=cc_pair_id,
         )
-        # The same rules as docfetching, which makes these choices for the
-        # documents it fetches itself.
         include_permissions = (
             cc_pair.access_type.is_perm_synced()
             and source_should_fetch_permissions_during_indexing(db_connector.source)
@@ -169,7 +154,6 @@ def _build_context(
                 )
             )
         )
-        # The same rule as docfetching.
         docprocessing_priority = select_docprocessing_priority(
             db_session,
             is_primary=is_primary,
@@ -191,7 +175,6 @@ def _build_context(
             is_backfill=attempt.is_backfill,
             built_at=time.monotonic(),
         )
-        # The rows are read after the session closes.
         db_session.expunge_all()
     return context
 
@@ -229,8 +212,6 @@ def get_conversion_context(
         context = _context_cache.get(key)
         if context is not None and now - context.built_at < _CONNECTOR_CACHE_SECONDS:
             return context
-    # Built outside the lock: a build signs in to the source. Two threads can
-    # build at the same time, and the last one stays.
     context = _build_context(index_attempt_id, cc_pair_id, tenant_id)
     with _context_cache_lock:
         for stale in [
@@ -479,7 +460,6 @@ def _convert_claimed_stub_batch(
     with time_stage(IndexAttemptStage.STUB_BATCH_LOAD, index_attempt_id):
         stubs = stub_storage.get_batch(batch_num, connector.listing_payload_type)
     if stubs is None:
-        # An earlier run of this task converted the batch.
         logger.info(
             "Conversion skipped: attempt=%s batch_num=%s has no stub batch",
             index_attempt_id,
@@ -518,17 +498,12 @@ def _convert_claimed_stub_batch(
                 else:
                     failures.append(item)
         except ConnectorStopSignal as e:
-            # A stop during a wait, such as a wait for the source budget. The
-            # check below drops the batch when the attempt stops.
             stop_signal = True
             batch_error = e
             failures.extend(
                 _unconverted_stub_failures(stubs, documents, failures, batch_error)
             )
         except Exception as e:
-            # One batch's error does not end the attempt: the documents it did
-            # not convert become failures. The threshold below ends an
-            # attempt whose source fails for many batches.
             logger.exception(
                 "Conversion failed: attempt=%s batch_num=%s",
                 index_attempt_id,
@@ -539,7 +514,6 @@ def _convert_claimed_stub_batch(
                 _unconverted_stub_failures(stubs, documents, failures, batch_error)
             )
 
-    # The conversion can take minutes. Do not store work for a stopped attempt.
     if attempt_should_stop(index_attempt_id, cc_pair_id, tenant_id):
         logger.info(
             "Conversion dropped: attempt=%s batch_num=%s stopped during the batch%s",
@@ -583,12 +557,7 @@ def _convert_claimed_stub_batch(
         cc_pair_id, index_attempt_id, is_backfill=is_backfill
     )
     with time_stage(IndexAttemptStage.CONVERSION_DOC_BATCH_STORE, index_attempt_id):
-        # Left by a run that stopped before it deleted the stub batch. It goes
-        # also when this run gives no document, so it is not sent twice.
         doc_storage.delete_batch_by_num(batch_num)
-        # A batch with no document is stored empty. It is the durable record
-        # of the batch until docprocessing counts it complete, so a worker
-        # that stops after the stub delete loses no completion.
         doc_storage.store_batch(batch_num, documents)
 
     stub_storage.delete_batch_by_num(batch_num)

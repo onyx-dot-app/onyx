@@ -68,15 +68,8 @@ def choose_documents(
         else []
     )
 
-    # The private query leaves out documents everyone can see, so a document is
-    # never both shared and private. A group document can be in several
-    # people's buckets: one candidate, several owners.
     owners: dict[str, list[UUID]] = defaultdict(list)
     kinds: dict[str, QuestionKind] = {}
-    # A Playground company has at most 5 people, so these are a few small
-    # queries per run. One query per person keeps them easy to read and debug;
-    # combining them into one statement or running them in parallel would not
-    # be worth the extra code.
     for person in people:
         exclude_ids = private_exclude_ids.get(person.id, set())
         granted = get_newest_private_document_ids(
@@ -89,7 +82,6 @@ def choose_documents(
             exclude_ids=exclude_ids,
             censored_sources=censored_sources,
         )
-        # Uploads only fill the bucket when connector documents fall short.
         missing = SQ_PRIVATE_DOCS_PER_USER - len(granted)
         uploads = (
             get_recent_user_file_ids(db_session, person.id, missing, exclude_ids)
@@ -134,7 +126,6 @@ def fetch_chunks(
     )
     chunks = document_index.leading_chunks_retrieval(
         filters=IndexFilters(
-            # No user filter: access is checked per person when they open the chat.
             access_control_list=None,
             tenant_id=tenant_id,
             attached_document_ids=[candidate.document_id for candidate in candidates],
@@ -142,8 +133,6 @@ def fetch_chunks(
         max_chunk_index=SQ_FETCH_CHUNKS_PER_DOC - 1,
     )
     if not chunks:
-        # Chunks become searchable at the index's next refresh, about a
-        # second after indexing. A run started sooner reads nothing.
         raise NothingSearchableYet(f"No chunks for {len(candidates)} documents")
     kept = keep_useful_chunks(chunks)
     logger.info(

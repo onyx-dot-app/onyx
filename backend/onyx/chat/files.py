@@ -171,10 +171,6 @@ def extract_context_files(
     user_files: list[UserFileMetadata],
     llm_max_context_window: int,
     reserved_token_count: int,
-    # Because the tokenizer is a generic tokenizer, the token count may be incorrect.
-    # to account for this, the maximum context that is allowed for this function is
-    # 60% of the LLM's max context window. The other benefit is that for projects with
-    # more files, this makes it so that we don't throw away the history too quickly every time.
     max_llm_context_percentage: float = 0.6,
 ) -> ExtractedContextFiles:
     """Load user files into context if they fit; otherwise flag for search.
@@ -195,8 +191,6 @@ def extract_context_files(
             uncapped_token_count=None,
         )
 
-    # Aggregate tokens for the file content that will be added
-    # Skip tokens for those with metadata only
     aggregate_tokens = sum(
         uf.token_count or 0
         for uf in user_files
@@ -228,7 +222,6 @@ def extract_context_files(
             file_metadata_for_tool=overflow_tool_metadata,
         )
 
-    # Files fit — load them into context
     user_file_map = {uf.file_id: uf for uf in user_files}
     in_memory_files = load_in_memory_chat_files(
         user_files=user_files,
@@ -245,8 +238,6 @@ def extract_context_files(
         filename = f.filename or f"file_{f.file_id}"
 
         if f.file_type.use_metadata_only():
-            # Metadata-only files are not injected as full text.
-            # Only the metadata is provided, with LLM using tools
             if not uf:
                 logger.error(
                     "File with id=%s in metadata-only path with no associated user file",
@@ -378,9 +369,6 @@ def build_file_context(
             ),
         )
     elif not (content_text or "").strip():
-        # An empty file block gives the model nothing to go on, and it tends
-        # to invent workarounds (search the web for the document, guess its
-        # contents). Say explicitly why there is no content.
         notice = (
             CONTENT_PENDING_NOTICE if content_pending else CONTENT_UNAVAILABLE_NOTICE
         )
@@ -444,14 +432,10 @@ def _load_chat_file(
     filename = file_descriptor.get("name")
     user_file_id_str = file_descriptor.get("user_file_id", "")
 
-    # Extract text content if it's a text file type (not an image). The
-    # cached-plaintext path avoids reading the original bytes on the steady
-    # state; only the cache miss branch opens the binary stream.
     content_text: str | None = None
     if include_text and file_type.is_text_file():
 
         def _extract() -> str:
-            # Only invoked on cache miss; bytes-read happens here, not upfront.
             file_io = get_default_file_store().read_file(file_id, mode="b")
             return extract_file_text(
                 file=file_io,
@@ -465,9 +449,6 @@ def _load_chat_file(
         cache_key = user_file_id_str or file_id
 
         try:
-            # While the worker is still processing, don't store the inline
-            # extraction under its key: the worker's canonical plaintext (which
-            # may include image captions) should be what later turns read.
             content_text = get_or_extract_plaintext(
                 plaintext_file_name_for_id(cache_key),
                 _extract,
@@ -481,14 +462,6 @@ def _load_chat_file(
             )
 
     def _load_content() -> bytes:
-        # Chat messages keep file references in their JSONB `files` column, but
-        # user-file deletion does not scrub those references — a file in the
-        # history may no longer exist in the file store. Since this loader runs
-        # lazily (on first `.content` access, often mid-LLM-flow), a raised
-        # exception here would kill the whole send-message request, so degrade
-        # to empty content instead. Deletion is expected and logs at warning;
-        # anything else (e.g. transient object-store failure) logs at error so
-        # outages remain distinguishable in alerting.
         try:
             return get_default_file_store().read_file(file_id, mode="b").read()
         except FileRecordNotFoundError:

@@ -42,7 +42,6 @@ def test_cancellation_closes_real_transport(transport: MCPTransport) -> None:
         timeout: httpx.Timeout | None = None,
         auth: httpx.Auth | None = None,
     ) -> httpx.AsyncClient:
-        # Only this local test bypasses the production SSRF transport.
         connection = create_mcp_http_client(headers, timeout, auth)
         clients.append(connection)
         return connection

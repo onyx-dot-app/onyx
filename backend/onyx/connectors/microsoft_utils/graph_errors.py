@@ -219,7 +219,6 @@ def raise_microsoft_errors() -> Iterator[None]:
         raise microsoft_error_from_exception(error) from error
 
 
-# Entra's code for an expired client secret.
 _EXPIRED_SECRET_CODE = "AADSTS7000222"
 
 

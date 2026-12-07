@@ -1,6 +1,5 @@
 /** Date and duration helpers. The date formatters take the active UI locale (BCP 47). */
 
-// Rows in long tables format many dates per render, so formatters are reused per locale.
 const relativeTimeFormatters = new Map<string, Intl.RelativeTimeFormat>();
 
 function relativeTimeFormatter(locale: string): Intl.RelativeTimeFormat {
@@ -12,7 +11,6 @@ function relativeTimeFormatter(locale: string): Intl.RelativeTimeFormat {
   return formatter;
 }
 
-// Narrow unit formatters ("5h") for compact `timeAgo`, reused per locale.
 const compactUnitFormatters = new Map<string, Intl.NumberFormat>();
 
 function compactUnitFormatter(
@@ -58,7 +56,6 @@ export function timeAgo(
     return null;
   }
 
-  // Clamped so clock skew on a stored timestamp never reads as "in 5 seconds".
   const secondsDiff = Math.max(0, Math.floor((now - time) / 1000));
 
   if (compact) {

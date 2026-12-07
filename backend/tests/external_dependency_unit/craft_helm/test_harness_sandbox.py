@@ -87,7 +87,6 @@ def test_auto_and_pod_render_harness_pods_without_craft(runtime: str) -> None:
     assert data["SANDBOX_RUNTIME"] == runtime
     assert data["SANDBOX_HARNESS_IMAGE"] == "onyxdotapp/craft-runtime:v6.0.0-container"
     assert data["SANDBOX_HARNESS_DAEMON_PORT"] == "8052"
-    # No Craft pod parts.
     assert _find(docs, "PodTemplate", "sandbox-pod") is None
     assert _find(docs, "NetworkPolicy", "onyx-sandbox-push") is None
 
@@ -107,9 +106,7 @@ def test_auto_and_pod_render_harness_pods_without_craft(runtime: str) -> None:
         ],
         ["--set-string", "craft.sandboxRuntime=off"],
         ["--set", "harnessSandbox.enabled=false"],
-        # A release before v6 has no container backend.
         ["--set-string", "global.version=v5.2.0"],
-        # Lite: no beat or heavy worker to stop idle pods.
         ["--set", "vectorDB.enabled=false"],
     ],
     ids=["firecracker", "off", "disabled", "pre-v6", "lite"],
@@ -144,7 +141,6 @@ def test_runtime_class_and_scheduling() -> None:
     assert spec["nodeSelector"] == {"pool": "sandbox"}
     default = _template(_render([]))["template"]["spec"]
     assert "runtimeClassName" not in default
-    # Any node by default; a sandbox pool is preferred and tolerated.
     assert "nodeSelector" not in default
     assert default["affinity"]["nodeAffinity"][
         "preferredDuringSchedulingIgnoredDuringExecution"
@@ -170,7 +166,6 @@ def test_pod_shape_shares_the_proxy_ca() -> None:
         "mountPath": "/etc/ssl/sandbox",
         "readOnly": True,
     }
-    # The entrypoint adds this file to Chrome's NSS database.
     assert mounts["sandbox-ca-source"]["mountPath"] == "/sandbox-ca"
     volumes = {v["name"]: v for v in spec["volumes"]}
     assert volumes["sandbox-ca-bundle"] == {"name": "sandbox-ca-bundle", "emptyDir": {}}
@@ -265,12 +260,10 @@ def test_pod_runtime_builds_a_pod_from_the_rendered_template() -> None:
     assert daemon.command == ["/usr/local/bin/sandbox-entrypoint"]
     assert daemon.ports[0].container_port == 8052
     mounts = {m.name: m.mount_path for m in daemon.volume_mounts}
-    # The template's mounts stay beside the overlay's.
     assert mounts["sandbox-ca-bundle"] == "/etc/ssl/sandbox"
     assert mounts["daemon-files"] == "/run/craft-fc/daemon"
     assert [c.name for c in pod.spec.init_containers] == ["sandbox-init"]
     assert pod.spec.restart_policy == "Always"
-    # Commands get the proxy the pod's own environment names, with their tag.
     env = {e.name: e.value for e in daemon.env}
     for name in ("HTTPS_PROXY", "HTTP_PROXY"):
         assert env[name] == f"http://{runtime.egress_proxy_address}"
@@ -307,7 +300,6 @@ def test_the_pods_can_own_their_secret_and_the_namespace_is_a_string() -> None:
         if d["kind"] == "Role" and d["metadata"]["name"].endswith("-sandbox-manager")
     )
     assert role["metadata"]["namespace"] == "true"
-    # PodRuntime patches the daemon Secret to make the pod its owner.
     secrets = next(r for r in role["rules"] if r["resources"] == ["secrets"])
     assert "patch" in secrets["verbs"]
 

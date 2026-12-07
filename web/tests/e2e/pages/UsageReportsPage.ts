@@ -11,7 +11,6 @@ export class UsageReportsPage {
     await this.page.reload();
   }
 
-  // Client-side navigation keeps the SWR cache, unlike a reload.
   async leave(): Promise<void> {
     await this.page.locator("a[href='/admin/agents']").first().click();
     await this.page.waitForURL("**/admin/agents");

@@ -27,7 +27,6 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# A token request that got no answer from Google.
 _TOKEN_CONNECTION_ERRORS: tuple[type[Exception], ...] = (
     TransportError,
     requests.ConnectionError,
@@ -51,8 +50,6 @@ def _token_request() -> Iterator[None]:
             f"Onyx cannot reach Google to refresh the token: {e}"
         ) from e
     except RefreshError as e:
-        # google-auth marks a 5xx that outlasted its retries as retryable: the
-        # token endpoint failed, it did not reject the credential.
         if not e.retryable:
             raise
         raise GoogleUnreachableError(
@@ -67,7 +64,6 @@ def sanitize_oauth_credentials(oauth_creds: OAuthCredentials) -> str:
     Returns a string of serialized json.
     """
 
-    # strip the client id and secret
     oauth_creds_json_str = oauth_creds.to_json()
     oauth_creds_sanitized_json: dict[str, Any] = json.loads(oauth_creds_json_str)
     oauth_creds_sanitized_json.pop("client_id", None)
@@ -135,7 +131,6 @@ def get_google_creds(
     service_creds = None
     new_creds_dict = None
     if DB_CREDENTIALS_DICT_TOKEN_KEY in credentials:
-        # OAUTH
         authentication_method: str = credentials.get(
             DB_CREDENTIALS_AUTHENTICATION_METHOD,
             GoogleOAuthAuthenticationMethod.UPLOADED.value,
@@ -144,10 +139,8 @@ def get_google_creds(
         credentials_dict_str = credentials[DB_CREDENTIALS_DICT_TOKEN_KEY]
         credentials_dict = json.loads(credentials_dict_str)
 
-        # only send what get_google_oauth_creds needs
         authorized_user_info = {}
 
-        # oauth_interactive is sanitized and needs credentials from the environment
         if (
             authentication_method
             == GoogleOAuthAuthenticationMethod.OAUTH_INTERACTIVE.value
@@ -168,10 +161,8 @@ def get_google_creds(
             token_json_str=token_json_str, source=source
         )
 
-        # tell caller to update token stored in DB if the refresh token changed
         if oauth_creds:
             if oauth_creds.refresh_token != authorized_user_info["refresh_token"]:
-                # if oauth_interactive, sanitize the credentials so they don't get stored in the db
                 if (
                     authentication_method
                     == GoogleOAuthAuthenticationMethod.OAUTH_INTERACTIVE.value
@@ -188,7 +179,6 @@ def get_google_creds(
                     DB_CREDENTIALS_AUTHENTICATION_METHOD: authentication_method,
                 }
     elif DB_CREDENTIALS_DICT_SERVICE_ACCOUNT_KEY in credentials:
-        # SERVICE ACCOUNT
         service_account_key_json_str = credentials[
             DB_CREDENTIALS_DICT_SERVICE_ACCOUNT_KEY
         ]

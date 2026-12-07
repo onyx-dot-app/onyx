@@ -116,7 +116,6 @@ def _queue_attempt(
         from_beginning=False,
         is_backfill=is_backfill,
         status=IndexingStatus.NOT_STARTED,
-        # A queued attempt joins the line only once its task is sent.
         celery_task_id=f"task-{uuid4().hex}",
     )
     db_session.add(attempt)
@@ -151,7 +150,6 @@ def test_pair_info_queue_position_matches_the_fleet_row(
     second_info = get_cc_pair_full_info(second.id, user=admin, db_session=db_session)
 
     assert first_info.queue_position is not None
-    # Other suites may leave attempts queued ahead, so the two are adjacent rather than 1 and 2.
     assert second_info.queue_position == first_info.queue_position + 1
     assert first_info.queue_position == fleet_positions[first.id]
     assert second_info.queue_position == fleet_positions[second.id]

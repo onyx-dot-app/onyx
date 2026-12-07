@@ -257,8 +257,6 @@ def _write_edit__no_commit(
             visible_group_ids=get_visible_user_group_ids(user, db_session),
         )
 
-    # The file connector indexes only files staged for this edit; claiming
-    # them keeps the staged-file cleanup from deleting them.
     if (
         current.source == DocumentSource.FILE
         and proposed.connector_specific_config != current.connector_specific_config
@@ -272,8 +270,6 @@ def _write_edit__no_commit(
 
     kinds = {step.kind for step in steps}
     task_ids: list[str] = []
-    # The plan may predate an attempt that started since; it runs with the
-    # old state too.
     if EditStepKind.RESTART_ATTEMPT in kinds or (
         restart_inputs_changed(current, proposed, stored.plan.field_changes)
         and has_restartable_attempt(db_session, cc_pair_id)
@@ -348,7 +344,6 @@ def apply_connector_edit(
     return applied
 
 
-# Steps that make PRESENT crawl from the beginning or backfill a window.
 _FULL_RUN_STEP_KINDS = frozenset(
     {
         EditStepKind.FULL_REINDEX,
@@ -407,8 +402,6 @@ def _apply_claimed_plan(
 
     try:
         lock_cc_pair_for_edit__no_commit(db_session, cc_pair_id)
-        # Under the lock: a concurrent apply of this plan has committed and
-        # deleted it, or changed the pair.
         if load_edit_plan(stored.plan_id, cc_pair_id) is None:
             raise OnyxError(OnyxErrorCode.NOT_FOUND, _PLAN_NOT_FOUND_MESSAGE)
         current = fetch_current_pair_state(db_session, cc_pair_id)

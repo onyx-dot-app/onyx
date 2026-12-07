@@ -25,10 +25,6 @@ var (
 	_ resource.ResourceWithModifyPlan  = (*integrationResource)(nil)
 )
 
-// integrationCredentialsPendingKey marks, in private state, shared
-// credentials that an apply could not save after Onyx took the new
-// connection settings. A refresh reads those settings into the state and
-// clears the difference, so this mark is what makes the next apply send them.
 const integrationCredentialsPendingKey = "organization_credentials_pending"
 
 // NewIntegrationResource returns the onyx_integration resource.
@@ -209,8 +205,6 @@ func stringMapFromModel(ctx context.Context, value types.Map, diags *diag.Diagno
 	return values
 }
 
-// applyRemoteIntegration copies the fields Onyx returns into the model. The
-// OpenAPI document and the credentials stay as configured.
 func applyRemoteIntegration(ctx context.Context, model *integrationResourceModel, remote *client.Integration, diags *diag.Diagnostics) {
 	model.ID = types.StringValue(strconv.FormatInt(remote.ID, 10))
 	model.Name = types.StringValue(remote.Name)
@@ -226,8 +220,6 @@ func applyRemoteIntegration(ctx context.Context, model *integrationResourceModel
 	} else {
 		model.ServerURL = types.StringNull()
 		model.Transport = types.StringNull()
-		// An import has no configured text, so it takes the stored document.
-		// Without it, the plan would read as a change of shape and replace.
 		if model.OpenAPIDocument.IsNull() || model.OpenAPIDocument.IsUnknown() {
 			model.OpenAPIDocument = types.StringPointerValue(remote.Config.OpenAPIDocument)
 		}
@@ -235,9 +227,6 @@ func applyRemoteIntegration(ctx context.Context, model *integrationResourceModel
 	model.HeaderTemplate = integrationHeaders(ctx, model.HeaderTemplate, remote.HeaderTemplate, diags)
 }
 
-// integrationHeaders reads the header template Onyx returns. Onyx masks a
-// value with no placeholder, so a mask of the known value keeps the known
-// value. An empty configured map stays empty instead of becoming null.
 func integrationHeaders(ctx context.Context, known types.Map, remote map[string]string, diags *diag.Diagnostics) types.Map {
 	knownValues := stringMapFromModel(ctx, known, diags)
 	if len(remote) == 0 {
@@ -286,8 +275,6 @@ func (r *integrationResource) applyFollowUps(
 		// Onyx has the credentials now, so a later failure must not resend them.
 		diags.Append(markWriteOnlySource(ctx, private, integrationCredentialsPendingKey, false)...)
 	}
-	// Onyx only checks a saved key, and older servers keep the old server's
-	// actions after a URL change. Load the server's tools so chat can use them.
 	if remote.Kind == "mcp" && (len(credentials) > 0 || serverChanged) {
 		if err := r.client.RefreshIntegrationActions(ctx, id); err != nil {
 			diags.AddWarning("Could not load the MCP server's actions",
@@ -348,17 +335,11 @@ func (r *integrationResource) setIntegrationSwitch(ctx context.Context, id int64
 	return remote
 }
 
-// createsForOrganization reports whether Create makes the integration
-// available to the organization at once. An integration meant to be off
-// starts private; the follow-ups turn it off before they set the install
-// setting.
 func createsForOrganization(plan integrationResourceModel) bool {
 	return plan.InstallationPolicy.ValueString() != "NOT_AVAILABLE" &&
 		(plan.Enabled.IsNull() || plan.Enabled.IsUnknown() || plan.Enabled.ValueBool())
 }
 
-// withDefaultInstallationPolicy gives a plan with no install setting the
-// default, AVAILABLE, so an integration that starts private gets it.
 func withDefaultInstallationPolicy(plan integrationResourceModel) integrationResourceModel {
 	if plan.InstallationPolicy.IsNull() || plan.InstallationPolicy.IsUnknown() {
 		plan.InstallationPolicy = types.StringValue("AVAILABLE")
@@ -391,7 +372,6 @@ func (r *integrationResource) Create(ctx context.Context, req resource.CreateReq
 		return
 	}
 	planned := withDefaultInstallationPolicy(plan)
-	// Save the id first so a failed follow-up leaves a resource to fix or destroy.
 	applyRemoteIntegration(ctx, &plan, created, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 
@@ -469,8 +449,6 @@ func (r *integrationResource) Update(ctx context.Context, req resource.UpdateReq
 		credentialValues = configuredCredentials
 		resp.Diagnostics.Append(markWriteOnlySource(ctx, resp.Private, integrationCredentialsPendingKey, true)...)
 	}
-	// A pending retry means an earlier apply moved the server without loading
-	// its actions, and a refresh hid that move from the state.
 	serverChanged := pending || !plan.ServerURL.Equal(state.ServerURL) || !plan.Transport.Equal(state.Transport)
 	remote := r.applyFollowUps(ctx, id, plan, updated, credentialValues, serverChanged, resp.Private, &resp.Diagnostics)
 	if remote == nil {
@@ -511,18 +489,10 @@ func (r *integrationResource) ModifyPlan(ctx context.Context, req resource.Modif
 	}
 }
 
-// sendsOrganizationCredentials reports whether Update sends the configured
-// shared credentials: for a new credentials version, for credentials that an
-// earlier apply could not save while the connection still does not work, or
-// when a new sign-in, header template, server URL or OpenAPI document left the
-// organization without a working connection. Without a new version, it does not replace a key that Onyx
-// rejected before the update: that key may be newer than the configured one.
 func sendsOrganizationCredentials(plan, state integrationResourceModel, before, after *client.Integration, pending bool) bool {
 	if writeOnlyVersionChanged(plan.OrganizationCredentialsWOVersion, state.OrganizationCredentialsWOVersion) {
 		return true
 	}
-	// A connection that works again, such as after an admin reconnects, needs
-	// no retry.
 	if pending && (before.OrganizationStatus == nil || before.OrganizationStatus.State != "connected") {
 		return true
 	}

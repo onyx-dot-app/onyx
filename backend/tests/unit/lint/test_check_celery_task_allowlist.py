@@ -73,7 +73,6 @@ _sandbox_reconcile_task: dict[str, Any] = {
 }
 """
 
-# The scheduler copies each entry with no name; the check leaves it alone.
 _SCHEDULER_COPY = """\
 for task in tasks_to_schedule:
     tenant_task = {

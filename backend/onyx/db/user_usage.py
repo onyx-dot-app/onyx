@@ -29,7 +29,6 @@ from onyx.db.models import (
 from onyx.utils.datetime import datetime_to_utc, get_window_start
 
 USER_USAGE_BUCKET_SECONDS = 24 * 60 * 60
-# Not email-shaped on purpose: it can never collide with a real address.
 DELETED_USER_EXPORT_EMAIL = "(deleted user)"
 _CONFLICT_COLS = [
     "user_id",
@@ -133,7 +132,6 @@ def period_fetch_cutoff(
 
 
 def token_budget_limits(rate_limits: Sequence[TokenRateLimit]) -> list[TokenRateLimit]:
-    # A non-positive budget can only come from legacy rows; never block on it.
     return [
         limit
         for limit in rate_limits
@@ -148,7 +146,7 @@ def cost_budget_limits(rate_limits: Sequence[TokenRateLimit]) -> list[TokenRateL
 class UserUsageByDay(BaseModel):
     """Per-user usage aggregated by UTC calendar day and model."""
 
-    day: str  # YYYY-MM-DD
+    day: str
     model: str
     input_tokens: int
     output_tokens: int
@@ -163,7 +161,7 @@ class UsageExportRow(BaseModel):
     flow: str
     provider: str
     incognito: bool
-    day: str  # YYYY-MM-DD
+    day: str
     input_tokens: int
     output_tokens: int
     cache_read_tokens: int
@@ -178,8 +176,6 @@ def record_user_usage(
     incognito: bool = False,
 ) -> None:
     """Atomically accumulate into the ledger (Postgres upsert). Caller commits."""
-    # Store "" rather than NULL for a missing provider so the dedup unique index
-    # collapses these rows on every Postgres version (no NULLS NOT DISTINCT).
     provider = usage.provider or ""
     stmt = pg_insert(UserUsage).values(
         user_id=user_id,
@@ -260,9 +256,6 @@ def _get_usage_export_query(
     model: str | None = None,
 ) -> Any:
     utc_day = func.date(func.timezone("UTC", UserUsage.window_start))
-    # Deleted users/API keys leave user_id NULL but keep their spend. An inner
-    # join would hide that spend here while the tenant-wide totals still count
-    # it, so the export would silently stop reconciling with them.
     email_label = func.coalesce(User.email, DELETED_USER_EXPORT_EMAIL)
     query = (
         select(
@@ -278,8 +271,6 @@ def _get_usage_export_query(
             func.sum(UserUsage.cache_creation_tokens),
             func.sum(UserUsage.cost_cents),
         )
-        # UserUsage.user_id on the left: User.id comes from the fastapi-users
-        # base, which ty resolves as a plain value rather than a column.
         .outerjoin(User, UserUsage.user_id == User.id)
         .where(
             UserUsage.actor_kind == UsageActorKind.USER,

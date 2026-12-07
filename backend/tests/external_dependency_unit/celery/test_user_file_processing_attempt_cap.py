@@ -28,8 +28,6 @@ _LOAD_DOCUMENTS = (
 
 
 def _pickup_then_die(user_file_id: str) -> None:
-    # SystemExit is not an Exception, so like a kernel kill it skips the FAILED
-    # marking in the task's except clauses.
     with (
         patch(_LOAD_DOCUMENTS, side_effect=SystemExit),
         pytest.raises(SystemExit),
@@ -82,8 +80,6 @@ def test_exhausted_pickup_keeps_a_concurrent_delete(
         db_session.commit()
         db_session.refresh(uf)
 
-        # The delete lands in another session after the worker read PROCESSING,
-        # so the worker's row object is stale when it spends the attempt.
         with get_session_with_current_tenant() as other_session:
             other_session.execute(
                 update(UserFile)

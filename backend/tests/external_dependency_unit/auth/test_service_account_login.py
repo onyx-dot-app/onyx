@@ -45,7 +45,6 @@ def service_account(
     assert row is not None
     user: User = row.user
     assert user.account_type == AccountType.SERVICE_ACCOUNT
-    # Simulate a completed reset: the account now has a password the caller knows.
     user.hashed_password = PasswordHelper().hash(_PASSWORD)
     db_session.commit()
     yield user, raw_key
@@ -80,7 +79,6 @@ async def test_password_login_refused_for_service_account(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     user, _ = service_account
-    # Pin password auth on so only the account-type check can refuse the login.
     settings = _build_env_defaults().model_copy(update={"password_auth_enabled": True})
     monkeypatch.setattr(users_module, "get_security_settings", lambda: settings)
     credentials: OAuth2PasswordRequestForm = OAuth2PasswordRequestForm(

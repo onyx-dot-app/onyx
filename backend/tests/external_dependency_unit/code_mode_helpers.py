@@ -38,7 +38,6 @@ from onyx.tools.tool_implementations.code_mode.models import CodeModeExecutionRe
 from onyx.tools.tool_implementations.code_mode.shapes import CodeModeShape
 from tests.unit.onyx.agents.fakes import ScriptedLLM
 
-# A step is a fixed reply, or a reply built from the prompt.
 Step = Delta | Callable[[list[ChatCompletionMessage]], Delta]
 
 
@@ -130,7 +129,6 @@ def send(
     with (
         patch("onyx.chat.agent.CODE_MODE_ENABLED", code_mode),
         patch("onyx.chat.process_message.get_llm_for_persona", return_value=llm),
-        # The test MCP server listens on loopback, which only Disabled allows.
         patch(
             "onyx.server.features.mcp.ssrf.get_security_settings",
             return_value=MagicMock(ssrf_protection_level=SSRFProtectionLevel.DISABLED),

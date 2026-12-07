@@ -6,10 +6,6 @@
  * - BillingInformationResponse (backend/ee/onyx/server/billing/models.py)
  */
 
-// ----------------------------------------------------------------------------
-// License Types (Self-hosted only)
-// ----------------------------------------------------------------------------
-
 export type PlanType = "monthly" | "annual";
 
 export type LicenseSource = "auto_fetch" | "manual_upload";
@@ -53,10 +49,6 @@ export interface LicenseStatus {
   trial_end: string | null;
 }
 
-// ----------------------------------------------------------------------------
-// Billing Types (Cloud and Self-hosted)
-// ----------------------------------------------------------------------------
-
 /**
  * Billing information from Stripe subscription.
  * Available for both cloud and self-hosted with active subscription.
@@ -82,10 +74,6 @@ export interface BillingInformation {
 export interface SubscriptionStatus {
   subscribed: boolean;
 }
-
-// ----------------------------------------------------------------------------
-// Checkout & Portal Types
-// ----------------------------------------------------------------------------
 
 export interface CreateCheckoutSessionRequest {
   billing_period?: "monthly" | "annual";
@@ -114,10 +102,6 @@ export interface CreateCustomerPortalSessionResponse {
   stripe_customer_portal_url: string;
 }
 
-// ----------------------------------------------------------------------------
-// Seat Management Types
-// ----------------------------------------------------------------------------
-
 export interface SeatUpdateRequest {
   new_seat_count: number;
 }
@@ -134,10 +118,6 @@ export interface CommunityDowngradeResponse {
   user_groups_removed: number;
 }
 
-// ----------------------------------------------------------------------------
-// Trial Management Types
-// ----------------------------------------------------------------------------
-
 export interface EndTrialResponse {
   success: boolean;
   stripe_subscription_id: string;
@@ -151,10 +131,6 @@ export class PaymentMethodRequiredError extends Error {
   }
 }
 
-// ----------------------------------------------------------------------------
-// Type Guards
-// ----------------------------------------------------------------------------
-
 /**
  * Check if the response indicates an active subscription.
  * Returns true only if the data is BillingInformation with a non-null status.
@@ -162,7 +138,6 @@ export class PaymentMethodRequiredError extends Error {
 export function hasActiveSubscription(
   data: BillingInformation | SubscriptionStatus
 ): data is BillingInformation {
-  // SubscriptionStatus (bare { subscribed: boolean }) is never BillingInformation
   if ("subscribed" in data) {
     return false;
   }

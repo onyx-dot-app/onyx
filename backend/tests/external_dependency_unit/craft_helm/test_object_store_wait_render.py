@@ -29,7 +29,6 @@ def _pod_spec(template: str, extra_args: list[str] | None = None) -> dict | None
     """The template's pod spec, or None when the template renders nothing."""
     result = render_chart([*(extra_args or []), "--show-only", template])
     if result.returncode != 0:
-        # --show-only on an empty template is a helm error, not empty output.
         if "could not find template" in result.stderr:
             return None
         if "missing in charts/" in result.stderr:
@@ -44,8 +43,6 @@ def _assert_waits(spec: dict | None) -> None:
     init = spec["initContainers"]
     guarded = spec["containers"][0]
     assert [container["name"] for container in init] == [_WAIT_CONTAINER]
-    # The app image and the guarded container's limits and privileges, so the
-    # wait adds no image to mirror and changes neither admission nor the pod's request.
     assert init[0]["image"] == guarded["image"]
     assert init[0]["securityContext"] == guarded["securityContext"]
     assert init[0]["resources"] == guarded["resources"]
@@ -59,7 +56,6 @@ def test_api_waits_for_the_object_store() -> None:
 
 
 def test_api_waits_when_reused_values_have_no_object_store_key() -> None:
-    # `helm upgrade --reuse-values` from a release before the object store.
     _assert_waits(_pod_spec(_API_TEMPLATE, ["--set", "objectStore=null"]))
 
 
@@ -96,8 +92,6 @@ def test_wait_script_retries_until_the_store_answers() -> None:
         text=True,
     )
     assert wait.stdout is not None
-    # Nothing listens yet, so the first try is refused. The server starts only
-    # once the script has said so, whatever the child's start-up time.
     first_try = wait.stdout.readline()
     server = HTTPServer(("127.0.0.1", port), _StartingStoreHandler)
     threading.Thread(target=server.serve_forever, daemon=True).start()

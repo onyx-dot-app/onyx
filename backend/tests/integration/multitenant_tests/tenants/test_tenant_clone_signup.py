@@ -75,14 +75,12 @@ def test_signup_builds_the_tenant_from_the_snapshot(
     shard: str = get_shard_for_tenant(tenant_id)
     assert tenant_snapshot.get_snapshot(shard, head) is not None
 
-    # The lightweight table needs the schema spelled out to read the tenant's row.
     version_table = table("alembic_version", column("version_num"), schema=tenant_id)
     with get_session_with_tenant(tenant_id=tenant_id) as db_session:
         stamped = db_session.scalar(select(version_table.c.version_num))
         tenant_skills = _built_in_skill_ids(db_session)
     assert stamped == head
 
-    # A chain build mints new skill ids. Only a clone carries the template's.
     with tenant_snapshot.template_session(shard) as db_session:
         template_skills = _built_in_skill_ids(db_session)
     assert template_skills

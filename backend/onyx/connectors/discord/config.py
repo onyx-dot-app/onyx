@@ -17,8 +17,6 @@ _EMPTY_MEANS_ALL = FieldPolicy(
 class DiscordConnectorConfig(ConnectorConfig):
     server_ids: Annotated[list[str] | None, _EMPTY_MEANS_ALL] = None
     channel_names: Annotated[list[str] | None, _EMPTY_MEANS_ALL] = None
-    # YYYY-MM-DD; messages before it are not fetched. An earlier date (or
-    # none) fetches more. ISO dates compare as strings.
     start_date: Annotated[
         str | None,
         FieldPolicy(

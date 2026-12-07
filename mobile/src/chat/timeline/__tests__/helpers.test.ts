@@ -90,7 +90,6 @@ describe("toolDisplay", () => {
         }),
       ]),
     ).toBe("create_issue");
-    // Servers that predate display names send only the tool name.
     expect(
       getToolName([
         makePlacedPacket({ type: "custom_tool_start", tool_name: "lookup" }),

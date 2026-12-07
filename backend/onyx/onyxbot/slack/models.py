@@ -9,11 +9,11 @@ from onyx.configs.constants import MessageType
 class ChannelType(str, Enum):
     """Slack channel types."""
 
-    IM = "im"  # Direct message
-    MPIM = "mpim"  # Multi-person direct message
-    PRIVATE_CHANNEL = "private_channel"  # Private channel
-    PUBLIC_CHANNEL = "public_channel"  # Public channel
-    UNKNOWN = "unknown"  # Unknown channel type
+    IM = "im"
+    MPIM = "mpim"
+    PRIVATE_CHANNEL = "private_channel"
+    PUBLIC_CHANNEL = "public_channel"
+    UNKNOWN = "unknown"
 
 
 class SlackContext(BaseModel):
@@ -22,7 +22,7 @@ class SlackContext(BaseModel):
     channel_type: ChannelType
     channel_id: str
     user_id: str
-    message_ts: str | None = None  # Used as request ID for log correlation
+    message_ts: str | None = None
 
 
 class ThreadMessage(BaseModel):
@@ -38,13 +38,12 @@ class SlackMessageInfo(BaseModel):
     thread_to_respond: str | None
     sender_id: str | None
     email: str | None
-    bypass_filters: bool  # User has tagged @OnyxBot
-    is_slash_command: bool  # User is using /OnyxBot
-    is_bot_dm: bool  # User is direct messaging to OnyxBot
+    bypass_filters: bool
+    is_slash_command: bool
+    is_bot_dm: bool
     slack_context: SlackContext | None = None
 
 
-# Models used to encode the relevant data for the ephemeral message actions
 class ActionValuesEphemeralMessageMessageInfo(BaseModel):
     bypass_filters: bool | None
     channel_to_respond: str | None

@@ -12,7 +12,6 @@ const CELL_CLASS =
   "border-b border-e border-border-01 px-3 py-2 align-top whitespace-pre-wrap last:border-e-0 group-last:border-b-0";
 
 interface SpreadsheetPreviewProps {
-  // A CSV file is one sheet; the server parses a workbook into its sheets
   sheets: SpreadsheetSheet[];
 }
 
@@ -48,7 +47,6 @@ export function SpreadsheetPreview({ sheets }: SpreadsheetPreviewProps) {
 
   return (
     <Section gap={0} padding={4} alignItems="stretch" justifyContent="start">
-      {/* The bottom margin keeps the sheet bar clear of the floating actions */}
       <Section
         gap={0}
         alignItems="stretch"
@@ -98,8 +96,6 @@ export function SpreadsheetPreview({ sheets }: SpreadsheetPreviewProps) {
                         </Text>
                       </td>
                     ))}
-                    {/* One empty cell spans the columns that a short row
-                        lacks; it holds no data to announce */}
                     {row.length < parsed.columns && (
                       <td
                         aria-hidden

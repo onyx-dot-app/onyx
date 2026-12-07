@@ -26,7 +26,6 @@ jest.mock("@/lib/settings/hooks", () => ({
   }),
 }));
 
-// Not a full admin: voice providers are managed like any other provider.
 jest.mock("@/providers/UserProvider", () => ({
   useUser: () => ({ isAdmin: false }),
 }));
@@ -139,7 +138,6 @@ describe("LanguageModelsPage", () => {
         );
       }
       if (input === SWR_KEYS.llmRouterModels) return new Response("[]");
-      // The defaults confirmation waits for its candidate list.
       if (input === SWR_KEYS.adminLlmProvidersWithImageModels) {
         return new Response(JSON.stringify({ providers: currentProviders }));
       }

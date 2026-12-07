@@ -297,7 +297,6 @@ def get_index_attempt_stage_metrics(
         index_attempt_id=index_attempt_id,
     )
     stages = [IndexAttemptStageMetricSnapshot.from_db_model(m) for m in metrics]
-    # Append the BATCH_UNACCOUNTED residual (the frontend sorts, so order is fine).
     unaccounted = synthesize_unaccounted(stages)
     if unaccounted is not None:
         stages.append(unaccounted)
@@ -324,7 +323,6 @@ def _cc_pair_run_kinds(
             kinds.append(CCPairRunKind.DOC_PERMISSION_SYNC)
         if CredentialCapability.EXTERNAL_GROUP_SYNC in capabilities:
             kinds.append(CCPairRunKind.GROUP_SYNC)
-    # The pruning beat's gate, plus a manual prune: a file connector never prunes.
     if (
         cc_pair.connector.prune_freq
         or fetch_latest_sync_record(db_session, cc_pair.id, SyncType.PRUNING)
@@ -362,7 +360,6 @@ def get_cc_pair_runs(
     such errors, open or resolved, ``superseded`` leaves out or keeps the
     failed runs a newer run of their kind followed, and ``resolved`` the runs
     an admin resolved."""
-    # Called directly: the route contract reaches the scope gate three calls deep.
     cc_pair = get_readable_connector_credential_pair_for_user(
         cc_pair_id, db_session, user
     )
@@ -479,7 +476,6 @@ def get_resolvable_cc_pair_runs_count(
     since: datetime | None = Query(None),
     until: datetime | None = Query(None),
     kinds: list[CCPairRunKind] | None = Query(None),
-    # Annotated, so a direct call that omits it gets None, not a Query object.
     status_groups: Annotated[list[CCPairRunStatusGroup] | None, Query()] = None,
     user: User = Depends(
         require_permission(Permission.MANAGE_CONNECTORS, allow_scope=True)
@@ -553,7 +549,6 @@ def get_cc_pair_throughput(
     slices of the window (the window's default count without it, see
     ``docs_indexed_per_slice``), and lists the runs that overlap it, also per
     slice."""
-    # Called directly: the route contract reaches the scope gate three calls deep.
     if (
         get_readable_connector_credential_pair_for_user(cc_pair_id, db_session, user)
         is None
@@ -689,7 +684,6 @@ def get_cc_pair_full_info(
 ) -> CCPairFullInfo:
     tenant_id = get_current_tenant_id()
 
-    # this route needs both halves of _get_readable_cc_pair, so it fetches them directly
     operable_cc_pair = get_connector_credential_pair_from_id_for_user(
         cc_pair_id, db_session, user, CCPairAccessLevel.OPERATE
     )
@@ -736,7 +730,6 @@ def get_cc_pair_full_info(
         connector_credential_pair_id=cc_pair_id,
     )
 
-    # Get latest permission sync attempt for status
     latest_permission_sync_attempt = None
     if cc_pair.access_type.is_perm_synced():
         latest_permission_sync_attempt = (
@@ -756,8 +749,6 @@ def get_cc_pair_full_info(
         groups=[
             relationship.user_group_id
             for relationship in get_cc_pair_groups_for_ids(db_session, [cc_pair_id])
-            # A group update tombstones the old row until the sync clears it, so
-            # an unfiltered read reports groups the pair has already left.
             if relationship.is_current
         ],
         number_of_index_attempts=count_index_attempts_for_cc_pair(
@@ -806,8 +797,6 @@ def get_cc_pair_full_info(
             cc_pair.connector.source, cc_pair.connector.input_type
         ),
         has_named_checks=has_named_capability_checks(cc_pair.connector.source),
-        # The queue scan reads every queued attempt, so only a pair with one in
-        # line, a backfill included, pays for it on the page's poll.
         queue_position=(
             get_queue_positions(db_session).get(cc_pair_id)
             if has_queued_index_attempt(db_session, cc_pair_id)
@@ -861,8 +850,6 @@ def update_cc_pair_status(
             "Connection not found for current user's permissions",
         )
 
-    # Pause/resume only. Accepting DELETING here would let an Operator delete via the
-    # operate gate, bypassing the Editor-only /deletion-attempt route.
     if status_update_request.status not in (
         ConnectorCredentialPairStatus.ACTIVE,
         ConnectorCredentialPairStatus.PAUSED,
@@ -872,8 +859,6 @@ def update_cc_pair_status(
             "Connector status can only be set to ACTIVE or PAUSED.",
         )
 
-    # A deleting pair no longer counts toward the playground's connector cap,
-    # so resuming it takes a slot again. The lock is held until the commit.
     connector_cap = playground_cap(UsageType.CONNECTORS, tenant_id)
     if (
         connector_cap is not None
@@ -885,19 +870,12 @@ def update_cc_pair_status(
         except UsageLimitExceededError as e:
             refuse_usage(UsageType.CONNECTORS, e, tenant_id)
 
-    # Before the pair's row lock: this waits for the sync's writes in flight,
-    # and those can wait on rows whose writers need the pair's row. A lock,
-    # not yet the cancel: a dispatch that holds its key share lock on the pair
-    # waits on an updated attempt row, while this request waits on that lock.
     locked_doc_sync_attempt_id = (
         lock_open_doc_permission_sync_attempt__no_commit(cc_pair_id, db_session)
         if status_update_request.status == ConnectorCredentialPairStatus.PAUSED
         else None
     )
 
-    # Held through the status commit. Attempt creation takes the same lock,
-    # so an attempt created before the pause is in the select below, and a
-    # creation after it sees PAUSED.
     lock_connector_credential_pair_row(db_session, cc_pair_id)
 
     redis_connector = RedisConnector(tenant_id, cc_pair_id)
@@ -910,14 +888,12 @@ def update_cc_pair_status(
         )
         redis_connector.stop.set_fence(True)
 
-        # Request cancellation for any active indexing attempts for this cc_pair
         active_attempts = get_unfinished_index_attempts_for_cc_pair(
             db_session, cc_pair_id
         )
 
         for attempt in active_attempts:
             try:
-                # The status commit below commits the cancel.
                 task_id = _cancel_index_attempt__no_commit(
                     db_session, attempt, reason="Connector paused."
                 )
@@ -935,7 +911,6 @@ def update_cc_pair_status(
 
     else:
         redis_connector.stop.set_fence(False)
-        # A resumed DELETING pair leaves deletion; a later one waits anew.
         redis_connector.stop.clear_timeout()
 
     update_connector_credential_pair_from_id(
@@ -970,7 +945,6 @@ def update_cc_pair_status(
         extra={"status": status_update_request.status.value},
     )
 
-    # this speeds up the start of indexing by firing the check immediately
     client_app.send_task(
         OnyxCeleryTask.CHECK_FOR_INDEXING,
         kwargs={"tenant_id": tenant_id},
@@ -1020,7 +994,7 @@ def update_cc_pair_name(
 @router.put("/admin/cc-pair/{cc_pair_id}/property")
 def update_cc_pair_property(
     cc_pair_id: int,
-    update_request: CCPropertyUpdateRequest,  # in seconds
+    update_request: CCPropertyUpdateRequest,
     user: User = Depends(
         require_permission(Permission.MANAGE_CONNECTORS, allow_scope=True)
     ),
@@ -1038,8 +1012,6 @@ def update_cc_pair_property(
             "CC Pair not found for current user's permissions",
         )
 
-    # GATE 2 on every pair on this connector: refresh_freq and prune_freq live on the
-    # shared Connector row. No empty guard — empty is the right side to fail on here
     if not verify_user_can_manage_all_cc_pairs(
         get_cc_pair_ids_for_connector(db_session, cc_pair.connector_id),
         db_session,
@@ -1051,8 +1023,6 @@ def update_cc_pair_property(
             "This setting is shared across all connections on this connector.",
         )
 
-    # Can we centralize logic for updating connector properties
-    # so that we don't need to manually validate everywhere?
     if update_request.name == "refresh_frequency":
         cc_pair.connector.refresh_freq = int(update_request.value)
         cc_pair.connector.validate_refresh_freq()
@@ -1071,7 +1041,6 @@ def update_cc_pair_property(
                 OnyxErrorCode.INVALID_INPUT,
                 "This connector's source has no checks to schedule.",
             )
-        # Blank clears the schedule: the checks then run only on request.
         set_connector_check_frequency(
             db_session,
             cc_pair.connector,
@@ -1121,9 +1090,6 @@ def release_indexing_hold(
         resource_id=cc_pair_id,
         extra={"indexing_hold": "released"},
     )
-    # The indexing beat would dispatch the waiting attempt within its interval.
-    # Firing it now starts sooner. The release is saved, so a failed kick only
-    # logs and the beat picks it up.
     try:
         client_app.send_task(
             OnyxCeleryTask.CHECK_FOR_INDEXING,
@@ -1175,7 +1141,6 @@ def prune_cc_pair(
             "Connection not found for current user's permissions",
         )
 
-    # The generator drops a prune for a paused pair, so refuse it here.
     if cc_pair.status == ConnectorCredentialPairStatus.PAUSED:
         raise OnyxError(
             OnyxErrorCode.CONFLICT,
@@ -1304,7 +1269,6 @@ def get_cc_pair_document_types(
 ) -> CCPairDocumentTypeBreakdown:
     """Indexed documents per source MIME type. A separate route, because the
     count reads every document of the pair and the detail page must load fast."""
-    # Called directly: the route contract reaches the scope gate three calls deep.
     cc_pair = get_readable_connector_credential_pair_for_user(
         cc_pair_id, db_session, user
     )
@@ -1396,8 +1360,6 @@ def associate_credential_to_connector(
 
     manage_access = authorize_pairing(metadata, user, db_session)
 
-    # GATE 2 on the connector: it carries no creator or groups, so its pairs are what
-    # says who may edit it. Empty means nobody owns it yet (create-then-associate)
     existing_cc_pair_ids = get_cc_pair_ids_for_connector(db_session, connector_id)
     if existing_cc_pair_ids and not verify_user_can_manage_all_cc_pairs(
         existing_cc_pair_ids, db_session, user, CCPairAccessLevel.EDIT
@@ -1407,16 +1369,12 @@ def associate_credential_to_connector(
             "Connection not found for current user's permissions",
         )
 
-    # GATE 2 on the credential: validate_ccpair_for_user builds and probes the
-    # connector, so ownership has to be settled before it runs.
     if fetch_credential_by_id_for_user(credential_id, user, db_session) is None:
         raise OnyxError(
             OnyxErrorCode.CREDENTIAL_NOT_FOUND,
             f"Credential {credential_id} does not exist or does not belong to user",
         )
 
-    # After GATE 2: the access rules name the connector's source in their
-    # errors, so only a user who may edit the connector reaches them.
     connector = fetch_connector_by_id(connector_id, db_session)
     if connector is None:
         raise OnyxError(
@@ -1431,9 +1389,6 @@ def associate_credential_to_connector(
         data_access_group_ids=metadata.data_access,
     )
 
-    # Validation claims the pairing's report row, so a duplicate request must
-    # stop before it: it would replace the live pair's report and fence out its
-    # run. The add below still answers a concurrent duplicate.
     if (
         get_connector_credential_pair(db_session, connector_id, credential_id)
         is not None
@@ -1444,8 +1399,6 @@ def associate_credential_to_connector(
             f"{credential_id}.",
         )
 
-    # On the playground, the pair is the connector that counts, so the cap
-    # applies here too, before anything is written.
     connector = fetch_connector_by_id(connector_id, db_session)
     if connector is not None:
         check_connector_cap(
@@ -1475,16 +1428,10 @@ def associate_credential_to_connector(
         )
 
         if not response.success:
-            # The pair already exists. This used to answer 200 with success in
-            # the body and the *connector* id in data, so a caller checking the
-            # status stored the wrong id and reported a no-op as a success.
             raise OnyxError(OnyxErrorCode.CONFLICT, response.message)
 
-        # Tenant-work-gating lifecycle hook: keep new-tenant latency to
-        # seconds instead of one full-fanout interval.
         maybe_mark_tenant_active(tenant_id, caller="cc_pair_lifecycle")
 
-        # trigger indexing immediately
         client_app.send_task(
             OnyxCeleryTask.CHECK_FOR_INDEXING,
             priority=OnyxCeleryPriority.HIGH,
@@ -1514,10 +1461,6 @@ def associate_credential_to_connector(
             "Connector validation error: " + str(e),
         )
     except IntegrityError:
-        # The connector is a separately owned object the caller created before
-        # this call, so a failed association rolls back rather than deleting it.
-        # The unique name constraint this once reported was dropped in
-        # 76b60d407dfb, so a collision here is on (connector_id, credential_id).
         logger.exception("IntegrityError associating credential to connector")
         db_session.rollback()
 
@@ -1546,8 +1489,6 @@ def dissociate_credential_from_connector(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> StatusResponse[int]:
-    # Capture the cc_pair id before removal — remove_credential_from_connector
-    # returns the connector_id (not the cc_pair id) in its StatusResponse.
     cc_pair = get_connector_credential_pair_for_user(
         db_session=db_session,
         connector_id=connector_id,
@@ -1561,8 +1502,6 @@ def dissociate_credential_from_connector(
         connector_id, credential_id, user, db_session
     )
 
-    # Only emit when something was actually dissociated (a no-op returns
-    # success=False without raising).
     if result.success:
         emit_audit_event(
             AuditAction.CC_PAIR_DELETE,

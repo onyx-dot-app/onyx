@@ -1,8 +1,3 @@
-# Codex's skills instructions, adapted to chat: SKILL.md comes from the read
-# tool, and a skill's other files reach the sandbox only through the load
-# tool. The steps address the agent that reads the catalog, which can be a
-# Deep Research research agent, and name the skill tools as that agent calls
-# them.
 SKILLS_CATALOG_PROMPT = """<skills_instructions>
 ## Skills
 A skill is a set of instructions provided through a `SKILL.md` source. Below \
@@ -74,8 +69,6 @@ MENTIONED_SKILL_PROMPT = """<skill>
 {instructions}
 </skill>"""
 
-# Saved with the message, so it names no tool: the model that reads it can
-# have another tool family.
 MENTIONED_SKILL_TRUNCATED_NOTE = """
 
 [SKILL.md continues. Read the rest of skill "{name}" from \

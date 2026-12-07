@@ -80,8 +80,6 @@ def test_failure_document_id_matches_success_document_id() -> None:
     failed_document = result.failed_document
     assert failed_document is not None
 
-    # Do not hardcode the URL: derive it from the success path so this test
-    # stays correct if the id scheme changes.
     assert failed_document.document_id == document.id
     # The failure must not degenerate to the bare numeric page id.
     assert failed_document.document_id != _PAGE_ID

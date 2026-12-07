@@ -57,7 +57,6 @@ from tests.external_dependency_unit.indexing_helpers import (
     make_cc_pair,
 )
 
-# The pair feed lists perm sync kinds, which come from EE-only helpers.
 pytestmark = pytest.mark.usefixtures("enable_ee")
 
 _WITHOUT_RETRY = "without_retry"
@@ -170,7 +169,6 @@ def _assert_open(db_session: Session, error_id: int) -> None:
 
 def _assert_resolved_without_retry(db_session: Session, error_id: int) -> None:
     is_resolved, reason, resolved_by, resolved_at = _closure(db_session, error_id)
-    # The poll cursor and Retry read is_resolved, so it stays false.
     assert is_resolved is False
     assert reason == _WITHOUT_RETRY
     assert resolved_by is None
@@ -257,7 +255,6 @@ def test_ac3_resolve_closes_the_pairs_chosen_errors_without_retry(
     _assert_open(db_session, not_chosen)
     _assert_open(db_session, other_pairs)
     assert _closure(db_session, already_resolved)[:3] == (True, None, None)
-    # A second admin resolving the same errors resolves nothing.
     assert _resolve_errors(db_session, admin, pair, [first, second]) == 0
 
 
@@ -329,7 +326,6 @@ def test_ac6_errors_list_resolved_rows_with_how_they_closed(
     assert listed(include_resolved=True) == {
         open_error: (None, None, False),
         dismissed: (_WITHOUT_RETRY, None, True),
-        # Closed before resolutions were recorded: resolved, with no reason.
         legacy: (None, None, False),
     }
 

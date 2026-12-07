@@ -8,7 +8,6 @@ import { buildAgentRail, MinimalAgent } from "@/chat/agents";
 import { useSelectAgent } from "@/hooks/useLiveAgent";
 import SvgOnyxOctagon from "@/icons/onyx-octagon";
 
-// Sidebar "Agents" rail: pinned agents + the active agent, then a gallery link. Tap = new chat.
 export function AgentSidebarSection() {
   const { setFolded } = useSidebar();
   const { agents } = useAgents();
@@ -19,7 +18,6 @@ export function AgentSidebarSection() {
 
   if (agents.length === 0) return null;
 
-  // Active agent: the open session's persona, else the landing's selected agent param.
   const currentSessionId = typeof params.id === "string" ? params.id : null;
   const sessionPersonaId = currentSessionId
     ? (sessions.find((s) => s.id === currentSessionId)?.persona_id ?? null)

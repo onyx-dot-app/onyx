@@ -16,7 +16,6 @@ name="$ARTIFACT_PREFIX$scope"
 artifacts=$(timeout 8 gh api --method GET "$api/artifacts" \
   -f name="$name" -F per_page=100)
 
-# Names are caller-controlled. Check GitHub's record of the producer.
 candidates=$(jq -r --arg name "$name" --argjson repo "$GITHUB_REPOSITORY_ID" --arg branch "$branch" '
   .artifacts[]
   | select(.name == $name and .expired == false and .size_in_bytes <= 1024)
@@ -25,7 +24,6 @@ candidates=$(jq -r --arg name "$name" --argjson repo "$GITHUB_REPOSITORY_ID" --a
   | [.id, .workflow_run.id] | @tsv
 ' <<< "$artifacts")
 
-# Exit 3 for an ordinary miss. Other failures get a workflow warning.
 result=3
 while IFS=$'\t' read -r artifact_id run_id; do
   [[ -n "$artifact_id" ]] || break
@@ -42,7 +40,6 @@ while IFS=$'\t' read -r artifact_id run_id; do
   fi
 
   if [[ "$scope" == main ]]; then
-    # The run API reports the short ref name for both branch and tag pushes.
     sha=$(jq -r '.head_sha' <<< "$run")
     [[ "$sha" =~ ^[a-f0-9]{40}$ ]] || continue
     if ! status=$(timeout 8 gh api "repos/$GITHUB_REPOSITORY/compare/$sha...refs%2Fheads%2Fmain?per_page=1" --jq '.status'); then

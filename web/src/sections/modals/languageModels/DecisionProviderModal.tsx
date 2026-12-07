@@ -73,8 +73,6 @@ function DecisionModelsField({
   const { values } = useFormikContext<BaseLLMFormValues>();
   const providerId = existingLlmProvider?.id;
 
-  // The edit form holds the masked stored key; with the provider id the
-  // backend swaps in the stored one.
   async function fetchDecisionModels(
     signal: AbortSignal
   ): Promise<ModelConfiguration[]> {
@@ -141,7 +139,6 @@ export default function DecisionProviderModal({
 
   const initialValues = {
     ...useInitialValues(false, providerName, existingLlmProvider, "decision"),
-    // Decision rows never follow a catalog.
     is_auto_mode: false,
     api_base: existingLlmProvider?.api_base ?? apiBaseDefault,
     ...(isZoom && { api_secret: existingLlmProvider?.api_secret ?? "" }),

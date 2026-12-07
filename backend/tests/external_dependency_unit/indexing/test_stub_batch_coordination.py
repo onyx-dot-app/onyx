@@ -93,11 +93,9 @@ def test_claim_stops_at_stored_and_window(db_session: Session, attempt_id: int) 
         1,
         2,
     ]
-    # Nothing more is stored.
     assert IndexingCoordination.claim_stub_batches(db_session, attempt_id, 4) == []
 
     _store(db_session, attempt_id, 5)
-    # Three in flight and a window of 4: one more.
     assert IndexingCoordination.claim_stub_batches(db_session, attempt_id, 4) == [3]
     assert IndexingCoordination.claim_stub_batches(db_session, attempt_id, 4) == []
 
@@ -109,7 +107,6 @@ def test_claim_stops_at_stored_and_window(db_session: Session, attempt_id: int) 
     ]
 
 
-# No attempt in the public schema has this id.
 _TENANT_ATTEMPT_ID = 2_000_000_001
 
 
@@ -209,7 +206,6 @@ def test_converted_never_passes_sent(db_session: Session, attempt_id: int) -> No
     _store(db_session, attempt_id, 2)
     assert IndexingCoordination.claim_stub_batches(db_session, attempt_id, 1) == [0]
     assert IndexingCoordination.record_stub_batch_converted(db_session, attempt_id) == 1
-    # A redelivered task counts nothing.
     assert IndexingCoordination.record_stub_batch_converted(db_session, attempt_id) == 1
     assert IndexingCoordination.claim_stub_batches(db_session, attempt_id, 1) == [1]
 
@@ -242,8 +238,6 @@ def test_concurrent_claims_never_double_claim_or_pass_window(
                     in_flight += len(numbers)
                     in_flight_peaks.append(in_flight)
                 for _ in numbers:
-                    # Lower the local count first: the row frees a slot as
-                    # soon as it commits, and another claimer can take it.
                     with lock:
                         in_flight -= 1
                     with get_session_with_current_tenant() as session:
@@ -265,7 +259,6 @@ def test_concurrent_claims_never_double_claim_or_pass_window(
     assert not errors
     assert len(claimed) == len(set(claimed))
     assert max(in_flight_peaks) <= window
-    # Drain what is left after the threads stop.
     while numbers := IndexingCoordination.claim_stub_batches(
         db_session, attempt_id, window
     ):
@@ -316,7 +309,6 @@ def test_stub_batches_store_apart_and_clean_up_with_doc_batches(
 
 @pytest.mark.usefixtures("tenant_context")
 def test_stage_counters_are_apart_and_clean_up_together() -> None:
-    # A random attempt id keeps the keys apart from other runs.
     attempt_id = uuid4().int % 10**12
     r = get_redis_client()
     conversion = RedisDocprocessing(attempt_id, r, BatchStage.DOCCONVERSION)

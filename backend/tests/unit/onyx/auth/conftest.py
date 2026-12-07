@@ -60,8 +60,5 @@ def mock_user_manager() -> MagicMock:
 def mock_db_session() -> MagicMock:
     """Creates a mock database session for testing."""
     session = MagicMock()
-    # `check_and_refresh_oauth_tokens` calls `await db_session.refresh(...)`
-    # inside the login refresh lock to re-read the latest expires_at from DB; the
-    # AsyncMock here lets that await resolve without raising.
     session.refresh = AsyncMock()
     return session

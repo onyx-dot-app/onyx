@@ -173,7 +173,6 @@ class TestConvertChatHistory:
             return saved
 
         assistant_msg = self._make_chat_message("final answer", MessageType.ASSISTANT)
-        # A code mode call has no tool row; order comes from the saved tabs.
         assistant_msg.tool_calls = [call(1, 1, None), call(2, 0, 7)]
         history = capture_chat_history(
             cast(list[ChatMessage], [assistant_msg]),

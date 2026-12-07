@@ -34,8 +34,6 @@ variable "region" {
 variable "labels" {
   type        = map(string)
   description = "Base labels applied to every resource that supports them"
-  # Add an owner label here if your asset inventory expects one. GCP labels
-  # take only lowercase letters, digits, underscores and hyphens.
   default = {
     "project" = "onyx"
   }
@@ -59,23 +57,18 @@ variable "size" {
   }
 }
 
-# One switch rather than one per module, so a teardown needs one apply with
-# this false and nothing is left guarded by a flag someone forgot.
 variable "deletion_protection" {
   type        = bool
   description = "Refuse to destroy the cluster, database, cache, bucket, Cloud Armor policy, and the L7 address and DNS authorizations. Set false and apply before a destroy."
   default     = true
 }
 
-# A fresh project has most of these off, and every module fails on its first
-# API call without them.
 variable "enable_project_apis" {
   type        = bool
   description = "Enable the Google APIs the deployment uses. Turn this off when the project is managed elsewhere and the APIs are already on."
   default     = true
 }
 
-# --- Network -----------------------------------------------------------------
 
 variable "create_network" {
   type        = bool
@@ -112,8 +105,6 @@ variable "psa_prefix_length" {
   default     = 16
 }
 
-# On by default, like the AWS modules and unlike Azure: GCP writes flow logs
-# to Cloud Logging with no extra infrastructure.
 variable "enable_flow_logs" {
   type        = bool
   description = "Write VPC flow logs for the subnet to Cloud Logging. Only applies to a network this module creates."
@@ -144,7 +135,6 @@ variable "services_range_name" {
   default     = null
 }
 
-# --- Storage -----------------------------------------------------------------
 
 variable "bucket_name" {
   type        = string
@@ -192,7 +182,6 @@ variable "sandbox_archive_noncurrent_expiration_days" {
   }
 }
 
-# --- Postgres ----------------------------------------------------------------
 
 variable "postgres_tier" {
   type        = string
@@ -225,9 +214,6 @@ variable "postgres_password" {
   }
 }
 
-# Not "postgres", the database Cloud SQL ships: Onyx gets a database of its
-# own. Onyx reads POSTGRES_DB, which defaults to "postgres", so the chart
-# values have to name this one.
 variable "postgres_db_name" {
   type        = string
   description = "Database Onyx connects to. Set POSTGRES_DB to this value in the chart."
@@ -252,10 +238,7 @@ variable "postgres_max_connections" {
   default     = 500
 }
 
-# --- Redis -------------------------------------------------------------------
 
-# On by default, unlike Azure. Memorystore for Redis is a single endpoint with
-# 16 databases, so Onyx runs on it unchanged.
 variable "enable_redis" {
   type        = bool
   description = "Create a Memorystore for Redis instance. False leaves Redis to the chart's in-cluster instance."
@@ -280,7 +263,6 @@ variable "redis_transit_encryption_enabled" {
   default     = true
 }
 
-# --- Cluster -----------------------------------------------------------------
 
 variable "kubernetes_version" {
   type        = string
@@ -318,8 +300,6 @@ variable "main_node_disk_size_gb" {
   default     = 100
 }
 
-# GCP has no managed OpenSearch, so this pool is where the document index
-# runs. It is on by default, unlike the AWS module's equivalent.
 variable "index_node_pool_enabled" {
   type        = bool
   description = "Create the document-index node pool"
@@ -418,7 +398,6 @@ variable "workload_service_account_name" {
   default     = "onyx-workload-access"
 }
 
-# --- Cloud Armor -------------------------------------------------------------
 
 variable "enable_cloud_armor" {
   type        = bool
@@ -492,10 +471,7 @@ variable "cloud_armor_adaptive_protection_enabled" {
   default     = true
 }
 
-# --- L7 ingress --------------------------------------------------------------
 
-# Off by default: the chart's ingress-nginx LoadBalancer keeps serving until
-# the Gateway objects in the README exist and DNS moves.
 variable "enable_l7_ingress" {
   type        = bool
   description = "Create the address, certificates and certificate map for a Gateway-built L7 load balancer, which the Cloud Armor policy can attach to"
@@ -513,7 +489,6 @@ variable "l7_domains" {
   }
 }
 
-# --- Alerts ------------------------------------------------------------------
 
 variable "enable_alerts" {
   type        = bool

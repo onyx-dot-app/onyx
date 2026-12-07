@@ -10,17 +10,12 @@ from onyx.db.permissions import parse_permission_values
 from onyx.server.gateway.configs import LLM_GATEWAY_MIN_TIER
 from onyx.server.settings.models import Tier
 
-# Assignable token scopes, grouped by `group_label`. `implies` is derived from the
-# permission closure and only drives the UI; require_permission re-derives it at
-# request time, which is the real grant.
-
 
 class PatScopeOption(BaseModel):
     scope: Permission
     group_label: str
     label: str
     description: str
-    # Minimum license tier at which this scope is listed and can be minted.
     min_tier: Tier = Tier.COMMUNITY
 
     @computed_field
@@ -92,7 +87,6 @@ class TokenResponse(BaseModel):
     @field_validator("scopes", mode="before")
     @classmethod
     def _coerce_scopes(cls, value: list[str] | None) -> list[Permission] | None:
-        # Column stores raw strings; drop any no longer-valid permission.
         return parse_permission_values(value) if value is not None else None
 
 

@@ -152,64 +152,32 @@ from onyx.utils.threadpool_concurrency import (
 
 logger = setup_logger()
 
-# Document ids per batch handed to pruning.
 SLIM_BATCH_SIZE = 500
 
-# Skipped by default. Resolved by well-known name per mailbox, because display
-# names are localized and an admin's exclusion list is not.
 DEFAULT_EXCLUDED_WELL_KNOWN_FOLDERS = ("junkemail", "deleteditems", "drafts", "outbox")
 
-# Indexable messages an outline reads per conversation, so a thread that is
-# mostly drafts or trashed replies stays bounded.
 CONVERSATION_FETCH_LIMIT = 500
-# Raw messages read while outlining a copy and fetching the chosen ones. Wide
-# enough that the window is the newest indexable messages, not the raw ones.
 COMPARED_FETCH_LIMIT = CONVERSATION_FETCH_LIMIT * 10
 
-# Conversations of one mailbox built at a time. Exchange throttles per mailbox,
-# so the parallelism that pays is across mailboxes, not within one.
 CONVERSATION_BUILD_WORKERS = 4
-# Conversations per mailbox per build step, so a step stays short and its
-# checkpoint cheap.
 CONVERSATIONS_PER_STEP = 25
 
-# Mailboxes walked side by side. Exchange throttles per app and mailbox, so
-# separate mailboxes do not slow one another.
 MAILBOX_WORKERS = 8
-# A targeted reindex finds a thread by scanning a mailbox from the moment
-# its conversation index was made. Message times may run this far behind
-# that moment when the sender's clock is ahead.
 THREAD_CLOCK_SKEW = timedelta(days=1)
-# How long after that moment a thread's first message may arrive. A draft
-# kept open longer is not found.
 FIRST_MESSAGE_ARRIVAL_WINDOW = timedelta(days=7)
-# Messages one scan reads before it gives up on the threads not found.
 RECEIVED_SCAN_LIMIT = 10_000
 
-# Series ids the checkpoint carries across all active mailboxes. It is
-# written after every step, so the per-mailbox cap shrinks as more mailboxes run.
 TRACKED_SERIES_PER_STEP = 5_000
 
-# Pages of a mailbox listing, the tenant's users or a group's members, one
-# step may read. No tenant has this many users, so running past it means the
-# paging never ends.
 MAX_MAILBOX_LISTING_PAGES = 10_000
 
-# Attachment bytes come from whoever sent the mail, so what one message and
-# one conversation can cost is capped however far the files expand or however
-# many of them fail.
 MAX_ATTACHMENTS_PER_MESSAGE = 20
 MAX_ATTACHMENT_TEXT_PER_CONVERSATION = 1_000_000
 MAX_ATTACHMENT_READS_PER_CONVERSATION = 25
 
-# The deadline of the child process that parses an attachment, PDFium and the
-# pypdf fallback included.
 ATTACHMENT_EXTRACTION_TIMEOUT_SECONDS = 120
 
 
-# Graph stops a filtered delta round at this many messages without saying so.
-# A folder that fills the cap is read again without the filter, which has no
-# cap, and the poll window is applied to each entry here instead.
 FILTERED_DELTA_CAP = 5000
 
 THROTTLED_STATUS = 429
@@ -222,16 +190,8 @@ MAILBOX_NODE_PREFIX = "outlook-mailbox:"
 CALENDAR_NODE_PREFIX = "outlook-calendar:"
 EVENT_DOCUMENT_ID_PREFIX = "outlook-event:"
 
-# Attendee names written into an event's text. A company all-hands lists
-# hundreds and the rest add nothing a search would find.
 MAX_ATTENDEES_LISTED = 50
-# Series ids a mailbox remembers this attempt so each master is read once.
-# Past this many, later series are read again per occurrence instead of
-# growing the checkpoint with the size of the calendar.
 MAX_TRACKED_SERIES_PER_MAILBOX = TRACKED_SERIES_PER_STEP // MAILBOX_WORKERS
-# Private hides an event's details from anyone the calendar is shared with,
-# and confidential flags it as not for wider eyes. Neither belongs in a shared
-# index.
 SKIPPED_EVENT_SENSITIVITIES = frozenset({"private", "confidential"})
 
 
@@ -245,9 +205,7 @@ def _mailbox_listing() -> GroupedRowStore[ThreadListing]:
 
 
 class OutlookCheckpoint(ConnectorCheckpoint):
-    # None until enumerated, then the mailboxes not yet started, popped from the end.
     mailboxes: list[OutlookMailbox] | None = None
-    # The mailboxes being walked, at most MAILBOX_WORKERS of them.
     active: list[MailboxCursor] = []
 
     @model_validator(mode="before")
@@ -258,8 +216,6 @@ class OutlookCheckpoint(ConnectorCheckpoint):
         flight across a deploy resumes without losing progress."""
         if not isinstance(data, dict):
             return data
-        # The table-based shape kept its listing in a store this connector
-        # does not read, so such an attempt starts over.
         if "listing_pages" in data:
             return {"has_more": True}
         if not data.get("current_mailbox"):
@@ -270,8 +226,6 @@ class OutlookCheckpoint(ConnectorCheckpoint):
         cursor["mailbox"] = data["current_mailbox"]
         cursor["opened"] = True
         cursor["folders"] = data.get("folders") or []
-        # The old shape tracked a whole step's worth per mailbox. Keep the
-        # newest within the per-mailbox cap so the cursor is not oversized.
         seen_series: list[str] = list(data.get("seen_series_ids") or [])
         cursor["seen_series_ids"] = set(seen_series[-MAX_TRACKED_SERIES_PER_MAILBOX:])
         kept: dict[str, Any] = {
@@ -502,9 +456,6 @@ def _format_event_time(event: OutlookEvent) -> str | None:
     if event.start_at is None:
         return None
     if event.is_all_day:
-        # Graph gives an all-day event as midnight to midnight, converted to
-        # UTC, so its dates are only right read back in the zone it was
-        # scheduled in. It ends at midnight of the day after.
         zone = _scheduled_zone(event.time_zone) or timezone.utc
         first_day = event.start_at.astimezone(zone).date().isoformat()
         last_day = first_day
@@ -522,8 +473,6 @@ def _format_event_time(event: OutlookEvent) -> str | None:
             "%H:%M" if same_day else "%Y-%m-%d %H:%M"
         )
     text += " UTC"
-    # The local hour of a series shifts against UTC with daylight saving, so
-    # the zone it was scheduled in is the only fixed description of it.
     if event.time_zone and event.time_zone != "UTC":
         text += f" (scheduled in {event.time_zone})"
     return text
@@ -704,11 +653,8 @@ class OutlookConnector(
         authority_host: str = DEFAULT_AUTHORITY_HOST,
         graph_api_host: str = DEFAULT_GRAPH_API_HOST,
         batch_size: int = INDEX_BATCH_SIZE,
-        # Read by the limiter factory from the stored config, not here.
         ru_per_minute: int | None = None,  # noqa: ARG002
     ) -> None:
-        # Addresses, then Entra groups by display name or object id whose
-        # members are walked. Both empty means every mailbox the app may open.
         self.mailboxes = clean_names(mailboxes)
         self.mailbox_groups = clean_names(mailbox_groups)
         self.include_attachments = include_attachments
@@ -725,16 +671,9 @@ class OutlookConnector(
         resolve_microsoft_environment(self.graph_api_host, self.authority_host)
         self.batch_size = batch_size
         self._ops: OutlookSourceOperations | None = None
-        # The listings of the mailboxes in flight, by mailbox id.
         self._listings: dict[str, GroupedRowStore[ThreadListing]] = {}
-        # Whether each probed mailbox can be opened, so a thread's builder is
-        # one that will build. Filled as mailboxes open and as builders are
-        # probed, once per mailbox per process.
         self._available: dict[str, bool] = {}
-        # The run's mailboxes by address, resolved again by a resuming process.
         self._roster: Roster | None = None
-        # (mailbox id, thread key) to the conversation id a targeted reindex
-        # found the thread under in that mailbox.
         self._thread_conversations: dict[tuple[str, str], str] = {}
 
     @property
@@ -838,8 +777,6 @@ class OutlookConnector(
         except OutlookGraphError as e:
             if e.status != THROTTLED_STATUS:
                 raise
-            # The client already backed off and retried. The attempt's error
-            # is what the admin reads, so say what happened in plain words.
             raise RateLimitTriedTooManyTimesError(THROTTLED_MESSAGE) from e
 
     def _step(
@@ -1067,9 +1004,6 @@ class OutlookConnector(
         with a failure per configured address or group that cannot be resolved."""
         found: list[OutlookMailbox] = []
         failures: list[ConnectorFailure] = []
-        # Resolution reads the directory, never a mailbox, so a Graph error
-        # here is about the app or the service and fails the attempt instead
-        # of dropping the address or the group.
         for address in self.mailboxes:
             mailbox = self.ops.resolve_mailbox(address=address)
             if mailbox is None:
@@ -1099,8 +1033,6 @@ class OutlookConnector(
                     lambda next_link: self.ops.list_mailbox_users(next_link=next_link)
                 )
             )
-        # A UPN and a primary SMTP address, or two listing pages, can name the
-        # same mailbox. The dict keeps the first occurrence in order.
         unique = list({mailbox.id: mailbox for mailbox in found}.values())
         logger.info("Outlook: %s mailboxes to walk", len(unique))
         return unique, failures
@@ -1125,7 +1057,6 @@ class OutlookConnector(
         )
 
     def _group_mailboxes(self, group_id: str) -> list[OutlookMailbox]:
-        # Bound per group here, since a lambda in the loop above late-binds.
         return self._listed_mailboxes(
             lambda next_link: self.ops.list_group_mailbox_users(
                 group_id=group_id, next_link=next_link
@@ -1137,10 +1068,7 @@ class OutlookConnector(
     ) -> Generator[ConnectorFailure, None, None]:
         mailboxes, failures = self._resolve_mailboxes()
         self._roster = roster_of(mailboxes)
-        # Popped from the end, so reverse to keep the configured order.
         checkpoint.mailboxes = list(reversed(mailboxes))
-        # Yielded once the checkpoint is complete, so a lookup that raises
-        # part way does not repeat them on the retry.
         yield from failures
 
     def retrieve_all_slim_docs(
@@ -1190,9 +1118,6 @@ class OutlookConnector(
                 "remove them from the connector before pruning or permission sync."
             )
         self._roster = roster_of(mailboxes)
-        # Each worker drains the shared queue one mailbox at a time, so the
-        # walk's threads stay busy until it is empty. The heartbeat and the
-        # yields live on this thread.
         queue: deque[OutlookMailbox] = deque(mailboxes)
         workers: list[Iterator[list[SlimDocument | HierarchyNode]]] = [
             self._slim_worker_pages(queue, include_permissions)
@@ -1223,7 +1148,6 @@ class OutlookConnector(
             self.ops.probe_mailbox(mailbox_id=mailbox.id)
             self._available[mailbox.id] = True
         except OutlookGraphError as e:
-            # Past the probe a 404 is a vanished folder, which aborts the walk.
             if e.status == 404:
                 self._available[mailbox.id] = False
                 logger.info(
@@ -1461,7 +1385,6 @@ class OutlookConnector(
         first. Excluded subtrees are still descended so ``excluded`` ends up
         holding every folder id a conversation message could sit in."""
         root_id = mailbox_node_id(mailbox)
-        # (parent folder id or None for the root, hierarchy parent raw id, excluded)
         queue: deque[tuple[str | None, str, bool]] = deque([(None, root_id, False)])
         while queue:
             parent_folder_id, parent_node_id, parent_excluded = queue.popleft()
@@ -1512,12 +1435,10 @@ class OutlookConnector(
                 next_link=cursor.delta_next_link,
             )
         except OutlookGraphError as e:
-            # Graph drops delta state with 410. Start the folder's round over.
             if e.status == 410 and cursor.delta_next_link is not None:
                 cursor.delta_next_link = None
                 cursor.folder_change_count = 0
                 return MailboxStep()
-            # The folder disappeared mid-run. Nothing left to index in it.
             if e.status == 404:
                 logger.info(
                     "Outlook: folder %s in %s vanished, skipping",
@@ -1526,19 +1447,14 @@ class OutlookConnector(
                 )
                 cursor.current_folder = None
                 return MailboxStep()
-            # Access to the whole mailbox is gone, so stop walking it rather
-            # than record one failure per remaining folder.
             if e.status == 403:
                 cursor.finished = True
                 return MailboxStep(items=list(self._mailbox_unavailable(mailbox, e)))
             raise
 
         end_at = _poll_bound(end)
-        # Keyed by message so a copy the page lists twice is recorded once.
         rows: dict[str, ThreadListing] = {}
         for change in page.changes:
-            # Read-state entries arrive for old messages whatever the filter
-            # says, so the window is applied again here.
             if (
                 window_start
                 and change.received_at
@@ -1551,8 +1467,6 @@ class OutlookConnector(
             if row is not None:
                 rows.setdefault(row.message_id, row)
 
-        # Committed with the cursor, so a page replayed after a failure part
-        # way through is counted once.
         cursor.folder_change_count += len(page.changes)
         cursor.delta_next_link = page.next_link
         if page.next_link is not None:
@@ -1600,7 +1514,6 @@ class OutlookConnector(
                 next_link=cursor.calendar_next_link,
             )
         except OutlookGraphError as e:
-            # Graph drops delta state with 410. Start the round over.
             if e.status == 410 and cursor.calendar_next_link is not None:
                 cursor.calendar_next_link = None
                 return
@@ -1746,11 +1659,8 @@ class OutlookConnector(
                     documents.append(document)
             return documents
         except OutlookGraphError as e:
-            # A recorded failure lets the poll window move past the mail, so a
-            # transient failure raises and keeps the checkpoint for the retry.
             if e.fails_the_attempt:
                 raise
-            # The copy, not the thread document: another mailbox may own that.
             return [
                 ConnectorFailure(
                     failed_entity=EntityFailure(
@@ -1831,8 +1741,6 @@ class OutlookConnector(
             )
             return page.messages, page.next_link
 
-        # Pages arrive newest first, so the walk stops once every wanted
-        # message is in hand however many drafts or trashed replies sit among them.
         kept: list[OutlookMessage] = []
         for messages in _conversation_pages(fetch, COMPARED_FETCH_LIMIT):
             kept.extend(
@@ -1917,7 +1825,6 @@ class OutlookConnector(
         if reason is not None:
             logger.debug("Outlook: skipping attachment %s, %s", attachment.name, reason)
             return ""
-        # Charged up front so attachments that fail still count.
         budget.reads -= 1
         try:
             data = self.ops.download_attachment(
@@ -1938,8 +1845,6 @@ class OutlookConnector(
                 e.code,
             )
             return ""
-        # A parser refusing the file, a crash and a timeout all cost this
-        # attachment only, the way break_on_unprocessable=False would.
         try:
             return run_in_isolated_process(
                 extract_attachment_text,
@@ -1985,12 +1890,8 @@ class OutlookConnector(
         self._roster = roster_of(mailboxes)
         in_scope: dict[str, OutlookMailbox] = {m.id: m for m in mailboxes}
 
-        # Writer mailbox id to thread key to the documents it writes.
         threads: dict[str, dict[str, list[str]]] = {}
-        # Mailbox id to (document id, event id).
         events: dict[str, list[tuple[str, str]]] = {}
-        # Thread key to the documents its builder writes, and the mailbox a
-        # copy document names, whose copy names the builder.
         built: dict[str, list[str]] = {}
         holders: dict[str, OutlookMailbox] = {}
         for document_id in dict.fromkeys(document_ids):
@@ -2086,8 +1987,6 @@ class OutlookConnector(
         access = owner_access(mailbox) if include_permissions else None
         yield from self._hierarchy_nodes(mailbox, tree, access)
         outside = _OutsideFolders({folder.id for folder, _ in tree})
-        # One lookup for every thread the mailbox writes, so a thread it no
-        # longer holds is scanned for once, not once per thread.
         try:
             conversation_ids = (
                 self._conversation_ids(mailbox, set(threads), None) if threads else {}

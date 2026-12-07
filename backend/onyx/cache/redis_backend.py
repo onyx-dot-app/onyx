@@ -40,7 +40,6 @@ class RedisCacheLock(CacheLock):
 
     def extend(self, ttl_seconds: float) -> None:
         try:
-            # redis-py extend takes int seconds; ceil so the lease is never shortened.
             self._lock.extend(math.ceil(ttl_seconds), replace_ttl=True)
         except LockNotOwnedError as e:
             raise CacheLockLostError(str(e)) from e
@@ -94,7 +93,6 @@ class RedisCacheBackend(CacheBackend):
     def incr(self, key: str, ex: int | None = None) -> int:
         if ex is None:
             return int(self._r.incr(key))
-        # One transaction: a counter whose EXPIRE never lands would never reset.
         with self._r.pipeline(transaction=True) as pipeline:
             pipeline.incr(key)
             pipeline.expire(key, ex)

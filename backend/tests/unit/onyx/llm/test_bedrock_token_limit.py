@@ -59,7 +59,6 @@ class TestGetBedrockTokenLimit:
 
     def test_hardcoded_mapping_claude_3_5(self) -> None:
         """Test hardcoded mapping for Claude 3.5 models."""
-        # Mock empty LiteLLM to force mapping lookup
         with patch("onyx.llm.model_capabilities.get_model_map", return_value={}):
             result = get_bedrock_token_limit(
                 "anthropic.claude-3-5-sonnet-20241022-v2:0"
@@ -94,7 +93,6 @@ class TestGetBedrockTokenLimit:
         """Test default fallback for unknown models."""
         with patch("onyx.llm.model_capabilities.get_model_map", return_value={}):
             result = get_bedrock_token_limit("unknown.model-v1:0")
-            # Should fall back to GEN_AI_MODEL_FALLBACK_MAX_TOKENS (32000)
             assert result == 32000
 
     def test_cross_region_model_id(self) -> None:
@@ -117,7 +115,6 @@ class TestGetBedrockTokenLimit:
         with patch(
             "onyx.llm.model_capabilities.get_model_map", return_value=mock_model_map
         ):
-            # The :100k suffix should be used, not the LiteLLM value
             result = get_bedrock_token_limit("model:100k")
             assert result == 100000
 
@@ -127,6 +124,5 @@ class TestGetBedrockTokenLimit:
             "onyx.llm.model_capabilities.get_model_map",
             side_effect=Exception("LiteLLM error"),
         ):
-            # Should still work via hardcoded mapping
             result = get_bedrock_token_limit("anthropic.claude-3-5-sonnet")
             assert result == 200000

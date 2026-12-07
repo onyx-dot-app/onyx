@@ -58,7 +58,6 @@ for dir in ${OVERLAY_DIRS}; do
 done
 
 dev_ro() { cat "/sys/block/${1##*/}/ro"; }
-# is_mnt <dir>: true if dir is a mount point (paths here have no spaces).
 is_mnt() { grep -q "^[^ ]* $1 " /proc/self/mounts; }
 
 if [ -e /run/craft-fc/attached ]; then
@@ -74,7 +73,6 @@ fi
   log "${SCRATCH_DEV} is read-only"
   exit 1
 }
-# managed_mount <name:mount point:slot A:slot B>: sets m_name, m_mnt, m_a, m_b.
 managed_mount() {
   m_name=${1%%:*}
   rest=${1#*:}
@@ -91,8 +89,6 @@ managed_mount() {
   esac
 }
 
-# A writable managed drive is a host configuration error. Do not mount it.
-# Missing devices are fine: older templates do not have them.
 for m in ${MANAGED_MOUNTS}; do
   managed_mount "${m}"
   for dev in "${m_a}" "${m_b}"; do
@@ -103,7 +99,6 @@ for m in ${MANAGED_MOUNTS}; do
   done
 done
 
-# The template guest may have cached blocks of the template's scratch file.
 blockdev --flushbufs "${SCRATCH_DEV}"
 is_mnt "${SCRATCH_MNT}" || mount -t ext4 -o noatime,nodev "${SCRATCH_DEV}" "${SCRATCH_MNT}"
 
@@ -126,14 +121,12 @@ for dir in ${OVERLAY_DIRS}; do
   work="${SCRATCH_MNT}/overlay/${name}/work"
   if [ ! -d "${upper}" ]; then
     mkdir -p "${upper}" "${work}"
-    # The merged directory shows the owner and mode of the upper directory.
     chown "$(stat -c %u:%g "${dir}")" "${upper}"
     chmod "$(stat -c %a "${dir}")" "${upper}"
   fi
   mount -t overlay overlay -o "lowerdir=${dir},upperdir=${upper},workdir=${work}" "${dir}"
 done
 
-# The mount points are on the read-only root (build-rootfs.sh makes them).
 mounted=""
 for m in ${MANAGED_MOUNTS}; do
   managed_mount "${m}"

@@ -34,7 +34,7 @@ class TestSfIdentifier:
             "Account; DROP TABLE X",
             "Account WHERE 1=1",
             "Account--",
-            "Acc ount",  # whitespace
+            "Acc ount",
             "Account/*",
             'Account"',
             "Account)",

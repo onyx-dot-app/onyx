@@ -28,8 +28,6 @@ def team_groups(
 ) -> Generator[ExternalUserGroup, None, None]:
     workspace: WorkspaceUsers = ops.list_workspace_users()
     users: list[LinearUser] = complete_workspace_users(workspace)
-    # Bare ids: the source prefix is added when the groups are stored, which
-    # is how they meet the ids the doc sync writes on an issue.
     yield ExternalUserGroup(
         id=workspace_members_group_id(workspace.organization_id),
         user_emails=sorted(member_emails(user for user in users if not user.guest)),

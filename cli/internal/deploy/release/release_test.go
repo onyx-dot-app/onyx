@@ -110,8 +110,6 @@ func TestFetchFile404DoesNotRetry(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error")
 	}
-	// Callers tell "absent at this ref" apart from "network is down": only
-	// the latter stops them fetching the remaining files.
 	if !errors.Is(err, ErrNotFound) {
 		t.Errorf("404 error = %v, want it to wrap ErrNotFound", err)
 	}
@@ -144,18 +142,16 @@ func TestFetchFileRetriesServerErrors(t *testing.T) {
 
 func TestConfigRef(t *testing.T) {
 	cases := map[string]string{
-		"edge":   "main",
-		"latest": "main",
-		"v4.4.6": "v4.4.6",
-		"main":   "main",
-		// -dev twins ship their config files at the plain tag's ref.
+		"edge":               "main",
+		"latest":             "main",
+		"v4.4.6":             "v4.4.6",
+		"main":               "main",
 		"v4.7.1-dev":         "v4.7.1",
 		"v4.7.0-cloud.3-dev": "v4.7.0-cloud.3",
 		"edge-dev":           "main",
 		"latest-dev":         "main",
-		// An unrelated ref that happens to end in -dev is not a twin.
-		"sandbox-dev":  "sandbox-dev",
-		"v4.7.1.2-dev": "v4.7.1.2-dev",
+		"sandbox-dev":        "sandbox-dev",
+		"v4.7.1.2-dev":       "v4.7.1.2-dev",
 	}
 	for tag, want := range cases {
 		if got := ConfigRef(tag); got != want {
@@ -188,8 +184,6 @@ func TestSplitDevSuffix(t *testing.T) {
 		{"edge", "edge", false},
 		{"sandbox-dev", "sandbox-dev", false},
 		{"beta-dev", "beta-dev", false},
-		// A version prefix alone does not make a release: the whole tag must
-		// have the shape.
 		{"v4.7.1.2-dev", "v4.7.1.2-dev", false},
 		{"v4.7.1rc-dev", "v4.7.1rc-dev", false},
 		{"-dev", "-dev", false},
@@ -209,7 +203,7 @@ func TestIsImmutableTag(t *testing.T) {
 	cases := map[string]bool{
 		"v4.4.6":     true,
 		"v10.0.12":   true,
-		"4.4.6":      false, // the CLI normalizes tags, but be strict here
+		"4.4.6":      false,
 		"v4.4":       false,
 		"v4.4.6-dev": false,
 		"v4.4.x":     false,
@@ -232,7 +226,6 @@ func TestRefExists(t *testing.T) {
 		}
 		switch {
 		case strings.Contains(r.URL.Path, "/v4.2.0/"):
-			// 200 by default
 		case strings.Contains(r.URL.Path, "/v9.9.9/"):
 			http.NotFound(w, r)
 		default:
@@ -264,8 +257,6 @@ func TestNormalizeVersionTag(t *testing.T) {
 		{"edge", "edge", false},
 		{"latest", "latest", false},
 		{"main", "main", false},
-		// A -dev twin keeps its suffix and is checkable through its plain tag,
-		// pre-release twins included.
 		{"v4.4.6-dev", "v4.4.6-dev", true},
 		{"4.4.6-dev", "v4.4.6-dev", true},
 		{"v4.7.0-cloud.3-dev", "v4.7.0-cloud.3-dev", true},
@@ -273,8 +264,6 @@ func TestNormalizeVersionTag(t *testing.T) {
 		{"edge-dev", "edge-dev", false},
 		{"sandbox-dev", "sandbox-dev", false},
 		{"v4.7.1.2-dev", "v4.7.1.2-dev", false},
-		// A bare pre-release is pullable but not looked up (hand-built tags
-		// share its shape).
 		{"v4.7.0-cloud.3", "v4.7.0-cloud.3", false},
 		{"beta", "beta", false},
 		{"v4.4", "v4.4", false},

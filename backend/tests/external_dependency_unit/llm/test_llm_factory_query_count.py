@@ -26,7 +26,6 @@ from tests.external_dependency_unit.conftest import MakeTestUser
 
 _CHOSEN = "gpt-factory-chosen"
 _CHOSEN_MAX_INPUT_TOKENS = 123_456
-# Provider views hide this dated variant because "gpt-factory" exists.
 _DATED = "gpt-factory-2024-07-18"
 _DATED_MAX_INPUT_TOKENS = 234_567
 

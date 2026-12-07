@@ -4,9 +4,6 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { mount } from "@/lib/mount";
 
-// Aonyx, the desktop pet (an easter egg; see src-tauri/src/aonyx.rs).
-// Sprite sheets: 128px frames in rows of 4, with per-frame timing from the
-// asset pack, played faster (`speed`) so the pet feels lively.
 
 type Anim = "idle" | "thinking" | "hop" | "happy" | "spin";
 
@@ -47,19 +44,15 @@ const SHEETS: Record<Anim, Sheet> = {
 const FRAME = 128;
 const COLUMNS = 4;
 const SIZE = 96;
-// Reduced motion shows one still frame per state instead of animating.
 const STILL_FRAME: Record<Anim, number> = { idle: 0, thinking: 6, hop: 0, happy: 3, spin: 6 };
 const FLOURISHES: Anim[] = ["hop", "happy", "spin"];
-// Pointer travel that turns a press into a drag instead of a click.
 const DRAG_THRESHOLD = 4;
 
 interface Play {
   anim: Anim;
-  // Plays this many times, then returns to the base; null loops.
   loops: number | null;
 }
 
-// Follows the system setting live, not only when the page loads.
 function useReducedMotion(): boolean {
   const query = "(prefers-reduced-motion: reduce)";
   const [reduced, setReduced] = useState(() => window.matchMedia(query).matches);
@@ -75,7 +68,6 @@ function useReducedMotion(): boolean {
 function Aonyx() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const images = useRef<Partial<Record<Anim, HTMLImageElement>>>({});
-  // The resting animation: idle, or thinking while an answer streams.
   const base = useRef<Anim>("idle");
   const [play, setPlay] = useState<Play>({ anim: "spin", loops: 1 });
   const [shown, setShown] = useState(false);
@@ -113,7 +105,6 @@ function Aonyx() {
     };
   }, []);
 
-  // Now and then, while resting, a small flourish.
   useEffect(() => {
     if (reducedMotion || play.anim !== "idle") return;
     const delay = 25_000 + Math.random() * 20_000;
@@ -125,7 +116,6 @@ function Aonyx() {
     return () => clearTimeout(timer);
   }, [play, reducedMotion]);
 
-  // Draws frames on a timer; a finished one-shot returns to the base.
   useEffect(() => {
     const canvas = canvasRef.current;
     const context = canvas?.getContext("2d");
@@ -180,7 +170,6 @@ function Aonyx() {
     };
   }, [play, reducedMotion]);
 
-  // A press that moves drags the window; one that does not is a click.
   function onMouseDown(event: MouseEvent) {
     if (event.button !== 0) return;
     press.current = { x: event.screenX, y: event.screenY, dragged: false };

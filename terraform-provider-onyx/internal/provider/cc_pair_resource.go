@@ -30,11 +30,8 @@ var (
 	_ resource.ResourceWithValidateConfig = (*ccPairResource)(nil)
 )
 
-// Access types whose readers come from data-access groups.
 var ccPairDataAccessTypes = map[string]bool{"private": true, "sync_restricted": true}
 
-// defaultCCPairDeleteTimeout bounds the wait for Celery to remove a pair and
-// the documents it indexed. Large connectors take minutes, not seconds.
 const defaultCCPairDeleteTimeout = 30 * time.Minute
 
 // NewCCPairResource returns the onyx_cc_pair resource.
@@ -222,7 +219,6 @@ func (r *ccPairResource) ValidateConfig(ctx context.Context, req resource.Valida
 			"Missing data-access groups",
 			"access_type = \"sync_restricted\" needs at least one group in data_access_group_ids.")
 	}
-	// Onyx refuses the data-access route for other types, even with an empty list.
 	if setsDataAccess && !ccPairDataAccessTypes[accessType] {
 		resp.Diagnostics.AddAttributeError(path.Root("data_access_group_ids"),
 			"Data-access groups need a private or restricted pair",
@@ -231,8 +227,6 @@ func (r *ccPairResource) ValidateConfig(ctx context.Context, req resource.Valida
 	}
 }
 
-// applyRemoteCCPair copies the server's view into the model. Data-access
-// groups have their own route; see refreshDataAccess.
 func applyRemoteCCPair(ctx context.Context, model *ccPairResourceModel, remote *client.CCPair, diags *diag.Diagnostics) {
 	model.ID = types.StringValue(strconv.FormatInt(remote.ID, 10))
 	model.ConnectorID = types.StringValue(strconv.FormatInt(remote.Connector.ID, 10))
@@ -244,8 +238,6 @@ func applyRemoteCCPair(ctx context.Context, model *ccPairResourceModel, remote *
 	model.NumDocsIndexed = types.Int64Value(remote.NumDocsIndexed)
 	model.LastIndexAttemptStatus = types.StringPointerValue(remote.LastIndexAttemptStatus)
 
-	// Onyx before v4.8 does not return these fields. Keep what Terraform knows,
-	// so an older server does not plan a replacement.
 	if remote.ProcessingMode == "" {
 		if model.Groups.IsUnknown() {
 			model.Groups = types.SetValueMust(types.Int64Type, nil)
@@ -275,10 +267,6 @@ func applyRemoteCCPair(ctx context.Context, model *ccPairResourceModel, remote *
 	}
 }
 
-// refreshDataAccess reads the data-access groups while the configuration
-// sets them. A 403 keeps the known value. A 404 means Onyx before v5.0 or
-// Community Edition: a read keeps the known value, but after a write it is an
-// error, because Onyx dropped the groups.
 func (r *ccPairResource) refreshDataAccess(ctx context.Context, id int64, model *ccPairResourceModel, afterWrite bool, diags *diag.Diagnostics) {
 	if model.DataAccessGroupIDs.IsNull() || model.DataAccessGroupIDs.IsUnknown() ||
 		!ccPairDataAccessTypes[model.AccessType.ValueString()] {
@@ -357,9 +345,6 @@ func (r *ccPairResource) Create(ctx context.Context, req resource.CreateRequest,
 		return
 	}
 
-	// The pair starts unpaused; pause it as a follow-up when asked. A failure
-	// here is reported after the read below, so state still describes the pair
-	// that now exists rather than the one that was planned.
 	var pauseErr error
 	if plan.Paused.ValueBool() {
 		pauseErr = r.client.SetCCPairStatus(ctx, id, client.CCPairStatusPaused)
@@ -368,7 +353,6 @@ func (r *ccPairResource) Create(ctx context.Context, req resource.CreateRequest,
 	remote, err := r.client.GetCCPair(ctx, id)
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to read back the new Onyx connector-credential pair", err.Error())
-		// Persist the id so the next apply updates instead of creating a duplicate.
 		plan.ID = types.StringValue(strconv.FormatInt(id, 10))
 		plan.ensureComputedKnown()
 		resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
@@ -382,12 +366,6 @@ func (r *ccPairResource) Create(ctx context.Context, req resource.CreateRequest,
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 }
 
-// warnIfConnectorWasRolledBack reports the endpoint's destructive rollback.
-// An IntegrityError on the insert makes the handler delete the whole connector
-// before answering, so an onyx_connector resource that applied a moment ago now
-// points at nothing. The pair's key is (connector_id, credential_id) and the
-// handler pre-checks it, so in practice this needs a concurrent create of the
-// same pair to slip past that check.
 func (r *ccPairResource) warnIfConnectorWasRolledBack(ctx context.Context, connectorID int64, diags *diag.Diagnostics) {
 	if _, err := r.client.GetConnector(ctx, connectorID); !client.IsNotFound(err) {
 		return
@@ -423,9 +401,6 @@ func (r *ccPairResource) Read(ctx context.Context, req resource.ReadRequest, res
 		resp.Diagnostics.AddError("Failed to read Onyx connector-credential pair", err.Error())
 		return
 	}
-	// A pair stuck in DELETING stays in state on purpose. A failed deletion
-	// never leaves that status, and dropping it here would hide a pair that
-	// still exists and still holds its (connector, credential) key.
 	applyRemoteCCPair(ctx, &state, remote, &resp.Diagnostics)
 	r.refreshDataAccess(ctx, id, &state, false, &resp.Diagnostics)
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
@@ -444,8 +419,6 @@ func (r *ccPairResource) Update(ctx context.Context, req resource.UpdateRequest,
 		return
 	}
 
-	// Name, status and data access have separate endpoints; everything else
-	// replaces.
 	if !plan.Name.Equal(state.Name) {
 		if err := r.client.SetCCPairName(ctx, id, plan.Name.ValueString()); err != nil {
 			resp.Diagnostics.AddError("Failed to rename Onyx connector-credential pair", err.Error())
@@ -519,10 +492,6 @@ func (r *ccPairResource) Delete(ctx context.Context, req resource.DeleteRequest,
 		return
 	}
 
-	// Deletion only schedules background work, so wait for the row to go.
-	// Returning early would let the connector's own delete fail while a pair
-	// still references it, and a replacement pair would answer "already
-	// associated" — the pair's key is (connector_id, credential_id).
 	err = client.Poll(ctx, deleteTimeout, "the connector-credential pair to be deleted",
 		func(ctx context.Context) (bool, string, error) {
 			remote, err := r.client.GetCCPair(ctx, id)
@@ -547,8 +516,6 @@ func (r *ccPairResource) ImportState(ctx context.Context, req resource.ImportSta
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
 }
 
-// ensureComputedKnown replaces a still-unknown computed value with null, so a
-// failed read-back does not also report provider bugs for unknown state.
 func (m *ccPairResourceModel) ensureComputedKnown() {
 	if m.Groups.IsUnknown() {
 		m.Groups = types.SetNull(types.Int64Type)

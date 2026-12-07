@@ -6,9 +6,6 @@ import {
   type ReactNode,
 } from "react";
 
-// The per-conversation composer draft (text + attachment refs into userFileStore). Synchronous UI
-// state; mounted above the persistent ChatSurface so a draft survives navigation. Consumed only
-// via `useComposerDraft`, so it can be promoted to a store later without touching components.
 export interface DraftState {
   text: string;
   clientIds: string[];
@@ -19,11 +16,11 @@ export interface ComposerDraftValue {
   setText: (draftKey: string, text: string) => void;
   addFiles: (draftKey: string, clientIds: string[]) => void;
   removeFile: (draftKey: string, id: string) => void;
-  consume: (draftKey: string, submitted: DraftState | undefined) => void; // accepted composer send: drop text + clientIds
+  consume: (draftKey: string, submitted: DraftState | undefined) => void;
   consumeAttachments: (
     draftKey: string,
     submitted: DraftState | undefined,
-  ) => void; // accepted starter send: drop clientIds, keep text
+  ) => void;
 }
 
 export const ComposerDraftContext = createContext<
@@ -35,7 +32,6 @@ const EMPTY_DRAFT: DraftState = { text: "", clientIds: [] };
 export function ComposerDraftProvider({ children }: { children: ReactNode }) {
   const [drafts, setDrafts] = useState<Record<string, DraftState>>({});
 
-  // Keeps the `clientIds` array reference stable across keystrokes (memoized chips skip a keystroke).
   const setText = useCallback((draftKey: string, text: string) => {
     setDrafts((prev) => {
       const current = prev[draftKey] ?? EMPTY_DRAFT;
@@ -73,7 +69,6 @@ export function ComposerDraftProvider({ children }: { children: ReactNode }) {
   const consume = useCallback(
     (draftKey: string, submitted: DraftState | undefined) => {
       setDrafts((prev) => {
-        // Acknowledgement can arrive after the user edits this draft.
         if (!submitted || prev[draftKey] !== submitted) return prev;
         const next = { ...prev };
         delete next[draftKey];

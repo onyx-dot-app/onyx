@@ -24,19 +24,11 @@ export class ChatPreferencesPage {
     this.modifyPromptButton = page.getByText("Modify Prompt");
   }
 
-  // ---------------------------------------------------------------------------
-  // Navigation
-  // ---------------------------------------------------------------------------
-
   async goto(): Promise<void> {
     await this.page.goto(ADMIN_ROUTES.CHAT_PREFERENCES.path);
     await this.page.waitForURL(`**${ADMIN_ROUTES.CHAT_PREFERENCES.path}**`);
     await expect(this.title).toBeVisible();
   }
-
-  // ---------------------------------------------------------------------------
-  // System prompt modal
-  // ---------------------------------------------------------------------------
 
   private get promptDialog(): Locator {
     return this.page.getByRole("dialog");
@@ -70,10 +62,6 @@ export class ChatPreferencesPage {
   async expectSystemPromptValue(text: string): Promise<void> {
     await expect(this.promptTextarea).toHaveValue(text);
   }
-
-  // ---------------------------------------------------------------------------
-  // Misc
-  // ---------------------------------------------------------------------------
 
   /** Resolves with the next PATCH to `pathname`; start it before the action. */
   waitForPatch(pathname: string): Promise<Response> {

@@ -46,7 +46,6 @@ def tenant_id() -> str:
 def tenant_redis(tenant_id: str) -> Generator[TenantRedisClient, None, None]:
     client = redis_pool.get_client(tenant_id)
     yield client
-    # Wipe everything that this tenant touched so the test is hermetic.
     raw = get_raw_redis_client()
     pattern = f"{tenant_id}:*"
     keys = list(raw.scan_iter(match=pattern))
@@ -59,11 +58,6 @@ def raw_redis() -> Redis:
     return get_raw_redis_client()
 
 
-# ------------------------------------------------------------------------------
-# Writes land under the prefixed key
-# ------------------------------------------------------------------------------
-
-
 class TestPrefixingOnWrite:
     def test_set_writes_to_prefixed_key(
         self,
@@ -73,9 +67,7 @@ class TestPrefixingOnWrite:
     ) -> None:
         key = _unique_key()
         tenant_redis.set(key, "value")
-        # Raw client sees the prefixed key.
         assert raw_redis.get(f"{tenant_id}:{key}") == b"value"
-        # And nothing under the bare key.
         assert raw_redis.get(key) is None
 
     def test_hset_writes_to_prefixed_key(
@@ -111,11 +103,6 @@ class TestPrefixingOnWrite:
         assert raw_redis.lrange(f"{tenant_id}:{key}", 0, -1) == [b"a", b"b"]
 
 
-# ------------------------------------------------------------------------------
-# Write/read pairs target the same key
-# ------------------------------------------------------------------------------
-
-
 class TestRoundTrip:
     def test_set_get(self, tenant_redis: TenantRedisClient) -> None:
         key = _unique_key()
@@ -128,8 +115,6 @@ class TestRoundTrip:
         assert tenant_redis.hget(key, "field") == b"value"
 
     def test_hset_hmget(self, tenant_redis: TenantRedisClient) -> None:
-        # The hmget bug from this PR: hset was prefixed but hmget wasn't, so
-        # reads returned [None, ...] for everything written via hset.
         key = _unique_key("h")
         tenant_redis.hset(key, "f1", "v1")
         tenant_redis.hset(key, "f2", "v2")
@@ -152,18 +137,11 @@ class TestRoundTrip:
     def test_incr_then_get_sees_same_counter(
         self, tenant_redis: TenantRedisClient
     ) -> None:
-        # The incr bug from this PR: incr wrote to the bare key, get read from
-        # the prefixed key, so the counter always read as 0.
         key = _unique_key("c")
         tenant_redis.incr(key)
         tenant_redis.incr(key)
         tenant_redis.incr(key)
         assert tenant_redis.get(key) == b"3"
-
-
-# ------------------------------------------------------------------------------
-# Tenant isolation
-# ------------------------------------------------------------------------------
 
 
 class TestTenantIsolation:
@@ -198,11 +176,6 @@ class TestTenantIsolation:
                 raw.delete(k)
 
 
-# ------------------------------------------------------------------------------
-# Idempotent prefixing
-# ------------------------------------------------------------------------------
-
-
 class TestIdempotentPrefix:
     def test_set_with_already_prefixed_key_does_not_double_prefix(
         self,
@@ -212,24 +185,12 @@ class TestIdempotentPrefix:
     ) -> None:
         key = _unique_key()
         tenant_redis.set(f"{tenant_id}:{key}", "value")
-        # Single prefix in storage.
         assert raw_redis.get(f"{tenant_id}:{key}") == b"value"
-        # No double-prefixed key was created.
         assert raw_redis.get(f"{tenant_id}:{tenant_id}:{key}") is None
-
-
-# ------------------------------------------------------------------------------
-# TTL family round-trip — was broken before `expire` was added to wraps
-# ------------------------------------------------------------------------------
 
 
 class TestTTLFamily:
     def test_set_then_expire_then_ttl(self, tenant_redis: TenantRedisClient) -> None:
-        # The expire bug: set wrote to the prefixed key, expire ran on the bare
-        # key, so the TTL silently no-op'd. Pin both states explicitly:
-        #   * After set, the key exists with no TTL (Redis returns -1).
-        #   * After expire, the key has a TTL in (0, 60].
-        # If expire were broken, the second assertion would still see -1 here.
         key = _unique_key()
         tenant_redis.set(key, "value")
         assert tenant_redis.ttl(key) == -1
@@ -238,17 +199,11 @@ class TestTTLFamily:
         assert 0 < ttl <= 60
 
     def test_setex_then_ttl(self, tenant_redis: TenantRedisClient) -> None:
-        # Sanity precondition: key doesn't exist yet (TTL = -2).
         key = _unique_key()
         assert tenant_redis.ttl(key) == -2
         tenant_redis.setex(key, 60, "value")
         ttl = tenant_redis.ttl(key)
         assert 0 < ttl <= 60
-
-
-# ------------------------------------------------------------------------------
-# scan_iter strips returned prefix
-# ------------------------------------------------------------------------------
 
 
 class TestScanIter:
@@ -286,24 +241,14 @@ class TestScanIter:
                 k.decode() if isinstance(k, bytes) else k
                 for k in tenant_redis.scan_iter()
             }
-            # We see our own key, unprefixed.
             assert my_key in returned
-            # We do not see the other tenant's key in any form — neither under
-            # its bare name nor with the foreign tenant prefix bolted on (the
-            # pre-fix leak shape).
             assert other_key not in returned
             assert f"{other_tenant}:{other_key}" not in returned
-            # And nothing in our result still wears the other tenant's prefix.
             assert not any(k.startswith(f"{other_tenant}:") for k in returned)
         finally:
             raw = get_raw_redis_client()
             for k in raw.scan_iter(match=f"{other_tenant}:*"):
                 raw.delete(k)
-
-
-# ------------------------------------------------------------------------------
-# BLPOP — input prefixing, return-key un-prefixing, multi-key, isolation
-# ------------------------------------------------------------------------------
 
 
 class TestBlpop:
@@ -339,17 +284,11 @@ class TestBlpop:
 
     def test_blpop_timeout_returns_none(self, tenant_redis: TenantRedisClient) -> None:
         key = _unique_key("q")
-        # Nothing pushed; should time out.
         start = time.monotonic()
         result = tenant_redis.blpop([key], timeout=1)
         elapsed = time.monotonic() - start
         assert result is None
         assert elapsed >= 0.9
-
-
-# ------------------------------------------------------------------------------
-# EVAL — Lua sees prefixed keys; ARGV is untouched; script string is untouched
-# ------------------------------------------------------------------------------
 
 
 class TestEval:
@@ -401,16 +340,9 @@ class TestEval:
     def test_eval_with_zero_keys_does_not_prefix_argv(
         self, tenant_redis: TenantRedisClient
     ) -> None:
-        # numkeys=0 means everything after is ARGV. Nothing should be prefixed;
-        # the script returns ARGV[1] verbatim.
         sentinel = "argv_value_not_a_key"
         result = tenant_redis.eval("return ARGV[1]", keys=[], args=[sentinel])
         assert result == sentinel.encode()
-
-
-# ------------------------------------------------------------------------------
-# Pipeline
-# ------------------------------------------------------------------------------
 
 
 class TestPipeline:
@@ -557,7 +489,6 @@ class TestPipeline:
                 )
             assert 5_000 < left <= 60_000
             assert 5_000 < cast(int, raw_redis.pttl(f"{tenant_id}:{key}")) <= 60_000
-            # The unprefixed key keeps its own TTL.
             assert cast(int, raw_redis.pttl(key)) <= 5_000
         finally:
             raw_redis.delete(key)

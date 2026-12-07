@@ -121,7 +121,6 @@ class ContextModel(LLM):
         self.tool_rounds = tool_rounds
         self.reject_first = reject_first
         self.max_input_tokens = max_input_tokens
-        # Replies to the first summary requests; later ones get a default summary.
         self.summary_replies = list(summary_replies)
         self.generations: list[GenerationRequest] = []
         self.summaries: list[GenerationRequest] = []
@@ -257,7 +256,6 @@ def test_rebuilt_prompts_reuse_counts_and_recount_changed_content() -> None:
             assert run.wait_for_idle(timeout=5)
             assert len(model.generations) == 3
             assert not model.summaries
-            # The run keeps the counts of its last request's texts only.
             assert revised_evidence in run.token_counts
             assert evidence not in run.token_counts
             assert [
@@ -272,7 +270,6 @@ def test_rebuilt_prompts_reuse_counts_and_recount_changed_content() -> None:
             ] == [evidence, evidence]
 
     sdk_inputs = [call.args[0] for call in sdk_encoder.encode.call_args_list]
-    # Each text is encoded once per counter, even across copied prompt messages.
     for text in (TASK, system, evidence, revised_evidence):
         assert sdk_inputs.count(text) == 2
         assert provider_inputs.count(text) == 2
@@ -639,7 +636,6 @@ def test_amending_a_summarized_result_drops_the_summary() -> None:
     assert model.summaries
     assert run.snapshot().checkpoint is None
 
-    # The next turn reads the amended result, not a summary of the replaced one.
     summaries = len(model.summaries)
     reloaded = Agent(
         model,
@@ -1102,8 +1098,6 @@ def _compact(
         (False, False, "openai", "test"),
         (True, False, "openai", "test"),
         (False, True, "openai", "test"),
-        # Thinking before the last user message is already dropped in the
-        # step request.
         (False, False, "anthropic", "claude-haiku-4-5"),
     ],
     ids=["after-answer", "mid-run", "request-only-context", "budget-thinking-earlier"],
@@ -1138,7 +1132,6 @@ def test_summary_request_is_the_cacheable_prefix_with_one_instruction(
 
     run, request = _compact(model, source, prepared)
 
-    # The instruction follows the cached prefix; the uncached tail stays out.
     assert model.summaries == [
         step_request.model_copy(
             update={
@@ -1346,7 +1339,6 @@ def test_summary_uses_batches_when_an_uncached_message_ends_the_summarized_range
     pasted = unit * (
         int(context_budget(model).input_limit * 0.9) // count_tokens(unit * 100) * 100
     )
-    # The large uncached message anchors the cutoff after the last cached output.
     source = [
         *_cached_history()[:4],
         UserMessage(id="pasted", content=pasted),
@@ -1372,7 +1364,6 @@ def test_final_answer_thinking_keeps_the_cache_reading_summary() -> None:
         model_provider="anthropic",
         model_name="claude-haiku-4-5",
     )
-    # A completed turn: its signed final answer follows the last question.
     history = [
         *_cached_history(),
         AssistantMessage(
@@ -1404,7 +1395,6 @@ def test_summary_without_batch_fallback_fails_when_the_cache_cannot_be_read() ->
         model_provider="anthropic",
         model_name="claude-haiku-4-5",
     )
-    # A user message after this tool loop's thinking would change cached bytes.
     source = _fill(model, _cached_history(mid_run=True), 0.9)
 
     with pytest.raises(ContextLimitError):
@@ -1421,7 +1411,6 @@ def test_summary_without_batch_fallback_fails_when_the_cache_cannot_be_read() ->
     assert not model.summaries
 
 
-# A checkpoint whose cutoff is not in the history is ignored by both.
 @pytest.mark.parametrize("cutoff", ["answer", "missing"])
 def test_step_request_is_the_first_request_of_a_run_without_input(
     cutoff: str,
@@ -1493,8 +1482,6 @@ def test_cache_reading_source_is_the_range_that_compaction_summarizes() -> None:
 
 
 def test_no_cache_reading_source_without_a_model_output_to_anchor() -> None:
-    # A long first question and a short exchange after it: the cutoff falls
-    # right after the question, so no model output anchors the cached prefix.
     history: list[Message] = [
         UserMessage(id="question", content="Ledger entry. " * 20000),
         AssistantMessage(id="answer", content=[TextContent(text="Noted.")]),
@@ -1528,7 +1515,6 @@ def test_cache_reading_source_counts_the_previous_summary_it_replaces() -> None:
     with_previous = cached_summary_source_tokens(source, previous, budget, count_tokens)
 
     assert without is not None and with_previous is not None
-    # The new summary replaces the old one, and its range starts after it.
     assert with_previous == (
         without - message_tokens(source[0]) + count_tokens(previous.summary)
     )
@@ -1541,7 +1527,6 @@ def test_cache_reading_source_reuses_the_counts_of_the_run_that_ended() -> None:
         return AssistantMessage(content=[TextContent(text=answer)])
 
     model = FakeModelClient(reply)
-    # Longer than the trigger by its byte bound, so the run counts its texts.
     history: list[Message] = [
         UserMessage(id="question", content="ledger entry " * 1500),
         AssistantMessage(id="answer", content=[TextContent(text="Noted.")]),
@@ -1573,7 +1558,6 @@ def test_cache_reading_source_reuses_the_counts_of_the_run_that_ended() -> None:
             partial(count_tokens, cached_counts=run.token_counts),
         )
 
-    # Only the run's answer, which no request held, is encoded again.
     assert set(encoded) == {answer}
 
 
@@ -1599,7 +1583,6 @@ def test_summary_timeout_leaves_no_time_for_batches(
 
     run, request = _compact(model, source)
 
-    # The request still fits, so it goes out unchanged without a checkpoint.
     assert len(model.summaries) == 1 and model.summaries[0].tools
     assert run.snapshot().checkpoint is None
     assert (
@@ -1660,7 +1643,6 @@ def test_failed_summary_truncates_old_turns_without_changing_history(
     assert checkpoint is not None and checkpoint.summary == ""
     assert checkpoint.covered_through_message_id == history[4].id
 
-    # The same cutoff survives a resumed agent without losing recorded history.
     reloaded = Agent(
         model,
         generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
@@ -1745,7 +1727,6 @@ def test_compaction_drops_skill_messages_and_keeps_the_question_as_the_task() ->
     skill_text = "<skill>\n<name>triage</name>\nSort by area.\n</skill>"
     assert [message.text for message in history[:2]] == [TASK, skill_text]
 
-    # A cut never falls between the question and its skill.
     assert 1 not in history_boundaries(history, input_start=0)
     checkpoint = compact_history(
         model,
@@ -1755,8 +1736,6 @@ def test_compaction_drops_skill_messages_and_keeps_the_question_as_the_task() ->
         input_start=0,
     )
 
-    # The summary reads the skill; compacted history keeps the question as the
-    # task and drops its skill.
     assert checkpoint.covered_through_message_id == "work"
     assert any(skill_text in summary.messages[0].text for summary in model.summaries)
     assert [
@@ -2028,7 +2007,6 @@ def test_compaction_identity_survives_suspension_and_resume(
             ),
         )
     )
-    # SQL history can carry an older summary or omit a transient truncation cutoff.
     stored.response.checkpoint = (
         CompactionCheckpoint(
             summary="Outdated", covered_through_message_id="old-question"

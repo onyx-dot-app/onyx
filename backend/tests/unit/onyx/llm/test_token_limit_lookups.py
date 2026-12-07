@@ -45,7 +45,6 @@ def test_model_context_metadata_is_not_inferred_or_overwritten() -> None:
     assert terra["max_input_tokens"] == 1048000
     assert terra["max_output_tokens"] == 128000
     assert "max_context_tokens" not in sol
-    # Models absent from the catalog do not appear in the map.
     assert "gpt-6-luna" not in model_map
 
 
@@ -96,8 +95,6 @@ class TestLlmMaxInputTokens:
         )
 
     def test_none_max_input_tokens_falls_through(self) -> None:
-        # Regression: litellm 1.83.0 ships entries like ollama_chat/gpt-oss:20b-cloud
-        # with `max_input_tokens: None` — previously returned None and crashed callers.
         model_map = {
             "ollama_chat/gpt-oss:20b-cloud": {
                 "max_input_tokens": None,
@@ -197,7 +194,6 @@ class TestGetLlmMaxOutputTokens:
         ) == int(GEN_AI_MODEL_FALLBACK_MAX_TOKENS)
 
     def test_none_max_output_tokens_falls_through(self) -> None:
-        # Regression — same None-in-model_cost shape as litellm 1.83.0 produces.
         model_map = {
             "ollama_chat/gpt-oss:20b-cloud": {
                 "max_output_tokens": None,
@@ -250,8 +246,6 @@ class TestGetMaxInputTokens:
             )
 
     def test_does_not_raise_when_litellm_returns_none_values(self) -> None:
-        # This is the exact path that 500'd the nightly provider chat test
-        # for ollama_chat/gpt-oss:20b-cloud on litellm 1.83.0.
         model_map = {
             "ollama_chat/gpt-oss:20b-cloud": {
                 "max_input_tokens": None,

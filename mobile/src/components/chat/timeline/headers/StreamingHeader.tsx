@@ -16,7 +16,6 @@ export interface StreamingHeaderProps {
   isExpanded: boolean;
   onToggle: () => void;
   streamingStartTime?: number;
-  // Backend `pre_answer_processing_seconds`; freezes the timer once it arrives.
   toolProcessingDuration?: number;
 }
 

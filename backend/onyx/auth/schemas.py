@@ -30,16 +30,12 @@ class UserRead(schemas.BaseUser[uuid.UUID]):
 class UserCreate(schemas.BaseUserCreate):
     account_type: AccountType = AccountType.STANDARD
     tenant_id: str | None = None
-    # Captcha token for cloud signup protection (optional, only used when captcha is enabled)
-    # Excluded from create_update_dict so it never reaches the DB layer
     captcha_token: str | None = None
 
     @override
     def create_update_dict(self) -> dict[str, Any]:
         d = super().create_update_dict()
         d.pop("captcha_token", None)
-        # Force STANDARD for self-registration; only trusted paths
-        # (SCIM, API key creation) supply a different account_type directly.
         d["account_type"] = AccountType.STANDARD
         return d
 

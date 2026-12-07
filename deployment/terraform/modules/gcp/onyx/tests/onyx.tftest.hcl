@@ -1,9 +1,5 @@
-# Plans the whole composition against mocked providers, so these run without a
-# GCP project or a cluster. Run with `terraform test` from the module directory.
 
 mock_provider "google" {
-  # The workload identity principal is written with the project number, and
-  # a mocked random string would make it impossible to check.
   override_data {
     target = module.gke.data.google_project.this
     values = {
@@ -11,7 +7,6 @@ mock_provider "google" {
     }
   }
 
-  # A mocked random string is not a valid IAM member.
   override_data {
     target = module.gcs_sandbox_archive[0].data.google_storage_project_service_account.this
     values = {
@@ -28,8 +23,6 @@ variables {
   region            = "us-east1"
   postgres_password = "not-a-real-password"
 
-  # The composition refuses a public API server that no range restricts, so
-  # every case below has to say what it wants.
   master_authorized_networks = [{ cidr_block = "203.0.113.0/24" }]
 }
 
@@ -199,8 +192,6 @@ run "one_switch_turns_deletion_protection_off_everywhere" {
 run "data_services_wait_for_the_peering" {
   command = plan
 
-  # Distinct ids for the two outputs make the choice visible. In the real vpc
-  # module they hold the same string and differ only in when they arrive.
   override_module {
     target = module.vpc
     outputs = {
@@ -237,7 +228,6 @@ run "the_bucket_grant_goes_to_the_workload_service_account" {
     error_message = "The bucket should grant the Kubernetes service account the chart runs as, and nothing else."
   }
 
-  # Known at plan is the point: the gcs module keys a for_each on it.
   assert {
     condition     = output.workload_identity_principal == local.bucket_object_admin_members[0]
     error_message = "The published principal must be the one the bucket grants."
@@ -616,7 +606,6 @@ run "the_sandbox_archive_bucket_is_created_on_request" {
     enable_sandbox_archive_bucket = true
   }
 
-  # Key, lifecycle and grant behavior is covered by the gcs module tests.
   assert {
     condition     = length(module.gcs_sandbox_archive) == 1
     error_message = "enable_sandbox_archive_bucket should create the archive bucket."

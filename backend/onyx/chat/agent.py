@@ -146,7 +146,6 @@ from onyx.tracing.flows import LLMFlow
 def _offered_preference(
     preference: ToolPreference | None, tools: list[Tool]
 ) -> ToolPreference | None:
-    # A run saved before tool options can prefer an old MCP or custom tool id.
     if preference is None or not any(tool.matches(preference) for tool in tools):
         return None
     return preference
@@ -207,8 +206,6 @@ class ChatFeature(AgentFeature):
         self.timezone = timezone
         tool_family = llm.config.tool_family
         agent_shape = AGENT_SHAPES[tool_family]
-        # The fixed system block for the agent's role: a subagent, or a root
-        # that can start agents.
         self.agent_instructions: str | None = None
         if is_subagent:
             self.agent_instructions = SUBAGENT_INSTRUCTIONS
@@ -220,12 +217,8 @@ class ChatFeature(AgentFeature):
         self.additional_context = additional_context
         self.context_files = context_files.model_copy(deep=True)
         self.file_metadata = all_injected_file_metadata
-        # The tools the chat is configured with; restored and child agents receive
-        # them, and code mode applies per agent.
         self.configured_tools = list(tools)
         self.code_mode = code_mode
-        # Each agent instance has its own cells, so a restored run has none open;
-        # a later run of this instance reopens them at its first step.
         self.application_tools, self.code_cells = (
             with_code_mode(self.configured_tools, CODE_MODE_SHAPES[tool_family])
             if code_mode
@@ -234,8 +227,6 @@ class ChatFeature(AgentFeature):
         code_tool = next(
             (t for t in self.application_tools if isinstance(t, CodeModeTool)), None
         )
-        # The name that the model calls a tool by: in code mode, its program
-        # function's.
         self.called_name: Callable[[str], str] = (
             str if code_tool is None else code_tool.called_name
         )
@@ -251,8 +242,6 @@ class ChatFeature(AgentFeature):
         self.started = time.monotonic()
         self.preferred_tool = _offered_preference(preferred_tool, self.configured_tools)
         self.chat_files = list(chat_files or [])
-        # Restored agents and subagents receive the configured tools, so the
-        # sandbox tools give each of them the chat's sandbox turn.
         self._sandbox_turn = next(
             (
                 tool.turn
@@ -261,7 +250,6 @@ class ChatFeature(AgentFeature):
             ),
             None,
         )
-        # Each step's deduplicated search results, for later requests.
         self.search_passage_cache: SearchPassageCache = {}
         self.citation_processor = DynamicCitationProcessor(
             citation_mode=CitationMode.HYPERLINK
@@ -280,8 +268,6 @@ class ChatFeature(AgentFeature):
         self.citation_processor.update_citation_mapping(
             self.initial_citations, update_duplicate_keys=True
         )
-        # By document ID, in the order first gathered; a later copy of a
-        # document replaces the earlier one.
         self.gathered_documents = {
             doc.document_id: doc for doc in self.initial_citations.values()
         }
@@ -295,8 +281,6 @@ class ChatFeature(AgentFeature):
         self.reminders_enabled = reminders_enabled
 
         if create_subagent is not None:
-            # A new list: code mode can return the configured tools themselves.
-            # An agent at the nesting limit keeps the tools that reach existing agents.
             self.application_tools = [
                 *self.application_tools,
                 *(
@@ -311,7 +295,6 @@ class ChatFeature(AgentFeature):
                 ListAgentsTool(),
                 InterruptAgentTool(),
                 SendMessageTool(agent_shape, max_steps=self.max_steps),
-                # Subagents wait for their children before they finish.
                 *(
                     []
                     if is_subagent or agent_shape.wait_name is None
@@ -327,8 +310,6 @@ class ChatFeature(AgentFeature):
                     ]
                 ),
             ]
-        # A call can wait for the user to connect an integration where the
-        # agent can ask the user a question (ToolContext.ask_to_connect).
         self._ask_to_connect: Callable[[str, int, str], PendingToolInput] | None = None
         if question_tool is not None and not is_subagent:
             asks = question_tool(QUESTION_SHAPES[tool_family])
@@ -344,13 +325,10 @@ class ChatFeature(AgentFeature):
                 *self.application_tools,
                 *schedule_tools(SCHEDULE_SHAPES[tool_family], self.timezone),
             ]
-        # A call of a tool that the agent does not offer can say what to call
-        # instead (_unknown_tool_hint).
         self._code_tool = code_tool
         operation_uses: dict[str, str] = {}
         if code_tool is not None:
             code_shape = code_tool.shape
-            # The program search exists only with deferred functions.
             search = code_shape.search if code_tool.has_search else None
             describe = code_shape.describe or search
             operation_uses |= dict.fromkeys(
@@ -370,7 +348,6 @@ class ChatFeature(AgentFeature):
                 )
                 if function is not None and use is not None
             }
-        # The code mode tools and program functions of every shape.
         self._code_mode_operation_messages = {
             name: OTHER_OPERATION_MESSAGE.format(name=name, use=use)
             for name, use in operation_uses.items()
@@ -378,8 +355,6 @@ class ChatFeature(AgentFeature):
         offered = {tool.name for tool in self.application_tools} | {
             tool.name for tool in (code_tool.inner_tools if code_tool else [])
         }
-        # The offered tool for each of its names in the other tool families'
-        # shapes.
         self._own_names: dict[str, str] = {}
         for names in (
             SHELL_TOOL_NAMES,
@@ -394,8 +369,6 @@ class ChatFeature(AgentFeature):
             own = next((name for name in names if name in offered), None)
             if own is not None:
                 self._own_names |= dict.fromkeys(names - {own}, own)
-        # The model reads the tools in tool order, whatever order the
-        # configuration, code mode and the agent tools add them in.
         self.application_tools = sorted(self.application_tools, key=tool_order)
         # The root agent's sandbox and code mode results end with the file
         # copy status line when it changed. Subagents and the calls inside a
@@ -442,7 +415,6 @@ class ChatFeature(AgentFeature):
             ),
             prepare_step=self._prepare_step,
             after_step=self._after_step,
-            # In a chat with a sandbox, large results go to a file in the VM.
             prepare_tool_result=partial(
                 self._prepare_sandbox_result, self._sandbox_turn
             )
@@ -597,7 +569,6 @@ class ChatFeature(AgentFeature):
                     assistant = message
                 elif isinstance(message, ToolResultMessage) and assistant is not None:
                     self._update_tool_context([message])
-            # Query expansion applies to the current turn only.
             self.has_called_search_tool = False
         received = remap_received_citations(
             state.received_inputs, self.citation_processor.citation_to_doc
@@ -612,10 +583,6 @@ class ChatFeature(AgentFeature):
             for message in state.messages
             if isinstance(message, ToolResultMessage)
         ]
-        # Each step carries only the sources and documents that the run's
-        # earlier steps lack, or a new copy of one; readers fold the steps
-        # back with RunDocuments. Compare with what earlier steps recorded,
-        # each citation number in its own copy, not with a display fold.
         attached_sources: dict[int, SearchDoc] = {}
         attached_documents: dict[str, SearchDoc] = {}
         for message in state.messages:
@@ -789,9 +756,6 @@ def build_chat_agent(
         question_tool=question_tool,
         schedule_tools=schedule_tools,
         timezone=setup.new_msg_req.timezone,
-        # A background agent's progress reaches no client, a non-streaming
-        # caller reads only the final response, and the desktop launcher
-        # shows no approval card.
         shows_command_approvals=setup.new_msg_req.stream
         and not is_subagent
         and setup.new_msg_req.origin is not MessageOrigin.DESKTOP,

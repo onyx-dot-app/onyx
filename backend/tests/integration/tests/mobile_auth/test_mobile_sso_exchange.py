@@ -29,14 +29,12 @@ def _exchange(code: str, code_verifier: str) -> httpx.Response:
 
 
 def test_mobile_sso_exchange_round_trip(admin_user: DATestUser) -> None:
-    # A real, revocable session token (as a provider callback would mint).
     login_resp = mobile_login(admin_user.email, admin_user.password)
     login_resp.raise_for_status()
     token = login_resp.json()["access_token"]
     assert token
     client.cookies.clear()
 
-    # Stash it behind a one-time PKCE-bound code, exactly like complete_mobile_sso.
     verifier, challenge = generate_pkce_pair()
     code = asyncio.run(store_sso_code(token, challenge))
 
@@ -51,6 +49,5 @@ def test_mobile_sso_exchange_round_trip(admin_user: DATestUser) -> None:
     assert me.json()["email"] == admin_user.email
     client.cookies.clear()
 
-    # Single-use: replaying the same code now fails with a generic 401.
     replay = _exchange(code, verifier)
     assert replay.status_code == 401

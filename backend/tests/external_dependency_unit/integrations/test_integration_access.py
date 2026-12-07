@@ -148,8 +148,6 @@ def test_private_integration_is_for_its_owner_and_its_shares(
         assert _has_access(db_session, integration, user)
         state = _state(db_session, integration, user.id)
         assert state is not None
-        # The owner and a share get at least Available, which is off until
-        # the user turns it on.
         assert state.installation_policy == AVAILABLE
         assert state.is_owner is is_owner
         assert not state.for_everyone
@@ -187,8 +185,6 @@ def test_most_open_setting_of_the_groups_wins(
     _group_row(db_session, integration, groups[0], policy=NOT_AVAILABLE)
     _group_row(db_session, integration, groups[1], policy=REQUIRED)
 
-    # Each group of the user gives its own setting, so the company one does
-    # not count for a user whose only group is Not available.
     assert not _has_access(db_session, integration, first_only)
     state = _state(db_session, integration, both.id)
     assert state is not None and state.installation_policy == REQUIRED
@@ -222,7 +218,6 @@ def test_share_gives_at_least_available(
 
     state = _state(db_session, hidden, shared.id)
     assert state is not None and state.installation_policy == AVAILABLE
-    # The floor does not lower a more open setting.
     state = _state(db_session, required, shared.id)
     assert state is not None and state.installation_policy == REQUIRED
 

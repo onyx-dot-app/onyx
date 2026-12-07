@@ -5,8 +5,6 @@ import { SvgGlobe } from "@opal/icons";
 import type { IconFunctionComponent, IconProps } from "@opal/types";
 import { cn } from "@opal/utils";
 
-// One icon component per host, so a chip keeps the same component (and its
-// loaded image) across renders.
 const FAVICON_ICONS = new Map<string, IconFunctionComponent>();
 
 const PRIVATE_SUFFIXES = [
@@ -46,7 +44,6 @@ function mappedIpv4(name: string): number[] | null {
  * loopback, private and link-local IP addresses.
  */
 function isPrivateHost(host: string): boolean {
-  // Without IPv6 brackets or a terminal DNS dot (`payroll.internal.`).
   const name = host
     .toLowerCase()
     .replace(/^\[|\]$/g, "")
@@ -59,17 +56,14 @@ function isPrivateHost(host: string): boolean {
   )
     return true;
   if (name.includes(":")) {
-    // An IPv4-mapped address is private when its IPv4 address is.
     const mapped = mappedIpv4(name);
     if (mapped) return isPrivateIpv4(mapped);
-    // IPv6: loopback, unique local (fc00::/7) and link-local (fe80::/10).
     return name === "::1" || /^f[cd]/.test(name) || /^fe[89ab]/.test(name);
   }
   const octets = name.split(".").map(Number);
   if (octets.length === 4 && octets.every((octet) => Number.isInteger(octet))) {
     return isPrivateIpv4(octets);
   }
-  // A name without a dot only resolves on a private network.
   return !name.includes(".");
 }
 
@@ -104,7 +98,6 @@ export function faviconIcon(url: string): IconFunctionComponent {
         alt=""
         width={size}
         height={size}
-        // The lookup never tells Google which deployment asked.
         referrerPolicy="no-referrer"
         className={cn("shrink-0 rounded-full", className)}
         onError={() => setFailed(true)}

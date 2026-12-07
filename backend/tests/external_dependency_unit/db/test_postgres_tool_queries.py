@@ -117,8 +117,8 @@ class DocEnv:
     tag: str
     alice: str
     group: str
-    cc_public: ConnectorCredentialPair  # WEB, access_type PUBLIC
-    cc_sync: ConnectorCredentialPair  # GOOGLE_DRIVE, access_type SYNC
+    cc_public: ConnectorCredentialPair
+    cc_sync: ConnectorCredentialPair
     node: HierarchyNode
 
 
@@ -215,7 +215,6 @@ def doc_env(db_session: Session) -> Generator[DocEnv, None, None]:
         f"Drive PublicFlag {tag}",
         is_public=True,
     )
-    # Linked to BOTH cc_pairs — the dedup case.
     _make_doc(
         db_session,
         cc_public,
@@ -235,7 +234,6 @@ def doc_env(db_session: Session) -> Generator[DocEnv, None, None]:
         node=node,
     )
 
-    # A failed statement leaves the session's transaction aborted.
     db_session.rollback()
     cleanup_cc_pair(db_session, cc_public)
     cleanup_cc_pair(db_session, cc_sync)
@@ -290,7 +288,6 @@ def test_multi_cc_pair_doc_counted_once(db_session: Session, doc_env: DocEnv) ->
     rows = query_documents_for_tool(
         db_session, None, [], title_contains=[f"Shared Doc {tag}"], limit=100
     ).rows
-    # Anonymous access comes only through the public WEB cc_pair.
     assert [source for _, source in rows] == [DocumentSource.WEB]
     assert (
         count_documents_for_tool(
@@ -305,8 +302,6 @@ def test_doc_granted_by_two_sources_takes_one_row(
 ) -> None:
     tag = doc_env.tag
     now = datetime.now(timezone.utc)
-    # Public on the document, so the WEB row and the SYNC GOOGLE_DRIVE row
-    # both grant access.
     _make_doc(
         db_session,
         doc_env.cc_public,
@@ -353,9 +348,6 @@ def test_group_by_source(db_session: Session, doc_env: DocEnv) -> None:
         DocumentGroupBy.SOURCE,
         title_contains=[doc_env.tag],
     )
-    # The shared doc is linked to both cc_pairs, but only its WEB (PUBLIC
-    # connector) row grants access — source attribution follows the row that
-    # passes the ACL, so it counts under web and not google_drive.
     assert {g.group: g.count for g in groups} == {
         DocumentSource.WEB.value: 6,
         DocumentSource.GOOGLE_DRIVE.value: 3,
@@ -371,8 +363,6 @@ def test_group_by_owner(db_session: Session, doc_env: DocEnv) -> None:
         DocumentGroupBy.OWNER,
         title_contains=[tag],
     )
-    # The multi-owner doc (Report Gamma) counts once per owner; ownerless docs
-    # are absent from the grouping entirely.
     assert {g.group: g.count for g in groups} == {
         doc_env.alice: 2,
         f"bob_{tag}@example.com": 2,
@@ -381,8 +371,6 @@ def test_group_by_owner(db_session: Session, doc_env: DocEnv) -> None:
 
 def test_like_wildcards_treated_literally(db_session: Session, doc_env: DocEnv) -> None:
     tag = doc_env.tag
-    # Unescaped, "%"/"_" would also match "100xydone"; escaped, only the
-    # literal "100%_done" title qualifies.
     rows = query_documents_for_tool(
         db_session, None, [], title_contains=[f"100%_done {tag}"], limit=100
     ).rows
@@ -411,7 +399,6 @@ def test_date_filters_use_source_updated_at(
         updated_after=now - timedelta(days=30),
         limit=100,
     ).rows
-    # Docs with NULL doc_updated_at fall out of any date range.
     assert _sids(recent) == {f"Report Alpha {tag}", f"Shared Doc {tag}"}
 
     old = query_documents_for_tool(
@@ -426,7 +413,6 @@ def test_date_filters_use_source_updated_at(
 
     beta = db_session.get(DbDocument, f"pgtool_pub_old_{tag}")
     assert beta is not None and beta.doc_updated_at is not None
-    # Half-open range: a doc exactly on the bound falls in the later range only.
     before_bound = query_documents_for_tool(
         db_session,
         None,
@@ -465,8 +451,6 @@ def test_source_type_filter(db_session: Session, doc_env: DocEnv) -> None:
         source_type=[DocumentSource.GOOGLE_DRIVE],
         limit=100,
     ).rows
-    # The shared doc is excluded: its google_drive cc_pair row (SYNC, no doc
-    # perms) doesn't grant access — access comes via its WEB row only.
     assert _sids(rows) == {
         f"Drive Email {tag}",
         f"Drive Group {tag}",
@@ -507,7 +491,6 @@ def test_list_filters_match_any_of_their_values(
         ).rows
         return _sids(rows)
 
-    # A document matching two of the substrings is listed once.
     assert titles(
         title_contains=[f"Alpha {tag}", f"Drive Email {tag}", f"Report Alpha {tag}"]
     ) == {f"Report Alpha {tag}", f"Drive Email {tag}"}
@@ -520,7 +503,6 @@ def test_list_filters_match_any_of_their_values(
         )
         == 2
     )
-    # Gamma has both owners and is listed once.
     assert titles(
         title_contains=[tag], owned_by=[doc_env.alice, f"bob_{tag}@example.com"]
     ) == {
@@ -536,7 +518,6 @@ def test_list_filters_match_any_of_their_values(
         )
         == every_source
     )
-    # Filters on different fields still all apply.
     assert titles(
         title_contains=[f"Report Alpha {tag}", f"Drive Email {tag}"],
         source_type=[DocumentSource.WEB],
@@ -548,7 +529,6 @@ def test_ordering_and_limit(db_session: Session, doc_env: DocEnv) -> None:
     rows = query_documents_for_tool(
         db_session, None, [], title_contains=[tag], limit=3
     ).rows
-    # Newest first by doc_updated_at, NULL timestamps last.
     assert [d.semantic_id for d, _ in rows] == [
         f"Report Alpha {tag}",
         f"Shared Doc {tag}",
@@ -581,9 +561,6 @@ def test_tool_transaction_converts_a_timeout_in_any_statement() -> None:
                 db_session.execute(text("SET LOCAL statement_timeout = '10ms'"))
                 db_session.execute(text("SELECT pg_sleep(1)"))
         db_session.rollback()
-
-
-# ============================== Paging ==============================
 
 
 @dataclass
@@ -623,7 +600,6 @@ def paging_env(db_session: Session) -> Generator[PagingEnv, None, None]:
 
     yield PagingEnv(tag=tag, cc_pair=cc_pair, doc_ids=doc_ids)
 
-    # A failed statement leaves the session's transaction aborted.
     db_session.rollback()
     cleanup_cc_pair(db_session, cc_pair)
     db_session.commit()
@@ -663,7 +639,6 @@ def test_paging_returns_every_document_once_in_order(
     assert set(walked) == paging_env.doc_ids
     assert [len(page) for page in pages] == [7] * 14 + [3]
 
-    # The pages follow the single-listing order.
     in_one_listing = _walk_pages(db_session, title, page_size=100)
     assert walked == [doc_id for page in in_one_listing for doc_id in page]
 
@@ -683,7 +658,6 @@ def test_every_order_pages_through_each_document_once(
         DocumentOrder.TITLE_ASC: lambda d: d.semantic_id,
         DocumentOrder.TITLE_DESC: lambda d: d.semantic_id,
     }[order]
-    # The ordered column, then the id, in one direction; no value sorts last.
     dated = sorted(
         (d for d in docs if value_of(d) is not None),
         key=lambda d: (value_of(d), d.id),
@@ -706,7 +680,6 @@ def test_optional_count_gives_up_and_keeps_the_session(
 ) -> None:
     def count_stmt(session: Session, *_args: object, **_kwargs: object) -> Select:
         if slow == "preparation":
-            # As the access-pair lookup that builds the statement.
             session.execute(select(func.pg_sleep(1)))
             return select(func.count())
         return select(func.pg_sleep(1))
@@ -714,7 +687,6 @@ def test_optional_count_gives_up_and_keeps_the_session(
     monkeypatch.setattr(postgres_tool_db, "_OPTIONAL_COUNT_TIMEOUT", "100ms")
     monkeypatch.setattr(postgres_tool_db, "_count_documents_stmt", count_stmt)
     assert try_count_documents_for_tool(db_session, None, []) is None
-    # The cancel rolled back only the savepoint, with its shorter timeout.
     assert db_session.execute(text("SELECT 1")).scalar_one() == 1
     timeout = db_session.execute(text("SHOW statement_timeout")).scalar_one()
     db_session.rollback()
@@ -727,7 +699,6 @@ def test_paging_reads_timestamps_from_the_statement(
     """The session holds every paged document, then their timestamps change
     without the session seeing it. The cursor must use the current values."""
     title = f"Paged {paging_env.tag}"
-    # The session holds loaded objects only while something references them.
     held = (
         db_session.query(DbDocument).filter(DbDocument.id.in_(paging_env.doc_ids)).all()
     )
@@ -762,8 +733,6 @@ def test_documents_indexed_between_pages_do_not_shift_them(
         db_session, None, [], title_contains=[title], limit=50
     )
     assert first.next_cursor is not None
-    # A new newest document sorts before the cursor, so later pages skip it
-    # and still return every other document once.
     _make_doc(
         db_session,
         paging_env.cc_pair,
@@ -785,18 +754,13 @@ def test_documents_indexed_between_pages_do_not_shift_them(
     assert set(walked) == paging_env.doc_ids
 
 
-# =========================== Knowledge scope ===========================
-
-
 @dataclass
 class ScopeEnv:
     doc_env: DocEnv
-    child_folder: HierarchyNode  # under doc_env.node, holds "Nested"
-    page_node: HierarchyNode  # a node that is the "Report Beta" document
-    # A Confluence page whose node came after its document was indexed, so its
-    # document_id is NULL and raw_node_id is the document id ("Progress 100%_done").
+    child_folder: HierarchyNode
+    page_node: HierarchyNode
     late_page_node: HierarchyNode
-    document_set: DocumentSet  # on the SYNC Drive cc_pair
+    document_set: DocumentSet
 
 
 @pytest.fixture()
@@ -865,9 +829,7 @@ def scope_env(db_session: Session, doc_env: DocEnv) -> Generator[ScopeEnv, None,
         document_set=document_set,
     )
 
-    # A failed statement leaves the session's transaction aborted.
     db_session.rollback()
-    # Rows that reference the doc_env documents and folder go first.
     db_session.query(Document__Tag).filter(Document__Tag.tag_id == tag_row.id).delete()
     db_session.delete(tag_row)
     db_session.query(DocumentSet__ConnectorCredentialPair).filter(
@@ -904,29 +866,24 @@ def test_scope_knowledge_elements(db_session: Session, scope_env: ScopeEnv) -> N
     attached = DocumentScope(attached_document_ids=[f"pgtool_pub_old_{tag}"])
     assert _scoped_titles(db_session, tag, attached) == {f"Report Beta {tag}"}
 
-    # Any of a document's cc_pairs puts it in a set: the shared doc is in
-    # through its Drive row, although anonymous access comes from its WEB row.
     doc_set = DocumentScope(document_set_names=[scope_env.document_set.name])
     assert _scoped_titles(db_session, tag, doc_set) == {
         f"Drive PublicFlag {tag}",
         f"Shared Doc {tag}",
     }
 
-    # A folder covers its whole subtree.
     folder = DocumentScope(hierarchy_node_ids=[node.id])
     assert _scoped_titles(db_session, tag, folder) == {
         f"Report Alpha {tag}",
         f"Nested {tag}",
     }
 
-    # A node that is a document includes that document.
     page = DocumentScope(hierarchy_node_ids=[scope_env.page_node.id])
     assert _scoped_titles(db_session, tag, page) == {f"Report Beta {tag}"}
 
     late = DocumentScope(hierarchy_node_ids=[scope_env.late_page_node.id])
     assert _scoped_titles(db_session, tag, late) == {f"Progress 100%_done {tag}"}
 
-    # Knowledge elements are ORed.
     either = DocumentScope(
         attached_document_ids=[f"pgtool_pub_old_{tag}"], hierarchy_node_ids=[node.id]
     )
@@ -941,8 +898,6 @@ def test_scope_request_filters(db_session: Session, scope_env: ScopeEnv) -> None
     tag = scope_env.doc_env.tag
     now = datetime.now(timezone.utc)
 
-    # Undated documents follow the search filter. A recent start drops them
-    # with the older documents; an old, open-ended start keeps them.
     recent = DocumentScope(updated_at_range=TimeRange(start=now - timedelta(days=30)))
     assert _scoped_titles(db_session, tag, recent) == {
         f"Report Alpha {tag}",
@@ -973,8 +928,6 @@ def test_scope_request_filters(db_session: Session, scope_env: ScopeEnv) -> None
         f"Nested {tag}",
     }
 
-    # A created range keeps every undated document; only "Nested" has a
-    # creation time, and it is before the range.
     created = DocumentScope(created_at_range=TimeRange(start=now - timedelta(days=1)))
     assert _scoped_titles(db_session, tag, created) == undated | {
         f"Report Alpha {tag}",
@@ -985,7 +938,6 @@ def test_scope_request_filters(db_session: Session, scope_env: ScopeEnv) -> None
     tagged = DocumentScope(tags=[Tag(tag_key=f"team_{tag}", tag_value="infra")])
     assert _scoped_titles(db_session, tag, tagged) == {f"Report Gamma {tag}"}
 
-    # Request filters are ANDed with the knowledge.
     narrowed = DocumentScope(
         hierarchy_node_ids=[scope_env.doc_env.node.id],
         source_types=[DocumentSource.WEB],
@@ -997,7 +949,6 @@ def test_scope_request_filters(db_session: Session, scope_env: ScopeEnv) -> None
     assert _scoped_titles(db_session, tag, drive_only) == {f"Drive PublicFlag {tag}"}
     assert _scoped_titles(db_session, tag, DocumentScope(source_types=[])) == set()
 
-    # Uploaded files are not documents, so a files-only knowledge matches none.
     files_only = DocumentScope(includes_user_files=True)
     assert _scoped_titles(db_session, tag, files_only) == set()
 
@@ -1036,13 +987,9 @@ def test_scope_folder_listing(db_session: Session, scope_env: ScopeEnv) -> None:
         f"Tool Folder {tag}",
         f"Child Folder {tag}",
     }
-    # Folders that hold a document in the knowledge.
     nested = DocumentScope(attached_document_ids=[f"pgtool_nested_{tag}"])
     assert names(nested) == {f"Child Folder {tag}"}
     assert names(DocumentScope(includes_user_files=True)) == set()
-
-
-# ============================ HierarchyNode ============================
 
 
 def _node(
@@ -1116,9 +1063,7 @@ def node_env(db_session: Session) -> Generator[NodeEnv, None, None]:
 
     yield NodeEnv(tag=tag, alice=alice, root=root, nodes=[root, *others])
 
-    # A failed statement leaves the session's transaction aborted.
     db_session.rollback()
-    # Children first — the parent FK is SET NULL, but this keeps the ORM flush simple.
     for n in [*others, root]:
         db_session.delete(n)
     db_session.commit()
@@ -1226,7 +1171,6 @@ def test_hierarchy_count_and_ordering(db_session: Session, node_env: NodeEnv) ->
         name_contains=[node_env.tag],
     )
     assert count == len(rows) == 6
-    # Ordered by display_name; the fixture names are alphabetized by prefix.
     assert [n.display_name for n in rows] == sorted(n.display_name for n in rows)
 
 

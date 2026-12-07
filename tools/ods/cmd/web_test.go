@@ -128,9 +128,6 @@ func TestNodeModulesNeedsInstall(t *testing.T) {
 	})
 
 	t.Run("stamp replaces an existing file it cannot write in place", func(t *testing.T) {
-		// Sessions run as different users against the shared node_modules
-		// volume, so the previous stamp may not be writable — only
-		// replaceable via the directory. Simulate with a read-only stamp.
 		webDir := t.TempDir()
 		writeFile(t, filepath.Join(webDir, "bun.lock"), "lock-v2")
 		writeFile(t, filepath.Join(webDir, "node_modules", "pkg", "index.js"), "")
@@ -227,8 +224,6 @@ func TestLibNeedsBuild(t *testing.T) {
 	})
 }
 
-// devtoolFreshWebDir builds a repository whose web directory needs neither an
-// install nor a library build, and returns the web dir and a fake bun's call log.
 func devtoolFreshWebDir(t *testing.T) (string, string) {
 	t.Helper()
 	binDir := devtoolBinDir(t)

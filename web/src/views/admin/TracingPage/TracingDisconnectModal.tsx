@@ -36,8 +36,6 @@ export function TracingDisconnectModal({
           : t("toasts.unexpectedError")
       );
     } finally {
-      // Refresh regardless; swallow refresh errors so they can't misreport the
-      // already-completed disconnect.
       await Promise.allSettled([onDisconnected()]);
       setIsSubmitting(false);
     }
@@ -46,8 +44,6 @@ export function TracingDisconnectModal({
   return (
     <ConfirmationModalLayout
       icon={SvgUnplug}
-      // A pending request keeps the modal open: its close would otherwise
-      // close whichever modal is open when it finishes.
       onClose={isSubmitting ? undefined : onClose}
       title={t("disconnectModal.title", { label: target.label })}
       description={t("disconnectModal.description")}

@@ -74,14 +74,10 @@ def recompute_user_permissions__no_commit(
     if not raw_ids:
         return
 
-    # Normalize up front: the lookups below key on str(id), so a valid but non-canonical
-    # string ("6F89..." / unhyphenated) would miss them even though Postgres matches it.
     uid_list: list[UUID] = [
         uid if isinstance(uid, UUID) else UUID(str(uid)) for uid in raw_ids
     ]
 
-    # Single query to fetch ALL permissions for these users across ALL their
-    # groups (a user may belong to multiple groups with different grants).
     rows = db_session.execute(
         select(User__UserGroup.user_id, PermissionGrant.permission)
         .join(
@@ -94,7 +90,6 @@ def recompute_user_permissions__no_commit(
         )
     ).all()
 
-    # Membership, not grants: a group that grants nothing still means "not limited".
     grouped_user_ids = {
         str(uid).lower()
         for (uid,) in db_session.execute(
@@ -116,15 +111,12 @@ def recompute_user_permissions__no_commit(
         ).all()
     }
 
-    # Group permissions by user; users with no grants get an empty set.
     perms_by_user: dict[UUID, set[str]] = defaultdict(set)
     for uid in uid_list:
-        perms_by_user[uid]  # ensure every user has an entry
+        perms_by_user[uid]
     for uid, perm in rows:
         perms_by_user[uid].add(perm.value)
 
-    # Cache only the boolean; the managed-group list stays live. Keyed by str
-    # so the membership check holds whether callers pass UUID or str user ids.
     manager_uids: set[str] = {
         str(uid)
         for uid in db_session.scalars(

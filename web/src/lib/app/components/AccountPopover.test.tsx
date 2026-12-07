@@ -1,10 +1,8 @@
-// The chip shows a skeleton while unresolved and "Anonymous" only when resolved signed-out.
 import { render, screen } from "@tests/setup/test-utils";
 import AccountPopover from "@/lib/app/components/AccountPopover";
 import { useUser } from "@/providers/UserProvider";
 import { User } from "@/lib/types";
 
-// Factory mock: the global stub pins userResolution to "resolved".
 jest.mock("@/providers/UserProvider", () => ({ useUser: jest.fn() }));
 jest.mock("next/navigation", () => ({
   ...jest.requireActual<typeof import("@tests/setup/mocks/nextNavigation")>(

@@ -10,7 +10,6 @@ import {
   type AdminNavItemId,
 } from "@/lib/admin-sidebar-utils";
 
-// Built with literal keys so the message ids stay statically checkable.
 export function useAdminNavLabels(): Record<AdminNavItemId, string> {
   const t = useTranslations("sidebar");
   return useMemo<Record<AdminNavItemId, string>>(
@@ -68,9 +67,6 @@ function useAdminHiddenRouteTitles(): Record<AdminHiddenRouteId, string> {
   );
 }
 
-// Page headers reuse the sidebar's translated labels so both stay in sync
-// across locales. Pages outside the sidebar carry their own title keys.
-// Section stubs without a title of their own fall back to the raw title.
 export function useAdminRouteTitle(): (route: AdminRouteEntry) => string {
   const labels = useAdminNavLabels();
   const hiddenTitles = useAdminHiddenRouteTitles();

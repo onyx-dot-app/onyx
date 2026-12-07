@@ -20,7 +20,6 @@ class _FakeTime:
         return self._t
 
     def sleep(self, seconds: float) -> None:
-        # advance time without real waiting
         self._t += float(seconds)
 
 
@@ -34,14 +33,12 @@ class _FakeResponse:
         return self._json
 
     def raise_for_status(self) -> None:
-        # simulate OK
         return None
 
 
 def test_zendesk_client_per_minute_rate_limiting(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # Import here to allow monkeypatching modules safely
     import onyx.connectors.cross_connector_utils.rate_limit_wrapper as rlw
     import onyx.connectors.zendesk.source_operations as zendesk_mod
     from onyx.configs.constants import DocumentSource
@@ -51,11 +48,9 @@ def test_zendesk_client_per_minute_rate_limiting(
 
     fake_time = _FakeTime()
 
-    # Patch time in both the rate limit wrapper and the zendesk gateway module
     monkeypatch.setattr(rlw, "time", fake_time, raising=True)
     monkeypatch.setattr(zendesk_mod, "time", fake_time, raising=True)
 
-    # Stub out Session.get to avoid network and return a minimal valid payload
     calls: list[str] = []
 
     def _fake_get(
@@ -66,12 +61,10 @@ def test_zendesk_client_per_minute_rate_limiting(
         **kwargs: Any,  # noqa: ARG001
     ) -> _FakeResponse:
         calls.append(url)
-        # minimal Zendesk list response (articles path)
         return _FakeResponse({"articles": [], "meta": {"has_more": False}})
 
     monkeypatch.setattr(requests.Session, "get", _fake_get)
 
-    # Build a gateway with a small limit: 2 calls per 60 seconds
     ops = ZendeskSourceOperations(
         credentials_provider=OnyxStaticCredentialsProvider(
             None, DocumentSource.ZENDESK.value, CREDENTIALS
@@ -79,15 +72,10 @@ def test_zendesk_client_per_minute_rate_limiting(
         connector_specific_config={"calls_per_minute": 2},
     )
 
-    # Make three calls in quick succession. The third should be rate limited
     ops.get_article_page(page_size=1)
     ops.get_article_page(page_size=1)
 
-    # At this point we've used up the 2 allowed calls within the 60s window
-    # The next call should trigger sleeps with exponential backoff until >60s elapsed
     ops.get_article_page(page_size=1)
 
-    # Ensure we did not actually wait in real time but logically advanced beyond a minute
     assert fake_time.monotonic() >= 60
-    # Ensure the HTTP function was invoked three times
     assert len(calls) == 3

@@ -1,8 +1,3 @@
-// SpreadsheetContent — renders tabular chat files via `?parsed=true`.
-// Spreadsheets (xlsx) come back as a backend-parsed JSON payload of per-sheet
-// CSV text (instead of raw binary bytes); anything else (e.g. a real CSV) is
-// passed through raw by the backend and rendered as a single CSV sheet, so
-// routing here never depends solely on the file's display name.
 import { IconLoader } from "@opal/loaders";
 import React, { useState, useEffect } from "react";
 import { useTranslations } from "next-intl";
@@ -22,7 +17,6 @@ import { Button, Text } from "@opal/components";
 import { cn } from "@opal/utils";
 import { fetchChatFile } from "@/lib/chat/svc";
 
-// Matches the guard CsvContent applies when rendering raw CSV bodies.
 const MAX_RAW_CSV_SIZE_MB = 5;
 
 interface SheetTableProps {
@@ -153,8 +147,6 @@ function SpreadsheetContent({
   const [sheets, setSheets] = useState<SpreadsheetSheet[] | null>(null);
   const [isFetching, setIsFetching] = useState(true);
 
-  // Cache parsed sheets across mounts so closing other modals doesn't force a
-  // refetch. Keyed by file id; safe because chat file ids are unique.
   const cacheKey = fileDescriptor.id;
 
   useEffect(() => {
@@ -174,16 +166,12 @@ function SpreadsheetContent({
 
         let fetchedSheets: SpreadsheetSheet[];
         if (contentType.toLowerCase().includes("application/json")) {
-          // Backend-parsed spreadsheet payload
           const preview = parseSpreadsheetPreview(await response.text());
           if (!preview) {
             throw new Error("Failed to parse spreadsheet preview");
           }
           fetchedSheets = preview.sheets;
         } else {
-          // `parsed=true` is a passthrough for non-spreadsheet files (e.g. a
-          // CSV whose display name is missing or renamed) — the body is plain
-          // CSV text, rendered as a single sheet.
           const contentLength = response.headers.get("Content-Length");
           const fileSizeInMB = contentLength
             ? parseInt(contentLength) / (1024 * 1024)

@@ -61,9 +61,6 @@ def upsert_document_external_perms(
     }
 
     if not document:
-        # If the document does not exist, still store the external access
-        # So that if the document is added later, the external access is already stored
-        # The upsert function in the indexing pipeline does not overwrite the permissions fields
         document = DbDocument(
             id=doc_id,
             semantic_id="",
@@ -84,7 +81,6 @@ def upsert_document_external_perms(
     ):
         return False
 
-    # If the document exists, we need to check if the external access has changed
     if (
         external_access.external_user_emails != set(document.external_user_emails or [])
         or prefixed_external_groups != set(document.external_user_group_ids or [])

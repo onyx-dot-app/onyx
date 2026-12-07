@@ -1,7 +1,5 @@
 import React from "react";
 
-// True inside a disabled `Disabled`: that region already dims everything in
-// it, so nothing inside dims again.
 const AncestorDimsContext = React.createContext(false);
 
 /**

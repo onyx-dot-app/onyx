@@ -20,9 +20,6 @@ interface CardProps {
   children: ReactNode;
 }
 
-// Clipped, rounded container with a variant background/border. Static by default; pass
-// `onPress` to make the whole card tappable — touch has no hover, so press feedback is a
-// subtle active background rather than a hover shadow.
 function Card({
   variant = "primary",
   onPress,

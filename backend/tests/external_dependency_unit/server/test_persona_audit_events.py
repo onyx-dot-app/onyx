@@ -25,7 +25,6 @@ def test_share_event_shows_the_saved_state(
     persona = create_test_persona(db_session, owner)
     share_persona_with_user(db_session, persona, editor, PersonaSharePermission.EDITOR)
 
-    # An editor may change shares but not publish; the helper drops is_public.
     share_persona(
         persona_id=persona.id,
         persona_share_request=PersonaShareRequest(is_public=True),

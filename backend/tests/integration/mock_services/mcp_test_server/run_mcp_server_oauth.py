@@ -11,9 +11,6 @@ from fastmcp.server.auth.providers.jwt import JWTVerifier
 from fastmcp.server.dependencies import get_access_token
 from starlette.middleware.base import BaseHTTPMiddleware
 
-# uncomment for debug logs
-# logging.basicConfig(level=logging.DEBUG)
-
 """
 Setup Okta:
 1. Create an authorization Server (Admin Console → Security →
@@ -42,15 +39,12 @@ def make_many_tools(mcp: FastMCP) -> None:
 
     @mcp.tool
     async def whoami() -> dict[str, Any]:
-        tok = get_access_token()  # None if unauthenticated
+        tok = get_access_token()
         return {
             "client_id": tok.client_id if tok else None,
             "scopes": tok.scopes if tok else [],
             "claims": tok.claims if tok else {},
         }
-
-
-# ---------- FASTAPI APP ----------
 
 
 def init_app(
@@ -74,11 +68,9 @@ def init_app(
                 "authorization_servers": authorization_servers,
                 "bearer_methods_supported": ["header"],
                 "scopes_supported": scopes_supported,
-                # (Optional extras: jwks_uri, resource_signing_alg_values_supported, etc.)
             }
         )
 
-    # Health check (unprotected)
     @app.get("/healthz")
     def health() -> PlainTextResponse:
         return PlainTextResponse("ok")
@@ -110,11 +102,9 @@ class WWWAuthenticateMiddleware(BaseHTTPMiddleware):
     async def dispatch(
         self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
-        # Only guard MCP endpoints (both Streamable HTTP and SSE)
         if not request.url.path.startswith(self.protected_prefixes):
             return await call_next(request)
 
-        # Let FastMCP/verifier run first
         response = await call_next(request)
 
         # If unauthenticated or invalid token, attach RFC-compliant challenge header
@@ -122,12 +112,10 @@ class WWWAuthenticateMiddleware(BaseHTTPMiddleware):
             # RFC 9728: include resource_metadata param pointing to PRM URL.
             # RFC 6750: include error + error_description when appropriate.
             challenge = f'Bearer resource_metadata="{PRM_URL}", error="invalid_token", error_description="Authentication required"'
-            # Don't clobber if already present; append or set.
             if "www-authenticate" in response.headers:
                 response.headers["www-authenticate"] += ", " + challenge
             else:
                 response.headers["www-authenticate"] = challenge
-            # Helpful cache headers
             response.headers.setdefault("cache-control", "no-store")
             response.headers.setdefault("pragma", "no-cache")
         return response
@@ -142,8 +130,7 @@ if __name__ == "__main__":
     issuer = os.getenv(
         "MCP_OAUTH_ISSUER",
         "https://test-domain.okta.com/oauth2/default?well_known_override=https://test-domain.okta.com/oauth2/<as_id>/.well-known/oauth-authorization-server",
-    )  # Older configs append a `?well_known_override=...` query for discovery. It is
-    # dropped below: the mcp client finds Okta's path-based discovery URL itself.
+    )
 
     # issuer = os.getenv("MCP_OAUTH_ISSUER", "https://test-domain.okta.com/.well-known/oauth-authorization-server?issuer=https://test-domain.okta.com/oauth2/<auth_server_id>")
     jwks_uri = os.getenv(
@@ -160,7 +147,7 @@ if __name__ == "__main__":
 
     verifier = JWTVerifier(
         issuer=issuer_url,
-        audience=audience,  # exactly what you set on the AS
+        audience=audience,
         jwks_uri=jwks_uri,
         required_scopes=required_scopes.split(
             ","
@@ -194,16 +181,11 @@ if __name__ == "__main__":
     print(f"Authorization Servers: {authorization_servers}")
     print(f"Scopes Supported: {scopes_supported}")
 
-    # Apply middleware at the parent app so it wraps mounted sub-apps too
     app.add_middleware(
         WWWAuthenticateMiddleware,  # ty: ignore[invalid-argument-type]
         protected_prefixes=["/mcp", "/sse"],
     )
 
-    # 3) Mount MCP apps
-    # Streamable HTTP transport (recommended for modern MCP clients)
     app.mount("/", mcp_app)
-    # SSE transport (some clients still use this)
-    # app.mount("/sse", mcp.sse_app()) # TODO: v2
 
     uvicorn.run(app, host=bind_host, port=port)

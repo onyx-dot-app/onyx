@@ -71,10 +71,8 @@ func Execute() error {
 	}{}
 
 	rootCmd := &cobra.Command{
-		Use:   "onyx-cli",
-		Short: "CLI for Onyx knowledge and search",
-		// main.go prints the error; without these, cobra prints it a second
-		// time and dumps the full usage text after every runtime failure.
+		Use:           "onyx-cli",
+		Short:         "CLI for Onyx knowledge and search",
 		SilenceErrors: true,
 		SilenceUsage:  true,
 		Long:          "Onyx CLI — query enterprise knowledge from the terminal or as an agent tool.",
@@ -92,11 +90,9 @@ func Execute() error {
 
 	rootCmd.PersistentFlags().BoolVar(&opts.Debug, "debug", false, "run in debug mode")
 
-	// Custom --version flag instead of Cobra's built-in (which only shows one version string)
 	var showVersion bool
 	rootCmd.Flags().BoolVarP(&showVersion, "version", "v", false, "Print client and server version information")
 
-	// Register subcommands
 	chatCmd := newChatCmd()
 	rootCmd.AddCommand(chatCmd)
 	rootCmd.AddCommand(newAskCmd(ios))

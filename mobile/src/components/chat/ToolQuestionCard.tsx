@@ -1,7 +1,3 @@
-// The questions that the agent asks the user. A waiting request shows one question per page with
-// its options and an "Other" choice that answers with typed text; a single-select question takes one
-// of them, a multi-select question any of them. An answered one leaves a record of the answers, or
-// of the message that the user typed in the chat instead.
 import { memo, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Platform, Pressable, View } from "react-native";
 import { useQueryClient } from "@tanstack/react-query";
@@ -39,17 +35,14 @@ import { cn } from "@/lib/utils";
 import { useChatSessionStore } from "@/state/chatSessionStore";
 import { useSession } from "@/state/session";
 
-// The choice that answers with a note instead of a listed option.
 const OTHER = { label: "Other", description: "Type your own answer." };
 
 const SUBMIT_FAILED = "Could not submit your answers. Try again.";
 
-// The chosen options, and whether "Other" is chosen.
 type Choice = { labels: readonly string[]; other: boolean };
 
 const NO_CHOICE: Choice = { labels: [], other: false };
 
-// iOS has no live regions; Android reads `accessibilityLiveRegion` instead.
 function announce(message: string): void {
   if (Platform.OS === "ios")
     AccessibilityInfo.announceForAccessibility(message);
@@ -68,13 +61,11 @@ function recordText(resolution: QuestionResolution): string {
     : "Answered";
 }
 
-// A note answers only when it has text.
 function questionAnswer(
   question: ToolQuestionItem,
   choice: Choice,
   note: string | undefined,
 ): ToolQuestionAnswer | null {
-  // A saved question can repeat a label; each label counts once.
   const labels = [
     ...new Set(question.options.map((option) => option.label)),
   ].filter((label) => choice.labels.includes(label));
@@ -200,7 +191,6 @@ function QuestionRecord({
           ))}
         </View>
       </View>
-      {/* What the user typed in the chat shows as the user's message. */}
       {showsTypedAnswer && resolution.message ? (
         <View className="items-end">
           <UserMessageBubble text={resolution.message} />
@@ -215,7 +205,6 @@ function ToolQuestionCardComponent({
   showsTypedAnswer,
 }: {
   question: ToolQuestion;
-  // One typed message answers every waiting question of the response; one record shows it.
   showsTypedAnswer: boolean;
 }) {
   const { request, resolution } = question;
@@ -238,7 +227,6 @@ function ToolQuestionCardComponent({
   const message = resolution ? recordText(resolution) : header;
   const announced = useRef<string | null>(null);
   useEffect(() => {
-    // A loaded history of answered questions stays quiet; a new wait or a change speaks.
     if (announced.current === null && resolution !== null) {
       announced.current = message;
       return;
@@ -274,7 +262,6 @@ function ToolQuestionCardComponent({
   const choice = choices.get(item.id) ?? NO_CHOICE;
   const choose = (next: Choice) =>
     setChoices((current) => new Map(current).set(item.id, next));
-  // A multi-select question toggles each choice; a single-select one keeps only the last.
   const chooseOption = (label: string) =>
     choose(
       item.multi_select
@@ -295,10 +282,8 @@ function ToolQuestionCardComponent({
       ? unansweredHint(unanswered)
       : null;
 
-  // The answers show at once; the resolution packet then confirms them.
   async function submit(given: ToolQuestionAnswer[]) {
     const { recordStatuses } = useToolQuestionUi.getState();
-    // The card's chat; the user can open another one while the answer is in flight.
     const sessionId = useChatSessionStore.getState().currentSessionId;
     setSubmitting(true);
     setError(null);
@@ -317,7 +302,6 @@ function ToolQuestionCardComponent({
       if (isApiError(cause) && (cause.status === 409 || cause.status === 404)) {
         recordStatuses([request.question_request_id], CLOSED_QUESTION);
       } else {
-        // The server's reason for a refused answer, such as a blocked note; the answers stay.
         console.warn("Could not submit the answers", cause);
         const reason =
           isApiError(cause) && cause.status < 500 && cause.detail
@@ -473,8 +457,6 @@ function ToolQuestionCardComponent({
   );
 }
 
-// Questions rebuild on every streamed packet; the request and resolution stay the same until a
-// change.
 export const ToolQuestionCard = memo(
   ToolQuestionCardComponent,
   (prev, next) =>

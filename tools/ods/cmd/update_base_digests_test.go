@@ -22,8 +22,6 @@ const (
 	shotWorkflowPython   = "dhi.io/python:3.13"
 )
 
-// shotDigestRepo creates a repository with three pinned references in two
-// families, and a cache where only the Dockerfile python pin is stale.
 func shotDigestRepo(t *testing.T) (root, cacheFile string) {
 	t.Helper()
 	root = shotGitRepo(t, map[string]string{
@@ -155,8 +153,6 @@ func TestRunUpdateBaseDigests_writesPinsAsACache(t *testing.T) {
 		t.Fatalf("expected pins %v, got %v", want, pins)
 	}
 
-	// One checkout's pins rewrite another with --cached-only: no registry is
-	// asked, and a tag the pins lack keeps its own digest, in any family.
 	other := shotGitRepo(t, map[string]string{
 		"Dockerfile": "FROM ${BASE_IMAGE_REGISTRY}/library/python:3.13-slim@" + shotDigest("0") + "\n" +
 			"FROM python:3.12-slim@" + shotDigest("1") + "\n" +
@@ -233,10 +229,9 @@ func TestRunUpdateBaseDigests_reportsAllCurrent(t *testing.T) {
 
 func TestRunUpdateBaseDigests_reportsFailures(t *testing.T) {
 	tests := []struct {
-		name  string
-		setup func(t *testing.T, root, cacheFile string) (write bool, summaryFile, family string)
-		want  string
-		// wantOutput is the start of what the command prints before it fails.
+		name       string
+		setup      func(t *testing.T, root, cacheFile string) (write bool, summaryFile, family string)
+		want       string
 		wantOutput string
 	}{
 		{
@@ -411,7 +406,6 @@ func TestResolveWithCache_mergesAPartialCache(t *testing.T) {
 
 func TestResolveWithCache_usesAFullCacheAsIs(t *testing.T) {
 	cacheFile := filepath.Join(t.TempDir(), "digests.json")
-	// Not indented, so a rewrite would show.
 	content := `{"example.invalid/app:1":"` + shotDigest("a") + `"}`
 	shotWriteFiles(t, filepath.Dir(cacheFile), map[string]string{filepath.Base(cacheFile): content})
 

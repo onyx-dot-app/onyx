@@ -17,8 +17,6 @@ func TestAccConnectorResource(t *testing.T) {
 		CheckDestroy:             testAccCheckConnectorDestroyed(t),
 		Steps: []resource.TestStep{
 			{
-				// A web connector needs no credential to be created, so this
-				// exercises the resource without touching a live source.
 				Config: `
 resource "onyx_connector" "test" {
   name       = "tf-acc-connector"

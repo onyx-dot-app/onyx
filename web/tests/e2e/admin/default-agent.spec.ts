@@ -52,18 +52,15 @@ test.describe("Chat Preferences Admin Page @exclusive", () => {
   let imageGenConfigId: string | null = null;
 
   test.beforeEach(async ({ page }) => {
-    // Log in as admin
     await page.context().clearCookies();
     await loginAs(page, "admin");
 
     const apiClient = new OnyxApiClient(page.request);
 
-    // Create a connector so Internal Search tool becomes available
     testCcPairId = await apiClient.createFileConnector(
       `Test Connector ${Date.now()}`
     );
 
-    // Create providers for Web Search and Image Generation tools
     try {
       webSearchProviderId = await apiClient.createWebSearchProvider(
         "exa",
@@ -76,11 +73,9 @@ test.describe("Chat Preferences Admin Page @exclusive", () => {
       console.warn(`Failed to create tool providers: ${error}`);
     }
 
-    // Navigate to chat preferences
     await page.goto(ADMIN_ROUTES.CHAT_PREFERENCES.path);
     await page.waitForURL(`**${ADMIN_ROUTES.CHAT_PREFERENCES.path}**`);
 
-    // Attach basic API logging for this spec
     page.on("response", async (resp) => {
       const url = resp.url();
       if (
@@ -102,7 +97,6 @@ test.describe("Chat Preferences Admin Page @exclusive", () => {
       }
     });
 
-    // Proactively log tool availability and current config
     try {
       const baseURL = process.env.BASE_URL || "http://localhost:3000";
       const toolsResp = await page.request.get(`${baseURL}/api/tool`);
@@ -127,7 +121,6 @@ test.describe("Chat Preferences Admin Page @exclusive", () => {
   test.afterEach(async ({ page }) => {
     const apiClient = new OnyxApiClient(page.request);
 
-    // Clean up the test connector
     if (testCcPairId !== null) {
       try {
         await apiClient.deleteCCPair(testCcPairId);
@@ -139,7 +132,6 @@ test.describe("Chat Preferences Admin Page @exclusive", () => {
       }
     }
 
-    // Clean up web search provider
     if (webSearchProviderId !== null) {
       try {
         await apiClient.deleteWebSearchProvider(webSearchProviderId);
@@ -151,7 +143,6 @@ test.describe("Chat Preferences Admin Page @exclusive", () => {
       }
     }
 
-    // Clean up image gen config
     if (imageGenConfigId !== null) {
       try {
         await apiClient.deleteImageGenerationConfig(imageGenConfigId);
@@ -167,7 +158,6 @@ test.describe("Chat Preferences Admin Page @exclusive", () => {
   test("should load chat preferences page for admin users", async ({
     page,
   }) => {
-    // Verify page loads with expected content
     await expect(page.locator('[aria-label="admin-page-title"]')).toHaveText(
       /^Chat Preferences/
     );
@@ -179,7 +169,6 @@ test.describe("Chat Preferences Admin Page @exclusive", () => {
 
     const searchSwitch = getToolSwitch(page, "Internal Search");
 
-    // Get initial state
     const initialState = await searchSwitch.getAttribute("aria-checked");
     console.log(
       `[toggle] Internal Search initial aria-checked=${initialState}`
@@ -193,10 +182,8 @@ test.describe("Chat Preferences Admin Page @exclusive", () => {
       { timeout: 8000 }
     );
 
-    // Toggle it — auto-saves immediately
     await searchSwitch.click();
 
-    // Wait for PATCH to complete
     const patchResp = await patchRespPromise;
     console.log(
       `[toggle] Internal Search PATCH status=${patchResp.status()} body=${(
@@ -206,11 +193,9 @@ test.describe("Chat Preferences Admin Page @exclusive", () => {
 
     expect(patchResp.ok()).toBeTruthy();
 
-    // Refresh page to verify persistence
     await page.reload();
     await page.waitForSelector("text=Internal Search", { timeout: 10000 });
 
-    // Wait for SWR data to load and React to re-render with the persisted state
     const expectedState = initialState === "true" ? "false" : "true";
     await expect(searchSwitch).toHaveAttribute("aria-checked", expectedState, {
       timeout: 10000,
@@ -219,7 +204,6 @@ test.describe("Chat Preferences Admin Page @exclusive", () => {
       `[toggle] Internal Search after reload aria-checked=${expectedState}`
     );
 
-    // Toggle back to original state
     await clickAndWaitForPatch(page, searchSwitch);
   });
 
@@ -228,7 +212,6 @@ test.describe("Chat Preferences Admin Page @exclusive", () => {
 
     const webSearchSwitch = getToolSwitch(page, "Web Search");
 
-    // Get initial state
     const initialState = await webSearchSwitch.getAttribute("aria-checked");
     console.log(`[toggle] Web Search initial aria-checked=${initialState}`);
 
@@ -240,10 +223,8 @@ test.describe("Chat Preferences Admin Page @exclusive", () => {
       { timeout: 8000 }
     );
 
-    // Toggle it
     await webSearchSwitch.click();
 
-    // Wait for PATCH to complete
     const patchResp = await patchRespPromise;
     console.log(
       `[toggle] Web Search PATCH status=${patchResp.status()} body=${(
@@ -253,11 +234,9 @@ test.describe("Chat Preferences Admin Page @exclusive", () => {
 
     expect(patchResp.ok()).toBeTruthy();
 
-    // Refresh page to verify persistence
     await page.reload();
     await page.waitForSelector("text=Web Search", { timeout: 10000 });
 
-    // Wait for SWR data to load and React to re-render with the persisted state
     const expectedState = initialState === "true" ? "false" : "true";
     await expect(webSearchSwitch).toHaveAttribute(
       "aria-checked",
@@ -268,7 +247,6 @@ test.describe("Chat Preferences Admin Page @exclusive", () => {
       `[toggle] Web Search after reload aria-checked=${expectedState}`
     );
 
-    // Toggle back to original state
     await clickAndWaitForPatch(page, webSearchSwitch);
   });
 
@@ -277,7 +255,6 @@ test.describe("Chat Preferences Admin Page @exclusive", () => {
 
     const imageGenSwitch = getToolSwitch(page, "Image Generation");
 
-    // Get initial state
     const initialState = await imageGenSwitch.getAttribute("aria-checked");
     console.log(
       `[toggle] Image Generation initial aria-checked=${initialState}`
@@ -291,10 +268,8 @@ test.describe("Chat Preferences Admin Page @exclusive", () => {
       { timeout: 8000 }
     );
 
-    // Toggle it
     await imageGenSwitch.click();
 
-    // Wait for PATCH to complete
     const patchResp = await patchRespPromise;
     console.log(
       `[toggle] Image Generation PATCH status=${patchResp.status()} body=${(
@@ -304,11 +279,9 @@ test.describe("Chat Preferences Admin Page @exclusive", () => {
 
     expect(patchResp.ok()).toBeTruthy();
 
-    // Refresh page to verify persistence
     await page.reload();
     await page.waitForSelector("text=Image Generation", { timeout: 10000 });
 
-    // Wait for SWR data to load and React to re-render with the persisted state
     const expectedState = initialState === "true" ? "false" : "true";
     await expect(imageGenSwitch).toHaveAttribute(
       "aria-checked",
@@ -319,39 +292,31 @@ test.describe("Chat Preferences Admin Page @exclusive", () => {
       `[toggle] Image Generation after reload aria-checked=${expectedState}`
     );
 
-    // Toggle back to original state
     await clickAndWaitForPatch(page, imageGenSwitch);
   });
 
   test("should edit and save system prompt", async ({ page }) => {
-    // Click "Modify Prompt" to open the system prompt modal
     await page.getByText("Modify Prompt").click();
 
-    // Wait for modal to appear
     const modal = page.getByRole("dialog");
     await expect(modal).toBeVisible({ timeout: 5000 });
 
-    // Fill textarea with random suffix to ensure uniqueness
     const testPrompt = `This is a test system prompt for the E2E test. ${Math.floor(
       Math.random() * 1000000
     )}`;
     const textarea = modal.getByPlaceholder("Enter your system prompt...");
     await textarea.fill(testPrompt);
 
-    // Click Save and wait for PATCH to complete
     await clickAndWaitForPatch(
       page,
       modal.getByRole("button", { name: "Save" })
     );
 
-    // Modal should close after save
     await expect(modal).not.toBeVisible();
 
-    // Refresh page to verify persistence
     await page.reload();
     await page.waitForLoadState("networkidle");
 
-    // Reopen modal and verify
     await page.getByText("Modify Prompt").click();
     const modalAfter = page.getByRole("dialog");
     await expect(modalAfter).toBeVisible({ timeout: 5000 });
@@ -359,59 +324,47 @@ test.describe("Chat Preferences Admin Page @exclusive", () => {
       modalAfter.getByPlaceholder("Enter your system prompt...")
     ).toHaveValue(testPrompt);
 
-    // Close modal without saving to clean up
     await modalAfter.getByRole("button", { name: "Cancel" }).click();
   });
 
   test("should allow empty system prompt", async ({ page }) => {
-    // Open system prompt modal
     await page.getByText("Modify Prompt").click();
     const modal = page.getByRole("dialog");
     await expect(modal).toBeVisible({ timeout: 5000 });
 
     const textarea = modal.getByPlaceholder("Enter your system prompt...");
 
-    // Get initial value to restore later
     const initialValue = await textarea.inputValue();
 
-    // If already empty, add some text first
     if (initialValue === "") {
       await textarea.fill("Temporary text");
       await clickAndWaitForPatch(
         page,
         modal.getByRole("button", { name: "Save" })
       );
-      // Reopen modal
       await page.getByText("Modify Prompt").click();
       await expect(modal).toBeVisible({ timeout: 5000 });
     }
 
-    // Clear the textarea
     await textarea.fill("");
 
-    // Save
     await clickAndWaitForPatch(
       page,
       modal.getByRole("button", { name: "Save" })
     );
 
-    // Refresh page to verify persistence
     await page.reload();
     await page.waitForLoadState("networkidle");
 
-    // Reopen modal and check
     await page.getByText("Modify Prompt").click();
     const modalAfter = page.getByRole("dialog");
     await expect(modalAfter).toBeVisible({ timeout: 5000 });
 
-    // The modal pre-populates with default prompt when system_prompt is empty/null,
-    // so we just verify the modal opens without error
     const textareaAfter = modalAfter.getByPlaceholder(
       "Enter your system prompt..."
     );
     await expect(textareaAfter).toBeVisible();
 
-    // Restore original value if it wasn't already empty
     if (initialValue !== "") {
       await textareaAfter.fill(initialValue);
       await clickAndWaitForPatch(
@@ -424,28 +377,23 @@ test.describe("Chat Preferences Admin Page @exclusive", () => {
   });
 
   test("should handle very long system prompt gracefully", async ({ page }) => {
-    // Open system prompt modal
     await page.getByText("Modify Prompt").click();
     const modal = page.getByRole("dialog");
     await expect(modal).toBeVisible({ timeout: 5000 });
 
     const textarea = modal.getByPlaceholder("Enter your system prompt...");
 
-    // Get initial value to restore later
     const initialValue = await textarea.inputValue();
 
-    // Create a very long prompt (~4800 characters)
     const longPrompt = "This is a test. ".repeat(300);
 
     await textarea.fill(longPrompt);
 
-    // Save
     await clickAndWaitForPatch(
       page,
       modal.getByRole("button", { name: "Save" })
     );
 
-    // Verify persistence after reload
     await page.reload();
     await page.waitForLoadState("networkidle");
 
@@ -456,7 +404,6 @@ test.describe("Chat Preferences Admin Page @exclusive", () => {
       modalAfter.getByPlaceholder("Enter your system prompt...")
     ).toHaveValue(longPrompt);
 
-    // Restore original value
     if (initialValue !== longPrompt) {
       const restoreTextarea = modalAfter.getByPlaceholder(
         "Enter your system prompt..."
@@ -488,7 +435,6 @@ test.describe("Chat Preferences Admin Page @exclusive", () => {
         body: await res.text(),
       };
     });
-    // Also try via page.request (uses storageState) to capture status in case page fetch fails
     try {
       const baseURL = process.env.BASE_URL || "http://localhost:3000";
       const alt = await page.request.patch(
@@ -507,30 +453,22 @@ test.describe("Chat Preferences Admin Page @exclusive", () => {
       console.log(`[invalid-tools] page.request.patch error: ${String(e)}`);
     }
 
-    // Check that the request failed with 400 or 422 (validation error)
     expect(response.ok).toBe(false);
     expect([400, 422].includes(response.status)).toBe(true);
-    // The error message should indicate invalid tool IDs
     if (response.status === 400) {
       expect(response.body).toContain("Invalid tool IDs");
     }
   });
 
   test("should toggle all tools and verify in chat", async ({ page }) => {
-    // Providers are now created in beforeEach, so all tools should be available
-
-    // Wait for ALL three tools to be visible in the UI
     await page.waitForSelector("text=Internal Search", { timeout: 10000 });
     await page.waitForSelector("text=Web Search", { timeout: 10000 });
     await page.waitForSelector("text=Image Generation", { timeout: 10000 });
 
-    // Wait for form to fully initialize
     await page.waitForTimeout(2000);
 
-    // Store initial states
     const toolStates: Record<string, string | null> = {};
 
-    // Capture current states (we'll restore these at the end)
     for (const toolName of [
       "Internal Search",
       "Web Search",
@@ -542,7 +480,6 @@ test.describe("Chat Preferences Admin Page @exclusive", () => {
       console.log(`[toggle-all] Initial state for ${toolName}: ${state}`);
     }
 
-    // Disable all tools
     for (const toolName of [
       "Internal Search",
       "Web Search",
@@ -557,14 +494,11 @@ test.describe("Chat Preferences Admin Page @exclusive", () => {
       }
     }
 
-    // Navigate to app to verify tools are disabled and initial load greeting
     await page.goto("/app");
     await waitForUnifiedGreeting(page);
 
-    // Go back and re-enable all tools
     await page.goto(ADMIN_ROUTES.CHAT_PREFERENCES.path);
     await page.waitForLoadState("networkidle");
-    // Reload to ensure the page has the updated tools list (after providers were created)
     await page.reload();
     await page.waitForLoadState("networkidle");
     await page.waitForSelector("text=Internal Search", { timeout: 10000 });
@@ -583,18 +517,14 @@ test.describe("Chat Preferences Admin Page @exclusive", () => {
       }
     }
 
-    // Navigate to app and verify the Action Management toggle and actions exist
     await page.goto("/app");
     await page.waitForLoadState("networkidle");
 
-    // Wait a bit for backend to process the changes
     await page.waitForTimeout(2000);
 
-    // Reload to ensure ChatContext has fresh tool data after providers were created
     await page.reload();
     await page.waitForLoadState("networkidle");
 
-    // Debug: Check what tools are available via API
     try {
       const baseURL = process.env.BASE_URL || "http://localhost:3000";
       const toolsResp = await page.request.get(`${baseURL}/api/tool`);
@@ -612,7 +542,6 @@ test.describe("Chat Preferences Admin Page @exclusive", () => {
       console.warn(`[toggle-all] Failed to fetch tools: ${e}`);
     }
 
-    // Debug: Check assistant configuration
     try {
       const baseURL = process.env.BASE_URL || "http://localhost:3000";
       const configResp = await page.request.get(
@@ -630,17 +559,14 @@ test.describe("Chat Preferences Admin Page @exclusive", () => {
     await expect(page.locator(TOOL_IDS.actionToggle)).toBeVisible();
     await openActionManagement(page);
 
-    // Debug: Check what's actually in the popover
     const popover = page.locator(TOOL_IDS.options);
     const popoverText = await popover.textContent();
     console.log(`[toggle-all] Popover text: ${popoverText}`);
 
-    // Verify at least Internal Search is visible (it should always be enabled)
     await expect(toolOption(page, TOOL_NAMES.internalSearch)).toBeVisible({
       timeout: 10000,
     });
 
-    // Check if other tools are visible (they might not be if there's a form state issue)
     const webSearchVisible = await toolOption(page, TOOL_NAMES.webSearch)
       .isVisible()
       .catch(() => false);
@@ -651,13 +577,8 @@ test.describe("Chat Preferences Admin Page @exclusive", () => {
       `[toggle-all] Tools visible in chat: Internal Search=true, Web Search=${webSearchVisible}, Image Gen=${imageGenVisible}`
     );
 
-    // NOTE: Only Internal Search is verified as visible due to a known issue with
-    // Web Search and Image Generation form state when providers are created in beforeEach.
-    // This is being tracked separately as a potential Formik/form state bug.
-
     await page.goto(ADMIN_ROUTES.CHAT_PREFERENCES.path);
 
-    // Restore original states
     let needsSave = false;
     for (const toolName of [
       "Internal Search",
@@ -678,16 +599,12 @@ test.describe("Chat Preferences Admin Page @exclusive", () => {
 
 test.describe("Chat Preferences Non-Admin Access", () => {
   test("should redirect non-authenticated users", async ({ page }) => {
-    // Clear cookies to ensure we're not authenticated
     await page.context().clearCookies();
 
-    // Try to navigate directly to chat preferences without logging in
     await page.goto(ADMIN_ROUTES.CHAT_PREFERENCES.path);
 
-    // Wait for navigation to settle
     await page.waitForTimeout(2000);
 
-    // Should be redirected away from admin page
     const url = page.url();
     expect(!url.includes(ADMIN_ROUTES.CHAT_PREFERENCES.path)).toBe(true);
   });

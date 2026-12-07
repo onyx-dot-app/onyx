@@ -55,10 +55,8 @@ logger = setup_logger()
 class SandboxCheckpointer(abc.ABC):
     """Saves the session state of a VM before the VM may be stopped."""
 
-    # False: no VM is stopped automatically, so callers skip the agent calls.
     supported: bool = True
 
-    # How long one step of save_checkpoint may hold the sandbox lock.
     save_lease_seconds: float = 60.0
 
     @abc.abstractmethod
@@ -108,15 +106,12 @@ class UnknownActivity(SandboxActivityProbe):
 
 class VmStopOutcome(str, Enum):
     STOPPED = "stopped"
-    # The record named no live VM; the record is cleared.
     ALREADY_GONE = "already_gone"
     NOT_PLACED = "not_placed"
     NOT_IDLE = "not_idle"
     KEPT_BUSY = "kept_busy"
     KEPT_NO_CHECKPOINT = "kept_no_checkpoint"
-    # The node did not answer; nothing changed.
     NODE_UNREACHABLE = "node_unreachable"
-    # Another placement, stop or reconcile holds the sandbox lock.
     LOCKED = "locked"
 
 
@@ -273,7 +268,6 @@ def stop_sandbox_vm(
                 renew_lease=renew_lease,
             ):
                 return VmStopOutcome.KEPT_NO_CHECKPOINT
-            # The checkpoint can take a while: check liveness again.
             lock.extend(60)
             vm = _live_instance(
                 client_factory, node.address, sandbox_id, placement.generation
@@ -292,7 +286,6 @@ def stop_sandbox_vm(
                 return VmStopOutcome.NODE_UNREACHABLE
             raise
         except CacheLockLostError:
-            # Another caller may own the sandbox now: keep the VM.
             logger.warning("sandbox_fc_stop_lock_lost sandbox=%s", sandbox_id)
             return VmStopOutcome.KEPT_NO_CHECKPOINT
         forget_placement(
@@ -331,8 +324,6 @@ def evict_idle_sandbox_vm(
     runs in it (P7). Without checkpoint support it decides and keeps the VM.
     On a draining node every VM counts as idle, so each is saved and stopped
     once nothing runs in it; the next wake places it on another node."""
-    # P4: no activity in the record for the idle timeout (shorter for a
-    # non-paying sandbox under the fair-use limits).
     if not draining and not is_idle_for_tenant(
         tenant_id, sandbox_id, now - last_active, SANDBOX_FC_IDLE_TIMEOUT_SECONDS
     ):

@@ -52,8 +52,6 @@ export default function EditFileLocations({
 
   const list = storedFileList(locations.value ?? [], names.value ?? null);
 
-  // The whole list is already in the form; only a page of it is rendered, so
-  // a zip of thousands of files does not build thousands of cards.
   const totalFiles = list.fileIds.length;
   const totalPages = Math.max(
     1,
@@ -65,7 +63,6 @@ export default function EditFileLocations({
     pageStart + CONNECTOR_FILES_PAGE_SIZE
   );
 
-  // Removing files can shrink the list under an open page.
   useEffect(() => {
     if (page > totalPages) setPage(totalPages);
   }, [page, totalPages]);
@@ -78,7 +75,6 @@ export default function EditFileLocations({
   const upload = async (files: File[]) => {
     setUploading(true);
     try {
-      // The edit's metadata file id, so a second zip merges into the first.
       const staged = await stageEditFiles(
         ccPairId,
         files,
@@ -86,7 +82,6 @@ export default function EditFileLocations({
       );
       const next = withStagedFiles(list, staged);
       setList(next);
-      // Staged files land at the end of the list, so follow them there.
       setPage(
         Math.max(1, Math.ceil(next.fileIds.length / CONNECTOR_FILES_PAGE_SIZE))
       );

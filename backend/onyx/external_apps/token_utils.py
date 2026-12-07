@@ -31,8 +31,6 @@ def stamp_expires_at(credentials: dict[str, Any], now: datetime) -> dict[str, An
     try:
         seconds = int(expires_in)
     except (TypeError, ValueError):
-        # Corrupt expiry → stamp as already-expired so it refreshes, rather than
-        # dropping it (which would read downstream as a non-expiring token).
         seconds = 0
 
     stamped = dict(credentials)

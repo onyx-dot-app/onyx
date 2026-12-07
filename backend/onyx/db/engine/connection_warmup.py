@@ -6,8 +6,6 @@ from onyx.db.engine.sql_engine import get_sqlalchemy_engine
 
 
 def _connections_to_warm_up(pool: Pool, requested: int) -> int:
-    # Overflow connections close on check-in, so only the base pool stays warm.
-    # Asking for more than the pool can hold blocks until pool_timeout.
     if isinstance(pool, QueuePool):
         return min(requested, pool.size())
     return 0

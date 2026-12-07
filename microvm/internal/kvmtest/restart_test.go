@@ -36,14 +36,10 @@ func getenv(k, def string) string {
 	return def
 }
 
-// startContainer runs the agent binary in a privileged container with the
-// host PID and cgroup namespaces, as the DaemonSet does.
 func startContainer(t *testing.T, e env, name string) {
 	t.Helper()
 	bin := getenv("KVM_AGENT_BIN", "/opt/agent/host-agent")
 	image := getenv("KVM_AGENT_IMAGE", "debian:trixie-slim")
-	// The kit root drive has no egress CA, and an agent with no CA source
-	// refuses CA-free templates. Any CA certificate will do.
 	certDir := filepath.Join(e.DataDir, "restart-certs")
 	if err := os.MkdirAll(certDir, 0o700); err != nil {
 		t.Fatal(err)
@@ -115,7 +111,6 @@ func TestRestartKVM(t *testing.T) {
 	startContainer(t, e, "ha1")
 	c := dialAgent(t, ctx, e, "ha1")
 
-	// 20 VMs, plus one whose journal record will be unreadable.
 	n := e.VMs
 	ids := make([]string, n+1)
 	vms := make([]*pb.VM, n+1)
@@ -141,8 +136,6 @@ func TestRestartKVM(t *testing.T) {
 	}
 	doubt := vms[n]
 	for i := 0; i < n; i++ {
-		// The guest clock is behind by the template age until it is set (the
-		// daemon's Init will do this).
 		if _, err := guestCmd(ctx, lay.HostPath(ids[i], template.VsockUDS), fmt.Sprintf("settime %d", time.Now().UnixNano())); err != nil {
 			t.Fatalf("settime %d: %v", i, err)
 		}
@@ -152,7 +145,6 @@ func TestRestartKVM(t *testing.T) {
 		}
 	}
 
-	// An orphan: a VM in our layout that the agent never journaled.
 	orphanID := newUUID()
 	store := &template.Store{Dir: filepath.Join(e.DataDir, "templates")}
 	tpl, err := store.Get(e.Template)
@@ -189,12 +181,10 @@ func TestRestartKVM(t *testing.T) {
 	if aliveCount != n+1 || !alive(orphanPID) {
 		t.Fatalf("VMs died with the agent container")
 	}
-	// Make the doubt VM's record unreadable.
 	if err := os.WriteFile(filepath.Join(e.DataDir, "journal", doubt.GetSandboxId()+".json"), []byte("{corrupt"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
-	// Keep the agent down for a while, like a pod restart with an image pull.
 	time.Sleep(5 * time.Second)
 	startContainer(t, e, "ha2")
 	c = dialAgent(t, ctx, e, "ha2")
@@ -249,7 +239,6 @@ func TestRestartKVM(t *testing.T) {
 		t.Logf("orphan pid %d killed, chroot removed", orphanPID)
 	}
 
-	// The VMs and their programs ran on: ping/run and counters without gaps.
 	time.Sleep(3 * time.Second)
 	okPing, okRun, okCounter := 0, 0, 0
 	worst := 0.0
@@ -290,7 +279,6 @@ func TestRestartKVM(t *testing.T) {
 	}
 	t.Logf("after restart: ping %d/%d, run %d/%d, counters without gaps %d/%d (worst gap %.2f s)", okPing, n, okRun, n, okCounter, n, worst)
 
-	// Idempotency and Stop through the new agent.
 	r, err := c.Create(ctx, &pb.CreateRequest{SandboxId: ids[0], Attempt: 1, Template: e.Template, Vcpus: tplVCPUs, MemMib: tplMemMiB, ScratchGib: scratchGiB, TenantId: "public"})
 	if err != nil || r.GetCreated() || r.GetVm().GetGeneration() != vms[0].GetGeneration() {
 		t.Errorf("repeat create after restart: %v %v", r, err)
@@ -308,18 +296,15 @@ func TestRestartKVM(t *testing.T) {
 	}
 	t.Logf("stopped %d adopted VMs through ha2; %d processes left", n, left)
 
-	// The doubt VM's sandbox is blocked while its VM runs.
 	doubtReq := &pb.CreateRequest{SandboxId: doubt.GetSandboxId(), Attempt: 2, Template: e.Template, Vcpus: tplVCPUs, MemMib: tplMemMiB, ScratchGib: scratchGiB, TenantId: "public"}
 	_, err = c.Create(ctx, doubtReq)
 	wantReason(t, "create of a sandbox in doubt", err, pb.ErrorReason_SANDBOX_IN_DOUBT)
 	if raw, _ := os.ReadFile(filepath.Join(e.DataDir, "journal", doubt.GetSandboxId()+".json")); string(raw) != "{corrupt" {
 		t.Errorf("record of a sandbox in doubt changed: %q", raw)
 	}
-	// Clean up the doubt VM by hand (the agent leaves it alone on purpose).
 	if err := l.Remove(ctx, agent.Candidate{ID: doubt.GetSandboxId(), PID: int(doubt.GetPid())}); err != nil {
 		t.Errorf("remove doubt VM: %v", err)
 	}
-	// Its process is gone, so the doubt clears and a new attempt starts.
 	if r, err := c.Create(ctx, doubtReq); err != nil {
 		t.Errorf("create after the doubt VM exited: %v", err)
 	} else {

@@ -224,7 +224,6 @@ def test_image_generation_tool(
         assert failed_generation is not None
         failed_generation.assert_called_once()
         assert not images
-    # The image does not end the turn: the next step still offers tools.
     assert len(llm.requests) == 3
     assert llm.requests[1]["tool_choice"] == ToolChoiceOptions.AUTO
     assert "web_search" in {
@@ -372,7 +371,6 @@ def test_chat_stops_tools_at_the_step_cap(
                 ],
             )
         parts = list(submit_query("Cover every topic.", session.id, user))
-    # A call at the cap is denied, and one extra step writes the answer.
     assert final_answer(parts) == (
         "Answered after the denied call."
         if calls_tool_at_cap

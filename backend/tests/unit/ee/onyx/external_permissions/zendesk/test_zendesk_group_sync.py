@@ -93,20 +93,14 @@ def test_ticket_access_of() -> None:
     assert ticket_access_of(PUBLIC_AGENT, ROLES) == (
         ZendeskTicketAccess.GROUPS_AND_PUBLIC_GROUPS
     )
-    # Unknown values and missing roles grant nothing.
     assert ticket_access_of(ODD_AGENT, ROLES) is None
-    # A plan that lists no custom roles falls back to the user's restriction.
     assert ticket_access_of(GROUP_AGENT, None) == ZendeskTicketAccess.GROUPS
-    # A listed plan without the agent's role grants nothing, whatever the
-    # restriction says.
     assert (
         ticket_access_of(LEAD.model_copy(update={"ticket_restriction": None}), {})
         is None
     )
-    # Admins have their own group; end users have no agent access.
     assert ticket_access_of(ADMIN, ROLES) is None
     assert ticket_access_of(VIP, ROLES) is None
-    # Agents without a custom role go by ticket_restriction.
     assert ticket_access_of(ZendeskUser(id=1, role="agent"), {}) == (
         ZendeskTicketAccess.ALL
     )
@@ -131,14 +125,10 @@ def test_is_guide_manager() -> None:
 @pytest.mark.parametrize(
     "user, organizations, organization_tags, groups, members",
     [
-        # Tags and organizations combine with AND.
         (VIP, {30}, {"partner"}, set(), {50, 51}),
         (VIP, set(), set(), set(), set()),
-        # Organization tags count for end users; added users skip the filters.
         (PLAIN, {31}, set(), set(), {53}),
-        # Organization filters apply to end users only.
         (LEAD.model_copy(update={"tags": ["vip"]}), set(), set(), {GROUP}, {50, 52}),
-        # Staff segments need staff in one of the groups.
         (GROUP_AGENT, set(), set(), {GROUP}, {52}),
         (GROUP_AGENT, set(), set(), set(), set()),
     ],
@@ -224,8 +214,6 @@ def test_ticket_groups_without_end_users() -> None:
         "acme:group:40": ["group@acme.com", "public@acme.com"],
         "acme:org_agents:30": ["org@acme.com"],
     }
-    # Without end-user grants, only staff are read, and only the memberships of
-    # agents limited to organizations.
     ops: Any = connector.ops
     assert ops.iterate_users.call_args.kwargs == {"staff_only": True}
     ops.iterate_organizations.assert_not_called()
@@ -236,7 +224,6 @@ def test_ticket_groups_without_end_users() -> None:
 
 def test_ticket_groups_with_end_users() -> None:
     groups = _groups(_connector("tickets", grant_end_users=True))
-    # Only organizations that share tickets, and no suspended users.
     assert groups["acme:org_end_users:30"] == ["vip@example.com"]
     assert "acme:org_end_users:31" not in groups
 

@@ -35,7 +35,6 @@ def _attempt(
     started: timedelta,
     finished: timedelta | None,
     docs: int,
-    # An attempt from before time_finished existed: its last heartbeat stands in.
     legacy: bool = False,
 ) -> IndexAttempt:
     ended = None if finished is None else _START + finished
@@ -44,7 +43,6 @@ def _attempt(
         time_started=_START + started,
         time_finished=None if legacy else ended,
         last_heartbeat_time=ended if legacy else None,
-        # Cleanup can move this days later, so the slicer never reads it.
         time_updated=_END + timedelta(days=9),
         total_docs_indexed=docs,
     )
@@ -70,7 +68,6 @@ def test_a_running_run_counts_up_to_now_not_past_it() -> None:
     run = _attempt(IndexingStatus.IN_PROGRESS, timedelta(hours=3), None, 70)
     now = _START + timedelta(hours=3, minutes=35)
 
-    # 35 minutes run: 30 in the 3:00 slice, 5 in the 3:30 slice that holds now.
     assert docs_indexed_per_slice([run], _START, _END, 8, now) == [
         0,
         0,
@@ -179,7 +176,6 @@ def test_ac2_slices_start_on_clock_boundaries(
 
     duration = window.duration()
     assert duration is not None
-    # The end rounds up to the next bin boundary instead of stopping at now.
     assert response.window_end == expected_end
     assert response.window_start == expected_end - duration
     assert [(s.start, s.end) for s in response.slices] == [
@@ -191,9 +187,7 @@ def test_ac2_slices_start_on_clock_boundaries(
 @pytest.mark.parametrize(
     ("tz_offset_minutes", "bins", "expected_end"),
     [
-        # 06:47 at UTC-7 rounds up to the 08:00 local 2-hour boundary.
         (-420, 12, datetime(2026, 1, 1, 15, 0, tzinfo=timezone.utc)),
-        # 19:17 at UTC+5:30 rounds up to 20:00 local.
         (330, 24, datetime(2026, 1, 1, 14, 30, tzinfo=timezone.utc)),
     ],
 )
@@ -249,7 +243,6 @@ def test_a_run_ending_at_the_window_start_is_in_no_slice() -> None:
         time_finished=window_start,
         total_docs_indexed=10,
     )
-    # An instant run at the window's start is still in the first slice.
     instant = IndexAttempt(
         id=2,
         status=IndexingStatus.SUCCESS,

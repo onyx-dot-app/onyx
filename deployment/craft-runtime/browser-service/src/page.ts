@@ -1,4 +1,3 @@
-// Ported from T3 Code apps/server/src/preview/ServerBrowserPage.ts (MIT, see LICENSE-T3).
 
 import * as NodeCrypto from "node:crypto";
 import type { CDPSession, Frame, Locator, Page } from "playwright-core";
@@ -14,7 +13,6 @@ const WAIT_POLL_MS = 100;
 const TARGET_COUNT_MS = 250;
 const MAX_TARGET_CHARS = 200;
 const SNAPSHOT_TIMEOUT_MS = 10_000;
-// Snapshot time kept for the steps after the aria tree, and for each unread iframe.
 const SNAPSHOT_MARGIN_MS = 2_000;
 const FRAME_ANSWER_MS = 1_000;
 
@@ -44,7 +42,6 @@ export type WaitForInput = Target &
   Timed & { readonly text?: string | undefined; readonly urlIncludes?: string | undefined };
 
 const pageRefs = new WeakMap<Page, { generation: string; refs: Map<string, string> }>();
-// A runtime namespace keeps refs from an earlier service process from aliasing.
 const refNamespace = NodeCrypto.randomBytes(2).toString("hex");
 let snapshotSequence = 0;
 const nextRefGeneration = () => `${refNamespace}${(++snapshotSequence).toString(36)}`;
@@ -93,7 +90,6 @@ const targetLocator = (page: Page, input: Target): Locator | null => {
     if (ref === undefined) throw staleRef();
     return refLocator(page, ref);
   }
-  // Playwright's strict locators reject ambiguous controls rather than acting on row one.
   return page.locator(selector);
 };
 
@@ -102,8 +98,6 @@ const describeTarget = (input: Target) => JSON.stringify(input.ref ?? input.sele
 export type PointerReporter = (point: Point, phase: "move" | "click") => Promise<void>;
 const noPointer: PointerReporter = async () => {};
 
-// Locator.scrollIntoViewIfNeeded resolves its node once and fails when the page replaces it; the
-// input actions after it re-resolve, so the scroll does too, within the same timeout.
 const DETACHED = /^locator\.scrollIntoViewIfNeeded: Element is not attached to the DOM(?:\n|$)/;
 
 const scrollIntoView = async (locator: Locator, timeout: number) => {
@@ -193,7 +187,6 @@ const withoutTreeDataPayloads = (tree: string) =>
     })
     .join("\n");
 
-// Include password and CSS-masked text in open shadow roots, normalized like accessible text.
 const DOTTED_SCRIPT = `(() => {
   const values = [];
   const visit = (root) => {
@@ -211,7 +204,6 @@ const DOTTED_SCRIPT = `(() => {
   return [...new Set(values.filter((value) => value.trim()))];
 })()`;
 
-// Masks the page's password values in its title, as a snapshot does, without sending the values out.
 const PAGE_STATE_SCRIPT = `(() => {
   const rawTitle = document.title.slice(0, ${TITLE_LIMIT});
   let title = document.title;
@@ -288,7 +280,6 @@ const openReaders = async (page: Page, cdp: CDPSession) => {
         node.frame.id,
         ...(node.childFrames ?? []).flatMap(ids),
       ];
-      // A frame Playwright knows but this session doesn't would go unread.
       if (ids(frameTree).length !== owned.length) throw pageChanged();
       return Promise.all(
         ids(frameTree).map(async (frameId) => {
@@ -318,7 +309,6 @@ const openReaders = async (page: Page, cdp: CDPSession) => {
       try {
         return (await values).flat();
       } catch (cause) {
-        // The frame may have moved to another process; the next snapshot opens a new session.
         if (session !== cdp) {
           frameSessions.delete(frame);
           void session.detach().catch(noop);
@@ -359,7 +349,6 @@ const dottedPattern = (values: ReadonlyArray<string>) => {
   const sources = values
     .flatMap((value) => {
       const json = JSON.stringify(value).slice(1, -1);
-      // Playwright writes control characters like JSON does, with \xNN for the unnamed ones.
       const quoted = value.replace(/[\\"\p{Cc}]/gu, (char) =>
         '\\"\b\f\n\r\t'.includes(char)
           ? JSON.stringify(char).slice(1, -1)
@@ -368,7 +357,6 @@ const dottedPattern = (values: ReadonlyArray<string>) => {
       const forms = [value, json, quoted].flatMap((form) => [form, form.replaceAll("'", "''")]);
       return [...new Set(forms)].map((form) => ({ form, word: value.length < 4 }));
     })
-    // Longest first, so a form inside another never leaves the rest showing.
     .toSorted((a, b) => b.form.length - a.form.length)
     .map(({ form, word }) => {
       const literal = form.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -441,11 +429,9 @@ const capture = async (page: Page, cdp: CDPSession, deadline: number): Promise<S
     timeout: Math.max(1, deadline - Date.now() - SNAPSHOT_MARGIN_MS),
   });
   const after = await read(before);
-  // A value that changed meanwhile may be in the tree under neither reading.
   if (after.some((values, i) => values && JSON.stringify(values) !== JSON.stringify(before[i])))
     throw pageChanged();
   const dotted = dottedPattern(after.flatMap((values) => values ?? []));
-  // Unread frames can expose values only if their content appears in the tree.
   const unread = readers.flatMap((reader, i) => (after[i] ? [] : reader.frames));
   const filled = /^\s*- iframe (?:\[active\] )?\[ref=(\S+?)\].*:$/gm;
   for (const match of unread.length ? tree.matchAll(filled) : []) {
@@ -480,7 +466,6 @@ export const snapshot = async (page: Page, cdp: CDPSession): Promise<SnapshotRes
   });
   const turn = (snapshotTurns.get(page) ?? 0) + 1;
   snapshotTurns.set(page, turn);
-  // Retry only before the deadline and the next snapshot, whose refs a later retry would revoke.
   const captured = capture(page, cdp, deadline).catch((cause: unknown) =>
     Date.now() < deadline &&
     snapshotTurns.get(page) === turn &&
@@ -653,7 +638,6 @@ const valueOnlyInput = (
   );
 };
 
-// Keys reach pages that build their value from keydown. Line breaks stay text: Enter would submit the form.
 const typeKeys = async (page: Page, text: string, deadline: number) => {
   let typed = 0;
   for (const [index, part] of text.split(/([\r\n]+)/u).entries()) {
@@ -677,7 +661,6 @@ export const type = async (page: Page, input: TypeInput) => {
   const remaining = () => Math.max(1, deadline - Date.now());
   const locator = targetLocator(page, input);
   if (locator !== null && input.clear) {
-    // Pickers and sliders take a value such as 2026-01-31 only from fill.
     const timeout = remaining();
     if (await pageAnswer(locator.evaluate(valueOnlyInput, undefined, { timeout }), timeout)) {
       await locator.fill(input.text, { timeout: remaining() });
@@ -750,7 +733,6 @@ export const select = async (page: Page, input: SelectInput): Promise<Array<stri
     );
   const present = (entry: string) =>
     options.some((option) => option.value === entry || option.label === entry.trim());
-  // Strings match a value or a label, so Playwright can also wait for an option the page adds later.
   if (!input.values.every(present)) return locator.selectOption(input.values, { timeout });
   const choices = input.values.map((entry) =>
     options.some((option) => option.value === entry) ? { value: entry } : { label: entry.trim() },
@@ -764,7 +746,6 @@ export const drag = async (page: Page, input: DragInput, pointer: PointerReporte
   const source = requiredLocator(page, input.source);
   const target = requiredLocator(page, input.target);
   await pointer(await targetPoint(page, source, {}, remaining), "move");
-  // Observe drag rejection immediately; steps give the page mousemoves during the drag.
   const dragFailure = source.dragTo(target, { timeout: remaining(), steps: 5 }).then(
     () => null,
     (error: unknown) => ({ error }),
@@ -835,7 +816,6 @@ export const evaluate = async (cdp: CDPSession, expression: string, timeoutMs: n
     }, timeoutMs);
   });
   const params = { expression, awaitPromise: true, returnByValue: true };
-  // replMode allows top-level await, so it only retries what the page's parser rejected.
   const evaluation = cdp.send("Runtime.evaluate", params).then((classic) => {
     const failure = classic.exceptionDetails;
     const unparsed =
@@ -872,7 +852,6 @@ export const waitFor = async (page: Page, input: WaitForInput) => {
   const checks: Array<() => Promise<boolean>> = [];
   if (locator !== null) checks.push(async () => (await locator.count()) > 0);
   if (text !== undefined) {
-    // A navigation can destroy the context mid-check; that counts as not yet.
     checks.push(() =>
       page
         .evaluate(`(document.body?.innerText ?? "").includes(${JSON.stringify(text)})`)

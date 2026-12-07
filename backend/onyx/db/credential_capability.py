@@ -47,11 +47,8 @@ from onyx.db.enums import (
 )
 from onyx.db.models import CapabilityCheckRun, CredentialCapabilityReportRow
 
-# What the sweep records on a run it retired.
 STALE_RUN_ERROR = "The run did not finish before its time ran out."
 
-# A stored report is granular when any check result came from a named check;
-# report serialization always writes ``is_fallback`` explicitly.
 _STORED_REPORT_IS_NOT_GRANULAR: ColumnElement[bool] = or_(
     CredentialCapabilityReportRow.report.is_(None),
     ~func.jsonb_path_exists(
@@ -60,7 +57,6 @@ _STORED_REPORT_IS_NOT_GRANULAR: ColumnElement[bool] = or_(
     ),
 )
 
-# A RUNNING mark past its deadline is a dead run. NULL is a pre-migration mark.
 _RUN_DEADLINE_PASSED: ColumnElement[bool] = or_(
     CredentialCapabilityReportRow.run_deadline_at.is_(None),
     CredentialCapabilityReportRow.run_deadline_at <= func.statement_timestamp(),
@@ -115,10 +111,6 @@ def _upsert_row(
     only the conflict-update path: when the stored row fails it, nothing is
     written and None is returned.
     """
-    # Stamp both the insert and the conflict-update path explicitly: the model's
-    # ``onupdate`` is not applied to ON CONFLICT SET clauses, and the ``now()``
-    # defaults are transaction-start time, which would stamp every write of one
-    # transaction identically.
     stamped: _CapabilityReportValues = {
         **values,
         "time_updated": func.statement_timestamp(),
@@ -133,8 +125,6 @@ def _upsert_row(
         )
         .returning(CredentialCapabilityReportRow)
     )
-    # ``populate_existing``: without it, RETURNING resolves to the stale
-    # identity-map instance when the caller's session already holds this row.
     return db_session.scalars(
         stmt, execution_options={"populate_existing": True}
     ).one_or_none()
@@ -233,7 +223,6 @@ def upsert_completed_capability_report(
         )
     stamped: _CapabilityReportValues = {
         **values,
-        # Mirrors ``_upsert_row``: model ``onupdate`` does not apply here.
         "time_updated": func.statement_timestamp(),
     }
     stmt = (
@@ -248,7 +237,6 @@ def upsert_completed_capability_report(
         .values(**stamped)
         .returning(CredentialCapabilityReportRow)
     )
-    # ``populate_existing``: see ``_upsert_row``.
     row = db_session.scalars(
         stmt, execution_options={"populate_existing": True}
     ).one_or_none()
@@ -296,10 +284,8 @@ def upsert_completed_capability_report_unless_granular(
             **_completed_values(
                 connector_id, source, trigger, report, connector_config_hash
             ),
-            # No run attempt owns a recorder write.
             "run_id": None,
         },
-        # The "unless": evaluated by Postgres inside the upsert, not here.
         update_where=and_(
             _STORED_REPORT_IS_NOT_GRANULAR,
             CredentialCapabilityReportRow.run_status
@@ -338,7 +324,6 @@ def mark_capability_report_running(
     if active_within is not None:
         replaceable.extend(
             [
-                # Defensive: no writer leaves RUNNING with a NULL start.
                 CredentialCapabilityReportRow.run_started_at.is_(None),
                 CredentialCapabilityReportRow.run_started_at
                 < func.statement_timestamp() - active_within,
@@ -352,8 +337,6 @@ def mark_capability_report_running(
             "source": source,
             "trigger": trigger,
             "run_status": CapabilityReportRunStatus.RUNNING,
-            # Statement time, not ``now()``: the run starts now, not when the
-            # caller's transaction began.
             "run_started_at": func.statement_timestamp(),
             "run_deadline_at": func.statement_timestamp() + lease,
             "run_id": uuid4(),
@@ -362,8 +345,6 @@ def mark_capability_report_running(
     )
     if row is None:
         return None
-    # A mark that replaced a stale RUNNING mark retires that run's history row,
-    # which the sweep could no longer find once the report row carries a new run_id.
     db_session.execute(
         update(CapabilityCheckRun)
         .where(
@@ -467,7 +448,6 @@ def mark_capability_run_failed(
         .where(*where)
         .values(
             run_status=CapabilityReportRunStatus.FAILED_TO_RUN,
-            # Model ``onupdate`` does not apply to bulk updates.
             time_updated=func.statement_timestamp(),
         )
     )
@@ -519,7 +499,6 @@ def mark_stale_capability_runs_failed(
         )
         .values(
             run_status=CapabilityReportRunStatus.FAILED_TO_RUN,
-            # Model ``onupdate`` does not apply to bulk updates.
             time_updated=func.statement_timestamp(),
         )
         .returning(CredentialCapabilityReportRow.run_id)
@@ -570,7 +549,6 @@ def get_capability_report_rows_for_source(
     stmt = (
         select(CredentialCapabilityReportRow)
         .where(CredentialCapabilityReportRow.source == source)
-        # ``id`` breaks timestamp ties deterministically.
         .order_by(
             CredentialCapabilityReportRow.time_updated.desc(),
             CredentialCapabilityReportRow.id.desc(),

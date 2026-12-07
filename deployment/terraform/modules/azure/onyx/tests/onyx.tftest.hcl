@@ -1,8 +1,5 @@
-# Plans the whole composition against mocked providers, so these run without an
-# Azure subscription. Run with `terraform test` from the module directory.
 
 mock_provider "azurerm" {
-  # Key Vault access policies validate these as UUIDs.
   override_data {
     target = module.storage_sandbox_archive[0].data.azurerm_client_config.current
     values = {
@@ -26,8 +23,6 @@ variables {
   location          = "eastus"
   postgres_password = "not-a-real-password"
 
-  # The composition now refuses a public API server that no range restricts, so
-  # every case below has to say what it wants.
   api_server_authorized_ip_ranges = ["203.0.113.0/24"]
 }
 
@@ -143,9 +138,6 @@ run "the_derived_storage_account_name_is_one_azure_accepts" {
 run "both_account_names_keep_the_whole_digest" {
   command = plan
 
-  # The flow log name also carries "log", so its prefix has to be shorter or
-  # truncation eats the digest and two deployments can collide in Azure's
-  # global namespace.
   variables {
     name = "onyx-enterprise-production-deployment"
   }
@@ -331,9 +323,6 @@ run "rejects_a_deployment_with_no_database_password" {
 run "an_empty_api_allowlist_stays_empty" {
   command = plan
 
-  # Empty means no restriction. Appending the egress address to it would
-  # silently turn "open" into "only the cluster itself", which locks the
-  # operator out of their own API server.
   variables {
     api_server_authorized_ip_ranges      = []
     allow_unrestricted_api_server_access = true
@@ -353,9 +342,6 @@ run "the_cluster_trusts_its_own_egress_by_default" {
     error_message = "A cluster whose API allowlist excludes its own egress cannot bootstrap its nodes, so this defaults on."
   }
 
-  # That the caller's own range survives the concat is not checkable here: the
-  # egress address is unknown until apply, which makes the whole list unknown.
-  # The empty-stays-empty case above is the one a mocked plan can see.
 }
 
 run "rejects_an_open_control_plane" {
@@ -371,7 +357,6 @@ run "rejects_an_open_control_plane" {
 run "rejects_flow_logs_on_a_network_it_does_not_manage" {
   command = plan
 
-  # Otherwise the log storage account is created and nothing ever writes to it.
   variables {
     enable_flow_logs           = true
     create_virtual_network     = false
@@ -408,10 +393,6 @@ run "rejects_a_size_that_is_not_a_tier" {
 run "no_managed_redis_by_default" {
   command = plan
 
-  # Onyx can run on Managed Redis, but only on database 0 and only on the
-  # NoCluster policy. The in-cluster Redis keeps databases 0, 14 and 15 and needs
-  # no extra configuration, so provisioning a cache nobody asked for would bill
-  # for something the deployment does not use.
   assert {
     condition     = length(module.redis) == 0
     error_message = "Managed Redis should be off unless asked for; the in-cluster Redis is the default."
@@ -482,7 +463,6 @@ run "the_sandbox_archive_storage_is_created_on_request" {
     enable_sandbox_archive_storage = true
   }
 
-  # Key, lifecycle and access behavior is covered by the storage module tests.
   assert {
     condition     = length(module.storage_sandbox_archive) == 1
     error_message = "enable_sandbox_archive_storage should create the archive account."

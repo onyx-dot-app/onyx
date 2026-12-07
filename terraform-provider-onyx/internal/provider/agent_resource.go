@@ -56,7 +56,6 @@ type agentResourceModel struct {
 	BuiltinAgent                types.Bool   `tfsdk:"builtin_agent"`
 }
 
-// starterMessageAttrTypes mirrors the nested block, for building list values.
 var starterMessageAttrTypes = map[string]attr.Type{
 	"name":    types.StringType,
 	"message": types.StringType,
@@ -230,8 +229,6 @@ func (r *agentResource) Configure(_ context.Context, req resource.ConfigureReque
 	r.client = clientFromResourceConfigure(req, resp)
 }
 
-// writeFromModel builds the body shared by create and update. Both replace the
-// whole agent, so every managed field is always sent.
 func (r *agentResource) writeFromModel(
 	ctx context.Context,
 	model agentResourceModel,
@@ -301,11 +298,6 @@ func (r *agentResource) writeFromModel(
 	}, true
 }
 
-// applyRemoteAgent copies the server's view into the model.
-//
-// search_start_date is left alone. Onyx parses it into a timestamp and returns
-// that, so reading it back would rewrite a plain date into a form the
-// configuration never used and report a change on every plan.
 func applyRemoteAgent(ctx context.Context, model *agentResourceModel, remote *client.Agent, diags *diag.Diagnostics) bool {
 	documentSetIDs := idSetFromInt64s(ctx, model.DocumentSetIDs, remote.DocumentSetIDs(), diags)
 	toolIDs := idSetFromInt64s(ctx, model.ToolIDs, remote.ToolIDs(), diags)
@@ -352,8 +344,6 @@ func applyRemoteAgent(ctx context.Context, model *agentResourceModel, remote *cl
 	model.ID = types.StringValue(strconv.FormatInt(remote.ID, 10))
 	model.Name = types.StringValue(remote.Name)
 	model.Description = types.StringValue(remote.Description)
-	// The prompts are required on write but nullable on read, so an unset one
-	// round-trips as the empty string rather than flipping to null.
 	model.SystemPrompt = types.StringValue(stringOrEmpty(remote.SystemPrompt))
 	model.TaskPrompt = types.StringValue(stringOrEmpty(remote.TaskPrompt))
 	model.ReplaceBaseSystemPrompt = types.BoolValue(remote.ReplaceBaseSystemPrompt)
@@ -387,8 +377,6 @@ func applyRemoteAgent(ctx context.Context, model *agentResourceModel, remote *cl
 	return true
 }
 
-// idSetFromInt64s renders ids as a set of strings, keeping an unset attribute
-// null when the server reports nothing so an empty result is not a change.
 func idSetFromInt64s(ctx context.Context, current types.Set, ids []int64, diags *diag.Diagnostics) types.Set {
 	if len(ids) == 0 && current.IsNull() {
 		return current
@@ -402,7 +390,6 @@ func idSetFromInt64s(ctx context.Context, current types.Set, ids []int64, diags 
 	return value
 }
 
-// stringOrEmpty reads a nullable string, mapping null to the empty string.
 func stringOrEmpty(value *string) string {
 	if value == nil {
 		return ""
@@ -410,8 +397,6 @@ func stringOrEmpty(value *string) string {
 	return *value
 }
 
-// applyListed applies is_listed, which has its own endpoint, and reports the
-// value that ended up stored.
 func (r *agentResource) applyListed(ctx context.Context, id int64, desired bool, remote *client.Agent) error {
 	if remote.IsListed == desired {
 		return nil
@@ -423,12 +408,6 @@ func (r *agentResource) applyListed(ctx context.Context, id int64, desired bool,
 	return nil
 }
 
-// applyDisplayPriority applies display_priority, which the upsert ignores once
-// the agent exists, and reports the value that ended up stored.
-//
-// The endpoint can only set a number, so an attribute cleared in the
-// configuration is left as it is. Marking it computed makes that the declared
-// behaviour rather than a difference that never settles.
 func (r *agentResource) applyDisplayPriority(ctx context.Context, id int64, desired types.Int64, remote *client.Agent) error {
 	if desired.IsNull() || desired.IsUnknown() {
 		return nil
@@ -462,13 +441,9 @@ func (r *agentResource) Create(ctx context.Context, req resource.CreateRequest, 
 		return
 	}
 
-	// is_listed is a follow-up call. A failure is reported after the state is
-	// written, so the agent that now exists stays tracked.
 	listedErr := r.applyListed(ctx, remote.ID, plan.IsListed.ValueBool(), remote)
 
 	if !applyRemoteAgent(ctx, &plan, remote, &resp.Diagnostics) {
-		// Record the id even so. Names are unique, so an agent left out of
-		// state would fail every later apply as a duplicate.
 		plan.ID = types.StringValue(strconv.FormatInt(remote.ID, 10))
 		resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 		return
@@ -529,8 +504,6 @@ func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 		return
 	}
 
-	// The agent itself is already written, so a failure here is reported after
-	// the state is saved rather than leaving state describing the old agent.
 	listedErr := r.applyListed(ctx, id, plan.IsListed.ValueBool(), remote)
 	if listedErr == nil {
 		listedErr = r.applyDisplayPriority(ctx, id, plan.DisplayPriority, remote)
@@ -561,9 +534,6 @@ func (r *agentResource) Delete(ctx context.Context, req resource.DeleteRequest, 
 	if err == nil || client.IsNotFound(err) {
 		return
 	}
-	// An agent that is already a tombstone fails this call, and not with a 404:
-	// the lookup behind it rejects a deleted agent, and the handler reports that
-	// as a permission error. Confirm it is really gone before failing a destroy.
 	if _, found, lookupErr := r.client.LookupAgent(ctx, id); lookupErr == nil && !found {
 		return
 	}

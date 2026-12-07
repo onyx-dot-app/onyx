@@ -14,7 +14,6 @@ jest.mock("@/lib/permissions/hooks", () => ({
   }),
 }));
 
-// The zip reader needs streams that jsdom lacks; upload.test.ts covers it.
 let mockKindReads = 0;
 jest.mock("@/lib/plugins/upload", () => ({
   pluginUploadKind: async ({ file }: { file: File }) => {

@@ -88,9 +88,6 @@ function StickyBoxItem({
       scrollToPlace: async () => {
         const element = rootRef.current;
         if (!element || !active) return;
-        // A pinned box reports its pinned position. Unstuck for one
-        // synchronous measure, it reports its place in the flow; nothing
-        // paints in between.
         const pinned = element.getBoundingClientRect();
         element.style.position = "static";
         const place = element.getBoundingClientRect();
@@ -99,7 +96,6 @@ function StickyBoxItem({
           stick === "top"
             ? place.top - pinned.top
             : place.bottom - pinned.bottom;
-        // Under 1px apart, the box is already in its place.
         if (Math.abs(delta) < 1) return;
         await smoothScroll(findScrollParent(element), { by: delta });
       },
@@ -114,7 +110,6 @@ function StickyBoxItem({
       return;
     }
     const root = findScrollParent(element);
-    // The applied offset in px, whatever unit the inset resolved to.
     const offset = parseFloat(getComputedStyle(element)[stick]) || 0;
     const margin =
       stick === "top"
@@ -128,8 +123,6 @@ function StickyBoxItem({
           setStuck(false);
           return;
         }
-        // Less than fully visible on the pinned side only: a box scrolling
-        // in from the other side is not pinned, just not there yet.
         const rect = entry.boundingClientRect;
         const atEdge =
           stick === "top"

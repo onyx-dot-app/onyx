@@ -132,7 +132,6 @@ function AnswerDetails({
   return (
     <details
       {...rest}
-      // Child combinators, so an open block never turns a nested block's chevron.
       className={cn(
         className,
         "my-4 [&>summary_svg]:transition-transform [&[open]>summary_svg]:rotate-90"
@@ -218,7 +217,6 @@ const BASE_COMPONENTS: Components = {
   details: AnswerDetails,
   summary: AnswerSummary,
   li: AnswerListItem,
-  // GFM's task box: `AnswerListItem` draws it.
   input: () => null,
   p: ({ dir, children }) => (
     <MemoizedParagraph dir={dir}>{children}</MemoizedParagraph>
@@ -294,13 +292,10 @@ export function AnswerMarkdown({
     [components]
   );
   const markdown = useMemo(() => prepareAnswerMarkdown(content), [content]);
-  // Split finished answers too: a block that changes parent on completion
-  // remounts and loses its state, such as a code block's wrap choice.
   const blocks = useMemo(
     () => splitMarkdownBlocks(markdown) ?? [markdown],
     [markdown]
   );
-  // The cursor would sit under an open code block, as code never holds it.
   const cursorHidden =
     cursor && endsInOpenCodeFence(blocks[blocks.length - 1] ?? "");
   const lastBlockRehypePlugins = useMemo<PluggableList>(
@@ -313,8 +308,6 @@ export function AnswerMarkdown({
 
   return (
     <StreamingCodeContext.Provider value={streaming}>
-      {/* dir="auto" backstops renderers that do not forward the per-block
-          dir stamped by rehypeDirection. */}
       <div
         dir="auto"
         className={cn(
@@ -339,8 +332,6 @@ export function AnswerMarkdown({
             }
           />
         ))}
-        {/* The response's cursor fades out here instead of holding its
-            place above the code. */}
         {cursorHidden && inResponse && (
           <span hidden {...{ [RESPONSE_CURSOR_ANCHOR_ATTRIBUTE]: "hidden" }} />
         )}

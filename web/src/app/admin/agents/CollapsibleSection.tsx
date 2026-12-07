@@ -19,7 +19,6 @@ const CollapsibleSection: React.FC<CollapsibleSectionProps> = ({
   const [isCollapsed, setIsCollapsed] = useState<boolean>(false);
 
   const toggleCollapse = (e?: React.MouseEvent<HTMLDivElement>) => {
-    // Only toggle if the click is on the border or plus sign
     if (
       !e ||
       e.currentTarget === e.target ||

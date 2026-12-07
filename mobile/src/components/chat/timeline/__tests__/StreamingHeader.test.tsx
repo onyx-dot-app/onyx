@@ -10,7 +10,6 @@ import { act, render, screen } from "@testing-library/react-native";
 
 import { StreamingHeader } from "@/components/chat/timeline/headers/StreamingHeader";
 
-// Button navigates via expo-router's `router`; stub it so the import resolves under jest.
 jest.mock("expo-router", () => ({ router: { navigate: jest.fn() } }));
 
 const START = 1_700_000_000_000;
@@ -52,7 +51,6 @@ describe("StreamingHeader", () => {
 
   it("counts up once expanded", () => {
     renderHeader({ isExpanded: true, streamingStartTime: START });
-    // Modern fake timers advance Date.now() too, so this alone moves the clock 5s.
     act(() => {
       jest.advanceTimersByTime(5_000);
     });

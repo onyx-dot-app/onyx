@@ -11,7 +11,6 @@ from shared_configs.configs import IS_PLAYGROUND, PLAYGROUND_ACTION_CALLS_PER_MI
 
 logger = setup_logger()
 
-# Calls one tenant may make in a minute. None: no limit.
 ACTION_CALLS_PER_MINUTE: int | None = (
     PLAYGROUND_ACTION_CALLS_PER_MINUTE if IS_PLAYGROUND else None
 )

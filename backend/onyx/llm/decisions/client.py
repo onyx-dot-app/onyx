@@ -160,7 +160,6 @@ class DecisionClient:
         self.provider = provider
         self._api_key_resolver = api_key_resolver
         self.model = model
-        # The saved model configuration; admin cost overrides are keyed on it.
         self.model_configuration_id = model_configuration_id
         base, path = _ENDPOINTS[provider]
         if provider == DecisionProvider.ZOOM_AI and api_base:

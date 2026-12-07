@@ -162,7 +162,6 @@ class TestReadPagesEmitsHierarchyNodeForDatabaseParent:
         """A page NOT in _database_parent_page_ids with no block children emits no
         hierarchy node (existing behavior preserved)."""
         connector = _make_connector()
-        # _database_parent_page_ids is empty
 
         page = _make_page("page-Q", parent={"type": "workspace", "workspace": True})
         empty_block_output = BlockReadOutput(

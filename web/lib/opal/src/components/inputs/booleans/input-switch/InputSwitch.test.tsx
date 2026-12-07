@@ -50,7 +50,6 @@ it("keeps focus while disabled for a save, ignores input, then toggles again", a
   await user.keyboard("{Enter}");
   expect(onSave.mock.calls).toEqual([[true]]);
 
-  // A direct click, not user.click: the save ends without moving focus.
   act(() => screen.getByRole("button", { name: "finish save" }).click());
   expect(toggle).not.toHaveAttribute("aria-disabled");
   expect(toggle).toHaveFocus();

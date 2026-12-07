@@ -43,8 +43,6 @@ def _normalize_period(
             datetime.fromtimestamp(0, tz=timezone.utc),
             datetime.now(tz=timezone.utc),
         )
-    # time-picker sends a time which is at the beginning of the day
-    # so we need to add one day to the end time to make it inclusive
     return (period[0], period[1] + timedelta(days=1))
 
 
@@ -76,10 +74,6 @@ def generate_chat_messages_report(
             db_session, period
         ):
             for chat_message_skeleton in chat_message_skeleton_batch:
-                # assistant_name and user_email are user-supplied — sanitize
-                # to prevent CSV/formula injection against whoever opens the
-                # report in a spreadsheet. The remaining fields are
-                # system-generated (UUIDs, enums, timestamps, ints).
                 csvwriter.writerow(
                     [
                         chat_message_skeleton.chat_session_id,
@@ -93,7 +87,6 @@ def generate_chat_messages_report(
                     ]
                 )
 
-        # after writing seek to beginning of buffer
         temp_file.seek(0)
         file_id = file_store.save_file(
             content=temp_file,
@@ -164,7 +157,6 @@ def generate_usage_breakdown_report(
             ]
         )
         for row in rows:
-            # User-controlled strings: formula-injection guard.
             csvwriter.writerow(
                 [
                     sanitize_csv_cell_or_none(row.email),
@@ -253,7 +245,6 @@ def generate_usage_report_pdf(
     """Render the review pack PDF and store it. Returns the file id."""
     file_name = f"{report_id}_review_pack"
 
-    # The queried bounds are half-open; only a given period gets the extra day.
     display_start, display_end = period or _normalize_period(None)
 
     data = build_usage_report_data(
@@ -321,16 +312,11 @@ def create_new_usage_report(
         else:
             intermediate_file_ids.append(pdf_file_id)
 
-        # Re-check just before writing the final report: the API-level check
-        # happens before this (async) task runs, so a second request with the
-        # same client-supplied report_id can slip past it while this task is
-        # still generating the first report.
         if usage_report_id_in_use(db_session, uuid.UUID(report_id)):
             raise ValueError(f"report_id {report_id} is already in use")
 
         with tempfile.SpooledTemporaryFile(max_size=MAX_IN_MEMORY_SIZE) as zip_buffer:
             with zipfile.ZipFile(zip_buffer, "a", zipfile.ZIP_DEFLATED) as zip_file:
-                # write messages
                 chat_messages_tmpfile = file_store.read_file(
                     messages_file_id, mode="b", use_tempfile=True
                 )
@@ -339,7 +325,6 @@ def create_new_usage_report(
                     chat_messages_tmpfile.read(),
                 )
 
-                # write users
                 users_tmpfile = file_store.read_file(
                     users_file_id, mode="b", use_tempfile=True
                 )
@@ -366,7 +351,6 @@ def create_new_usage_report(
             if task_id is not None:
                 if not is_task_started(db_session, task_id):
                     raise RuntimeError("Usage report job has already ended")
-                # End the transaction, so the upload holds no lock.
                 db_session.commit()
 
             report_name = f"{datetime.now(tz=timezone.utc).strftime('%Y-%m-%d')}_{report_id}_usage_report.zip"
@@ -395,10 +379,8 @@ def create_new_usage_report(
                     "Failed to delete temporary usage report file %s", file_id
                 )
 
-    # add report after zip file is written
     new_report = write_usage_report(db_session, report_name, user_id, period)
 
-    # get user email
     requestor_user = (
         fetch_user_by_id(db_session, new_report.requestor_user_id)
         if new_report.requestor_user_id

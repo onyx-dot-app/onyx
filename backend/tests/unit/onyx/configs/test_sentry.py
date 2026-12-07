@@ -43,8 +43,8 @@ class TestAddInstanceTags:
         result = _add_instance_tags(_event({"message": "second"}), {})
 
         assert result is not None
-        assert "tags" not in result  # second event not modified
-        mock_uuid.assert_called_once()  # only resolved once
+        assert "tags" not in result
+        mock_uuid.assert_called_once()
 
     @patch.object(
         sentry_module,
@@ -74,7 +74,7 @@ class TestAddInstanceTags:
         _add_instance_tags(_event({"message": "first"}), {})
         _add_instance_tags(_event({"message": "second"}), {})
 
-        assert mock_uuid.call_count == 2  # retried on second event
+        assert mock_uuid.call_count == 2
 
     @patch.object(sentry_module, "_instance_id_resolver", return_value="test-uuid-1234")
     @patch("sentry_sdk.set_tag")

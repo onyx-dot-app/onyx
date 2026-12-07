@@ -78,7 +78,6 @@ def test_capabilities_come_from_the_catalog() -> None:
     assert by_name["openai-main/gpt-4o-mini"].supports_image_input is True
     assert by_name["openai-main/gpt-4o-mini"].supports_reasoning is False
     assert by_name["anthropic-main/claude-sonnet-4-5"].supports_reasoning is True
-    # The listing carries no context length, so it resolves from the catalog later.
     assert all(m.max_input_tokens is None for m in by_name.values())
 
 

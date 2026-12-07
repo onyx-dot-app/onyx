@@ -1,5 +1,3 @@
-// Adapted from T3 Code (MIT, github.com/pingdotgg/t3code).
-
 import { type ComponentProps, useEffect } from "react";
 import { useTranslations } from "next-intl";
 import { Text } from "@opal/components";
@@ -48,7 +46,6 @@ export function AgentGroupRenderer({
 }: ComponentProps<MessageRenderer<CustomToolPacket, {}>>) {
   const t = useTranslations("chat.messages.timeline.agentGroup");
   const calls = agentToolCalls(packets);
-  // A failed spawn made no agent
   const { agents, available, complete } = useSpawnedSubagents(
     calls.map((call) => (call.failed ? "" : call.agentName))
   );

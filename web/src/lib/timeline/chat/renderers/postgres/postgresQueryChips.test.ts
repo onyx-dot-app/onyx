@@ -63,7 +63,6 @@ describe("postgresQueryChips", () => {
       "titleContains(B200, H100, or GB300)",
       "folder(4 or 9)",
     ]);
-    // Only a single folder can be named.
     expect(
       postgresQueryFolderId({ parent_hierarchy_node_id: [4, 9] })
     ).toBeNull();

@@ -227,8 +227,6 @@ def test_slow_generation_streams_repeated_keepalives_then_result() -> None:
 
         async def _consume() -> tuple[bytes, bytes]:
             iterator = resp.body_iterator.__aiter__()
-            # Multiple keepalives before releasing proves the loop re-fires
-            # rather than pinging once and blocking.
             keepalives = b""
             for _ in range(3):
                 keepalives += _as_bytes(await iterator.__anext__())

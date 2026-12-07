@@ -15,25 +15,16 @@ import (
 )
 
 const (
-	// The repo whose deployment.yml builds images on tag pushes, shared by the
-	// deploy and release commands.
 	onyxRepo               = "onyx-dot-app/onyx"
 	deploymentWorkflowFile = "deployment.yml"
 
-	// Polling configuration shared by the deploy subcommands. The "discover"
-	// phase polls fast for a short window because a run usually appears within
-	// seconds of pushing the tag / dispatching the workflow.
 	runDiscoveryInterval = 5 * time.Second
 	runDiscoveryTimeout  = 2 * time.Minute
 	runProgressInterval  = 30 * time.Second
 
-	// Build runs typically take 15-30 minutes. The ceiling is hang detection:
-	// the workflow runs staged jobs that each get up to 90 minutes.
 	buildPollTimeout = 120 * time.Minute
 )
 
-// runPolling holds the poll intervals and discovery timeouts used while
-// watching workflow runs and bump PRs.
 type runPolling struct {
 	discoveryInterval time.Duration
 	discoveryTimeout  time.Duration
@@ -42,7 +33,6 @@ type runPolling struct {
 	bumpPRTimeout     time.Duration
 }
 
-// defaultRunPolling returns the polling used by the deploy commands.
 func defaultRunPolling() runPolling {
 	return runPolling{
 		discoveryInterval: runDiscoveryInterval,
@@ -53,13 +43,6 @@ func defaultRunPolling() runPolling {
 	}
 }
 
-// resolveDeployTarget returns the deploy target repo and workflow to use,
-// preferring explicit flags, then saved config, then prompting the user on
-// first-time setup. The repo is shared by all deploy subcommands (read from and
-// persisted to config.Deploy.TargetRepo), so it is only entered once; the
-// workflowSelector picks which per-command section holds the workflow filename
-// (e.g. DeployEdge vs DeployWiki). Any newly-prompted values are persisted back
-// to the config file so subsequent runs are non-interactive.
 func resolveDeployTarget(flagRepo, flagWorkflow string, workflowSelector func(*config.Config) *string) (string, string, error) {
 	cfg, err := config.Load()
 	if err != nil {
@@ -100,9 +83,6 @@ func resolveDeployTarget(flagRepo, flagWorkflow string, workflowSelector func(*c
 	return repo, workflow, nil
 }
 
-// announceDeploymentRun looks up the deployment.yml run triggered by pushing
-// tag and prints its URL. The lookup is best-effort: the tag is already pushed
-// and the build runs regardless, so failures only warn.
 func announceDeploymentRun(polling runPolling, tag string) {
 	log.Info("Looking up the deployment run...")
 	run, err := waitForNewRun(polling, onyxRepo, deploymentWorkflowFile, "push", tag, 0)
@@ -115,7 +95,6 @@ func announceDeploymentRun(polling runPolling, tag string) {
 	fmt.Println(run.URL)
 }
 
-// workflowRun is a partial representation of a `gh run list` JSON entry.
 type workflowRun struct {
 	DatabaseID int64  `json:"databaseId"`
 	Status     string `json:"status"`
@@ -126,12 +105,8 @@ type workflowRun struct {
 	HeadSHA    string `json:"headSha"`
 }
 
-// workflowRunJSONFields are the `gh run` JSON fields that fill a workflowRun.
 const workflowRunJSONFields = "databaseId,status,conclusion,url,event,headBranch,headSha"
 
-// latestWorkflowRunID returns the highest databaseId for runs of the given
-// workflow filtered by event (and optional branch). Returns 0 if no runs
-// exist yet, which is a valid state.
 func latestWorkflowRunID(repo, workflowFile, event, branch string) (int64, error) {
 	runs, err := listWorkflowRuns(repo, workflowFile, event, branch, 10)
 	if err != nil {
@@ -172,30 +147,22 @@ func listWorkflowRuns(repo, workflowFile, event, branch string, limit int) ([]wo
 	if err := json.Unmarshal(output, &runs); err != nil {
 		return nil, fmt.Errorf("failed to parse gh run list output: %w", err)
 	}
-	// Sort newest-first by databaseId for predictable iteration.
 	sort.Slice(runs, func(i, j int) bool { return runs[i].DatabaseID > runs[j].DatabaseID })
 	return runs, nil
 }
 
-// waitForNewRun polls until a workflow run with databaseId > priorRunID
-// appears, or the discovery timeout fires.
 func waitForNewRun(polling runPolling, repo, workflowFile, event, branch string, priorRunID int64) (*workflowRun, error) {
 	return waitForRun(polling, repo, workflowFile, event, branch, func(r workflowRun) bool {
 		return r.DatabaseID > priorRunID
 	})
 }
 
-// waitForRunAtCommit is waitForNewRun for a run that also built commit sha. A
-// tag name can point at other commits over time, so its newest run is not
-// always a build of the commit it points at now.
 func waitForRunAtCommit(polling runPolling, repo, workflowFile, event, branch, sha string, priorRunID int64) (*workflowRun, error) {
 	return waitForRun(polling, repo, workflowFile, event, branch, func(r workflowRun) bool {
 		return r.DatabaseID > priorRunID && r.HeadSHA == sha
 	})
 }
 
-// waitForRun polls the newest runs until one matches, or the discovery
-// timeout fires.
 func waitForRun(polling runPolling, repo, workflowFile, event, branch string, match func(workflowRun) bool) (*workflowRun, error) {
 	deadline := time.Now().Add(polling.discoveryTimeout)
 	for {
@@ -215,9 +182,6 @@ func waitForRun(polling runPolling, repo, workflowFile, event, branch string, ma
 	}
 }
 
-// waitForRunCompletion polls a specific run until it reaches a terminal
-// status. Returns an error if the run does not conclude with success or the
-// timeout fires.
 func waitForRunCompletion(polling runPolling, repo string, runID int64, timeout time.Duration, label string) error {
 	deadline := time.Now().Add(timeout)
 	for {
@@ -259,8 +223,6 @@ func getRun(repo string, runID int64) (*workflowRun, error) {
 	return &run, nil
 }
 
-// dispatchWorkflow fires a workflow_dispatch event for the given workflow with
-// the supplied string inputs.
 func dispatchWorkflow(repo, workflowFile string, inputs map[string]string) error {
 	args := []string{"workflow", "run", workflowFile, "-R", repo}
 	for k, v := range inputs {

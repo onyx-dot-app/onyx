@@ -20,7 +20,6 @@ import (
 
 const sb3 = "33333333-3333-4333-8333-333333333333"
 
-// errorInfo returns the ErrorInfo metadata that a client gets for err.
 func errorInfo(t *testing.T, err error) (codes.Code, map[string]string) {
 	t.Helper()
 	st := apierr.Status(err)
@@ -38,7 +37,6 @@ func errorInfo(t *testing.T, err error) (codes.Code, map[string]string) {
 func TestMemoryAdmissionNumbers(t *testing.T) {
 	f := newFixture(t, 10)
 	ctx := context.Background()
-	// Reserve 2048 + VM 4096: one MiB short.
 	f.stats.availMiB = 4096 + 2048 - 1
 	_, _, err := f.m.Create(ctx, req(sb1, 1))
 	wantReason(t, err, pb.ErrorReason_CAPACITY_MEMORY)
@@ -56,14 +54,10 @@ func TestMemoryAdmissionNumbers(t *testing.T) {
 	if f.l.count() != 0 {
 		t.Fatal("a refused VM was launched")
 	}
-	// Exactly enough.
 	f.stats.availMiB = 4096 + 2048
 	if _, _, err := f.m.Create(ctx, req(sb1, 1)); err != nil {
 		t.Fatal(err)
 	}
-	// A running VM is in MemAvailable already (as much as it uses), so the
-	// next VM sees the same reading and is admitted: admission is on
-	// measured memory, not on the sum of guest sizes.
 	if _, _, err := f.m.Create(ctx, req(sb2, 1)); err != nil {
 		t.Fatalf("second VM on measured memory: %v", err)
 	}
@@ -80,7 +74,6 @@ func TestMemoryAdmissionCountsStartingVMs(t *testing.T) {
 	f := newFixture(t, 10)
 	f.l.gate = make(chan struct{})
 	ctx := context.Background()
-	// Room for one VM plus the reserve, not for two.
 	f.stats.availMiB = 2*4096 + 2048 - 1
 	done := make(chan error, 1)
 	go func() {
@@ -98,7 +91,6 @@ func TestMemoryAdmissionCountsStartingVMs(t *testing.T) {
 	if err != nil || ni.MemStartingMiB != 4096 {
 		t.Fatalf("node info %+v %v", ni, err)
 	}
-	// One more MiB and both fit.
 	f.stats.availMiB++
 	go func() {
 		_, _, err := f.m.Create(ctx, req(sb2, 1))
@@ -111,7 +103,6 @@ func TestMemoryAdmissionCountsStartingVMs(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// Both run: nothing is starting.
 	if ni, _ := f.m.NodeInfo(); ni.MemStartingMiB != 0 {
 		t.Fatalf("starting %d after start", ni.MemStartingMiB)
 	}
@@ -124,7 +115,6 @@ func TestMemoryAdmissionStartingDivisor(t *testing.T) {
 	f.m.cfg.StartingMemDivisor = 2
 	f.l.gate = make(chan struct{})
 	ctx := context.Background()
-	// Reserve 2048 + two VMs at 4096 / 2: one MiB short of the second.
 	f.stats.availMiB = 2*2048 + 2048 - 1
 	done := make(chan error, 2)
 	go func() {
@@ -171,7 +161,6 @@ func TestMemoryAdmissionSliceRoom(t *testing.T) {
 	if _, _, err := f.m.Create(ctx, req(sb1, 1)); err != nil {
 		t.Fatal(err)
 	}
-	// An unreadable slice is a refusal, not an unlimited slice.
 	f.stats.sliceErr = errors.New("read memory.current: permission denied")
 	_, _, err = f.m.Create(ctx, req(sb2, 1))
 	wantReason(t, err, pb.ErrorReason_CAPACITY_MEMORY)
@@ -235,14 +224,11 @@ func TestMemoryReadUnderLock(t *testing.T) {
 	if reads != 1 {
 		t.Fatalf("%d memory reads per Create, want 1", reads)
 	}
-	// A repeat Create of the running VM does not read memory.
 	if _, created, err := f.m.Create(ctx, req(sb1, 1)); err != nil || created || reads != 1 {
 		t.Fatalf("repeat: created %v err %v reads %d", created, err, reads)
 	}
 }
 
-// waitStarting waits until the VM is in the table as starting (its launch
-// blocks on the gate).
 func waitStarting(t *testing.T, m *Manager, id string) {
 	t.Helper()
 	deadline := time.Now().Add(2 * time.Second)
@@ -307,8 +293,6 @@ func TestDrainTransitions(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// kubectl drain: the cordon taint. The node refuses new VMs and keeps
-	// the running one.
 	node.node = nodewatch.Node{Taints: []nodewatch.Taint{cordon, {Key: "workload", Value: "sandbox", Effect: "NoSchedule"}}}
 	w.Once(ctx)
 	s := state(pb.DrainState_DRAIN_STATE_DRAINING)
@@ -320,7 +304,6 @@ func TestDrainTransitions(t *testing.T) {
 	if code, md := errorInfo(t, err); code != codes.FailedPrecondition || md["taints"] != "node.kubernetes.io/unschedulable=:NoSchedule" || md["manual"] != "false" {
 		t.Fatalf("refusal %v %v", code, md)
 	}
-	// A repeat Create of the running VM still returns it.
 	if got, created, err := f.m.Create(ctx, req(sb1, 1)); err != nil || created || got.Generation != vm.Generation {
 		t.Fatalf("repeat create while draining: %v %v %v", got, created, err)
 	}
@@ -328,7 +311,6 @@ func TestDrainTransitions(t *testing.T) {
 		t.Fatalf("launches %d", f.l.count())
 	}
 
-	// The api_server saves and stops the VM: drained.
 	clock = clock.Add(time.Minute)
 	if _, err := f.m.Stop(ctx, sb1, 1, vm.Generation); err != nil {
 		t.Fatal(err)
@@ -338,14 +320,12 @@ func TestDrainTransitions(t *testing.T) {
 		t.Fatalf("since moved: %+v", s)
 	}
 
-	// A failed node read keeps the last taints.
 	node.err = errors.New("HTTP 403")
 	w.Once(ctx)
 	if s := state(pb.DrainState_DRAIN_STATE_DRAINED); s.WatchError == "" || len(s.Taints) != 1 {
 		t.Fatalf("read error: %+v", s)
 	}
 
-	// Uncordon: active again, Create works.
 	node.err, node.node = nil, nodewatch.Node{}
 	w.Once(ctx)
 	if s := state(pb.DrainState_DRAIN_STATE_ACTIVE); s.WatchError != "" || !s.Since.IsZero() {
@@ -375,7 +355,6 @@ func TestManualDrain(t *testing.T) {
 		t.Errorf("message %q", err)
 	}
 
-	// A new agent process reads the flag.
 	f2 := newFixture(t, 10)
 	if err := f2.m.UseDrainFile(path); err != nil {
 		t.Fatal(err)
@@ -386,7 +365,6 @@ func TestManualDrain(t *testing.T) {
 	_, _, err = f2.m.Create(ctx, req(sb1, 1))
 	wantReason(t, err, pb.ErrorReason_NODE_DRAINING)
 
-	// Taint and manual flag: clearing the flag keeps the drain.
 	f2.m.SetNodeDrain([]string{"node.kubernetes.io/unschedulable=:NoSchedule"}, nil)
 	if d, err := f2.m.SetDrain(false); err != nil || d.State != pb.DrainState_DRAIN_STATE_DRAINED || d.Manual {
 		t.Fatalf("clear with taint: %+v %v", d, err)
@@ -434,17 +412,14 @@ func TestDrainWaitsForDoubtfulProcesses(t *testing.T) {
 	if n, err := f.m.NodeInfo(); err != nil || n.Drain.State != pb.DrainState_DRAIN_STATE_DRAINING {
 		t.Fatalf("node info: %+v %v", n.Drain, err)
 	}
-	// The scan fails: the doubt stays and so does the drain.
 	table.set(nil, errors.New("read /proc: permission denied"))
 	if d := f.m.Drain(); d.State != pb.DrainState_DRAIN_STATE_DRAINING {
 		t.Fatalf("failed scan: %+v", d)
 	}
-	// The process is gone: the doubt clears and the drain ends.
 	table.set(nil, nil)
 	if d := f.m.Drain(); d.State != pb.DrainState_DRAIN_STATE_DRAINED {
 		t.Fatalf("doubt cleared: %+v", d)
 	}
-	// After a restart whose scan failed, the processes are unknown.
 	f.m.mu.Lock()
 	f.m.needScan = true
 	f.m.mu.Unlock()
@@ -487,7 +462,6 @@ func TestDrainRefusesBuildVM(t *testing.T) {
 	_, _, err = f.m.BuildSlot("tpl-abc", 1024)
 	wantReason(t, err, pb.ErrorReason_NODE_DRAINING)
 	f.m.SetNodeDrain(nil, nil)
-	// The one UID of the pool was not taken by the refusals.
 	_, done, err := f.m.BuildSlot("tpl-abc", 1024)
 	if err != nil {
 		t.Fatalf("build after the drain: %v", err)
@@ -532,7 +506,6 @@ func TestCreateReportsAdmission(t *testing.T) {
 		t.Fatalf("existing: admitted %v, err %v", ok, err)
 	}
 
-	// VMM_FAILED from an old attempt's cleanup comes before admission.
 	vm := f.m.List()[0]
 	f.l.procs[sb1].failKills.Store(1)
 	_, err := f.m.Stop(context.Background(), sb1, 1, vm.Generation)
@@ -550,7 +523,6 @@ func TestCreateReportsAdmission(t *testing.T) {
 		t.Fatal("capacity refusal counted as admitted")
 	}
 
-	// A launch failure comes after admission.
 	f.stats.availMiB = 32 << 10
 	f.l.fail = errors.New("boom")
 	ok, err = create(req(sb2, 1))

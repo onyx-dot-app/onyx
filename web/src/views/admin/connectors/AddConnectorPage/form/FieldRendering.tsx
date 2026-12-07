@@ -55,7 +55,6 @@ import { escapeMarkdown, markdown } from "@opal/utils";
 import { MICROSOFT_RU_PER_MINUTE_FIELD_NAME } from "@/lib/connectors/connectors";
 import MicrosoftRateBudgetNote from "@/views/admin/connectors/AddConnectorPage/form/MicrosoftRateBudgetNote";
 
-// Define a general type for form values
 type FormValues = Record<string, any>;
 
 interface TabsFieldProps {
@@ -95,14 +94,12 @@ const TabsField: FC<TabsFieldProps> = ({
         />
       )}
 
-      {/* Ensure there's at least one tab before rendering */}
       {tabField.tabs.length === 0 ? (
         <OpalText font="secondary-body" color="text-03">
           {t("tabs.empty.label")}
         </OpalText>
       ) : (
         <Tabs
-          // Space between the tab strip and the fields of the open tab.
           gap={4}
           value={
             values[tabField.name] ??
@@ -110,14 +107,10 @@ const TabsField: FC<TabsFieldProps> = ({
             tabField.tabs[0]?.value
           }
           onValueChange={(newTab) => {
-            // The new tab's fields show their errors once used or on Create,
-            // not as soon as the tab opens.
             setFieldValue(tabField.name, newTab);
-            // Clear values from other tabs but preserve defaults
             tabField.tabs.forEach((tab) => {
               if (tab.value !== newTab) {
                 tab.fields.forEach((field) => {
-                  // Only clear if not default value
                   if (!Object.is(values[field.name], field.default)) {
                     setFieldValue(field.name, field.default);
                   }
@@ -137,7 +130,6 @@ const TabsField: FC<TabsFieldProps> = ({
             <Tabs.Content key={tab.value} value={tab.value}>
               <Section gap={3} alignItems="start">
                 {tab.fields.map((subField) => {
-                  // Check visibility condition first
                   if (
                     subField.visibleCondition &&
                     !subField.visibleCondition(values, currentCredential)
@@ -192,7 +184,6 @@ function ListAvailability({
 }: ListAvailabilityProps) {
   const t = useTranslations("admin.connectorsList");
   const checkActions = useConnectorCheckActions();
-  // A refresh that finds nothing shows 0, not an older count.
   const finding = useOptionsFinding(
     connector,
     availability.finding,
@@ -239,7 +230,6 @@ function CheckboxTabsField({
   const [{ value }, { error, touched }, { setValue, setTouched }] = useField<
     boolean | undefined
   >(option.name);
-  // The tab strip carries strings; the form value stays a boolean.
   return (
     <Section gap={1} alignItems="start">
       <Tabs
@@ -285,7 +275,6 @@ function CheckboxField({
   description,
   disabled,
 }: CheckboxFieldProps) {
-  // A stable component identity keeps React from remounting the checkbox.
   const ariaLabel: string = typeof label === "string" ? label : label.raw;
   const checkboxIcon = useMemo<IconFunctionComponent>(() => {
     function CheckboxIcon() {
@@ -351,9 +340,7 @@ export const RenderField: FC<RenderFieldProps> = ({
 }) => {
   const t = useTranslations("admin.connectorsList");
   const { setFieldValue, setFieldTouched, errors, touched } =
-    useFormikContext<FormValues>(); // Get Formik's context functions
-  // A failed check that judges this field shows as its error, unless the
-  // form's own validation already has one for it.
+    useFormikContext<FormValues>();
   const checkError: string | null = useFieldCheckError(
     connector,
     field.name,
@@ -363,8 +350,6 @@ export const RenderField: FC<RenderFieldProps> = ({
     getIn(errors, field.name) === undefined
       ? (checkError ?? undefined)
       : undefined;
-  // The error a field shows itself, under its input: its Formik error once
-  // touched, else a check's.
   const formikError: unknown = getIn(errors, field.name);
   const shownError: string | undefined =
     getIn(touched, field.name) && typeof formikError === "string"
@@ -389,13 +374,10 @@ export const RenderField: FC<RenderFieldProps> = ({
       : (field.initial ?? "");
   const subDescriptionKey: TextSubDescriptionKey | undefined =
     field.type === "text" ? field.subDescription : undefined;
-  // Config descriptions carry inline markdown, such as links and `code`.
   const richDescription: RichStr | undefined =
     typeof description === "string" && description
       ? markdown(description)
       : undefined;
-  // A description with form arguments (e.g. the GitHub owner) is formatted
-  // here; without its arguments it is hidden.
   const descriptionArgs: Record<string, string> | null | undefined =
     field.type === "string_tab" ? field.descriptionValues?.(values) : undefined;
   const stringTabDescription: RichStr | undefined =
@@ -420,7 +402,6 @@ export const RenderField: FC<RenderFieldProps> = ({
   const checkActions = useConnectorCheckActions();
   const testCheck: { checkId: string; label: string } | undefined =
     field.type === "text" ? field.testCheck : undefined;
-  // A text field's placeholder can follow the form's values.
   const textPlaceholder: string | undefined =
     field.type === "text"
       ? typeof field.placeholder === "function"
@@ -431,9 +412,6 @@ export const RenderField: FC<RenderFieldProps> = ({
     ? t("field.optionalSuffix.label")
     : undefined;
 
-  // Prepopulate the field with initialValue. A field that the credential
-  // disables takes the credential's value, also over a value entered before
-  // the credential was selected.
   useEffect(() => {
     const field_value = values[field.name];
     if (
@@ -459,8 +437,6 @@ export const RenderField: FC<RenderFieldProps> = ({
   const fieldContent = (
     <>
       {field.type === "file" ? (
-        // The field name ties the label to the upload and shows the field's
-        // Formik error under it.
         <InputVertical
           withLabel={field.name}
           disabled={disabled}
@@ -532,8 +508,6 @@ export const RenderField: FC<RenderFieldProps> = ({
           subDescription={richDescription}
           suffix={optionalSuffix}
         >
-          {/* InputKeyValue edits { key, value } rows; the config names the
-            keys each row saves under, such as { source, target }. */}
           <FormikField<Record<string, string>[] | undefined>
             name={field.name}
             render={(formikField, helper) => (
@@ -559,8 +533,6 @@ export const RenderField: FC<RenderFieldProps> = ({
           />
         </InputVertical>
       ) : field.type === "select" ? (
-        // The field name ties the label to the select's id and shows the
-        // field's Formik error under it.
         <InputVertical
           withLabel={field.name}
           disabled={disabled}
@@ -617,13 +589,9 @@ export const RenderField: FC<RenderFieldProps> = ({
                   id={field.name}
                   value={formikField.value ?? null}
                   onChange={(value) => {
-                    // InputNumber has no blur callback, so touch on change to
-                    // show the field's validation error.
                     void helper.setTouched(true, false);
                     void helper.setValue(value ?? undefined);
                   }}
-                  // Some sources take -1 for "no limit", such as a recursion
-                  // depth.
                   min={-1}
                   variant={status === "error" ? "error" : "primary"}
                   disabled={disabled}
@@ -652,9 +620,6 @@ export const RenderField: FC<RenderFieldProps> = ({
           disabled={disabled}
         />
       ) : field.type === "text" ? (
-        // The field name ties the label to the input's id and shows the
-        // field's Formik error under it. A field with a test check shows its
-        // error itself, between the input and its help row.
         <InputVertical
           withLabel={testCheck ? false : field.name}
           title={label}
@@ -670,16 +635,12 @@ export const RenderField: FC<RenderFieldProps> = ({
           }
           suffix={optionalSuffix}
         >
-          {/* A field with a test check shows its description beside the
-              button, under the input. */}
           <Section gap={1} alignItems="stretch" width="full">
             {field.isTextArea ? (
               <InputTextAreaField
                 name={field.name}
-                // Tests find a config text field by its config name.
                 data-testid={field.name}
                 placeholder={textPlaceholder}
-                // A check's error turns it red as a Formik error does.
                 variant={
                   disabled ? "disabled" : fieldError ? "error" : undefined
                 }
@@ -711,7 +672,6 @@ export const RenderField: FC<RenderFieldProps> = ({
                   gap={0}
                   alignItems="start"
                   width="fit"
-                  // Shrinks and wraps, so the button keeps its width.
                   className="min-w-0 flex-1"
                 >
                   {typeof description === "string" &&
@@ -731,8 +691,6 @@ export const RenderField: FC<RenderFieldProps> = ({
                     prominence="secondary"
                     disabled={disabled || checkActions === null}
                     onClick={() => {
-                      // A blank query has nothing to test: the field shows
-                      // its error instead.
                       const query: unknown = values[field.name];
                       if (typeof query !== "string" || query.trim() === "") {
                         void setFieldTouched(field.name, true, true);
@@ -749,7 +707,6 @@ export const RenderField: FC<RenderFieldProps> = ({
           </Section>
         </InputVertical>
       ) : field.type === "string_tab" ? (
-        // A tab with nothing to fill in says what it indexes.
         <MessageCard
           innerPadding={1}
           title={label}

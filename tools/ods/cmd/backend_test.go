@@ -15,8 +15,6 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/devstack"
 )
 
-// devtoolBackendRepo builds a repository with a backend directory and an env
-// template, and a fake uv that writes the env it sees to the returned file.
 func devtoolBackendRepo(t *testing.T, template string) (root, uvCalls, uvEnv string) {
 	t.Helper()
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
@@ -43,7 +41,6 @@ func devtoolBackendRepo(t *testing.T, template string) (root, uvCalls, uvEnv str
 	return root, uvCalls, uvEnv
 }
 
-// devtoolFreePort returns a port that nothing listens on right now.
 func devtoolFreePort(t *testing.T) int {
 	t.Helper()
 	ln, err := net.Listen("tcp", ":0")
@@ -412,8 +409,6 @@ func TestRunBackendService_errors(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Fatalf("expected an error containing %q, got %v", c.want, err)
 			}
-			// exitBackendService passes an exit code through instead of
-			// logging, so only the service's own failure may carry one.
 			var exitErr *exec.ExitError
 			gotCode := 0
 			if errors.As(err, &exitErr) {

@@ -43,14 +43,10 @@ from onyx.utils.retry_wrapper import retry_builder
 
 logger = setup_logger()
 
-MAX_PAGE_SIZE = 30  # Zendesk API maximum
-# Zendesk's maximum for comment listings.
+MAX_PAGE_SIZE = 30
 _COMMENT_PAGE_SIZE = 100
-# A listing held in memory (one ticket's comments, the content tags) fails past this.
 MAX_LISTED_ITEMS = 100_000
-# Zendesk's maximum for cursor-paged listings of users, memberships and the like.
 _LISTING_PAGE_SIZE = 100
-# Upper bound on how long we'll honor a server-provided Retry-After.
 _MAX_RETRY_AFTER_SLEEP_SECONDS = 60
 
 ZENDESK_SUBDOMAIN: str = "zendesk_subdomain"
@@ -136,13 +132,11 @@ def _make_request_function(
         if response.status_code == 429:
             retry_after = parse_retry_after_seconds(response.headers.get("Retry-After"))
             if retry_after is not None:
-                # Sleep for the duration indicated by the Retry-After header
                 time.sleep(min(retry_after, _MAX_RETRY_AFTER_SLEEP_SECONDS))
 
         elif response.status_code == 403 and _error_code(response) == (
             "SupportProductInactive"
         ):
-            # Permanent, so raised outside the HTTP errors that are retried.
             raise ZendeskSupportInactiveError(
                 "Zendesk Support Product is not active for this account, No tickets to index"
             )
@@ -159,9 +153,6 @@ def _no_auth(request: requests.PreparedRequest) -> requests.PreparedRequest:
 
 @retry_builder(tries=5, retry_if=_is_transient)
 def _anonymous_get(url: str) -> requests.Response:
-    # A redirect leads to a sign-in page, which is no proof of public access.
-    # An explicit (empty) auth keeps netrc credentials out, while the session
-    # still honors the environment's proxy and CA settings.
     with connector_http_session() as session:
         session.auth = _no_auth
         response = session.get(
@@ -178,8 +169,6 @@ class ZendeskSourceOperations(SourceOperations):
     config_keys = frozenset({"calls_per_minute"})
 
     _request_cache: Callable[[str, dict[str, Any]], dict[str, Any]] | None = None
-    # Shared by every instance. It guards only the one-time build of an
-    # instance's request function.
     _request_lock: ClassVar[threading.Lock] = threading.Lock()
 
     def _request_raw(self, endpoint: str, params: dict[str, Any]) -> dict[str, Any]:
@@ -315,9 +304,6 @@ class ZendeskSourceOperations(SourceOperations):
         """One page of the incremental ticket export (up to 1,000 tickets unless
         per_page is set). With include_access, the page also carries the
         users, groups and organizations its tickets name."""
-        # NOTE: for some reason zendesk doesn't seem to be respecting the start_time
-        # param in my local testing with very few tickets. We'll look into it if this
-        # becomes an issue in larger deployments
         params: dict[str, Any] = {"start_time": start_time or 0}
         if per_page is not None:
             params["per_page"] = per_page
@@ -387,7 +373,6 @@ class ZendeskSourceOperations(SourceOperations):
         sign-in answers 401, 403 or 404."""
         try:
             response = _anonymous_get(
-                # Anonymous reads need the article's locale in the path.
                 f"{self._base_url()}/help_center/{locale}/articles/{article_id}"
                 if locale
                 else f"{self._base_url()}/help_center/articles/{article_id}"
@@ -395,7 +380,6 @@ class ZendeskSourceOperations(SourceOperations):
         except requests.exceptions.RequestException as e:
             raise ZendeskRequestError(None, str(e)) from e
         if response.status_code == 200:
-            # A sign-in page or a host mapping answers with something else.
             try:
                 payload = response.json()
             except ValueError:

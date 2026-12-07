@@ -44,7 +44,6 @@ def upsert_tracing_provider(
     provider.config = config
     provider.updated_by_user_id = updated_by_user_id
     if api_key_changed or provider.api_key is None:
-        # EncryptedString accepts str for writes, returns SensitiveValue for reads
         provider.api_key = api_key  # ty: ignore[invalid-assignment]
 
     db_session.flush()

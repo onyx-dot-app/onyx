@@ -18,8 +18,6 @@ async function refreshGroupLists(mutate: ScopedMutator): Promise<void> {
   );
 }
 
-// Logs an unparseable body — without it a proxy's HTML 502 is indistinguishable from a
-// clean API error at the call site.
 async function responseError(res: Response, action: string): Promise<Error> {
   try {
     const detail = (await res.json())?.detail;
@@ -106,10 +104,6 @@ async function deleteGroup(groupId: number): Promise<void> {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Agent (persona) sharing — managed from the persona side
-// ---------------------------------------------------------------------------
-
 async function updateAgentGroupSharing(
   groupId: number,
   initialAgentIds: number[],
@@ -133,12 +127,6 @@ async function updateAgentGroupSharing(
   }
 }
 
-// ---------------------------------------------------------------------------
-// Document set sharing
-// ---------------------------------------------------------------------------
-
-// Written from the group's side: the document-set route needs MANAGE_DOCUMENT_SETS,
-// which a groups admin doesn't hold.
 async function updateDocSetGroupSharing(
   groupId: number,
   initialDocSetIds: number[],
@@ -170,10 +158,6 @@ async function updateDocSetGroupSharing(
     throw await responseError(res, "Failed to update document set sharing");
   }
 }
-
-// ---------------------------------------------------------------------------
-// Group permissions — bulk set desired permissions in a single request
-// ---------------------------------------------------------------------------
 
 async function saveGroupPermissions(
   groupId: number,

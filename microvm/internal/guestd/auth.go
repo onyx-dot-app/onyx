@@ -16,8 +16,6 @@ import (
 // KeyHeader is the metadata key that carries the per-VM key.
 const KeyHeader = "x-sandboxd-key"
 
-// check enforces the per-VM key and the Init gate for one call. Health and
-// SetKey need no key; SetKey checks the key itself.
 func (s *Server) check(ctx context.Context, method string) error {
 	if method == pb.Sandboxd_Health_FullMethodName || method == pb.Sandboxd_SetKey_FullMethodName {
 		return nil
@@ -47,8 +45,6 @@ func validateKey(key string) error {
 	if n := len(key); n < minKey || n > maxKey {
 		return fmt.Errorf("key must be %d to %d bytes, got %d", minKey, maxKey, n)
 	}
-	// Later calls send the key as gRPC metadata, which allows only printable
-	// ASCII. A space can be trimmed on the way, so it is not allowed either.
 	for _, c := range []byte(key) {
 		if c <= ' ' || c > '~' {
 			return fmt.Errorf("key must be printable ASCII with no spaces (for example hex or base64url of random bytes)")
@@ -106,9 +102,6 @@ func (s *Server) NewGRPCServer(opts ...grpc.ServerOption) *grpc.Server {
 	return gs
 }
 
-// activity marks an accepted call as VM activity for the idle reclaim and
-// returns the function that ends it. Health is not activity: the node agent
-// and the api_server poll it.
 func (s *Server) activity(method string) func() {
 	r := s.cfg.Reclaimer
 	if r == nil || method == pb.Sandboxd_Health_FullMethodName {
@@ -118,7 +111,6 @@ func (s *Server) activity(method string) func() {
 	return r.End
 }
 
-// serverOptions returns the interceptors that apply check to every call.
 func (s *Server) serverOptions() []grpc.ServerOption {
 	return []grpc.ServerOption{
 		grpc.ChainUnaryInterceptor(func(ctx context.Context, req any, info *grpc.UnaryServerInfo, h grpc.UnaryHandler) (any, error) {

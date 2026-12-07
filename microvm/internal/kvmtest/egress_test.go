@@ -47,7 +47,6 @@ run pip_install $W/v/bin/pip install -q --no-cache-dir --force-reinstall six==1.
 run git_clone git clone -q --depth 1 https://github.com/octocat/Hello-World.git $W/g
 echo MATRIX_DONE`
 
-// holdTunnel opens a CONNECT tunnel and waits for the relay to close it.
 const holdTunnel = `cat > /tmp/hold.py <<'EOF'
 import socket, time
 s = socket.create_connection(("127.0.0.1", 3128))
@@ -115,12 +114,8 @@ func countLines(path, substr string) int {
 	return n
 }
 
-// relayTLSAddr is the harness proxy's relay mTLS port.
 const relayTLSAddr = "127.0.0.1:8098"
 
-// relayTLSFiles makes a proxy CA and a relay CA. It returns the relay side
-// and the proxy env for the sandbox-proxy relay mTLS listener, which pins
-// the relay's SAN.
 func relayTLSFiles(t *testing.T) (*relay.UpstreamTLS, []string) {
 	t.Helper()
 	dir := t.TempDir()
@@ -177,7 +172,6 @@ func TestEgressKVM(t *testing.T) {
 	env := []string{"SANDBOX_RUNTIME=firecracker", "CACHE_BACKEND=redis", "REDIS_HOST=127.0.0.1", "REDIS_PORT=6379",
 		"MULTI_TENANT=false", "LOG_LEVEL=debug", "SANDBOX_NODE_REGISTRATION_SECRET=" + secret, "PYTHONPATH=" + getenv("KVM_PR_BACKEND", "/opt/pr/backend")}
 	confdir := filepath.Join(t.TempDir(), "confdir")
-	// The relay reaches the proxy only through its mTLS port, as in the chart.
 	upTLS, proxyTLSEnv := relayTLSFiles(t)
 	reg := startService(t, "reg_server", filepath.Join(logDir, "egress-reg.log"), env, py, filepath.Join(harness, "reg_server.py"))
 	proxy := startService(t, "gate_proxy", filepath.Join(logDir, "egress-proxy.log"),
@@ -185,7 +179,6 @@ func TestEgressKVM(t *testing.T) {
 	waitTCP(t, ctx, "127.0.0.1:8095", reg)
 	waitTCP(t, ctx, "127.0.0.1:8099", proxy)
 	waitTCP(t, ctx, relayTLSAddr, proxy)
-	// mitmproxy can listen before it has written its CA files.
 	var ca []byte
 	for {
 		var err error
@@ -199,7 +192,6 @@ func TestEgressKVM(t *testing.T) {
 		}
 	}
 
-	// The agent with the relay and a fresh node key, registered through the PR route.
 	_, key, _ := ed25519.GenerateKey(nil)
 	signer := relay.NewSigner(nodeID, fmt.Sprintf("%s-%d", nodeID, time.Now().Unix()), key)
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
@@ -236,7 +228,6 @@ func TestEgressKVM(t *testing.T) {
 			_, _ = m.Stop(context.Background(), vm.SandboxID, vm.Attempt, vm.Generation)
 		}
 	}()
-	// Placement for A only (the api_server writes it in production).
 	body, _ := json.Marshal(map[string]any{"sandbox_id": a.SandboxID, "tenant_id": "public", "node_id": nodeID, "generation": a.Generation})
 	req, _ := http.NewRequestWithContext(ctx, http.MethodPut, "http://127.0.0.1:8095/test/placement", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
@@ -259,7 +250,6 @@ func TestEgressKVM(t *testing.T) {
 		}
 	}
 
-	// Guest → host vsock: only the relay port accepts.
 	accepted, probe, err := vsockProbe(ctx, va, vsockProbePorts)
 	if err != nil || len(accepted) != 1 || !accepted[relay.GuestPort] {
 		t.Errorf("vsock deny-list: accepted %v, want only %d (err %v)\n%s", accepted, relay.GuestPort, err, probe)
@@ -294,7 +284,6 @@ func TestEgressKVM(t *testing.T) {
 		t.Errorf("unplaced VM was not refused: %q", outB)
 	}
 
-	// CloseConnections closes a live tunnel; the guest sees it at once.
 	if out, err := guestRun(ctx, va, "run", holdTunnel); err != nil || !strings.Contains(out, "HOLD_STARTED") {
 		t.Fatalf("hold: %q %v", out, err)
 	}
@@ -310,7 +299,6 @@ func TestEgressKVM(t *testing.T) {
 		t.Errorf("tunnel was not closed: %q", hold)
 	}
 
-	// The proxy resolved the signed identity.
 	time.Sleep(500 * time.Millisecond)
 	verifiedA := countLines(proxy.log, "harness_placement sandbox="+a.SandboxID+" node="+nodeID+fmt.Sprintf(" gen=%d placed=True", a.Generation))
 	refusedB := countLines(proxy.log, "harness_placement sandbox="+b.SandboxID) - countLines(proxy.log, "harness_placement sandbox="+b.SandboxID+" node="+nodeID+fmt.Sprintf(" gen=%d placed=True", b.Generation))
@@ -328,8 +316,6 @@ func TestEgressKVM(t *testing.T) {
 	if verifiedA < 9 || refusedB < 1 || rejectedA != 0 {
 		t.Errorf("proxy identity checks failed; see %s", proxy.log)
 	}
-	// The harness logs each line twice (Onyx and root handlers); waitTCP's
-	// plain probe is an expected reason=handshake rejection.
 	tlsAccepted := countLines(proxy.log, "relay_tls_accepted")
 	t.Logf("proxy: %d relay mTLS connections accepted (log lines)", tlsAccepted)
 	if countLines(proxy.log, "relay mTLS listening") < 1 || tlsAccepted < verifiedA || countLines(proxy.log, "relay_tls_rejected reason=san") != 0 {
@@ -339,8 +325,6 @@ func TestEgressKVM(t *testing.T) {
 		t.Errorf("registration not logged by the api route; see %s", reg.log)
 	}
 
-	// Agent restart: a new process (new Manager, new relay, new key) adopts
-	// the VMs from the journal and re-attaches their egress.
 	rl.Detach(a.SandboxID)
 	rl.Detach(b.SandboxID)
 	_, key2, _ := ed25519.GenerateKey(nil)

@@ -9,7 +9,6 @@ from pydantic import BaseModel, ConfigDict
 
 FileSet: TypeAlias = dict[str, bytes]
 
-# Parent of each chat session's working directory in the sandbox.
 SESSION_WORKSPACE_ROOT = "/home/onyx/workspaces"
 
 
@@ -17,8 +16,6 @@ def session_workspace(session_id: UUID) -> str:
     return f"{SESSION_WORKSPACE_ROOT}/{session_id}"
 
 
-# The chat skills in the VM: one read-only folder per skill, which
-# load_skill copies in.
 CHAT_SKILLS_PATH = "/var/lib/onyx/skills"
 
 
@@ -30,9 +27,6 @@ def chat_skill_folder(folder: str) -> str:
 class SandboxProvisionContentionError(Exception):
     """Another provisioner holds this sandbox's provisioning lock. Retryable:
     the lifecycle layer records the attempt FAILED and the caller re-reserves."""
-
-
-# Harness sandboxes (harness_base.HarnessSandbox).
 
 
 class HarnessSandboxKey(BaseModel):
@@ -74,18 +68,13 @@ class RenderFileBytes(BaseModel):
 class RenderedPreview(BaseModel):
     model_config = ConfigDict(frozen=True)
 
-    # A JPEG of the first page, when the caller asked for it and poppler
-    # drew it.
     first_page: bytes | None
-    # The whole file as a PDF, for an Office source, unless it is larger than
-    # RENDER_PREVIEW_MAX_PDF_BYTES.
     pdf: bytes | None
 
 
 SandboxFileType = Literal["file", "directory", "other"]
 
 
-# Why a path names nothing, other than a missing file.
 SandboxPathFault = Literal["escapes", "loop", "other"]
 
 
@@ -95,20 +84,12 @@ class SandboxPathInfo(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    # The entry itself exists, a broken link included.
     exists: bool
     is_link: bool
-    # A link's stored target, as text.
     link_target: str | None
-    # What the path names through its links; None when it names nothing
-    # (missing or a broken link) or with `error`.
     type: SandboxFileType | None
-    # Permission bits (mode & 0o777) of what the path names.
     mode: int | None
-    # Equal for two paths that name one file.
     identity: tuple[int, int] | None
-    # Why the path names nothing, other than a missing file: a link leads
-    # out of the session directory, the links loop, or another error.
     error: SandboxPathFault | None
 
 
@@ -120,7 +101,6 @@ class ExecOutputDelta(BaseModel):
     text: str
 
 
-# How a command ended.
 ExecCompletionName = Literal["exited", "signaled", "canceled", "deadline_exceeded"]
 
 
@@ -129,23 +109,15 @@ class ExecCommandResult(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    # The output of this call that the byte cap kept: the first and the last
-    # half of EXEC_CALL_OUTPUT_MAX_BYTES, in arrival order, with
-    # `omitted_chars` characters dropped between them.
     head: str
     tail: str
     omitted_chars: int
-    # Set while the command runs: pass it to write_stdin.
     session_id: str | None
     # Set when the command exited. None while it runs, or when a signal,
     # an interrupt or its deadline ended it.
     exit_code: int | None
-    # Set after the end. None while the command runs, or when the daemon
-    # reported no kind of end.
     completion: ExecCompletionName | None
     wall_time_seconds: float
-    # True when the byte cap dropped output, or the daemon lost some; a
-    # reader's own cut does not count.
     truncated: bool
 
     @property
@@ -167,7 +139,6 @@ class TenantSandboxPlan(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     tier: SandboxTier
-    # The subscription's seats; None when unknown (no billing).
     seats: int | None = None
 
 
@@ -177,6 +148,5 @@ class RunningSandbox(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     tenant_id: str
-    # Unique for this run of the VM or container; a restart gets a new key.
     instance_key: str
     started_at: datetime | None

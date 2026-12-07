@@ -59,16 +59,15 @@ class InjectionResult(BaseModel):
 
 
 class McpRpcKind(str, Enum):
-    PLUMBING = "PLUMBING"  # forward ungated (creds injected)
-    TOOL_CALL = "TOOL_CALL"  # gate per tool name
-    UNCLASSIFIABLE = "UNCLASSIFIABLE"  # fail closed — deny
+    PLUMBING = "PLUMBING"
+    TOOL_CALL = "TOOL_CALL"
+    UNCLASSIFIABLE = "UNCLASSIFIABLE"
 
 
 class McpRpcClassification(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     kind: McpRpcKind
-    # Tool names of every `tools/call` in the (possibly batched) body, in order.
     tool_names: tuple[str, ...] = ()
 
 

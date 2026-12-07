@@ -4,8 +4,6 @@ import {
   type StartedUpload,
 } from "@/api/files/upload";
 
-// The seam between the upload engine and the byte transfer: a foreground impl now, a background
-// impl injected later via `configureUploadTransport` without the engine knowing which runs.
 export type UploadHandle = StartedUpload;
 
 export interface UploadTransport {

@@ -18,14 +18,10 @@ from mitmproxy import http
 
 from onyx.sandbox_proxy.models import McpRpcClassification, McpRpcKind
 
-# The action of an MCP request that does not parse. It is always blocked.
 MCP_UNCLASSIFIABLE_ACTION_TYPE = "mcp.unclassifiable"
 
 _TOOL_CALL_METHOD = "tools/call"
 
-# Non-invocation JSON-RPC methods that operate the MCP session. Kept as an
-# explicit allowlist (plus the notifications/* prefix) so an unknown method
-# fails closed rather than riding through with injected credentials.
 _PLUMBING_METHODS = frozenset(
     {
         "initialize",
@@ -64,7 +60,6 @@ def classify_mcp_request(request: http.Request) -> McpRpcClassification:
       name, a message or ``params`` with two keys that differ only in case) →
       ``UNCLASSIFIABLE``.
     """
-    # Upgraded streams bypass HTTP request checks. MCP uses HTTP and SSE only.
     if "upgrade" in request.headers or "upgrade" in {
         token.strip().lower()
         for token in request.headers.get("connection", "").split(",")

@@ -11,8 +11,6 @@ import type { Credential } from "@/lib/credentials/types";
 import type { Connector } from "@/lib/connectors/types";
 import { ConnectorCredentialPairStatus } from "@/lib/connectors/types";
 import type { PermissionsOf } from "@/lib/permissions/resource-actions";
-// Imported from the module itself, not the barrel: the barrel re-exports
-// shapes that import from here, and the enum is a runtime value.
 import { ValidSources } from "@/lib/connectors/types/source";
 
 export enum ThemePreference {
@@ -35,7 +33,6 @@ export interface UserPreferences {
   temperature_default?: number | null;
   reasoning_effort_default?: ReasoningEffortOverride | null;
   theme_preference: ThemePreference | null;
-  // UI language, mirrors the backend SupportedLanguage enum
   language: Locale | null;
   chat_background: string | null;
   default_app_mode: "AUTO" | "CHAT" | "SEARCH";
@@ -44,10 +41,8 @@ export interface UserPreferences {
   motion: Motion;
   popup_dismissal: PopupDismissal;
   dynamic_conversations: boolean;
-  // Input preferences
   paste_as_tile?: boolean;
   interrupt_on_send?: boolean;
-  // Voice preferences
   voice_auto_send?: boolean;
   voice_auto_playback?: boolean;
   voice_playback_speed?: number;
@@ -140,20 +135,12 @@ export interface User {
   /** Null when the user has no profile photo. See `buildUserProfileImageUrl`. */
   profile_image_file_id?: string | null;
   is_anonymous_user?: boolean;
-  // If user does not have a configured password
-  // (i.e.) they are using an oauth flow
-  // or are in a no-auth situation
-  // we don't want to show them things like the reset password
-  // functionality
   password_configured?: boolean;
   tenant_info?: TenantInfo | null;
   personalization?: UserPersonalization;
   effective_permissions?: string[];
   is_admin?: boolean;
-  // True if the user manages any group (drives manager nav visibility).
   is_group_manager?: boolean;
-  // effective tokens plus the scoped manager bundle; source for coarse admin-reach
-  // checks (nav, page access). Server-computed so the client never re-derives policy.
   admin_capabilities?: string[];
 }
 
@@ -276,9 +263,6 @@ export interface IndexAttemptProgress {
   eta_seconds: number | null;
 }
 
-// Mirror of `onyx.db.index_attempt_metrics_models.IndexAttemptStage`. The
-// declaration order is the canonical pipeline order, which the API serializes
-// and the stage details popover renders. Keep in sync with the Python enum.
 export const INDEX_ATTEMPT_STAGES = [
   "CONNECTOR_VALIDATION",
   "PERMISSION_VALIDATION",
@@ -349,7 +333,6 @@ export interface ConnectorIndexingStatus<
   ConnectorConfigType,
   ConnectorCredentialType,
 > extends ConnectorStatus<ConnectorConfigType, ConnectorCredentialType> {
-  // Inlcude data only necessary for indexing statuses in admin page
   last_success: string | null;
   last_status: ValidStatuses | null;
   last_finished_status: ValidStatuses | null;
@@ -370,7 +353,6 @@ export interface ConnectorIndexingStatusLite {
   last_status: ValidStatuses | null;
   last_success: string | null;
   is_editable: boolean;
-  // per-action affordance map for the requesting user (mirrors the write-side gate)
   permissions: PermissionsOf<"CCPair">;
   docs_indexed: number;
   in_repeated_error_state: boolean;
@@ -460,22 +442,18 @@ export type ConnectorSummary = {
   active: number;
   public: number;
   totalDocsIndexed: number;
-  errors: number; // New field for error count
+  errors: number;
 };
 
 export type GroupedConnectorSummaries = Record<ValidSources, ConnectorSummary>;
-
-// DELETION
 
 export interface DeletionAttemptSnapshot {
   connector_id: number;
   credential_id: number;
   status: TaskStatus;
-  // When the running deletion took its fence, null while it only waits to start.
   started_at: string | null;
 }
 
-// DOCUMENT SETS
 export interface CCPairDescriptor<ConnectorType, CredentialType> {
   id: number;
   name: string;
@@ -496,7 +474,6 @@ export interface FederatedConnectorDescriptor {
   entities: Record<string, any>;
 }
 
-// Simplified interfaces with minimal data
 export interface CCPairSummary {
   id: number;
   name: string;
@@ -520,7 +497,6 @@ export interface DocumentSetSummary {
   is_public: boolean;
   users: string[];
   groups: number[];
-  // per-action affordance map for the requesting user (mirrors the write-side gate)
   permissions: PermissionsOf<"DocumentSet">;
   federated_connector_summaries: FederatedConnectorSummary[];
 }
@@ -531,7 +507,6 @@ export interface Tag {
   source: ValidSources;
 }
 
-// STANDARD ANSWERS
 export interface StandardAnswerCategory {
   id: number;
   name: string;
@@ -545,8 +520,6 @@ export interface StandardAnswer {
   match_any_keywords: boolean;
   categories: StandardAnswerCategory[];
 }
-
-// SLACK BOT CONFIGS
 
 export type AnswerFilterOption =
   | "well_answered_postfilter"
@@ -615,11 +588,9 @@ export type UserGroupMember = Pick<
 export interface UserGroup {
   id: number;
   name: string;
-  // Empty when the list was fetched without members; use member_count.
   users: UserGroupMember[];
   member_count: number;
   active_member_count: number;
-  // ids of members who manage this group (drives the Make/Revoke Manager toggle)
   manager_ids: string[];
   cc_pairs: CCPairDescriptor<any, any>[];
   document_sets: DocumentSetSummary[];
@@ -627,29 +598,20 @@ export interface UserGroup {
   is_up_to_date: boolean;
   is_up_for_deletion: boolean;
   is_default: boolean;
-  // Members may start incognito chats while the workspace availability
-  // setting is groups-only.
   incognito_enabled: boolean;
-  // Server-stamped affordance map; fail-closed (absent = denied).
   permissions?: PermissionsOf<"UserGroup">;
 }
 
-// Mirrors `IncognitoAvailability` in backend/onyx/server/security/models.py.
 export type IncognitoAvailability = "off" | "everyone" | "groups";
 
-// Mirrors `IncognitoRecordMode` in backend/onyx/db/enums.py.
 export type IncognitoRecordMode = "full_history" | "usage_only";
 
-// Mirrors `SSRFProtectionLevel` in backend/onyx/server/security/models.py.
 export type SSRFProtectionLevel =
   | "validate_all"
   | "validate_llm"
   | "allow_private_network"
   | "disabled";
 
-// Read shape of GET /admin/security: effective, env-merged settings (see
-// `SecuritySettings` in backend/onyx/server/security/models.py). Only the
-// jwt_* fields are nullable, null meaning that check is off.
 export interface SecuritySettings {
   user_directory_admin_only: boolean;
   incognito_availability: IncognitoAvailability;
@@ -687,7 +649,6 @@ export type AuditEventCategory =
   | "llm_gateway"
   | "file_download";
 
-// An OCSF class of the audit stream, or the credential-access stream.
 export type AuditStatusClass =
   | "authentication"
   | "account_change"
@@ -710,7 +671,6 @@ export interface AuditStreamStatus {
   classes: AuditClassStatus[];
 }
 
-// Federated Connector Types
 export interface ConfigurationFieldSpec {
   type: string;
   description: string;
@@ -725,7 +685,6 @@ export interface ConfigurationSchemaResponse {
   configuration: Record<string, ConfigurationFieldSpec>;
 }
 
-// The user's OAuth connection to a federated connector.
 export interface FederatedConnectorOAuthStatus {
   federated_connector_id: number;
   source: string;

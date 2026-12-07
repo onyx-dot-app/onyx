@@ -32,9 +32,7 @@ logger = setup_logger()
 
 admin_router = APIRouter(prefix="/admin/security")
 
-# Single-tenant only, reject in multi-tenant where it would never enforce.
 _PASSWORD_LOCKDOWN_FIELDS = frozenset({"password_auth_enabled"})
-# The audit stream is Enterprise only, so its settings are too.
 _AUDIT_FIELDS = frozenset({"audit_event_categories", "audit_include_query_text"})
 
 
@@ -91,8 +89,6 @@ async def put_security_settings_endpoint(
         except UnsafeSSOUrl as e:
             raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e))
 
-    # A clear refusal instead of silently storing an override the env pin
-    # would render inert.
     pinned_in_payload = present_keys & env_pinned_active_fields()
     if pinned_in_payload:
         raise OnyxError(
@@ -109,8 +105,6 @@ async def put_security_settings_endpoint(
             + ", ".join(sorted(lockdown_in_payload)),
         )
 
-    # Primary boundary for operator-locked fields. The storage layer also
-    # strips them; this gives admins a clear 403 instead of a silent no-op.
     if MULTI_TENANT:
         locked_in_payload = present_keys & OPERATOR_LOCKED_FIELDS
         if locked_in_payload:
@@ -120,7 +114,6 @@ async def put_security_settings_endpoint(
                 + ", ".join(sorted(locked_in_payload)),
             )
 
-    # Turning it off is always allowed; turning it on is Business+ only.
     if (
         "allow_connector_group_restrictions" in present_keys
         and overrides.allow_connector_group_restrictions
@@ -142,5 +135,4 @@ async def put_security_settings_endpoint(
         )
 
     actor = actor_from_user(user)
-    # Sync DB + Redis IO — offload so the event loop isn't blocked.
     return await run_in_threadpool(apply_patch, overrides, present_keys, actor)

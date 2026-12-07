@@ -23,7 +23,6 @@ from tests.external_dependency_unit.integration_helpers import (
 
 def _legacy_mcp_tool(db_session: Session) -> Tool:
     integration, server = make_mcp_integration(db_session)
-    # The integrations migration keeps the MCP server's old ``tool`` rows.
     tool = Tool(
         name="legacy_mcp_action",
         description="Migrated MCP action",

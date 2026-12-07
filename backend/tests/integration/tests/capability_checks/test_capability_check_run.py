@@ -34,7 +34,6 @@ from tests.integration.common_utils.test_models import DATestUser
 
 _MOCK_CONFIG: dict[str, Any] = {
     "mock_server_host": "localhost",
-    # A closed local port: instantiation fails fast without leaving the host.
     "mock_server_port": 9,
 }
 
@@ -76,17 +75,14 @@ def _poll_until_run_status(
 def test_credential_scoped_run_completes_and_persists_a_report(
     admin_user: DATestUser,
 ) -> None:
-    # Precondition.
     credential = CredentialManager.create(
         source=DocumentSource.MOCK_CONNECTOR, user_performing_action=admin_user
     )
 
-    # Under test.
     response = client.post(
         _check_url(credential.id), json={}, headers=admin_user.headers
     )
 
-    # Postcondition.
     response.raise_for_status()
     accepted = response.json()
     assert accepted["run_status"] == CapabilityReportRunStatus.RUNNING.value
@@ -100,34 +96,28 @@ def test_credential_scoped_run_completes_and_persists_a_report(
     report = completed["report"]
     assert report["connector_id"] is None
     assert report["trigger"] == CapabilityCheckTrigger.MANUAL.value
-    # The mock connector has no settings probe, so the run holds no check.
     assert report["check_results"] == []
     indexing_verdict = report["verdicts"][CredentialCapability.INDEXING.value]
     assert indexing_verdict == CapabilityVerdict.SKIPPED.value
 
 
 def test_connector_scoped_run_carries_the_config_hash(admin_user: DATestUser) -> None:
-    # Precondition.
     credential = CredentialManager.create(
         source=DocumentSource.MOCK_CONNECTOR, user_performing_action=admin_user
     )
     connector = ConnectorManager.create(
         source=DocumentSource.MOCK_CONNECTOR,
-        # The mock connector is checkpoint-based and rejects the manager's
-        # LOAD_STATE default at instantiation.
         input_type=InputType.POLL,
         connector_specific_config=_MOCK_CONFIG,
         user_performing_action=admin_user,
     )
 
-    # Under test.
     response = client.post(
         _check_url(credential.id),
         json={"connector_id": connector.id},
         headers=admin_user.headers,
     )
 
-    # Postcondition.
     response.raise_for_status()
     assert response.json()["connector_id"] == connector.id
     completed = _poll_until_run_status(
@@ -165,12 +155,10 @@ def test_second_trigger_while_a_run_is_active_is_a_noop(
         db_session.commit()
     assert started_at is not None
 
-    # Under test.
     response = client.post(
         _check_url(credential.id), json={}, headers=admin_user.headers
     )
 
-    # Postcondition.
     response.raise_for_status()
     snapshot = response.json()
     assert snapshot["run_status"] == CapabilityReportRunStatus.RUNNING.value
@@ -202,9 +190,6 @@ def _seed_running_mark(
 def test_run_past_its_deadline_reads_failed_and_rerun_replaces_it(
     admin_user: DATestUser,
 ) -> None:
-    # Precondition.
-    # A fresh mark whose deadline passed: the worker died before renewing it,
-    # and the sweep has not retired it yet.
     credential = CredentialManager.create(
         source=DocumentSource.MOCK_CONNECTOR, user_performing_action=admin_user
     )
@@ -215,18 +200,15 @@ def test_run_past_its_deadline_reads_failed_and_rerun_replaces_it(
         deadline_at=datetime.now(timezone.utc) - timedelta(seconds=1),
     )
 
-    # Under test and postcondition (the read shows the dead run).
     read = client.get(_report_url(credential.id), headers=admin_user.headers)
     read.raise_for_status()
     assert read.json()["run_status"] == CapabilityReportRunStatus.FAILED_TO_RUN.value
     assert read.json()["progress"] is None
 
-    # Under test.
     response = client.post(
         _check_url(credential.id), json={}, headers=admin_user.headers
     )
 
-    # Postcondition.
     response.raise_for_status()
     snapshot = response.json()
     assert snapshot["run_status"] == CapabilityReportRunStatus.RUNNING.value
@@ -239,8 +221,6 @@ def test_run_past_its_deadline_reads_failed_and_rerun_replaces_it(
 def test_rerun_replaces_a_live_run_started_minutes_ago(
     admin_user: DATestUser,
 ) -> None:
-    # Precondition.
-    # A mark within its deadline but started long before the Re-run click.
     credential = CredentialManager.create(
         source=DocumentSource.MOCK_CONNECTOR, user_performing_action=admin_user
     )
@@ -251,12 +231,10 @@ def test_rerun_replaces_a_live_run_started_minutes_ago(
         deadline_at=datetime.now(timezone.utc) + timedelta(hours=1),
     )
 
-    # Under test.
     response = client.post(
         _check_url(credential.id), json={}, headers=admin_user.headers
     )
 
-    # Postcondition.
     response.raise_for_status()
     assert datetime.fromisoformat(response.json()["run_started_at"]) > started_at
     _poll_until_run_status(
@@ -265,25 +243,21 @@ def test_rerun_replaces_a_live_run_started_minutes_ago(
 
 
 def test_config_without_connector_id_is_invalid_input(admin_user: DATestUser) -> None:
-    # Precondition.
     credential = CredentialManager.create(
         source=DocumentSource.MOCK_CONNECTOR, user_performing_action=admin_user
     )
 
-    # Under test.
     response = client.post(
         _check_url(credential.id),
         json={"connector_specific_config": {"mock_server_host": "localhost"}},
         headers=admin_user.headers,
     )
 
-    # Postcondition.
     assert response.status_code == 400
     assert response.json()["error_code"] == "INVALID_INPUT"
 
 
 def test_connector_source_mismatch_is_invalid_input(admin_user: DATestUser) -> None:
-    # Precondition.
     credential = CredentialManager.create(
         source=DocumentSource.MOCK_CONNECTOR, user_performing_action=admin_user
     )
@@ -291,14 +265,12 @@ def test_connector_source_mismatch_is_invalid_input(admin_user: DATestUser) -> N
         source=DocumentSource.FILE, user_performing_action=admin_user
     )
 
-    # Under test.
     response = client.post(
         _check_url(credential.id),
         json={"connector_id": file_connector.id},
         headers=admin_user.headers,
     )
 
-    # Postcondition.
     assert response.status_code == 400
     assert response.json()["error_code"] == "INVALID_INPUT"
 
@@ -306,10 +278,8 @@ def test_connector_source_mismatch_is_invalid_input(admin_user: DATestUser) -> N
 def test_unknown_credential_maps_to_credential_not_found(
     admin_user: DATestUser,
 ) -> None:
-    # Under test.
     response = client.post(_check_url(999_999_999), json={}, headers=admin_user.headers)
 
-    # Postcondition.
     assert response.status_code == 404
     assert response.json()["error_code"] == "CREDENTIAL_NOT_FOUND"
 
@@ -317,19 +287,16 @@ def test_unknown_credential_maps_to_credential_not_found(
 def test_unknown_connector_maps_to_connector_not_found(
     admin_user: DATestUser,
 ) -> None:
-    # Precondition.
     credential = CredentialManager.create(
         source=DocumentSource.MOCK_CONNECTOR, user_performing_action=admin_user
     )
 
-    # Under test.
     response = client.post(
         _check_url(credential.id),
         json={"connector_id": 999_999_999},
         headers=admin_user.headers,
     )
 
-    # Postcondition.
     assert response.status_code == 404
     assert response.json()["error_code"] == "CONNECTOR_NOT_FOUND"
 
@@ -337,7 +304,6 @@ def test_unknown_connector_maps_to_connector_not_found(
 def test_trigger_requires_connector_management_permission(
     basic_user: DATestUser,
 ) -> None:
-    # Under test and postcondition.
     response = client.post(_check_url(1), json={}, headers=basic_user.headers)
     assert response.status_code == 403
     assert response.json()["error_code"] == "INSUFFICIENT_PERMISSIONS"
@@ -346,9 +312,6 @@ def test_trigger_requires_connector_management_permission(
 def test_sweep_retires_a_dead_run_and_retrigger_recovers(
     admin_user: DATestUser,
 ) -> None:
-    # Precondition.
-    # A completed report, then a RUNNING mark past its deadline: a run that
-    # died without a trace.
     credential = CredentialManager.create(
         source=DocumentSource.MOCK_CONNECTOR, user_performing_action=admin_user
     )
@@ -378,8 +341,6 @@ def test_sweep_retires_a_dead_run_and_retrigger_recovers(
         )
         db_session.commit()
 
-    # Under test.
-    # The sweep the beat schedule fires every ten minutes.
     client_app.send_task(
         OnyxCeleryTask.CHECK_FOR_STALE_CAPABILITY_RUNS,
         kwargs={"tenant_id": get_current_tenant_id()},
@@ -387,11 +348,6 @@ def test_sweep_retires_a_dead_run_and_retrigger_recovers(
         expires=300,
     )
 
-    # Postcondition.
-    # The dead run surfaces as FAILED_TO_RUN with the previous report preserved
-    # unchanged, and a re-trigger recovers the scope. Nothing runs between the
-    # two reads (the dead mark was crafted directly, with no task behind it), so
-    # equality is deterministic.
     retired = _poll_until_run_status(
         credential.id,
         None,
@@ -410,7 +366,6 @@ def test_sweep_retires_a_dead_run_and_retrigger_recovers(
 
 
 def test_config_override_is_validated(admin_user: DATestUser) -> None:
-    # Precondition.
     credential = CredentialManager.create(
         source=DocumentSource.MOCK_CONNECTOR, user_performing_action=admin_user
     )
@@ -421,7 +376,6 @@ def test_config_override_is_validated(admin_user: DATestUser) -> None:
         user_performing_action=admin_user,
     )
 
-    # Under test.
     response = client.post(
         _check_url(credential.id),
         json={
@@ -431,6 +385,5 @@ def test_config_override_is_validated(admin_user: DATestUser) -> None:
         headers=admin_user.headers,
     )
 
-    # Postcondition.
     assert response.status_code == 400
     assert "mock_server_port" in response.text

@@ -74,9 +74,6 @@ export function useSearchFilters(): SearchFilters {
     setSelectedTags([]);
   }, []);
 
-  // Memoized so the identity changes only when a filter does. Consumers read
-  // this through a context, where a fresh object every render would re-render
-  // all of them for nothing.
   return useMemo(
     () => ({
       clearFilters,

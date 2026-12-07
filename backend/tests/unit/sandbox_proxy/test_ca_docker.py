@@ -31,8 +31,6 @@ def test_persist_writes_correct_modes(tmp_path: Path) -> None:
 
     cert_path = tmp_path / "ca" / "ca.crt"
     key_path = tmp_path / "ca" / "ca.key"
-    # 0o644 cert so sandboxes mounting RO can read; 0o600 key so only root can
-    # read it when that same volume is mounted into Docker sandboxes.
     assert cert_path.stat().st_mode & 0o777 == 0o644
     assert key_path.stat().st_mode & 0o777 == 0o600
 
@@ -41,8 +39,6 @@ def test_persist_conflict_raises_when_cert_present(tmp_path: Path) -> None:
     store = _store(tmp_path)
     store.persist(_CERT, _KEY)
 
-    # Second call simulates a racing replica losing on O_EXCL. CABootstrap
-    # catches CAStoreConflictError and re-load()s the winner's CA.
     with pytest.raises(CAStoreConflictError):
         store.persist(_CERT, _KEY)
 
@@ -51,7 +47,6 @@ def test_load_with_cert_but_missing_key_fails_loud(tmp_path: Path) -> None:
     root = tmp_path / "ca"
     root.mkdir(parents=True)
     (root / "ca.crt").write_bytes(_CERT)
-    # No ca.key -- simulates a crash between cert and key write.
 
     with pytest.raises(RuntimeError, match="key is missing"):
         FileCAStore(root=root).load()
@@ -67,7 +62,6 @@ def test_load_with_key_but_missing_cert_fails_loud(tmp_path: Path) -> None:
 
 
 def test_persist_creates_root_if_missing(tmp_path: Path) -> None:
-    # `tmp_path/ca` does not yet exist; persist should mkdir it.
     store = FileCAStore(root=tmp_path / "fresh" / "ca")
     store.persist(_CERT, _KEY)
 

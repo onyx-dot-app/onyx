@@ -73,7 +73,6 @@ def fetch_per_user_query_analytics(
             ChatSession.user_id,
         )
         .join(ChatSession, ChatSession.id == ChatMessage.chat_session_id)
-        # Include chats that have no explicit feedback instead of dropping them
         .join(
             ChatMessageFeedback,
             ChatMessageFeedback.chat_message_id == ChatMessage.id,
@@ -105,9 +104,6 @@ def fetch_onyxbot_analytics(
     Number of instances of Negative feedback OR Needing additional help
         (only counting the last feedback)
     """
-    # Get every chat session in the time range which is a Onyxbot flow
-    # along with the first Assistant message which is the response to the user question.
-    # Generally there should not be more than one AI message per chat session of this type
     subquery_first_ai_response = (
         db_session.query(
             ChatMessage.chat_session_id.label("chat_session_id"),
@@ -127,8 +123,6 @@ def fetch_onyxbot_analytics(
         .subquery()
     )
 
-    # Get the chat message ids and most recent feedback for each of those chat messages,
-    # not including the messages that have no feedback
     subquery_last_feedback = (
         db_session.query(
             ChatMessageFeedback.chat_message_id.label("chat_message_id"),
@@ -141,8 +135,6 @@ def fetch_onyxbot_analytics(
     results = (
         db_session.query(
             func.count(ChatSession.id).label("total_sessions"),
-            # Need to explicitly specify this as False to handle the NULL case so the cases without
-            # feedback aren't counted against Onyxbot
             func.sum(
                 case(
                     (
@@ -161,17 +153,11 @@ def fetch_onyxbot_analytics(
             subquery_first_ai_response,
             ChatSession.id == subquery_first_ai_response.c.chat_session_id,
         )
-        # Combine the chat sessions with latest feedback to get the latest feedback for the first AI
-        # message of the chat session where the chat session is Onyxbot type and within the time
-        # range specified. Left/outer join used here to ensure that if no feedback, a null is used
-        # for the feedback id
         .outerjoin(
             subquery_last_feedback,
             subquery_first_ai_response.c.chat_message_id
             == subquery_last_feedback.c.chat_message_id,
         )
-        # Join the actual feedback table to get the feedback info for the sums
-        # Outer join because the "last feedback" may be null
         .outerjoin(
             ChatMessageFeedback,
             ChatMessageFeedback.id == subquery_last_feedback.c.max_feedback_id,

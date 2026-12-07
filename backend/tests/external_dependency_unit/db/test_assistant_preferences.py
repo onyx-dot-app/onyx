@@ -38,7 +38,6 @@ def test_a_write_keeps_each_list_that_it_leaves_out(
             saved = preferences[DEFAULT_PERSONA_ID]
             return saved.disabled_tool_ids, saved.disabled_integration_ids
 
-        # A tool-only write keeps the integrations.
         update_assistant_preferences_for_user_api(
             DEFAULT_PERSONA_ID,
             UserSpecificAssistantPreference(disabled_tool_ids=[8]),
@@ -46,7 +45,6 @@ def test_a_write_keeps_each_list_that_it_leaves_out(
             db_session,
         )
         assert saved_lists() == ([8], [3])
-        # An integration-only write keeps the tools.
         update_assistant_preferences_for_user_api(
             DEFAULT_PERSONA_ID,
             UserSpecificAssistantPreference(disabled_integration_ids=[]),
@@ -55,7 +53,6 @@ def test_a_write_keeps_each_list_that_it_leaves_out(
         )
         assert saved_lists() == ([8], [])
 
-        # The released mobile app writes and reads the ids as text.
         update_assistant_preferences_for_user_api(
             DEFAULT_PERSONA_ID,
             UserSpecificAssistantPreference.model_validate(
@@ -70,8 +67,6 @@ def test_a_write_keeps_each_list_that_it_leaves_out(
         assert saved.disabled_integration_ids == [3, 5]
         assert saved.model_dump()["disabled_plugin_ids"] == ["3", "5"]
 
-        # A plugin id from before the upgrade maps to no integration, so the
-        # write keeps the saved integrations.
         update_assistant_preferences_for_user_api(
             DEFAULT_PERSONA_ID,
             UserSpecificAssistantPreference.model_validate(

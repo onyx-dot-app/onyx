@@ -1,6 +1,5 @@
 import type { Tier } from "@/lib/tiers/types";
 
-// Mirrors backend `TokenResponse`.
 export interface PAT {
   id: number;
   name: string;
@@ -11,12 +10,10 @@ export interface PAT {
   scopes: string[] | null;
 }
 
-// Mirrors backend `CreatedTokenResponse`.
 export interface CreatedPAT extends PAT {
   token: string;
 }
 
-// Mirrors backend `PatScopeOption`.
 export interface PatScopeOption {
   scope: string;
   group_label: string;

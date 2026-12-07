@@ -62,7 +62,6 @@ def _org_tenant() -> FakeTenant:
         groups={GROUP: [BOB]},
         broken_users={CAROL},
         shared_drives={
-            # r1 sits in a limited-access folder: only the organizer sees it.
             "d1": SharedDrive(
                 members=[
                     _member(ALICE, DriveRole.ORGANIZER, user),
@@ -70,22 +69,17 @@ def _org_tenant() -> FakeTenant:
                 ],
                 files=["d1f1", "d1f2", "d1f3", "d1f4", "d1f5"],
                 restricted_files=["r1"],
-                # A shortcut to a file in the same drive.
                 shortcuts=[drive_file("d1f3", drive_id="d1", shortcut_id="s1")],
             ),
-            # Organizer is a group; bob is its only member.
             "d2": SharedDrive(
                 members=[_member(GROUP, DriveRole.ORGANIZER, PrincipalType.GROUP)],
                 files=["d2f1", "d2f2", "d2f3"],
-                # A shortcut into d1, which was listed in full before d2.
                 shortcuts=[drive_file("d1f4", drive_id="d1", shortcut_id="s2")],
             ),
-            # No organizer: listed by a reader, so it stays incomplete.
             "d3": SharedDrive(
                 members=[_member(BOB, DriveRole.READER, user)],
                 files=["d3f1", "d3f2"],
             ),
-            # Managed only from outside the domain: nobody here can list it.
             "d4": SharedDrive(
                 members=[_member(EXTERNAL, DriveRole.ORGANIZER, user)],
                 files=["d4f1"],
@@ -97,8 +91,6 @@ def _org_tenant() -> FakeTenant:
                 drive_file("a1", owner=ALICE),
                 drive_file("a2", owner=ALICE),
                 drive_file("a3", owner=ALICE),
-                # Shortcut targets: into a covered drive, to bob's file, and
-                # to alice's own file.
                 drive_file("d1f1", drive_id="d1", shortcut_id="s3"),
                 drive_file("b1", owner=BOB, shortcut_id="s4"),
                 drive_file("a1", owner=ALICE, shortcut_id="s5"),
@@ -130,7 +122,6 @@ _EXPECTED_ORG_FILES = {
     *("d2f1", "d2f2", "d2f3"),
     *("d3f1", "d3f2"),
     *("adm1", "a1", "a2", "a3", "a4", "b1", "b2"),
-    # carol's own pass failed, so her file arrives through a share.
     "c1",
     *("x1", "x2"),
 }
@@ -158,7 +149,6 @@ def test_each_file_is_yielded_exactly_once(
 
     with (
         tenant.patch(connector),
-        # Files per page, and files per inline call.
         patch.object(parallel_listing, "LISTING_PAGE_SIZE", pages_per_call),
         patch.object(parallel_listing, "INLINE_CALL_BUDGET_FILES", partitions_per_call),
     ):
@@ -185,7 +175,6 @@ def test_restricted_folder_is_listed_by_the_organizer() -> None:
     final = result.checkpoints[-1]
     assert "r1" in result.file_ids
     assert final.organizer_email_by_drive_id["d1"] == ALICE
-    # Reached through the group, and complete because the group is organizer.
     assert final.organizer_email_by_drive_id["d2"] == BOB
     assert final.incomplete_drive_ids == {"d3", "d4"}
     assert "d4" not in final.organizer_email_by_drive_id
@@ -207,11 +196,8 @@ def test_interrupted_call_loses_nothing() -> None:
         checkpoint = connector.build_dummy_checkpoint()
         for _ in range(200):
             saved_json = checkpoint.model_dump_json()
-            # First attempt: take one item, then crash before the checkpoint
-            # is returned.
             output = connector.load_from_checkpoint(0, 2_000_000_000, checkpoint)
             first = next(output, None)
-            # Conversion is patched out, so the stream carries retrieved files.
             if isinstance(first, RetrievedDriveFile) and first.error is None:
                 seen.add(first.drive_file["id"])
             output.close()
@@ -252,8 +238,6 @@ def test_checkpoint_size_does_not_grow_with_document_count() -> None:
             tenant.patch(connector),
             patch.object(parallel_listing, "LISTING_PAGE_SIZE", 50),
             patch.object(parallel_listing, "INLINE_CALL_BUDGET_FILES", 50),
-            # The tenant gives every file one modifiedTime, so a shard keeps
-            # ids up to this cap.
             patch.object(parallel_listing, "MAX_FRONTIER_IDS", 10),
         ):
             result = run_to_completion(connector, max_calls=5_000)
@@ -263,7 +247,6 @@ def test_checkpoint_size_does_not_grow_with_document_count() -> None:
     small = _largest_checkpoint(100)
     large = _largest_checkpoint(1_000)
 
-    # Page tokens carry an offset, so allow a few bytes of digits.
     assert large - small < 50
 
 
@@ -275,14 +258,10 @@ def test_owner_pass_suppresses_shared_copies_but_not_a_failed_owners() -> None:
         result = run_to_completion(connector)
 
     sources = Counter(result.file_ids)
-    # b1 is shared with alice and reached by her shortcut; bob's pass owns it.
     assert sources["b1"] == 1
-    # carol could not be impersonated, so alice's share is the one that counts.
     assert sources["c1"] == 1
 
 
-# Checkpoints that main's serial listing wrote, in its JSON format. Their
-# claims cover every file, so a listing that kept them would yield nothing.
 _MAIN_STAGE_CHECKPOINT: dict[str, Any] = {
     "has_more": True,
     "retrieved_folder_and_drive_ids": ["d1"],
@@ -377,28 +356,21 @@ def test_a_checkpoint_from_main_sends_its_folder_nodes_again() -> None:
     assert "sent_in_this_attempt" in old.seen_hierarchy_node_raw_ids
 
 
-# --- requested folders -------------------------------------------------------
-
-
 def _folder_tenant() -> FakeTenant:
     return FakeTenant(
         users=[ADMIN, ALICE, BOB],
         folders={
-            # Externally owned: each user sees a different limited subfolder,
-            # so only the union of both crawls is complete.
             "fext": Folder(
                 owner=EXTERNAL,
                 drive_id=None,
                 visible_files={ALICE: ["e1", "e2"], BOB: ["e2", "e3"]},
                 permission_emails=[ALICE, BOB, EXTERNAL],
             ),
-            # In bob's My Drive: bob as owner sees everything.
             "fbob": Folder(
                 owner=BOB,
                 drive_id=None,
                 visible_files={BOB: ["fb1", "fb2"], ALICE: ["fb1"]},
             ),
-            # Nested inside fbob and requested too.
             "fsub": Folder(
                 owner=BOB,
                 drive_id=None,
@@ -472,7 +444,6 @@ def test_specific_user_emails_limit_who_is_impersonated() -> None:
         result = run_to_completion(connector)
 
     final = result.checkpoints[-1]
-    # bob is only a reader of d1, so the organizer-only file stays hidden.
     assert set(result.file_ids) == {"d1f1", "d1f2", "d1f3", "d1f4", "d1f5"}
     assert final.organizer_email_by_drive_id["d1"] == BOB
     assert final.incomplete_drive_ids == {"d1"}
@@ -492,7 +463,6 @@ def test_server_error_on_member_read_fails_the_run() -> None:
 
 def test_target_whose_principals_all_fail_blocks_pruning() -> None:
     tenant = _folder_tenant()
-    # fext is planned for alice and bob; both fail at the impersonation gate.
     tenant.broken_users = {ALICE, BOB}
     connector = make_service_account_connector(shared_folder_urls=_folder_url("fext"))
 

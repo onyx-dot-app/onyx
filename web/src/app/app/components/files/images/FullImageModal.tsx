@@ -1,6 +1,5 @@
 "use client";
 
-// Adapted from T3 Code (MIT, github.com/pingdotgg/t3code).
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@opal/utils";
 import * as Dialog from "@radix-ui/react-dialog";

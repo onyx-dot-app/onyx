@@ -131,12 +131,9 @@ def session_on(schema_name: str, shard_name: str | None = None) -> Iterator[Sess
 
 
 def _raw(value: bytes) -> Any:
-    # Typed as bytes so the encrypted column's type decorator does not run.
     return bindparam(None, value, type_=LargeBinary)
 
 
-# Core statements only: `schema_translate_map` rewrites Table constructs, never
-# `text()`, so a raw string would reach the shared public schema.
 def insert_credential(db_session: Session, raw: bytes) -> int:
     credential_id = db_session.execute(
         CREDENTIAL_TABLE.insert()
@@ -266,7 +263,6 @@ class TestConversion:
             for credential_id in (legacy_id, plain_id):
                 raw = raw_credential(db_session, credential_id)
                 assert raw is not None and is_current_ciphertext(NEW, raw)
-                # The same string, spacing included: a JSON column is not re-dumped.
                 assert decrypt_with_keyring(RETIRED, raw).plaintext == CREDENTIAL_JSON
             assert (
                 decrypt_with_keyring(
@@ -446,7 +442,6 @@ class TestPartialSchemas:
             credential_id = insert_credential(
                 db_session, encrypt_with_keyring(OLD, CREDENTIAL_JSON)
             )
-            # The session's schema map sends the DDL to the scratch schema.
             db_session.execute(DropTable(PROVIDER_TABLE))
             db_session.commit()
             reports, absent = rotate_schema(
@@ -534,7 +529,6 @@ class TestConcurrentWriters:
         ):
             reports = run(schema, NEW, RotationMode.EXECUTE)
 
-        # The first swap lost; the revisit converted the writer's value.
         assert counts(reports, "credential.credential_json") == {
             ValueOutcome.CONVERTED: 1
         }
@@ -871,7 +865,6 @@ class TestPhysicalCoverage:
             (DEFAULT_SHARD, "head-rev"),
             (SECOND_SHARD, "head-rev"),
         ]
-        # The template goes first on each shard, before the tenant.
         assert [s.schema_name for s in report.schemas][:2] == [
             TENANT_TEMPLATE_SCHEMA,
             two_shards["tenant"],
@@ -1041,7 +1034,6 @@ class TestScript:
             ),
             patch(f"{ROTATION_MODULE}.get_cache_backend", return_value=None),
             patch(f"{ROTATION_MODULE}.MULTI_TENANT", False),
-            # The script scopes its own engine; the test keeps the fixture's.
             patch("scripts.reencrypt_secrets.SqlEngine.scoped_engine", _keep_engine),
         ):
             yield schema

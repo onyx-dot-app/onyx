@@ -45,7 +45,6 @@ def test_an_active_type_is_clamped_to_an_inert_image() -> None:
     assert response.media_type == "image/png"
     assert response.headers["content-disposition"] == 'inline; filename="logo.png"'
     assert response.headers["x-content-type-options"] == "nosniff"
-    # These routes have never sent a CSP, and the logo is embedded as an <img>.
     assert "content-security-policy" not in response.headers
 
 

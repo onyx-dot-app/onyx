@@ -45,25 +45,19 @@ if TYPE_CHECKING:
 
 logger = setup_logger()
 
-# Hostnames that should always be blocked
 BLOCKED_HOSTNAMES = {
-    # Localhost variations
     "localhost",
-    # Cloud metadata endpoints (defense-in-depth, IPs also blocked via _is_ip_private_or_reserved)
-    "169.254.169.254",  # AWS/Azure/GCP metadata IP
-    "fd00:ec2::254",  # AWS IPv6 metadata
+    "169.254.169.254",
+    "fd00:ec2::254",
     "metadata.azure.com",
     "metadata.google.internal",
     "metadata.gke.internal",
-    # Kubernetes internal
     "kubernetes.default",
     "kubernetes.default.svc",
     "kubernetes.default.svc.cluster.local",
 }
 
 
-# Always part of the targeted-block floor. The AWS IPv6 IMDS
-# address is a ULA (fc00::/7), not link-local, so the class checks miss it.
 _CLOUD_METADATA_NETWORKS: tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...] = (
     ipaddress.ip_network("169.254.0.0/16"),
     ipaddress.ip_network("fd00:ec2::254/128"),
@@ -102,9 +96,6 @@ def _is_ip_private_or_reserved(ip_str: str) -> bool:
     """
     try:
         ip = ipaddress.ip_address(ip_str)
-        # is_global returns True only for globally routable unicast addresses
-        # This excludes private, loopback, link-local, reserved, and unspecified
-        # We also need to explicitly check multicast as it's not covered by is_global
         return not ip.is_global or ip.is_multicast
     except ValueError:
         # If we can't parse the IP, consider it unsafe
@@ -216,36 +207,29 @@ def _validate_and_resolve_url(url: str) -> tuple[str, str, int]:
     if not url:
         raise ValueError("URL cannot be empty")
 
-    # Parse the URL
     try:
         parsed = urlparse(url)
     except Exception as e:
         raise ValueError(f"Invalid URL format: {e}")
 
-    # Validate scheme
     if parsed.scheme not in ("http", "https"):
         raise SSRFException(
             f"Invalid URL scheme '{parsed.scheme}'. Only http and https are allowed."
         )
 
-    # Get hostname
     hostname = parsed.hostname
     if not hostname:
         raise ValueError("URL must contain a hostname")
 
-    # Check for blocked hostnames
     hostname_lower = hostname.lower()
     if hostname_lower in BLOCKED_HOSTNAMES:
         raise SSRFException(f"Access to hostname '{hostname}' is not allowed.")
 
-    # Check for common SSRF bypass attempts
-    # Block URLs with credentials (user:pass@host)
     if parsed.username or parsed.password:
         raise SSRFException("URLs with embedded credentials are not allowed.")
 
     port = parsed.port or (443 if parsed.scheme == "https" else 80)
 
-    # Check if the hostname is already an IP address
     try:
         ip = ipaddress.ip_address(hostname)
         if _is_ip_private_or_reserved(str(ip)):
@@ -254,10 +238,8 @@ def _validate_and_resolve_url(url: str) -> tuple[str, str, int]:
             )
         return str(ip), hostname, port
     except ValueError:
-        # Not an IP address, proceed with DNS resolution
         pass
 
-    # Resolve hostname to IP addresses
     try:
         addr_info = socket.getaddrinfo(hostname, port)
     except socket.gaierror as e:
@@ -364,8 +346,6 @@ def validate_outbound_http_url(
     block_loopback = block_loopback_and_link_local
     block_link_local = block_loopback_and_link_local or block_link_local_only
 
-    # localhost names the loopback interface, so it is reachable wherever
-    # loopback addresses are; the other blocked names never are.
     loopback_allowed = allow_private_network and not block_loopback
     if hostname in BLOCKED_HOSTNAMES and not (
         hostname == "localhost" and loopback_allowed
@@ -383,7 +363,6 @@ def validate_outbound_http_url(
             )
         return normalized_url
 
-    # allow_private_network is False: reject all private/reserved targets.
     try:
         ip_obj = ipaddress.ip_address(hostname)
     except ValueError:
@@ -397,7 +376,6 @@ def validate_outbound_http_url(
             )
         return normalized_url
 
-    # Hostname (not a literal IP); skip the DNS-resolving guard at save time.
     if resolve_dns:
         _validate_and_resolve_url(normalized_url)
 
@@ -563,7 +541,6 @@ def ssrf_safe_request(
             method, url, validated_ip, hostname, port, headers, timeout, **kwargs
         )
 
-    # Validate and resolve the URL to get a safe IP
     validated_ip, original_hostname, port = _validate_and_resolve_url(url)
     return _pinned_request(
         method,
@@ -631,31 +608,25 @@ def ssrf_safe_get(
     if not follow_redirects:
         return response
 
-    # Manually follow redirects while validating each redirect URL
     redirect_count = 0
     current_url = url
 
-    # Callers may stream; close whichever response we hold if we don't return it.
     try:
         while response.is_redirect and redirect_count < MAX_REDIRECTS:
             redirect_count += 1
 
-            # Get the redirect location
             redirect_url = response.headers.get("Location")
             if not redirect_url:
                 break
 
-            # Handle relative redirects
             if not redirect_url.startswith(("http://", "https://")):
                 parsed_current = urlparse(current_url)
                 if redirect_url.startswith("/"):
                     redirect_url = f"{parsed_current.scheme}://{parsed_current.netloc}{redirect_url}"
                 else:
-                    # Relative path
                     base_path = parsed_current.path.rsplit("/", 1)[0]
                     redirect_url = f"{parsed_current.scheme}://{parsed_current.netloc}{base_path}/{redirect_url}"
 
-            # Validate and follow the redirect (this will raise SSRFException if invalid)
             response.close()
             current_url = redirect_url
             response = ssrf_safe_request(
@@ -770,7 +741,6 @@ class _SSRFGuardAdapter(HTTPAdapter):
     __attrs__ = [*HTTPAdapter.__attrs__, "_policy"]
 
     def __init__(self, policy: OutboundSSRFParams, **kwargs: Any) -> None:
-        # HTTPAdapter.__init__ calls init_poolmanager, which reads the policy.
         self._policy = policy
         super().__init__(**kwargs)
 
@@ -837,12 +807,9 @@ class _SSRFGuardAdapter(HTTPAdapter):
                 response = send_to(address)
                 break
             except requests.exceptions.ProxyError:
-                # A failed tunnel or proxy connection sends no part of the
-                # request, so the next address can take it.
                 continue
         else:
             response = send_to(addresses[-1])
-        # Redirects, cookies and callers read the request as it was sent.
         response.url = request.url
         response.request = request
         return response
@@ -857,7 +824,6 @@ class _SSRFGuardAdapter(HTTPAdapter):
             request, verify, cert
         )
         if isinstance(request, _ProxiedRequest) and host_params["scheme"] == "https":
-            # urllib3 pool keys the requests stubs do not list.
             pool_kwargs = cast(
                 "_PoolKwargs",
                 {
@@ -1070,7 +1036,6 @@ class SSRFGuardAsyncTransport(httpx.AsyncHTTPTransport):
             str(request.url), **self._policy._asdict(), resolve_dns=False
         )
         if self._proxied:
-            # The lookup blocks, and counts against the connect timeout.
             connect_timeout = request.extensions.get("timeout", {}).get("connect")
             try:
                 with anyio.fail_after(connect_timeout):
@@ -1206,7 +1171,6 @@ class BodyReadError(Exception):
 
 class BoundedBody(NamedTuple):
     content: bytes
-    # The body is longer than the limit; ``content`` holds the first part.
     truncated: bool
 
 
@@ -1236,7 +1200,6 @@ def read_bounded_body(
 
     def _on_deadline() -> None:
         deadline_hit.set()
-        # Shutting down the read side ends a read blocked on a stalled server.
         try:
             response.raw.shutdown()
         except Exception:
@@ -1249,7 +1212,6 @@ def read_bounded_body(
     total = 0
     truncated = False
     try:
-        # read1 returns what is available; urllib3 bounds decoded output.
         while chunk := response.raw.read1(_BODY_CHUNK_BYTES, decode_content=True):
             if deadline_hit.is_set():
                 break
@@ -1284,7 +1246,6 @@ def normalize_url(url: str) -> str:
     """
     parsed_url = urlparse(url)
 
-    # Reconstruct the URL without query string and fragment
     normalized = urlunparse(
         (
             parsed_url.scheme,
@@ -1320,7 +1281,6 @@ def mcp_server_url_problem(url: str) -> McpUrlProblem | None:
     """Why an MCP server URL cannot be a match key. Each viewer of a plugin
     sees the key, so a URL with a credential (user info, or a query or
     fragment value such as ``api_key``) is refused."""
-    # urlsplit drops tabs and line breaks, which can split a "${".
     if "${" in url.translate(_URL_DROPPED_CHARS):
         return "variable"
     try:
@@ -1355,14 +1315,10 @@ def normalize_mcp_server_url(url: str) -> str | None:
     if port is not None and port != _DEFAULT_PORTS[scheme]:
         host = f"{host}:{port}"
     return urlunsplit(
-        # All trailing slashes go, so normalizing a normalized URL changes
-        # nothing.
         (scheme, host, parts.path.rstrip("/"), parts.query, parts.fragment)
     )
 
 
-# Query parameters that tag the client and do not select a server, such as
-# Context7's `client=claude-code-plugin`. Others, such as a workspace, do.
 _MCP_CLIENT_TAG_PARAMS = frozenset({"client"})
 
 
@@ -1394,20 +1350,15 @@ def add_url_params(url: str, params: dict) -> str:
     Returns:
         URL with added parameters
     """
-    # Parse the URL
     parsed_url = urlparse(url)
 
-    # Get existing query parameters
     query_params = parse_qs(parsed_url.query)
 
-    # Update with new parameters
     for key, value in params.items():
         query_params[key] = [value]
 
-    # Build the new query string
     new_query = urlencode(query_params, doseq=True)
 
-    # Reconstruct the URL with the new query string
     new_url = urlunparse(
         (
             parsed_url.scheme,
@@ -1440,13 +1391,9 @@ def sanitize_next_url(next_url: str | None) -> str:
     if not next_url:
         return "/"
 
-    # Some browsers strip a leading control character and then reinterpret the
-    # remainder as scheme-relative (e.g. "\x01//evil.com" -> "//evil.com").
     if unicodedata.category(next_url[0])[0] == "C":
         return "/"
 
-    # Browsers treat backslashes as forward slashes, so normalize before the
-    # checks below — otherwise tricks like "/\\evil.com" slip past as a path.
     normalized = next_url.replace("\\", "/")
 
     # Reject protocol-relative ("//evil.com") and Chrome's absolute "///" form.
@@ -1456,7 +1403,6 @@ def sanitize_next_url(next_url: str | None) -> str:
     try:
         parsed = urlparse(normalized)
     except ValueError:
-        # Malformed input (e.g. invalid IPv6 literal) — fall back to safe default.
         return "/"
 
     if parsed.scheme or parsed.netloc:

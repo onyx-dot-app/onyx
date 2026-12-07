@@ -56,7 +56,6 @@ export async function logout(): Promise<Response> {
   });
   if (response.ok) {
     invalidateChatDraftWrites();
-    // The craft keys clear data that older versions saved.
     removeStorageKeys("session", [
       "onyx:craft:",
       draftKey("craft", ""),
@@ -66,8 +65,6 @@ export async function logout(): Promise<Response> {
     useUnseenRuns.getState().clearAll();
     clearWindowPlaces();
     removeStorageKeys("local", [draftKey("chat", "")]);
-    // Drop the cached /api/me so any subsequent useCurrentUser read does not
-    // hand callers the just-signed-out user from the SWR dedup window.
     await mutate(SWR_KEYS.me, null, { revalidate: false });
   }
   return response;

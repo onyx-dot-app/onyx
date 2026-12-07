@@ -16,21 +16,11 @@ import (
 )
 
 const (
-	defaultSkillSource = ".claude/skills/agent-context"
-	// Parent of the default checkout. A checkout of the internal infra repo
-	// under another name here (an older default) is still found.
-	skillSourceParent = ".claude/skills"
-	// Checkout location used before the skills moved into the internal infra
-	// repo, still honored when it is the only checkout on disk.
-	legacySkillSource = ".claude/skills/onyx-llm-context"
-	claudeMDFile      = ".claude/CLAUDE.md"
-	// Repo-relative home of on-demand skills. Claude, Codex and Cursor read
-	// it through the .claude/skills, .codex/skills and .cursor/skills symlinks.
-	projectSkillsDir = ".agents/skills"
-	// The skills live in the agent-context/ subdirectory of the internal infra
-	// repo, a private repo that is large, so --clone fetches only that
-	// subdirectory. This env var overrides the repo (owner/name); see
-	// resolveInternalRepo.
+	defaultSkillSource  = ".claude/skills/agent-context"
+	skillSourceParent   = ".claude/skills"
+	legacySkillSource   = ".claude/skills/onyx-llm-context"
+	claudeMDFile        = ".claude/CLAUDE.md"
+	projectSkillsDir    = ".agents/skills"
 	agentContextRepoEnv = "ODS_AGENT_CONTEXT_REPO"
 	agentContextDir     = "agent-context"
 
@@ -39,8 +29,6 @@ const (
 	agentCodex      = "codex"
 )
 
-// knownAgents maps each supported --agent value to its installer. Every
-// installer regenerates its output, so reruns update in place.
 var knownAgents = map[string]func(
 	cmd *cobra.Command, ui *installUI, skills []agentContextSkill, repoRoot string, copyMode bool,
 ) error{
@@ -171,9 +159,6 @@ onyx-llm-context repo still work.`,
 	return cmd
 }
 
-// findAgentContextCheckout returns the first directory under parent that holds
-// agent-context/, or "" when there is none. It finds checkouts made at an
-// older default location.
 func findAgentContextCheckout(parent string) string {
 	entries, err := os.ReadDir(parent)
 	if err != nil {
@@ -188,9 +173,6 @@ func findAgentContextCheckout(parent string) string {
 	return ""
 }
 
-// cloneAgentContext makes a shallow, sparse checkout of url at dest holding
-// only agent-context/, since the internal infra repo is large and the rest is
-// not needed.
 func cloneAgentContext(cmd *cobra.Command, url, dest string) error {
 	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Cloning %s (%s/ only) → %s\n", url, agentContextDir, dest)
 	steps := [][]string{
@@ -203,7 +185,6 @@ func cloneAgentContext(cmd *cobra.Command, url, dest string) error {
 		gitCmd.Stderr = cmd.ErrOrStderr()
 		if err := gitCmd.Run(); err != nil {
 			if i > 0 {
-				// A half-configured checkout would be mistaken for a good one on the next run.
 				_ = os.RemoveAll(dest)
 			}
 			if i == 0 {
@@ -227,7 +208,6 @@ func cloneAgentContext(cmd *cobra.Command, url, dest string) error {
 // stale install is better than none. Local edits that do not conflict
 // survive the update.
 func pullSource(cmd *cobra.Command, source string) {
-	// Not a git checkout (an exported copy, say): nothing to update.
 	if _, err := os.Stat(filepath.Join(source, ".git")); os.IsNotExist(err) {
 		return
 	} else if err != nil {
@@ -254,9 +234,6 @@ func pullSource(cmd *cobra.Command, source string) {
 	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Pulled  %s (%s)\n", source, summary)
 }
 
-// resolveAgents maps the --agent values to installers, in the given order and
-// deduplicated. An unknown agent is an error rather than a skip, so a typo
-// never reads as a successful install.
 func resolveAgents(agents []string) (
 	[]func(*cobra.Command, *installUI, []agentContextSkill, string, bool) error, error,
 ) {
@@ -291,7 +268,6 @@ func installClaudeSkills(
 	return linkManualSkills(cmd, ui, skills, repoRoot, copyMode)
 }
 
-// installEnforcedSkills writes @imports for all enforced skills into .claude/CLAUDE.md at the repo root.
 func installEnforcedSkills(
 	cmd *cobra.Command, skills []agentContextSkill, repoRoot string,
 ) error {
@@ -322,17 +298,12 @@ func installEnforcedSkills(
 	return nil
 }
 
-// linkManualSkills symlinks each on-demand skill directory into the repo's
-// .agents/skills, which .claude/skills, .codex/skills and .cursor/skills point
-// at. The links are git-excluded, and a skill named like a committed one is
-// skipped, so an install never dirties the tree or replaces a repo skill.
 func linkManualSkills(
 	cmd *cobra.Command, ui *installUI, skills []agentContextSkill, repoRoot string, copyMode bool,
 ) error {
 	if len(skills) == 0 {
 		return nil
 	}
-	// Claude and Codex share one directory; one pass is enough.
 	if ui.manualSkillsLinked {
 		return nil
 	}
@@ -347,19 +318,14 @@ func linkManualSkills(
 
 	skillsDir := filepath.Join(repoRoot, projectSkillsDir)
 	if _, err := os.Stat(skillsDir); os.IsNotExist(err) {
-		// Nothing installed here before, so nothing to clean up either.
 		if len(candidates) == 0 {
 			return nil
 		}
-		// The user may pick another directory, so every check below runs
-		// against the resolved one.
 		if skillsDir, err = ui.resolveTargetDir("Agent skills", skillsDir); err != nil {
 			return err
 		}
 	}
 
-	// Resolve symlinks (.claude/skills points at .agents/skills) so git
-	// paths and exclusions name the real location.
 	realDir, err := filepath.EvalSymlinks(skillsDir)
 	if err != nil {
 		return fmt.Errorf("could not resolve %s: %w", skillsDir, err)
@@ -369,8 +335,6 @@ func linkManualSkills(
 	if err != nil {
 		return fmt.Errorf("could not resolve %s: %w", repoRoot, err)
 	}
-	// A directory outside the repo has no committed files to protect and
-	// nothing git could show as untracked.
 	dirRel, err := filepath.Rel(realRoot, skillsDir)
 	inRepo := err == nil && dirRel != ".." && !strings.HasPrefix(dirRel, ".."+string(filepath.Separator))
 
@@ -393,7 +357,6 @@ func linkManualSkills(
 			manual = append(manual, skill)
 		}
 
-		// The exclusion comes first, so a failure leaves nothing untracked behind.
 		patterns := make([]string, 0, len(manual))
 		for _, skill := range manual {
 			patterns = append(patterns, "/"+path.Join(filepath.ToSlash(dirRel), skill.Name))
@@ -403,9 +366,6 @@ func linkManualSkills(
 		}
 	}
 
-	// Every skill sits at <source>/<tier>/<name>, so any of them names the
-	// source checkout that stale links of past installs point into. Cleanup
-	// runs even when the manual tier emptied, so its old links go too.
 	source := filepath.Dir(filepath.Dir(skills[0].Dir))
 	if err := removeStaleSkillLinks(cmd, skillsDir, source, manual); err != nil {
 		return err
@@ -448,10 +408,6 @@ func linkManualSkills(
 	return nil
 }
 
-// removeStaleSkillLinks deletes symlinks in skillsDir that resolve into the
-// source checkout but no longer match an on-demand skill — the ownership test
-// for a link, since only this command links from there. Hand-written entries,
-// links to other places and past --copy installs are left alone.
 func removeStaleSkillLinks(
 	cmd *cobra.Command, skillsDir, source string, manual []agentContextSkill,
 ) error {
@@ -487,9 +443,6 @@ func removeStaleSkillLinks(
 	return nil
 }
 
-// isTrackedByGit reports whether git tracks anything at the repo-relative
-// path. A failing git is an error, never an answer of "not tracked", since the
-// caller would then replace what may be a committed file.
 func isTrackedByGit(repoRoot, rel string) (bool, error) {
 	gitCmd := exec.Command("git", "ls-files", "--", rel)
 	gitCmd.Dir = repoRoot
@@ -501,8 +454,6 @@ func isTrackedByGit(repoRoot, rel string) (bool, error) {
 }
 
 func copySkill(srcDir, dstDir string) error {
-	// fastwalk visits a directory before its children, so each destination
-	// directory exists by the time its entries are copied.
 	return fastwalk.Walk(nil, srcDir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err

@@ -104,14 +104,11 @@ def test_build_input_single_repeatable_label() -> None:
 
 
 def test_build_input_state_id_passed_through() -> None:
-    # The pure builder treats a.state as an already-resolved id (resolution of a
-    # state *name* happens in the dispatch path, not here).
     inp = linear._build_issue_create_input(_args(state="resolved-state-id"))
     assert inp["stateId"] == "resolved-state-id"
 
 
 def test_resolve_state_id_returns_uuid_without_network() -> None:
-    # A UUID is returned as-is, so no GraphQL call is made.
     uuid = "12345678-1234-1234-1234-1234567890ab"
     assert linear._resolve_state_id("TEAM1", uuid) == uuid
 

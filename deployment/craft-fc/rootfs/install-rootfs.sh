@@ -15,14 +15,11 @@ if [ -f "${dst}/rootfs.ext4" ] && "${bb}" cmp -s "${src}/manifest.json" "${dst}/
   exit 0
 fi
 
-# The agent reads the files only at start-up and on BuildTemplate, and a
-# template has its own copy. Still, put the new files in place in one rename.
 "${bb}" mkdir -p "$("${bb}" dirname "${dst}")"
 tmp="${dst}.new"
 "${bb}" rm -rf "${tmp}" "${dst}.old"
 "${bb}" mkdir -m 0755 "${tmp}"
 "${bb}" cp "${src}/rootfs.ext4" "${tmp}/rootfs.ext4"
-# The output SHA256 is the last "sha256" in the manifest (the "output" object).
 want=$("${bb}" grep -o '"sha256": "[0-9a-f]*"' "${src}/manifest.json" | "${bb}" tail -n 1 | "${bb}" cut -d'"' -f4)
 got=$("${bb}" sha256sum "${tmp}/rootfs.ext4" | "${bb}" cut -d' ' -f1)
 if [ -z "${want}" ] || [ "${want}" != "${got}" ]; then

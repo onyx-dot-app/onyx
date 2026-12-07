@@ -53,7 +53,6 @@ def test_stream_retries_timeout_before_first_chunk() -> None:
         ),
         patch("onyx.llm.multi_llm.logger") as mock_logger,
     ):
-        # Bind the unbound method to a fake self to isolate retry behavior.
         results = list(LitellmLLM.stream_raw(fake_llm, prompt=_make_prompt()))
 
     assert len(results) == 1
@@ -81,7 +80,6 @@ def test_stream_does_not_retry_after_first_chunk() -> None:
         ),
         patch("onyx.llm.multi_llm.logger") as mock_logger,
     ):
-        # Bind the unbound method to a fake self to isolate retry behavior.
         with pytest.raises(LLMTimeoutError) as raised:
             list(LitellmLLM.stream_raw(fake_llm, prompt=_make_prompt()))
 

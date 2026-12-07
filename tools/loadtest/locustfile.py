@@ -40,8 +40,6 @@ __all__ = [
     "HealthProbeUser",
 ]
 
-# Expose the ramp only on request: Locust auto-activates any shape it finds,
-# which would override -u/-r on every run.
 if os.environ.get("ONYX_SHAPE") == "stepramp":
     from shapes import StepRampShape  # noqa: F401  (Locust discovers it via globals)
 

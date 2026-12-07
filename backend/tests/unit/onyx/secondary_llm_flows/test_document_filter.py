@@ -60,7 +60,6 @@ def test_classify_section_relevance_timeout_falls_back() -> None:
         section_text="body",
         user_query="q",
         llm=llm,
-        # surrounding text present so the no-context post-adjustment is not applied
         section_above_text="above",
         section_below_text="below",
     )

@@ -72,10 +72,6 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# The built-in actions whose calls wait for the user's approval: a new task,
-# by either tool family, and an update that turns a paused task on. The user
-# approves each one (ALWAYS_ASK_BUILTIN_ACTIONS), so only a turn with a person
-# to ask gets these tools (chat/execution.py).
 SCHEDULED_TASK_CREATE_APPROVAL = ToolApprovalScope(
     integration_id=None, action_id=SCHEDULED_TASK_CREATE_ACTION
 )
@@ -113,7 +109,6 @@ class TaskLatestResult(BaseModel):
     run_id: str
     content_text: str
     is_failure_message: bool
-    # The run waits for the user's approval in its chat.
     requires_user_action: bool
     completed_at: datetime | None
 
@@ -129,14 +124,11 @@ class TaskView(BaseModel):
     id: str
     title: str
     prompt: str
-    # The cron or the rule text, as the shape gives it (cron_schedules).
     schedule: str
-    # The schedule in words, in the task time zone.
     display_schedule: str
     default_timezone: str
     is_enabled: bool
     schedule_status: Literal["active", "paused", "finished"]
-    # Also while the task is paused; None for a finished task.
     next_run_time: datetime | None
     last_run_time: datetime | None
     updated_at: datetime
@@ -261,7 +253,6 @@ def _task_create(
         prompt=prompt,
         rrule=validate_rrule(rrule, timezone, datetime.now(tz=UTC)),
         timezone=timezone,
-        # The advanced editor shows the cron of a rule that has one.
         editor_mode="advanced",
         integrations=integrations,
     )
@@ -281,7 +272,6 @@ class ScheduledTaskCreateTool(_ScheduledTaskTool[CreateRequest]):
     ) -> None:
         super().__init__(shape, shape.create, user_id=user_id)
         self._response_id = response_id
-        # The chat's time zone; a call can name another.
         self._timezone = timezone
 
     def _new_task(self, arguments: dict[str, JsonValue]) -> TaskCreate:
@@ -327,17 +317,11 @@ class ScheduledTaskCreateTool(_ScheduledTaskTool[CreateRequest]):
                 SCHEDULED_TASK_CREATE_ACTION,
             )
             if approved is None:
-                # The call asked for no approval because its arguments give
-                # no valid task: the call reports why.
                 self._new_task(invocation.arguments)
                 raise ToolCallException(
                     "Create call has no approved request",
                     "The user did not approve this task. A new call asks the user.",
                 )
-            # The task is the one that the user approved: the rule and the
-            # integrations of its card. A one-time task whose time passed
-            # before the approval fails. A card whose integration lookup
-            # failed told the user that the task gets each available one.
             card = ScheduledTaskCreateApproval.model_validate(approved.arguments)
             task = operations.create_task(
                 db_session,
@@ -364,8 +348,6 @@ class ScheduledTaskCreateTool(_ScheduledTaskTool[CreateRequest]):
         )
 
 
-# A list result gives at most this many tasks, newest first, each with at
-# most this many characters of its prompt, so the result stays small.
 LIST_MAX_TASKS = 50
 LIST_PROMPT_MAX_CHARS = 1000
 
@@ -443,8 +425,6 @@ class ScheduledTaskUpdateTool(_ScheduledTaskTool[UpdateRequest]):
             return None
         if request.enabled is not True:
             return None
-        # With no card, the call runs: it fails on a paused task, and reports
-        # the error of a schedule that is not valid.
         try:
             approval = operations.resume_approval(
                 self._user_id, request.task_id, self._update(request)
@@ -465,8 +445,6 @@ class ScheduledTaskUpdateTool(_ScheduledTaskTool[UpdateRequest]):
         request = self._request(invocation.arguments)
         update = self._update(request)
         with _owner_session(self._user_id) as (db_session, user):
-            # The lock holds until the update commits, so the update changes
-            # the task as this check reads it.
             locked = get_scheduled_task(
                 db_session=db_session,
                 task_id=request.task_id,
@@ -485,17 +463,13 @@ class ScheduledTaskUpdateTool(_ScheduledTaskTool[UpdateRequest]):
                     if approved is None
                     else ScheduledTaskResumeApproval.model_validate(approved.arguments)
                 )
-                # The card names the version of the task that it shows.
                 if card is None or locked.updated_at != card.task_updated_at:
-                    # A schedule that is not valid gives its own error.
                     operations.resume_approval(self._user_id, request.task_id, update)
                     raise ToolCallException(
                         f"Task {locked.id} has no approval of its current state",
                         "The user did not approve the task as it is now, so it "
                         "stays paused. A new call shows the user the task.",
                     )
-                # The new schedule is the rule of the card that the user
-                # approved.
                 if update.schedule is not None:
                     update = update.model_copy(
                         update={

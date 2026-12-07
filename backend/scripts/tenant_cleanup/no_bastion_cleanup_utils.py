@@ -10,8 +10,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-# Flags that consume the argument after them. Needed to find the positional
-# tenant id, which can otherwise be shadowed by a flag value.
 _VALUE_FLAGS = frozenset(
     {
         "--csv",
@@ -46,8 +44,6 @@ def parse_pod_overrides(argv: list[str]) -> tuple[str | None, str | None]:
         if not value.strip():
             print(f"Error: {flag} was given an empty value", file=sys.stderr)
             sys.exit(1)
-        # `--data-plane-pod $POD --force` with POD unset leaves the next flag as
-        # the value, which would otherwise pin to a pod named "--force".
         if value.startswith("-"):
             print(
                 f"Error: {flag} was given {value!r}, which looks like a flag. "
@@ -82,8 +78,6 @@ class TenantNotFoundInControlPlaneError(Exception):
     """Exception raised when tenant/table is not found in control plane."""
 
 
-# Tenant ids reach SQL through string interpolation, so anything that could carry a
-# quote, semicolon, or whitespace is rejected before it gets there.
 _TENANT_ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 
 
@@ -109,9 +103,8 @@ def find_worker_pod(context: str) -> str:
 
     result = subprocess.run(cmd, capture_output=True, text=True, check=True)
 
-    # Parse output and find user file processing worker pod
     lines = result.stdout.strip().split("\n")
-    lines = lines[1:]  # Skip header
+    lines = lines[1:]
 
     import random
 
@@ -138,15 +131,13 @@ def find_background_pod(context: str) -> str:
 
     result = subprocess.run(cmd, capture_output=True, text=True, check=True)
 
-    # Parse output and find suitable pod
     lines = result.stdout.strip().split("\n")
-    lines = lines[1:]  # Skip header
+    lines = lines[1:]
 
     import random
 
     random.shuffle(lines)
 
-    # Try to find control plane pods
     for line in lines:
         if (
             any(
@@ -198,10 +189,6 @@ def execute_control_plane_query_from_pod(
     Returns:
         Dict with 'success' bool, 'stdout' str, and optional 'error' str
     """
-    # Create a Python script to run the query
-    # This script tries multiple environment variable patterns
-
-    # NOTE: whuang 01/08/2026: POSTGRES_CONTROL_* don't exist. This uses pattern 2 currently.
 
     query_script = f'''
 import os
@@ -254,9 +241,6 @@ with engine.connect() as conn:
     conn.commit()
 '''
 
-    # Piped over stdin rather than staged to a file on the pod. Callers run this
-    # concurrently against a single pod, and a shared temp path let one thread's query
-    # overwrite another's before it executed - tenant A could run tenant B's DELETE.
     try:
         cmd_exec = ["kubectl", "exec", "-i", "--context", context, pod_name]
         cmd_exec.extend(["--", "python", "-"])
@@ -314,7 +298,6 @@ def get_tenant_status(pod_name: str, tenant_id: str, context: str) -> str | None
         return None
 
     try:
-        # Parse JSON output
         rows = json.loads(result["stdout"])
 
         if rows and len(rows) > 0:
@@ -323,14 +306,12 @@ def get_tenant_status(pod_name: str, tenant_id: str, context: str) -> str | None
                 print(f"✓ Tenant status: {status}")
                 return status
 
-        # Tenant record not found in control plane table
         print("⚠ Tenant not found in control plane")
         raise TenantNotFoundInControlPlaneError(
             f"Tenant {tenant_id} not found in control plane database"
         )
 
     except TenantNotFoundInControlPlaneError:
-        # Re-raise without wrapping
         raise
     except (json.JSONDecodeError, KeyError, IndexError) as e:
         print(f"✗ Failed to parse tenant status: {e}", file=sys.stderr)
@@ -374,7 +355,6 @@ def read_tenant_ids_from_csv(csv_path: str) -> list[str]:
     with open(csv_path, "r", newline="", encoding="utf-8") as csvfile:
         reader = csv.DictReader(csvfile)
 
-        # Check if tenant_id column exists
         if not reader.fieldnames or "tenant_id" not in reader.fieldnames:
             raise ValueError(
                 f"CSV file must have a 'tenant_id' column. Found columns: {reader.fieldnames}"
@@ -384,8 +364,6 @@ def read_tenant_ids_from_csv(csv_path: str) -> list[str]:
             tenant_id = row.get("tenant_id", "").strip()
             if not tenant_id:
                 continue
-            # cleaned_tenants.csv is appended to across runs, so a repeated header row
-            # is possible. Never treat one as a tenant.
             if tenant_id == "tenant_id":
                 continue
             tenant_ids.append(validate_tenant_id(tenant_id))

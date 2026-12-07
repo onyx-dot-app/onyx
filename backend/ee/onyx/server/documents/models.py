@@ -13,7 +13,6 @@ class CCPairDataAccessUpdateRequest(BaseModel):
 
 
 class CCPairDataAccess(BaseModel):
-    # Only the groups the caller can see.
     groups: list[MinimalUserGroupSnapshot]
 
 

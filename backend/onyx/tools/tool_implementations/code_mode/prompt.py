@@ -38,15 +38,11 @@ from onyx.tools.tool_implementations.utils import (
     truncation_marker,
 )
 
-# Characters of the notes after the output; they are never cut by the budget.
 MAX_NOTES_CHARS = 10_000
-# Bounds on the deferred namespace lines of the run tool's description.
 MAX_DEFERRED_NAMESPACES_BYTES = 4 * 1024
 MAX_NAMESPACE_DESCRIPTION_CHARS = 250
-# Bytes kept for the omitted-namespaces line when the names do not all fit.
 _OMITTED_LINE_RESERVE_BYTES = 64
 _CUT_SUFFIX = "..."
-# The characters that `str.splitlines` breaks lines at.
 _LINE_BREAK = re.compile(r"[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]")
 _DEFERRED_NAMESPACES_HEADING = (
     "\n  Deferred tool namespaces (`{search}` with a namespace finds its "
@@ -92,10 +88,7 @@ def _deferred_note(stubs: ToolStubs) -> str:
             "omitted."
         )
     else:
-        # Descriptions take the rest in namespace order, so built-in
-        # namespaces keep theirs before integrations do.
         for namespace, description in descriptions.items():
-            # The description bytes that fit after ": ".
             cap = remaining - 2
             first_line = _LINE_BREAK.split((description or "").strip(), 1)[0].rstrip()
             if cap <= len(_CUT_SUFFIX) or not first_line:
@@ -163,7 +156,6 @@ Functions (already defined in every program, no import needed; call the tool fun
 ```"""
 
 
-# The wait tool's description; `{run}` and `{wait}` are the shape's names.
 WAIT_DESCRIPTION = """Waits on a running `{run}` cell and returns new output or completion.
 - Use `{wait}` only after `{run}` returns `Execution running in cell N`.
 - `{wait}` returns only the new output since the last result for that cell, or the final completion or termination result.
@@ -171,15 +163,12 @@ WAIT_DESCRIPTION = """Waits on a running `{run}` cell and returns new output or 
 - If the cell has already finished, `{wait}` returns the completed result and closes the cell."""
 
 
-# The result of a call of a tool of another tool family's shapes, by a name
-# that this chat does not offer; `{use}` is one of the *_USE texts.
 OTHER_OPERATION_MESSAGE = "`{name}` is not a tool in this chat. {use}"
 TOOL_USE = "Call `{name}` instead."
 RUN_USE = "Run a program with `{run}`."
 WAIT_USE = "Wait on a running cell with `{wait}`."
 PROGRAM_FUNCTION_USE = "Call `await {function}({arguments})` in `{run}` programs."
 
-# The result of a call of a code mode function as a tool of its own.
 INNER_CALL_MESSAGE = (
     "`{name}` is available only inside `{run}` programs. Call it there: "
     "`await {called_name}({arguments})`."
@@ -196,7 +185,6 @@ def program_function_operation(
     return f"{called_name} (a function in `{shape.run_name}` programs{found})"
 
 
-# How each status reads in a sentence about the cell.
 _STATUS_TEXT: dict[CodeModeStatus, str] = {
     "running": "running",
     "completed": "completed",
@@ -205,7 +193,6 @@ _STATUS_TEXT: dict[CodeModeStatus, str] = {
     "terminated": "terminated",
     "cancelled": "was cancelled",
 }
-# Statuses of a program that ended by itself.
 _ENDED: frozenset[CodeModeStatus] = frozenset({"completed", "failed", "timed_out"})
 
 
@@ -339,8 +326,6 @@ class CellContent(NamedTuple):
     """The text that the model reads for one window of a cell."""
 
     text: str
-    # When the budget cut text from the sections after the heading (the
-    # printed output, the result, the error): those sections, uncut.
     full_value: str | None
 
 
@@ -409,7 +394,6 @@ def format_content(
         count = len(text) + elided_chars
         head_chars = max_text_chars // 2
         tail_start = len(text) - (max_text_chars - head_chars)
-        # The sections after the heading start after its "\n\n" separator.
         if tail_start > len(heading) + 2:
             full_value = "\n\n".join(sections[1:])
         text = (

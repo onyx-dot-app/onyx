@@ -21,7 +21,6 @@ PROFILE_IMAGE_UPLOAD_MIME_TYPES: frozenset[str] = frozenset(
     {"image/png", "image/jpeg", "image/webp"}
 )
 MAX_PROFILE_IMAGE_UPLOAD_BYTES = 10 * 1024 * 1024
-# Covers the largest avatar the web app renders on high-density screens.
 PROFILE_IMAGE_MAX_SIDE_PX = 512
 PROFILE_IMAGE_WEBP_QUALITY = 85
 PROFILE_IMAGE_MIME_TYPE = "image/webp"
@@ -40,17 +39,13 @@ def normalize_profile_image(upload: bytes) -> bytes:
 
     try:
         with Image.open(BytesIO(upload)) as image:
-            # A JPEG decodes at a reduced scale, so a large camera photo stays
-            # cheap. Other formats ignore this.
             image.draft("RGB", (PROFILE_IMAGE_MAX_SIDE_PX, PROFILE_IMAGE_MAX_SIDE_PX))
-            # size comes from the header, so this check runs before the decode.
             width, height = image.size
             if width * height > MAX_UPLOAD_IMAGE_PIXELS:
                 raise OnyxError(
                     OnyxErrorCode.INVALID_INPUT,
                     "Profile photo dimensions are too large",
                 )
-            # Applies the EXIF rotation; the copy it returns has no EXIF data.
             oriented = ImageOps.exif_transpose(image)
             oriented.thumbnail((PROFILE_IMAGE_MAX_SIDE_PX, PROFILE_IMAGE_MAX_SIDE_PX))
             has_alpha = (
@@ -63,8 +58,6 @@ def normalize_profile_image(upload: bytes) -> bytes:
     except OnyxError:
         raise
     except Exception as error:
-        # Pillow reports a broken raster with many exception types, including
-        # SyntaxError, so the catch has to be broad.
         logger.warning("Profile photo upload does not decode: %s", error)
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, _INVALID_IMAGE_DETAIL) from error
 

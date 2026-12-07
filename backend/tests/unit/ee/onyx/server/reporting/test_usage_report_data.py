@@ -246,7 +246,6 @@ def test_a_single_extra_user_is_named_rather_than_folded() -> None:
 
 def test_api_key_spend_is_labeled_by_key_name() -> None:
     """Per-key spend stays in the breakdown; only the label is cleaned up."""
-    # A DB check constraint lowercases stored emails, so this is the real shape.
     assert (
         _display_name("api_key__nightly-sync@2f3c8a10-uuid.onyxapikey.ai")
         == "nightly-sync (API key)"

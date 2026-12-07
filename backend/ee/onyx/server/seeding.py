@@ -61,10 +61,8 @@ class SeedConfiguration(BaseModel):
     settings: Settings | None = None
     enterprise_settings: EnterpriseSettings | None = None
 
-    # allows for specifying custom navigation items that have your own custom SVG logos
     nav_item_overrides: list[NavigationItemSeed] | None = None
 
-    # Use existing `CUSTOM_ANALYTICS_SECRET_KEY` for reference
     analytics_script_path: str | None = None
     custom_tools: List[CustomToolSeed] | None = None
 
@@ -125,8 +123,6 @@ def _seed_llms(
     logger.notice("Seeding LLMs")
     for request in llm_upsert_requests:
         if not request.name:
-            # Nameless requests can't be safely matched to an existing provider
-            # without risking overwriting a user-created provider. Skip lookup.
             continue
         existing = fetch_existing_llm_provider_by_name_and_type(
             name=request.name,
@@ -174,7 +170,7 @@ def _seed_personas(db_session: Session, personas: list[PersonaUpsertRequest]) ->
         try:
             for persona in personas:
                 upsert_persona(
-                    user=None,  # Seeding is done as admin
+                    user=None,
                     name=persona.name,
                     description=persona.description,
                     document_set_ids=persona.document_set_ids,

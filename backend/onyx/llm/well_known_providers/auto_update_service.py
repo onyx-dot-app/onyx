@@ -36,8 +36,6 @@ logger = setup_logger()
 
 _SEEN_CATALOG_KEY_PREFIX = "llm_auto_update_seen_models_"
 
-# Providers with no lab catalog whose models the playground price rule still
-# manages: their models come from the recommended list when the tenant is set up.
 PLAYGROUND_RULE_ONLY_PROVIDERS: frozenset[str] = frozenset(
     {LlmProviderNames.OPENROUTER}
 )
@@ -119,7 +117,6 @@ def sync_auto_update_providers() -> dict[str, int]:
 
     recommendations = get_recommendations()
     results: dict[str, int] = {}
-    # Per provider, the models the playground rule offers, when it applied.
     offered_by_provider: dict[int, set[str]] = {}
     for provider in providers:
         has_catalog = provider.provider in AUTO_UPDATE_PROVIDERS
@@ -130,8 +127,6 @@ def sync_auto_update_providers() -> dict[str, int]:
             continue
         with get_session_with_current_tenant() as db_session:
             current = get_llm_provider_by_pk(db_session, provider.id)
-            # The admin can delete the provider or turn auto-update off
-            # during the fetch.
             if current is None or not current.is_auto_mode:
                 continue
             changes = (
@@ -177,11 +172,9 @@ def _sync_catalog(
     try:
         seen = _load_seen_catalog(provider)
     except ValueError:
-        # Keep the stored value for inspection; never overwrite it.
         logger.exception("Skipping auto-update for provider %s", provider.id)
         return 0
     kv_store = get_kv_store()
-    # The first sync records the catalog the admin set up against.
     if seen is None:
         kv_store.store(_seen_catalog_key(provider.id), catalog)
         return 0
@@ -248,7 +241,6 @@ def _replace_unoffered_chat_default(
         return
     for provider in providers:
         offered_here = offered_by_provider.get(provider.id, set())
-        # Only a chat model can be the chat default.
         candidates = {
             model.name
             for model in provider.model_configurations

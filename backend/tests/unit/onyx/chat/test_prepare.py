@@ -583,7 +583,6 @@ def test_invalid_deep_research_is_rejected_before_the_question_is_saved(
     assert raised.value.error_code == OnyxErrorCode.BAD_REQUEST
     assert raised.value.detail == detail
     create_message.assert_not_called()
-    # A rejected question reads no skills.
     accept_picks.assert_not_called()
 
 
@@ -622,7 +621,6 @@ def test_a_queued_question_is_checked_after_it_is_saved(
     """A queued question is saved before its checks, so the check counts it
     with nothing pending, and a refusal answers it."""
     user = User(id=uuid4(), email="reader@example.com")
-    # One parent mock records the save and the check in the order they run.
     order = MagicMock()
     order.save.return_value = ChatMessage(id=5, message_type=MessageType.USER)
     check = order.check
@@ -993,7 +991,6 @@ def test_a_question_saves_its_picks_and_reserves_room_for_their_skills(
         return created[-1]
 
     monkeypatch.setattr("onyx.chat.process_message.create_new_chat_message", create)
-    # History is read from the saved rows.
     monkeypatch.setattr(
         "onyx.chat.process_message.capture_chat_history", capture_chat_history
     )
@@ -1028,15 +1025,12 @@ def test_a_question_saves_its_picks_and_reserves_room_for_their_skills(
     )
     setup.admission.release()
 
-    # The question records its pick; a content-free row keeps no skill text.
     (question,) = created
     assert question.mentions == picks.mentions
     assert question.skill_messages == (
         [] if record_mode is not None else picks.skill_messages
     )
     assert setup.mentions == picks.mentions
-    # The skill message follows the question, and the reservation holds it
-    # with the system prompt.
     assert [(message.id, message.text) for message in setup.input_messages][1:] == [
         (
             f"chat:2:skill:{picks.mentions[0].version_id}:",
@@ -1053,8 +1047,6 @@ def test_incognito_regeneration_reserves_room_for_the_questions_skills(
 ) -> None:
     chat_session.incognito_record_mode = IncognitoRecordMode.USAGE_ONLY
     picks = _review_pick(token_count=40)
-    # The content-free question keeps the record of its pick; temporary
-    # history holds its skill message.
     question = ChatMessage(
         id=2, message_type=MessageType.USER, message="", mentions=picks.mentions
     )
@@ -1473,7 +1465,6 @@ def test_incognito_preparation_fails_its_response_when_the_context_ended(
                 User(id=uuid4(), email="reader@example.com"),
                 llm_overrides=None,
             )
-    # A RuntimeError is no refusal, so the answer keeps the generic failure.
     fail_response.assert_called_once_with(ANY, 3, START_FAILED_MESSAGE)
 
 

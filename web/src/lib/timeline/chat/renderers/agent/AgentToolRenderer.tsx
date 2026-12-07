@@ -27,7 +27,6 @@ export function AgentToolRenderer({
   const call = agentToolCalls(packets)[0];
   const name = call?.name ?? "";
   const isComplete = call?.isComplete ?? false;
-  // A failed spawn, such as one whose name an agent already has, made none
   const {
     agents: [agent],
     available,
@@ -64,7 +63,6 @@ export function AgentToolRenderer({
       },
     ]);
 
-  // The call targets a path; the cards show the agent's name.
   const shownName = subagentName(name);
   const title = (state: "running" | "done" | "failed") =>
     action === "wait"
@@ -77,7 +75,6 @@ export function AgentToolRenderer({
     {
       icon: STEP_ICONS.agent,
       status: title("running"),
-      // A call that never ended keeps its running title.
       doneStatus: isComplete ? title(call?.failed ? "failed" : "done") : null,
       supportsCollapsible: true,
       timelineLayout: "timeline",

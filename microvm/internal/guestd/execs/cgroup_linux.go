@@ -48,7 +48,6 @@ func NewCgroups(root string) (*Cgroups, error) {
 			continue
 		}
 		g := &cgroup{dir: filepath.Join(root, e.Name()), fd: -1}
-		// cgroup.kill also kills the processes in child cgroups.
 		if err := g.Kill(); err != nil {
 			errs = append(errs, fmt.Errorf("kill leftover %s: %w", g.dir, err))
 			continue
@@ -84,7 +83,6 @@ type cgroup struct {
 }
 
 func (g *cgroup) Prepare(cmd *exec.Cmd) {
-	// clone3(CLONE_INTO_CGROUP): the process starts inside the cgroup.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, UseCgroupFD: true, CgroupFD: g.fd}
 }
 
@@ -99,7 +97,6 @@ func (g *cgroup) Kill() error {
 	if err == nil {
 		return nil
 	}
-	// Kernels before 5.14 have no cgroup.kill.
 	pids, rerr := g.pids()
 	if rerr != nil {
 		return errors.Join(err, rerr)
@@ -131,8 +128,6 @@ func (g *cgroup) Close() error {
 	}
 }
 
-// removeTree removes the cgroup dir and its child cgroups, deepest first.
-// rmdir of a cgroup fails with EBUSY while it has children or processes.
 func removeTree(dir string) error {
 	ents, err := os.ReadDir(dir)
 	if err != nil {

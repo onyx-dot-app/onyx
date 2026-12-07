@@ -36,13 +36,10 @@ export class ChatPage {
   readonly page: Page;
   readonly inputBar: InputBar;
 
-  // Layout containers
   readonly container: Locator;
   readonly scrollContainer: Locator;
   readonly composerRow: Locator;
 
-  // Message collections. Only messages near the viewport are mounted, so
-  // these hold the rendered ones, not the whole chat.
   readonly humanMessages: Locator;
   readonly humanMessageBubbles: Locator;
   readonly aiMessages: Locator;
@@ -64,7 +61,6 @@ export class ChatPage {
   /** A file tab's Download button, in the right panel's URL bar. */
   readonly rightPanelDownload: Locator;
 
-  // Model picker: the "Add Model" button, then one pill per selected model
   readonly modelSelector: Locator;
   /** A pill opens its switch list, where a row replaces that model. */
   readonly modelPills: Locator;
@@ -75,7 +71,6 @@ export class ChatPage {
   readonly selectedModelOptions: Locator;
   readonly unselectedModelOptions: Locator;
 
-  // Header share menu: share the chat or download its transcript
   readonly shareMenuButton: Locator;
   readonly shareMenu: Locator;
   readonly shareDialog: Locator;
@@ -416,7 +411,6 @@ export class ChatPage {
     const width = await this.rightPanelWidth();
     const viewport = this.page.viewportSize();
     if (!viewport) throw new Error("The page has no viewport");
-    // Drag once the panel's edge is in place
     await expect
       .poll(async () => (await handle.boundingBox())?.x ?? Infinity)
       .toBeLessThan(viewport.width - width + 2);
@@ -473,13 +467,11 @@ export class ChatPage {
       const panel = document.querySelector(
         'aside[aria-label="Files"]'
       )?.parentElement;
-      // The panel's reserve, the app chrome's right panel slot, its row
       const row = panel?.parentElement?.parentElement?.parentElement;
       const pageColumn = document.querySelector("[data-app-page]");
       if (!panel || !row || !pageColumn)
         throw new Error("The panel is not mounted");
       const stillFrames = 10;
-      // About 10 seconds: a panel that never moves stops recording
       const maxFrames = 600;
       const recorder = window as unknown as {
         panelFrames: PanelFrame[];
@@ -516,7 +508,6 @@ export class ChatPage {
         }
         requestAnimationFrame(record);
       };
-      // The first frame is the box before the action
       record();
     }, once);
     await action();
@@ -540,7 +531,6 @@ export class ChatPage {
 
   /** The tiles of the right panel's Files list, from the top. */
   publishedFilesPanelCards(): Locator {
-    // The Files tab's own panel: the "+" button ("Open a tab") sits outside it
     return this.publishedFilesPanel
       .getByRole("tabpanel", { name: "Files" })
       .getByRole("button", { name: /^Open / });
@@ -622,7 +612,6 @@ export class ChatPage {
    * skills, so that `@` opens the picker at once. */
   /** Stops one live agent, by its name, from the activity card. */
   async stopAgent(name: string): Promise<void> {
-    // The Stop takes the place of the run time while the row is hovered
     await this.activityPanel.getByText(name, { exact: true }).hover();
     await this.activityPanel
       .getByRole("button", { name: `Stop ${name}`, exact: true })
@@ -663,7 +652,6 @@ export class ChatPage {
 
   async scrollTo(position: "top" | "bottom"): Promise<void> {
     await this.scrollContainer.evaluate(async (el, pos) => {
-      // The chat treats an upward scroll as the user's only after input.
       el.dispatchEvent(new WheelEvent("wheel"));
       el.scrollTo({ top: pos === "top" ? 0 : el.scrollHeight });
       await new Promise<void>((r) => requestAnimationFrame(() => r()));
@@ -693,10 +681,6 @@ export class ChatPage {
     await this.scrollTo("bottom");
     await expectElementScreenshot(this.container, { name: `${name}-bottom` });
   }
-
-  // ---------------------------------------------------------------------------
-  // Message assertions
-  // ---------------------------------------------------------------------------
 
   async expectAnswerParagraph(text: string): Promise<void> {
     await expect(
@@ -796,7 +780,6 @@ export class ChatPage {
   }
 
   async copyAnswerHtml(): Promise<string> {
-    // Capture the clipboard boundary without depending on the host clipboard.
     await this.page.evaluate(() => {
       sessionStorage.removeItem("test:copied-answer");
       navigator.clipboard.write = async (items) => {
@@ -834,7 +817,6 @@ export class ChatPage {
    * centered in the conversation. Needs a window wider than the wide cap.
    */
   async expectChatColumnWidth(width: "reading" | "wide"): Promise<void> {
-    // NaN (no box yet) fails every comparison, so the polls keep waiting.
     const composerWidth = expect.poll(
       async () =>
         (await this.inputBar.container.boundingBox())?.width ?? Number.NaN
@@ -845,8 +827,6 @@ export class ChatPage {
     }
     await composerWidth.toBeGreaterThan(1200);
     await composerWidth.toBeLessThanOrEqual(1248);
-    // The composer's center is the conversation's center, up to the
-    // scrollbar's width.
     await expect
       .poll(async () => {
         const composer = await this.inputBar.container.boundingBox();
@@ -953,12 +933,9 @@ export class ChatPage {
 
   /** Waits for the reply to the latest message to finish. */
   async expectLatestReplyComplete(timeout = 30000): Promise<void> {
-    // The latest turn is always mounted, whatever the chat's length. A
-    // multi-model turn holds several replies; any complete one will do.
     await expect(
       this.messageRows.last().getByTestId("onyx-ai-message").first()
     ).toBeVisible({ timeout });
-    // Text sent before the turn settles joins it as pending input.
     await this.inputBar.expectIdle(timeout);
   }
 
@@ -1005,8 +982,6 @@ export class ChatPage {
     name: string,
     output: string | readonly string[]
   ): Promise<void> {
-    // A long run folds its steps into a card whose button is named for the
-    // step count; a short run shows each step as its own card.
     const fold = this.scrollContainer
       .getByRole("button", { name: /^\d+ steps?$/ })
       .first();
@@ -1016,7 +991,6 @@ export class ChatPage {
     ) {
       await fold.click();
     }
-    // A step of an integration names it after the tool: "Executed x in Y".
     const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const status = this.scrollContainer
       .getByText(new RegExp(`^Executed ${escaped}( in .+)?$`))
@@ -1098,10 +1072,6 @@ export class ChatPage {
     await this.inputBar.sendButton.click();
   }
 
-  // ---------------------------------------------------------------------------
-  // Model picker
-  // ---------------------------------------------------------------------------
-
   modelPill(modelName: string): Locator {
     return this.modelPills.filter({ hasText: modelName });
   }
@@ -1149,7 +1119,6 @@ export class ChatPage {
 
   /** Picks a row of the open list, which closes it, waits for the first pill to show the row's model and returns that name. */
   async chooseModelOption(option: Locator): Promise<string> {
-    // A row's first line is its model's display name, the text its pill shows.
     const modelName = (await option.innerText()).split("\n")[0]?.trim() ?? "";
     await option.click();
     await expect(this.modelPopover).toBeHidden();

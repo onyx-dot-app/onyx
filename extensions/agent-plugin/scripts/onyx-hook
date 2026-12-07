@@ -5,7 +5,6 @@ script="$(dirname "$0")/hook.ts"
 if command -v bun >/dev/null 2>&1; then
   exec bun "$script" "$@"
 fi
-# process.features.typescript is set only on a Node that strips types itself.
 if command -v node >/dev/null 2>&1 \
   && node -e 'process.exit(process.features.typescript ? 0 : 1)' 2>/dev/null; then
   exec node "$script" "$@"

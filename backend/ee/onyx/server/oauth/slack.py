@@ -41,7 +41,7 @@ class SlackOAuth:
 
         email: str
         user_id: uuid.UUID | None = None
-        redirect_on_success: str | None  # Where to send the user if OAuth flow succeeds
+        redirect_on_success: str | None
 
     CLIENT_ID = OAUTH_SLACK_CLIENT_ID
     CLIENT_SECRET = OAUTH_SLACK_CLIENT_SECRET
@@ -121,15 +121,9 @@ def handle_slack_oauth_callback(
 
     cache = get_cache_backend(tenant_id=tenant_id)
 
-    # recover the state
-    padded_state = state + "=" * (
-        -len(state) % 4
-    )  # Add padding back (Base64 decoding requires padding)
-    uuid_bytes = base64.urlsafe_b64decode(
-        padded_state
-    )  # Decode the Base64 string back to bytes
+    padded_state = state + "=" * (-len(state) % 4)
+    uuid_bytes = base64.urlsafe_b64decode(padded_state)
 
-    # Convert bytes back to a UUID
     oauth_uuid = uuid.UUID(bytes=uuid_bytes)
     oauth_uuid_str = str(oauth_uuid)
 
@@ -157,7 +151,6 @@ def handle_slack_oauth_callback(
         else:
             redirect_uri = SlackOAuth.DEV_REDIRECT_URI
 
-        # Exchange the authorization code for an access token
         response = requests.post(
             SlackOAuth.TOKEN_URL,
             headers={"Content-Type": "application/x-www-form-urlencoded"},
@@ -178,7 +171,6 @@ def handle_slack_oauth_callback(
                 f"Slack OAuth failed: {response_data.get('error')}",
             )
 
-        # Extract token and team information
         access_token: str = response_data.get("access_token")
         team_id: str = response_data.get("team", {}).get("id")
         authed_user_id: str = response_data.get("authed_user", {}).get("id")
@@ -202,7 +194,6 @@ def handle_slack_oauth_callback(
     finally:
         cache.delete(r_key)
 
-    # return the result
     return JSONResponse(
         content={
             "success": True,

@@ -1,4 +1,3 @@
-/*! fancyBox v2.1.4 fancyapps.com | fancyapps.com/fancybox/#license */
 .fancybox-wrap,
 .fancybox-skin,
 .fancybox-outer,
@@ -226,7 +225,6 @@
   overflow: visible !important;
 }
 
-/* Overlay helper */
 
 .fancybox-lock {
   margin: 0 !important;
@@ -253,7 +251,6 @@
   overflow-y: scroll;
 }
 
-/* Title helper */
 
 .fancybox-title {
   visibility: hidden;

@@ -52,7 +52,6 @@ def _pool(questions: int = 0, runs_ago_min: list[int] | None = None) -> Question
         (_pool(5, [300, 240, 180, 120, 60]), 50, False, "daily run limit reached"),
         (_pool(5, [5]), 50, False, "too soon after the last run"),
         (_pool(5, [15]), 50, True, "requested"),
-        # A full shelf still runs when asked: the requester decided it is needed.
         (_pool(20, [15]), 50, True, "requested"),
     ],
 )
@@ -68,10 +67,10 @@ def test_worth_running(
     "topups_ago_min, allowed",
     [
         ([], True),
-        ([5], False),  # under the 10-minute gap
+        ([5], False),
         ([60, 30], True),
-        ([300, 240, 180, 120, 60], False),  # 5 in the last 24 hours
-        ([1500, 240, 180, 120, 60], True),  # the oldest is outside the window
+        ([300, 240, 180, 120, 60], False),
+        ([1500, 240, 180, 120, 60], True),
     ],
 )
 def test_topup_allowed(topups_ago_min: list[int], allowed: bool) -> None:
@@ -140,7 +139,6 @@ def cache(monkeypatch: pytest.MonkeyPatch) -> _FakeCache:
     fake = _FakeCache()
     monkeypatch.setattr(scheduling, "is_enabled", lambda: True)
     monkeypatch.setattr(scheduling, "get_cache_backend", lambda **_kw: fake)
-    # No pool yet and enough documents, so the run rules allow a first run.
     monkeypatch.setattr(scheduling, "load_pool", lambda: None)
     monkeypatch.setattr(scheduling, "get_session_with_current_tenant", MagicMock())
     monkeypatch.setattr(scheduling, "count_candidate_documents", lambda _s, _ids: 30)
@@ -179,8 +177,8 @@ def test_pool_refresh_queues_once_at_high_priority(sent: list[Any]) -> None:
 @pytest.mark.parametrize(
     "pool, candidates",
     [
-        (_pool(5, [5]), 30),  # too soon after the last run
-        (None, 4),  # too few documents without a question
+        (_pool(5, [5]), 30),
+        (None, 4),
     ],
 )
 def test_a_request_the_run_rules_refuse_is_never_sent(
@@ -190,7 +188,6 @@ def test_a_request_the_run_rules_refuse_is_never_sent(
     pool: QuestionPool | None,
     candidates: int,
 ) -> None:
-    # The pool is read through the real clock, so the last run is "now".
     if pool is not None:
         pool = pool.model_copy(update={"runs": [datetime.now(timezone.utc)]})
     monkeypatch.setattr(scheduling, "load_pool", lambda: pool)
@@ -250,7 +247,7 @@ def test_topup_queues_once_and_respects_limits(sent: list[Any]) -> None:
         ),
     ]
 
-    assert queued == [True, True, False]  # queued, already queued, too soon
+    assert queued == [True, True, False]
 
     assert [(kwargs["user_id"], priority) for _, kwargs, priority in sent] == [
         (str(alice), OnyxCeleryPriority.HIGH)
@@ -347,8 +344,6 @@ def test_a_failed_settings_read_sends_nothing(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr(scheduling, "IS_PLAYGROUND", True)
 
     def unreadable(raise_on_error: bool = False) -> Settings:
-        # Like load_settings: on a failed read it returns defaults (ACTIVE)
-        # unless asked to raise.
         if raise_on_error:
             raise RuntimeError("settings store down")
         return Settings()
@@ -365,7 +360,6 @@ def test_a_failed_settings_read_sends_nothing(monkeypatch: pytest.MonkeyPatch) -
     [
         (None, [RefreshReason.FIRST_RUN]),
         (QuestionPool(), [RefreshReason.FIRST_RUN]),
-        # After the first run, chat opens ask for runs, not indexing.
         (_pool(3, [30]), []),
     ],
 )

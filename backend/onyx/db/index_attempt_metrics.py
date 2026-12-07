@@ -32,9 +32,6 @@ from onyx.utils.logger import setup_logger
 logger = setup_logger()
 
 
-# Defensive lower bound on a recorded duration (ms). Negative values are not
-# meaningful and would corrupt aggregates; protect against monotonic clock
-# weirdness that could in theory yield a negative delta.
 _MIN_DURATION_MS = 0
 
 
@@ -84,15 +81,6 @@ def record_stage_aggregate(
     excluded = insert_stmt.excluded
     metric = IndexAttemptStageMetric
 
-    # Chan's parallel combination of M2 (sum of squared deviations from the
-    # mean) for two aggregates A (existing row) and B (incoming):
-    #
-    #   M2_new = M2_a + M2_b + (mean_b - mean_a)^2 * (n_a * n_b / (n_a + n_b))
-    #
-    # In Postgres, all SET expressions in an UPDATE are evaluated against the
-    # row's pre-update values regardless of their order in the SET list, so
-    # we can reference ``metric.event_count`` / ``metric.total_duration_ms``
-    # freely even though they're also being updated below.
     new_count = metric.event_count + excluded.event_count
     delta_means = cast(excluded.total_duration_ms, Float) / cast(
         excluded.event_count, Float
@@ -286,9 +274,6 @@ class StageEventBuffer:
         self.index_attempt_id = index_attempt_id
         self._count = 0
         self._total = 0
-        # `_mean` is a float used only by Welford's variance update; the
-        # canonical mean for downstream consumers is `_total / _count`,
-        # which is exact.
         self._mean = 0.0
         self._m2 = 0.0
         self._min: int | None = None
@@ -328,8 +313,6 @@ class StageEventBuffer:
         if self._count == 0:
             return
 
-        # Snapshot before reset so a re-entrant ``record()`` during the DB
-        # call (unlikely but defensive) doesn't corrupt the in-flight values.
         count = self._count
         total = self._total
         m2 = self._m2
@@ -365,10 +348,6 @@ class StageEventBuffer:
         self._max = None
 
 
-# --- Read helpers ---------------------------------------------------------
-
-# Cached lookup from stage -> declaration index. Used to sort query results
-# in the natural pipeline order, which the frontend renders.
 _STAGE_PIPELINE_ORDER: dict[IndexAttemptStage, int] = {
     stage: idx for idx, stage in enumerate(IndexAttemptStage)
 }
@@ -383,8 +362,6 @@ def get_stage_metrics_for_attempt(
     Pipeline order matches the declaration order of ``IndexAttemptStage`` so
     the frontend can render the response as-is.
     """
-    # Imported here to avoid a circular dependency: ``onyx.db.models`` imports
-    # ``IndexAttemptStage`` from this module.
     from onyx.db.models import IndexAttemptStageMetric
 
     rows = list(

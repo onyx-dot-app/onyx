@@ -46,7 +46,6 @@ import { BackLink } from "@/sections/customize/CustomizeDetailLayout";
 import UnsavedChangesModal from "@/sections/modals/UnsavedChangesModal";
 import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
 
-// The limits of the scheduled-task API.
 const NAME_MAX_CHARS = 200;
 const PROMPT_MAX_CHARS = 20_000;
 
@@ -133,12 +132,9 @@ function TaskForm({ task, draft }: TaskFormProps) {
         ? { mode: draft.mode, payload: draft.payload }
         : DEFAULT_SCHEDULE
   );
-  // A completed task keeps its schedule.
   const scheduleReadOnly =
     task !== undefined && (decoded === null || task.status === "COMPLETED");
   const initial = decoded ?? DEFAULT_SCHEDULE;
-  // The values a save would change, as the form mounted; a suggestion's
-  // are not edits yet.
   const [baseName] = useState(() => task?.name ?? draft?.name ?? "");
   const [basePrompt] = useState(() => task?.prompt ?? draft?.prompt ?? "");
   const [name, setName] = useState(baseName);
@@ -148,11 +144,9 @@ function TaskForm({ task, draft }: TaskFormProps) {
   const [integrations, setIntegrations] = useState<
     TaskIntegrationLink[] | null
   >(null);
-  // The integrations as first loaded, to tell whether the user changed them.
   const [initialIntegrations, setInitialIntegrations] = useState<
     TaskIntegrationLink[] | null
   >(null);
-  // The last payload of each mode, so switching modes and back keeps it.
   const payloadByMode = useRef<Partial<Record<EditorMode, EditorPayload>>>({
     [initial.mode]: initial.payload,
   });
@@ -161,8 +155,6 @@ function TaskForm({ task, draft }: TaskFormProps) {
   const restoredPayload = useRef(false);
   const [touched, setTouched] = useState({ name: false, prompt: false });
   const [saving, setSaving] = useState(false);
-  // State updates land on the next render; the ref stops a second click
-  // in the same frame from sending a second save.
   const savingRef = useRef(false);
 
   const scheduleProblem = scheduleReadOnly
@@ -179,8 +171,6 @@ function TaskForm({ task, draft }: TaskFormProps) {
         prompt.trim() !== task?.prompt.trim()
       ? t("errors.tooLong", { max: PROMPT_MAX_CHARS })
       : null;
-  // A save sends the schedule only when the user changed it, so other edits
-  // keep the stored rule and its time zone.
   const scheduleChanged =
     !scheduleReadOnly &&
     (mode !== initial.mode ||
@@ -300,7 +290,6 @@ function TaskForm({ task, draft }: TaskFormProps) {
           </Button>,
         ]}
       />
-      {/* Edits made while a save is pending would not be saved. */}
       <SettingsLayouts.Body inert={saving} data-testid="scheduled-task-form">
         <Section height="auto" alignItems="stretch">
           <InputVertical withLabel title={t("fields.name.label")}>
@@ -387,8 +376,6 @@ function TaskForm({ task, draft }: TaskFormProps) {
               timeZone={task && !scheduleChanged ? task.timezone : timeZone}
             />
           )}
-          {/* The editor names the zone of its times; this line covers a
-              save that moves the task, and a schedule without an editor. */}
           {(scheduleReadOnly ||
             (task && scheduleChanged && task.timezone !== timeZone)) && (
             <Text

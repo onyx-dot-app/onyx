@@ -45,8 +45,6 @@ export const DeepResearchPlanRenderer: MessageRenderer<
   const statusText = t("deepResearchPlan.generating.status");
   const doneStatusText = t("deepResearchPlan.generated.status");
 
-  // Markdown renderer callback for ExpandableTextDisplay
-  // Uses collapsed components (no spacing) in collapsed view, normal spacing in expanded modal
   const renderMarkdown = useCallback(
     (text: string, isExpanded: boolean) => (
       <MinimalMarkdown
@@ -73,7 +71,6 @@ export const DeepResearchPlanRenderer: MessageRenderer<
       icon: STEP_ICONS.thinking,
       status: statusText,
       doneStatus: doneStatusText,
-      // Nothing to open until the plan's first words arrive.
       content: fullContent ? planContent : null,
     },
   ]);

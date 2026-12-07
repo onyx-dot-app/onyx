@@ -21,16 +21,9 @@ const (
 	agentsLocalFile = ".agents-local.md"
 )
 
-// installCodexSkills compiles the enforced skills into a git-excluded
-// .agents-local.md at the repo root (the committed AGENTS.md tells agents to
-// read it) and symlinks each on-demand skill into .agents/skills, Codex's
-// native skill directory, the way the claude-code installer does.
 func installCodexSkills(
 	cmd *cobra.Command, ui *installUI, skills []agentContextSkill, repoRoot string, copyMode bool,
 ) error {
-	// The exclusion comes first: a file written before a failed exclusion
-	// would sit unignored, one `git add .` away from publishing the private
-	// guidance the exclusion exists to protect.
 	if err := excludeFromGit(repoRoot, agentsLocalFile); err != nil {
 		return err
 	}
@@ -51,8 +44,6 @@ func writeAgentsLocal(
 			)
 		}
 	}
-	// With no enforced skills left, a previously compiled file would stay
-	// active through the AGENTS.md pointer, so it is removed rather than kept.
 	if len(sections) == 0 {
 		return removeStaleAgentsLocal(cmd, repoRoot)
 	}
@@ -70,7 +61,6 @@ func writeAgentsLocal(
 		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Up to date %s\n", dest)
 		return nil
 	}
-	// A file of this name the user wrote themselves is never silently replaced.
 	if err == nil && !strings.Contains(string(existing), generatedRuleMarkerPrefix) {
 		if ui.resolveConflict(dest) == conflictKeepBoth {
 			if err := backUpFile(cmd, dest); err != nil {
@@ -85,8 +75,6 @@ func writeAgentsLocal(
 	return nil
 }
 
-// removeStaleAgentsLocal deletes a previously generated .agents-local.md,
-// identified by its marker so a hand-written file of the same name survives.
 func removeStaleAgentsLocal(cmd *cobra.Command, repoRoot string) error {
 	dest := filepath.Join(repoRoot, agentsLocalFile)
 	content, err := os.ReadFile(dest)

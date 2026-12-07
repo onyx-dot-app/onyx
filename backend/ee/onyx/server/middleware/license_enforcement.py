@@ -67,8 +67,6 @@ def _is_path_allowed(path: str) -> bool:
     )
 
 
-# Caps the gated re-check at one DB re-check per worker per interval, since every
-# request to a genuinely gated instance takes that branch, pre-auth.
 _GATED_RECHECK_INTERVAL_SEC = 30.0
 _last_gated_recheck = 0.0
 
@@ -111,7 +109,6 @@ def license_enforcement_middleware(
         try:
             metadata = get_cached_license_metadata(tenant_id)
 
-            # If no cached metadata, check database (cache may have been cleared)
             if not metadata:
                 logger.debug(
                     "[license_enforcement] No cached license, checking database..."
@@ -130,14 +127,10 @@ def license_enforcement_middleware(
                     )
 
             if metadata:
-                # Runs before any gating decision so a gated instance heals.
-                # Off the event loop: it does Redis and broker I/O with no
-                # socket timeout, and this middleware is async.
                 await run_in_threadpool(
                     maybe_schedule_license_reclaim, metadata.expires_at, tenant_id
                 )
 
-                # User HAS a license (current or expired)
                 if (
                     metadata.status == ApplicationStatus.GATED_ACCESS
                     and _should_recheck_gated()
@@ -149,19 +142,13 @@ def license_enforcement_middleware(
                         if refreshed:
                             metadata = refreshed
                     except Exception as e:
-                        # Best-effort: any failure keeps the cached verdict.
                         logger.warning(
                             "[license_enforcement] Gated re-check failed: %s", e
                         )
 
                 if metadata.status == ApplicationStatus.GATED_ACCESS:
-                    # GRACE_PERIOD and PAYMENT_REMINDER are notification-only,
-                    # they don't block.
                     is_gated = True
                 else:
-                    # License is active - check seat limit
-                    # used_seats in cache is kept accurate via invalidation
-                    # when users are added/removed
                     if metadata.used_seats > metadata.seats:
                         logger.info(
                             "[license_enforcement] Blocking request: seat limit exceeded (%s/%s)",
@@ -180,11 +167,6 @@ def license_enforcement_middleware(
                             },
                         )
             else:
-                # No license in cache OR database = never subscribed.
-                # Per-feature gating (which paths require Business / Enterprise)
-                # is the responsibility of the tier_gate middleware. Here we
-                # just keep the request flowing — community-tier paths remain
-                # accessible.
                 logger.debug(
                     "[license_enforcement] No license, deferring per-feature "
                     "gating to tier_gate middleware"
@@ -192,7 +174,6 @@ def license_enforcement_middleware(
                 is_gated = False
         except CACHE_TRANSIENT_ERRORS as e:
             logger.warning("Failed to check license metadata: %s", e)
-            # Fail open - don't block users due to cache connectivity issues
             is_gated = False
 
         if response is not None:

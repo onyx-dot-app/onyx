@@ -74,7 +74,6 @@ def gmail_doc_sync(
                 callback.progress("gmail_doc_sync", 1)
 
             if isinstance(slim_doc, HierarchyNode):
-                # Yield hierarchy node permissions to be processed in outer layer
                 if slim_doc.external_access:
                     yield NodeExternalAccess(
                         external_access=slim_doc.external_access,

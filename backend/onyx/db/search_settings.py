@@ -33,9 +33,6 @@ from shared_configs.enums import EmbeddingProvider
 
 logger = setup_logger()
 
-# search_settings columns that are NOT NULL but whose Pydantic source fields are
-# typed str | None. Registry-less cloud providers (e.g. Bedrock/LiteLLM/Azure)
-# can arrive without prefixes; coerce None -> "" to avoid a NotNullViolation.
 _NOT_NULL_STR_FIELDS = {"query_prefix", "passage_prefix"}
 
 
@@ -54,19 +51,13 @@ def create_search_settings(
     search_settings: SavedSearchSettings,
     db_session: Session,
     status: IndexModelStatus = IndexModelStatus.FUTURE,
-    # Default used only when the saved model omits use_port_flow (None). The reindex
-    # request never carries the flag (not a request field), so the endpoint opts in
-    # via this param; an explicit value on the saved model wins (e.g. a round-trip).
     use_port_flow: bool = False,
-    # False flushes instead of committing, so the caller can commit this row
-    # atomically with its port seeds (a seedless FUTURE makes workers re-scan).
     commit: bool = True,
 ) -> SearchSettings:
     embedding_model = SearchSettings(
         model_name=search_settings.model_name,
         model_dim=search_settings.model_dim,
         normalize=search_settings.normalize,
-        # See _NOT_NULL_STR_FIELDS: coerce None -> "" to avoid a NotNullViolation.
         query_prefix=search_settings.query_prefix or "",
         passage_prefix=search_settings.passage_prefix or "",
         status=status,
@@ -89,7 +80,7 @@ def create_search_settings(
     if commit:
         db_session.commit()
     else:
-        db_session.flush()  # populate id without committing
+        db_session.flush()
 
     return embedding_model
 
@@ -134,20 +125,16 @@ def delete_search_settings(db_session: Session, search_settings_id: int) -> None
     if current_settings.id == search_settings_id:
         raise ValueError("Cannot delete currently active search settings")
 
-    # A promoted index may still be backfilling its port from this one; deleting it
-    # would strand that port (SET NULL drops the source out from under it).
     if is_active_port_backfill_source(db_session, search_settings_id):
         raise ValueError(
             "Cannot delete search settings: a reindex port is still backfilling from it"
         )
 
-    # First, delete associated index attempts
     index_attempts_query = delete(IndexAttempt).where(
         IndexAttempt.search_settings_id == search_settings_id
     )
     db_session.execute(index_attempts_query)
 
-    # Then, delete the search settings
     search_settings_query = delete(SearchSettings).where(
         and_(
             SearchSettings.id == search_settings_id,
@@ -282,7 +269,6 @@ def active_secondary_port_target(db_session: Session) -> SearchSettings | None:
 def get_active_search_settings(db_session: Session) -> ActiveSearchSettings:
     """Returns active search settings. Secondary search settings may be None."""
 
-    # Get the primary and secondary search settings
     primary_search_settings = get_current_search_settings(db_session)
     secondary_search_settings = get_secondary_search_settings(db_session)
     return ActiveSearchSettings(
@@ -362,8 +348,6 @@ def update_search_settings_status__no_commit(
     search_settings: SearchSettings, new_status: IndexModelStatus, db_session: Session
 ) -> None:
     search_settings.status = new_status
-    # Flush now so callers control the UPDATE order: the unique PRESENT index rejects
-    # a new PRESENT row while the old one is still PRESENT.
     db_session.flush()
 
 
@@ -395,18 +379,11 @@ def user_has_overridden_embedding_model() -> bool:
     )
 
 
-# Old-index reclamation (post-reindex deletion of the now-PAST index).
-# Reclaim lifecycle lives as columns on SearchSettings (see models.py). The mutation
-# helpers only touch the row; the caller owns the commit. The reclaim beat task drives
-# the state machine one step per tick.
-
-# States the beat task still acts on. BLOCKED is parked (alerted) and excluded.
 _ACTIONABLE_RECLAIM_STATUSES = [
     IndexReclaimStatus.PENDING,
     IndexReclaimStatus.SOAKING,
     IndexReclaimStatus.DELETING,
 ]
-# States whose index may still hold data.
 _NOT_RECLAIMED_STATUSES = [
     status for status in IndexReclaimStatus if status != IndexReclaimStatus.RECLAIMED
 ]
@@ -418,9 +395,6 @@ def set_reclaim_intent_on_current__no_commit(
     """Mark the current PRESENT index (the future PAST) for reclamation at reindex
     submit. Stores the consented not-ported cc_pairs. No-op if there is no PRESENT.
     Caller commits (atomically with FUTURE creation)."""
-    # Nothing enforces a single PRESENT row any more, so this has to order like
-    # get_current_search_settings or it stamps the consent set on a row that never
-    # becomes the old index.
     present = db_session.scalar(
         select(SearchSettings)
         .where(SearchSettings.status == IndexModelStatus.PRESENT)

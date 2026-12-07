@@ -26,7 +26,6 @@ import (
 	sdpb "github.com/onyx-dot-app/onyx/microvm/proto/sandboxd/v1"
 )
 
-// Guest workloads. touch writes one byte per page, so the pages are real.
 const (
 	burstPy = `b = bytearray(2560 << 20)
 for i in range(0, len(b), 4096):
@@ -49,7 +48,6 @@ while True:
 `
 )
 
-// memVM is one VM of the test.
 type memVM struct {
 	id, key string
 	vm      *pb.VM
@@ -67,7 +65,6 @@ func readFileTrim(path string) string {
 	return strings.TrimSpace(string(raw))
 }
 
-// smapsMiB returns Rss and Anonymous of a process in MiB.
 func smapsMiB(pid int32) (rss, anon uint64) {
 	f, err := os.Open(fmt.Sprintf("/proc/%d/smaps_rollup", pid))
 	if err != nil {
@@ -91,7 +88,6 @@ func smapsMiB(pid int32) (rss, anon uint64) {
 	return rss, anon
 }
 
-// cgroupStat returns one memory.stat field of a VM scope in MiB.
 func cgroupStat(id, field string) uint64 {
 	raw, err := os.ReadFile(filepath.Join(scopeDir(id), "memory.stat"))
 	if err != nil {
@@ -144,7 +140,7 @@ func TestMemAdmissionKVM(t *testing.T) {
 	rootfsDir := filepath.Join(e.DataDir, "rootfs")
 	nIdle := e.VMs
 	const agentName = "mem-a1"
-	reclaimIdle := time.Minute // the root drive's --daemon-cmd sets --reclaim-idle=1m
+	reclaimIdle := time.Minute
 
 	_ = exec.Command("docker", "rm", "-f", agentName).Run()
 	t.Cleanup(func() { _ = exec.Command("docker", "rm", "-f", agentName).Run() })
@@ -213,8 +209,6 @@ func TestMemAdmissionKVM(t *testing.T) {
 		}
 	})
 
-	// 1. The guest daemon reports free pages at order 0 (TestCoreKVM checks
-	// the balloon itself), and the scope has the limits.
 	v0 := mustCreate()
 	r := run(v0, "cat /sys/module/page_reporting/parameters/page_reporting_order; zcat /proc/config.gz | grep -E '^CONFIG_(BALLOON_COMPACTION|COMPACTION)='; uname -r")
 	t.Logf("guest: %s", strings.ReplaceAll(strings.TrimSpace(r.stdout), "\n", " | "))
@@ -226,15 +220,12 @@ func TestMemAdmissionKVM(t *testing.T) {
 	if memMax != fmt.Sprint((tplMemMiB+jailer.DefaultMemOverheadMiB)<<20) || cpuMax != fmt.Sprintf("%d 100000", tplVCPUs*100000) {
 		t.Errorf("scope limits memory.max=%s cpu.max=%s", memMax, cpuMax)
 	}
-	// A CPU hog on every vCPU stays at the cpu.max quota.
 	if r := run(v0, "for i in $(seq "+fmt.Sprint(tplVCPUs*2)+"); do timeout 10 sh -c 'while :; do :; done' & done; wait; echo ok"); r.res.GetExitCode() != 0 {
 		t.Errorf("cpu hog: %q", r.stderr)
 	}
 	t.Logf("cpu.stat after a 10 s hog on %d threads: %s", tplVCPUs*2,
 		strings.ReplaceAll(readFileTrim(filepath.Join(scopeDir(v0.id), "cpu.stat")), "\n", " "))
 
-	// 2. Balloon reclaim on idle VMs: a burst (2.5 GiB anon + 1.5 GiB page
-	// cache), then idle. Host memory per VM from the Firecracker process.
 	vms := []*memVM{v0}
 	for len(vms) < nIdle {
 		vms = append(vms, mustCreate())
@@ -253,8 +244,6 @@ func TestMemAdmissionKVM(t *testing.T) {
 		return anonSum / uint64(len(vms))
 	}
 	fresh := sample("fresh restore + Init")
-	// All bursts at once, so every VM starts its idle period at the same
-	// time and the samples below see one phase.
 	errs := make(chan error, len(vms))
 	for _, v := range vms {
 		go func(v *memVM) {
@@ -272,8 +261,6 @@ func TestMemAdmissionKVM(t *testing.T) {
 	peak := sample("right after the burst")
 	time.Sleep(30 * time.Second)
 	reported := sample("burst + 30 s (free page reporting)")
-	// The guest daemon drops caches after reclaimIdle without calls; it
-	// checks every 15 s. Then reporting returns the pages (~20 s).
 	time.Sleep(time.Until(lastCall.Add(reclaimIdle + 60*time.Second)))
 	reclaimed := sample("idle reclaim (drop_caches) + reporting")
 	t.Logf("BENCH reclaim per VM MiB: fresh=%d burst=%d after_reporting=%d after_idle_reclaim=%d", fresh, peak, reported, reclaimed)
@@ -292,7 +279,6 @@ func TestMemAdmissionKVM(t *testing.T) {
 	t.Logf("guest daemons that logged an idle reclaim: %d/%d", lines, len(vms))
 	stopAll()
 
-	// 3. Fill the node to the memory refusal: each VM holds holdMiB.
 	const holdMiB = 3072
 	var holds []string
 	var refusal error
@@ -332,7 +318,6 @@ func TestMemAdmissionKVM(t *testing.T) {
 		t.Logf("node info: total=%d available=%d reserve=%d starting=%d vms=%d", ni.GetMemTotalMib(), ni.GetMemAvailableMib(),
 			ni.GetMemReserveMib(), ni.GetMemStartingMib(), ni.GetVmCount())
 	}
-	// Free one VM's hold: reporting returns its memory and Create works again.
 	last := all[len(all)-1]
 	if _, err := sd.Cancel(vmCtx(ctx, last.id, last.key), &sdpb.CancelRequest{ExecutionId: holds[len(holds)-1]}); err != nil {
 		t.Fatal(err)
@@ -353,7 +338,6 @@ func TestMemAdmissionKVM(t *testing.T) {
 		t.Error("the node did not admit a VM after a guest freed its memory")
 	}
 
-	// 4. Manual drain.
 	d, err := ha.SetDrain(ctx, &pb.SetDrainRequest{Drain: true})
 	if err != nil || d.GetDrain().GetState() != pb.DrainState_DRAIN_STATE_DRAINING {
 		t.Fatalf("set drain: %v %v", d, err)
@@ -375,9 +359,6 @@ func TestMemAdmissionKVM(t *testing.T) {
 		t.Fatalf("clear drain: %v %v", d, err)
 	}
 
-	// 5. A guest memory hog with the default overhead: the guest OOM
-	// killer stops the hog, the VM lives. The overhead is anon + kernel
-	// memory of the scope above the guest size.
 	type hogResult struct {
 		r   ptResult
 		err error
@@ -441,8 +422,6 @@ func TestMemAdmissionKVM(t *testing.T) {
 	hv := mustCreate()
 	hogOnce(hv, "overhead default")
 
-	// 6. The same hog with a 16 MiB overhead: the guest OOM killer still
-	// stops the hog before Firecracker reaches memory.max, so the VM lives.
 	_ = exec.Command("docker", "rm", "-f", agentName).Run()
 	startTBAgent(t, e, agentName, rootfsDir, ca, certDir, certs, "--vm-mem-overhead-mib", "16")
 	conn = ptConn(t, ctx, certs, agentName)

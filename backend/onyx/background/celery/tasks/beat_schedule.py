@@ -26,25 +26,13 @@ from onyx.utils.fleet_telemetry import COLLECTION_INTERVAL_SECONDS
 from onyx.utils.variable_functionality import is_ee_available
 from shared_configs.configs import AUTO_LLM_UPDATE_INTERVAL_SECONDS, MULTI_TENANT
 
-# choosing 15 minutes because it roughly gives us enough time to process many tasks
-# we might be able to reduce this greatly if we can run a unified
-# loop across all tenants rather than tasks per tenant
+BEAT_EXPIRES_DEFAULT = 15 * 60
 
-# we set expires because it isn't necessary to queue up these tasks
-# it's only important that they run relatively regularly
-BEAT_EXPIRES_DEFAULT = 15 * 60  # 15 minutes (in seconds)
+TABULAR_RECHUNK_EXPIRES = 4 * 60
 
-# Under the re-chunk interval: the tick resumes from a stored cursor, so one
-# that waited longer than that has no value.
-TABULAR_RECHUNK_EXPIRES = 4 * 60  # 4 minutes (in seconds)
-
-# hack to slow down task dispatch in the cloud until
-# we have a better implementation (backpressure, etc)
-# Note that DynamicTenantScheduler can adjust the runtime value for this via Redis
 CLOUD_BEAT_MULTIPLIER_DEFAULT = 8.0
 CLOUD_DOC_PERMISSION_SYNC_MULTIPLIER_DEFAULT = 1.0
 
-# tasks that run in either self-hosted on cloud
 beat_task_templates: list[dict] = [
     {
         "name": "cleanup-oauth-provider-grants",
@@ -74,7 +62,6 @@ beat_task_templates: list[dict] = [
         "options": {
             "priority": OnyxCeleryPriority.LOW,
             "expires": BEAT_EXPIRES_DEFAULT,
-            # Run on gated tenants too, their registries hold blob handles.
             "skip_gated": False,
             "work_gated": True,
         },
@@ -123,8 +110,6 @@ beat_task_templates: list[dict] = [
         "options": {
             "priority": OnyxCeleryPriority.MEDIUM,
             "expires": BEAT_EXPIRES_DEFAULT,
-            # Intentionally gated (skip_gated defaults True): don't run the port's
-            # expensive re-embed for non-paying tenants; it pauses and self-heals on un-gate.
             "work_gated": True,
         },
     },
@@ -135,10 +120,6 @@ beat_task_templates: list[dict] = [
         "options": {
             "priority": OnyxCeleryPriority.MEDIUM,
             "expires": BEAT_EXPIRES_DEFAULT,
-            # Run on gated tenants too — freeing our storage matters most for non-paying
-            # tenants. Safe because the PAST + is_active_port_backfill_source gates only
-            # reclaim an index once its reindex has truly completed (a gated tenant's
-            # deferred reindex never swaps / never drains, so it's never fetched).
             "skip_gated": False,
             "work_gated": True,
         },
@@ -150,7 +131,6 @@ beat_task_templates: list[dict] = [
         "options": {
             "priority": OnyxCeleryPriority.LOW,
             "expires": BEAT_EXPIRES_DEFAULT,
-            # Run on gated tenants too — they may still have stale checkpoints to clean.
             "skip_gated": False,
             "work_gated": True,
         },
@@ -162,14 +142,11 @@ beat_task_templates: list[dict] = [
         "options": {
             "priority": OnyxCeleryPriority.LOW,
             "expires": BEAT_EXPIRES_DEFAULT,
-            # Gated tenants may still hold staged uploads to delete.
             "skip_gated": False,
             "work_gated": True,
         },
     },
     {
-        # Runs monthly (x8 in cloud, with the beat multiplier) because it rarely
-        # has work. It selects by age, so the cadence does not decide what is stale.
         "name": "cleanup-stale-draft-credentials",
         "task": OnyxCeleryTask.CLEANUP_STALE_DRAFT_CREDENTIALS,
         "schedule": timedelta(days=30),
@@ -182,8 +159,6 @@ beat_task_templates: list[dict] = [
         },
     },
     {
-        # Daily: the retention window selects by age, so the cadence only bounds
-        # how far past the window a run can live.
         "name": "cleanup-old-capability-check-runs",
         "task": OnyxCeleryTask.CLEANUP_OLD_CAPABILITY_CHECK_RUNS,
         "schedule": timedelta(days=1),
@@ -202,7 +177,6 @@ beat_task_templates: list[dict] = [
         "options": {
             "priority": OnyxCeleryPriority.LOW,
             "expires": BEAT_EXPIRES_DEFAULT,
-            # Gated tenants may still hold dead RUNNING marks to retire.
             "skip_gated": False,
             "work_gated": True,
         },
@@ -224,7 +198,6 @@ beat_task_templates: list[dict] = [
         "options": {
             "priority": OnyxCeleryPriority.MEDIUM,
             "expires": BEAT_EXPIRES_DEFAULT,
-            # Run on gated tenants too — they may still have stale index attempts.
             "skip_gated": False,
             "work_gated": True,
         },
@@ -236,7 +209,6 @@ beat_task_templates: list[dict] = [
         "options": {
             "priority": OnyxCeleryPriority.MEDIUM,
             "expires": BEAT_EXPIRES_DEFAULT,
-            # Gated tenants may still have connectors awaiting deletion.
             "skip_gated": False,
             "work_gated": True,
         },
@@ -264,28 +236,18 @@ beat_task_templates: list[dict] = [
     {
         "name": "check-for-hierarchy-fetching",
         "task": OnyxCeleryTask.CHECK_FOR_HIERARCHY_FETCHING,
-        "schedule": timedelta(hours=1),  # Check hourly, but only fetch once per day
+        "schedule": timedelta(hours=1),
         "options": {
             "priority": OnyxCeleryPriority.LOW,
             "expires": BEAT_EXPIRES_DEFAULT,
         },
     },
-    # Scheduled tasks (per-tenant dispatcher + stuck-run sweeper).
-    # Both are lightweight DB-only coordination tasks and run on the
-    # primary queue. The dedicated `scheduled_tasks` worker is reserved
-    # for the long-running executor (`run_scheduled_task`); routing the
-    # dispatcher there would let a saturated executor pool stall dispatch.
     {
         "name": "dispatch-due-scheduled-tasks",
         "task": OnyxCeleryTask.SCHEDULED_TASKS_DISPATCH_DUE,
-        # 30 s is the spec's contract: 60 s is too coarse for a minute-
-        # cadence cron schedule; 15 s would over-load the FOR UPDATE
-        # SKIP LOCKED path for tenants with no due tasks.
         "schedule": timedelta(seconds=30),
         "options": {
             "priority": OnyxCeleryPriority.MEDIUM,
-            # Drop redundant ticks aggressively; if a tick is more than
-            # ~2 schedules behind, the next one supersedes it.
             "expires": 60,
             "queue": OnyxCeleryQueues.PRIMARY,
         },
@@ -302,8 +264,6 @@ beat_task_templates: list[dict] = [
     },
 ]
 
-# These tasks live in the Enterprise Edition code, so only a build that ships it
-# can run them.
 if is_ee_available():
     beat_task_templates.extend(
         [
@@ -330,7 +290,6 @@ if is_ee_available():
         ]
     )
 
-# Add the Auto LLM update task if the config URL is set (has a default)
 if AUTO_LLM_CONFIG_URL:
     beat_task_templates.append(
         {
@@ -344,13 +303,11 @@ if AUTO_LLM_CONFIG_URL:
         }
     )
 
-# Add scheduled eval task if datasets are configured
 if SCHEDULED_EVAL_DATASET_NAMES:
     beat_task_templates.append(
         {
             "name": "scheduled-eval-pipeline",
             "task": OnyxCeleryTask.SCHEDULED_EVAL_TASK,
-            # run every Sunday at midnight UTC
             "schedule": crontab(
                 hour=0,
                 minute=0,
@@ -390,8 +347,6 @@ beat_task_templates.append(
     }
 )
 
-# Gated here as well as in the task body, which would still cost one message
-# per tenant every 5 minutes.
 if TABULAR_RECHUNK_ENABLED:
     beat_task_templates.append(
         {
@@ -399,15 +354,12 @@ if TABULAR_RECHUNK_ENABLED:
             "task": OnyxCeleryTask.TABULAR_RECHUNK_TASK,
             "schedule": timedelta(minutes=5),
             "options": {
-                # Level with a first-time index. The pool has no preemption, so
-                # a lower tier is starved while a crawl keeps the queue busy.
                 "priority": OnyxCeleryPriority.HIGH,
                 "expires": TABULAR_RECHUNK_EXPIRES,
                 "queue": OnyxCeleryQueues.DOCPROCESSING,
             },
         }
     )
-# Beat task names that require a vector DB. Filtered out when DISABLE_VECTOR_DB.
 _VECTOR_DB_BEAT_TASK_NAMES: set[str] = {
     "tabular-rechunk",
     "check-for-indexing",
@@ -434,14 +386,12 @@ if DISABLE_VECTOR_DB:
 def make_cloud_generator_task(task: dict[str, Any]) -> dict[str, Any]:
     cloud_task: dict[str, Any] = {}
 
-    # constant options for cloud beat task generators
     task_schedule: timedelta = task["schedule"]
     cloud_task["schedule"] = task_schedule
     cloud_task["options"] = {}
     cloud_task["options"]["priority"] = OnyxCeleryPriority.HIGHEST
     cloud_task["options"]["expires"] = BEAT_EXPIRES_DEFAULT
 
-    # settings dependent on the original task
     cloud_task["name"] = f"{ONYX_CLOUD_CELERY_TASK_PREFIX}_{task['name']}"
     cloud_task["task"] = OnyxCeleryTask.CLOUD_BEAT_TASK_GENERATOR
     cloud_task["kwargs"] = {}
@@ -469,7 +419,6 @@ beat_cloud_tasks: list[dict] = [
             "expires": BEAT_EXPIRES_DEFAULT,
         },
     },
-    # cloud specific tasks
     {
         "name": f"{ONYX_CLOUD_CELERY_TASK_PREFIX}_monitor-alembic",
         "task": OnyxCeleryTask.CLOUD_MONITOR_ALEMBIC,
@@ -512,7 +461,6 @@ beat_cloud_tasks: list[dict] = [
     },
 ]
 
-# tasks that only run self hosted
 tasks_to_schedule: list[dict] = []
 if not MULTI_TENANT:
     tasks_to_schedule.extend(
@@ -560,10 +508,6 @@ if not MULTI_TENANT:
         ]
     )
 
-    # `skip_gated` and `work_gated` are cloud-only hints consumed by
-    # `cloud_beat_task_generator`. Strip them before extending the self-hosted
-    # schedule so they don't leak into apply_async as unrecognised options on
-    # every fired task message.
     for _template in beat_task_templates:
         _self_hosted_template = copy.deepcopy(_template)
         _self_hosted_template["options"].pop("skip_gated", None)
@@ -572,7 +516,6 @@ if not MULTI_TENANT:
 
 
 if CONTAINER_HARNESS_ENABLED:
-    # Cluster-wide: one runtime listing covers every tenant's containers.
     _harness_sweep_interval = timedelta(minutes=10)
     _harness_sweep_task: dict[str, Any] = {
         "name": f"{ONYX_CLOUD_CELERY_TASK_PREFIX}_sweep-harness-containers"
@@ -593,7 +536,6 @@ if CONTAINER_HARNESS_ENABLED:
 
 
 if SANDBOX_FC_NODE_DEMAND_ENABLED:
-    # Cluster-wide: the node reports cover every tenant's VMs.
     _node_demand_interval = timedelta(seconds=30)
     _node_demand_task: dict[str, Any] = {
         "name": f"{ONYX_CLOUD_CELERY_TASK_PREFIX}_scale-sandbox-fc-node-demand"
@@ -614,7 +556,6 @@ if SANDBOX_FC_NODE_DEMAND_ENABLED:
 
 
 if not DISABLE_VECTOR_DB:
-    # Cluster-wide in cloud; never fan this probe out to each tenant.
     _resource_health_task: dict[str, Any] = {
         "name": f"{ONYX_CLOUD_CELERY_TASK_PREFIX}_monitor-opensearch-resources"
         if MULTI_TENANT
@@ -652,16 +593,13 @@ def generate_cloud_tasks(
 
     cloud_tasks: list[dict] = []
 
-    # generate our tenant aware cloud tasks from the templates
     for beat_template in beat_templates:
         cloud_task = make_cloud_generator_task(beat_template)
         cloud_tasks.append(cloud_task)
 
-    # factor in the cloud multiplier for the above
     for cloud_task in cloud_tasks:
         cloud_task["schedule"] = cloud_task["schedule"] * beat_multiplier
 
-    # add the fixed cloud/system beat tasks. No multiplier for these.
     cloud_tasks.extend(copy.deepcopy(beat_tasks))
     return cloud_tasks
 

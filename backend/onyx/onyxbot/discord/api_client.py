@@ -51,8 +51,6 @@ class OnyxAPIClient:
         Args:
             timeout: Request timeout in seconds.
         """
-        # Helm chart uses API_SERVER_URL_OVERRIDE_FOR_HTTP_REQUESTS to set the base URL
-        # TODO: Ideally, this override is only used when someone is launching an Onyx service independently
         self._base_url = build_api_server_url_for_http_requests(
             respect_env_override_if_set=True
         ).rstrip("/")
@@ -71,7 +69,7 @@ class OnyxAPIClient:
 
         timeout = aiohttp.ClientTimeout(
             total=self._timeout,
-            connect=30,  # 30 seconds to establish connection
+            connect=30,
         )
         self._session = aiohttp.ClientSession(timeout=timeout)
         logger.info("API client initialized with base URL: %s", self._base_url)
@@ -123,7 +121,6 @@ class OnyxAPIClient:
 
         url = f"{self._base_url}/chat/send-chat-message"
 
-        # Build request payload
         request = SendMessageRequest(
             message=message,
             stream=False,
@@ -133,7 +130,6 @@ class OnyxAPIClient:
             ),
         )
 
-        # Build headers
         headers = {
             "Content-Type": "application/json",
             "Authorization": f"Bearer {api_key}",
@@ -173,7 +169,6 @@ class OnyxAPIClient:
                         status_code=response.status,
                     )
 
-                # Parse successful response
                 data = await response.json()
                 response_obj = ChatFullResponse.model_validate(data)
 

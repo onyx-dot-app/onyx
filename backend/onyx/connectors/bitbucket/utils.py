@@ -18,11 +18,8 @@ from onyx.utils.retry_wrapper import retry_builder
 
 logger = setup_logger()
 
-# Upper bound on how long we'll honor a server-provided Retry-After before
-# sleeping. Bitbucket's rate-limit window is per-minute.
 _MAX_RETRY_AFTER_SLEEP_SECONDS = 60
 
-# Fields requested from Bitbucket PR list endpoint to ensure rich PR data
 PR_LIST_RESPONSE_FIELDS: str = ",".join(
     [
         "next",
@@ -53,7 +50,6 @@ PR_LIST_RESPONSE_FIELDS: str = ",".join(
     ]
 )
 
-# Minimal fields for slim retrieval (IDs + creation time for doc_created_at backfill)
 SLIM_PR_LIST_RESPONSE_FIELDS: str = ",".join(
     [
         "next",
@@ -72,7 +68,6 @@ def parse_bitbucket_datetime(value: str | None) -> datetime | None:
     return datetime_to_utc(datetime.fromisoformat(value))
 
 
-# Minimal fields for repository list calls
 REPO_LIST_RESPONSE_FIELDS: str = ",".join(
     [
         "next",
@@ -112,7 +107,6 @@ def bitbucket_get(
     try:
         response = client.get(url, params=params, timeout=REQUEST_TIMEOUT_SECONDS)
     except httpx.RequestError:
-        # Allow retry_builder to handle retries of transport errors
         raise
 
     try:
@@ -132,7 +126,6 @@ def bitbucket_get(
             raise BitbucketRetriableError(f"Bitbucket server error: {status}") from e
         if status is not None and 400 <= status < 500:
             raise BitbucketNonRetriableError(f"Bitbucket client error: {status}") from e
-        # Unknown status, propagate
         raise
 
     return response
@@ -160,7 +153,6 @@ def paginate(
         on_page: Optional callback invoked after each page with the next page URL.
     """
     next_url = start_url or url
-    # If resuming from a next URL, do not pass params again
     query = params.copy() if params else None
     query = None if start_url else query
     while next_url:
@@ -172,7 +164,6 @@ def paginate(
         next_url = data.get("next")
         if on_page is not None:
             on_page(next_url)
-        # only include params on first call, next_url will contain all necessary params
         query = None
 
 
@@ -184,7 +175,6 @@ def list_repositories(
     params: dict[str, Any] = {
         "fields": REPO_LIST_RESPONSE_FIELDS,
         "pagelen": 100,
-        # Ensure deterministic ordering
         "sort": "full_name",
     }
     if project_key:
@@ -239,7 +229,6 @@ def map_pr_to_document(pr: dict[str, Any], workspace: str, repo_slug: str) -> Do
 
     reviewer_names = [_get_user_name(r) for r in reviewers]
 
-    # Create a concise summary of key PR info
     created_date = created_on.split("T")[0] if created_on else "N/A"
     updated_date = updated_on.split("T")[0] if updated_on else "N/A"
     content_text = (
@@ -295,7 +284,6 @@ def map_pr_to_document(pr: dict[str, Any], workspace: str, repo_slug: str) -> Do
         semantic_identifier=f"#{pr_id}: {title}",
         title=title,
         doc_updated_at=updated_dt,
-        # NOTE: doc_created_at population not yet verified against live data
         doc_created_at=created_dt,
         primary_owners=[primary_owner] if primary_owner else None,
         secondary_owners=secondary_owners,

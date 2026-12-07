@@ -14,7 +14,6 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/tui"
 )
 
-// reader is the input reader, can be replaced for testing
 var reader = bufio.NewReader(os.Stdin)
 
 // String prompts the user for a free-form line of input. Re-prompts until a
@@ -64,9 +63,6 @@ func selectIndex(
 	options []string,
 	defaultIndex int,
 ) (int, bool, error) {
-	// tcell reads keys from /dev/tty, not stdin, so a list started next to a
-	// piped stdin would wait for the terminal and never see the piped answer.
-	// The numbered prompt reads the same stdin as every other prompt here.
 	if !stdinIsTerminal {
 		index, err := readChoice(in, out, title, options, defaultIndex)
 		return index, true, err

@@ -38,8 +38,6 @@ MIGRATION_PATH = (
     / f"{REVISION}_add_api_app_table.py"
 )
 
-# openapi_to_url raises for a spec with several server URLs, so the copy
-# gives ''.
 WITH_SERVERS = {
     "openapi": "3.0.0",
     "info": {"title": "t", "version": "1"},
@@ -49,7 +47,6 @@ WITH_SERVERS = {
     ],
     "paths": {"/a": {"get": {"operationId": "getA"}}},
 }
-# Only the orphan tool has this title, so a copy of it is easy to find.
 ORPHAN = {
     "openapi": "3.0.0",
     "info": {"title": "api-app-orphan-marker", "version": "1"},
@@ -90,8 +87,6 @@ PASSTHROUGH = {
     "paths": {},
 }
 
-# Tool ids: an integration with each OpenAPI shape, an OpenAPI tool with no
-# integration, and an integration whose tool row is not OpenAPI.
 TOOL_WITH_SERVERS = 990001
 TOOL_NO_SERVERS = 990002
 TOOL_PASSTHROUGH = 990003
@@ -316,7 +311,6 @@ def _expected(
 def _assert_copied(conn: Connection, seeded: dict[int, int]) -> None:
     for integration_id, expected in _expected(seeded).items():
         assert _copied(conn, integration_id) == expected
-    # The integration keeps its tool row for the dual-write release.
     tool_ids = dict(
         conn.execute(
             text("SELECT id, tool_id FROM integration WHERE id = ANY(:ids)"),
@@ -328,7 +322,6 @@ def _assert_copied(conn: Connection, seeded: dict[int, int]) -> None:
     assert tool_ids == {
         integration_id: tool_id for tool_id, integration_id in seeded.items()
     }
-    # The tool with no integration gets no row.
     assert (
         conn.execute(
             text("SELECT count(*) FROM api_app WHERE openapi_document LIKE :url"),

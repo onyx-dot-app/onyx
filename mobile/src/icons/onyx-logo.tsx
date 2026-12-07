@@ -2,7 +2,6 @@ import Svg, { Path } from "react-native-svg";
 
 import type { IconProps } from "@/icons/types";
 
-// Paths fill with `currentColor` (RN can't read a CSS var), tinted via the `Icon` color class.
 const SvgOnyxLogo = ({ size = 16, ...props }: IconProps) => (
   <Svg
     width={size}

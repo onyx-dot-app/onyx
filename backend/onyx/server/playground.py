@@ -67,7 +67,6 @@ class PlaygroundRestrictedFeature(StrEnum):
     """A feature the playground can restrict. Whether it is restricted today
     is decided by PLAYGROUND_RESTRICTIONS, not by being listed here."""
 
-    # Enterprise-only: visible, not configurable.
     LLM_PROVIDERS = "llm_providers"
     SSO = "sso"
     SCIM = "scim"
@@ -80,11 +79,9 @@ class PlaygroundRestrictedFeature(StrEnum):
     LLM_GATEWAY = "llm_gateway"
     SERVICE_ACCOUNT_KEYS = "service_account_keys"
     EMBEDDING = "embedding"
-    # The web connector's recursive crawl mode; single page and sitemap stay.
     RECURSIVE_CRAWL = "recursive_crawl"
 
 
-# The one list. Remove a feature to allow it on the playground.
 PLAYGROUND_RESTRICTIONS: frozenset[PlaygroundRestrictedFeature] = frozenset(
     PlaygroundRestrictedFeature
 )
@@ -119,9 +116,6 @@ class PlaygroundRestriction:
         self.feature = feature
         self.block_reads = block_reads
 
-    # Async on purpose: a sync dependency runs in the threadpool, which costs
-    # a thread hop on every request. Async runs inline and costs nothing
-    # measurable when the flag is off.
     async def __call__(self, request: Request) -> None:
         if not IS_PLAYGROUND:
             return
@@ -141,8 +135,6 @@ class PlaygroundRestriction:
         route = request.scope.get("route")
         if not isinstance(route, APIRoute):
             return False
-        # FastAPI lists router-level dependencies before the route's own, so
-        # the last restriction on the route is the one closest to it.
         restrictions = [
             dependency.dependency
             for dependency in route.dependencies

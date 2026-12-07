@@ -1,6 +1,5 @@
 import type { DocumentTypeCount } from "@/lib/connectors/types";
 
-// MIME types whose usual extension is not their subtype.
 const EXTENSION_BY_MIME = new Map([
   ["text/plain", "txt"],
   ["text/markdown", "md"],
@@ -49,7 +48,6 @@ const TYPE_COLORS = [
   "bg-chart-category-pink-1",
 ] as const;
 
-// Not a type, so a neutral rather than a twelfth category color.
 const OTHER_COLOR = "bg-border-03";
 
 /** The slice that holds every type past the eleventh. */
@@ -86,10 +84,8 @@ function colorOf(
 ): string {
   const kept = assigned.get(key);
   if (kept !== undefined) return kept;
-  // At most eleven types show, so a color is always free.
   const free = TYPE_COLORS.find((color) => !taken.has(color)) ?? OTHER_COLOR;
   taken.add(free);
-  // A type that left the top eleven gives its color up.
   for (const [other, color] of assigned) {
     if (color === free) assigned.delete(other);
   }

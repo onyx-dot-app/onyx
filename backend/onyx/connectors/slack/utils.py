@@ -13,33 +13,22 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# Resolves one Slack user id to a validated ``users.info`` payload. The
-# gateway's ``fetch_user_info`` operation satisfies this; onyxbot (which keeps
-# its own bot-app WebClient and no gateway) passes an adapter over that client.
 FetchUserInfo = Callable[[str], SlackUserInfoResponse]
 
-# Skips an @ preceded by a word character, where a zero-width space would
-# split an address rather than defang a mention
 _MENTION_AT_PATTERN = re.compile(r"(?<!\w)@")
 
-# Regions needing special handling: only a link destination and code are exempt
-# from defanging, a link label is not
 _DEFANG_EXEMPT_REGION_PATTERN = re.compile(
     r"<(?P<url>(?:https?://|mailto:)[^|<>]+)(?:\|(?P<label>[^<>]*))?>"
     r"|(?P<code>```[\s\S]*?```|`[^`\n]*`)"
 )
-# Optional label group, so the labelled form resolves to its label not the raw ID
 _SUBTEAM_MENTION_PATTERN = re.compile(
     r"<!subteam\^(?P<id>[^<>|]+)(?:\|(?P<label>[^<>]*))?>"
 )
 
-# Message markup patterns. No group can cross a "<" or ">", so each match
-# attempt stops at the next delimiter and matching stays linear in the length.
 _TAG_PATTERN = re.compile(r"<@([^<>]*)>")
 _CHANNEL_MENTION_PATTERN = re.compile(r"<#([^|<>]*)\|([^<>]*)>")
 _SPECIAL_CATCHALL_PATTERN = re.compile(r"<!([^|<>]+)\|([^<>]+)>")
 _SLACK_USER_ID_PATTERN = re.compile(r"[UW][A-Z0-9]{2,}")
-# Bounds the users.info calls that one message can cause
 _MAX_USER_LOOKUPS_PER_MESSAGE = 50
 
 
@@ -147,18 +136,11 @@ class SlackTextCleaner:
         if user_id not in self._id_to_name_map:
             try:
                 response = self._fetch_user_info(user_id)
-                # prefer display name if set, since that is what is shown in Slack
                 self._id_to_name_map[user_id] = (
                     response.user["profile"]["display_name"]
                     or response.user["profile"]["real_name"]
                 )
             except SlackApiError as e:
-                # Common per-message condition: user was deleted, workspace
-                # migrated, bot lacks users:read, etc. Cache the raw id as a
-                # fallback so we don't re-hit the API for the same bad id on
-                # every message, and keep the event out of Sentry — the
-                # message indexing path continues with the id in place of
-                # the display name (ONYX-BACKEND-H6FN).
                 logger.warning(
                     "Error fetching data for user %s: %s", user_id, e.response["error"]
                 )
@@ -177,15 +159,11 @@ class SlackTextCleaner:
                     not _SLACK_USER_ID_PATTERN.fullmatch(user_id)
                     or lookups >= _MAX_USER_LOOKUPS_PER_MESSAGE
                 ):
-                    # replace_tags_basic handles the tag
                     return match.group(0)
                 lookups += 1
             try:
                 return f"@{self._get_slack_name(user_id)}"
             except Exception as e:
-                # _get_slack_name no longer raises on SlackApiError, so this
-                # only fires on unexpected errors (e.g. malformed response);
-                # still defensive, but not actionable per-message — warn.
                 logger.warning(
                     "Unable to replace user ID with username for user_id '%s': %s",
                     user_id,
@@ -223,7 +201,6 @@ class SlackTextCleaner:
     def replace_special_mentions(message: str) -> str:
         """Simply replaces @channel, @here, and @everyone so we don't tag
         a bunch of people in Slack when we don't want to"""
-        # Find user IDs in the message
         message = message.replace("<!channel>", "@channel")
         message = message.replace("<!here>", "@here")
         message = message.replace("<!everyone>", "@everyone")

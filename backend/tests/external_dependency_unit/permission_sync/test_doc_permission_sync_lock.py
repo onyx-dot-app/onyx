@@ -119,7 +119,6 @@ def test_dispatch_creates_the_attempt_and_sends_an_expiring_task(
     assert attempt.id == attempt_id
     assert attempt.celery_task_id == sent["task_id"]
 
-    # A second dispatch while the first is open sends nothing
     app.send_task.reset_mock()
     assert (
         perm_tasks.try_creating_permissions_sync_task(app, cc_pair.id, TEST_TENANT_ID)

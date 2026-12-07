@@ -112,13 +112,9 @@ class _ExpiringLock:
 
 API_SERVER_WORKER_NAME = "api_server"
 
-# One collector task per worker type, routed to the first queue that worker
-# consumes, except heavy below.
 WORKER_COLLECT_QUEUES: dict[OnyxCeleryWorker, str] = {
     worker: queues[0] for worker, queues in CELERY_WORKER_QUEUES.items()
 } | {
-    # The heavy worker's first queue, connector_pruning, can hold a long
-    # backlog. csv_generation usually holds less.
     OnyxCeleryWorker.HEAVY: OnyxCeleryQueues.CSV_GENERATION,
 }
 
@@ -128,17 +124,10 @@ KUBERNETES_COLLECTION_ENABLED = (
     LOG_EXPORT_KUBERNETES_ENABLED and is_running_in_kubernetes()
 )
 
-# Serializes export starts. A successful start holds it until the status
-# endpoint first observes that export ready, or failing that (nobody polls, or
-# the poll lands on another replica) until the TTL expires at the collection
-# deadline. A failed start releases it immediately.
 _ASYNC_EXPORT_LOCK = _ExpiringLock(
     ttl_seconds=LOG_EXPORT_COLLECTION_DEADLINE.total_seconds()
 )
 
-# The export currently holding the lock, as an ``(export_id, token)`` pair.
-# Never cleared, only overwritten by the next start: releasing a stale token is
-# a no-op, so a leftover pair is harmless.
 _ACTIVE_EXPORT: tuple[str, int] | None = None
 
 
@@ -158,8 +147,6 @@ def _run_kubernetes_collection(export_id: str, deadline: datetime) -> None:
     try:
         collect_kubernetes_logs_into_file_store(export_id=export_id, deadline=deadline)
     except Exception:
-        # Only the receipt write can raise here; without a receipt the export
-        # still reports ready at its deadline.
         logger.exception("Log export Kubernetes receipt failed: %s", export_id)
 
 
@@ -198,13 +185,6 @@ def start_log_export(
         deadline = now + LOG_EXPORT_COLLECTION_DEADLINE
         _ACTIVE_EXPORT = (export_id, token)
 
-        # Fan out before the inline collection below so workers get the full
-        # window before ``expires=`` discards their tasks, and their collection
-        # overlaps the api_server's. When redis is absent by design (the
-        # onyx-lite overlay), there is no broker behind ``send_task`` and no
-        # workers to collect from, so the fan-out is skipped outright
-        # (``maybe_schedule_license_reclaim`` applies the same rule); a broker
-        # that exists but is down degrades per-send below instead.
         enqueued_worker_names: list[str] = []
         if CACHE_BACKEND != CacheBackendType.REDIS:
             logger.info(
@@ -226,9 +206,6 @@ def start_log_export(
                         },
                     )
                 except Exception as e:
-                    # All sends share one broker, so the first failure means the
-                    # rest would fail too. Only the workers already enqueued are
-                    # awaited.
                     logger.warning(
                         "Log export fan-out failed while enqueueing %s; "
                         "continuing with %s: %s",
@@ -253,8 +230,6 @@ def start_log_export(
         )
         save_manifest(manifest)
 
-        # Reading every pod's logs can take most of the collection window, so it
-        # runs off the request path.
         if KUBERNETES_COLLECTION_ENABLED:
             start_thread_with_context(
                 _run_kubernetes_collection,
@@ -263,8 +238,6 @@ def start_log_export(
                 kwargs={"export_id": export_id, "deadline": deadline},
             )
 
-        # No celery worker runs in the api_server container, so its logs are
-        # collected inline.
         collect_logs_into_file_store(
             export_id=export_id,
             worker_name=API_SERVER_WORKER_NAME,
@@ -334,12 +307,6 @@ def download_log_export(
     )
 
     def cleanup() -> None:
-        # Wired to both the generator's ``finally`` and the response background
-        # task because neither alone covers every exit path: Starlette skips
-        # background tasks when the body iterator raises (and on client
-        # disconnects under ASGI >= 2.4), while a generator ``finally`` never
-        # runs if the generator is closed before its first iteration. Double
-        # invocation is safe: ``close`` tolerates repeats.
         zip_buffer.close()
 
     def iter_zip() -> Generator[bytes, None, None]:

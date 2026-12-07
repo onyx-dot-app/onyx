@@ -1,11 +1,9 @@
-/* Disabled */
 export {
   Disabled,
   useAncestorDims,
   type DisabledProps,
 } from "@opal/core/disabled/components";
 
-/* Animations (formerly Hoverable) */
 export {
   Hoverable,
   type HoverableRootProps,
@@ -13,7 +11,6 @@ export {
   type HoverableItemVariant,
 } from "@opal/core/animations/components";
 
-/* Interactive — compound component */
 import { InteractiveStateless } from "@opal/core/interactive/stateless/components";
 import { InteractiveStateful } from "@opal/core/interactive/stateful/components";
 import { InteractiveContainer } from "@opal/core/interactive/container/components";
@@ -30,7 +27,6 @@ const Interactive = {
 
 export { Interactive };
 
-/* Interactive — types */
 export type {
   InteractiveStatelessProps,
   InteractiveStatelessVariant,

@@ -36,7 +36,6 @@ def test_periods_follow_each_source_sync_config() -> None:
         external_group_sync_seconds(drive, _ACTIVE)
         == GOOGLE_DRIVE_PERMISSION_GROUP_SYNC_FREQUENCY
     )
-    # Slack has no group sync, and the web connector no permission sync at all.
     assert (
         doc_permission_sync_seconds(DocumentSource.SLACK, _ACTIVE, indexed=True)
         == SLACK_PERMISSION_DOC_SYNC_FREQUENCY
@@ -52,7 +51,6 @@ def test_a_doc_sync_runs_only_for_an_active_pair_after_its_first_index() -> None
     drive: DocumentSource = DocumentSource.GOOGLE_DRIVE
     for status in (*_INDEXING, *_STOPPED):
         assert doc_permission_sync_seconds(drive, status, indexed=True) is None
-    # Google Drive's indexing also syncs permissions, so its doc sync waits.
     assert doc_permission_sync_seconds(drive, _ACTIVE, indexed=False) is None
 
 

@@ -34,7 +34,6 @@ export function UsageChart({ timeRange }: TimeRangeProps) {
       state={resolveChartState({
         isLoading: queryAnalytics.isLoading || userAnalytics.isLoading,
         error: queryAnalytics.error || userAnalytics.error,
-        // Either endpoint can be the one that failed, so stay source-neutral.
         errorMessage: t("usageChart.error"),
         emptyMessage: t("usageChart.empty"),
         series: [

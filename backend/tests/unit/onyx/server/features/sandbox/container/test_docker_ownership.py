@@ -57,9 +57,7 @@ def test_sweep_lists_only_this_deployments_harness_containers() -> None:
     docker.containers = _FakeContainers(
         [
             _container("ours", _labels(_NETWORK)),
-            # Another Onyx deployment on the same Docker host.
             _container("other", _labels("other_onyx_sandbox")),
-            # A leftover Craft sandbox.
             _container("craft", _labels(_NETWORK, harness=False)),
         ]
     )

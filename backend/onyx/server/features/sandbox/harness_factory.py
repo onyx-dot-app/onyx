@@ -59,7 +59,6 @@ def _firecracker_sandbox() -> "FirecrackerHarnessSandbox":
         )
     with _lock:
         if _instance is None:
-            # Deferred: the Firecracker client stack loads only when used.
             from onyx.server.features.sandbox.firecracker.harness_sandbox import (
                 FirecrackerHarnessSandbox,
             )
@@ -84,7 +83,6 @@ def get_container_harness_sandbox() -> "ContainerHarnessSandbox":
         )
     with _lock:
         if _container_instance is None:
-            # Deferred: the Docker or Kubernetes client loads only when used.
             from onyx.server.features.sandbox.container.harness_sandbox import (
                 ContainerHarnessSandbox,
             )

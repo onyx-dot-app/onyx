@@ -1,17 +1,3 @@
-# How it works and rationale:
-# First - this works best empirically across multiple LLMs, some of this is back-explaining reasons based on results.
-#
-# The system prompt is kept simple and as similar to typical system prompts as possible to stay within training distribution.
-# The history is passed through as a list of messages, this should allow the LLM to more easily understand what is going on.
-# The special tokens and separators let the LLM more easily disregard no longer relevant past messages.
-# The last message is dynamically created and has a detailed description of the actual task.
-# This is based on the assumption that users give much more varied requests in their prompts and LLMs are well adjusted to this.
-# The proximity of the instructions and the lack of any breaks should also let the LLM follow the task more clearly.
-#
-# For document verification, the history is not included as the queries should ideally be standalone enough.
-# To keep it simple, it is just a single simple prompt.
-
-
 SEMANTIC_QUERY_REPHRASE_SYSTEM_PROMPT = """
 You are an assistant that reformulates the last user message into a standalone, self-contained query suitable for \
 semantic search. Your goal is to output a single natural language query that captures the full meaning of the user's \
@@ -93,14 +79,6 @@ Here are some memories about the user:
 """
 
 
-# This prompt is intended to be fairly lenient since there are additional filters downstream.
-# There are now multiple places for misleading docs to get dropped so each one can be a bit more lax.
-# As models get better, it's likely better to include more context than not, some questionably
-# useful stuff may be helpful downstream.
-# Adding the ! option to allow better models to handle questions where all of the documents are
-# necessary to make a good determination.
-# If a document is by far the best and is a very obvious inclusion, add a ! after the section_id to indicate that it should \
-# be included in full. Example output: [8, 2!, 5].
 DOCUMENT_SELECTION_PROMPT = """
 Select the most relevant document sections for the user's query (maximum {max_sections}).{extra_instructions}
 
@@ -135,13 +113,6 @@ Try to fill the list to the maximum number of sections if possible without inclu
 """
 
 
-# Some models are trained heavily to reason in the actual output so we allow some flexibility in the prompt.
-# Downstream of the model, we will attempt to parse the output to extract the number.
-# This inference will not have a system prompt as it's a single message task more like the traditional ones.
-# LLMs should do better with just this type of next word prediction.
-# Opted to not include metadata here as the doc was already selected by the previous step that has it.
-# Also hopefully it leans not throwing out documents as there are not many bad ones that make it to this stage.
-# If anything, it's mostly because of something misleading, otherwise this step should be treated as 95% expansion/filtering.
 DOCUMENT_CONTEXT_SELECTION_PROMPT = """
 Analyze the relevance of document sections to a search query and classify according to the categories \
 described at the end of the prompt.

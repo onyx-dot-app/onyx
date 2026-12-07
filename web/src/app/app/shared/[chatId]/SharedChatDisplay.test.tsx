@@ -43,7 +43,6 @@ jest.mock("@/providers/VoiceModeProvider", () => ({
     isAwaitingAutoPlaybackStart: false,
   }),
 }));
-// An answer's toolbar reads the voice status
 jest.mock("@/hooks/useVoiceStatus", () => ({
   useVoiceStatus: () => ({
     sttEnabled: false,
@@ -116,7 +115,6 @@ function sharedChat(
             error: null,
           },
         },
-        // A saved reply's replay ends with its stop
         {
           placement: { turn_index: 0, tab_index: 0 },
           obj: { type: PacketType.STOP, stop_reason: StopReason.FINISHED },
@@ -127,7 +125,6 @@ function sharedChat(
   };
 }
 
-// The shared chat in the app chrome's workspace, which the panel needs
 function SharedChatInWorkspace({
   chatSession,
 }: {
@@ -187,7 +184,6 @@ test("a shared chat's card opens its file in the Files panel, read-only", async 
     await screen.findByRole("region", { name: "Preview of Q3 report" })
   ).toBeVisible();
   expect(panelToggle()).toHaveAttribute("aria-expanded", "true");
-  // No Sources tab: a shared chat shows only its files
   expect(screen.queryByRole("tab", { name: "Sources" })).toBeNull();
 
   act(() => panelToggle().click());
@@ -200,11 +196,8 @@ test("a shared chat's card opens its file when the chat lists no files", async (
       headers: { "Content-Type": "text/markdown" },
     })
   );
-  // A published file whose object is missing: its card shows, but the load
-  // lists no files
   renderSharedChat(sharedChat([]));
   await screen.findByRole("button", { name: "Preview report.md" });
-  // The panel toggle shows also when the chat lists no files
   expect(panelToggle()).toBeVisible();
 
   await act(async () => {
@@ -221,8 +214,6 @@ test("a shared chat's card of an older version opens that version, labelled", as
       headers: { "Content-Type": "text/markdown" },
     })
   );
-  // A background subagent published a newer version, which only the list
-  // holds
   renderSharedChat(
     sharedChat([
       { ...REPORT, file_id: "file-2", title: "Q4 report", version: 2 },
@@ -284,7 +275,6 @@ test("a shared chat's citation of a file without a link opens its preview in the
       headers: { "Content-Type": "text/markdown" },
     })
   );
-  // A citation's ID carries the chat file after its source prefix
   const cited: OnyxDocument = {
     document_id: "FILE_CONNECTOR__file-doc",
     semantic_identifier: "notes.md",

@@ -37,11 +37,8 @@ def test_scrubber_redacts_nested_hyphenated_api_key_header() -> None:
     build_event_scrubber().scrub_event(event)
 
     headers = _frame_vars(event)["headers"]
-    # key is preserved but swapped for sentry's redaction sentinel (not deleted,
-    # not left as the secret) — pinning the type catches either regression cleanly
     assert "x-api-key" in headers
     assert isinstance(headers["x-api-key"], AnnotatedValue)
-    # non-sensitive context is retained for debugging
     assert headers["content-type"] == "application/json"
     assert _frame_vars(event)["model"] == "claude-sonnet-4-6"
 
@@ -69,7 +66,5 @@ def test_init_sentry_wires_credential_safe_kwargs() -> None:
 
 def test_build_event_scrubber_is_recursive_and_extends_denylist() -> None:
     scrubber = build_event_scrubber()
-    # recursive is load-bearing: the stock scrubber only inspects top-level keys,
-    # so a non-recursive one would never reach the nested headers.x-api-key
     assert scrubber.recursive is True
     assert "x-api-key" in scrubber.denylist

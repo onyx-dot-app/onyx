@@ -38,7 +38,6 @@ func TestSetVarUncommentUncommentsAndSets(t *testing.T) {
 		t.Fatalf("got %q", out)
 	}
 
-	// Appends when no line matches at all.
 	out = SetVarUncomment("OTHER=1\n", "SANDBOX_BACKEND", "docker")
 	if !strings.HasSuffix(out, "SANDBOX_BACKEND=docker\n") {
 		t.Fatalf("got %q", out)
@@ -74,7 +73,6 @@ func TestProfileListEditsOneEntry(t *testing.T) {
 		{"monitoring,s3-filestore,gpu", "monitoring,gpu", "monitoring,s3-filestore,gpu"},
 		{"monitoring", "monitoring", "monitoring,s3-filestore"},
 		{"", "", "s3-filestore"},
-		// Hand-written values are not always tidy.
 		{" monitoring , s3-filestore ", "monitoring", " monitoring , s3-filestore "},
 		{"monitoring,,gpu", "monitoring,gpu", "monitoring,gpu,s3-filestore"},
 	}

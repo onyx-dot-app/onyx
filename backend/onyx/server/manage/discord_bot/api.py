@@ -59,9 +59,6 @@ def _check_bot_config_api_access() -> None:
         )
 
 
-# === Bot Config ===
-
-
 @router.get("/config")
 def get_bot_config(
     _: None = Depends(_check_bot_config_api_access),
@@ -120,14 +117,10 @@ def delete_bot_config_endpoint(
     if not deleted:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Bot config not found")
 
-    # Also delete the service API key used by the Discord bot
     delete_discord_service_api_key(db_session)
 
     db_session.commit()
     return {"deleted": True}
-
-
-# === Service API Key ===
 
 
 @router.delete("/service-api-key")
@@ -147,9 +140,6 @@ def delete_service_api_key_endpoint(
     if not deleted:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Service API key not found")
     return {"deleted": True}
-
-
-# === Guild Config ===
 
 
 @router.get("/guilds")
@@ -176,7 +166,7 @@ def create_guild_request(
 
     return DiscordGuildConfigCreateResponse(
         id=config.id,
-        registration_key=registration_key,  # Shown once!
+        registration_key=registration_key,
     )
 
 
@@ -230,7 +220,6 @@ def delete_guild_request(
     if not deleted:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Guild config not found")
 
-    # On Cloud, delete service API key when all guilds are removed
     if MULTI_TENANT:
         remaining_guilds = get_guild_configs(db_session)
         if not remaining_guilds:
@@ -238,9 +227,6 @@ def delete_guild_request(
 
     db_session.commit()
     return {"deleted": True}
-
-
-# === Channel Config ===
 
 
 @router.get("/guilds/{config_id}/channels")
@@ -280,7 +266,7 @@ def update_channel_request(
     config = update_discord_channel_config(
         db_session,
         config,
-        channel_name=config.channel_name,  # Keep existing name, only Discord can update
+        channel_name=config.channel_name,
         thread_only_mode=request.thread_only_mode,
         require_bot_invocation=request.require_bot_invocation,
         persona_override_id=request.persona_override_id,

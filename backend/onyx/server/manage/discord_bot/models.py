@@ -4,8 +4,6 @@ from datetime import datetime
 
 from pydantic import BaseModel
 
-# === Bot Config ===
-
 
 class DiscordBotConfigResponse(BaseModel):
     configured: bool
@@ -17,9 +15,6 @@ class DiscordBotConfigResponse(BaseModel):
 
 class DiscordBotConfigCreateRequest(BaseModel):
     bot_token: str
-
-
-# === Guild Config ===
 
 
 class DiscordGuildConfigResponse(BaseModel):
@@ -36,15 +31,12 @@ class DiscordGuildConfigResponse(BaseModel):
 
 class DiscordGuildConfigCreateResponse(BaseModel):
     id: int
-    registration_key: str  # Shown once!
+    registration_key: str
 
 
 class DiscordGuildConfigUpdateRequest(BaseModel):
     enabled: bool
     default_persona_id: int | None
-
-
-# === Channel Config ===
 
 
 class DiscordChannelConfigResponse(BaseModel):

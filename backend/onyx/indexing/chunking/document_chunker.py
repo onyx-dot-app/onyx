@@ -66,7 +66,6 @@ class DocumentChunker:
         )
 
         if not payloads:
-            # A title-only chunk still links to the document.
             link = (sections[0].link if sections else None) or ""
             payloads.append(ChunkPayload(text="", links={0: link}))
 
@@ -91,9 +90,6 @@ class DocumentChunker:
     ) -> list[ChunkPayload]:
         accumulator = AccumulatorState()
         payloads: list[ChunkPayload] = []
-        # Sheets of one file are chunked together, at the first of them. A
-        # document can carry more than one file, so group by link rather than
-        # merging unrelated workbooks into one.
         workbooks: dict[str, list[TabularSection]] = defaultdict(list)
         for section in sections:
             if isinstance(section, TabularSection):
@@ -116,8 +112,6 @@ class DocumentChunker:
                 continue
 
             section_text = clean_text(str(section.text or ""))
-            # File-backed tabular sections hold their content in csv_file_id, not
-            # text, so they look empty here — keep them for the tabular chunker.
             is_file_backed = (
                 isinstance(section, TabularSection) and section.csv_file_id is not None
             )
@@ -143,7 +137,6 @@ class DocumentChunker:
             payloads.extend(result.payloads)
             accumulator = result.accumulator
 
-        # Final flush — any leftover buffered text becomes one last payload.
         payloads.extend(accumulator.flush_to_list())
 
         return payloads

@@ -11,7 +11,6 @@ func newDeployInstallCmd(ios *iostreams.IOStreams) *cobra.Command {
 	return newDeployInstallCmdWithDeps(ios, nil)
 }
 
-// newDeployInstallCmdWithDeps lets tests inject fake dependencies.
 func newDeployInstallCmdWithDeps(ios *iostreams.IOStreams, deps *install.Deps) *cobra.Command {
 	opts := install.Options{}
 	var legacyShutdown, legacyDeleteData, legacyIncludeCraft bool
@@ -56,7 +55,6 @@ every prompt, including Lite mode).`,
 		},
 	}
 
-	// Flag names match install.sh so bootstrap passthrough keeps working.
 	cmd.Flags().BoolVar(&opts.Lite, "lite", false, "Deploy Onyx Lite (no OpenSearch, Redis, or model servers)")
 	cmd.Flags().BoolVar(&opts.Standard, "standard", false, "Deploy standard Onyx (full search, connectors, and RAG); also switches a lite deployment to standard")
 	cmd.Flags().BoolVar(&opts.IncludeSandbox, "include-sandbox", false, "Run chat sandboxes as Docker containers (mounts the Docker socket on api_server and background; trusted hosts only)")
@@ -74,8 +72,6 @@ every prompt, including Lite mode).`,
 	cmd.Flags().StringVar(&opts.Dir, "dir", "", "Deployment directory (default: ~/.config/onyx, or an existing ./onyx_data)")
 	cmd.Flags().BoolVar(&opts.Force, "force", false, "Overwrite hand-edited managed files (a backup is kept) and recreate running services")
 
-	// Retired install.sh mode flags: recognized so saved one-liners get a
-	// redirect message instead of a raw unknown-flag error.
 	cmd.Flags().BoolVar(&legacyShutdown, "shutdown", false, "")
 	cmd.Flags().BoolVar(&legacyDeleteData, "delete-data", false, "")
 	cmd.Flags().BoolVar(&legacyIncludeCraft, "include-craft", false, "")
@@ -86,8 +82,6 @@ every prompt, including Lite mode).`,
 	return cmd
 }
 
-// newInstallOnyxCmd is the documented curl|bash entrypoint: a top-level alias
-// for `deploy install`.
 func newInstallOnyxCmd(ios *iostreams.IOStreams) *cobra.Command {
 	cmd := newDeployInstallCmd(ios)
 	cmd.Use = "install-onyx"

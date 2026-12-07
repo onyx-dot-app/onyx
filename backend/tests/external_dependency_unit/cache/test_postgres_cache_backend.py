@@ -33,11 +33,6 @@ def _key() -> str:
     return f"test_{uuid4().hex[:12]}"
 
 
-# ------------------------------------------------------------------
-# Basic KV
-# ------------------------------------------------------------------
-
-
 class TestKV:
     def test_get_set(self, pg_cache: PostgresCacheBackend) -> None:
         k = _key()
@@ -129,11 +124,6 @@ class TestKV:
         assert pg_cache.exists(k)
 
 
-# ------------------------------------------------------------------
-# TTL
-# ------------------------------------------------------------------
-
-
 class TestTTL:
     def test_set_with_ttl_expires(self, pg_cache: PostgresCacheBackend) -> None:
         k = _key()
@@ -177,11 +167,6 @@ class TestTTL:
         assert not pg_cache.exists(k)
 
 
-# ------------------------------------------------------------------
-# Locks
-# ------------------------------------------------------------------
-
-
 class TestLock:
     def test_acquire_release(self, pg_cache: PostgresCacheBackend) -> None:
         lock = pg_cache.lock(f"lock_{uuid4().hex[:8]}")
@@ -221,11 +206,6 @@ class TestLock:
         holder.release()
 
 
-# ------------------------------------------------------------------
-# List (rpush / blpop)
-# ------------------------------------------------------------------
-
-
 class TestList:
     def test_rpush_blpop(self, pg_cache: PostgresCacheBackend) -> None:
         k = f"list_{uuid4().hex[:8]}"
@@ -257,11 +237,6 @@ class TestList:
         result = pg_cache.blpop([k1, k2], timeout=1)
         assert result is not None
         assert result == (k2.encode(), b"from_k2")
-
-
-# ------------------------------------------------------------------
-# Cleanup
-# ------------------------------------------------------------------
 
 
 class TestCleanup:
@@ -319,7 +294,6 @@ def test_invalid_operation_timeout_is_rejected(timeout: float) -> None:
 
 @pytest.mark.parametrize(
     ("operation_timeout_s", "expected"),
-    # Sub-millisecond values round up: a 0 ms timeout would disable it.
     [(1, "1s"), (0.0001, "1ms")],
 )
 def test_operation_timeout_applies_to_lock_session(

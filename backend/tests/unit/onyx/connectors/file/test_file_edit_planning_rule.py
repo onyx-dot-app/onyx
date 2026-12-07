@@ -22,9 +22,7 @@ _FILES = {
     "f1": _facts("a.txt", "sha-a"),
     "f2": _facts("b.txt", "sha-b"),
     "f3": _facts("c.txt", "sha-c"),
-    # Same bytes and name as f1, uploaded again.
     "f1-again": _facts("a.txt", "sha-a"),
-    # Uploaded before hashes were recorded.
     "legacy": _facts("d.txt", None),
     "legacy-again": _facts("d.txt", None),
 }
@@ -80,7 +78,6 @@ def test_removed_files_prune_only() -> None:
 
 
 def test_reupload_without_a_metadata_id_is_a_new_document() -> None:
-    # The document id comes from the file id, so the old document goes.
     steps = _steps(_config(["f1"]), _config(["f1-again"]))
 
     assert _indexed(steps) == ["f1-again"]
@@ -99,7 +96,6 @@ def test_reupload_without_a_hash_is_indexed() -> None:
     steps = _steps(_config(["legacy"]), _config(["legacy-again"]), metadata)
 
     assert _indexed(steps) == ["legacy-again"]
-    # Both give doc-d, so nothing is pruned.
     assert steps is not None and not steps.prune
 
 
@@ -144,8 +140,6 @@ def test_metadata_id_change_reindexes_and_prunes() -> None:
 
 
 def test_combined_edit() -> None:
-    # f1 stays with new metadata, f2 goes, f3 is added; the zip also carries
-    # an entry for the added file.
     steps = _steps(
         _config(["f1", "f2"], zip_metadata_file_id="meta-1"),
         _config(["f1", "f3"], zip_metadata_file_id="meta-2"),
@@ -160,7 +154,6 @@ def test_combined_edit() -> None:
 
 
 def test_removing_a_file_that_shares_a_document_id_reindexes_the_others() -> None:
-    # f1 and f2 give one document; indexing keeps the fields of one of them.
     metadata = {"a.txt": {"id": "doc-x"}, "b.txt": {"id": "doc-x"}}
     steps = _steps(_config(["f1", "f2", "f3"]), _config(["f2", "f3"]), metadata)
 

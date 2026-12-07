@@ -9,7 +9,6 @@ import { BackendChatSession, ChatStream } from "@/chat/interfaces";
 
 const SESSION_CONTROL_TIMEOUT_MS = 10_000;
 
-// Pre-creates a session so the first message sends with a real chat_session_id.
 export async function createChatSession(
   personaId: number = DEFAULT_AGENT_ID,
   projectId: number | null = null,
@@ -24,8 +23,6 @@ export async function createChatSession(
   return chat_session_id;
 }
 
-// Session snapshot for hydration.
-// Older servers name a running stream without `response_ids`.
 function withResponseIds(stream: ChatStream | null | undefined) {
   return stream
     ? { ...stream, response_ids: stream.response_ids ?? [] }
@@ -47,16 +44,10 @@ export async function getChatSession(
 
 export interface ChatSessionStatus {
   is_processing: boolean;
-  // The running response's stream, once it has one.
   current_stream?: ChatStream | null;
-  // Background agents run, or their queued work waits. A parked agent waits for the user, so it
-  // does not count.
   has_active_subagents?: boolean;
-  // Queued input or unread agent results can start a turn now; the server schedules it.
   has_startable_input?: boolean;
-  // Changes when a tool approval request of the session opens, is decided or is removed.
   approvals_version?: string;
-  // The newest response on the selected branch.
   latest_response_id?: number | null;
 }
 
@@ -70,8 +61,6 @@ export async function getChatSessionStatus(
   return { ...status, current_stream: withResponseIds(status.current_stream) };
 }
 
-// client abort alone leaves the backend generating
-// streamId scopes Stop to one response; omitted, the backend stops whichever is in flight.
 export async function stopChatSession(
   sessionId: string,
   streamId?: number,
@@ -83,7 +72,6 @@ export async function stopChatSession(
   });
 }
 
-// `name: null` makes the backend LLM-generate a title from the session's history.
 export async function renameChatSession(sessionId: string): Promise<void> {
   await apiFetch<{ new_name: string | null }>("/chat/rename-chat-session", {
     method: "PUT",
@@ -93,8 +81,6 @@ export async function renameChatSession(sessionId: string): Promise<void> {
 
 export type ChatSessionSharedStatus = "private" | "public";
 
-// Mirrors backend `ChatSessionDetails` (get-user-chat-sessions); `name` can be
-// null → the UI shows "New Chat".
 export interface ChatSessionSummary {
   id: string;
   name: string | null;
@@ -113,15 +99,11 @@ interface ChatSessionsPage {
 
 const PAGE_SIZE = 50;
 
-// Mirrors web's `useChatSessions`. Backend returns newest-first (time_updated
-// DESC), so page 1 is the most recent chats; the `before` cursor (last loaded
-// session's time_updated) walks into older pages. Project chats excluded (PR 6).
 export function useChatSessions() {
   const serverUrl = useSession((state) => state.serverUrl);
 
   const query = useInfiniteQuery({
     queryKey: QUERY_KEYS.chatSessions(serverUrl),
-    // No serverUrl → `getBaseUrl()` throws, so stay idle until connected.
     enabled: serverUrl !== null,
     initialPageParam: null as string | null,
     queryFn: ({ pageParam, signal }) => {
@@ -138,8 +120,6 @@ export function useChatSessions() {
     getNextPageParam: (lastPage) => {
       if (!lastPage.has_more || lastPage.sessions.length === 0)
         return undefined;
-      // `before` is exclusive, so a same-timestamp tie across a page boundary can drop a session.
-      // Matches web; the compound-cursor fix stays out of scope to keep the port backend-free.
       return lastPage.sessions[lastPage.sessions.length - 1]!.time_updated;
     },
     refetchInterval: 60_000,

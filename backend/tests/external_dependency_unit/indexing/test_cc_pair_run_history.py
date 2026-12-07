@@ -75,11 +75,9 @@ from onyx.server.documents.models import (
 )
 from tests.external_dependency_unit.conftest import create_test_user
 
-# The sync kinds come from the EE-only sync_params helpers.
 pytestmark = pytest.mark.usefixtures("enable_ee")
 
 _T0 = datetime(2026, 1, 1, tzinfo=timezone.utc)
-# A source with named checks, so its pairs run them.
 _SOURCE = DocumentSource.CONFLUENCE
 _CONFIG = {"wiki_base": "https://example.atlassian.net/wiki"}
 
@@ -94,7 +92,6 @@ def _create_cc_pair(
         input_type=InputType.POLL,
         connector_specific_config=_CONFIG,
         refresh_freq=None,
-        # Scheduled to prune, so the feed lists the pruning kind.
         prune_freq=86400,
         check_freq=check_freq,
     )
@@ -274,7 +271,6 @@ def test_prunes_and_check_runs_join_the_feed(db_session: Session) -> None:
     prunes = _runs(db_session, admin, cc_pair, kinds=[CCPairRunKind.PRUNING])
     by_prune_error = _runs(db_session, admin, cc_pair, q="quota")
     by_check_error = _runs(db_session, admin, cc_pair, q="broker")
-    # A completed run's check messages live in its report.
     by_check_report = _runs(db_session, admin, cc_pair, q="connector scopes")
     by_finding = _runs(db_session, admin, cc_pair, q="Hidden space")
     with_doc_errors = _runs(
@@ -315,9 +311,7 @@ def test_prunes_and_check_runs_join_the_feed(db_session: Session) -> None:
     assert _order(by_prune_error) == [(CCPairRunKind.PRUNING, prune_2.id)]
     assert _order(by_check_error) == [(CCPairRunKind.CHECKS, check_3.id)]
     assert _order(by_check_report) == [(CCPairRunKind.CHECKS, check_1.id)]
-    # A stored finding is not searchable: it can be hidden from the response.
     assert _order(by_finding) == []
-    # Neither kind records document errors.
     assert _order(with_doc_errors) == []
 
 
@@ -327,7 +321,6 @@ def test_checks_that_do_not_apply_are_left_out_of_the_responses(
     admin = create_test_user(db_session, "history_na_admin", is_admin=True)
     cc_pair = _create_cc_pair(db_session)
     report = _report(cc_pair, required_failed=False)
-    # A required perm-sync check on a public pair.
     report.check_results.append(
         CapabilityCheckResult(
             capability=CredentialCapability.DOC_PERMISSION_SYNC,
@@ -364,7 +357,6 @@ def test_checks_that_do_not_apply_are_left_out_of_the_responses(
     assert _order(by_hidden_name) == []
     assert snapshot.report is not None
     assert [result.check_id for result in snapshot.report.check_results] == ["scopes"]
-    # The stored report keeps every result.
     assert row.report is not None
     assert len(row.report["check_results"]) == 2
 
@@ -450,7 +442,6 @@ def test_check_run_lifecycle_writes_one_history_row_per_run(
     assert broken.status == CapabilityCheckRunStatus.FAILED_TO_RUN
     assert broken.error_message == "broker down"
 
-    # Expired as soon as it is marked.
     third = mark_capability_report_running(
         db_session,
         credential_id=cc_pair.credential_id,
@@ -464,13 +455,10 @@ def test_check_run_lifecycle_writes_one_history_row_per_run(
     assert third is not None
     retired = mark_stale_capability_runs_failed(db_session, source=_SOURCE)
     db_session.commit()
-    # The shared database can hold other stale runs of the source.
     assert retired >= 1
     _, _, stale = _history(db_session, cc_pair)
     assert stale.status == CapabilityCheckRunStatus.FAILED_TO_RUN
     assert stale.error_message == STALE_RUN_ERROR
-    # The retired run was merely slow: its result lands, as it does on the
-    # report row.
     upsert_completed_capability_report(
         db_session,
         credential_id=cc_pair.credential_id,
@@ -521,7 +509,6 @@ def test_release_lets_the_first_attempt_start_until_a_later_run(
     assert get_first_indexing_hold(db_session, cc_pair) is None
     send_task.assert_called_once()
 
-    # A run started after the release holds again.
     running = mark_capability_report_running(
         db_session,
         credential_id=cc_pair.credential_id,
@@ -546,7 +533,6 @@ def test_scheduled_checks_come_due_on_the_check_frequency(
     now = get_db_current_time(db_session)
     cc_pair.connector.time_created = now - timedelta(hours=2)
     db_session.commit()
-    # The page reads the schedule from the connector snapshot.
     assert (
         ConnectorSnapshot.from_connector_db_model(cc_pair.connector).check_freq == 3600
     )
@@ -557,7 +543,6 @@ def test_scheduled_checks_come_due_on_the_check_frequency(
     assert check_tasks._checks_due(db_session, cc_pair, now)
     assert not check_tasks._checks_due(db_session, unscheduled, now)
 
-    # A run that started just now resets the clock.
     db_session.add(
         CapabilityCheckRun(
             credential_id=cc_pair.credential_id,
@@ -589,12 +574,10 @@ def test_update_request_keeps_an_omitted_check_schedule(db_session: Session) -> 
         "access_type": AccessType.PUBLIC,
     }
 
-    # A request without the field (Terraform's upsert, the file upload path) keeps the schedule.
     omitted = ConnectorUpdateRequest.model_validate(fields)
     update_connector(connector.id, omitted.to_connector_base(), db_session)
     assert connector.check_freq == 3600
 
-    # An explicit null clears it.
     cleared = ConnectorUpdateRequest.model_validate({**fields, "check_freq": None})
     update_connector(connector.id, cleared.to_connector_base(), db_session)
     assert connector.check_freq is None
@@ -605,7 +588,6 @@ def test_retention_deletes_only_old_finished_check_runs(db_session: Session) -> 
     old = _check_run(db_session, cc_pair, 0, CapabilityCheckRunStatus.PASSED)
     recent = _check_run(db_session, cc_pair, 1, CapabilityCheckRunStatus.PASSED)
     stuck = _check_run(db_session, cc_pair, 2, CapabilityCheckRunStatus.RUNNING)
-    # Another pair whose only run is old: the schedule still reads it, so it stays.
     other_pair = _create_cc_pair(db_session)
     other_only = _check_run(db_session, other_pair, 0, CapabilityCheckRunStatus.PASSED)
     now = get_db_current_time(db_session)

@@ -50,7 +50,6 @@ def _git(repo: Path, *args: str) -> str:
 
 
 def _git_paths(repo: Path, *args: str) -> set[str]:
-    # -z keeps paths with non-ASCII characters unquoted.
     return {path for path in _git(repo, *args, "-z").split("\0") if path}
 
 
@@ -119,7 +118,6 @@ def _automatic_merge(repo: Path, *merge_args: str) -> str | None:
         capture_output=True,
         text=True,
     )
-    # Exit code 1 means the automatic merge had conflicts; the tree still exists.
     if result.returncode not in (0, 1) or not result.stdout:
         return None
     return result.stdout.split()[0]
@@ -133,7 +131,6 @@ def _merge_resolution_files(repo: Path, merge: str) -> set[str]:
         tree = _automatic_merge(repo, "--allow-unrelated-histories", combined, parent)
         if tree is None:
             return _git_paths(repo, "diff", "--name-only", first, merge)
-        # An octopus merge folds each parent into the result of the ones before.
         combined = (
             tree
             if index == len(others)
@@ -148,7 +145,7 @@ def _committed_files(repo: Path, offset: int, digest: str) -> set[str]:
     """Read local commits and conflict resolutions, not imported branch updates."""
     log = _head_reflog(repo)
     if hashlib.sha256(log[:offset]).hexdigest() != digest:
-        return set()  # The reflog was expired or rewritten during the turn.
+        return set()
     files: set[str] = set()
     for entry in log[offset:].decode("utf-8", errors="replace").splitlines():
         refs, separator, action = entry.partition("\t")
@@ -164,7 +161,6 @@ def _committed_files(repo: Path, offset: int, digest: str) -> set[str]:
                 "commit (cherry-pick):",
                 "cherry-pick:",
                 "revert:",
-                # A conflict resolved during a rebase; clean picks are skipped.
                 "rebase (continue):",
             )
         ):
@@ -195,7 +191,6 @@ def _record_turn_start(repo: Path, session: str) -> None:
                 "reflog_offset": len(reflog),
                 "reflog_digest": hashlib.sha256(reflog).hexdigest(),
                 "files": _digests(repo, dirty),
-                # The content before the turn, so the brief skips older edits.
                 "blobs": _blobs(repo, dirty),
             }
         )
@@ -255,8 +250,6 @@ def _pre_commit_failures(repo: Path, files: list[str]) -> str | None:
     # prek spots formatter rewrites through `git diff`, which cannot see
     # untracked files, so compare contents to catch rewrites of new files too.
     before = _digests(repo, files)
-    # A new session lets a timeout stop the hooks prek started, not only prek
-    # itself.
     try:
         proc = subprocess.Popen(
             [prek, "run", "--files", *files],
@@ -352,7 +345,6 @@ def main() -> int:
             return 0
         if continued:
             start = _read_turn_start(repo, session)
-            # Only the stop right after a brief runs again, and only once.
             if start is None or not start.get("recheck"):
                 return 0
             _set_recheck(repo, session, False)
@@ -388,8 +380,6 @@ def main() -> int:
     files = sorted(path for path in turn if (repo / path).is_file())
     failure = _pre_commit_failures(repo, files)
     if brief:
-        # The next stop checks the edits the brief leads to, with or without a
-        # failure now.
         try:
             _set_recheck(repo, session, True)
         except OSError:

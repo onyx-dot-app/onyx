@@ -45,8 +45,6 @@ export interface SSOProviderModalProps {
   onSaved: () => Promise<void>;
 }
 
-// Config values are keyed dynamically (config.<field name>), so they live in a
-// nested map Formik addresses by path while the fixed fields stay typed.
 interface SSOProviderFormValues {
   provider_type: SSOProviderType;
   name: string;
@@ -55,9 +53,6 @@ interface SSOProviderFormValues {
   allowed_email_domains: string[];
 }
 
-// Every config key across all provider types (deduped by name, since provider
-// types share field constants), so switching type in create mode never lands
-// on an uncontrolled input.
 const ALL_CONFIG_FIELDS: SSOConfigField[] = Array.from(
   new Map(
     CREATABLE_SSO_PROVIDER_TYPES.flatMap(
@@ -114,9 +109,6 @@ function buildValidationSchema(t: SSOTranslate) {
       "provider_type",
       ([type], schema) => configSchemaByType[type as string] ?? schema
     ),
-    // Cloud rejects an empty list (every address the IdP asserts would become a
-    // billed seat), so require at least one domain there. Single-tenant leaves it
-    // optional, where empty means every address may sign in.
     allowed_email_domains: NEXT_PUBLIC_CLOUD_ENABLED
       ? Yup.array()
           .of(Yup.string())
@@ -178,12 +170,9 @@ function initialConfig(
 interface TagListFieldProps {
   name: string;
   placeholder?: string;
-  // Applied to each entry before dedupe/store (trim always runs first).
   transform?: (value: string) => string;
 }
 
-// Formik-bound Opal InputTypeInTag for string[] values. Always writes an array, so
-// clearing every tag stores [] rather than leaving the previous value.
 function TagListField({ name, placeholder, transform }: TagListFieldProps) {
   const [field, meta, helpers] = useField<string[]>(name);
   const [input, setInput] = useState("");
@@ -207,9 +196,6 @@ function TagListField({ name, placeholder, transform }: TagListFieldProps) {
         onChange={setInput}
         placeholder={placeholder}
       />
-      {/* A required list (cloud domains) disables submit when empty, so show the
-          reason directly. Array-level errors are strings; per-element errors are
-          not surfaced here. */}
       {typeof meta.error === "string" && (
         <InputErrorText>{meta.error}</InputErrorText>
       )}
@@ -234,7 +220,6 @@ function ConfigInput({ field }: { field: SSOConfigField }) {
     return <InputTextAreaField name={name} placeholder={placeholder} />;
   }
   if (field.kind === "password") {
-    // On edit, the initial value is the backend's masked stored secret.
     const stored = initialValues.config[field.name];
     return (
       <PasswordInputTypeInField
@@ -329,8 +314,6 @@ export function SSOProviderModal({ provider, onSaved }: SSOProviderModalProps) {
             const providerTypeIcon = SSO_PROVIDER_DETAILS[providerType].icon;
 
             return (
-              // flex-col fills the fixed-height Content so Modal.Body scrolls
-              // while the header and footer stay pinned.
               <Form className="flex min-h-0 flex-1 flex-col">
                 <Modal.Header
                   icon={providerTypeIcon}

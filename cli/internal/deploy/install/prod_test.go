@@ -108,9 +108,6 @@ func TestUpgradeAdoptsProdDeployment(t *testing.T) {
 		t.Errorf("manifest tag = %q", m.InstalledTag)
 	}
 
-	// The prod managed set landed; no base compose file and no README were
-	// dropped into the root (these deployments often live inside a checkout
-	// that has its own).
 	for _, rel := range []string{
 		"deployment/env.prod.template",
 		"deployment/env.nginx.template",
@@ -284,7 +281,6 @@ func TestManagedFilesProdSet(t *testing.T) {
 		t.Error("standard set must not carry the dev overlay unless asked for")
 	}
 
-	// The dev overlay stacks on either non-prod mode.
 	for _, set := range [][]deployfiles.File{
 		managedFiles(false, false, true),
 		managedFiles(false, true, true),

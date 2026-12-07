@@ -127,13 +127,10 @@ class MediaWikiConnector(LoadConnector, PollConnector):
             raise ValueError(
                 f"recurse_depth must be an integer greater than or equal to -1. Got {recurse_depth} instead."
             )
-        # -1 means infinite recursion, which `pywikibot` will only do with `True`
         self.recurse_depth: bool | int = True if recurse_depth == -1 else recurse_depth
 
         self.batch_size = batch_size
 
-        # pywikibot retries a refused request for minutes and drops the
-        # refusal, so a refused wiki fails here, before pywikibot sends.
         wiki_url = hostname if "://" in hostname else f"https://{hostname}"
         try:
             validate_connector_url(wiki_url)
@@ -141,11 +138,8 @@ class MediaWikiConnector(LoadConnector, PollConnector):
             raise ConnectorValidationError(
                 f"Invalid MediaWiki URL '{hostname}': {e}"
             ) from e
-        # pywikibot sends every request, the site detection of
-        # family_class_dispatch included, through one module-level session.
         connector_http_session(pywikibot_http.session)
 
-        # short names can only have ascii letters and digits
         self.family = family_class_dispatch(hostname, "WikipediaConnector")()
         self.site = pywikibot.Site(fam=self.family, code=language_code)
         self.categories = [
@@ -195,14 +189,12 @@ class MediaWikiConnector(LoadConnector, PollConnector):
         """
         doc_batch: list[Document | HierarchyNode] = []
 
-        # Pywikibot can handle batching for us, including only loading page contents when we finally request them.
         category_pages = [
             pagegenerators.PreloadingGenerator(
                 pagegenerators.EdittimeFilterPageGenerator(  # ty: ignore[invalid-argument-type]
                     pagegenerators.CategorizedPageGenerator(
                         category, recurse=self.recurse_depth
                     ),
-                    # Pywikibot compares against naive UTC revision timestamps.
                     last_edit_start=(
                         datetime.datetime.fromtimestamp(start, tz=datetime.UTC).replace(
                             tzinfo=None
@@ -221,7 +213,6 @@ class MediaWikiConnector(LoadConnector, PollConnector):
             for category in self.categories
         ]
 
-        # Since we can specify both individual pages and categories, we need to iterate over all of them.
         all_pages: Iterator[pywikibot.Page] = itertools.chain(
             self.pages, *category_pages
         )
@@ -273,7 +264,7 @@ if __name__ == "__main__":
     all_docs = list(test_connector.load_from_state())
     print("All docs", all_docs)
     current = time.time()
-    one_day_ago = current - 30 * 24 * 60 * 60  # 30 days
+    one_day_ago = current - 30 * 24 * 60 * 60
 
     latest_docs = list(test_connector.poll_source(one_day_ago, current))
 

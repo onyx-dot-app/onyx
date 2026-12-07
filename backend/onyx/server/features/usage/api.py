@@ -86,7 +86,6 @@ from onyx.server.query_and_chat.token_limit import (
 from onyx.utils.datetime import get_window_start
 from shared_configs.configs import USAGE_LIMIT_WINDOW_SECONDS
 
-# Default trailing range when no start is given.
 _DEFAULT_USAGE_RANGE_INCLUSIVE_DAYS = 30
 
 
@@ -147,8 +146,6 @@ def _user_cost_budget(db_session: Session, user_id: str) -> EffectiveCostBudget 
                 )
             )
 
-    # The per-user allowance: the largest group value per period, else the
-    # workspace default, against the user's own usage.
     allowance = [
         window
         for window in fetch_member_allowance(db_session, UUID(user_id), None)
@@ -214,7 +211,6 @@ def _group_cost_budget_candidate(
     if not cost_rls:
         return None
 
-    # One batched query for every group's cost buckets, then window in Python.
     fetch_cutoff = period_fetch_cutoff(now, cost_rls)
     buckets = get_group_cost_cents_buckets_since(
         db_session, list(group_limits.keys()), fetch_cutoff
@@ -244,7 +240,7 @@ def _group_cost_budget_candidate(
                     reset_at=get_period_window_reset(now, rl.period),
                 )
         if group_binding is None:
-            return None  # a cost-exempt group exempts the whole group scope
+            return None
         if (
             most_permissive is None
             or group_binding.remaining_cents > most_permissive.remaining_cents
@@ -261,8 +257,6 @@ user_usage_router = APIRouter(prefix="/user/usage", tags=PUBLIC_API_TAGS)
 admin_usage_router = APIRouter(prefix="/admin/usage", tags=PUBLIC_API_TAGS)
 
 
-# scope_exempt: returns only the caller's own usage, so a scoped PAT may read
-# it like /me. Without a marker the scoped-PAT route gate rejects it fail-closed.
 @user_usage_router.get("", dependencies=[Depends(scope_exempt)])
 def get_my_usage(
     days: Annotated[int | None, Query(ge=1, le=3_650)] = None,
@@ -302,8 +296,6 @@ def get_my_usage(
     )
     available_model_prices: list[ModelPrice] = []
     accessible_model_configuration_ids: set[int] = set()
-    # Providers of one type list the same model name; one entry per distinct
-    # price, since an admin override can price one provider's copy differently.
     seen: set[tuple[str, str, float | None, float | None, float | None]] = set()
     for provider in accessible_providers:
         for model_configuration in provider.model_configurations:
@@ -510,7 +502,6 @@ def create_cost_override_endpoint(
         )
         db_session.commit()
     except IntegrityError:
-        # A concurrent create won the unique key after the check above.
         db_session.rollback()
         raise conflict
     invalidate_override_cache()
@@ -549,7 +540,6 @@ def update_cost_override_endpoint(
             raise OnyxError(OnyxErrorCode.NOT_FOUND, "No cost override for this model")
         db_session.commit()
     except IntegrityError:
-        # A concurrent create or move took the target after the check above.
         db_session.rollback()
         raise conflict
     invalidate_override_cache()

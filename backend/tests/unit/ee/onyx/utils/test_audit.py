@@ -48,8 +48,6 @@ pytestmark = pytest.mark.usefixtures("enterprise_audit")
 
 
 def test_every_action_has_an_ocsf_class() -> None:
-    # The import-time guard already enforces this, but assert it explicitly so a
-    # regression is a clear test failure rather than an import error.
     for action in AuditAction:
         assert action in _OCSF_CLASS_BY_ACTION
         assert isinstance(_OCSF_CLASS_BY_ACTION[action], OCSFEventClass)
@@ -102,7 +100,6 @@ def test_emits_stable_ocsf_shaped_schema(caplog: pytest.LogCaptureFixture) -> No
     assert len(events) == 1
     event = events[0]
 
-    # Stable top-level schema contract.
     assert set(event.keys()) == {
         "audit_schema_version",
         "ts",
@@ -122,7 +119,6 @@ def test_emits_stable_ocsf_shaped_schema(caplog: pytest.LogCaptureFixture) -> No
     assert event["ocsf_class"] == "api_activity"
     assert event["outcome"] == "success"
     assert event["resource_type"] == "llm_provider"
-    # resource_id is normalized to a string regardless of input type.
     assert event["resource_id"] == "42"
     assert event["actor"] == {
         "user_id": "u-1",
@@ -145,9 +141,6 @@ def test_routes_to_per_class_child_logger(caplog: pytest.LogCaptureFixture) -> N
 
 
 def test_never_logs_a_secret_passed_nowhere(caplog: pytest.LogCaptureFixture) -> None:
-    # The emitter only serializes the fields it is handed; a secret that is never
-    # passed can never appear. Assert the rendered line for a typical event does
-    # not contain anything resembling a credential value.
     secret = "sk-super-secret-value"
     with caplog.at_level(logging.INFO, logger="onyx.audit"):
         emit_audit_event(
@@ -183,7 +176,6 @@ def test_never_raises_on_missing_context(
 def test_dedup_suppresses_within_window(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    # First call claims the window, second is suppressed.
     seen: set[str] = set()
 
     def fake_should_emit(dedup_key: str, _ttl: int, _tenant_id: str | None) -> bool:
@@ -219,7 +211,6 @@ def test_dedup_degrades_to_emit_when_redis_down(
 
 
 def test_no_dedup_key_always_emits(caplog: pytest.LogCaptureFixture) -> None:
-    # Low-volume events omit dedup_key and should always emit, even repeated.
     with caplog.at_level(logging.INFO, logger="onyx.audit"):
         emit_audit_event(AuditAction.USER_ROLE_CHANGE, AuditOutcome.SUCCESS)
         emit_audit_event(AuditAction.USER_ROLE_CHANGE, AuditOutcome.SUCCESS)
@@ -237,7 +228,6 @@ def test_audit_logger_self_contained_without_root_handler() -> None:
     assert own_handlers, "onyx.audit must attach its own handler"
     assert audit_root.propagate is False
 
-    # Simulate uvicorn (no root handlers); capture via a temporary handler.
     buf = io.StringIO()
     capture = logging.StreamHandler(cast(TextIO, buf))
     audit_root.addHandler(capture)

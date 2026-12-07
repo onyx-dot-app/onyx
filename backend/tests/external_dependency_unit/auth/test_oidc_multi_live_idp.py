@@ -50,16 +50,13 @@ _ISSUER_A = "issuer-a"
 _ISSUER_B = "issuer-b"
 _USER_A = "user-a@companya.com"
 _USER_B = "user-b@companyb.com"
-# A companyb.com identity offered to provider A, which only allows companya.com.
 _EVE = "eve@companyb.com"
 
-# Two providers that allow the same domain, to exercise the no-auto-link path.
 _PROVIDER_C = "mock-c"
 _PROVIDER_D = "mock-d"
 _ISSUER_C = "issuer-c"
 _ISSUER_D = "issuer-d"
 _SHARED_USER = "shared@shared.com"
-# Provisioned by SCIM before ever logging in, on the same shared.com domain.
 _SCIM_USER = "provisioned@shared.com"
 
 _SESSION_COOKIE = cookie_transport.cookie_name
@@ -80,22 +77,16 @@ def _mock_reachable() -> bool:
 
 @pytest.fixture(autouse=True)
 def require_mock_oidc() -> None:
-    # Deferred to test time (not import/collection) so collecting the auth suite
-    # never makes a network call.
     if not _mock_reachable():
         pytest.skip("requires navikt/mock-oauth2-server (MOCK_OIDC_URL)")
 
 
 @pytest.fixture(autouse=True)
 def _stub_idp_url_guard(monkeypatch: pytest.MonkeyPatch) -> None:
-    # The mock IdP is http on loopback, which the authorize-path guard rejects
-    # (https and public only). Stub it here. The guard is covered in
-    # test_sso_url_guard.py.
     monkeypatch.setattr(oidc_multi, "validate_idp_url", lambda *_a, **_k: None)
     monkeypatch.setattr(
         oidc_multi, "validate_discovered_endpoints", lambda *_a, **_k: None
     )
-    # The token and userinfo client reaches loopback only at Disabled.
     monkeypatch.setattr(
         oidc_client,
         "get_security_settings",
@@ -115,8 +106,6 @@ def _cleanup_db(db_session: Session) -> None:
     )
     user_ids = [user.id for user in users]
     if user_ids:
-        # user__user_group is ON DELETE NO ACTION, so clear the group links first.
-        # oauth_account is ON DELETE CASCADE, so the user delete removes it.
         db_session.query(User__UserGroup).filter(
             User__UserGroup.user_id.in_(user_ids)
         ).delete(synchronize_session=False)
@@ -231,7 +220,6 @@ async def _drive_login(
 
     prefix = f"{_WEB_DOMAIN}/api"
     assert location.startswith(f"{prefix}/auth/oidc/{provider}/callback")
-    # The web proxy strips /api before requests reach FastAPI.
     return await client.get(location.removeprefix(prefix))
 
 
@@ -304,8 +292,6 @@ async def test_next_url_survives_the_round_trip(app: FastAPI) -> None:
     async with AsyncClient(transport=transport, base_url=_WEB_DOMAIN) as client:
         resp = await _drive_login(client, _PROVIDER_A, _USER_A, next_url=next_url)
     assert resp.status_code == 302, resp.text
-    # Compared parsed: the redirect may re-encode the query and add its own
-    # parameters, and neither may cost the user what they typed.
     landed = urlsplit(resp.headers["location"])
     assert landed.path == "/app"
     landed_query = parse_qs(landed.query)
@@ -332,13 +318,11 @@ async def test_two_providers_live_login_and_domain_gate(
     logins = ((_PROVIDER_A, _USER_A), (_PROVIDER_B, _USER_B))
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url=_WEB_DOMAIN) as client:
-        # Both providers log in end-to-end on the one instance.
         for provider, email in logins:
             resp = await _drive_login(client, provider, email)
             assert resp.status_code == 302, resp.text
             assert _SESSION_COOKIE in resp.cookies
 
-        # Provider A only allows companya.com, so a companyb.com identity is rejected.
         blocked = await _drive_login(client, _PROVIDER_A, _EVE)
         assert blocked.status_code == 400, blocked.text
         assert _SESSION_COOKIE not in blocked.cookies
@@ -381,8 +365,6 @@ async def test_second_provider_does_not_link_existing_account(
         assert first.status_code == 302, first.text
         assert _SESSION_COOKIE in first.cookies
 
-        # Auto-linking is off, so the same email through a second provider is
-        # rejected rather than attached to the existing account.
         second = await _drive_login(client, _PROVIDER_D, _SHARED_USER)
         assert second.status_code == 400, second.text
         assert _SESSION_COOKIE not in second.cookies
@@ -410,8 +392,6 @@ async def test_provisioned_user_links_on_first_login(
 
     db_session.expire_all()
     user = _user_by_email(db_session, _SCIM_USER)
-    # Claiming the row rather than creating a second one is the whole point: the
-    # SCIM mapping is keyed on user_id, so a new row would strand it.
     assert user.id == provisioned_id
     assert [oa.oauth_name for oa in user.oauth_accounts] == [_PROVIDER_C]
     assert db_session.query(ScimUserMapping).filter_by(user_id=user.id).count() == 1

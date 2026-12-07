@@ -19,10 +19,8 @@ from tests.integration.common_utils.test_models import DATestUser
 
 
 def test_connector_creation(reset: None) -> None:  # noqa: ARG001
-    # Creating an admin user (first user created is automatically an admin)
     admin_user: DATestUser = UserManager.create(name="admin_user")
 
-    # create connectors
     cc_pair_1 = CCPairManager.create_from_scratch(
         source=DocumentSource.INGESTION_API,
         user_performing_action=admin_user,
@@ -55,11 +53,8 @@ def test_overlapping_connector_creation(reset: None) -> None:  # noqa: ARG001
         "confluence_access_token": os.environ["CONFLUENCE_ACCESS_TOKEN"],
     }
 
-    # store the time before we create the connector so that we know after
-    # when the indexing should have started
     now = datetime.now(timezone.utc)
 
-    # create connector
     cc_pair_1 = CCPairManager.create_from_scratch(
         source=DocumentSource.CONFLUENCE,
         connector_specific_config=config,
@@ -114,11 +109,8 @@ def test_connector_pause_while_indexing(reset: None) -> None:  # noqa: ARG001
         "confluence_access_token": os.environ["CONFLUENCE_ACCESS_TOKEN"],
     }
 
-    # store the time before we create the connector so that we know after
-    # when the indexing should have started
     datetime.now(timezone.utc)
 
-    # create connector
     cc_pair_1 = CCPairManager.create_from_scratch(
         source=DocumentSource.CONFLUENCE,
         connector_specific_config=config,
@@ -127,9 +119,6 @@ def test_connector_pause_while_indexing(reset: None) -> None:  # noqa: ARG001
         input_type=InputType.POLL,
     )
 
-    # NOTE: A bit flaky in our CI due to varying indexing times. Empirically
-    # 120s was not always enough to index 16 docs from Confluence so trying to
-    # bump down the indexing progress to wait for to 4 docs from 16.
     CCPairManager.wait_for_indexing_in_progress(
         cc_pair_1, timeout=120, num_docs=4, user_performing_action=admin_user
     )
@@ -152,7 +141,6 @@ def test_connector_update_rejects_invalid_config(reset: None) -> None:  # noqa: 
             "mock_server_host": "localhost",
             "mock_server_port": 9,
         },
-        # The update request needs a list; the manager returns None by default.
         groups=[],
     )
     connector.connector_specific_config = {"mock_server_host": "localhost"}

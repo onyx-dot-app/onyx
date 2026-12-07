@@ -18,8 +18,6 @@ from ee.onyx.background.celery.tasks.tenant_provisioning.tasks import (
     check_available_tenants,
 )
 
-# Access the underlying function directly, bypassing Celery's task wrapper
-# which injects `self` as the first argument when bind=True.
 _check_available_tenants = check_available_tenants.run
 
 
@@ -147,7 +145,6 @@ class TestCheckAvailableTenants:
         )
         _mock_available_count(monkeypatch, 0)
 
-        # Fail on calls 2 and 4 (1-indexed)
         call_count = 0
 
         def side_effect() -> bool:
@@ -161,7 +158,6 @@ class TestCheckAvailableTenants:
 
         _check_available_tenants()
 
-        # All 5 should be attempted despite 2 failures
         assert mock_pre_provision.call_count == 5
 
     def test_skips_when_not_multi_tenant(
@@ -208,7 +204,6 @@ class TestCheckAvailableTenants:
 
         mock_redis.lock.return_value.release.side_effect = LockNotOwnedError("expired")
 
-        # Should not raise
         _check_available_tenants()
 
         assert mock_pre_provision.call_count == 1

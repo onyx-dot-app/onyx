@@ -318,7 +318,6 @@ def test_on_read_warning_for_replaced_license_is_not_written(
 ) -> None:
     """The on-read ensure has the same window: it read the replaced license,
     and the stored one changed before its insert."""
-    # Relative to now so the replaced license is inside a warning window.
     replaced_expires = datetime.now(timezone.utc) + timedelta(days=10)
     replaced = LicensePayload(
         version="1.0",

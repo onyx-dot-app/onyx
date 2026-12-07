@@ -65,7 +65,6 @@ async function apiErrorFrom(response: Response): Promise<ApiError> {
     if (body.detail) detail = body.detail;
     if (typeof body.error_code === "string") errorCode = body.error_code;
   } catch {
-    // Fall back to statusText if body isn't JSON
   }
   return new ApiError(detail, response.status, errorCode);
 }
@@ -105,7 +104,6 @@ export class ApiService {
           detail = body.detail;
         }
       } catch {
-        // Fall back to statusText if body isn't JSON
       }
       throw new Error(detail);
     }
@@ -221,7 +219,6 @@ export class ApiService {
       throw await apiErrorFrom(response);
     }
 
-    // Parse SSE stream
     yield* this.parseSSEStream(response);
   }
 
@@ -283,7 +280,6 @@ export class ApiService {
     approvalId: string,
     decision: ApprovalDecision
   ): Promise<ApprovalDecisionResponse | "closed"> {
-    // No retry: a repeated decision on a decided request only returns 409.
     const response = await fetch(
       `${this.backendUrl}/chat/approvals/${encodeURIComponent(approvalId)}/decision`,
       {
@@ -325,8 +321,6 @@ export class ApiService {
     questionRequestId: string,
     body: QuestionAnswersRequest
   ): Promise<QuestionAnswersResponse | "closed"> {
-    // No retry, as for a decision: a failed answer stays on the card or in
-    // the input for the user to submit again.
     const response = await fetch(
       `${this.backendUrl}/chat/question-requests/${encodeURIComponent(questionRequestId)}/answers`,
       {
@@ -403,7 +397,6 @@ export class ApiService {
         }
         return rawData as Packet;
       } catch (e) {
-        // Fail fast on malformed packets - don't hide backend issues
         throw new Error(`Failed to parse SSE packet: ${line}. Error: ${e}`);
       }
     };
@@ -418,7 +411,7 @@ export class ApiService {
 
         buffer += decoder.decode(value, { stream: true });
         const lines = buffer.split("\n");
-        buffer = lines.pop() || ""; // Keep incomplete line in buffer
+        buffer = lines.pop() || "";
 
         for (const line of lines) {
           if (line.trim()) yield parse(line);
@@ -443,7 +436,6 @@ export class ApiService {
     try {
       const response = await fetch(url, await buildOptions());
 
-      // Retry on 5xx errors only (not 4xx — those are permanent)
       if (!response.ok && retries < this.maxRetries) {
         if (response.status >= 500) {
           const delay = this.retryDelay * Math.pow(2, retries);
@@ -454,12 +446,10 @@ export class ApiService {
 
       return response;
     } catch (error) {
-      // Don't retry if the request was aborted by the caller
       if (error instanceof Error && error.name === "AbortError") {
         throw error;
       }
 
-      // Retry on network errors
       if (retries < this.maxRetries) {
         const delay = this.retryDelay * Math.pow(2, retries);
         await new Promise((resolve) => setTimeout(resolve, delay));

@@ -31,7 +31,6 @@ def _prompt_for(
         user_info=UserInfo(email="user@example.com", language=language),
         user_preferences=user_preferences,
     )
-    # get_company_context reads the KV store. Patched so the test controls all inputs.
     with patch("onyx.chat.prompt_utils.get_company_context", return_value=None):
         return build_system_prompt("Base prompt.", user_memory_context=context)
 
@@ -86,8 +85,6 @@ def test_deep_research_prompt_gets_the_same_language_section() -> None:
 
 
 def test_deep_research_prompts_leave_the_language_to_the_section() -> None:
-    # The appended section is the only language instruction, so the prompts no
-    # longer ask the model to work out whether a language was given.
     for prompt in (CLARIFICATION_PROMPT, RESEARCH_REPORT_PROMPT, USER_REPORT_QUERY):
         assert "language" not in prompt.lower()
     assert build_language_section(None) == QUERY_LANGUAGE_PROMPT

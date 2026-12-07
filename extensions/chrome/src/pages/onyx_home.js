@@ -28,8 +28,6 @@ import {
   let iframeLoadTimeout;
   let iframeLoaded = false;
 
-  // Both iframes load the configured Onyx domain. Messages are only accepted
-  // from, and sent to, that origin. Throws if src is not a valid URL.
   function getOnyxOrigin(iframe) {
     return new URL(iframe.src).origin;
   }
@@ -207,8 +205,6 @@ import {
     }
   });
 
-  // Only accept messages from one of our own Onyx iframes, and only when
-  // the sender origin matches that iframe's src (fails closed).
   function isTrustedIframeMessage(event) {
     const frame = [mainIframe, preloadedIframe].find(
       (f) => f && f.contentWindow === event.source

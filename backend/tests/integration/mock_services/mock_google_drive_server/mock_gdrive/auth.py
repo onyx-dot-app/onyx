@@ -135,7 +135,6 @@ def _jwt_grant(assertion: str, corpus: Corpus, faults: FaultSettings) -> MockRes
     scopes = str(claims.get("scope", "")).split()
     subject = claims.get("sub")
     if subject is None:
-        # The service account acting as itself, without domain-wide delegation.
         return _issue(faults.service_account_email, scopes)
     if faults.granted_scopes is not None and not set(scopes) <= set(
         faults.granted_scopes

@@ -27,11 +27,8 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# Published under the claimed domain at this host, kept off the apex so it never
-# collides with the domain's SPF or other TXT records.
 VERIFICATION_HOST = "_onyx-verification"
 _VALUE_PREFIX = "onyx-verify="
-# Bounds a slow or unreachable resolver so it can't tie up the request.
 _DNS_TIMEOUT_SECONDS = 5.0
 
 
@@ -65,7 +62,6 @@ def _txt_proof_matches(host: str, expected: str) -> bool | None:
         return False
     except DNSException:
         return None
-    # A TXT record is one or more quoted chunks, joined before matching.
     return any(
         hmac.compare_digest(
             b"".join(record.strings).decode(errors="ignore").strip(), expected

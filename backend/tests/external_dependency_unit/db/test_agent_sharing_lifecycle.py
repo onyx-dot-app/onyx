@@ -30,8 +30,6 @@ def test_user_deletion_orphans_all_owned_personas(db_session: Session) -> None:
 
     delete_user_from_db(owner, db_session)
 
-    # A private persona survives too: the admin flow deactivates before it
-    # deletes, so ownership is already gone by then and only admins can reach it
     for persona_id in (private_persona.id, shared_persona.id, public_persona.id):
         persona = db_session.get(Persona, persona_id)
         assert persona is not None
@@ -53,8 +51,6 @@ def test_deactivation_orphans_all_owned_personas(db_session: Session) -> None:
     db_session.refresh(private_persona)
     db_session.refresh(shared_persona)
 
-    # Nothing is soft-deleted so admins can still transfer or delete a private
-    # agent. Ownership does not come back on reactivation.
     for persona in (private_persona, shared_persona):
         assert persona.user_id is None
         assert not persona.deleted
@@ -180,7 +176,6 @@ def test_editor_cannot_flip_public_visibility(db_session: Session) -> None:
     share_persona_with_user(db_session, persona, editor, PersonaSharePermission.EDITOR)
     assert not persona.is_public
 
-    # Editor's attempt to go public is ignored.
     update_persona_shared(
         persona_id=persona.id,
         user=editor,
@@ -192,7 +187,6 @@ def test_editor_cannot_flip_public_visibility(db_session: Session) -> None:
     db_session.refresh(persona)
     assert not persona.is_public
 
-    # Owner can still flip it.
     update_persona_shared(
         persona_id=persona.id,
         user=owner,

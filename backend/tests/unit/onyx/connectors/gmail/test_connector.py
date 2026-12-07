@@ -413,7 +413,6 @@ def _reindex_with_thread_labels(
 
 
 def test_reindex_skips_thread_the_crawl_does_not_list() -> None:
-    # threads.list leaves out threads whose messages are all in Spam or Trash.
     results = _reindex_with_thread_labels([["TRASH"], ["SPAM"], ["TRASH"], ["TRASH"]])
 
     assert len(results) == 1
@@ -539,7 +538,6 @@ def test_batch_get_threads_retries_rate_limits_and_server_errors() -> None:
 
     assert set(found) == {"a", "b", "c", "d"}
     assert errors == {}
-    # A thread read on the first try is not read again.
     assert sorted(gmail.reads) == sorted(
         [(_MAILBOX, tid) for tid in ["a", "b", "c", "d", "a", "b", "c"]]
     )
@@ -573,7 +571,6 @@ def test_batch_get_threads_reports_exhausted_retries_as_errors() -> None:
     found, errors = _batch_get(gmail, ["a", "b"])
 
     assert set(found) == {"b"}
-    # Never "not found": the thread may still be in this mailbox.
     assert set(errors) == {"a"}
     assert (
         gmail.reads.count((_MAILBOX, "a")) == gmail_connector_module._GMAIL_BATCH_TRIES
@@ -635,7 +632,6 @@ def test_reindex_reports_exhausted_retries_as_failures() -> None:
     assert failure.failed_document is not None
     assert failure.failed_document.document_id == "aaaa"
     assert "Failed to retrieve thread" in failure.failure_message
-    # The thread resolved to a failure, so no other mailbox is searched.
     assert {mailbox for mailbox, _ in gmail.reads} == {_MAILBOX}
 
 

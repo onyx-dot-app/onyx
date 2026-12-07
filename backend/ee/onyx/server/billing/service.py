@@ -33,7 +33,6 @@ from shared_configs.configs import MULTI_TENANT
 
 logger = setup_logger()
 
-# HTTP request timeout for billing service calls
 _REQUEST_TIMEOUT = 30.0
 
 
@@ -176,8 +175,6 @@ async def create_checkout_session(
         body=body,
         error_message="Failed to create checkout session",
     )
-    # A success response always carries a url; a missing one is a contract
-    # violation we surface loudly rather than passing null to the client.
     url = data.get("url")
     if not url:
         logger.error("Control plane returned no checkout URL")
@@ -249,7 +246,6 @@ async def get_billing_information(
         error_message="Failed to fetch billing information",
     )
 
-    # Check if no subscription
     if isinstance(data, dict) and data.get("subscribed") is False:
         return SubscriptionStatusResponse(subscribed=False)
 

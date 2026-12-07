@@ -18,7 +18,6 @@ import { useAgentsFilters } from "@/sections/agents/AgentsFilters";
 import { AgentRow } from "@/sections/agents/AgentRow";
 import { CustomizeGroup } from "@/sections/customize/CustomizeList";
 
-// e2e locator, not user copy.
 const NEW_AGENT_BUTTON_ARIA_LABEL = "AgentsPage/new-agent-button";
 
 const AGENT_GROUPS = ["featured", "mine", "others"] as const;
@@ -31,10 +30,7 @@ export default function AgentsCatalogPage() {
   const navigation = useNavigation();
   const canCreateAgent = hasPermission(permissions, Permission.ADD_AGENTS);
   const [searchQuery, setSearchQuery] = useState("");
-  // One viewer for the listing, so the id lives here rather than in whichever
-  // row happened to be clicked.
   const [viewedAgentId, setViewedAgentId] = useState<number | null>(null);
-  // The row that opened the viewer: focus goes back to it on close.
   const viewerOpenerRef = useRef<HTMLElement | null>(null);
   function openViewer(agentId: number) {
     const opener = document.activeElement;
@@ -45,7 +41,6 @@ export default function AgentsCatalogPage() {
     setViewedAgentId(null);
     const opener = viewerOpenerRef.current;
     viewerOpenerRef.current = null;
-    // After the dialog unmounts and its own focus handling runs.
     requestAnimationFrame(() => opener?.focus());
   }
 
@@ -78,7 +73,6 @@ export default function AgentsCatalogPage() {
     <SettingsLayouts.Root
       width="lg"
       loading={isLoading}
-      // A failed refresh keeps the agents already shown.
       error={!!error && agents.length === 0}
       data-testid="AgentsPage/container"
       aria-label={t("navigation.page.ariaLabel")}

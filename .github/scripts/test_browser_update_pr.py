@@ -11,7 +11,6 @@ from pathlib import Path
 
 SCRIPTS = Path(__file__).parent.resolve()
 INSTALLER = "backend/onyx/server/features/sandbox/image/install-browser.sh"
-# Release branches cut before the sandbox rename keep the installer here.
 OLD_INSTALLER = "backend/onyx/server/features/build/sandbox/image/install-browser.sh"
 
 
@@ -345,7 +344,6 @@ esac
             self.assertEqual(calls.count("pr create"), 1)
             self.assertIn("pr edit 123", calls)
 
-            # Move the real remote after the publisher captures its lease.
             race = run(
                 root,
                 "git",
@@ -390,7 +388,6 @@ esac
             )
             run(root, "git", "fetch", "origin")
 
-            # Refuse to overwrite unrelated changes in an existing PR.
             run(root, "git", "checkout", "-b", "tamper", f"origin/{branch}")
             (root / "unexpected.txt").write_text("unexpected change")
             run(root, "git", "add", "unexpected.txt")

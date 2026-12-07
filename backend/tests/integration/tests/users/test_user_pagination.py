@@ -60,7 +60,6 @@ def test_user_pagination(reset: None) -> None:  # noqa: ARG001
         name="admin_performing_action"
     )
 
-    # 9 more admins → 10 admin users total (including the performing user).
     admin_users: list[DATestUser] = UserManager.create_test_users(
         user_name_prefix="admin",
         count=9,
@@ -95,34 +94,29 @@ def test_user_pagination(reset: None) -> None:  # noqa: ARG001
     for user in all_users:
         assert UserManager.is_status(user, user.is_active)
 
-    # Full pagination — 40 users, page_size 5 → 8 full pages.
     _verify_user_pagination(
         users=all_users,
         user_performing_action=user_performing_action,
     )
 
-    # Active filter — 27 users, page_size 5 → partial last page of 2.
     _verify_user_pagination(
         users=active_users,
         is_active_filter=True,
         user_performing_action=user_performing_action,
     )
 
-    # Inactive filter — 13 users, page_size 5 → partial last page of 3.
     _verify_user_pagination(
         users=inactive_users,
         is_active_filter=False,
         user_performing_action=user_performing_action,
     )
 
-    # Search query (substring match on email).
     _verify_user_pagination(
         users=searchable_users,
         search_query="search_user",
         user_performing_action=user_performing_action,
     )
 
-    # Combining status and search filters.
     _verify_user_pagination(
         users=inactive_users,
         is_active_filter=False,
@@ -136,15 +130,12 @@ def test_user_pagination_edge_cases(reset: None) -> None:  # noqa: ARG001
     page_num, empty search result, and case-insensitive substring search."""
     admin: DATestUser = UserManager.create(name="admin_edge")
 
-    # 3 deterministic-prefix users to exercise search; admin itself also counts.
     UserManager.create_test_users(
         user_name_prefix="uniq_search",
         count=3,
         user_performing_action=admin,
     )
-    # accepted users now: admin + 3 search users = 4 total.
 
-    # page_size greater than total → single page returns everything.
     oversized = UserManager.get_user_page(
         page_num=0,
         page_size=100,
@@ -153,7 +144,6 @@ def test_user_pagination_edge_cases(reset: None) -> None:  # noqa: ARG001
     assert oversized.total_items == 4
     assert len(oversized.items) == 4
 
-    # page_num past the last page → empty items, total_items stays accurate.
     out_of_range = UserManager.get_user_page(
         page_num=50,
         page_size=5,
@@ -162,7 +152,6 @@ def test_user_pagination_edge_cases(reset: None) -> None:  # noqa: ARG001
     assert out_of_range.total_items == 4
     assert out_of_range.items == []
 
-    # Search with no matches → zero total, zero items.
     no_match = UserManager.get_user_page(
         page_num=0,
         page_size=10,
@@ -172,9 +161,6 @@ def test_user_pagination_edge_cases(reset: None) -> None:  # noqa: ARG001
     assert no_match.total_items == 0
     assert no_match.items == []
 
-    # Case-insensitive substring match — users were created with lowercase prefix;
-    # uppercase query should still match via the backend's ilike('%q%') filter
-    # (onyx/db/users.py:_get_accepted_user_where_clause).
     case_insensitive = UserManager.get_user_page(
         page_num=0,
         page_size=10,
@@ -198,11 +184,7 @@ def test_user_pagination_account_types_filter(reset: None) -> None:  # noqa: ARG
 
     bot_email = "bot_filter@example.com"
     UserManager.seed_non_web_user(AccountType.BOT, bot_email)
-    # EXT_PERM_USER is excluded by default from accepted-user listings, so
-    # seeding one would not show up — BOT is the only non-STANDARD account
-    # type that does surface in this endpoint.
 
-    # No filter → all accepted users are returned (admin + bot).
     unfiltered = UserManager.get_user_page(
         page_num=0,
         page_size=100,
@@ -213,7 +195,6 @@ def test_user_pagination_account_types_filter(reset: None) -> None:  # noqa: ARG
     assert admin.email in returned_emails
     assert bot_email in returned_emails
 
-    # Filter to BOT only → just the seeded bot.
     bots_only = UserManager.get_user_page(
         page_num=0,
         page_size=100,
@@ -224,7 +205,6 @@ def test_user_pagination_account_types_filter(reset: None) -> None:  # noqa: ARG
     assert [u.email for u in bots_only.items] == [bot_email]
     assert all(u.account_type == AccountType.BOT for u in bots_only.items)
 
-    # Filter to STANDARD only → admin is present, bot is absent.
     standard_only = UserManager.get_user_page(
         page_num=0,
         page_size=100,

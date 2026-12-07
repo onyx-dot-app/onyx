@@ -8,8 +8,6 @@ import (
 )
 
 func TestAccSettingsResource(t *testing.T) {
-	// Destroy is a deliberate no-op on the global singleton, so snapshot and
-	// restore the fields this test touches.
 	var restore func()
 
 	resource.Test(t, resource.TestCase{
@@ -39,7 +37,6 @@ resource "onyx_settings" "test" {
 					// License-derived fields must be populated read-only.
 					resource.TestCheckResourceAttrSet("onyx_settings.test", "tier"),
 					resource.TestCheckResourceAttrSet("onyx_settings.test", "application_status"),
-					// Unmanaged fields stay null: no value, no drift.
 					resource.TestCheckNoResourceAttr("onyx_settings.test", "company_description"),
 				),
 			},
@@ -56,20 +53,16 @@ resource "onyx_settings" "test" {
 				),
 			},
 			{
-				ResourceName:      "onyx_settings.test",
-				ImportState:       true,
-				ImportStateId:     "settings",
-				ImportStateVerify: true,
-				// Freshly imported state has every writable field null
-				// (unmanaged) — only the fields this config manages diverge.
+				ResourceName:            "onyx_settings.test",
+				ImportState:             true,
+				ImportStateId:           "settings",
+				ImportStateVerify:       true,
 				ImportStateVerifyIgnore: []string{"company_name", "auto_scroll"},
 			},
 		},
 	})
 }
 
-// snapshotSettingsFields records the current values of the settings fields
-// this test writes and returns a restore func run at cleanup.
 func snapshotSettingsFields(t *testing.T) func() {
 	t.Helper()
 	c := testAccClient(t)
@@ -77,14 +70,11 @@ func snapshotSettingsFields(t *testing.T) func() {
 	if err != nil {
 		t.Fatalf("failed to snapshot settings: %v", err)
 	}
-	// PATCH merges only sent fields; a nil pointer encodes as JSON null and
-	// restores "unset".
 	restore := map[string]any{
 		"company_name":               before.CompanyName,
 		"auto_scroll":                before.AutoScroll,
 		"reasoning_override_enabled": before.ReasoningOverrideEnabled,
 	}
-	// Not nullable server-side, so restore it only when it was read.
 	if before.HideProviderGrouping != nil {
 		restore["hide_provider_grouping"] = *before.HideProviderGrouping
 	}
@@ -92,7 +82,6 @@ func snapshotSettingsFields(t *testing.T) func() {
 	return func() {
 		err := c.PatchSettings(context.Background(), restore)
 		if err != nil {
-			// A failed restore leaves the shared deployment modified.
 			t.Errorf("settings restore failed: %v", err)
 		}
 	}

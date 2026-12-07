@@ -94,17 +94,14 @@ def test_storage_round_trip(
     assert connection.granted_scopes == ["read", "write"]
     assert connection.expires_at is not None
 
-    # Rotation guard: a stale redeemed token does not overwrite the grant.
     rotated = OAuthToken(access_token="a2", refresh_token="r2", expires_in=3600)
     assert asyncio.run(storage.set_refreshed_tokens(rotated, "stale")) is False
     assert asyncio.run(storage.set_refreshed_tokens(rotated, "r1")) is True
-    # A refresh response with no refresh token keeps the stored one.
     asyncio.run(storage.set_tokens(OAuthToken(access_token="a3")))
     db_session.refresh(connection)
     secret = read_connection_secret(connection)
     assert (secret.access_token, secret.refresh_token) == ("a3", "r2")
 
-    # A dead grant keeps the row and reads as Needs reconnect.
     assert asyncio.run(storage.discard_persisted_tokens("other")) is False
     assert asyncio.run(storage.discard_persisted_tokens("r2")) is True
     db_session.refresh(connection)
@@ -112,7 +109,6 @@ def test_storage_round_trip(
     assert connection.status_reason == SIGN_IN_REJECTED_REASON
     assert asyncio.run(storage.get_tokens()) is None
 
-    # The organization grant is a separate row.
     organization = IntegrationTokenStorage(integration.id, None)
     asyncio.run(organization.set_tokens(OAuthToken(access_token="org")))
     org_row = get_connection(db_session, integration.id, None)
@@ -242,7 +238,6 @@ def test_grant_for_an_entered_client_that_changed_is_refused(
         )
     assert get_connection(db_session, integration.id, user.id) is None
 
-    # An unchanged entered client still saves the grant.
     current = asyncio.run(storage.get_client_info())
     assert current is not None
     unchanged = IntegrationTokenStorage(

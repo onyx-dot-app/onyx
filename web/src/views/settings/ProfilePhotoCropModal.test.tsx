@@ -21,9 +21,6 @@ function areaFor(crop: Point): Area {
   return { x: 100 - crop.x, y: 100 - crop.y, width: 200, height: 200 };
 }
 
-// jsdom has no layout, so the real cropper never measures its media. This
-// stand-in emits its events as react-easy-crop does: the end of a drag emits
-// both crop events, and a crop-only prop update emits only the area change.
 function mockCropper(props: CropperProps) {
   const { crop, onCropComplete, onCropAreaChange } = props;
   const lastCrop = useRef<Point | null>(null);

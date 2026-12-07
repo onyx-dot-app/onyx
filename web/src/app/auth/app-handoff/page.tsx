@@ -18,7 +18,6 @@ export default function AppSignInHandoffPage() {
     } catch {
       link = null;
     }
-    // The link carries a one-time code; keep it out of the tab's history.
     navigation.go("/auth/app-handoff", { replace: true, shallow: true });
     if (!isAppSignInHandoff(link)) return;
     setDeepLink(link);

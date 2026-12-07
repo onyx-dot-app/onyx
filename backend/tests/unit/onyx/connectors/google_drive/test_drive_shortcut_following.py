@@ -156,8 +156,6 @@ def test_shortcut_resolution_uses_shortcut_modified_time() -> None:
     files = [resolved] if resolved is not None else []
 
     assert len(files) == 1
-    # the retrieved item keeps the shortcut's modifiedTime — the value the
-    # listing was filtered/ordered by — so it stays within the requested range
     assert files[0]["modifiedTime"] == "2026-06-02T00:00:00Z"
     assert files[0]["id"] == "target_file"
 

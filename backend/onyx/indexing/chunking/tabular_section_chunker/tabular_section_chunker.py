@@ -89,8 +89,6 @@ class TabularChunker(SectionChunker):
             max_chunks=TABULAR_MAX_CHUNKS_PER_WORKBOOK,
         )
         if not chunk_texts:
-            # DocumentChunker still emits an empty payload, so the document is
-            # findable by title and metadata -- but none of its sheets are.
             logger.warning(
                 "Tabular file %r (%s sheet(s)) produced no chunks; none of its "
                 "contents will be searchable.",

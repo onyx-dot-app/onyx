@@ -4,20 +4,10 @@ from collections.abc import Generator, Iterable, Iterator, Mapping
 
 from pydantic import BaseModel
 
-# Python's csv default field size limit is 131072 bytes (128 KiB), which
-# real-world data (long descriptions, pasted docs, base64 blobs) routinely
-# exceeds — the parser then raises `Error: field larger than field limit
-# (131072)` and fails the whole row, aborting indexing of the CSV section
-# (ONYX-BACKEND-H6FM). Bump to 128 MiB, matching the order of magnitude the
-# salesforce connector already opts into for bulk exports.
 _CSV_FIELD_SIZE_LIMIT_BYTES = 128 * 1024 * 1024
 
 _NEWLINE_CSV_ERROR = "new-line character seen in unquoted field"
 
-# Leading characters that spreadsheet software (Excel, LibreOffice, Google
-# Sheets) interprets as the start of a formula. Exporting user-supplied text
-# beginning with one of these enables CSV/formula injection (e.g. DDE payloads
-# like `=cmd|' /C calc'!A1`) against whoever opens the export.
 _FORMULA_PREFIX_CHARS = ("=", "+", "-", "@", "\t", "\r")
 
 

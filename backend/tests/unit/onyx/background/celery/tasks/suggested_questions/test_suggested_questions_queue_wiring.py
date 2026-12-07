@@ -11,8 +11,6 @@ from onyx.configs.constants import (
 
 
 def test_the_light_worker_consumes_the_queue() -> None:
-    # If another worker consumed that queue, it would reject the tasks as
-    # unknown, because only light registers them.
     assert (
         OnyxCeleryQueues.SUGGESTED_QUESTIONS
         in CELERY_WORKER_QUEUES[OnyxCeleryWorker.LIGHT]
@@ -20,8 +18,6 @@ def test_the_light_worker_consumes_the_queue() -> None:
 
 
 def test_the_light_worker_registers_both_tasks() -> None:
-    # Consuming the queue is moot if autodiscovery does not register the tasks:
-    # the worker would reject them as unknown.
     from onyx.background.celery.apps.light import celery_app
 
     celery_app.loader.import_default_modules()
@@ -31,7 +27,6 @@ def test_the_light_worker_registers_both_tasks() -> None:
         OnyxCeleryTask.GENERATE_SUGGESTED_QUESTIONS_FOR_USER,
     }
     if DISABLE_VECTOR_DB:
-        # The runs search the index, so they are left out without one.
         assert not tasks & registered
     else:
         assert tasks <= registered

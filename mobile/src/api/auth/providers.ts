@@ -7,7 +7,6 @@ export interface ProviderDescriptor {
   id: ProviderId;
   label: string;
   kind: ProviderKind;
-  // Relative to the API prefix; unused for `password`.
   authorizePath?: string;
 }
 
@@ -19,12 +18,10 @@ export const PROVIDER_REGISTRY: Partial<
     id: "google",
     label: "Google",
     kind: "browser",
-    // Mobile-only route; its callback returns to the backend, not the web app.
     authorizePath: "/auth/mobile/oauth/authorize",
   },
 };
 
-// Returns [] until the backend config loads.
 export function visibleProviders(
   config: AuthTypeMetadata | undefined,
 ): ProviderDescriptor[] {
@@ -32,12 +29,10 @@ export function visibleProviders(
 
   const providers: ProviderDescriptor[] = [];
   const password = PROVIDER_REGISTRY.password;
-  // Every deployment mode serves password login.
   if (password) {
     providers.push(password);
   }
   const google = PROVIDER_REGISTRY.google;
-  // The mobile Google OAuth router mounts whenever env credentials exist.
   if (google && config.oauth_enabled) {
     providers.push(google);
   }

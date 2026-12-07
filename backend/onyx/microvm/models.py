@@ -52,7 +52,6 @@ class RegisteredNode(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     node_id: str
-    # host:port of the agent's mTLS listener.
     address: str
 
 
@@ -79,7 +78,6 @@ class AgentVm(BaseModel):
 
     sandbox_id: str
     attempt: int
-    # Host-side boot ID of this VM instance.
     generation: int
     template: str
     vcpus: int
@@ -100,10 +98,7 @@ class TemplateInfo(BaseModel):
     scratch_gib: int
     guest_kernel: str
     firecracker_version: str
-    # Managed mounts the template's VMs can swap. Empty from an agent that
-    # predates named mounts (it swaps only skills).
     managed_mounts: list[str] = Field(default_factory=list)
-    # False: the template key does not fit this node; Create refuses it.
     compatible: bool = True
     built_at: datetime | None = None
 
@@ -131,10 +126,8 @@ class NodeInfo(BaseModel):
     host_kernel: str
     agent_version: str
     disk_free_mib: int
-    # The agent's VM cap (--max-vms; 0 is no cap) and what it counts.
     max_vms: int = 0
     vm_slots_used: int = 0
-    # The node refuses new VMs (manual drain flag or a drain taint).
     draining: bool = False
 
     def template(self, version: str) -> TemplateInfo | None:
@@ -163,7 +156,6 @@ class CreateResult(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     vm: AgentVm
-    # False when the agent returned an existing VM for the same attempt.
     created: bool
 
 
@@ -193,12 +185,8 @@ class VmRequest(BaseModel):
 
     tenant_id: str
     sandbox_id: UUID
-    # The lowest attempt that may serve the request: a running VM of an older
-    # attempt is a conflict, and a new VM starts at this attempt or later.
     attempt: int
-    # Template version; vcpus and mem_mib come from the node's template.
     template: str
-    # Sparse growth keeps the template small. None uses the template's size.
     scratch_gib: int | None = 32
 
 
@@ -207,9 +195,7 @@ class PlacedVm(BaseModel):
 
     node: RegisteredNode
     vm: AgentVm
-    # False when the VM existed before this call.
     created: bool
-    # The guest daemon key of vm.attempt (x-sandboxd-key). Never log it.
     sandboxd_key: SecretStr
 
 
@@ -222,19 +208,15 @@ class NodeRefusal(BaseModel):
 
 
 class ReconcileReport(BaseModel):
-    # Steps that raised; the pass logged them and went on.
     failed: list[str] = Field(default_factory=list)
     adopted: list[str] = Field(default_factory=list)
     cleared: list[str] = Field(default_factory=list)
     orphans_marked: list[str] = Field(default_factory=list)
     orphans_stopped: list[str] = Field(default_factory=list)
-    # Idle past SANDBOX_FC_IDLE_TIMEOUT_SECONDS (the evictor's decision).
     idle: list[str] = Field(default_factory=list)
     slept: list[str] = Field(default_factory=list)
 
 
-# Node state report (agent → api_server, `POST /microvm/node/state`). The agent
-# (microvm/internal/nodereport) applies the same caps before it sends.
 NODE_REPORT_MAX_BODY_BYTES = 1 << 20
 NODE_REPORT_MAX_VMS = 1024
 NODE_REPORT_MAX_ENDED = 1024
@@ -246,7 +228,6 @@ class ReportedVm(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     sandbox_id: str = Field(min_length=1, max_length=64)
-    # Empty or not a tenant of this deployment: the pass skips the VM.
     tenant_id: str = Field(max_length=128, pattern=r"^[A-Za-z0-9_-]*$")
     attempt: int = Field(ge=0)
     generation: int = Field(ge=0)
@@ -275,7 +256,6 @@ class ReportedVm(BaseModel):
 
 
 class EndedReason(str, Enum):
-    # The VM process ended without a Stop (crash, guest power-off).
     EXITED = "EXITED"
     STOPPED = "STOPPED"
 
@@ -305,32 +285,21 @@ class NodeStateReport(BaseModel):
 
 
 class NodeStateReportResult(BaseModel):
-    # False when another replica is reconciling this node, or the pass ran
-    # out of time; the next report runs it again.
     reconciled: bool
     report: ReconcileReport | None = None
-
-
-# Guest daemon exec calls (sandboxd Run/Start/Stream/Interact/Cancel/List).
 
 
 class ExecCommand(BaseModel):
     model_config = ConfigDict(frozen=True)
 
-    # argv[0] is looked up in PATH. For a script use ["bash", "-c", script].
     argv: list[str] = Field(min_length=1)
-    # Absolute, or relative to the session directory. Default: the session
-    # directory, or "/" with no session_id. Commands may use any VM path.
     cwd: str = ""
     # Added to the Init env (over the daemon's NO_COLOR, TERM=dumb, pager and
     # UTF-8 locale defaults).
     env: dict[str, str] = Field(default_factory=dict)
-    # Open a stdin pipe for Interact. Otherwise stdin is /dev/null.
     stdin: bool = False
-    # None = the daemon default (30 min); the daemon caps it.
     deadline_seconds: float | None = Field(default=None, gt=0)
     labels: dict[str, str] = Field(default_factory=dict)
-    # Its directory /home/onyx/workspaces/<session_id> is the default cwd.
     session_id: str = ""
 
 
@@ -361,7 +330,6 @@ class ExecOutput(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     stream: OutputStream
-    # Byte offset of data[0] in this stream (the Stream resume point).
     offset: int
     data: bytes
 
@@ -380,7 +348,6 @@ class ExecResult(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     completion: ExecCompletion
-    # Set for EXITED, -1 otherwise.
     exit_code: int
     signal: int
     finished_at: datetime | None
@@ -388,7 +355,6 @@ class ExecResult(BaseModel):
     stderr_bytes: int
 
 
-# The last event of a Run or Stream is always an ExecResult.
 ExecEvent = ExecStarted | ExecOutput | ExecGap | ExecResult
 
 
@@ -410,14 +376,11 @@ class ExecutionRecord(BaseModel):
     deadline_at: datetime | None
     stdout_bytes: int
     stderr_bytes: int
-    # Set when state is ENDED.
     result: ExecResult | None
 
 
 class CancelSignal(str, Enum):
-    # Kill every process of the execution and wait for the result.
     SIGKILL = "SIGKILL"
-    # Send to the process group of the main process and return at once.
     SIGINT = "SIGINT"
     SIGTERM = "SIGTERM"
 
@@ -425,18 +388,9 @@ class CancelSignal(str, Enum):
 class CancelResult(BaseModel):
     model_config = ConfigDict(frozen=True)
 
-    # None after a SIGINT or SIGTERM to a running execution: use stream or
-    # inspect for its result.
     result: ExecResult | None
-    # True if the execution had already ended.
     already_ended: bool
-    # SIGINT or SIGTERM was sent.
     signaled: bool = False
-
-
-# Guest daemon file calls. With a session_id, paths are relative to
-# /home/onyx/workspaces/<session_id>/. With an empty session_id, read, write,
-# list, delete and zip take an absolute path anywhere in the VM.
 
 
 class FileType(str, Enum):
@@ -444,20 +398,15 @@ class FileType(str, Enum):
     REGULAR = "REGULAR"
     DIRECTORY = "DIRECTORY"
     SYMLINK = "SYMLINK"
-    # A device, FIFO or socket.
     OTHER = "OTHER"
 
 
 class StatError(str, Enum):
     """Why a path's target has no facts."""
 
-    # The path or a link on it leads to nothing.
     MISSING = "MISSING"
-    # A link on the path leads out of the session directory.
     ESCAPES = "ESCAPES"
-    # The links on the path loop (os.Root follows at most 8).
     LOOP = "LOOP"
-    # Another error, such as a file used as a directory.
     OTHER = "OTHER"
 
 
@@ -468,18 +417,14 @@ class PathStat(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     path: str
-    # The entry itself exists, a broken link included.
     exists: bool
-    # The entry's own type and mode & 0o777.
     type: FileType
     mode: int
     # SYMLINK only: the stored target (invalid UTF-8 as U+FFFD).
     link_target: str
-    # None when the target facts are set.
     target_error: StatError | None
     target_type: FileType
     target_mode: int
-    # The target's identity: equal for two paths that name one file.
     device: int
     inode: int
 
@@ -487,15 +432,12 @@ class PathStat(BaseModel):
 class FileEntry(BaseModel):
     model_config = ConfigDict(frozen=True)
 
-    # Session-relative, "/"-separated.
     path: str
     name: str
     type: FileType
     size: int
-    # mode & 0o777
     mode: int
     modified_at: datetime | None
-    # SYMLINK only.
     link_target: str
 
 
@@ -503,7 +445,6 @@ class WrittenFile(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     info: FileEntry
-    # Hex SHA-256 of the bytes written.
     sha256: str
 
 
@@ -511,7 +452,6 @@ class FileListing(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     entries: list[FileEntry]
-    # A max_entries, max_depth or response size limit cut the listing.
     truncated: bool
 
 
@@ -521,7 +461,6 @@ class ZipSummary(BaseModel):
     files: int
     input_bytes: int
     zip_bytes: int
-    # Links, special files and unreadable entries that were left out.
     skipped: int
 
 
@@ -530,14 +469,9 @@ class DaemonCaptureSummary(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    # Archive bytes and their hex SHA-256.
     size_bytes: int
     sha256: str
-    # Capture roots that are in the archive (what a restore replaces).
     roots: list[str]
-
-
-# Host agent session saves and managed drive.
 
 
 class ArchiveLimits(BaseModel):
@@ -557,7 +491,6 @@ class PresignedRequest(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     url: SecretStr
-    # "PUT" for UploadCapture, "GET" for RestoreSession.
     method: str
     headers: dict[str, str] = Field(default_factory=dict)
 
@@ -577,7 +510,6 @@ class SessionCapture(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     capture_id: str
-    # Archive size and hex SHA-256, for presign_upload.
     size_bytes: int
     sha256: str
     files: int
@@ -585,11 +517,9 @@ class SessionCapture(BaseModel):
     expanded_bytes: int
     excluded: int
     skipped: int
-    # Files that shrank during the capture (their tail is zero-filled).
     changed: int
     roots: list[str]
     capture_ms: int
-    # The agent deletes the spool after this time.
     expires_at: datetime | None
 
 
@@ -609,7 +539,6 @@ class SessionRestore(BaseModel):
     files: int
     directories: int
     expanded_bytes: int
-    # Capture roots that the restore replaced.
     roots: list[str]
     restore_ms: int
 
@@ -623,7 +552,6 @@ class ManagedSlot(str, Enum):
 class ManagedImageInfo(BaseModel):
     model_config = ConfigDict(frozen=True)
 
-    # SHA-256 of the bundle zip.
     image_id: str
     image_sha256: str
     size_bytes: int
@@ -631,7 +559,6 @@ class ManagedImageInfo(BaseModel):
     files: int
     content_bytes: int
     built_at: datetime | None
-    # VMs on the node that have the image behind a slot.
     vms: int
 
 
@@ -639,10 +566,8 @@ class ManagedImagePut(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     image: ManagedImageInfo
-    # False when the image was already on the node.
     built: bool
     build_ms: int
-    # Images that the garbage collection removed.
     removed: list[str]
 
 
@@ -653,52 +578,39 @@ class ManagedSwapResult(BaseModel):
 
     sandbox_id: str
     ok: bool
-    # Set when ok is False.
     reason: HostAgentErrorReason | None
     message: str
     active: ManagedSlot
-    # False when the image was already the active one.
     changed: bool
     ms: int
-    # A guest process still has a file open on the old drive.
     previous_in_use: bool
-
-
-# Admin sandbox status (`microvm/availability.py`).
 
 
 class HarnessBackend(str, Enum):
     """Where a harness sandbox runs."""
 
     FIRECRACKER = "firecracker"
-    # A pod (SANDBOX_BACKEND=kubernetes) or a Docker container (docker).
     CONTAINER = "container"
 
 
 class SandboxToolsOffReason(str, Enum):
-    # SANDBOX_RUNTIME is pod or off, or auto with SANDBOX_BACKEND=docker.
     RUNTIME_WITHOUT_FIRECRACKER = "RUNTIME_WITHOUT_FIRECRACKER"
     TEMPLATE_NOT_CONFIGURED = "TEMPLATE_NOT_CONFIGURED"
     NO_REGISTERED_NODE = "NO_REGISTERED_NODE"
-    # Nodes registered, but none is live with a compatible template.
     NO_LIVE_NODE_WITH_TEMPLATE = "NO_LIVE_NODE_WITH_TEMPLATE"
     NODE_STATE_UNREADABLE = "NODE_STATE_UNREADABLE"
 
 
 class SandboxNodeStatus(BaseModel):
     node_id: str
-    # False when the node's reports stopped.
     live: bool
     draining: bool
     has_template: bool
     last_report_age_seconds: int | None
-    # From the node's last report pass that read its info; None before one.
     agent_version: str | None
     templates: list[str]
     vm_count: int | None
-    # 0 is no cap.
     max_vms: int | None
-    # VM slots that count against max_vms, template builds included.
     vm_slots_used: int | None = None
 
 
@@ -706,14 +618,9 @@ class SandboxStatus(BaseModel):
     runtime: SandboxRuntime
     template: str
     tools_offered: bool
-    # None while tools are offered.
     tools_off_reason: SandboxToolsOffReason | None
-    # The container backend is on (SANDBOX_CONTAINER_HARNESS).
     container_backend: bool
-    # Where a sandbox that starts now runs; None when tools are off. A
-    # running sandbox stays on its backend until it stops.
     new_sandbox_backend: HarnessBackend | None
-    # Why Firecracker serves no new sandbox; None when it does.
     firecracker_off_reason: SandboxToolsOffReason | None
     nodes: list[SandboxNodeStatus]
 
@@ -723,14 +630,9 @@ class NodeDemand(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    # The pause pod replicas: KVM nodes that accept new VMs, plus held pods.
     desired_nodes: int
-    # Registered nodes whose reports did not stop.
     live_nodes: int
-    # Live nodes that accept new VMs and report VMs, or report no info yet.
     nodes_with_vms: int
-    # Pause pods on nodes that take no new VM; each adds a replica.
     held_pause_pods: int
-    # Over the live nodes that accept new VMs.
     vm_slots_used: int
     vm_slots_free: int

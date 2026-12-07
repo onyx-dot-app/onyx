@@ -81,7 +81,6 @@ export interface ListOption extends Option {
 
 export interface StringPairListOption extends Option {
   type: "string_pair_list";
-  // Object keys each row serializes to, e.g. { leftKey: "source", rightKey: "target" }.
   leftKey: string;
   rightKey: string;
   default?: Record<string, string>[];
@@ -178,7 +177,7 @@ export interface TabOption extends Omit<Option, "label"> {
 export interface ConnectionConfiguration {
   description: string;
   subtext?: string;
-  initialConnectorName?: string; // a key in the credential to prepopulate the connector name field
+  initialConnectorName?: string;
   values: (ConnectorValueField | TabOption)[];
   advanced_values: (ConnectorValueField | TabOption)[];
   overrideDefaultFreq?: number;

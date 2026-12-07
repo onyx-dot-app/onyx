@@ -30,9 +30,6 @@ from onyx.db.models import CacheStore
 
 _LIST_KEY_PREFIX = "_q:"
 _SET_KEY_PREFIX = "_s:"
-# ASCII: ':' (0x3A) < ';' (0x3B). Upper bound for range queries so [prefix+, prefix;)
-# captures all list-item keys (e.g. _q:mylist:123:uuid) without including other
-# lists whose names share a prefix (e.g. _q:mylist2:...).
 _COLLECTION_KEY_RANGE_TERMINATOR = ";"
 _LIST_ITEM_TTL_SECONDS = 3600
 _LOCK_POLL_INTERVAL = 0.1
@@ -48,7 +45,6 @@ def _list_item_key(key: str) -> str:
 
 
 def _set_key_prefix(key: str) -> str:
-    # A fixed-width digest prevents one set's name from matching another set's prefix.
     return f"{_SET_KEY_PREFIX}{hashlib.sha256(key.encode()).hexdigest()}:"
 
 
@@ -64,11 +60,6 @@ def _set_statement_timeout(session: Session, timeout_ms: int | None) -> None:
         return
     for setting in ("statement_timeout", "lock_timeout"):
         session.execute(select(func.set_config(setting, str(timeout_ms), True)))
-
-
-# ------------------------------------------------------------------
-# Lock
-# ------------------------------------------------------------------
 
 
 class PostgresCacheLock(CacheLock):
@@ -135,7 +126,6 @@ class PostgresCacheLock(CacheLock):
             self._close_session()
 
     def extend(self, ttl_seconds: float) -> None:
-        # Advisory locks have no TTL; they live until release() or the connection dies.
         pass
 
     def owned(self) -> bool:
@@ -159,11 +149,6 @@ class PostgresCacheLock(CacheLock):
             self._acquired = True
             return True
         return False
-
-
-# ------------------------------------------------------------------
-# Backend
-# ------------------------------------------------------------------
 
 
 class PostgresCacheBackend(CacheBackend):
@@ -212,7 +197,6 @@ class PostgresCacheBackend(CacheBackend):
         )
         with get_session_with_tenant(tenant_id=self._tenant_id) as session:
             _set_statement_timeout(session, self._statement_timeout_ms)
-            # Execute through Core; this session has no ORM objects to synchronize.
             value = session.connection().execute(stmt).scalar_one_or_none()
             session.commit()
         if value is None:
@@ -357,7 +341,6 @@ class PostgresCacheBackend(CacheBackend):
         )
         with get_session_with_tenant(tenant_id=self._tenant_id) as session:
             _set_statement_timeout(session, self._statement_timeout_ms)
-            # Counter rows always hold bytes; other cache rows may have NULL values.
             value = cast(bytes, session.execute(stmt).scalar_one())
             session.commit()
         return int(value)
@@ -466,10 +449,8 @@ class PostgresCacheBackend(CacheBackend):
             session.execute(
                 select(func.pg_advisory_xact_lock(self._lock_id_for(prefix)))
             )
-            # One transaction: a reader sees the old members or the new ones.
             session.execute(clear)
             for batch in batched(rows, _EXISTS_BATCH_SIZE, strict=False):
-                # A concurrent set_add can insert the same member first.
                 session.execute(
                     pg_insert(CacheStore)
                     .values(list(batch))
@@ -493,7 +474,6 @@ class PostgresCacheBackend(CacheBackend):
         )
         with get_session_with_tenant(tenant_id=self._tenant_id) as session:
             _set_statement_timeout(session, self._statement_timeout_ms)
-            # Set entries always contain bytes; other cache rows may have NULL values.
             return [cast(bytes, value) for value in session.scalars(stmt)]
 
     # -- TTL ---------------------------------------------------------------
@@ -619,11 +599,6 @@ class PostgresCacheBackend(CacheBackend):
             f"{self._tenant_id}:{name}".encode(), usedforsecurity=False
         ).digest()
         return struct.unpack("q", h[:8])[0]
-
-
-# ------------------------------------------------------------------
-# Periodic cleanup
-# ------------------------------------------------------------------
 
 
 def cleanup_expired_cache_entries() -> None:

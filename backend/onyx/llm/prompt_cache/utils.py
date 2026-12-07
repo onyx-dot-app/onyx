@@ -51,7 +51,6 @@ def combine_messages_with_continuation(
             or suffix_msgs[0].cache_control is not None
         )
     ):
-        # Separate blocks preserve both cache boundaries and their lifetimes.
         merged = prefix_msgs[-1].model_copy(
             update={
                 "content": _user_content_with_cache_marker(prefix_msgs[-1])
@@ -61,19 +60,16 @@ def combine_messages_with_continuation(
         )
         return [*prefix_msgs[:-1], merged, *suffix_msgs[1:]]
 
-    # Append suffix content to last message of prefix
     result = list(prefix_msgs)
     last_msg = dict(result[-1])
     suffix_first = dict(suffix_msgs[0]) if suffix_msgs else {}
 
-    # Combine content
     if "content" in last_msg and "content" in suffix_first:
         if isinstance(last_msg["content"], str) and isinstance(
             suffix_first["content"], str
         ):
             last_msg["content"] = last_msg["content"] + suffix_first["content"]
         else:
-            # Handle list content (multimodal)
             prefix_content = (
                 last_msg["content"]
                 if isinstance(last_msg["content"], list)
@@ -134,7 +130,6 @@ def prepare_messages_with_cacheable_transform(
 
     prefix_msgs = cacheable_prefix
 
-    # Apply transformation to cacheable messages if provided
     if transform_cacheable is not None:
         prefix_msgs = list(transform_cacheable(prefix_msgs))
 

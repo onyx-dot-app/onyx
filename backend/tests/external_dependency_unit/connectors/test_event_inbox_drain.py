@@ -78,11 +78,7 @@ def pair_and_attempt(db_session: Session) -> Generator[tuple[int, int], None, No
     try:
         yield pair.id, attempt.id
     finally:
-        # A failed test leaves the session unusable, and the deletes below
-        # would then raise and mask it.
         db_session.rollback()
-        # Attempts first: the pair's FK on index_attempt is NOT NULL, so the
-        # ORM's SET NULL on delete would fail instead of cascading.
         db_session.query(IndexAttempt).filter_by(
             connector_credential_pair_id=pair.id
         ).delete()
@@ -168,8 +164,6 @@ def test_drain_yields_documents_and_settles_them(
     assert failures == []
     assert checkpoint.has_more is False
     assert checkpoint.drained == 3
-    # Claimed, not completed: the runner has not stored these documents yet,
-    # so the rows wait for this attempt's outcome.
     assert count_events_by_status(db_session, pair_id) == {
         ConnectorEventStatus.IN_PROGRESS: 3
     }
@@ -264,8 +258,6 @@ def test_a_rejected_event_fails_its_row_and_spares_the_batch(
 
     assert count_events_by_status(db_session, pair_id) == {
         ConnectorEventStatus.IN_PROGRESS: 1,
-        # Back in the queue with backoff, not settled: the handler may have
-        # failed for a reason the next run does not see.
         ConnectorEventStatus.PENDING: 1,
     }
     rejected = (
@@ -300,8 +292,6 @@ def test_a_source_with_no_handler_fails_its_rows(
     assert documents == []
     assert len(failures) == 1
     assert "No event handler registered" in failures[0].failure_message
-    # Returned to the queue: the source may be registered on the next run,
-    # and MAX_EVENT_ATTEMPTS stops it retrying for ever.
     assert count_events_by_status(db_session, pair_id) == {
         ConnectorEventStatus.PENDING: 1
     }
@@ -345,7 +335,6 @@ def test_a_successful_attempt_completes_the_rows_it_claimed(
     )
     db_session.commit()
 
-    # The next run of the pair observes the outcome.
     next_attempt = IndexAttempt(
         connector_credential_pair_id=pair_id, from_beginning=False, status="in_progress"
     )
@@ -391,7 +380,6 @@ def test_a_stopped_attempt_returns_its_rows_to_the_queue(
         EventInboxCheckpoint(has_more=True),
     )
 
-    # Released and then re-claimed by the new attempt in the same pass.
     assert [document.id for document in documents] == ["doc-1"]
     assert count_events_by_status(db_session, pair_id) == {
         ConnectorEventStatus.IN_PROGRESS: 1
@@ -435,7 +423,6 @@ def test_the_newer_of_two_changes_to_one_document_wins(
 
     assert [document.semantic_identifier for document in documents] == ["new"]
     assert failures == []
-    # Both rows settle: the document is indexed from the newer one.
     assert count_events_by_status(db_session, pair_id) == {
         ConnectorEventStatus.IN_PROGRESS: 2
     }
@@ -499,11 +486,8 @@ def test_a_rejected_row_settles_even_if_the_run_is_abandoned(
     )
     first = next(generator)
     assert isinstance(first, ConnectorFailure)
-    # Abandon it here, the way docfetching does once the failure ratio trips.
     generator.close()
 
-    # Not left claimed by an attempt that stopped reading: a row nothing
-    # releases would block its document for ever.
     assert (
         count_events_by_status(db_session, pair_id)[ConnectorEventStatus.PENDING] == 1
     )
@@ -560,8 +544,6 @@ def test_the_claim_session_is_closed_before_a_handler_runs(
             EventInboxCheckpoint(has_more=True),
         )
 
-    # The instrument works -- the claim did open one -- so observing none
-    # during dispatch is a real measurement rather than a broken counter.
     assert peak_overall >= 1
     assert peak_during_handler == [0]
 
@@ -755,7 +737,6 @@ def test_a_retried_untimestamped_change_does_not_overwrite_a_newer_one(
     )
     db_session.commit()
 
-    # It fails and returns to the queue.
     _drain(
         _connector(pair_id, attempt_id, batch_size=10),
         EventInboxCheckpoint(has_more=True),
@@ -765,7 +746,6 @@ def test_a_retried_untimestamped_change_does_not_overwrite_a_newer_one(
     }
     register_event_handler(SOURCE, _handler)
 
-    # A later change is indexed while the first waits out its backoff.
     record_events(
         db_session,
         pair_id,
@@ -811,7 +791,6 @@ def test_a_batch_boundary_does_not_split_one_document(
         )
         db_session.commit()
 
-    # A batch size of one would otherwise take them one at a time.
     documents, failures, checkpoint = _drain(
         _connector(pair_id, attempt_id, batch_size=1),
         EventInboxCheckpoint(has_more=True),

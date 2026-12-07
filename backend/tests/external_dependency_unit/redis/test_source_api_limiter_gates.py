@@ -49,9 +49,6 @@ def _eval_calls() -> int:
     )
 
 
-# The stored share (Fix 2: no start storm at the full budget).
-
-
 def test_a_window_with_no_stored_share_starts_at_its_start_share(
     windows: RedisRateWindows,
 ) -> None:
@@ -64,7 +61,6 @@ def test_a_window_with_no_stored_share_starts_at_its_start_share(
         [0.25],
         [WindowStart.COLD],
     )
-    # A quarter of the limit is taken: the window is full.
     later = windows.try_acquire_with_shares([window], cost=1)
     assert later.wait_seconds > 0
     assert later.starts == [WindowStart.NONE]
@@ -89,7 +85,6 @@ def test_a_new_run_starts_from_the_share_stored_at_the_last_cut(
     assert windows.try_acquire_with_shares([window], cost=0, requests=100).shares == [
         0.5
     ]
-    # A storm: Google refused 70 of 100 requests. The cut stores its share.
     cut = windows.report_refusals(window, count=70)
     assert cut.applied
     client = get_redis_client(tenant_id=tenant_id)
@@ -97,14 +92,11 @@ def test_a_new_run_starts_from_the_share_stored_at_the_last_cut(
     assert stored is not None and float(stored) == cut.share
     assert client.pttl(stored_share_key(window)) > 600_000
 
-    # The window's state expires with the run. The stored share stays.
     client.delete("w:log", "w:meta", "w:queue", "w:seen")
     restarted = windows.try_acquire_with_shares([window], cost=0)
 
     assert restarted.starts == [WindowStart.STORED]
     assert restarted.shares == [cut.share]
-    # The service accepted the stored share, so the window grows slowly
-    # from it.
     assert float(client.hget("w:meta", "ceiling") or 0) == cut.share
 
 
@@ -140,11 +132,9 @@ def test_a_cold_window_grows_slowly_above_its_start_share(
         time.sleep(0.12)  # test-flakes: allow the window reads the Redis clock
         grown.append(windows.try_acquire_with_shares([window], cost=0).shares[0])
 
-    # The slow step each interval, and the ceiling moves up with the share.
     assert grown == [0.255, 0.26, 0.265]
     assert float(client.hget("w:meta", "ceiling") or 0) == 0.265
 
-    # A refusal storm can still cut the window below its start share.
     windows.try_acquire_with_shares([window], cost=0, requests=100)
     cut = windows.report_refusals(window, count=70)
     assert cut.applied and cut.share < 0.25
@@ -169,12 +159,8 @@ def test_the_google_budgets_start_the_project_window_at_a_quarter(
     # start at their limit.
     assert user is not None and user.start_share is None
 
-    # 600 a minute is 100 in each 10 s window; a cold start allows 25.
     taken = sum(1 for _ in range(40) if limiter.try_acquire(_API, 1, "a@x.com") == 0)
     assert taken == 25
-
-
-# Bounded work for each try.
 
 
 def test_the_wait_is_found_without_reading_the_whole_log(
@@ -188,15 +174,11 @@ def test_the_wait_is_found_without_reading_the_whole_log(
     time.sleep(0.5)  # test-flakes: allow two groups of requests apart in time
     for _ in range(100):
         assert windows.try_acquire([window], cost=300) == 0
-    # A storm cut takes the share to the floor of 0.1: 5,000 units are
-    # allowed, and the log holds 30,100.
     windows.report_refusals(window, count=10_000)
     assert windows.try_acquire_with_shares([window], cost=0).shares == [0.1]
 
     wait = windows.try_acquire([window], cost=10)
 
-    # The first 100 requests free only 100 units: the caller waits for the
-    # second group, which leaves 2 s after it came.
     assert 1.2 < wait <= 2.0
 
 
@@ -215,9 +197,6 @@ def test_the_wait_reads_a_log_of_the_older_form(
     wait = windows.try_acquire([window], cost=1)
 
     assert 9 < wait <= 10
-
-
-# The gates: one Redis waiter for each process and class.
 
 
 def _limiter(
@@ -271,7 +250,6 @@ def test_the_threads_of_one_process_hold_one_place_in_redis(
     for thread in threads:
         thread.join(timeout=10)
 
-    # 40 threads wait: one place for the bulk class and one for the others.
     assert max(queued) == 2, queued
     assert all(not thread.is_alive() for thread in threads)
 
@@ -304,8 +282,6 @@ def test_a_waiting_process_tries_about_once_for_each_slot(tenant_id: str) -> Non
     for thread in threads:
         thread.join(timeout=10)
 
-    # About 8 slots in 2 s. Each slot costs a few tries: the try that waits,
-    # the try that takes it, and the try of the next head.
     assert 5 <= len(taken) <= 10, len(taken)
     assert calls <= 6 * len(taken) + 10, (calls, len(taken))
 
@@ -327,7 +303,6 @@ def test_the_calls_of_a_gate_take_their_slots_in_turn(tenant_id: str) -> None:
     for thread in threads:
         thread.join(timeout=30)
 
-    # 30 calls at 5 in each 0.3 s window: about 1.5 s, and none is lost.
     assert sorted(done) == list(range(30))
     assert 1.2 < time.monotonic() - started < 5
 
@@ -343,7 +318,6 @@ def test_a_call_that_only_its_user_blocks_does_not_hold_up_the_gate(
         per_user=1,
         should_stop=stop.is_set,
     )
-    # User A's window is full for 30 s.
     limiter.acquire(_API, 1, "a@x.com")
     blocked = threading.Thread(
         target=lambda: pytest.raises(

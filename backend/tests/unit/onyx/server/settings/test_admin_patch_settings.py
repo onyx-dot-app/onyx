@@ -147,7 +147,6 @@ def test_default_language_updates_and_is_preserved(
     result = _patch_settings({"default_language": "fr"}, Settings(), monkeypatch)
     assert result.default_language == SupportedLanguage.FR
 
-    # A patch to an unrelated field keeps the workspace language.
     preserved = _patch_settings({"company_name": "x"}, result, monkeypatch)
     assert preserved.default_language == SupportedLanguage.FR
 

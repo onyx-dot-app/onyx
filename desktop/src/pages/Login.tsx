@@ -17,7 +17,6 @@ import {
 
 function Login() {
   const [server, setServer] = useState("");
-  // Managed policy can lock the server; then there is no Change server.
   const [serverLocked, setServerLocked] = useState(true);
   const [methods, setMethods] = useState<AuthMethods | null>(null);
   const [email, setEmail] = useState("");
@@ -30,8 +29,6 @@ function Login() {
   // Set by any browser attempt, also one that could not open the browser.
   const [browserTried, setBrowserTried] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Set when the server's sign-in methods could not be read; the password form
-  // stays available and "Try again" reads them again.
   const [discoveryError, setDiscoveryError] = useState<string | null>(null);
 
   function loadMethods() {
@@ -50,7 +47,6 @@ function Login() {
       setServerLocked(prefs.serverLocked);
     });
     loadMethods();
-    // An SSO sign-in that fails after it left this window reports back here.
     const unlisten = listen<string>("sso-failed", (event) => {
       setWaitingForSso(null);
       setError(event.payload);

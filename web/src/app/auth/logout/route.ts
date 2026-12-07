@@ -3,8 +3,6 @@ import { SERVER_SIDE_ONLY__AUTH_COOKIE_NAME } from "@/lib/constants";
 import { NextRequest } from "next/server";
 
 export const POST = async (request: NextRequest) => {
-  // Proxies logout to the backend /auth/logout endpoint.
-  // Needed since env variables don't work well on the client-side
   let response: Response | null = null;
   try {
     response = await logoutSS(request.headers);

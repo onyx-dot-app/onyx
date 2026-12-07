@@ -70,9 +70,7 @@ fn show_login(app: &AppHandle) {
 /// Stores the token and opens Onyx, unless the session this sign-in started in
 /// has ended.
 async fn finish(app: &AppHandle, server: &str, token: &str, epoch: u64) {
-    // Stale if a sign-out, server change or password sign-in came first.
     match app.state::<AppState>().commit_sign_in(server, token, epoch) {
-        // The other SSO flow, if the user started both, has nothing to finish.
         Ok(true) => {
             log::info!("signed in with SSO");
             cancel(app);
@@ -101,7 +99,6 @@ pub fn open(app: &AppHandle, server: &str) -> Result<(), String> {
     let login = server_url.join("/auth/login").map_err(|e| e.to_string())?;
     let origin = server_url.origin().ascii_serialization();
     let nav_app = app.clone();
-    // The identity provider can be any HTTPS site, as in an OAuth popup.
     let mut builder = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::External(login))
         .title(window_title(std::env::consts::OS))
         .inner_size(520.0, 720.0)
@@ -122,8 +119,6 @@ pub fn open(app: &AppHandle, server: &str) -> Result<(), String> {
         .build()
         .map_err(|e| e.to_string())?;
     let _ = window.set_focus();
-    // One sign-in window at a time: the login window comes back when the user
-    // closes this one or the sign-in fails.
     #[cfg(not(target_os = "macos"))]
     {
         if let Some(login) = app.get_webview_window(windows::LOGIN) {
@@ -144,19 +139,16 @@ pub fn open(app: &AppHandle, server: &str) -> Result<(), String> {
         loop {
             tokio::time::sleep(Duration::from_millis(700)).await;
             let state = app.state::<AppState>();
-            // Cancelled: `cancel` closed this worker's window, and a window
-            // under the same label now belongs to a newer attempt.
             if state.epoch() != epoch {
                 return;
             }
             let Some(window) = app.get_webview_window(LABEL) else {
-                // Closed by the user, also before the close listener was in place.
                 #[cfg(not(target_os = "macos"))]
                 show_login(&app);
                 return;
             };
             let Ok(cookie_name) = state.cookie_name(&server).await else {
-                continue; // retried on the next poll
+                continue;
             };
             let token = window
                 .cookies_for_url(server_url.clone())
@@ -229,7 +221,6 @@ pub async fn start_in_browser(
     if state.epoch() != epoch {
         return Err("Sign-in was cancelled.".into());
     }
-    // The path comes from the server's own list, never from the page.
     let Some(path) = methods
         .sso
         .into_iter()
@@ -241,7 +232,6 @@ pub async fn start_in_browser(
     let verifier = random_token();
     let app_state = random_token();
     let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
-    // `server` is an origin (see api::normalize), so the path is appended.
     let mut authorize = Url::parse(&format!("{server}{path}")).map_err(|e| e.to_string())?;
     authorize
         .query_pairs_mut()
@@ -289,7 +279,6 @@ pub fn handle_callback(app: &AppHandle, url: &Url) {
     let pending = {
         let mut guard = PENDING.lock().unwrap_or_else(|p| p.into_inner());
         match guard.as_ref() {
-            // Only the sign-in this app started; a stray or replayed link is ignored.
             Some(p) if p.state == state => guard.take(),
             _ => None,
         }

@@ -14,8 +14,6 @@ import (
 	"github.com/onyx-dot-app/onyx/terraform-provider-onyx/internal/client"
 )
 
-// settingsServer answers GET /settings with the given body and records every
-// PATCH /admin/settings body.
 func settingsServer(t *testing.T, settings map[string]any) (*client.Client, func() []map[string]any) {
 	t.Helper()
 	body, err := json.Marshal(settings)
@@ -49,8 +47,6 @@ func settingsServer(t *testing.T, settings map[string]any) (*client.Client, func
 	return client.NewClient(client.Config{ServerURL: server.URL, APIKey: "on_test_key"}), recorded
 }
 
-// The backend keeps returning the field for older providers, with whatever
-// value it has stored.
 func backendSettings(imageAnalysisMaxSizeMB any) map[string]any {
 	return map[string]any{
 		"company_name":                          "acme",

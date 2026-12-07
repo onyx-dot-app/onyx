@@ -126,7 +126,6 @@ def test_jira_data_center_credential_has_no_email_key() -> None:
         DocumentSource.JIRA, {"jira_user_email": "", "jira_api_token": "pat"}, None
     )
 
-    # The Jira client treats a present email key as Atlassian Cloud.
     assert to_source_credential_json(DocumentSource.JIRA, stored) == {
         "jira_api_token": "pat"
     }
@@ -157,7 +156,6 @@ def test_jira_refuses_a_confluence_oauth_credential() -> None:
     )
     with pytest.raises(ValueError, match="cannot be used by the jira source"):
         to_source_credential_json(DocumentSource.JIRA, stored)
-    # A Jira write would rebuild the credential without its OAuth state.
     with pytest.raises(ValueError, match="cannot write this"):
         to_stored_credential_json(
             DocumentSource.JIRA, {"jira_api_token": "new"}, stored
@@ -181,7 +179,6 @@ def test_gmail_service_account_credential_is_usable_by_google_drive() -> None:
 
     stored = to_stored_credential_json(DocumentSource.GMAIL, gmail_json, None)
 
-    # Absent keys stay absent: the Google auth helpers branch on key presence.
     assert to_source_credential_json(DocumentSource.GOOGLE_DRIVE, stored) == gmail_json
     assert is_credential_usable_for_source(
         DocumentSource.GMAIL, stored, DocumentSource.GOOGLE_DRIVE

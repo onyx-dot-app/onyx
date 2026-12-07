@@ -41,7 +41,7 @@ def test_load_from_checkpoint_yields_only_live_content() -> None:
                 _item("live-1", "LIVE", "2026-07-01T12:00:00Z"),
                 _item("draft-1", "DRAFT", "2026-07-01T11:00:00Z"),
                 _item("archive-1", "ARCHIVE", "2026-07-01T10:00:00Z"),
-                _item("live-2", "live", "2026-07-01T09:00:00Z"),  # case-insensitive
+                _item("live-2", "live", "2026-07-01T09:00:00Z"),
             ],
             "more": False,
         }
@@ -138,7 +138,6 @@ def test_parse_dt_handles_iso_and_epoch() -> None:
     assert epoch_ms == expected
     assert epoch_str == expected
 
-    # Unparseable / non-timestamp values are ignored (never crash the walk).
     assert _parse_dt("not-a-date") is None
     assert _parse_dt(None) is None
     assert _parse_dt("") is None

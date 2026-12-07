@@ -18,10 +18,7 @@ import {
 } from "@/state/userFileStore";
 
 export interface UseUpload {
-  // Returns the optimistic clientIds right away; the transfer itself runs in the background and
-  // reports errors through a toast, not through the return value or a thrown error.
   upload: (assets: NormalizedAsset[], target: UploadTarget) => string[];
-  // Picks files and uploads them. This is the only place a picker error gets turned into a toast.
   pickAndUpload: (
     pick: () => Promise<NormalizedAsset[]>,
     target: UploadTarget,
@@ -67,10 +64,6 @@ export function useUpload(): UseUpload {
               setUploadCancel(tempId, handle.cancel);
               const result = await handle.result;
               if (result.user_files.length > 0) {
-                // The backend only echoes back our temp_id when its `size|name` file key matches
-                // ours, and mobile picks routinely don't match, so it often comes back null. Each
-                // upload call sends exactly one file, so the returned file is always this record's
-                // — stamp our own tempId onto it whenever the server didn't echo one.
                 store.reconcile(
                   result.user_files.map((file) => ({
                     ...file,
@@ -86,9 +79,6 @@ export function useUpload(): UseUpload {
                 );
               }
             } catch {
-              // If the task is already gone, the user removed this attachment themselves, which
-              // aborts the transfer and rejects here. That's an intentional cancel, not a failure,
-              // so it shouldn't show an error toast.
               if (useUserFileStore.getState().tasksById[tempId] == null) return;
               store.removeFile(tempId, target);
               uploadRejections.push(`${asset.name} could not be uploaded`);
@@ -96,10 +86,6 @@ export function useUpload(): UseUpload {
           }),
         );
 
-        // The committed file list renders from the store once this refetch hydrates it; the
-        // optimistic record isn't cleared, it just gets deduped against the committed list. Every
-        // upload — draft or project — also lands in the user's library, so the recent-files picker
-        // needs the same refresh.
         try {
           const invalidations = [
             queryClient.invalidateQueries({

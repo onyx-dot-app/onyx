@@ -147,7 +147,6 @@ def validate_sharepoint_perm_sync(connector: SharepointConnector) -> None:
         if result.status is not CapabilityCheckStatus.INCOMPLETE:
             continue
         if result.error_kind is CheckErrorKind.INCONCLUSIVE:
-            # A sample with no file to read, or one that went away.
             logger.info(
                 "SharePoint check %s found nothing to test: %s",
                 result.check_id,
@@ -204,7 +203,6 @@ def validate_youtrack_perm_sync(connector: YouTrackConnector) -> None:
         ).model_dump(mode="json"),
         source_operations=connector.ops,
     )
-    # Checks mirrored across both capabilities share an id and run once.
     checks: dict[str, CapabilityCheck] = {
         check.check_id: check
         for check in build_youtrack_doc_permission_sync_checks()
@@ -231,7 +229,6 @@ def validate_zendesk_perm_sync(connector: ZendeskConnector) -> None:
     form_state = context.form_state
     if form_state is None:
         raise RuntimeError("Bug: the Zendesk config did not validate.")
-    # Checks mirrored across both capabilities share an id and run once.
     checks: dict[str, CapabilityCheck] = {
         check.check_id: check
         for check in build_zendesk_doc_permission_sync_checks()
@@ -254,7 +251,6 @@ def _run_egnyte_checks(
         ).model_dump(mode="json"),
         source_operations=connector.ops,
     )
-    # Checks mirrored across both capabilities share an id and run once.
     for check in {check.check_id: check for check in checks}.values():
         check.run(context)
 
@@ -288,7 +284,6 @@ def validate_azure_datalake_perm_sync(connector: AzureDataLakeConnector) -> None
         ).model_dump(mode="json"),
         source_operations=connector.ops,
     )
-    # Checks mirrored across both capabilities share an id and run once.
     checks: dict[str, CapabilityCheck] = {
         check.check_id: check
         for check in build_azure_datalake_doc_permission_sync_checks()
@@ -298,7 +293,6 @@ def validate_azure_datalake_perm_sync(connector: AzureDataLakeConnector) -> None
         try:
             check.run(context)
         except InconclusiveValidationError as e:
-            # A tenant with no groups has no members to read yet.
             logger.info(
                 "Azure Data Lake check %s could not decide: %s", check.check_id, e
             )
@@ -329,7 +323,6 @@ def validate_hubspot_perm_sync(connector: HubSpotConnector) -> None:
         try:
             check.run(context)
         except NothingToCheckError as e:
-            # A portal with no records has no viewers to sync yet.
             logger.info("HubSpot check %s found nothing to test: %s", check.check_id, e)
 
 

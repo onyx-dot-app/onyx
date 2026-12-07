@@ -70,7 +70,6 @@ func RunCommandVerboseOnError(args ...string) error {
 		return err
 	}
 
-	// Print output on success only if debug is enabled
 	if log.IsLevelEnabled(log.DebugLevel) && len(output) > 0 {
 		fmt.Print(string(output))
 	}
@@ -112,11 +111,6 @@ func PushNewTag(commitSHA, tag string, verify bool) error {
 		"Push is slow because --verify runs the pre-push hooks over the pushed commits. Re-run without --verify to skip them.")
 }
 
-// pushNewRef pushes commitSHA to ref on origin. An empty --force-with-lease
-// expectation makes origin reject the push when ref already exists there.
-// Pre-push hooks are skipped unless verify is true, for the same reason
-// PushTag skips them: the commit already passed CI, and the hooks run over
-// every pushed commit.
 func pushNewRef(commitSHA, ref string, verify bool, slowHint string) error {
 	args := []string{"push"}
 	if !verify {
@@ -149,7 +143,6 @@ func BranchExists(branchName string) bool {
 
 // HasUncommittedChanges checks if there are uncommitted changes in the working directory
 func HasUncommittedChanges() bool {
-	// git diff --quiet returns exit code 1 if there are changes
 	staged := exec.Command("git", "diff", "--quiet", "--cached")
 	unstaged := exec.Command("git", "diff", "--quiet")
 	return staged.Run() != nil || unstaged.Run() != nil
@@ -215,8 +208,6 @@ func IsAncestor(ancestor, descendant string) (bool, error) {
 	if err == nil {
 		return true, nil
 	}
-	// Exit code 1 is the documented "not an ancestor" result; anything else
-	// (e.g. an unknown revision) is a real error.
 	var exitErr *exec.ExitError
 	if errors.As(err, &exitErr) && exitErr.ExitCode() == 1 {
 		return false, nil
@@ -252,8 +243,6 @@ func MergeBase(a, b string) (sha string, found bool, err error) {
 	if err == nil {
 		return strings.TrimSpace(stdout.String()), true, nil
 	}
-	// Exit code 1 is the documented "no merge base" result; anything else
-	// (e.g. an unknown revision) is a real error.
 	var exitErr *exec.ExitError
 	if errors.As(err, &exitErr) && exitErr.ExitCode() == 1 {
 		return "", false, nil
@@ -343,10 +332,8 @@ func FetchCommits(commitSHAs []string) error {
 		log.Infof("Fetching %d commits from origin", len(commitSHAs))
 	}
 
-	// Try to fetch all specific commits at once - this works if the remote allows it
 	args := append([]string{"fetch", "--quiet", "origin"}, commitSHAs...)
 	if err := RunCommand(args...); err != nil {
-		// Fall back to fetching all refs if specific commit fetch fails
 		log.Debugf("Specific commit fetch failed, fetching all: %v", err)
 		if err := RunCommand("fetch", "--quiet", "origin"); err != nil {
 			return fmt.Errorf("failed to fetch from origin: %w", err)
@@ -357,7 +344,6 @@ func FetchCommits(commitSHAs []string) error {
 
 // HasMergeConflict checks if the repository is in a merge conflict state
 func HasMergeConflict() bool {
-	// Check if there are unmerged files (indicates merge conflict)
 	cmd := exec.Command("git", "diff", "--name-only", "--diff-filter=U")
 	output, err := cmd.Output()
 	if err != nil {
@@ -420,8 +406,6 @@ func IsCommitAppliedOnBranch(commitSHA, branchName string) bool {
 		return false
 	}
 
-	// List subject lines on the branch and compare exactly, avoiding false positives
-	// from --grep matching inside commit bodies.
 	cmd := exec.Command("git", "log", "--format=%s", branchName)
 	output, err := cmd.Output()
 	if err != nil {
@@ -471,7 +455,6 @@ func ResolveCommitToPR(commitSHA string) (string, error) {
 	return prNumber, nil
 }
 
-// cherryPickWorkflowFile is the workflow file name dispatched by --dispatch.
 const cherryPickWorkflowFile = "post-merge-beta-cherry-pick.yml"
 
 // DispatchCherryPickWorkflow triggers the post-merge beta cherry-pick workflow

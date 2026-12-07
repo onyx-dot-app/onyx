@@ -15,7 +15,6 @@ export const PLACEMENT_PROPS = {
   Pick<ComponentProps<typeof Popover.Content>, "side" | "align">
 >;
 
-// Under this content width the 480 px trace beside the side panel would cover nearly all of the column, so it opens under its card.
 const BESIDE_MIN_CONTENT_WIDTH = 1024;
 
 /** The failed documents list hangs under its card at every width: 640 wide beside the panel it would cover the whole column. */
@@ -27,10 +26,8 @@ export function popoverPlacementFor(
   return contentWidth >= BESIDE_MIN_CONTENT_WIDTH ? "beside" : "below";
 }
 
-// The content area beside the admin sidebar, which folds without a window resize.
 const MAIN_CONTAINER = "[data-main-container]";
 
-// One observer for every card on the page, so a resize re-renders only the cards whose placement flips.
 const listeners = new Set<() => void>();
 let observer: ResizeObserver | null = null;
 let contentWidth: number | null = null;

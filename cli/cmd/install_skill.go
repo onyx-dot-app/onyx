@@ -11,9 +11,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// agentSkillDirs maps agent names to their skill directory paths (relative to
-// the project or home root). "Universal" agents like Cursor and Codex read
-// from .agents/skills directly, so they don't need their own entry here.
 var agentSkillDirs = map[string]string{
 	"claude-code": filepath.Join(".claude", "skills"),
 }
@@ -55,8 +52,6 @@ Use --agent to target specific agents (can be repeated).`,
 				return err
 			}
 
-			// A project checkout may hold planted symlinks, so writes there
-			// never follow them. The home directory is the user's own.
 			writeSkill := func(dest string, data []byte) error {
 				if global {
 					if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
@@ -67,7 +62,6 @@ Use --agent to target specific agents (can be repeated).`,
 				return fsutil.WriteFileNoFollow(base, dest, data, 0o644)
 			}
 
-			// Write the canonical copy.
 			canonicalSkillDir := filepath.Join(base, canonicalDir, skillName)
 			dest := filepath.Join(canonicalSkillDir, "SKILL.md")
 			content := []byte(embedded.SkillMD)
@@ -89,7 +83,6 @@ Use --agent to target specific agents (can be repeated).`,
 				fmt.Fprintf(ios.Out, "Installed %s\n", dest)
 			}
 
-			// Determine which agents to link.
 			targets := agentSkillDirs
 			if len(agents) > 0 {
 				targets = make(map[string]string)
@@ -107,20 +100,14 @@ Use --agent to target specific agents (can be repeated).`,
 				}
 			}
 
-			// Create symlinks (or copies) from agent-specific dirs to canonical.
 			for name, skillsDir := range targets {
 				agentSkillDir := filepath.Join(base, skillsDir, skillName)
-				// The link and copy steps below follow links in the parents,
-				// so a parent may only resolve inside the project.
 				if !global {
 					if err := fsutil.CheckResolvesInside(base, filepath.Dir(agentSkillDir)); err != nil {
 						return fmt.Errorf("could not prepare %s directory: %w", name, err)
 					}
 				}
 
-				// A committed link such as .claude/skills -> ../.agents/skills
-				// already makes the agent dir the canonical one. --copy still
-				// replaces a leaf link to the canonical dir with a real copy.
 				if sameDir(agentSkillDir, canonicalSkillDir) && (!copyMode || !isSymlink(agentSkillDir)) {
 					fmt.Fprintf(ios.Out, "Up to date %s\n", agentSkillDir)
 					continue
@@ -138,8 +125,6 @@ Use --agent to target specific agents (can be repeated).`,
 					continue
 				}
 
-				// Compute relative symlink target. Symlinks resolve relative to
-				// the parent directory of the link, not the link itself.
 				rel, err := filepath.Rel(filepath.Dir(agentSkillDir), canonicalSkillDir)
 				if err != nil {
 					return fmt.Errorf("could not compute relative path for %s: %w", name, err)
@@ -149,7 +134,6 @@ Use --agent to target specific agents (can be repeated).`,
 					return fmt.Errorf("could not create %s directory: %w", name, err)
 				}
 
-				// Remove existing symlink/dir before creating.
 				_ = os.Remove(agentSkillDir)
 
 				if err := os.Symlink(rel, agentSkillDir); err != nil {

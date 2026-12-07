@@ -48,7 +48,6 @@ class TestAddMemory:
 
         assert memory_id is not None
 
-        # Verify it persists
         fetched = db_session.get(Memory, memory_id)
         assert fetched is not None
         assert fetched.user_id == user_id
@@ -140,7 +139,6 @@ class TestMemoryCap:
         should delete the oldest (lowest id) and keep the total at the cap."""
         user_id = test_user.id
 
-        # Fill up to the cap
         for i in range(MAX_MEMORIES_PER_USER):
             add_memory(
                 user_id=user_id,
@@ -153,7 +151,6 @@ class TestMemoryCap:
         ).all()
         assert len(rows_before) == MAX_MEMORIES_PER_USER
 
-        # Add one more — should evict the oldest
         new_memory_id = add_memory(
             user_id=user_id,
             memory_text="New memory after cap",
@@ -165,9 +162,7 @@ class TestMemoryCap:
         ).all()
 
         assert len(rows_after) == MAX_MEMORIES_PER_USER
-        # Oldest ("Memory 0") should be gone; "Memory 1" is now the oldest
         assert rows_after[0].memory_text == "Memory 1"
-        # Newest should be the one we just added
         assert rows_after[-1].id == new_memory_id
         assert rows_after[-1].memory_text == "New memory after cap"
 
@@ -189,7 +184,6 @@ class TestGetMemoriesWithUserId:
         fully populated context (user_id, user_info, memories). The
         use_memories flag only controls whether memories are injected into
         the system prompt, not whether the context is fetched."""
-        # Add a memory for this user so we can verify it's fetched
         add_memory(
             user_id=test_user_no_memories.id,
             memory_text="Should still be fetched",
@@ -213,7 +207,6 @@ class TestGetMemoriesWithUserId:
         when use_memories=False, since the memory tool should still persist."""
         user_id = test_user_no_memories.id
 
-        # Add a memory
         memory_id = add_memory(
             user_id=user_id,
             memory_text="Memory with use_memories off",
@@ -223,7 +216,6 @@ class TestGetMemoriesWithUserId:
         assert fetched is not None
         assert fetched.memory_text == "Memory with use_memories off"
 
-        # Update that memory
         updated_id = update_memory_at_index(
             user_id=user_id,
             index=0,
@@ -235,7 +227,6 @@ class TestGetMemoriesWithUserId:
         assert fetched_updated is not None
         assert fetched_updated.memory_text == "Updated memory with use_memories off"
 
-        # Verify get_memories returns the updated memory
         context = get_memories(
             test_user_no_memories,
             fetch_user_preferences(test_user_no_memories, db_session),

@@ -26,7 +26,6 @@ def test_a_watchdog_exception_terminates_the_spawned_process(
     client.submit.return_value = job
     monkeypatch.setattr(tasks, "SimpleJobClient", lambda: client)
     monkeypatch.setattr(tasks, "get_session_with_current_tenant", _session)
-    # The attempt is gone, as after a database reset.
     monkeypatch.setattr(tasks, "get_index_attempt", lambda *_, **__: None)
 
     with pytest.raises(RuntimeError, match="Index attempt not found"):

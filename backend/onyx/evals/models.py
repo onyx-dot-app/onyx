@@ -52,19 +52,17 @@ def evaluation_input(
 class ToolAssertion(BaseModel):
     """Assertion about expected tool usage during evaluation."""
 
-    expected_tools: list[str]  # Tool type names that should be called
+    expected_tools: list[str]
     require_all: bool = False  # If True, ALL expected tools must be called
 
 
 class EvalTimings(BaseModel):
     """Timing information for eval execution."""
 
-    total_ms: float  # Total time for the eval
-    llm_first_token_ms: float | None = None  # Time to first token from LLM
-    tool_execution_ms: dict[str, float] = Field(
-        default_factory=dict
-    )  # Per-tool timings
-    stream_processing_ms: float | None = None  # Time to process the stream
+    total_ms: float
+    llm_first_token_ms: float | None = None
+    tool_execution_ms: dict[str, float] = Field(default_factory=dict)
+    stream_processing_ms: float | None = None
 
 
 class ChatFullEvalResult(BaseModel):
@@ -81,23 +79,20 @@ class EvalToolResult(BaseModel):
     """Result of a single eval with tool call information."""
 
     answer: str
-    tools_called: list[str]  # Names of tools that were called
-    tool_call_details: list[dict[str, Any]]  # Full tool call info
-    citations: list[CitationInfo]  # Citations used in the answer
-    assertion_passed: bool | None = None  # None if no assertion configured
-    assertion_details: str | None = None  # Explanation of pass/fail
-    timings: EvalTimings | None = None  # Timing information for the eval
+    tools_called: list[str]
+    tool_call_details: list[dict[str, Any]]
+    citations: list[CitationInfo]
+    assertion_passed: bool | None = None
+    assertion_details: str | None = None
+    timings: EvalTimings | None = None
 
 
 class EvalMessage(BaseModel):
     """Single message in a multi-turn evaluation conversation."""
 
-    message: str  # The message text to send
-    expected_tools: list[str] = Field(
-        default_factory=list
-    )  # Expected tools for this turn
+    message: str
+    expected_tools: list[str] = Field(default_factory=list)
     require_all_tools: bool = False  # If True, ALL expected tools must be called
-    # Per-message model configuration overrides
     model: str | None = None
     model_provider: str | None = None
     temperature: float | None = None
@@ -107,11 +102,11 @@ class EvalMessage(BaseModel):
 class MultiTurnEvalResult(BaseModel):
     """Result of a multi-turn evaluation containing per-message results."""
 
-    turn_results: list[EvalToolResult]  # Results for each turn/message
-    all_passed: bool  # True if all turn assertions passed
-    pass_count: int  # Number of turns that passed
-    fail_count: int  # Number of turns that failed
-    total_turns: int  # Total number of turns
+    turn_results: list[EvalToolResult]
+    all_passed: bool
+    pass_count: int
+    fail_count: int
+    total_turns: int
 
 
 class EvalConfiguration(BaseModel):
@@ -130,9 +125,7 @@ class EvalConfigurationOptions(BaseModel):
     search_permissions_email: str
     dataset_name: str
     no_send_logs: bool = False
-    # Optional override for Braintrust project (defaults to BRAINTRUST_PROJECT env var)
     braintrust_project: str | None = None
-    # Optional experiment name for the eval run (shows in Braintrust UI)
     experiment_name: str | None = None
 
     def get_configuration(self, db_session: Session) -> EvalConfiguration:

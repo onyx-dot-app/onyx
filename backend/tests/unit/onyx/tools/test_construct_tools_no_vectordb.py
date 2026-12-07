@@ -16,11 +16,6 @@ FILE_READER_MODULE = "onyx.tools.tool_implementations.file_reader.file_reader_to
 OPEN_URL_MODULE = "onyx.tools.tool_implementations.open_url.open_url_tool"
 
 
-# ------------------------------------------------------------------
-# SearchTool.is_available()
-# ------------------------------------------------------------------
-
-
 class TestSearchToolAvailability:
     @patch(f"{APP_CONFIGS_MODULE}.DISABLE_VECTOR_DB", True)
     def test_unavailable_when_vector_db_disabled(self) -> None:
@@ -49,11 +44,6 @@ class TestSearchToolAvailability:
         assert SearchTool.is_available(MagicMock()) is True
 
 
-# ------------------------------------------------------------------
-# OpenURLTool.is_available()
-# ------------------------------------------------------------------
-
-
 class TestOpenURLToolAvailability:
     @patch(f"{OPEN_URL_MODULE}.DISABLE_VECTOR_DB", True)
     def test_available_when_vector_db_disabled(self) -> None:
@@ -68,11 +58,6 @@ class TestOpenURLToolAvailability:
         assert OpenURLTool.is_available(MagicMock()) is True
 
 
-# ------------------------------------------------------------------
-# FileReaderTool.is_available()
-# ------------------------------------------------------------------
-
-
 class TestFileReaderToolAvailability:
     @patch(f"{FILE_READER_MODULE}.DISABLE_VECTOR_DB", True)
     def test_available_when_vector_db_disabled(self) -> None:
@@ -81,11 +66,6 @@ class TestFileReaderToolAvailability:
     @patch(f"{FILE_READER_MODULE}.DISABLE_VECTOR_DB", False)
     def test_unavailable_when_vector_db_enabled(self) -> None:
         assert FileReaderTool.is_available(MagicMock()) is False
-
-
-# ------------------------------------------------------------------
-# Force-add SearchTool suppression
-# ------------------------------------------------------------------
 
 
 class TestForceAddSearchToolGuard:
@@ -101,11 +81,6 @@ class TestForceAddSearchToolGuard:
         assert "DISABLE_VECTOR_DB" in source, (
             "construct_tools should reference DISABLE_VECTOR_DB to suppress force-adding SearchTool"
         )
-
-
-# ------------------------------------------------------------------
-# Persona API — _validate_vector_db_knowledge
-# ------------------------------------------------------------------
 
 
 class TestValidateVectorDbKnowledge:

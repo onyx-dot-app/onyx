@@ -83,7 +83,6 @@ def agent(
     user = make_test_user("chat_tool_options")
     mcp, _ = make_mcp_integration(
         db_session,
-        # Construction reads the synced actions; no test calls the server.
         server_url="http://127.0.0.1:9/mcp",
         name=SERVER,
         tools=("hello", "bye"),
@@ -179,7 +178,6 @@ def test_an_integration_entry_with_one_action_offers_only_that_action(
     )
     assert agent.list_orders in offered
     assert not {agent.hello, agent.bye, agent.create_order} & set(offered)
-    # No capability entry: no built-in tool.
     assert OPEN_URL_SHAPES[ToolFamily.OPENAI].name not in offered
 
 

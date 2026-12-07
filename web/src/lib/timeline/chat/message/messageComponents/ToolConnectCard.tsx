@@ -50,8 +50,6 @@ export default function ToolConnectCard({
     integrations?.find((item) => item.id === target.integration_id) ?? null;
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // The cached status can be older than the failed sign-in that opened this
-  // request, so only a status read after the card showed counts.
   const [fresh, setFresh] = useState(false);
   const [refreshFailed, setRefreshFailed] = useState(false);
   const pending = status.kind === "pending";
@@ -74,7 +72,6 @@ export default function ToolConnectCard({
     };
   }, [refresh, pending]);
 
-  // One answer at a time, whether the user or the card sends it.
   const sending = useRef(false);
   async function answer(label: string) {
     if (sending.current) return;
@@ -112,7 +109,6 @@ export default function ToolConnectCard({
     if (!pending || !connected || !sawNotConnected || continued.current) return;
     continued.current = true;
     void answer(CONNECTED_LABEL);
-    // `answer` changes each render, and the flag sends one answer.
   }, [pending, connected, sawNotConnected]);
 
   if (!pending) return null;

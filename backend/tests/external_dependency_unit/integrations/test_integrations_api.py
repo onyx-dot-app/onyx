@@ -192,9 +192,6 @@ def _make_available(db_session: Session, integration_id: int) -> None:
     db_session.commit()
 
 
-# Create
-
-
 def test_create_openapi_makes_integration_tool_and_actions_and_no_plugin(
     db_session: Session, admin: User, created: Created
 ) -> None:
@@ -323,13 +320,11 @@ def test_create_mcp_discovers_tools_of_a_public_server(
     assert [a.key for a in list_integration_actions(detail.id, db_session)] == [
         "search"
     ]
-    # A private integration makes no plugin and no "My uploads".
     assert _plugin_rows(db_session) == plugin_rows
     integration = db_session.get(Integration, detail.id)
     assert integration is not None
     assert integration.owner_user_id == scoped.id
     assert integration.installation_policy is PluginInstallationPolicy.NOT_AVAILABLE
-    # No MCP tool row is written.
     assert server is not None
     assert (
         db_session.scalar(select(Tool.id).where(Tool.mcp_server_id == server.id))
@@ -571,9 +566,6 @@ def test_delete_removes_the_kind_row(
     )
 
 
-# Permissions
-
-
 def test_scoped_manager_cannot_add_for_the_organization(
     db_session: Session, scoped: User
 ) -> None:
@@ -663,9 +655,6 @@ def test_group_manager_of_a_shared_plugin_cannot_change_it(
     with pytest.raises(OnyxError) as error:
         admin_api.delete_integration(detail.id, scoped, db_session)
     assert error.value.status_code == 403
-
-
-# Sign-in changes and connections
 
 
 def _oauth_create() -> IntegrationCreate:
@@ -770,7 +759,6 @@ def test_a_new_header_field_resets_connections_and_a_literal_change_does_not(
     )
     assert status() is IntegrationConnectionStatus.CONNECTED
 
-    # The explicit fields leave out the new placeholder.
     updated = admin_api.update_integration(
         detail.id,
         IntegrationUpdate(
@@ -1035,9 +1023,6 @@ def test_connection_save_holds_the_integration_row_lock(
         db_session.rollback()
 
 
-# Actions
-
-
 def test_admin_actions_get_put_and_refresh(
     db_session: Session, admin: User, created: Created
 ) -> None:
@@ -1079,8 +1064,6 @@ def test_admin_actions_get_put_and_refresh(
             db_session,
         )
 
-    # A save from a stale page names only what it changed, so it keeps the
-    # newer settings of the other rows, the default row too.
     admin_api.set_integration_actions(
         detail.id,
         IntegrationActionsUpdate(actions={"set_alert": EffectivePolicy.ALLOW}),
@@ -1152,7 +1135,6 @@ def test_a_sign_in_loads_the_actions_of_an_mcp_server_that_has_none(
         "onyx.integrations.service.fetch_mcp_actions", return_value=[spec]
     ) as fetch:
         load_unloaded_mcp_actions(integration.id, admin, db_session)
-        # A server that has actions keeps them until a refresh.
         load_unloaded_mcp_actions(integration.id, admin, db_session)
     assert fetch.call_count == 1
     assert [
@@ -1432,9 +1414,6 @@ def test_member_connect_refuses_a_key_that_the_mcp_server_rejects(
     assert status.state is ConnectionState.CONNECTED
 
 
-# Member
-
-
 def test_member_cannot_change_an_action_the_admin_blocks(
     db_session: Session, admin: User, member: User, created: Created
 ) -> None:
@@ -1486,7 +1465,6 @@ def test_member_can_block_or_ask_for_an_action_the_admin_allows(
             for action in api.get_action_grants(detail.id, member, db_session).actions
         }
 
-    # get_forecast is read only, so the admin allows it; set_alert asks.
     api.save_action_grants(
         detail.id,
         ActionGrantsUpdate(
@@ -1518,7 +1496,6 @@ def test_member_can_block_or_ask_for_an_action_the_admin_allows(
     )
     assert user_policies() == {"get_forecast": None, "set_alert": EffectivePolicy.ASK}
 
-    # None clears the Ask, so the action follows the admin.
     api.save_action_grants(
         detail.id,
         ActionGrantsUpdate(actions={"set_alert": None}),
@@ -1616,9 +1593,6 @@ def test_agent_catalog_lists_the_integrations_the_user_has_access_to(
     assert options[detail.id].users_can_save_always_allow
 
 
-# Agents
-
-
 def _persona(
     db_session: Session,
     user: User,
@@ -1685,7 +1659,6 @@ def test_persona_integrations_and_legacy_tool_ids(
         [(openapi.id, openapi.name), (mcp.id, mcp.name)], key=lambda link: link[1]
     )
 
-    # Old tool ids with no MCP tool remove the link of the old MCP tool.
     _persona(
         db_session, admin, tool_ids=[], integration_links=None, persona_id=persona_id
     )
@@ -1765,12 +1738,8 @@ def test_an_agent_link_needs_access_to_the_integration(
     )
 
     assert _links(db_session, persona_id) == {mcp.id: {}}
-    # The agent gives the editor no access to the integration.
     assert api.get_agent_integration_ids(persona_id, member, db_session) == []
     assert api.get_agent_integration_ids(persona_id, admin, db_session) == [mcp.id]
-
-
-# Review fixes
 
 
 def _member_connection(db_session: Session, integration_id: int, user: User) -> None:
@@ -2061,9 +2030,6 @@ def test_a_member_row_carries_the_install_setting_for_the_user(
     finally:
         db_session.delete(group)
         db_session.commit()
-
-
-# Saved header secrets
 
 
 def test_literal_header_values_are_masked_and_kept_on_save(
@@ -2670,7 +2636,6 @@ def test_a_scheme_relative_server_url_with_a_blocked_host_is_refused_on_fetch() 
     blocked = json.dumps(
         {**OPENAPI_SPEC, "servers": [{"url": "//169.254.169.254/api"}]}
     )
-    # The admin's base URL replaces a URL with no scheme in an uploaded spec.
     with_query = json.dumps(
         {**OPENAPI_SPEC, "servers": [{"url": "//pets.example.com/api?v=1"}]}
     )
@@ -2715,14 +2680,12 @@ def test_a_spec_with_a_blocked_server_url_is_refused_on_import() -> None:
         )
     assert error.value.error_code is OnyxErrorCode.VALIDATION_ERROR
 
-    # The admin's base URL replaces the relative URL of an uploaded spec.
     with_query = {**OPENAPI_SPEC, "servers": [{"url": "/api?version=1"}]}
     view = import_openapi_document(
         OpenApiEndpointsRequest(openapi_document=json.dumps(with_query))
     )
     assert view.base_url == "/api?version=1"
 
-    # The client resolves the relative URL of a fetched spec, query included.
     response = MagicMock(status_code=200, headers={})
     response.raw.read1.side_effect = [json.dumps(with_query).encode(), b""]
     get = MagicMock()
@@ -2859,7 +2822,6 @@ def test_linked_server_urls_dedupe_and_stop_at_the_limit(
             detail.id, ServerUrlRequest(url=url), admin, db_session
         )
 
-    # A client tag and a trailing slash name the same server.
     assert link("https://mcp.example.com/mcp/") == ["https://mcp.example.com/mcp"]
     assert link("https://mcp.example.com/mcp?client=claude") == [
         "https://mcp.example.com/mcp"

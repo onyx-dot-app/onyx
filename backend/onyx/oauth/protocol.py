@@ -10,14 +10,7 @@ OAUTH_RESPONSE_TYPE_CODE = "code"
 OAUTH_GRANT_TYPE_AUTHORIZATION_CODE = "authorization_code"
 OAUTH_PKCE_CHALLENGE_METHOD_S256 = "S256"
 
-# Providers that issue a refresh token only when the authorization request
-# explicitly asks for offline access, keyed by authorization-endpoint host.
-# Without these params the grant dies at access-token expiry with no way to
-# refresh. Explicitly configured params always win over these defaults.
 _OFFLINE_ACCESS_AUTH_PARAMS_BY_HOST: dict[str, dict[str, str]] = {
-    # `prompt=consent` because Google issues a refresh token only on flows
-    # that show the consent screen; a silent re-auth would leave a reconnected
-    # config without one. Matches Onyx's own Google login flow.
     "accounts.google.com": {"access_type": "offline", "prompt": "consent"},
 }
 

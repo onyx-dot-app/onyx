@@ -72,7 +72,6 @@ def _validate_langfuse(
 
     host = (config.get("host") or _LANGFUSE_DEFAULT_HOST).rstrip("/")
     try:
-        # Langfuse's public API uses Basic auth (public key + secret key).
         resp = session.get(
             f"{host}/api/public/projects",
             auth=(public_key, secret_key),

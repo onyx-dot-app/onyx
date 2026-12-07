@@ -154,8 +154,6 @@ export function WebSearchSetupModal({ state }: WebSearchSetupModalProps) {
   });
 
   async function mutate() {
-    // Providers whose key the backend syncs to the other side need both lists
-    // refreshed so the sibling card leaves the disconnected state.
     const syncsSiblingSide = ["exa", "tavily", "firecrawl"].includes(
       providerType
     );

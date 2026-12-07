@@ -32,8 +32,6 @@ import {
 
 const route = ADMIN_ROUTES.CONNECTORS;
 
-// Four columns at the full settings width, three and then two as the
-// `sourcecards` container narrows.
 const SOURCE_CARD_GRID =
   "grid grid-cols-2 @xl/sourcecards:grid-cols-3 @3xl/sourcecards:grid-cols-4 gap-2";
 
@@ -73,9 +71,6 @@ function SourceTile({
       sourceMetadata={sourceMetadata}
       description={description}
       navigationUrl={navigationUrl}
-      // A federated connection adds no pair, and a source that offers one
-      // links to its setup from its own form, which refuses an indexed
-      // connector at the cap. So such a source stays open.
       disabled={disabled && !sourceMetadata.federated}
       disabledReason={disabledReason}
     />
@@ -94,7 +89,6 @@ export default function ConnectorsPage() {
   const settings = useSettings();
   const { caps, isLoading: capsLoading } = usePlaygroundCaps();
   const capsT = useTranslations("common.playground.caps");
-  // At the playground's cap, the cards lead nowhere; the notice says why.
   const connectorCapReached = capReached(caps.connectors);
   const { appName } = settings;
 
@@ -132,7 +126,6 @@ export default function ConnectorsPage() {
       },
       {} as Record<SourceCategory, SourceMetadata[]>
     );
-    // The extra-connectors setting hides the AI & Observability section.
     if (settings.show_extra_connectors === false) {
       const filteredCategories = Object.entries(categories).filter(
         ([category]) => category !== SourceCategory.AiObservability
@@ -146,7 +139,6 @@ export default function ConnectorsPage() {
   }
   const categorizedSources = categorizeSources();
 
-  // When searching, dedupe Popular against whatever is already in results
   const resultIds = searchTerm
     ? new Set(
         Object.values(categorizedSources)
@@ -168,7 +160,6 @@ export default function ConnectorsPage() {
     if (!input) return;
     if (nextTerm !== undefined) setSearchTerm(nextTerm);
     input.focus();
-    // After React writes the new value.
     requestAnimationFrame(() => {
       const end = input.value.length;
       input.setSelectionRange(end, end);
@@ -177,8 +168,6 @@ export default function ConnectorsPage() {
 
   useHotkey("/", () => focusSearch());
 
-  // Arrows move between cards; leaving the top row, Escape, or typing
-  // returns to search. "/" is left to the hotkey above.
   const { ref: catalogRef, focusFirst } = useGridNavigation({
     itemSelector: "[data-source-card]",
     onExit: (direction) => {
@@ -191,10 +180,7 @@ export default function ConnectorsPage() {
     },
   });
 
-  // Enter or ArrowDown moves to the first card. Escape clears the term,
-  // then, on an empty field, leaves it.
   function handleSearchKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-    // Keys that build or cancel an IME composition belong to the IME.
     if (e.nativeEvent.isComposing) return;
     if (e.key === "Escape") {
       e.preventDefault();
@@ -214,7 +200,7 @@ export default function ConnectorsPage() {
           icon="search"
           placeholder={t("search.placeholder")}
           ref={searchInputRef}
-          value={rawSearchTerm} // keep the input bound to immediate state
+          value={rawSearchTerm}
           onChange={(event) => setSearchTerm(event.target.value)}
           onKeyDown={handleSearchKeyDown}
         />

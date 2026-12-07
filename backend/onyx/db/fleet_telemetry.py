@@ -45,11 +45,8 @@ from onyx.db.models import (
 )
 from onyx.server.documents.models import ConnectorCredentialPairIdentifier
 
-# Rows per read.
 ROW_LIMIT: int = 1000
-# Error text read for classification. Only its category leaves the deployment.
 ERROR_SAMPLE_CHARS: int = 2048
-# A slow read stops here, so telemetry never adds long queries to a busy database.
 _STATEMENT_TIMEOUT: str = "1500ms"
 _RUNNING_INDEXING: tuple[IndexingStatus, ...] = (
     IndexingStatus.NOT_STARTED,
@@ -111,7 +108,6 @@ def connector_rows(db_session: Session) -> list[dict[str, Any]]:
         .limit(ROW_LIMIT)
     )
     rows = [dict(row) for row in db_session.execute(statement).mappings()]
-    # Match the admin count: only documents indexed for this exact pair.
     counts = {
         (connector_id, credential_id): count
         for connector_id, credential_id, count in get_document_counts_for_cc_pairs(
@@ -133,7 +129,6 @@ def connector_rows(db_session: Session) -> list[dict[str, Any]]:
 
 
 def has_indexed_connectors__no_commit(db_session: Session) -> bool:
-    # Exclude the seeded upload connector; scan beyond the inventory reporting cap.
     return bool(
         db_session.scalar(
             select(
@@ -550,10 +545,7 @@ def license_row(db_session: Session) -> dict[str, Any]:
     return dict(db_session.execute(statement).mappings().one())
 
 
-# Message IDs grow with send time, but rows that commit late can trail by a little.
-# Each ID bound searches this much further, and the reads still filter on send time.
 _ID_BOUND_SLACK: timedelta = timedelta(hours=1)
-# Standard accounts by how many questions each asked in 7 days.
 QUERY_BUCKETS: tuple[tuple[str, int, int | None], ...] = (
     ("q1", 1, 1),
     ("q2_5", 2, 5),
@@ -741,7 +733,6 @@ def usage_counts(db_session: Session, now: datetime) -> dict[str, Any]:
 
 class SetupCounts(NamedTuple):
     counts: dict[str, int]
-    # Provider type as stored, and how many providers have it.
     llm_providers: list[tuple[str, int]]
 
 

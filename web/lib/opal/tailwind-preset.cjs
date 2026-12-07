@@ -56,8 +56,6 @@ module.exports = {
         "collapsible-up": "collapsible-up 0.2s ease-out",
       },
       fontFamily: {
-        // Resolve through the interface font variable (tokens.css), so a
-        // host can change the font by setting that one variable.
         sans: ['var(--font-interface, "Hanken Grotesk", sans-serif)'],
         interface: ['var(--font-interface, "Hanken Grotesk", sans-serif)'],
       },

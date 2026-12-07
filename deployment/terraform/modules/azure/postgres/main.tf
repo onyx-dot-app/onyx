@@ -1,7 +1,4 @@
 locals {
-  # Flexible Server ships these already. Asking Terraform to create one by any
-  # of these names fails with "already exists", so naming one is read as "use
-  # the database that is already there" rather than as an error.
   builtin_databases = ["postgres", "azure_maintenance", "azure_sys"]
   create_database   = !contains(local.builtin_databases, var.db_name)
 
@@ -10,15 +7,11 @@ locals {
 
   password_auth_enabled = !var.entra_authentication_only
 
-  # Alerts share one evaluation shape, chosen to match the AWS modules: sample
-  # every 5 minutes over a 15-minute window, so a single spike does not page.
   alert_frequency   = "PT5M"
   alert_window_size = "PT15M"
   metric_namespace  = "Microsoft.DBforPostgreSQL/flexibleServers"
 }
 
-# A server joined to a virtual network resolves only through a private DNS
-# zone, and Azure requires the zone name to end in this suffix.
 resource "azurerm_private_dns_zone" "this" {
   count = local.create_private_dns_zone ? 1 : 0
 
@@ -50,9 +43,6 @@ resource "azurerm_postgresql_flexible_server" "this" {
   storage_tier      = var.storage_tier
   auto_grow_enabled = var.auto_grow_enabled
 
-  # Joining the delegated subnet is what keeps the server off the public
-  # internet. Stating it outright as well means the server never depends on
-  # Azure defaulting the flag the way we expect.
   public_network_access_enabled = false
   delegated_subnet_id           = var.delegated_subnet_id
   private_dns_zone_id           = local.private_dns_zone_id
@@ -106,9 +96,6 @@ resource "azurerm_postgresql_flexible_server" "this" {
   depends_on = [azurerm_private_dns_zone_virtual_network_link.this]
 }
 
-# azure.extensions is a dynamic parameter, so this needs no restart. Without it
-# CREATE EXTENSION fails for every extension, including the ones Onyx's
-# migrations run on first start.
 resource "azurerm_postgresql_flexible_server_configuration" "azure_extensions" {
   count = length(var.allowed_extensions) > 0 ? 1 : 0
 
@@ -117,9 +104,6 @@ resource "azurerm_postgresql_flexible_server_configuration" "azure_extensions" {
   value     = join(",", var.allowed_extensions)
 }
 
-# Without this an Entra-only server has no administrator: password logins are
-# off and no Entra principal has been granted access, so nobody can connect to
-# bootstrap the roles a workload identity needs.
 resource "azurerm_postgresql_flexible_server_active_directory_administrator" "this" {
   count = var.enable_entra_authentication && var.entra_administrator_object_id != null ? 1 : 0
 
@@ -139,7 +123,6 @@ resource "azurerm_postgresql_flexible_server_database" "this" {
   charset   = "UTF8"
   collation = "en_US.utf8"
 
-  # Dropping the database drops everything in it, and Azure gives no way back.
   lifecycle {
     prevent_destroy = true
   }
@@ -197,8 +180,6 @@ resource "azurerm_monitor_metric_alert" "memory" {
   }
 }
 
-# A full data volume wedges the writer. Auto-grow usually gets there first, but
-# it stops at the largest size Azure offers.
 resource "azurerm_monitor_metric_alert" "storage" {
   name                = "${var.name}-storage-high"
   resource_group_name = var.resource_group_name
@@ -225,8 +206,6 @@ resource "azurerm_monitor_metric_alert" "storage" {
   }
 }
 
-# A task holding a session across an external call, or a request-cancel leak,
-# saturates the pool and new pods then fail to start.
 resource "azurerm_monitor_metric_alert" "connections" {
   name                = "${var.name}-connections-high"
   resource_group_name = var.resource_group_name

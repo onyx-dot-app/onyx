@@ -35,8 +35,6 @@ export const DEFAULT_SETTINGS: Settings = {
   default_language: DEFAULT_LOCALE,
 };
 
-// A CE backend never registers the enterprise-settings route, so its 404
-// means no enterprise settings, not an outage: no error and no retry.
 const isEnterpriseSettingsMissing = isNotFoundError;
 
 /**
@@ -61,8 +59,6 @@ function logoBusterFor(settings: EnterpriseSettings): number {
 }
 
 export function useSettings(): AppSettings {
-  // Skip core settings on /auth/* routes: unauthenticated callers 403 there, and
-  // the login shell only needs enterprise-derived `appName` (fetched below).
   const onAuthPath = isAuthPath(usePathname());
 
   const {
@@ -82,8 +78,6 @@ export function useSettings(): AppSettings {
   );
 
   const core = rawSettings ?? DEFAULT_SETTINGS;
-  // Auth pages need branding pre-sign-in but standard web images lack the EE
-  // flag, so probe the endpoint.
   const shouldFetchEnterprise =
     EE_ENABLED ||
     onAuthPath ||

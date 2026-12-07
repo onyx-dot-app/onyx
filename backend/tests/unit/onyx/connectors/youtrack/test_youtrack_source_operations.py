@@ -53,7 +53,7 @@ def test_pages_overlap_and_never_repeat_an_item(
     """With 10 per page the second request starts at 9, so an item deleted in
     between still leaves the next live item on the second page."""
     listing = [{"id": f"3-{n}"} for n in range(15)]
-    del listing[3]  # deleted after the first page was read
+    del listing[3]
     first_page = [{"id": f"3-{n}"} for n in range(10)]
     pages: list[list[dict[str, str]]] = [first_page, listing[9:19]]
     get = MagicMock(side_effect=[_response(200, page) for page in pages])

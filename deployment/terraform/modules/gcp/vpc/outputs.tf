@@ -48,12 +48,6 @@ output "nat_name" {
   value       = google_compute_router_nat.this.name
 }
 
-# Cloud SQL and Memorystore fail to create on a network that has no Private
-# Service Access peering yet, and nothing else orders them after it: both
-# depend on the network, the peering depends on the network, so Terraform is
-# free to run them together. Making this id arrive only once the peering exists
-# serialises them for every consumer, rather than asking each one to remember a
-# depends_on.
 output "private_service_access_network_id" {
   description = "Network ID, available once the Private Service Access peering exists. Pass this, not network_id, to Cloud SQL and Memorystore."
   value       = google_compute_network.this.id

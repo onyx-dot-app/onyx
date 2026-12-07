@@ -90,7 +90,6 @@ def test_new_deployment_saves_7_bit(
     tenant_context: None,  # noqa: ARG001
     index_name: str,
 ) -> None:
-    # A PAST row, so the test does not change the shared database's present settings.
     search_settings = SearchSettings(
         model_name="test-model",
         model_dim=384,
@@ -123,7 +122,6 @@ def test_existing_float_index_keeps_none(db_session: Session, index_name: str) -
 
 
 def test_existing_7_bit_index_sets_7_bit(db_session: Session, index_name: str) -> None:
-    # Postgres was reset and OpenSearch kept the 7-bit index.
     mappings = {
         "properties": {
             CONTENT_VECTOR_FIELD_NAME: {

@@ -20,7 +20,6 @@ def test_slugify_family_key_non_latin_uses_fallback() -> None:
     distinct families from collapsing into one key."""
     assert slugify_family_key("Страна", fallback="metadata_123") == "metadata_123"
     assert slugify_family_key("部門", fallback="metadata_456") == "metadata_456"
-    # distinct families -> distinct keys
     assert slugify_family_key("Страна", fallback="metadata_1") != slugify_family_key(
         "Отдел", fallback="metadata_2"
     )
@@ -29,8 +28,8 @@ def test_slugify_family_key_non_latin_uses_fallback() -> None:
 def test_pick_lang() -> None:
     val = {"en": "Hello", "fr": "Bonjour"}
     assert pick_lang(val, "fr") == "Bonjour"
-    assert pick_lang(val, "de") == "Hello"  # fallback to en
-    assert pick_lang({"de": "Hallo"}, "fr") == "Hallo"  # any available
+    assert pick_lang(val, "de") == "Hello"
+    assert pick_lang({"de": "Hallo"}, "fr") == "Hallo"
     assert pick_lang("plain", "en") == "plain"
     assert pick_lang({}, "en") == ""
 
@@ -55,7 +54,6 @@ def test_extract_body_text_walks_template_widgets() -> None:
                                 "widgetType": "title",
                                 "properties": {"text": "Section A"},
                             },
-                            # non-content keys are ignored
                             {"properties": {"styleId": "abc-123", "color": "#fff"}},
                         ]
                     }
@@ -66,9 +64,8 @@ def test_extract_body_text_walks_template_widgets() -> None:
     body = extract_body_text(template, preferred_lang="en")
     assert "Hello" in body and "world" in body
     assert "Section A" in body
-    assert "abc-123" not in body  # style ids are not harvested
-    assert "<p>" not in body  # HTML stripped
-    # preferred language is chosen
+    assert "abc-123" not in body
+    assert "<p>" not in body
     assert "Bonjour" not in body
 
 
@@ -81,14 +78,13 @@ def test_resolve_metadata_labels_groups_by_family() -> None:
     label_map = {
         "1": ("news_type", "General News"),
         "2": ("departments", "HR"),
-        "3": ("departments", "HR"),  # duplicate value
+        "3": ("departments", "HR"),
         "4": ("country", "Germany"),
     }
     out = resolve_metadata_labels(["1", "2", "3", "4", "999"], label_map)
     assert out == {
         "news_type": ["General News"],
-        "departments": ["HR"],  # de-duplicated
+        "departments": ["HR"],
         "country": ["Germany"],
     }
-    # unknown ids (999) are skipped
     assert resolve_metadata_labels([], label_map) == {}

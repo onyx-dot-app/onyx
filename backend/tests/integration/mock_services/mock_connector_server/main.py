@@ -1,21 +1,12 @@
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
-# We would like to import these, but it makes building this so much harder/slower
-# from onyx.connectors.mock_connector.connector import SingleConnectorYield
-# from onyx.connectors.models import ConnectorCheckpoint
-
 app = FastAPI()
 
 
-# Global state to store connector behavior configuration
 class ConnectorBehavior(BaseModel):
-    connector_yields: list[dict] = Field(
-        default_factory=list
-    )  # really list[SingleConnectorYield]
-    called_with_checkpoints: list[dict] = Field(
-        default_factory=list
-    )  # really list[ConnectorCheckpoint]
+    connector_yields: list[dict] = Field(default_factory=list)
+    called_with_checkpoints: list[dict] = Field(default_factory=list)
 
 
 current_behavior: ConnectorBehavior = ConnectorBehavior()
@@ -40,7 +31,6 @@ async def get_documents() -> list[dict]:
 
     connector_yields = current_behavior.connector_yields
 
-    # Clear the current behavior after returning it
     current_behavior = ConnectorBehavior()
 
     return connector_yields

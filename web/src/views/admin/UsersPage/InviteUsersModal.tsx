@@ -18,10 +18,6 @@ import { mutate } from "swr";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { inviteUsers } from "./svc";
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** Whitespace and commas both end an address, so either one commits a tag. */
@@ -81,10 +77,6 @@ function buildMessage(
   };
 }
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 interface InviteUsersModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -101,10 +93,6 @@ interface FieldMessageCopy {
   needsValidEmail: string;
   readyCount: string;
 }
-
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
 
 export default function InviteUsersModal({
   open,
@@ -156,7 +144,6 @@ export default function InviteUsersModal({
 
   const handleClose = useCallback(() => {
     onOpenChange(false);
-    // Reset state after close animation
     setTimeout(() => {
       setTags([]);
       setInputValue("");
@@ -177,7 +164,6 @@ export default function InviteUsersModal({
   );
 
   async function handleInvite() {
-    // setTags is not visible until the next render, so submit the locally built list.
     const allTags = [...tags, ...buildTags([inputValue], tags)];
     setTags(allTags);
     setInputValue("");

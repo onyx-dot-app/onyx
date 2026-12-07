@@ -66,11 +66,9 @@ function parseUrl(url: string): URL | null {
 /** A page as a title names it: the host and the path, without the scheme,
  *  the query or a closing slash. Anything else shows as the model gave it. */
 function pageName(url: string): string {
-  // The tools also take a bare host, which they open over https.
   const parsed = /^https?:\/\//i.test(url)
     ? parseUrl(url)
     : parseUrl(`https://${url}`);
-  // Without "www.", which a markdown title would turn into a link.
   const name = parsed?.host
     ? parsed.host.replace(/^www\./, "") + parsed.pathname.replace(/\/$/, "")
     : url;
@@ -99,8 +97,6 @@ function actStatus(
     case "click":
       return t("act.click.status", { phase });
     case "type":
-      // Typed text stays plain: its quotes already set it apart, and as
-      // markdown an email or a URL in it would turn into a link.
       return text
         ? t("act.type.status", { phase, text: clip(text, MAX_TYPED_CHARS) })
         : t("act.status", { phase });
@@ -151,7 +147,6 @@ function plainLines(value: JsonValue, indent = ""): string[] {
       .map((line) => indent + line);
   }
   if (Array.isArray(value)) {
-    // A blank line parts items that are objects or lists.
     return value.flatMap((item, index) => {
       const lines = plainLines(item, indent);
       const parted = index > 0 && item !== null && typeof item === "object";
@@ -285,8 +280,6 @@ export function BrowserToolRenderer({
       status = t("waitFor.status", { phase });
       break;
     case "browser_evaluate":
-      // The model's own line for what the script does. A call that failed or
-      // was canceled says so.
       status =
         ((phase === "running" || phase === "done") &&
           argString(call.args, "description")?.trim()) ||

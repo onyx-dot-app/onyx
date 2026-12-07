@@ -15,7 +15,6 @@ from tests.utils.secret_names import TestSecret
 
 pytestmark = pytest.mark.secrets(TestSecret.HUBSPOT_ACCESS_TOKEN)
 
-# Records listed per object type. One listing call each keeps the test fast.
 _IDS_PER_TYPE = 3
 
 

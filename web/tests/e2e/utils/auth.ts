@@ -52,7 +52,6 @@ export async function loginAsWorkerUser(
   await apiLogin(page, email, password);
 }
 
-// Generate a random email and password for throwaway test users.
 const generateRandomCredentials = () => {
   const randomString = Math.random().toString(36).substring(2, 10);
   const specialChars = "!@#$%^&*()_+{}[]|:;<>,.?~";
@@ -69,9 +68,6 @@ const generateRandomCredentials = () => {
   };
 };
 
-// Register and log in as a new random user via the API. Also sets a display
-// name by default so the onboarding prompt doesn't block subsequent UI; opt
-// out via `setDisplayName: false` from tests that need the prompt to appear.
 export async function loginAsRandomUser(
   page: Page,
   options?: { setDisplayName?: boolean }
@@ -105,7 +101,6 @@ export async function loginAsRandomUser(
     }
   }
 
-  // Navigate to the app so the page is ready for test interactions
   await page.goto("/app?new_team=true");
   await page.waitForLoadState("networkidle");
 

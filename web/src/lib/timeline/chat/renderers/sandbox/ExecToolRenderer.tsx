@@ -25,8 +25,6 @@ import {
 } from "@/lib/timeline/chat/renderers/sandbox/sandboxCall";
 import { useSandboxCallStatus } from "@/lib/sandbox/hooks";
 
-// Escapes for whitespace and DEL; other control characters show in caret
-// notation, so "\u0003" (Ctrl-C) reads as ^C.
 const ESCAPED_CONTROL_CHARS = new Map([
   ["\n", "\\n"],
   ["\r", "\\r"],
@@ -49,7 +47,6 @@ export function ExecToolRenderer({
   const t = useTranslations("chat.messages.timeline");
   const { start, liveOutput, end } = useMemo(() => {
     let start: ExecCommandStart | WriteStdinStart | null = null;
-    // Live output deltas: a preview until exec_end's output replaces it
     let liveOutput = "";
     let end: ExecEnd | null = null;
     for (const { obj } of packets) {
@@ -79,7 +76,6 @@ export function ExecToolRenderer({
     [rawOutput]
   );
 
-  // A call replayed from history starts at the top of its output.
   const [followOutput] = useState(!isComplete);
 
   if (start === null) {
@@ -97,7 +93,6 @@ export function ExecToolRenderer({
       : end?.completion === "canceled"
         ? "canceled"
         : "done";
-  // A process that ran and failed names how it ended.
   const processFailed = commandFailed && error === null;
   const completionInTitle =
     processFailed &&
@@ -106,10 +101,8 @@ export function ExecToolRenderer({
     start.type === PacketType.EXEC_COMMAND_START
       ? commandProgramName(start.cmd.trim())
       : null;
-  // A command still running at its exec_end has only started
   const execPhase = phase === "done" && end?.session_id ? "started" : phase;
   const interrupted = isExpectedInterrupt(end, sentInterrupt);
-  // The exit code of a failed process, when the title is the place for it.
   const titleExitCode =
     processFailed && !completionInTitle ? (end?.exit_code ?? null) : null;
   const status = stopped
@@ -134,8 +127,7 @@ export function ExecToolRenderer({
             ? t("sandbox.exec.status", { phase: execPhase })
             : t("sandbox.exec.named.status", { phase: execPhase, program })
           : !start.session_id
-            ? // Interrupted or wrong-typed arguments have no session ID
-              t("sandbox.stdin.noSession.status", {
+            ? t("sandbox.stdin.noSession.status", {
                 kind: start.chars ? "send" : "check",
                 phase,
               })
@@ -144,8 +136,7 @@ export function ExecToolRenderer({
                   sessionId: start.session_id,
                 })
               : sentInterrupt
-                ? // The process may handle Ctrl+C and keep running
-                  t("sandbox.stdin.ctrlC.status", {
+                ? t("sandbox.stdin.ctrlC.status", {
                     phase,
                     sessionId: start.session_id,
                   })
@@ -155,17 +146,12 @@ export function ExecToolRenderer({
                     sessionId: start.session_id,
                   });
 
-  // The output shares the command's panel: it streams into the output band,
-  // which waits with a loading shimmer until the first output arrives. A
-  // finished command with no output says so, and its exit code closes the
-  // panel.
   const panelOutput =
     (output ? coloredOutput : "") ||
     (end !== null && error === null && !end.session_id
       ? t("sandbox.noOutput.text")
       : "");
   const outputLoading = !isComplete && !output;
-  // Only a failure names its exit code, once: here unless its title does.
   const exitCode =
     titleExitCode === null &&
     end !== null &&
@@ -182,7 +168,6 @@ export function ExecToolRenderer({
           command={start.cmd}
           language="bash"
           prompt="$ "
-          // Where it ran, when the call names a directory.
           comment={
             start.workdir
               ? t("sandbox.exec.workdir.label", { workdir: start.workdir })
@@ -224,21 +209,18 @@ export function ExecToolRenderer({
         </CodePanel>
       )}
 
-      {end?.completion &&
-        end.completion !== "exited" &&
-        !completionInTitle && (
-          // A kill or a time limit fails the step, so it reads as an error.
-          <Text
-            font="secondary-body"
-            color={
-              end.completion === "canceled" || interrupted
-                ? "status-warning-05"
-                : "status-error-05"
-            }
-          >
-            {t("sandbox.completion.label", { completion: end.completion })}
-          </Text>
-        )}
+      {end?.completion && end.completion !== "exited" && !completionInTitle && (
+        <Text
+          font="secondary-body"
+          color={
+            end.completion === "canceled" || interrupted
+              ? "status-warning-05"
+              : "status-error-05"
+          }
+        >
+          {t("sandbox.completion.label", { completion: end.completion })}
+        </Text>
+      )}
       {end?.session_id && (
         <Text font="secondary-body" color="text-03">
           {t("sandbox.stillRunning.label", { sessionId: end.session_id })}
@@ -258,8 +240,6 @@ export function ExecToolRenderer({
       icon: STEP_ICONS.execute,
       status,
       supportsCollapsible: true,
-      // A command shows at once; input to a session waits for its characters,
-      // its output or its end.
       content:
         start.type === PacketType.EXEC_COMMAND_START ||
         start.chars ||

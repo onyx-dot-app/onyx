@@ -130,7 +130,6 @@ def list_accessible_hierarchy_node_documents(
     next_cursor = None
     if len(documents) > DOCUMENT_PAGE_SIZE and document_summaries:
         last_document = document_summaries[-1]
-        # For name sorting, we always have a title; for last_updated, we need last_modified
         can_create_cursor = sort_by_name or last_document.last_modified is not None
         if can_create_cursor:
             next_cursor = DocumentPageCursor.from_document(last_document, sort_field)
@@ -174,7 +173,6 @@ def search_hierarchy_nodes(
     )
 
 
-# Registered after the fixed paths so that "/search" does not match it.
 @router.get(HIERARCHY_NODE_PATH)
 def get_hierarchy_node(
     node_id: int,
@@ -185,7 +183,6 @@ def get_hierarchy_node(
     node = get_accessible_hierarchy_node(
         db_session, node_id, user_email, external_group_ids, user_id=user.id
     )
-    # An inaccessible node looks the same as a missing one.
     if node is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Hierarchy node not found")
     return HierarchyNodeSearchSummary(

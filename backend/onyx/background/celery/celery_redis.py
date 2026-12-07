@@ -1,4 +1,3 @@
-# These are helper objects for tracking the keys we need to write in redis
 import base64
 import json
 import threading
@@ -57,8 +56,6 @@ def celery_get_broker_client(app: Celery) -> Redis:
             _broker_client = None
 
         _broker_url = url
-        # redis-py can't parse kombu's `sentinel://` URLs, so resolve the master
-        # through the same Sentinel config the app Redis pool uses.
         if REDIS_SENTINEL_HOSTS and url.startswith("sentinel://"):
             _broker_client = Redis(
                 connection_pool=RedisPool.create_pool(
@@ -124,7 +121,6 @@ def celery_get_unacked_task_ids(queue: str, r: Redis) -> set[str]:
         if not task_id:
             continue
 
-        # if the queue matches and we see the task_id, add it
         tasks.add(task_id)
     return tasks
 
@@ -251,17 +247,14 @@ def celery_inspect_get_workers(name_filter: str | None, app: Celery) -> list[str
     """
     worker_names: list[str] = []
 
-    # filter for and create an indexing specific inspect object
     inspect = app.control.inspect()
     workers: dict[str, Any] = inspect.ping()  # ty: ignore[invalid-assignment]
     if workers:
         for worker_name in list(workers.keys()):
-            # if the name filter not set, return all worker names
             if not name_filter:
                 worker_names.append(worker_name)
                 continue
 
-            # if the name filter is set, return only worker names that contain the name filter
             if name_filter not in worker_name:
                 continue
 
@@ -281,7 +274,6 @@ def celery_inspect_get_reserved(worker_names: list[str], app: Celery) -> set[str
 
     inspect = app.control.inspect(destination=worker_names)
 
-    # get the list of reserved tasks
     reserved_tasks: dict[str, list] | None = inspect.reserved()
     if reserved_tasks:
         for task_list in reserved_tasks.values():
@@ -302,7 +294,6 @@ def celery_inspect_get_active(worker_names: list[str], app: Celery) -> set[str]:
 
     inspect = app.control.inspect(destination=worker_names)
 
-    # get the list of reserved tasks
     active_tasks: dict[str, list] | None = inspect.active()
     if active_tasks:
         for task_list in active_tasks.values():

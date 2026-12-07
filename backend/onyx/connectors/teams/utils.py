@@ -131,8 +131,6 @@ def request_with_retry(
     retry_number = 0
 
     while retry_number < MAX_RETRIES:
-        # The SDK raises on every non-2xx status, so the response is taken from
-        # the exception to apply one retry policy to raised and returned errors.
         try:
             response = _execute(graph_client, request_url, headers, json_body)
         except requests.HTTPError as e:
@@ -142,10 +140,7 @@ def request_with_retry(
         if response.ok:
             return response
 
-        # Transient Graph errors (rate limits + 5xx gateway/server hiccups) are
-        # retried with backoff; any other status is surfaced immediately.
         if response.status_code in GRAPH_API_RETRYABLE_STATUSES:
-            # Other callers on the app learn of the refusal through the pacer.
             pacer = sdk_client_pacer(graph_client)
             if pacer is not None:
                 pacer.report_response(
@@ -156,8 +151,6 @@ def request_with_retry(
                 retry_after=response.headers.get("Retry-After"),
             )
             retry_number += 1
-            # On the final permitted attempt there's nothing left to retry, so
-            # don't sleep just to raise — surface the failure immediately.
             if retry_number >= MAX_RETRIES:
                 break
             logger.warning(
@@ -197,8 +190,6 @@ def next_page_url(
         )
 
     next_url = next_url.removeprefix(graph_client.service_root_url()).removeprefix("/")
-    # A listing has no name to stop on, so a page that points back at itself
-    # would be read for ever, by a walk or by a checkpoint that saves the link.
     if next_url == page_url:
         raise RuntimeError(f"Graph repeated a page: {page_url}")
     return next_url
@@ -224,7 +215,6 @@ def iter_values(
         url = next_page_url(graph_client, json_response, url)
 
 
-# The most ids Graph names in one getByIds request.
 USER_LOOKUP_BATCH_SIZE = 1000
 USER_LOOKUP_URL = "directoryObjects/getByIds?$select=id,userPrincipalName"
 
@@ -236,11 +226,7 @@ class UserDirectory:
 
     def __init__(self, graph_client: GraphClient) -> None:
         self._graph_client = graph_client
-        # None records an id Graph did not name, so it is not asked for again.
         self._principal_names: dict[str, str | None] = {}
-        # Workers share one directory. The lock guards the cache alone, so one
-        # slow lookup stalls no one else. Two workers may both fetch the same
-        # new ids, which beats serializing on Graph.
         self._lock = threading.Lock()
 
     def principal_names(self, user_ids: list[str]) -> dict[str, str]:
@@ -274,8 +260,6 @@ class UserDirectory:
             USER_LOOKUP_URL,
             json_body={"ids": batch, "types": ["user"]},
         )
-        # A batch answers in one page. A second page would hold names this
-        # reads as missing, and a missing name takes a reader's access away.
         if rows.get("@odata.nextLink"):
             raise RuntimeError("Graph paged a user lookup of one batch")
         named = {
@@ -354,12 +338,9 @@ def fetch_channel_member_emails(
             len(members) - len(emails),
             channel_id,
         )
-    # The sync makes a user per distinct spelling and then lowercases them, so
-    # one person spelled two ways would fail the whole run on a duplicate.
     return list(dict.fromkeys(emails))
 
 
-# The largest page Graph serves for channel messages.
 MESSAGE_PAGE_SIZE = 50
 
 
@@ -459,8 +440,6 @@ def fetch_messages(
         yield Message(**_sanitize_message_user_display_name(value))
 
 
-# Graph answers a drive's identity under this key, with a capital P, while
-# drive items and lists answer under SHAREPOINT_IDS_PROPERTY.
 DRIVE_SHAREPOINT_IDS_PROPERTY: str = "sharePointIds"
 
 
@@ -507,9 +486,6 @@ def resolve_channel_library(
     )
 
 
-# An image pasted into a message is hosted content, and its img tag points at
-# the Graph route that serves the bytes. Images linked from elsewhere carry no
-# such route and are left out.
 _HOSTED_CONTENT_PATH = re.compile(r"/hostedContents/[^/?#]+/\$value$")
 
 

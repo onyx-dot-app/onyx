@@ -40,8 +40,6 @@ function editScript(a: string[], b: string[]): DiffOp[] | null {
   const max = Math.min(n + m, MAX_EDITS);
   const offset = max + 1;
   const v = new Int32Array(2 * max + 3);
-  // trace[d] holds the furthest x per diagonal k before round d, for k in
-  // [-d - 1, d + 1], at index k + d + 1.
   const trace: Int32Array[] = [];
   for (let d = 0; d <= max; d++) {
     trace.push(v.slice(offset - d - 1, offset + d + 2));
@@ -215,7 +213,6 @@ export function collapseUnchanged(
   let lastShownIdx = -1;
   lines.forEach((line, idx) => {
     if (showIndices.has(idx)) {
-      // Leading skipped block when the first shown index is past line 0.
       if (lastShownIdx === -1 && idx > 0) {
         pushSkippedHeader(idx);
       } else if (lastShownIdx !== -1 && idx - lastShownIdx > 1) {
@@ -225,7 +222,6 @@ export function collapseUnchanged(
       lastShownIdx = idx;
     }
   });
-  // Trailing skipped block when the last shown index is before the end.
   if (lastShownIdx !== -1 && lastShownIdx < lines.length - 1) {
     pushSkippedHeader(lines.length - 1 - lastShownIdx);
   }
@@ -310,7 +306,6 @@ export function parseApplyPatch(patch: string): ParsedPatch {
   let isNewFile = false;
   let count = 0;
   let lines = patch.split(/\r?\n/);
-  // The split leaves an empty element after a final newline.
   if (lines.at(-1) === "") lines.pop();
   const opener = HEREDOC_OPEN.exec(lines[0]?.trim() ?? "");
   if (opener) {

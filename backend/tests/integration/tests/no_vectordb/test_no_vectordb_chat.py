@@ -41,11 +41,6 @@ def _wait_for_file_processed(
     )
 
 
-# ------------------------------------------------------------------
-# Small-project chat — file content loaded directly into context
-# ------------------------------------------------------------------
-
-
 def test_chat_with_small_project_file(
     admin_user: DATestUser,
     llm_provider: DATestLLMProvider,  # noqa: ARG001
@@ -69,14 +64,12 @@ def test_chat_with_small_project_file(
 
     _wait_for_file_processed(project.id, admin_user)
 
-    # Create a chat session associated with the project's default persona
     chat_session = ChatSessionManager.create(
         persona_id=0,
         description="no-vectordb small project test",
         user_performing_action=admin_user,
     )
 
-    # Link the chat session to the project
     resp = client.post(
         f"{API_SERVER_URL}/user/projects/{project.id}/move_chat_session",
         json={"chat_session_id": str(chat_session.id)},
@@ -96,17 +89,11 @@ def test_chat_with_small_project_file(
     )
 
 
-# ------------------------------------------------------------------
-# Persona with user_files — should work in no-vector-DB mode
-# ------------------------------------------------------------------
-
-
 def test_persona_with_user_files_chat(
     admin_user: DATestUser,
     llm_provider: DATestLLMProvider,  # noqa: ARG001
 ) -> None:
     """Create a persona with attached user files and verify chat works."""
-    # Upload a file first
     file_content = b"Quarterly revenue was $42 million."
     file_obj = io.BytesIO(file_content)
     file_descriptors, error = FileManager.upload_files(
@@ -119,11 +106,9 @@ def test_persona_with_user_files_chat(
     user_file_id = file_descriptors[0].get("user_file_id")
     assert user_file_id, "Expected user_file_id in upload response"
 
-    # Wait for the file to be processed
     deadline = time.time() + 30
     while time.time() < deadline:
         time.sleep(1)
-        # Check via file fetch — if it succeeds, the file is ready
         try:
             FileManager.fetch_uploaded_file(
                 file_descriptors[0]["id"],
@@ -133,7 +118,6 @@ def test_persona_with_user_files_chat(
         except Exception:
             continue
 
-    # Find the FileReaderTool ID from available tools
     tools = ToolManager.list_tools(user_performing_action=admin_user)
     file_reader_tool = next(
         (t for t in tools if t.in_code_tool_id == FILE_READER_TOOL_ID), None
@@ -142,7 +126,6 @@ def test_persona_with_user_files_chat(
         "FileReaderTool should be registered as a built-in tool"
     )
 
-    # Create a persona with the user file attached
     persona = PersonaManager.create(
         name="no-vectordb-persona-test",
         description="Test persona for no-vectordb mode",
@@ -166,16 +149,9 @@ def test_persona_with_user_files_chat(
     )
 
     assert response.error is None, f"Chat returned an error: {response.error}"
-    # The LLM should be able to answer about the revenue (either from direct
-    # context injection or via the FileReaderTool)
     assert "$42 million" in response.full_message or "42" in response.full_message, (
         f"Expected the LLM to reference the file content. Got: {response.full_message}"
     )
-
-
-# ------------------------------------------------------------------
-# Persona validation — vector-DB knowledge types rejected
-# ------------------------------------------------------------------
 
 
 def _base_persona_body(**overrides: object) -> dict:

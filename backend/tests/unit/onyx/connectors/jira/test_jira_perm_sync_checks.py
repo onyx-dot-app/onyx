@@ -102,9 +102,6 @@ def test_perm_sync_checks_do_not_apply_to_public_connectors() -> None:
     assert not result.applicable
 
 
-# --- jira_permission_scheme_read ---
-
-
 def test_permission_scheme_read_fails_without_admin_access() -> None:
     gateway = _gateway()
     gateway.get_project_permission_scheme.side_effect = _api_error(403)
@@ -176,8 +173,6 @@ def test_doc_perm_sync_checks_skip_when_the_jql_matches_nothing(
         {**_CONFIG, "project_key": "", "jql_query": 'project = "EMPTY"'},
     )
 
-    # Nothing to check yet. The JQL check fails on its own row, and the
-    # dependency rule stops these checks on a full run.
     assert result.status != CapabilityCheckStatus.PASSED
     assert "JQL query matched no issue" in result.message
     gateway.get_project_permission_scheme.assert_not_called()
@@ -209,9 +204,6 @@ def test_permission_scheme_read_fails_for_a_scheme_without_grants() -> None:
     assert result.status == CapabilityCheckStatus.FAILED
 
 
-# --- jira_project_access_mappable ---
-
-
 def test_project_access_mappable_warns_on_dynamic_grants() -> None:
     gateway = _gateway()
     gateway.get_project_permission_scheme.return_value = {
@@ -223,9 +215,6 @@ def test_project_access_mappable_warns_on_dynamic_grants() -> None:
     assert result.status == CapabilityCheckStatus.FAILED
     assert not result.required
     assert "assignee, reporter" in result.message
-
-
-# --- jira_project_roles_read ---
 
 
 def test_project_roles_read_fails_when_roles_are_hidden() -> None:
@@ -260,9 +249,6 @@ def test_dependent_checks_defer_to_the_scheme_check() -> None:
         "jira_permission_user_emails",
     ):
         assert _run(check_id, gateway).status == CapabilityCheckStatus.INCOMPLETE
-
-
-# --- jira_permission_user_emails ---
 
 
 def test_permission_user_emails_fails_when_emails_are_hidden() -> None:
@@ -492,8 +478,6 @@ def test_project_roles_read_skips_public_projects() -> None:
     gateway.get_project_role.assert_not_called()
 
 
-# --- sampling several projects ---
-
 _ALL_PROJECTS = {**_CONFIG, "project_key": ""}
 _OPEN_SCHEME = {"permissions": [_browse({"type": "applicationRole"})]}
 _GROUP_SCHEME = {"permissions": [_browse({"type": "group", "parameter": "devs"})]}
@@ -570,7 +554,6 @@ def test_sampled_checks_are_incomplete_when_the_jql_matches_more_cloud_issues(
     ("next_offset_issues", "expected"),
     [
         ([], CapabilityCheckStatus.SKIPPED),
-        # Jira returned a short page, but more issues match.
         (_jql_issues("ROLE"), CapabilityCheckStatus.INCOMPLETE),
     ],
 )
@@ -699,9 +682,6 @@ def test_sampled_checks_skip_an_open_configured_project(check_id: str) -> None:
     gateway.get_project_permission_scheme.assert_called_once_with(
         project_key="AS", fast=True
     )
-
-
-# --- group sync ---
 
 
 def test_group_listing_fails_when_empty() -> None:

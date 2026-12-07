@@ -9,13 +9,9 @@ function Onboarding() {
   const [url, setUrl] = useState("");
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Managed policy can lock the server before the user types anything.
   const [locked, setLocked] = useState<string | null>(null);
   const [policyNotice, setPolicyNotice] = useState<string | null>(null);
-  // The server in use when Change server opened this window.
   const [current, setCurrent] = useState<string | null>(null);
-  // Each attempt gets an id; editing the URL starts a new one, so a check for
-  // the old URL can never save it.
   const attemptId = useRef(0);
 
   useEffect(() => {
@@ -30,7 +26,6 @@ function Onboarding() {
     });
   }, []);
 
-  // One step: Enter or Continue checks the server and, if it answers, saves it.
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     if (locked) return;

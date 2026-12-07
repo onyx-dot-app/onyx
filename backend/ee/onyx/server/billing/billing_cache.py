@@ -36,8 +36,6 @@ BILLING_CACHE_KEY = "billing:info:{tenant_id}"
 
 _TRIAL_STATUSES: frozenset[str] = frozenset({"trialing"})
 
-# Discriminator used to round-trip the union return type through Redis without
-# losing the BillingInformation vs SubscriptionStatusResponse distinction.
 _TYPE_BILLING = "billing"
 _TYPE_STATUS = "status"
 
@@ -138,7 +136,6 @@ def cached_is_tenant_on_trial(tenant_id: str) -> bool:
     full billing object cannot drift.
     """
     if not MULTI_TENANT:
-        # No control-plane billing in single-tenant; trial limits don't apply.
         return False
 
     return billing_info_is_trial(cached_fetch_billing_information(tenant_id))

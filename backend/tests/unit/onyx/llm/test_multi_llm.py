@@ -69,8 +69,6 @@ def _create_delta(
     ) = None,
 ) -> Delta:
     delta = Delta(role=role, content=content)
-    # NOTE: for some reason, if you pass tool_calls to the constructor, it doesn't actually
-    # get set, so we have to do it this way
     delta.tool_calls = tool_calls
     return delta
 
@@ -106,11 +104,9 @@ def _accumulate_stream_to_assistant_message(
     for chunk in stream_chunks:
         delta = chunk.choice.delta
 
-        # Accumulate content
         if delta.content:
             accumulated_content += delta.content
 
-        # Accumulate tool calls
         if delta.tool_calls:
             for tool_call_delta in delta.tool_calls:
                 index = tool_call_delta.index
@@ -133,7 +129,6 @@ def _accumulate_stream_to_assistant_message(
                             tool_call_delta.function.arguments
                         )
 
-    # Convert accumulated tool calls to ToolCall list, sorted by index
     tool_calls = None
     if tool_calls_map:
         tool_calls = [
@@ -173,7 +168,6 @@ def default_multi_llm() -> LitellmLLM:
 
 
 def test_multiple_tool_calls(default_multi_llm: LitellmLLM) -> None:
-    # Mock the litellm.completion function
     with patch("litellm.completion") as mock_completion:
         mock_stream_chunks = [
             litellm.ModelResponse(
@@ -211,12 +205,10 @@ def test_multiple_tool_calls(default_multi_llm: LitellmLLM) -> None:
         ]
         mock_completion.return_value = litellm.stream_chunk_builder(mock_stream_chunks)
 
-        # Define input messages
         messages: list[ChatCompletionMessage] = [
             UserMessage(content="What's the weather and time in New York?")
         ]
 
-        # Define available tools
         tools: list[dict[str, JsonValue]] = [
             {
                 "type": "function",
@@ -246,32 +238,25 @@ def test_multiple_tool_calls(default_multi_llm: LitellmLLM) -> None:
 
         result = default_multi_llm.invoke_raw(messages, tools)
 
-        # Assert that the result is a ModelResponse
         assert isinstance(result, ModelResponse)
 
-        # Convert to AssistantMessage for easier assertion
         assistant_msg = _model_response_to_assistant_message(result)
 
-        # Assert that the content is None (as per the mock response)
         assert assistant_msg.content is None or assistant_msg.content == ""
 
-        # Assert that there are two tool calls
         assert assistant_msg.tool_calls is not None
         assert len(assistant_msg.tool_calls) == 2
 
-        # Assert the details of the first tool call
         assert assistant_msg.tool_calls[0].id == "call_1"
         assert assistant_msg.tool_calls[0].function.name == "get_weather"
         assert (
             assistant_msg.tool_calls[0].function.arguments == '{"location": "New York"}'
         )
 
-        # Assert the details of the second tool call
         assert assistant_msg.tool_calls[1].id == "call_2"
         assert assistant_msg.tool_calls[1].function.name == "get_time"
         assert assistant_msg.tool_calls[1].function.arguments == '{"timezone": "EST"}'
 
-        # Verify that litellm.completion was called with the correct arguments
         mock_completion.assert_called_once_with(
             model="openai/responses/gpt-3.5-turbo",
             api_key="test_key",
@@ -283,20 +268,17 @@ def test_multiple_tool_calls(default_multi_llm: LitellmLLM) -> None:
             ],
             tools=tools,
             stream=False,
-            temperature=0.0,  # Default value from GEN_AI_TEMPERATURE
-            # The time left of the 60s default, just under 60 when sent.
+            temperature=0.0,
             timeout=pytest.approx(60, abs=1),
             max_tokens=None,
-            client=ANY,  # HTTPHandler instance created per-request
+            client=ANY,
             parallel_tool_calls=True,
             allowed_openai_params=["tool_choice"],
         )
 
 
 def test_multiple_tool_calls_streaming(default_multi_llm: LitellmLLM) -> None:
-    # Mock the litellm.completion function
     with patch("litellm.completion") as mock_completion:
-        # Create a mock response with multiple tool calls using litellm objects
         mock_response = [
             litellm.ModelResponse(
                 id="chatcmpl-123",
@@ -365,7 +347,6 @@ def test_multiple_tool_calls_streaming(default_multi_llm: LitellmLLM) -> None:
         ]
         mock_completion.return_value = mock_response
 
-        # Define input messages and tools (same as in the non-streaming test)
         messages: list[ChatCompletionMessage] = [
             UserMessage(content="What's the weather and time in New York?")
         ]
@@ -397,20 +378,15 @@ def test_multiple_tool_calls_streaming(default_multi_llm: LitellmLLM) -> None:
             },
         ]
 
-        # Call the stream method
         stream_result = list(default_multi_llm.stream_raw(messages, tools))
 
-        # Assert that we received the correct number of chunks
         assert len(stream_result) == 3
 
-        # Assert that each chunk is a ModelResponseStream
         for chunk in stream_result:
             assert isinstance(chunk, ModelResponseStream)
 
-        # Accumulate the stream chunks into a final AssistantMessage
         final_result = _accumulate_stream_to_assistant_message(stream_result)
 
-        # Assert that the final result matches our expectations
         assert isinstance(final_result, AssistantMessage)
         assert final_result.content is None or final_result.content == ""
         assert final_result.tool_calls is not None
@@ -424,7 +400,6 @@ def test_multiple_tool_calls_streaming(default_multi_llm: LitellmLLM) -> None:
         assert final_result.tool_calls[1].function.name == "get_time"
         assert final_result.tool_calls[1].function.arguments == '{"timezone": "EST"}'
 
-        # Verify that litellm.completion was called with the correct arguments
         mock_completion.assert_called_once_with(
             model="openai/responses/gpt-3.5-turbo",
             api_key="test_key",
@@ -436,11 +411,10 @@ def test_multiple_tool_calls_streaming(default_multi_llm: LitellmLLM) -> None:
             ],
             tools=tools,
             stream=True,
-            temperature=0.0,  # Default value from GEN_AI_TEMPERATURE
-            # The time left of the 60s default, just under 60 when sent.
+            temperature=0.0,
             timeout=pytest.approx(60, abs=1),
             max_tokens=None,
-            client=ANY,  # HTTPHandler instance created per-stream
+            client=ANY,
             stream_options={"include_usage": True},
             parallel_tool_calls=True,
             allowed_openai_params=["tool_choice"],
@@ -619,7 +593,6 @@ def test_claude_adaptive_thinking_uses_output_config(
 
 
 def test_claude_adaptive_thinking_stays_on_after_tool_call() -> None:
-    # The requested setting is sent on every request of the tool loop.
     llm = LitellmLLM(
         api_key="test_key",
         model_provider=LlmProviderNames.LITELLM_PROXY,
@@ -649,21 +622,16 @@ def test_claude_adaptive_thinking_stays_on_after_tool_call() -> None:
         ("claude-sonnet-5", {"type": "disabled"}),
         ("claude-opus-5", {"type": "disabled"}),
         ("claude-opus-4-7", {"type": "disabled"}),
-        # Sonnet 5.5 rejects disabled and spells off as between_tools.
         ("claude-sonnet-5-5", {"type": "between_tools"}),
         ("us.anthropic.claude-sonnet-5-5", {"type": "between_tools"}),
-        # Pre-adaptive Claude only thinks when the param asks for it.
         ("claude-3-7-sonnet", None),
     ],
 )
 def test_reasoning_off_disables_adaptive_thinking(
     model_name: str, expected_thinking: dict[str, str] | None
 ) -> None:
-    # The Claude 5 line thinks unless told not to, so off has to be sent.
-    # Older adaptive models take the same param, pre-adaptive ones take none.
     kwargs = _anthropic_completion_kwargs(model_name, ReasoningEffort.OFF)
     assert kwargs.get("thinking") == expected_thinking
-    # Opus 5 rejects disabled thinking paired with an effort above high.
     assert "output_config" not in kwargs
 
 
@@ -671,8 +639,6 @@ def test_reasoning_off_disables_adaptive_thinking(
     "model_name", ["claude-fable-5", "claude-mythos-5-1", "claude-opus-5-5"]
 )
 def test_reasoning_off_floors_always_thinking_models_at_low(model_name: str) -> None:
-    # These reject disabled thinking, so off lands on the least they accept
-    # instead of silence, which the API would fill with its own default.
     kwargs = _anthropic_completion_kwargs(model_name, ReasoningEffort.OFF)
     assert kwargs["thinking"] == {"type": "adaptive"}
     assert kwargs["output_config"] == {"effort": "low"}
@@ -681,16 +647,13 @@ def test_reasoning_off_floors_always_thinking_models_at_low(model_name: str) -> 
 @pytest.mark.parametrize(
     "model_name, deployment_name, expected_thinking",
     [
-        # Opus 5 accepts disabled thinking where Fable never does.
         ("claude-fable-5", "claude-opus-5", {"type": "disabled"}),
-        # Sonnet 5.5 spells off as between_tools where Sonnet 5 takes disabled.
         ("claude-sonnet-5", "claude-sonnet-5-5", {"type": "between_tools"}),
     ],
 )
 def test_reasoning_off_follows_deployment_alias_over_model_name(
     model_name: str, deployment_name: str, expected_thinking: dict[str, str]
 ) -> None:
-    # The alias is the model that answers.
     kwargs = _anthropic_completion_kwargs(
         model_name, ReasoningEffort.OFF, deployment_name=deployment_name
     )
@@ -777,8 +740,6 @@ def test_keeps_temperature_for_other_models(
     ],
 )
 def test_keeps_temperature_for_older_sonnet_models(model_name: str) -> None:
-    # The no-sampling-params match is substring-based; make sure sonnet-5
-    # entries don't catch older sonnets, which still accept temperature.
     llm = LitellmLLM(
         api_key="test_key",
         model_provider=LlmProviderNames.LITELLM_PROXY,
@@ -1269,7 +1230,7 @@ def test_o1_mini_only_in_deployment_name_omits_reasoning_effort() -> None:
         list(llm.stream_raw(messages, reasoning_effort=ReasoningEffort.AUTO))
 
         kwargs = mock_completion.call_args.kwargs
-        assert kwargs["temperature"] == 1  # confirms is_reasoning resolved True
+        assert kwargs["temperature"] == 1
         assert "reasoning" not in kwargs
         assert "reasoning_effort" not in kwargs
 
@@ -1610,7 +1571,6 @@ def test_openai_only_in_deployment_name_gets_isolated_client() -> None:
 
 
 def test_temporary_env_cleanup(monkeypatch: pytest.MonkeyPatch) -> None:
-    # Assign some environment variables
     EXPECTED_ENV_VARS = {
         "TEST_ENV_VAR": "test_value",
         "ANOTHER_ONE": "1",
@@ -1660,7 +1620,6 @@ def test_temporary_env_cleanup(monkeypatch: pytest.MonkeyPatch) -> None:
     def on_litellm_completion(
         **kwargs: dict[str, Any],  # noqa: ARG001
     ) -> list[litellm.ModelResponse]:
-        # Validate that the environment variables are those in custom config
         for env_var, value in CUSTOM_CONFIG.items():
             assert env_var in os.environ
             assert os.environ[env_var] == value
@@ -1684,18 +1643,15 @@ def test_temporary_env_cleanup(monkeypatch: pytest.MonkeyPatch) -> None:
         assert "user" not in kwargs
         assert kwargs["metadata"]["foo"] == "bar"
 
-        # Check that the environment variables are back to the original values
         for env_var, value in EXPECTED_ENV_VARS.items():
             assert env_var in os.environ
             assert os.environ[env_var] == value
 
-        # Check that temporary env var from CUSTOM_CONFIG is no longer set
         assert "THIS_IS_RANDOM" not in os.environ
 
 
 def test_temporary_env_cleanup_on_exception(monkeypatch: pytest.MonkeyPatch) -> None:
     """Verify env vars are restored even when an exception occurs during LLM invocation."""
-    # Assign some environment variables
     EXPECTED_ENV_VARS = {
         "TEST_ENV_VAR": "test_value",
         "ANOTHER_ONE": "1",
@@ -1729,12 +1685,10 @@ def test_temporary_env_cleanup_on_exception(monkeypatch: pytest.MonkeyPatch) -> 
     def on_litellm_completion_raises(
         **kwargs: dict[str, Any],  # noqa: ARG001
     ) -> None:  # noqa: ARG001
-        # Validate that the environment variables are those in custom config
         for env_var, value in CUSTOM_CONFIG.items():
             assert env_var in os.environ
             assert os.environ[env_var] == value
 
-        # Simulate an error during LLM call
         raise RuntimeError("Simulated LLM API failure")
 
     with (
@@ -1751,12 +1705,10 @@ def test_temporary_env_cleanup_on_exception(monkeypatch: pytest.MonkeyPatch) -> 
 
         mock_completion.assert_called_once()
 
-        # Check that the environment variables are back to the original values
         for env_var, value in EXPECTED_ENV_VARS.items():
             assert env_var in os.environ
             assert os.environ[env_var] == value
 
-        # Check that temporary env var from CUSTOM_CONFIG is no longer set
         assert "THIS_IS_RANDOM" not in os.environ
 
 
@@ -1772,7 +1724,6 @@ def test_multithreaded_custom_config_isolation(
     temporary_env_and_lock, which serializes their access so each call only ever
     sees its own env vars—never the other's.
     """
-    # Ensure these keys start unset
     monkeypatch.delenv("SHARED_KEY", raising=False)
     monkeypatch.delenv("LLM_A_ONLY", raising=False)
     monkeypatch.delenv("LLM_B_ONLY", raising=False)
@@ -1828,12 +1779,10 @@ def test_multithreaded_custom_config_isolation(
         ),
     ]
 
-    # Track what each call observed inside litellm.completion.
-    # Keyed by api_key so we can identify which LLM instance made the call.
     observed_envs: dict[str, dict[str, str | None]] = {}
 
     def fake_completion(**kwargs: Any) -> list[litellm.ModelResponse]:
-        time.sleep(0.1)  # We expect someone to get caught on the lock
+        time.sleep(0.1)
         api_key = kwargs.get("api_key", "")
         label = "A" if api_key == "key_a" else "B"
 
@@ -1880,7 +1829,6 @@ def test_multithreaded_custom_config_isolation(
     # B must NOT see A's exclusive key
     assert observed_envs["B"]["LLM_A_ONLY"] is None
 
-    # After both calls, env should be clean
     assert os.environ.get("SHARED_KEY") is None
     assert os.environ.get("LLM_A_ONLY") is None
     assert os.environ.get("LLM_B_ONLY") is None
@@ -1956,11 +1904,9 @@ def test_multithreaded_invoke_without_custom_config_does_not_inject_env() -> Non
     assert not errors, f"Thread errors: {errors}"
     assert "A" in call_kwargs and "B" in call_kwargs
 
-    # Calls without injection use plain requests under the shared read lock.
     assert call_kwargs["A"]["stream"] is False
     assert call_kwargs["B"]["stream"] is False
 
-    # Each call takes the lock via temporary_env_and_lock but injects nothing.
     assert mock_env_lock.call_count == 2
     for call in mock_env_lock.call_args_list:
         assert call.args[0] == {}
@@ -1997,9 +1943,6 @@ def test_invokes_without_custom_config_run_concurrently() -> None:
     def fake_completion(
         **kwargs: Any,
     ) -> litellm.ModelResponse | list[litellm.ModelResponse]:
-        # Each call waits for the other to also be inside its completion. If
-        # readers were serialized by an exclusive lock, the first call would
-        # time out here because the second could never enter.
         api_key = kwargs.get("api_key", "")
         mine, other = (
             (a_inside, b_inside) if api_key == "key_a" else (b_inside, a_inside)
@@ -2055,9 +1998,6 @@ def test_keyless_reader_cannot_observe_writer_injected_secret(
     VICTIM_ACCESS_KEY_ID = "victim-akid-0002"
     VICTIM_ENV_ONLY_VALUE = "victim-env-only-DO-NOT-LEAK-0003"
 
-    # Victim: Bedrock provider whose creds live in custom_config (env-var
-    # format, mapped to kwargs) plus an env-only key that has no kwarg
-    # equivalent and is therefore injected under the write lock.
     victim_llm = LitellmLLM(
         api_key=None,
         model_provider=LlmProviderNames.BEDROCK,
@@ -2070,7 +2010,6 @@ def test_keyless_reader_cannot_observe_writer_injected_secret(
             "VICTIM_ENV_ONLY_SECRET": VICTIM_ENV_ONLY_VALUE,
         },
     )
-    # Attacker: keyless Bedrock provider, NO custom_config -> shared read lock.
     attacker_llm = LitellmLLM(
         api_key=None,
         model_provider=LlmProviderNames.BEDROCK,
@@ -2087,8 +2026,6 @@ def test_keyless_reader_cannot_observe_writer_injected_secret(
     def fake_completion(
         **kwargs: Any,
     ) -> litellm.ModelResponse | list[litellm.ModelResponse]:
-        # The victim's custom_config is mapped into explicit kwargs, so its
-        # presence distinguishes the victim (writer) from the keyless attacker.
         is_writer = "aws_secret_access_key" in kwargs
         if is_writer:
             # Holding the env write lock here; the env-only secret is live in
@@ -2143,38 +2080,20 @@ def test_keyless_reader_cannot_observe_writer_injected_secret(
     assert not errors, f"Thread errors: {errors}"
     assert reader_ran.is_set(), "attacker never completed"
 
-    # Inside the writer's window: the env-only key was injected, the mapped
-    # AWS creds never touched os.environ.
     assert writer_env_snapshot["VICTIM_ENV_ONLY_SECRET"] == VICTIM_ENV_ONLY_VALUE
     assert writer_env_snapshot["AWS_SECRET_ACCESS_KEY"] is None
 
-    # The attacker was blocked during the writer's env window...
     assert not reader_ran_during_window, (
         "Cross-tenant leak: keyless reader ran concurrently with the victim's "
         "env injection"
     )
-    # ...and when it finally ran, the environment was clean.
     assert reader_env_snapshot["VICTIM_ENV_ONLY_SECRET"] is None
     assert reader_env_snapshot["AWS_SECRET_ACCESS_KEY"] is None
 
-    # Env fully restored after the writer finished.
     assert os.environ.get("VICTIM_ENV_ONLY_SECRET") is None
     assert os.environ.get("AWS_SECRET_ACCESS_KEY") is None
     assert os.environ.get("AWS_ACCESS_KEY_ID") is None
 
-
-# ---- Tests for temporary_env_and_lock reader/writer permutations ----
-#
-# These exercise the env rwlock directly (no LitellmLLM plumbing) so each
-# reader/writer interleaving is pinned explicitly:
-#   - reader || reader: concurrent
-#   - reader -> writer: writer waits for active readers to drain
-#   - writer -> reader: reader waits for the writer (covered here and by
-#     test_keyless_reader_cannot_observe_writer_injected_secret above)
-#   - reader -> writer -> reader: a reader arriving behind a queued writer
-#     waits for that writer (write preference), then sees a clean env
-#   - writer || writer: mutually exclusive
-#   - exceptions: lock released and env restored on both paths
 
 _ENV_LOCK_TEST_KEY = "ENV_RWLOCK_TEST_KEY"
 
@@ -2188,9 +2107,6 @@ def test_env_lock_many_readers_hold_concurrently() -> None:
     def reader() -> None:
         try:
             with temporary_env_and_lock({}):
-                # Completes only if every reader is inside simultaneously; an
-                # exclusive lock would leave the first reader stuck here until
-                # the barrier times out and breaks.
                 barrier.wait(timeout=5)
         except Exception as e:
             errors.append(e)
@@ -2300,7 +2216,6 @@ def test_env_lock_read_write_read_sequencing(
             with temporary_env_and_lock({}):
                 record("r2")
                 r2_inside.set()
-                # Writer restored the env before releasing the lock.
                 assert os.environ.get(_ENV_LOCK_TEST_KEY) is None
         except Exception as e:
             errors.append(e)
@@ -2311,7 +2226,6 @@ def test_env_lock_read_write_read_sequencing(
 
     writer_thread = threading.Thread(target=writer)
     writer_thread.start()
-    # Let the writer reach the blocked wlock acquisition before r2 arrives.
     assert not writer_inside.wait(timeout=0.3), "writer entered while r1 held the lock"
 
     r2_thread = threading.Thread(target=reader2)
@@ -2393,15 +2307,11 @@ def test_env_lock_released_and_env_restored_on_exception(
         with temporary_env_and_lock({}):
             raise RuntimeError("reader boom")
 
-    # Lock is still usable in both modes afterwards.
     with temporary_env_and_lock({_ENV_LOCK_TEST_KEY: "writer_value_2"}):
         assert os.environ.get(_ENV_LOCK_TEST_KEY) == "writer_value_2"
     assert os.environ.get(_ENV_LOCK_TEST_KEY) == "original"
     with temporary_env_and_lock({}):
         assert os.environ.get(_ENV_LOCK_TEST_KEY) == "original"
-
-
-# ---- Tests for Bedrock tool content stripping ----
 
 
 def test_messages_contain_tool_content_with_tool_role() -> None:
@@ -2476,10 +2386,8 @@ def test_strip_tool_content_converts_assistant_tool_calls_to_text() -> None:
 
     assert len(result) == 4
 
-    # First message unchanged
     assert result[0] == {"role": "user", "content": "Search for cats"}
 
-    # Assistant with tool calls → plain text
     assert result[1]["role"] == "assistant"
     assert "tool_calls" not in result[1]
     assert isinstance(result[1]["content"], str)
@@ -2491,7 +2399,6 @@ def test_strip_tool_content_converts_assistant_tool_calls_to_text() -> None:
     assert isinstance(result[1]["content"], str)
     assert "tc_1" in result[1]["content"]
 
-    # Tool response → user message
     assert result[2]["role"] == "user"
     assert isinstance(result[2]["content"], str)
     assert "[Tool Result]" in result[2]["content"]
@@ -2500,7 +2407,6 @@ def test_strip_tool_content_converts_assistant_tool_calls_to_text() -> None:
     assert isinstance(result[2]["content"], str)
     assert "Found 3 results about cats." in result[2]["content"]
 
-    # Final assistant message unchanged
     assert result[3] == {"role": "assistant", "content": "Here are the results."}
 
 
@@ -2568,7 +2474,6 @@ def test_strip_tool_content_handles_list_content_blocks() -> None:
 
     result = _strip_tool_content_from_messages(messages)
 
-    # Assistant: list content flattened + tool call appended
     assert result[0]["role"] == "assistant"
     assert isinstance(result[0]["content"], str)
     assert "Searching now." in result[0]["content"]
@@ -2576,7 +2481,6 @@ def test_strip_tool_content_handles_list_content_blocks() -> None:
     assert "[Tool Call]" in result[0]["content"]
     assert isinstance(result[0]["content"], str)
 
-    # Tool: list content flattened into user message
     assert result[1]["role"] == "user"
     assert isinstance(result[1]["content"], str)
     assert "result A" in result[1]["content"]
@@ -2615,12 +2519,10 @@ def test_strip_tool_content_merges_consecutive_tool_results() -> None:
 
     result = _strip_tool_content_from_messages(messages)
 
-    # user, assistant (flattened), user (merged tool results), assistant
     assert len(result) == 4
     roles = [m["role"] for m in result]
     assert roles == ["user", "assistant", "user", "assistant"]
 
-    # Both tool results merged into one user message
     merged = result[2]["content"]
     assert isinstance(merged, str)
     assert "tc_1" in merged
@@ -3274,9 +3176,6 @@ def test_bifrost_claude_includes_allowed_openai_params() -> None:
         assert kwargs["allowed_openai_params"] == ["tool_choice"]
 
 
-# ---- Tests for env-injection gating (llm_custom_config_env_injection) ----
-
-
 def _simple_stream_chunks(model_name: str) -> list[litellm.ModelResponse]:
     return [
         litellm.ModelResponse(
@@ -3371,13 +3270,10 @@ def test_injection_disabled_maps_kwargs_and_never_touches_env(
     assert kwargs["aws_access_key_id"] == "akid"
     assert kwargs["aws_secret_access_key"] == "secret"
     assert kwargs["aws_region_name"] == "us-east-1"
-    # The env-only key is dropped: not a kwarg, not an env var.
     assert "ENV_ONLY_KEY" not in kwargs
     assert env_during_call["AWS_SECRET_ACCESS_KEY"] is None
     assert env_during_call["ENV_ONLY_KEY"] is None
     assert dict(os.environ) == env_before
-    # With injection disabled there can be no env writers, so the call must
-    # bypass the rwlock entirely.
     mock_env_lock.assert_not_called()
 
 
@@ -3421,9 +3317,7 @@ def test_injection_enabled_still_injects_env_only_keys(
     kwargs = mock_completion.call_args.kwargs
     assert kwargs["aws_secret_access_key"] == "secret"
     assert env_during_call["ENV_ONLY_KEY"] == "env-only-value"
-    # Mapped keys never take the env path regardless of the flag.
     assert env_during_call["AWS_SECRET_ACCESS_KEY"] is None
-    # Cleaned up after the call.
     assert os.environ.get("ENV_ONLY_KEY") is None
 
 
@@ -3523,9 +3417,6 @@ def test_ui_only_keys_never_injected_or_warned(
             llm.invoke_raw([UserMessage(content="Hi")])
         assert env_during_call["BEDROCK_AUTH_METHOD"] is None
         mock_warn.assert_not_called()
-
-
-# ---- Tests for the invoke() stream / non-stream decision ----
 
 
 def _invoke_stream_flag(
@@ -3692,7 +3583,7 @@ class _PingStream:
         return self
 
     def __next__(self) -> object:
-        time.sleep(0.005)  # a packet keeps arriving, resetting any per-read timeout
+        time.sleep(0.005)
         return object()
 
 
@@ -3707,7 +3598,6 @@ def test_consume_stream_ping_flood_trips_total_timeout() -> None:
     with pytest.raises(LLMTimeoutError):
         _consume_stream_until_deadline(_PingStream(), time.monotonic() + 0.05)
 
-    # unwound promptly via the raise, not blocked on the ping flood
     assert time.monotonic() - start < 2.0
 
 
@@ -3759,8 +3649,6 @@ def test_consume_stream_keeps_the_real_cause_of_an_unmapped_error() -> None:
 
 
 def _ladder_llm() -> LitellmLLM:
-    # Sends thinking and temperature, so a 400 naming them walks the whole
-    # retry ladder: as given, without reasoning keys, without both.
     return LitellmLLM(
         api_key="test_key",
         model_provider=LlmProviderNames.LITELLM_PROXY,
@@ -3974,8 +3862,6 @@ def test_track_llm_cost_counts_onyx_vertex_on_the_playground_only(
 
     assert increment_usage.called is counted
     if counted:
-        # gemini-2.5-pro input is $1.25 per million tokens up to 200k
-        # (price_table/vertex_ai.json), so 100k tokens cost 12.5 cents.
         assert increment_usage.call_args.args[2] == pytest.approx(12.5)
 
 
@@ -4030,7 +3916,6 @@ def test_track_llm_cost_applies_override_for_its_model_configuration(
     )
 
     assert looked_up == [42]
-    # $1 in + $2 out at the override rates.
     assert increment_usage.call_args.args[2] == pytest.approx(300.0)
 
 
@@ -4102,7 +3987,6 @@ def test_track_llm_cost_prices_routed_model(monkeypatch: pytest.MonkeyPatch) -> 
     llm._track_llm_cost(usage, "deepseek/deepseek-v4-flash")
     llm._track_llm_cost(usage)
 
-    # The router's configuration id keys its override on every call.
     assert priced == [
         ("openrouter/auto", "deepseek/deepseek-v4-flash", 7),
         ("openrouter/auto", None, 7),
@@ -4168,7 +4052,6 @@ def test_invoke_transport_depends_on_actual_injection(
 def test_env_lock_deadline_and_recovery(env_variables: dict[str, str]) -> None:
     from onyx.llm import multi_llm as module
 
-    # An exclusive holder blocks both readers and writers.
     with module._env_rwlock.gen_wlock():
         with pytest.raises(LLMTimeoutError, match="environment lock"):
             with temporary_env_and_lock(
@@ -4245,7 +4128,6 @@ def test_cancellable_provider_setup_restores_environment_on_failure(
         (LlmProviderNames.OPENAI, "ft:gpt-4o:example:test", False),
         (LlmProviderNames.OPENAI, "unknown-model", False),
         (LlmProviderNames.ANTHROPIC, "claude-sonnet-4-5", False),
-        # An OpenAI-compatible server, such as vLLM, serving a non-OpenAI model.
         (LlmProviderNames.OPENAI, "meta-llama/Llama-3.1-8B-Instruct", False),
     ],
 )

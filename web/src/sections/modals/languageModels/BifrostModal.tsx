@@ -75,7 +75,6 @@ function BifrostModalInternals({
       | BifrostApiMode
       | undefined) ?? DEFAULT_API_MODE;
 
-  // The API key is optional.
   const canFetch = !!formikProps.values.api_base;
 
   const handleFetchModels = async (signal: AbortSignal) => {
@@ -168,8 +167,6 @@ export default function BifrostModal({
     existingLlmProvider
   ) as BifrostModalValues;
 
-  // useInitialValues drops custom_config, so seed it for submitProvider's
-  // custom_config_changed diff, preserving any other stored entries.
   const initialMode =
     (existingLlmProvider?.custom_config?.[BIFROST_API_MODE_KEY] as
       | BifrostApiMode

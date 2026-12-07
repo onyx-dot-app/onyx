@@ -122,7 +122,7 @@ def _openrouter_section() -> dict[str, Any]:
 def test_merge_openrouter_flags_endpointless_routers() -> None:
     providers: dict[str, Any] = _openrouter_section()
     models: dict[str, Any] = providers["openrouter"]["models"]
-    models["vendor/free-router"] = {"mode": "chat"}  # already vendored
+    models["vendor/free-router"] = {"mode": "chat"}
     models["vendor/real-model"] = {"mode": "chat", "unbounded": True}
     merge_openrouter(
         providers,
@@ -134,8 +134,6 @@ def test_merge_openrouter_flags_endpointless_routers() -> None:
                 price="0",
             ),
             _or_model("vendor/new-router", tokenizer="Router", context_length=None),
-            # Same tokenizer but a declared endpoint: not unbounded, and a
-            # stale flag on an existing entry is cleared.
             _or_model("vendor/real-model", tokenizer="Router"),
             _or_model("vendor/boring-model"),
         ],
@@ -169,7 +167,6 @@ def test_preserve_unbounded_flags_fails_on_corrupt_vendored(tmp_path: Path) -> N
     fail loudly rather than silently dropping flags."""
     providers: dict[str, Any] = _openrouter_section()
 
-    # No vendored file at all — returns without touching entries.
     _preserve_unbounded_flags(providers, tmp_path)
 
     (tmp_path / "openrouter.json").write_text("{not json")
@@ -193,10 +190,7 @@ def test_merge_openrouter_drops_negative_prices() -> None:
     )
 
     assert models["vendor/paid-model"]["cost"] == {"input": 1.0, "output": 1.0}
-    # Sentinel field dropped; the real rate stays.
     assert models["vendor/mixed"]["cost"] == {"output": 1.0}
-    # Both rates sentinel -> vendored without a cost block (limits and
-    # router flags still carry over).
     assert "cost" not in models["vendor/sentinel-only"]
 
 
@@ -234,7 +228,6 @@ def test_build_provider_section_drops_negative_costs_and_empty_ids() -> None:
 
     assert section is not None
     assert list(section["models"]) == ["mistral-large"]
-    # The -1 sentinel field is dropped; the real rate stays.
     assert section["models"]["mistral-large"]["cost"] == {"output": 2.0}
 
 

@@ -20,16 +20,11 @@ logger = setup_logger()
 GITHUB_COMMIT_SHA_PATTERN: Final[re.Pattern[str]] = re.compile(r"^[0-9a-fA-F]{40}$")
 
 _GITHUB_FETCH_TIMEOUT_SECONDS: Final[int] = 30
-# Transient GitHub failures are retried with these bounds. A wait longer than
-# the maximum (a rate limit that resets in minutes) fails at once instead.
 GITHUB_MAX_RETRIES: Final = 3
 GITHUB_RETRY_MAX_WAIT_SECONDS: Final = 30.0
 _GITHUB_RETRY_BASE_SECONDS: Final = 1.0
-# Server waits get this floor, so a past reset or a skewed clock still spaces
-# out the retries; every wait also gets up to one base of jitter.
 _GITHUB_RETRY_MIN_SECONDS: Final = 1.0
 _GITHUB_SERVER_ERROR_STATUSES: Final = frozenset({500, 502, 503, 504})
-# An anonymous answer with one of these statuses is retried with the login.
 _GITHUB_LOGIN_FALLBACK_STATUSES: Final = (
     frozenset({401, 403, 404, 429}) | _GITHUB_SERVER_ERROR_STATUSES
 )
@@ -37,7 +32,6 @@ GITHUB_REPOSITORY_NOT_FOUND: Final = (
     "Repository or branch not found. Check the URL. If the repository is "
     "private, connect GitHub and try again."
 )
-# Tests point these at a fake GitHub.
 GITHUB_API_BASE_URL = "https://api.github.com"
 GITHUB_ARCHIVE_BASE_URL = "https://codeload.github.com"
 GITHUB_REPOSITORY_COMPONENT_PATTERN: Final[re.Pattern[str]] = re.compile(
@@ -259,7 +253,6 @@ def _github_get(
                 "Could not reach GitHub. Check your connection and try again.",
             )
         )
-        # A TLS failure does not heal on a new attempt.
         if isinstance(
             exc,
             (
@@ -488,7 +481,6 @@ def download_github_archive(
                     OnyxErrorCode.BAD_GATEWAY,
                     "The GitHub repository download was interrupted. Try again.",
                 )
-                # A TLS failure does not heal on a new attempt.
                 if isinstance(exc, requests.exceptions.SSLError):
                     raise interrupted from exc
                 raise _GitHubTransientError(interrupted) from exc

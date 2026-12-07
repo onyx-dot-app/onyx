@@ -42,10 +42,7 @@ logger = setup_logger()
 
 ENVELOPE_MAGIC = b"\xffONYX"
 ENVELOPE_VERSION = 1
-# Id under which a key derived from ENCRYPTION_KEY_SECRET can also write envelopes.
 LEGACY_KEY_ID = "legacy"
-# The AES-CBC key bytes are never used for AES-GCM: the envelope key under the
-# legacy id is derived from them, so the two modes never share a key.
 _LEGACY_ENVELOPE_KEY_INFO = b"onyx-envelope-v1-legacy"
 KEY_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,32}$")
 ENVELOPE_KEY_BYTES = 32
@@ -86,7 +83,6 @@ class DecryptedValue(BaseModel):
 
     plaintext: str
     format: CiphertextFormat
-    # The envelope key id, LEGACY_KEY_ID for AES-CBC, None for plain text.
     key_id: str | None
 
 
@@ -95,12 +91,8 @@ class Keyring(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    # Envelope keys by id. Holds a key derived from the legacy secret under
-    # LEGACY_KEY_ID when that secret is set.
     keys: dict[str, bytes]
-    # AES-CBC key for legacy ciphertext, None when ENCRYPTION_KEY_SECRET is unset.
     legacy_key: bytes | None
-    # None writes the legacy format.
     write_key_id: str | None
 
     @property
@@ -163,7 +155,6 @@ def _parse_envelope_keys(keys_json: str) -> dict[str, bytes]:
     keys: dict[str, bytes] = {}
     for position, (key_id, encoded) in enumerate(parsed.items(), start=1):
         if not isinstance(key_id, str) or not KEY_ID_PATTERN.match(key_id):
-            # Not echoed: an id in the wrong place may be a key.
             raise EncryptionConfigError(
                 f"ENCRYPTION_KEYS key id #{position} must match {KEY_ID_PATTERN.pattern}"
             )
@@ -327,7 +318,6 @@ def _decrypt_legacy(keyring: Keyring, data: bytes) -> DecryptedValue:
                 key_id=LEGACY_KEY_ID,
             )
         except (ValueError, UnicodeDecodeError):
-            # Values stored before the deployment had a key are plain text.
             logger.warning(
                 "Stored value is not AES-CBC under ENCRYPTION_KEY_SECRET; reading it "
                 "as plain text. Run scripts/reencrypt_secrets.py to convert it."
@@ -359,12 +349,10 @@ def decrypt_with_keyring(keyring: Keyring, data: bytes) -> DecryptedValue:
     return _decrypt_legacy(keyring, data)
 
 
-# IMPORTANT DO NOT DELETE, THIS IS USED BY fetch_versioned_implementation
 def _encrypt_string(input_str: str) -> bytes:
     return encrypt_with_keyring(get_keyring(), input_str)
 
 
-# IMPORTANT DO NOT DELETE, THIS IS USED BY fetch_versioned_implementation
 def _decrypt_bytes(input_bytes: bytes) -> str:
     return decrypt_with_keyring(get_keyring(), input_bytes).plaintext
 
@@ -379,7 +367,6 @@ def describe_keyring(keyring: Keyring) -> str:
     return f"readable key ids {sorted(keyring.keys)}, writes {write_mode}"
 
 
-# IMPORTANT DO NOT DELETE, THIS IS USED BY fetch_versioned_implementation
 def _validate_encryption_configuration() -> None:
     """Fail a process at startup when its encryption settings are unusable."""
     keyring = get_keyring()

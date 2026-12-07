@@ -1,6 +1,3 @@
-// Picks the renderer for a group's packets, invokes it at FULL, and forwards its `RendererResult[]` to
-// `children` (web `renderMessageComponent`). Memoized on packet identity so parent streaming re-renders
-// don't churn the answer subtree unless these packets grew.
 import { memo } from "react";
 import type { ComponentProps, ReactElement } from "react";
 
@@ -14,8 +11,6 @@ import type {
   RendererOutput,
 } from "./timelineContract";
 
-// Renders the dispatched renderer via a prop, not a call-result directly in JSX — the latter trips
-// react-hooks/static-components (same shape `Icon` uses for `as`). Identical to web's `<RendererFn/>`.
 function DispatchedRenderer({
   renderer: Renderer,
   ...rendererProps
@@ -70,8 +65,6 @@ function RendererComponentImpl({
   );
 }
 
-// Skips `onComplete`/`children` (unstable identities) and `chatState` identity; `agent.id` covers the
-// only chatState change that affects output.
 function areRendererPropsEqual(
   prev: RendererComponentProps,
   next: RendererComponentProps,

@@ -1,5 +1,3 @@
-// `packets` align to assistant messages by ordinal — one list per assistant turn, in order.
-
 import { BackendMessage, Message, MessageType } from "./interfaces";
 import { MessageTreeState } from "./messageTree";
 import { Packet } from "./streamingModels";
@@ -14,7 +12,6 @@ export function processRawChatHistory(
   let agentMessageInd = 0;
 
   rawMessages.forEach((messageInfo) => {
-    // Only assistant messages own a packet list.
     const isAssistant = messageInfo.message_type === "assistant";
     const packetsForMessage = isAssistant
       ? packets[agentMessageInd]
@@ -24,11 +21,9 @@ export function processRawChatHistory(
     }
 
     const message: Message = {
-      // reuse message_id as nodeId — only uniqueness matters
       nodeId: messageInfo.message_id,
       messageId: messageInfo.message_id,
       responseStatus: messageInfo.response_status,
-      // errored turns carry text in `error`; render it as the message (web parity)
       message: messageInfo.error ?? messageInfo.message,
       type: messageInfo.error
         ? "error"
@@ -38,8 +33,6 @@ export function processRawChatHistory(
       childrenNodeIds: [],
       latestChildNodeId: messageInfo.latest_child_message,
       packets: packetsForMessage || [],
-      // A hydrated turn has no start time to measure from, so without this every reopened turn's
-      // header reads "Thought for some time".
       processingDurationSeconds: messageInfo.processing_duration_seconds,
     };
 

@@ -88,7 +88,6 @@ export default function SkillEditorPage({ draftId }: SkillEditorPageProps) {
         })
       : EMPTY_SKILL_MD
   );
-  // The first upload goes with the new skill; the rest are added after it.
   const [uploads, setUploads] = useState<PreparedSkillFilesUpload[]>(() =>
     creationDraft
       ? [
@@ -110,7 +109,6 @@ export default function SkillEditorPage({ draftId }: SkillEditorPageProps) {
   const [isUploadingFiles, setIsUploadingFiles] = useState(false);
   const [bundleToConfirm, setBundleToConfirm] =
     useState<PreparedSkillFilesUpload | null>(null);
-  // Names a create refused because they are already in use.
   const [takenNames, setTakenNames] = useState<string[]>([]);
 
   const parsed = parseSkillMarkdown(text);
@@ -138,7 +136,6 @@ export default function SkillEditorPage({ draftId }: SkillEditorPageProps) {
     navigation.go(skillsHref(panel));
   }
 
-  // An inspected SKILL.md bundle replaces the text, so lock it meanwhile.
   const busy = isPreparingFiles || isUploadingFiles || isSaving;
 
   const createTooltip = isSaving
@@ -206,10 +203,6 @@ export default function SkillEditorPage({ draftId }: SkillEditorPageProps) {
     if (!parsed.ok || !canCreate) return;
     setIsSaving(true);
     try {
-      // One upload with every file that is left, so the skill is created,
-      // shared and published as one version. An upload whose files were all
-      // removed (a ZIP lists as one row) is left out whole. An upload with a
-      // SKILL.md always goes, so the server keeps its other frontmatter.
       const live = uploads.filter(
         (item) =>
           item.containsSkillMd ||
@@ -234,8 +227,6 @@ export default function SkillEditorPage({ draftId }: SkillEditorPageProps) {
         upload
       );
       if (draftId) discardSkillCreationDraft(draftId);
-      // The skill page finds the new skill in the user's list; the other
-      // lists refresh in the background.
       await mutate(SWR_KEYS.userSkills).catch(() => undefined);
       void refreshSkillListsChecked(mutate, cache).then((ok) => {
         if (!ok) toast.error(t("page.toasts.listRefreshFailed"));
@@ -331,8 +322,6 @@ export default function SkillEditorPage({ draftId }: SkillEditorPageProps) {
         mode="create"
         draft={sharingDraft}
         onSaveDraft={(draft) => {
-          // A taken name is taken in one marketplace; new sharing can
-          // change the marketplace, so the server checks the name again.
           setCreationSharing(draft);
           setTakenNames([]);
         }}

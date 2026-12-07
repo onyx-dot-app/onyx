@@ -32,16 +32,10 @@ def test_chunk_boosts_are_stored_in_one_statement(
 
         update_chunk_boost_components__no_commit(
             chunk_data=[
-                # A stored chunk takes the new score, even a neutral one. A large
-                # chunk repeats the id of its first chunk; the last score wins.
                 UpdatableChunkData(chunk_id=0, document_id=doc_id, boost_score=0.9),
                 UpdatableChunkData(chunk_id=0, document_id=doc_id, boost_score=1.0),
-                # A new chunk with a neutral score gets no row.
                 UpdatableChunkData(chunk_id=1, document_id=doc_id, boost_score=1.0),
-                # A new chunk with another score gets a row.
                 UpdatableChunkData(chunk_id=2, document_id=doc_id, boost_score=0.25),
-                # NUL characters are dropped, as from the document id itself, so
-                # these two are one chunk.
                 UpdatableChunkData(chunk_id=3, document_id=doc_id, boost_score=0.5),
                 UpdatableChunkData(
                     chunk_id=3, document_id=f"{doc_id}\x00", boost_score=0.75

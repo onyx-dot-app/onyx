@@ -121,14 +121,11 @@ def _index_vector_bytes(index_name: str) -> int:
 def test_float_index_counts_float_vectors(index_with_vectors: str) -> None:
     float_bytes: int = CHUNKS * DIM * 4
     vector_bytes: int = _index_vector_bytes(index_with_vectors)
-    # The float32 vectors plus the HNSW graph.
     assert float_bytes <= vector_bytes < 2 * float_bytes
 
 
 @pytest.mark.parametrize("index_with_vectors", [None], indirect=True)
 def test_vector_memory_warning_sees_lucene_vectors(index_with_vectors: str) -> None:
-    # k-NN graph memory stays 0 for the Lucene engine, so the warning reads
-    # the vector files against the file cache instead.
     with OpenSearchIndexClient(index_name=index_with_vectors) as client:
         stats: VectorResourceStats = client.get_vector_resource_stats()
     assert any(node.usage_percent > 0 for node in stats.nodes.values())
@@ -140,7 +137,6 @@ def test_vector_memory_warning_sees_lucene_vectors(index_with_vectors: str) -> N
     indirect=True,
 )
 def test_quantized_index_counts_quantized_vectors(index_with_vectors: str) -> None:
-    # One byte per dimension plus the graph, not the float32 copy kept on disk.
     vector_bytes: int = _index_vector_bytes(index_with_vectors)
     assert CHUNKS * DIM <= vector_bytes < CHUNKS * DIM * 4
 
@@ -171,16 +167,13 @@ def test_collect_cluster_status_reads_the_index(index_with_vectors: str) -> None
         assert 0 < node.file_cache_bytes < node.memory_bytes
         assert 0 <= node.disk_used_bytes <= node.disk_total_bytes
         assert node.vector_bytes >= CHUNKS * DIM * 4
-    # A missing index is left out, not reported as empty.
     [index] = status.indexes
     assert index.index_name == index_with_vectors
     assert index.chunk_count == CHUNKS
     assert index.primary_shards == 1
     assert index.replicas == 0
     assert index.store_size_bytes > 0
-    # A reindex creates its index after it starts, so its absence is no issue.
     assert all(issue.kind != ClusterIssueKind.INDEX_MISSING for issue in status.issues)
-    # The page colors its bars with the limits the issues use.
     assert status.thresholds.disk_warning_percent == DISK_WARNING_PERCENT
     assert status.thresholds.disk_critical_percent == DISK_USAGE_THRESHOLD_PERCENT
     assert status.thresholds.vector_warning_percent == VECTOR_USAGE_THRESHOLD_PERCENT
@@ -219,7 +212,6 @@ def test_vector_check_fails_when_a_node_does_not_answer(
 
         monkeypatch.setattr(client._client.nodes, "stats", one_node_failed)
         stats: VectorResourceStats = client.get_vector_resource_stats()
-    # The health check skips a run with a failed node and keeps its last result.
     assert stats.failed == 1
 
 
@@ -266,7 +258,6 @@ def test_failed_shard_stats_are_not_summed(
             return response
 
         monkeypatch.setattr(client._client.indices, "stats", one_shard_failed)
-        # Partial totals would understate the vectors.
         with pytest.raises(RuntimeError):
             client.get_node_vector_bytes(index_with_vectors)
 
@@ -284,7 +275,6 @@ def test_vectors_without_a_file_cache_are_full() -> None:
 
 
 def test_nodes_with_the_same_name_keep_their_own_issues() -> None:
-    # OpenSearch does not require unique node names.
     full = _node("data", disk_percent=95)
     empty = _node("data", disk_percent=10)
     empty.node_id = "other"
@@ -356,9 +346,7 @@ def test_issues_group_nodes_and_put_critical_first() -> None:
 
 
 def test_unassigned_replicas_on_one_data_node_are_no_issue() -> None:
-    # A replica can never be placed on a single node; the default index has one.
     assert evaluate_cluster_issues("yellow", 2, [_node("node-1")]) == []
-    # The cluster's count decides, not the nodes that answered.
     [issue] = evaluate_cluster_issues("yellow", 2, [_node("node-1")], 2)
     assert issue.kind == ClusterIssueKind.UNASSIGNED_SHARDS
 
@@ -423,10 +411,8 @@ def test_status_endpoint_caches_and_refreshes(
     first = browser.get(STATUS_URL)
     assert first.status_code == 200
     assert first.json()["nodes"]
-    # A missing current index is left out instead of failing the page.
     assert first.json()["indexes"] == []
 
-    # Within the shared window, reads and early refreshes reuse the result.
     assert browser.get(STATUS_URL).json()["checked_at"] == first.json()["checked_at"]
     assert browser.get(f"{STATUS_URL}?refresh=true").json() == first.json()
     assert calls == [1]

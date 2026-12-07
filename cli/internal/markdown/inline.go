@@ -8,10 +8,6 @@ import (
 	extast "github.com/yuin/goldmark/extension/ast"
 )
 
-// inlineAttrs is the merged set of inline styles active at a point in the
-// walk. Each leaf text node is rendered once with the fully merged style;
-// nesting independently-styled spans would let an inner span's SGR reset
-// clobber the still-open outer style.
 type inlineAttrs struct {
 	bold   bool
 	italic bool
@@ -42,7 +38,6 @@ func (a inlineAttrs) style() lipgloss.Style {
 	return s
 }
 
-// renderInlines renders the inline children of node with the given attrs.
 func renderInlines(source []byte, node ast.Node, attrs inlineAttrs) string {
 	var b strings.Builder
 	for c := node.FirstChild(); c != nil; c = c.NextSibling() {
@@ -110,7 +105,6 @@ func renderInline(source []byte, node ast.Node, attrs inlineAttrs) string {
 	}
 }
 
-// plainText extracts the unstyled text content of a node's subtree.
 func plainText(source []byte, node ast.Node) string {
 	var b strings.Builder
 	for c := node.FirstChild(); c != nil; c = c.NextSibling() {

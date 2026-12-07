@@ -47,12 +47,10 @@ class ScimFilter(BaseModel):
     value: str
 
 
-# Matches: attribute operator "value" (with or without quotes around value)
-# Groups: (attribute) (operator) ("quoted value" | unquoted_value)
 _FILTER_RE = re.compile(
-    r"^(\S+)\s+(eq|co|sw)\s+"  # attribute + operator
-    r'(?:"([^"]*)"'  # quoted value
-    r"|'([^']*)')"  # or single-quoted value
+    r"^(\S+)\s+(eq|co|sw)\s+"
+    r'(?:"([^"]*)"'
+    r"|'([^']*)')"
     r"$",
     re.IGNORECASE,
 )
@@ -87,7 +85,6 @@ def _build_filter(match: re.Match[str], raw: str) -> ScimFilter:
     """Extract fields from a regex match and construct a ScimFilter."""
     attribute = match.group(1)
     op_str = match.group(2).lower()
-    # Value is in group 3 (double-quoted) or group 4 (single-quoted)
     value = match.group(3) if match.group(3) is not None else match.group(4)
 
     if value is None:

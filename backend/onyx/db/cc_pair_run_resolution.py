@@ -42,7 +42,6 @@ def index_attempt_error_is_open(
     error: type[IndexAttemptError] = IndexAttemptError,
 ) -> ColumnElement[bool]:
     """An error no run closed and no admin resolved."""
-    # NOT is_resolved, not `IS false`, so Postgres matches the partial index.
     return and_(~error.is_resolved, error.resolved_reason.is_(None))
 
 
@@ -154,8 +153,6 @@ def resolve_runs__no_commit(
             db_session,
             IndexAttemptError.index_attempt_id,
             IndexAttemptError.index_attempt_id.in_(index_run_ids),
-            # The transaction start the resolution records, so an error
-            # stamped after the click stays open and reopens the run.
             IndexAttemptError.time_created <= func.now(),
         )
         changed.update(
@@ -287,7 +284,6 @@ def clear_resolved_repeated_error_states__no_commit(
     ]
     if not resolved_pairs:
         return []
-    # Unflagged pairs too: a beat can raise the alert just before it sets the flag.
     for cc_pair_id in resolved_pairs:
         clear_connector_alerts__no_commit(
             db_session, cc_pair_id, NotificationType.CONNECTOR_REPEATED_ERRORS

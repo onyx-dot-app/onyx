@@ -33,7 +33,6 @@ def classify_is_search_flow(
                 reasoning_effort=ReasoningEffort.OFF, max_tokens=20
             ),
         ),
-        # Classification blocks the next UI action, so keep the timeout short.
         context=GenerationContext(
             total_timeout_s=2, flow=LLMFlow.SEARCH_FLOW_CLASSIFICATION
         ),
@@ -46,7 +45,6 @@ def classify_is_search_flow(
         )
         return False
 
-    # Prefer chat if both appear.
     if CHAT_CLASS in content:
         return False
     if SEARCH_CLASS in content:

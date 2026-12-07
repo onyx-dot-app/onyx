@@ -131,8 +131,6 @@ async def test_absent_verified_claim_rejected_when_required() -> None:
 async def test_present_non_true_claim_rejected_in_both_modes(
     required: bool, claim: Any
 ) -> None:
-    # Only a genuinely absent claim is tolerable. A present malformed value
-    # (explicit null included) rejects regardless of the strict flag.
     client = _build_client(_discovery(), require_verified_email=required)
     _with_userinfo(
         client, {"sub": "s1", "email": "bob@companyb.com", "email_verified": claim}
@@ -253,9 +251,9 @@ def test_encoding_beyond_decode_bound_fails_closed() -> None:
 @pytest.mark.parametrize(
     "encoded",
     [
-        "%2e%2e",  # single-encoded ..
-        "%252e%252e",  # double-encoded
-        "%25252e%25252e",  # triple-encoded
+        "%2e%2e",
+        "%252e%252e",
+        "%25252e%25252e",
     ],
 )
 def test_encoded_dot_segments_rejected(encoded: str) -> None:
@@ -286,7 +284,6 @@ def test_exchange_failure_logs_error_body_on_one_line() -> None:
 
 
 def test_exchange_failure_never_logs_non_error_body() -> None:
-    # A malformed 2xx raises the same error type carrying the token payload.
     error = GetAccessTokenError(
         "Invalid JSON content",
         httpx.Response(200, text='{"access_token":"live-token"}'),
@@ -297,7 +294,6 @@ def test_exchange_failure_never_logs_non_error_body() -> None:
 
 
 def test_exchange_failure_summarizes_non_oauth_error_body() -> None:
-    # A proxy's HTML error page may reflect request material, so never log it raw.
     error = GetAccessTokenError(
         "Server error '502 Bad Gateway' for url 'https://idp/token'",
         httpx.Response(502, text="<html>secret-echo</html>"),

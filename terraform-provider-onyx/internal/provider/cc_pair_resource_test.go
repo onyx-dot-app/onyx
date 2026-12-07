@@ -11,11 +11,6 @@ import (
 	"github.com/onyx-dot-app/onyx/terraform-provider-onyx/internal/client"
 )
 
-// ccPairDependencies is the connector and credential every pair needs.
-//
-// The source is mock_connector, a test fixture that Onyx registers only in
-// test mode. Test mode skips the connector's real validate_connector_settings,
-// so the test exercises the whole lifecycle without a live source.
 const ccPairDependencies = `
 resource "onyx_connector" "test" {
   name                      = "tf-acc-ccpair-connector"
@@ -128,8 +123,6 @@ resource "onyx_cc_pair" "test" {
 	})
 }
 
-// testAccCheckCCPairIsNotConnectorID guards the create endpoint's no-op
-// branch, which answers success=false and returns the connector id.
 func testAccCheckCCPairIsNotConnectorID() resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		pair, ok := s.RootModule().Resources["onyx_cc_pair.test"]
@@ -147,9 +140,6 @@ func testAccCheckCCPairIsNotConnectorID() resource.TestCheckFunc {
 	}
 }
 
-// testAccCheckCCPairDestroyed proves the destroy waited for Celery. The row
-// survives a deletion attempt until the background task clears it, so a
-// destroy that returned early would still find the pair here.
 func testAccCheckCCPairDestroyed(t *testing.T) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		c := testAccClient(t)

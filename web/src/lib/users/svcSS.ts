@@ -30,7 +30,6 @@ export function processCookies(cookies: ReadonlyRequestCookies): string {
     .map((cookie) => `${cookie.name}=${cookie.value}`)
     .join("; ");
 
-  // Inject debug auth cookie for local development against remote backend (only if not already present)
   if (process.env.DEBUG_AUTH_COOKIE && process.env.NODE_ENV === "development") {
     const hasAuthCookie = cookieString
       .split(/;\s*/)

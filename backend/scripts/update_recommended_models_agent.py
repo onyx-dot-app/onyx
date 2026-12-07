@@ -197,7 +197,6 @@ Fix these problems and try again:
 
 FAILURE_CONTEXT_CHARS = 60_000
 FAILURE_JOB_TAIL_LINES = 50
-# `gh run view --log-failed` prefixes each line with "<job>\t<step>\t<timestamp> ".
 _LOG_LINE_RE = re.compile(r"^(?P<job>[^\t]*)\t[^\t]*\t\S+Z ?(?P<text>.*)$")
 _PYTEST_FAILURES_RE = re.compile(r"^=+ FAILURES =+$")
 _PYTEST_SECTION_END_RE = re.compile(r"^(-+ Captured |=+ )")
@@ -238,7 +237,6 @@ def extract_failure_context(log: str, limit: int = FAILURE_CONTEXT_CHARS) -> str
         blocks.append("\n".join(block))
     if not blocks:
         return log[-limit:]
-    # A retried job repeats the same failure.
     unique_blocks = list(dict.fromkeys(blocks))
     other_jobs = [
         "\n".join([f"[{job}] (no pytest failure; last lines)", *tail])
@@ -248,8 +246,6 @@ def extract_failure_context(log: str, limit: int = FAILURE_CONTEXT_CHARS) -> str
     return "\n".join([*header, *unique_blocks, *other_jobs])[:limit]
 
 
-# Names are provider model ids — anything with braces, spaces, or commas is a
-# formatting glitch, not a pick.
 VALID_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9./_-]*$")
 _NON_ALNUM_RE = re.compile(r"[^a-z0-9]")
 
@@ -285,9 +281,6 @@ def build_catalog_digest(
                 flags.append("expired")
             elif model.expiration_date:
                 flags.append(f"expires {model.expiration_date}")
-            # OpenRouter prices are USD per token; report per million tokens.
-            # Keep "?" for missing values so an unknown price isn't mistaken
-            # for a free tier.
             raw_price: Any = model.pricing.get("prompt")
             if raw_price is None:
                 prompt_price = "?"
@@ -335,8 +328,6 @@ def _alias_to_native(
         if keep_full or vendor in vendors:
             aliases.update(dict.fromkeys(names, native))
         else:
-            # Keyed loosely: another section's transform may have turned
-            # "claude-opus-5.5" into "claude-opus-5-5".
             foreign.update({_loose_key(name): vendor for name in names})
     return aliases, foreign
 
@@ -438,7 +429,6 @@ def _build_provider_section(
                 deduped.insert(0, RecommendedModel(name=default_name))
                 seen.add(default_name)
 
-    # default_model first
     deduped.sort(key=lambda m: m.name != default_name)
 
     catalog_by_native: dict[str, CatalogModel] = {
@@ -464,7 +454,6 @@ def _build_provider_section(
                 "premium tiers may only be additional visible models"
             )
 
-    # Soft checks: recommend, don't reject
     for model in deduped:
         entry = catalog_by_native.get(model.name)
         if entry is None:
@@ -677,7 +666,7 @@ def main(argv: list[str] | None = None) -> int:
             reasoning_effort=args.reasoning_effort,
             response_id=args.resume,
         )
-        args.resume = None  # resume applies to the first call only
+        args.resume = None
         try:
             agent_output = json.loads(extract_output_text(response))
             recommendations, rationales, warnings = validate_and_build(

@@ -206,7 +206,6 @@ def test_cell_observations_and_closing_render_in_call_order(
         for turn, delta in deltas
         if delta.status is not None
     ]
-    # Each observation is its own card; the closing record follows the last one.
     assert finals == [
         (0, "running", 0, False),
         (1, "running", 1, False),
@@ -214,7 +213,6 @@ def test_cell_observations_and_closing_render_in_call_order(
     ]
     wait_card = [p for p in live if p.placement.turn_index == 1]
     shape = _shape(wait_card)
-    # The running call stays open in the observation and the closing completes it.
     first_end = shape.index(("section_end", 1, None))
     assert ("section_end", 1, 0) not in shape[:first_end]
     assert shape[first_end + 1 :] == [
@@ -230,11 +228,8 @@ def test_cell_observations_and_closing_render_in_call_order(
     ]
     closing_stdout = deltas[-2][1]
     assert closing_stdout.stdout == "third\n" and closing_stdout.status is None
-    # The card counts the calls the cell started.
     assert deltas[-1][1].tool_call_count == 2
 
-    # Replay renders the saved closing record once, after the card's section
-    # end, as live does.
     projected = project_response(run.snapshot(), tool_ids={})
     assert projected.response is not None
     replayed = replay_response(projected.response, {}, {}, {})
@@ -425,5 +420,4 @@ def test_a_chat_with_code_mode_calls_under_other_names_loads(
     error."""
     replayed = _replay(run_name, wait_name)
     assert not [p for p in replayed if isinstance(p.obj, packets.CodeModeStart)]
-    # Each call keeps its card, and the answer follows them.
     assert {p.placement.turn_index for p in replayed} == {0, 1, 2}

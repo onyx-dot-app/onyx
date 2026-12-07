@@ -103,7 +103,7 @@ class ToolEnv:
     cc_pair: ConnectorCredentialPair
     session_current: ChatSession
     session_other: ChatSession
-    msg_cited: ChatMessage  # in session_other; cites sd_a and sd_b, retrieved sd_c too
+    msg_cited: ChatMessage
     sd_a: SearchDoc
     sd_b: SearchDoc
     sd_c: SearchDoc
@@ -206,7 +206,6 @@ def tool_env(
         sd_c=sd_c,
     )
 
-    # A failed statement leaves the session's transaction aborted.
     db_session.rollback()
     cleanup_cc_pair(db_session, cc_pair)
     for session in (session_current, session_other):
@@ -273,7 +272,6 @@ def test_document_rows_and_truncation(tool_env: ToolEnv) -> None:
     assert f"Runbook 0 {tag}" in text
     assert f"Runbook 1 {tag}" in text
     assert f"https://example.com/pgtool_run_doc_0_{tag}" in text
-    # Newest first.
     assert text.index(f"Runbook 0 {tag}") < text.index(f"Runbook 1 {tag}")
 
 
@@ -292,7 +290,6 @@ def test_list_filters(tool_env: ToolEnv) -> None:
         title_contains=[f"Runbook 0 {tag}", f"Runbook 1 {tag}"],
     )
     assert "2 matching documents" in both
-    # One value still works without a list.
     one = _run(tool, table="document", title_contains=f"Runbook 1 {tag}")
     assert "1 matching documents" in one
 
@@ -302,7 +299,6 @@ def test_list_filters(tool_env: ToolEnv) -> None:
     assert "at most 20 values" in _run_error(
         tool, table="document", title_contains=[str(i) for i in range(21)]
     )
-    # Each value is checked like a single one.
     assert "Invalid source_type" in _run_error(
         tool, table="document", source_type=["web", "not-a-source"]
     )
@@ -319,7 +315,6 @@ def test_document_order_by(tool_env: ToolEnv) -> None:
     cursor = _next_cursor(oldest)
     assert cursor is not None
 
-    # A cursor continues only its own order.
     assert "different filters" in _run_error(
         tool, table="document", title_contains=tag, cursor=cursor
     )
@@ -352,7 +347,6 @@ def test_document_paging(tool_env: ToolEnv) -> None:
     cursor = _next_cursor(first)
     assert cursor is not None
 
-    # The page size may change between pages; the filters may not.
     last = _run(tool, table="document", title_contains=tag, limit=5, cursor=cursor)
     assert last.startswith("The last 1 matching documents:")
     assert f"Runbook 1 {tag}" in last
@@ -373,7 +367,6 @@ def test_document_paging(tool_env: ToolEnv) -> None:
         tool, table="chat_session", cursor=cursor
     )
 
-    # A cursor is tied to the agent's scope, too.
     scoped = _scoped_tool(
         tool_env, DocumentScope(attached_document_ids=[f"pgtool_run_doc_1_{tag}"])
     )
@@ -392,11 +385,9 @@ def test_listed_documents_are_citable(tool_env: ToolEnv) -> None:
         {"table": "document", "title_contains": tag},
     )
     assert isinstance(result.details, SearchDocsResponse)
-    # A doc already cited keeps its number; new docs draw from this call's block.
     assert result.details.citation_mapping == {105: doc_0, 4: doc_1}
     assert [d.document_id for d in result.details.search_docs] == [doc_0, doc_1]
     assert result.details.search_docs[0].source_type == DocumentSource.WEB
-    # The chat sidebar hides documents without a score.
     assert all(d.score is not None for d in result.details.search_docs)
     assert f"[105] Runbook 0 {tag}" in result.content
     assert f"[4] Runbook 1 {tag}" in result.content
@@ -487,7 +478,6 @@ def test_scoped_tool_counts_only_the_knowledge(tool_env: ToolEnv) -> None:
     assert f"Runbook 0 {tag}" in listed
     assert f"Runbook 1 {tag}" not in listed
 
-    # Chat history is the user's own and is never scoped.
     sessions = _run(tool, table="chat_session", description_contains=tag)
     assert not sessions.startswith("Results are limited")
 
@@ -515,7 +505,6 @@ def test_chat_session_query_excludes_current(tool_env: ToolEnv) -> None:
     assert f"/chat/{tool_env.session_other.id}" in text
     assert f"Current conversation {tag}" not in text
 
-    # Without the exclusion, both sessions match.
     unexcluded = _run(tool_env.tool, table="chat_session", description_contains=tag)
     assert f"Current conversation {tag}" in unexcluded
 

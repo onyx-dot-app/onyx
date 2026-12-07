@@ -14,7 +14,6 @@ function recent(id: string, name: string): ProjectFile {
   return makeProjectFile({ id, name, file_id: id });
 }
 
-// Chosen action fires only after the modal reports dismissal (iOS presentation-conflict guard).
 function fireDismiss() {
   fireEvent(screen.UNSAFE_getByType(Modal), "dismiss");
 }
@@ -86,11 +85,9 @@ describe("FilePickerSheet", () => {
     expect(screen.getByText("Uploading…")).toBeTruthy();
     expect(screen.getByText("Indexing…")).toBeTruthy();
 
-    // No server id yet → disabled, nothing to defer.
     fireEvent.press(screen.getByText("uploading.pdf"));
     expect(props.onPickRecent).not.toHaveBeenCalled();
 
-    // Indexing (has a server id) → pickable.
     fireEvent.press(screen.getByText("indexing.pdf"));
     fireDismiss();
     expect(props.onPickRecent).toHaveBeenCalledWith("idx");

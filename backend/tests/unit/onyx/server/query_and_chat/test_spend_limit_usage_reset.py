@@ -43,8 +43,6 @@ class _FixedDatetime(datetime):
 
 @pytest.fixture(autouse=True)
 def _freeze_clock(monkeypatch: pytest.MonkeyPatch) -> None:
-    # exhausted_windows reads the clock; a read across UTC midnight would move
-    # the daily window past the reset.
     monkeypatch.setattr(token_limit, "datetime", _FixedDatetime)
 
 
@@ -67,7 +65,6 @@ def _limit(
 
 def test_usage_start_is_reset_bucket_inside_period() -> None:
     assert get_limit_usage_start(_NOW, MONTHLY, _RESET) == _RESET_DAY
-    # A naive reset reads as UTC.
     assert (
         get_limit_usage_start(_NOW, MONTHLY, _RESET.replace(tzinfo=None)) == _RESET_DAY
     )
@@ -88,7 +85,6 @@ def test_reset_day_counts_only_usage_after_reset() -> None:
         (_RESET_DAY + timedelta(days=1), 30.0),
     ]
     assert sum_limit_usage(buckets, _NOW, MONTHLY, _RESET, 100.0) == 80.0
-    # The reset day's bucket never goes below 0.
     assert sum_limit_usage(buckets, _NOW, MONTHLY, _RESET, 400.0) == 30.0
 
 
@@ -118,7 +114,6 @@ def test_per_user_limit_uses_user_baseline() -> None:
     assert not exhausted_windows(
         budget_windows([limit], None, {11: UsageBaseline(cost_cents=150)}), usage
     )
-    # Without the user's baseline the whole reset day counts.
     assert exhausted_windows(budget_windows([limit]), usage)
 
 

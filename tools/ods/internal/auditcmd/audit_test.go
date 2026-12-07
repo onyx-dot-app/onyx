@@ -21,7 +21,6 @@ const criticalAlert = `[{
   "security_vulnerability": {"severity": "critical"}
 }]`
 
-// requireCommandError asserts err is a commandError logged as want.
 func requireCommandError(t *testing.T, err error, want string) {
 	t.Helper()
 	var cmdErr *commandError
@@ -38,7 +37,7 @@ func TestRunAudit_exitDecision(t *testing.T) {
 		name      string
 		failOn    string
 		allowlist string
-		wantErr   string // empty means the audit passes
+		wantErr   string
 	}{
 		{
 			name:      "critical finding blocks",
@@ -90,7 +89,6 @@ func TestRunAudit_exitDecision(t *testing.T) {
 
 func TestRunAudit_failures(t *testing.T) {
 	t.Run("invalid fail-on", func(t *testing.T) {
-		// The threshold is checked before any backend runs.
 		t.Setenv("PATH", t.TempDir())
 		err := runAudit(&AuditOptions{FailOn: "severe"}, &bytes.Buffer{}, &bytes.Buffer{})
 		requireCommandError(t, err, `Invalid --fail-on "severe" (want critical, high, moderate, or low)`)
@@ -106,8 +104,6 @@ func TestRunAudit_failures(t *testing.T) {
 	})
 }
 
-// fakeDockerWithEmptyImage installs a docker whose image ref is local and saves
-// as an image holding no packages.
 func fakeDockerWithEmptyImage(t *testing.T, bin, ref string) {
 	t.Helper()
 	layer, err := crane.Layer(map[string][]byte{"etc/motd": []byte("hello")})

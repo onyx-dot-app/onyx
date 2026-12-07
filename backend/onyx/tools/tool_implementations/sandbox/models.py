@@ -54,7 +54,6 @@ class VmChatFile(BaseModel):
     path: str
 
 
-# The largest search result file that a sandbox chat copies into its VM.
 SEARCH_FILE_MAX_BYTES = 100 << 20
 
 
@@ -63,19 +62,12 @@ class SearchResultFile(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    # The title of the first result that shows it.
     title: str
-    # The file record's size; None: not recorded.
     size: int | None
-    # The file record's last write.
     updated_at: datetime
-    # The shown results' documents that have this file.
     document_ids: tuple[str, ...]
 
 
-# Offers a search's files (by file store ID) to the sandbox chat's turn, which
-# copies them into the VM in the background; gives the path, relative to the
-# working directory, of each file that it copies.
 SearchFileOffer = Callable[[Mapping[str, SearchResultFile]], dict[str, str]]
 
 
@@ -139,11 +131,7 @@ class SandboxExecResult(ExecCommandOutput):
     """Saved details of a call of a shell tool (SHELL_SHAPES)."""
 
     type: Literal["sandbox_exec"] = "sandbox_exec"
-    # `output` is not all of the output: the call's output budget cut it,
-    # the byte cap (EXEC_CALL_OUTPUT_MAX_BYTES) dropped some, or the daemon
-    # lost some. In the full value, only the last two.
     truncated: bool = False
-    # Set, with an empty `output`, when the output went to the sandbox VM.
     spilled: Annotated[SpilledOutput | None, OMITTED_WHEN_NONE] = None
 
 
@@ -156,10 +144,8 @@ class CommandApprovalRequest(BaseModel):
     app_name: str
     action_type: str
     display_name: str
-    # Method, path and body of the request.
     arguments: dict[str, JsonValue]
     can_approve_for_command: bool
-    # When the proxy stops waiting and the request expires.
     expires_at: datetime
 
 
@@ -175,12 +161,10 @@ class CommandApprovalResolved(BaseModel):
     outcome: CommandApprovalOutcome
 
 
-# The names of the file tools (sandbox_tools.py), which the patch card shows.
 FileToolName = Literal["apply_patch", "edit", "write"]
 
 
 class ApplyPatchFileChange(BaseModel):
-    # Relative to the chat session directory.
     path: str
     change: Literal["add", "update", "delete"]
     move_path: str | None = None
@@ -193,13 +177,9 @@ class ApplyPatchResult(BaseModel):
     files: list[ApplyPatchFileChange]
 
 
-# Largest file that a publish copies to the file store.
 PUBLISH_FILES_MAX_BYTES = 100 << 20
-# Most files that one publish call publishes.
 PUBLISH_FILES_MAX_FILES = 25
-# Longest title that a publish keeps; it cuts a longer one.
 PUBLISH_FILES_MAX_TITLE_CHARS = 200
-# Longest version_reason that a save keeps; it cuts a longer one.
 VERSION_REASON_MAX_CHARS = 500
 _VERSION_REASON = "A short note on why this version exists, for the version history."
 
@@ -252,23 +232,14 @@ class PublishedFile(BaseModel):
     or the artifact tool) copied from the VM to the file store."""
 
     file_id: str
-    # The chat's artifact at this path and this file's version of it, from 1.
-    # Details saved without them have neither; such a file is an artifact of
-    # its own.
     artifact_id: UUID | None = None
     version: int | None = None
-    # The root chat that owns the artifact, which can be another chat than
-    # the one that published this version. Details saved without it have none.
     chat_id: UUID | None = None
-    # The file name, which the download keeps.
     name: str
     title: str | None = None
-    # Absolute and normalized.
     path: str
     size: int
     mime_type: str
-    # A JPEG of the file's first page, for a PDF, PowerPoint or Word file
-    # that rendered; it downloads from /chat/file/{thumbnail_file_id}.
     thumbnail_file_id: str | None = None
 
 
@@ -301,31 +272,16 @@ class PublishedFiles(BaseModel):
     files: list[PublishedFile]
 
 
-# library_list: the most entries of one page, and the default.
 ARTIFACTS_LIST_MAX_LIMIT = 50
 ARTIFACTS_LIST_DEFAULT_LIMIT = 25
-# The longest library_search query, and the longest name, path and chat
-# title that a page keeps; a version's title is at most
-# PUBLISH_FILES_MAX_TITLE_CHARS. ARTIFACTS_PATH_MAX_CHARS also bounds each
-# path, url, file ID or name that the artifact tool takes: its results echo
-# them and are never spilled.
 ARTIFACTS_QUERY_MAX_CHARS = 200
 ARTIFACTS_NAME_MAX_CHARS = 200
 ARTIFACTS_PATH_MAX_CHARS = 300
 ARTIFACTS_CHAT_TITLE_MAX_CHARS = 200
-# The most extensions that one file type filter takes.
 ARTIFACTS_MAX_FILE_TYPES = 50
-# The longest result of a list, search, read or find: a list or search page
-# drops its last entries to fit, and a read or find stops its text there.
-# Below spill.RESULT_MAX_CHARS, the spill limit of one result, and the spill
-# exempts these tools, so the step's budget does not spill one either.
 ARTIFACT_RESULT_MAX_CHARS = 40_000
-# Model text that a result or its error can echo. Such a result may never
-# spill, so the text has a cap.
 EchoedText = Annotated[str, Field(max_length=ARTIFACTS_PATH_MAX_CHARS)]
 
-# The kind of a published file, from the extension of its name. Image tool
-# outputs are not artifacts, so no type is kept for them.
 ArtifactType = Literal["image", "sheet", "slides", "report", "other"]
 ARTIFACT_TYPE_EXTENSIONS: dict[ArtifactType, frozenset[str]] = {
     "image": frozenset(
@@ -369,9 +325,6 @@ def artifact_type(file_name: str) -> ArtifactType:
     )
 
 
-# The path of a link to an artifact, or to one of its versions: the web app
-# opens it in the output panel (web/src/app/app/artifacts), on any origin.
-# The web's parseArtifactLink takes the same paths.
 _ARTIFACT_URL_PATH = re.compile(
     r"/app/artifacts/(?P<id>[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-"
     r"[0-9a-f]{12})(?:/v(?P<version>[0-9]+))?/?",
@@ -403,12 +356,10 @@ def _filter_time_in_utc(value: datetime) -> datetime:
     try:
         return datetime_to_utc(value)
     except OverflowError:
-        # Such as year 1 with a positive offset.
         raise ValueError("the time in UTC is outside years 1 to 9999") from None
 
 
 _UtcDatetime = Annotated[datetime, AfterValidator(_filter_time_in_utc)]
-# Extensions match in any case, with or without the dot.
 _FileTypes = Annotated[
     list[Annotated[str, AfterValidator(lambda ext: ext.strip().lstrip(".").lower())]],
     Field(max_length=ARTIFACTS_MAX_FILE_TYPES),
@@ -463,7 +414,6 @@ class LibraryListArguments(BaseModel):
         description="The next_cursor of the previous page, with the same "
         "arguments otherwise.",
     )
-    # The tool clamps the limit.
     limit: int = Field(
         default=ARTIFACTS_LIST_DEFAULT_LIMIT,
         description=f"The most files to return, from 1 to {ARTIFACTS_LIST_MAX_LIMIT}.",
@@ -522,7 +472,6 @@ class ArtifactById(BaseModel):
     artifact_id: UUID
 
 
-# The artifact that a publish adds a version to.
 ArtifactTarget = ArtifactAtPath | ArtifactById
 
 
@@ -569,8 +518,6 @@ class _SizeCursor(_CursorBase):
     key: int
 
 
-# Where a page of library_list ends: the sort, and the last entry's sort key
-# and artifact. A cursor is its JSON in base64url.
 ArtifactCursor = Annotated[
     _TimeCursor | _NameCursor | _SizeCursor, Field(discriminator="sort")
 ]
@@ -581,30 +528,20 @@ class ListedArtifact(BaseModel):
     """A published file in an library_list page, or the file that a copy,
     read or find looks up: one version of an artifact."""
 
-    # The artifact's ID, the same for every version.
     library_file_id: UUID
     file_id: str
-    # More than 1: older versions exist.
     version_number: int
-    # The artifact's newest available version, in a lookup
-    # (db/chat.py:get_user_published_file); a list page has none, because
-    # it shows the newest.
     latest_version_number: Annotated[int | None, OMITTED_WHEN_NONE] = None
-    # The artifact's name: a rename's, else the file record's. A result
-    # shows it, the chat title and the path cut (shown_artifact).
     file_name: str
     title: str | None
     artifact_type: ArtifactType
     mime_type: str
     file_size_bytes: int
-    # The artifact's first publish and latest change (publish or rename).
     created_at: datetime
     modified_at: datetime
     chat_id: UUID
     chat_title: str | None
-    # published_display_path of the artifact's path.
     path: str
-    # artifact_url of this version.
     url: str
 
 
@@ -629,11 +566,9 @@ class ArtifactList(BaseModel):
     """What library_list returns."""
 
     files: list[ListedArtifact]
-    # None: no more files.
     next_cursor: str | None
 
 
-# library_prepare_materialize: the most items of one call.
 ARTIFACTS_MATERIALIZE_MAX_ITEMS = 20
 _DIRECTORY_RULE = (
     f"in the working directory, outside {CHAT_FILES_DIR}/ or in {ARTIFACT_FILES_DIR}/"
@@ -733,15 +668,12 @@ class MaterializedItem(BaseModel):
 
     library_file_id: Annotated[UUID | None, OMITTED_WHEN_NONE] = None
     file_id: Annotated[str | None, OMITTED_WHEN_NONE] = None
-    # The version copied; for a refused item, the version that it asked for.
     version_number: Annotated[int | None, OMITTED_WHEN_NONE] = None
     file_name: Annotated[str | None, OMITTED_WHEN_NONE] = None
-    # Relative to the working directory.
     path: Annotated[str | None, OMITTED_WHEN_NONE] = None
     file_size_bytes: Annotated[int | None, OMITTED_WHEN_NONE] = None
     mime_type: Annotated[str | None, OMITTED_WHEN_NONE] = None
     url: Annotated[str | None, OMITTED_WHEN_NONE] = None
-    # cached: the same file was already at the path; nothing was written.
     status: Literal["written", "cached", "error"]
     error: Annotated[str | None, OMITTED_WHEN_NONE] = None
 
@@ -752,12 +684,9 @@ class MaterializedItems(BaseModel):
     items: list[MaterializedItem]
 
 
-# The arguments of the artifact tool's publish that name its file, or its
-# files; the renderer reads them for the publish card.
 ARTIFACT_PUBLISH_PATHS = ("file_path", "file_paths")
 
 
-# library_manage_library: the most operations of one call.
 MANAGE_LIBRARY_MAX_OPERATIONS = 20
 
 
@@ -768,8 +697,6 @@ class LibraryFileTarget(ArtifactFileReference):
     kind: Literal["file"] = "file"
 
 
-# A delete removes every version, so a target that names a version names
-# the newest one.
 DELETE_OF_A_VERSION = (
     "delete removes every version, so name the file by its newest version"
 )
@@ -802,7 +729,6 @@ _NEW_FILE_NAME = (
 )
 
 
-# Adds a copy of an older version as the newest version.
 class RestoreVersionOperation(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -816,8 +742,6 @@ class RestoreVersionOperation(BaseModel):
     version_reason: str | None = Field(default=None, description=_VERSION_REASON)
 
 
-# A stored file by its ID. The stored record gives its size and type, so the
-# ones given here are not used.
 class FileUri(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -825,14 +749,11 @@ class FileUri(BaseModel):
         description="The file ID of a version of any of your published files, "
         "or its url."
     )
-    # Not used: the operation's own file_name renames.
     file_name: str | None = None
     file_size_bytes: int | None = None
     mime_type: str | None = None
 
 
-# Adds a copy of a stored version, of this or another artifact, as the newest
-# version.
 class UpdateOperation(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -870,14 +791,11 @@ class ManageResult(BaseModel):
     ok: bool
     error: Annotated[str | None, OMITTED_WHEN_NONE] = None
     library_file_id: Annotated[UUID | None, OMITTED_WHEN_NONE] = None
-    # The artifact's version that the operation read or added.
     file_id: Annotated[str | None, OMITTED_WHEN_NONE] = None
     version_number: Annotated[int | None, OMITTED_WHEN_NONE] = None
     file_name: Annotated[str | None, OMITTED_WHEN_NONE] = None
     url: Annotated[str | None, OMITTED_WHEN_NONE] = None
-    # The added version's, as saved.
     version_reason: Annotated[str | None, OMITTED_WHEN_NONE] = None
-    # A delete's: the versions that it deleted.
     deleted_versions: Annotated[int | None, OMITTED_WHEN_NONE] = None
 
 
@@ -887,16 +805,12 @@ class ManageResults(BaseModel):
     results: list[ManageResult]
 
 
-# library_read and library_find: the most items of one call.
 ARTIFACT_TEXT_MAX_ITEMS = 5
 # library_read: the lines of an item by default and at most, and the longest
 # line that it shows whole.
 READ_DEFAULT_LINES = 400
 READ_MAX_LINES = 2_000
 READ_LINE_MAX_CHARS = 1_000
-# library_find: the longest pattern, the matches of an item by default and
-# at most, the context lines on each side at most, the longest line that it
-# shows whole, and the time that the matching of one item may take.
 FIND_PATTERN_MAX_CHARS = 500
 FIND_DEFAULT_MATCHES = 20
 FIND_MAX_MATCHES = 100
@@ -1020,19 +934,11 @@ class ReadText(BaseModel):
 
     file: ListedArtifact
     total_lines: int
-    # None: the file's format has no pages.
     total_pages: int | None
     start_line: int
-    # The last line shown; start_line - 1 when none is.
     end_line: int
-    # Numbered lines, as `cat -n` prints them, with a `--- page N ---` line
-    # where each page starts.
     text: str
-    # The next line to read; None: the text ends at the file's last line, or
-    # in pages mode at the last line of the pages.
     next_start_line: int | None
-    # The stored text stopped at ARTIFACT_TEXT_MAX_CHARS, or a sheet stopped
-    # at MAX_XLSX_CELLS_PER_SHEET.
     truncated: bool
 
 
@@ -1056,18 +962,11 @@ class FoundText(BaseModel):
     """The matches of one library_find item."""
 
     file: ListedArtifact
-    # The matching lines that the search reached, the skipped ones included.
     total_matches_seen: int
     matches: list[FindMatch]
-    # The match_offset that shows the next matches; None: no more.
     next_match_offset: int | None
-    # The search stopped at its time limit, before the line `reached_line`.
-    # Matches before it can be unshown (next_match_offset); once those are
-    # shown, a search from start_line=reached_line, match_offset 0, continues.
     timed_out: bool
     reached_line: Annotated[int | None, OMITTED_WHEN_NONE] = None
-    # The stored text stopped at ARTIFACT_TEXT_MAX_CHARS, or a sheet stopped
-    # at MAX_XLSX_CELLS_PER_SHEET.
     truncated: bool
 
 
@@ -1077,12 +976,6 @@ class ArtifactsFound(BaseModel):
     items: list[FoundText]
 
 
-# library_search: the most queries and file references of one call; the
-# results by default and at most on one page; the files that a search ranks
-# (its window), which its pages and sorts go through; the newest files of the
-# user that a search reaches; the chunks that each retrieval of a content
-# query gives and the most retrievals of one query; the snippets of a file
-# and the longest snippet.
 LIBRARY_SEARCH_MAX_QUERIES = 3
 LIBRARY_SEARCH_MAX_FILE_REFS = 20
 LIBRARY_SEARCH_DEFAULT_TOP_K = 10
@@ -1154,7 +1047,6 @@ class LibrarySearchArguments(BaseModel):
     sort_order: SortOrder = Field(
         default="desc", description="For the sorts other than relevance."
     )
-    # The tool clamps top_k.
     top_k: int = Field(
         default=LIBRARY_SEARCH_DEFAULT_TOP_K,
         description=f"The most results, from 1 to {LIBRARY_SEARCH_MAX_TOP_K}.",
@@ -1177,12 +1069,8 @@ class LibrarySearchHit(BaseModel):
     """A file that a search found, at its newest available version."""
 
     file: ListedArtifact
-    # The fused rank score (reciprocal rank fusion over the queries).
     score: float
-    # False: the newest version is not in the search index yet, so the
-    # content search missed it or matched an older version.
     content_indexed: bool
-    # Text of the file's best matching chunks; none for metadata_only.
     snippets: Annotated[list[str] | None, OMITTED_WHEN_NONE] = None
 
 
@@ -1190,19 +1078,11 @@ class LibrarySearchResult(BaseModel):
     """What library_search returns."""
 
     results: list[LibrarySearchHit]
-    # None: no more results.
     next_cursor: str | None
-    # False: the user has more than LIBRARY_SEARCH_MAX_CANDIDATES files in
-    # scope, and only the newest were searched.
     complete: bool
-    # Set when the deployment has no search index: only names and titles
-    # matched.
     content_search: Annotated[Literal["unavailable"] | None, OMITTED_WHEN_NONE] = None
 
 
-# The arguments of each operation over the user's published files
-# (artifact_operations.run_operation): each library tool takes one, and the
-# artifact tool's arguments give one (ArtifactArguments.request).
 LibraryRequest = (
     LibraryCreateLibraryFileArguments
     | LibraryReplaceLibraryFileArguments
@@ -1223,7 +1103,6 @@ class PublishedArtifact(BaseModel):
     version_number: int
     file_name: str
     title: str | None
-    # published_display_path of the artifact's path.
     path: str
     url: str
 
@@ -1248,7 +1127,6 @@ class ArtifactPublished(BaseModel):
                     url=artifact_url(file.artifact_id, file.version),
                 )
                 for file in published
-                # A new publish always has both.
                 if file.artifact_id is not None and file.version is not None
             ]
         )
@@ -1261,7 +1139,6 @@ _BROWSER_SCRIPT_DESCRIPTION_MAX_CHARS = 80
 _BROWSER_MAX_SELECTOR_CHARS = 2048
 _BROWSER_MAX_LIST_ITEMS = 100
 _BROWSER_MAX_UPLOAD_PATHS = 20
-# The service's default and largest wait of one call.
 BROWSER_DEFAULT_TIMEOUT_MS = 15_000
 BROWSER_MAX_TIMEOUT_MS = 60_000
 
@@ -1410,7 +1287,6 @@ class BrowserWaitForArguments(BrowserTimeoutArguments):
 
 
 class BrowserEvaluateArguments(BrowserTimeoutArguments):
-    # For the reader of the chat, so it stays out of the service params.
     description: str = Field(
         min_length=1,
         max_length=_BROWSER_SCRIPT_DESCRIPTION_MAX_CHARS,

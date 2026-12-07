@@ -28,7 +28,6 @@ function respond(body: TargetedReindexJobStatus | null): Response {
   } as Response;
 }
 
-// Advances the poll sleeps until the wait settles.
 async function settle<T>(promise: Promise<T>): Promise<T> {
   let done = false;
   let value: T | undefined;
@@ -65,7 +64,6 @@ describe("waitForTargetedReindexJobs", () => {
     const outcome = await settle(waitForTargetedReindexJobs([1, 2]));
 
     expect(outcome).toEqual({ finished: true, resolved: 5, still_failing: 1 });
-    // The ended job is not read again.
     expect(fetchSpy).toHaveBeenCalledTimes(3);
   });
 

@@ -61,7 +61,6 @@ pytestmark = pytest.mark.skipif(
 _DOC_SET_PATH = "/manage/admin/document-set"
 _CONNECTOR_PATH = "/manage/admin/connector"
 _INGESTION_PATH = "/onyx-api/ingestion"
-# GATE 1 has its own wording, so asserting on this pins the denial to the scope check
 _CC_PAIR_SCOPE_DETAIL = "Connection not found for current user's permissions"
 
 
@@ -107,7 +106,6 @@ def module_reset() -> None:
 
 @pytest.fixture(scope="module")
 def env(module_reset: None) -> _ScopedEnv:  # noqa: ARG001
-    # first registered user is promoted to admin automatically
     admin_user = UserManager.create(name=ADMIN_USER_NAME)
     manager = UserManager.create(name="scoped_manager")
     managed_group = UserGroupManager.create(
@@ -116,8 +114,6 @@ def env(module_reset: None) -> _ScopedEnv:  # noqa: ARG001
     other_group = UserGroupManager.create(
         name="unmanaged", user_performing_action=admin_user
     )
-    # a freshly created group is still syncing, and every edit route 404s until it
-    # settles — start each test from a settled state rather than racing it
     UserGroupManager.wait_for_sync(
         user_performing_action=admin_user,
         user_groups_to_check=[managed_group, other_group],
@@ -255,7 +251,6 @@ def _owning_connector_keys(document_id: str) -> set[tuple[int, int]]:
 
 
 def test_admin_creates_public_cc_pair_bypasses_gate(env: _ScopedEnv) -> None:
-    # Control: a global holder is not scope-restricted (PUBLIC, no groups).
     CCPairManager.create_from_scratch(
         user_performing_action=env.admin, access_type=AccessType.PUBLIC, groups=[]
     )
@@ -296,7 +291,6 @@ def test_manager_cannot_create_public_cc_pair(env: _ScopedEnv) -> None:
 
 
 def test_manager_cannot_create_cc_pair_without_groups(env: _ScopedEnv) -> None:
-    # Fail-closed: a PRIVATE cc_pair in zero groups has no managed scope.
     connector_id, credential_id = _build_connector_and_credential(env.manager)
     path = f"/manage/connector/{connector_id}/credential/{credential_id}"
     resp = call_endpoint(
@@ -410,8 +404,6 @@ def test_manager_edits_own_groupless_doc_set(env: _ScopedEnv) -> None:
     body = _doc_set_body(
         is_public=False, groups=[], cc_pair_ids=[cc_pair.id], doc_set_id=doc_set.id
     )
-    # first call detaches (scope gate, current groups still managed); second edits it
-    # in place with no groups left, which only the creator path admits
     _patch_doc_set_ok(env, body, doc_set)
 
     body["name"] = f"ds-renamed-{uuid4()}"
@@ -508,7 +500,6 @@ def test_manager_cannot_delete_doc_set(env: _ScopedEnv) -> None:
     doc_set = _create_synced_doc_set(
         env, groups=[env.managed_group.id], cc_pair_ids=[cc_pair.id]
     )
-    # Owns it, but it is still shared into a group — delete stays admin-only.
     path = f"{_DOC_SET_PATH}/{doc_set.id}"
     resp = call_endpoint("DELETE", path, None, env.manager.headers, env.manager.cookies)
     assert_response(resp, "DELETE", path, "manager", "denied")
@@ -528,7 +519,6 @@ def test_manager_cannot_delete_cc_pair_of_unmanaged_group(env: _ScopedEnv) -> No
         env.manager.headers,
         env.manager.cookies,
     )
-    # the EDIT fetch hides the pair, so the route answers as if it were gone
     assert resp.status_code == 404, resp.text
     assert _cc_pair_status(cc_pair.id) != "DELETING"
 
@@ -640,8 +630,6 @@ def test_plain_member_cannot_read_credentials(env: _ScopedEnv) -> None:
 
 
 def test_manager_pauses_own_managed_cc_pair(env: _ScopedEnv) -> None:
-    # Pause/status (mutate routes) authorize via the re-keyed read/editable filter,
-    # not a separate scope check — so managed-scope access gates mutation too.
     cc_pair = CCPairManager.create_from_scratch(
         user_performing_action=env.manager,
         access_type=AccessType.PRIVATE,
@@ -651,7 +639,6 @@ def test_manager_pauses_own_managed_cc_pair(env: _ScopedEnv) -> None:
 
 
 def test_manager_cannot_pause_unmanaged_cc_pair(env: _ScopedEnv) -> None:
-    # Admin owns a PRIVATE cc_pair in a group the manager does not manage.
     admin_cc_pair = CCPairManager.create_from_scratch(
         user_performing_action=env.admin,
         access_type=AccessType.PRIVATE,
@@ -700,7 +687,6 @@ def test_status_route_rejects_deleting_even_for_admin(env: _ScopedEnv) -> None:
 
 
 def test_plain_member_cannot_create_doc_set(env: _ScopedEnv) -> None:
-    # A group member without is_manager has NONE authority — rejected at GATE 1.
     member = UserManager.create(name="plain_member")
     UserGroupManager.add_users(
         env.managed_group, [member.id], user_performing_action=env.admin
@@ -726,7 +712,6 @@ def test_admin_cc_pair_detail_carries_permissions_map(env: _ScopedEnv) -> None:
     assert resp.status_code == 200
 
     body = resp.json()
-    # admin holds global MANAGE_CONNECTORS, so every action is allowed
     assert body["permissions"] == {
         "operate": True,
         "edit": True,
@@ -997,7 +982,6 @@ def test_manager_cannot_ingest_over_unmanaged_pairs_document(env: _ScopedEnv) ->
     assert resp.status_code == 403, resp.text
     assert resp.json()["detail"] == _CC_PAIR_SCOPE_DETAIL, resp.text
 
-    # side effects too: a gate placed after the pipeline would still 403
     assert _document_semantic_id(document_id) == "original"
     assert (
         managed_pair.connector_id,
@@ -1142,7 +1126,6 @@ def test_manager_cannot_ingest_over_a_user_file(env: _ScopedEnv) -> None:
 
 
 def test_admin_ingests_over_any_pairs_document(env: _ScopedEnv) -> None:
-    # Control: a global holder is not scope-restricted by the owning-pair gate.
     victim_pair = CCPairManager.create_from_scratch(
         user_performing_action=env.admin,
         access_type=AccessType.PRIVATE,

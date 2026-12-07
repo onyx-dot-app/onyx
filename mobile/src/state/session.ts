@@ -26,7 +26,6 @@ export const useSession = create<SessionState>((set) => ({
   serverUrl: getStoredServerUrl(),
   setStatus: (status) => set({ status }),
   setServerUrl: (serverUrl) => {
-    // Persist before the React update so `getBaseUrl` sees it on the very next request.
     if (serverUrl === null) {
       appStorage.remove(SERVER_URL_KEY);
     } else {

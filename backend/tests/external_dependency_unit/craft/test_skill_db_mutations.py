@@ -448,13 +448,11 @@ def test_installation_policies_preserve_choices_through_updates(
     assert not skill_user_states(user, [skill.id], db_session)[skill.id].enabled
     set_skill_installation_policy(skill, PluginInstallationPolicy.DEFAULT, db_session)
     assert skill_user_states(user, [skill.id], db_session)[skill.id].enabled
-    # New users inherit the policy without preference rows.
     newcomer = make_user(db_session)
     assert skill_user_states(newcomer, [skill.id], db_session)[skill.id].enabled
     set_skill_enabled_for_user(
         skill_id=skill.id, enabled=False, user=user, db_session=db_session
     )
-    # A save needs edit access; an admin edits the published skill.
     editor = make_user(db_session, is_admin=True)
     replace_skill_bundle(
         skill=skill,
@@ -554,8 +552,6 @@ def test_toggle_rechecks_a_setting_committed_while_it_waited(
     skill = make_skill(db_session, is_public=True)
     db_session.commit()
 
-    # An admin holds the plugin and makes it REQUIRED, then commits after the
-    # toggle read the old setting and started to wait.
     plugin = lock_plugin(skill.id, db_session)
     assert plugin is not None
     plugin.installation_policy = PluginInstallationPolicy.REQUIRED
@@ -614,8 +610,6 @@ def test_publish_rename_retries_when_a_concurrent_write_takes_the_name(
     make_skill(db_session, name=name, is_public=True)
     db_session.commit()
 
-    # Another transaction publishes a plugin under the first free name and
-    # commits while the move waits on it.
     racer = make_skill(db_session, name=f"{name}-2", is_public=True)
     lock_plugin(racer.id, db_session)
     holder_pid = db_session.scalar(text("SELECT pg_backend_pid()"))
@@ -656,7 +650,6 @@ def test_toggle_lock_allows_concurrent_share_foreign_key_read(
     set_skill_enabled_for_user(
         skill_id=toggled.id, enabled=True, user=user, db_session=db_session
     )
-    # Keep the toggle transaction open while another request inserts a direct share.
     with Session(bind=db_session.get_bind()) as sharing_session:
         sharing_session.execute(text("SET LOCAL lock_timeout = '1s'"))
         sharing_session.add(

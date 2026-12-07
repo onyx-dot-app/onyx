@@ -101,10 +101,6 @@ def test_load_user_file_empty_plaintext_falls_back_to_original_bytes(
     fall through to the original-bytes path so the file reader still
     receives the real file content.
     """
-    # Use an image mime type so the fallback path's chat_file_type is
-    # distinguishable from PLAIN_TEXT (the type that would be set on the
-    # cache-hit branch).  This makes the regression observable in both
-    # `content` AND `file_type`.
     file_store, user_file = _build_load_user_file_mocks(
         plaintext_bytes=b"",
         original_bytes=b"\x89PNG\r\n\x1a\n-fake-png",
@@ -115,7 +111,6 @@ def test_load_user_file_empty_plaintext_falls_back_to_original_bytes(
     chat_file = load_user_file_content(user_file)
 
     assert chat_file.content == b"\x89PNG\r\n\x1a\n-fake-png"
-    # Original chat file type is preserved on fallback.
     assert chat_file.file_type == ChatFileType.IMAGE
 
 

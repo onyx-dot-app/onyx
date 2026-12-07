@@ -3,9 +3,8 @@ import { FileDescriptor, Message } from "@/app/app/types";
 export const SYSTEM_MESSAGE_ID = -3;
 export const SYSTEM_NODE_ID = -3;
 
-export type MessageTreeState = Map<number, Message>; // key is nodeId
+export type MessageTreeState = Map<number, Message>;
 
-// Keep live edits to surviving messages and restore the anchor's pre-send links.
 export function messageTreeAfterRejectedSend(
   before: MessageTreeState,
   live: MessageTreeState,
@@ -56,8 +55,6 @@ function updateParentInMap(
     const updatedParent = {
       ...parent,
       childrenNodeIds: updatedChildren,
-      // Update latestChild only if explicitly requested or if it's the only child,
-      // or if the child was newly added
       latestChildNodeId:
         makeLatest ||
         updatedChildren.length === 1 ||
@@ -83,7 +80,7 @@ export function upsertMessages(
   makeLatestChildMessage: boolean = false
 ): MessageTreeState {
   let newMessages = new Map(currentMessages);
-  let messagesToAddClones = messagesToAdd.map((msg) => ({ ...msg })); // Clone all incoming messages
+  let messagesToAddClones = messagesToAdd.map((msg) => ({ ...msg }));
 
   if (newMessages.size === 0 && messagesToAddClones.length > 0) {
     const firstMessage = messagesToAddClones[0];
@@ -96,7 +93,6 @@ export function upsertMessages(
         : SYSTEM_NODE_ID;
     const firstNodeId = firstMessage.nodeId;
 
-    // Check if system message needs to be added or already exists (e.g., from parentNodeId)
     if (!newMessages.has(systemNodeId)) {
       const dummySystemMessage: Message = {
         messageId: SYSTEM_MESSAGE_ID,
@@ -112,7 +108,6 @@ export function upsertMessages(
       };
       newMessages.set(dummySystemMessage.nodeId, dummySystemMessage);
     }
-    // Ensure the first message points to the system message if its parent was null
     if (!firstMessage) {
       console.error("No first message found in the message tree.");
       return newMessages;
@@ -123,15 +118,9 @@ export function upsertMessages(
   }
 
   messagesToAddClones.forEach((message) => {
-    // Add/update the message itself
     newMessages.set(message.nodeId, message);
 
-    // Update parent's children if the message has a parent
     if (message.parentNodeId !== null) {
-      // When adding multiple messages, only make the *first* one added potentially the latest,
-      // unless `makeLatestChildMessage` is true for all.
-      // Let's stick to the original logic: update parent, potentially making this message latest
-      // based on makeLatestChildMessage flag OR if it's a new child being added.
       updateParentInMap(
         newMessages,
         message.parentNodeId,
@@ -141,8 +130,6 @@ export function upsertMessages(
     }
   });
 
-  // Explicitly set the last message of the batch as the latest if requested,
-  // overriding previous updates within the loop if necessary.
   if (makeLatestChildMessage && messagesToAddClones.length > 0) {
     const lastMessage = messagesToAddClones[messagesToAddClones.length - 1];
     if (!lastMessage) {
@@ -190,8 +177,6 @@ export function restoreIncognitoMessages(
   const localQuestion = localChain.findLast(
     (message) => message.type === "user"
   );
-  // A reservation may reach the server before the reader attaches its IDs locally.
-  // Match only the active turn on the same parent branch.
   if (
     savedQuestion?.type === "user" &&
     localQuestion &&
@@ -260,11 +245,11 @@ export function setMessageAsLatest(
     console.warn(
       `Cannot set message ${nodeId} as latest, parent ${message.parentNodeId} or child link missing.`
     );
-    return currentMessages; // Parent doesn't exist or doesn't list this message as a child
+    return currentMessages;
   }
 
   if (parent.latestChildNodeId === nodeId) {
-    return currentMessages; // Already the latest
+    return currentMessages;
   }
 
   const newMessages = new Map(currentMessages);
@@ -296,18 +281,15 @@ export function getLatestMessageChain(messages: MessageTreeState): Message[] {
     return chain;
   }
 
-  // Find the root message
   let root: Message | undefined;
   if (messages.has(SYSTEM_NODE_ID)) {
     root = messages.get(SYSTEM_NODE_ID);
   } else {
-    // Use Array.from to fix linter error
     const potentialRoots = Array.from(messages.values()).filter(
       (message) =>
         message.parentNodeId === null || !messages.has(message.parentNodeId!)
     );
     if (potentialRoots.length > 0) {
-      // Prefer non-system message if multiple roots found somehow
       root =
         potentialRoots.find((m) => m.type !== "system") || potentialRoots[0];
     }
@@ -315,15 +297,11 @@ export function getLatestMessageChain(messages: MessageTreeState): Message[] {
 
   if (!root) {
     console.error("Could not determine the root message.");
-    // Fallback: return flat list sorted by nodeId perhaps? Or empty?
     return Array.from(messages.values()).sort((a, b) => a.nodeId - b.nodeId);
   }
 
   let currentMessage: Message | undefined = root;
-  // The root itself (like SYSTEM_MESSAGE) might not be part of the visible chain
   if (root.nodeId !== SYSTEM_NODE_ID && root.type !== "system") {
-    // Need to clone message for safety? If MessageTreeState guarantees immutability maybe not.
-    // Let's assume Message objects within the map are treated as immutable.
     chain.push(root);
   }
 
@@ -356,7 +334,6 @@ interface BuildEmptyMessageParams {
 }
 
 export const buildEmptyMessage = (params: BuildEmptyMessageParams): Message => {
-  // use negative number to avoid conflicts with messageIds
   const tempNodeId = -1 * Date.now() - (params.nodeIdOffset || 0);
   return {
     nodeId: tempNodeId,
@@ -379,9 +356,6 @@ export const buildImmediateMessages = (
   initialUserNode: Message;
   initialAgentNode: Message;
 } => {
-  // Always create a NEW message with a new nodeId for proper branching.
-  // When editing (messageToResend exists), this creates a sibling to the original
-  // message since they share the same parentNodeId.
   const initialUserNode = buildEmptyMessage({
     messageType: "user",
     parentNodeId,

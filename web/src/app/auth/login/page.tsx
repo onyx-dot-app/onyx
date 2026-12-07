@@ -24,9 +24,6 @@ export default async function Page(props: PageProps) {
   const isFirstUser = searchParams?.first_user === "true";
   const autoRedirectToSso = searchParams?.[SSO_AUTO_REDIRECT_PARAM] !== "false";
 
-  // catch cases where the backend is completely unreachable here
-  // without try / catch, will just raise an exception and the page
-  // will not render
   let authTypeMetadata: AuthTypeMetadata | null = null;
   let currentUser: User | null = null;
   try {
@@ -38,8 +35,6 @@ export default async function Page(props: PageProps) {
     console.log(`Some fetch failed for the login page - ${e}`);
   }
 
-  // if there are no users, send self-hosted deployments to signup for
-  // initial setup
   if (
     authTypeMetadata &&
     !authTypeMetadata.hasUsers &&
@@ -49,7 +44,6 @@ export default async function Page(props: PageProps) {
     return redirect("/auth/signup");
   }
 
-  // if user is already logged in, take them to the main app page
   if (currentUser && currentUser.is_active && !currentUser.is_anonymous_user) {
     console.log("Login page: User is logged in, redirecting to chat", {
       userId: currentUser.id,
@@ -61,14 +55,10 @@ export default async function Page(props: PageProps) {
       return redirect("/auth/waiting-on-verification");
     }
 
-    // Honor a validated return-to (e.g. the session re-established in another
-    // tab); otherwise land on the main app page. The `from=login` query
-    // parameter helps prevent redirect loops.
     const validatedNextUrl = validateInternalRedirect(nextUrl);
     return redirect((validatedNextUrl ?? "/app?from=login") as Route);
   }
 
-  // get where to send the user to authenticate
   let authUrl: string | null = null;
   if (authTypeMetadata) {
     try {
@@ -80,7 +70,6 @@ export default async function Page(props: PageProps) {
 
   return (
     <div className="flex flex-col ">
-      {/* Kill switch off: omit authState so the signup footer drops. */}
       <AuthFlowContainer
         authState={
           authTypeMetadata?.passwordAuthEnabled !== false ? "login" : undefined

@@ -100,7 +100,6 @@ class _Harness:
 
     def checks(self, source: DocumentSource) -> list[CapabilityCheck[Any]]:
         assert source == DocumentSource.SLACK
-        # Like a real source, every check runs after sign-in.
         return [
             _FakeCheck(_TOKEN, self.runs, on_run=lambda: self._token_hook()),
             _FakeConfigCheck(
@@ -206,7 +205,6 @@ def test_run_resolves_states_runs_pending_checks_and_reuses_cached_results(
         _PERM_SYNC: DraftCheckStateKind.NOT_APPLICABLE,
     }
     harness.send_task.assert_called_once()
-    # The form waits on draft runs, so they skip the heavy worker's queue.
     assert (
         harness.send_task.call_args.kwargs["queue"]
         == OnyxCeleryQueues.CAPABILITY_CHECKS_DRAFT
@@ -316,7 +314,6 @@ def test_rerun_all_runs_a_cached_pass_again(
     assert {check.check_id: check.from_cache for check in done.checks}[_TOKEN] is False
     assert harness.runs == [_TOKEN, _TOKEN]
 
-    # The fresh result went to the cache.
     cached = _start(db_session, admin, slack_credential, {}, draft_key)
     assert cached.status == DraftRunStatus.COMPLETED
     assert harness.runs == [_TOKEN, _TOKEN]
@@ -342,7 +339,6 @@ def test_newer_run_supersedes_the_older_one_mid_run(
 
     snapshot = get_draft_check_run(first.run_id, user=admin, db_session=db_session)
     assert snapshot.status == DraftRunStatus.SUPERSEDED
-    # The task stopped before the check after the supersede.
     assert harness.runs == [_TOKEN]
     assert _states(snapshot)[_CHANNELS] == DraftCheckStateKind.PENDING
 
@@ -364,7 +360,6 @@ def test_cancel_stops_the_run_before_its_next_check(
 
     snapshot = get_draft_check_run(started.run_id, user=admin, db_session=db_session)
     assert snapshot.status == DraftRunStatus.SUPERSEDED
-    # The running check finished; the next one never started.
     assert harness.runs == [_TOKEN]
     assert _states(snapshot)[_CHANNELS] == DraftCheckStateKind.PENDING
 
@@ -447,7 +442,6 @@ def test_new_account_values_run_on_their_owners_draft(
     draft = _draft(db_session, started.credential_id)
     assert draft.is_draft and not draft.admin_public
     assert draft.user_id == admin.id
-    # The task finds the values by the draft's id; the broker never sees them.
     task_kwargs = harness.send_task.call_args.kwargs["kwargs"]
     assert "xoxb-typed" not in str(task_kwargs)
     harness.run_last_task()
@@ -468,7 +462,6 @@ def test_unchanged_values_keep_the_drafts_cached_results(
     harness.run_last_task()
     updated_at = _draft(db_session, started.credential_id).time_updated
 
-    # The same values, by id and again with values: one row, results reused.
     again = _start_values(
         db_session, admin, {"slack_bot_token": "xoxb-1"}, started.credential_id
     )
@@ -480,7 +473,6 @@ def test_unchanged_values_keep_the_drafts_cached_results(
     assert _states(again)[_TOKEN] == DraftCheckStateKind.PASSED
     assert harness.runs == [_TOKEN]
 
-    # Changed values update the same draft, and its checks run again.
     changed = _start_values(
         db_session, admin, {"slack_bot_token": "xoxb-2"}, started.credential_id
     )
@@ -502,7 +494,6 @@ def test_another_users_draft_is_out_of_reach(
         _start(db_session, other, draft, {}, uuid4().hex)
     assert error.value.error_code == OnyxErrorCode.CREDENTIAL_NOT_FOUND
 
-    # With values, the other user gets a draft of their own.
     theirs = _start_values(
         db_session, other, {"slack_bot_token": "xoxb-theirs"}, draft.id
     )
@@ -639,7 +630,6 @@ def test_task_setup_failure_reads_as_failed_to_run(
     with pytest.raises(ImportError):
         harness.run_last_task()
 
-    # The run fails at once instead of reading RUNNING until its lease ends.
     snapshot = get_draft_check_run(started.run_id, user=admin, db_session=db_session)
     assert snapshot.status == DraftRunStatus.FAILED_TO_RUN
     assert harness.runs == []
@@ -664,7 +654,6 @@ def test_latest_run_marker_lives_as_long_as_the_run(
     draft_runs.save_draft_run(run)
     assert cache.ttl(marker_key) > 5
 
-    # A run without a marker is not the latest: its task stops.
     cache.delete(marker_key)
     harness.run_last_task()
     assert draft_runs.load_draft_run(started.run_id) is not None

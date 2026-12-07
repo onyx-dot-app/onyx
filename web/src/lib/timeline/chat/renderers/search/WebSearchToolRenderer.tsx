@@ -62,7 +62,6 @@ export const WebSearchToolRenderer: MessageRenderer<SearchToolPacket, {}> = ({
         icon: STEP_ICONS.webSearch,
         status: queriesHeader,
         doneStatus: queriesDoneHeader,
-        // Nothing to open until the first query arrives.
         content: null,
         supportsCollapsible: false,
         timelineLayout: "timeline",
@@ -70,7 +69,6 @@ export const WebSearchToolRenderer: MessageRenderer<SearchToolPacket, {}> = ({
     ]);
   }
 
-  // HIGHLIGHT mode: header embedded in content, no RunStep
   if (isHighlight) {
     return children([
       {
@@ -100,7 +98,6 @@ export const WebSearchToolRenderer: MessageRenderer<SearchToolPacket, {}> = ({
     ]);
   }
 
-  // INLINE mode: show queries for collapsed streaming view
   if (isInline) {
     return children([
       {
@@ -123,7 +120,6 @@ export const WebSearchToolRenderer: MessageRenderer<SearchToolPacket, {}> = ({
     ]);
   }
 
-  // FULL mode: return queries timeline step; the fetch step reads results
   return children([
     {
       icon: STEP_ICONS.webSearch,

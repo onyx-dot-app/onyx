@@ -2,8 +2,6 @@ import Svg, { Path } from "react-native-svg";
 
 import type { IconProps } from "@/icons/types";
 
-// LumApps brand mark (the isometric-cube glyph). Square viewBox so it renders
-// cleanly in connector tiles; `currentColor` lets it adapt to light/dark.
 const SvgLumapps = ({ size = 16, ...props }: IconProps) => (
   <Svg
     width={size}

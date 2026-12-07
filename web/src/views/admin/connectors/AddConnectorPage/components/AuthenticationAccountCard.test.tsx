@@ -118,7 +118,6 @@ describe("AuthenticationAccountCard rename", () => {
     await user.clear(input);
     await user.type(input, "Staging Confluence{Enter}");
 
-    // Through the sharing route, with the sharing as stored.
     await waitFor(() =>
       expect(onSaveAccount).toHaveBeenCalledWith({
         admin_public: false,
@@ -150,7 +149,6 @@ describe("AuthenticationAccountCard rename", () => {
     await rename("Prod Confluence", "First");
     await rename("First", "Second");
 
-    // The second waits for the first.
     expect(onSaveAccount).toHaveBeenCalledTimes(1);
     finishFirst();
     await waitFor(() => expect(onSaveAccount).toHaveBeenCalledTimes(2));

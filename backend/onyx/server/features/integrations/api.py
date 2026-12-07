@@ -48,7 +48,6 @@ from onyx.server.features.integrations.models import (
 
 router = APIRouter(prefix="/integrations")
 action_policies_router = APIRouter(prefix="/action-policies")
-# The released mobile app reads the integrations of an agent here.
 mobile_plugins_router = APIRouter(prefix="/plugins")
 
 _member = require_permission(Permission.BASIC_ACCESS)
@@ -74,8 +73,6 @@ def get_agent_catalog(
 @router.get("/agents/{persona_id}")
 def get_agent_integration_ids(
     persona_id: int,
-    # An anonymous chat reads its integrations too: only those open to
-    # everyone (agent_integration_ids_for_user).
     user: User = Depends(
         require_permission(Permission.READ_CHAT, allow_anonymous=True)
     ),

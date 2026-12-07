@@ -89,11 +89,9 @@ test("each installed card shows its kind", async () => {
   ).toBeVisible();
   const asana = await screen.findByRole("button", { name: "Open Asana" });
   expect(within(asana).getByText("MCP")).toBeVisible();
-  // Every card here is installed, so the card does not say so.
   expect(
     within(asana).queryByText("Installed for you")
   ).not.toBeInTheDocument();
-  // Integrations that are not installed are in the catalog, not here.
   expect(
     screen.queryByRole("button", { name: "Open Box" })
   ).not.toBeInTheDocument();
@@ -117,11 +115,9 @@ test("the page is the catalog, with no Installed pill", async () => {
   expect(
     screen.queryByRole("button", { name: /More actions for/ })
   ).not.toBeInTheDocument();
-  // All, then the one source as a pill and as the section heading.
   expect(screen.getByRole("button", { name: "All" })).toBeVisible();
   expect(screen.getAllByText("Shared with you")).toHaveLength(2);
 
-  // The Installed view opens from View all in the sidebar, not a pill.
   expect(
     screen.queryByRole("button", { name: /^Installed \(/ })
   ).not.toBeInTheDocument();
@@ -199,7 +195,6 @@ test("a manager sees the catalog and a link to the admin page", async () => {
   });
   render(<CustomizeIntegrationsPage />);
 
-  // The tile and its + button both add the preset.
   expect(
     await screen.findAllByRole("button", { name: "Add Zendesk" })
   ).toHaveLength(2);

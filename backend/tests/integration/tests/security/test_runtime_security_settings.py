@@ -31,8 +31,6 @@ def _put_security(payload: dict, user: DATestUser) -> dict:
     return response.json()
 
 
-# Sending every override key as null clears the row to pure env defaults,
-# so teardown doesn't need to know which fields a test touched.
 _ALL_OVERRIDE_KEYS_NULL: dict[str, None] = {
     "user_directory_admin_only": None,
     "track_external_idp_expiry": None,
@@ -58,7 +56,6 @@ def reset_security_settings(
     try:
         _put_security(dict(_ALL_OVERRIDE_KEYS_NULL), admin_user)
     except Exception:
-        # Best-effort cleanup; don't mask the underlying test failure.
         pass
 
 
@@ -69,7 +66,6 @@ def test_user_directory_admin_only_toggle_flips_basic_access(
 ) -> None:
     """Toggling ``user_directory_admin_only`` must immediately flip a basic
     user's /users access."""
-    # Baseline: with the flag off, a basic user can list users.
     _put_security({"user_directory_admin_only": False}, admin_user)
 
     resp_before = client.get(
@@ -83,7 +79,6 @@ def test_user_directory_admin_only_toggle_flips_basic_access(
         f"got {resp_before.status_code}: {resp_before.text}"
     )
 
-    # Flip the flag on. Basic user should now be rejected.
     _put_security({"user_directory_admin_only": True}, admin_user)
 
     resp_blocked = client.get(
@@ -97,7 +92,6 @@ def test_user_directory_admin_only_toggle_flips_basic_access(
         f"got {resp_blocked.status_code}: {resp_blocked.text}"
     )
 
-    # Admin should still see the directory.
     resp_admin = client.get(
         USERS_URL,
         headers=admin_user.headers,
@@ -106,7 +100,6 @@ def test_user_directory_admin_only_toggle_flips_basic_access(
     )
     assert resp_admin.status_code == 200
 
-    # Flip back off. Basic user regains access immediately.
     _put_security({"user_directory_admin_only": False}, admin_user)
 
     resp_after = client.get(
@@ -158,8 +151,6 @@ def test_admin_password_reset_follows_password_policy(
 ) -> None:
     """The generated password must satisfy a policy stricter than its default
     length, and the user must be able to log in with it."""
-    # A dedicated user, created before the stricter policy applies: resetting the
-    # shared basic_user would break later logins with the default test password.
     target_user = UserManager.create()
     _put_security(
         {

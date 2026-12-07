@@ -11,11 +11,11 @@ from onyx.utils.text_processing import parse_bracketed_list
         ("[zendesk, asana]", ["zendesk", "asana"]),
         ('["zendesk", "asana"]', ["zendesk", "asana"]),
         ("[zendesk]", ["zendesk"]),
-        ("[]", []),  # empty list found (distinct from None)
-        ("Sure, here you go: [zendesk]", ["zendesk"]),  # stray text tolerated
-        ("first [a] then [b, c]", ["b", "c"]),  # last bracketed list wins
-        ("[ zendesk ,  asana ]", ["zendesk", "asana"]),  # whitespace trimmed
-        ("no list here", None),  # no brackets -> None
+        ("[]", []),
+        ("Sure, here you go: [zendesk]", ["zendesk"]),
+        ("first [a] then [b, c]", ["b", "c"]),
+        ("[ zendesk ,  asana ]", ["zendesk", "asana"]),
+        ("no list here", None),
         ("", None),
         (None, None),
     ],

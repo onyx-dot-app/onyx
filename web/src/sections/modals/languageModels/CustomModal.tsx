@@ -51,8 +51,6 @@ import {
   Section,
 } from "@opal/layouts";
 
-// ─── Model Configuration List ─────────────────────────────────────────────────
-
 const MODEL_GRID_COLS =
   "grid-cols-[2fr_2fr_minmax(10rem,1fr)_1fr_2.25rem_2.25rem]";
 
@@ -90,8 +88,6 @@ function ModelConfigurationItem({
   onEditingChange,
 }: ModelConfigurationItemProps) {
   const t = useTranslations("admin.languageModels.modals");
-  // Keeps the hover-revealed settings visible while their popover, which is
-  // portaled outside the row, is open.
   const [settingsOpen, setSettingsOpen] = useState(false);
   return (
     <Hoverable.Root
@@ -162,13 +158,11 @@ function ModelConfigurationItem({
 function ModelConfigurationList() {
   const t = useTranslations("admin.languageModels.modals");
   const [query, setQuery] = useState("");
-  // The row being typed in stays listed, even once its text stops matching.
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const formikProps = useFormikContext<{
     model_configurations: CustomModelConfiguration[];
   }>();
   const models = formikProps.values.model_configurations;
-  // Keeps each row's index, which its edits address.
   const shown = models
     .map((model, index) => ({ model, index }))
     .filter(
@@ -192,7 +186,6 @@ function ModelConfigurationList() {
 
   function handleAdd(name: string) {
     formikProps.setFieldValue("model_configurations", [
-      // A new provider starts with one blank row; an added model replaces it.
       ...models.filter((model) => model.name.trim() !== ""),
       {
         name,
@@ -268,8 +261,6 @@ function CustomConfigKeyValue() {
   );
 }
 
-// ─── Provider Name Select ─────────────────────────────────────────────────────
-
 function ProviderNameSelect({ disabled }: { disabled?: boolean }) {
   const t = useTranslations("admin.languageModels.modals");
   const { customProviderNames } = useCustomProviderNames();
@@ -297,8 +288,6 @@ function ProviderNameSelect({ disabled }: { disabled?: boolean }) {
     />
   );
 }
-
-// ─── Custom Config Processing ─────────────────────────────────────────────────
 
 function keyValueListToDict(items: KeyValue[]): Record<string, string> {
   const result: Record<string, string> = {};
@@ -338,8 +327,6 @@ export default function CustomModal({
     is_auto_mode: false,
     api_version: existingLlmProvider?.api_version ?? "",
     model_configurations: existingLlmProvider?.model_configurations.map((mc) =>
-      // Stored policy can exceed a capability that shrank since the save,
-      // and the API rejects such values on submit.
       clampModelSettings({
         name: mc.name,
         display_name: mc.display_name ?? "",

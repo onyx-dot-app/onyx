@@ -373,13 +373,11 @@ describe("ToolApprovalCard scheduled task approvals", () => {
   it("shows a compact card: title, schedule, prompt, and the meta line by the buttons", () => {
     const view = render(<ToolApprovalCard approval={taskApproval(task)} />);
 
-    // The prompt names a new task, so the title does not.
     expect(view.getByText("Create scheduled task")).toBeTruthy();
     expect(
       view.getByText("Every day at 9:00 AM · America/New_York"),
     ).toBeTruthy();
     expect(view.queryByText(/Daily digest/)).toBeNull();
-    // The header names the schedule for a screen reader too.
     expect(
       view.getByLabelText(
         "Create scheduled task. Every day at 9:00 AM · America/New_York",
@@ -425,7 +423,6 @@ describe("ToolApprovalCard scheduled task approvals", () => {
       <ToolApprovalCard
         approval={taskApproval({
           ...task,
-          // A built-in and a custom skill can share a name.
           skills: [
             ...task.skills,
             { ...task.skills[1], id: "x", name: "triage" },
@@ -448,8 +445,6 @@ describe("ToolApprovalCard scheduled task approvals", () => {
     consoleError.mockRestore();
   });
 
-  // The layouts that the two-line preview and the hidden full copy of the prompt report, for a
-  // prompt of this many 16pt lines.
   function layOutPrompt(view: ReturnType<typeof render>, lineCount: number) {
     const [preview, full] = view.getAllByTestId(/^scheduled-task-prompt/, {
       includeHiddenElements: true,
@@ -476,7 +471,6 @@ describe("ToolApprovalCard scheduled task approvals", () => {
 
     expect(prompt.props.numberOfLines).toBeUndefined();
     expect(view.getByText("Show less")).toBeTruthy();
-    // The rest of the card stays as it was.
     expect(view.getByLabelText("3 integrations, 1 need sign-in")).toBeTruthy();
   });
 
@@ -563,13 +557,11 @@ describe("ToolApprovalCard scheduled task approvals", () => {
     const view = render(<ToolApprovalCard approval={taskApproval(resume)} />);
 
     expect(view.getByText("Resume scheduled task")).toBeTruthy();
-    // A resume names its task in the subtitle, which wraps so that the time zone stays.
     expect(
       view.getByText("Daily digest · Every day at 9:00 AM · America/New_York")
         .props.numberOfLines,
     ).toBeUndefined();
     expect(view.queryByText("Create")).toBeNull();
-    // The link sits with the skills, before the buttons.
     const tree = JSON.stringify(view.toJSON());
     expect(tree.indexOf("2 skills")).toBeLessThan(tree.indexOf("Open task"));
     expect(tree.indexOf("Open task")).toBeLessThan(tree.indexOf('Resume"'));
@@ -578,7 +570,6 @@ describe("ToolApprovalCard scheduled task approvals", () => {
     ).toBeTruthy();
     expect(view.queryByText("Approve for this chat")).toBeNull();
 
-    // A 44pt touch target; the button's Pressable takes the class.
     const openTask = view.getByRole("button", { name: "Open task" });
     expect(openTask.props.className).toContain("min-h-44");
     expect(within(openTask).UNSAFE_getByType(SvgArrowRight)).toBeTruthy();
@@ -721,7 +712,6 @@ describe("ToolApprovalCard continuation", () => {
     placement: { turn_index: 0 },
     obj: { type: PacketType.STOP, stop_reason: StopReason.AWAITING_USER },
   };
-  // The continuation's stream ID is no message ID.
   const continuation = { stream_id: 40, response_ids: [2] };
 
   function openPausedResponse(requests: ToolApprovalRequest[]) {
@@ -749,7 +739,6 @@ describe("ToolApprovalCard continuation", () => {
     useToolApprovalUi.setState({ localStatuses: new Map(), nudgeSeq: 0 });
   });
 
-  // "Approve for this chat" also approves the waiting sibling on the server.
   it("follows the continuation the decision names while a sibling card still shows", async () => {
     openPausedResponse([request, { ...request, approval_id: "a2" }]);
     postMock.mockResolvedValue({
@@ -786,7 +775,6 @@ describe("ToolApprovalCard continuation", () => {
     expect(recoverMock).not.toHaveBeenCalled();
   });
 
-  // With no continuation, another turn can hold the chat until this response resumes.
   it.each(["no continuation", "a 404", "a 409"])(
     "follows the session's streams and then reloads after %s",
     async (outcome) => {
@@ -865,7 +853,6 @@ describe("ToolApprovalCard continuation", () => {
       ),
     );
     expect(recoverMock).not.toHaveBeenCalled();
-    // The reader follows it before it releases the chat.
     expect(
       useChatSessionStore.getState().sessions.get("s")?.queuedFollow,
     ).toEqual({ stream: continuation });

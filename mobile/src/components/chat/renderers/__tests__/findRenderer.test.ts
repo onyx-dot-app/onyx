@@ -7,8 +7,6 @@ import { findRenderer } from "../findRenderer";
 import { MessageTextRenderer } from "../MessageTextRenderer";
 import { ReasoningRenderer } from "../ReasoningRenderer";
 
-// findRenderer transitively imports StreamingMarkdown, whose react-native-streamdown (worklets) crashes
-// under jest. Stub the leaf; dispatch still returns the real renderers.
 jest.mock("@/components/chat/StreamingMarkdown", () => ({
   StreamingMarkdown: () => null,
 }));
@@ -65,7 +63,6 @@ describe("findRenderer", () => {
         "custom tool",
         makePacket({ type: "custom_tool_start", tool_name: "t" }),
       ],
-      // The fetch tool's wire type is "open_url_start", not "fetch_tool_start".
       ["fetch", makePacket({ type: "open_url_start" })],
       ["memory", makePacket({ type: "memory_tool_start" })],
       ["deep research plan", makePacket({ type: "deep_research_plan_start" })],
@@ -98,8 +95,6 @@ describe("findRenderer", () => {
     });
   });
 
-  // With no tool slot claiming it, a bare section_end/error falls through to reasoning, which
-  // treats it as a closed, empty step.
   it("falls through to the reasoning renderer for section-end / error-only packets", () => {
     expect(findRenderer([makePacket({ type: "section_end" })])).toBe(
       ReasoningRenderer,

@@ -58,15 +58,13 @@ class _MockSlimConnector(SlimConnector):
 def test_extraction_captures_doc_created_at() -> None:
     docs = [
         SlimDocument(id="doc-a", doc_created_at=_CREATED_AT),
-        SlimDocument(id="doc-b"),  # no creation time supplied
+        SlimDocument(id="doc-b"),
     ]
     result = extract_ids_from_runnable_connector(
         _MockSlimConnector(docs), callback=None
     )
 
-    # both docs are enumerated for pruning...
     assert result.raw_id_to_parent.keys() == {"doc-a", "doc-b"}
-    # ...but only the one carrying a value contributes a created_at
     assert result.id_to_created_at == {"doc-a": _CREATED_AT}
 
 
@@ -92,7 +90,6 @@ def test_backfill_sets_created_at_and_bumps_last_modified(db_session: Session) -
         row = db_session.get(DbDocument, doc_id)
         assert row is not None
         assert row.doc_created_at == _CREATED_AT
-        # dirtied so the metadata sync task (last_modified > last_synced) picks it up
         assert row.last_modified is not None and row.last_modified > old_modified
     finally:
         db_session.query(DbDocument).filter(DbDocument.id == doc_id).delete()
@@ -107,7 +104,7 @@ def test_backfill_is_noop_when_value_unchanged(db_session: Session) -> None:
             semantic_id=doc_id,
             kg_stage=KGStage.NOT_STARTED,
             chunk_count=2,
-            doc_created_at=_CREATED_AT,  # already set to the incoming value
+            doc_created_at=_CREATED_AT,
         )
     )
     db_session.commit()
@@ -123,7 +120,6 @@ def test_backfill_is_noop_when_value_unchanged(db_session: Session) -> None:
         db_session.expire_all()
         after = db_session.get(DbDocument, doc_id)
         assert after is not None
-        # value already matched → row not touched, so no needless re-sync
         assert after.doc_created_at == _CREATED_AT
         assert after.last_modified == last_modified_before
     finally:
@@ -155,7 +151,6 @@ def test_backfill_skips_doc_without_chunk_count(db_session: Session) -> None:
         db_session.expire_all()
         row = db_session.get(DbDocument, doc_id)
         assert row is not None
-        # not persisted, not dirtied → retried on a later sweep
         assert row.doc_created_at is None
         assert row.last_modified == old_modified
     finally:

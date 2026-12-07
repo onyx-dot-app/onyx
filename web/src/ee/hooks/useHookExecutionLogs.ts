@@ -24,7 +24,6 @@ export function useHookExecutionLogs(
     { refreshInterval: 60_000 }
   );
 
-  // Ticks each minute, so errors move to "older" without a refetch.
   const now = useNowMinute();
 
   const recentErrors =

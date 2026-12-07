@@ -157,7 +157,6 @@ def new_turn(
         return turn, refs[-1]
 
     yield new
-    # A test that fails early leaves no write waiting.
     for gate in node.agent.write_gates.values():
         gate.set()
     for _, hold in node.agent.write_holds.values():
@@ -332,7 +331,6 @@ def test_the_status_line_comes_only_when_the_status_changes(
             lines.append(line)
         return line is not None and "Done since last status" in line
 
-    # Each read gives the line only when it changed.
     _wait_until(a_done)
     assert lines[:-1] in (
         [],
@@ -351,7 +349,6 @@ def test_the_status_line_comes_only_when_the_status_changes(
     )
     assert _status(turn) is None
 
-    # A turn whose files are all in place says nothing.
     next_turn, _ = new_turn(files)
     _wait_until(idle)
     assert _status(next_turn) is None
@@ -378,7 +375,6 @@ def test_a_failed_copy_is_tried_three_times_and_again_next_turn(
         "retrying next turn."
     )
 
-    # The next turn tries it again.
     next_turn, ref = new_turn(files)
     _wait_until(idle)
     assert node.agent.files[_key(ref, "attachments/a.txt")] == b"a"
@@ -428,7 +424,6 @@ def test_each_failure_has_its_reason(
         monkeypatch.setattr(store, "read_file", unreadable)
         monkeypatch.setattr(file_copies, "get_default_file_store", lambda: store)
     elif reason == "the sandbox did not respond":
-        # The write's deadline passed.
         node.agent.write_failures["attachments/a.txt"] = WriteFailure(
             grpc.StatusCode.DEADLINE_EXCEEDED
         )
@@ -455,10 +450,8 @@ def test_each_failure_has_its_reason(
         f"[files] Failed: attachments/a.txt ({reason}); retrying next turn."
     )
     if reason == "the file store did not return the file":
-        # Each try asks the store again.
         assert downloads == [file_id] * 3
     if reason == "the sandbox did not respond":
-        # No more tries.
         assert node.agent.write_paths.count("attachments/a.txt") == 1
 
 
@@ -570,14 +563,12 @@ def test_a_file_is_copied_once_per_vm_instance_and_again_when_wrong(
     key = _key(ref, "attachments/a.txt")
     assert node.agent.files[key] == b"original"
 
-    # The model's change of the same size stays while the VM runs.
     node.agent.files[key] = b"ORIGINAL"
     new_turn(files)
     _wait_until(idle)
     assert node.agent.files[key] == b"ORIGINAL"
     assert node.agent.write_paths.count("attachments/a.txt") == 1
 
-    # A missing file, or one of another size, is copied again.
     del node.agent.files[key]
     new_turn(files)
     _wait_until(idle)
@@ -588,7 +579,6 @@ def test_a_file_is_copied_once_per_vm_instance_and_again_when_wrong(
     assert node.agent.files[key] == b"original"
     assert node.agent.write_paths.count("attachments/a.txt") == 3
 
-    # A new VM instance gets every file again.
     _restart(client_factory, node, ref)
     new_turn(files)
     _wait_until(idle)
@@ -614,7 +604,6 @@ def test_a_restarted_vm_gets_its_files_again_without_a_delete(
 
     assert node.agent.files[_key(ref, "attachments/kept.txt")] == b"kept"
     assert node.agent.write_paths.count("attachments/kept.txt") == 2
-    # The file went with the instance.
     assert _deletes(node) == []
 
 
@@ -676,7 +665,6 @@ def test_a_sandbox_call_does_not_wait_for_copies(
     _wait_until(lambda: "attachments/a.txt" in node.agent.write_waiting)
     assert _exec(turn).content.endswith("Output:\nhi\n")
 
-    # After the turn, the copy keeps the VM busy, so no idle stop.
     turn.end()
     assert sandbox.is_busy(tenant_id=TENANT_ID, sandbox_id=ref.sandbox_id)
     gate.set()
@@ -735,7 +723,6 @@ def test_one_busy_mark_covers_the_writes_of_a_copy(
     _wrap(monkeypatch, sandbox, _Counted)
     new_turn([_file(store_file(b"x"), f"attachments/{i}.txt") for i in range(6)])
     _wait_until(idle)
-    # Set once, then cleared once.
     assert len(marks) == 2
     assert marks[-1] is None
 
@@ -788,7 +775,6 @@ class _DyingFiles(_Wrapped):
             )
         except Exception:
             self._pod.broke.set()
-            # Dead: nothing runs on until the test ends.
             self._pod.release.wait()
         raise HarnessSandboxError("the pod is gone")
 
@@ -821,10 +807,8 @@ def test_a_copy_lost_with_its_pod_is_copied_again_by_the_next_turn(
     try:
         TurnFileCopies(ref, pod, files, generation=_generation(ref))
         _wait_until(pod.broke.is_set)
-        # The broken stream left nothing at the path.
         assert key not in node.agent.files
 
-        # The next turn, on another pod, copies the file.
         new_turn(files)
         _wait_until(lambda: node.agent.files.get(key) == data)
     finally:
@@ -863,7 +847,6 @@ def test_a_copy_writes_in_parallel_up_to_the_vm_cap(
     _wait_until(lambda: len(node.agent.write_waiting) == file_copies.VM_COPY_WRITES)
     first = set(node.agent.write_waiting)
     gates[next(iter(first))].set()
-    # A finished write frees its slot for the next file, never more.
     _wait_until(lambda: len(node.agent.write_waiting - first) == 1)
     assert len(node.agent.write_waiting) == file_copies.VM_COPY_WRITES
     for gate in gates.values():
@@ -917,7 +900,6 @@ def test_a_file_is_written_unless_listed_in_place_and_files_that_left_go(
     ):
         assert files[_key(ref, path)] == b"mine"
 
-    # A chat file is in a directory of chat files.
     for path in ("notes.txt", "attachments/kept/notes.txt"):
         with pytest.raises(SandboxPathError):
             TurnFileCopies(ref, sandbox, [_file(upload, path)], generation=0)
@@ -930,7 +912,6 @@ def test_the_limits_of_one_file_and_of_the_bytes_written_in_one_turn(
     store_file: StoreFile,
     idle: Idle,
 ) -> None:
-    # The limit for one file is the admin's upload limit.
     monkeypatch.setattr(
         file_copies,
         "load_settings",
@@ -954,7 +935,6 @@ def test_the_limits_of_one_file_and_of_the_bytes_written_in_one_turn(
         f"{_INDENT}All other files are in attachments/."
     )
 
-    # The next turn has a new limit.
     new_turn(files)
     _wait_until(idle)
     assert node.agent.files[_key(ref, "attachments/b.bin")] == b"xxx"
@@ -1066,7 +1046,6 @@ def test_a_newer_turn_on_another_pod_takes_over_from_a_write_in_progress(
         "attachments/project/first.txt."
         f"{_INDENT}All other files are in attachments/."
     )
-    # The late write stays until the next turn.
     assert _key(ref, "attachments/project/first.txt") in node.agent.files
     new_turn([_file(kept, "attachments/project/x.txt")])
     _wait_until(idle)
@@ -1128,7 +1107,6 @@ def test_a_file_that_an_older_cleanup_deleted_is_copied_by_the_next_turn(
             return super().delete(path)
 
     def wrap(files: SessionFiles) -> SessionFiles:
-        # Only the first copy from here holds its deletes.
         if held_files:
             return files
         held_files.append(_HeldDeletes(files))
@@ -1136,7 +1114,6 @@ def test_a_file_that_an_older_cleanup_deleted_is_copied_by_the_next_turn(
 
     _wrap(monkeypatch, sandbox, wrap)
     try:
-        # A turn after the file left the agent, then one after it came back.
         new_turn([])
         _wait_until(deleting.is_set)
         listed = len(node.agent.list_requests)
@@ -1472,13 +1449,10 @@ def test_a_purge_stops_a_running_copy(
         session_id=ref.session_id,
         retention=True,
     )
-    # The purge takes a generation, so no later copy reuses one.
     assert tenant_cache.get(copy_generation_key(ref.session_id)) == b"2"
     gate.set()
     _wait_until(idle)
 
-    # The write in flight lands after the purge, sees it, and deletes the
-    # session directory that it made; the copy stops before its next write.
     assert "attachments/b.txt" not in node.agent.write_paths
     assert not [key for key in node.agent.files if key[:2] == _key(ref, "")[:2]]
     assert _status(turn) == (
@@ -1489,7 +1463,6 @@ def test_a_purge_stops_a_running_copy(
     assert ref.session_id not in harness_state.sessions_on_instance(
         tenant_cache, ref.sandbox_id, (vm.attempt, vm.generation)
     )
-    # A purged session is never set up again.
     with pytest.raises(HarnessSandboxError):
         sandbox.session_files(ref)
 
@@ -1582,7 +1555,6 @@ def test_many_chats_copy_at_once_on_a_bounded_number_of_threads(
         for j in range(files_per_chat)
     )
     turns = [new_turn(None, uuid4()) for _ in range(chats)]
-    # The chats use the sandbox already, so their sessions are set up.
     for turn, _ in turns:
         _exec(turn)
 
@@ -1591,7 +1563,6 @@ def test_many_chats_copy_at_once_on_a_bounded_number_of_threads(
             thread.name.startswith("sandbox-file-") for thread in threading.enumerate()
         )
 
-    # Earlier pods of the test process keep their idle threads.
     threads_before = copy_threads()
     for i, (_, ref) in enumerate(turns):
         TurnFileCopies(
@@ -1613,7 +1584,6 @@ def test_many_chats_copy_at_once_on_a_bounded_number_of_threads(
 
         return check
 
-    # Every intake has queued its copy's writes before any write lands.
     _wait_until(sampled(file_copies.file_copy_pool().intake.idle), intake_seconds)
     gate.set()
     _wait_until(sampled(idle), 120)
@@ -1628,8 +1598,6 @@ def test_many_chats_copy_at_once_on_a_bounded_number_of_threads(
         <= file_copies.POD_INTAKE_THREADS + file_copies.POD_COPY_THREADS
     )
     assert node.agent.most_writes_running <= file_copies.VM_COPY_WRITES
-    # Copies take the VM's slots in turn, so every chat has a file in the
-    # first half of the writes.
     first_half = node.agent.write_paths[: chats * files_per_chat // 2]
     progressed = {path.split("-")[0] for path in first_half}
     assert len(progressed) == chats
@@ -1761,7 +1729,6 @@ def test_vms_with_a_hung_session_setup_do_not_delay_another_vm(
 
         _, ref = new_turn([_file(file_id, "attachments/ok.txt")])
         _wait_until(lambda: _key(ref, "attachments/ok.txt") in node.agent.files)
-        # Each slow VM holds only its intake slots.
         assert len(held) == 2 * file_copies.VM_INTAKES
     finally:
         release.set()
@@ -1809,7 +1776,6 @@ def test_a_delete_that_times_out_is_tried_again_by_the_next_turn(
     turn, _ = new_turn([_file(c, "attachments/c.txt")])
     _wait_until(idle)
 
-    # The first delete ends the cleanup.
     assert [path for files in timed_out for path in files.deleted] == [
         "attachments/project/a.txt"
     ]
@@ -1889,14 +1855,12 @@ def test_pod_shutdown_stops_the_copies(
     a, b = store_file(b"a"), store_file(b"b")
     gate = threading.Event()
     node.agent.write_gates["attachments/a.txt"] = gate
-    # The write in progress fails once; shutdown stops its next try.
     node.agent.write_failures["attachments/a.txt"] = WriteFailure(
         SandboxDaemonErrorReason.INTERNAL, count=1
     )
     turn, _ = new_turn([_file(a, "attachments/a.txt"), _file(b, "attachments/b.txt")])
     _wait_until(lambda: "attachments/a.txt" in node.agent.write_waiting)
     other, _ = new_turn([_file(b, "attachments/other.txt")], uuid4())
-    # The other chat's write waits for the VM's write slot.
     _wait_until(pool.intake.idle)
 
     pool.shutdown()
@@ -1906,9 +1870,7 @@ def test_pod_shutdown_stops_the_copies(
         "[files] Failed: attachments/a.txt (the copy stopped); "
         "attachments/b.txt (the copy stopped); retrying next turn."
     )
-    # Nothing else is written, and the dropped copy stays copying.
     assert node.agent.write_paths == ["attachments/a.txt"]
     assert _status(other) == "[files] Copying: attachments/other.txt."
-    # A copy after shutdown starts nothing.
     new_turn([_file(b, "attachments/late.txt")], uuid4())
     assert idle()

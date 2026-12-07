@@ -75,7 +75,6 @@ func TestVMLimits(t *testing.T) {
 			t.Errorf("VMLimits(%d, %d, %d) = %+v, want %+v", c.vcpus, c.mem, c.over, got, c.want)
 		}
 	}
-	// No limits: no properties.
 	c := Command{JailerBin: "j", FirecrackerBin: "f", Layout: Layout{ChrootBase: "/d"}, Slice: "s"}
 	argv, err := c.Argv("11111111-1111-4111-8111-111111111111", 1, Limits{})
 	if err != nil {

@@ -34,7 +34,6 @@ jest.mock("@/lib/chat/sessionReadiness", () => ({
 const mockIntegrations: { current: MemberIntegration[] } = { current: [] };
 const mockReread: { current: () => void } = { current: () => {} };
 jest.mock("@/lib/integrations/hooks", () => ({
-  // The card reads the list again when `mockReread` runs, as after a sign-in.
   useMemberIntegrations: () => {
     const [, reread] = jest
       .requireActual("react")
@@ -43,11 +42,9 @@ jest.mock("@/lib/integrations/hooks", () => ({
     return { data: mockIntegrations.current };
   },
 }));
-// The card's status read: the list as it is now, or a failure.
 const mockRead: { current: () => Promise<unknown> } = {
   current: async () => mockIntegrations.current,
 };
-// One function, as SWR gives: a new one each render would rerun the read.
 const mockMutate = () => mockRead.current();
 jest.mock("swr", () => ({
   ...jest.requireActual("swr"),
@@ -135,7 +132,6 @@ afterEach(() => jest.restoreAllMocks());
 test("a connect request shows the connect card, not the agent's options", async () => {
   render(<Harness />);
   expect(screen.getByText("Connect Linear to continue")).toBeInTheDocument();
-  // The connect button shows once the card has read the status again.
   expect(
     await screen.findByRole("button", { name: "Connect Linear" })
   ).toBeInTheDocument();
@@ -153,7 +149,6 @@ test("Not now answers the request and follows the response", async () => {
       { question_id: "connect", option_labels: ["Not now"], user_note: null },
     ],
   });
-  // The step says how the request ended, so the card shows nothing.
   expect(screen.queryByTestId("tool-connect-card")).not.toBeInTheDocument();
 });
 

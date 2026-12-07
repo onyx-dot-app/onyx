@@ -21,8 +21,6 @@ export function CredentialDerivedConfig({
 }: CredentialDerivedConfigProps) {
   const { setFieldValue } = useFormikContext<Record<string, unknown>>();
   const derived = configuration.configFromCredential?.(credential) ?? {};
-  // `derivedKey` holds everything the effect writes, so equal values are not
-  // written again.
   const derivedKey = JSON.stringify(derived);
   useEffect(() => {
     for (const [name, value] of Object.entries(derived)) {

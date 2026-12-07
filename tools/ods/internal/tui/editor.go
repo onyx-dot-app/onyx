@@ -39,8 +39,6 @@ func EditRows(title string, cols []Column, rows []map[string]string) ([]map[stri
 	return rows, saved, nil
 }
 
-// runEditor drives the editor on an already-initialized screen. Split out from
-// EditRows so it can be exercised with a tcell SimulationScreen in tests.
 func runEditor(screen tcell.Screen, title string, cols []Column, rows []map[string]string) ([]map[string]string, bool) {
 	ed := &rowEditor{
 		screen: screen,
@@ -61,8 +59,8 @@ type rowEditor struct {
 }
 
 const (
-	tableHeaderLines = 4 // title, blank, column header, blank
-	tableFooterLines = 2 // blank + keybinds
+	tableHeaderLines = 4
+	tableFooterLines = 2
 )
 
 var (
@@ -76,8 +74,6 @@ var (
 	styleError        = tcell.StyleDefault.Foreground(tcell.ColorRed).Bold(true)
 	styleHint         = tcell.StyleDefault.Dim(true)
 )
-
-// --- table loop --------------------------------------------------------------
 
 func (ed *rowEditor) run() bool {
 	offset := 0
@@ -161,8 +157,6 @@ func (ed *rowEditor) moveCursor(delta int) {
 	}
 }
 
-// visibleRows is the number of table rows that fit on a screen of height h,
-// always at least 1 so paging stays directionally correct on tiny terminals.
 func visibleRows(h int) int {
 	if n := h - tableHeaderLines - tableFooterLines; n > 1 {
 		return n
@@ -210,10 +204,6 @@ func (ed *rowEditor) rowLabel(i int) string {
 	return ed.rows[i][ed.cols[0].Key]
 }
 
-// --- form loop ---------------------------------------------------------------
-
-// editForm shows a modal form for a single row and returns the edited row plus
-// whether it was confirmed. Values are trimmed and validated on submit.
 func (ed *rowEditor) editForm(title string, initial map[string]string) (map[string]string, bool) {
 	values := make([][]rune, len(ed.cols))
 	for i, c := range ed.cols {
@@ -308,8 +298,6 @@ func validateRow(cols []Column, row map[string]string) error {
 	return nil
 }
 
-// confirm draws a single-line yes/no prompt over the current screen (default No)
-// and returns the answer.
 func (ed *rowEditor) confirm(msg string) bool {
 	for {
 		w, h := ed.screen.Size()
@@ -333,8 +321,6 @@ func (ed *rowEditor) confirm(msg string) bool {
 		}
 	}
 }
-
-// --- drawing -----------------------------------------------------------------
 
 func (ed *rowEditor) drawTable(offset int) {
 	s := ed.screen
@@ -447,8 +433,6 @@ func (ed *rowEditor) columnWidths() []int {
 	return widths
 }
 
-// --- small helpers -----------------------------------------------------------
-
 func renderCells(widths []int, cells []string) string {
 	var b strings.Builder
 	for i, cell := range cells {
@@ -460,8 +444,6 @@ func renderCells(widths []int, cells []string) string {
 	return b.String()
 }
 
-// padRunes pads s with spaces to width, or truncates with an ellipsis when
-// longer.
 func padRunes(s string, width int) string {
 	r := []rune(s)
 	if len(r) > width {

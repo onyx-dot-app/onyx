@@ -68,21 +68,14 @@ import { Section, SectionProps } from "@opal/layouts";
 import { cn } from "@opal/utils";
 
 type CardVariant =
-  // The main card variant.
   | "primary"
-  // A background-colorless card variant.
   | "secondary"
-  // A background-colorless card variant with a dashed border.
   | "tertiary"
-  // A dimmed version of the primary variant (indicates that this card is unavailable).
   | "disabled"
-  // A borderless version of the primary variant.
   | "borderless";
 
 export interface CardProps extends SectionProps {
-  // variants
   variant?: CardVariant;
-  // Optional className to apply custom styles
   className?: string;
 
   ref?: React.Ref<HTMLDivElement>;

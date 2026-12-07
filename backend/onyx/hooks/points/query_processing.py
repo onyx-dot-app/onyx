@@ -17,7 +17,6 @@ class QueryProcessingPayload(BaseModel):
 
 
 class QueryProcessingResponse(BaseModel):
-    # Intentionally permissive — customer endpoints may return extra fields.
     query: str | None = Field(
         default=None,
         description=(
@@ -62,7 +61,7 @@ class QueryProcessingSpec(HookPointSpec):
         "Allows rewriting, filtering, or rejecting queries. "
         "Does not run for LLM gateway requests."
     )
-    default_timeout_seconds = 5.0  # user is actively waiting — keep tight
+    default_timeout_seconds = 5.0
     fail_hard_description = (
         "The query will be blocked and the user will see an error message."
     )

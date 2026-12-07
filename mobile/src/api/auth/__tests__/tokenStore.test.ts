@@ -10,7 +10,6 @@ jest.mock("@/api/config", () => ({
   getBaseUrl: () => mockBaseUrl,
 }));
 
-// expo-secure-store is auto-mocked (__mocks__/expo-secure-store.ts) and reset per test (jest.setup.ts).
 const mockSetItemAsync = SecureStore.setItemAsync as unknown as Mock<
   (
     key: string,

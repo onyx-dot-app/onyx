@@ -52,7 +52,6 @@ const ICON_MAP: Record<string, IconFunctionComponent> = {
 interface GroupPermissionsSectionProps {
   enabledPermissions: Set<string>;
   onPermissionsChange: (permissions: Set<string>) => void;
-  // A seeded default group only offers the rows the backend marks for it.
   isDefaultGroup?: boolean;
 }
 

@@ -14,4 +14,4 @@ redis_backend_use_ssl = shared_config.redis_backend_use_ssl
 
 result_backend = shared_config.result_backend
 result_backend_transport_options = shared_config.result_backend_transport_options
-result_expires = shared_config.result_expires  # 86400 seconds is the default
+result_expires = shared_config.result_expires

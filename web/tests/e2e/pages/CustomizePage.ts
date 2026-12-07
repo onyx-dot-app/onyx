@@ -26,7 +26,6 @@ export class CustomizePage {
     await expect(this.page).toHaveURL(
       new RegExp(`/app/customize/${tab.toLowerCase()}$`)
     );
-    // The URL changes before the page renders; the title shows the new tab.
     await expect(this.page.getByLabel("admin-page-title")).toHaveText(tab);
     await expect(this.searchInput).toBeVisible();
   }

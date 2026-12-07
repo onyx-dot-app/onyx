@@ -16,19 +16,13 @@ TOOL_MATCH_STUB = f"""class {TOOL_MATCH_TYPE}(TypedDict):
 DEFAULT_TOOL_SEARCH_LIMIT = 8
 MAX_TOOL_SEARCH_LIMIT = 20
 
-# Runs of letters and digits in any script; `_` and other symbols split words.
 _TOKEN = re.compile(r"[^\W_]+")
-# BM25 parameters: term frequency saturation and document length normalization.
 _K1 = 1.2
 _B = 0.75
-# Parameter text counts at this weight against name, namespace and description
-# text. BM25 scores the two apart, so a large schema does not dilute a name or
-# description match.
 PARAMETER_WEIGHT = 0.5
 
 
 def _tokens(text: str) -> list[str]:
-    # Splits snake_case, kebab-case and camelCase names into words.
     spaced = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", text)
     return _TOKEN.findall(spaced.lower())
 
@@ -88,7 +82,6 @@ class ToolIndex:
             )
             if main > 0 or parameters > 0
         ]
-        # Ties keep name order.
         scored.sort(key=lambda item: (-item[0], item[1].name))
         return [function for _, function in scored[:limit]]
 

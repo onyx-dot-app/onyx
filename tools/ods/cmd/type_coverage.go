@@ -49,8 +49,6 @@ func NewTypeCoverageCommand() *cobra.Command {
 	return cmd
 }
 
-// runTypeCoverage returns the process exit code rather than exiting, so the
-// temporary output directory is always removed on the way out.
 func runTypeCoverage(checker string, opts *TypeCoverageOptions) int {
 	if checker != "typescript" && checker != "ts" {
 		log.Fatalf("Unknown checker %q. Supported: typescript (alias: ts)", checker)
@@ -80,7 +78,6 @@ func runTypeCoverage(checker string, opts *TypeCoverageOptions) int {
 	})
 	var exitErr *coverage.ExitError
 	if errors.As(err, &exitErr) {
-		// The script output is already on the terminal.
 		return exitErr.Code
 	}
 	if err != nil {

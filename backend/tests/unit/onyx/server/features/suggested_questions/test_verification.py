@@ -72,7 +72,6 @@ def test_keeps_questions_whose_document_is_in_the_top_three(
     searches: dict[str, Any],
 ) -> None:
     searches["results"] = {
-        # Repeated chunks of one document count once.
         "first?": ["a", "a", "other"],
         "third?": ["x", "x", "y", "c", "z"],
         "fourth?": ["x", "y", "z", "d"],
@@ -162,6 +161,6 @@ def test_searches_stop_at_the_runs_remaining_time(
         timeout_s=12.5,
     )
 
-    assert passed == []  # a search that ran out of time does not pass
+    assert passed == []
     assert run.call_args.kwargs["timeout"] == 12.5
     assert run.call_args.kwargs["timeout_callback"](0, None, ()) is None

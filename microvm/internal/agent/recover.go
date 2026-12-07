@@ -48,17 +48,12 @@ type RecoverReport struct {
 	Adopted, Unresponsive, Exited, Abandoned, Unverified, Unreadable, Tombstones, Orphans, Leftovers int
 }
 
-// What Recover does with the processes and chroots of one sandbox ID.
 type action int
 
 const (
-	// No journal entry: an orphan. Kill it and remove its files.
 	actOrphan action = iota
-	// Leave everything alone (adopted, or in doubt).
 	actKeep
-	// The VM is gone: remove a leftover chroot, keep the record.
 	actFilesOnly
-	// Create never returned: remove the VM and the record.
 	actAbandon
 )
 
@@ -108,7 +103,6 @@ func (m *Manager) Recover(ctx context.Context, a Adopter) (RecoverReport, error)
 		case journal.Starting:
 			acts[r.SandboxID] = actAbandon
 			rep.Abandoned++
-			// Keep the stopped attempt that this start was replacing.
 			if p := r.Prev; p != nil && m.now().Sub(p.StoppedAt) <= m.cfg.TombstoneTTL {
 				m.tombs[r.SandboxID] = tombstone{attempt: p.Attempt, generation: p.Generation, at: p.StoppedAt}
 				rep.Tombstones++
@@ -128,7 +122,7 @@ func (m *Manager) Recover(ctx context.Context, a Adopter) (RecoverReport, error)
 		return rep, nil
 	}
 	for _, c := range cands {
-		act := acts[c.ID] // actOrphan when there is no record
+		act := acts[c.ID]
 		switch {
 		case act == actKeep:
 			m.mu.Lock()
@@ -138,8 +132,6 @@ func (m *Manager) Recover(ctx context.Context, a Adopter) (RecoverReport, error)
 			m.mu.Unlock()
 			continue
 		case act == actFilesOnly && c.PID != 0:
-			// A live Firecracker for a sandbox whose journaled VM is gone or
-			// stopped: in doubt, leave it.
 			m.log.Error("unexpected Firecracker for a stopped or gone VM; leaving it alone", "sandbox_id", c.ID, "pid", c.PID)
 			m.mu.Lock()
 			d := m.doubt[c.ID]
@@ -195,8 +187,6 @@ func (m *Manager) adoptLocked(ctx context.Context, a Adopter, r journal.Record, 
 	case err == nil:
 		rep.Adopted++
 	case proc != nil && errors.Is(err, ErrAPINotResponding):
-		// Same process, but the API did not answer. Keep it: never kill on
-		// doubt. Stop can still kill it.
 		rep.Unresponsive++
 		m.log.Error("adopted VM whose API does not answer", "sandbox_id", r.SandboxID, "pid", r.PID, "err", err)
 	case errors.Is(err, ErrGone):

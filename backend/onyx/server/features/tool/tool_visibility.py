@@ -21,23 +21,18 @@ def is_default_chat_tool_selected(tool: Tool) -> bool:
     return not is_openapi_tool(tool) or tool.enabled
 
 
-# Tool class name constant for OktaProfileTool (not in main constants.py as it's hidden)
 OKTA_PROFILE_TOOL_ID = "OktaProfileTool"
 
 
 class ToolVisibilitySettings(BaseModel):
     """Configuration for tool visibility across different UI contexts."""
 
-    chat_selectable: bool = True  # Whether tool appears in chat input bar dropdown
-    agent_creation_selectable: bool = (
-        True  # Whether tool appears in agent creation/default behavior pages
-    )
-    default_enabled: bool = False  # Whether tool is enabled by default
-    expose_to_frontend: bool = True  # Whether tool should be sent to frontend at all
+    chat_selectable: bool = True
+    agent_creation_selectable: bool = True
+    default_enabled: bool = False
+    expose_to_frontend: bool = True
 
 
-# Centralized configuration for tool visibility across different contexts
-# This allows for easy extension with new tools that need custom visibility rules
 TOOL_VISIBILITY_CONFIG: dict[str, ToolVisibilitySettings] = {
     OPEN_URL_TOOL_ID: ToolVisibilitySettings(
         chat_selectable=False,
@@ -49,7 +44,7 @@ TOOL_VISIBILITY_CONFIG: dict[str, ToolVisibilitySettings] = {
         chat_selectable=False,
         agent_creation_selectable=False,
         default_enabled=False,
-        expose_to_frontend=False,  # Completely hidden from frontend
+        expose_to_frontend=False,
     ),
     MEMORY_TOOL_ID: ToolVisibilitySettings(
         chat_selectable=False,
@@ -57,14 +52,12 @@ TOOL_VISIBILITY_CONFIG: dict[str, ToolVisibilitySettings] = {
         default_enabled=False,
         expose_to_frontend=False,
     ),
-    # Future tools can be added here with custom visibility rules
 }
 
 
 def should_expose_tool_to_fe(tool: Tool) -> bool:
     """Return True when the given tool should be sent to the frontend."""
     if tool.in_code_tool_id is None:
-        # Custom tools are always exposed to frontend
         return True
 
     config = TOOL_VISIBILITY_CONFIG.get(tool.in_code_tool_id)
@@ -78,7 +71,6 @@ def is_chat_selectable(tool: Tool) -> bool:
     in agent creation and configuration pages.
     """
     if tool.in_code_tool_id is None:
-        # Custom tools are always chat selectable
         return True
 
     config = TOOL_VISIBILITY_CONFIG.get(tool.in_code_tool_id)
@@ -92,7 +84,6 @@ def is_agent_creation_selectable(tool: Tool) -> bool:
     Most tools should be visible in these admin contexts.
     """
     if tool.in_code_tool_id is None:
-        # Custom tools are always agent creation selectable
         return True
 
     config = TOOL_VISIBILITY_CONFIG.get(tool.in_code_tool_id)

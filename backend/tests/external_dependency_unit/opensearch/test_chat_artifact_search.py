@@ -113,7 +113,6 @@ def test_only_the_owner_finds_a_published_file_and_only_in_unscoped_search(
         assert _found(db_session, owner, word, document_id)
 
         assert not _found(db_session, other, word, document_id)
-        # An agent with knowledge and a project chat search only their scope.
         assert not _found(
             db_session,
             owner,
@@ -179,7 +178,6 @@ def test_a_deleted_chat_takes_its_files_out_of_search(
         assert not _found(db_session, owner, word, document_id)
         db_session.expire_all()
         artifact = db_session.get(ChatArtifact, artifact_id)
-        # A soft delete keeps the row, outside the indexing beat's reads.
         assert (artifact is None) == (delete == "hard chat delete")
         if artifact is not None:
             assert artifact.index_status == ChatArtifactIndexStatus.REMOVED
@@ -202,8 +200,6 @@ async def test_a_deleted_user_leaves_no_files_for_the_next_holder_of_the_email(
         if delete_path == "admin":
             delete_user_from_db(owner, db_session)
         elif delete_path == "key removal":
-            # A Community downgrade removes the keys that admins manage, with
-            # the user behind each, and finishes every user's delete at once.
             db_session.add(
                 ApiKey(
                     name="artifact search",
@@ -234,5 +230,4 @@ async def test_a_deleted_user_leaves_no_files_for_the_next_holder_of_the_email(
         assert not _found(db_session, successor, word, document_id)
     finally:
         delete_chat_artifacts_from_index([artifact_id])
-        # The pooled async connections belong to this module's loop.
         await dispose_loop_async_clients()

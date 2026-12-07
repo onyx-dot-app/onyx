@@ -169,8 +169,8 @@ def test_put_limits_a_scoped_editor_to_visible_groups(db_session: Session) -> No
     cc_pair = _pair(db_session, {mine: EDITOR, other: OPERATOR})
 
     for rows in (
-        {mine: EDITOR, other: EDITOR},  # re-roles other
-        {mine: EDITOR, other: OPERATOR, _group(db_session): OPERATOR},  # adds one
+        {mine: EDITOR, other: EDITOR},
+        {mine: EDITOR, other: OPERATOR, _group(db_session): OPERATOR},
     ):
         with pytest.raises(OnyxError):
             _put(db_session, cc_pair.id, editor, rows)
@@ -189,7 +189,6 @@ def test_put_limits_a_scoped_editor_to_visible_groups(db_session: Session) -> No
         other.id: "operator",
     }
 
-    # now an Operator: they may read the rows but no longer change them
     assert _stored(db_session, cc_pair.id, editor)
     with pytest.raises(OnyxError):
         _put(db_session, cc_pair.id, editor, {mine: OPERATOR, other: OPERATOR})
@@ -242,18 +241,14 @@ def test_group_side_keeps_the_group_edit_authorization(db_session: Session) -> N
         with pytest.raises(OnyxError):
             put(keep + [ManagedCCPairEntry(cc_pair_id=refused.id)])
         db_session.rollback()
-    # re-roling a pair that also sits in a group they don't manage
     with pytest.raises(OnyxError):
         put([keep[0], ManagedCCPairEntry(cc_pair_id=shared.id, role=EDITOR)])
     db_session.rollback()
 
-    # an Operator can't make their group an Editor
     with pytest.raises(OnyxError):
         put([ManagedCCPairEntry(cc_pair_id=operated.id, role=EDITOR), keep[1]])
     db_session.rollback()
 
-    # attach their own groupless pair (EDITOR by default), re-role it, and drop
-    # the shared one
     assert put([keep[0], ManagedCCPairEntry(cc_pair_id=own_groupless.id)]) == {
         operated.id: OPERATOR,
         own_groupless.id: EDITOR,

@@ -1,5 +1,3 @@
-# Plans the module against a mocked provider, so these run without an Azure
-# subscription or credentials. Run with `terraform test` from the module directory.
 
 mock_provider "azurerm" {}
 
@@ -38,8 +36,6 @@ run "defaults_are_private_and_tls_only" {
 run "a_plain_redis_client_can_talk_to_it" {
   command = plan
 
-  # Both sharding policies fail with CROSSSLOT on Celery's first publish, so the
-  # non-sharded policy is the only one Onyx runs on unchanged.
   assert {
     condition     = one(azurerm_managed_redis.this.default_database).clustering_policy == "NoCluster"
     error_message = "Onyx needs the non-sharded policy; a sharded one breaks Celery with CROSSSLOT."
@@ -140,8 +136,6 @@ run "an_existing_dns_zone_is_reused" {
 run "reusing_a_dns_zone_needs_no_virtual_network" {
   command = plan
 
-  # The virtual network is only used to link a zone this module creates. A
-  # caller who brings their own has already linked it.
   variables {
     virtual_network_id  = null
     private_dns_zone_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/onyx-rg/providers/Microsoft.Network/privateDnsZones/privatelink.redis.azure.net"
@@ -182,8 +176,6 @@ run "rejects_a_sku_that_is_not_one" {
 run "rejects_a_family_spliced_to_the_wrong_letter" {
   command = plan
 
-  # Each family has its own letter. Balanced uses B, so Balanced_C3 is two
-  # families spliced together rather than a size.
   variables {
     sku_name = "Balanced_C3"
   }
@@ -207,7 +199,6 @@ run "accepts_each_family_with_its_own_letter" {
 run "rejects_a_redis_style_eviction_policy" {
   command = plan
 
-  # Redis Enterprise spells these differently: VolatileLRU, not volatile-lru.
   variables {
     eviction_policy = "volatile-lru"
   }
@@ -225,8 +216,6 @@ run "rejects_an_unknown_clustering_policy" {
   expect_failures = [var.clustering_policy]
 }
 
-# A caller who has set a hash-tagged kombu `global_keyprefix` can use the sharded
-# single-endpoint policy, so it stays selectable rather than being validated away.
 run "accepts_the_enterprise_clustering_policy" {
   command = plan
 

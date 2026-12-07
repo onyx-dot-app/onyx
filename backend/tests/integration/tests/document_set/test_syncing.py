@@ -15,7 +15,6 @@ def test_multiple_document_sets_syncing_same_connnector(
     document_index_client: DocumentIndexClient,
     admin_user: DATestUser,
 ) -> None:
-    # create api key with admin-group scope so it can hit the ingestion API
     admin_group = UserGroupManager.get_default(
         user_performing_action=admin_user, name="Admin"
     )
@@ -24,20 +23,17 @@ def test_multiple_document_sets_syncing_same_connnector(
         group_ids=[admin_group.id],
     )
 
-    # create connector
     cc_pair_1 = CCPairManager.create_from_scratch(
         source=DocumentSource.INGESTION_API,
         user_performing_action=admin_user,
     )
 
-    # seed documents
     cc_pair_1.documents = DocumentManager.seed_dummy_docs(
         cc_pair=cc_pair_1,
         num_docs=NUM_DOCS,
         api_key=api_key,
     )
 
-    # Create document sets
     doc_set_1 = DocumentSetManager.create(
         cc_pair_ids=[cc_pair_1.id],
         user_performing_action=admin_user,
@@ -60,7 +56,6 @@ def test_multiple_document_sets_syncing_same_connnector(
         user_performing_action=admin_user,
     )
 
-    # make sure documents are as expected
     DocumentManager.verify(
         document_index_client=document_index_client,
         cc_pair=cc_pair_1,
@@ -73,7 +68,6 @@ def test_removing_connector(
     document_index_client: DocumentIndexClient,
     admin_user: DATestUser,
 ) -> None:
-    # create api key with admin-group scope so it can hit the ingestion API
     admin_group = UserGroupManager.get_default(
         user_performing_action=admin_user, name="Admin"
     )
@@ -82,7 +76,6 @@ def test_removing_connector(
         group_ids=[admin_group.id],
     )
 
-    # create connectors
     cc_pair_1 = CCPairManager.create_from_scratch(
         source=DocumentSource.INGESTION_API,
         user_performing_action=admin_user,
@@ -92,7 +85,6 @@ def test_removing_connector(
         user_performing_action=admin_user,
     )
 
-    # seed documents
     cc_pair_1.documents = DocumentManager.seed_dummy_docs(
         cc_pair=cc_pair_1,
         num_docs=NUM_DOCS,
@@ -105,7 +97,6 @@ def test_removing_connector(
         api_key=api_key,
     )
 
-    # Create document sets
     doc_set_1 = DocumentSetManager.create(
         cc_pair_ids=[cc_pair_1.id, cc_pair_2.id],
         user_performing_action=admin_user,
@@ -120,7 +111,6 @@ def test_removing_connector(
         user_performing_action=admin_user,
     )
 
-    # make sure cc_pair_1 docs are doc_set_1 only
     DocumentManager.verify(
         document_index_client=document_index_client,
         cc_pair=cc_pair_1,
@@ -128,7 +118,6 @@ def test_removing_connector(
         doc_creating_user=admin_user,
     )
 
-    # make sure cc_pair_2 docs are doc_set_1 only
     DocumentManager.verify(
         document_index_client=document_index_client,
         cc_pair=cc_pair_2,
@@ -136,7 +125,6 @@ def test_removing_connector(
         doc_creating_user=admin_user,
     )
 
-    # remove cc_pair_2 from document set
     doc_set_1.cc_pair_ids = [cc_pair_1.id]
     DocumentSetManager.edit(
         doc_set_1,
@@ -147,7 +135,6 @@ def test_removing_connector(
         user_performing_action=admin_user,
     )
 
-    # make sure cc_pair_1 docs are doc_set_1 only
     DocumentManager.verify(
         document_index_client=document_index_client,
         cc_pair=cc_pair_1,
@@ -155,7 +142,6 @@ def test_removing_connector(
         doc_creating_user=admin_user,
     )
 
-    # make sure cc_pair_2 docs have no doc set
     DocumentManager.verify(
         document_index_client=document_index_client,
         cc_pair=cc_pair_2,

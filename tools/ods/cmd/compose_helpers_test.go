@@ -15,9 +15,6 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/gittest"
 )
 
-// composeFakeBin creates a directory for fake tools and puts it at the front
-// of PATH, so the fakes shadow any real docker or devcontainer while git stays
-// reachable.
 func composeFakeBin(t *testing.T) string {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -28,8 +25,6 @@ func composeFakeBin(t *testing.T) string {
 	return bin
 }
 
-// composeFakeTool writes an executable script called name into bin. The script
-// appends its argv as one line to <bin>/<name>.calls and then runs body.
 func composeFakeTool(t *testing.T, bin, name, body string) {
 	t.Helper()
 	script := "#!/bin/sh\necho \"$*\" >> \"" + filepath.Join(bin, name+".calls") + "\"\n" + body + "\n"
@@ -38,8 +33,6 @@ func composeFakeTool(t *testing.T, bin, name, body string) {
 	}
 }
 
-// composeCalls returns the argv lines the fake tool recorded, or nil if it was
-// never run.
 func composeCalls(t *testing.T, bin, name string) []string {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join(bin, name+".calls"))
@@ -52,16 +45,12 @@ func composeCalls(t *testing.T, bin, name string) []string {
 	return strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
 }
 
-// composeRepo creates an empty git repository named ods-proj (so the compose
-// project name is "ods-proj") with a deployment/docker_compose directory, makes
-// it the working directory, and returns its root as git reports it.
 func composeRepo(t *testing.T) string {
 	t.Helper()
 	project, isolated := rootProject, rootIsolated
 	rootProject, rootIsolated = "", false
 	t.Cleanup(func() { rootProject, rootIsolated = project, isolated })
 
-	// Keep git away from the developer's config (for example commit signing).
 	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(t.TempDir(), "gitconfig"))
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	for _, key := range []string{"GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"} {
@@ -92,8 +81,6 @@ func composeRepo(t *testing.T) string {
 	return resolved
 }
 
-// composeNoRepo makes a directory outside any git repository the working
-// directory.
 func composeNoRepo(t *testing.T) {
 	t.Helper()
 	dir := t.TempDir()
@@ -110,8 +97,6 @@ func composeReadFile(t *testing.T, path string) string {
 	return string(data)
 }
 
-// composeCaptureLog sends logrus output to the returned buffer until the test
-// ends. Each entry has the form "level=<level> msg=<message>".
 func composeCaptureLog(t *testing.T) *bytes.Buffer {
 	t.Helper()
 	restoreLogger(t)
@@ -123,9 +108,6 @@ func composeCaptureLog(t *testing.T) *bytes.Buffer {
 	return &buf
 }
 
-// composeCapture replaces *stream (os.Stdout or os.Stderr) with a pipe while fn
-// runs and returns what fn wrote to it. The stream is restored even when fn
-// fails the test.
 func composeCapture(t *testing.T, stream **os.File, fn func()) string {
 	t.Helper()
 	r, w, err := os.Pipe()

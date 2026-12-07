@@ -33,7 +33,6 @@ function savedTask(fields: Partial<ScheduledTaskDetail>): ScheduledTaskDetail {
   };
 }
 
-// The task that the editor loads; undefined for a new task.
 let mockTask: ScheduledTaskDetail | undefined;
 
 jest.mock("next/navigation", () => ({
@@ -61,8 +60,6 @@ jest.mock("swr", () => ({
   }),
   mutate: jest.fn().mockResolvedValue(undefined),
 }));
-// Switches modes as the real editor does: the mode first, then a default
-// payload for the new mode.
 jest.mock("@/sections/scheduledTasks/ScheduleEditor", () => ({
   __esModule: true,
   default: function MockScheduleEditor({
@@ -149,7 +146,6 @@ it("creates a task in the browser time zone and runs it", async () => {
       run_immediately: true,
     })
   );
-  // The schedule editor names the zone; no separate line repeats it.
   expect(screen.getByTestId("schedule-editor-time-zone")).toHaveTextContent(
     mockBrowserZone
   );

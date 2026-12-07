@@ -9,8 +9,6 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// agentContextSkill is one skill directory of agent-context/, parsed enough to
-// install it for any agent.
 type agentContextSkill struct {
 	// Directory name, which is also the skill's invocation name.
 	Name string
@@ -26,10 +24,6 @@ type agentContextSkill struct {
 	Enforced bool
 }
 
-// discoverAgentContextSkills reads the enforced/ and skills/ tiers of the
-// agent-context/ directory of an internal infra repo checkout. A source with no
-// agent-context/ directory is treated as the root of an old onyx-llm-context
-// checkout. A missing tier directory is not an error.
 func discoverAgentContextSkills(source string) ([]agentContextSkill, error) {
 	// The Claude installer builds symlinks and @imports from these paths, so a
 	// relative --source must not leak into them.
@@ -47,8 +41,6 @@ func discoverAgentContextSkills(source string) ([]agentContextSkill, error) {
 	}
 
 	var skills []agentContextSkill
-	// Every agent maps a skill name to one file or link, so a name used in
-	// both tiers would have the second silently shadow the first.
 	seen := make(map[string]bool)
 	for _, tier := range []struct {
 		dir      string
@@ -100,7 +92,6 @@ func discoverAgentContextSkills(source string) ([]agentContextSkill, error) {
 	return skills, nil
 }
 
-// hasSkillTier reports whether dir directly holds an enforced/ or skills/ tier.
 func hasSkillTier(dir string) bool {
 	for _, tier := range []string{"enforced", "skills"} {
 		if info, err := os.Stat(filepath.Join(dir, tier)); err == nil && info.IsDir() {
@@ -110,10 +101,6 @@ func hasSkillTier(dir string) bool {
 	return false
 }
 
-// parseSkillMarkdown splits a SKILL.md into its `description` frontmatter
-// value and its body. The frontmatter is real YAML, so folded and quoted
-// values parse the way skill authors wrote them. A file with no frontmatter
-// block is all body.
 func parseSkillMarkdown(content string) (description string, body string, err error) {
 	rest, found := strings.CutPrefix(content, "---\n")
 	if !found {

@@ -7,13 +7,9 @@ const getPaginationOptions = (
   pageCount: number
 ): number[] => {
   const paginationOptions = [currentPage];
-  // if (currentPage !== 1) {
-  //   paginationOptions.push(currentPage)
-  // }
 
   let offset = 1;
 
-  // Add one because currentPage is included
   const maxPaginationOptions = PAGINATION_OPTIONS_ON_EACH_SIDE * 2 + 1;
   while (paginationOptions.length < maxPaginationOptions) {
     let added = false;

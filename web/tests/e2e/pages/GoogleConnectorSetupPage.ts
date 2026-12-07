@@ -91,8 +91,6 @@ export class GoogleConnectorSetupPage {
       }
     );
     await mockPassingConnectorChecks(this.page);
-    // A typed account travels with the check run, which saves it as a draft.
-    // Registered last, so it sees the run first and hands it to the mock.
     await this.page.route(
       "**/api/manage/admin/connector-checks/runs",
       (route) => {

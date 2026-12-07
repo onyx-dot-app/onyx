@@ -115,7 +115,6 @@ func ResolveInBackend(p string, backendDir string) (string, os.FileInfo, error) 
 	if err != nil {
 		return "", nil, err
 	}
-	// Canonicalize the boundary so symlinked checkouts compare consistently.
 	backendCanonical := backendReal
 	if resolved, err := filepath.EvalSymlinks(backendReal); err == nil {
 		backendCanonical = resolved
@@ -123,8 +122,6 @@ func ResolveInBackend(p string, backendDir string) (string, os.FileInfo, error) 
 
 	candidates := []string{p}
 	if !filepath.IsAbs(p) {
-		// filepath.Dir(backendReal) is the repository root; BackendDir already
-		// assumes that layout.
 		candidates = append(candidates,
 			filepath.Join(backendReal, p),
 			filepath.Join(filepath.Dir(backendReal), p),
@@ -135,9 +132,6 @@ func ResolveInBackend(p string, backendDir string) (string, os.FileInfo, error) 
 		if err != nil {
 			continue
 		}
-		// The boundary check runs on the symlink-resolved path, so neither '..'
-		// segments nor symlinks can escape the backend directory. EvalSymlinks
-		// also fails for paths that do not exist.
 		realPath, err := filepath.EvalSymlinks(absPath)
 		if err != nil || !insideDir(backendCanonical, realPath) {
 			continue
@@ -149,7 +143,6 @@ func ResolveInBackend(p string, backendDir string) (string, os.FileInfo, error) 
 	return "", nil, fmt.Errorf("path %q does not exist inside the backend directory", p)
 }
 
-// insideDir reports whether path is dir itself or contained within it.
 func insideDir(dir string, path string) bool {
 	relPath, err := filepath.Rel(dir, path)
 	if err != nil {

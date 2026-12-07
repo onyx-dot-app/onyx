@@ -306,7 +306,6 @@ fn json_value(value: &serde_json::Value) -> RawValue {
             Some(i) => RawValue::Int(i),
             None => RawValue::Other(n.to_string()),
         },
-        // The type only: a list or object can hold text such as a URL.
         serde_json::Value::Array(_) => RawValue::Other("a list".into()),
         serde_json::Value::Object(_) => RawValue::Other("an object".into()),
         serde_json::Value::Null => RawValue::Other("null".into()),
@@ -320,12 +319,9 @@ fn read_macos(domain: &str, forced_only: bool) -> Policy {
         CFPreferencesCopyAppValue, CFString,
     };
     let app_id = CFString::from_str(domain);
-    // CFPreferences caches values; this reads a changed profile.
     CFPreferencesAppSynchronize(&app_id);
     parse(|key| {
         let cf_key = CFString::from_str(key);
-        // Only a configuration profile forces a value; the user's own
-        // defaults are not managed.
         if forced_only && !CFPreferencesAppValueIsForced(&cf_key, &app_id) {
             return None;
         }
@@ -370,7 +366,6 @@ fn read_windows() -> Policy {
     use winreg::types::FromRegValue;
     use winreg::RegKey;
     const KEY: &str = r"SOFTWARE\Policies\Onyx\Desktop";
-    // Machine policy wins over user policy.
     let keys: Vec<Result<Option<RegKey>, String>> = [HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER]
         .into_iter()
         .map(|hive| match RegKey::predef(hive).open_subkey(KEY) {
@@ -442,7 +437,6 @@ fn read_trusted(
         }
         Ok(())
     };
-    // Components still to resolve; a symlink puts its target's in front.
     let mut todo: VecDeque<OsString> = VecDeque::new();
     let mut resolved = PathBuf::from("/");
     let push_front = |todo: &mut VecDeque<OsString>, resolved: &mut PathBuf, p: &Path| {
@@ -472,14 +466,12 @@ fn read_trusted(
     let mut hops = 0;
     while let Some(part) = todo.pop_front() {
         if part == ".." {
-            // `resolved` has no symlinks, so its parent is the real one.
             resolved.pop();
             continue;
         }
         let candidate = resolved.join(&part);
         let meta = std::fs::symlink_metadata(&candidate)?;
         if meta.file_type().is_symlink() {
-            // Whoever owns a link can point it elsewhere.
             check_owner(&candidate, &meta)?;
             hops += 1;
             if hops > MAX_LINKS {
@@ -494,7 +486,6 @@ fn read_trusted(
         }
         resolved = candidate;
     }
-    // The owner and mode come from the open file, not from the path.
     let current = resolved;
     let mut file = std::fs::File::open(&current)?;
     let meta = file.metadata()?;
@@ -784,8 +775,6 @@ pub fn refresh(app: &AppHandle) {
             crate::aonyx::sync_policy(app);
         }
     }
-    // Every refresh: a managed value that failed to apply is tried again. It
-    // reads the current state first, so it writes only when that differs.
     apply_launch_at_login(app, &new);
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || sync_hotkey(&handle));
@@ -865,7 +854,6 @@ mod tests {
         let read_b = policy(&[("ServerURL", s(b))]);
         let pending = unapplied_server(&read_b, Some(a), None);
         assert_eq!(pending.as_deref(), Some(b));
-        // An unreadable policy or an invalid value does not cancel it.
         for failed in [Policy::unreadable(), policy(&[("ServerURL", s("garbage"))])] {
             let kept = unapplied_server(&failed, Some(a), pending.as_deref());
             assert_eq!(kept, pending);
@@ -874,7 +862,6 @@ mod tests {
                 None
             );
         }
-        // A valid read that restores or removes the value cancels it.
         let restored = policy(&[("ServerURL", s(a))]);
         assert_eq!(
             unapplied_server(&restored, Some(a), pending.as_deref()),
@@ -1117,7 +1104,6 @@ mod tests {
         assert_eq!(Policy::unreadable().notice(), Some(locked_only));
         assert_eq!(Policy::default().notice(), None);
 
-        // Both kinds at once: the locked warning and the ignored names.
         let mixed = policy(&[
             (SERVER_URL, s("ftp://onyx.example.com")),
             (DISABLE_AUTO_UPDATE, s("maybe")),
@@ -1136,7 +1122,6 @@ mod tests {
             (LAUNCHER_SHORTCUT, s("Alt+Space")),
             (LAUNCH_AT_LOGIN, RawValue::Bool(true)),
         ]);
-        // IT turns the launcher back on, but the new shortcut is not valid.
         let new = keep_last_good(
             &old,
             policy(&[
@@ -1146,7 +1131,6 @@ mod tests {
         );
         assert!(!new.disable_launcher);
         assert_eq!(new.launcher_shortcut.as_deref(), Some("Alt+Space"));
-        // LaunchAtLogin was removed, not broken.
         assert_eq!(new.launch_at_login, None);
 
         let unreadable = keep_last_good(&old, Policy::unreadable());
@@ -1165,24 +1149,19 @@ mod tests {
         ]);
         let saved = || Some(mine.to_string());
 
-        // The user's own server is in use: it stays locked for this run, is
-        // not labeled as the managed one, and the managed one comes next.
         let new = keep_server(&unlocked, locked.clone(), saved());
         assert!(new.lock_server_url);
         assert_eq!(new.server(saved()).as_deref(), Some(mine));
         assert_eq!(new.server_url.as_deref(), Some(mine));
         assert_eq!(new.next_server_url.as_deref(), Some(managed));
-        // Later refreshes keep it so.
         let again = keep_server(&new, locked.clone(), saved());
         assert_eq!(again.server(saved()).as_deref(), Some(mine));
         assert_eq!(again.next_server_url.as_deref(), Some(managed));
 
-        // The managed server is in use: nothing waits for a restart.
         let same = keep_server(&unlocked, locked.clone(), None);
         assert_eq!(same.server(None).as_deref(), Some(managed));
         assert_eq!(same.next_server_url, None);
 
-        // No lock, or a lock without a server: no next server.
         assert_eq!(
             keep_server(&unlocked, unlocked.clone(), saved()).next_server_url,
             None
@@ -1214,7 +1193,6 @@ mod tests {
             Some("https://onyx.example.com")
         );
 
-        // A broken push: the last valid managed server stays locked in.
         let broken = with_remembered_server(Policy::unreadable(), &config);
         assert_eq!(
             broken.server(None).as_deref(),
@@ -1238,7 +1216,6 @@ mod tests {
             Some("https://onyx.example.com")
         );
 
-        // A valid server is saved even when another value was ignored.
         let other = "https://other.example.com";
         let mixed = with_remembered_server(
             policy(&[
@@ -1258,7 +1235,6 @@ mod tests {
             Some(other)
         );
 
-        // A valid policy without a server forgets it.
         assert_eq!(
             with_remembered_server(Policy::default(), &config),
             Policy::default()
@@ -1280,7 +1256,6 @@ mod tests {
         };
         let dir = scratch_dir("trust");
         let me = std::fs::metadata(&dir).unwrap().uid();
-        // Root stands in for the test's own user, who owns the scratch files.
         let trusted = |_: &std::path::Path, uid: u32| uid == 0 || uid == me;
         let read = |path: &std::path::Path| read_trusted(path, trusted);
         let denied = |path: &std::path::Path| {
@@ -1305,7 +1280,6 @@ mod tests {
             std::io::ErrorKind::NotFound
         );
 
-        // Not owned by a trusted user.
         if me != 0 {
             let root_only = read_trusted(&file, |_, uid| uid == 0);
             assert_eq!(
@@ -1320,18 +1294,15 @@ mod tests {
         }
         set_mode(&file, 0o644);
 
-        // A directory is not a policy file.
         let not_a_file = etc.join("dir.json");
         std::fs::create_dir(&not_a_file).unwrap();
         set_mode(&not_a_file, 0o755);
         denied(&not_a_file);
 
-        // A symlink to a trusted file is fine.
         let link = etc.join("link.json");
         symlink(&file, &link).unwrap();
         assert_eq!(read(&link).unwrap(), "{}");
 
-        // A symlink to a file in a directory other users can write.
         let shared = dir.join("shared");
         std::fs::create_dir(&shared).unwrap();
         set_mode(&shared, 0o777);
@@ -1341,7 +1312,6 @@ mod tests {
         let to_shared = etc.join("to-shared.json");
         symlink(&planted, &to_shared).unwrap();
         denied(&to_shared);
-        // A relative symlink through that directory.
         let relative = etc.join("relative.json");
         symlink("../shared/policy.json", &relative).unwrap();
         denied(&relative);
@@ -1350,19 +1320,15 @@ mod tests {
         assert_eq!(read(&to_shared).unwrap(), "{}");
         set_mode(&shared, 0o755);
 
-        // The policy directory itself is writable by others.
         set_mode(&etc, 0o777);
         denied(&file);
         set_mode(&etc, 0o755);
 
-        // A symlink loop.
         let loop_a = etc.join("a.json");
         symlink(etc.join("b.json"), &loop_a).unwrap();
         symlink(&loop_a, etc.join("b.json")).unwrap();
         denied(&loop_a);
 
-        // Links that another user owns, in a sticky directory, can be
-        // pointed elsewhere: a file link, and a directory link on the way.
         set_mode(&shared, 0o1777);
         let user_link = shared.join("user-link.json");
         symlink(&file, &user_link).unwrap();
@@ -1372,7 +1338,6 @@ mod tests {
         symlink(&etc, &user_dir_link).unwrap();
         let via_user_dir = etc.join("via-user-dir.json");
         symlink(user_dir_link.join("policy.json"), &via_user_dir).unwrap();
-        // The same links count as trusted when a trusted user owns them.
         assert_eq!(read(&via_user_link).unwrap(), "{}");
         assert_eq!(read(&via_user_dir).unwrap(), "{}");
         let other_user = |path: &std::path::Path, uid: u32| {
@@ -1413,7 +1378,6 @@ mod tests {
         write(&[LOCK_SERVER_URL, "-bool", "true"]);
         write(&[LAUNCH_AT_LOGIN, "-int", "1"]);
         let read = read_macos(&domain, false);
-        // A value the user wrote is not forced, so it is not managed.
         let forced = read_macos(&domain, true);
         let _ = Command::new("defaults").args(["delete", &domain]).status();
         if let Some(home) = std::env::var_os("HOME") {

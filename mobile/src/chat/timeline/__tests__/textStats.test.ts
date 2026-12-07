@@ -17,7 +17,6 @@ describe("utf8ByteLength", () => {
   });
 
   it("counts a surrogate pair once, as four bytes", () => {
-    // "😀" is two UTF-16 units; naively summing per-unit would give 6.
     expect(utf8ByteLength("😀")).toBe(4);
     expect(utf8ByteLength("a😀b")).toBe(6);
   });

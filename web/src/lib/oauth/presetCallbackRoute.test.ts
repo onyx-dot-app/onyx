@@ -2,8 +2,6 @@ import { existsSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { getPathMatch } from "next/dist/shared/lib/router/utils/path-match";
 
-// The redirect URI of preset sign-ins (backend presets.py). OAuth apps are
-// registered with it, so it stays; a rewrite serves it from another page.
 const PRESET_CALLBACK = "/craft/v1/apps/oauth/callback";
 const APP_DIR = path.join(__dirname, "../../app");
 

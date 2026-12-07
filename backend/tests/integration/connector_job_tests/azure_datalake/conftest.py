@@ -24,7 +24,6 @@ from tests.utils.secret_names import TestSecret
 
 ACCOUNT = "onyxadlstest"
 CONTAINER = "adls-perm-fixture"
-# Not a member of the tenant, so no fixture path grants it access.
 ADMIN_EMAIL = "admin@onyx.app"
 OWNER_EMAIL = "test@danswerai.com"
 RBAC_READER_EMAIL = "subash@onyx.app"
@@ -104,8 +103,6 @@ def azure_datalake_permission_environment(
             user_performing_action=admin_user,
             timeout=JOB_TIMEOUT_SECONDS,
         )
-        # The group sync reads the exclusion groups from the synced access, so
-        # a new one gets its members on the next run.
         resynced_at = datetime.now(timezone.utc)
         CCPairManager.sync_groups(cc_pair=cc_pair, user_performing_action=admin_user)
         CCPairManager.wait_for_sync(

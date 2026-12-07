@@ -40,7 +40,6 @@ from onyx.utils.threadpool_concurrency import TimeoutThread
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.conftest import create_test_user, delete_test_user
 
-# A source with the legacy validation and no credential binding.
 _SOURCE = DocumentSource.WEB
 _CONFIG = {"base_url": "https://example.com"}
 _NAME_PREFIX = f"pairing-txn-{uuid4().hex[:8]}-"

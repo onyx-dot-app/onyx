@@ -9,8 +9,6 @@ import { setDocumentVisibility } from "@tests/setup/test-utils";
 type RetryParams = Parameters<typeof skipRetryOnAuthError>;
 const emptyConfig = {} as RetryParams[2];
 
-// Build via the prototype so the guard's instanceof check holds regardless of
-// how the transform downlevels `class extends Error`.
 function makeAuthError(status: number): FetchError {
   const err = Object.create(FetchError.prototype) as FetchError;
   err.status = status;

@@ -19,10 +19,6 @@ import {
 import type { APIKey } from "@/views/admin/ServiceAccountsPage/interfaces";
 import { cn } from "@opal/utils";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 const setsAreEqual = (a: Set<number>, b: Set<number>): boolean =>
   a.size === b.size && Array.from(a).every((value) => b.has(value));
 
@@ -32,17 +28,12 @@ interface EditServiceAccountModalProps {
   onMutate: () => void;
 }
 
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
-
 export default function EditServiceAccountModal({
   apiKey,
   onClose,
   onMutate,
 }: EditServiceAccountModalProps) {
   const t = useTranslations("admin.serviceAccounts");
-  // Matches ApiKeyFormModal, or editing would silently drop a group it can't show.
   const {
     data: allGroups,
     isLoading: groupsLoading,
@@ -52,8 +43,6 @@ export default function EditServiceAccountModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [popoverOpen, setPopoverOpen] = useState(false);
 
-  // The API-key's synthetic user is a real group member, so derive current
-  // membership from the groups list (defaults are excluded server-side).
   const initialMemberGroupIds = useMemo(
     () =>
       new Set(
@@ -64,14 +53,9 @@ export default function EditServiceAccountModal({
     [allGroups, apiKey.user_id]
   );
 
-  // null until the admin edits — lets the derived set populate after groups
-  // load without an effect, while a non-null value holds explicit edits.
   const [editedGroupIds, setEditedGroupIds] = useState<Set<number> | null>(
     null
   );
-  // Tracks the live membership until the admin starts editing, then freezes.
-  // Save diffs against this baseline so it applies only this admin's deltas —
-  // a concurrent edit by another admin to the same account isn't clobbered.
   const [baselineGroupIds, setBaselineGroupIds] = useState(
     initialMemberGroupIds
   );
@@ -128,8 +112,6 @@ export default function EditServiceAccountModal({
       for (const groupId of toAdd) {
         await addUserToGroup(groupId, apiKey.user_id);
       }
-      // Removal replaces the group's member list with the cached snapshot
-      // minus this account; concurrent edits to the same group lose.
       for (const groupId of toRemove) {
         const group = allGroups?.find((g) => g.id === groupId);
         if (group) {
@@ -149,7 +131,6 @@ export default function EditServiceAccountModal({
       toast.success(t("editModal.toasts.updated"));
       onClose();
     } catch (err) {
-      // Partial writes may have landed — refresh both caches.
       onMutate();
       refreshGroups();
       toast.error(
@@ -190,7 +171,6 @@ export default function EditServiceAccountModal({
                     value={searchTerm}
                     onChange={(e) => {
                       setSearchTerm(e.target.value);
-                      // Typing opens the list, as a type-in does.
                       setPopoverOpen(true);
                     }}
                     placeholder={t("editModal.search.placeholder")}

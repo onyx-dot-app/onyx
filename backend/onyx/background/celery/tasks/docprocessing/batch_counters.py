@@ -25,9 +25,6 @@ _TRACKED_TASK_STAGES: dict[str, BatchStage] = {
     OnyxCeleryTask.DOCCONVERSION_TASK: BatchStage.DOCCONVERSION,
 }
 
-# Stages whose tasks refresh a live entry while they run (see
-# docconversion_task), so the watchdog can tell a killed worker's in-flight
-# count from a running task.
 _LIVE_TASK_STAGES = frozenset({BatchStage.DOCCONVERSION})
 
 
@@ -47,13 +44,6 @@ def on_docprocessing_task_prerun(
     if index_attempt_id is None:
         return
 
-    # Emit a heartbeat before moving the counter to in_flight. This ensures
-    # the monitor never sees in_flight > 0 with a stale heartbeat for a live
-    # worker — picking up a batch is proof of life.
-    # Use get_session_with_tenant() with the explicit tenant_id from kwargs
-    # because task_prerun fires before TenantAwareTask.__call__ sets the
-    # tenant context var, so get_session_with_current_tenant() would use the
-    # wrong tenant.
     resolved_tenant_id = tenant_id or POSTGRES_DEFAULT_SCHEMA
     try:
         with get_session_with_tenant(tenant_id=resolved_tenant_id) as db_session:
@@ -70,7 +60,6 @@ def on_docprocessing_task_prerun(
         r = get_redis_client(tenant_id=tenant_id)
         counters = RedisDocprocessing(index_attempt_id, r, stage)
         if stage in _LIVE_TASK_STAGES:
-            # Before the count, so a counted task that runs has an entry.
             counters.mark_task_live(task_id)
         counters.decr_pending_incr_in_flight()
     except Exception:

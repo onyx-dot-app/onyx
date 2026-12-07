@@ -27,9 +27,6 @@ class AdminBannerUpdateRequest(BaseModel):
     show_as_popup: bool = False
 
 
-# Admin-only configuration of the single site-wide banner. Users receive it
-# through the notification feed (synthesized per-user on read), not a dedicated
-# display endpoint, so publish/clear here wipes all SYSTEM_ANNOUNCEMENT rows.
 admin_router = APIRouter(prefix="/admin/banner")
 
 
@@ -56,7 +53,6 @@ def upsert_admin_banner(
     banner = set_admin_banner(
         title=title, content=content, show_as_popup=request.show_as_popup
     )
-    # Clear existing rows so every user re-materializes the edited banner.
     delete_notifications_by_type(NotificationType.SYSTEM_ANNOUNCEMENT, db_session)
     return banner
 

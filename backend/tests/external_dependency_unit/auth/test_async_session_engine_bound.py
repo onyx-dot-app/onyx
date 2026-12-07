@@ -32,6 +32,4 @@ async def test_default_schema_session_is_engine_bound() -> None:
 
 @pytest.mark.asyncio
 async def test_tenant_schema_session_is_engine_bound() -> None:
-    # Any non-default tenant id takes the schema-translation path. SELECT 1
-    # references no schema, so the schema does not need to exist.
     await _assert_engine_bound("tenant_connection_release_check")

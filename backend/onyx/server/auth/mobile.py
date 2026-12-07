@@ -21,14 +21,7 @@ from onyx.auth.users import fastapi_users, mobile_auth_backend
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 
-# Prefix ("/auth/mobile") is applied at registration in main.py. The bearer
-# login/refresh/logout sub-routers are built from `mobile_auth_backend`, so they
-# reuse the existing session strategy — the Bearer token is the exact same token
-# web gets (server-revocable under the redis/postgres backends); only the
-# transport differs. Their route names are namespaced `auth:mobile-bearer.*`, so
-# they never collide with the web cookie backend's `auth:<backend>.*` routes.
 router = APIRouter()
-# get_auth_router provides both /login and /logout for the bearer backend.
 router.include_router(fastapi_users.get_auth_router(mobile_auth_backend))
 router.include_router(fastapi_users.get_refresh_router(mobile_auth_backend))
 
@@ -39,8 +32,6 @@ class MobileSsoExchangeRequest(BaseModel):
 
 
 class MobileSsoTokenResponse(BaseModel):
-    # Same shape as the bearer login/refresh responses so the client has one
-    # token-handling path regardless of how it authenticated.
     access_token: str
     token_type: str = "bearer"
 

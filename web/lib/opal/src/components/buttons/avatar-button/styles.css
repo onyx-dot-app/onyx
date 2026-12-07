@@ -22,7 +22,6 @@
   @apply pointer-events-none absolute inset-0 flex items-center justify-center bg-mask-03 text-text-light-05 opacity-0 transition-opacity duration-150;
 }
 
-/* An open menu keeps the overlay, as touch screens without hover always do. */
 .opal-avatar-button:is(:hover, :focus-visible, [aria-expanded="true"]):not(
     :disabled,
     [aria-disabled="true"]

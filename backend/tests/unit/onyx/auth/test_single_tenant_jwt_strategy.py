@@ -8,7 +8,7 @@ import pytest
 from onyx.auth.users import SingleTenantJWTStrategy
 
 _TEST_SECRET = "test-secret-key-for-jwt-unit-tests"
-_TEST_LIFETIME = 3600  # 1 hour
+_TEST_LIFETIME = 3600
 
 
 def _make_strategy(
@@ -111,7 +111,6 @@ async def test_read_token_returns_none_for_bad_signature() -> None:
 @pytest.mark.asyncio
 async def test_read_token_returns_none_for_expired_token() -> None:
     """read_token should return None when the token has expired."""
-    # lifetime_seconds=0 doesn't set exp, so we craft a token manually
     strategy = _make_strategy()
     user = _make_user()
     manager = _make_user_manager(user)
@@ -120,7 +119,7 @@ async def test_read_token_returns_none_for_expired_token() -> None:
         "sub": str(user.id),
         "aud": ["fastapi-users:auth"],
         "iat": 1000000000,
-        "exp": 1000000001,  # expired long ago
+        "exp": 1000000001,
     }
     expired_token = jwt.encode(expired_payload, _TEST_SECRET, algorithm="HS256")
 
@@ -135,7 +134,6 @@ async def test_destroy_token_is_noop() -> None:
     user = _make_user()
     token = await strategy.write_token(user)
 
-    # Should complete without error
     await strategy.destroy_token(token, user)
 
 
@@ -148,8 +146,6 @@ async def test_refresh_token_returns_new_jwt() -> None:
     original_token = await strategy.write_token(user)
     refreshed_token = await strategy.refresh_token(original_token, user)
 
-    # Tokens contain different iat/exp, so the encoded strings should differ
-    # (unless generated in the same second — but we check claims to be safe)
     refreshed_payload = jwt.decode(
         refreshed_token,
         _TEST_SECRET,

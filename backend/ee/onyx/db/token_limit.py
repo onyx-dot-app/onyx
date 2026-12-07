@@ -33,7 +33,6 @@ from shared_configs.contextvars import get_current_tenant_id
 
 _WORKSPACE_CARD_LOCK_NAMESPACE = "onyx_spending_limit_card"
 
-# (model_configuration_id, period, action, threshold_percent): one bucket on a card.
 _CardBucketKey = tuple[
     int | None, TokenRateLimitPeriod, TokenRateLimitAction, int | None
 ]
@@ -203,7 +202,6 @@ def replace_card_token_rate_limits(
         fetch_card_token_rate_limits(db_session, scope, user_group_id),
         datetime.now(timezone.utc),
     )
-    # Read before the delete: deleting the old rows cascades to their baselines.
     baselines = _fetch_baselines(
         db_session, [reset.old_limit_id for reset in carried.values()]
     )
@@ -255,7 +253,6 @@ def reset_token_rate_limit_usage(
     limit_id = limit.id
     model_configuration_id = limit.model_configuration_id
     _lock_card(db_session, limit.scope, limit.user_group_id)
-    # A replace that committed before the lock deleted the row.
     updated_id = db_session.scalar(
         update(TokenRateLimit)
         .where(TokenRateLimit.id == limit_id)

@@ -18,7 +18,6 @@ def test_cancel_conflicts_during_instant_backfill(
     mock_secondary: MagicMock,  # noqa: ARG001
     mock_active: MagicMock,  # noqa: ARG001
 ) -> None:
-    # No secondary but an INSTANT backfill is still draining -> CONFLICT, not a silent 200.
     with pytest.raises(OnyxError) as exc:
         cancel_new_embedding(_=MagicMock(), db_session=MagicMock())
     assert exc.value.error_code == OnyxErrorCode.CONFLICT
@@ -30,5 +29,4 @@ def test_cancel_is_clean_noop_when_nothing_to_revert(
     mock_secondary: MagicMock,  # noqa: ARG001
     mock_active: MagicMock,  # noqa: ARG001
 ) -> None:
-    # No secondary and no active backfill -> nothing to cancel, returns without error.
     assert cancel_new_embedding(_=MagicMock(), db_session=MagicMock()) is None

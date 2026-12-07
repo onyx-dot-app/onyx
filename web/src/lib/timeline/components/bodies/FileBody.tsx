@@ -38,8 +38,6 @@ export function FileBody({
 }: FileBodyProps) {
   const [expanded, setExpanded] = useState(false);
   const language = useMemo(() => getLanguageFromPath(path), [path]);
-  // Highlight only the lines on screen; the rest waits until the file is
-  // expanded.
   const totalLines = useMemo(() => content.split("\n").length, [content]);
   const showAll = expanded || excerpt;
   const shownText = useMemo(

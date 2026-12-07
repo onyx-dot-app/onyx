@@ -27,7 +27,6 @@ type gateScan struct {
 	updatePolicy bool
 }
 
-// gateScans are the images whose OS layer ships, in scan order.
 var gateScans = []gateScan{
 	{component: "web"},
 	{component: "model-server"},
@@ -35,13 +34,11 @@ var gateScans = []gateScan{
 	{component: "sandbox", sbom: "/opt/chrome/browser.cdx.json", updatePolicy: true},
 }
 
-// The scans behind the gate, swapped for canned results in tests.
 var (
 	runDeps  = audit.Run
 	runImage = audit.RunImage
 )
 
-// newAuditGateCommand creates the `ods audit gate` subcommand.
 func newAuditGateCommand() *cobra.Command {
 	opts := &AuditGateOptions{}
 	cmd := &cobra.Command{
@@ -89,8 +86,6 @@ func runAuditGate(opts *AuditGateOptions, stdout, stderr io.Writer) error {
 		resolve := exec.Command(opts.Script, scan.component)
 		resolve.Stderr = stderr
 		out, err := resolve.Output()
-		// The resolver exits 2 for a component it does not know: a release
-		// branch from before that component joined the gate ships without it.
 		var exit *exec.ExitError
 		if errors.As(err, &exit) && exit.ExitCode() == 2 {
 			_, _ = fmt.Fprintf(stderr, "\nSkipping %s: this branch's gate does not scan it\n", scan.component)

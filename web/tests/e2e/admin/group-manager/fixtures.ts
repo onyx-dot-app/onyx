@@ -70,7 +70,6 @@ export const test = base.extend<
     { scope: "worker" },
   ],
 
-  // authority is the is_manager edge alone — no global permission is granted
   scopedManager: [
     async ({ adminClient }, use) => {
       const email = `e2e-scoped-mgr-${uniqueId("user")}@example.com`;
@@ -94,7 +93,6 @@ export const test = base.extend<
         });
       } finally {
         if (groupId !== undefined) {
-          // a group with connectors still attached refuses deletion
           await softCleanup(() =>
             adminClient.setGroupCcPairs(groupId!, groupName, [], {
               waitForSync: false,
@@ -137,7 +135,6 @@ export interface ScopedWorld {
 export const worldTest = test.extend<{}, { world: ScopedWorld }>({
   world: [
     async ({ browser, adminClient, scopedManager }, use) => {
-      // workers seed at startup, so a bare timestamp collides
       const stamp = uniqueId("world");
 
       const foreignGroupName = `e2e-scoped-foreign-${stamp}`;
@@ -156,14 +153,12 @@ export const worldTest = test.extend<{}, { world: ScopedWorld }>({
         "private",
         [foreignGroupId]
       );
-      // a manager can't create a public pair, so the admin seeds the read-only twin
       const publicCcPairName = `public-conn-${stamp}`;
       const publicCcPairId = await adminClient.createFileConnector(
         publicCcPairName,
         "public",
         []
       );
-      // an agent in the managed group that holds an admin action
       const bridgeAgentId = await adminClient.createAgent(
         `bridge-agent-${stamp}`,
         "",
@@ -174,7 +169,6 @@ export const worldTest = test.extend<{}, { world: ScopedWorld }>({
         }
       );
 
-      // a groupless pair can't be created directly, so it starts in a group and loses it
       const grouplessGroupName = `e2e-scoped-tmp-${stamp}`;
       const grouplessGroupId = await adminClient.createUserGroup(
         grouplessGroupName,
@@ -245,7 +239,6 @@ export const worldTest = test.extend<{}, { world: ScopedWorld }>({
           orphanActionId,
         });
       } finally {
-        // referrer before referent: agent holds an action, doc set its cc_pair, group both
         await softCleanup(() => adminClient.deleteAgent(bridgeAgentId));
         for (const id of [ownActionId, connectedActionId, orphanActionId]) {
           await softCleanup(() => adminClient.deleteCustomTool(id));
@@ -253,9 +246,6 @@ export const worldTest = test.extend<{}, { world: ScopedWorld }>({
         for (const id of [managedDocSetId, grouplessDocSetId]) {
           await softCleanup(() => adminClient.deleteDocumentSet(id));
         }
-        // Detach before deleting: the group list 500s while a linked connector
-        // is mid-deletion, and setGroupCcPairs reads that list.
-        // The managed group waits for sync so its own teardown can PATCH it again.
         await softCleanup(() =>
           adminClient.setGroupCcPairs(
             scopedManager.groupId,

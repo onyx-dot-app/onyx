@@ -24,10 +24,6 @@ class SearchFlowClassificationResponse(BaseModel):
     is_search_flow: bool
 
 
-# NOTE: This model is used for the core flow of the Onyx application, any
-# changes to it should be reviewed and approved by an experienced team member.
-# It is very important to 1. avoid bloat and 2. that this remains backwards
-# compatible across versions.
 class SendSearchQueryRequest(BaseModel):
     search_query: str
     filters: BaseFilters | None = None
@@ -40,8 +36,6 @@ class SendSearchQueryRequest(BaseModel):
 
 
 class SearchDocWithContent(SearchDoc):
-    # Allows None because this is determined by a flag but the object used in code
-    # of the search path uses this type
     content: str | None
 
     @classmethod
@@ -92,11 +86,8 @@ class SearchDocWithContent(SearchDoc):
 class SearchFullResponse(BaseModel):
     all_executed_queries: list[str]
     search_docs: list[SearchDocWithContent]
-    # Reasoning tokens output by the LLM for the document selection
     doc_selection_reasoning: str | None = None
-    # This a list of document ids that are in the search_docs list
     llm_selected_doc_ids: list[str] | None = None
-    # Error message if the search failed partway through
     error: str | None = None
 
 

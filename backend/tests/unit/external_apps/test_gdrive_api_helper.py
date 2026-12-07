@@ -48,8 +48,6 @@ def test_build_query_combines_filters_and_excludes_trashed() -> None:
 
 
 def test_build_query_include_trashed_with_no_filters_is_empty() -> None:
-    # include_trashed=True drops the default `trashed = false` clause, so with no
-    # other filters the query is empty (list everything, trashed included).
     args = argparse.Namespace(
         text=None, name=None, mime=None, parent=None, include_trashed=True
     )
@@ -128,7 +126,7 @@ def test_drives_paginates_and_reports_schema(monkeypatch: Any) -> None:
     result = gdrive._dispatch(args)
 
     assert result["count"] == 100
-    assert result["truncated"] is True  # the second page exists but wasn't dropped
+    assert result["truncated"] is True
     assert len(result["items"]) == 100
 
 
@@ -165,12 +163,12 @@ def test_upload_creates_and_converts_to_google_doc(
     result = gdrive._upload_cmd(args, file_id=None)
 
     assert result["ok"] is True
-    assert captured["file_id"] is None  # create, not replace
+    assert captured["file_id"] is None
     assert captured["metadata"]["name"] == "Q3 Report"
     assert captured["metadata"]["parents"] == ["FOLDER1"]
     assert captured["metadata"]["mimeType"] == "application/vnd.google-apps.document"
     assert captured["content"] == b"# Report"
-    assert captured["content_type"] == "text/markdown"  # guessed from .md
+    assert captured["content_type"] == "text/markdown"
 
 
 def test_replace_sends_no_metadata_and_targets_file(
@@ -195,11 +193,8 @@ def test_replace_sends_no_metadata_and_targets_file(
     gdrive._upload_cmd(args, file_id="EXISTING")
 
     assert captured["file_id"] == "EXISTING"
-    assert captured["metadata"] == {}  # replace touches content only
+    assert captured["metadata"] == {}
     assert captured["content_type"] == "application/octet-stream"
-
-
-# --- Google Docs API commands ---
 
 
 def test_docs_base_targets_docs_host() -> None:
@@ -287,7 +282,6 @@ def test_append_text_computes_end_index_from_get_doc(monkeypatch: Any) -> None:
         if path.endswith(":batchUpdate"):
             captured.update(path=path, method=method, body=body)
             return {"documentId": "D1"}
-        # get-doc response: last structural element endIndex is 42
         return {
             "body": {
                 "content": [
@@ -303,7 +297,6 @@ def test_append_text_computes_end_index_from_get_doc(monkeypatch: Any) -> None:
     args = gdrive._build_parser().parse_args(["append-text", "D1", "--text", "more"])
     result = gdrive._dispatch(args)
 
-    # end index 42 -> insert at 41 to stay in range
     assert result["index"] == 41
     assert captured["body"] == {
         "requests": [{"insertText": {"location": {"index": 41}, "text": "more"}}]
@@ -402,9 +395,6 @@ def test_create_doc_posts_title(monkeypatch: Any) -> None:
     assert result["document"]["documentId"] == "NEW"
 
 
-# --- id arguments and get-doc flags ---
-
-
 @pytest.mark.parametrize(
     "value,expected",
     [
@@ -416,7 +406,6 @@ def test_create_doc_posts_title(monkeypatch: Any) -> None:
             "https://drive.google.com/drive/folders/0ATestFolderId9Uk9PVA",
             "0ATestFolderId9Uk9PVA",
         ),
-        # Query-param share form and the multi-account path form.
         ("https://drive.google.com/open?id=1TestDocId_-abc123", "1TestDocId_-abc123"),
         (
             "https://drive.google.com/uc?export=download&id=1TestDocId_-abc123",
@@ -447,7 +436,7 @@ def test_get_doc_tabs_flag_requests_tab_content(monkeypatch: Any) -> None:
     )
     gdrive._dispatch(args)
 
-    assert calls[0][0] == "documents/D1"  # id extracted from the pasted URL
+    assert calls[0][0] == "documents/D1"
     assert calls[0][1] == {"includeTabsContent": "true"}
 
 
@@ -481,7 +470,6 @@ def test_every_id_argument_normalizes_urls() -> None:
 @pytest.mark.parametrize(
     "fields,expected",
     [
-        # A mask without `tabs` would filter out the content includeTabsContent asks for.
         ("documentId,title", "documentId,title,tabs"),
         # A mask that already selects tabs must not grow a duplicate.
         ("documentId,tabs", "documentId,tabs"),

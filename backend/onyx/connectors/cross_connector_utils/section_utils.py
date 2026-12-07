@@ -20,8 +20,6 @@ def cap_sections_text(
         if isinstance(section, ImageSection):
             continue
         if section.text is None:
-            # File-backed (e.g. streamed TabularSection) — content lives in the
-            # file store and is already bounded; nothing inline to cap.
             continue
         if len(section.text) > remaining:
             logger.warning(

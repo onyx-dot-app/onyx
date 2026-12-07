@@ -1,8 +1,3 @@
-/*
- * Children are deliberately not wrapped in a ScrollView: callers cap and scroll their own region
- * (the file picker only its recents list, the reasoning sheet keeps a footer outside the scroller),
- * so one here would nest scrollers.
- */
 import type { ReactNode } from "react";
 import { Modal, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -15,7 +10,6 @@ import SvgX from "@/icons/x";
 
 type SheetBackground = "default" | "gray";
 
-// Literal class strings so NativeWind's compiler sees them.
 const SHEET_BACKGROUNDS: Record<SheetBackground, string> = {
   default: "bg-background-tint-00",
   gray: "bg-background-tint-01",
@@ -28,7 +22,6 @@ interface SheetProps {
   subtitle?: string;
   background?: SheetBackground;
   onBack?: () => void;
-  // Fires after the dismiss animation finishes; iOS drops a picker presented before then.
   onDismiss?: () => void;
   children: ReactNode;
 }
@@ -54,20 +47,15 @@ function Sheet({
       onDismiss={onDismiss}
       statusBarTranslucent
     >
-      {/* `accessible={false}` on both wrappers: Pressable defaults it to true, and an accessibility
-          element hides its descendants from VoiceOver — the sheet would be read as one blob and the
-          Close/row buttons would be unreachable. Touch is unaffected. */}
       <Pressable
         accessible={false}
         className="flex-1 justify-end bg-mask-03"
         onPress={onClose}
       >
-        {/* Stop taps inside the sheet from dismissing it. */}
         <Pressable
           accessible={false}
           onPress={() => {}}
           className={cn(
-            // Separates the card in dark mode, where it and the page behind are both near-black.
             "rounded-t-20 border-t border-border-01 px-16 pt-16",
             SHEET_BACKGROUNDS[background],
           )}

@@ -46,10 +46,10 @@ def test_slow_start_then_additive_increase() -> None:
     assert semaphore.limit == 6
 
     semaphore.record_rate_limit()
-    assert semaphore.limit == 4  # 6 * 0.7
+    assert semaphore.limit == 4
     for _ in range(4):
         semaphore.record_success()
-    assert semaphore.limit == 5  # additive: +1 per `limit` successes
+    assert semaphore.limit == 5
 
 
 def test_rate_limits_cut_once_per_cooldown() -> None:
@@ -103,9 +103,8 @@ def test_slot_granted_then_cancelled_is_given_back(
         await semaphore.acquire()
         waiter = asyncio.create_task(semaphore.acquire())
         await asyncio.sleep(0)  # test-flakes: allow yields once so the waiter queues
-        semaphore.release()  # grants the waiter its slot before it runs
+        semaphore.release()
         if grant_arrives_before_the_cancel:
-            # The waiter's future has its result, but the waiter has not run.
             await asyncio.sleep(0)  # test-flakes: allow yields once so the grant runs
         waiter.cancel()
         with pytest.raises(asyncio.CancelledError):

@@ -79,8 +79,6 @@ class IntegrationResolver(CredentialResolver):
     def resolve(self, request: http.Request, ctx: InjectionContext) -> dict[str, str]:
         target = ctx.target
         if target is not None:
-            # Inject for the exact integration the gate evaluated, never a
-            # re-match against the cached targets.
             return self._resolve_for_target(target, ctx.sandbox, request)
         classification = classify_mcp_request(request)
         if classification.kind is not McpRpcKind.PLUMBING:
@@ -107,8 +105,6 @@ class IntegrationResolver(CredentialResolver):
     def _resolve_for_target(
         self, target: GatedTarget, sandbox: ResolvedSandbox, request: http.Request
     ) -> dict[str, str]:
-        # A refresh reads the tenant from the context: the cache lock names and
-        # the token storage of an MCP sign-in.
         token = CURRENT_TENANT_ID_CONTEXTVAR.set(sandbox.tenant_id)
         try:
             return self._resolve_in_tenant(target, sandbox, request)
@@ -125,8 +121,6 @@ class IntegrationResolver(CredentialResolver):
                     f"integration {target.integration_id} is no longer available",
                     sandbox_detail=f'"{target.app_name}" is no longer available.',
                 )
-            # The gate matched against cached targets; an admin can have
-            # moved the endpoint since.
             if not _matches_live_endpoint(db, integration.id, request):
                 raise CredentialUnavailableError(
                     f"request to {request.host} no longer matches integration "

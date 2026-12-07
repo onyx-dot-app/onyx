@@ -103,8 +103,6 @@ def publish_checkpoint__no_commit(
     replaced = [
         file_id for file_id in row.dump_file_ids if file_id not in dump_file_ids
     ]
-    # PostgreSQL stores no NUL or surrogate characters; the digests hash the
-    # same sanitized form.
     row.state = _JSON_OBJECT.validate_python(
         sanitize_json_like(data.model_dump(mode="json"))
     )
@@ -284,7 +282,6 @@ def resumable_parked_runs(session: Session, chat_session_id: UUID) -> list[Parke
     children = select(child.id).where(
         child.id == any_(ChatResponseCheckpoint.child_run_ids)
     )
-    # The root does not wait for the runs that it delegates.
     delegations = (
         select(delegated.id)
         .join(ChatInput, ChatInput.source_response_id == delegated.id)
@@ -320,7 +317,6 @@ def resumable_parked_runs(session: Session, chat_session_id: UUID) -> list[Parke
         ParkedRun(
             agent_id=str(agent_id),
             response_id=response_id,
-            # Resumable runs are few; each is found only after its waits end.
             root_response_id=response_id
             if agent_id == chat_session_id
             else response_invocation_chain(session, response_id)[-1].message_id,

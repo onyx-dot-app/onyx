@@ -30,15 +30,11 @@ export function useValidation({
 }: UseValidationProps): ValidationResult {
   const strings = useOpalStrings();
 
-  // Validation logic - use external error if provided, otherwise use internal validation
   const { isValid, errorMessage } = useMemo(() => {
-    // If external error is provided, use it
     if (externalIsError !== undefined) {
       return { isValid: !externalIsError, errorMessage: null };
     }
 
-    // Otherwise use internal validation. An empty closed set rejects any
-    // committed value rather than accepting everything.
     if (!strict || !value) {
       return { isValid: true, errorMessage: null };
     }
@@ -55,7 +51,6 @@ export function useValidation({
     return { isValid: true, errorMessage: null };
   }, [externalIsError, strict, value, options, strings]);
 
-  // Notify parent of error state
   useEffect(() => {
     onValidationError?.(errorMessage);
   }, [errorMessage, onValidationError]);

@@ -29,7 +29,6 @@ from onyx.db.search_settings import get_secondary_search_settings
 from onyx.redis.tenant_redis_client import TenantRedisClient
 
 _LOCK_TIMEOUT = 30
-# Serializes attempt creation (beat or API) and the dispatch of waiting attempts.
 _CREATION_LOCK_NAME = DANSWER_REDIS_FUNCTION_LOCK_PREFIX + "try_creating_indexing_task"
 
 
@@ -54,8 +53,6 @@ def _skips_indexing(
 ) -> bool:
     if cc_pair.status == ConnectorCredentialPairStatus.DELETING:
         return True
-    # Mirrors should_index: a legacy FUTURE reindex still indexes a paused pair,
-    # or the model swap never completes.
     if cc_pair.status == ConnectorCredentialPairStatus.PAUSED:
         return (
             search_settings.status != IndexModelStatus.FUTURE
@@ -97,9 +94,6 @@ def _send_docfetching_task(
     tenant_id: str,
     priority: OnyxCeleryPriority,
 ) -> None:
-    # No expires=: a docfetching task can wait in the queue for hours under
-    # load, and the NOT_STARTED scan in the indexing watchdog fails an attempt
-    # whose task is lost.
     result = celery_app.send_task(  # celery-expires: allow (one task per index attempt, may wait hours)
         OnyxCeleryTask.CONNECTOR_DOC_FETCHING_TASK,
         kwargs={
@@ -172,13 +166,9 @@ def try_creating_pending_backfill_attempt(
 
     committed_attempt_id: int | None = None
     try:
-        # Held until the attempt commits, so a pause or a delete runs before
-        # or after this creation, never in between.
         locked = lock_connector_credential_pair_row(db_session, cc_pair.id)
         if locked is None or _skips_indexing(locked, search_settings):
             return None
-        # A backfill never waits: until the first full run is sent, it has
-        # nothing to add to.
         if get_first_indexing_hold(db_session, cc_pair) is not None:
             task_logger.info(
                 f"Skipping backfill while the first attempt is held: cc_pair={cc_pair.id}"
@@ -196,8 +186,6 @@ def try_creating_pending_backfill_attempt(
         if index_attempt_id is None:
             db_session.rollback()
             return None
-        # The task is sent only after the commit, so an edit that commits
-        # first sees the attempt and stops it.
         db_session.commit()
         committed_attempt_id = index_attempt_id
 
@@ -217,7 +205,6 @@ def try_creating_pending_backfill_attempt(
             f"cc_pair={cc_pair.id} search_settings={search_settings.id}"
         )
         db_session.rollback()
-        # The next beat releases the request of a failed attempt.
         if committed_attempt_id is not None:
             mark_attempt_failed(committed_attempt_id, db_session)
         return None
@@ -235,8 +222,6 @@ def _try_creating_attempt(
     *,
     from_beginning: bool,
 ) -> int | None:
-    # we need to serialize any attempt to trigger indexing since it can be triggered
-    # either via celery beat or manually (API call)
     lock: RedisLock = r.lock(
         _CREATION_LOCK_NAME,
         timeout=_LOCK_TIMEOUT,
@@ -248,23 +233,15 @@ def _try_creating_attempt(
 
     index_attempt_id = None
     try:
-        # Held until the attempt commits (try_create_index_attempt commits), so
-        # a pause or a delete runs before or after this creation, never in
-        # between: a pause that commits first ends here, and a pause that
-        # comes later finds the attempt and cancels it.
         locked = lock_connector_credential_pair_row(db_session, cc_pair.id)
         if locked is None or _skips_indexing(locked, search_settings):
             return None
 
-        # A first attempt that waits for the capability checks is created
-        # without its task; the beat sends it once the checks pass.
         held = get_first_indexing_hold(db_session, cc_pair) is not None
         custom_task_id = (
             None if held else _new_docfetching_task_id(cc_pair, search_settings)
         )
 
-        # Try to create a new index attempt using database coordination
-        # This replaces the Redis fencing mechanism
         index_attempt_id = IndexingCoordination.try_create_index_attempt(
             db_session=db_session,
             cc_pair_id=cc_pair.id,
@@ -274,7 +251,6 @@ def _try_creating_attempt(
         )
 
         if index_attempt_id is None:
-            # Another indexing attempt is already running
             return None
 
         if custom_task_id is None:
@@ -303,7 +279,6 @@ def _try_creating_attempt(
         )
 
         db_session.rollback()
-        # Clean up on failure
         if index_attempt_id is not None:
             mark_attempt_failed(index_attempt_id, db_session)
 
@@ -338,7 +313,6 @@ def try_dispatching_waiting_attempt(
 
     claimed = False
     try:
-        # Held until the claim commits, so a pause sees the claimed task id.
         locked = lock_connector_credential_pair_row(db_session, cc_pair.id)
         if locked is None or _skips_indexing(locked, search_settings):
             return False

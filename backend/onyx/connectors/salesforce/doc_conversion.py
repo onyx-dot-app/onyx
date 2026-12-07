@@ -19,8 +19,6 @@ logger = setup_logger()
 
 ID_PREFIX = "SALESFORCE_"
 
-# All of these types of keys are handled by specific fields in the doc
-# conversion process (E.g. URLs) or are not useful for the user (E.g. UUIDs)
 _SF_JSON_FILTER = r"Id$|Date$|stamp$|url$"
 
 
@@ -50,12 +48,10 @@ def _clean_salesforce_dict(data: dict | list) -> dict | list:
         filtered_dict = {}
         for key, value in data.items():
             if not re.search(_SF_JSON_FILTER, key, re.IGNORECASE):
-                # remove the custom object indicator for display
                 if "__c" in key:
                     key = key[:-3]
                 if isinstance(value, (dict, list)):
                     filtered_value = _clean_salesforce_dict(value)
-                    # Only add non-empty dictionaries or lists
                     if filtered_value:
                         filtered_dict[key] = filtered_value
                 elif value is not None:
@@ -68,7 +64,6 @@ def _clean_salesforce_dict(data: dict | list) -> dict | list:
             filtered_item: dict | list
             if isinstance(item, (dict, list)):
                 filtered_item = _clean_salesforce_dict(item)
-                # Only add non-empty dictionaries or lists
                 if filtered_item:
                     filtered_list.append(filtered_item)
             elif item is not None:
@@ -112,9 +107,6 @@ def _json_to_natural_language(data: dict | list, indent: int = 0) -> str:
 def _extract_section(salesforce_object_data: dict[str, Any], link: str) -> TextSection:
     """Converts a dict to a TextSection"""
 
-    # Extract text from a Salesforce API response dictionary by:
-    # 1. Cleaning the dictionary
-    # 2. Converting the cleaned dictionary to natural language
     processed_dict = _clean_salesforce_dict(salesforce_object_data)
     natural_language_for_dict = _json_to_natural_language(processed_dict)
 
@@ -144,7 +136,6 @@ def _extract_primary_owner(
         display_name=user_data.get(NAME_FIELD),
     )
 
-    # Check if all fields are None
     if (
         expert_info.first_name is None
         and expert_info.last_name is None
@@ -194,7 +185,6 @@ def convert_sf_query_result_to_doc(
         source=DocumentSource.SALESFORCE,
         semantic_identifier=extracted_semantic_identifier,
         doc_updated_at=extracted_doc_updated_at,
-        # NOTE: doc_created_at population not yet verified against live data
         doc_created_at=extracted_doc_created_at,
         primary_owners=primary_owner_list,
         metadata={},
@@ -227,8 +217,6 @@ def convert_sf_object_to_doc(
             _extract_section(child_object.data, f"{base_url}/{child_object.id}")
         )
 
-    # NOTE(rkuo): does using the parent last modified make sense if the update
-    # is being triggered because a child object changed?
     primary_owner_list: list[BasicExpertInfo] | None = None
 
     primary_owner = sf_db.make_basic_expert_info_from_record(sf_object)
@@ -241,7 +229,6 @@ def convert_sf_object_to_doc(
         source=DocumentSource.SALESFORCE,
         semantic_identifier=extracted_semantic_identifier,
         doc_updated_at=extracted_doc_updated_at,
-        # NOTE: doc_created_at population not yet verified against live data
         doc_created_at=extracted_doc_created_at,
         primary_owners=primary_owner_list,
         metadata={},

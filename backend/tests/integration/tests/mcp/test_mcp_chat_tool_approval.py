@@ -93,11 +93,7 @@ from tests.integration.mock_services.mock_llm_server.models import (
 from tests.integration.tests.mcp.conftest import ConnectedMCPServer, release_hold
 
 CALL_ID = "call_hello"
-# Called for each request that a stream left waiting; returns the decision
-# that continues the response, if it made one.
 OnRequest = Callable[[Packet, ToolApprovalRequest], httpx.Response | None]
-# Makes the admin's chat whose agent has the server's `hello` tool, or the
-# given tools.
 NewChat = Callable[..., UUID]
 
 
@@ -279,8 +275,6 @@ def _converse(
                 if decision is not None and decision.is_success:
                     continuation = decision.json()["continuation"] or continuation
             if continuation is None:
-                # No decision started the continuation, for example one made
-                # while a sibling still ran; the status names it once it runs.
                 status = http.get(
                     f"/chat/chat-session/{request.chat_session_id}/status"
                 )
@@ -289,7 +283,6 @@ def _converse(
             if continuation is None:
                 break
             stream = CurrentStreamInfo.model_validate(continuation)
-            # Each continuation streams under a new ID.
             assert stream.stream_id not in ended_streams
             ended_streams.add(stream.stream_id)
             with http.stream(
@@ -373,7 +366,6 @@ def test_a_waiting_turn_stops_and_its_response_continues_after_the_decision(
     mock_llm.conversation(
         "chat",
         Reply(tool_calls=[hello], conditions=RequestConditions(offers=[hello.name])),
-        # The answer waits until the client follows the continuation.
         Reply(
             text="Done. All set.",
             conditions=RequestConditions(has_results_for=[CALL_ID]),
@@ -433,11 +425,9 @@ def test_a_waiting_turn_stops_and_its_response_continues_after_the_decision(
         "arguments": {"name": name},
     }
     assert request.display_name
-    # Not processing, suspended with its checkpoint, and no server owns it.
     assert waiting == [(False, RunStatus.SUSPENDED, True, True)]
     assert first[-1].obj == OverallStop(stop_reason=AWAITING_USER)
 
-    # The continuation replays the card, then shows the decision and result.
     card = [
         packet.obj.type
         for packet in continued
@@ -456,8 +446,6 @@ def test_a_waiting_turn_stops_and_its_response_continues_after_the_decision(
         "tool_approval_resolved",
     ]
     assert ("custom_tool_delta" in card) is (outcome == "approved")
-    # `replay_end` ends the replayed prefix, which shows the saved decision;
-    # the run sends it again when it applies it.
     live = _live(continued)
     replayed = continued[: len(continued) - len(live)]
     assert replayed[-1].placement == Placement(turn_index=0, model_index=0)
@@ -503,7 +491,6 @@ def test_a_waiting_turn_stops_and_its_response_continues_after_the_decision(
             is None
         )
 
-    # A reload shows the request's record where the stream showed it.
     assert _saved_approval_packets(admin_user, chat_session_id) == [
         (request_packet.placement, request),
         (
@@ -530,7 +517,6 @@ def test_a_reload_while_the_turn_waits_shows_the_request_and_the_stop(
     reloaded: list[list[tuple[Placement, PacketObj]]] = []
     stops: list[list[str | None]] = []
     versions: list[object] = [_status(admin_user, chat_session_id)["approvals_version"]]
-    # A chat with no request has the empty version, every client's baseline.
     assert versions == [""]
 
     def on_request(
@@ -543,7 +529,6 @@ def test_a_reload_while_the_turn_waits_shows_the_request_and_the_stop(
             cookies=admin_user.cookies,
         )
         detail.raise_for_status()
-        # A load and the status name one version; the request changed it.
         versions.append(detail.json()["approvals_version"])
         versions.append(_status(admin_user, chat_session_id)["approvals_version"])
         stops.append(
@@ -831,8 +816,6 @@ def test_a_waiting_chat_blocks_new_messages_and_its_wait_is_not_thought_time(
     def on_request(
         _packet: Packet, request: ToolApprovalRequest
     ) -> httpx.Response | None:
-        # The stream ended with its stop, after the response parked; only a
-        # parked selected response blocks sends.
         assert _parked(_response_of(request.approval_id))
         blocked.append(
             client.post(
@@ -845,7 +828,6 @@ def test_a_waiting_chat_blocks_new_messages_and_its_wait_is_not_thought_time(
                 cookies=admin_user.cookies,
             )
         )
-        # Another user does not learn that the chat waits.
         foreign.append(
             client.post(
                 f"{API_SERVER_URL}/chat/send-chat-message",
@@ -871,7 +853,6 @@ def test_a_waiting_chat_blocks_new_messages_and_its_wait_is_not_thought_time(
     assert rejected.json()["error_code"] == "APPROVAL_PENDING"
     [other] = foreign
     assert "APPROVAL_PENDING" not in other.text
-    # Once decided, the chat accepts messages again.
     accepted = ChatSessionManager.send_message(
         chat_session_id=chat_session_id,
         message="Another question.",
@@ -890,7 +871,6 @@ def test_a_waiting_chat_blocks_new_messages_and_its_wait_is_not_thought_time(
         for message in detail.json()["messages"]
         if message["message_type"] == "assistant"
     ]
-    # The time it ran, without the wait for the decision.
     assert first_answer["processing_duration_seconds"] is not None
     assert first_answer["processing_duration_seconds"] < total_seconds - held_seconds
 
@@ -958,7 +938,6 @@ def test_a_response_that_cannot_continue_fails_once_and_frees_the_chat(
         user_performing_action=admin_user,
     )
     assert accepted.error is None and accepted.full_message == "Second answer."
-    # The model never got a result for the call: the continuation never ran.
     assert all(
         CALL_ID not in request.tool_result_ids()
         for request in mock_llm.requests_in("chat")
@@ -987,8 +966,6 @@ def test_a_stop_while_the_turn_waits_leaves_its_request_to_decide(
     def stop_then_approve(
         _packet: Packet, request: ToolApprovalRequest
     ) -> httpx.Response | None:
-        # Web sends no stream ID; the CLI sends the ID of the stream that
-        # stopped, which is the response's.
         stopped.extend(
             client.post(
                 f"{API_SERVER_URL}/chat/stop-chat-session/{chat_session_id}",
@@ -1038,7 +1015,6 @@ def test_a_program_that_waits_for_approval_pauses_and_continues(
     )
     hello = connected_mcp_server.callable_name("hello")
     get_ticket = connected_mcp_server.callable_name("get_ticket")
-    # Programs call the tools by their Python identifiers.
     hello_function, ticket_function = (
         function_name(name) for name in (hello, get_ticket)
     )
@@ -1080,7 +1056,6 @@ def test_a_program_that_waits_for_approval_pauses_and_continues(
 
     [(request_packet, request)] = _waiting(first)
     assert request.tool_name == hello
-    # The program's second call, inside the program's card.
     assert request.tool_call_id == "program:1"
     starts = [
         packet.placement for packet in first if packet.obj.type == "code_mode_start"
@@ -1095,7 +1070,6 @@ def test_a_program_that_waits_for_approval_pauses_and_continues(
     assert _of_type(_live(continued), ToolApprovalResolved) == [
         ToolApprovalResolved(approval_id=request.approval_id, outcome="approved")
     ]
-    # The continuation loaded the dump and deleted it.
     assert (
         get_default_file_store().list_files_by_prefix(
             f"agent-checkpoint/{chat_session_id}/"
@@ -1174,7 +1148,6 @@ def test_a_cell_that_runs_while_a_program_waits_keeps_its_result(
     chat_session_id = new_chat(["hello", "hold"])
 
     if decide == "after_the_stop":
-        # Cell 1 ends once the request shows, so the answer stops after it.
         first, _continued = _converse(
             streaming_api,
             admin_user,
@@ -1190,7 +1163,6 @@ def test_a_cell_that_runs_while_a_program_waits_keeps_its_result(
         )
         assert _stop_reason(first) == AWAITING_USER
     else:
-        # Cell 1 runs until the decision applies.
         decisions, live = _decide_while_streaming(
             streaming_api,
             admin_user,
@@ -1217,8 +1189,6 @@ def test_a_cell_that_runs_while_a_program_waits_keeps_its_result(
     wait_result = last.tool_result("wait1")
     assert cell1_result is not None and wait_result is not None
     if decide == "after_the_stop":
-        # The answer stopped only after cell 1 ended: its closing record holds
-        # the end, and wait points to it.
         assert "Cell 1 completed after this output, before the run paused." in (
             cell1_result
         )
@@ -1228,7 +1198,6 @@ def test_a_cell_that_runs_while_a_program_waits_keeps_its_result(
             "in its earlier result."
         ) in wait_result
     else:
-        # Cell 1 was still live after the approved call ran.
         assert "Execution completed in cell 1" in wait_result
         assert "held {'result': 'released'}" in wait_result
 
@@ -1264,8 +1233,6 @@ def test_a_background_cell_keeps_its_own_approval_request(
 
     assert _stop_reason(first) == AWAITING_USER
     assert len(decided) == 2
-    # Neither request ended before its decision; the continuation shows both
-    # decisions.
     assert _of_type(first, ToolApprovalResolved) == []
     assert {
         (resolved.approval_id, resolved.outcome)
@@ -1324,7 +1291,6 @@ def _send_as(
     if sender == "slack_bot":
         with get_session_with_current_tenant() as db_session:
             user = db_session.get_one(User, UUID(admin_user.id))
-        # As onyxbot/slack/handlers/handle_regular_answer.py runs a turn.
         return run_chat_turn(
             new_msg_req=_request(chat_session_id),
             user=user,
@@ -1346,7 +1312,6 @@ def _send_as(
         sent.raise_for_status()
         return ChatFullResponse.model_validate(sent.json())
 
-    # A key's turn runs in its own chat, as the bot's do.
     key_request = SendMessageRequest(
         message="Say hello.",
         stream=False,
@@ -1363,14 +1328,12 @@ def _send_as(
                 )
                 db_session.commit()
             else:
-                # As the admin API creates a key, with the bot key's groups.
                 key = insert_api_key(
                     db_session,
                     APIKeyArgs(name=DISCORD_SERVICE_API_KEY_NAME),
                     UUID(admin_user.id),
                 )
                 key_id, api_key = key.api_key_id, key.api_key
-        # The bot sends this request, as onyxbot/discord/api_client.py does.
         sent = client.post(
             f"{API_SERVER_URL}/chat/send-chat-message",
             json=key_request.model_dump(mode="json")
@@ -1770,7 +1733,6 @@ def test_an_agents_call_waits_durably_and_the_root_follows_up(
         "arguments": {"name": "team"},
         "agent_name": "mailer",
     }
-    # A waiting agent does not block sends.
     second = ChatSessionManager.send_message(
         chat_session_id, "Another question.", admin_user, accepts_follow_ups=True
     )
@@ -1844,7 +1806,6 @@ def test_an_agent_of_an_agent_resumes_first_then_its_parent(
             tool_calls=[_spawn("spawn-mailer", "mailer", mailer_task)],
             conditions=RequestConditions(offers=[SPAWN_AGENT_TOOL_NAME]),
         ),
-        # The planner answers, then waits for its agent before it finishes.
         Reply(
             text="Waiting for the mailer.",
             conditions=RequestConditions(has_results_for=["spawn-mailer"]),
@@ -1904,7 +1865,6 @@ def test_an_agent_of_an_agent_resumes_first_then_its_parent(
         mailer = db_session.get_one(ChatMessage, mailer_response_id)
         planner = db_session.get_one(ChatMessage, planner_response_id)
         assert mailer.response_status == planner.response_status == RunStatus.COMPLETE
-        # The planner continued in the same run after the mailer ended.
         assert planner.message == "Planner report."
     tool_result = mock_llm.requests_in(mailer_task)[-1].tool_result(AGENT_CALL_ID)
     assert tool_result is not None and "Hello, team!" in tool_result
@@ -1964,10 +1924,8 @@ def test_stop_subagents_ends_a_parked_agent_with_the_users_rejection(
             == RunStatus.CANCELLED
         )
         assert db_session.get(ChatResponseCheckpoint, agent_response_id) is None
-    # The call never ran: the agent made no request after its call.
     assert len(mock_llm.requests_in(task)) == 1
     assert _decide(admin_user, approval_id, "approve_once").status_code == 409
-    # Clients render the card's outcome from its saved resolution.
     assert [
         obj
         for _placement, obj in _saved_approval_packets(admin_user, chat_session_id)
@@ -2027,7 +1985,6 @@ def test_a_root_stop_keeps_its_agents_request(
             with http.stream(
                 "POST", "/chat/send-chat-message", json=request.model_dump(mode="json")
             ) as response:
-                # Appended one by one: the test reads them while they arrive.
                 packets.extend(_packets(response))
 
     reader = threading.Thread(target=read_stream)
@@ -2045,12 +2002,10 @@ def test_a_root_stop_keeps_its_agents_request(
             headers=admin_user.headers,
             cookies=admin_user.cookies,
         ).raise_for_status()
-        # The Stop ends the root while its model call still streams.
         _until(lambda: _stop_reason(packets) is not None, "the root stops")
     finally:
         mock_llm.release_gate("root")
         reader.join(timeout=60)
-    # The root stopped; its stream had no card for the agent's request.
     assert _stop_reason(packets) == "user_cancelled"
     assert not _of_type(packets, ToolApprovalRequest)
     with get_session_with_current_tenant() as db_session:
@@ -2072,7 +2027,6 @@ def test_a_root_stop_keeps_its_agents_request(
     assert isinstance(card, ToolApprovalRequest)
     assert card.approval_id == approval_id
     assert card.agent_name == "mailer" and card.arguments == {"name": "team"}
-    # The card is in the spawn_agent card: the tool card of the root's call.
     assert any(
         packet.placement.model_copy(update={"model_index": 0}) == placement
         for packet in packets
@@ -2137,7 +2091,6 @@ def test_a_program_in_an_agent_parks_and_continues(
     assert len(get_default_file_store().list_files_by_prefix(prefix)) == 1
     [(_placement, request)] = _agent_requests(admin_user, chat_session_id)
     assert isinstance(request, ToolApprovalRequest)
-    # The program's call shows its arguments, saved with the request.
     assert request.agent_name == "mailer" and request.arguments == {"name": "team"}
 
     _decide(admin_user, approval_id, "approve_once").raise_for_status()
@@ -2154,12 +2107,9 @@ def test_a_program_in_an_agent_parks_and_continues(
     result = mock_llm.requests_in(task)[-1].tool_result("program")
     assert result is not None
     assert "started" in result and "Hello, team!" in result
-    # The checkpoint owned the dump, which went when the agent's response ended.
     assert get_default_file_store().list_files_by_prefix(prefix) == []
 
 
-# Makes a model on its own mock LLM script, which no persona uses by default;
-# returns the script and the model's configuration ID.
 ExtraModel = Callable[[str], tuple[MockLLMScript, int]]
 
 
@@ -2227,7 +2177,6 @@ def test_a_decision_during_the_live_wait_continues_in_the_same_stream(
         ),
     )
     chat_session_id = new_chat(["hello", "hold"])
-    # The held call runs until the decision applies.
     decisions, live = _decide_while_streaming(
         streaming_api,
         admin_user,
@@ -2356,7 +2305,6 @@ def test_both_models_of_a_turn_continue_on_their_own_models_after_their_decision
 
     first = _decide(admin_user, requests[0].approval_id, "approve_once")
     first.raise_for_status()
-    # The decided response continues first, in a stream that names it.
     assert first.json()["continuation"]["response_ids"] == [response_ids[0]]
     _decide(admin_user, requests[1].approval_id, "approve_once").raise_for_status()
 
@@ -2405,7 +2353,6 @@ def test_a_decision_while_a_sibling_model_runs_names_no_continuation(
     while_sibling_runs: list[dict[str, object]] = []
 
     def on_packet(packet: Packet) -> None:
-        # Model a parked: its stop arrives while model b still waits.
         if (
             isinstance(packet.obj, OverallStop)
             and packet.placement.model_index == 0
@@ -2450,12 +2397,10 @@ def test_a_decision_while_a_sibling_model_runs_names_no_continuation(
     assert decision.json()["continuation"] is None
     [during] = while_sibling_runs
     current = CurrentStreamInfo.model_validate(during["current_stream"])
-    # The stream keeps naming the parked response, in model order.
     assert response_id in current.response_ids
     assert len(current.response_ids) == 2
     assert after_turn["is_processing"] is True
     assert resumed.response_ids == [response_id]
-    # The question selects model b's response, so model a's is off-branch.
     with get_session_with_current_tenant() as db_session:
         response = db_session.get_one(ChatMessage, response_id)
         question = db_session.get_one(ChatMessage, response.parent_message_id)

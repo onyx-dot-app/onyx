@@ -49,7 +49,6 @@ export default function KickoffCSVExport({
   };
 
   const startExport = async () => {
-    // If the button is pressed again while we're spinning, then we reset and cancel the request.
     if (spinnerStatus === "spinning") {
       reset();
       return;
@@ -75,8 +74,6 @@ export default function KickoffCSVExport({
 
     const { request_id }: StartQueryHistoryExportResponse =
       await response.json();
-    // `window.setInterval` returns a number; the bare global resolves to the
-    // Node overload, which returns a `Timeout` object.
     const timer = window.setInterval(
       () => checkStatus(request_id),
       RETRY_COOLDOWN_MILLISECONDS

@@ -231,7 +231,6 @@ class RemoteCluster(Cluster):
 
     def pinned_environment(self, settings: dict[str, str]) -> dict[str, str]:
         """Keep the deployed sandbox backend; only the context is local."""
-        # The API loads K8S_CONTEXT from the kubeconfig that the checks used.
         pins = {
             "K8S_CONTEXT": self.kube_context,
             "KUBECONFIG": str(self.kubeconfig)
@@ -280,7 +279,6 @@ class RemoteCluster(Cluster):
             "WEB_DOMAIN": frontend_url.rstrip("/"),
         }
         env = self.environment(env_file, settings=merged)
-        # Overrides never change the deployed sandbox backend.
         env.update({k: deployed[k] for k in SANDBOX_PINS if deployed.get(k)})
         return env
 
@@ -374,7 +372,6 @@ def secret_files(
     tmp = Path(tempfile.mkdtemp(prefix="craft-dev-"))
     os.chmod(tmp, 0o700)
     try:
-        # Deepest mount first, so nested mounts win like in the pod.
         ordered = sorted(mounts, key=lambda m: len(m.mount_path), reverse=True)
         for index, mount in enumerate(ordered):
             raw = cluster.kube(

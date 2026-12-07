@@ -5,7 +5,6 @@ import sys
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-# makes it so `PYTHONPATH=.` is not required when running this script
 parent_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.append(parent_dir)
 
@@ -40,7 +39,6 @@ def main() -> None:
     with get_session_with_current_tenant() as db_session:
         total_processed = 0
         while True:
-            # Get orphaned document IDs in batches
             orphaned_ids = _get_orphaned_document_ids(db_session, BATCH_SIZE)
             if not orphaned_ids:
                 if total_processed == 0:
@@ -51,17 +49,13 @@ def main() -> None:
                     )
                 return
 
-            # Include the secondary index so an orphan's chunks are also
-            # removed from the future index during an index swap.
             active_search_settings = get_active_search_settings(db_session)
             document_index = get_default_document_index(
                 active_search_settings.primary, active_search_settings.secondary
             )
 
-            # Delete chunks from the document index first
             print("Deleting orphaned document chunks from the document index")
             successfully_index_deleted_doc_ids: list[str] = []
-            # Process documents in parallel using ThreadPoolExecutor
             with concurrent.futures.ThreadPoolExecutor(max_workers=100) as executor:
 
                 def process_doc(
@@ -70,9 +64,6 @@ def main() -> None:
                     document = get_document(doc_id, db_session)
                     if not document:
                         return None
-                    # Delete without a lookup first: lookups read only the
-                    # primary index, and delete is a no-op for a missing
-                    # document.
                     try:
                         print(f"Deleting document {doc_id} in the document index")
                         chunks_deleted = document_index.delete(
@@ -90,7 +81,6 @@ def main() -> None:
                         )
                         return None
 
-                # Submit all tasks and gather results
                 futures = [
                     executor.submit(process_doc, doc_id) for doc_id in orphaned_ids
                 ]
@@ -100,14 +90,11 @@ def main() -> None:
                         successfully_index_deleted_doc_ids.append(doc_id)
 
             if not successfully_index_deleted_doc_ids:
-                # The next query would return the same documents, so stop
-                # instead of retrying them forever.
                 print(
                     "Could not delete any orphaned document in this batch from the document index. Stopping."
                 )
                 break
 
-            # Delete documents from Postgres
             print("Deleting orphaned documents from Postgres")
             try:
                 delete_documents_complete__no_commit(

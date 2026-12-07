@@ -1,10 +1,5 @@
-// Live elapsed-seconds timer for the streaming header. Port of web's useStreamingDuration, with the
-// RAF loop swapped for a setInterval poll — deterministic under jest fake timers, and RN gains
-// nothing from RAF here.
-
 import { useEffect, useState } from "react";
 
-// Poll faster than 1s so the whole-second boundary stays crisp (web's RAF was ~16ms).
 const DURATION_TICK_MS = 250;
 
 export function useStreamingDuration(
@@ -15,11 +10,8 @@ export function useStreamingDuration(
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [trackedStart, setTrackedStart] = useState(startTime);
 
-  // A backend duration freezes the timer, so don't run it once one is present.
   const shouldRunTimer = isStreaming && backendDuration === undefined;
 
-  // A new startTime is a new stream: reset now (adjust-state-during-render) so we never carry the
-  // previous stream's elapsed — including when the timer isn't running and the effect won't reconcile.
   if (startTime !== trackedStart) {
     setTrackedStart(startTime);
     setElapsedSeconds(0);
@@ -43,7 +35,6 @@ export function useStreamingDuration(
   if (backendDuration !== undefined) {
     return backendDuration;
   }
-  // No start time → 0; a paused timer (startTime unchanged) keeps its last value.
   if (!startTime) {
     return 0;
   }

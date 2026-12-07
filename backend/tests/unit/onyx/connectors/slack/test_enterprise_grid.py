@@ -140,9 +140,6 @@ class TestGetChannelsAcrossTeams:
             mock_get_channels.assert_not_called()
 
     def test_stamps_team_id_when_channel_team_missing(self) -> None:
-        # Slack omits the team field on conversations.list when called with
-        # an explicit team_id. Stamping the queried team_id onto each channel
-        # lets downstream URL resolution work without an extra API call.
         ch_no_team = _channel("C1")
         ch_with_team = _channel("C2", team="T_EXISTING")
         with patch("onyx.connectors.slack.connector.get_channels") as mock_get_channels:
@@ -198,7 +195,7 @@ class TestChannelToHierarchyNode:
         assert node.link == "https://team-one.slack.com/archives/C1"
 
     def test_grid_falls_back_to_workspace_url_when_team_absent(self) -> None:
-        channel = _channel("C1")  # no team field
+        channel = _channel("C1")
         node = _channel_to_hierarchy_node(
             channel,
             channel_access=None,

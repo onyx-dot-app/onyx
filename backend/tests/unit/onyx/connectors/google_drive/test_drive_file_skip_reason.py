@@ -35,7 +35,6 @@ def _skip_reason(
 
 @pytest.mark.parametrize("mime_type", sorted(_MIME_HANDLERS))
 def test_every_handled_mime_type_is_accepted(mime_type: str) -> None:
-    # No extension, so only the mime type can accept the file.
     assert _skip_reason({"mimeType": mime_type, "name": "file"}) is None
 
 
@@ -79,7 +78,6 @@ def test_size_threshold() -> None:
     pdf = {"mimeType": GDriveMimeType.PDF.value, "name": "a.pdf"}
     assert _skip_reason({**pdf, "size": str(_THRESHOLD)}) is None
     assert _skip_reason({**pdf, "size": str(_THRESHOLD + 1)}) is not None
-    # A native Google file lists no size.
     assert _skip_reason({"mimeType": GDriveMimeType.DOC.value, "name": "d"}) is None
 
 
@@ -87,7 +85,6 @@ def test_size_threshold() -> None:
     "file",
     [
         {"mimeType": "image/png", "name": "a.png"},
-        # An image read by its extension.
         {"mimeType": "application/octet-stream", "name": "a.jpg"},
     ],
 )

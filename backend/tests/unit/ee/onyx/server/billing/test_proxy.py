@@ -58,7 +58,6 @@ class TestProxySeatUpdate:
         from ee.onyx.server.tenants.proxy import proxy_seat_update
         from onyx.error_handling.exceptions import OnyxError
 
-        # Create a license payload without tenant_id by using a mock
         license_payload = MagicMock(spec=LicensePayload)
         license_payload.tenant_id = None
 

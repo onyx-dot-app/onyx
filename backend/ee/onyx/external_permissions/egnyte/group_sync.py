@@ -27,8 +27,6 @@ def egnyte_group_sync(
     cc_pair: ConnectorCredentialPair,
 ) -> Generator[ExternalUserGroup, None, None]:
     connector: EgnyteConnector = egnyte_connector(cc_pair)
-    # A token whose user is no longer an administrator lists fewer users, and
-    # the sync would then drop them from every group without an error.
     validate_egnyte_group_sync(connector)
     yield from egnyte_groups(connector)
 
@@ -43,8 +41,6 @@ def egnyte_groups(
     emails: dict[str, str] = {
         user.user_name: user.email.strip().lower() for user in users
     }
-    # The caller checks its deadline only per yielded group, and each group
-    # costs a call that Egnyte may hold back, so the walk checks it too.
     deadline: float = time.monotonic() + PERMISSION_SYNC_TIMEOUT
     for group_ref in ops.list_groups():
         if time.monotonic() > deadline:
@@ -56,7 +52,6 @@ def egnyte_groups(
         except EgnyteApiError as e:
             if e.status_code != 404:
                 raise
-            # Deleted after the listing: it grants nothing any more.
             logger.info("Egnyte group %s was deleted during the sync", group_ref.id)
             continue
         yield ExternalUserGroup(

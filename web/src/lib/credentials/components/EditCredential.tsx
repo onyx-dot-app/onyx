@@ -43,8 +43,6 @@ export default function EditCredential({
   const fieldCopy = useCredentialFieldCopy(sourceType);
   const spec = getCredentialSpec(sourceType);
 
-  // The spec says which fields are secret. A stored key it does not list
-  // keeps the old guess from its name.
   function isSecretField(key: string): boolean {
     const field = spec?.fields[key];
     if (field) return field.kind === "secret";

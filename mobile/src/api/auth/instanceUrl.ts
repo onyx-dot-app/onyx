@@ -1,5 +1,3 @@
-// Probes a *candidate* URL via raw `fetch`; `apiFetch` is bound to the committed
-// server URL and can't reach an unconfirmed instance.
 import { getApiPrefix } from "@/api/config";
 import type { AuthTypeMetadata } from "@/api/types";
 
@@ -28,8 +26,6 @@ export function normalizeServerUrl(input: string): string {
   return `${url.origin}${url.pathname}`.replace(/\/+$/, "");
 }
 
-// Reject non-Onyx responses (captive portal, HTML error page) so we don't commit a dead URL.
-// Servers older than the multi_tenant field serve auth_type instead.
 function isAuthTypeMetadata(value: unknown): value is AuthTypeMetadata {
   if (typeof value !== "object" || value === null) {
     return false;
@@ -44,7 +40,6 @@ function isAuthTypeMetadata(value: unknown): value is AuthTypeMetadata {
 export async function probeAuthType(
   baseUrl: string,
 ): Promise<AuthTypeMetadata> {
-  // fetch has no timeout option; abort after PROBE_TIMEOUT_MS so a dead host can't hang.
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
   let res: Response;

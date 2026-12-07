@@ -4,9 +4,7 @@ import { render } from "@testing-library/react-native";
 import { AgentAvatar } from "@/components/avatars/AgentAvatar";
 import { DEFAULT_AGENT_ID, MinimalAgent } from "@/chat/agents";
 
-// Avoid pulling the native expo-image module (the uploaded-image branch isn't exercised).
 jest.mock("expo-image", () => ({ Image: () => null }));
-// Break the MMKV chain pulled transitively via AgentImage → @/api/config → @/state/session.
 jest.mock("@/state/storage", () => ({
   appStorage: { getString: () => null, set: () => {}, remove: () => {} },
   queryStorage: {},

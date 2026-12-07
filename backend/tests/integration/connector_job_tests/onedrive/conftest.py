@@ -116,8 +116,6 @@ def _wait_for_initial_jobs(
         after=started_at,
         user_performing_action=admin_user,
         timeout=JOB_TIMEOUT_SECONDS,
-        # Graph throttling can fail the first attempt; fail fast so the CI
-        # retry gets a fresh attempt inside the job timeout.
         fail_on_repeated_error=True,
     )
     CCPairManager.wait_for_sync(
@@ -176,7 +174,6 @@ def _integration_environment(
             name="OneDrive personal site overlap",
             credential_json=_sharepoint_credentials(test_secrets),
             connector_specific_config={
-                # Only the identity document is shared across both sources.
                 "sites": [state.folders[FolderPath.IDENTITY].web_url],
                 "include_site_pages": False,
                 "include_site_documents": True,

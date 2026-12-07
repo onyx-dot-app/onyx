@@ -44,9 +44,6 @@ def _add_user_filters(stmt: Select, user: User, get_editable: bool = True) -> Se
     """Boost and hide are Operator actions. A document is readable when a pair the
     user may operate serves it, and editable when every pair serving it is one the
     user may operate, so an edit cannot reach documents other managers serve."""
-    # MANAGE_CONNECTORS is org-wide over connectors, so boost/hide sees every
-    # document the same way an admin does; without this the routes would admit
-    # the holder and then silently return only their own groups' documents.
     if has_global_permission(
         user, Permission.FULL_ADMIN_PANEL_ACCESS
     ) or has_global_permission(user, Permission.MANAGE_CONNECTORS):
@@ -115,8 +112,6 @@ def update_document_boost_for_user(
 
     result.boost = boost
 
-    # updating last_modified triggers sync
-    # TODO: Should this submit to the queue directly so that the UI can update?
     result.last_modified = datetime.now(timezone.utc)
     db_session.commit()
 
@@ -137,8 +132,6 @@ def update_document_hidden_for_user(
 
     result.hidden = hidden
 
-    # updating last_modified triggers sync
-    # TODO: Should this submit to the queue directly so that the UI can update?
     result.last_modified = datetime.now(timezone.utc)
     db_session.commit()
 
@@ -179,8 +172,6 @@ def create_doc_retrieval_feedback(
         SearchFeedbackType.REJECT,
         SearchFeedbackType.HIDE,
     ]:
-        # updating last_modified triggers sync
-        # TODO: Should this submit to the queue directly so that the UI can update?
         db_doc.last_modified = datetime.now(timezone.utc)
 
     db_session.add(retrieval_feedback)
@@ -204,10 +195,8 @@ def create_chat_message_feedback(
     chat_message_id: int,
     user_id: UUID | None,
     db_session: Session,
-    # Slack user requested help from human
     required_followup: bool | None = None,
-    predefined_feedback: str | None = None,  # Added predefined_feedback parameter
-    # Where the vote came from, for fleet telemetry. The caller knows, the session does not.
+    predefined_feedback: str | None = None,
     origin: MessageOrigin = MessageOrigin.WEBAPP,
 ) -> None:
     if (
@@ -235,7 +224,6 @@ def create_chat_message_feedback(
 
     db_session.add(message_feedback)
     db_session.commit()
-    # Only a vote leaves the deployment, never the text.
     if is_positive is not None:
         emit_feedback(chat_message_id, is_positive, origin=origin)
 
@@ -253,7 +241,6 @@ def remove_chat_message_feedback(
     if chat_message.message_type != MessageType.ASSISTANT:
         raise ValueError("Can only remove feedback from LLM Outputs")
 
-    # Delete all feedback for this message
     db_session.query(ChatMessageFeedback).filter(
         ChatMessageFeedback.chat_message_id == chat_message_id
     ).delete()

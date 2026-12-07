@@ -36,17 +36,10 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# Default cache TTL in seconds. Scrapes hitting within this window return
-# the previous result without re-querying Redis/Postgres.
 _DEFAULT_CACHE_TTL = 30.0
 
-# Seconds the scrape that starts a collection waits before returning the stale
-# cache. Under Prometheus's default 10s scrape timeout, so no thread outlives the
-# scrape it serves. The collection keeps running and is banked when it lands.
 _DEFAULT_COLLECT_TIMEOUT = 8.0
 
-# Seconds between "still running" warnings for a wedged collection, so the log
-# holds one line per window rather than one per scrape.
 _STALL_WARNING_INTERVAL = 120.0
 
 _QUEUE_LABEL_MAP: dict[str, str] = {
@@ -75,7 +68,6 @@ _QUEUE_LABEL_MAP: dict[str, str] = {
     OnyxCeleryQueues.CHAT_COMPACTION: "chat_compaction",
 }
 
-# Queues where prefetched (unacked) task counts are meaningful
 _UNACKED_QUEUES: list[str] = [
     OnyxCeleryQueues.CONNECTOR_DOC_FETCHING,
     OnyxCeleryQueues.DOCCONVERSION,
@@ -150,7 +142,6 @@ class _CachedCollector(Collector):
                 type(self).__name__,
                 self._collect_timeout,
             )
-            # This line opens the throttle window for the stall warnings.
             with self._lock:
                 self._last_stall_log = time.monotonic()
             return self._cached_or_empty()
@@ -258,7 +249,6 @@ class QueueDepthCollector(_CachedCollector):
             length = celery_get_queue_length(queue_name, redis_client)
             depth.add_metric([label], length)
 
-            # Peek at the oldest message to get its age
             if length > 0:
                 age = self._get_oldest_message_age(redis_client, queue_name, now)
                 if age is not None:
@@ -289,8 +279,6 @@ class QueueDepthCollector(_CachedCollector):
             if raw is None:
                 return None
             msg = json.loads(raw)
-            # Check for ETA tasks first — they are intentionally delayed,
-            # so reporting their queue age would be misleading.
             headers = msg.get("headers", {})
             if headers.get("eta") is not None:
                 return None
@@ -299,8 +287,6 @@ class QueueDepthCollector(_CachedCollector):
             ts = props.get("timestamp")
             if ts is not None:
                 return now - float(ts)
-            # Fallback: some Celery configurations place the timestamp in
-            # headers instead of properties.
             ts = headers.get("timestamp")
             if ts is not None:
                 return now - float(ts)
@@ -371,7 +357,6 @@ class WorkerHeartbeatMonitor:
     Runs in a daemon thread started once during worker setup.
     """
 
-    # Consider a worker down if no heartbeat received for this long.
     _HEARTBEAT_TIMEOUT_SECONDS = 120.0
 
     def __init__(self, celery_app: Any) -> None:
@@ -422,7 +407,6 @@ class WorkerHeartbeatMonitor:
                     )
                     time.sleep(5.0)
             else:
-                # capture() returned normally (timeout with no events); reconnect
                 if self._running:
                     logger.debug("Heartbeat capture timed out, reconnecting")
                     time.sleep(5.0)
@@ -449,7 +433,6 @@ class WorkerHeartbeatMonitor:
         now = time.monotonic()
         prune_threshold = self._HEARTBEAT_TIMEOUT_SECONDS * 2
         with self._lock:
-            # Prune workers that have been gone for 2x the timeout
             stale = [
                 h
                 for h, ts in self._worker_last_seen.items()
@@ -497,12 +480,6 @@ class WorkerHealthCollector(_CachedCollector):
             "onyx_celery_active_worker_count",
             "Number of active Celery workers with recent heartbeats",
         )
-        # Celery hostnames are ``{worker_type}@{nodename}`` (see supervisord.conf).
-        # Emitting only the worker_type as a label causes N replicas of the same
-        # type to collapse into identical timeseries within a single scrape,
-        # which Prometheus rejects as "duplicate sample for timestamp". Split
-        # the pieces into separate labels so each replica is distinct; callers
-        # can still ``sum by (worker_type)`` to recover the old aggregated view.
         worker_up = GaugeMetricFamily(
             "onyx_celery_worker_up",
             "Whether a specific Celery worker is alive (1=up, 0=down)",
@@ -517,8 +494,6 @@ class WorkerHealthCollector(_CachedCollector):
             for full_hostname in sorted(status):
                 worker_type, sep, host = full_hostname.partition("@")
                 if not sep:
-                    # Hostname didn't contain "@" — fall back to using the
-                    # whole string as the hostname with an empty type.
                     worker_type, host = "", full_hostname
                 worker_up.add_metric(
                     [worker_type, host], 1 if status[full_hostname] else 0

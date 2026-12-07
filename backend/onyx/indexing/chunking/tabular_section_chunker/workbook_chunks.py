@@ -50,40 +50,19 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# Rows examined for the header, from the first row wide enough to be one.
 _HEADER_SCAN_ROWS = 20
-# Narrow rows skipped to get past a title block. A sheet with nothing wider
-# than one column in this many rows is text, not a table.
 _MAX_PREAMBLE_ROWS = 200
-# Rows examined before the profiler picks breakdown columns.
 _PROBE_ROWS = 200
-# Columns compared for redundancy. The check is quadratic, so a very wide
-# sheet would otherwise spend longer deduplicating than chunking.
 _MAX_REDUNDANCY_COLUMNS = 40
-# Breakdown limits: category columns, numeric columns, emitted lines, months.
 _MAX_BREAKDOWN_CATEGORY_COLUMNS = 3
 _MAX_BREAKDOWN_NUMERIC_COLUMNS = 4
 _MAX_BREAKDOWN_LINES = 6
 _MAX_MONTHLY_NUMERIC_COLUMNS = 2
-# Frequent values shown in a profile line, and sample rows in a profile.
 _PROFILE_TEXT_VALUES = 12
 _PROFILE_SAMPLE_ROWS = 2
 _PROFILE_MAX_CHUNKS = 2
-# Tokens of text-only sheets copied into the overview.
 _OVERVIEW_ABOUT_TOKENS = 150
-# The overview is the one place every sheet is named, so it gets more than one
-# chunk and a many-sheet workbook does not lose its tail.
 _OVERVIEW_MAX_CHUNKS = 3
-
-
-# ---------------------------------------------------------------------------
-# Cell and column-name helpers
-# ---------------------------------------------------------------------------
-
-
-# ---------------------------------------------------------------------------
-# Streaming profile of one sheet
-# ---------------------------------------------------------------------------
 
 
 def _pick_breakdowns(columns: list[ColumnStats]) -> Breakdowns:
@@ -94,7 +73,6 @@ def _pick_breakdowns(columns: list[ColumnStats]) -> Breakdowns:
     for idx, col in enumerate(columns):
         if col.non_empty == 0:
             continue
-        # An unresolved order would file rows under the wrong month.
         if col.is_date and col.date_min is not None and date_column is None:
             date_column = idx
             date_order = col.date_order
@@ -161,7 +139,6 @@ class _TableProfiler:
             [""] * len(profile.header) if profile.synthetic_header else profile.header
         )
         self._header_key = [cell.strip().lower() for cell in profile.header]
-        # Rows seen before the breakdown columns are picked; None afterwards.
         self._probe: list[list[str]] | None = []
 
     def consume(self, cells: list[str]) -> None:
@@ -169,7 +146,7 @@ class _TableProfiler:
         if [
             c.strip().lower() for c in cells[: len(profile.header)]
         ] == self._header_key:
-            return  # repeated header row
+            return
         profile.row_count += 1
         for idx, col in enumerate(profile.columns):
             value = cells[idx].strip() if idx < len(cells) else ""
@@ -232,7 +209,6 @@ def _text_profile(
         line = text_line(row)
         cost = count_tokens(line, tokenizer) + 1
         if used + cost > token_budget:
-            # Keep the start of an overlong cell rather than nothing at all.
             remaining = token_budget - used - 1
             if not lines and remaining > 0:
                 pieces = split_text_by_tokens(line, tokenizer, remaining)
@@ -253,7 +229,6 @@ def profile_sheet(
     """One streaming pass over a sheet. Memory stays bounded: formatted rows
     are kept only while they fit ``full_rows_token_budget``."""
     row_iter = (row for row in rows if any(cell.strip() for cell in row))
-    # Skip a narrow title block to reach the table, keeping it as preamble.
     title_rows: list[list[str]] = []
     head: list[list[str]] = []
     for row in row_iter:
@@ -311,11 +286,6 @@ def profile_sheet(
     return profiler.finish()
 
 
-# ---------------------------------------------------------------------------
-# Blocks and packing
-# ---------------------------------------------------------------------------
-
-
 class Packer:
     def __init__(
         self, tokenizer: BaseTokenizer, max_tokens: int, max_chunks: int
@@ -368,7 +338,6 @@ class Packer:
             self._buffered.append(label)
             return
         self._flush()
-        # The flush can have filled the budget, so check again before writing.
         if self.full:
             self._dropped.append(label)
             return
@@ -384,8 +353,6 @@ class Packer:
         # is the content of some blocks, the overview's sheet list above all.
         head = fitted[: block.repeat]
         head_tokens = sum(tokens for _, tokens in head) + len(head) - 1
-        # Drop the trailing heading lines until what repeats leaves room for a
-        # body. The first line names the sheet, so it is the last to go.
         while head and head_tokens > self._max_tokens // 2:
             head = head[:-1]
             head_tokens = sum(tokens for _, tokens in head) + len(head) - 1
@@ -518,9 +485,6 @@ def _full_rows_block(
         _columns_line(profile),
         *profile.full_rows,
     ]
-    # The first `repeat` lines start every chunk, so the rows have less room
-    # than the budget that made this sheet "small". Ask for the chunks they
-    # need, or the heading's "all N rows" is a lie.
     header_tokens = sum(count_tokens(line, tokenizer) + 1 for line in lines[:repeat])
     row_tokens = sum(count_tokens(line, tokenizer) + 1 for line in lines[repeat:])
     per_chunk = max(1, max_tokens - header_tokens)
@@ -734,7 +698,6 @@ def _value_blocks(
         for col in columns
     ]
     heading = f"{_sheet_title(file_name, profile)}: more values"
-    # Each column line also costs a newline.
     share = max(
         1,
         (max_tokens - count_tokens(heading, tokenizer) - len(columns)) // len(columns),
@@ -779,7 +742,6 @@ def _can_merge(into: SheetProfile, other: SheetProfile) -> bool:
         pooled = set(into.columns[idx].counts) | set(other.columns[idx].counts)
         if len(pooled) > CATEGORY_MAX_DISTINCT:
             return False
-    # Dollars on one tab and euros on the other do not add up to a total.
     for mine_col, other_col in zip(into.columns, other.columns, strict=False):
         if mine_col.unit and other_col.unit and mine_col.unit != other_col.unit:
             return False
@@ -837,13 +799,9 @@ def build_workbook_chunks(
     line_budget = max(1, max_tokens // 2)
     blocks: list[Block] = [_overview_block(file_name, profiles, tokenizer)]
     in_overview = set(about_lines(profiles, tokenizer))
-    # One block per sheet first, so running out of chunks costs every sheet its
-    # extras rather than costing the last sheets everything.
     for profile in profiles:
         label = _sheet_title(file_name, profile)
         if profile.kind == SheetKind.TEXT:
-            # Only skip the block when every line of this sheet reached the
-            # overview; otherwise its text appears nowhere.
             if any(line not in in_overview for line in profile.text_lines):
                 blocks.append(
                     Block(

@@ -62,7 +62,6 @@ describe("useDeepResearchToggle", () => {
     const { result, rerender } = renderToggle(null, undefined);
     act(() => result.current.toggleDeepResearch());
 
-    // agents finish loading — the first known id is not a switch
     rerender({ chatSessionId: null, agentId: 7 });
     expect(result.current.deepResearchEnabled).toBe(true);
   });
@@ -80,11 +79,9 @@ describe("useDeepResearchToggle", () => {
     const { result, rerender } = renderToggle(null, 7);
     act(() => result.current.toggleDeepResearch());
 
-    // the session exists but isn't in the sessions list yet, so its persona is unknown…
     rerender({ chatSessionId: "session-1", agentId: undefined });
     expect(result.current.deepResearchEnabled).toBe(true);
 
-    // …and resolves to the same agent once the list refreshes
     rerender({ chatSessionId: "session-1", agentId: 7 });
     expect(result.current.deepResearchEnabled).toBe(true);
   });

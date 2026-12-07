@@ -38,15 +38,9 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# One reclaim attempt per debounce period, no matter how many requests see a
-# stale license. Redis key TTL is the debounce. Redis rather than the cache
-# backend, since what it debounces is a send onto the same broker.
 _LICENSE_RECLAIM_DEBOUNCE_KEY = "license_reclaim_debounce"
 _LICENSE_RECLAIM_DEBOUNCE_TTL_SEC = 15 * 60
 
-# Floor between control-plane reclaims driven by a user action. The billing page
-# fires one on load, so without this a reload loop is an unthrottled proxy call.
-# PEM-style delimiters used in the .lic file format.
 _PEM_BEGIN = "-----BEGIN ONYX LICENSE-----"
 _PEM_END = "-----END ONYX LICENSE-----"
 
@@ -106,10 +100,8 @@ def clear_claim_cooldown() -> None:
 _LICENSE_RECLAIM_BLOCKED_KEY = "license_reclaim_blocked"
 _LICENSE_RECLAIM_BLOCKED_TTL_SEC = 24 * 60 * 60
 
-# Statuses meaning the stored license itself was refused, not a transient fault.
 _AUTH_REJECTED_STATUSES = frozenset({401, 403})
 
-# Path to the license public key file
 _LICENSE_PUBLIC_KEY_PATH = (
     Path(__file__).parent.parent.parent.parent / "keys" / "license_public_key.pem"
 )
@@ -208,14 +200,10 @@ def verify_license_signature(license_data: str) -> LicensePayload:
         # Parse into LicenseData to validate structure
         license_obj = LicenseData(**decoded)
 
-        # IMPORTANT: Use the ORIGINAL payload JSON for signature verification,
-        # not re-serialized through Pydantic. Pydantic may format fields differently
-        # (e.g., datetime "+00:00" vs "Z") which would break signature verification.
         original_payload = decoded.get("payload", {})
         payload_json = json.dumps(original_payload, sort_keys=True)
         signature_bytes = base64.b64decode(license_obj.signature)
 
-        # Verify signature using PSS padding (modern standard)
         _verify_against_trust_set(signature_bytes, payload_json.encode())
 
         return license_obj.payload
@@ -271,7 +259,6 @@ def publish_license_cache(db_session: Session) -> None:
     Namespaces off the ambient tenant, which is what readers resolve. On
     failure the entry is dropped rather than left to serve its TTL.
     """
-    # Deferred import: ee.onyx.db.license imports this module.
     from ee.onyx.db.license import invalidate_license_cache, publish_license_metadata
 
     try:
@@ -281,8 +268,6 @@ def publish_license_cache(db_session: Session) -> None:
         try:
             invalidate_license_cache()
         except Exception as invalidate_error:
-            # The license is committed either way, and the enforcement
-            # middleware re-reads the row before gating.
             logger.error(
                 "License stored but its stale cache entry survives: %s",
                 invalidate_error,
@@ -315,7 +300,6 @@ def verify_and_store_license(
 
     Returns the incoming payload even when it was discarded as older.
     """
-    # Deferred import: ee.onyx.db.license imports this module.
     from ee.onyx.db.license import (
         acquire_license_store_lock,
         get_license,
@@ -325,9 +309,6 @@ def verify_and_store_license(
     payload = verify_license_signature(license_data)
 
     acquire_license_store_lock(db_session)
-    # The session may have loaded this row before the lock, and the identity
-    # map would hand back those stale attributes. Expire so the read below is
-    # the row as it stands now that writers are serialized.
     db_session.expire_all()
     stored = get_license(db_session)
     if require_stored_license and stored is None:
@@ -350,8 +331,6 @@ def verify_and_store_license(
             )
     if stored and _is_stale_replacement(stored.license_data, payload):
         db_session.rollback()
-        # The row is already the better one, but the cache may not be, and a
-        # sync is what a user clicks to clear staleness.
         publish_license_cache(db_session)
         return payload
     upsert_license(db_session, license_data, commit=False)
@@ -363,9 +342,6 @@ def verify_and_store_license(
         payload.expires_at.isoformat(),
         db_session,
     )
-    # Commit inside the lock, publish outside it: the Redis cache backend has
-    # no socket timeout, so a stalled publish would hold the advisory lock and
-    # wedge every other store, refresh, and delete behind it.
     db_session.commit()
 
     resume_license_reclaim()
@@ -384,7 +360,6 @@ def load_verified_license(db_session: Session) -> StoredLicense | None:
     Raises ValueError on a stored blob that does not verify. Callers must
     decide whether that is terminal, since retrying cannot fix it.
     """
-    # Deferred import: ee.onyx.db.license imports this module.
     from ee.onyx.db.license import get_license
 
     license_row = get_license(db_session)
@@ -429,7 +404,6 @@ def reclaim_license_from_control_plane(db_session: Session) -> LicensePayload:
     Reads and sets the reclaim block itself, so callers must not
     re-implement it.
     """
-    # Deferred import: ee.onyx.db.license imports this module.
     from ee.onyx.db.license import get_license
 
     stored = load_verified_license(db_session)
@@ -454,8 +428,6 @@ def reclaim_license_from_control_plane(db_session: Session) -> LicensePayload:
         timeout=30,
     )
     if response.status_code in _AUTH_REJECTED_STATUSES:
-        # Only block while this blob is still the stored one, or a slow
-        # rejection would suppress the replacement that overtook it.
         db_session.expire_all()
         current = get_license(db_session)
         if current and current.license_data == stored_data:
@@ -530,12 +502,9 @@ def maybe_schedule_license_reclaim(expires_at: datetime, tenant_id: str) -> None
     """
     if not is_license_due_for_reclaim(expires_at):
         return
-    # Both the debounce and the broker behind send_task are this Redis. Where
-    # it does not exist the periodic poller owns reclaim instead.
     if CACHE_BACKEND != CacheBackendType.REDIS:
         return
 
-    # A served request is the earliest chance to fetch a replacement.
     debounce_ttl = (
         int(LICENSE_RECLAIM_URGENT_INTERVAL.total_seconds())
         if is_license_reclaim_urgent(expires_at)
@@ -543,8 +512,6 @@ def maybe_schedule_license_reclaim(expires_at: datetime, tenant_id: str) -> None
     )
     try:
         cache = get_cache_backend()
-        # Set-if-absent doubles as the debounce and a cross-process lock: only
-        # the first request in the window enqueues.
         if not cache.set_if_absent(
             _LICENSE_RECLAIM_DEBOUNCE_KEY,
             "1",
@@ -560,8 +527,6 @@ def maybe_schedule_license_reclaim(expires_at: datetime, tenant_id: str) -> None
                 expires=debounce_ttl,
             )
         except Exception:
-            # The claim above is what stops other requests from enqueueing.
-            # Holding it after a failed send would idle out the whole window.
             cache.delete(_LICENSE_RECLAIM_DEBOUNCE_KEY)
             raise
         logger.info("Scheduled license reclaim (license expires %s)", expires_at.date())
@@ -588,17 +553,14 @@ def get_license_status(
     """
     now = now or datetime.now(timezone.utc)
 
-    # Check if grace period has expired
     if grace_period_end and now > grace_period_end:
         return ApplicationStatus.GATED_ACCESS
 
-    # Check if license has expired
     if now > payload.expires_at:
         if grace_period_end and now <= grace_period_end:
             return ApplicationStatus.GRACE_PERIOD
         return ApplicationStatus.GATED_ACCESS
 
-    # License is valid
     return ApplicationStatus.ACTIVE
 
 

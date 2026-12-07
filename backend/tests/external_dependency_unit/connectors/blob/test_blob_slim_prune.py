@@ -26,7 +26,6 @@ from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
 if TYPE_CHECKING:
     from mypy_boto3_s3 import S3Client
 
-# Indexing stores each file's record, so it needs the DB and the file store.
 pytestmark = [
     pytest.mark.skipif(
         not S3_ENDPOINT_URL, reason="needs an S3-compatible object store"
@@ -38,9 +37,9 @@ SIZE_THRESHOLD = 1024
 PREFIX = "docs/"
 INDEXABLE_KEYS = ["docs/a.txt", "docs/sub/b.md", "docs/sub/deeper/c.txt"]
 SKIPPED_KEYS = [
-    "docs/picture.png",  # image, images not allowed
-    "docs/too-big.txt",  # over the size threshold
-    "other/outside.txt",  # outside the prefix
+    "docs/picture.png",
+    "docs/too-big.txt",
+    "other/outside.txt",
 ]
 
 

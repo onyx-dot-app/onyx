@@ -40,7 +40,6 @@ def _run_confluence_group_sync(
     def _list_user_groups(user_id: str) -> Iterator[dict[str, Any]]:
         groups = user_groups[user_id]
         if isinstance(groups, Exception):
-            # The first page reads before the error, so a partial list exists.
             yield {"name": "engineering"}
             raise groups
         yield from ({"name": name} for name in groups)
@@ -58,7 +57,6 @@ def _run_confluence_group_sync(
             return_value=source_operations,
         ),
     ):
-        # extend keeps what was yielded before a raise.
         items.extend(group_sync.confluence_group_sync("tenant", cc_pair))
     return items
 

@@ -161,7 +161,6 @@ export default function SkillVersionsTab({
     );
   }
 
-  // The current version's row publishes it, as the older rows restore.
   function publishControl() {
     if (!canPublish || !unpublishedChanges || isPending || locked) return null;
     if (publishAction === "off")

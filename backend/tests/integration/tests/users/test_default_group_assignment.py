@@ -13,21 +13,17 @@ from tests.integration.common_utils.test_models import DATestUser
 
 
 def test_default_group_assignment_on_registration(reset: None) -> None:  # noqa: ARG001
-    # Register first user — should become admin
     admin_user: DATestUser = UserManager.create(name="first_user")
     assert admin_user.is_admin
 
-    # Register second user — should become basic
     basic_user: DATestUser = UserManager.create(name="second_user")
     assert not basic_user.is_admin
 
-    # Fetch all groups including default ones
     all_groups = UserGroupManager.get_all(
         user_performing_action=admin_user,
         include_default=True,
     )
 
-    # Find the default Admin and Basic groups
     admin_group = next(
         (g for g in all_groups if g.name == "Admin" and g.is_default), None
     )
@@ -37,7 +33,6 @@ def test_default_group_assignment_on_registration(reset: None) -> None:  # noqa:
     assert admin_group is not None, "Admin default group not found"
     assert basic_group is not None, "Basic default group not found"
 
-    # Verify admin user is in Admin group and NOT in Basic group
     admin_group_user_ids = {str(u.id) for u in admin_group.users}
     basic_group_user_ids = {str(u.id) for u in basic_group.users}
 
@@ -48,7 +43,6 @@ def test_default_group_assignment_on_registration(reset: None) -> None:  # noqa:
         "First user should NOT be in Basic default group"
     )
 
-    # Verify basic user is in Basic group and NOT in Admin group
     assert basic_user.id in basic_group_user_ids, (
         "Second user should be in Basic default group"
     )
@@ -56,7 +50,6 @@ def test_default_group_assignment_on_registration(reset: None) -> None:  # noqa:
         "Second user should NOT be in Admin default group"
     )
 
-    # Verify account_type is STANDARD for both users via user listing API
     paginated_result = UserManager.get_user_page(
         user_performing_action=admin_user,
         page_num=0,

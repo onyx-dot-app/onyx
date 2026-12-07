@@ -62,14 +62,10 @@ export const FetchToolRenderer: MessageRenderer<FetchToolPacket, {}> = ({
   const t = useTranslations("chat.messages.timeline");
   const fetchState = constructCurrentFetchState(packets);
   const { urls, documents, pendingUrls, hasStarted, failed } = fetchState;
-  // Once done, only the pages it read, so URLs that failed do not count as
-  // browsed.
   const readCount = documents.length;
   const isCompact = renderType === RenderType.COMPACT;
   const isHighlight = renderType === RenderType.HIGHLIGHT;
 
-  // Nothing to open until the step names its first URL. Highlight mode has
-  // no step to open, so it keeps showing its heading meanwhile.
   if (
     !isHighlight &&
     (!hasStarted || (urls.length === 0 && documents.length === 0))
@@ -86,8 +82,6 @@ export const FetchToolRenderer: MessageRenderer<FetchToolPacket, {}> = ({
     ]);
   }
 
-  // The URLs show as soon as the step names them. Each opened page replaces
-  // its URL as it opens. A step that opened nothing keeps its URLs.
   const sources: SourceInfo[] =
     documents.length > 0
       ? [
@@ -96,7 +90,6 @@ export const FetchToolRenderer: MessageRenderer<FetchToolPacket, {}> = ({
         ]
       : urls.map(urlToSourceInfo);
 
-  // HIGHLIGHT mode: header embedded in content, no RunStep
   if (isHighlight) {
     return children([
       {

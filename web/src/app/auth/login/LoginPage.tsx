@@ -38,12 +38,10 @@ export default function LoginPage({
   const navigation = useNavigation();
   useSendAuthRequiredMessage();
 
-  // Honor any existing nextUrl; only default to new team flow for first users with no nextUrl
   const effectiveNextUrl =
     nextUrl ?? (isFirstUser ? "/app?new_team=true" : null);
 
   const ssoProviders = authTypeMetadata?.ssoProviders ?? [];
-  // Kill switch off: hide password login/signup. Backend refuses regardless.
   const passwordAuthEnabled = authTypeMetadata?.passwordAuthEnabled !== false;
   const magicLinkEnabled = authTypeMetadata?.magicLinkEnabled === true;
   const autoStartSso = shouldAutoStartSso(authTypeMetadata, autoRedirectToSso);
@@ -65,9 +63,6 @@ export default function LoginPage({
           )}
           <CloudSSOSignIn nextUrl={effectiveNextUrl} />
           <AuthLayouts.OrSeparator title={orDivider} />
-          {/* Cloud always keeps one sign-in that needs no workspace resolved
-              first. With the magic link on (the playground), the link takes
-              the password form's place: no password at all. */}
           {magicLinkEnabled ? (
             <MagicLinkSignIn nextUrl={effectiveNextUrl} />
           ) : (
@@ -110,8 +105,6 @@ export default function LoginPage({
           {passwordAuthEnabled && (
             <EmailPasswordForm label="submit" nextUrl={effectiveNextUrl} />
           )}
-          {/* Off whenever SSO is the only way in, so it never stands alone
-              next to a hidden password form. */}
           {magicLinkEnabled && (
             <>
               <AuthLayouts.OrSeparator title={orDivider} />

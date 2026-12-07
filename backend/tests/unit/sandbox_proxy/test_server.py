@@ -43,7 +43,6 @@ def test_upstream_ca_environment_precedence(
             monkeypatch.delenv(name, raising=False)
         else:
             monkeypatch.setenv(name, value)
-    # Evaluate startup settings without changing other tests' imported constants.
     loaded = runpy.run_path(configs.__file__)
     monkeypatch.setattr(
         server,
@@ -100,7 +99,6 @@ class _LocalResponse:
 def test_proxy_port_accepts_configured_address_family(
     monkeypatch: pytest.MonkeyPatch, host: str, allow_global: bool
 ) -> None:
-    # Exercise mitmproxy's real listener, not just its Options object.
     async def exercise() -> None:
         connect_host: str = "::1" if ":" in host else "127.0.0.1"
         with tempfile.TemporaryDirectory() as confdir:

@@ -29,9 +29,6 @@ def get_channel_access(
                     external_user_group_ids=set(),
                     is_public=False,
                 )
-            # Empty union (channel's teams not in cache — e.g. workspace added
-            # post-init or Slack Connect share) or union past the perm-sync
-            # size guard. Fall back to is_public so the doc stays accessible.
         return ExternalAccess(
             external_user_emails=set(),
             external_user_group_ids=set(),

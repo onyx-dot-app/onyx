@@ -9,13 +9,11 @@ import {
 } from "@/state/ComposerToolsProvider";
 import { makeComposerTools } from "@/state/__tests__/fixtures";
 
-// These reach MMKV, which jest can't load; the suite only needs the context the provider supplies.
 jest.mock("@/state/storage");
 jest.mock("@/api/settings", () => ({ useWorkspaceSettings: jest.fn() }));
 jest.mock("@/hooks/useAgentPreferences", () => ({
   useAgentPreferences: jest.fn(),
 }));
-// ActionsMenu mounts the sheet shell even while closed.
 jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
@@ -44,7 +42,6 @@ function renderControls(overrides: Partial<ComposerTools> = {}) {
 }
 
 describe("ToolbarControls", () => {
-  // Deep research now lives in the actions sheet, so ActionsMenu covers how it behaves.
   it("keeps deep research out of the toolbar", () => {
     renderControls();
     expect(screen.queryByLabelText("Deep Research")).toBeNull();

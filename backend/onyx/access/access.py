@@ -97,17 +97,12 @@ def _get_access_for_documents(
     for document_id, user_emails, is_public in document_access_info:
         doc_access[document_id] = DocumentAccess.build(
             user_emails=[email for email in user_emails if email],
-            # MIT version will wipe all groups and external groups on update
             user_groups=[],
             is_public=is_public,
             external_user_emails=[],
             external_user_group_ids=[],
         )
 
-    # Sometimes the document has not been indexed by the indexing job yet, in those cases
-    # the document does not exist and so we use least permissive. Specifically the EE version
-    # checks the MIT version permissions and creates a superset. This ensures that this flow
-    # does not fail even if the Document has not yet been indexed.
     for doc_id in document_ids:
         if doc_id not in doc_access:
             doc_access[doc_id] = get_null_document_access()
@@ -297,11 +292,6 @@ def user_can_access_chat_file(file_id: str, user: User, db_session: Session) -> 
     if user_can_access_chat_message_file(db_session, file_id, user.id):
         return True
 
-    # Generated images never reach ChatMessage.files, a saved Python tool file
-    # reaches it only when the reply cites the id, and a published file only
-    # when its response is saved, so the stamp and the artifact are the real
-    # access paths for them. Kept above the connector branch so
-    # previews hit a PK lookup.
     record = get_chat_output_file_row(db_session, file_id)
     if record is not None:
         origin, file_metadata, artifact_session_id = record
@@ -315,7 +305,6 @@ def user_can_access_chat_file(file_id: str, user: User, db_session: Session) -> 
             else None
         )
         if raw_session_id is None:
-            # An unstamped generated image is open to every signed-in user.
             return origin == FileOrigin.CHAT_IMAGE_GEN
         try:
             chat_session_id = UUID(str(raw_session_id))
@@ -358,8 +347,6 @@ def _user_can_access_connector_file(
                 not user_acl.isdisjoint(access.to_acl())
                 for access in doc_access.values()
             )
-        # The old ACL rule, without guarded pairs that grant the user nothing
-        # (see the OpenSearch restricted cc-pair guard).
         access_sets = get_cc_pair_access_sets_for_user(db_session, user)
         granting_cc_pair_ids = (
             access_sets.open_cc_pair_ids | access_sets.acl_cc_pair_ids
@@ -375,7 +362,6 @@ def _user_can_access_connector_file(
                 return True
         return False
 
-    # The query-time cc-pair rule of the OpenSearch filter, applied in Python.
     access_sets = get_cc_pair_access_sets_for_user(db_session, user)
     doc_id_to_cc_pair_ids = get_cc_pair_ids_for_documents(db_session, document_ids)
     user_acl_without_groups = {

@@ -33,13 +33,9 @@ type Classification struct {
 // betaTagRe rejects, and all three accept the leading zeroes that SemVer 2.0.0
 // item 2 forbids.
 var (
-	// classifyVersionRe matches any tag that starts with a version, including
-	// pre-release forms such as vX.Y.Z-beta.1 and vX.Y.Z-cloud.2.
 	classifyVersionRe = regexp.MustCompile(`^v\d+\.\d+\.\d+`)
-	// classifyStableRe matches a version tag with no pre-release suffix.
-	classifyStableRe = regexp.MustCompile(`^v\d+\.\d+\.\d+$`)
-	// classifyBetaRe matches a beta tag with or without a counter.
-	classifyBetaRe = regexp.MustCompile(`^v\d+\.\d+\.\d+-beta(\.\d+)?$`)
+	classifyStableRe  = regexp.MustCompile(`^v\d+\.\d+\.\d+$`)
+	classifyBetaRe    = regexp.MustCompile(`^v\d+\.\d+\.\d+-beta(\.\d+)?$`)
 )
 
 // DevBuildTagPrefix marks an ad-hoc build of an unreleased commit. The
@@ -52,43 +48,28 @@ const DevBuildTagPrefix = "dev-build-"
 // event ("push", "workflow_dispatch"). A workflow_dispatch on anything but a
 // version or nightly tag is a test run.
 func Classify(ref, sha, event string) (Classification, error) {
-	// deployment.yml also gates jobs on these names with startsWith and ==,
-	// which ignore case, so the matches here ignore case too.
 	isDevBuild := hasPrefixFold(ref, DevBuildTagPrefix)
-	// "cloud" is matched anywhere in the name, not just as a vX.Y.Z-cloud.N
-	// suffix, so ad-hoc cloud tags still route to the cloud web image. A dev
-	// build is never a cloud tag: a cloud tag dispatches the cloud deployment.
 	isCloud := strings.Contains(ref, "cloud") && !isDevBuild
 	isNightly := strings.HasPrefix(ref, "nightly")
-	// Environments that deploy every image in one version (nightly, edge and
-	// dev builds) need a sandbox image under that version too.
 	isWholeStack := hasPrefixFold(ref, "nightly-latest") || strings.EqualFold(ref, "edge") || isDevBuild
 	isVersion := classifyVersionRe.MatchString(ref)
 	isStable := classifyStableRe.MatchString(ref)
 	isBeta := classifyBetaRe.MatchString(ref)
 
 	c := Classification{
-		// The backend and model server ship for every tag.
 		BuildBackend:     true,
 		BuildModelServer: true,
 		IsCloudTag:       isCloud,
 		IsBeta:           isBeta,
-		// The backend and model server treat a beta as a beta only when it is
-		// not also a cloud tag.
 		IsBetaStandalone: isBeta && !isCloud,
 		IsStable:         isStable,
-		// A workflow_dispatch on a non-production ref exercises the pipeline
-		// without publishing a release.
-		IsTestRun:    event == "workflow_dispatch" && !isVersion && !isNightly,
-		SanitizedTag: strings.ReplaceAll(ref, "/", "-"),
-		ShortSHA:     shortSHA(sha),
+		IsTestRun:        event == "workflow_dispatch" && !isVersion && !isNightly,
+		SanitizedTag:     strings.ReplaceAll(ref, "/", "-"),
+		ShortSHA:         shortSHA(sha),
 	}
 
 	c.BuildSandbox = c.IsTestRun || isStable || isBeta || isCloud || isWholeStack
 
-	// The Craft Firecracker images publish under the tag itself, so only a
-	// tag a deployment pins gets them: stable, beta, nightly-latest and a
-	// well-formed cloud tag (not the loose cloud substring above).
 	c.PublishCraftFC = !c.IsTestRun &&
 		(isStable || isBeta || hasPrefixFold(ref, "nightly-latest-") || IsCloudTag(ref))
 
@@ -96,12 +77,9 @@ func Classify(ref, sha, event string) (Classification, error) {
 		c.BuildWebCloud = true
 	} else {
 		c.BuildWeb = true
-		// The desktop app ships on stable and cloud-free pre-releases, but
-		// never on a beta.
 		c.BuildDesktop = isVersion && !isBeta
 	}
 
-	// Only the highest stable tag in the repository receives "latest".
 	if isStable {
 		highest, err := LatestStableTag()
 		if err != nil {
@@ -113,12 +91,10 @@ func Classify(ref, sha, event string) (Classification, error) {
 	return c, nil
 }
 
-// hasPrefixFold reports whether s begins with prefix, ignoring case.
 func hasPrefixFold(s, prefix string) bool {
 	return len(s) >= len(prefix) && strings.EqualFold(s[:len(prefix)], prefix)
 }
 
-// shortSHA truncates a commit SHA to the 7 characters used in image tags.
 func shortSHA(sha string) string {
 	if len(sha) > 7 {
 		return sha[:7]
@@ -158,8 +134,6 @@ func (c Classification) GitHubOutput() string {
 	return b.String()
 }
 
-// boolOutput renders a flag the way the workflow's `== 'true'` comparisons
-// expect.
 func boolOutput(v bool) string {
 	if v {
 		return "true"

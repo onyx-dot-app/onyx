@@ -20,7 +20,6 @@ import (
 	pb "github.com/onyx-dot-app/onyx/microvm/proto/sandboxd/v1"
 )
 
-// countSleeps counts the test's "sleep 4242" processes in the guest.
 const countSleeps = `n=0; for f in /proc/[0-9]*/cmdline; do [ "$(tr '\0' ' ' <$f 2>/dev/null)" = "sleep 4242 " ] && n=$((n+1)); done; echo $n`
 
 // TestDaemonKVM boots KVM_VMS VMs, runs Init → Run(echo) in each, and checks
@@ -55,7 +54,6 @@ func TestDaemonKVM(t *testing.T) {
 	t.Logf("BENCH boot_to_health_ms n=%d p50=%.0f p95=%.0f max=%.0f (all %d started at once)",
 		e.VMs, pct(readyMS, 0.5), pct(readyMS, 0.95), pct(readyMS, 1), e.VMs)
 
-	// Init → Run(echo) in each VM, one VM at a time.
 	var initMS, runMS, totalMS, offBefore, offAfter []float64
 	keys := make([]string, e.VMs)
 	for i, v := range vms {
@@ -89,8 +87,6 @@ func TestDaemonKVM(t *testing.T) {
 			if !ir.GetEntropyCredited() {
 				t.Errorf("entropy not credited")
 			}
-			// The cold boot ran attach already; Init runs it again (a no-op)
-			// and signals the relay that init started.
 			if !ir.GetAttached() || !ir.GetRelayReset() {
 				t.Errorf("init: attached=%v relay_reset=%v, want both true", ir.GetAttached(), ir.GetRelayReset())
 			}
@@ -213,7 +209,6 @@ func TestDaemonKVM(t *testing.T) {
 	})
 
 	t.Run("daemon-restart", func(t *testing.T) {
-		// The init restarts the daemon; the Init state and key survive.
 		kill := `for p in /proc/[0-9]*; do case "$(readlink $p/exe)" in *guest-daemon*) kill -9 ${p#/proc/};; esac; done`
 		_, _ = c.Start(kctx, &pb.StartRequest{Command: sh(kill)})
 		s := time.Now()
@@ -242,7 +237,6 @@ func TestDaemonKVM(t *testing.T) {
 	})
 }
 
-// waitOutput streams an execution until its stdout contains want.
 func waitOutput(kctx context.Context, t *testing.T, c pb.SandboxdClient, id, want string) {
 	t.Helper()
 	sctx, cancel := context.WithTimeout(kctx, 10*time.Second)
@@ -298,7 +292,6 @@ func TestRestoreKVM(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		// Each clone has its own new scratch disk; Init attaches and grows it.
 		v := startFC(t, e, dir)
 		if err := waitAPI(ctx, dir); err != nil {
 			t.Fatal(err)
@@ -368,9 +361,6 @@ func TestRestoreKVM(t *testing.T) {
 	}
 }
 
-// testEgressRelay copies the egress-relay binary into the VM through
-// Interact, runs it on 127.0.0.1:13128 and checks a guest client against a
-// host echo server on the VM's vsock port 3128, then SIGHUP.
 func testEgressRelay(kctx context.Context, t *testing.T, v *vm, c pb.SandboxdClient, bin string) {
 	t.Helper()
 	ln, err := net.Listen("unix", v.vsock()+"_3128")
@@ -421,7 +411,6 @@ func testEgressRelay(kctx context.Context, t *testing.T, v *vm, c pb.SandboxdCli
 	}
 	relayID, relayPID := rs.GetStarted().GetExecutionId(), rs.GetStarted().GetPid()
 	defer func() { _, _ = c.Cancel(kctx, &pb.CancelRequest{ExecutionId: relayID}) }()
-	// relayLog stops the relay and returns its log, or why it has none.
 	relayLog := func() string {
 		lctx, cancel := context.WithTimeout(kctx, 10*time.Second)
 		defer cancel()

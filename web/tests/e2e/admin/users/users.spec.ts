@@ -16,10 +16,6 @@ import { apiLogin } from "@tests/e2e/utils/auth";
 import type { Browser } from "@playwright/test";
 import type { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
 function uniqueEmail(prefix: string): string {
   return `e2e-${prefix}-${Date.now()}@test.onyx`;
 }
@@ -51,10 +47,6 @@ async function withApiContext(
   }
 }
 
-// ---------------------------------------------------------------------------
-// Page load & layout
-// ---------------------------------------------------------------------------
-
 test.describe("Users page: layout", () => {
   test("renders page title, invite button, search, and stats bar", async ({
     usersPage,
@@ -64,7 +56,6 @@ test.describe("Users page: layout", () => {
     await expect(usersPage.page.getByText("Users & Requests")).toBeVisible();
     await expect(usersPage.inviteButton).toBeVisible();
     await expect(usersPage.searchInput).toBeVisible();
-    // Stats bar renders number and label as separate elements
     await expect(usersPage.page.getByText("active users")).toBeVisible();
   });
 
@@ -96,10 +87,6 @@ test.describe("Users page: layout", () => {
     await expect(usersPage.downloadCsvButton).toBeVisible();
   });
 });
-
-// ---------------------------------------------------------------------------
-// Search (uses existing DB users — at least admin_user@example.com)
-// ---------------------------------------------------------------------------
 
 test.describe("Users page: search", () => {
   test("search filters table rows by email", async ({ usersPage }) => {
@@ -133,10 +120,6 @@ test.describe("Users page: search", () => {
     expect(rowCount).toBeGreaterThan(0);
   });
 });
-
-// ---------------------------------------------------------------------------
-// Filters (uses existing DB users)
-// ---------------------------------------------------------------------------
 
 test.describe("Users page: filters", () => {
   test("account types filter shows expected account types", async ({
@@ -212,17 +195,12 @@ test.describe("Users page: filters", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Sorting (uses existing DB users)
-// ---------------------------------------------------------------------------
-
 test.describe("Users page: sorting", () => {
   test("clicking Name sort twice reverses row order", async ({ usersPage }) => {
     await usersPage.goto();
 
     const firstRowBefore = await usersPage.tableRows.first().textContent();
 
-    // Click twice — first click may match default order; second guarantees reversal
     await usersPage.sortByColumn("Name");
     await usersPage.sortByColumn("Name");
 
@@ -236,7 +214,6 @@ test.describe("Users page: sorting", () => {
     await usersPage.goto();
 
     const before = await usersPage.getColumnTexts(2);
-    // needs 2+ real types to observe an order; "—" is the no-account-type placeholder
     const distinctTypes = new Set(before.filter((t) => t && t !== "—"));
     test.skip(
       distinctTypes.size < 2,
@@ -252,30 +229,20 @@ test.describe("Users page: sorting", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Pagination (uses existing DB users — need > 8 for multi-page)
-// ---------------------------------------------------------------------------
-
 test.describe("Users page: pagination", () => {
   test("clicking page 2 navigates to second page", async ({ usersPage }) => {
     await usersPage.goto();
 
     const summaryBefore = await usersPage.paginationSummary.textContent();
 
-    // With 10+ users and page size 8, page 2 should exist
     await usersPage.goToPage(2);
 
     await expect(usersPage.paginationSummary).not.toHaveText(summaryBefore!);
 
-    // Go back to page 1
     await usersPage.goToPage(1);
     await expect(usersPage.paginationSummary).toHaveText(summaryBefore!);
   });
 });
-
-// ---------------------------------------------------------------------------
-// Invite users (creates ephemeral data)
-// ---------------------------------------------------------------------------
 
 test.describe("Users page: invite users", () => {
   test("invite modal opens with correct structure", async ({ usersPage }) => {
@@ -302,7 +269,6 @@ test.describe("Users page: invite users", () => {
 
     await usersPage.expectToast(/Invited 1 user/);
 
-    // Reload and search
     await usersPage.goto();
     await usersPage.search(email);
 
@@ -310,7 +276,6 @@ test.describe("Users page: invite users", () => {
     await expect(row).toBeVisible();
     await expect(row).toContainText("Invite Pending");
 
-    // Cleanup
     await api.cancelInvite(email);
   });
 
@@ -327,7 +292,6 @@ test.describe("Users page: invite users", () => {
     await usersPage.submitInvite();
     await usersPage.expectToast(/Invited 2 users/);
 
-    // Cleanup
     await api.cancelInvite(email1);
     await api.cancelInvite(email2);
   });
@@ -340,16 +304,11 @@ test.describe("Users page: invite users", () => {
 
     await usersPage.addInviteEmail("not-an-email");
 
-    // The chip should be rendered with an error state
     await expect(usersPage.dialog.getByText("not-an-email")).toBeVisible();
 
     await usersPage.cancelModal();
   });
 });
-
-// ---------------------------------------------------------------------------
-// Row actions — deactivate / activate (creates ephemeral data)
-// ---------------------------------------------------------------------------
 
 test.describe("Users page: deactivate & activate", () => {
   let testUserEmail: string;
@@ -369,7 +328,6 @@ test.describe("Users page: deactivate & activate", () => {
     await expect(row).toBeVisible();
     await expect(row).toContainText("Active");
 
-    // Deactivate
     await usersPage.openRowActions(testUserEmail);
     await usersPage.clickRowAction("Deactivate User");
 
@@ -382,13 +340,11 @@ test.describe("Users page: deactivate & activate", () => {
     await usersPage.confirmModalAction("Deactivate");
     await usersPage.expectToast("User deactivated");
 
-    // Verify Inactive
     await usersPage.goto();
     await usersPage.search(testUserEmail);
     const inactiveRow = usersPage.getRowByEmail(testUserEmail);
     await expect(inactiveRow).toContainText("Inactive");
 
-    // Reactivate
     await usersPage.openRowActions(testUserEmail);
     await usersPage.clickRowAction("Activate User");
 
@@ -397,7 +353,6 @@ test.describe("Users page: deactivate & activate", () => {
     await usersPage.confirmModalAction("Activate");
     await usersPage.expectToast("User activated");
 
-    // Verify Active again
     await usersPage.goto();
     await usersPage.search(testUserEmail);
     const reactivatedRow = usersPage.getRowByEmail(testUserEmail);
@@ -411,10 +366,6 @@ test.describe("Users page: deactivate & activate", () => {
     });
   });
 });
-
-// ---------------------------------------------------------------------------
-// Row actions — delete user (creates ephemeral data)
-// ---------------------------------------------------------------------------
 
 test.describe("Users page: delete user", () => {
   test("delete an inactive user", async ({ usersPage, api }) => {
@@ -440,16 +391,11 @@ test.describe("Users page: delete user", () => {
     await usersPage.confirmModalAction("Delete");
     await usersPage.expectToast("User deleted");
 
-    // User gone
     await usersPage.goto();
     await usersPage.search(email);
     await expect(usersPage.page.getByText("No users found")).toBeVisible();
   });
 });
-
-// ---------------------------------------------------------------------------
-// Profile photo (creates ephemeral data)
-// ---------------------------------------------------------------------------
 
 test.describe("Users page: profile photo", () => {
   let photoUserEmail: string;
@@ -459,7 +405,6 @@ test.describe("Users page: profile photo", () => {
     await withApiContext(browser, async (api) => {
       await api.registerUser(photoUserEmail, TEST_PASSWORD);
     });
-    // The user uploads their own photo, so log in as them.
     const context = await browser.newContext({
       storageState: { cookies: [], origins: [] },
     });
@@ -495,10 +440,6 @@ test.describe("Users page: profile photo", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Row actions — cancel invite (creates ephemeral data)
-// ---------------------------------------------------------------------------
-
 test.describe("Users page: cancel invite", () => {
   test("cancel a pending invite", async ({ usersPage, api }) => {
     const email = uniqueEmail("cancel-inv");
@@ -521,16 +462,11 @@ test.describe("Users page: cancel invite", () => {
     await usersPage.confirmModalAction("Cancel Invite");
     await usersPage.expectToast("Invite cancelled");
 
-    // User gone
     await usersPage.goto();
     await usersPage.search(email);
     await expect(usersPage.page.getByText("No users found")).toBeVisible();
   });
 });
-
-// ---------------------------------------------------------------------------
-// Inline role editing (creates ephemeral data)
-// ---------------------------------------------------------------------------
 
 test.describe("Users page: inline role editing", () => {
   let testUserEmail: string;
@@ -549,10 +485,6 @@ test.describe("Users page: inline role editing", () => {
     });
   });
 });
-
-// ---------------------------------------------------------------------------
-// Group management (creates ephemeral data)
-// ---------------------------------------------------------------------------
 
 test.describe("Users page: group management", () => {
   let testUserEmail: string;
@@ -581,7 +513,6 @@ test.describe("Users page: group management", () => {
     await usersPage.saveGroupsModal();
     await usersPage.expectToast("User updated");
 
-    // The groups cell can fold the new group into "+N", so check the modal.
     await usersPage.goto();
     await usersPage.search(testUserEmail);
     await usersPage.openEditGroupsModal(testUserEmail);
@@ -599,12 +530,10 @@ test.describe("Users page: group management", () => {
 
     await usersPage.openEditGroupsModal(testUserEmail);
 
-    // Group shows as joined — click to remove
     await usersPage.toggleGroupInModal(groupName);
     await usersPage.saveGroupsModal();
     await usersPage.expectToast("User updated");
 
-    // Verify group removed
     await usersPage.goto();
     await usersPage.search(testUserEmail);
     await expect(usersPage.getRowByEmail(testUserEmail)).not.toContainText(
@@ -621,14 +550,9 @@ test.describe("Users page: group management", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Stats bar
-// ---------------------------------------------------------------------------
-
 test.describe("Users page: stats bar", () => {
   test("stats bar shows active users count", async ({ usersPage }) => {
     await usersPage.goto();
-    // Number and label are separate elements; check for the label
     await expect(usersPage.page.getByText("active users")).toBeVisible();
   });
 
@@ -645,11 +569,9 @@ test.describe("Users page: stats bar", () => {
     await usersPage.submitInvite();
     await usersPage.expectToast(/Invited 1 user/);
 
-    // Stats bar should reflect the new invite
     await usersPage.goto();
     await expect(usersPage.page.getByText("pending invites")).toBeVisible();
 
-    // Cleanup
     await api.cancelInvite(email);
   });
 });

@@ -71,7 +71,6 @@ async def test_capture_stores_id_token_claims_and_token_meta() -> None:
     snapshot = json.loads(payload)
     assert snapshot["id_token_claims"] == claims
     assert snapshot["oauth_name"] == "openid"
-    # No userinfo endpoint configured -> empty userinfo, but capture still works
     assert snapshot["userinfo"] == {}
     meta = snapshot["token_meta"]
     assert meta["has_id_token"] is True
@@ -109,7 +108,6 @@ async def test_capture_fetches_userinfo_when_endpoint_available() -> None:
     )
     snapshot = json.loads(pipe.store.call_args.args[2])
     assert snapshot["userinfo"] == userinfo
-    # Non-Microsoft IdP -> no Graph profile fetch
     assert snapshot["directory_profile"] is None
 
 
@@ -244,7 +242,6 @@ def test_get_idp_profile_placeholder_values_maps_directory_profile() -> None:
     with patch("onyx.auth.login_claims_capture._claims_store", return_value=redis):
         values = get_idp_profile_placeholder_values("user@example.com")
 
-    # Snake_case placeholder keys. Empty/absent fields dropped.
     assert values == {
         "country": "Germany",
         "usage_location": "DE",
@@ -308,9 +305,9 @@ def test_profile_resolves_from_userinfo_for_generic_oidc() -> None:
         "directory_profile": None,
         "userinfo": {
             "department": "Support",
-            "title": "Engineer",  # Okta's job-title claim
-            "locale": "en-US",  # standard OIDC
-            "zoneinfo": "Europe/Amsterdam",  # standard OIDC
+            "title": "Engineer",
+            "locale": "en-US",
+            "zoneinfo": "Europe/Amsterdam",
             "organization": "ExampleCorp",
         },
         "id_token_claims": {"sub": "abc"},
@@ -378,7 +375,6 @@ def test_claim_map_override_takes_precedence(
     with patch("onyx.auth.login_claims_capture._claims_store", return_value=redis):
         values = get_idp_profile_placeholder_values("user@example.com")
 
-    # Configured alias wins. Built-in aliases remain as fallback.
     assert values["department"] == "Platform"
 
 
@@ -559,7 +555,6 @@ def test_multiple_providers_are_retained_and_most_recent_wins() -> None:
     with patch("onyx.auth.login_claims_capture._claims_store", return_value=redis):
         values = get_idp_profile_placeholder_values("user@example.com")
 
-    # Okta login is newer, so its department wins. Entra still supplies country.
     assert values == {"department": "Okta Dept", "country": "NL"}
 
 
@@ -581,8 +576,6 @@ async def test_degraded_recapture_retains_previous_sources() -> None:
         "onyx.auth.login_claims_capture._claims_store",
         return_value=redis,
     ):
-        # No userinfo endpoint configured, so the fresh capture has no
-        # userinfo or directory data.
         await capture_oauth_login_claims(
             _FakeOAuthClient(), "user@example.com", _make_token({"sub": "abc"})
         )
@@ -590,7 +583,6 @@ async def test_degraded_recapture_retains_previous_sources() -> None:
     stored = json.loads(pipe.store.call_args.args[2])
     assert stored["userinfo"] == {"department": "Support"}
     assert stored["directory_profile"] == {"country": "NL"}
-    # The fresh capture's own data still wins where present.
     assert stored["id_token_claims"] == {"sub": "abc"}
 
 
@@ -672,6 +664,5 @@ async def test_oversized_retention_falls_back_to_fresh_capture() -> None:
         )
 
     stored = json.loads(pipe.store.call_args.args[2])
-    # The oversized retained userinfo is dropped, the fresh capture lands.
     assert stored["userinfo"] == {}
     assert stored["id_token_claims"] == {"sub": "fresh"}

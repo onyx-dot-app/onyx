@@ -204,7 +204,6 @@ def result_from_snapshot(record: RunState) -> RunResult:
     return RunResult(
         run_id=record.run_id,
         steps=len(record.steps),
-        # validate_run_completion restricts successful outcomes to these statuses.
         stop_reason=cast(Literal[RunStatus.COMPLETE, RunStatus.LIMIT], record.status),
         output=output.model_copy(deep=True),
     )
@@ -406,7 +405,6 @@ class Agent:
                         parent_tool_call_id=parent_tool_call_id,
                         parent_message_id=parent_message_id,
                         status=RunStatus.RUNNING,
-                        # Child instructions have identities within their own conversation.
                         input_messages=[
                             message.model_copy(
                                 deep=True,
@@ -587,11 +585,8 @@ class Run:
         self._state = state
         self._history = history if history is not None else AgentState()
         self._token_counts: dict[str, int] = {}
-        # The last model request and its epoch start time, which starts the
-        # clock of the provider's cache entry. Read after the run ends.
         self.last_request: GenerationRequest | None = None
         self.last_request_started_at: float | None = None
-        # Tool call IDs of the conversation and this run; built on the first step.
         self._tool_call_ids: set[str] | None = None
         self.cancellation_signal = cancellation_signal
         self._completed: Future[None] = Future()
@@ -603,14 +598,10 @@ class Run:
         self._delivery_failed = False
         self._execution_condition = threading.Condition(self.execution_lock)
         self._settled: Future[None] = Future()
-        # Reserve execution through cleanup, even after output becomes terminal.
         self._execution_active = True
         self._execution_request = ExecutionRequest.NONE
         self._watched_children: dict[str, Future[RunState]] = {}
-        # Set while the run can execute; see RunConfig.
         self._config: RunConfig | None = None
-        # Serializes prepare_tool_result and recording, so each call of the
-        # hook sees every result recorded before it.
         self._result_lock = threading.Lock()
         self._step_tools: list[AgentTool] | None = None
         self.work = ExecutionWork(self._execution_condition)
@@ -902,7 +893,6 @@ class Run:
             execution.status = (
                 ExecutionStatus.ERROR if result.is_error else ExecutionStatus.COMPLETE
             )
-            # The recorded copy: the tool still holds `result`.
             self.publish_event(
                 ToolUpdateEvent(
                     **self.event_context,
@@ -919,7 +909,6 @@ class Run:
     def record_pending_tool(
         self, call: ToolCall, pending: PendingToolInput | ChildRunWait | NestedInputWait
     ) -> None:
-        # Events show the run's copy: the tool still holds `pending`.
         pending = pending.model_copy(deep=True)
         with self.execution_lock:
             self.cancellation_signal.check()
@@ -932,7 +921,6 @@ class Run:
                 if len(request_ids) != len(pending.requests):
                     raise ValueError("Input request IDs must be unique within a run")
                 for nested in pending.requests:
-                    # A request that the gate opened is already shown.
                     if (
                         self._progress.open_inputs.pop(nested.request.request_id, None)
                         is None
@@ -959,7 +947,6 @@ class Run:
     def open_nested_input(self, request: NestedInputRequest) -> None:
         """Show an open request of a call that a tool makes for the model; see
         NestedCallGate."""
-        # Events show the run's copy: the tool still holds `request`.
         request = request.model_copy(deep=True)
         with self.execution_lock:
             self.cancellation_signal.check()
@@ -993,8 +980,6 @@ class Run:
         approvals = self.approvals
         if request.request.approval and approvals is not None:
             try:
-                # The gate saves how the request ended; a gate that fails is
-                # logged, so the call still ends.
                 approvals.withdraw_approval(request_id)
             except Exception:
                 logger.exception(
@@ -1140,8 +1125,6 @@ class Run:
             with self.execution_lock:
                 if self.is_accepting and not self.cancellation_signal.cancelled:
                     if finalized and after_tool_call is not None:
-                        # Built from the recorded result: the hook returns a
-                        # new result and keeps nothing.
                         execution.result = _tool_result_message(
                             result, call, message_id
                         )
@@ -1391,11 +1374,8 @@ class Run:
         if amendments:
             with self.execution_lock:
                 self._apply_amendments(amendments)
-        # A run cancelled while the hook ran finishes instead of suspending,
-        # as cancelled even when the hook failed.
         self.cancellation_signal.check()
         if failure is not None:
-            # The run fails instead of suspending.
             raise failure
         capture_state = self.config.hooks.capture_state
         if capture_state is not None:
@@ -1429,8 +1409,6 @@ class Run:
                 self._wake_execution()
 
         def drained() -> None:
-            # The hook runs only when no foreground child waits or works;
-            # otherwise the run's later end runs it, after their work drains.
             coordination = self.coordination
             if coordination is None or (
                 not coordination.pending_children()
@@ -1454,7 +1432,6 @@ class Run:
         amendments, failure = self._release_amendments(self.config.hooks.on_finish)
         if failure is not None:
             if outcome == RunStatus.CANCELLED:
-                # A Stop or deadline wins: the run stays cancelled.
                 logger.warning(
                     "Run %s was cancelled; its release hook also failed: %s",
                     self.id,
@@ -1514,11 +1491,9 @@ class Run:
                 for execution in step.tools.values():
                     if execution.status == ExecutionStatus.RUNNING:
                         execution.status = ExecutionStatus(outcome.value)
-            # After partial messages end, so live events keep the saved order.
             self._apply_amendments(amendments)
             self._withdraw_pending_inputs()
             if outcome == RunStatus.CANCELLED and self._state.failure is None:
-                # Deadlines and user stops are reported; a plain request is not.
                 self._state.failure = cancellation_failure(
                     self.cancellation_signal.reason or "requested"
                 )
@@ -1595,7 +1570,6 @@ class Run:
                         (None, None),
                     )
                 if message_id is None or call is None:
-                    # _apply_amendments logs and skips it.
                     prepared.append(amendment)
                     continue
                 try:
@@ -1609,7 +1583,6 @@ class Run:
                         )
                     )
                 except AgentCancelled:
-                    # The call gets the amendment as the hook made it.
                     logger.info(
                         "Run %s stopped preparing the amendment of %s",
                         self.id,
@@ -1695,8 +1668,6 @@ class Run:
             logger.exception("Run on_drained hook failed: %s", self.id)
 
     def _clear_execution_config(self) -> None:
-        # The token counts stay: they cover only the last request's texts, and
-        # the run's owner reads them after the run ends (`token_counts`).
         self._step_tools = None
         self._config = None
 
@@ -1810,8 +1781,6 @@ def _advance_loop(
     run: Run, llm: LLM
 ) -> Literal[RunStatus.COMPLETE, RunStatus.LIMIT, RunStatus.SUSPENDED]:
     cancellation_signal = run.cancellation_signal
-    # _complete_step can raise or lower the limit so that an extra step is the
-    # run's last step.
     while run._progress.step_index < run._progress.step_limit:
         cancellation_signal.check()
         progress = run._progress
@@ -1847,7 +1816,6 @@ def _advance_loop(
                 run.config.hooks,
                 run.config.tools,
                 run.config.tool_phases,
-                # Built from recorded, validated objects: not validated again.
                 StepInput.model_construct(
                     history=tuple(run._history.messages),
                     input_messages=tuple(run._state.input_messages),
@@ -1945,7 +1913,6 @@ def _advance_step(
             or run.config.generation_context.stall_timeout_s,
         }
     )
-    # Compaction tells the task question from later input by this metadata.
     if any(
         not isinstance(message.metadata, InputMessageMetadata)
         and not is_input_context(message)
@@ -1957,7 +1924,6 @@ def _advance_step(
             deep=True,
             update={
                 "id": message.id or f"{run.id}:{step.index}:input:{index}",
-                # History keeps provenance only; content metadata served preparation.
                 "metadata": message.metadata.model_copy(
                     update={"content_metadata": None}
                 )
@@ -2043,7 +2009,6 @@ def _advance_step(
             with closing(llm.stream(request, generation_context)) as events:
                 for event in events:
                     cancellation_signal.check()
-                    # Socket timeouts bound blocked reads; check the total budget between events.
                     if time.monotonic() >= deadline:
                         raise LLMTimeoutError(
                             "Model generation exceeded its total timeout"
@@ -2053,8 +2018,6 @@ def _advance_step(
                         if not run.is_accepting:
                             raise AgentCancelled()
                         if event.request_params:
-                            # The event owns a copy and does not change after
-                            # publication.
                             run._state.request_params = event.request_params
                         message = recorded_step.message
                         apply_generation_event(message, event)
@@ -2304,8 +2267,6 @@ def _execute_tools(run: Run) -> bool:
             tool.name for tool in progress.tools
         }:
             raise ValueError("Restored tool permissions exceed the saved declarations")
-        # A restored step runs only the tools whose parameters its calls were
-        # made with; descriptions and other tools can differ.
         run._step_tools = [
             tool
             for declaration in progress.tools
@@ -2354,7 +2315,6 @@ def _complete_step(run: Run) -> None:
         if (execution := step.tools.get(call.id)) is not None
         and execution.result is not None
     ]
-    # A step whose tool results all set `terminate` ends the run.
     terminated = bool(results) and all(result.terminate for result in results)
     should_continue = (
         after_step(_step_result(run, progress.options, progress.step_index))
@@ -2362,8 +2322,6 @@ def _complete_step(run: Run) -> None:
         else bool(calls)
     ) and not terminated
     step_limit = progress.step_limit
-    # A step that declares tools but lets none run; the rule is in "Preparing
-    # and completing steps" in the agents README.
     if (
         progress.tools
         and progress.options is not None
@@ -2389,7 +2347,6 @@ def _complete_step(run: Run) -> None:
     has_delegated_work = run.coordination is not None and bool(
         run.coordination.delegated_runs()
     )
-    # Collect delegated results before accepting an early answer or using the last step.
     wait_for_children = has_delegated_work and (
         not should_continue or progress.step_index + 2 >= step_limit
     )
@@ -2405,8 +2362,6 @@ def _complete_step(run: Run) -> None:
             and ownership is not None
             and not terminated
         ):
-            # Unread messages continue the run while steps remain; after a
-            # terminating step they wait for the next run.
             should_continue = ownership.has_unread_inputs(run)
         if not should_continue or not can_continue:
             progress.outcome = (

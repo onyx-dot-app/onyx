@@ -92,7 +92,6 @@ from onyx.server.features.suggested_questions.scheduling import (
 )
 from onyx.utils.variable_functionality import global_version
 
-# How long a delete or a project sync waits for an indexing write of the file.
 _USER_FILE_WRITE_LOCK_WAIT_S = 30
 
 
@@ -157,7 +156,6 @@ def enqueue_user_file_project_sync_task(
     """Enqueue a project-sync task if no matching queued task already exists."""
     queued_key = _user_file_project_sync_queued_key(user_file_id)
 
-    # NX+EX gives us atomic dedupe and a self-healing TTL.
     queued_guard_set = redis_client.set(
         queued_key,
         1,
@@ -176,7 +174,6 @@ def enqueue_user_file_project_sync_task(
             expires=CELERY_USER_FILE_PROJECT_SYNC_TASK_EXPIRES,
         )
     except Exception:
-        # Roll back the queued guard if task publish fails.
         redis_client.delete(queued_key)
         raise
 
@@ -219,14 +216,12 @@ def check_user_file_processing(self: Task, *, tenant_id: str) -> None:
         timeout=CELERY_GENERIC_BEAT_LOCK_TIMEOUT,
     )
 
-    # Do not overlap generator runs
     if not lock.acquire(blocking=False):
         return None
 
     enqueued = 0
     skipped_guard = 0
     try:
-        # --- Protection 1: queue depth backpressure ---
         r_celery = celery_get_broker_client(self.app)
         queue_len = celery_get_queue_length(
             OnyxCeleryQueues.USER_FILE_PROCESSING, r_celery
@@ -245,7 +240,6 @@ def check_user_file_processing(self: Task, *, tenant_id: str) -> None:
             )
 
         for user_file_id in user_file_ids:
-            # --- Protection 2: per-file queued guard ---
             queued_key = _user_file_queued_key(user_file_id)
             guard_set = redis_client.set(
                 queued_key,
@@ -257,9 +251,6 @@ def check_user_file_processing(self: Task, *, tenant_id: str) -> None:
                 skipped_guard += 1
                 continue
 
-            # --- Protection 3: task expiry ---
-            # If task submission fails, clear the guard immediately so the
-            # next beat cycle can retry enqueuing this file.
             try:
                 self.app.send_task(
                     OnyxCeleryTask.PROCESS_SINGLE_USER_FILE,
@@ -303,8 +294,6 @@ def _process_user_file_without_vector_db(
 
     user_file_uuid = _as_uuid(user_file_id)
 
-    # Combine section text from all document sections. Tabular sections are
-    # file-backed and materialize their staged CSV on demand.
     text_parts: list[str] = []
     for doc in documents:
         for section in doc.sections:
@@ -313,7 +302,6 @@ def _process_user_file_without_vector_db(
                 text_parts.append(text)
     combined_text = " ".join(text_parts)
 
-    # Compute token count using the user's default LLM tokenizer
     try:
         llm = get_default_llm()
         encode = get_llm_tokenizer_encode_func(llm)
@@ -324,13 +312,11 @@ def _process_user_file_without_vector_db(
         )
         token_count = None
 
-    # Persist plaintext for fast FileReaderTool loads (no DB session needed)
     store_user_file_plaintext(
         user_file_id=user_file_uuid,
         plaintext_content=combined_text,
     )
 
-    # Short session only for the status write
     with get_session_with_current_tenant() as db_session:
         uf = get_user_file_by_pk(db_session, user_file_uuid)
         if uf is None:
@@ -338,7 +324,7 @@ def _process_user_file_without_vector_db(
         if uf.status != UserFileStatus.DELETING:
             uf.status = UserFileStatus.COMPLETED
         uf.token_count = token_count
-        uf.chunk_count = 0  # no chunks without vector DB
+        uf.chunk_count = 0
         uf.last_project_sync_at = datetime.datetime.now(datetime.timezone.utc)
         add_user_file__no_commit(db_session, uf)
         db_session.commit()
@@ -362,10 +348,8 @@ def _load_user_file_documents(
         file_names=[file_name] if file_name else None,
     )
     connector.load_credentials({})
-    # User files keep their spreadsheet content regardless of the setting.
     connector.skip_spreadsheet_content = False
 
-    # User files aren't attempt-scoped, so the docfetching staging reapers don't cover them.
     staging_callback, staged_csv_ids = build_tracking_raw_file_callback(
         metadata={"user_file_id": str(user_file_id), "tenant_id": tenant_id}
     )
@@ -436,8 +420,6 @@ def _process_user_file_with_indexing(
         )
     except UserFileDeletingSkip:
         pass
-    # The pipeline holds no row lock during the write, so a delete can finish
-    # before the write lands. Remove what the write may have added.
     with get_session_with_current_tenant() as db_session:
         user_file = get_user_file_by_pk(db_session, _as_uuid(user_file_id))
         deleting = user_file is None or user_file.status == UserFileStatus.DELETING
@@ -487,19 +469,11 @@ def _index_user_file_to_secondary(
     its model. `index_to_secondary=True` makes the adapter skip the terminal side-effects the
     PRESENT pass already applied. Raises on an incomplete write; the caller owns the flag."""
     with get_session_with_current_tenant() as db_session:
-        # Callers resolve `secondary` in a separate, already-closed session, so it arrives
-        # detached. Re-bind before from_db_search_settings reads its cloud_provider-backed
-        # properties (api_key/api_url/api_version/deployment_name), which would otherwise
-        # lazy-load and raise DetachedInstanceError.
         bound_secondary = get_search_settings_by_id(db_session, secondary.id)
         if bound_secondary is None:
             raise RuntimeError(
                 f"secondary search settings gone for user file {user_file_id}"
             )
-        # Don't resurrect a file already being deleted into the target index — the delete
-        # owns removing it, and the port orphan sweep can't remove these non-port chunks.
-        # (the adapter's row lock re-checks, and the re-read after the write removes
-        # what a write that raced a delete added.)
         user_file = get_user_file_by_pk(db_session, _as_uuid(user_file_id))
         if user_file is None or user_file.status == UserFileStatus.DELETING:
             task_logger.info(
@@ -518,7 +492,6 @@ def _index_user_file_to_secondary(
             embedder=embedder,
             document_index=document_index,
             ignore_time_skip=True,
-            # skip the content_hash gate, else the PRESENT run's hash no-ops this write
             index_to_secondary=True,
             tenant_id=tenant_id,
             document_batch=documents,
@@ -527,9 +500,6 @@ def _index_user_file_to_secondary(
         )
     except UserFileDeletingSkip:
         pass
-    # The write ran without the row lock, so a delete can finish before it lands.
-    # Remove what it may have added, and skip cleanly so the caller doesn't flag
-    # the file for reconcile.
     with get_session_with_current_tenant() as db_session:
         user_file = get_user_file_by_pk(db_session, _as_uuid(user_file_id))
         deleting = user_file is None or user_file.status == UserFileStatus.DELETING
@@ -582,14 +552,11 @@ def _supply_user_file_to_secondary(user_file_id: str, tenant_id: str) -> bool:
         file_id = user_file.file_id if user_file is not None else None
         file_name = user_file.name if user_file is not None else None
         incognito = user_file is not None and user_file.incognito
-    # Incognito files never enter any index, so the flag clears with no write.
     if incognito:
         return True
     if secondary is None or file_id is None:
         return False
 
-    # Fully isolated: any failure keeps the flag and never propagates into the sync task.
-    # The loader self-reaps on a load failure, so staged_csv_ids stays empty there.
     staged_csv_ids: list[str] = []
     try:
         documents, staged_csv_ids = _load_user_file_documents(
@@ -657,8 +624,6 @@ def process_user_file_impl(
 
     documents: list[Document] = []
     try:
-        # Short session: count the pickup and read what we need, then release
-        # the connection before the slow file-I/O and indexing pipeline phases.
         with get_session_with_current_tenant() as db_session:
             uf = get_user_file_by_pk(db_session, _as_uuid(user_file_id))
             if not uf:
@@ -686,15 +651,12 @@ def process_user_file_impl(
             file_id = uf.file_id
             file_name = uf.name
             skip_search_index = uf.incognito
-        # DB connection returned to pool here; file I/O and indexing run without it.
 
         try:
             documents, staged_csv_ids = _load_user_file_documents(
                 user_file_id, file_id, file_name, tenant_id
             )
             try:
-                # Incognito uploads get text extraction for chat use but never
-                # enter the search index.
                 if DISABLE_VECTOR_DB or skip_search_index:
                     _process_user_file_without_vector_db(
                         user_file_id=user_file_id,
@@ -816,11 +778,7 @@ def check_for_user_file_delete(self: Task, *, tenant_id: str) -> None:
             return None
 
         with get_session_with_current_tenant() as db_session:
-            # Orphaned incognito uploads (teardown never arrived) join the
-            # DELETING pool here so the standard machinery below cleans them.
             stale_incognito = sweep_stale_incognito_user_files(db_session)
-            # Always: the sweep also restarts the orphan clock on sessions it
-            # found live, which is lost if only a queued file triggers this.
             db_session.commit()
             if stale_incognito:
                 task_logger.info(
@@ -832,7 +790,6 @@ def check_for_user_file_delete(self: Task, *, tenant_id: str) -> None:
             )
 
         for user_file_id in user_file_ids:
-            # --- Protection 2: per-file queued guard ---
             queued_key = _user_file_delete_queued_key(user_file_id)
             guard_set = redis_client.set(
                 queued_key,
@@ -844,7 +801,6 @@ def check_for_user_file_delete(self: Task, *, tenant_id: str) -> None:
                 skipped_guard += 1
                 continue
 
-            # --- Protection 3: task expiry ---
             try:
                 send_user_file_delete_task(self.app, user_file_id, tenant_id)
             except Exception:
@@ -874,8 +830,6 @@ def delete_user_file_impl(
     file_lock: RedisLock | None = None
     if redis_locking:
         redis_client = get_redis_client(tenant_id=tenant_id)
-        # Clear the queued guard so the beat can re-enqueue if deletion fails
-        # and the file remains in DELETING status.
         redis_client.delete(_user_file_delete_queued_key(user_file_id))
         file_lock = redis_client.lock(
             _user_file_delete_lock_key(user_file_id),
@@ -888,8 +842,6 @@ def delete_user_file_impl(
             return
 
     try:
-        # An indexing write of the file holds this lock, so its chunks land
-        # before the delete below removes them.
         with document_write_lock(
             tenant_id, [user_file_id], wait_s=_USER_FILE_WRITE_LOCK_WAIT_S
         ) as confirm_held:
@@ -898,7 +850,6 @@ def delete_user_file_impl(
             file_id: str = ""
             preview_file_id: str | None = None
 
-            # Phase 1: short read session — extract everything needed for slow I/O
             with get_session_with_current_tenant() as db_session:
                 user_file = get_user_file_by_pk(db_session, _as_uuid(user_file_id))
                 if not user_file:
@@ -918,9 +869,6 @@ def delete_user_file_impl(
                         secondary_search_settings=active_search_settings.secondary,
                     )
 
-                    # Record the deletion before the index delete (below) so a racing port's
-                    # sweep removes any chunk its create-only copy resurrects. No-op when no
-                    # port targets this file.
                     if user_file.user_id is not None:
                         recorded = record_port_orphan_candidates_for_user_file(
                             db_session,
@@ -932,9 +880,6 @@ def delete_user_file_impl(
                         if recorded:
                             db_session.commit()
 
-            # Phase 2: vector DB deletes + file store deletes (no DB session held).
-            # Pass the DB chunk count when known; otherwise None, which the document
-            # index resolves itself.
             if document_index is not None:
                 chunk_count: int | None = (
                     chunk_count_from_db
@@ -962,8 +907,6 @@ def delete_user_file_impl(
                     f"delete_user_file_impl - Error deleting file id={user_file_id} - {e.__class__.__name__}"
                 )
 
-            # Phase 3: short write session, removing the DB record. The row is the
-            # only handle a retry has on the blob, so a refused delete keeps it.
             if not blob_deleted:
                 task_logger.warning(
                     f"delete_user_file_impl - Keeping row id={user_file_id} for retry"
@@ -977,7 +920,6 @@ def delete_user_file_impl(
                     db_session.commit()
             task_logger.info(f"delete_user_file_impl - Completed id={user_file_id}")
     except CacheLockAcquisitionError:
-        # The file stays DELETING, so the beat sends the delete again.
         task_logger.info(
             f"delete_user_file_impl - File is being indexed; retrying later id={user_file_id}"
         )
@@ -1099,13 +1041,9 @@ def project_sync_user_file_impl(
             return
 
     try:
-        # An indexing write of the file holds this lock, so the sync never
-        # reads metadata before a write and lands its update under it.
         with document_write_lock(
             tenant_id, [user_file_id], wait_s=_USER_FILE_WRITE_LOCK_WAIT_S
         ) as confirm_held:
-            # Phase 1: short read session — extract all data needed for the document
-            # index, then release the connection before the network-bound update calls.
             document_index: DocumentIndex | None = None
             synced_metadata: tuple[set[int], set[int], DocumentAccess | None] | None = (
                 None
@@ -1128,8 +1066,6 @@ def project_sync_user_file_impl(
 
                 if not DISABLE_VECTOR_DB:
                     active_search_settings = get_active_search_settings(db_session)
-                    # INSTANT-promoted primary still backfilling: defer updates to
-                    # not-yet-ported files, else the create-only port reinstalls a stale ACL.
                     primary_backfill_in_progress = (
                         active_search_settings.primary.port_backfill_source_id
                         is not None
@@ -1146,9 +1082,7 @@ def project_sync_user_file_impl(
                     file_id_str = str(user_file.id)
                     chunk_count = user_file.chunk_count
                     synced_metadata = _user_file_index_metadata(user_file)
-            # DB connection returned to pool here; index update calls run without it.
 
-            # Phase 2: index update calls (no DB session held)
             secondary_consistent = True
             if document_index is not None and synced_metadata is not None:
                 project_ids, persona_ids, access = synced_metadata
@@ -1169,9 +1103,6 @@ def project_sync_user_file_impl(
                 f"project_sync_user_file_impl - User file id={user_file_id}"
             )
 
-            # Phase 3: short write session — mark sync as done. Lock the row before
-            # the re-read: a project or persona change also updates this row, so it
-            # either committed before the re-read or raises the flags after this commit.
             with get_session_with_current_tenant() as db_session:
                 lock_user_file_statuses(
                     db_session, [_as_uuid(user_file_id)], nowait=False
@@ -1183,8 +1114,6 @@ def project_sync_user_file_impl(
                 )
                 user_file = user_files[0] if user_files else None
                 if user_file is not None:
-                    # A change that committed after phase 1 is not in the index yet,
-                    # so its flags stay up for the next sync.
                     if (
                         synced_metadata is None
                         or _user_file_index_metadata(user_file) == synced_metadata
@@ -1194,8 +1123,6 @@ def project_sync_user_file_impl(
                     user_file.last_project_sync_at = datetime.datetime.now(
                         datetime.timezone.utc
                     )
-                    # Flag only a portable (COMPLETED) file — a non-portable one is never ported,
-                    # so its flag would never reconcile (leave it clear instead).
                     user_file.secondary_reconcile_pending = (
                         not secondary_consistent
                         and user_file.status == UserFileStatus.COMPLETED
@@ -1205,7 +1132,6 @@ def project_sync_user_file_impl(
                     db_session.commit()
 
     except CacheLockAcquisitionError:
-        # The flags stay up, so the beat sends the sync again.
         task_logger.info(
             f"project_sync_user_file_impl - File is being indexed; retrying later id={user_file_id}"
         )

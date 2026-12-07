@@ -82,9 +82,6 @@ def _get_all_folders(
 
     TODO: tweak things so we can fetch deltas.
     """
-    # Skips are counted and logged in aggregate: per-folder lines here produce
-    # millions of records on large domains (every folder is revisited for every
-    # enumerated user).
     SKIP_LOG_INTERVAL = 1000
 
     crawl_deadline = (
@@ -117,12 +114,10 @@ def _get_all_folders(
 
             seen_folder_ids.add(folder_id)
 
-            # Check if the folder has permission IDs but no permissions
             permission_ids = folder.get("permissionIds", [])
             raw_permissions = folder.get("permissions", [])
 
             if not raw_permissions and permission_ids:
-                # Fetch permissions using the IDs
                 permissions = get_permissions_by_ids(
                     ops=ops,
                     user_email=user_email,
@@ -135,8 +130,6 @@ def _get_all_folders(
                     for permission in raw_permissions
                 ]
 
-            # Don't include inherited permissions, those will be captured
-            # by the folder/shared drive itself
             permissions = [
                 permission
                 for permission in permissions
@@ -165,12 +158,8 @@ def _get_all_folders(
                 google_drive_connector, skip_folders_without_permissions, user_email
             )
         except TimeoutError:
-            # The crawl deadline is fatal for the whole sync, not a per-user
-            # failure — let it end the task.
             raise
         except Exception as e:
-            # 401 indicates a customer-side credential issue (token revoked /
-            # expired), not a bug — surface as a warning instead of an error.
             if isinstance(e, GoogleDriveHttpError) and e.status_code == 401:
                 logger.warning(
                     "Google Drive returned 401 for user %s; credentials may need to be reconnected. %s",
@@ -252,7 +241,6 @@ def _get_drive_members(
     }
     """
 
-    # fetches shared drives only
     drive_ids = google_drive_connector.get_all_drive_ids()
 
     drive_id_to_members_map: dict[str, tuple[set[str], set[str]]] = {}
@@ -261,12 +249,6 @@ def _get_drive_members(
     try:
         admin_user = ops.get_admin_user()
     except GoogleDriveHttpError as e:
-        # A 403 here means the configured primary admin lacks authority on
-        # the Google Workspace directory — the connector is misconfigured
-        # (primary admin is not an admin, or delegation isn't granted).
-        # Raise PermissionError so the caller marks the sync attempt as a
-        # clean failure instead of treating this as an unhandled crash. A
-        # 403 for the rate is no such denial: it raises as it is.
         if e.access_denied and e.status_code == 403:
             raise PermissionError(
                 f"Primary admin {google_drive_connector.primary_admin_email} "
@@ -285,13 +267,9 @@ def _get_drive_members(
         try:
             for permission in ops.list_drive_members(
                 drive_id=drive_id,
-                # can only set `useDomainAdminAccess` to true if the user
-                # is an admin
                 use_domain_admin_access=is_admin,
             ):
                 _check_sync_deadline(deadline)
-                # NOTE: don't need to check for PermissionType.ANYONE since
-                # you can't share a drive with the internet
                 if permission["type"] == PermissionType.GROUP:
                     group_emails.add(permission["emailAddress"])
                 elif permission["type"] == PermissionType.USER:
@@ -390,19 +368,13 @@ def gdrive_group_sync(
     tenant_id: str,  # noqa: ARG001
     cc_pair: ConnectorCredentialPair,
 ) -> Generator[ExternalUserGroup | SyncEntityFailure, None, None]:
-    # Initialize connector and build credential/service objects
     google_drive_connector = GoogleDriveConnector(
         **build_connector_kwargs(
             cc_pair.connector.source, cc_pair.connector.connector_specific_config
         )
     )
-    # One budget for the whole sync: every long enumeration phase below checks
-    # this deadline, since none of them yield often (or at all) on big domains.
     sync_deadline = time.monotonic() + PERMISSION_SYNC_TIMEOUT
 
-    # Group sync spends the indexing budget of the credential, and reports
-    # Google's rate limits to it. A wait for the budget also checks the
-    # deadline.
     limiter = build_source_api_limiter(
         DocumentSource.GOOGLE_DRIVE,
         cc_pair.credential_id,
@@ -413,10 +385,8 @@ def gdrive_group_sync(
     google_drive_connector.load_credentials(credential_json(cc_pair))
     ops = google_drive_connector.ops
 
-    # Get all drive members
     drive_id_to_members_map = _get_drive_members(google_drive_connector, sync_deadline)
 
-    # Get all group emails
     all_group_emails = _get_all_google_groups(ops, sync_deadline)
 
     # Each google group is an Onyx group, yield those. A group whose members
@@ -444,13 +414,11 @@ def gdrive_group_sync(
         group_email_to_member_emails_map[group_email] = onyx_group.user_emails
         yield onyx_group
 
-    # Each drive is a group, yield those
     for onyx_group in _drive_member_map_to_onyx_groups(
         drive_id_to_members_map, group_email_to_member_emails_map
     ):
         yield onyx_group
 
-    # Get all folder permissions
     folder_info = _get_all_folders(
         google_drive_connector=google_drive_connector,
         skip_folders_without_permissions=True,
@@ -462,9 +430,6 @@ def gdrive_group_sync(
             continue
         yield _drive_folder_to_onyx_group(folder, group_email_to_member_emails_map)
 
-    # "Everyone at <domain>" Drive shares resolve to this group. Only this
-    # connector's own domain is enumerable here; a share to a partner domain is
-    # populated by that domain's own connector sync.
     domain_users = _get_all_domain_users(ops, sync_deadline)
     if domain_users:
         yield ExternalUserGroup(

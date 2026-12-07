@@ -8,7 +8,6 @@ import (
 	"time"
 )
 
-// The checkout lock prevents the other mode from starting web during restart.
 func (s *Stack) checkOtherStackWeb() error {
 	otherMode := Shared
 	if s.Mode == Shared {

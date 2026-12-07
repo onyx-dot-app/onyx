@@ -70,15 +70,10 @@ logger = setup_logger()
 
 _ENTRYPOINT = "/usr/local/bin/firewall-init"
 _DAEMON_ENTRYPOINT = "/usr/local/bin/sandbox-entrypoint"
-# firewall-init: NET_ADMIN for iptables, SETPCAP for the bounding-set drop,
-# SETUID/SETGID for setpriv, CHOWN for its mount-point repair. All leave the
-# bounding set before the daemon starts.
 _INIT_CAPABILITIES = ["NET_ADMIN", "SETPCAP", "SETUID", "SETGID", "CHOWN"]
 _TMPFS_OPTIONS = "rw,nosuid,nodev,size=5g,mode=1777"
-# Chrome needs more shared memory than Docker's 64 MiB.
 _SHM_SIZE = "1g"
 _SANDBOX_UID = 1000
-# Docker states that never serve again (a restarting container may).
 _FAILED_STATES = frozenset({"exited", "dead", "removing"})
 _POLL_SECONDS = 0.25
 _TIMESTAMP = TypeAdapter(datetime)
@@ -157,7 +152,6 @@ def build_harness_container_kwargs(
         "entrypoint": [_ENTRYPOINT],
         "command": [_DAEMON_ENTRYPOINT, *daemon_args(daemon_port)],
         "labels": labels,
-        # firewall-init starts as root and drops to UID 1000 itself.
         "user": "0:0",
         "cap_drop": ["ALL"],
         "cap_add": list(_INIT_CAPABILITIES),
@@ -172,8 +166,6 @@ def build_harness_container_kwargs(
         "mem_limit": memory_limit,
         "nano_cpus": int(cpu_limit * 1_000_000_000),
         "pids_limit": pids_limit,
-        # A daemon that exits restarts with its container; calls on its old
-        # executions then end (ExecSessionEndedError).
         "restart_policy": {"Name": "unless-stopped"},
     }
     if oci_runtime:
@@ -218,7 +210,6 @@ class DockerRuntime(DockerSandboxOps, ContainerRuntime):
 
     @property
     def egress_proxy_address(self) -> str:
-        # The same address as the container's proxy_env_vars.
         return f"{self._proxy_host}:{SANDBOX_PROXY_PORT}"
 
     def prepare(self) -> None:

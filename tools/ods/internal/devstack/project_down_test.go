@@ -36,7 +36,6 @@ func discoverWithVolumes(containers []docker.ComposeContainer, volumes map[strin
 	}
 }
 
-// isolatedLinkedStack starts an isolated stack in a linked worktree.
 func isolatedLinkedStack(t *testing.T, project string) (*Stack, ServiceRecord) {
 	t.Helper()
 	a, b := sharedPair(t)
@@ -187,7 +186,6 @@ func TestOwnerWithoutStateKeepsItsVolumesUntilTheyAreDeleted(t *testing.T) {
 		t.Fatalf("the owner record was removed while its volumes remain: %v", err)
 	}
 
-	// Compose exits 0 and keeps a volume that a container still uses.
 	opts.Volumes = true
 	result, err := CleanupRow(context.Background(), registry, row, compose.down, opts)
 	if err == nil || !strings.Contains(err.Error(), "still uses") {

@@ -56,12 +56,8 @@ from pathlib import Path
 from statistics import mean, median
 from typing import Any
 
-# Program outputs at or above this share of the 40,000-character cap count as
-# near the cap.
 NEAR_CAP_CHARS = 36_000
-# Turns with at least this many programs form the long tail.
 TAIL_PROGRAMS = 20
-# Output sizes are rounded to this many characters, so turns share templates.
 SIZE_STEP = 500
 FAILED_STATUSES = ("failed", "timed_out")
 
@@ -71,7 +67,6 @@ class Program:
     output_chars: int = 0
     seconds: float = 0.0
     status: str = ""
-    # Query counts of the internal_search calls, by call index.
     search_queries: dict[int, int | None] = field(default_factory=dict)
 
     @property

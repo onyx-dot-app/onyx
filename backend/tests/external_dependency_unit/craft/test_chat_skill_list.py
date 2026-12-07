@@ -157,13 +157,11 @@ def test_chat_skills_use_the_version_each_user_runs(
         for skill in list_chat_skills(db_session, org_only, with_sandbox=False)
     }
 
-    # Each user's version is its own copy key, so a new version replaces it.
     author_files = build_chat_skill_files(author_skills[name], author, db_session)
     org_files = build_chat_skill_files(org_skills[name], org_only, db_session)
     assert author_files is not None and org_files is not None
     assert author_files.version != org_files.version
 
-    # Each skill has its version's description and short description.
     assert (
         author_skills[name].description,
         author_skills[name].short_description,
@@ -172,7 +170,6 @@ def test_chat_skills_use_the_version_each_user_runs(
         org_skills[name].description,
         org_skills[name].short_description,
     ) == ("Skill one", None)
-    # The whole SKILL.md of each version, frontmatter included.
     skill_md = read_versions_skill_md(
         [(author_skills[name].version_id, ""), (org_skills[name].version_id, "")],
         author.id,
@@ -201,7 +198,6 @@ def test_chat_skills_keep_app_skills_and_leave_out_invalid_skills(
     users: tuple[User, User],
 ) -> None:
     user, _ = users
-    # The app's plugin holds the skill; the user has not connected the app.
     app_skill = make_skill(db_session, is_public=True)
     make_external_app(db_session, skill=app_skill, auth_template={"token": "{token}"})
     invalid_skill = make_skill(db_session, is_public=True)
@@ -295,7 +291,6 @@ def test_chat_skills_follow_install_settings_and_their_names(
     hidden_plugin = db_session.get(Plugin, hidden.id)
     assert published_plugin is not None and hidden_plugin is not None
     assert chat[library_name].version_id == published_plugin.current_version_id
-    # A picked skill's SKILL.md is read only for a skill the user can see.
     assert not get_visible_versions_skill_md(
         [(hidden_plugin.current_version_id, "")], user.id, db_session
     )
@@ -409,7 +404,6 @@ def test_a_custom_chat_skill_copies_its_folder_and_names_it(
     without = read_chat_skills_md([skill], author.id, db_session, with_sandbox=False)
     assert without[key].startswith(f"---\nname: {name}\n")
 
-    # A skill with only SKILL.md has nothing to load.
     only_md = _custom_chat_skill(
         db_session,
         bundle_ids,
@@ -467,7 +461,6 @@ def test_a_renamed_skill_takes_its_plugin_name_everywhere(
         chat_files[f"{renamed}/SKILL.md"].decode().startswith(f"---\nname: {renamed}\n")
     )
 
-    # A replacement bundle may use the new name or the former one.
     for bundle_name in (renamed, name):
         replace_current_user_skill_bundle(
             plugin_id=moved.id,

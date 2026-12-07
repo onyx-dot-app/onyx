@@ -52,8 +52,6 @@ func (in *installer) runUpgrade(ctx context.Context) error {
 			"no Onyx deployment found at %s — run `onyx-cli deploy install` first", in.root.Dir)
 	}
 
-	// --tag is checked before the wizard takes over the screen, so a typo
-	// fails as a plain error instead of flashing the alt screen.
 	pinnedTag := in.opts.Tag
 	if pinnedTag != "" {
 		validated, verr := in.validateTag(ctx, pinnedTag)
@@ -63,7 +61,6 @@ func (in *installer) runUpgrade(ctx context.Context) error {
 		pinnedTag = validated
 	}
 
-	// Upgrades share the install wizard (dry runs stay line-oriented).
 	if in.fancy() && !in.opts.DryRun {
 		in.wiz = ui.StartWizard(in.deps.IOS.Out, "Onyx Upgrade", in.deps.CLIVersion, in.cancel)
 		defer in.wiz.Abort()
@@ -82,8 +79,6 @@ func (in *installer) runUpgrade(ctx context.Context) error {
 	envPath := filepath.Join(in.root.Dir, "deployment", ".env")
 	envBytes, err := os.ReadFile(envPath)
 	if errors.Is(err, os.ErrNotExist) {
-		// Reachable when a fresh install failed before its first start: the
-		// config files are there, but .env was rolled back.
 		return exitcodes.Newf(exitcodes.NotAvailable,
 			"no deployment/.env at %s — run `onyx-cli deploy install` to finish setting up this deployment", in.root.Dir)
 	}
@@ -141,10 +136,6 @@ func (in *installer) runUpgrade(ctx context.Context) error {
 		return err
 	}
 
-	// Future: surface breaking changes from the GitHub release notes for
-	// every tag between installedTag and targetTag here, before any file is
-	// touched.
-
 	if in.opts.DryRun {
 		in.infof("Dry run mode — showing what would happen:")
 		in.plainf("  • Install root: %s (%s)", in.root.Dir, in.root.Source)
@@ -181,10 +172,6 @@ func (in *installer) runUpgrade(ctx context.Context) error {
 	if !in.prod {
 		in.observedPort = in.runningHostPort(ctx)
 	}
-	// The running services are deliberately NOT stopped here: `up` recreates
-	// any container whose image or config changed, so the old version keeps
-	// serving while images download, and a failed pull leaves it running
-	// instead of a stopped half-upgraded stack.
 
 	in.phase("Updating configuration")
 
@@ -221,11 +208,6 @@ func (in *installer) runUpgrade(ctx context.Context) error {
 	in.infof("Updating configuration for version %s...", targetTag)
 	env = SetVar(env, "IMAGE_TAG", targetTag)
 	env = in.dropCraftEnv(env)
-	// Reuse the port the deployment already runs on — scanning for a free one
-	// here would collide with our own still-running nginx and silently move
-	// Onyx to another port. Installs created by install.sh never recorded
-	// HOST_PORT, so fall back to the port they are publishing right now.
-	// Prod skips all of it: the overlay publishes 80/443, HOST_PORT unread.
 	hostPort := 0
 	if !in.prod {
 		var perr error
@@ -274,8 +256,6 @@ func (in *installer) runUpgrade(ctx context.Context) error {
 	}
 	manifest.UpdatedAt = now
 	if err := manifest.Save(in.root.Dir); err != nil {
-		// The services are already up on the target: say what did happen, or
-		// the error reads as an upgrade that never took place.
 		return fmt.Errorf("upgraded to %s, but recording it in %s failed: %w", targetTag, state.FileName, err)
 	}
 
@@ -283,8 +263,6 @@ func (in *installer) runUpgrade(ctx context.Context) error {
 	return nil
 }
 
-// printUpgradeSuccess mirrors printSuccess: a summary card when the wizard
-// drives the run, plain lines otherwise.
 func (in *installer) printUpgradeSuccess(hostPort int, from, to string) {
 	url := fmt.Sprintf("http://localhost:%d", hostPort)
 	if in.prod {
@@ -310,10 +288,6 @@ func (in *installer) printUpgradeSuccess(hostPort int, from, to string) {
 	in.plainf("")
 }
 
-// resolveUpgradeTag picks the target: the already-validated --tag, or the
-// latest app release (prompted for interactively; taken as-is with
-// --no-prompt), with the same edge fallback install.sh uses when the release
-// lookup fails.
 func (in *installer) resolveUpgradeTag(ctx context.Context, installedTag, pinnedTag string) (string, error) {
 	if pinnedTag != "" {
 		return pinnedTag, nil
@@ -330,8 +304,6 @@ func (in *installer) resolveUpgradeTag(ctx context.Context, installedTag, pinned
 	return in.askVersion(ctx, "Version to upgrade to", defaultTag)
 }
 
-// downgradeGuard warns when both tags parse as semver and the target is
-// older; floating and non-semver tags can't be ordered and pass silently.
 func (in *installer) downgradeGuard(installedTag, targetTag string) error {
 	installed, okInstalled := version.Parse(installedTag)
 	target, okTarget := version.Parse(targetTag)

@@ -49,7 +49,7 @@ async def get_saml_account(
     (which is necessarily async due to FastAPI Users)"""
     stmt = (
         select(SamlAccount)
-        .options(selectinload(SamlAccount.user))  # Use selectinload for collections
+        .options(selectinload(SamlAccount.user))
         .where(
             and_(
                 SamlAccount.encrypted_cookie == cookie,

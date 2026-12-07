@@ -50,7 +50,6 @@ function NebiusTokenfactoryModalInternals({
   const formikProps = useFormikContext<NebiusTokenfactoryModalValues>();
   const { setFieldValue } = formikProps;
 
-  // A gateway can serve its catalog without a key.
   const canFetch = !!formikProps.values.api_base;
 
   const handleFetchModels = async (signal: AbortSignal) => {
@@ -66,10 +65,6 @@ function NebiusTokenfactoryModalInternals({
     return models;
   };
 
-  // When editing a saved provider, the models load from the DB without the
-  // per-model metadata (context/flag/quantization/features) — so refetch once
-  // on open to make the picker match the "add" view. Best-effort: ignore
-  // errors so the modal still works if the provider is unreachable.
   const autoRefetched = useRef(false);
   useEffect(() => {
     if (autoRefetched.current || !existingLlmProvider?.id) return;
@@ -142,9 +137,6 @@ export default function NebiusTokenfactoryModal({
     existingLlmProvider
   ) as NebiusTokenfactoryModalValues;
 
-  // Nebius TokenFactory always uses the same base; default it whenever it's
-  // missing (new provider, or an edit where the base wasn't persisted) so the
-  // model refetch always has a valid endpoint.
   const initialValues: NebiusTokenfactoryModalValues = {
     ...baseValues,
     api_base: baseValues.api_base || DEFAULT_API_BASE,

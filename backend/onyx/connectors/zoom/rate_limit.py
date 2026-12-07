@@ -13,7 +13,6 @@ from onyx.utils.retry_after import parse_retry_after_seconds
 
 logger = setup_logger()
 
-# Sends one request, waiting first until the tier's budget allows it.
 _Pacer = Callable[[Callable[[], requests.Response]], requests.Response]
 
 
@@ -47,31 +46,19 @@ _PLAN_CALLS_PER_SECOND: dict[ZoomPlanTier, dict[ZoomRateLimitTier, int]] = {
     },
 }
 
-# This is the "per second" in the table above rather than a window size to
-# tune. Widening it would leave the counts unchanged and halve the real rate.
 _RATE_LIMIT_PERIOD_SECONDS = 1.0
 
-# rate_limit_builder sleeps 2 seconds by default and doubles from there, which
-# overshoots a window that always frees within one second.
 _PACING_POLL_SECONDS = 0.05
 
-# Zoom can send a Retry-After of an hour, so each sleep is capped and the
-# retries run out. The checkpoint then resumes on the same occurrence.
 _BASE_RETRY_SLEEP_SECONDS = 2.0
 _MAX_RETRY_SLEEP_SECONDS = 60.0
 
-# A 429 names when to come back, so it is worth waiting out. A 5xx or a silence
-# is only a guess, and the run resumes from the checkpoint anyway.
 _MAX_RATE_LIMIT_SLEEPS = 6
 _MAX_SERVER_ERROR_SLEEPS = 4
 _MAX_NO_ANSWER_SLEEPS = 4
 
-# Half, because Zoom's limit is account-wide and the customer's other
-# integrations spend from the same allowance.
 DEFAULT_RATE_LIMIT_SHARE = 0.5
 
-# A percent, not a fraction: the admin form's NumberInput sets no step, so
-# HTML's default of 1 marks 0.25 invalid.
 MIN_RATE_LIMIT_PERCENT = 1
 MAX_RATE_LIMIT_PERCENT = 100
 
@@ -90,7 +77,6 @@ class ZoomRateLimitSettings(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     plan_tier: ZoomPlanTier = ZoomPlanTier.PRO
-    # A share of nothing divides by zero when the pacing window is worked out.
     share: float = Field(default=DEFAULT_RATE_LIMIT_SHARE, gt=0, le=1)
 
 
@@ -129,8 +115,6 @@ class _RetryKind(str, Enum):
     NO_ANSWER = "no_answer"
 
 
-# These mean the exchange broke after the request was on its way. Anything else
-# requests raises, such as a malformed URL, never reached Zoom.
 _NO_ANSWER_ERRORS = (
     requests.ConnectionError,
     requests.Timeout,
@@ -219,8 +203,6 @@ class ZoomRateLimiter:
         tier: ZoomRateLimitTier,
         send: Callable[[], requests.Response],
     ) -> requests.Response:
-        # Counted per kind of answer, so a run of server errors does not spend
-        # the patience a later 429 deserves, and the other way round.
         sleeps_so_far = dict.fromkeys(_RetryKind, 0)
 
         while True:
@@ -251,8 +233,6 @@ class ZoomRateLimiter:
             ):
                 break
 
-        # Only a 429 needs the typed error. A spent 5xx goes back as the
-        # response it is, and _raise_for_zoom_error keeps Zoom's own message.
         if response.status_code == 429:
             raise ZoomRateLimitError(
                 f"Zoom kept rate limiting {description} after "

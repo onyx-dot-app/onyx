@@ -23,7 +23,6 @@ class TestGPUUtils(TestCase):
     @patch.dict(os.environ, {"DISABLE_MODEL_SERVER": "True"})
     def test_disable_model_server_capital_true(self) -> None:
         """Test that GPU status returns False when DISABLE_MODEL_SERVER is True (capital)"""
-        # "True" WILL trigger disable because .lower() is called
         result = _get_gpu_status_from_model_server(indexing=False)
         assert result is False
 
@@ -31,7 +30,6 @@ class TestGPUUtils(TestCase):
     @patch("requests.get")
     def test_disable_model_server_one(self, mock_get: MagicMock) -> None:
         """Test that GPU status makes request when DISABLE_MODEL_SERVER is 1"""
-        # "1" should NOT trigger disable (only "true" should)
         mock_response = MagicMock()
         mock_response.json.return_value = {"gpu_available": True}
         mock_get.return_value = mock_response
@@ -44,7 +42,6 @@ class TestGPUUtils(TestCase):
     @patch("requests.get")
     def test_disable_model_server_yes(self, mock_get: MagicMock) -> None:
         """Test that GPU status makes request when DISABLE_MODEL_SERVER is yes"""
-        # "yes" should NOT trigger disable (only "true" should)
         mock_response = MagicMock()
         mock_response.json.return_value = {"gpu_available": False}
         mock_get.return_value = mock_response
@@ -98,5 +95,4 @@ class TestGPUUtils(TestCase):
         """Test that no request is made when DISABLE_MODEL_SERVER is true"""
         result = _get_gpu_status_from_model_server(indexing=True)
         assert result is False
-        # Verify that no HTTP request was made
         mock_get.assert_not_called()

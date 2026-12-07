@@ -189,7 +189,6 @@ def test_indexing_writes_cc_pair_ids(
         indexing_metadata=make_indexing_metadata([doc_id], [0], [1]),
     )
 
-    # The DELETING pair is left out, as it is from document access.
     assert _read_cc_pair_ids(test_index_name, doc_id) == sorted(
         [pairs.first.id, pairs.second.id]
     )
@@ -209,7 +208,6 @@ def test_metadata_sync_and_cleanup_update_cc_pair_ids(
         "onyx.background.celery.tasks.vespa.tasks.get_default_document_index",
         return_value=opensearch_index,
     ):
-        # Add a cc-pair, then sync.
         upsert_document_by_connector_credential_pair(
             db_session, pairs.second.connector_id, pairs.second.credential_id, [doc_id]
         )
@@ -222,7 +220,6 @@ def test_metadata_sync_and_cleanup_update_cc_pair_ids(
         [pairs.first.id, pairs.second.id]
     )
 
-    # Remove a cc-pair through the prune / deletion cleanup task.
     with patch(
         "onyx.background.celery.tasks.shared.tasks.get_default_document_index",
         return_value=opensearch_index,
@@ -256,14 +253,11 @@ def test_backfill_fills_missing_field_resumes_and_reports_completion(
     for doc_id in (shared_doc, first_only_doc, deleting_only_doc):
         _index_without_cc_pair_ids(opensearch_index, doc_id)
         assert _read_cc_pair_ids(test_index_name, doc_id) is None
-    # update-by-query only sees refreshed chunks.
     OpenSearchIndexClient(index_name=test_index_name).refresh_index()
 
     snapshot_ids = get_non_deleting_cc_pair_ids(db_session)
     assert pairs.first.id in snapshot_ids and pairs.second.id in snapshot_ids
     assert pairs.deleting.id not in snapshot_ids
-    # Scope the snapshot to this test's pairs. It also holds a cc-pair that
-    # started deleting after the snapshot and one that no longer exists.
     missing_id = max(snapshot_ids) + 10_000
     test_snapshot = [pairs.first.id, pairs.deleting.id, missing_id, pairs.second.id]
 
@@ -296,7 +290,6 @@ def test_backfill_fills_missing_field_resumes_and_reports_completion(
                 return_value=opensearch_index,
             ),
         ):
-            # A run with no time left only takes the snapshot.
             with patch.object(backfill_tasks, "_BACKFILL_TIME_BUDGET_S", 0):
                 assert not backfill_tasks.run_cc_pair_ids_backfill(lock)
             assert (
@@ -322,11 +315,8 @@ def test_backfill_fills_missing_field_resumes_and_reports_completion(
             assert _read_cc_pair_ids(test_index_name, first_only_doc) == [
                 pairs.first.id
             ]
-            # The deleting cc-pair left the list without a write.
             assert _read_cc_pair_ids(test_index_name, deleting_only_doc) is None
 
-            # A new primary index restarts the backfill, also when the new
-            # generation reuses an old index name.
             for other_generation in (
                 SimpleNamespace(id=2, index_name=f"{test_index_name}_other"),
                 SimpleNamespace(id=2, index_name=test_index_name),
@@ -340,7 +330,6 @@ def test_backfill_fills_missing_field_resumes_and_reports_completion(
                         db_session
                     )
 
-            # Re-running from scratch is safe and gives the same result.
             cc_pair_ids_backfill.store_cc_pair_ids_backfill_progress(
                 cc_pair_ids_backfill.CCPairIdsBackfillProgress(
                     search_settings_id=1, index_name=test_index_name
@@ -441,13 +430,11 @@ def test_backfill_batches_are_bounded_by_chunk_count(
         assert (
             backfill_tasks._bound_by_chunk_count(db_session, doc_ids) == (doc_ids[:2])
         )
-    # A document larger than the bound still makes a batch of one.
     with patch.object(backfill_tasks, "_BACKFILL_MAX_CHUNKS_PER_BATCH", 1):
         assert (
             backfill_tasks._bound_by_chunk_count(db_session, doc_ids) == (doc_ids[:1])
         )
 
-    # A document with an unknown chunk count makes a batch of its own.
     db_session.query(DbDocument).filter(DbDocument.id == doc_ids[1]).update(
         {DbDocument.chunk_count: None}
     )

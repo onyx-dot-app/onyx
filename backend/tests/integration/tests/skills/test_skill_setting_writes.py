@@ -90,10 +90,8 @@ def test_organization_library_default_not_available(
     shown = SkillManager.get_for_user(skill.id, shared)
     assert shown.installation_policy is None
     assert shown.default_installation_policy == PluginInstallationPolicy.NOT_AVAILABLE
-    # The share gives Available: off until the user turns it on.
     assert not shown.enabled and shown.can_toggle
 
-    # A group setting reaches the group's members only.
     share_skill(
         admin_user,
         skill.id,
@@ -107,10 +105,8 @@ def test_organization_library_default_not_available(
     assert skill.id in visible_skill_ids(group_member)
     assert skill.id not in visible_skill_ids(other)
     member_view = SkillManager.get_for_user(skill.id, group_member)
-    # Installed by default: on, and the member can turn it off.
     assert member_view.enabled and member_view.can_toggle
 
-    # A company setting reaches everyone.
     share_skill(
         admin_user, skill.id, {"installation_policy": "DEFAULT"}
     ).raise_for_status()
@@ -130,7 +126,6 @@ def test_not_available_company_setting(admin_user: DATestUser) -> None:
     shown = SkillResponse.model_validate(response.json())
     assert shown.installation_policy == PluginInstallationPolicy.NOT_AVAILABLE
     assert skill.id not in visible_skill_ids(other)
-    # The author still sees it and can turn it on.
     assert skill.id in visible_skill_ids(author)
     assert SkillManager.get_for_user(skill.id, author).can_toggle
 
@@ -209,7 +204,6 @@ def test_explicit_available_overrides_a_not_available_default(
     assert not other_view.enabled and other_view.can_toggle
     assert other_view.installation_policy == PluginInstallationPolicy.AVAILABLE
 
-    # A save that leaves the setting out keeps it.
     kept = _share(admin_user, skill.id, {"user_shares": []})
     assert kept.installation_policy == PluginInstallationPolicy.AVAILABLE
     assert skill.id in _listed(other)

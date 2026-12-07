@@ -50,7 +50,6 @@ function OpenAICompatibleModalInternals({
     t("openAiCompatible.apiBaseField.learnMore")
   );
 
-  // The API key is optional.
   const canFetch = !!formikProps.values.api_base;
 
   const handleFetchModels = async (signal: AbortSignal) => {

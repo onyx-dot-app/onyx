@@ -28,8 +28,6 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# Every walked issue id stays in memory until the walk ends, with the shares
-# that name anyone. Past this many the workspace is worth a look.
 _RETAINED_ISSUES_WARNING: int = 250_000
 
 
@@ -108,8 +106,6 @@ class LinearPermSyncConnector(LinearConnector, SlimConnectorWithPermSync):
                     "until the walk ends",
                     len(shares),
                 )
-        # Each inheriting issue can read ancestors outside the scope, so the
-        # heartbeat runs per issue rather than per batch.
         batch: list[SlimDocument | HierarchyNode] = []
         for issue in inheriting:
             batch.append(

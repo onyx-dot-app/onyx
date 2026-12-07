@@ -80,7 +80,6 @@ def test_end_time_is_the_same_in_python_and_sql(db_session: Session) -> None:
     finished.status = IndexingStatus.SUCCESS
     finished.time_finished = now - timedelta(minutes=1)
     finished.last_heartbeat_time = now - timedelta(minutes=2)
-    # Bulk updates end attempts without a finish time.
     heartbeat_only = _attempt(db_session)
     heartbeat_only.status = IndexingStatus.FAILED
     heartbeat_only.last_heartbeat_time = now - timedelta(minutes=3)

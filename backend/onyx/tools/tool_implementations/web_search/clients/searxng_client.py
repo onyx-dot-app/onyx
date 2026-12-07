@@ -47,8 +47,6 @@ class SearXNGClient(WebSearchProvider):
 
         results = response.json()
         result_list = results.get("results", [])
-        # SearXNG doesn't support limiting results via API parameters,
-        # so we limit client-side after receiving the response
         limited_results = result_list[: self._num_results]
         return [
             WebSearchResult(
@@ -111,7 +109,6 @@ class SearXNGClient(WebSearchProvider):
                 "This does not appear to be a SearXNG instance. Please check the URL and try again.",
             )
 
-        # Test that JSON mode is enabled by performing a simple search
         self._test_json_mode()
 
         logger.info("Web search provider test succeeded for SearXNG.")

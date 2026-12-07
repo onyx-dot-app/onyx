@@ -70,7 +70,6 @@ def test_allows_reindex_once_instant_backfill_complete(
     mock_secondary: MagicMock,  # noqa: ARG001
     mock_create: MagicMock,
 ) -> None:
-    # Same INSTANT-promoted PRESENT, but its backfill has drained -> not blocked.
     mock_current.return_value = _present(use_port_flow=True, backfill_source_id=1)
 
     with pytest.raises(_GuardPassed):
@@ -91,8 +90,6 @@ def test_allows_normal_reindex_without_backfill_source(
     mock_secondary: MagicMock,  # noqa: ARG001
     mock_create: MagicMock,
 ) -> None:
-    # A normally-promoted PRESENT has no port_backfill_source_id; the guard must
-    # short-circuit before even querying pending work.
     mock_current.return_value = _present(use_port_flow=True, backfill_source_id=None)
 
     with pytest.raises(_GuardPassed):

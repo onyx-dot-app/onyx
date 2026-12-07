@@ -14,8 +14,6 @@ import (
 	pb "github.com/onyx-dot-app/onyx/microvm/proto/sandboxd/v1"
 )
 
-// bootDrives cold boots a VM with the rootfs and, if set, the scratch and
-// managed drives.
 func bootDrives(t *testing.T, e env, name string, scratch, managed bool) *vm {
 	t.Helper()
 	dir := prepareDir(t, e, name)
@@ -39,7 +37,6 @@ func bootDrives(t *testing.T, e env, name string, scratch, managed bool) *vm {
 	return startFC(t, e, dir, "--config-file", "config.json")
 }
 
-// rootSh runs script as root in the VM and returns its stdout.
 func rootSh(ctx context.Context, t *testing.T, c pb.SandboxdClient, key, script string) string {
 	t.Helper()
 	r, err := run(keyed(ctx, key), c, sh(script))
@@ -49,7 +46,6 @@ func rootSh(ctx context.Context, t *testing.T, c pb.SandboxdClient, key, script 
 	return r.stdout
 }
 
-// waitFor runs script until its trimmed stdout is want, for up to 30 s.
 func waitFor(ctx context.Context, t *testing.T, c pb.SandboxdClient, key, script, want string) string {
 	t.Helper()
 	var got string
@@ -153,15 +149,11 @@ for k in modules_disabled kexec_load_disabled; do echo 0 >$k 2>/dev/null && echo
 		}
 	})
 
-	// The root drive has no CA. SetKey carries the deployment CA,
-	// Init installs it, and a later SetKey + Init replaces it (a CA rotation).
 	t.Run("egress_ca_from_set_key", func(t *testing.T) {
 		testEgressCA(ctx, t, v, c, key)
 	})
 
 	t.Run("restart_never_runs_overlay_helpers", func(t *testing.T) {
-		// Fakes for every helper the old init found through PATH, in the
-		// writable /usr overlay and in the sandbox-owned venv.
 		plant := `bb=/craft-fc/bin/busybox
 for d in /usr/bin /usr/local/bin /usr/sbin /workspace/.venv/bin; do
   [ -d $d ] || continue
@@ -170,8 +162,6 @@ for d in /usr/bin /usr/local/bin /usr/sbin /workspace/.venv/bin; do
     printf '#!/bin/sh\ntouch /tmp/pwned-%s\n' $n >$d/$n.fake && $bb chmod 0755 $d/$n.fake && $bb mv -f $d/$n.fake $d/$n
   done
 done; echo planted`
-		// Call busybox applets by path, so a fake planted earlier in the loop
-		// never runs.
 		if r, err := run(keyed(ctx, key), c, &pb.Command{Argv: []string{"/craft-fc/bin/busybox", "sh", "-c", plant}}); err != nil || !strings.Contains(r.stdout, "planted") {
 			t.Fatalf("plant: %v %q %q", err, r.stdout, r.stderr)
 		}
@@ -179,7 +169,6 @@ done; echo planted`
 		rootSh(ctx, t, c, key, `kill -9 $(cat /run/craft-fc/egress-relay.pid)`)
 		waitFor(ctx, t, c, key, `p=$(cat /run/craft-fc/egress-relay.pid); [ "$p" != "`+old+`" ] && [ "$(readlink /proc/$p/exe)" = /craft-fc/bin/egress-relay ] && echo up`, "up")
 
-		// The daemon restarts too, and keeps its Init state (key).
 		_, _ = run(keyed(ctx, key), c, sh(`kill -9 $(cat /run/craft-fc/guest-daemon.pid)`))
 		hctx, hcancel := context.WithTimeout(ctx, 30*time.Second)
 		defer hcancel()
@@ -187,7 +176,6 @@ done; echo planted`
 		if err != nil || !h.GetInitialized() {
 			t.Fatalf("daemon after kill -9: %v %v", h, err)
 		}
-		// The new connection outlives this subtest.
 		c2, _ := client(parent, v)
 		c = c2
 		out := rootSh(ctx, t, c, key, `ls /tmp/pwned-* 2>/dev/null | wc -l; grep -c 'started' /run/craft-fc/init.log`)

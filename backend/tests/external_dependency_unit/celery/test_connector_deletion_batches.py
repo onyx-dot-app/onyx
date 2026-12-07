@@ -148,17 +148,14 @@ def test_deletion_runs_in_bounded_batches_then_finalizes(
             celery_app, seeded.cc_pair_id, db_session, MagicMock(), TENANT_ID
         )
         assert generated == PASS_SIZE
-        # The whole pass fits in one cleanup task.
         assert celery_app.send_task.call_count == 1
         assert len(_queued_doc_ids(celery_app)) == PASS_SIZE
         assert redis_connector.delete.get_remaining() == 1
         _assert_fence(seeded, num_docs_queued=PASS_SIZE, docs_remaining=DOC_COUNT)
 
-        # The taskset still holds the pass, so the monitor waits.
         _run_monitor(seeded, celery_app)
         assert celery_app.send_task.call_count == 1
 
-        # Passes 2 and 3: each drained pass queues the next, up to the cap.
         _drain_batch(db_session, seeded, PASS_SIZE)
         _run_monitor(seeded, celery_app)
         assert len(_queued_doc_ids(celery_app)) == 2 * PASS_SIZE
@@ -169,7 +166,6 @@ def test_deletion_runs_in_bounded_batches_then_finalizes(
         assert len(_queued_doc_ids(celery_app)) == DOC_COUNT
         _assert_fence(seeded, num_docs_queued=DOC_COUNT, docs_remaining=1)
 
-        # The last pass drains with nothing linked: the deletion finalizes.
         _drain_batch(db_session, seeded, 1)
         _run_monitor(seeded, celery_app)
 
@@ -231,7 +227,6 @@ def test_a_batch_that_does_not_lower_the_linked_count_fails_the_deletion(
         deletion_tasks.try_generate_document_cc_pair_cleanup_tasks(
             celery_app, seeded.cc_pair_id, db_session, MagicMock(), TENANT_ID
         )
-        # The pass drains without unlinking anything.
         _drain_batch(db_session, seeded, 0)
         with pytest.raises(RuntimeError, match="did not lower"):
             _run_monitor(seeded, celery_app)

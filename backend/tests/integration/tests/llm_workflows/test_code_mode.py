@@ -48,11 +48,9 @@ def _program(call_id: str, code: str) -> Reply:
             ToolCall(
                 id=call_id,
                 name="execute_code",
-                # Keeps a slow search inside the first observation.
                 arguments={"code": code, "yield_time_ms": 120_000},
             )
         ],
-        # The search is a function of programs, not a tool of its own.
         conditions=RequestConditions(
             offers=["execute_code"], does_not_offer=["internal_search"]
         ),
@@ -62,7 +60,6 @@ def _program(call_id: str, code: str) -> Reply:
 def test_program_runs_nested_search_and_keeps_its_store_across_messages(
     admin_user: DATestUser, mock_llm: MockLLMScript
 ) -> None:
-    # internal_search is only offered when a non-default connector exists.
     CCPairManager.create_from_scratch(
         source=DocumentSource.INGESTION_API,
         user_performing_action=admin_user,
@@ -116,7 +113,6 @@ def test_program_runs_nested_search_and_keeps_its_store_across_messages(
         "internal_search",
         {"queries": ["alpha"]},
     )
-    # The nested search streams as a search step of its own.
     assert [tool.tool_name for tool in first.used_tools] == [ToolName.INTERNAL_SEARCH]
     program_request, answer_request = mock_llm.requests_in("chat")
     assert "tools.internal_search (a function in `execute_code` programs)" in str(
@@ -124,7 +120,6 @@ def test_program_runs_nested_search_and_keeps_its_store_across_messages(
     )
     assert "searched" in (answer_request.tool_result(_SEARCH_PROGRAM_ID) or "")
 
-    # A reload replays the nested search from the saved program result.
     response = client.get(
         f"{API_SERVER_URL}/chat/get-chat-session/{chat_session.id}",
         headers=admin_user.headers,
@@ -136,7 +131,6 @@ def test_program_runs_nested_search_and_keeps_its_store_across_messages(
     assert replayed_types.count(StreamingType.CODE_MODE_START.value) == 1
     assert replayed_types.count(StreamingType.SEARCH_TOOL_START.value) == 1
 
-    # A program in a later message reads the value that the first one stored.
     second = ChatSessionManager.send_message(
         chat_session_id=chat_session.id,
         message="What did the last program keep?",
@@ -222,7 +216,6 @@ def test_a_claude_model_runs_programs_with_execute_code_and_poll(
         link_persona(persona.id, integration_id, {})
         mock_llm.conversation(
             nonce,
-            # The other shape starts cell 1 and leaves it running.
             Reply(
                 tool_calls=[
                     ToolCall(
@@ -267,9 +260,6 @@ def test_a_claude_model_runs_programs_with_execute_code_and_poll(
                 ],
                 conditions=RequestConditions(has_results_for=["claude-program"]),
             ),
-            # A program that runs past its 1-second timeout returns, and poll
-            # stops it. It ends well before the 30-second default, so it still
-            # runs only when the call honors the timeout.
             Reply(
                 tool_calls=[
                     ToolCall(
@@ -319,7 +309,6 @@ def test_a_claude_model_runs_programs_with_execute_code_and_poll(
                 model_configuration_id=claude.model_configuration_ids[0]
             ),
         )
-        # The model reads the rejected poll; the stream shows it as an error.
         assert second.full_message == "Done."
 
         requests = mock_llm.requests_in(nonce)
@@ -338,10 +327,8 @@ def test_a_claude_model_runs_programs_with_execute_code_and_poll(
         }
         assert "await search_tools(query)" in definitions["execute_code"]["description"]
         assert "await describe_tool(name)" in definitions["execute_code"]["description"]
-        # The question tool has the name Claude models are trained on.
         assert "ask_user_question" in definitions
         assert "request_user_input" not in definitions
-        # A poll observes the cell that the other shape started.
         assert (
             "Cell 1 stopped when the response ended. Start a new execute_code call."
             in (requests[3].tool_result("poll-old") or "")
@@ -359,7 +346,6 @@ def test_a_claude_model_runs_programs_with_execute_code_and_poll(
         assert "Execution terminated in cell 3" in stopped
         assert "late" not in stopped
 
-        # A reload renders the calls of both shapes as code cells.
         response = client.get(
             f"{API_SERVER_URL}/chat/get-chat-session/{session.id}",
             headers=admin_user.headers,

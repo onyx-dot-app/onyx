@@ -82,7 +82,6 @@ class TestOrphanTagCleanup:
         db_session: Session,
         tenant_context: None,  # noqa: ARG002
     ) -> None:
-        # Drain any orphans left over from other tests so counts are exact.
         delete_orphan_tags_batched(db_session)
 
         orphan_ids = _seed_orphan_tags(db_session, 25)
@@ -95,7 +94,6 @@ class TestOrphanTagCleanup:
             total_deleted = delete_orphan_tags_batched(db_session, batch_size=10)
 
         assert total_deleted == 25
-        # 10 + 10 + 5 + terminating 0-row batch
         assert batch_spy.call_count == 4
 
         assert _fetch_existing_tag_ids(orphan_ids) == set()
@@ -137,6 +135,5 @@ class TestOrphanTagCleanup:
         db_session.rollback()
         assert _fetch_existing_tag_ids(orphan_ids) == set(orphan_ids)
 
-        # Cleanup so later tests start from a clean slate.
         delete_orphan_tags_batched(db_session)
         assert _fetch_existing_tag_ids(orphan_ids) == set()

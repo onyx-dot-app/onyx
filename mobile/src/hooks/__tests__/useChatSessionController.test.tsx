@@ -45,12 +45,10 @@ import { useChatSessionStore } from "@/state/chatSessionStore";
 
 const SERVER_URL = "https://example.test";
 
-// `jest.mock` is hoisted above imports by babel-jest.
 jest.mock("@/state/session", () => ({
   useSession: (selector: (s: { serverUrl: string | null }) => unknown) =>
     selector({ serverUrl: "https://example.test" }),
 }));
-// Status polls wait this long instead of the real interval, so tests do not sleep.
 jest.mock("@/chat/constants", () => ({
   ...jest.requireActual<typeof import("@/chat/constants")>("@/chat/constants"),
   SESSION_POLL_INTERVAL_MS: 10,
@@ -108,7 +106,6 @@ function endPacket(): StreamEvent {
     obj: { type: PacketType.MESSAGE_END },
   } as StreamEvent;
 }
-// Ends a batch of resumed packets, as the server does after each read.
 function cursor(nextCursor: number, replayComplete = true): StreamEvent {
   return {
     stream_id: 2,
@@ -126,7 +123,6 @@ function streamError(error: string, errorCode?: string): StreamEvent {
   return { error, error_code: errorCode ?? null } as unknown as StreamEvent;
 }
 
-// A persisted session snapshot's `packets` are typed as Packet[][] (not StreamEvent).
 function historyPacket(content: string): Packet {
   return {
     placement: { turn_index: 0 },
@@ -159,7 +155,6 @@ function backendMessages(assistantText: string): BackendMessage[] {
   ];
 }
 
-// Assistant stream_id 2 is in flight — a hydrated session whose assistant node is still empty.
 function seedLiveSession(currentRunId: number | null): void {
   useChatSessionStore
     .getState()
@@ -195,7 +190,6 @@ function assistantText(sessionId: string, messageId: number): string {
     .join("");
 }
 
-// The requests that the latest response of session s1 shows as waiting.
 function waitingIds(): string[] {
   const tree = useChatSessionStore.getState().sessions.get("s1")?.messageTree;
   const response = tree ? getLatestMessageChain(tree).at(-1) : undefined;
@@ -449,7 +443,6 @@ describe("useChatSessionController", () => {
   });
 
   it("resumes reactively when the snapshot arrives after mount", async () => {
-    // Store hydrated, but the RQ cache is empty at mount (useChatController's fetch hasn't resolved).
     useChatSessionStore
       .getState()
       .hydrateSession("s1", processRawChatHistory(backendMessages(""), [[]]));
@@ -467,11 +460,9 @@ describe("useChatSessionController", () => {
 
     renderHook(() => useChatSessionController("s1"), { wrapper });
 
-    // No snapshot yet → nothing to resume.
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(resumeMock).not.toHaveBeenCalled();
 
-    // The hydration fetch resolves: the observer sees current_stream and re-attaches.
     act(() => {
       client.setQueryData(QUERY_KEYS.chatSession(SERVER_URL, "s1"), {
         chat_session_id: "s1",
@@ -518,7 +509,6 @@ describe("useChatSessionController", () => {
 
     renderHook(() => useChatSessionController("s1"), { wrapper });
 
-    // Packets render live, before the run ends / settle runs.
     await waitFor(() => expect(assistantText("s1", 2)).toBe("Hello"));
     expect(getSessionMock).not.toHaveBeenCalled();
 
@@ -800,7 +790,6 @@ describe("useChatSessionController", () => {
     },
   );
 
-  // A send that dropped before the request arrived failed locally; the server parked the answer.
   it("shows the waiting card of a parked answer over a failed local copy", async () => {
     seedLiveSession(2);
     resumeMock.mockReturnValue(
@@ -943,8 +932,6 @@ describe("useChatSessionController", () => {
     await waitFor(() => expect(assistantText("s1", 2)).toBe("resumed"));
     await waitFor(() => expect(getSessionMock).toHaveBeenCalled());
 
-    // A send takes over and completes: setAbortController replaces resume's token, then a completed
-    // run leaves it null (still not resume's token).
     act(() => {
       useChatSessionStore
         .getState()
@@ -952,7 +939,6 @@ describe("useChatSessionController", () => {
       useChatSessionStore.getState().setAbortController("s1", null);
     });
 
-    // Settle resolves with a snapshot that predates the send.
     act(() =>
       resolveSettle({
         chat_session_id: "s1",
@@ -1105,7 +1091,6 @@ describe("useChatSessionController", () => {
 
   it("follows a paused response's continuation stream into the response it names", async () => {
     seedLiveSession(2);
-    // The continuation's stream ID is no message ID; `response_ids` names the response.
     jest.mocked(getChatSessionStatus).mockResolvedValueOnce({
       is_processing: true,
       current_stream: { stream_id: 7, response_ids: [2] },
@@ -1155,12 +1140,10 @@ describe("useChatSessionController", () => {
       [2, 0],
       [7, 0],
     ]);
-    // Only the settle loads the saved session.
     expect(getSessionMock).toHaveBeenCalledTimes(1);
     expect(assistantText("s1", 2)).toBe("asked done");
   });
 
-  // A paused response's turn can keep running for a sibling; its resume is a later stream.
   it("keeps reading status after a pause until a new stream names the response", async () => {
     seedLiveSession(2);
     jest
@@ -1216,7 +1199,6 @@ describe("useChatSessionController", () => {
         "input",
       ),
     );
-    // The paused stream is never read again.
     expect(resumeMock.mock.calls.map((call) => [call[1], call[2]])).toEqual([
       [2, 0],
       [9, 0],
@@ -1224,8 +1206,6 @@ describe("useChatSessionController", () => {
     expect(getChatSessionStatus).toHaveBeenCalledTimes(4);
   });
 
-  // A continuation's replay holds every saved resolution, and its live part sends the resolution
-  // of a call the run continues again.
   it("shows one decided card when a continuation repeats a resolution", async () => {
     seedLiveSession(2);
     const request: StreamEvent = {
@@ -1279,7 +1259,6 @@ describe("useChatSessionController", () => {
         toolApprovalStatus(entry, undefined),
       ]),
     ).toEqual([["a1", "approved"]]);
-    // The replay boundary is not output.
     expect(packets.map((packet) => packet.obj.type)).not.toContain(
       PacketType.REPLAY_END,
     );
@@ -1331,7 +1310,6 @@ describe("useChatSessionController", () => {
         messages: nextTurn,
         packets: [[historyPacket("first")], []],
         time_created: "",
-        // Only the status check leads to the new stream.
         current_stream: null,
       })
       .mockResolvedValueOnce({
@@ -1516,7 +1494,6 @@ describe("useChatSessionController", () => {
     resumeMock
       .mockImplementationOnce((_id, _streamId, _cursor, signal) =>
         (async function* (): AsyncGenerator<StreamEvent> {
-          // A stalled connection: nothing arrives until the reader is aborted.
           await new Promise<void>((resolve) =>
             signal.addEventListener("abort", () => resolve(), { once: true }),
           );
@@ -1587,7 +1564,6 @@ describe("useChatSessionController", () => {
     await waitFor(() => expect(assistantText("s1", 2)).toBe("AB"));
     const tree = useChatSessionStore.getState().sessions.get("s1")?.messageTree;
     const node = tree ? getMessageByMessageId(tree, 2) : undefined;
-    // Heartbeat excluded — only the two content deltas landed.
     expect(node?.packets).toHaveLength(2);
 
     act(() => releaseTail());
@@ -1634,7 +1610,6 @@ describe("watchBackgroundAgents", () => {
     jest.useRealTimers();
   });
 
-  // A decided agent that waits to resume counts as active, so reads go on until it stops.
   it("loads an agent's later request while the decided agent runs, then stops once it stops", async () => {
     getSessionMock.mockResolvedValueOnce(saved([historyPacket("asked")], "v1"));
     const baseline = await getChatSession("s1");
@@ -1673,7 +1648,6 @@ describe("watchBackgroundAgents", () => {
 
     expect(waitingIds()).toEqual(["agent-2"]);
     expect(getChatSessionStatus).toHaveBeenCalledTimes(3);
-    // The baseline load, the reload for the changed version and the last reload.
     expect(getSessionMock).toHaveBeenCalledTimes(3);
     await jest.advanceTimersByTimeAsync(3000);
     expect(getChatSessionStatus).toHaveBeenCalledTimes(3);
@@ -1737,7 +1711,6 @@ describe("watchBackgroundAgents", () => {
     expect(getSessionMock).toHaveBeenCalledTimes(2);
   });
 
-  // The second decision lands while the watch's read is in flight, so that read may predate it.
   it("reads again for a decision made during an in-flight read", async () => {
     getSessionMock.mockResolvedValue(saved([historyPacket("done")], "v1"));
     const baseline = await getChatSession("s1");
@@ -1791,7 +1764,6 @@ describe("watchBackgroundAgents", () => {
     useChatSessionStore.setState({ currentSessionId: "s1" });
   }
 
-  // A parked agent does not count as active, so the read that reports its request is the last.
   it("retries a failed reload before the watch ends", async () => {
     await openIdle("v1");
     jest.mocked(getChatSessionStatus).mockResolvedValue({
@@ -1912,7 +1884,6 @@ describe("watchBackgroundAgents", () => {
     await jest.advanceTimersByTimeAsync(3000);
 
     expect(getChatSessionStatus).toHaveBeenCalledTimes(1);
-    // Only the baseline load.
     expect(getSessionMock).toHaveBeenCalledTimes(1);
     view.unmount();
   });
@@ -1939,7 +1910,6 @@ describe("watchBackgroundAgents", () => {
     view.unmount();
   });
 
-  // An agent's result wakes the root, which processes before it publishes its stream.
   it("follows a root continuation whose stream starts after a processing read", async () => {
     await openIdle("v1");
     jest
@@ -1968,7 +1938,6 @@ describe("watchBackgroundAgents", () => {
     expect(resumeMock.mock.calls[0]?.[1]).toBe(9);
   });
 
-  // A finished agent's unread result starts the root's turn, which the server dispatches later.
   it("follows a root turn that starts after a read reports startable input", async () => {
     await openIdle("v1");
     jest
@@ -1997,7 +1966,6 @@ describe("watchBackgroundAgents", () => {
     expect(resumeMock.mock.calls[0]?.[1]).toBe(9);
   });
 
-  // A finished agent's unread result starts the root's turn after a recovery's idle read.
   it("watches startable work that a recovery's idle read reports", async () => {
     await openIdle("v1");
     useChatSessionStore.getState().updateChatState("s1", "settling");
@@ -2063,7 +2031,6 @@ describe("watchBackgroundAgents", () => {
     expect(waitingIds()).toEqual(["agent-2"]);
   });
 
-  // With two waiting requests, the second decision can return while recovery loads history.
   it("follows a continuation that a decision queued while recovery settled", async () => {
     await openIdle("v1");
     useChatSessionStore.getState().updateChatState("s1", "settling");
@@ -2102,7 +2069,6 @@ describe("watchBackgroundAgents", () => {
     ).toBe(null);
   });
 
-  // A reply can start and finish between two status reads.
   it("reloads a newer response that the chat does not show", async () => {
     await openIdle("v1");
     jest.mocked(getChatSessionStatus).mockResolvedValue({
@@ -2117,14 +2083,12 @@ describe("watchBackgroundAgents", () => {
     await jest.advanceTimersByTimeAsync(100);
     await watch;
 
-    // The baseline load and the reload.
     expect(getSessionMock).toHaveBeenCalledTimes(2);
   });
 
   it("releases the reader when its setup fails", async () => {
     await openIdle("v1");
     useChatSessionStore.getState().updateChatState("s1", "settling");
-    // A stream that no API normalization reached.
     const malformed = { stream_id: 7 } as unknown as ChatStream;
 
     await recoverChatSession(

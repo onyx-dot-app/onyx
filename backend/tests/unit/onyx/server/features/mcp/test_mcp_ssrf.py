@@ -19,12 +19,10 @@ from onyx.server.security.models import SecuritySettings, SSRFProtectionLevel
 from onyx.server.security.store import _build_env_defaults
 from onyx.utils.url import SSRFException, SSRFGuardAsyncClient, SSRFGuardAsyncTransport
 
-# IP literals (and a metadata name, blocked by name) so validation never
-# performs real DNS.
 NAMED_BLOCKED = ["http://metadata.google.internal/computeMetadata/v1/"]
 METADATA_AND_UNSPECIFIED = [
-    "http://169.254.169.254/latest/meta-data/",  # cloud metadata (link-local)
-    "http://0.0.0.0/mcp",  # unspecified
+    "http://169.254.169.254/latest/meta-data/",
+    "http://0.0.0.0/mcp",
 ]
 LOOPBACK = ["http://127.0.0.1:8010/mcp", "http://localhost:9000/mcp"]
 PRIVATE_HOSTS = [
@@ -37,7 +35,6 @@ PUBLIC_HOSTS = [
     "https://1.1.1.1/mcp",
 ]
 
-# Never reachable, even when SSRF protection is Disabled.
 ALWAYS_BLOCKED = NAMED_BLOCKED + METADATA_AND_UNSPECIFIED
 
 
@@ -180,8 +177,6 @@ def test_client_follows_the_level_it_was_built_at(
         async with mcp_ssrf.mcp_ssrf_httpx_client_factory() as client:
             await client.get(f"http://127.0.0.1:{port}/mcp")
 
-    # The bound socket does not listen and holds the port, so the connection
-    # is refused and no other process can take the port.
     with socket.socket() as probe, pytest.raises(httpx.ConnectError):
         probe.bind(("127.0.0.1", 0))
         asyncio.run(run(probe.getsockname()[1]))
@@ -277,7 +272,6 @@ def test_oauth_endpoint_rejects_http_at_store_time() -> None:
         )
     detail = exc_info.value.detail
     assert "https" in detail.lower()
-    # Scheme failure shouldn't tack on the private-network hint.
     assert "SSRF Protection" not in detail
 
 

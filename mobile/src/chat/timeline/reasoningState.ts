@@ -1,8 +1,5 @@
-// Ported from web's `ReasoningRenderer` helpers; kept out of the renderer so it stays
-// reanimated-free and unit-testable.
 import { Packet, PacketType, ReasoningDelta } from "@/chat/streamingModels";
 
-// Longer headings are prose, not titles, and overflow the step header.
 const MAX_TITLE_LENGTH = 60;
 
 export interface ReasoningState {
@@ -12,7 +9,6 @@ export interface ReasoningState {
 }
 
 export interface FirstParagraph {
-  // Set only when the reasoning opens with a short markdown heading.
   title: string | null;
   remainingContent: string;
 }
@@ -43,8 +39,6 @@ export function extractFirstParagraph(content: string): FirstParagraph {
   };
 }
 
-// Resolves one step's reasoning text from the processor's grouped packets. The message row re-runs
-// this every flush so an open full-text reader tracks the stream instead of freezing at open time.
 export function resolveGroupReasoning(
   groupedPacketsMap: Map<string, Packet[]>,
   groupKey: string | null,
@@ -62,7 +56,6 @@ export function constructCurrentReasoningState(
   const hasStart = packets.some(
     (packet) => packet.obj.type === PacketType.REASONING_START,
   );
-  // section_end is client-synthesized and closes most groups; reasoning_done is the backend's own.
   const hasEnd = packets.some(
     (packet) =>
       packet.obj.type === PacketType.SECTION_END ||

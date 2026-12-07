@@ -41,16 +41,13 @@ from tests.integration.common_utils.test_models import (
 def test_user_group_deletion(
     reset: None,  # noqa: ARG001
 ) -> None:
-    # Creating an admin user (first user created is automatically an admin)
     admin_user: DATestUser = UserManager.create(name="admin_user")
 
-    # create connectors
     cc_pair = CCPairManager.create_from_scratch(
         source=DocumentSource.INGESTION_API,
         user_performing_action=admin_user,
     )
 
-    # Create user group with a cc_pair and a user
     user_group: DATestUserGroup = UserGroupManager.create(
         user_ids=[admin_user.id],
         cc_pair_ids=[cc_pair.id],
@@ -70,7 +67,6 @@ def test_user_group_deletion(
         user_performing_action=admin_user,
     )
 
-    # Create other objects that are related to the user group
     credential: DATestCredential = CredentialManager.create(
         groups=[user_group.id],
         user_performing_action=admin_user,
@@ -88,7 +84,6 @@ def test_user_group_deletion(
         groups=[user_group.id],
         user_performing_action=admin_user,
     )
-    # Disabled: only the rows' lifetime matters here, not enforcement.
     for card in ("pool", "per-member"):
         response = SpendingLimitsManager.put_card(
             f"groups/{user_group.id}/{card}",
@@ -106,7 +101,6 @@ def test_user_group_deletion(
         user_performing_action=admin_user,
     )
 
-    # Delete the user group
     UserGroupManager.delete(
         user_group=user_group,
         user_performing_action=admin_user,
@@ -116,13 +110,11 @@ def test_user_group_deletion(
         user_groups_to_check=[user_group], user_performing_action=admin_user
     )
 
-    # Set our expected local representations to empty
     credential.groups = []
     document_set.groups = []
     llm_provider.groups = []
     persona.groups = []
 
-    # Verify that the local representations were updated
     CredentialManager.verify(
         credential=credential,
         user_performing_action=admin_user,

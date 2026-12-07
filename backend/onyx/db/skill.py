@@ -125,7 +125,6 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# A built-in skill row, or the plugin of a custom skill.
 type StoredSkill = Skill | Plugin
 
 
@@ -162,16 +161,10 @@ class RuntimeSkill(BaseModel):
 
     id: UUID
     built_in_skill_id: str | None = None
-    # The plugin name, or the built-in's name.
     name: str
-    # The skills that load, each into its folder.
     folders: tuple[RuntimeSkillFolder, ...]
-    # None for a built-in skill.
     version: RuntimeSkillVersion | None = None
-    # Recorded size of the version; None for a built-in or a version with no
-    # recorded size.
     usage: SkillUsage | None = None
-    # The external app whose settings render an app built-in; None otherwise.
     external_app_id: int | None = None
 
 
@@ -180,9 +173,7 @@ class SkillUserState(BaseModel):
 
     enabled: bool
     can_toggle: bool
-    # The install setting for this user is REQUIRED (company or group).
     required: bool = False
-    # A skill of the plugin does not load: another skill keeps its name.
     name_in_use: SkillNameInUse | None = None
 
 
@@ -592,7 +583,6 @@ def create_custom_skill__no_commit(
         plugin = create_plugin__no_commit(
             plugin_id, ingested.canonical_name, ingested.content, user, db_session
         )
-        # Inside the check: publishing can turn the skill on for its author.
         if change is not None:
             share_skill__no_commit(plugin, change, user, db_session)
     return plugin
@@ -827,8 +817,6 @@ def set_skill_enabled_for_user(
     skill = fetch_skill(skill_id, user=user, db_session=db_session)
     if skill is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill not found")
-    # Wait for a change to the plugin that is not committed yet, such as a new
-    # REQUIRED setting, so the check below reads it.
     db_session.execute(
         select(Plugin.id).where(Plugin.id == skill.id).with_for_update(of=Plugin)
     )
@@ -837,7 +825,6 @@ def set_skill_enabled_for_user(
             OnyxErrorCode.INVALID_INPUT,
             "This skill cannot be enabled or disabled.",
         )
-    # A turn-off is never refused.
     limit: AbstractContextManager[None] = (
         check_skill_limit(db_session, user.id) if enabled else nullcontext()
     )
@@ -930,7 +917,6 @@ def transfer_skill_ownership(
                 "New owner user does not exist.",
             ) from e
         raise
-    # The author has no share, so the new owner's share goes.
     apply_plugin_access_change__no_commit(
         [skill.id],
         PluginAccessChange(
@@ -965,8 +951,6 @@ def transfer_private_plugins__no_commit(
             "The new owner must be a different user.",
         )
     fetch_new_skill_owner(new_owner_user_id, db_session)
-    # Lock in id order, as the other plugin writers do, then rename in name
-    # order.
     locked = db_session.scalars(
         private_plugins_blocking_user_delete(user_id)
         .order_by(None)
@@ -1008,7 +992,6 @@ def delete_skill(skill: Plugin, db_session: Session) -> list[str]:
         )
         if file_id is not None
     }
-    # Cascades to its versions, skills, shares and choices.
     db_session.execute(delete(Plugin).where(Plugin.id == skill.id))
     db_session.execute(
         delete(Skill).where(Skill.id == skill.id, Skill.built_in_skill_id.is_(None))
@@ -1053,7 +1036,6 @@ class SkillSharingChange(BaseModel):
     installation_policy: PluginInstallationPolicy | None | UnsetType = UNSET
     user_shares: Mapping[UUID, SkillSharePermission] | None = None
     group_shares: Mapping[int, SkillSharePermission] | None = None
-    # Group install settings with no change to the share. None removes one.
     group_settings: Mapping[int, PluginInstallationPolicy | None] | None = None
 
 
@@ -1232,7 +1214,6 @@ class SkillBulkShareResult(BaseModel):
     model_config = ConfigDict(strict=True, frozen=True, arbitrary_types_allowed=True)
 
     succeeded: list[UUID]
-    # Skill id and the reason, in skill id order.
     failed: list[tuple[UUID, str]]
 
 

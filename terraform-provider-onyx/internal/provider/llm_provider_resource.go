@@ -87,8 +87,6 @@ var modelConfigurationAttrTypes = map[string]attr.Type{
 	"temperature_default":      types.Float64Type,
 }
 
-// reasoningEfforts mirrors USER_SELECTABLE_REASONING_EFFORTS
-// (backend/onyx/llm/models.py).
 var reasoningEfforts = []string{"off", "low", "medium", "high", "xhigh"}
 
 func (r *llmProviderResource) Metadata(_ context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -286,15 +284,11 @@ func (r *llmProviderResource) Configure(_ context.Context, req resource.Configur
 	r.client = clientFromResourceConfigure(req, resp)
 }
 
-// llmProviderSecrets carries the secret values in force for one apply, each
-// resolved from either the stored attribute or its write-only twin.
 type llmProviderSecrets struct {
 	apiKey       types.String
 	customConfig types.Map
 }
 
-// resolveLLMProviderSecrets reads the write-only twins, which live in
-// configuration only.
 func resolveLLMProviderSecrets(ctx context.Context, config tfsdk.Config, plan llmProviderResourceModel, diags *diag.Diagnostics) llmProviderSecrets {
 	return llmProviderSecrets{
 		apiKey:       resolveWriteOnly(ctx, config, path.Root("api_key_wo"), plan.APIKey, diags),
@@ -302,7 +296,6 @@ func resolveLLMProviderSecrets(ctx context.Context, config tfsdk.Config, plan ll
 	}
 }
 
-// buildUpsertRequest converts a plan into the API's full-replace upsert body.
 func (r *llmProviderResource) buildUpsertRequest(ctx context.Context, plan llmProviderResourceModel, id *int64, secrets llmProviderSecrets, apiKeyChanged bool, customConfigChanged bool, diags *diag.Diagnostics) client.LLMProviderUpsertRequest {
 	upsert := client.LLMProviderUpsertRequest{
 		ID:                  id,
@@ -370,8 +363,6 @@ func (r *llmProviderResource) Create(ctx context.Context, req resource.CreateReq
 		return
 	}
 
-	// State is the plan (config is authoritative for secrets and per-model
-	// fields) plus the server-assigned id.
 	plan.ID = types.StringValue(strconv.FormatInt(view.ID, 10))
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 }
@@ -413,10 +404,6 @@ func (r *llmProviderResource) Read(ctx context.Context, req resource.ReadRequest
 	resp.Diagnostics.Append(diags...)
 	state.Agents = agents
 
-	// api_key/custom_config are masked in responses; carry the real values
-	// forward from prior state and never let a masked placeholder in.
-
-	// Under auto mode the server owns the model list; keep prior state.
 	if !view.IsAutoMode {
 		state.ModelConfigurations = r.reconcileModelConfigurations(ctx, state.ModelConfigurations, view.ModelConfigurations, &resp.Diagnostics)
 		if resp.Diagnostics.HasError() {
@@ -426,10 +413,6 @@ func (r *llmProviderResource) Read(ctx context.Context, req resource.ReadRequest
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }
 
-// reconcileModelConfigurations refreshes membership (by name) and the
-// persisted fields (is_visible, custom_display_name); the other per-model
-// fields are server-enriched resolved values that would show phantom drift,
-// so prior state is kept for them.
 func (r *llmProviderResource) reconcileModelConfigurations(ctx context.Context, prior types.Set, remote []client.ModelConfigurationView, diags *diag.Diagnostics) types.Set {
 	var priorConfigs []modelConfigurationModel
 	if !prior.IsNull() && !prior.IsUnknown() {
@@ -450,7 +433,6 @@ func (r *llmProviderResource) reconcileModelConfigurations(ctx context.Context, 
 		if remoteMC, exists := remoteNames[mc.Name.ValueString()]; exists {
 			mc.IsVisible = types.BoolValue(remoteMC.IsVisible)
 			mc.CustomDisplayName = types.StringPointerValue(remoteMC.CustomDisplayName)
-			// Null means unmanaged, so only refresh the values in configuration.
 			if !mc.ReasoningEffortMax.IsNull() {
 				mc.ReasoningEffortMax = types.StringPointerValue(remoteMC.ReasoningEffortMax)
 			}
@@ -506,9 +488,6 @@ func (r *llmProviderResource) Update(ctx context.Context, req resource.UpdateReq
 		return
 	}
 
-	// State holds real (never masked) secrets, so resend them with the changed
-	// flags on whenever either side has a value. A write-only secret sits in
-	// configuration on every apply, so it rides along the same way.
 	apiKeyChanged := !secrets.apiKey.IsNull() || !state.APIKey.IsNull()
 	customConfigChanged := !secrets.customConfig.IsNull() || !state.CustomConfig.IsNull()
 
@@ -517,10 +496,6 @@ func (r *llmProviderResource) Update(ctx context.Context, req resource.UpdateReq
 		return
 	}
 
-	// Steady-state auto mode has no server-side model protection (only the
-	// transition preserves models), so re-assert the server's current list
-	// instead of the configured one. The read is the API's filtered display
-	// view and not atomic with the write — admin-UI parity, see README.
 	if plan.IsAutoMode.ValueBool() {
 		view, err := r.client.GetLLMProvider(ctx, id)
 		if err != nil {
@@ -543,8 +518,6 @@ func (r *llmProviderResource) Update(ctx context.Context, req resource.UpdateReq
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 }
 
-// modelConfigUpsertsFromViews re-asserts the server's model list in upsert
-// form; the API has no way to leave the list untouched.
 func modelConfigUpsertsFromViews(views []client.ModelConfigurationView) []client.ModelConfigurationUpsert {
 	out := make([]client.ModelConfigurationUpsert, 0, len(views))
 	for _, mc := range views {

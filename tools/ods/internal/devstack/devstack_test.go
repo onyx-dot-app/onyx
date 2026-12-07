@@ -22,7 +22,6 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/gittest"
 )
 
-// fakeServiceEnv makes the test binary act as a service when set.
 const fakeServiceEnv = "ODS_STACK_FAKE_SERVICE"
 
 func TestMain(m *testing.M) {
@@ -33,9 +32,6 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// fakeServiceMain listens on --port, answers /health, and exits on SIGTERM.
-// --ignore-term keeps running through SIGTERM; --spawn-child forks a copy
-// with --ignore-term and no port, in the same process group.
 func fakeServiceMain(args []string) {
 	port := 0
 	var raceMarker string
@@ -100,22 +96,16 @@ func fakeServiceMain(args []string) {
 	<-hup
 }
 
-// fakeProvider is a Provider that starts no infrastructure and plans fake
-// services on the leased ports.
 type fakeProvider struct {
-	mu       sync.Mutex
-	infra    []PortRequest
-	services []string
-	// extraArgs per service slug, such as "--spawn-child".
-	extraArgs map[string][]string
-	// fixedPorts per service slug: a port the service binds that is not
-	// leased, as the Slack bot's metrics port.
+	mu         sync.Mutex
+	infra      []PortRequest
+	services   []string
+	extraArgs  map[string][]string
 	fixedPorts map[string]int
-	// planHook runs at the start of Plan, inside the lifecycle lock.
-	planHook  func()
-	migrated  [][]string
-	composeUp int
-	prepared  int
+	planHook   func()
+	migrated   [][]string
+	composeUp  int
+	prepared   int
 }
 
 func (p *fakeProvider) Prepare(context.Context) error {
@@ -197,11 +187,8 @@ func (p *fakeProvider) InfraEnv(ports map[string]int) map[string]string {
 	return values
 }
 
-// testBasePort is a free region chosen once per test binary.
 var testBasePort = freeBasePort()
 
-// newTestStack makes a git worktree with env templates and a stack whose
-// registry lives in registryDir.
 func newTestStack(t *testing.T, registryDir string) *Stack {
 	t.Helper()
 	dir := t.TempDir()
@@ -286,7 +273,6 @@ func TestUp_twoStacksGetDistinctPortsAndState(t *testing.T) {
 	if sa.URLs["web"] != fmt.Sprintf("http://localhost:%d", sa.Ports["web"]) {
 		t.Errorf("web url %q does not match port %d", sa.URLs["web"], sa.Ports["web"])
 	}
-	// Migrations ran with the explicit local host and this stack's port.
 	if len(pa.migrated) != 1 {
 		t.Fatalf("migrations ran %d times", len(pa.migrated))
 	}
@@ -297,7 +283,6 @@ func TestUp_twoStacksGetDistinctPortsAndState(t *testing.T) {
 		t.Errorf("POSTGRES_PORT=%q, want %d", got, sa.Ports["POSTGRES_HOST_PORT"])
 	}
 
-	// Stopping one stack leaves the other running.
 	if err := a.Stop(context.Background(), testOptions()); err != nil {
 		t.Fatal(err)
 	}
@@ -317,7 +302,6 @@ func TestUp_twoStacksGetDistinctPortsAndState(t *testing.T) {
 		}
 	}
 
-	// A restarted stack gets its ports back.
 	again, err := a.Up(context.Background(), pa, testOptions())
 	if err != nil {
 		t.Fatal(err)
@@ -368,8 +352,6 @@ func TestUp_concurrentSameStackConverges(t *testing.T) {
 	if len(pids) != 2 {
 		t.Errorf("expected two distinct processes, got %v", pids)
 	}
-	// The second run reused the first's processes rather than starting more
-	// on the same ports: every leased port has exactly one listener.
 	for _, rec := range st.Services {
 		if bindable(rec.Port) {
 			t.Errorf("port %d of %s is free", rec.Port, rec.Slug)
@@ -388,7 +370,6 @@ func TestUp_busyLeasedPortMovesService(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Something else now holds the leased port.
 	ln, err := net.Listen("tcp", fmt.Sprintf(":%d", first.Ports["web"]))
 	if err != nil {
 		t.Fatal(err)
@@ -421,8 +402,6 @@ func TestUp_recoversInterruptedStart(t *testing.T) {
 	web := servicePID(t, s, "web")
 	api := servicePID(t, s, "api")
 
-	// Simulate an interrupted start: the api process died and the state was
-	// left mid-start.
 	if err := syscall.Kill(-api.PGID, syscall.SIGKILL); err != nil {
 		t.Fatal(err)
 	}
@@ -454,7 +433,6 @@ func TestUp_reconcilesChangedSpecOnly(t *testing.T) {
 	web := servicePID(t, s, "web")
 	api := servicePID(t, s, "api")
 
-	// The api command changes; web does not.
 	p.extraArgs["api"] = []string{"--changed"}
 	mustUp(t, s, p)
 	if got := servicePID(t, s, "web"); got.PID != web.PID {
@@ -504,7 +482,6 @@ func TestStop_leavesForeignProcessesAlone(t *testing.T) {
 	}
 	defer func() { _ = other.Process.Kill(); _, _ = other.Process.Wait() }()
 
-	// A record that names a live pid with the wrong start identity.
 	st := &State{Phase: PhaseReady, Services: []ServiceRecord{{
 		Name: "web", Slug: "web", PID: other.Process.Pid, PGID: other.Process.Pid,
 		StartMarker: "not the real marker", StartedAt: time.Now().Add(-time.Hour),
@@ -560,8 +537,6 @@ func TestUp_keepsServiceOnFixedPortItHolds(t *testing.T) {
 		t.Errorf("bot restarted or skipped on rerun: %+v -> %+v", bot, again)
 	}
 
-	// Once something else holds the port, the bot is skipped, not killed
-	// wrongly: stop first so the port is free for the foreign listener.
 	if err := s.Stop(context.Background(), testOptions()); err != nil {
 		t.Fatal(err)
 	}
@@ -581,7 +556,6 @@ func TestStatus_notReadyWhileStartIsIncomplete(t *testing.T) {
 	p := &fakeProvider{services: []string{"web"}}
 	mustUp(t, s, p)
 	st, _ := s.ReadState()
-	// An interrupted start saved a healthy web but never reached the rest.
 	st.Phase = PhaseStarting
 	if err := s.WriteState(st); err != nil {
 		t.Fatal(err)
@@ -679,7 +653,6 @@ func TestRestart_preservesCacheUsedByOtherStackMode(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				// Model the state left by an exited launcher with a recorded child.
 				state.Services[0].Members = map[int]string{web.PID: web.StartMarker}
 				state.Services[0].PID = 0
 				if err := running.WriteState(state); err != nil {

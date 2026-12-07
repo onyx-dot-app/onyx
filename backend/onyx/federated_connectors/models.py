@@ -54,7 +54,6 @@ class OAuthResult(BaseModel):
         default=None, description="Refresh token if applicable"
     )
 
-    # Additional fields that might be useful
     team: Optional[Dict[str, Any]] = Field(
         default=None, description="Team/workspace information"
     )
@@ -62,5 +61,3 @@ class OAuthResult(BaseModel):
     raw_response: Optional[Dict[str, Any]] = Field(
         default=None, description="Raw response for debugging"
     )
-
-    # Pydantic V2 automatically serializes datetime to ISO format, so no custom encoder needed

@@ -1,5 +1,3 @@
-// Ephemeral per-session chat state. NEVER persisted: holds live AbortControllers. The Map-per-session
-// is what stops one stream writing into another.
 import { create } from "zustand";
 
 import { ChatState, ChatStream, Message } from "@/chat/interfaces";
@@ -12,10 +10,7 @@ export interface SessionData {
   submittedMessage: string;
   streamId: number | null;
   stopRequested: boolean;
-  // The `approvals_version` of the load whose approval requests the chat shows.
   approvalsVersion?: string;
-  // A decision's continuation, or a status read (`stream: null`), that came while a reader owned
-  // the chat; the reader follows it before it releases the chat.
   queuedFollow: { stream: ChatStream | null } | null;
 }
 
@@ -24,16 +19,13 @@ interface ChatSessionStore {
   sessions: Map<string, SessionData>;
 
   setCurrentSession: (sessionId: string | null) => void;
-  // Creates an empty session if absent; never clobbers an existing one.
   ensureSession: (sessionId: string) => void;
-  // `approvalsVersion`: the version of the load that `messageTree` shows.
   hydrateSession: (
     sessionId: string,
     messageTree: MessageTreeState,
     approvalsVersion?: string,
   ) => void;
   queueFollow: (sessionId: string, stream: ChatStream | null) => void;
-  // Returns and clears the queued follow.
   takeQueuedFollow: (sessionId: string) => { stream: ChatStream | null } | null;
   updateSessionTree: (sessionId: string, messageTree: MessageTreeState) => void;
   updateChatState: (sessionId: string, chatState: ChatState) => void;
@@ -64,7 +56,6 @@ function emptySession(): SessionData {
   };
 }
 
-// New Map + SessionData each write so selectors re-render.
 function writeSession(
   sessions: Map<string, SessionData>,
   sessionId: string,
@@ -101,7 +92,6 @@ export const useChatSessionStore = create<ChatSessionStore>((set, get) => ({
       const queued = state.sessions.get(sessionId)?.queuedFollow;
       return {
         sessions: writeSession(state.sessions, sessionId, {
-          // A named continuation outranks a status read.
           queuedFollow: { stream: stream ?? queued?.stream ?? null },
         }),
       };

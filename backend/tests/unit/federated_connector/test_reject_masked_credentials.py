@@ -14,7 +14,7 @@ class TestRejectMaskedCredentials:
     """
 
     def test_rejects_fully_masked_value(self) -> None:
-        masked = MASK_CREDENTIAL_CHAR * 12  # "••••••••••••"
+        masked = MASK_CREDENTIAL_CHAR * 12
         with pytest.raises(ValueError, match="masked placeholder"):
             reject_masked_credentials({"client_id": masked})
 
@@ -35,7 +35,6 @@ class TestRejectMaskedCredentials:
             )
 
     def test_accepts_real_credentials(self) -> None:
-        # Should not raise
         reject_masked_credentials(
             {
                 "client_id": "1234567890.1234567890",
@@ -44,11 +43,9 @@ class TestRejectMaskedCredentials:
         )
 
     def test_accepts_empty_dict(self) -> None:
-        # Should not raise — empty credentials are handled elsewhere
         reject_masked_credentials({})
 
     def test_ignores_non_string_values(self) -> None:
-        # Non-string values (None, bool, int) should pass through
         reject_masked_credentials(
             {
                 "client_id": "real_value",

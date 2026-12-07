@@ -45,13 +45,11 @@ func newUUID() string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
 }
 
-// startAgent runs the agent in this process on a Unix socket and returns a client.
 func startAgent(t *testing.T, e env, cmd jailer.Command) pb.HostAgentClient {
 	t.Helper()
 	return startAgentWith(t, e, cmd, func(*agent.Config) {})
 }
 
-// startAgentWith is startAgent with a change to the agent config.
 func startAgentWith(t *testing.T, e env, cmd jailer.Command, change func(*agent.Config)) pb.HostAgentClient {
 	t.Helper()
 	uids, err := jailer.NewUIDPool(uidBase, 65536)
@@ -121,7 +119,6 @@ func TestCoreKVM(t *testing.T) {
 		t.Fatalf("NodeInfo has no template or a wrong Firecracker version")
 	}
 
-	// 1. Start N VMs at once.
 	req := func(id string, attempt uint64) *pb.CreateRequest {
 		return &pb.CreateRequest{SandboxId: id, Attempt: attempt, Template: e.Template, Vcpus: tplVCPUs, MemMib: tplMemMiB, ScratchGib: scratchGiB, TenantId: "public"}
 	}
@@ -154,7 +151,6 @@ func TestCoreKVM(t *testing.T) {
 	}
 	t.Logf("BENCH create_n=%d wall_ms=%d p50_ms=%.0f p95_ms=%.0f max_ms=%.0f", e.VMs, wall.Milliseconds(), pct(lat, 0.5), pct(lat, 0.95), pct(lat, 1))
 
-	// 2. Same attempt again returns the same VM.
 	for i, id := range ids {
 		r, err := c.Create(ctx, req(id, 1))
 		if err != nil {
@@ -166,7 +162,6 @@ func TestCoreKVM(t *testing.T) {
 	}
 	t.Logf("repeat Create: %d/%d returned the same generation and PID", e.VMs, e.VMs)
 
-	// 3. Typed errors.
 	_, err = c.Create(ctx, req(ids[0], 2))
 	wantReason(t, "new attempt while running", err, pb.ErrorReason_ATTEMPT_CONFLICT)
 	bad := req(newUUID(), 1)
@@ -186,7 +181,6 @@ func TestCoreKVM(t *testing.T) {
 	_, err = c.Stop(ctx, &pb.StopRequest{SandboxId: ids[0], Attempt: 2, Generation: vms[0].GetGeneration()})
 	wantReason(t, "stop with wrong attempt", err, pb.ErrorReason_INSTANCE_MISMATCH)
 
-	// 4. Process checks: our Firecracker, own scope in fcvms.slice, own UID.
 	seenUID := map[string]bool{}
 	for i, vm := range vms {
 		pid := vm.GetPid()
@@ -214,7 +208,6 @@ func TestCoreKVM(t *testing.T) {
 	}
 	t.Logf("cgroup/UID: %d VMs, %d unique UIDs", len(vms), len(seenUID))
 
-	// 4b. Each Firecracker has its own empty network namespace (loopback only).
 	ownNS, _ := netnsOf(t, os.Getpid())
 	seenNS := map[string]bool{}
 	for i, vm := range vms {
@@ -226,7 +219,6 @@ func TestCoreKVM(t *testing.T) {
 	}
 	t.Logf("netns: %d VMs, %d namespaces, none is the agent's", len(vms), len(seenNS))
 
-	// 5. ping and run in every VM.
 	okPing, okRun := 0, 0
 	for i, id := range ids {
 		v := lay.HostPath(id, template.VsockUDS)
@@ -260,7 +252,6 @@ func TestCoreKVM(t *testing.T) {
 		b.FreePageReporting != want.FreePageReporting || b.FreePageHinting != want.FreePageHinting {
 		t.Errorf("balloon %+v, want %+v", b, want)
 	}
-	// The guest sends statistics every StatsIntervalS: wait two intervals.
 	var avail int64
 	statsWait := time.Duration(2*want.StatsIntervalS)*time.Second + time.Second
 	for deadline := time.Now().Add(statsWait); ; time.Sleep(500 * time.Millisecond) {
@@ -286,8 +277,6 @@ func TestCoreKVM(t *testing.T) {
 	}
 	t.Logf("balloon: %+v, guest available %d MiB", want, avail>>20)
 
-	// 5b. Without the egress relay the VM has no host vsock listener, so every
-	// guest connect to the host is refused.
 	vctx, vcancel := context.WithTimeout(ctx, 2*time.Minute)
 	v0probe := lay.HostPath(ids[0], template.VsockUDS)
 	accepted, out, err := vsockProbe(vctx, v0probe, vsockProbePorts)
@@ -300,12 +289,8 @@ func TestCoreKVM(t *testing.T) {
 	}
 	t.Logf("vsock: %d guest → host ports refused, 0 host listeners", len(vsockProbePorts))
 
-	// 6. Scratch cap on VM 0: the guest sees the grown disk, grows ext4, then
-	// a write past the cap fails.
 	v0 := lay.HostPath(ids[0], template.VsockUDS)
 	sctx, scancel := context.WithTimeout(ctx, 3*time.Minute)
-	// The daemon will do this in Init. EXT4_IOC_RESIZE_FS is the
-	// online grow that resize2fs uses; it needs no e2fsprogs in the image.
 	out, err = guestRun(sctx, v0, "root", `echo dev_bytes=$(( $(cat /sys/block/vdb/size) * 512 ));
 python3 - <<'EOF'
 import fcntl, os, struct
@@ -340,7 +325,6 @@ df -B1M --output=size /mnt/scratch | tail -1 | sed 's/^ */fs_mib=/'`)
 		t.Errorf("host scratch file size %d, want %d", st.Size(), int64(scratchGiB)*scratch.GiB)
 	}
 
-	// 7. A VM that dies on its own shows as EXITED; a new attempt then works.
 	crash := vms[e.VMs-1]
 	if err := syscall.Kill(int(crash.GetPid()), syscall.SIGKILL); err != nil {
 		t.Fatal(err)
@@ -369,7 +353,6 @@ df -B1M --output=size /mnt/scratch | tail -1 | sed 's/^ */fs_mib=/'`)
 	t.Logf("crash: EXITED seen, attempt 2 created with generation %d", r.GetVm().GetGeneration())
 	vms[e.VMs-1] = r.GetVm()
 
-	// 8. List and NodeInfo.
 	l, err := c.List(ctx, &pb.ListRequest{})
 	if err != nil {
 		t.Fatal(err)
@@ -386,7 +369,6 @@ df -B1M --output=size /mnt/scratch | tail -1 | sed 's/^ */fs_mib=/'`)
 		t.Errorf("want %d running VMs", e.VMs)
 	}
 
-	// 9. Stop all; then the VMs, scopes and chroots are gone.
 	stopLat := make([]float64, 0, e.VMs)
 	for i, vm := range vms {
 		s := time.Now()

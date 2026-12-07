@@ -41,7 +41,6 @@ def _clean_db_and_cache(
 ) -> Generator[None, None, None]:
     _delete_security_settings_row()
     invalidate_security_cache(POSTGRES_DEFAULT_SCHEMA)
-    # Reset to a real-clock cache so fake-clock tests don't leak state across.
     import time as _time
 
     _install_cache_for_test(ttl=10.0, timer=_time.monotonic)
@@ -67,7 +66,6 @@ def test_partial_overrides_only_overrides_specified_fields() -> None:
     env = _build_env_defaults()
 
     assert effective.user_directory_admin_only is True
-    # All other fields fall back to env.
     assert effective.track_external_idp_expiry == env.track_external_idp_expiry
     assert effective.mask_credential_prefix == env.mask_credential_prefix
     assert effective.valid_email_domains == env.valid_email_domains
@@ -99,7 +97,7 @@ def test_incognito_availability_round_trips_through_the_store() -> None:
 
 def test_cache_hits_avoid_db_reads() -> None:
     """Repeated loader calls within the TTL must hit the DB once."""
-    get_security_settings()  # warm cache
+    get_security_settings()
 
     with patch.object(
         security_store,
@@ -113,7 +111,7 @@ def test_cache_hits_avoid_db_reads() -> None:
 
 def test_apply_patch_invalidates_cache() -> None:
     """After a write, the next load must re-read the DB."""
-    get_security_settings()  # warm cache
+    get_security_settings()
 
     with patch.object(
         security_store,
@@ -124,8 +122,6 @@ def test_apply_patch_invalidates_cache() -> None:
             SecuritySettingsOverrides(user_directory_admin_only=True),
             present_keys={"user_directory_admin_only"},
         )
-        # apply_patch reads existing before merging; the post-invalidate
-        # read is the only additional call we care about counting.
         spy_after_write = spy.call_count
         get_security_settings()
         assert spy.call_count == spy_after_write + 1
@@ -140,16 +136,16 @@ def test_cache_ttl_expiry_triggers_reload() -> None:
 
     _install_cache_for_test(ttl=5.0, timer=fake_timer)
 
-    get_security_settings()  # warm
+    get_security_settings()
     with patch.object(
         security_store,
         "_load_raw_overrides_unlocked",
         wraps=security_store._load_raw_overrides_unlocked,
     ) as spy:
-        fake_now[0] = 4.0  # within TTL
+        fake_now[0] = 4.0
         get_security_settings()
         assert spy.call_count == 0
-        fake_now[0] = 6.0  # past TTL
+        fake_now[0] = 6.0
         get_security_settings()
         assert spy.call_count == 1
 

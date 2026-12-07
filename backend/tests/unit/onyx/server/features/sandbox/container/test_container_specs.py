@@ -97,8 +97,6 @@ def test_the_pod_overlay_sets_the_daemon_contract() -> None:
     assert pod.metadata.namespace == "sandboxes"
 
     pod_spec = pod.spec
-    # The template keeps scheduling and the runtime class; the overlay owns
-    # the restart policy and the proxy hostAlias.
     assert pod_spec.runtime_class_name == "gvisor"
     assert pod_spec.restart_policy == "Always"
     assert pod_spec.automount_service_account_token is False
@@ -132,7 +130,6 @@ def test_the_pod_overlay_sets_the_daemon_contract() -> None:
     assert secret.default_mode == 0o440
     assert {item.key for item in secret.items} == {"key", "tls.crt", "tls.key"}
 
-    # The template object stays unchanged for the next pod.
     template_spec = core_api.read_namespaced_pod_template.return_value.template.spec
     assert template_spec.restart_policy == "Never"
     assert template_spec.containers[0].args is None
@@ -176,7 +173,6 @@ def test_the_docker_container_is_hardened_and_labeled() -> None:
     assert kwargs["restart_policy"] == {"Name": "unless-stopped"}
     assert "runtime" not in kwargs
     assert "ports" not in kwargs
-    # Only the proxy CA, read-only: no Docker socket, no host paths.
     assert kwargs["volumes"] == {
         "sandbox_proxy_ca": {"bind": "/sandbox-ca", "mode": "ro"}
     }

@@ -1,5 +1,3 @@
-// Timeline UI state machine + derived show/style booleans. Pure port of web's useTimelineUIState.
-
 import { useMemo } from "react";
 
 import { TransformedStep, TurnGroup } from "@/chat/timeline/transformers";
@@ -28,11 +26,7 @@ export interface TimelineUIStateInput {
   parallelActiveStepSupportsCollapsedStreaming: boolean;
   parallelActiveStepHasCollapsedContent: boolean;
   finalAnswerComing: boolean;
-  // A code mode program runs between tool calls; it is the current activity even when the last
-  // turn group is parallel.
   codeModeWorking: boolean;
-  // A tool call waits for the user's decision or answers. The wait is the current activity, so a
-  // parallel turn shows the normal header with the waiting text.
   awaitingUser: boolean;
 }
 
@@ -73,8 +67,6 @@ export function useTimelineUIState(
       awaitingUser,
     } = input;
 
-    // A wait for the user stays the current activity after display content.
-    // A question has no step, so its wait shows as a header alone.
     const isActivelyExecuting =
       !stopPacketSeen && (!hasDisplayContent || awaitingUser);
     let uiState: TimelineUIState;

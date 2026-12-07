@@ -145,7 +145,6 @@ function useFilePickerItems({
         id: `file-${projectFile.id}`,
         keywords: [projectFile.name],
         onActivate: () => onPickRecent(projectFile),
-        // ArrowRight reaches the row's view control.
         onSecondary: () => onFileClick(projectFile),
         render: ({ highlighted, props }) => (
           <FileLineItem
@@ -213,7 +212,6 @@ export default function FilePickerPopover({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const recentFilesModal = useCreateModal();
   const [open, setOpen] = useState(false);
-  // Snapshot of recent files to avoid re-arranging when the modal is open
   const [recentFilesSnapshot, setRecentFilesSnapshot] = useState<ProjectFile[]>(
     []
   );
@@ -221,7 +219,6 @@ export default function FilePickerPopover({
   const [deletedFileIds, setDeletedFileIds] = useState<string[]>([]);
 
   const triggerUploadPicker = () => fileInputRef.current?.click();
-  // Every pick closes the list; the view control closes it too.
   const items = useFilePickerItems({
     recentFiles: recentFilesSnapshot,
     onPickRecent: (file) => onPickRecent?.(file),
@@ -274,12 +271,10 @@ export default function FilePickerPopover({
         }
       })
       .catch((error) => {
-        // Revert status and show error if the delete request fails
         setRecentFilesSnapshot((prev) =>
           prev.map((f) => (f.id === file.id ? { ...f, status: lastStatus } : f))
         );
         toast.error(t("toasts.deleteFailed"));
-        // Useful for debugging; safe in client components
         console.error("Failed to delete file", error);
       });
   };

@@ -253,7 +253,6 @@ def test_live_code_mode_renders_nested_calls_under_the_code_block() -> None:
     assert isinstance(start, packets.CodeModeStart) and start.code == CODE
     final = output[-2].obj
     assert isinstance(final, packets.CodeModeDelta)
-    # Live stdout already streamed; the final delta carries only the status.
     assert final.stdout == ""
     assert (final.status, final.result, final.tool_call_count) == ("completed", "2", 2)
     documents = [
@@ -262,14 +261,12 @@ def test_live_code_mode_renders_nested_calls_under_the_code_block() -> None:
         if isinstance(packet.obj, packets.SearchToolDocumentsDelta)
     ]
     assert documents == [[DOC_A, DOC_B]]
-    # The nested custom call renders its saved result.
     [custom] = [
         packet.obj
         for packet in output
         if isinstance(packet.obj, packets.CustomToolDelta)
     ]
     assert custom.data == {"value": "found"}
-    # Packets after completion are dropped; completion is idempotent.
     assert renderer.update(CodeModeStdout(text="late")) == []
     assert renderer.complete(_result_message()) == []
 
@@ -369,8 +366,6 @@ def test_nested_artifacts_belong_to_the_code_mode_call() -> None:
 
 
 def test_direct_search_prompt_has_no_code_mode_guidance() -> None:
-    # Code mode guidance is checked through a real chat in
-    # external_dependency_unit/answer/test_code_mode_citations.py.
     search = MagicMock(spec=SearchTool)
     search.name = SearchTool.NAME
     search.rank = SearchTool.rank
@@ -437,7 +432,6 @@ def test_the_run_tool_s_description_has_one_example_call(family: ToolFamily) -> 
         [MemoryTool(tool_id=1, llm=MagicMock())], CODE_MODE_SHAPES[family]
     )[0]
     [code_tool] = [tool for tool in offered if isinstance(tool, CodeModeTool)]
-    # The text before the function stubs.
     description = code_tool.tool_definition().description.split("\nFunctions (", 1)[0]
     example = "`result = await tools.tool_name(argument=value)`"
     assert description.count("= await ") == 1
@@ -506,7 +500,6 @@ def test_each_tool_s_guidance_is_in_its_description_not_the_system_prompt(
     for tool, texts in guided:
         for text in texts:
             assert text in tool.tool_definition().description
-            # The program function's docstring indents each line.
             assert text.replace("\n", "\n        ") in stubs
             for line in text.splitlines():
                 assert [prompt for prompt in prompts if line in prompt] == []
@@ -534,7 +527,6 @@ def test_url_reading_after_web_search_names_the_tool_as_the_model_calls_it(
     assert OPEN_URL_AFTER_WEB_SEARCH_GUIDANCE.format(name=name) in _code_mode_prompt(
         offered
     )
-    # Without web search, the prompt has no such guidance.
     assert "after a web search" not in _code_mode_prompt(tools[1:])
 
 
@@ -650,7 +642,6 @@ def test_each_sandbox_tool_s_guidance_is_in_its_description_and_stub(
             assert text in tool.tool_definition().description
             assert text in stubs
             assert [prompt for prompt in prompts if text in prompt] == []
-    # The tools section's line is in no description.
     assert [
         tool for tool in tools if SHELL_SEPARATOR_GUIDANCE in tool.description
     ] == []
@@ -769,7 +760,6 @@ def test_tool_guidance_follows_the_tool_order_in_both_prompt_variants() -> None:
         copy_vm_chat_files=False,
         shell=SHELL_SHAPES[ToolFamily.OPENAI],
     )
-    # Offered in another order than the ranks.
     offered: list[Tool] = [
         _guided(PostgresTool, PostgresTool.NAME),
         _guided(ImageGenerationTool, ImageGenerationTool.NAME),
@@ -781,8 +771,6 @@ def test_tool_guidance_follows_the_tool_order_in_both_prompt_variants() -> None:
         _guided(SearchTool, SearchTool.NAME),
         *with_code_mode([MemoryTool(tool_id=1, llm=MagicMock())], OPENAI_CODE_MODE)[0],
     ]
-    # The search guidance opens the section, followed by URL reading after
-    # a web search; the other sections follow the tool order.
     expected = ["search", "open url", EXECUTE_CODE_TOOL_NAME]
 
     offered_prompt = _code_mode_prompt(offered)
@@ -920,7 +908,6 @@ def _offered(request: dict[str, Any]) -> list[str]:
 @pytest.mark.parametrize(
     ("preferred_tool_id", "operation"),
     [
-        # A function runs only inside programs, so the preference names it so.
         (EchoTool().id, "tools.echo (a function in `execute_code` programs)"),
         (_DirectOnlyTool().id, "send_email"),
     ],
@@ -1010,7 +997,6 @@ def test_the_next_run_of_the_same_agent_starts_new_cells() -> None:
         [
             program("call-0", 'store("answer", 41)\nprint(42)'),
             Delta(content="One."),
-            # The next run reads what the first run stored for this chat.
             program("call-1", 'print(load("answer") + 1)'),
             Delta(content="Two."),
         ]
@@ -1044,7 +1030,6 @@ def test_the_next_run_of_the_same_agent_starts_new_cells() -> None:
     [
         (False, [EchoTool()], MAX_LLM_CYCLES),
         (True, [EchoTool()], CODE_MODE_MAX_LLM_CYCLES),
-        # No tool runs inside programs, so code mode does not apply.
         (True, [_DirectOnlyTool()], MAX_LLM_CYCLES),
     ],
 )
@@ -1187,8 +1172,6 @@ def test_the_token_estimate_names_the_model_s_tools(
     [estimate] = prompts
     assert [name for name in named if name not in estimate] == []
     assert [name for name in unnamed if name in estimate] == []
-    # The tools' own guidance is in their descriptions, which the estimate
-    # counts too.
     assert [
         text
         for _, texts in _guided_tools(family)
@@ -1231,7 +1214,6 @@ def _not_offered(name: str, use: str) -> str:
 @pytest.mark.parametrize(
     ("family", "code_mode", "tools", "called", "expected"),
     [
-        # Another shape's wait tool and program functions.
         (
             ToolFamily.OPENAI,
             True,
@@ -1239,7 +1221,6 @@ def _not_offered(name: str, use: str) -> str:
             "poll",
             _not_offered("poll", "Wait on a running cell with `wait`."),
         ),
-        # The search exists only with deferred functions.
         (
             ToolFamily.OPENAI,
             True,
@@ -1287,7 +1268,6 @@ def _not_offered(name: str, use: str) -> str:
                 "Call `await search_tools(...)` in `execute_code` programs.",
             ),
         ),
-        # The Claude shape describes listed functions too.
         (
             ToolFamily.CLAUDE,
             True,
@@ -1298,7 +1278,6 @@ def _not_offered(name: str, use: str) -> str:
                 "Call `await describe_tool(...)` in `execute_code` programs.",
             ),
         ),
-        # Another shape's name of a tool that the agent has.
         (
             ToolFamily.CLAUDE,
             False,
@@ -1316,8 +1295,6 @@ def _not_offered(name: str, use: str) -> str:
                 "Call `await tools.bash(command=...)` in `execute_code` programs.",
             ),
         ),
-        # A strict schema's optional arguments, which accept null, are not
-        # listed as required.
         (
             ToolFamily.CLAUDE,
             True,
@@ -1350,7 +1327,6 @@ def _not_offered(name: str, use: str) -> str:
                 (ToolFamily.CLAUDE, "ask_user_question", "request_user_input"),
             )
         ),
-        # A tool that the agent does not have by any name.
         (
             ToolFamily.CLAUDE,
             False,

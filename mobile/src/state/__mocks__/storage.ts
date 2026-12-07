@@ -1,7 +1,3 @@
-/*
- * In-memory stand-in for the MMKV instances — the real module reaches for a native Nitro module
- * jest has no binary for.
- */
 interface FakeMMKV {
   getString: (key: string) => string | undefined;
   getBoolean: (key: string) => boolean | undefined;

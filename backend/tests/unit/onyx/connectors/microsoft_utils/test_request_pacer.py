@@ -149,9 +149,7 @@ def test_each_try_of_a_graph_get_takes_its_cost_and_a_429_is_reported(
 
     client.get_json(f"{GRAPH}/drives/d/items/i/children")
 
-    # Four tries of a children page, 2 RU each.
     assert limiter.costs == [2, 2, 2, 2]
-    # Only a 429 is a refusal for the rate. A Retry-After pauses on both.
     assert limiter.refusals == 1
     assert limiter.pauses == [7.0, 3.0]
     assert all(headers["User-Agent"] == MICROSOFT_USER_AGENT for headers in sent)
@@ -356,7 +354,6 @@ def test_a_target_that_keeps_expiring_fails_after_the_refreshes(
             lambda: "token", "d", "i", 1000, GRAPH, MicrosoftRequestPacer(limiter)
         )
 
-    # The first try and two refreshes.
     assert limiter.acquired.count((GRAPH_LIMITER_API, 1)) == 3
 
 
@@ -385,7 +382,6 @@ def test_an_sdk_client_takes_the_cost_of_each_request_and_reports_a_refusal(
         lambda: pacer,
     )
 
-    # The limiter comes after the credentials: the first request has none.
     sleep_and_retry(client.sites.root.get(), "get_root_site")
     assert limiter.costs == []
     assert sent[0]["User-Agent"] == MICROSOFT_USER_AGENT

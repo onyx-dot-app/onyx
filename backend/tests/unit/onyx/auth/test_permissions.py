@@ -40,11 +40,6 @@ def _request(token_scopes: list[Permission] | None = None) -> Request:
     return cast(Request, SimpleNamespace(state=state))
 
 
-# ---------------------------------------------------------------------------
-# resolve_effective_permissions
-# ---------------------------------------------------------------------------
-
-
 class TestResolveEffectivePermissions:
     def test_empty_set(self) -> None:
         assert resolve_effective_permissions(set()) == set()
@@ -104,8 +99,6 @@ class TestResolveEffectivePermissions:
         }
 
     def test_manage_connectors_chain(self) -> None:
-        # read:user_groups comes along because assigning a connector to groups is
-        # part of creating one — same reason manage:document_sets implies it.
         result = resolve_effective_permissions({"manage:connectors"})
         assert result == {
             "manage:connectors",
@@ -194,11 +187,6 @@ class TestResolveEffectivePermissions:
         assert "basic" not in result
 
 
-# ---------------------------------------------------------------------------
-# get_effective_permissions (expands implied at read time)
-# ---------------------------------------------------------------------------
-
-
 class TestGetEffectivePermissions:
     def setup_method(self) -> None:
         """Ensure EE mode is set so CE ungating does not interfere."""
@@ -255,7 +243,7 @@ class TestCEUngatedPermissions:
         user.effective_permissions = ["basic"]
         result = get_effective_permissions(user)
         assert Permission.ADD_AGENTS in result
-        assert Permission.READ_AGENTS not in result  # ADD_AGENTS doesn't grant see-all
+        assert Permission.READ_AGENTS not in result
         assert Permission.BASIC_ACCESS in result
 
     def test_empty_user_gets_ungated_permissions_in_ce(self) -> None:
@@ -263,7 +251,7 @@ class TestCEUngatedPermissions:
         user.effective_permissions = []
         result = get_effective_permissions(user)
         assert Permission.ADD_AGENTS in result
-        assert Permission.READ_AGENTS not in result  # ADD_AGENTS doesn't grant see-all
+        assert Permission.READ_AGENTS not in result
 
     def test_basic_user_does_not_get_ungated_permissions_in_ee(self) -> None:
         global_version.set_ee()
@@ -288,11 +276,6 @@ class TestCEUngatedPermissions:
 
     def test_ce_ungated_set_contains_add_agents(self) -> None:
         assert Permission.ADD_AGENTS in CE_UNGATED_PERMISSIONS
-
-
-# ---------------------------------------------------------------------------
-# require_permission (FastAPI dependency)
-# ---------------------------------------------------------------------------
 
 
 class TestRequirePermission:
@@ -470,7 +453,7 @@ class TestRequirePermissionScope:
 
     def _manager(self) -> MagicMock:
         user = MagicMock()
-        user.effective_permissions = ["basic"]  # no global manage token
+        user.effective_permissions = ["basic"]
         user.is_group_manager = True
         return user
 
@@ -482,7 +465,6 @@ class TestRequirePermissionScope:
 
     @pytest.mark.asyncio
     async def test_default_rejects_scoped_manager(self) -> None:
-        # allow_scope off (default) → no behavior change; manager lacks the token.
         user = self._manager()
         dep = require_permission(Permission.MANAGE_DOCUMENT_SETS)
         with pytest.raises(OnyxError):
@@ -505,7 +487,6 @@ class TestRequirePermissionScope:
 
     @pytest.mark.asyncio
     async def test_allow_scope_still_capped_by_token(self) -> None:
-        # Scope would admit, but a read:search-scoped PAT can't reach the token.
         user = self._manager()
         dep = require_permission(Permission.MANAGE_DOCUMENT_SETS, allow_scope=True)
         with pytest.raises(OnyxError):
@@ -559,7 +540,6 @@ class TestHasPermissionAuthority:
         )
 
     def test_global_outranks_scoped(self) -> None:
-        # holds the token globally AND is a manager → GLOBAL wins
         user = self._user(["manage:document_sets"], is_manager=True)
         assert (
             has_permission(user, Permission.MANAGE_DOCUMENT_SETS)
@@ -569,23 +549,13 @@ class TestHasPermissionAuthority:
     def test_has_global_permission_true_only_for_global(self) -> None:
         holder = self._user(["manage:document_sets"])
         assert has_global_permission(holder, Permission.MANAGE_DOCUMENT_SETS) is True
-        # SCOPED manager → not global
         manager = self._user(["basic"], is_manager=True)
         assert has_global_permission(manager, Permission.MANAGE_DOCUMENT_SETS) is False
-        # NONE → not global
         plain = self._user(["basic"])
         assert has_global_permission(plain, Permission.MANAGE_DOCUMENT_SETS) is False
 
 
-# ---------------------------------------------------------------------------
-# API-surface scope registration (pins the spec, not the impl)
-# ---------------------------------------------------------------------------
-
-
 class TestApiSurfaceScopeRegistration:
-    # Hardcoded spec: the complete implied-only set (4 READ_* capability reads
-    # + 6 API-surface scopes). Equality, not subset, so an accidentally
-    # over-broad set (a real capability made un-grantable) is also caught.
     EXPECTED_IMPLIED = {
         "read:connectors",
         "read:document_sets",
@@ -604,7 +574,6 @@ class TestApiSurfaceScopeRegistration:
         assert {p.value for p in Permission.IMPLIED} == self.EXPECTED_IMPLIED
 
     def test_non_toggleable_is_implied_plus_basic_admin_craft_and_plugins(self) -> None:
-        # manage:plugins is the curator role — resolved, never granted.
         assert {p.value for p in NON_TOGGLEABLE_PERMISSIONS} == (
             self.EXPECTED_IMPLIED
             | {"basic", "admin", "craft_sandbox", "manage:plugins"}
@@ -619,8 +588,6 @@ class TestApiSurfaceScopeRegistration:
             "use:llm_gateway",
         }
         assert IMPLIED_PERMISSIONS["write:chat"] == {"read:chat"}
-        # The craft role scope grants company-search and image generation, never
-        # the chat surfaces.
         assert IMPLIED_PERMISSIONS["craft_sandbox"] == {
             "read:search",
             "generate:image",
@@ -643,7 +610,6 @@ class TestLegacyManageSkillsAlias:
             '{"permissions": ["manage:skills"]}'
         )
         assert request.permissions == [Permission.MANAGE_PLUGINS]
-        # Still refused by the toggle endpoint, as the old value was.
         assert Permission.MANAGE_PLUGINS in NON_TOGGLEABLE_PERMISSIONS
 
     def test_user_with_old_value_keeps_access(self) -> None:
@@ -659,7 +625,6 @@ class TestLegacyManageSkillsAlias:
     async def test_token_with_old_scope_keeps_access(self) -> None:
         user = MagicMock()
         user.effective_permissions = ["admin"]
-        # As resolve_pat parses a stored scopes list.
         token_scopes = parse_permission_values(["manage:skills"])
 
         dep = require_permission(Permission.MANAGE_PLUGINS)

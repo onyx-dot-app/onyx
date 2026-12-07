@@ -180,7 +180,6 @@ def test_returns_only_callers_rows_and_aggregates(
     caller = str(uuid4())
     other = str(uuid4())
     window = _seed_current_window(db_session, caller)
-    # Same window, distinct model -> second per-day row for the caller.
     _seed_usage(
         db_session,
         caller,
@@ -213,10 +212,9 @@ def test_returns_only_callers_rows_and_aggregates(
     assert models["claude-3"]["output_tokens"] == 60
     assert models["claude-3"]["cache_read_tokens"] == 5
     assert models["claude-3"]["cache_creation_tokens"] == 7
-    # No row leaks the other user's 999s.
     assert all(r["input_tokens"] != 999 for r in body["per_day_by_model"])
 
-    assert body["window_cost_cents"] == pytest.approx(3.25)  # 1.25 + 2.0
+    assert body["window_cost_cents"] == pytest.approx(3.25)
     assert body["budget_cents"] is None
     assert body["budget_remaining_cents"] is None
     assert body["selected_model_price"] is None
@@ -376,7 +374,7 @@ def test_selected_model_price_known_model(
     caller = str(uuid4())
     _seed_current_window(db_session, caller)
     monkeypatch.setattr(cost_overrides, "get_current_tenant_id", lambda: "public")
-    cost_overrides.invalidate_override_cache()  # no override; price from litellm
+    cost_overrides.invalidate_override_cache()
     monkeypatch.setattr(
         "onyx.server.features.usage.api.fetch_role_model",
         lambda _db, _role: _StubModelConfig("gpt-6-sol", "openai"),
@@ -390,7 +388,6 @@ def test_selected_model_price_known_model(
     price = client.get("/user/usage").json()["selected_model_price"]
     assert price["model"] == "gpt-6-sol"
     assert price["provider"] == "openai"
-    # The catalog prices gpt-6-sol at $2.00 in / $10.00 out per 1M.
     assert price["input_per_mtok"] == pytest.approx(2.0)
     assert price["output_per_mtok"] == pytest.approx(10.0)
 
@@ -473,7 +470,6 @@ class TestGetModelPricePerMillion:
     ) -> None:
         monkeypatch.setattr(cost_overrides, "get_current_tenant_id", lambda: "public")
         config_id = _seed_model_configuration(db_session)
-        # Clear tenant override cache between tests.
         cost_overrides.invalidate_override_cache()
         price = get_model_price_per_million(
             "gpt-6-sol", "openai", db_session, model_configuration_id=config_id
@@ -515,7 +511,7 @@ def test_budget_reflects_user_cost_limit(
 ) -> None:
 
     caller = str(uuid4())
-    _seed_current_window(db_session, caller)  # records 1.25c of cost
+    _seed_current_window(db_session, caller)
     db_session.add(
         TokenRateLimit(
             enabled=True,
@@ -534,7 +530,7 @@ def test_budget_reflects_user_cost_limit(
         TestClient(_make_app(db_session, _StubUser(caller))).get("/user/usage").json()
     )
     assert body["budget_cents"] == pytest.approx(100.0)
-    assert body["budget_remaining_cents"] == pytest.approx(98.75)  # 100 - 1.25
+    assert body["budget_remaining_cents"] == pytest.approx(98.75)
     assert body["budget_period"] == TokenRateLimitPeriod.WEEKLY.value
     assert body["budget_reset_at"] == get_period_window_reset(
         datetime.datetime.now(datetime.timezone.utc), TokenRateLimitPeriod.WEEKLY
@@ -547,7 +543,7 @@ def test_budget_reflects_global_cost_limit(
 
     caller = str(uuid4())
     other = str(uuid4())
-    window = _seed_current_window(db_session, caller)  # caller records 1.25c
+    window = _seed_current_window(db_session, caller)
     # A GLOBAL budget sums tenant-wide cost, so another user's spend in the same
     # window must count against the caller's remaining headroom too.
     _seed_usage(
@@ -571,7 +567,6 @@ def test_budget_reflects_global_cost_limit(
         TestClient(_make_app(db_session, _StubUser(caller))).get("/user/usage").json()
     )
     assert body["budget_cents"] == pytest.approx(100.0)
-    # Includes both users' spend because this is a global limit.
     assert body["budget_remaining_cents"] == pytest.approx(93.75)
 
 
@@ -606,7 +601,6 @@ def test_available_model_prices_lists_priced_models(
     assert prices["gpt-6-sol"]["input_per_mtok"] == pytest.approx(2.0)
     assert prices["gpt-6-sol"]["output_per_mtok"] == pytest.approx(10.0)
     assert "cache_per_mtok" in prices["gpt-6-sol"]
-    # An unpriced model is skipped, not surfaced with null prices.
     assert "totally-unknown-model-xyz" not in prices
     assert "gpt-6-luna" not in prices
 
@@ -653,7 +647,7 @@ def test_budget_reflects_group_cost_limit(
 ) -> None:
 
     caller = str(uuid4())
-    _seed_current_window(db_session, caller)  # records 1.25c of cost
+    _seed_current_window(db_session, caller)
     limit = TokenRateLimit(
         enabled=True,
         token_budget=None,
@@ -673,4 +667,4 @@ def test_budget_reflects_group_cost_limit(
         TestClient(_make_app(db_session, _StubUser(caller))).get("/user/usage").json()
     )
     assert body["budget_cents"] == pytest.approx(100.0)
-    assert body["budget_remaining_cents"] == pytest.approx(98.75)  # 100 - 1.25
+    assert body["budget_remaining_cents"] == pytest.approx(98.75)

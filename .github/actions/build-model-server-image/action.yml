@@ -76,8 +76,6 @@ runs:
       with:
         ecr-registry: ${{ inputs.ecr-registry }}
 
-    # Dockerfile.model_server defaults to the public Python bases. CI builds ship on the
-    # hardened DHI equivalents, passed as build args below.
     - name: Resolve Docker Hardened Image bases
       uses: ./.github/actions/dhi-base-images
       with:
@@ -113,14 +111,9 @@ runs:
           BASE_IMAGE_REGISTRY=${{ env.BASE_IMAGE_REGISTRY }}
           ${{ env.DHI_PYTHON_BUILD_ARGS }}
         tags: ${{ inputs.runs-on-ecr-cache }}:${{ inputs.tag-prefix }}-${{ inputs.run-id }}
-        # Reproducible builds would otherwise retag one digest every run and hit ECR's 1000-tags-per-image cap.
         labels: ci.run-id=${{ inputs.run-id }}
-        # Attestations attach as ECR referrers to the image digest, which is
-        # stable across runs and caps out at 100 per subject.
         provenance: false
         sbom: false
-        # Any pull_request job can push to the RunsOn ECR cache, so only fork PR runs,
-        # which get no secrets, import it. Other runs import only the published image.
         cache-from: |
           ${{ github.event.pull_request.head.repo.fork && format('type=registry,ref={0}:model-server-cache-{1}', inputs.runs-on-ecr-cache, inputs.github-sha) || '' }}
           ${{ github.event.pull_request.head.repo.fork && format('type=registry,ref={0}:model-server-cache-{1}', inputs.runs-on-ecr-cache, steps.format-branch.outputs.cache-suffix) || '' }}

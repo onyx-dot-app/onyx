@@ -27,7 +27,6 @@ def script(mock_llm_server: str) -> Generator[MockLLMScript, None, None]:
 
 @pytest.fixture(autouse=True)
 def _no_env_injection() -> Generator[None, None, None]:
-    # Env injection reads a deployment setting; off means invoke() does not stream.
     with patch("onyx.llm.multi_llm._env_injection_enabled", return_value=False):
         yield
 

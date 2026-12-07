@@ -13,7 +13,6 @@ from sqlalchemy.orm import Session
 
 ORGANIZATION_LIBRARY_ID = UUID("00000000-0000-4000-8000-00000000011b")
 
-# (user id or group id, permission or enabled flag)
 AccessRow = tuple[UUID | int, str | bool]
 
 
@@ -68,8 +67,6 @@ def plugin_access_mismatches(
             continue
         if plugin.author_user_id != skill.author_user_id:
             problems.append(f"{skill_id}: author differs")
-        # The legacy column has no NOT_AVAILABLE and no "no own setting"; it
-        # holds AVAILABLE for an explicit AVAILABLE, NOT_AVAILABLE or none.
         expected_policy = (
             None
             if skill.installation_policy == "AVAILABLE"
@@ -107,7 +104,6 @@ def plugin_access_mismatches(
             "group shares",
             "SELECT skill_id, user_group_id, permission FROM skill__user_group "
             "WHERE skill_id = ANY(:ids)",
-            # A row with no permission holds only a group install setting.
             "SELECT plugin_id, user_group_id, permission FROM plugin__user_group "
             "WHERE plugin_id = ANY(:ids) AND permission IS NOT NULL",
         ),

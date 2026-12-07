@@ -22,7 +22,6 @@ def _message(message_id: int, message_type: MessageType, text: str) -> MessageSn
 
 
 def test_an_automatic_follow_up_pairs_with_no_question_and_keeps_later_pairs() -> None:
-    # The follow-up's hidden question is removed before pairing.
     snapshot = ChatSessionSnapshot(
         id=uuid4(),
         user_email="reader@example.com",

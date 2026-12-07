@@ -9,7 +9,6 @@ def test_expiring_lock_ttl_steal_and_stale_release() -> None:
     assert first is not None
     assert lock.try_acquire() is None
 
-    # Expiry lets a new holder steal the hold.
     now[0] = 61.0
     second = lock.try_acquire()
     assert second is not None
@@ -20,6 +19,5 @@ def test_expiring_lock_ttl_steal_and_stale_release() -> None:
 
     lock.release(second)
     assert not lock.held()
-    # A duplicate release stays a no-op.
     lock.release(second)
     assert not lock.held()

@@ -12,14 +12,12 @@ import {
   type ChatSessionSummary,
 } from "@/api/chat/sessions";
 
-// `jest.mock` is hoisted above the imports by babel-jest.
 jest.mock("@/api/client");
 jest.mock("@/state/session", () => ({
   useSession: (selector: (s: { serverUrl: string | null }) => unknown) =>
     selector({ serverUrl: "https://example.test" }),
 }));
 
-// generic `apiFetch<T>` makes jest.mocked() infer `never`; cast to a concrete Mock.
 const apiFetchMock = apiFetch as unknown as Mock<
   (path: string, init?: ApiFetchInit) => Promise<unknown>
 >;
@@ -98,7 +96,6 @@ describe("useChatSessions", () => {
   });
 });
 
-// Older servers name a running stream without `response_ids`.
 describe("running streams from older servers", () => {
   beforeEach(() => {
     apiFetchMock.mockReset();

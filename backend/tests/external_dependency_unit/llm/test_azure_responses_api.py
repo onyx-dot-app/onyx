@@ -26,12 +26,8 @@ from tests.utils.secret_names import TestSecret
 
 pytestmark = pytest.mark.nightly
 
-# An Azure deployment name, not a model choice: the only chat deployment on
-# the shared test resource that AZURE_API_URL points at.
 _CHAT_DEPLOYMENT = "gpt-4o"
 
-# A dated api-version, as admins configure for Azure chat completions. Before
-# the v1-surface fix this routed responses-bridge calls to the legacy surface.
 _DATED_API_VERSION = "2025-03-01-preview"
 
 
@@ -70,8 +66,6 @@ def _assert_v1_surface(urls: list[str], api_base: str) -> None:
     assert azure_urls, f"no request reached the Azure resource; saw: {urls}"
     for url in azure_urls:
         assert "/openai/v1/responses" in url, f"legacy responses surface used: {url}"
-        # Any v1 value is fine (AZURE_DEFAULT_RESPONSES_API_VERSION can pick
-        # among them); a dated value here would mean the legacy surface.
         api_version = parse_qs(urlparse(url).query).get("api-version", [""])[0]
         assert api_version in _AZURE_V1_API_VERSIONS, f"non-v1 api-version: {url}"
 

@@ -76,7 +76,6 @@ def engine(user_ids: list[UUID]) -> Generator[Engine, None, None]:
                     text("DELETE FROM external_app WHERE id = ANY(:ids)"),
                     {"ids": [row.external_app_id for row in kind_rows]},
                 )
-                # tool_user_fk has no ON DELETE CASCADE in the database.
                 for statement in (
                     "DELETE FROM tool WHERE user_id = ANY(:ids)",
                     "DELETE FROM persona WHERE user_id = ANY(:ids)",
@@ -226,7 +225,6 @@ def test_a_prefix_pattern_app_becomes_a_rest_app_in_place(
         row = rows[ids[role]]
         assert row.external_app_id is None
         assert row.base_url == base_url
-        # The previous release reads the same spec from the tool row.
         assert json.loads(row.openapi_document) == row.openapi_schema
         assert row.openapi_schema["servers"] == [{"url": base_url}]
         assert row.openapi_schema["paths"] == {}
@@ -248,7 +246,6 @@ def test_a_prefix_pattern_app_becomes_a_rest_app_in_place(
             assert integration is not None
             config = ApiKindHandler().load_config(integration, db_session)
             assert (config.shape, config.base_url) == (ApiShape.OPENAPI, base_url)
-            # The saved sign-in still goes on each request.
             credentials = resolve_call_credentials(integration, user, db_session)
             assert isinstance(credentials, CallCredentials), credentials
             assert dict(credentials.headers) == {"X-Token": f"{integration.name}-token"}

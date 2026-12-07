@@ -74,15 +74,12 @@ def test_gateway_substring_lookalikes_stay_noop() -> None:
 
 
 def test_bedrock_cache_capable_models_get_anthropic_adapter() -> None:
-    # LiteLLM translates cache_control into Converse cachePoint blocks, so the
-    # Anthropic-style marker works for any cache-capable Bedrock model.
     for provider in ("bedrock", "bedrock_converse"):
         adapter: PromptCacheProvider = get_provider_adapter(
             _config(provider, "anthropic.claude-sonnet-4-5-20250929-v1:0")
         )
         assert isinstance(adapter, AnthropicPromptCacheProvider), provider
 
-        # Cross-region inference profile names resolve too.
         adapter = get_provider_adapter(
             _config(provider, "us.anthropic.claude-sonnet-4-5-20250929-v1:0")
         )
@@ -98,8 +95,6 @@ def test_bedrock_nova_models_get_anthropic_adapter() -> None:
 
 
 def test_bedrock_non_cacheable_models_stay_noop() -> None:
-    # Claude 3.5 Sonnet v1 predates prompt caching — a name-substring match
-    # would mark it anyway and the Converse call would fail on cachePoint.
     for provider in ("bedrock", "bedrock_converse"):
         for name in (
             "anthropic.claude-3-5-sonnet-20240620-v1:0",
@@ -166,7 +161,6 @@ def test_vertex_claude_request_body_carries_cache_control() -> None:
     ephemeral = {"type": "ephemeral"}
     assert [block["text"] for block in body["system"]] == ["shared head", "user info"]
     assert body["system"][0]["cache_control"] == ephemeral
-    # The context breakpoint ends before the newest question in the prefix.
     assert body["system"][1]["cache_control"] == ephemeral
     earlier_question, earlier_answer, new_question = body["messages"]
     assert "cache_control" not in earlier_question["content"][-1]

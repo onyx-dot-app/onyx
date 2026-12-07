@@ -40,7 +40,6 @@ from onyx.server.documents.models import CCPairRunLevel, CCPairRunsResponse
 from tests.external_dependency_unit.conftest import create_test_user, delete_test_user
 from tests.external_dependency_unit.indexing_helpers import cleanup_cc_pair
 
-# The perm sync kinds come from the EE-only sync_params helpers.
 pytestmark = pytest.mark.usefixtures("enable_ee")
 
 _T0 = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -70,7 +69,6 @@ def cc_pair(db_session: Session) -> Generator[ConnectorCredentialPair, None, Non
         input_type=InputType.POLL,
         connector_specific_config={},
         refresh_freq=None,
-        # Scheduled to prune, so the feed lists the pruning kind.
         prune_freq=86400,
     )
     db_session.add(connector)
@@ -89,7 +87,6 @@ def cc_pair(db_session: Session) -> Generator[ConnectorCredentialPair, None, Non
     db_session.commit()
     yield pair
     db_session.rollback()
-    # IndexAttemptError has no FK cascade, so its rows go first.
     for model in (IndexAttemptError, IndexAttempt, DocPermissionSyncAttempt):
         db_session.query(model).filter(
             model.connector_credential_pair_id == pair.id
@@ -262,7 +259,6 @@ def test_the_latest_sync_with_errors_stays_open(
     assert _keys(_closed_errors(db_session, admin, cc_pair)) == [
         (CCPairRunKind.DOC_PERMISSION_SYNC, older.id)
     ]
-    # Resolve all shown on the open errors level marks only the open run.
     count = get_resolvable_cc_pair_runs_count(
         cc_pair_id=cc_pair.id,
         level=CCPairRunLevel.ERRORS,
@@ -295,7 +291,6 @@ def test_a_later_sync_supersedes_a_stopped_sync_with_errors(
     stopped = _doc_sync(db_session, cc_pair, 1, PermissionSyncStatus.CANCELED, 4)
     stopped_key = (CCPairRunKind.DOC_PERMISSION_SYNC, stopped.id)
 
-    # A clean sync before the stopped one leaves it open.
     assert _keys(_open_errors(db_session, admin, cc_pair)) == [stopped_key]
 
     _doc_sync(db_session, cc_pair, 2, PermissionSyncStatus.SUCCESS)

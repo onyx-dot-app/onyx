@@ -66,10 +66,8 @@ function DocumentIndexingCard({
   activityLinks,
 }: DocumentIndexingCardProps) {
   const t = useTranslations("admin.connector");
-  // The chart's own request: hidden, the card keeps its last bar count and polls on, so data brings it back.
   const throughput = useCCPairThroughput(ccPairId, timeWindow.window);
   const { data: latestIndexAttempts } = useLatestIndexAttempt(ccPairId);
-  // keepPreviousData holds the last empty response through a failed poll or a new key's load, so an error or a pending request keeps the card up.
   if (
     throughput.error === undefined &&
     throughput.data !== undefined &&
@@ -100,14 +98,12 @@ function DocumentIndexingCard({
             gap={1}
             height="fit"
           >
-            {/* The figure gives way to the picker, so the picker keeps the first line and a picked span's longer label never pushes the chart down. */}
             <Section
               flexDirection="row"
               alignItems="start"
               justifyContent="start"
               width="auto"
               height="fit"
-              // basis-0 lets the figure give way, since width="auto" adds shrink-0.
               className="min-w-0 grow basis-0"
               wrap
             >
@@ -133,7 +129,6 @@ function DocumentIndexingCard({
               />
             </Section>
           </Section>
-          {/* The chart sits 12 px in from the card's sides and from the row above. */}
           <Section
             padding={2}
             alignItems="stretch"

@@ -369,7 +369,6 @@ func TestRunCompare_reportsFailures(t *testing.T) {
 	shotWriteFiles(t, corrupt, map[string]string{"page.png": "not a png"})
 	file := filepath.Join(dir, "file")
 	shotWriteFiles(t, dir, map[string]string{"file": ""})
-	// A directory where the report file should go.
 	reportDir := filepath.Join(dir, "blocked")
 	if err := os.MkdirAll(filepath.Join(reportDir, "index.html"), 0o755); err != nil {
 		t.Fatal(err)

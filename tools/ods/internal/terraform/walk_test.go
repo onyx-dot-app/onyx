@@ -21,7 +21,6 @@ func TestDiscover(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "main.tf"))
 	writeFile(t, filepath.Join(dir, "modules", "vpc", "main.tf"))
 	writeFile(t, filepath.Join(dir, "modules", "vpc", "README.md"))
-	// Vendored providers are not ours to check.
 	writeFile(t, filepath.Join(dir, ".terraform", "modules", "vendored.tf"))
 	writeFile(t, filepath.Join(dir, "node_modules", "pkg", "fixture.tf"))
 
@@ -53,8 +52,6 @@ func TestDiscoverExplicitPaths(t *testing.T) {
 	writeFile(t, md)
 	writeFile(t, vendored)
 
-	// A non-Terraform file and a vendored one are dropped even when named
-	// explicitly, because pre-commit passes whatever the commit touched.
 	got, err := Discover([]string{tf, md, vendored, tf})
 	if err != nil {
 		t.Fatal(err)

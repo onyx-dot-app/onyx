@@ -11,12 +11,9 @@ function Page() {
   const searchParams = useSearchParams();
   const error = searchParams.get("error") || null;
   const isStale = isStaleSsoStateError(error);
-  // Render nothing until the effect decides, so a restart never shows the error.
   const [restartSkipped, setRestartSkipped] = useState(false);
   // Dev StrictMode re-runs the effect, whose second run must not see its own claim.
   const restartStarted = useRef(false);
-  // `go` drops `?error` from the URL before the login page renders; stay blank
-  // until it does.
   const [restarting, setRestarting] = useState(false);
 
   useEffect(() => {

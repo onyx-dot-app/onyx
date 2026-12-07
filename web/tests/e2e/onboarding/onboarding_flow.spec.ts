@@ -34,19 +34,16 @@ async function deleteAllProviders(client: OnyxApiClient): Promise<void> {
 async function createFreshAdmin(
   page: Page
 ): Promise<{ email: string; password: string }> {
-  // First, log in as the existing admin so we can promote the new user
   await page.context().clearCookies();
   const { email, password } = await loginAsRandomUser(page, {
     setDisplayName: false,
   });
 
-  // Now promote the new user to admin via the existing admin
   await page.context().clearCookies();
   await loginAs(page, "admin");
   const adminClient = new OnyxApiClient(page.request);
   await adminClient.addUserToAdminGroup(email);
 
-  // Log back in as the new admin
   await page.context().clearCookies();
   await apiLogin(page, email, password);
 
@@ -63,18 +60,15 @@ async function createFreshUser(
 test.describe("Onboarding Flow @exclusive", () => {
   test.describe("Scenario 1: Admin WITHOUT LLM providers", () => {
     test.beforeEach(async ({ page }) => {
-      // Delete all providers first (as existing admin)
       await page.context().clearCookies();
       await loginAs(page, "admin");
       const adminClient = new OnyxApiClient(page.request);
       await deleteAllProviders(adminClient);
 
-      // Create a fresh admin user (no chat history)
       await createFreshAdmin(page);
     });
 
     test.afterEach(async ({ page }) => {
-      // Restore providers
       await page.context().clearCookies();
       await loginAs(page, "admin");
       const adminClient = new OnyxApiClient(page.request);
@@ -107,7 +101,6 @@ test.describe("Onboarding Flow @exclusive", () => {
 
       const chatInput = page.locator("#onyx-chat-input");
       await expect(chatInput).toBeVisible();
-      // The Disabled region that contains the input, however deep it sits.
       const disabledWrapper = page
         .locator("[data-opal-disabled]")
         .filter({ has: chatInput });
@@ -157,15 +150,12 @@ test.describe("Onboarding Flow @exclusive", () => {
 
       const sessionId = await client.createChatSession("Onboarding return");
       try {
-        // The user arrives after the first render
         const loaderTop = await namePromptPage.gotoBeforeUserLoads();
         await expect(namePromptPage.onboardingHeader).toBeVisible();
         const freshTop = await namePromptPage.composer.settledInputTop();
-        // The input replaces its placeholder in place
         expect(Math.abs(freshTop - loaderTop)).toBeLessThanOrEqual(2);
 
         await namePromptPage.gotoChat(sessionId);
-        // From the chat's layout, where the bottom row is empty
         await new AppSidebarPage(page).newSession();
         await expect(namePromptPage.onboardingHeader).toBeVisible();
         await expect
@@ -173,7 +163,6 @@ test.describe("Onboarding Flow @exclusive", () => {
             Math.abs((await namePromptPage.composer.inputTop()) - freshTop)
           )
           .toBeLessThanOrEqual(2);
-        // Stops there instead of sliding through
         expect(
           Math.abs((await namePromptPage.composer.settledInputTop()) - freshTop)
         ).toBeLessThanOrEqual(2);
@@ -186,7 +175,6 @@ test.describe("Onboarding Flow @exclusive", () => {
       page,
     }) => {
       const namePromptPage = new OnboardingNamePromptPage(page);
-      // The page mounts only after a retry of the agents request
       await namePromptPage.gotoAfterAgentsFail();
       await expect(namePromptPage.onboardingHeader).toBeVisible();
       const welcomeTop = await namePromptPage.composer.settledInputTop();
@@ -201,13 +189,11 @@ test.describe("Onboarding Flow @exclusive", () => {
 
   test.describe("Scenario 2: Admin WITH LLM providers", () => {
     test.beforeEach(async ({ page }) => {
-      // Ensure provider exists
       await page.context().clearCookies();
       await loginAs(page, "admin");
       const adminClient = new OnyxApiClient(page.request);
       await adminClient.ensurePublicProvider();
 
-      // Create a fresh admin user
       await createFreshAdmin(page);
     });
 
@@ -231,7 +217,6 @@ test.describe("Onboarding Flow @exclusive", () => {
       });
 
       const chatInput = page.locator("#onyx-chat-input");
-      // No disabled region contains the input.
       await expect(
         page.locator('[aria-disabled="true"]').filter({ has: chatInput })
       ).toHaveCount(0);
@@ -240,18 +225,15 @@ test.describe("Onboarding Flow @exclusive", () => {
 
   test.describe("Scenario 3: Non-admin WITHOUT LLM providers", () => {
     test.beforeEach(async ({ page }) => {
-      // Delete all providers (as existing admin)
       await page.context().clearCookies();
       await loginAs(page, "admin");
       const adminClient = new OnyxApiClient(page.request);
       await deleteAllProviders(adminClient);
 
-      // Create a fresh non-admin user
       await createFreshUser(page);
     });
 
     test.afterEach(async ({ page }) => {
-      // Restore providers
       await page.context().clearCookies();
       await loginAs(page, "admin");
       const adminClient = new OnyxApiClient(page.request);
@@ -259,7 +241,6 @@ test.describe("Onboarding Flow @exclusive", () => {
     });
 
     test("shows the member onboarding flow", async ({ page }) => {
-      // loginAsRandomUser already navigates to /app
       const onboarding = new OnboardingNamePromptPage(page);
       await expect(onboarding.onboardingFlow).toBeVisible({ timeout: 15000 });
     });
@@ -269,7 +250,6 @@ test.describe("Onboarding Flow @exclusive", () => {
       await expect(onboarding.onboardingHeader).toBeVisible({ timeout: 15000 });
       await onboarding.enterFullName("Test User");
 
-      // The name step leads straight to the last step.
       await expect(
         onboarding.onboardingHeader.getByRole("button", {
           name: "Finish Setup",
@@ -286,7 +266,6 @@ test.describe("Onboarding Flow @exclusive", () => {
       });
 
       const chatInput = page.locator("#onyx-chat-input");
-      // The Disabled region that contains the input, however deep it sits.
       const disabledWrapper = page
         .locator("[data-opal-disabled]")
         .filter({ has: chatInput });
@@ -299,18 +278,15 @@ test.describe("Onboarding Flow @exclusive", () => {
 
   test.describe("Scenario 4: Non-admin WITH LLM providers", () => {
     test.beforeEach(async ({ page }) => {
-      // Ensure provider exists
       await page.context().clearCookies();
       await loginAs(page, "admin");
       const adminClient = new OnyxApiClient(page.request);
       await adminClient.ensurePublicProvider();
 
-      // Create a fresh non-admin user
       await createFreshUser(page);
     });
 
     test("shows the onboarding flow when name not set", async ({ page }) => {
-      // loginAsRandomUser already navigates to /app
       const onboarding = new OnboardingNamePromptPage(page);
       await expect(onboarding.onboardingFlow).toBeVisible({ timeout: 15000 });
     });
@@ -321,7 +297,6 @@ test.describe("Onboarding Flow @exclusive", () => {
       });
 
       const chatInput = page.locator("#onyx-chat-input");
-      // No disabled region contains the input.
       await expect(
         page.locator('[aria-disabled="true"]').filter({ has: chatInput })
       ).toHaveCount(0);
@@ -336,7 +311,6 @@ test.describe("Onboarding Flow @exclusive", () => {
       await onboarding.enterFullName("E2E User");
       await onboarding.finishOnboarding();
 
-      // The name step saves the full name, so a page load keeps it.
       await expect
         .poll(async () => (await onboarding.fetchPersonalization()).name)
         .toBe("E2E User");

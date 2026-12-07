@@ -58,16 +58,10 @@ class PendingToolInput(BaseModel):
     request_id: str
     prompt: str
     mode: InputMode
-    # The run's ToolApprovals opened the request; only that owner answers or
-    # withdraws it. The runtime sets it.
     approval: bool = False
-    # How the requester names the action, for display.
     display_name: str | None = None
-    # What the requester shows of the call; None shows the call's arguments.
     display_arguments: dict[str, JsonValue] | None = None
-    # The integration of the action, for display.
     app_name: str | None = None
-    # Whether the user can approve the action for the rest of the chat.
     can_approve_for_chat: bool = True
 
 
@@ -80,8 +74,6 @@ class HumanToolAnswer(BaseModel):
     request_id: str
     decision: InputDecision
     result: ToolResult | None = None
-    # A standing approval also approves later calls of the same action; the
-    # application that answers applies it to those calls.
     standing: bool = False
 
     @model_validator(mode="after")
@@ -258,26 +250,13 @@ class ToolInvocation:
     ) -> None:
         self.call_id = call_id
         self.call_index = call_index
-        # A copy of the recorded call's arguments, or a merge of several
-        # calls'; the tool owns it.
         self.arguments = arguments
         self.cancellation = cancellation
         self.update = update
-        # The model's view of the conversation, after compaction: the run's
-        # message objects, tool results with their details. Read only.
         self.messages = messages
-        # Every recorded tool result of the conversation before this call, with
-        # details and without compaction, oldest first: earlier steps, then this
-        # step's completed results in call order. For state derived from the
-        # whole conversation. Read only.
         self.recorded_results = recorded_results
-        # Attributes of the call's tracing span.
         self.trace_metadata = trace_metadata
-        # Decides the calls that the tool makes for the model, such as a
-        # program's tool calls; None when no hook or approval decides calls.
         self.nested_calls = nested_calls
-        # The run's work, which work that outlives this call joins; see
-        # "Suspend and accept input" in agents/README.md for how it holds the run.
         self.run_work = run_work
         self._agents = agents
 
@@ -335,22 +314,13 @@ class AgentTool:
         self.definition = definition
         self.execute = execute
         self.result_from_children = result_from_children
-        # Continues a call that returned NestedInputWait, with the answers to
-        # its requests in their order; it does not repeat `execute`.
         self.resume_with_input = resume_with_input
-        # Continues the calls that the tool made for the model whose open
-        # requests have answers, such as a background program's, with the
-        # answers of the requests that `invocation`'s call opened. Returns
-        # the IDs of the requests it took; the run ends those. The others
-        # stay open, and the run offers them again later.
         self.continue_open_input = continue_open_input
         self.execution_mode = execution_mode
         self.sequence_group = sequence_group
         self.merge_arguments = merge_arguments
         self.interrupted_result = interrupted_result
         self.display_name = display_name
-        # Names of calls, this tool's own or those it makes for the model, that
-        # wait for the user's approval before they run.
         self.approval_required = frozenset(approval_required)
 
     def snapshot(self) -> "AgentTool":

@@ -32,13 +32,11 @@ def go(filename: str, tagged_for_docs: str | None = None) -> None:
         routes=app.routes,
     )
 
-    # Output tagged version for docs if requested
     if tagged_for_docs:
         with open(tagged_for_docs, "w") as f:
             json.dump(schema, f)
         print(f"Wrote tagged OpenAPI schema to {tagged_for_docs}")
 
-    # Output stripped version (default) for client generation
     stripped = strip_tags_from_schema(schema)
     with open(filename, "w") as f:
         json.dump(stripped, f)
@@ -51,14 +49,12 @@ def strip_tags_from_schema(schema: dict) -> dict:
 
     schema = copy.deepcopy(schema)
 
-    # Remove tags from all operations
     if "paths" in schema:
         for path_item in schema["paths"].values():
             for operation in path_item.values():
                 if isinstance(operation, dict) and "tags" in operation:
                     del operation["tags"]
 
-    # Remove top-level tags definition
     if "tags" in schema:
         del schema["tags"]
 
@@ -71,7 +67,6 @@ def generate_client(openapi_json_path: str, strip_tags: bool = True) -> None:
 
     output_dir = os.path.join(os.path.dirname(openapi_json_path), "onyx_openapi_client")
 
-    # Optionally strip tags so all endpoints go under DefaultApi
     schema_path = openapi_json_path
     if strip_tags:
         with open(openapi_json_path) as f:
@@ -109,7 +104,6 @@ def generate_client(openapi_json_path: str, strip_tags: bool = True) -> None:
                 file=sys.stderr,
             )
     finally:
-        # Clean up temp file if we created one
         if strip_tags and schema_path != openapi_json_path:
             os.unlink(schema_path)
 
@@ -135,7 +129,6 @@ def main() -> None:
     go(args.filename, tagged_for_docs=args.tagged_for_docs)
 
     if args.generate_python_client:
-        # Schema is already stripped by go(), no need to strip again
         generate_client(args.filename, strip_tags=False)
 
 

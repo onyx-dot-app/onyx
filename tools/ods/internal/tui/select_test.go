@@ -71,7 +71,6 @@ func TestRunSelect_highlightsTheCursorRowOnly(t *testing.T) {
 	if hasAttr(f.style(0, 2), tcell.AttrReverse) {
 		t.Error("expected other rows not to be reversed")
 	}
-	// The bar spans the longest option plus the "  > " prefix and one space.
 	barWidth := len("  > ") + len("alpha") + 1
 	if !hasAttr(f.style(barWidth-1, 3), tcell.AttrReverse) || hasAttr(f.style(barWidth, 3), tcell.AttrReverse) {
 		t.Errorf("expected the highlight to end at column %d", barWidth)
@@ -82,8 +81,6 @@ func TestRunSelect_highlightsTheCursorRowOnly(t *testing.T) {
 }
 
 func TestRunSelect_clipsToASmallScreen(t *testing.T) {
-	// Height 5 leaves one list row between the title and the footer; width 6
-	// cuts the rows short.
 	_, frames, _ := runSelectScript(t, 6, 5, 0, script{}.key(tcell.KeyEnter))
 	f := frames[0]
 
@@ -131,7 +128,6 @@ func TestRunSelect_failsOnATerminalError(t *testing.T) {
 }
 
 func TestSelect_rejectsAnEmptyOptionList(t *testing.T) {
-	// The check runs before any terminal is opened.
 	got, err := Select("Pick one", nil, 0)
 	if got != -1 || err == nil {
 		t.Fatalf("expected (-1, error), got (%d, %v)", got, err)

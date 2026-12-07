@@ -37,8 +37,6 @@ class _InternalServerErrorHandler(BaseHTTPRequestHandler):
 @pytest.fixture
 def failing_site_url(monkeypatch: pytest.MonkeyPatch) -> Generator[str, None, None]:
     """A loopback site that answers every request with HTTP 500."""
-    # The spawned docfetching process reads this at import, so its web
-    # connector may reach loopback.
     monkeypatch.setenv("OPEN_URL_VALIDATE_SSRF", "false")
     server = HTTPServer(("127.0.0.1", 0), _InternalServerErrorHandler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -115,8 +113,6 @@ def test_validation_5xx_fails_the_attempt_with_the_real_error(
 ) -> None:
     attempt = _add_attempt(db_session, web_cc_pair, cancellation_requested=False)
 
-    # The watchdog raises when it reads the child's exit code. It can also see
-    # the finalized attempt first and stop the child without raising.
     with contextlib.suppress(RuntimeError):
         _run_watchdog(attempt)
 
@@ -174,7 +170,6 @@ def test_a_terminal_status_is_kept_under_the_row_lock(
     web_cc_pair: ConnectorCredentialPair,
 ) -> None:
     attempt = _add_attempt(db_session, web_cc_pair, cancellation_requested=False)
-    # This session keeps the row loaded as NOT_STARTED while another writer finalizes it.
     assert _reload(db_session, attempt.id).status == IndexingStatus.NOT_STARTED
     with get_session_with_current_tenant() as other_session:
         other_session.execute(

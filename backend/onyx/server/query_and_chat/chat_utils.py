@@ -15,13 +15,8 @@ from onyx.file_processing.file_types import (
 from onyx.file_processing.zip_limits import ZipSizeLimitError
 from onyx.file_store.models import ChatFileType
 
-# Per-sheet cap on CSV text returned for in-chat spreadsheet previews. Sheets are
-# truncated (at a row boundary) beyond this to keep preview payloads bounded.
 MAX_PREVIEW_CHARS_PER_SHEET = 500_000
-# Cap on the CSV text of all sheets of one preview, so a workbook of many large
-# sheets also gets a bounded payload.
 MAX_PREVIEW_CHARS_TOTAL = 2_000_000
-# Previews parse inside the request, so they get a tighter decompression budget.
 MAX_PREVIEW_DECOMPRESSED_BYTES = 100 * 1024 * 1024
 
 
@@ -89,7 +84,6 @@ def parse_spreadsheet_for_preview(
         truncated = csv_text.endswith(XLSX_TRUNCATION_MARKER)
         if truncated:
             csv_text = csv_text.removesuffix(XLSX_TRUNCATION_MARKER).rstrip("\n")
-        # The total budget, not the sheet cap, cuts this sheet
         budget_cut = len(csv_text) > budget and budget <= MAX_PREVIEW_CHARS_PER_SHEET
         limit = min(MAX_PREVIEW_CHARS_PER_SHEET, budget)
         if len(csv_text) > limit:

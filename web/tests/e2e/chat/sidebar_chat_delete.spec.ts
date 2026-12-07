@@ -18,7 +18,6 @@ test.describe("Sidebar chat delete", () => {
   });
 
   test.afterEach(async ({ page }) => {
-    // Soft: the test deletes the chat when it passes.
     await new OnyxApiClient(page.request).deleteChatSession(chatId);
   });
 
@@ -52,7 +51,6 @@ test.describe("Sidebar chat delete", () => {
       const sidebar = new AppSidebarPage(page);
       await chatPage.goto(chatId);
 
-      // The sidebar unfolds the open chat's project, so the row is visible.
       const row = sidebar.chatRow(CHAT_NAME);
       await row.delete();
 

@@ -49,7 +49,6 @@ const textClassNames = {
   skeleton: "line-item-text-skeleton",
 } as const;
 
-// Label fonts per variant. The variant classes above only set the color.
 const textFonts: Record<keyof typeof textClassNames, TextFont> = {
   main: "main-ui-muted",
   strikethrough: "main-ui-muted",
@@ -80,7 +79,6 @@ export interface LineItemProps extends Omit<
    * (e.g. Radix Select.Item) to avoid nested focus targets.
    */
   interactive?: boolean;
-  // line-item variants
   strikethrough?: boolean;
   disabled?: boolean;
   danger?: boolean;
@@ -88,7 +86,6 @@ export interface LineItemProps extends Omit<
   muted?: boolean;
   skeleton?: boolean;
 
-  // modifier (makes the background more pronounced when selected).
   emphasized?: boolean;
 
   selected?: boolean;
@@ -179,7 +176,6 @@ export default function LineItem({
   ref,
   ...props
 }: LineItemProps) {
-  // Determine variant (mutually exclusive, with priority order: strikethrough > disabled > danger > action > muted > main)
   const variant = strikethrough
     ? "strikethrough"
     : disabled
@@ -196,7 +192,6 @@ export default function LineItem({
 
   const emphasisKey = emphasized ? "emphasized" : "normal";
 
-  // `overflowTooltip` takes only strings, so rich labels measure their own clamp.
   const [richLabel, setRichLabel] = useState<HTMLElement | null>(null);
   const richLabelOverflowing = useOverflow(richLabel);
 
@@ -277,8 +272,6 @@ export default function LineItem({
         {children ? (
           <>
             <Section flexDirection="row" gap={2}>
-              {/* The variant class sets the color (and hover/selected states),
-                  so it sits on a wrapper and the text inherits it. */}
               <div className={cn("w-full min-w-0", textClassNames[variant])}>
                 {typeof children === "string" ? (
                   <Text
@@ -378,8 +371,6 @@ export default function LineItem({
     </>
   );
 
-  // A non-interactive row sits inside another interactive primitive, which
-  // already carries the semantics and the keyboard handling.
   const content = interactive ? (
     <div role="button" tabIndex={0} {...rowProps}>
       {body}

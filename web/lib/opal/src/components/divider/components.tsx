@@ -12,10 +12,6 @@ import { Interactive, type InteractiveStatelessInteraction } from "@opal/core";
 import { clickOnKeyDown, cn } from "@opal/utils";
 import { spacingToRem } from "@opal/shared";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 interface DividerSharedProps {
   ref?: React.Ref<HTMLDivElement>;
   title?: never;
@@ -128,10 +124,6 @@ type DividerProps =
   | DividerDescribedProps
   | DividerFoldableProps;
 
-// ---------------------------------------------------------------------------
-// Divider
-// ---------------------------------------------------------------------------
-
 function Divider(props: DividerProps) {
   if (props.foldable) {
     return <FoldableDivider {...props} />;
@@ -146,8 +138,6 @@ function Divider(props: DividerProps) {
     paddingPerpendicular,
   } = props;
 
-  // The stylesheet carries the default inset (0.375rem along the line, 0.25rem
-  // across, the same for every variant); a bare line's steps override it.
   const inset = {
     ...(paddingParallel !== undefined && {
       parallel: spacingToRem(paddingParallel),
@@ -206,10 +196,6 @@ function Divider(props: DividerProps) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// FoldableDivider (internal)
-// ---------------------------------------------------------------------------
-
 function FoldableDivider({
   title,
   open: controlledOpen,
@@ -244,8 +230,6 @@ function FoldableDivider({
           rounding={2}
           size="fit"
           width="full"
-          // The header is the fold's one keyboard stop; its chevrons stay
-          // out of the Tab order.
           role="button"
           tabIndex={0}
           aria-expanded={isOpen}
@@ -260,8 +244,6 @@ function FoldableDivider({
                   data-position="start"
                   data-open={isOpen}
                   data-folded-chevron={foldedChevron}
-                  // The header is the control; a nested button would be
-                  // flattened inside its role="button".
                   aria-hidden
                 >
                   <Button
@@ -297,8 +279,6 @@ function FoldableDivider({
           </div>
         </Interactive.Container>
       </Interactive.Stateless>
-      {/* The content stays mounted, so the fold closes as smoothly as it
-          opens; closed, it is inert and hidden from assistive tech. */}
       <Fold open={isOpen} keepMounted>
         {children}
       </Fold>

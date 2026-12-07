@@ -12,7 +12,6 @@ import (
 	pb "github.com/onyx-dot-app/onyx/microvm/proto/hostagent/v1"
 )
 
-// steps records the release order of one VM.
 type steps struct {
 	mu  sync.Mutex
 	log []string
@@ -40,8 +39,6 @@ func (o *orderEgress) Detach(id string) {
 	o.fakeEgress.Detach(id)
 }
 
-// orderProc records Kill (which frees the vsock socket with the chroot) and
-// whether the jailer UID was still held at that moment.
 type orderProc struct {
 	fakeProc
 	s    *steps

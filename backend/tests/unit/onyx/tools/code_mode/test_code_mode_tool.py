@@ -175,7 +175,6 @@ def test_parallel_searches_get_separate_citation_blocks_and_merge() -> None:
     assert [call.index for call in details.calls] == [0, 1]
     assert all(isinstance(call.details, SearchDocsResponse) for call in details.calls)
 
-    # Nothing is in flight now: the next call starts after the highest used number.
     _, later, _ = _run(
         tool,
         "await tools.web_search(queries=['z'])\n",
@@ -185,7 +184,6 @@ def test_parallel_searches_get_separate_citation_blocks_and_merge() -> None:
         7 + CITATIONS_PER_TOOL_CALL,
         8 + CITATIONS_PER_TOOL_CALL,
     ]
-    # Each call streams its start, its progress and its saved record.
     assert sorted(
         e.call.index for e in events if isinstance(e, CodeModeCallStarted)
     ) == [0, 1]
@@ -283,7 +281,6 @@ def test_a_tool_that_waits_for_child_runs_fails_inside_the_program() -> None:
         "try:\n    await tools.waits(value='x')\nexcept Exception as e:\n    print(e)\n",
     )
     assert "returned no result inside a program" in details.stdout
-    # The call ended with the exception, before the program did.
     [call] = details.calls
     assert call.state == "error"
     assert isinstance(call.details, ToolExecutionError)
@@ -354,24 +351,20 @@ def test_cancellation_stops_calls_and_raises() -> None:
     with pytest.raises(AgentCancelled):
         tool.run(invocation.invocation, ToolContext())
     canceller.result(10)
-    # Both calls observe the cancellation instead of running for 10 seconds.
     assert stopped.acquire(timeout=5) and stopped.acquire(timeout=5)
 
     def finished_calls() -> list[CodeModeCallFinished]:
         return [e for e in invocation.events if isinstance(e, CodeModeCallFinished)]
 
-    # The cell records the calls when its program ends, after run() raised.
     until(lambda: len(finished_calls()) == 2)
     finished = finished_calls()
     assert {event.call.state for event in finished} == {"unfinished"}
     assert {event.call.content for event in finished} == {UNFINISHED_CALL_MESSAGE}
-    # Clients show an unfinished call as failed.
     assert {
         event.call.details.message
         for event in finished
         if isinstance(event.call.details, ToolExecutionError)
     } == {UNFINISHED_CALL_MESSAGE}
-    # Nothing is sent once the execution has closed.
     assert isinstance(invocation.events[-1], CodeModeCallFinished)
 
 
@@ -416,7 +409,6 @@ def test_output_and_result_over_the_budget_are_cut_once_with_the_true_count() ->
     assert content.count("Warning: truncated output") == 1
     match = re.search(r"original character count: (\d+)", content)
     assert match is not None
-    # Both parts are within the collector's cap and over the budget.
     printed = "".join(f"line {i}\n" for i in range(150))
     result_text = repr(" ".join(["word"] * 300))
     assert int(match.group(1)) >= len(printed) + len(result_text)
@@ -444,9 +436,7 @@ def _window_content(
 @pytest.mark.parametrize(
     ("window", "status", "max_chars"),
     [
-        # The notes of a running cell use the whole budget and it has no output.
         (CellWindow(), "running", 100),
-        # The cut drops only heading text and keeps the output whole.
         (CellWindow(stdout="ab"), "completed", 24),
     ],
 )
@@ -730,21 +720,17 @@ def test_description_lists_each_deferred_namespace_with_its_description() -> Non
         "  - chat: Ask a person.",
         f"  - docs: {'x' * 247}...",
         "  - events: Read events.",
-        # The OpenAPI-style function without a namespace.
         "  Other deferred functions are in no namespace.",
     ]
 
 
 def test_deferred_namespace_names_take_the_budget_before_descriptions() -> None:
-    # 40 names fit the budget; 250 characters of description each do not.
     lines = _deferred_lines(
         *(_deferred("f", f"group_{n:02}", "\u00e9" * 250) for n in range(40))
     )
     assert len(lines) == 41
     assert _block_bytes(lines) <= 4 * 1024
     assert lines[1] == f"  - group_00: {'\u00e9' * 250}"
-    # Descriptions fill the rest in order: one is cut at a character
-    # boundary, and the later ones are bare.
     [cut] = [line for line in lines[1:] if line.endswith("...")]
     assert set(cut.split(": ", 1)[1][:-3]) == {"\u00e9"}
     assert lines[-1] == "  - group_39"
@@ -755,11 +741,9 @@ def test_built_in_namespaces_come_first_and_keep_their_descriptions() -> None:
     lines = _deferred_lines(
         FakeMCPTool("hello", echo, {"type": "object"}, server_description="m" * 200),
         _deferred("f", "zeta", "z" * 200, built_in=True),
-        # Bare names that leave room for about one description.
         *(_deferred("f", f"group_{n:03}_{'n' * 4}", built_in=True) for n in range(197)),
     )
     assert lines[1] == "  - group_000_nnnn"
-    # The built-in namespace keeps its description; the MCP one loses it.
     assert lines[198] == f"  - zeta: {'z' * 200}"
     assert lines[199].startswith("  - mcp__1__acme")
     assert len(lines[199]) < len("  - mcp__1__acme: ") + 50
@@ -783,7 +767,6 @@ def test_names_past_the_first_that_does_not_fit_are_omitted() -> None:
         _DEFERRED_HEADING,
         "  ... 1 additional namespace omitted.",
     ]
-    # The list is the first namespaces in order, so built-in ones stay.
     assert _deferred_lines(
         _deferred("f", long_name), _deferred("f", "b"), _deferred("f", "c")
     ) == [_DEFERRED_HEADING, "  ... 3 additional namespaces omitted."]
@@ -866,7 +849,6 @@ def test_saved_calls_are_bounded_per_call_and_per_execution(
         "    total += len(r['text'])\n"
         "print(total)\n",
     )
-    # The program receives every full result.
     assert "60000" in result.content
     assert len(details.calls) == 6
     for call in details.calls:
@@ -875,7 +857,6 @@ def test_saved_calls_are_bounded_per_call_and_per_execution(
         assert isinstance(call.details.tool_result, str)
         assert len(call.details.tool_result) < 1_200
         assert "characters omitted" in call.details.tool_result
-    # Calls after the execution budget is spent keep less.
     assert len(details.calls[-1].content) < 400
     finished = [
         event.call for event in events if isinstance(event, CodeModeCallFinished)
@@ -938,8 +919,6 @@ def test_timeout_stops_nested_work_and_marks_it_unfinished() -> None:
     )
     assert details.status == "timed_out"
     assert "[0] echo: ok\n[1] waits: unfinished\n" in result.content
-    # The nested call ran in the program's cancellation scope, so it stops too;
-    # otherwise it would run for 5 seconds.
     assert finished.wait(4)
     assert time.monotonic() - started < 4
 
@@ -994,7 +973,6 @@ def test_unawaited_calls_are_cancelled_and_reported() -> None:
     )
     assert details.status == "completed"
     assert not result.is_error
-    # The program does not wait for the 5 seconds the unawaited call would run.
     assert time.monotonic() - started < 4
     assert (
         "1 tool call was started but never awaited: waits[0]. Its cancellation was "
@@ -1005,7 +983,6 @@ def test_unawaited_calls_are_cancelled_and_reported() -> None:
 
 
 def test_failed_program_shows_type_checker_notes() -> None:
-    # A type error outside tool calls does not stop the program.
     result, details, _ = _run(_make_tool(), "x: int = 'a'\n1 / 0\n")
     assert details.status == "failed"
     assert "ZeroDivisionError" in result.content
@@ -1022,7 +999,6 @@ def test_arguments_that_are_not_json_fail_before_the_tool_runs() -> None:
     tool = CodeModeTool(
         [FakeTool("echo", record)], cells=CodeCells(OPENAI_CODE_MODE), limits=LIMITS
     )
-    # An untyped helper keeps the type checker from rejecting the call first.
     result, details, _ = _run(
         tool,
         "def call(f, **kw):\n    return f(**kw)\nawait call(tools.echo, value={1, 2})\n",

@@ -12,8 +12,6 @@ from onyx.db.persona import can_view_persona_stats
 from tests.external_dependency_unit.conftest import create_test_user
 from tests.external_dependency_unit.db.agent_sharing_helpers import create_test_persona
 
-# The gate under test is MIT-computable, so EE mode changes nothing here — pinned so the
-# EE entry point is exercised in the mode it runs in, not whatever a neighbour left set.
 pytestmark = pytest.mark.usefixtures("enable_ee")
 
 
@@ -36,7 +34,6 @@ def test_manage_agents_holder_reads_any_agents_analytics(db_session: Session) ->
     owner = create_test_user(db_session, "analytics_owner")
     persona = create_test_persona(db_session, owner)
 
-    # MANAGE_AGENTS implies the analytics token, so no second grant is needed.
     assert user_can_view_assistant_stats(db_session, manager, persona.id)
 
 

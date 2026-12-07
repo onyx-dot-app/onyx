@@ -51,9 +51,7 @@ from shared_configs.contextvars import get_current_tenant_id
 logger = setup_logger()
 
 _MAX_TOKENS_FOR_NAMING = 3000
-# Generating a name takes seconds; the lock outlives it if its holder dies.
 _NAMING_LOCK_SECONDS = 60
-# How long a naming request waits for a name the chat turn is generating.
 _NAMING_WAIT_SECONDS = 30
 
 
@@ -85,7 +83,6 @@ def _naming_lock(chat_session_id: UUID, *, wait_seconds: float) -> Iterator[bool
                 if lock.owned():
                     lock.release()
             except Exception:
-                # The lock expires on its own; the name is already saved.
                 logger.warning("Could not release the chat naming lock")
 
 
@@ -167,7 +164,6 @@ def name_new_chat_session(
     naming request.
     """
     with _naming_lock(chat_session_id, wait_seconds=0) as may_proceed:
-        # A naming request already holds it and names the chat.
         if not may_proceed:
             return None
         with get_session_with_current_tenant() as db_session:
@@ -264,7 +260,6 @@ def name_chat_session(
             )
             if saved:
                 return name
-            # Renamed while this name was generated: the rename stands.
             return (
                 get_chat_session_by_id(
                     chat_session_id=chat_session_id,

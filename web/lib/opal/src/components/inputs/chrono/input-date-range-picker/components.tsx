@@ -75,8 +75,6 @@ function rangesMatch(left: DateRange, right: DateRange): boolean {
 
 type SelectorSize = "md" | "sm";
 
-// Display labels are looked up per preset so the stable `label` ids used for
-// range matching stay untranslated.
 function presetDisplayLabel(strings: OpalStrings, preset: DatePreset): string {
   switch (preset.inclusiveDays) {
     case 1:
@@ -255,7 +253,6 @@ export const InputDateRangePicker = memo(function InputDateRangePicker({
                   setIsOpen(false);
                 }}
                 numberOfMonths={1}
-                // The row can disable the input while its calendar is open.
                 disabled={(date) => disabled || date > new Date()}
               />
             </div>

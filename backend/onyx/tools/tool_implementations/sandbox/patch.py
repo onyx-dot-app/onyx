@@ -21,11 +21,9 @@ EMPTY_CHANGE_CONTEXT_MARKER = "@@"
 SUMMARY_HEADER = "Success. Updated the following files:"
 
 HUNK_HEADER_MARKERS = (ADD_FILE_MARKER, DELETE_FILE_MARKER, UPDATE_FILE_MARKER)
-# Models often wrap the patch in a shell heredoc; the wrapper is stripped.
 _HEREDOC_OPENERS = ("<<EOF", "<<'EOF'", '<<"EOF"')
 _SOURCE_LINE_ENDING = re.compile(r"\r\n|\r|\n")
 _DEFAULT_LINE_ENDING = "\n"
-# Typographic punctuation folded to ASCII in the most lenient seek pass.
 _PUNCTUATION_TO_ASCII = str.maketrans(
     {
         **dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2015\u2212", "-"),
@@ -47,18 +45,13 @@ _SEEK_PASSES: tuple[Callable[[str], str], ...] = (
 # Largest input of a file tool call (a patch, the strings of an edit, or the
 # contents of a write), in UTF-8 bytes.
 FILE_TOOL_MAX_INPUT_BYTES = 1 << 20
-# Largest file that the file tools read to update it, and that an edit makes.
 FILE_TOOL_MAX_FILE_BYTES = 10 << 20
-# Largest total of updated file contents that one patch holds before it
-# writes: the server keeps them in memory.
 APPLY_PATCH_MAX_STAGED_BYTES = 32 << 20
-# Most lines of a file that an update reads.
 MAX_UPDATE_LINES = 500_000
 # Most source lines that the searches of one patch read (all hunks, all
 # passes): a patch of many hunks must not hold an API thread.
 MAX_SEEK_LINES = 50_000_000
 
-# (start index in the source lines, number of source lines replaced, new lines)
 Replacement = tuple[int, int, list[str]]
 
 
@@ -87,11 +80,8 @@ class SeekBudget:
 class UpdateChunk(BaseModel):
     # One line (usually a class or function signature) that must occur before old_lines.
     change_context: str | None = None
-    # A contiguous block of source lines that new_lines replaces.
     old_lines: list[str] = Field(default_factory=list)
     new_lines: list[str] = Field(default_factory=list)
-    # (old_lines index, new_lines index) pairs of lines written as context (" " prefix).
-    # Matched source lines at these positions are kept verbatim.
     context_line_indices: list[tuple[int, int]] = Field(default_factory=list)
     # old_lines must match at the end of the file.
     is_end_of_file: bool = False
@@ -226,7 +216,6 @@ def _parse_update_file(
                 last_chunk.is_end_of_file = True
             continue
 
-        # A bare empty line is an empty context line.
         if not line or line[0] in " +-":
             if last_chunk is None:
                 last_chunk = UpdateChunk()
@@ -293,7 +282,6 @@ def parse_patch(text: str) -> list[PatchHunk]:
     )
     error = _envelope_error(lines)
     if error is not None:
-        # Lenient: a heredoc wrapper around the envelope.
         if not (
             len(lines) >= 4
             and lines[0] in _HEREDOC_OPENERS
@@ -304,7 +292,6 @@ def parse_patch(text: str) -> list[PatchHunk]:
         inner_error = _envelope_error(lines)
         if inner_error is not None:
             raise inner_error
-    # lines[0] is `*** Begin Patch` and lines[-1] is `*** End Patch`.
     end_index = len(lines) - 1
     hunks: list[PatchHunk] = []
     index = 1
@@ -337,8 +324,6 @@ def parse_patch(text: str) -> list[PatchHunk]:
                 raise _invalid_hunk_header(lines[index + 1].strip(), line_number + 1)
             hunks.append(DeleteFile(path=trimmed.removeprefix(DELETE_FILE_MARKER)))
         elif trimmed.startswith(UPDATE_FILE_MARKER):
-            # Inside an update hunk, only unindented markers end the hunk; an
-            # indented marker is a context line.
             body_end = _next_hunk_boundary(lines, index + 1, end_index, str.rstrip)
             hunks.append(
                 _parse_update_file(
@@ -370,7 +355,6 @@ def _seek_sequence(
     Knuth-Morris-Pratt scan: linear in the lines it reads, whatever repeats.
     """
     if not pattern:
-        # An end-of-file chunk keeps its place even with nothing to match.
         return len(lines) if eof else start
     if len(pattern) > len(lines):
         return None
@@ -378,8 +362,6 @@ def _seek_sequence(
     for normalize in _SEEK_PASSES:
         budget.spend(len(lines) - search_start)
         wanted = [normalize(line) for line in pattern]
-        # fallback[i]: the longest proper prefix of wanted[: i + 1] that is
-        # also its suffix.
         fallback = [0] * len(wanted)
         matched = 0
         for index in range(1, len(wanted)):
@@ -420,7 +402,6 @@ def _compute_replacements(
             line_index = context_index + 1
 
         if not chunk.old_lines:
-            # A pure addition goes right after its @@ context line, else at the end.
             insert_index = (
                 line_index
                 if chunk.change_context is not None and not chunk.is_end_of_file
@@ -434,8 +415,6 @@ def _compute_replacements(
         found = _seek_sequence(
             original_lines, pattern, line_index, chunk.is_end_of_file, budget
         )
-        # A trailing empty old line usually stands for the file's final newline,
-        # which the source lines do not hold as an extra element.
         if found is None and pattern[-1] == "":
             pattern = pattern[:-1]
             if new_lines and new_lines[-1] == "":
@@ -472,7 +451,6 @@ def _compute_replacements(
             )
         line_index = found + len(pattern)
 
-    # Stable sort: an insertion keeps its place before a replacement at the same index.
     replacements.sort(key=lambda replacement: replacement[0])
     return replacements
 
@@ -489,7 +467,6 @@ def update_contents(
     Unchanged lines keep their line endings. New lines use the first line ending
     in the file (LF if none), and every line of the result ends with one.
     """
-    # Each line is a few records: bound them before any is made.
     line_endings = original.count("\n") + original.count("\r") - original.count("\r\n")
     if line_endings > MAX_UPDATE_LINES:
         raise PatchError(
@@ -584,17 +561,12 @@ def edit_text(original: str | None, old: str, new: str, replace_all: bool) -> st
         if original.strip():
             raise PatchError("Cannot create new file - file already exists.")
         return new
-    # Search a copy with LF for every line break, where a CRLF is one
-    # character, and map each match back to `original`. str.find keeps the
-    # search linear in the size of the file.
     text = _SOURCE_LINE_ENDING.sub("\n", original)
     target = _SOURCE_LINE_ENDING.sub("\n", old)
-    # Removing whole lines also removes the last one's line break.
     takes_line_break = not new and not target.endswith("\n")
 
     def matches() -> Iterator[tuple[int, int]]:
         """The span in `original` of each match, left to right, without overlaps."""
-        # The index in `text` of each CRLF.
         crlf_indexes = (
             crlf.start() - crlfs_before
             for crlfs_before, crlf in enumerate(re.finditer("\r\n", original))

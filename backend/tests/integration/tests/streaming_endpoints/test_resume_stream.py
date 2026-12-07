@@ -40,7 +40,6 @@ def _answer_deltas(
     for line in response.iter_lines():
         if not line:
             continue
-        # Message ID announcements and heartbeat lines do not contain packets.
         data = json.loads(line)
         assert "error" not in data, data
         if "obj" in data:
@@ -101,7 +100,6 @@ def test_resume_replays_and_tails_in_flight_run(
                 sent = _answer_deltas(original, include_heartbeats=True)
                 first = next(sent)
                 assert first and first != answer
-                # Generation stays gated until both HTTP streams send a keepalive.
                 assert next(sent) == ""
                 current = _get_session_detail(session.id, admin_user).current_stream
                 assert current is not None and current.stream_id > 0
@@ -113,7 +111,6 @@ def test_resume_replays_and_tails_in_flight_run(
                     replay = _answer_deltas(resumed, include_heartbeats=True)
                     assert next(replay) == first
                     assert next(replay) == ""
-                    # Both clients saw the prefix before generation can finish.
                     mock_llm.release_gate("resume")
                     replayed_text = first + "".join(replay)
                 original_text = first + "".join(sent)
@@ -205,7 +202,6 @@ def test_evicted_resume_buffer_preserves_completion_and_next_turn(
                 cache = get_cache_backend()
                 _wait_for_buffer(cache, session.id, current.stream_id)
                 resume_url = f"/chat/chat-session/{session.id}/resume-stream?cursor=0"
-                # Wait for the shared buffer to contain the prefix before evicting it.
                 with http.stream("GET", resume_url) as replay:
                     assert next(_answer_deltas(replay)) == first
 

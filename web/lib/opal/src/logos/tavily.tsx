@@ -1,10 +1,6 @@
 import { cn } from "@opal/utils";
 import type { IconProps } from "@opal/types";
 
-// Tavily mark — the icon from Tavily's official logo (wordmark dropped, viewBox
-// cropped to the 56x56 mark). The mark is monochrome, so it is rendered in the
-// current text color (`currentColor`) to stay visible in both light and dark
-// themes rather than washing out as a fixed near-black fill.
 const SvgTavily = ({ size, className, ...props }: IconProps) => (
   <svg
     width={size}

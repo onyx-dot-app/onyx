@@ -158,7 +158,6 @@ export function signInErrors(draft: SignInDraft): SignInError[] {
     if (!normalizedUrl(draft.tokenUrl)) errors.push("tokenUrl");
     if (!draft.clientId.trim()) errors.push("clientId");
   }
-  // Onyx signs in with the secret, so it is required.
   if (
     draft.authMethod === "client_credentials" &&
     !draft.clientSecret &&
@@ -206,8 +205,6 @@ export function signInDraftFromDetail(
   return {
     authMode: detail.auth_mode,
     authMethod: detail.auth_method,
-    // An API key sign-in with no saved template shows an empty header, not
-    // the default, so the form shows what the server has.
     headers: saved.length
       ? saved.map(([name, value]) => ({ name, value }))
       : detail.auth_method === "api_key"

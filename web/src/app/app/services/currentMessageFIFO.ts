@@ -23,14 +23,11 @@ export class CurrentMessageFIFO {
       this.resolveAdmission = resolve;
       this.rejectAdmission = reject;
     });
-    // Completion handlers consume errors after queued packets drain.
     void this.acknowledged.catch(() => {});
   }
 
   push(packetBunch: PacketType) {
     this.stack.push(packetBunch);
-    // A sent turn streams under its response, or under the question of a
-    // multi-model turn.
     if ("reserved_assistant_message_id" in packetBunch) {
       const responseId = packetBunch.reserved_assistant_message_id;
       this.resolveAdmission({

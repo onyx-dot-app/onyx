@@ -57,7 +57,6 @@ app = FastAPI(title="sandbox-sidecar", docs_url=None, redoc_url=None)
 _MAX_TIMESTAMP_DRIFT_SECONDS = 60
 _PUSH_SPOOL_DIR = Path(tempfile.gettempdir()) / "onyx-push-spool"
 
-# One push at a time bounds the spooled archive and extracted trees on disk.
 _push_lock = asyncio.Lock()
 
 _public_key: Ed25519PublicKey | None = None

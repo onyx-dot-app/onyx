@@ -45,7 +45,6 @@ def _test_client() -> Generator[None, None, None]:
 @pytest.fixture
 def alembic_engine(monkeypatch: pytest.MonkeyPatch) -> Generator[Engine, None, None]:
     with contextmanager(temporary_database)("pytest_alembic") as database:
-        # These revisions create and drop a Postgres role, which is cluster-wide.
         monkeypatch.setattr(app_configs, "DB_READONLY_USER", database)
         engine = create_engine(build_connection_string(db=database, db_api=SYNC_DB_API))
         monkeypatch.setattr(SqlEngine, "_engine", engine)

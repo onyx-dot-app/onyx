@@ -22,7 +22,6 @@ export function WebResultIcon({
 }: {
   url: string;
   size?: number;
-  // Such as a row's icon box, which sizes the icon
   className?: string;
 }) {
   const hostname = hostnameOf(url);
@@ -39,7 +38,6 @@ export function isWebResult(document: OnyxDocument): boolean {
   return document.is_internet || document.source_type === ValidSources.Web;
 }
 
-// One icon component per site, so a row's icon keeps its identity
 const siteIcons = new Map<string, IconFunctionComponent>();
 
 /** A document's source icon: the site's icon for a web result. */

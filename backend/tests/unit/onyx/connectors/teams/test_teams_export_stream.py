@@ -221,7 +221,7 @@ def test_a_root_created_at_the_windows_start_is_complete_in_the_stream(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _team_with_channels(monkeypatch)
-    at_start = "2023-11-14T22:13:20Z"  # START as an ISO timestamp
+    at_start = "2023-11-14T22:13:20Z"
     client: MagicMock = graph_client(
         {
             PROBE: {"value": []},
@@ -344,7 +344,6 @@ def test_a_team_whose_stream_is_down_fails_the_step(
         {PROBE: {"value": []}}, refused={team_export_url(TEAM_ID, 0, 1): 503}
     )
 
-    # An outage says nothing about the team, so the step fails and is retried.
     with pytest.raises(GraphRetriesExhausted):
         step(connector(client), _team_checkpoint())
 

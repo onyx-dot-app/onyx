@@ -6,13 +6,11 @@ import { QUERY_KEYS } from "@/api/query-keys";
 import { useSession } from "@/state/session";
 import type { Project, ProjectDetails } from "@/chat/contracts/projects";
 
-// Unpaginated; each project embeds its `chat_sessions`.
 export function useProjects() {
   const serverUrl = useSession((state) => state.serverUrl);
 
   const query = useQuery({
     queryKey: QUERY_KEYS.userProjects(serverUrl),
-    // No serverUrl → `getBaseUrl()` throws, so stay idle until connected.
     enabled: serverUrl !== null,
     queryFn: ({ signal }) => apiFetch<Project[]>("/user/projects", { signal }),
   });
@@ -26,7 +24,6 @@ export function useProjectDetails(projectId: number | null) {
 
   return useQuery({
     queryKey: QUERY_KEYS.userProject(serverUrl, projectId),
-    // reject a NaN id from a malformed route param
     enabled:
       serverUrl !== null && projectId !== null && Number.isFinite(projectId),
     queryFn: ({ signal }) =>

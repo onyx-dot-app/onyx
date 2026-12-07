@@ -110,7 +110,6 @@ class TestCodaConnectorValidation:
         self, connector: CodaConnector
     ) -> None:
         """Test that validate_connector_settings succeeds with valid credentials."""
-        # Should not raise any exceptions
         connector.validate_connector_settings()
 
     def test_validate_workspace_scoped_connector(
@@ -160,7 +159,6 @@ class TestLoadFromState:
                 f"Non-final batch {i} has size {size}, expected {batch_size}"
             )
 
-        # Last batch may be smaller or equal
         if batch_sizes:
             assert batch_sizes[-1] <= batch_size
 
@@ -237,14 +235,12 @@ class TestLoadFromState:
                 table_docs.append(doc)
                 assert "row_count" in doc.metadata
 
-        # Verify we found both types (if both exist in the workspace)
         if reference_data["total_pages"] > 0:
             assert len(page_docs) > 0, "Should have found page documents"
 
         if reference_data["total_tables"] > 0:
             assert len(table_docs) > 0, "Should have found table documents"
 
-        # Verify counts match
         assert len(page_docs) == reference_data["total_pages"], (
             f"Expected {reference_data['total_pages']} page documents, got {len(page_docs)}"
         )
@@ -304,11 +300,9 @@ class TestLoadFromState:
 
     def test_page_content_indexing(self, coda_credentials: dict[str, str]) -> None:
         """Test that index_page_content flag works correctly."""
-        # page indexing disabled
         conn_no_content = CodaConnector(batch_size=5, index_page_content=False)
         conn_no_content.load_credentials(coda_credentials)
 
-        # page indexing enabled
         conn_with_content = CodaConnector(batch_size=5, index_page_content=True)
         conn_with_content.load_credentials(coda_credentials)
 
@@ -353,7 +347,7 @@ class TestPollSource:
     def test_poll_source_returns_generator(self, connector: CodaConnector) -> None:
         """Test that poll_source returns a generator."""
         current_time = time.time()
-        start_time = current_time - 86400  # 24 hours
+        start_time = current_time - 86400
 
         gen = connector.poll_source(start_time, current_time)
         assert isinstance(gen, Generator), "poll_source should return a Generator"
@@ -369,7 +363,6 @@ class TestPollSource:
         for batch in gen:
             documents.extend(batch)
 
-        # All returned documents should be updated within the time range
         for doc in documents:
             if isinstance(doc, HierarchyNode):
                 continue
@@ -381,8 +374,8 @@ class TestPollSource:
 
     def test_poll_source_no_updates_in_range(self, connector: CodaConnector) -> None:
         """Test polling with a time range that has no updates."""
-        end_time = time.time() - (86400 * 365)  # 1 year ago
-        start_time = end_time - 86400  # 1 day before that
+        end_time = time.time() - (86400 * 365)
+        start_time = end_time - 86400
 
         gen = connector.poll_source(start_time, end_time)
 
@@ -390,7 +383,6 @@ class TestPollSource:
         for batch in gen:
             documents.extend(batch)
 
-        # Should return no documents (unless workspace is very old)
         print(f"Found {len(documents)} documents updated over a year ago")
         assert len(documents) == 0
 
@@ -426,7 +418,6 @@ class TestWorkspaceScoping:
         for batch in workspace_scoped_connector.load_from_state():
             scoped_docs.extend(batch)
 
-        # Scoped should be <= all docs
         assert len(scoped_docs) <= len(all_docs), (
             "Workspace-scoped connector should return same or fewer documents"
         )

@@ -37,12 +37,8 @@ logger = setup_logger()
 
 AccessResolver = Callable[[ZoomRecordingEntry], ExternalAccess]
 
-# Zoom's `authentication_option` for "Only people with access". It never appears
-# in the rule catalogue, and it arrives with `share_recording` still "publicly",
-# so it is checked before that field is read.
 ONLY_PEOPLE_WITH_ACCESS_OPTION = "specialEmail"
 
-# The rule types Zoom documents; only the last carries domains.
 ZOOM_ACCOUNT_RULE_TYPE = "internally"
 ZOOM_ANY_ZOOM_USER_RULE_TYPE = "enforce_login"
 ZOOM_DOMAIN_RULE_TYPE = "enforce_login_with_domains"
@@ -173,8 +169,6 @@ def resolve_recording_access(
         settings, grant = None, _OWNER_ONLY
 
     emails: set[str] = {owner_email} if owner_email is not None else set()
-    # A private recording's registration page is unreachable, and an owner
-    # who went private wants everyone out.
     if (
         settings is not None
         and settings.on_demand
@@ -200,8 +194,6 @@ def resolve_recording_access(
         external_user_group_ids=groups,
         is_public=grant.public,
     )
-    # Kept rather than truncated: the limit is advisory, and truncating would
-    # silently pick which registered viewers lose access.
     if access.num_entries > ExternalAccess.MAX_NUM_ENTRIES:
         logger.warning(
             "Zoom recording %s grants %s people, over the %s Onyx expects",

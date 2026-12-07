@@ -42,10 +42,6 @@ import {
 import { useScheduledRunOfChat } from "@/lib/scheduledTasks/hooks";
 import { ONE_SHOT_SEARCH_PARAMS } from "@/app/app/services/searchParams";
 
-// ---------------------------------------------------------------------------
-// useSidebarWindow
-// ---------------------------------------------------------------------------
-
 /**
  * The rail window shown now. An agent's welcome screen (`/app?agentId=…`,
  * before its first message) is that agent's page in the Agents window; once
@@ -106,7 +102,6 @@ export function useRecordWindowPlace(): void {
   const search = query.toString();
   const appPosition = useAppPosition();
   const chatId = appPosition.chat();
-  // Undefined until the chat's load sets it.
   const incognito = useChatSessionStore((state) =>
     chatId === null ? false : state.sessions.get(chatId)?.incognito
   );
@@ -140,8 +135,6 @@ export function useScheduledRunTaskId(): string | null {
  */
 export function useChatPanelShown(): boolean {
   const appPosition = useAppPosition();
-  // The store selects a new chat only after the route does; until then its
-  // current session is the previous chat, whose panel is not on screen.
   const currentSessionId = useChatSessionStore(
     (state) => state.currentSessionId
   );
@@ -151,10 +144,6 @@ export function useChatPanelShown(): boolean {
     currentSessionId === appPosition.chat()
   );
 }
-
-// ---------------------------------------------------------------------------
-// useShowLogoWhenFolded
-// ---------------------------------------------------------------------------
 
 /**
  * Returns whether the app logo should remain visible in the sidebar when it
@@ -167,10 +156,6 @@ export function useShowLogoWhenFolded(): boolean {
   const settings = useSettings();
   return settings.enterprise?.logo_display_style !== "name_only";
 }
-
-// ---------------------------------------------------------------------------
-// useChatSearchOptimistic
-// ---------------------------------------------------------------------------
 
 interface FilterableChat {
   id: string;

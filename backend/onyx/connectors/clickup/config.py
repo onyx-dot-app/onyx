@@ -26,12 +26,10 @@ class ClickupConnectorType(StrEnum):
 
 class ClickupConnectorConfig(ConnectorConfig):
     batch_size: Annotated[int, FieldPolicy(FieldClass.COSMETIC)] = INDEX_BATCH_SIZE
-    # Picks the kind of container that connector_ids names.
     connector_type: Annotated[
         ClickupConnectorType | None,
         FieldPolicy(FieldClass.SCOPE, scope=ScopeOpaque()),
     ] = None
-    # Empty sends no container filter, so the whole workspace is fetched.
     connector_ids: Annotated[
         list[str] | None,
         FieldPolicy(
@@ -42,7 +40,6 @@ class ClickupConnectorConfig(ConnectorConfig):
     ] = None
     retrieve_task_comments: Annotated[bool, FieldPolicy(FieldClass.BEHAVIOR)] = True
 
-    # The constructor treats "" like None (a workspace connector).
     @field_validator("connector_type", mode="before")
     @classmethod
     def _blank_to_none(cls, value: Any) -> Any:
@@ -56,7 +53,6 @@ def _is_workspace_mode(config: ClickupConnectorConfig) -> bool:
 def clickup_planning_rule(
     old: ClickupConnectorConfig, new: ClickupConnectorConfig
 ) -> ConnectorChangeOverride | None:
-    # A workspace connector sends no container filter.
     if _is_workspace_mode(old) and _is_workspace_mode(new):
         return ConnectorChangeOverride(
             scope_directions={_CONNECTOR_IDS: ScopeDirection.NONE}

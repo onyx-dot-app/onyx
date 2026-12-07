@@ -60,7 +60,6 @@ from onyx.connectors.zoom.recordings.models import fails_the_whole_run
 
 _ZOOM_DOWNLOAD_URL = "https://zoom.us/rec/download/abc.vtt"
 
-# Zoom's own `recording_files` example, so the tests run on a real payload.
 _DOCUMENTED_MP4_FILE = {
     "id": "01fc4b9b-a1b2-4c3d-9e5f-6a7b8c9d0e1f",
     "meeting_id": "uaFkQyFCSwya8iNYtkAw3A==",
@@ -89,8 +88,6 @@ _DOCUMENTED_TRANSCRIPT_FILE = {
     "recording_type": "audio_transcript",
 }
 
-# Zoom's documented `GET /meetings/{meetingId}/recordings` example. It carries
-# more than the models read, on purpose.
 _DOCUMENTED_RECORDING = {
     "uuid": "uaFkQyFCSwya8iNYtkAw3A==",
     "id": 84614775995,
@@ -128,8 +125,6 @@ _DOCUMENTED_PAST_MEETING = {
 }
 
 
-# The five configuration objects ZoomWebinarDetails deliberately leaves off.
-# Naming them keeps the round-trip assertion honest about what it skips.
 _WEBINAR_CONFIG_FIELDS = frozenset(
     {
         "occurrences",
@@ -140,9 +135,6 @@ _WEBINAR_CONFIG_FIELDS = frozenset(
     }
 )
 
-# Every field of Zoom's documented `GET /webinars/{webinarId}` example. The five
-# configuration objects are trimmed to one entry each, since nothing reads inside
-# them and `settings` alone holds 77 more fields.
 _DOCUMENTED_WEBINAR = {
     "id": 97871060099,
     "uuid": "m3WqMkvuRXyYqH+eKWhk9w==",
@@ -185,9 +177,6 @@ _DOCUMENTED_REGISTRANT = {
 }
 
 
-# The pacing test asserts which tier ran the call, not what the client parsed,
-# so one body has to satisfy whichever model the endpoint builds. Pydantic drops
-# fields a model does not declare, so the documented examples merge cleanly.
 _ANY_SESSION_PAYLOAD = {
     **_DOCUMENTED_RECORDING,
     **_DOCUMENTED_PAST_MEETING,
@@ -196,8 +185,6 @@ _ANY_SESSION_PAYLOAD = {
     "email": "jill@example.com",
     "first_name": "Jill",
     "last_name": "Chill",
-    # A user id is text and a session number is an integer; pydantic reads a
-    # numeric string as either.
     "id": str(_DOCUMENTED_RECORDING["id"]),
 }
 
@@ -293,7 +280,6 @@ class TestAccessToken:
         assert "access_token" in str(exc.value)
 
     def test_an_expiry_zoom_did_not_send_is_not_invented(self) -> None:
-        # Inventing an expiry keeps a token Zoom ended early in use until a 401.
         client = ZoomClient(account_id="a", client_id="c", client_secret="s")
         client._session = MagicMock()
         client._session.post.return_value = _response(200, {"access_token": "t1"})
@@ -308,8 +294,6 @@ class TestAccessToken:
     def test_a_refused_token_raises_a_typed_error(
         self, status: int, expected: type[Exception]
     ) -> None:
-        # An untyped error here is retried forever instead of telling the admin
-        # the credentials are wrong.
         client = ZoomClient(account_id="a", client_id="c", client_secret="s")
         client._session = MagicMock()
         client._session.post.return_value = _response(status)
@@ -317,8 +301,6 @@ class TestAccessToken:
         with pytest.raises(expected):
             client._get_access_token()
 
-    # Zoom's token endpoint answers 400 for a wrong secret, a wrong account id
-    # and a deactivated app alike. Only the OAuth-style body tells them apart.
     @pytest.mark.parametrize(
         "body, expected, fragment",
         [
@@ -500,7 +482,6 @@ class TestRequestErrorMapping:
         with pytest.raises(InsufficientPermissionsError) as exc:
             client._get(zoom_endpoints.MEETING_RECORDINGS, "1")
 
-        # The message has to name the endpoint, since the fix is a scope change.
         assert zoom_endpoints.MEETING_RECORDINGS.operation in str(exc.value)
 
     def test_bearer_token_is_attached(self) -> None:
@@ -535,7 +516,6 @@ class TestGetRecording:
 
         url = client._session.request.call_args.args[1]
         assert url.endswith("/meetings/111/recordings")
-        # Pruning reads the host and the occurrence off the entry itself.
         assert recording.uuid == _DOCUMENTED_RECORDING["uuid"]
         assert recording.host_id == _DOCUMENTED_RECORDING["host_id"]
 
@@ -568,8 +548,6 @@ class TestGetRecording:
         assert client.get_recording("111").transcript is None
 
     def test_keeps_the_topic_that_saves_a_second_api_call(self) -> None:
-        # The topic is the only reason to call /past_meetings, and that call is
-        # the one subject to Zoom's one-year limit.
         client = _client()
         client._session = MagicMock()
         client._session.request.return_value = _response(200, _DOCUMENTED_RECORDING)
@@ -580,8 +558,6 @@ class TestGetRecording:
         assert transcript.meeting_topic == "My Personal Meeting"
 
     def test_files_it_does_not_read_cannot_fail_the_recording(self) -> None:
-        # The model keeps three of Zoom's thirteen documented file fields, so
-        # the other ten have to validate and be ignored.
         entry = ZoomRecordingEntry.model_validate(
             _DOCUMENTED_RECORDING
             | {
@@ -597,8 +573,6 @@ class TestGetRecording:
         assert entry.transcript.download_url == "https://zoom.example/t.vtt"
 
     def test_a_transcript_entry_stripped_to_its_bones_still_reads(self) -> None:
-        # A CC or TIMELINE entry arrives without id, status, file_size,
-        # recording_type or play_url.
         entry = ZoomRecordingEntry.model_validate(
             _DOCUMENTED_RECORDING
             | {
@@ -615,8 +589,6 @@ class TestGetRecording:
         assert entry.transcript.is_downloadable
 
     def test_404_is_reported_for_the_caller_to_read_as_a_skip(self) -> None:
-        # Zoom answers 404 rather than an empty list for a session it holds no
-        # cloud recording for.
         client = _client()
         client._session = MagicMock()
         client._session.request.return_value = _response(404)
@@ -649,8 +621,6 @@ class TestGetPastMeetingDetails:
         assert details.start_time == "2021-07-13T21:44:51Z"
 
     def test_keeps_every_documented_field(self) -> None:
-        # Nothing reads most of these yet, so without this test they look like
-        # dead fields someone can safely delete.
         client = _client()
         client._session = MagicMock()
         client._session.request.return_value = _response(200, _DOCUMENTED_PAST_MEETING)
@@ -661,8 +631,6 @@ class TestGetPastMeetingDetails:
         assert details.model_dump() == _DOCUMENTED_PAST_MEETING
 
     def test_an_undocumented_shape_fails_here_not_in_the_connector(self) -> None:
-        # Zoom documents every field on this response as always sent. If that is
-        # wrong, the client has to say so rather than pass a None downstream.
         client = _client()
         client._session = MagicMock()
         client._session.request.return_value = _response(
@@ -732,8 +700,6 @@ class TestListPastMeetingOccurrences:
         }
 
     def test_no_window_sends_neither_bound(self) -> None:
-        # Zoom ignores from without to and vice versa, so a half-filled window
-        # would silently widen the listing back to everything.
         client = _client()
         client._session = MagicMock()
         client._session.request.return_value = _response(200, {"meetings": []})
@@ -883,7 +849,6 @@ class TestListUserRecordings:
         assert recording.topic == "My Personal Meeting"
         assert recording.start_time == "2021-03-18T05:41:36Z"
         assert page.next_page_token == "tok"
-        # The only way a caller can tell a listing stopped early.
         assert page.total_records == 7
 
     def test_the_integer_meeting_number_becomes_the_session_id(self) -> None:
@@ -947,16 +912,12 @@ class TestGetWebinarDetails:
         assert details.start_time == "2022-03-26T06:44:14Z"
 
     def test_keeps_every_documented_scalar_field(self) -> None:
-        # Sharing one model with /past_meetings parses no webinar at all, because
-        # that model requires seven fields a webinar never carries.
         client = _client()
         client._session = MagicMock()
         client._session.request.return_value = _response(200, _DOCUMENTED_WEBINAR)
 
         details = client.get_webinar_details("222")
 
-        # Guards the fixture too: trimming the five out of it would quietly
-        # turn the comparison below into a weaker test.
         assert _WEBINAR_CONFIG_FIELDS <= set(_DOCUMENTED_WEBINAR)
         expected = {
             k: v
@@ -1127,7 +1088,6 @@ class TestDownloadTranscriptVtt:
         self,
         ssrf: MagicMock,  # noqa: ARG002
     ) -> None:
-        # Seen live: the download carries no charset, so `.text` is Latin-1.
         client = _client()
         client._session = MagicMock()
         response = _response(200)
@@ -1161,7 +1121,6 @@ class TestDownloadUrlGuard:
     @pytest.mark.parametrize(
         "url",
         [
-            # Real shapes from Zoom's docs, not invented ones.
             "https://us02web.zoom.us/rec/download/3lwWGTDTAhGO9UHg",
             "https://us02web.zoom.us/rec/webhook_download/14q-E-JtEehWe",
             "https://mycompany.zoom.us/rec/download/abc.vtt",
@@ -1182,8 +1141,6 @@ class TestDownloadUrlGuard:
         self,
         ssrf: MagicMock,  # noqa: ARG002
     ) -> None:
-        # _ZOOM_HOST and _API_BASE_URL have to move together: point the client at
-        # Zoom for Government without the allowlist and every download is refused.
         api_host = urlparse(_API_BASE_URL).hostname or ""
 
         _reject_non_zoom_download_url(f"https://{api_host}/rec/download/abc.vtt")
@@ -1231,8 +1188,6 @@ class TestRecordingFileReadiness:
 
 class TestZoomErrorMessages:
     def test_the_zoom_code_reaches_the_message(self) -> None:
-        # A meeting over a year old fails with 12702, and without this the log
-        # says only "400 Client Error".
         client = _client()
         client._session = MagicMock()
         client._session.request.return_value = _response(
@@ -1253,8 +1208,6 @@ class TestZoomErrorMessages:
         response.json.side_effect = ValueError("not json")
         client._session.request.return_value = response
 
-        # A 5xx is sent again before it reaches the caller, and this test is
-        # about the message, not the waiting.
         with patch("onyx.connectors.zoom.rate_limit.time.sleep"):
             with pytest.raises(requests.HTTPError):
                 client.list_past_meeting_occurrences("111")
@@ -1266,7 +1219,6 @@ class TestDownloadRedirects:
         self,
         ssrf: MagicMock,  # noqa: ARG002
     ) -> None:
-        # ssrf_safe_get runs unpatched here, or this stops testing SSRF at all.
         client = _client()
         client._session = MagicMock()
         client._session.get.return_value = _response(
@@ -1311,8 +1263,6 @@ class TestDownloadRedirects:
         assert safe_get.call_args.args[0] == "https://zoom.us/rec/other.vtt"
 
 
-# Read from a live recording on "Only people with access". Note
-# share_recording still says "publicly"; the passcode is what the model drops.
 _SHARED_WITH_NAMED_PEOPLE = {
     "topic": "test channel meeting",
     "share_recording": "publicly",
@@ -1324,7 +1274,6 @@ _SHARED_WITH_NAMED_PEOPLE = {
     "password": "hunter22",
 }
 
-# The whole answer for a live recording on "Private to me".
 _PRIVATE_TO_OWNER = {"topic": "test channel meeting", "share_recording": "none"}
 
 
@@ -1341,7 +1290,6 @@ class TestGetRecordingSettings:
         assert settings.share_recording is ZoomShareRecording.PUBLICLY
         assert settings.authentication_option == "specialEmail"
         assert settings.on_demand is False
-        # The passcode never reaches the model, so it can never reach a log.
         assert "password" not in settings.model_dump()
         assert "hunter22" not in repr(settings)
 
@@ -1358,7 +1306,6 @@ class TestGetRecordingSettings:
         assert settings.on_demand is False
 
     def test_a_share_value_outside_zooms_enum_fails_validation(self) -> None:
-        # Reading it as shared would be a guess in the open direction.
         client = _client()
         client._session = MagicMock()
         client._session.request.return_value = _response(
@@ -1406,7 +1353,6 @@ class TestListRecordingRegistrants:
         ]
 
     def test_a_limit_asks_for_that_many_and_stops_at_the_first_page(self) -> None:
-        # The creation probe only needs to see Zoom answer once.
         client = _client()
         client._session = MagicMock()
         client._session.request.return_value = _response(
@@ -1495,7 +1441,6 @@ class TestListRecordingRegistrants:
         assert client.list_recording_registrants("uuid-1") == []
 
     def test_another_code_300_is_still_an_error(self) -> None:
-        # 300 is Zoom's generic bad-request code; only the message is specific.
         client = _client()
         client._session = MagicMock()
         client._session.request.return_value = _response(
@@ -1530,7 +1475,6 @@ class TestGetUser:
 
 
 class TestGetRecordingAuthenticationRules:
-    # Read from a live account: the built-in rule and one the admin added.
     _CATALOGUE = {
         "recording_authentication": True,
         "authentication_options": [
@@ -1682,8 +1626,6 @@ class TestRateLimitTiers:
         call: Any,
         expected_tier: ZoomRateLimitTier,
     ) -> None:
-        # Without this the download case resolves zoom.us for real, which fails
-        # wherever there is no DNS.
         client = _client()
         client._session = MagicMock()
         used: list[ZoomRateLimitTier] = []
@@ -1737,7 +1679,6 @@ class TestRateLimitTiers:
         clock = _FakeClock()
         monkeypatch.setattr(rate_limit_wrapper, "time", clock)
 
-        # Pro medium is 20 calls a second, so 1 percent is one call every 5.
         client = _client(
             ZoomRateLimitSettings(
                 plan_tier=ZoomPlanTier.PRO,
@@ -1761,9 +1702,6 @@ class TestRateLimitTiers:
 class TestRateLimitBackoff:
     @pytest.fixture(autouse=True)
     def _instant_pacing(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        # These tests spend more than one second of budget. Pacing is not what
-        # they are checking, and a real wait would be the slowest thing in the
-        # unit suite.
         monkeypatch.setattr(rate_limit_wrapper, "time", _FakeClock())
 
     def test_a_429_waits_as_long_as_zoom_asks(self) -> None:
@@ -1895,7 +1833,6 @@ class TestRateLimitBackoff:
         with patch("onyx.connectors.zoom.rate_limit.time.sleep") as sleep:
             page = client.list_users()
 
-        # The 502 starts its own backoff rather than inheriting the 429's.
         assert [c.args[0] for c in sleep.call_args_list] == [2.0, 4.0, 8.0, 16.0, 2.0]
         assert session.request.call_count == 6
         assert page.users == []
@@ -1933,7 +1870,6 @@ class TestPacing:
     ) -> None:
         clock = _FakeClock()
         monkeypatch.setattr(rate_limit_wrapper, "time", clock)
-        # One call per second makes the wait unmistakable.
         monkeypatch.setattr(
             zoom_rate_limit,
             "_PLAN_CALLS_PER_SECOND",
@@ -1953,8 +1889,6 @@ class TestPacing:
     def test_a_send_again_waits_for_its_own_slot(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        # urllib3's first retry has no backoff at all, so a re-send inside one
-        # paced call spent two requests on a single slot.
         clock = _FakeClock()
         monkeypatch.setattr(rate_limit_wrapper, "time", clock)
         monkeypatch.setattr(
@@ -2118,7 +2052,6 @@ class TestRateLimitPercent:
 
     @pytest.mark.parametrize("percent", [True, False])
     def test_a_boolean_percent_is_rejected(self, percent: bool) -> None:
-        # bool is an int in Python, so True would pass the range check as 1.
         with pytest.raises(ValueError):
             parse_rate_limit_percent(percent)
 
@@ -2133,8 +2066,6 @@ class TestRateLimitPercent:
             {plan: dict.fromkeys(ZoomRateLimitTier, 2) for plan in ZoomPlanTier},
         )
 
-        # A full share would allow both calls; this connector's own share cuts
-        # the budget to one, so the second waits.
         client = _client(ZoomRateLimitSettings(share=0.5))
         client._session = MagicMock()
         client._session.request.return_value = _response(200)
@@ -2156,8 +2087,6 @@ def _declared_endpoints() -> list[tuple[str, zoom_endpoints.ZoomEndpoint]]:
 
 class TestEndpointTable:
     def test_every_webinar_endpoint_declares_the_add_on(self) -> None:
-        # A webinar endpoint that forgets this loses the add-on hint and the
-        # not-entitled handling, and still compiles and passes every test.
         missing = [
             name
             for name, endpoint in _declared_endpoints()
@@ -2169,8 +2098,6 @@ class TestEndpointTable:
         assert missing == []
 
     def test_a_path_placeholder_is_matched_by_the_description(self) -> None:
-        # A row that names the identifier in one and not the other renders a
-        # literal "{identifier}" at runtime.
         mismatched = [
             name
             for name, endpoint in _declared_endpoints()
@@ -2201,7 +2128,6 @@ class TestListingPagingGuards:
             client.list_recording_registrants("uuid-abc")
 
         assert "stopped advancing" in str(caught.value)
-        # The point of the check is catching this before it spends the budget.
         assert client._session.request.call_count == 2
 
     def test_a_cursor_that_never_repeats_still_hits_the_page_cap(self) -> None:

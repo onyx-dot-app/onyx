@@ -118,7 +118,6 @@ describe("MemoizedAnchor citation labels", () => {
 
 const ARTIFACT_ID = "5b1d2c3e-0000-4000-8000-000000000000";
 
-// Version 1 of the artifact, in chat "a", while the chat lists only version 1
 const ARTIFACT_V1: ChatArtifactFile = {
   file_id: "report-v1",
   name: "report.md",
@@ -141,12 +140,10 @@ const ARTIFACT_V2: ChatArtifactFile = {
 };
 
 describe("artifact link", () => {
-  // The pending metadata requests, oldest first
   let responders: ((file: ChatArtifactFile) => void)[] = [];
   const respond = (file: ChatArtifactFile) => responders[0]?.(file);
 
   beforeEach(() => {
-    // The store reads each chat's panel from session storage
     window.sessionStorage.clear();
     useChatSessionStore.setState({
       sessions: new Map(),

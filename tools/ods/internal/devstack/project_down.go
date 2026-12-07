@@ -199,7 +199,6 @@ func CleanupRow(ctx context.Context, registry *Registry, row StackRow, compose C
 		}
 		result.ComposeDown = true
 		if opts.Volumes {
-			// Compose exits 0 when Docker keeps a volume that a container uses.
 			listVolumes := opts.Discover.ListVolumes
 			if listVolumes == nil {
 				listVolumes = docker.ListComposeVolumes
@@ -224,8 +223,6 @@ func CleanupRow(ctx context.Context, registry *Registry, row StackRow, compose C
 		}
 		result.ReleasedLeases = len(row.Leases)
 	}
-	// The owner record is the only link from a removed worktree to its
-	// volumes, so it stays until the volumes are deleted.
 	if row.Status == StatusOrphaned && (row.Project != "" || row.OwnerRecord != "") && (result.RemovedVolumes || (row.Volumes == 0 && !row.volumesUnknown)) {
 		removed, err := removeOrphanOwner(registry, row)
 		if err != nil {
@@ -236,8 +233,6 @@ func CleanupRow(ctx context.Context, registry *Registry, row StackRow, compose C
 	return result, volumeErr
 }
 
-// liveInWorktree reports whether st has a live service under a checkout
-// that still exists as a git worktree.
 func liveInWorktree(st *State) bool {
 	if st.Root == "" || !pathExists(st.Root) || !inspectCheckout(st.Root).Worktree {
 		return false
@@ -268,7 +263,6 @@ func removeOrphanOwner(registry *Registry, row StackRow) (bool, error) {
 	return true, nil
 }
 
-// projectLockDir is the project directory that guards row's owner record.
 func projectLockDir(registry *Registry, row StackRow, infra bool) string {
 	switch {
 	case registry == nil:

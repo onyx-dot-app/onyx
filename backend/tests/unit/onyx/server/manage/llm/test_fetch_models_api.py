@@ -69,9 +69,7 @@ class TestGetOllamaAvailableModels:
                 "general.architecture": "llama",
                 "llama.context_length": 8192,
             },
-            "capabilities": [
-                "completion"
-            ],  # Required to pass supports_completion() check
+            "capabilities": ["completion"],
         }
 
     def test_returns_model_list(
@@ -83,13 +81,11 @@ class TestGetOllamaAvailableModels:
         mock_session = MagicMock()
 
         with _guarded_client() as mock_client:
-            # Mock GET for /api/tags
             mock_get_response = MagicMock()
             mock_get_response.json.return_value = mock_ollama_tags_response
             mock_get_response.raise_for_status = MagicMock()
             mock_client.get.return_value = mock_get_response
 
-            # Mock POST for /api/show (called for each model)
             mock_post_response = MagicMock()
             mock_post_response.json.return_value = mock_ollama_show_response
             mock_post_response.raise_for_status = MagicMock()
@@ -100,10 +96,8 @@ class TestGetOllamaAvailableModels:
 
             assert len(results) == 3
             assert all(isinstance(r, OllamaFinalModelResponse) for r in results)
-            # Check display names are generated
             assert any("Llama" in r.display_name for r in results)
             assert any("Mistral" in r.display_name for r in results)
-            # Results should be alphabetically sorted by model name
             assert [r.name for r in results] == sorted(
                 [r.name for r in results], key=str.lower
             )
@@ -156,7 +150,6 @@ class TestGetOllamaAvailableModels:
         mock_session = MagicMock()
         mock_provider = MagicMock()
         mock_provider.id = 1
-        # Discovery syncs models onto chat rows only.
         mock_provider.purpose = LLMProviderPurpose.CHAT
         mock_provider.model_configurations = []
 
@@ -177,7 +170,6 @@ class TestGetOllamaAvailableModels:
             mock_post_response.raise_for_status = MagicMock()
             mock_client.post.return_value = mock_post_response
 
-            # The bulk model insert returns the inserted (id, name) rows.
             mock_session.execute.return_value.all.return_value = [
                 (1, "llama3:latest"),
                 (2, "mistral:7b"),
@@ -190,7 +182,6 @@ class TestGetOllamaAvailableModels:
             )
             get_ollama_available_models(request, MagicMock(), mock_session)
 
-            # One bulk insert for the models, one for their flows.
             assert mock_session.execute.call_count == 2
             mock_session.commit.assert_called_once()
 
@@ -216,7 +207,6 @@ class TestGetOllamaAvailableModels:
             request = OllamaModelsRequest(api_base="http://localhost:11434")
             get_ollama_available_models(request, MagicMock(), mock_session)
 
-            # No DB operations should happen
             mock_session.execute.assert_not_called()
             mock_session.commit.assert_not_called()
 
@@ -368,7 +358,6 @@ class TestGetOpenRouterAvailableModels:
 
             assert len(results) == 3
             assert all(isinstance(r, OpenRouterFinalModelResponse) for r in results)
-            # Check that models have correct context lengths
             claude = next(r for r in results if "claude" in r.name.lower())
             assert claude.max_input_tokens == 200000
 
@@ -392,7 +381,6 @@ class TestGetOpenRouterAvailableModels:
                 request, MagicMock(), mock_session
             )
 
-            # Models with "image" in modality should have vision support
             claude = next(r for r in results if "claude" in r.name.lower())
             llama = next(r for r in results if "llama" in r.name.lower())
 
@@ -487,7 +475,6 @@ class TestGetOpenRouterAvailableModels:
             )
             get_openrouter_available_models(request, MagicMock(), mock_session)
 
-            # One bulk insert for the models, one for their flows.
             assert mock_session.execute.call_count == 2
             mock_session.commit.assert_called_once()
 
@@ -499,8 +486,6 @@ class TestGetOpenRouterAvailableModels:
 
         mock_session = MagicMock()
 
-        # Provider already has claude model, with capability flows already
-        # up to date so the sync leaves it untouched.
         existing_model = MagicMock()
         existing_model.name = "anthropic/claude-3.5-sonnet"
         existing_model.llm_model_flow_types = [
@@ -543,8 +528,6 @@ class TestGetOpenRouterAvailableModels:
             )
             get_openrouter_available_models(request, MagicMock(), mock_session)
 
-            # Claude already exists and is untouched: one bulk insert for the two
-            # new models and one for their flows.
             assert mock_session.execute.call_count == 2
             inserted_names = {
                 key: value
@@ -574,7 +557,6 @@ class TestGetOpenRouterAvailableModels:
             )
             get_openrouter_available_models(request, MagicMock(), mock_session)
 
-            # No DB operations should happen
             mock_session.execute.assert_not_called()
             mock_session.commit.assert_not_called()
 
@@ -633,12 +615,10 @@ class TestGetLMStudioAvailableModels:
             request = LMStudioModelsRequest(api_base="http://localhost:1234")
             results = get_lm_studio_available_models(request, MagicMock(), mock_session)
 
-            # Only LLM-type models should be returned (embedding filtered out)
             assert len(results) == 3
             assert all(isinstance(r, LMStudioFinalModelResponse) for r in results)
             names = [r.name for r in results]
             assert "text-embedding-nomic-embed-text-v1.5" not in names
-            # Results should be alphabetically sorted by model name
             assert names == sorted(names, key=str.lower)
 
     def test_infers_vision_support(self, mock_lm_studio_response: dict) -> None:
@@ -800,7 +780,6 @@ class TestGetLMStudioAvailableModels:
             request = LMStudioModelsRequest(api_base="http://localhost:1234/v1")
             get_lm_studio_available_models(request, MagicMock(), mock_session)
 
-            # Should hit /api/v1/models, not /v1/api/v1/models
             mock_client.get.assert_called_once()
             called_url = mock_client.get.call_args[0][0]
             assert called_url == "http://localhost:1234/api/v1/models"
@@ -935,7 +914,6 @@ class TestGetLMStudioAvailableModels:
         mock_session = MagicMock()
         mock_provider = MagicMock()
         mock_provider.id = 1
-        # Discovery syncs models onto chat rows only.
         mock_provider.purpose = LLMProviderPurpose.CHAT
         mock_provider.model_configurations = []
 
@@ -946,7 +924,6 @@ class TestGetLMStudioAvailableModels:
                     "type": "llm",
                     "display_name": "DeepSeek R1 8B",
                     "max_context_length": 65536,
-                    # Reasoning explicitly set in capabilities
                     "capabilities": {"reasoning": True},
                 },
             ]
@@ -974,7 +951,6 @@ class TestGetLMStudioAvailableModels:
             )
             get_lm_studio_available_models(request, MagicMock(), mock_session)
 
-        # The bulk flow insert carries one llm_model_flow_type_N param per row.
         inserted_flow_types = [
             value
             for call in mock_session.execute.call_args_list
@@ -1077,9 +1053,6 @@ class TestGetLitellmAvailableModels:
 
             claude = next(r for r in results if r.model_name == "claude-3-5-sonnet")
             assert claude.provider_name == "anthropic"
-            # Demonstrates that model_name (the name you call LiteLLM with) and
-            # litellm_params_model (the name LiteLLM uses when calling the provider)
-            # can differ.
             assert claude.litellm_params_model == "claude-3-5-sonnet-20241022"
 
     def test_provider_name_falls_back_to_model_info_litellm_provider(self) -> None:
@@ -1199,7 +1172,6 @@ class TestGetLitellmAvailableModels:
                         "custom_llm_provider": "openai",
                         "model": "mystery-model",
                     },
-                    # model_info absent
                 }
             ]
         }
@@ -1235,7 +1207,6 @@ class TestGetLitellmAvailableModels:
                         "model": "some-model",
                     },
                     "model_info": {
-                        # max_input_tokens absent, max_tokens present
                         "max_tokens": 32000,
                     },
                 }
@@ -1270,8 +1241,8 @@ class TestGetLitellmAvailableModels:
                         "model": "some-model",
                     },
                     "model_info": {
-                        "max_input_tokens": True,  # bool — should be ignored
-                        "max_tokens": True,  # bool — should be ignored
+                        "max_input_tokens": True,
+                        "max_tokens": True,
                     },
                 }
             ]
@@ -1365,7 +1336,6 @@ class TestGetLitellmAvailableModels:
                     },
                     "model_info": {},
                 },
-                # Missing required model_name field — will fail Pydantic validation
                 {"bad_field": "bad_value"},
             ]
         }
@@ -1440,7 +1410,6 @@ class TestGetLitellmAvailableModels:
             )
             get_litellm_available_models(request, MagicMock(), mock_session)
 
-            # Should call /v1/model/info without double slashes
             call_args = mock_get.call_args
             assert call_args[0][0] == "http://localhost:4000/v1/model/info"
 
@@ -1614,10 +1583,8 @@ class TestGetBifrostAvailableModels:
             results = get_bifrost_available_models(request, MagicMock(), mock_session)
 
             by_name = {r.name: r.supports_reasoning for r in results}
-            # Cost map hit; the substring heuristic alone would say False
             assert by_name["anthropic/claude-sonnet-4-5"] is True
             assert by_name["openai/gpt-4o"] is False
-            # Reasoning-named model stays True (heuristic covers cost-map misses)
             assert by_name["deepseek/deepseek-r1"] is True
 
     def test_existing_v1_suffix_is_not_duplicated(self) -> None:
@@ -1731,10 +1698,8 @@ class TestGetOpenAICompatibleAvailableModels:
             )
 
             by_name = {r.name: r.supports_reasoning for r in results}
-            # Cost map hit; the substring heuristic alone would say False
             assert by_name["gemini-2.5-pro"] is True
             assert by_name["gpt-4o"] is False
-            # Reasoning-named model stays True (heuristic covers cost-map misses)
             assert by_name["deepseek-r1"] is True
 
 
@@ -1786,18 +1751,14 @@ class TestGetBedrockAvailableModels:
             )
             get_bedrock_available_models(request, MagicMock(), MagicMock())
 
-        # Session was built from a botocore_session carrying our token provider.
         botocore_session = mock_session_cls.call_args.kwargs["botocore_session"]
         provider = botocore_session.get_component("token_provider")
         assert provider.load_token(signing_name="bedrock").token == "test-bearer-token"
-        # Provider is scoped to bedrock — won't leak into other AWS services.
         assert provider.load_token(signing_name="sso") is None
 
-        # Client was created with bearer signing.
         client_config = mock_session.client.call_args.kwargs["config"]
         assert client_config.signature_version == "bearer"
 
-        # The process-wide env var was never touched.
         assert os.environ.get("AWS_BEARER_TOKEN_BEDROCK") == env_before
 
     def test_no_bearer_token_means_no_signature_override(
@@ -1922,8 +1883,6 @@ class TestGetBedrockAvailableModels:
             )
             get_bedrock_available_models(request, MagicMock(), MagicMock())
 
-        # The real stored token — not the masked placeholder — is what the
-        # per-session provider hands to boto3.
         botocore_session = mock_session_cls.call_args.kwargs["botocore_session"]
         provider = botocore_session.get_component("token_provider")
         assert provider.load_token(signing_name="bedrock").token == real_token

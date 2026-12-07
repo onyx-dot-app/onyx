@@ -64,7 +64,6 @@ export default function IntegrationsPage() {
   const { data, error, isLoading } = useAdminIntegrations();
   const hasAny = (data?.length ?? 0) > 0;
   const [query, setQuery] = useState("");
-  // The open kind, "requested", or null for all.
   const [kind, setKind] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(
     new Set()
@@ -76,8 +75,6 @@ export default function IntegrationsPage() {
   const { isMobile } = useScreenSize();
 
   const search = query.trim().toLocaleLowerCase();
-  // One search bar for the integrations and the Requested servers. A search
-  // clears the selection, so the count never includes hidden rows.
   const searchBar = {
     value: query,
     onChange: (next: string) => {
@@ -173,7 +170,6 @@ export default function IntegrationsPage() {
       sources={[
         { value: "mcp", title: t("filters.mcp") },
         { value: "api", title: t("filters.api") },
-        // The MCP servers that plugins need, in the same table.
         ...(requested.total > 0 || requested.failed || kind === "requested"
           ? [
               {

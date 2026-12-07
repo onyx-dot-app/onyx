@@ -6,7 +6,6 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# action_type namespaces its provider, so entries can't collide.
 _DECODERS: dict[str, PayloadDecoder] = {
     action_type: decoder
     for provider in PROVIDERS.values()

@@ -161,8 +161,6 @@ def claim_license(
                 )
             payload = reclaim_license_from_control_plane(db_session)
 
-        # A Stripe-side change lands with this license, so the plan snapshot
-        # cached beside it is now stale.
         invalidate_billing_info_cache()
 
         logger.info(
@@ -222,8 +220,6 @@ def upload_license(
     except UnicodeDecodeError:
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, "Invalid license file format")
 
-    # The signature is the only validation needed. The license's tenant_id identifies
-    # the customer in the control plane, not locally.
     try:
         payload = verify_and_store_license(db_session, license_data)
     except ValueError as e:
@@ -282,8 +278,6 @@ def delete_license(
             "License deletion is only available for self-hosted deployments",
         )
 
-    # db_delete_license invalidates after its commit and under the cache lock,
-    # which is the ordering a concurrent reader needs.
     deleted = db_delete_license(db_session)
 
     return {"deleted": deleted}
@@ -322,8 +316,6 @@ def downgrade_to_community(
     user_delete_cleanup = disable_paid_features__no_commit(db_session)
     db_session.commit()
     finish_user_delete(user_delete_cleanup)
-    # Listings are cached per group set, so a provider that just became public
-    # would stay hidden from users outside its old groups until the TTL.
     invalidate_provider_listing_cache()
     reset_enterprise_settings()
     clear_chat_retention()

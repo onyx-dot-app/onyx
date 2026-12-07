@@ -11,14 +11,10 @@ import { useProjects } from "@/api/chat/projects";
 import { ChatSessionList } from "@/components/chat/ChatSessionList";
 import { ProjectList } from "@/components/chat/ProjectList";
 
-// Mounted in (app)/_layout so the overlay spans every authed screen.
 export function AppSidebar() {
   const { setFolded } = useSidebar();
   const logout = useLogout();
 
-  // `id` is the param for BOTH /chat/[id] and /projects/[id] — the active
-  // segment tells them apart.
-  // widen — expo-router's typed-routes union narrows `.includes()` arg to `never`
   const segments: readonly string[] = useSegments();
   const params = useGlobalSearchParams<{ id?: string }>();
   const rawId = typeof params.id === "string" ? params.id : null;

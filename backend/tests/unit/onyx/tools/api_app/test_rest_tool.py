@@ -45,7 +45,6 @@ from onyx.tools.tool_name import sanitize_tool_name
 from onyx.utils.url import SSRFException
 from tests.unit.fakes import NO_CREDENTIALS
 
-# Kwargs the tool passes on self-hosted below DISABLED.
 _REQUEST_KWARGS: dict[str, Any] = {
     "timeout": TOOL_REQUEST_TIMEOUT,
     "trust_env": True,
@@ -160,7 +159,6 @@ class TestCustomTool(unittest.TestCase):
         Test the GET method of a custom tool.
         Verifies that the tool correctly constructs the URL and makes the GET request.
         """
-        # Mock the response object
         mock_request.return_value = _response({"id": "123", "name": "Test Assistant"})
 
         tools = build_rest_tools(
@@ -204,7 +202,6 @@ class TestCustomTool(unittest.TestCase):
         Test the POST method of a custom tool.
         Verifies that the tool correctly constructs the URL and makes the POST request with the given body.
         """
-        # Mock the response object
         mock_request.return_value = _response(
             {"id": "456", "name": "Created Assistant"}
         )
@@ -252,7 +249,6 @@ class TestCustomTool(unittest.TestCase):
         Test the custom tool with custom headers.
         Verifies that the tool correctly includes the custom headers in the request.
         """
-        # Mock the response object
         mock_request.return_value = _response({"id": "123"})
 
         tools = build_rest_tools(
@@ -297,7 +293,6 @@ class TestCustomTool(unittest.TestCase):
                 "version": "1.0.0",
                 "title": "Invalid API",
             },
-            # Missing required 'paths' key
         }
 
         with self.assertRaises(ValueError) as _:
@@ -373,8 +368,6 @@ class TestCustomTool(unittest.TestCase):
         expected_url = (
             f"http://localhost:8080/users/{user_id}/by-email/alice%40example.com"
         )
-        # Custom headers do NOT receive placeholder substitution today;
-        # only the OpenAPI schema string is templated.
         expected_headers = {
             "X-Onyx-User-Id": "USER_ID",
             "X-Onyx-User-Email": "USER_EMAIL",
@@ -458,7 +451,6 @@ class TestCustomTool(unittest.TestCase):
             content='{"id": "789", "name": "Final Assistant"}',
         )
 
-        # Extract the final result from the details
         assert isinstance(mock_response.details, CustomToolCallSummary)
         final_result = mock_response.details.tool_result
         self.assertEqual(
@@ -506,8 +498,6 @@ class TestSanitizeToolName(unittest.TestCase):
         }
         specs = openapi_to_method_specs(schema)
         self.assertEqual(specs[0].name, "ServiceNow_list_incidents")
-        # raw_name preserves the original operationId so the UI keeps showing
-        # what the user wrote, even though the LLM sees the sanitized form.
         self.assertEqual(specs[0].raw_name, "ServiceNow.list incidents")
         self.assertEqual(
             specs[0].to_tool_definition().name,
@@ -515,8 +505,6 @@ class TestSanitizeToolName(unittest.TestCase):
         )
 
     def test_colliding_sanitized_names_raise(self) -> None:
-        # Two distinct operationIds that sanitize to the same value would
-        # silently overwrite each other in tools_by_name; surface a clear error.
         schema: dict[str, Any] = {
             "openapi": "3.0.0",
             "info": {"title": "t", "description": "d", "version": "1.0.0"},
@@ -534,8 +522,6 @@ class TestSanitizeToolName(unittest.TestCase):
             openapi_to_method_specs(schema)
 
     def test_duplicate_operation_id_raises(self) -> None:
-        # The OpenAPI spec requires operationIds to be unique; a repeated
-        # operationId would also collide in tools_by_name.
         schema: dict[str, Any] = {
             "openapi": "3.0.0",
             "info": {"title": "t", "description": "d", "version": "1.0.0"},
@@ -596,7 +582,6 @@ def test_custom_tool_http_outcome_sets_shared_error_flag(status_code: int) -> No
         assert isinstance(result, ToolResult)
     assert result.is_error is (status_code >= 400)
     assert "upstream response" in result.text
-    # The chat finds the sign-in of an app tool, which has no tool ID, by it.
     assert isinstance(result.details, CustomToolCallSummary)
     assert result.details.integration_id == 1
 
@@ -722,8 +707,6 @@ def _addr_info(ip: str) -> list[tuple[Any, ...]]:
     return [(None, None, None, "", (ip, 0))]
 
 
-# In BLOCKED_HOSTNAMES, so the shared floor in utils/url.py blocks them even
-# when custom-tool checks are off.
 _METADATA_URLS = [
     "http://169.254.169.254/latest/meta-data",
     "http://[fd00:ec2::254]/",
@@ -1104,7 +1087,6 @@ def test_graphql_parameters_count_enum_values_and_default_selections() -> None:
 
     text = json.dumps(graphql_action_parameters(schema))
 
-    # Each copy of an enum value or a selected field is one '"vN"' or ' vN'.
     copies = len(re.findall(r'[" ]v\d+\b', text))
     assert copies <= _MAX_INLINED_NODES
     small = parse_graphql_schema(

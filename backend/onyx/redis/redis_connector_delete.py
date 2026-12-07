@@ -32,8 +32,6 @@ class RedisConnectorDeletePayload(BaseModel):
         validation_alias=AliasChoices("num_docs_queued", "num_tasks")
     )
     submitted: datetime
-    # linked docs when the latest pass was queued. A pass that drains without
-    # lowering it made no progress.
     docs_remaining: int | None = None
 
 
@@ -42,9 +40,9 @@ class RedisConnectorDelete:
     through RedisConnector."""
 
     PREFIX = "connectordeletion"
-    FENCE_PREFIX = f"{PREFIX}_fence"  # "connectordeletion_fence"
-    FENCE_TTL = 7 * 24 * 60 * 60  # 7 days - defensive TTL to prevent memory leaks
-    TASKSET_PREFIX = f"{PREFIX}_taskset"  # "connectordeletion_taskset"
+    FENCE_PREFIX = f"{PREFIX}_fence"
+    FENCE_TTL = 7 * 24 * 60 * 60
+    TASKSET_PREFIX = f"{PREFIX}_taskset"
     TASKSET_TTL = FENCE_TTL
 
     # used to signal the overall workflow is still active
@@ -67,7 +65,6 @@ class RedisConnectorDelete:
         self.redis.delete(self.taskset_key)
 
     def get_remaining(self) -> int:
-        # todo: move into fence
         return self.redis.scard(self.taskset_key)
 
     @property
@@ -76,7 +73,6 @@ class RedisConnectorDelete:
 
     @property
     def payload(self) -> RedisConnectorDeletePayload | None:
-        # read related data and evaluate/print task progress
         fence_bytes = cast(bytes, self.redis.get(self.fence_key))
         if fence_bytes is None:
             return None
@@ -107,9 +103,6 @@ class RedisConnectorDelete:
         return bool(self.redis.exists(self.active_key))
 
     def _generate_task_id(self) -> str:
-        # celery's default task id format is "dd32ded3-00aa-4884-8b21-42f8332e7fac"
-        # we prefix the task id so it's easier to keep track of who created the task
-        # aka "connectordeletion_1_6dd32ded3-00aa-4884-8b21-42f8332e7fac"
 
         return f"{self.PREFIX}_{self.id}_{uuid4()}"
 
@@ -143,8 +136,6 @@ class RedisConnectorDelete:
             batch = []
 
             current_time = time.monotonic()
-            # The caller holds the connector-deletion beat lock, whose TTL is
-            # the generic one, so refresh on a quarter of that TTL.
             if current_time - last_lock_time >= (CELERY_GENERIC_BEAT_LOCK_TIMEOUT / 4):
                 lock.reacquire()
                 last_lock_time = current_time
@@ -164,7 +155,6 @@ class RedisConnectorDelete:
     ) -> None:
         custom_task_id = self._generate_task_id()
 
-        # add to the tracking taskset in redis BEFORE creating the celery task.
         self.redis.sadd(self.taskset_key, custom_task_id)
         self.redis.expire(self.taskset_key, self.TASKSET_TTL)
 

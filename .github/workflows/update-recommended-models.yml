@@ -26,17 +26,11 @@ on:
         description: "OpenAI model for the Responses API call (default: gpt-6-luna)"
         required: false
         default: ""
-  # Repair trigger: chat-test failure on the auto PR branch. Safe — the
-  # reusable job only proceeds for failures whose head_repository is this
-  # repo and whose sha is still the open PR's head.
   workflow_run: # zizmor: ignore[dangerous-triggers]
     workflows: ["Recommended LLM Models Chat Tests"]
     types: [completed]
     branches: [auto/update-recommended-models]
 
-# actions:read is required: a caller's permissions cap what the reusable
-# workflow may grant GITHUB_TOKEN, and repair runs fetch the failed run's
-# logs with it.
 permissions:
   contents: read
   actions: read

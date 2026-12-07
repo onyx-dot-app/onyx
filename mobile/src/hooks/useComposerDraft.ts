@@ -20,20 +20,15 @@ export interface UseComposerDraft {
   setText: (text: string) => void;
   files: ProjectFile[];
   descriptors: FileDescriptor[];
-  // True while any file is still uploading or has failed; send stays blocked until it's removed.
   hasBlockingFiles: boolean;
   addDocuments: () => Promise<void>;
   addImages: () => Promise<void>;
   addRecent: (file: ProjectFile) => void;
   removeFile: (id: string) => void;
-  // Clears the captured draft after acceptance, unless it has since changed.
   consume: () => void;
-  // Clears captured attachments after acceptance, unless the draft has since changed.
   consumeAttachments: () => void;
 }
 
-// This is the only place that reads ComposerDraftContext — everything else goes through this
-// hook, combining the context's text with file records read live from the userFileStore.
 export function useComposerDraft(draftKey: string): UseComposerDraft {
   const ctx = useContext(ComposerDraftContext);
   if (!ctx) {
@@ -56,8 +51,6 @@ export function useComposerDraft(draftKey: string): UseComposerDraft {
     () => projectFilesToFileDescriptors(files),
     [files],
   );
-  // A file that's finished transferring can be sent even while the backend is still processing
-  // or indexing it — only an active transfer or a failure blocks send.
   const hasBlockingFiles = useMemo(
     () =>
       files.some(
@@ -66,8 +59,6 @@ export function useComposerDraft(draftKey: string): UseComposerDraft {
     [files],
   );
 
-  // Destructured so these callbacks depend on the provider's stable methods, not the whole `ctx`
-  // object, which gets a new identity on every keystroke and would otherwise break FileCard's memo.
   const {
     setText: ctxSetText,
     addFiles,
@@ -98,15 +89,9 @@ export function useComposerDraft(draftKey: string): UseComposerDraft {
 
   const removeFile = useCallback(
     (id: string) => {
-      // A chip's `file.id` is a temp id before its upload reconciles and the file's real server id
-      // after, but the draft still stores it under the original temp id. Resolving through the
-      // store's server-to-client index handles both cases (it's a no-op for an already-temp id) —
-      // skipping this would leave a completed upload's chip stuck, unable to be removed.
       const store = useUserFileStore.getState();
       const clientId = store.serverIdToClientId[id] ?? id;
       ctxRemoveFile(draftKey, clientId);
-      // The store only lets the draft that started an upload cancel/delete it, so this is a no-op
-      // for a shared or recent-attached file — it's only de-referenced from the draft above.
       if (store.tasksById[clientId]?.status === "uploading") {
         upload.remove(clientId, target);
       }

@@ -23,7 +23,6 @@ class _Request:
         return self._execute_fn()
 
 
-# tries of retry_transient_connection_errors
 _PROBE_CONNECTION_TRIES = 5
 
 _TRANSIENT_ERRORS = [
@@ -52,7 +51,7 @@ def test_retrieval_retries_transient_connection_errors(
     result = google_utils._execute_single_retrieval(retrieval_function)
 
     assert result == {"files": [{"id": "ok"}]}
-    assert attempts["count"] == 2  # failed once, retried, succeeded
+    assert attempts["count"] == 2
 
 
 @pytest.mark.parametrize("transient_error", _TRANSIENT_ERRORS)
@@ -62,8 +61,6 @@ def test_retrieval_reraises_when_retries_exhausted(
 ) -> None:
     """If the drop persists across retries the error propagates, not swallowed."""
 
-    # Stand in for add_retries with an instant (no-backoff) retry that re-raises,
-    # matching tenacity's reraise=True without the real delay.
     def instant_retries(fn: Callable[[], dict]) -> Callable[[], dict]:
         def wrapper() -> dict:
             error: Exception | None = None
@@ -166,5 +163,4 @@ def test_rate_limit_retry_waits_for_the_retry_after_header(
         return {"files": []}
 
     assert google_utils._execute_with_retry(_Request(execute)) == {"files": []}
-    # The header value plus the 3 s buffer.
     assert waits == [5]

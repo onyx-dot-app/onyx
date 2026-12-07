@@ -11,7 +11,6 @@ from onyx.tools.tool_implementations.code_mode.models import (
     CodeModeCallStarted,
 )
 
-# A server name that contains `__`; normalization keeps it.
 QUALIFIED = "mcp__3__my__srv__create_issue"
 LABEL = "Create issue"
 CALL = ToolCall(id="call", name=QUALIFIED, arguments={"title": "Bug"})

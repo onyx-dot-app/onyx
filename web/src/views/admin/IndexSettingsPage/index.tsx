@@ -137,12 +137,9 @@ const route = ADMIN_ROUTES.INDEX_SETTINGS;
 
 const MODEL_TAB_CLOUD = "cloud-based";
 const MODEL_TAB_SELF = "self-hosted";
-// Developer-facing log label only; the user-visible copy comes from `t`.
 const CONTEXTUAL_FORWARD_APPLY_LOG =
   "Failed to apply the Contextual Retrieval change";
 
-// Mirrors the backend's compute_wont_port_cc_pair_ids, so the modal shows the admin the
-// same set the server will delete. The two have to be changed together.
 function computeWontPortConnectors(
   statuses: ConnectorIndexingStatusLite[],
   switchoverType: SwitchoverType
@@ -230,10 +227,6 @@ function EmbeddingProviderInfo({ providerName }: EmbeddingProviderInfoProps) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Embedding model picker components
-// ---------------------------------------------------------------------------
-
 interface ProviderGroupProps {
   provider: EmbeddingProvider;
   /** The active embedding model, in this group or another one. */
@@ -274,9 +267,6 @@ function ProviderGroup({
   onDeselectModel,
 }: ProviderGroupProps) {
   const t = useTranslations("admin.indexSettings");
-  // Bring-your-own models are not in the registry, so list the current and
-  // staged specs too. The first entry for a name wins, so a staged spec
-  // replaces the current spec of the same name.
   const models = [
     ...provider.embeddingModels,
     ...(stagedModel ? [stagedModel] : []),
@@ -332,8 +322,6 @@ function ProviderGroup({
 
   const getModelState = useCallback(
     (model: EmbeddingModel): EmbeddingModelState => {
-      // Before the credential check: a model just staged from the connect
-      // modal can render before the refreshed provider list arrives.
       if (model.modelName === selectedModelName) return "selected";
       if (model.modelName === currentModelName) return "current";
       if (isCloud && !isConfigured) return "unconnected";
@@ -351,8 +339,6 @@ function ProviderGroup({
         return;
       }
 
-      // A legacy model is listed only while it is current; it is never a new
-      // target.
       if (model.legacy) return;
 
       if (state === "unconnected" && isCloud) {
@@ -375,7 +361,6 @@ function ProviderGroup({
 
   function renderModelCard(model: EmbeddingModel) {
     const state = getModelState(model);
-    // The current card loses its highlight to a staged model in any group.
     const isPrioritized =
       state === "selected" || (state === "current" && staged === null);
     return (
@@ -453,10 +438,6 @@ function ProviderGroup({
           provider={provider}
           onSubmit={async (customModel) => {
             await mutate(SWR_KEYS.embeddingProviders);
-            // Providers with no pre-registered models (LiteLLM / Azure) define
-            // their model spec right here — stage it so the user can apply it.
-            // Without this the provider row is saved but the model is dropped,
-            // so no search-settings row is ever created.
             if (customModel?.modelName) {
               onSelectModel(customModel.modelName, customModel);
             }
@@ -749,9 +730,6 @@ function classifyChanges(
   values: IndexSettingsFormValues,
   initialValues: IndexSettingsFormValues
 ): IndexSettingsChanges {
-  // The model only matters while the feature is on, so switching on, picking
-  // a model and switching back off stages nothing, and the pick survives in
-  // the form for a later re-enable.
   const imageChanged =
     values.image_processing_enabled !==
       initialValues.image_processing_enabled ||
@@ -827,7 +805,6 @@ function bannerModeFor(changes: IndexSettingsChanges): BannerMode {
   }
   if (changes.contextualDisabled) return "contextualDisableOnly";
   if (changes.contextualEnabled) return "contextualEnableOnly";
-  // Switched on with no model yet: the banner asks for one.
   if (changes.contextualToggleChanged) return "reindex";
   if (changes.contextualModelChanged) return "contextualModelOnly";
   if (changes.imageChanged) return "imageOnly";
@@ -866,8 +843,6 @@ function bannerCopyFor(
 ): BannerCopy {
   if (contextualRagModelMissing) return "contextualModelMissing";
   if (isContextualForwardMode(mode)) return mode;
-  // A quantization-only change copies the stored vectors instead of
-  // re-embedding, so it gets its own, faster wording.
   if (strategyCopy === "reindex" && quantizationOnly) {
     return "quantizationOnly";
   }
@@ -887,15 +862,11 @@ export default function IndexSettingsPage() {
   const editModal = useCreateModal();
   const [viewAllModelsOpen, setViewAllModelsOpen] = useState(false);
   const [activeModelTab, setActiveModelTab] = useState(MODEL_TAB_CLOUD);
-  // The admin's explicit pick in the strategy dropdown; null until they pick.
   const [applyStrategy, setApplyStrategy] = useState<ApplyStrategy | null>(
     null
   );
 
   const { data: secondarySearchSettings } = useSecondarySearchSettings();
-  // INSTANT switchover swaps immediately — no secondary settings — and backfills on the
-  // current index. The reindex-progress endpoint still reports that active port target,
-  // so treat it as reindexing too; otherwise the banner never shows for INSTANT.
   const {
     data: vectorQuantizationSupport,
     isLoading: vectorQuantizationSupportLoading,
@@ -935,8 +906,6 @@ export default function IndexSettingsPage() {
     !secondarySearchSettings && (reindexProgress?.total ?? 0) > 0;
   const isReindexing = !!secondarySearchSettings || isPortBackfilling;
 
-  // When a migration finishes, the fast poll on the current settings stops in
-  // the same render — revalidate once so the new model shows as current.
   const wasReindexingRef = useRef(false);
   useEffect(() => {
     if (wasReindexingRef.current && !isReindexing) {
@@ -945,8 +914,6 @@ export default function IndexSettingsPage() {
     wasReindexingRef.current = isReindexing;
   }, [isReindexing]);
 
-  // Shares the current-settings SWR key, which useCurrentSearchSettings
-  // below already polls while reindexing — one timer drives both hooks.
   const { data: currentEmbeddingModel, isLoading: isLoadingCurrentModel } =
     useCurrentEmbeddingModel();
 
@@ -1020,8 +987,6 @@ export default function IndexSettingsPage() {
   const { matchesQuery, filteredSelfHostedProviders, customModelMatched } =
     useMemo(() => {
       const needle = query.trim().toLowerCase();
-      // `extraModelNames` covers the current and staged bring-your-own
-      // models, which are not in the registry.
       const matches = (
         provider: EmbeddingProvider,
         extraModelNames: string[] = []
@@ -1050,9 +1015,6 @@ export default function IndexSettingsPage() {
   const customModelModal = useCreateModal();
   const wontPortConsentModal = useCreateModal();
 
-  // SWR reports isLoading=false the instant it serves a cached list, so stale statuses can
-  // look ready. Staying subscribed through a reindex, rather than pausing and resuming the
-  // hook, keeps the 30s poll refreshing them. Cloud skips this and has no banner.
   const {
     data: indexingStatusData,
     isLoading: isLoadingStatuses,
@@ -1067,23 +1029,14 @@ export default function IndexSettingsPage() {
     () =>
       (indexingStatusData ?? [])
         .flatMap((group) => group.indexing_statuses)
-        // Federated entries have no cc_pair — they aren't port-tracked, so drop them.
         .filter((s): s is ConnectorIndexingStatusLite => "cc_pair_status" in s),
     [indexingStatusData]
   );
-  // Frozen when Apply is pressed, and read by both the modal and the submitted
-  // acknowledgement, so a background poll can't grow the set under an open confirmation.
-  // A ref rather than state so the no-modal path can submit the value it just froze.
   const frozenWontPortRef = useRef<ConnectorIndexingStatusLite[]>([]);
-  // Waits for the mount revalidation to settle, not just for isLoading to clear, so a
-  // cached list can't pass as ready. Later 30s polls leave this true, so Apply doesn't
-  // flicker between enabled and disabled.
   const [statusesSettled, setStatusesSettled] = useState(false);
   useEffect(() => {
     if (!isLoadingStatuses && !isValidatingStatuses) setStatusesSettled(true);
   }, [isLoadingStatuses, isValidatingStatuses]);
-  // An empty won't-port set before the statuses arrive is a false empty, and submitting on
-  // it skips the consent modal only to be rejected by the server's drift check.
   const connectorStatusesReady = statusesSettled && !statusesError;
 
   const {
@@ -1095,9 +1048,6 @@ export default function IndexSettingsPage() {
     isLoading: isLoadingLlmProviders,
   } = useLlmDefaults();
 
-  // Resolve defaultVision to a model_configuration_id for the picker. Keyed on
-  // providerId: display names are not unique, so a name match can land on a
-  // provider that does not own this model.
   const captioningModelConfigId = useMemo(() => {
     if (!defaultVision?.modelName || !llmProviders) return null;
     const provider = llmProviders.find(
@@ -1219,7 +1169,6 @@ export default function IndexSettingsPage() {
     [navigation]
   );
 
-  // Applies to documents indexed from now on, without a re-index.
   const applyContextualForward = useCallback(
     async (values: IndexSettingsFormValues): Promise<boolean> => {
       const disabling: boolean = !values.enable_contextual_rag;
@@ -1228,7 +1177,6 @@ export default function IndexSettingsPage() {
       if (!disabling && modelConfigurationId === null) return false;
       const enabling: boolean =
         !disabling && !searchSettings.enable_contextual_rag;
-      // Image settings first: a failed save aborts before anything else moves.
       const image = await persistImageProcessing(values);
       if (image === "failed") return false;
 
@@ -1238,7 +1186,6 @@ export default function IndexSettingsPage() {
           ? t("toasts.contextualRetrievalEnableFailed")
           : t("toasts.contextualModelUpdateFailed");
       try {
-        // Off keeps the stored model so turning it back on can reuse it.
         const response = await updateInferenceSettings(
           disabling
             ? { ...searchSettings, enable_contextual_rag: false }
@@ -1348,8 +1295,6 @@ export default function IndexSettingsPage() {
             enableReinitialize
             initialValues={initialFormValues}
             onSubmit={async (values) => {
-              // Contextual Retrieval re-embeds each chunk through an LLM; with
-              // the toggle on but no model chosen the port fails, so block here.
               if (
                 values.enable_contextual_rag &&
                 values.contextual_rag_model_configuration_id === null
@@ -1357,9 +1302,6 @@ export default function IndexSettingsPage() {
                 toast.error(t("toasts.contextualModelRequired"));
                 return;
               }
-              // Only a staged image change needs its captioning model; a
-              // fresh install starts on with none, and that is not this
-              // apply's business.
               if (
                 classifyChanges(values, initialFormValues).imageChanged &&
                 values.image_processing_enabled &&
@@ -1373,8 +1315,6 @@ export default function IndexSettingsPage() {
                 toast.error(t("toasts.modelNotFound"));
                 return;
               }
-              // Image settings first, so the new index captions with the new
-              // model from its first document. A failed save aborts here.
               const image = await persistImageProcessing(values);
               if (image === "failed") return;
               const switchoverType = toSwitchoverType(
@@ -1398,8 +1338,6 @@ export default function IndexSettingsPage() {
               });
 
               if (!response.ok) {
-                // The server's detail tells the admin the connector set drifted and to
-                // reload; a generic failure would lose that.
                 const detail = await response
                   .json()
                   .then((body: ErrorResponseBody) => body?.detail)
@@ -1410,9 +1348,6 @@ export default function IndexSettingsPage() {
                     );
                     return undefined;
                   });
-                // The image save stands on the server, but no cache moves:
-                // the form keeps every staged value, and re-saving the same
-                // image settings on the next apply is idempotent.
                 toast.error(detail || t("toasts.applyFailed"));
                 return;
               }
@@ -1432,14 +1367,9 @@ export default function IndexSettingsPage() {
                 void setFieldValue("model_spec", selection.model_spec);
                 void setFieldValue("model_provider", selection.model_provider);
               };
-              // Compares the provider and the spec too, like classifyChanges:
-              // an OpenAI model with the name of the current Azure deployment
-              // is a staged change.
               const isModelStaged =
                 !!values.model_name &&
                 !isSameModelSelection(values, initialFormValues);
-              // Registry picks carry no provider; their name resolves it.
-              // Custom models carry CUSTOM, even with a registry name.
               const stagedModelRef: EmbeddingModelRef | null = isModelStaged
                 ? {
                     modelName: values.model_name,
@@ -1464,7 +1394,6 @@ export default function IndexSettingsPage() {
                     .map((model) => model.modelName)
                 )
               );
-              // Registry providers first, bring-your-own options after them.
               const filteredCloudProviders = [
                 ...filteredCloud.filter(
                   (p) => !isBringYourOwnProvider(p.providerName)
@@ -1501,7 +1430,6 @@ export default function IndexSettingsPage() {
                   onDeselectModel={() => applySelection(savedSelection)}
                 />
               );
-              // Block apply when Contextual Retrieval is on but no LLM is set.
               const contextualRagModelMissing =
                 values.enable_contextual_rag &&
                 values.contextual_rag_model_configuration_id === null;
@@ -1517,10 +1445,8 @@ export default function IndexSettingsPage() {
               const applyBlocked =
                 contextualRagModelMissing ||
                 (captioningModelMissing && changes.imageChanged);
-              // A change undone by hand leaves Formik dirty but stages nothing.
               const hasChanges = dirty && changes.any;
               const bannerMode = bannerModeFor(changes);
-              // Forward-only modes offer the in-place apply beside the rebuild.
               const contextualForwardChange =
                 isContextualForwardMode(bannerMode);
               const imageOnlyChange = bannerMode === "imageOnly";
@@ -1529,16 +1455,11 @@ export default function IndexSettingsPage() {
                 bannerMode
               );
               const saveOnly = effectiveStrategy === DO_NOT_REINDEX;
-              // Once something is staged the banner's copy follows the chosen
-              // strategy: save-only, or any of the three that re-index.
               const strategyCopy: "doNotReindex" | "reindex" | null = hasChanges
                 ? saveOnly
                   ? "doNotReindex"
                   : "reindex"
                 : null;
-              // Staged changes tint the banner and only the cards that hold
-              // them. Do Not Re-index touches no index, so it reads as info
-              // rather than as the warning the re-index strategies carry.
               const stagedVariant = saveOnly ? "info" : "warning";
               const quantizationOnlyChange: boolean =
                 changes.quantizationChanged &&
@@ -1552,8 +1473,6 @@ export default function IndexSettingsPage() {
                 strategyCopy,
                 quantizationOnlyChange
               );
-              // A staged embedding model is named, so the admin can see which
-              // model the re-index uses.
               const bannerTitle =
                 bannerCopy === "reindex" && stagedModelRef
                   ? t("changesBanner.reindexModel.title", {
@@ -1565,9 +1484,6 @@ export default function IndexSettingsPage() {
               const forwardModalKey = isContextualForwardMode(bannerMode)
                 ? FORWARD_MODAL_KEYS[bannerMode]
                 : "forwardOnlyModal";
-              // The banner is reserved for indexing prompts: staged changes
-              // and the contextual model a re-index needs. A captioning
-              // model missing is a card-level setting warning, not a banner.
               const bannerActive = hasChanges || contextualRagModelMissing;
               const bannerVariant = contextualRagModelMissing
                 ? "error"
@@ -1620,8 +1536,6 @@ export default function IndexSettingsPage() {
                   },
                 ],
               };
-              // "Do Not Re-index" exists only while Image Processing is the
-              // only diff. It is absent, not disabled, everywhere else.
               const strategyOptions: SelectOptions = imageOnlyChange
                 ? [
                     {
@@ -1803,15 +1717,11 @@ export default function IndexSettingsPage() {
                   {isReindexing ? (
                     secondarySearchSettings?.use_port_flow ||
                     isPortBackfilling ? (
-                      // Port-flow reindex, or an INSTANT-switchover backfill (already
-                      // swapped, no secondary) → the per-connector/user progress banner.
                       <ReindexProgressBanner
                         secondaryModelName={
                           secondarySearchSettings?.model_name ??
                           searchSettings?.model_name
                         }
-                        // No secondary => INSTANT backfill (new model already live):
-                        // not revertible, so show progress only (no Cancel button).
                         onCancel={
                           secondarySearchSettings
                             ? () => cancelReindexModal.toggle(true)
@@ -1819,7 +1729,6 @@ export default function IndexSettingsPage() {
                         }
                       />
                     ) : (
-                      // Non-port reindex has no PortAttempt progress → the original banner.
                       <MessageCard
                         variant="warning"
                         title={t("reindexBanner.title")}
@@ -1855,12 +1764,7 @@ export default function IndexSettingsPage() {
                       />
                     )
                   ) : (
-                    // Cloud has no re-index path, so only an image-only diff,
-                    // which saves without one, gets a banner there.
                     (!NEXT_PUBLIC_CLOUD_ENABLED || imageOnlyChange) && (
-                      // Active (staged or blocked), the banner pins 8px below
-                      // the top so its actions stay in reach while the page
-                      // scrolls, and casts a shadow while pinned.
                       <StickyBox.Item
                         stick="top"
                         inset={2}
@@ -1925,7 +1829,6 @@ export default function IndexSettingsPage() {
                                 </Section>
                               ) : (
                                 <div className="flex flex-row items-end gap-4 p-2">
-                                  {/* Cloud has no re-index strategies to pick. */}
                                   {!NEXT_PUBLIC_CLOUD_ENABLED && (
                                     <div className="flex-1 min-w-0">
                                       {switchoverStrategySelect}
@@ -1944,15 +1847,10 @@ export default function IndexSettingsPage() {
                     )
                   )}
 
-                  {/* Each section takes the re-index lock on its own, so the
-                      sections stay top level. Inner Disabled/CloudDisabled
-                      wrappers AND !isReindexing so opal's disabled opacity
-                      doesn't compound to 25% under this one. */}
                   <Disabled
                     disabled={isReindexing}
                     tooltip={t("reindexing.disabledTooltip")}
                   >
-                    {/* ── Embedding Model ── */}
                     <Section
                       gap={3}
                       height="fit"
@@ -2180,8 +2078,6 @@ export default function IndexSettingsPage() {
                                     <Button
                                       prominence="secondary"
                                       onClick={() => {
-                                        // Open on the tab that holds the
-                                        // staged model, else the current one.
                                         const focusProviderName =
                                           stagedModelRef?.providerName ??
                                           currentProviderName;
@@ -2261,7 +2157,6 @@ export default function IndexSettingsPage() {
                     disabled={isReindexing}
                     tooltip={t("reindexing.disabledTooltip")}
                   >
-                    {/* ── Retrieval Optimization ── */}
                     <Section
                       gap={3}
                       height="fit"
@@ -2365,7 +2260,6 @@ export default function IndexSettingsPage() {
                     disabled={isReindexing}
                     tooltip={t("reindexing.disabledTooltip")}
                   >
-                    {/* ── Image Processing ── */}
                     <Section
                       gap={3}
                       height="fit"
@@ -2458,13 +2352,9 @@ export default function IndexSettingsPage() {
                     </Section>
                   </Disabled>
 
-                  {/* Outside the re-index lock: the limit matters most during a re-index. */}
                   <Divider paddingParallel={0} paddingPerpendicular={0} />
                   <EmbeddingRateLimitCard />
 
-                  {/* The connector access update runs on its own and its mode is
-                      rarely changed, so it starts folded. Also outside the lock:
-                      the mode saves by itself, not through the banner. */}
                   <Divider paddingParallel={0} paddingPerpendicular={0} />
                   <Collapsible
                     defaultOpen={false}

@@ -150,8 +150,6 @@ def make_flow(
     flow.request.path_components = path_components
     flow.request.raw_content = raw_content
     flow.request.stream = False
-    # Real dict (not MagicMock) so `.get(...)` and the metadata flag lookups
-    # behave; seed arbitrary headers and/or the session tag.
     request_headers = dict(headers) if headers is not None else {}
     if proxy_auth is not None:
         request_headers["Proxy-Authorization"] = proxy_auth

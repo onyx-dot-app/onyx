@@ -75,7 +75,6 @@ def test_gateway_providers_use_a_stored_key_but_do_not_require_one(
 ) -> None:
     auth = build_embedding_auth(provider, None)
     assert isinstance(auth, ApiKeyEmbeddingAuth)
-    # The stored key still matters: the test endpoint loads it and saves keep it.
     assert auth.uses_api_key
     assert not auth.requires_api_key
     assert auth.resolve_credentials().api_key is None

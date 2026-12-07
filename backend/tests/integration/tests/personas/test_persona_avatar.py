@@ -25,8 +25,6 @@ from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.managers.user import UserManager
 from tests.integration.common_utils.test_models import DATestUser
 
-# Minimal valid 1x1 PNG — small, parses cleanly, and lets us assert the
-# served bytes equal what we uploaded.
 _AVATAR_PNG_BYTES = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk"
     "YAAAAAYAAjCB0C8AAAAASUVORK5CYII="
@@ -189,7 +187,6 @@ def test_upload_stores_sniffed_type_not_declared_type(
 def test_legacy_unsafe_avatar_is_served_as_attachment(
     persona_avatar_setup: PersonaAvatarSetup,
 ) -> None:
-    # Avatars uploaded before content sniffing kept the client-declared type.
     owner: DATestUser = persona_avatar_setup.owner
     file_id: str = _upload_persona_avatar(owner)
     with get_session_with_current_tenant() as db_session:

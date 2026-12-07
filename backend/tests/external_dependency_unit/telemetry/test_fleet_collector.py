@@ -143,7 +143,6 @@ def schema(db_session: Session) -> Generator[str, None, None]:
         db_session.execute(
             text(f'CREATE TABLE "{name}".{table} (LIKE public.{table} INCLUDING ALL)')
         )
-    # The collector reads four columns of the user table.
     db_session.execute(
         text(
             f'CREATE TABLE "{name}"."user" '
@@ -174,12 +173,9 @@ def test_reads_return_changed_and_running_work_only(schema: str) -> None:
         domains: list[dict[str, Any]] = email_domain_rows(db_session)
         license: dict[str, Any] = license_row(db_session)
         users: StandardUserCounts = standard_user_counts(db_session)
-    # Finished work outside the window and synthetic seeds are not read. Changed
-    # rows come first, oldest first, then running rows from before the window.
     assert list(attempts) == [1, 2]
     assert attempts[1]["error_count"] == 1
     assert attempts[1]["item_error_type"] == "ReadTimeout"
-    # The finished attempt ends at its finish time, not its last update.
     assert attempts[1]["ended_at"] < attempts[1]["time_updated"] - timedelta(days=1)
     assert attempts[2]["ended_at"] is None
     assert [(row["attempt_id"], row["stage"].value) for row in stages] == [
@@ -204,7 +200,6 @@ def test_reads_return_changed_and_running_work_only(schema: str) -> None:
         "permission:2",
     ]
     assert jobs["group:1"]["memberships_synced"] == 7
-    # Error text is read for classification only.
     assert jobs["permission:3"]["error_sample"] == "PRIVATE site: 401 Unauthorized"
     assert jobs["permission:1"]["error_sample"] is None
 
@@ -214,13 +209,11 @@ def test_reads_return_changed_and_running_work_only(schema: str) -> None:
         ("poc.example.com", 2020),
     ]
     assert license["license_present"] is True
-    # Only standard accounts count. The seeded bot does not.
     assert users == StandardUserCounts(total=3, active=2)
 
 
 def test_sync_canceled_by_a_new_run_is_read_as_canceled(schema: str) -> None:
     with get_session_with_tenant(tenant_id=schema) as db_session:
-        # Text SQL is not schema-translated, so it names the schema.
         stale_id: int = db_session.execute(
             text(
                 f'INSERT INTO "{schema}".sync_record '
@@ -282,7 +275,6 @@ def test_one_pass_sends_only_safe_events(
         for event in events
         if event["event_type"] == "job"
     }
-    # Failed syncs report why they failed, as a category.
     assert {job: jobs[job]["data"].get("error_code") for job in jobs} == {
         "permission:1": None,
         "permission:2": None,
@@ -296,7 +288,6 @@ def test_one_pass_sends_only_safe_events(
         0,
         1,
     ]
-    # A finished sync goes out at its end, above the revision of a running state.
     for job in ("permission:1", "permission:3", "group:1", "group:2"):
         assert datetime.fromisoformat(
             jobs[job]["occurred_at"]
@@ -310,11 +301,8 @@ def test_one_pass_sends_only_safe_events(
     )
     failed: dict[str, Any] = failed_event["data"]
     assert failed["error_code"] == "auth"
-    # A later update, such as checkpoint cleanup, does not move the end.
     ended: datetime = datetime.fromisoformat(failed["ended_at"])
     assert ended < datetime.now(timezone.utc) - timedelta(days=1)
-    # The service orders the states of an attempt by revision, then by event time.
-    # It ranks attempts by event time.
     assert datetime.fromisoformat(failed_event["occurred_at"]) == ended
     assert failed_event["revision"] > 0
     assert by_type["connector"][0]["metadata"]["permission_sync_enabled"] is True
@@ -375,7 +363,6 @@ def test_indexed_connector_presence_follows_successful_indexing(schema: str) -> 
         )
         assert has_indexed_connectors__no_commit(db_session)
         assert [row["doc_count"] for row in connector_rows(db_session)] == [0, 1]
-        # Indexing updates the link, not the pair's legacy counter.
         assert (
             db_session.scalar(
                 select(ConnectorCredentialPair.total_docs_indexed).where(
@@ -497,8 +484,5 @@ def test_a_pass_reports_permission_sync_times_of_synced_pairs(
         "last_group_sync_at",
         "permission_sync_pending_since",
     } <= synced.keys()
-    # Google Drive syncs groups on a schedule, but its doc sync waits for the pair's
-    # first successful index, which pair 1 has not had.
     assert "group_sync_seconds" in synced and "permission_sync_seconds" not in synced
-    # Pair 2 is public.
     assert "last_permission_sync_at" not in connectors[2]

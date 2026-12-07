@@ -17,7 +17,6 @@ func TestDeployInstallDryRun(t *testing.T) {
 	cmd := newDeployInstallCmd(ios)
 	cmd.SilenceErrors = true
 	cmd.SilenceUsage = true
-	// --tag skips the release lookup, so a dry run stays fully offline.
 	cmd.SetArgs([]string{"--dry-run", "--tag", "v1.2.3", "--dir", filepath.Join(t.TempDir(), "onyx")})
 
 	if err := cmd.Execute(); err != nil {
@@ -126,7 +125,6 @@ func TestInstallOnyxIsAnAlias(t *testing.T) {
 	if alias.Use != "install-onyx" {
 		t.Fatalf("Use = %q", alias.Use)
 	}
-	// Same flag surface as deploy install.
 	for _, name := range []string{"lite", "standard", "include-sandbox", "sandbox-docker-runtime", "tag", "local", "offline", "no-prompt", "dry-run", "verbose", "no-wait", "dir", "force"} {
 		if alias.Flags().Lookup(name) == nil {
 			t.Errorf("alias missing --%s", name)

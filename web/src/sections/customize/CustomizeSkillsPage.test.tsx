@@ -74,7 +74,6 @@ afterEach(() => {
 
 test("lists the installed skills in groups and hides built-ins that chat does not offer", async () => {
   open();
-  // The Installed pill is open, in the same header as the catalog.
   expect(
     await screen.findByRole("button", { name: /^Installed \(\d+\)$/ })
   ).toBeVisible();
@@ -83,7 +82,6 @@ test("lists the installed skills in groups and hides built-ins that chat does no
       await screen.findByRole("region", { name: copy.groups.organization })
     ).getByText("weekly-report")
   ).toBeInTheDocument();
-  // A skill that is not installed is in the catalog, not on this page.
   expect(
     screen.queryByRole("region", { name: copy.groups.mine })
   ).not.toBeInTheDocument();
@@ -247,13 +245,11 @@ test("a source that a search empties shows the other sources again", async () =>
   render(<CustomizeSkillsPage />);
   const user = setupUser();
 
-  // The pill comes before the section title of the same name.
   const [pill] = await screen.findAllByRole("button", {
     name: copy.groups.shared,
   });
   await user.click(pill!);
   expect(screen.queryByText("standup")).not.toBeInTheDocument();
-  // The search leaves Shared with you empty, so All shows the match.
   await user.type(screen.getByRole("searchbox"), "standup");
 
   expect(await screen.findByText("standup")).toBeVisible();

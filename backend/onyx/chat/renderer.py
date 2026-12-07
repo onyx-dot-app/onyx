@@ -134,7 +134,6 @@ HIDDEN_TOOLS = frozenset(
     }
 )
 
-# The card's note between the head and the tail of a spilled result.
 SPILLED_OUTPUT_NOTE = "Large output: the full result was saved to the sandbox."
 # Tools whose code argument streams to the browser while the model writes it.
 CODE_ARGUMENT_TOOLS = RUN_TOOL_NAMES
@@ -143,14 +142,10 @@ PROMPT_ARGUMENT_TOOLS = frozenset({ImageGenerationTool.NAME})
 
 
 class FileToolArguments(NamedTuple):
-    # The argument that holds the tool's text.
     text: str
-    # The argument that names the file; None when the text names the files.
     path: str | None
 
 
-# The file tools (FileToolName) and their arguments. Their calls render as a
-# patch card and end with apply_patch_end.
 FILE_TOOL_ARGUMENTS: dict[FileToolName, FileToolArguments] = {
     ApplyPatchTool.NAME: FileToolArguments(text="input", path=None),
     EditTool.NAME: FileToolArguments(text="new_string", path="file_path"),
@@ -159,24 +154,16 @@ FILE_TOOL_ARGUMENTS: dict[FileToolName, FileToolArguments] = {
 OwnEndPacket = (
     type[packets.ExecEnd] | type[packets.ApplyPatchEnd] | type[packets.PublishFilesEnd]
 )
-# Tools whose calls end with their own end packet, and its type; a failed call
-# ends with that packet's error. Each call of these tools sends its own start
-# packet too, so the end never lands on a generic card. A call with the publish
-# card (publish_card_files) ends with PublishFilesEnd.
 OWN_END_PACKETS: dict[str, OwnEndPacket] = {
     **dict.fromkeys(SHELL_TOOL_NAMES, packets.ExecEnd),
     WRITE_STDIN_TOOL_NAME: packets.ExecEnd,
     **dict.fromkeys(FILE_TOOL_ARGUMENTS, packets.ApplyPatchEnd),
 }
-# The arguments that name the file, or the files, of each tool's publish.
 _PUBLISH_PATH_ARGUMENTS: dict[str, tuple[str, str | None]] = {
     LibraryCreateLibraryFileTool.NAME: ("file", "files"),
     LibraryReplaceLibraryFileTool.NAME: ("file", None),
     ArtifactTool.NAME: ARTIFACT_PUBLISH_PATHS,
 }
-# The shortest time between two reports of a call's streamed arguments.
-# Between reports the renderer only collects fragments, so it parses the
-# arguments at most this often, not once per fragment.
 ARGUMENT_REPORT_INTERVAL_SECONDS = 0.25
 
 _STRING = TypeAdapter(str)
@@ -193,9 +180,6 @@ def publish_card_files(
     wrote them, when the call shows the publish card; None for any other
     call. Raises ValidationError when the arguments do not fit the card."""
     keys = _PUBLISH_PATH_ARGUMENTS.get(name)
-    # A missing or null action is a publish, as parse_tool_arguments reads
-    # it. The artifact tool's publish with a path copies a stored file (an
-    # update), which shows the generic card.
     if keys is None or (
         name == ArtifactTool.NAME
         and (
@@ -242,7 +226,6 @@ def file_tool_progress(
     if path_key is None:
         lines = _string_argument(arguments, text_key).split("\n")
         headers = (line.strip() for line in (lines if complete else lines[:-1]))
-        # Two hunks of one file name it once.
         paths = list(
             dict.fromkeys(
                 header[len(marker) :].strip()
@@ -275,17 +258,11 @@ class _ArgumentStream:
     ) -> None:
         self.id = call_id
         self.name = name
-        # How the arguments show: as their text (code or a prompt), or as a
-        # file tool's progress.
         self.report = report
-        # The arguments text of the last report, and what it parsed to.
         self.reported = ""
         self.arguments: dict[str, JsonValue] = {}
-        # The fragments that arrived after the last report.
         self.held: list[str] = []
         self.reported_at = float("-inf")
-        # The last progress a file tool call sent; it sends a new one only
-        # when its files change.
         self.progress: packets.FileToolProgress | None = None
         # Set when the arguments cannot be the start of a JSON object.
         self.stopped = False
@@ -381,7 +358,6 @@ class MessageRenderer:
         self.tool_placements: dict[str, Placement] = {}
         self._last_tool_placement: Placement | None = None
         self._argument_streams: dict[int, _ArgumentStream] = {}
-        # The content blocks that the message's events have reached.
         self._block_count = 0
         self.citation_processor = (
             DynamicCitationProcessor(citation_mode=settings.citation_mode)
@@ -423,7 +399,6 @@ class MessageRenderer:
         result = []
         if self._answer_placement is None:
             result.extend(self._close_reasoning())
-            # Research reports belong to the parent card, not a nested tool section.
             self._answer_placement = (
                 self.parent
                 if self.settings.mode == PresentationMode.REPORT
@@ -462,7 +437,6 @@ class MessageRenderer:
             else:
                 self.citations.append(value)
                 citations.append(value)
-        # Citation metadata can precede the first answer text in the processor.
         if self._answer_placement is not None:
             result.extend(
                 packets.Packet(placement=self._answer_placement, obj=value)
@@ -483,8 +457,6 @@ class MessageRenderer:
         return self.tool_placements[call_id]
 
     def consume(self, event: GenerationContentEvent) -> list[packets.Packet]:
-        # A new content block: the held fragments of the open calls report
-        # before it, so live sections come in the replay order.
         result = self._report_held() if event.content_index >= self._block_count else []
         self._block_count = max(self._block_count, event.content_index + 1)
         if isinstance(event, TextDeltaEvent):
@@ -556,7 +528,6 @@ class MessageRenderer:
     def complete(self, message: AssistantMessage) -> list[packets.Packet]:
         if self._finished:
             return []
-        # Nonstreaming providers and interrupted streams can deliver a final suffix.
         text = "".join(
             block.text for block in message.content if isinstance(block, TextContent)
         )
@@ -584,7 +555,6 @@ class MessageRenderer:
                 else self._content(content)
             )
 
-        # Batch adjacent output without moving it across thinking or tool boundaries.
         for block in message.content:
             if isinstance(block, TextContent):
                 content = block.text[text_chars_to_skip:]
@@ -632,7 +602,6 @@ class MessageRenderer:
         return result
 
     def _close_answer(self) -> list[packets.Packet]:
-        # Reports and coding output share their parent card across content blocks.
         if self.settings.mode not in (PresentationMode.ANSWER, PresentationMode.PLAN):
             return []
         result = self._content(None)
@@ -739,25 +708,18 @@ class ToolRenderer:
         self.call = call
         self.placement = placement
         self.tool_id = tool_id
-        # The tool's own display name; calls of tools without one show their name.
         self.display_name = display_name
         self._queries: set[str] = set()
         self._documents: set[str] = set()
         self._last_details: BaseModel | None = None
-        # The content of a result without details that the card shows.
         self._last_content: str | None = None
         self.has_child_output = False
         self._files: set[str] = set()
         self._started = False
         self._finished = False
-        # The end packet of a failed call, chosen with the start packet.
         self._own_end: OwnEndPacket | None = None
-        # The call shows on the generic tool card (CustomToolStart).
         self._generic_display = False
-        # An approval request of the call ended without an approval, so its
-        # error result is that decision, not a failure.
         self._not_approved = False
-        # The command approval cards of the call that wait for a resolution.
         self._open_command_approvals: dict[str, None] = {}
 
     def consume(
@@ -779,7 +741,6 @@ class ToolRenderer:
             return self._connect_request(event)
         obj: packets.ToolApprovalRequest | packets.ToolApprovalResolved
         if isinstance(event, InputRequiredEvent):
-            # A program's call waits inside this call's card.
             call = event.nested_call or self.call
             obj = packets.ToolApprovalRequest(
                 approval_id=event.request.request_id,
@@ -841,8 +802,6 @@ class ToolRenderer:
             logger.debug(
                 "Tool arguments cannot use the specialized display", exc_info=True
             )
-            # A tool with its own end packet keeps its own card, which then
-            # shows empty arguments; the end packet carries the error.
             objects = (
                 self._start_objects({})
                 if name in OWN_END_PACKETS or publish_card_files(name, {}) is not None
@@ -903,7 +862,6 @@ class ToolRenderer:
                     urls=_STRINGS.validate_python(args.get("urls", []))
                 ),
             ]
-        # Saved chats still hold calls of the removed Python tool.
         elif name == PYTHON_TOOL_NAME:
             objects = [
                 packets.PythonToolStart(
@@ -923,10 +881,6 @@ class ToolRenderer:
                 )
             ]
         elif name == WRITE_STDIN_TOOL_NAME:
-            # Every shape names the session ID and the characters alike; the
-            # card reads only those. Interrupted arguments can lack them,
-            # null selects the default as the tool reads it, and models may
-            # send the session ID as a number.
             session_id = args.get("session_id")
             objects = [
                 packets.WriteStdinStart(
@@ -942,15 +896,11 @@ class ToolRenderer:
             patch = _STRING.validate_python(args.get(text_key, ""))
             if path_key is not None:
                 path = _STRING.validate_python(args.get(path_key, ""))
-                # An edit with an empty old_string creates the file; write's
-                # end packet tells an added file from an updated one.
                 old = (
                     _STRING.validate_python(args.get("old_string", ""))
                     if name == EditTool.NAME
                     else ""
                 )
-                # Without a file path the text is not a patch, so the card
-                # starts empty.
                 patch = display_patch(path, old or None, patch) if path else ""
             objects = [packets.ApplyPatchStart(patch=patch, tool_name=name)]
         elif (files := publish_card_files(name, args)) is not None:
@@ -1086,7 +1036,6 @@ class ToolRenderer:
                 )
             )
         elif isinstance(details, LlmPythonExecutionResult):
-            # Saved results of the removed Python tool.
             stderr = details.stderr
             if details.exit_code == -1 and details.error:
                 stderr = details.error
@@ -1234,7 +1183,6 @@ class ToolRenderer:
         output = self.start()
         output.extend(self._result_packets(result))
         self._finished = True
-        # A stopped call reports no more progress, so its open cards close here.
         output.extend(
             packets.Packet(
                 placement=self.placement,
@@ -1270,8 +1218,6 @@ class ToolRenderer:
             and result.is_error
             and not isinstance(result.details, (SandboxExecResult, ApplyPatchResult))
         ):
-            # A failed sandbox call has no process result, file changes or
-            # published files.
             return [
                 packets.Packet(placement=self.placement, obj=end(error=result.text))
             ]
@@ -1283,8 +1229,6 @@ class ToolRenderer:
             and result.details is None
             and not self._not_approved
         ):
-            # Without it a failed query reads as one with no rows. Only the
-            # tool's own rejection is shown: other failures are raw exceptions.
             rejection = not result.text.startswith(UNEXPECTED_FAILURE_PREFIX)
             return [
                 packets.Packet(
@@ -1300,9 +1244,6 @@ class ToolRenderer:
             and result.details is None
             and not self._not_approved
         ):
-            # A rejected call (ToolCallException) has no public error details.
-            # Its text goes to the model and can be private, so the card gets
-            # only the failure. An error packet would end the widget's stream.
             return [
                 packets.Packet(
                     placement=self.placement,
@@ -1351,7 +1292,6 @@ class QuestionToolRenderer(ToolRenderer):
     ) -> list[packets.Packet]:
         obj: packets.ToolQuestionRequest | packets.ToolQuestionResolved
         if isinstance(event, InputRequiredEvent):
-            # The tool opened the request after it validated the arguments.
             obj = packets.ToolQuestionRequest(
                 question_request_id=event.request.request_id,
                 tool_call_id=self.call.id,
@@ -1470,8 +1410,6 @@ class CodeModeRenderer(ToolRenderer):
 
     def _complete_child(self, call: CodeModeCall) -> list[packets.Packet]:
         if call.state == "unfinished":
-            # Stopped with its cell: no end packet, as a stopped top-level
-            # call has none.
             return self._child(call).complete(None)
         return self._child(call).complete(call.as_result())
 
@@ -1494,7 +1432,6 @@ class CodeModeRenderer(ToolRenderer):
             if result is not None and result.is_error:
                 final = packets.CodeModeDelta(error=result.text, status="failed")
             elif result is None:
-                # The response ended before the call saved a result.
                 final = packets.CodeModeDelta(
                     status="cancelled", tool_call_count=len(self._children)
                 )
@@ -1502,8 +1439,6 @@ class CodeModeRenderer(ToolRenderer):
                 return output
             output.append(packets.Packet(placement=self.placement, obj=final))
             return output
-        # Calls still running when the observation ended stay open; a later
-        # observation or the cell's closing record reports how they ended.
         output = [
             packet
             for call in execution.calls
@@ -1520,8 +1455,6 @@ class CodeModeRenderer(ToolRenderer):
             if index not in running
             for packet in self._children[index].complete(None)
         )
-        # Live output stops at the output limit; the saved output keeps the start
-        # and the end. The final delta makes live output match replay.
         stdout = (
             execution.stdout
             if execution.spilled is None

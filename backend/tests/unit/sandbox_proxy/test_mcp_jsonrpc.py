@@ -50,7 +50,6 @@ def test_protocol_plumbing_passes(method: str) -> None:
 
 @pytest.mark.parametrize("http_method", ["GET", "DELETE"])
 def test_bodyless_get_delete_is_plumbing(http_method: str) -> None:
-    # The SSE stream (GET) and session teardown (DELETE) carry no invocation.
     assert classify_mcp_request(_request(http_method, None)).kind is McpRpcKind.PLUMBING
 
 
@@ -64,7 +63,6 @@ def test_other_verbs_fail_closed(http_method: str) -> None:
 
 @pytest.mark.parametrize("http_method", ["GET", "DELETE"])
 def test_body_bearing_get_delete_fails_closed(http_method: str) -> None:
-    # A body on the plumbing verbs could smuggle an invocation past the gate.
     body = _body(_rpc("tools/call", params={"name": "send_email"}))
     assert (
         classify_mcp_request(_request(http_method, body)).kind
@@ -122,13 +120,13 @@ def test_batch_mixing_plumbing_and_tool_call_gates_the_tool() -> None:
 @pytest.mark.parametrize(
     "payload",
     [
-        {"jsonrpc": "2.0", "id": 1, "method": "resources/write"},  # unknown method
-        {"jsonrpc": "2.0", "id": 1},  # no method
-        {"method": "tools/call", "params": {}},  # tools/call without a name
-        {"method": "tools/call", "params": {"name": ""}},  # empty name
-        {"method": "tools/call"},  # tools/call without params
-        [],  # empty batch
-        "not-an-object",  # scalar top level
+        {"jsonrpc": "2.0", "id": 1, "method": "resources/write"},
+        {"jsonrpc": "2.0", "id": 1},
+        {"method": "tools/call", "params": {}},
+        {"method": "tools/call", "params": {"name": ""}},
+        {"method": "tools/call"},
+        [],
+        "not-an-object",
     ],
 )
 def test_unclassifiable_bodies_fail_closed(payload: Any) -> None:

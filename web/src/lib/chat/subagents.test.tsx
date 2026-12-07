@@ -88,7 +88,6 @@ async function stream(lines: unknown[], open = false): Promise<Response> {
 
 afterEach(() => jest.restoreAllMocks());
 
-// A fresh SWR cache each test, so no test reads the last one's stream
 function FreshCache({ children }: { children: ReactNode }) {
   return (
     <SWRConfig value={{ provider: () => new Map() }}>{children}</SWRConfig>
@@ -142,7 +141,6 @@ test("a running response shows its live stream, then its saved output once the s
   expect(urls).toContain(
     "/api/chat/chat-session/chat-1/agents/agent-1/stream?stream_id=7&cursor=0"
   );
-  // The history loaded again after the stream
   expect(
     urls.filter((url) => url.endsWith("/agents/agent-1/history")).length
   ).toBeGreaterThanOrEqual(2);
@@ -154,7 +152,6 @@ test("a dropped stream resumes from its last cursor", async () => {
     const url = String(input);
     if (url.includes("/agents/agent-1/stream")) {
       streamCalls.push(url);
-      // The first connection drops after one batch, before the stop
       const lines =
         streamCalls.length === 1
           ? [
@@ -198,7 +195,6 @@ test("a dropped stream resumes from its last cursor", async () => {
 test("a follow-up run that the parent's message started shows after the first reply", async () => {
   jest.spyOn(global, "fetch").mockImplementation(async () =>
     json({
-      // The first reply never links to the next instruction
       messages: [
         INSTRUCTION,
         { ...RESPONSE, message: "First" },
@@ -229,7 +225,6 @@ test("the streamed packets replace the running response's saved ones while it st
   jest.spyOn(global, "fetch").mockImplementation(async (input) => {
     const url = String(input);
     if (url.includes("/agents/agent-1/stream")) {
-      // One batch, then the stream stays open
       return stream(
         [
           { stream_id: 7, next_cursor: 0, replay_complete: true },
@@ -264,7 +259,6 @@ test("packets that a drop cut off from their cursor land once, when the stream r
     const url = String(input);
     if (url.includes("/agents/agent-1/stream")) {
       streamCalls.push(url);
-      // The first connection drops after a packet, before its cursor
       const lines =
         streamCalls.length === 1
           ? [
@@ -327,7 +321,6 @@ test("another branch's run of the agent replaces the transcript", async () => {
     expect(result.current.messages[1]?.packets).toEqual([text("Run 1")])
   );
 
-  // The user selects the branch where the agent's latest run is another
   runId = 2;
   rerender({ run: 2 });
   await waitFor(() =>

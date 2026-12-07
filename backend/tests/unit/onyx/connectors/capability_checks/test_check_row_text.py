@@ -26,7 +26,6 @@ from onyx.connectors.exceptions import (
 _TIMEOUT_SECONDS = 0.2
 _BACKEND_ROOT = Path(__file__).parents[5]
 _MAX_DESCRIPTION_LINES = 3
-# Calls that take a row description without a ``summary`` keyword.
 _ROW_TEXT_CALLS = frozenset({"CheckRowText", "CheckOutput"})
 
 
@@ -88,7 +87,6 @@ def test_a_kind_gives_default_row_text_and_a_failure_none() -> None:
         [
             _Check("slow", hangs=True),
             _Check("rejected", CredentialExpiredError("Rejected.")),
-            # Last: a rate limit stops the checks after it.
             _Check("limited", RateLimitedValidationError("Slow down.")),
         ]
     )

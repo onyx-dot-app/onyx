@@ -1,8 +1,3 @@
-// Steers the agent to wrap up when a turn exceeds its soft time budget: past
-// the deadlines stamped by the backend at turn start (`stamp_turn_deadline`),
-// tool results carry a converge notice, escalating to finish-now near the
-// hard cap. Nothing in flight is killed — the api-server's hard cap does the
-// aborting. Missing/unreadable/stale stamp → inert.
 
 import type { Plugin } from "@opencode-ai/plugin";
 
@@ -52,8 +47,6 @@ export default (async ({ directory }) => {
       return null;
     }
     const now = Date.now();
-    // A stamp past stale_after is from an already-capped turn whose restamp
-    // failed — never nag a fresh turn off it.
     if (now <= soft || now >= stale) return null;
     if (now >= final) return FINISH_NOW_NOTICE;
     return convergeNotice(Math.max(1, Math.ceil((stale - now) / 60_000)));
@@ -61,15 +54,12 @@ export default (async ({ directory }) => {
 
   return {
     "tool.execute.after": async (_input, output) => {
-      // undefined on a failed task subtask (opencode Effect.catchCause path).
       if (!output) return;
       const notice = await currentNotice();
       if (notice === null) return;
       const now = Date.now();
       if (now - lastNoticeAtMs < NOTICE_INTERVAL_MS) return;
       lastNoticeAtMs = now;
-      // Built-in tools render `.output`; MCP results are rebuilt from
-      // `.content` after this hook, so cover both.
       output.output = `${output.output ?? ""}\n\n${notice}`;
       const content = (output as { content?: unknown }).content;
       if (Array.isArray(content)) {

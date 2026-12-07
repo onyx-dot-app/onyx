@@ -115,7 +115,6 @@ def test_slack_user_reactivation_blocked_by_seat_limit(
 
     _deactivate_by_email(slack_email, admin_user)
 
-    # License allows 1 seat — only admin counts
     _seed_license(r, seats=1)
 
     try:

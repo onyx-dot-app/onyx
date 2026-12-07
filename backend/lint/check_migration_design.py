@@ -195,7 +195,6 @@ def _operation_rules(
                 or (isinstance(default, ast.Constant) and default.value is None)
             ):
                 yield "not-null"
-            # Alembic adds a primary key column's constraint only inline.
             if any(
                 _literal(_argument(column, option)) is True
                 for option in ("index", "unique")
@@ -225,7 +224,6 @@ def find_violations(tree: ast.Module, source: str) -> list[tuple[int, str]]:
             comments[token.start[0]] = match[1]
 
     violations: set[tuple[int, str]] = set()
-    # Only use unconditional table creation in the same function as an exemption.
     for function in _walk_upgrade(tree):
         if not isinstance(function, ast.FunctionDef):
             continue

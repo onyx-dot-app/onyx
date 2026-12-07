@@ -17,8 +17,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// searchOutputResult is the per-document JSON shape `onyx-cli search` prints
-// (without --raw). One `content` field per result, no Onyx-internal jargon.
 type searchOutputResult struct {
 	Title      string  `json:"title"`
 	URL        *string `json:"url"`
@@ -27,17 +25,11 @@ type searchOutputResult struct {
 	UpdatedAt  *string `json:"updated_at"`
 }
 
-// searchOutput is the top-level wrapper for single-query `onyx-cli search`
-// default stdout, and the per-query payload inside multi-query output.
 type searchOutput struct {
 	Results    []searchOutputResult `json:"results"`
 	Truncation *searchTruncation    `json:"truncation,omitempty"`
 }
 
-// searchTruncation is attached when results were dropped or trimmed to keep
-// stdout under the output limit. TotalBytes is the size of the full
-// pretty-printed response saved at FullResponsePath (the whole multi-query
-// payload when several queries were run).
 type searchTruncation struct {
 	FullResponsePath string `json:"full_response_path"`
 	Hint             string `json:"hint"`
@@ -48,8 +40,6 @@ type searchTruncation struct {
 	ContentTruncated bool   `json:"content_truncated"`
 }
 
-// multiSearchEntry is one query's outcome. On failure Error is set and
-// Results is null; otherwise it mirrors the single-query shape.
 type multiSearchEntry struct {
 	Query      string               `json:"query"`
 	Error      string               `json:"error,omitempty"`
@@ -57,34 +47,24 @@ type multiSearchEntry struct {
 	Truncation *searchTruncation    `json:"truncation,omitempty"`
 }
 
-// multiSearchOutput is the top-level stdout shape when more than one query is
-// passed: one entry per query, in argument order.
 type multiSearchOutput struct {
 	Searches []multiSearchEntry `json:"searches"`
 }
 
-// rawMultiSearchEntry mirrors multiSearchEntry for --raw, carrying the full
-// API response instead of the lean projection.
 type rawMultiSearchEntry struct {
 	Query    string                 `json:"query"`
 	Error    string                 `json:"error,omitempty"`
 	Response *models.SearchResponse `json:"response,omitempty"`
 }
 
-// maxSearchDays caps --days at ~100 years. The cap mostly exists to keep
-// `time.Duration(days) * 24h` from wrapping; nobody legitimately searches
-// further back than this.
 const maxSearchDays = 36500
 
-// maxSearchQueries caps one invocation at the number of /search calls run in
-// parallel — every accepted query is in flight at once.
 const maxSearchQueries = 3
 
 // maxInlineErrorBytes caps the JSON-encoded size of each in-band per-query
 // error string (an upstream error body can be a whole HTML page).
 const maxInlineErrorBytes = 2000
 
-// truncationHint explains the truncation object to LLM consumers.
 const truncationHint = "output was reduced to fit the output limit; the complete response is at full_response_path"
 
 // toSearchOutput converts the API response into the default stdout shape.
@@ -104,8 +84,6 @@ func toSearchOutput(resp models.SearchResponse) searchOutput {
 	return out
 }
 
-// clampError bounds an error's JSON-encoded size for in-band output — the
-// encoded size is what matters, since escaping expands some bytes six-fold.
 func clampError(err error) string {
 	msg := err.Error()
 	if data, err := json.Marshal(msg); err == nil && len(data) <= maxInlineErrorBytes {
@@ -123,9 +101,6 @@ func clampError(err error) string {
 	return string(runes[:fit]) + suffix
 }
 
-// writeJSONReduced prints payload as pretty JSON. When it exceeds truncateAt
-// bytes (> 0), the full response is saved to a temp file — dropped data must
-// never be unrecoverable — and the envelope built by reduce prints instead.
 func writeJSONReduced[T any](
 	ios *iostreams.IOStreams, payload T, truncateAt int,
 	reduce func(totalBytes int, fullPath string) (T, error),
@@ -142,8 +117,6 @@ func writeJSONReduced[T any](
 
 	fullPath, err := overflow.SaveFull("onyx-search-*.json", string(data))
 	if err != nil {
-		// Without the temp copy, dropped results would be unrecoverable —
-		// emit the full response instead (valid JSON beats the byte bound).
 		fmt.Fprintf(
 			ios.ErrOut, "warning: could not save full response, emitting it whole: %v\n", err,
 		)
@@ -178,11 +151,6 @@ func writeMultiSearchJSON(ios *iostreams.IOStreams, output multiSearchOutput, tr
 		})
 }
 
-// truncateSearchOutput builds a valid envelope that marshals to at most limit
-// bytes by dropping whole results (relevance-ordered, so a prefix is kept).
-// If the first result alone exceeds the limit, its content is trimmed at a
-// rune boundary. The envelope may exceed limit only when the truncation
-// metadata alone does: valid JSON always wins over the byte bound.
 func truncateSearchOutput(
 	full searchOutput, limit int, totalBytes int, fullPath string,
 ) (searchOutput, error) {
@@ -210,8 +178,6 @@ func truncateSearchOutput(
 	if err != nil {
 		return searchOutput{}, err
 	}
-	// Trim content only when the metadata fits but the first whole result
-	// doesn't; otherwise nothing can fit and the n=0 envelope is best effort.
 	if fit >= 1 || len(full.Results) == 0 || len(data) > limit {
 		out, _, err := render(full.Results[:fit], false)
 		return out, err
@@ -227,8 +193,6 @@ func truncateSearchOutput(
 	if err != nil {
 		return searchOutput{}, err
 	}
-	// Even an empty-content result overflows (oversized title/url): fall back
-	// to the zero-results envelope, which is known to fit.
 	if len(dataK) > limit {
 		out, _, err := render(full.Results[:0], false)
 		return out, err
@@ -238,12 +202,6 @@ func truncateSearchOutput(
 	return out, err
 }
 
-// truncateMultiSearchOutput fits multi-query output under limit by capping
-// every entry at the largest uniform result count k that fits, so small
-// result sets pass through whole. When no k fits (one result can outweigh
-// the whole budget), entries are instead reduced against an even share each.
-// The k=0 render is the floor: valid JSON and one entry per query beat the
-// byte bound.
 func truncateMultiSearchOutput(
 	full multiSearchOutput, limit int, totalBytes int, fullPath string,
 ) (multiSearchOutput, error) {
@@ -275,9 +233,6 @@ func truncateMultiSearchOutput(
 		return out, data, err
 	}
 
-	// Rendered size is not monotone in k (an entry sheds its truncation
-	// metadata once k reaches its result count), so binary search would skip
-	// fitting candidates; scan from the top instead.
 	for k := maxResults; k > 0; k-- {
 		out, data, err := render(k)
 		if err != nil {
@@ -352,9 +307,6 @@ func largestFit(
 	return best, bestData, nil
 }
 
-// searchFlags bundles the resolved CLI flag inputs for buildSearchRequest.
-// `daysSet` / `agentIDSet` track whether the corresponding flag was passed
-// explicitly (so unset flags don't end up in the JSON body).
 type searchFlags struct {
 	query            string
 	sources          []string
@@ -367,7 +319,6 @@ type searchFlags struct {
 	noQueryExpansion bool
 }
 
-// buildSearchRequest maps resolved CLI flags into the search API request body.
 func buildSearchRequest(flags searchFlags) models.SearchRequest {
 	req := models.SearchRequest{Query: flags.query}
 
@@ -382,8 +333,6 @@ func buildSearchRequest(flags searchFlags) models.SearchRequest {
 		cutoff := time.Now().UTC().Add(-time.Duration(flags.days) * 24 * time.Hour).Format(time.RFC3339)
 		req.TimeCutoff = &cutoff
 	}
-	// Explicit document sets replace an agent's knowledge scope server-side,
-	// so the configured default agent is not sent alongside them.
 	if flags.agentIDSet {
 		req.PersonaID = &flags.agentID
 	} else if flags.defaultAgentID != 0 && req.DocumentSets == nil {
@@ -395,8 +344,6 @@ func buildSearchRequest(flags searchFlags) models.SearchRequest {
 	return req
 }
 
-// cleanDocumentSets drops blank entries and keeps the rest verbatim, since the
-// server matches names exactly; nil means no filter.
 func cleanDocumentSets(names []string) []string {
 	var out []string
 	for _, name := range names {
@@ -529,8 +476,6 @@ result sets pass through whole.`,
 				noQueryExpansion: searchNoQueryExpansion,
 			}
 
-			// All-single-word args often mean one unquoted query; the shell
-			// strips quotes before argv, so a hint is all this can be.
 			if len(args) > 1 && !strings.ContainsAny(strings.Join(args, ""), " \t") {
 				fmt.Fprintln(ios.ErrOut, "note: each argument searches separately — quote multi-word queries")
 			}

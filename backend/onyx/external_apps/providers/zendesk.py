@@ -20,16 +20,11 @@ from onyx.external_apps.providers.base import (
 )
 from onyx.oauth.protocol import build_authorization_code_token_body
 
-# Every Zendesk account lives on its own `<subdomain>.zendesk.com` host, so the
-# OAuth endpoints and the skill's base URL both come from this field.
 SUBDOMAIN_FIELD = "subdomain"
 _ZENDESK_HOST_SUFFIX = ".zendesk.com"
-# A DNS label, matched with `fullmatch`.
 _SUBDOMAIN_RE = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 _SCHEME_RE = re.compile(r"^https?://", re.IGNORECASE)
 
-# Zendesk issues a refresh token only when the request names an expiry. A day
-# sits inside its 300s–172800s range and its 30-day refresh-token lifetime.
 _ACCESS_TOKEN_TTL_SECONDS = 86400
 
 
@@ -41,7 +36,6 @@ def normalise_subdomain(raw: object) -> str:
     label: this value becomes a URL host, never interpolated unchecked."""
     value = raw.strip().lower() if isinstance(raw, str) else ""
     value = _SCHEME_RE.sub("", value)
-    # Host only: drop path, query, fragment, credentials and port.
     value = re.split(r"[/?#]", value, maxsplit=1)[0]
     value = value.rpartition("@")[2].partition(":")[0]
     value = value.removesuffix(_ZENDESK_HOST_SUFFIX)
@@ -221,9 +215,6 @@ _ENDPOINTS: list[EndpointSpec] = [
             "adds both public replies and internal notes through a ticket "
             "update."
         ),
-        # Tags share this action: Zendesk sets them both on `/tags` and through
-        # a `tags` field on a plain update, and the matcher sees path only, so a
-        # separate tag action would be bypassable on the other route.
         matches=(
             *_routes(
                 "PUT",
@@ -311,7 +302,6 @@ _ENDPOINTS: list[EndpointSpec] = [
     ),
 ]
 
-# Search and ticket audits require broad read access. Writes use resource scopes.
 _SCOPES = [
     "read",
     "tickets:write",
@@ -331,7 +321,6 @@ class ZendeskProvider(OAuthExternalAppProvider):
         app_type=ExternalAppType.ZENDESK,
         app_name="Zendesk",
         oauth=OAuthFlowSpec(
-            # `resolve_oauth_flow` fills `{subdomain}` before either is used.
             authorize_url="https://{subdomain}.zendesk.com/oauth/authorizations/new",
             token_url="https://{subdomain}.zendesk.com/oauth/tokens",
             scope=" ".join(_SCOPES),
@@ -339,7 +328,6 @@ class ZendeskProvider(OAuthExternalAppProvider):
             supports_pkce=True,
         ),
         descriptor=AdminDescriptorSpec(
-            # The write path resolves this template from restored credentials.
             upstream_url_patterns=[r"https://{subdomain}\.zendesk\.com/api/v2/.*"],
             auth_template={"Authorization": "Bearer {access_token}"},
             required_org_credential_fields=[
@@ -382,7 +370,6 @@ class ZendeskProvider(OAuthExternalAppProvider):
         endpoint_catalog=_ENDPOINTS,
     )
 
-    # /oauth/tokens takes a JSON body for the exchange and the refresh alike.
     refresh_json_encoded = True
 
     def resolve_upstream_url_patterns(
@@ -436,8 +423,6 @@ class ZendeskProvider(OAuthExternalAppProvider):
                     code_verifier=code_verifier,
                 ),
                 "scope": self.spec.oauth.scope,
-                # Without an explicit expiry, an older client issues no refresh
-                # token at all.
                 "expires_in": _ACCESS_TOKEN_TTL_SECONDS,
             },
             json_encoded=True,
@@ -448,6 +433,5 @@ class ZendeskProvider(OAuthExternalAppProvider):
     ) -> dict[str, Any]:
         return {
             **super().build_refresh_request(refresh_token, client_id, client_secret),
-            # Re-stated per refresh; Zendesk rotates the refresh token with it.
             "expires_in": _ACCESS_TOKEN_TTL_SECONDS,
         }

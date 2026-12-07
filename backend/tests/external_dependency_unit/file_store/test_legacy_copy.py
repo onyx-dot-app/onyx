@@ -91,7 +91,6 @@ def test_copy_never_overwrites_a_write_that_lands_after_its_check(
     target.put_object(Bucket=BUCKET, Key=key, Body=b"fresh")
     missing = ClientError({"Error": {"Code": "404"}}, "HeadObject")
 
-    # The head check sees nothing, as if the app wrote right after it.
     with patch.object(target, "head_object", side_effect=missing):
         outcome, _ = copy_object(source, target, BUCKET, key)
 
@@ -116,7 +115,6 @@ def test_copy_refreshes_an_object_an_older_release_rewrote(
     file_id = save(new_release, b"before the rollback")
     key = new_release.read_file_record(file_id).object_key
     source, target = old_release._get_s3_client(), new_release._get_s3_client()
-    # A rolled-back release rewrites the key in the legacy store only.
     source.put_object(Bucket=BUCKET, Key=key, Body=b"during the rollback")
     later = _source_head_at(source, target, key, seconds_after_target=1)
 
@@ -156,7 +154,6 @@ def test_copy_keeps_a_target_that_changes_after_its_check(
     later = _source_head_at(source, target, key, seconds_after_target=1)
     target.put_object(Bucket=BUCKET, Key=key, Body=b"written by the app")
 
-    # The head check sees the target as it was before the app's write.
     with (
         patch.object(target, "head_object", return_value=stale_head),
         patch.object(source, "head_object", return_value=later),
@@ -180,8 +177,6 @@ def test_copy_refreshes_a_source_rewritten_while_it_was_copied(
     real_complete = target.complete_multipart_upload
 
     def complete_after_rewrite(**kwargs: Any) -> Any:
-        # An older release rewrites the key between the copy's read and its put,
-        # so the copy is newer than the rewrite (timestamps have 1s resolution).
         source.put_object(Bucket=BUCKET, Key=key, Body=b"rewritten during the copy")
         time.sleep(1.1)
         return real_complete(**kwargs)
@@ -201,7 +196,6 @@ def test_copy_never_replaces_a_write_with_a_late_dual_write(
     old_release, new_release = stores
     file_id = save(new_release, b"second save")
     key = new_release.read_file_record(file_id).object_key
-    # The legacy half of an earlier save of the same key lands last.
     new_release._put_legacy_object(
         BUCKET, key, b"first save", "application/octet-stream", {}
     )
@@ -220,7 +214,6 @@ def test_copy_repairs_a_target_it_overwrote_before_a_dual_write(
     file_id = save(old_release, b"older release")
     key = new_release.read_file_record(file_id).object_key
     source, target = old_release._get_s3_client(), new_release._get_s3_client()
-    # The copy lands between a save's object store half and its legacy half.
     assert copy_object(source, target, BUCKET, key)[0] == CopyOutcome.COPIED
     new_release._put_legacy_object(
         BUCKET, key, b"this release", "application/octet-stream", {}
@@ -292,9 +285,6 @@ def test_copy_keeps_a_file_saved_again_after_a_delete_during_the_copy(
         return read
 
     def save_again_then_delete(**kwargs: Any) -> Any:
-        # The app saves the same bytes again between the copy's record check
-        # and its cleanup delete. Only the copy's cleanup passes IfMatch; the
-        # app's delete_file holds the record lock, so a save there would wait.
         if kwargs["Key"] == key and "IfMatch" in kwargs:
             save(new_release, b"same bytes", file_id)
         return real_delete(**kwargs)
@@ -318,7 +308,6 @@ def test_a_failed_legacy_write_is_resynced(
 
     assert run_pass(source, target, [BUCKET], workers=4).failed == 0
 
-    # A rollback to a release that reads only MinIO finds the file.
     assert old_release.read_file(file_id).read() == b"MinIO was down"
     assert not object_exists(target, LEGACY_OUT_OF_SYNC_PREFIX + key)
 
@@ -358,7 +347,6 @@ def test_a_failed_legacy_delete_is_never_copied_back(
         stats = run_pass(source, target, [BUCKET], workers=4)
         assert (stats.failed, stats.unreferenced) == (0, 1)
 
-    # MinIO keeps its stale copy, which no file record points at.
     assert object_exists(source, key)
     assert not object_exists(target, key)
 
@@ -387,8 +375,6 @@ def test_a_rewrite_after_a_failed_delete_is_copied(
     file_id = save(new_release, b"deleted while MinIO was down")
     delete_during_outage(new_release, file_id)
     source, target = old_release._get_s3_client(), new_release._get_s3_client()
-    # A rolled-back release saves the same file again, in MinIO only, within
-    # the same second and possibly with the same bytes.
     save(old_release, b"deleted while MinIO was down", file_id)
 
     for _ in range(3):
@@ -404,7 +390,6 @@ def test_copy_removes_its_copy_when_the_record_is_gone(
     key = delete_during_outage(new_release, file_id)
     source, target = old_release._get_s3_client(), new_release._get_s3_client()
 
-    # A copy that listed the key before the delete finds no record after its put.
     outcome, _ = copy_object(source, target, BUCKET, key)
 
     assert outcome == CopyOutcome.VANISHED
@@ -481,7 +466,6 @@ def test_a_write_marker_yields_to_a_later_write_of_an_older_release(
     file_id, key = write_during_outage(new_release, b"MinIO was down")
     source, target = old_release._get_s3_client(), new_release._get_s3_client()
     time.sleep(1.1)
-    # A rolled-back release saves the file again, in MinIO only.
     save(old_release, b"written after the rollback", file_id)
 
     assert run_pass(source, target, [BUCKET], workers=4).failed == 0
@@ -513,7 +497,6 @@ def test_a_key_that_stays_out_of_sync_counts_as_failed(
     source, target = old_release._get_s3_client(), new_release._get_s3_client()
     outage = ClientError({"Error": {"Code": "503"}}, "PutObject")
 
-    # MinIO still refuses the write when the copy replays it.
     with patch.object(source, "put_object", side_effect=outage):
         stats = run_pass(source, target, [BUCKET], workers=4)
 
@@ -574,7 +557,6 @@ def test_retire_copies_everything_then_writes_the_marker(
     passes: list[PassStats] = []
 
     def changed_then_real(*args: Any, **kwargs: Any) -> PassStats:
-        # The first pass saw a source change mid-copy, so retiring runs another.
         stats = (
             PassStats(listed=1, retry=1)
             if not passes
@@ -709,7 +691,6 @@ def test_the_copy_completes_once_a_pass_finds_nothing_new(
         legacy_copy.copy_legacy_objects()
 
     assert object_exists(new_release._get_s3_client(), key)
-    # The pass that copied the file is followed by one that finds nothing new.
     assert [stats.copied for stats in passes] == [1, 0]
 
 

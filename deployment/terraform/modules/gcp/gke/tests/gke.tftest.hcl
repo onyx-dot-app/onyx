@@ -1,9 +1,5 @@
-# Plans the module against mocked providers, so these run without a GCP
-# project or a cluster. Run with `terraform test` from the module directory.
 
 mock_provider "google" {
-  # The workload identity principal is written with the project number, and
-  # a mocked random string would make its format impossible to check.
   override_data {
     target = data.google_project.this
     values = {
@@ -11,7 +7,6 @@ mock_provider "google" {
     }
   }
 
-  # Known at plan so the tests can check every pool runs as this account.
   override_resource {
     target          = google_service_account.nodes
     override_during = plan
@@ -32,8 +27,6 @@ variables {
   pods_range_name     = "onyx-pods"
   services_range_name = "onyx-services"
 
-  # The module refuses a public API server that no network restricts, so every
-  # case below has to say what it wants. This is the ordinary answer.
   master_authorized_networks = [{ cidr_block = "203.0.113.0/24", display_name = "office" }]
 }
 
@@ -179,7 +172,6 @@ run "autoscaling_counts_the_whole_pool" {
     error_message = "main should scale between 1 and 5 nodes in total."
   }
 
-  # The per-zone form would triple every number on a regional cluster.
   assert {
     condition     = alltrue([for p in google_container_node_pool.this : one(p.autoscaling).min_node_count == null && one(p.autoscaling).max_node_count == null])
     error_message = "Pools must use the total counts, not the per-zone ones."
@@ -279,8 +271,6 @@ run "optional_pools_are_tainted_and_labelled" {
     error_message = "main, index, gpu and sandbox should all be present."
   }
 
-  # GKE adds this taint itself only when a non-GPU pool already exists, and
-  # on a fresh apply the pools are built in parallel.
   assert {
     condition = [for t in google_container_node_pool.this["gpu"].node_config[0].taint : "${t.key}=${t.value}:${t.effect}"] == [
       "nvidia.com/gpu=present:NO_SCHEDULE",
@@ -516,8 +506,6 @@ run "firecracker_turns_on_nested_virtualization" {
     error_message = "The pod sandbox pool is opt-in."
   }
 
-  # Only the host agent DaemonSet runs here, and DaemonSets never make the
-  # autoscaler add a node.
   assert {
     condition     = google_container_node_pool.this["sandbox"].initial_node_count == 1
     error_message = "The Firecracker pool must start with a node, or the host agent never gets one."
@@ -823,7 +811,6 @@ run "a_long_cluster_name_still_gives_a_valid_node_account_id" {
 run "the_workload_principal_names_the_service_account" {
   command = plan
 
-  # The pod runtime keeps the direct principal; Firecracker maps a Google account.
   variables {
     craft_sandbox_runtime = "pod"
   }
@@ -855,7 +842,6 @@ run "the_workload_principal_names_the_service_account" {
 run "the_namespace_is_created_before_the_service_account" {
   command = plan
 
-  # The pod runtime keeps the direct principal; Firecracker maps a Google account.
   variables {
     craft_sandbox_runtime = "pod"
   }
@@ -870,8 +856,6 @@ run "the_namespace_is_created_before_the_service_account" {
     error_message = "The service account should live in the namespace the module creates."
   }
 
-  # GKE federates the account straight to IAM, so an annotation pointing at a
-  # Google service account would suggest a mapping that does not exist.
   assert {
     condition     = length(coalesce(kubernetes_service_account.workload[0].metadata[0].annotations, {})) == 0
     error_message = "The service account needs no workload identity annotation."
@@ -929,7 +913,6 @@ run "firecracker_maps_the_workload_to_a_signing_service_account" {
     error_message = "Only the workload Kubernetes service account may act as the Google service account."
   }
 
-  # signBlob on itself is what GCS V4 signing without a key file calls.
   assert {
     condition     = google_service_account_iam_member.workload_token_creator[0].role == "roles/iam.serviceAccountTokenCreator" && google_service_account_iam_member.workload_token_creator[0].member == "serviceAccount:onyx-workload@example-project.iam.gserviceaccount.com"
     error_message = "The Google service account must be able to sign as itself."

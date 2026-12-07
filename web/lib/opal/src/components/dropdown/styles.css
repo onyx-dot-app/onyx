@@ -1,42 +1,24 @@
 @reference "#reference.css";
 
-/* ============================================================================
-   Dropdown — the floating list under a trigger
-
-   State styling rides data attributes set by the components:
-     Rows are presentational LineItemButtons: selection, hover, press and
-     the keyboard highlight are its palette. This file carries the box,
-     the search field, the groups and the create row's icon.
-   ============================================================================ */
-
 .opal-dropdown {
   @apply pointer-events-auto touch-auto;
   z-index: var(--z-popover);
-  /* A list matched to a narrow anchor still needs room for its rows. */
   min-width: var(--block-width-dropdown-min);
 }
 
-/* The stage holds the card, and two cards while a view changes. Nothing
-   clips: a card slides out over the page and fades. */
 .opal-dropdown-stage {
   @apply relative;
 }
 
-/* The card: the bordered box with the search field and the rows. */
 .opal-dropdown-card {
   @apply relative flex flex-col overflow-hidden border bg-background-neutral-00 rounded-12 shadow-box-01;
   max-height: var(--opal-dropdown-available-height);
 }
 
-/* The search field pinned above the rows: a borderless input on its own
-   row, with a 4px inset on every side. */
 .opal-dropdown-search {
   @apply shrink-0 p-1;
 }
 
-/* The inner padding sits inside the ShadowDiv, so its scroll gradients span
-   the bordered box edge to edge instead of stopping at the padding. A list
-   that scrolls shows the app's thin scrollbar. */
 .opal-dropdown-scroll {
   @apply flex flex-col gap-1 overflow-x-hidden p-1;
   scrollbar-width: thin;
@@ -59,12 +41,6 @@
   @apply pt-0;
 }
 
-/* Open and close animations. floating-ui positions the root with a
-   transform, so the root only fades; the rise and settle run on the
-   ShadowDiv's non-scrolling wrapper, never on the scroller itself (a
-   transform there makes Chromium repaint it at scroll offset 0 for a
-   frame). `data-state="closed"` is the exit, kept mounted by usePresence
-   until the animation ends. */
 .opal-dropdown[data-state="open"] {
   animation: opal-dropdown-in 120ms ease-out;
 }
@@ -121,10 +97,6 @@
   @apply px-2 py-2 text-text-02 font-secondary-body;
 }
 
-/* ---------------------------------------------------------------------------
-   Option rows
-   --------------------------------------------------------------------------- */
-
 /* 8px side padding: with the listbox 6px wider than the trigger on each
    side, a row's text and icon then sit exactly under the trigger's. */
 /* Keyboard mode: rows and titles ignore the pointer, so the pointer's hover
@@ -134,18 +106,13 @@
   pointer-events: none;
 }
 
-/* A line between groups takes no inset across the rows: the scroller's own
-   gap already keeps it clear of them. The side inset stays. */
 .opal-dropdown-scroll .opal-divider {
   padding-block: 0;
 }
 
-/* A foldable group wraps its title and its fold. The row gap lives inside
-   the fold, so a closed group collapses to its title with no stray gap. */
 .opal-dropdown-group {
   @apply flex flex-col;
 }
-/* A titled group's divider gets 4px more room above it than a plain one. */
 .opal-dropdown-titled {
   @apply pt-1;
 }
@@ -153,24 +120,19 @@
   @apply flex flex-col gap-1 pt-1;
 }
 
-/* Keyboard scrolling brings a stop to the nearest edge; the mask fade there
-   is 12px, so a stop keeps that much clear of the edge. */
 .opal-dropdown-scroll [data-index],
 .opal-dropdown-group > :first-child {
   scroll-margin-block: 0.75rem;
 }
 
-/* A toggle row's switch shows the state; the row is the control. */
 .opal-dropdown-toggle {
   @apply ms-2 flex shrink-0 items-center;
 }
 
-/* Capped so a long note wraps instead of squeezing the title. */
 .opal-dropdown-info {
   @apply ms-2 flex max-w-48 shrink-0 items-center self-center p-0.5 text-text-03;
 }
 
-/* A disabled row mutes its info like its title. */
 .interactive[data-disabled] .opal-dropdown-info {
   color: var(--interactive-foreground);
 }
@@ -179,20 +141,9 @@
   @apply ms-2 h-4 w-4 shrink-0 text-text-03;
 }
 
-/* ---------------------------------------------------------------------------
-   Views
-   --------------------------------------------------------------------------- */
-
-/* A view change swaps the whole card. The old card, kept one animation
-   longer, slides out and fades; the new card slides in from the other side
-   and fades in. Each card keeps its own height. Forward goes leftwards;
-   back, the reverse. Both cards ride the same curve, one card width and a
-   gap apart, so they travel as a pair and never overlap. */
 .opal-dropdown-card[data-exit] {
   @apply absolute inset-x-0 top-0 pointer-events-none;
 }
-/* A list anchored by its bottom grows upward: the leaving card stays on
-   the bottom edge, where it was. */
 .opal-dropdown-card[data-exit][data-pin="bottom"] {
   top: auto;
   bottom: 0;
@@ -209,7 +160,6 @@
 .opal-dropdown-card[data-exit="back"] {
   animation: opal-dropdown-card-out-back 200ms ease-in-out forwards;
 }
-/* A card arriving or leaving does not replay the box's own entrance. */
 .opal-dropdown-card[data-enter] .opal-dropdown-content,
 .opal-dropdown-card[data-exit] .opal-dropdown-content {
   animation: none;

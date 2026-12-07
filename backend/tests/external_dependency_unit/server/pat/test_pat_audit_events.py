@@ -17,7 +17,6 @@ def test_create_and_revoke_write_events(
     make_test_user: MakeTestUser,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    # Teardown deletes the user, and the PAT with it (ON DELETE CASCADE).
     user = make_test_user("pat-audit")
 
     created = create_token(
@@ -38,7 +37,6 @@ def test_create_and_revoke_write_events(
         "expiration_days": 30,
         "scopes": [Permission.READ_SEARCH.value],
     }
-    # The raw token never reaches the stream.
     assert created.token not in caplog.text
 
     (revoke,) = events_for(caplog, "pat.revoke")

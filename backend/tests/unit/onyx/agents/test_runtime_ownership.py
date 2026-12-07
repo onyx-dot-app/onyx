@@ -130,7 +130,6 @@ def test_archive_lookup_does_not_restore_an_agent(in_discovery: bool) -> None:
         ]
         assert discovered == (["saved"] if in_discovery else [])
         assert resolutions == []
-        # Addressing the agent restores it to continue its archived run.
         receipts.append(
             invocation.agents.send_message("research", message="Continue", max_steps=1)
         )
@@ -295,7 +294,6 @@ def test_a_spawn_at_the_load_bound_evicts_an_idle_agent() -> None:
             for message in second.snapshot().messages
             if isinstance(message, ToolResultMessage) and message.is_error
         ]
-        # The first child is idle, so it leaves memory and both stay listed.
         assert errors == []
         assert (
             len([info for info in coordinator.discover_agents() if info.parent_id]) == 2

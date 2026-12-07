@@ -19,7 +19,6 @@ from onyx.llm.well_known_providers.auto_update_models import (
 )
 from onyx.llm.well_known_providers.models import SimpleKnownModel
 
-# USD per million output tokens. None: no catalog price.
 _OUTPUT_COST: dict[str, float | None] = {
     "sol": 10.0,
     "astra": 40.0,
@@ -77,10 +76,10 @@ def _catalog_prices() -> Iterator[None]:
     [
         ("openai", "sol", True),
         ("openai", "luna", True),
-        ("openai", "astra", False),  # over the price ceiling
-        ("anthropic", "opus", True),  # exactly at the ceiling
-        ("anthropic", "fable", False),  # over the price ceiling
-        ("anthropic", "unpriced", False),  # no catalog price
+        ("openai", "astra", False),
+        ("anthropic", "opus", True),
+        ("anthropic", "fable", False),
+        ("anthropic", "unpriced", False),
         ("openai", "not-recommended", False),
         ("unknown-provider", "sol", False),
     ],

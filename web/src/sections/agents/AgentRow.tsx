@@ -44,8 +44,6 @@ export interface AgentRowProps {
   viewing?: boolean;
 }
 
-// Whether the pin icon below shows the pinned pose. A context, so the icon
-// stays one component across both states and its rotation can animate.
 const PinnedContext = createContext(false);
 
 /** The upright pin, turned 45° clockwise (slanted) while unpinned. */
@@ -82,7 +80,6 @@ export function AgentRow({
   const businessTier = useTierAtLeast(Tier.BUSINESS);
   const shareAgentModal = useCreateModal();
 
-  // A failed pin write reverts the pin; say so rather than fail silently.
   const setPinned = useCallback(
     async (next: boolean) => {
       try {
@@ -94,7 +91,6 @@ export function AgentRow({
     [togglePinnedAgent, agent, t]
   );
 
-  // Starting a chat pins the agent to the sidebar.
   const startChat = useCallback(() => {
     if (!pinned) void setPinned(true);
     appPosition.openAgent(agent.id);
@@ -153,11 +149,8 @@ export function AgentRow({
 
   return (
     <>
-      {/* Mounted only while open: closed, it would still fetch the agent and
-          the people to share with, once per row. */}
       {shareAgentModal.isOpen && (
         <shareAgentModal.Provider>
-          {/* Saved agents persist sharing inside the dialog itself */}
           <ShareAgentModal agentId={agent.id} />
         </shareAgentModal.Provider>
       )}
@@ -173,7 +166,6 @@ export function AgentRow({
           }
           descriptionMaxLines={1}
           interaction={viewing ? "hover" : undefined}
-          // Opening an agent starts a chat with it; its details are in the menu.
           onClick={openOnSingleClick(startChat)}
           rightChildren={
             <Section
@@ -183,8 +175,6 @@ export function AgentRow({
               height="auto"
               gap={0}
             >
-              {/* One wrapper in both states, so the pin keeps its element and
-                  its rotation animates. */}
               <Hoverable.Item group="AgentRow" revealed={pinned}>
                 <PinnedContext.Provider value={pinned}>
                   <Button

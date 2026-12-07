@@ -57,14 +57,12 @@ export default function OverviewCard({
     useThroughputData<IndexingOverviewResponse>((bins, tzOffsetMinutes) =>
       SWR_KEYS.indexMonitoringOverview(timeWindow, bins, tzOffsetMinutes)
     );
-  // The span belongs to the old chart, so a new window drops it.
   function changeWindow(picked: CCPairThroughputWindow) {
     setTimeWindow(picked);
     onRangeChange(null);
   }
   const panelLabel = tPanel(panelOpen ? "hide" : "show");
   const paused = data?.paused_connectors;
-  // After a load error the figures show dashes, even over a kept earlier response, and the message in the graph card's place explains them.
   const failed = error !== undefined;
   function figure(value: number | undefined, label: string | RichStr) {
     if (failed) return <LineFigure value={null} label={label} />;
@@ -94,7 +92,6 @@ export default function OverviewCard({
             )
           }
           d={
-            // The 36 px cell with D's end padding. Stacked, the panel sits under the list with its own toggle, so the button goes.
             <div className={cn(BESIDE.hiddenStacked, "ps-1 py-1")}>
               <SelectButton
                 icon={SvgPanelRight}
@@ -112,7 +109,6 @@ export default function OverviewCard({
         <MessageCard variant="error" title={t("loadError")} />
       ) : (
         <Card border="solid" rounding={4} padding={2}>
-          {/* A new window or bar count dims only this card until its response lands; the counts above do not depend on it. */}
           <Section
             alignItems="stretch"
             gap={0}
@@ -134,7 +130,6 @@ export default function OverviewCard({
                 />
               }
             />
-            {/* The frame stays while loading, so the chart's width sets the bar count of the first fetch. */}
             <Section padding={2} alignItems="stretch" height="fit">
               <Section ref={ref} alignItems="stretch" height="fit">
                 {data !== undefined && (
@@ -143,7 +138,6 @@ export default function OverviewCard({
                     range={timeWindow}
                     height={BARS_HEIGHT}
                     selection={range}
-                    // The dimmed bars are the old window's, so they pick nothing until the new one lands.
                     onRangeSelect={stale ? undefined : onRangeChange}
                     {...activityLinks}
                   />

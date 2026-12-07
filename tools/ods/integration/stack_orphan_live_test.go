@@ -54,8 +54,6 @@ func TestStackLiveOrphanedWorktree(t *testing.T) {
 		t.Fatalf("stack has no running services: %+v", status)
 	}
 
-	// Delete the checkout without git, so its state in the common Git
-	// directory survives and records the live processes.
 	if err := os.RemoveAll(worktree); err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +103,6 @@ func TestStackLiveOrphanedWorktree(t *testing.T) {
 	project = ""
 }
 
-// runODS runs ODS in dir and returns stdout and the exit code.
 func runODS(t *testing.T, binary, dir string, args ...string) ([]byte, int, error) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)

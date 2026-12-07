@@ -41,10 +41,6 @@ class WebContent(BaseModel):
     full_content: str
     published_date: datetime | None = None
     scrape_successful: bool = True
-    # Short, LLM-/admin-facing explanation of why a fetch failed (set when
-    # `scrape_successful=False`). Examples: "blocked by a Cloudflare bot
-    # challenge — try a different URL or configure Firecrawl as the web
-    # content provider", "request timed out", "404 not found".
     failure_reason: str | None = None
 
     @field_validator("link")

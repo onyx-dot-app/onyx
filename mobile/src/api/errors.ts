@@ -25,7 +25,6 @@ export function isApiError(error: unknown): error is ApiError {
   return error instanceof ApiError;
 }
 
-// 401/403, plus 402 for tier-gated routes; skips retries and drives the auth-gate.
 export function isAuthError(error: unknown): boolean {
   return (
     isApiError(error) &&

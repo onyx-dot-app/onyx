@@ -15,8 +15,6 @@ from onyx.voice.providers.zoom import (
     ZOOM_VOICE_SESSION_MAX_SECONDS,
 )
 
-# A tiny cap so hanging handlers end quickly; teardown is zero so the whole
-# cap is the handler budget.
 TEST_POLICY = ZOOM_SESSION_POLICY.model_copy(
     update={"max_session_seconds": 0.01, "teardown_seconds": 0.0}
 )

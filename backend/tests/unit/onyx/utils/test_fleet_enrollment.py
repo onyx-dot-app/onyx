@@ -42,7 +42,6 @@ def test_sender_enrolls_once_with_the_stored_key(
     }
     assert calls[0][1]["json"] == {"is_cloud": fleet.MULTI_TENANT}
     key.assert_called_once()
-    # The service assigns the IDs that every event carries.
     assert {e["customer_uuid"] for e in record.events} == {
         TEST_ENROLLMENT["customer_uuid"]
     }
@@ -85,7 +84,6 @@ def test_enrollment_reports_the_pre_v5_install_id(
         "is_cloud": fleet.MULTI_TENANT,
         "legacy_customer_uuid": LEGACY_UUID,
     }
-    # Events still carry only the IDs that the service assigned.
     assert sender.customer_uuid == TEST_ENROLLMENT["customer_uuid"]
     legacy.assert_called_once()
 
@@ -116,7 +114,6 @@ def test_a_service_without_the_field_gets_enrollment_without_it(
         {"is_cloud": fleet.MULTI_TENANT},
     ]
     assert len(record.events) == 1
-    # Later enrollments of this process skip the field without asking again.
     sender._deployment = None
     assert sender.emit("heartbeat", {"dropped_events": 0})
     assert sender.flush_once(old_service)
@@ -179,7 +176,6 @@ def test_startup_and_shutdown_never_wait_for_the_key(
         assert sender is not None
         assert time.monotonic() - started < 0.1
         assert entered.wait(2)
-        # Events queue while the sender waits for the key.
         assert fleet.emit_telemetry("heartbeat", {"dropped_events": 0})
         assert fleet.start_telemetry("api") is sender
         stopped: float = time.monotonic()

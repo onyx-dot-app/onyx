@@ -45,7 +45,6 @@ def db_session() -> Generator[Session, None, None]:
                 for name in (
                     "llm_provider",
                     "model_configuration",
-                    # A decision save keeps a deselected model with an override.
                     "model_cost_override",
                     "llm_model_flow",
                     "model_role",
@@ -56,7 +55,6 @@ def db_session() -> Generator[Session, None, None]:
                     "user_group",
                     "user",
                     "user_preferences",
-                    # Provider saves check the Contextual Retrieval model.
                     "embedding_provider",
                     "search_settings",
                 )
@@ -93,7 +91,6 @@ def test_decision_row_takes_models_only_from_the_decision_save(
         supports_chat=False,
         supports_decisions=True,
     )
-    # Discovery never writes to a decision row.
     assert (
         sync_model_configurations(db_session, decision_provider.id, [discovered]) == 0
     )
@@ -113,13 +110,11 @@ def test_decision_row_takes_models_only_from_the_decision_save(
     db_session.expire_all()
     stored = fetch_existing_llm_provider_by_id(decision_provider.id, db_session)
     assert stored is not None
-    # The deselected model is removed; the selected one is decision-only.
     assert {
         model.name: set(model.llm_model_flow_types)
         for model in stored.model_configurations
     } == {"jev-future": {LLMModelFlowType.DECISION}}
 
-    # The general provider save never edits a decision row.
     with pytest.raises(OnyxError, match="decision provider API"):
         upsert_llm_provider(
             LLMProviderUpsertRequest(

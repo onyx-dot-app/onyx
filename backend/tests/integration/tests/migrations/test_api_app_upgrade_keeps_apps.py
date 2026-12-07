@@ -101,9 +101,7 @@ SNAPSHOT_TABLES: dict[str, tuple[str, list[str]]] = {
     "chat_session": ("id", []),
     "oauth_account": ("id", []),
 }
-# Rows a later migration deletes on purpose; the comparison skips them.
 SNAPSHOT_EXCLUDED_ROWS: dict[str, str] = {
-    # 78c400af5cba retires the Python tool with the Code Interpreter.
     "tool": "in_code_tool_id IS DISTINCT FROM 'PythonTool'",
 }
 
@@ -113,7 +111,6 @@ class Seeded:
     user_id: UUID
     persona_id: int
     chat_session_id: UUID
-    # Integration ids by role.
     rest_key: int
     rest_legacy_headers: int
     rest_login: int
@@ -267,7 +264,6 @@ def _seed(conn: Connection) -> Seeded:
         {"name": f"api-app-upgrade-{tag}"},
     ).scalar_one()
 
-    # A shared API key in the new format, filled into the header template.
     rest_key = _insert_integration(
         conn,
         f"rest-key-{tag}",
@@ -278,8 +274,6 @@ def _seed(conn: Connection) -> Seeded:
         tool_id=_insert_rest_tool(conn, f"rest_key_{tag}"),
     )
     _insert_connection(conn, rest_key, None, {"fields": {"api_key": "org-key"}})
-    # The static headers of a custom tool, as the integration tables
-    # migration copied them.
     rest_legacy_headers = _insert_integration(
         conn,
         f"rest-headers-{tag}",
@@ -294,7 +288,6 @@ def _seed(conn: Connection) -> Seeded:
         [{"key": "X-Static", "value": "static-{1}"}],
         legacy_format="tool_headers",
     )
-    # A passthrough auth tool sends the Onyx login token.
     rest_login = _insert_integration(
         conn,
         f"rest-login-{tag}",
@@ -302,7 +295,6 @@ def _seed(conn: Connection) -> Seeded:
         auth_method="onyx_login",
         tool_id=_insert_rest_tool(conn, f"rest_login_{tag}", passthrough=True),
     )
-    # A per-user OAuth sign-in with an admin-entered client.
     rest_oauth = _insert_integration(
         conn,
         f"rest-oauth-{tag}",
@@ -333,7 +325,6 @@ def _seed(conn: Connection) -> Seeded:
     for integration_id in (rest_key, rest_legacy_headers, rest_login, rest_oauth):
         _insert_rest_actions(conn, integration_id)
 
-    # An MCP server with an old admin config.
     server_id = conn.execute(
         text(
             "INSERT INTO mcp_server (owner, name, server_url, transport) VALUES "
@@ -371,7 +362,6 @@ def _seed(conn: Connection) -> Seeded:
         {"id": mcp, "schema": json.dumps({"type": "object", "properties": {}})},
     )
 
-    # A preset app with an organization token, and a URL-pattern custom app.
     preset_app_id = conn.execute(
         text(
             "INSERT INTO external_app (app_type, name, upstream_url_patterns, "
@@ -418,7 +408,6 @@ def _seed(conn: Connection) -> Seeded:
         legacy_format="external_app_org",
     )
 
-    # Policies: an admin block, a user Always allow and an admin default.
     conn.execute(
         text(
             "INSERT INTO integration_action_policy (integration_id, action, user_id, "
@@ -453,7 +442,6 @@ def _seed(conn: Connection) -> Seeded:
             },
         )
 
-    # A chat with tool options, a pending approval and a chat grant.
     chat_session_id = uuid4()
     tool_options = {
         "allowed": [
@@ -510,7 +498,6 @@ def _seed(conn: Connection) -> Seeded:
                 "decided_via": decided_via,
             },
         )
-    # A Craft approval that waits for an answer.
     build_session_id = uuid4()
     conn.execute(
         text("INSERT INTO build_session (id, user_id) VALUES (:id, :user_id)"),
@@ -714,7 +701,6 @@ def test_chat_builds_the_tools_of_each_app_with_its_credential(
         actions.setdefault(int(integration_id), set()).add(action.rsplit("__", 1)[-1])
     preset_actions = actions.pop(seeded.preset)
     assert actions == {
-        # The admin blocked createOrder.
         seeded.rest_key: {"getOrder"},
         seeded.rest_legacy_headers: {"getOrder", "createOrder"},
         seeded.rest_login: {"getOrder", "createOrder"},
@@ -722,8 +708,6 @@ def test_chat_builds_the_tools_of_each_app_with_its_credential(
         seeded.mcp: {"search"},
     }
     assert {"linear_issues_read", "linear_issues_create", "request"} <= preset_actions
-    # The chat grant of the passthrough app and the user's Always allow of the
-    # OAuth app still apply; the pending request still asks.
     assert tools[f"custom__{seeded.rest_login}__createOrder"].approval is None
     assert tools[f"custom__{seeded.rest_oauth}__createOrder"].approval is None
     assert tools[f"custom__{seeded.rest_legacy_headers}__createOrder"].approval

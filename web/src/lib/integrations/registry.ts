@@ -12,7 +12,6 @@ import {
 import { SvgPlug } from "@opal/icons";
 import { IconFunctionComponent } from "@opal/types";
 
-// Mirrors `onyx.db.enums.ExternalAppType` on the backend.
 export const EXTERNAL_APP_TYPES = [
   "SLACK",
   "GOOGLE_CALENDAR",
@@ -64,10 +63,6 @@ export function isMcpToolName(toolName: string): boolean {
   return toolName.startsWith("mcp__");
 }
 
-// Keep in sync with backend Pydantic models in
-// `backend/onyx/external_apps/models.py`.
-
-// Mirrors `onyx.db.enums.ActionPolicy` on the backend.
 export type ActionPolicy = "ALWAYS" | "ASK" | "DENY";
 
 export function appType(presetId: string | null): ExternalAppType {

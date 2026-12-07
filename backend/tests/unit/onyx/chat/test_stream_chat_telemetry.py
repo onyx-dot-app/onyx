@@ -47,8 +47,6 @@ def _mock_user() -> Mock:
 
 
 def _request() -> Request:
-    # A bare request with no Authorization header, so the endpoint treats the
-    # caller as a web UI user rather than an API key or PAT client.
     app = FastAPI()
     return Request(
         scope={
@@ -64,15 +62,12 @@ def _request() -> Request:
 
 @pytest.fixture
 def telemetry_sink(monkeypatch: pytest.MonkeyPatch) -> Mock:
-    # The decorator resolves ``emit_telemetry`` from its own module's namespace,
-    # so patch it there rather than in ``onyx.utils.fleet_telemetry``.
     sink = Mock(return_value=True)
     monkeypatch.setattr(fleet_query_telemetry, "emit_telemetry", sink)
     return sink
 
 
 def _install_turn(monkeypatch: pytest.MonkeyPatch, turn: Any) -> None:
-    # Both streaming entry points delegate to ``_stream_chat_turn``.
     monkeypatch.setattr(process_message, "_stream_chat_turn", turn)
 
 
@@ -129,7 +124,6 @@ def _query_outcomes(sink: Mock) -> list[str]:
         event_type, data = call.args
         assert event_type == "query"
         assert data["channel"] == "web" and data["mode"] == "chat"
-        # Records never carry the user.
         assert _USER_ID not in str(data)
         outcomes.append(data["outcome"])
     return outcomes
@@ -142,7 +136,6 @@ def test_single_model_stream_emits_query_record(
 
     response = _call_endpoint(SendMessageRequest(message="hello"))
 
-    # The endpoint returns before the turn runs, so nothing is sent yet.
     assert isinstance(response, StreamingResponse)
     telemetry_sink.assert_not_called()
 
@@ -188,7 +181,6 @@ def test_non_streaming_emits_query_record(
 def test_stream_failure_still_emits_query_record(
     monkeypatch: pytest.MonkeyPatch, telemetry_sink: Mock
 ) -> None:
-    # ``_stream_chat_turn`` sends each error as a final ``StreamingError``.
     def failing_turn(**_: Any) -> AnswerStream:
         yield _packet()
         yield StreamingError(
@@ -207,7 +199,6 @@ def test_stream_failure_still_emits_query_record(
     assert len(chunks) == 2
     assert "llm exploded" in chunks[-1]
     assert _query_outcomes(telemetry_sink) == ["failure"]
-    # The record names the error category, never its message.
     assert telemetry_sink.call_args.args[1]["error_code"] == "rate_limit"
     assert "llm exploded" not in str(telemetry_sink.call_args)
 
@@ -215,9 +206,6 @@ def test_stream_failure_still_emits_query_record(
 def test_client_disconnect_still_emits_query_record(
     monkeypatch: pytest.MonkeyPatch, telemetry_sink: Mock
 ) -> None:
-    # Starlette closes the underlying sync generator when the client goes away.
-    # That close is not reachable through ``StreamingResponse`` in a unit test,
-    # so drive the decorated generator directly.
     def endless_turn(**_: Any) -> Generator[MessageResponseIDInfo, None, None]:
         while True:
             yield _packet()
@@ -249,5 +237,4 @@ def test_deep_research_reports_its_own_mode(
     telemetry_sink.assert_called_once()
     data = telemetry_sink.call_args.args[1]
     assert (data["mode"], data["outcome"]) == ("deep_research", "success")
-    # Its orchestration is not a chat loop, so it reports no cycle count.
     assert data["llm_cycles"] is None

@@ -193,10 +193,7 @@ test("consecutive spawns of a turn form one step, which the group card renders",
   expect(findRenderer({ packets: grouped?.packets ?? [] })).toBe(
     AgentGroupRenderer
   );
-  // A lone spawn keeps its own step
   expect(groupSpawnSteps([step(0, alpha)])).toEqual([step(0, alpha)]);
-  // Parallel calls can take their own turns: they still form one card, with
-  // one row per call
   const gamma = spawn(0, "gamma", "Draft", 2);
   const [acrossTurns] = groupSpawnSteps([step(0, alpha), step(0, gamma)]);
   expect(agentToolCalls(acrossTurns?.packets ?? []).map((c) => c.name)).toEqual(
@@ -215,7 +212,6 @@ test("a group fails only when every spawn failed, and runs until every spawn cal
   const alpha = spawn(0, "alpha", "Find sources");
   const beta = spawn(1, "beta", "Check facts");
   expect(status(alpha, beta)).toBe("done");
-  // One refused spawn does not turn the working agents' step red
   expect(status(alpha, refusedSpawn(1, "beta"))).toBe("done");
   expect(status(refusedSpawn(0, "alpha"), refusedSpawn(1, "beta"))).toBe(
     "error"
@@ -258,7 +254,6 @@ test("the group counts the subagents by state, and a card opens its agent in the
   expect(await screen.findByText("1 working · 1 done")).toBeVisible();
   expect(screen.getByText("Using web_search")).toBeVisible();
   expect(screen.getByText("Running")).toBeVisible();
-  // A finished agent shows its task and its time, without its state
   expect(screen.getByText("Check facts")).toBeVisible();
   expect(screen.getByText("42s")).toBeVisible();
   expect(screen.queryByText("Completed")).toBeNull();
@@ -268,7 +263,6 @@ test("the group counts the subagents by state, and a card opens its agent in the
 });
 
 test("refused spawns count as failed and link to no earlier agent of their name", async () => {
-  // beta already exists; both spawns were refused before any agent started
   renderCard([...refusedSpawn(0, "beta"), ...refusedSpawn(1, "delta")]);
   expect(await screen.findByText("2 failed")).toBeVisible();
   expect(screen.queryByText(/done/)).toBeNull();
@@ -335,7 +329,6 @@ test("on a page without subagent links, a finished group does not read as workin
 });
 
 test("a chat outside the session store does not show finished spawns as working", async () => {
-  // A shared chat has no current session, so no agents list
   useChatSessionStore.setState({ currentSessionId: null });
   renderCard([
     ...spawn(0, "alpha", "Find sources"),
@@ -348,7 +341,6 @@ test("a chat outside the session store does not show finished spawns as working"
 });
 
 test("a full agents list that omits a finished spawn does not read as working", async () => {
-  // The endpoint returns the newest agents only; alpha is older than all
   jest.spyOn(global, "fetch").mockImplementation(async (input) => {
     const body = String(input).endsWith("/agents")
       ? Array.from({ length: MAX_LISTED_SUBAGENTS }, (_, index) =>
@@ -359,7 +351,6 @@ test("a full agents list that omits a finished spawn does not read as working", 
   });
   renderCard(spawn(0, "alpha", "Find sources"));
 
-  // Until the full list loads, the spawn still starts
   await waitFor(() =>
     expect(screen.queryByText(/working|Starting/)).toBeNull()
   );

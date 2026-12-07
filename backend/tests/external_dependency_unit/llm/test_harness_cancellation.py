@@ -194,7 +194,6 @@ def provider_server(
                     self.close_connection = True
                     return
             state.started.set()
-            # Observe EOF on the actual provider socket, not only a local task flag.
             while not state.release.is_set():
                 readable, _, _ = select.select([self.connection], [], [], 0.05)
                 if readable:
@@ -264,7 +263,6 @@ def provider_tls(
         )
     )
     monkeypatch.setenv("SSL_CERT_FILE", str(cert_path))
-    # Cached clients retain the previous test's certificate trust settings.
     from litellm.caching.in_memory_cache import InMemoryCache
 
     from onyx.llm.litellm_singleton import litellm
@@ -386,7 +384,6 @@ def test_cancellable_model_completes_normally(
             model_name="harness-model",
             max_input_tokens=4096,
             api_base=None if from_environment else url,
-            # The factory sends LM Studio credentials as an explicit header.
             extra_headers={"Authorization": "Bearer local-test-key"}
             if provider == "lm_studio" and not from_environment
             else None,

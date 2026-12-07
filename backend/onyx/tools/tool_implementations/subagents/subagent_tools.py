@@ -33,7 +33,6 @@ from onyx.tools.tool_implementations.subagents.shapes import (
     AgentShape,
 )
 
-# An agent name is a path segment shown in agent lists and the UI.
 MAX_AGENT_NAME_BYTES = 256
 
 
@@ -103,8 +102,6 @@ class SpawnAgentTool(_SubagentTool):
         request = parse_tool_arguments(
             self.shape.spawn_arguments, invocation.arguments
         ).request()
-        # The instruction becomes the child's first message, so it has the
-        # limit of a message sent to an agent.
         for field, value, limit in (
             (self.shape.spawn_name_argument, request.name, MAX_AGENT_NAME_BYTES),
             (
@@ -260,7 +257,6 @@ class WaitAgentTool(_SubagentTool):
         if shape.wait_name is None:
             raise ValueError("The agent shape has no wait tool.")
         self._name = shape.wait_name
-        # The code mode wait tool's name while a code cell is open, else None.
         self.open_cell_wait_name = open_cell_wait_name
 
     @property
@@ -291,7 +287,6 @@ class WaitAgentTool(_SubagentTool):
                 f"You did not start these agents: {', '.join(unknown)}. "
                 "Use list_agents to find the agents that you started.",
             )
-        # No targets means all of the caller's agents.
         agent_ids = [agent.id for agent in selected] or None
         running = sorted(
             children[agent_id].path
@@ -299,9 +294,6 @@ class WaitAgentTool(_SubagentTool):
             if (status := children[agent_id].status) is not None
             and not status.is_terminal
         )
-        # The saved details also hold agents that this turn starts later, from
-        # this step's spawns or queued messages. Without a running agent the
-        # run goes on.
         return ToolResult(
             content=f"Waiting for {len(running)} "
             f"{'agent' if len(running) == 1 else 'agents'}: {', '.join(running)}."

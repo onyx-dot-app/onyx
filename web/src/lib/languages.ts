@@ -15,8 +15,6 @@ interface LanguageMaps {
   filenames: Map<string, string>;
 }
 
-// Explicit winners for extensions claimed by multiple linguist-languages entries
-// where the "most extensions" heuristic below picks the wrong language.
 const EXTENSION_OVERRIDES: Record<string, string> = {
   ".h": "c",
   ".inc": "php",
@@ -25,16 +23,10 @@ const EXTENSION_OVERRIDES: Record<string, string> = {
   ".rs": "rust",
 };
 
-// Sort so that languages with more extensions (i.e. more general-purpose) win
-// when multiple languages claim the same extension (e.g. Ecmarkup vs HTML both
-// claim .html — HTML should win because it's the canonical language for that
-// extension). Known mis-rankings are patched by EXTENSION_OVERRIDES above.
 const allLanguages = (Object.values(languages) as LinguistLanguage[]).sort(
   (a, b) => (b.extensions?.length ?? 0) - (a.extensions?.length ?? 0)
 );
 
-// Collect extensions that linguist-languages assigns to "Markdown" so we can
-// exclude them from the code-language map
 const markdownExtensions = new Set(
   allLanguages
     .find((lang) => lang.name === "Markdown")

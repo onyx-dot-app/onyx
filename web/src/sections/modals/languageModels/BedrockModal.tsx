@@ -90,10 +90,7 @@ function BedrockModalInternals({
   const { appName } = useSettings();
   const formikProps = useFormikContext<BedrockModalValues>();
   const authMethod = formikProps.values.custom_config?.BEDROCK_AUTH_METHOD;
-  // On edit, the initial secrets are the backend's masked stored values.
   const storedConfig = formikProps.initialValues.custom_config;
-  // A provider saved with a region outside the list (a newer AWS region)
-  // keeps it as an option, so the saved value shows instead of an error.
   const savedRegion = formikProps.values.custom_config?.AWS_REGION_NAME;
   const regionOptions = AWS_REGION_OPTIONS.map((option) => ({
     value: option.value,

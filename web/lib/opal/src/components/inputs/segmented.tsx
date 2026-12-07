@@ -109,8 +109,6 @@ export function makeSegmentKeyDownHandler<S extends { [K in keyof S]: string }>(
   ) =>
     (e: React.KeyboardEvent<HTMLInputElement>) => {
       if (e.key === "Enter") {
-        // Commit the draft, and stop the keystroke there: inside a <form>,
-        // an unhandled Enter on an input is a native form submission.
         e.preventDefault();
         commit(segments);
         return;
@@ -121,9 +119,6 @@ export function makeSegmentKeyDownHandler<S extends { [K in keyof S]: string }>(
         return;
       }
 
-      // Only a plain arrow with a collapsed caret crosses a segment edge.
-      // Modified arrows (selection, word jumps, Alt+Arrow history) and
-      // mid-segment caret moves stay native.
       const { selectionStart, selectionEnd, value } = e.currentTarget;
       if (
         e.shiftKey ||

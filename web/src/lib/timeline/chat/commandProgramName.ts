@@ -24,7 +24,6 @@ function quotesClose(command: string): boolean {
   let open: string | null = null;
   for (let index = 0; index < command.length; index++) {
     const char = command[index];
-    // A backslash escapes the next character, except inside single quotes.
     if (char === "\\" && open !== "'") index++;
     else if (open === null && (char === '"' || char === "'")) open = char;
     else if (char === open) open = null;

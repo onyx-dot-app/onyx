@@ -30,7 +30,5 @@ def test_search_result_fits_the_requested_size(result_chars: int) -> None:
 
 
 def test_chat_whose_searches_fail_is_not_measured() -> None:
-    # A negative sleep makes every search raise; the tool reports an error
-    # result and the scripted model still answers.
     with pytest.raises(RuntimeError, match="ran 0 of 2 searches"):
         run_chat(0, 3, MIN_RESULT_CHARS, 0.0, -1.0)

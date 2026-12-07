@@ -3,7 +3,6 @@ import { join } from "path";
 
 type TokenFile = Record<string, { value: string }>;
 
-// Reads the token sources because lib/shared/dist is not built before Jest runs.
 function readTokens(file: string): Record<string, TokenFile> {
   return JSON.parse(
     readFileSync(join(__dirname, "../shared/tokens", file), "utf8")

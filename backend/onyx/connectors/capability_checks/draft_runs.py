@@ -64,15 +64,8 @@ from onyx.connectors.source_operations import get_source_operations_class
 from onyx.db.enums import AccessType
 
 DRAFT_RUN_TTL_SECONDS = 30 * 60
-# Caps every hang guard of a draft run. A check that times out is INCOMPLETE,
-# which does not block the form, unless it is a sign-in check
-# (``fails_when_unreachable``). Stored runs keep their full guards.
 DRAFT_CHECK_TIMEOUT_SECONDS = 5 * 60
-# The run outlives its lease by this much, so a reader sees the lease run out
-# before the run expires.
 _DRAFT_RUN_TTL_LEASE_MARGIN_SECONDS = 60
-# A queued draft task that has not started by then is dropped; the admin is
-# waiting on the form.
 DRAFT_RUN_QUEUE_EXPIRY_SECONDS = 5 * 60
 _DRAFT_START_LOCK_TIMEOUT_SECONDS = 30
 DRAFT_RESULT_CACHE_TTL_SECONDS = 10 * 60
@@ -81,13 +74,10 @@ _DRAFT_RUN_KEY_PREFIX = "capability_check_draft_run"
 _DRAFT_LATEST_RUN_KEY_PREFIX = "capability_check_draft_latest_run"
 _DRAFT_RESULT_KEY_PREFIX = "capability_check_draft_result"
 _DRAFT_USER_CHOICE_KEY_PREFIX = "capability_check_draft_user_choice"
-# Set on a result key while a draft run is still to write it.
 _IN_FLIGHT_SUFFIX = ":in_flight"
 _DRAFT_RESULT_POLL_SECONDS = 0.2
 _DRAFT_START_LOCK_PREFIX = "capability_check_draft_start"
 _CC_PAIR_KEY_PART = "cc_pair:"
-# The config-hash part of the result cache key for checks that never read the
-# config, so that their results survive form edits.
 _CONFIG_INDEPENDENT_HASH = "config_independent"
 
 _NEEDS_CONFIG_MESSAGE = "Needs connector settings."
@@ -111,7 +101,6 @@ _STATUS_BY_STATE = {state: status for status, state in _STATE_BY_STATUS.items()}
 _UNFINISHED_STATES = frozenset(
     {DraftCheckStateKind.PENDING, DraftCheckStateKind.RUNNING}
 )
-# Incomplete results are transient, so they are not cached.
 _CACHEABLE_STATES = frozenset(
     {
         DraftCheckStateKind.PASSED,
@@ -137,7 +126,6 @@ def _result_status(state: DraftCheckStateKind) -> CapabilityCheckStatus:
 class DraftRunStatus(str, Enum):
     RUNNING = "running"
     COMPLETED = "completed"
-    # A newer run for the same draft key replaced this one.
     SUPERSEDED = "superseded"
     FAILED_TO_RUN = "failed_to_run"
 
@@ -157,7 +145,6 @@ class DraftCheckRunSnapshot(BaseModel):
     credential_id: int
     access_type: AccessType | None
     status: DraftRunStatus
-    # Field name to error message, for the form.
     form_errors: dict[str, str]
     unknown_fields: list[str]
     checks: list[DraftCheckState]
@@ -258,7 +245,6 @@ def stop_blocked_draft_checks(
         if state is None or state.state in _UNFINISHED_STATES:
             continue
         if (
-            # A check SKIPPED for its own reason keeps its result.
             _result_status(state.state) != CapabilityCheckStatus.SKIPPED
             and state.not_run_reason not in _USER_SKIP_REASONS
             and unfinished_ids.isdisjoint((*check.depends_on, *check.depends_on_any))
@@ -272,16 +258,9 @@ def stop_blocked_draft_checks(
 class StoredDraftRun(BaseModel):
     user_id: UUID
     snapshot: DraftCheckRunSnapshot
-    # Set for a dry run of an existing pair. Kept out of the snapshot, so the
-    # create-form endpoint's response does not change.
     pair_scope: DraftRunPairScope | None = None
-    # check_id to its result cache key, for every check that could run when
-    # the run started, also one filled from the cache or skipped.
     result_cache_keys: dict[str, str]
-    # Start Now: the run task runs this check, and what it needs, first.
     first_check_id: str | None = None
-    # While RUNNING: the time by which the task writes the run again. A RUNNING
-    # run read after it has no live task.
     lease_expires_at: datetime | None = None
 
     def renew_lease(self, seconds: float) -> None:
@@ -530,7 +509,6 @@ def wait_for_draft_result(
         if cached is not None:
             return cached
         if not is_draft_result_in_flight(result_key):
-            # The run may have written the result just before clearing.
             return get_cached_draft_result(result_key)
         remaining = deadline - time.monotonic()
         if remaining <= 0:
@@ -564,7 +542,6 @@ def cached_check_result(
         applicable=cached.state != DraftCheckStateKind.NOT_APPLICABLE,
         validates_binding=check.validates_binding,
         discovery=check.discovery,
-        # Cached before the workspace turned findings off.
         findings=cached.findings if check_findings_enabled() else [],
         advisories=cached.advisories,
     )
@@ -654,9 +631,6 @@ def get_user_skip(user_id: UUID, result_key: str) -> CachedDraftResult | None:
     return CachedDraftResult.model_validate_json(raw) if raw is not None else None
 
 
-# Results a run keeps from the latest run of its draft key. A check that a
-# gate or the admin stopped has no result of its own: it runs again, so it
-# sees the new result of its dependency, or the request's skips decide it.
 _KEPT_STATES = frozenset(
     {
         DraftCheckStateKind.PASSED,

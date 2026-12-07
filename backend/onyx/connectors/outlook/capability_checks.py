@@ -97,19 +97,12 @@ _TIMEOUT_TEXT = CheckRowText(
     description="The check did not finish within its time limit.\nRe-run the checks.",
 )
 
-# A well-known folder every mailbox has, used to prove name resolution works.
 _PROBE_WELL_KNOWN_FOLDER = "junkemail"
 
-# One item proves the permission. More only spends the tenant's budget.
 _PROBE_PAGE_SIZE = 1
 
-# Every-mailbox mode reads up to this many one-user pages looking for a
-# mailbox that opens. Graph may hand back empty continuation pages, so the
-# bound is on pages rather than users.
 _CANDIDATE_PAGES = 20
 
-# A bound on the pages the mailbox count reads. Pages hold up to 999 users, so
-# the count reaches its cap long before this unless Graph sends empty pages.
 _COUNT_PAGES = 20
 _LOCKED_STATUS = 423
 _SAMPLED_MAILBOX = "a sampled mailbox"
@@ -135,16 +128,11 @@ _SIGN_IN_CHECK_ID = "outlook_token_auth"
 _LISTING_CHECK_ID = "outlook_mailbox_listing"
 _CONFIGURED_MAILBOXES_CHECK_ID = "outlook_configured_mailboxes"
 _CONFIGURED_GROUPS_CHECK_ID = "outlook_configured_groups"
-# The selected mailboxes and groups too, so one unreachable scope fails one
-# row. A check that does not apply does not stop the samples. A config-less
-# run selects nothing, so those two checks do not apply there and the samples
-# run.
 _SAMPLE_DEPENDS_ON: tuple[str, ...] = (
     _LISTING_CHECK_ID,
     _CONFIGURED_MAILBOXES_CHECK_ID,
     _CONFIGURED_GROUPS_CHECK_ID,
 )
-# check_id to the checks it runs after, in run order.
 _DEPENDS_ON: dict[str, tuple[str, ...]] = {
     _LISTING_CHECK_ID: (_SIGN_IN_CHECK_ID,),
     "outlook_mailbox_count": (_LISTING_CHECK_ID,),
@@ -679,7 +667,6 @@ class _MailReadCheck(_ConfigReadingCheck):
             )
         passed: str = fit_summary("Read mail in ", sample.name)
         if message is None:
-            # A mailbox the walk sampled stays unnamed.
             subject: str = (
                 f"`{mailbox.address}`"
                 if sample.name != _SAMPLED_MAILBOX
@@ -706,8 +693,6 @@ class _MailReadCheck(_ConfigReadingCheck):
                 mailbox_id=mailbox.id, message_id=message.id, limit=1
             )
         except OutlookGraphError as e:
-            # The sample can be deleted between the two reads. The body read
-            # already proved the grant, so that is not a failure.
             if e.status == 404:
                 return CheckOutput(
                     summary=passed,

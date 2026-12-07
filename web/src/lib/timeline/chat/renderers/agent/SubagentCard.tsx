@@ -1,7 +1,5 @@
 "use client";
 
-// Adapted from T3 Code (MIT, github.com/pingdotgg/t3code).
-
 import { useContext } from "react";
 import { useTranslations } from "next-intl";
 import { Text } from "@opal/components";
@@ -78,11 +76,8 @@ export function spawnedSubagentState(
 
 interface SubagentCardProps {
   name: string;
-  // The instructions it was spawned with
   task: string;
-  // Null until the chat lists the agent
   agent: ChatSubagent | undefined;
-  // Null when unknown, such as an agent the list does not hold
   state: SubagentState | null;
 }
 
@@ -145,7 +140,6 @@ export function SubagentCard({ name, task, agent, state }: SubagentCardProps) {
         </Text>
       )}
       {seconds !== null && (
-        // Plain text, so the ticks do not flash
         <Text
           font="secondary-body"
           color="text-03"

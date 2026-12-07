@@ -4,9 +4,6 @@ from collections import OrderedDict
 from onyx.natural_language_processing.embedding_auth import VertexEmbeddingAuth
 from onyx.natural_language_processing.vertex_auth import VertexEmbeddingCredentials
 
-# Each resolve signs a new token request. google-auth refreshes expired tokens,
-# so one credentials object can serve the process.
-
 
 class VertexCredentialsCache:
     def __init__(self, max_entries: int = 32) -> None:
@@ -14,7 +11,6 @@ class VertexCredentialsCache:
             raise ValueError("Need max_entries >= 1.")
         self._max_entries = max_entries
         self._entries: OrderedDict[str, VertexEmbeddingCredentials] = OrderedDict()
-        # One lock per key that a thread resolves now.
         self._resolving: dict[str, threading.Lock] = {}
         self._lock = threading.Lock()
 
@@ -26,7 +22,6 @@ class VertexCredentialsCache:
             if cached is not None:
                 return cached
             resolving = self._resolving.setdefault(key, threading.Lock())
-        # One thread resolves a key. The others wait here and use its result.
         with resolving:
             with self._lock:
                 cached = self._get_locked(key)
@@ -35,11 +30,9 @@ class VertexCredentialsCache:
             try:
                 resolved = auth.resolve_credentials()
             except BaseException:
-                # A failure is not cached, so the next call resolves again.
                 with self._lock:
                     self._resolving.pop(key, None)
                 raise
-            # One step, so a new caller finds either the entry or the lock.
             with self._lock:
                 self._entries[key] = resolved
                 self._resolving.pop(key, None)

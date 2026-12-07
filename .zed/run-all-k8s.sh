@@ -153,7 +153,6 @@ stop_managed_stack() {
     [[ -n "$pid" ]] && control_listener_pids+=("$pid")
   done < <(listener_pids "$ONYX_ZED_CONTROL_PORT")
 
-  # Bash 3.2 requires a count check before expanding empty arrays under set -u.
   if [[ "${#control_listener_pids[@]}" -gt 0 ]]; then
     for pid in "${control_listener_pids[@]}"; do
       if ! is_managed_process_compose "$pid"; then

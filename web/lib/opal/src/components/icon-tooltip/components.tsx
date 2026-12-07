@@ -50,7 +50,6 @@ function IconTooltip({
   }
   return (
     <Tooltip tooltip={tooltip} side="top" align="start">
-      {/* A button so keyboard users can reach the tooltip; it has no action. */}
       <button
         type="button"
         aria-label={ariaLabel ?? strings.iconTooltipLabel}

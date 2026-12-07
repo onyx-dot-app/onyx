@@ -42,7 +42,6 @@ func newFixture(t *testing.T, s *Shipper, ids ...string) *fixture {
 	}
 	s.Layout = f.lay
 	if s.Interval == 0 {
-		// Tests call Tick themselves; keep the background ticker idle.
 		s.Interval = time.Hour
 	}
 	s.VMs = func() []agent.VM {
@@ -76,7 +75,6 @@ func (f *fixture) write(id, stream, data string) {
 	}
 }
 
-// lines returns the shipped records and clears the output.
 func (f *fixture) lines() []map[string]any {
 	f.t.Helper()
 	var out []map[string]any
@@ -150,7 +148,6 @@ func TestRateLimitDropsAndResumes(t *testing.T) {
 	if c := f.count[Console]; c != [2]int{100, 900} {
 		t.Fatalf("count %v", c)
 	}
-	// The budget refills; the next line after the skip is whole.
 	f.clock = f.clock.Add(time.Second)
 	f.write(id1, Console, "next\n")
 	f.s.Tick()
@@ -164,7 +161,6 @@ func TestRateLimitSkipMidLine(t *testing.T) {
 	f.s.Tick()
 	eq(t, texts(f.lines()), "short")
 	f.clock = f.clock.Add(10 * time.Second)
-	// The rest of the skipped line is not shipped as a line of its own.
 	f.write(id1, Console, "tail-of-x\nok\n")
 	f.s.Tick()
 	eq(t, texts(f.lines()), "ok")
@@ -173,7 +169,6 @@ func TestRateLimitSkipMidLine(t *testing.T) {
 func TestNodeBudgetIsShared(t *testing.T) {
 	f := newFixture(t, &Shipper{VMRate: 1000, VMBurst: 1000, NodeRate: 25}, id1, id2)
 	f.s.Start(t.Context())
-	// Node burst is 4 s = 100 bytes, for both VMs together.
 	f.write(id1, Console, strings.Repeat("123456789\n", 10))
 	f.write(id2, Console, strings.Repeat("123456789\n", 10))
 	f.s.Tick()
@@ -207,7 +202,6 @@ func TestAdoptedVMStartsAtEnd(t *testing.T) {
 	f.write(id1, Console, " line\nafter\n")
 	f.s.Tick()
 	eq(t, texts(f.lines()), "after")
-	// A VM created after Start is read from its start.
 	f.mu.Lock()
 	f.vms = append(f.vms, agent.VM{SandboxID: id2, Generation: 9, State: pb.VMState_VM_STATE_RUNNING})
 	f.mu.Unlock()
@@ -226,14 +220,12 @@ func TestReleaseFlushesAndForgets(t *testing.T) {
 	f.mu.Unlock()
 	f.s.Start(t.Context())
 	f.write(id1, Console, "line\nno newline")
-	// An older generation does not own the files.
 	f.s.Release(agent.VM{SandboxID: id1, Generation: 3})
 	if len(f.lines()) != 0 {
 		t.Fatal("release of an older generation shipped lines")
 	}
 	f.s.Release(f.vms[0])
 	eq(t, texts(f.lines()), "line", "no newline")
-	// A Tick before the VM leaves the table does not read the files again.
 	f.write(id1, Console, "after release\n")
 	f.s.Tick()
 	eq(t, texts(f.lines()), "after release")
@@ -301,7 +293,6 @@ func TestExitedVMKeepsTailUntilRelease(t *testing.T) {
 func TestExitedAndGoneVMsAreDropped(t *testing.T) {
 	f := newFixture(t, &Shipper{}, id1, id2)
 	f.mu.Lock()
-	// Exited before the agent started: never tailed.
 	f.vms[1].State = pb.VMState_VM_STATE_EXITED
 	f.mu.Unlock()
 	f.s.Start(t.Context())

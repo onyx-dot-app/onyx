@@ -99,9 +99,6 @@ _POLL_START = _FULL_HISTORY_END - (_OLDEST_OCCURRENCE_DAYS_AGO + 1) * 24 * 60 * 
 
 
 def _days_ago(days: int) -> str:
-    # Build these off the same clock as _FULL_HISTORY_END. A pinned calendar date
-    # falls outside the poll window on a machine whose clock is older, and every
-    # test then silently gets an empty result set.
     moment = datetime.fromtimestamp(_FULL_HISTORY_END, tz=timezone.utc) - timedelta(
         days=days
     )
@@ -117,9 +114,6 @@ def _make_connector(
     include_webinars: bool | None = None,
     treat_link_access_as_public: bool | None = None,
 ) -> tuple[ZoomConnector, MagicMock]:
-    # Don't write `meeting_ids or [...]` here: it swaps a caller's empty list
-    # for the default, and the empty-allowlist tests below then pass for the
-    # wrong reason.
     connector = ZoomConnector(
         meeting_ids=["111"] if meeting_ids is None else meeting_ids,
         webinar_ids=webinar_ids,
@@ -352,8 +346,6 @@ class TestZoomConnectorValidateSettings:
             connector.validate_connector_settings()
 
     def test_fields_left_blank_are_not_a_discovery_mechanism(self) -> None:
-        # An admin who clears a field leaves whitespace behind, and accepting
-        # that is what would start a full-organization crawl.
         connector = ZoomConnector(host_emails=["  "], group_id="  ")
         with pytest.raises(ConnectorValidationError):
             connector.validate_connector_settings()
@@ -373,7 +365,6 @@ class TestZoomConnectorValidateSettings:
             parse_session_types(value, True)
 
     def test_connectors_saved_before_the_link_access_box_have_it_on(self) -> None:
-        # Off leaves nearly every transcript readable by its owner alone.
         assert parse_treat_link_access_as_public(None) is True
         assert parse_treat_link_access_as_public(False) is False
 
@@ -396,15 +387,12 @@ class TestZoomConnectorValidateSettings:
         assert "meetings, webinars, or both" in str(exc.value)
 
     def test_id_lists_do_not_need_a_type_ticked(self) -> None:
-        # An ID list already says which type each ID is.
         connector, _ = _with_client(
             meeting_ids=["111"], include_meetings=False, include_webinars=False
         )
         connector.validate_connector_settings()
 
     def test_an_unknown_plan_is_rejected_at_setup(self) -> None:
-        # Without this check a typo reaches the client and crashes mid-backfill,
-        # where no admin sees it.
         connector = ZoomConnector(meeting_ids=["111"], plan_tier="enterprise")
         with pytest.raises(ConnectorValidationError):
             connector.validate_connector_settings()
@@ -471,7 +459,6 @@ class TestZoomConnectorValidateSettings:
         client.list_past_webinar_occurrences.assert_called_once_with("85796093688")
 
     def test_a_malformed_meeting_id_is_rejected_at_setup(self) -> None:
-        # Zoom answers a non-numeric id with a 400, not a 404.
         connector, client = _with_client(meeting_ids=["not-a-meeting"])
         client.list_past_meeting_occurrences.side_effect = http_error(400, 300)
 
@@ -502,8 +489,6 @@ class TestZoomConnectorValidateSettings:
         assert client.list_user_recordings.call_args.args[0] == "u1"
 
     def test_an_empty_latest_window_looks_back_before_giving_up(self) -> None:
-        # A quiet host has nothing in the last 30 days, and an empty sample
-        # would leave every recording scope unprobed.
         connector, client = _with_client(host_emails=["host@example.com"])
         client.list_users.return_value = ZoomUserPage(users=[user(id="u1")])
         client.list_user_recordings.side_effect = [
@@ -595,9 +580,6 @@ class TestZoomConnectorValidateSettings:
         client.get_recording.assert_called_once_with("rec-1")
 
     def test_a_recorded_session_is_preferred_over_a_bare_occurrence(self) -> None:
-        # An occurrence may have no recording, and then the transcript endpoint
-        # answers 404 and never reveals whether the scope is granted. A
-        # recordings listing only returns sessions that have one.
         connector, client = _with_client(
             meeting_ids=["111"], host_emails=["host@example.com"]
         )
@@ -612,8 +594,6 @@ class TestZoomConnectorValidateSettings:
         client.get_recording.assert_called_once_with("rec-1")
 
     def test_the_recording_sample_asks_for_zooms_widest_window(self) -> None:
-        # A single day is usually empty, and an empty sample leaves the
-        # transcript scope unprobed.
         connector, client = _with_client(host_emails=["host@example.com"])
         client.list_users.return_value = ZoomUserPage(users=[user(id="u1")])
         client.list_user_recordings.return_value = ZoomRecordingPage()
@@ -654,9 +634,6 @@ class TestZoomConnectorValidateSettings:
     def test_a_gone_meeting_reported_under_a_400_does_not_pause_either(
         self, code: int
     ) -> None:
-        # Zoom says a session is gone with a 404 on some endpoints and with its
-        # own code under a 400 on others. A meeting ages past a year on its own,
-        # so this one arrives without anyone touching the connector.
         connector, client = _with_client(meeting_ids=["111"])
         client.list_past_meeting_occurrences.side_effect = http_error(400, code)
 
@@ -751,7 +728,6 @@ class TestZoomConnectorProbeRecordingAccessPermissions:
         connector.probe_recording_access_permissions()
 
         client.get_recording_settings.assert_called_once_with("rec-1")
-        # One registrant is enough to see the scope.
         client.list_recording_registrants.assert_called_once_with(
             "rec-1", status="approved", limit=1
         )
@@ -789,9 +765,6 @@ class TestZoomConnectorProbeRecordingAccessPermissions:
         client.get_recording_settings.assert_called_once_with("rec-1")
 
     def test_without_a_recording_only_the_rules_scope_can_be_probed(self) -> None:
-        # Zoom checks some endpoints for the resource before the scope, so a
-        # 404 on a made-up recording would hide whether the scope is granted.
-        # The rules need only a user, and validation already found one.
         connector, client = _with_client(host_emails=["host@example.com"])
         client.list_users.return_value = ZoomUserPage(users=[user(id="u1")])
         client.list_user_recordings.return_value = ZoomRecordingPage(recordings=[])
@@ -803,7 +776,6 @@ class TestZoomConnectorProbeRecordingAccessPermissions:
         client.get_recording_settings.assert_not_called()
         client.list_recording_registrants.assert_not_called()
         client.get_recording_authentication_rules.assert_called_once_with("u1")
-        # And it does not go looking for a sample a second time.
         assert client.list_user_recordings.call_count == sampled
 
     def test_an_id_only_connector_with_no_recording_finds_a_user_for_the_rules(
@@ -821,8 +793,6 @@ class TestZoomConnectorProbeRecordingAccessPermissions:
     def test_the_users_listing_is_probed_even_when_a_group_gave_the_sample(
         self,
     ) -> None:
-        # The group sync lists every user, which a Zoom-Group-scoped connector
-        # never does on its own.
         connector, client = _with_client(group_id="group-1")
         client.list_group_members.return_value = ZoomUserPage(
             users=[user(id="member-1")]
@@ -892,16 +862,11 @@ class TestZoomConnectorCheckpoint:
             if isinstance(item, Document)
         ]
 
-        # One invocation to discover the occurrence, one to process it.
         assert len(outputs) == 2
         assert len(docs) == 1
         doc = docs[0]
-        # Assert on the occurrence UUID, not the meeting id: passing the bare
-        # meeting id would silently index only the most recent occurrence.
         assert doc.id == "ZOOM_MEETING_uuid-111"
         mock_client.get_recording.assert_called_once_with("uuid-111")
-        # The transcript names the session, so the details endpoint — and the
-        # one-year cap that comes with it — is never reached.
         assert doc.semantic_identifier == "Recorded Session"
         mock_client.get_past_meeting_details.assert_not_called()
         assert doc.metadata == {"session_type": "meeting"}
@@ -1042,7 +1007,6 @@ class TestZoomConnectorCheckpoint:
             connector, _POLL_START, _FULL_HISTORY_END
         )
 
-        # Discover and process each of the two ids in turn.
         assert len(outputs) == 4
         assert outputs[-1].next_checkpoint.has_more is False
 
@@ -1061,8 +1025,6 @@ class TestZoomConnectorCheckpoint:
         connector, mock_client = _make_connector(meeting_ids=["111", "222"])
         _configure_happy_path(mock_client)
 
-        # The real worker serializes the checkpoint between invocations, so round-trip
-        # it through JSON here and finish the run from the restored copy.
         checkpoint = connector.build_dummy_checkpoint()
         generator = connector.load_from_checkpoint(
             _POLL_START, _FULL_HISTORY_END, checkpoint
@@ -1140,8 +1102,6 @@ class TestSystemicFailureDoesNotAdvanceWork:
             for _ in generator:
                 emitted += 1
 
-        # Recording a failure here instead would let the attempt finish, and the
-        # checkpoint it saved would point past the occurrence that never indexed.
         assert emitted == 0
 
     def test_a_document_specific_failure_still_advances(self) -> None:
@@ -1166,8 +1126,6 @@ class TestSystemicFailureDoesNotAdvanceWork:
         assert returned.recordings.work_index == 1
 
     def test_a_session_without_a_transcript_advances_without_a_failure(self) -> None:
-        # Reporting each untranscribed session would end every run
-        # COMPLETED_WITH_ERRORS and bury the real failures.
         connector, mock_client = _make_connector(meeting_ids=["111"])
         response = requests.Response()
         response.status_code = 404
@@ -1227,8 +1185,6 @@ class TestSessionSourceTypes:
         assert doc.metadata == {"session_type": "webinar"}
         assert doc.semantic_identifier == "Recorded Session"
         mock_client.get_webinar_details.assert_not_called()
-        # A webinar's transcript comes from the meeting endpoint; Zoom has no
-        # webinar one.
         mock_client.get_recording.assert_called_once_with("uuid-222")
         mock_client.list_past_meeting_occurrences.assert_not_called()
 
@@ -1245,13 +1201,10 @@ class TestSessionSourceTypes:
             "ZOOM_WEBINAR_uuid-222",
         ]
         assert [d.metadata["session_type"] for d in docs] == ["meeting", "webinar"]
-        # The meeting endpoint also takes the poll window; only the id matters here.
         assert mock_client.list_past_meeting_occurrences.call_args.args[0] == "111"
         mock_client.list_past_webinar_occurrences.assert_called_once_with("222")
 
     def test_the_same_id_in_both_fields_is_indexed_as_two_documents(self) -> None:
-        # The same number can be a meeting id and a webinar id, and those are
-        # two different sessions.
         connector, mock_client = _make_connector(
             meeting_ids=["111"], webinar_ids=["111"]
         )
@@ -1302,8 +1255,6 @@ def _recording(
     topic: str = "Weekly Sync",
     recording_type: str = "2",
 ) -> ZoomRecordingEntry:
-    # The poll window is measured off the same clock as _FULL_HISTORY_END, so
-    # these timestamps have to be relative rather than a pinned date.
     return recording_entry(
         uuid=uuid,
         id=session_id,
@@ -1378,8 +1329,6 @@ class TestDiscoveryMechanismUnion:
             "ZOOM_WEBINAR_uuid-webinar",
         ]
         assert [d.metadata["session_type"] for d in docs] == ["meeting", "webinar"]
-        # The listing already named both sessions, so neither details endpoint —
-        # nor the age cap each one carries — is ever reached.
         assert [d.semantic_identifier for d in docs] == ["Town Hall", "Launch"]
         mock_client.get_past_meeting_details.assert_not_called()
         mock_client.get_webinar_details.assert_not_called()
@@ -1441,8 +1390,6 @@ class TestDiscoveryMechanismUnion:
         ]
 
     def test_an_occurrence_two_mechanisms_both_reach_keeps_one_identity(self) -> None:
-        # Nothing dedupes across mechanisms, because a document is keyed by its
-        # occurrence uuid and the upsert makes the second copy a no-op.
         connector, mock_client = _make_connector(
             meeting_ids=[], host_emails=["host@example.com"], group_id="group-1"
         )
@@ -1476,8 +1423,6 @@ class TestDiscoveryMechanismUnion:
         assert [d.id for d in docs] == ["ZOOM_MEETING_uuid-member"]
 
     def test_a_run_resumes_mid_group_from_a_serialized_checkpoint(self) -> None:
-        # Two members, so the first step ends inside the group rather than
-        # finishing it: only then does the checkpoint carry a host cursor.
         connector, mock_client = _make_connector(meeting_ids=[], group_id="group-1")
         _configure_happy_path(mock_client)
         _configure_user_recordings(
@@ -1517,8 +1462,6 @@ class TestDiscoveryMechanismUnion:
             if isinstance(item, Document)
         ]
 
-        # The second member is the one the cursor names, so it is the one a
-        # broken resume would skip.
         assert [d.id for d in docs] == [
             "ZOOM_MEETING_uuid-standup",
             "ZOOM_MEETING_uuid-retro",

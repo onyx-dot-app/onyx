@@ -50,7 +50,6 @@ class DummyResponse:
 
 
 def _no_sleep(monkeypatch: pytest.MonkeyPatch) -> None:
-    # retry_builder (tenacity) sleeps between attempts; keep retry tests fast.
     monkeypatch.setattr("time.sleep", lambda _seconds: None)
 
 
@@ -270,7 +269,6 @@ def test_search_retries_non_json_body_then_fails(
     def _mock_post(*args: Any, **kwargs: Any) -> DummyResponse:  # noqa: ARG001
         nonlocal calls
         calls += 1
-        # payload=None makes DummyResponse.json() raise, like a proxy HTML page.
         return DummyResponse(status_code=200, payload=None, text="<html>502</html>")
 
     _patch_session_post(monkeypatch, _mock_post)

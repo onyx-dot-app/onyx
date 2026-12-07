@@ -12,8 +12,6 @@ type APIKeyArgs struct {
 	GroupIDs []int64 `json:"group_ids"`
 }
 
-// normalized returns args safe to send: a nil GroupIDs marshals to JSON null,
-// which the backend rejects with a 422 rather than reading as "no groups".
 func (a APIKeyArgs) normalized() APIKeyArgs {
 	if a.GroupIDs == nil {
 		a.GroupIDs = []int64{}

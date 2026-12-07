@@ -13,7 +13,6 @@ func TestCraftDev_buildsTheLauncherArgv(t *testing.T) {
 		dev    = "deployment/helm/dev/dev.py"
 		vm     = "deployment/helm/dev/craft_fc_vm.py"
 	)
-	// uv records the script and its args; the root is added per case.
 	uv := func(script string, args ...string) []string {
 		return append([]string{script}, args...)
 	}

@@ -111,7 +111,6 @@ def _index_attempt(
         is_backfill=is_backfill,
         status=status,
         time_started=(None if queued else created),
-        # A queued attempt joins the line only once its task is sent.
         celery_task_id=(f"task-{uuid4().hex}" if queued and dispatched else None),
     )
     db_session.add(attempt)
@@ -253,18 +252,15 @@ def test_pairs_sort_by_rank_then_name_and_open_errors_take_rank_three(
 ) -> None:
     now = datetime.now(timezone.utc)
     prefix = _prefix()
-    # Indexing and Syncing share rank 1, so the name orders them.
     indexing = _create_cc_pair(db_session, prefix, "b indexing")
     syncing = _create_cc_pair(db_session, prefix, "a syncing")
     failed = _create_cc_pair(db_session, prefix, "failed", in_repeated_error_state=True)
-    # Open errors outrank the name: "y" sorts after every other name.
     errors = _create_cc_pair(db_session, prefix, "y errors")
     deleting = _create_cc_pair(
         db_session, prefix, "deleting", ConnectorCredentialPairStatus.DELETING
     )
     scheduled = _create_cc_pair(db_session, prefix, "scheduled")
     indexed_b = _create_cc_pair(db_session, prefix, "b indexed")
-    # Case-insensitive: "C" sorts after "b". The source plays no part.
     indexed_c = _create_cc_pair(db_session, prefix, "C indexed")
     indexed_z = _create_cc_pair(
         db_session, prefix, "z indexed", source=DocumentSource.CONFLUENCE
@@ -273,12 +269,10 @@ def test_pairs_sort_by_rank_then_name_and_open_errors_take_rank_three(
         db_session, prefix, "paused", ConnectorCredentialPairStatus.PAUSED
     )
     running = _index_attempt(db_session, indexing, IndexingStatus.IN_PROGRESS, now)
-    # A running pair with open errors keeps rank 1.
     _open_error(db_session, indexing, running)
     _index_attempt(db_session, syncing, IndexingStatus.SUCCESS, now)
     _doc_permission_sync(db_session, syncing)
     failed_attempt = _index_attempt(db_session, failed, IndexingStatus.SUCCESS, now)
-    # A failed pair with open errors keeps rank 2.
     _open_error(db_session, failed, failed_attempt)
     errored = _index_attempt(
         db_session, errors, IndexingStatus.COMPLETED_WITH_ERRORS, now
@@ -303,7 +297,6 @@ def test_pairs_sort_by_rank_then_name_and_open_errors_take_rank_three(
     ]
     assert [row.name for row in response.items] == expected
     by_name = {row.name: row for row in response.items}
-    # Open errors are a count, not a state.
     assert by_name[errors.name].status == IndexingConnectorStatus.INDEXED
     assert by_name[errors.name].open_error_count == 1
     assert by_name[syncing.name].status == IndexingConnectorStatus.SYNCING
@@ -320,7 +313,6 @@ def test_pairs_sort_by_rank_then_name_and_open_errors_take_rank_three(
     assert by_name[indexed_b.name].creator_name == "Monitor List Owner"
     assert by_name[indexed_b.name].permissions["operate"] is True
 
-    # The open-errors rank holds across page boundaries, not only within a page.
     paged = [
         row.name
         for page_num in range(4)
@@ -351,7 +343,6 @@ def test_a_deleting_pair_has_its_own_bucket_and_an_invalid_one_reads_failed(
     invalid = _create_cc_pair(
         db_session, prefix, "invalid", ConnectorCredentialPairStatus.INVALID
     )
-    # A failed last run does not pull a deleting pair into the failed bucket.
     _index_attempt(db_session, deleting, IndexingStatus.FAILED, now)
 
     response = _connectors(db_session, prefix)
@@ -425,7 +416,6 @@ def test_a_queued_attempt_knows_its_place_in_line(db_session: Session) -> None:
     _index_attempt(
         db_session, second, IndexingStatus.NOT_STARTED, now + timedelta(seconds=1)
     )
-    # Still in capability checks: scheduled, but not in the line yet.
     _index_attempt(db_session, held, IndexingStatus.NOT_STARTED, now, dispatched=False)
 
     response = _connectors(
@@ -438,7 +428,6 @@ def test_a_queued_attempt_knows_its_place_in_line(db_session: Session) -> None:
     second_position = positions[second.name]
     assert first_position is not None
     assert second_position is not None
-    # Other pairs may be queued ahead, so only the order between these two holds.
     assert first_position < second_position
 
 
@@ -453,7 +442,6 @@ def test_a_rows_open_error_count_includes_whole_entity_failures(
         attempt = _index_attempt(
             db_session, cc_pair, IndexingStatus.COMPLETED_WITH_ERRORS, now
         )
-        # A whole mailbox failed, so the error names no document.
         db_session.add(
             IndexAttemptError(
                 index_attempt_id=attempt.id,
@@ -494,7 +482,6 @@ def test_a_running_permission_or_group_sync_reads_syncing_unless_an_index_runs(
     _group_sync(db_session, group_sync)
     _doc_permission_sync(db_session, both)
     _group_sync(db_session, both)
-    # Only a sync that runs now counts.
     _doc_permission_sync(db_session, finished, PermissionSyncStatus.SUCCESS)
     _group_sync(db_session, finished, PermissionSyncStatus.SUCCESS)
 
@@ -550,7 +537,6 @@ def test_source_counts_hold_the_full_counts_on_every_page(
             DocumentSource.GOOGLE_DRIVE: 1,
         }
 
-    # The status filter and the search narrow the counts too.
     indexed = _connectors(
         db_session, prefix, status=[IndexingConnectorStatus.INDEXED], page_size=1
     )
@@ -580,7 +566,6 @@ def test_a_private_row_names_its_shared_groups(db_session: Session) -> None:
     synced = _create_cc_pair(db_session, prefix, "synced", access_type=AccessType.SYNC)
     group_names = [f"{prefix} group {index}" for index in range(3)]
     _share_with_groups(db_session, private, group_names)
-    # Groups that manage a public or synced pair do not make it shared.
     _share_with_groups(db_session, public, [f"{prefix} public managers"])
     _share_with_groups(db_session, synced, [f"{prefix} synced managers"])
 
@@ -705,11 +690,9 @@ def test_a_failed_prune_or_check_ranks_a_connector_third(
     _index_attempt(db_session, running, IndexingStatus.IN_PROGRESS, now)
     for cc_pair in (prune_failed, check_failed, indexed, prune_fixed, check_resolved):
         _index_attempt(db_session, cc_pair, IndexingStatus.SUCCESS, now)
-    # A running pair with a failed prune keeps rank 1.
     _prune(db_session, running, SyncStatus.FAILED, now)
     _prune(db_session, prune_failed, SyncStatus.FAILED, now)
     _failed_check(db_session, check_failed)
-    # A newer prune that succeeded closes the failure.
     _prune(db_session, prune_fixed, SyncStatus.FAILED, now - timedelta(hours=2))
     _prune(db_session, prune_fixed, SyncStatus.SUCCESS, now - timedelta(hours=1))
     resolved_check = _failed_check(db_session, check_resolved)
@@ -729,7 +712,6 @@ def test_a_failed_prune_or_check_ranks_a_connector_third(
         prune_fixed.name,
     ]
     rows = {row.name: row for row in response.items}
-    # Pruning and checks never set the state.
     assert rows[prune_failed.name].status == IndexingConnectorStatus.INDEXED
     assert rows[check_failed.name].status == IndexingConnectorStatus.INDEXED
     assert rows[running.name].status == IndexingConnectorStatus.INDEXING
@@ -756,7 +738,6 @@ def test_a_prune_that_could_not_remove_documents_ranks_a_connector_third(
     for cc_pair in (open_items, indexed, superseded, resolved):
         _index_attempt(db_session, cc_pair, IndexingStatus.SUCCESS, now)
     _prune(db_session, open_items, SyncStatus.SUCCESS, now, num_docs_failed=2)
-    # A newer prune that succeeded closes the older prune's item errors.
     _prune(
         db_session,
         superseded,
@@ -840,13 +821,10 @@ def test_a_scoped_reader_sees_only_the_shared_groups_they_can_see(
 
     admin_rows = {row.name: row for row in _connectors(db_session, prefix).items}
     assert admin_rows[private.name].group_names == group_names
-    # A sync-restricted pair's data-access groups gate its documents too.
     assert admin_rows[restricted.name].group_names == [f"{prefix} restricted group"]
-    # A scoped manager sees the groups they manage, as the pair's own data-access route lists them.
     managed = private_row(manager)
     assert managed.group_names == group_names[:2]
     assert managed.group_count == 2
-    # A member who reads the pair through a group sees no group names.
     read_only = private_row(member)
     assert read_only.group_names == []
     assert read_only.group_count == 0
@@ -855,7 +833,6 @@ def test_a_scoped_reader_sees_only_the_shared_groups_they_can_see(
 def test_a_running_shared_group_sync_marks_every_pair_of_its_source_syncing(
     db_session: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # The EE lookup is a noop in CE, so the test names the shared source itself.
     monkeypatch.setattr(
         index_monitoring,
         "_shared_group_sync_sources",
@@ -874,7 +851,6 @@ def test_a_running_shared_group_sync_marks_every_pair_of_its_source_syncing(
     for cc_pair in (recorder, sibling, drive_recorder, drive_sibling):
         _index_attempt(db_session, cc_pair, IndexingStatus.SUCCESS, now)
     _group_sync(db_session, recorder)
-    # A source whose group sync runs per pair marks only that pair.
     _group_sync(db_session, drive_recorder)
 
     try:
@@ -882,7 +858,6 @@ def test_a_running_shared_group_sync_marks_every_pair_of_its_source_syncing(
             row.name: row.status for row in _connectors(db_session, prefix).items
         }
     finally:
-        # A running shared sync left behind marks every later test's pair of the source syncing.
         db_session.rollback()
         db_session.execute(
             update(ExternalGroupPermissionSyncAttempt)

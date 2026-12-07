@@ -40,8 +40,6 @@ _EXCLUDED_HANDLERS = [
     "/openapi.json",
 ]
 
-# Denser buckets for per-handler latency histograms. The instrumentator's
-# default (0.1, 0.5, 1) is too coarse for meaningful P95/P99 computation.
 _LATENCY_BUCKETS = (
     0.01,
     0.025,

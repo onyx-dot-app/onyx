@@ -259,7 +259,6 @@ describe("useContentEditable undo/redo", () => {
         cancelable: true,
       });
       Object.defineProperty(event, "target", { value: removeBtn });
-      // Tile removal is delegated through the host's onMouseDown handler.
       api.handleTileMouseDown(
         event as unknown as React.MouseEvent<HTMLDivElement>
       );
@@ -314,7 +313,6 @@ describe("useContentEditable undo/redo", () => {
   it("starts a new undo unit when typing replaces a selection", () => {
     render(<Harness />);
     typeText("hello");
-    // Select-all within the coalescing window, then type over it
     act(() => {
       const sel = window.getSelection()!;
       const r = document.createRange();
@@ -355,9 +353,9 @@ describe("useContentEditable undo/redo", () => {
       });
     }
 
-    pressBackspace(); // first press selects the tile
+    pressBackspace();
     expect(input().querySelector(".rich-input-tile-selected")).not.toBeNull();
-    pressBackspace(); // second press deletes it
+    pressBackspace();
     expect(input().querySelector("[data-rich-tile]")).toBeNull();
 
     undo();

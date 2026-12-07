@@ -183,7 +183,6 @@ def test_brief_blocks_the_stop_once(repo: Path) -> None:
     (repo / "base.txt").write_text("edit")
     result = _run(repo, "Stop")
     assert result.returncode == 0
-    # The turn's files only; the brief script finds the branch's documents itself.
     assert json.loads(result.stdout) == {
         "decision": "block",
         "reason": "Brief for base.txt",
@@ -202,7 +201,6 @@ def test_stop_after_a_brief_checks_the_edits_once(
     (repo / "base.txt").write_text("edit")
     assert json.loads(_run(repo, "Stop").stdout)["decision"] == "block"
 
-    # The edits the brief led to fail the hooks on the next stop.
     (repo / "doc.md").write_text("edit")
     monkeypatch.setenv("CHECK_EXIT", "1")
     second = _run(repo, "Stop", stop_hook_active=True)
@@ -240,7 +238,6 @@ def test_brief_follows_a_pre_commit_failure(
     assert result.stdout == ""
     assert result.stderr.index("prek failed") < result.stderr.index("Brief for")
 
-    # The edits that answer the brief are checked on the next stop.
     (repo / "doc.md").write_text("edit")
     monkeypatch.setenv("CHECK_EXIT", "0")
     (repo.parent / "checked.json").unlink()
@@ -319,7 +316,6 @@ def test_conflict_resolutions_are_checked(repo: Path, operation: str) -> None:
     _conflict(repo, operation)
     _resolve(repo, operation)
     _stop(repo)
-    # A resolved rebase commit is checked in full.
     replayed = {"local.txt"} if operation.startswith("rebase") else set()
     assert _checked(repo) == {"base.txt"} | replayed
 
@@ -437,7 +433,6 @@ _APP = "def step_a():\n    return 1\n\n\ndef step_b():\n    return 2\n"
 def test_brief_skips_edits_made_before_the_turn(
     repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # stale_docs keeps its per-session record in the temporary directory.
     monkeypatch.setenv("TMPDIR", str(tmp_path))
     map_dir = repo / ".agents/feature-map"
     (map_dir / "components").mkdir(parents=True)

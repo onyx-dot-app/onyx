@@ -1,12 +1,6 @@
 "use client";
 
 import { useNavigation, usePathname } from "@opal/navigation";
-// Bottom-left floating banner: shows one banner-worthy notification at a time
-// (severity WARNING or louder — connector failures, license expiry, admin
-// announcements, trial notices), pageable via prev/next when more than one is
-// active. Always dismissible. Anchored to the main content area's bottom-left
-// corner so it never covers the sidebar. Falls back to the viewport edge when
-// there is no content area.
 
 import { Section } from "@opal/layouts";
 import { useLocale, useTranslations } from "next-intl";
@@ -23,7 +17,6 @@ import {
 } from "@/lib/notifications/types";
 import { useBannerQueue } from "@/lib/banner/hooks";
 
-// Inset from the content area's left edge, matching the card's bottom inset.
 const CONTENT_INSET_PX = 8;
 
 const VARIANT_STYLES: Record<
@@ -41,17 +34,10 @@ const VARIANT_STYLES: Record<
   },
 };
 
-// Per-type presentation extras. Variant comes from the notification's
-// severity; ordering and eligibility live in useBannerQueue. Types without an
-// entry get the defaults, so a new loud notification type needs no changes
-// here to render.
 interface BannerTypeConfig {
   sourceLabel: string;
-  // Overrides the severity-derived look (admin announcements are loud enough
-  // to be banners but keep their informational styling).
   variantOverride?: NotificationSeverity;
   ctaLabel?: string;
-  // Replaces the copy when several undismissed notifications share the type.
   aggregate?: (count: number) => BannerContent;
 }
 
@@ -117,8 +103,6 @@ export default function BannerQueue() {
 
   const notification = current.notification;
   const config = bannerTypeConfig[notification.notif_type];
-  // The notification's own copy when it stands alone, the type's aggregate
-  // copy when it represents several.
   const aggregateContent =
     current.count > 1 ? config?.aggregate?.(current.count) : undefined;
   // An aggregate card represents every collapsed notification, so dismissing
@@ -136,12 +120,9 @@ export default function BannerQueue() {
     };
   const relativeTime = timeAgo(notification.last_shown, locale);
   const sourceLabel = config?.sourceLabel ?? t("defaultSource.label");
-  // Disclose collapsed same-type siblings so dismissing the visible one
-  // never surfaces the rest as a surprise.
   const footer = [
     sourceLabel,
     relativeTime,
-    // Aggregate copy already states the count in the title.
     current.count > 1 && !showsAggregate
       ? t("collapsedSiblings.label", { count: current.count - 1 })
       : null,

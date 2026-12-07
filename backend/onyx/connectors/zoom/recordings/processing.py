@@ -36,10 +36,6 @@ def _document_id_prefix(session_type: ZoomSessionType) -> str:
     return f"{_DOCUMENT_ID_PREFIX}_{session_type.value.upper()}_"
 
 
-# The session type is baked into the id because a targeted reindex is handed
-# document ids and nothing else, and it has to know which endpoints to call
-# to rebuild the document. Changing this scheme later orphans everything
-# already indexed, so it carries the type from the start.
 def zoom_document_id(session_type: ZoomSessionType, occurrence_uuid: str) -> str:
     return f"{_document_id_prefix(session_type)}{occurrence_uuid}"
 
@@ -158,8 +154,6 @@ def process_occurrence(
         )
         return None
 
-    # Zoom caps the details endpoint below at one year, so a title taken from
-    # here is the only one an older meeting gets.
     topic = work.topic or transcript.meeting_topic
     started_at = work.start_time
     if not topic or not started_at:
@@ -168,8 +162,6 @@ def process_occurrence(
             topic = topic or details.topic
             started_at = started_at or details.start_time
         except Exception:
-            # The transcript is already downloaded, so a missing title or
-            # timestamp isn't worth throwing away an indexable document.
             logger.warning(
                 "Couldn't fetch Zoom details for session %s occurrence %s; "
                 "indexing with what discovery already gave us",
@@ -179,14 +171,9 @@ def process_occurrence(
     topic = topic or f"Zoom {work.session_type.value.capitalize()} {work.session_id}"
     occurrence_time = time_str_to_utc(started_at) if started_at else None
 
-    # Resolved last so a session with nothing to index never pays for the extra
-    # calls. Failing the document beats indexing it with an access list we know
-    # is wrong, and a targeted reindex can come back for it later.
     try:
         external_access = resolve_access(recording) if resolve_access else None
     except ZoomAccessListUnavailable as e:
-        # This one already reads as a whole sentence, so don't bury it behind
-        # a prefix the way the generic case below has to.
         logger.warning("%s", e)
         return ConnectorFailure(
             failed_document=DocumentFailure(

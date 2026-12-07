@@ -6,8 +6,6 @@ import (
 	"testing"
 )
 
-// isolate points HOME/XDG at temp dirs and runs the test from a fresh cwd so
-// legacy ./onyx_data detection is hermetic.
 func isolate(t *testing.T) (cwd, xdg string) {
 	t.Helper()
 	cwd = t.TempDir()
@@ -114,7 +112,6 @@ func TestResolveFlagsAmbiguityWhenBothExist(t *testing.T) {
 
 func TestResolveIgnoresNonInstallLegacyDir(t *testing.T) {
 	cwd, xdg := isolate(t)
-	// A directory named onyx_data without install markers is not adopted.
 	if err := os.MkdirAll(filepath.Join(cwd, "onyx_data"), 0755); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}
@@ -152,7 +149,7 @@ func TestCheckDeletableRefusesBroadRoots(t *testing.T) {
 	for _, dir := range []string{
 		string(os.PathSeparator),
 		home,
-		filepath.Dir(home), // contains the home directory
+		filepath.Dir(home),
 		filepath.Join(string(os.PathSeparator), "usr"),
 	} {
 		if err := CheckDeletable(dir); err == nil {

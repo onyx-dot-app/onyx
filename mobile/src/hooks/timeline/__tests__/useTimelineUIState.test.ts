@@ -107,7 +107,6 @@ describe("useTimelineUIState — the 7 states", () => {
         awaitingUser: true,
       }).uiState,
     ).toBe(TimelineUIState.STREAMING_SEQUENTIAL);
-    // A question has no step: text, then only the question.
     expect(run({ hasDisplayContent: true, awaitingUser: true }).uiState).toBe(
       TimelineUIState.EMPTY,
     );
@@ -199,7 +198,6 @@ describe("useTimelineUIState — display + styling flags", () => {
       run({ finalAnswerComing: true, hasPackets: true, isExpanded: true })
         .showDoneStep,
     ).toBe(true);
-    // Collapsed → no done step even when finalAnswerComing.
     expect(
       run({ finalAnswerComing: true, hasPackets: true }).showDoneStep,
     ).toBe(false);

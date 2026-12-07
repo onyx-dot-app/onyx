@@ -74,7 +74,7 @@ func TestForHTTPStatus(t *testing.T) {
 		{502, ServerError},
 		{503, ServerError},
 		{504, Timeout},
-		{418, General}, // unmapped status code hits default branch
+		{418, General},
 	}
 	for _, tt := range tests {
 		got := ForHTTPStatus(tt.status)

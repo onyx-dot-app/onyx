@@ -38,7 +38,6 @@ def test_answer_with_only_anthropic_provider(
 
     anthropic_api_key = test_secrets[TestSecret.ANTHROPIC_API_KEY]
 
-    # Drop any existing providers so that only Anthropic is available.
     for provider in fetch_existing_llm_providers(db_session, [LLMModelFlowType.CHAT]):
         remove_llm_provider(db_session, provider.id)
 

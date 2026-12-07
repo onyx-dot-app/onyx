@@ -16,10 +16,6 @@ import {
 } from "@opal/components/cards/fold/components";
 import { useAncestorDims } from "@opal/core/disabled/context";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 /** What React accepts as the value of a `data-*` attribute. */
 type DataAttributeValue = string | number | boolean | null | undefined;
 
@@ -191,10 +187,6 @@ type CardExpandableProps = CardBaseProps & {
 
 type CardProps = CardPlainProps | CardExpandableProps;
 
-// ---------------------------------------------------------------------------
-// Card
-// ---------------------------------------------------------------------------
-
 /**
  * A container with configurable background, border, padding, and rounding.
  *
@@ -268,7 +260,6 @@ function Card(props: CardProps) {
     );
   }
 
-  // Expandable mode
   const {
     expandable: _expandable,
     expanded = false,
@@ -278,8 +269,6 @@ function Card(props: CardProps) {
     ...domProps
   } = rest;
   const showContent = expanded && expandedContent !== undefined;
-  // The stylesheet rounds the header, and squares its bottom corners while
-  // the fold has any height, so the two halves stay joined as it closes.
   const headerStyle: React.CSSProperties &
     Record<"--opal-card-radius", string> = {
     ...paddingStyle,
@@ -318,9 +307,5 @@ function Card(props: CardProps) {
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Exports
-// ---------------------------------------------------------------------------
 
 export { Card, type CardProps };

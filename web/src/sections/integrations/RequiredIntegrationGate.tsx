@@ -73,12 +73,9 @@ export default function RequiredIntegrationGate() {
 
 function GateForUser({ userId }: { userId: string }) {
   const { isAdmin } = useUser();
-  // A failed read shows no gate until data arrives; a failed refresh keeps
-  // the last data.
   const { data } = useMemberIntegrations();
   const [trackedIds, setTrackedIds] = useState<number[]>([]);
   const [dismissed, setDismissed] = useState(() => readDismissed(userId));
-  // A sign-in that left this tab and did not connect counts as failed.
   const [failedId, setFailedId] = useState(() => readAttempt(userId));
 
   const blockingIds = useMemo(
@@ -176,7 +173,6 @@ function RequiredIntegrationGateView({
     (integration) => integration.status.state === "connected"
   ).length;
 
-  // A connected row loses its Connect button, so move focus to the next one.
   useEffect(() => {
     const active = document.activeElement;
     if (active && active !== document.body) return;

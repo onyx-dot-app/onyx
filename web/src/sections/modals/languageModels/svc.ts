@@ -37,8 +37,6 @@ function imageModelsRequest(
   }));
 }
 
-// ─── Test helpers ─────────────────────────────────────────────────────────
-
 const submitLlmTestRequest = async (
   payload: Record<string, unknown>,
   fallbackErrorMessage: string,
@@ -117,8 +115,6 @@ export const testCustomProvider = async (
     t("toasts.testCustomProviderFailed")
   );
 };
-
-// ─── Submit provider ──────────────────────────────────────────────────────
 
 /** What a provider save tests and saves with, before the endpoint adds its
  *  own fields. Undefined fields are left out of the request. */
@@ -255,7 +251,6 @@ export async function submitProvider<T extends BaseLLMFormValues>({
     values.model_configurations.find((m) => m.is_visible)?.name ||
     "";
 
-  // ── Test credentials ────────────────────────────────────────────────
   const customConfigChanged = !isEqual(
     values.custom_config,
     initialValues.custom_config
@@ -266,24 +261,16 @@ export async function submitProvider<T extends BaseLLMFormValues>({
       ? undefined
       : rest.api_base;
 
-  // Insert semantics:  undefined/null/""  → null  ("no name")
-  // Update semantics:  undefined          → omit  ("don't change")
-  //                    null/""            → null   ("clear")
-  //                    string             → string ("set")
   const nameForRequest: string | null | undefined = existingLlmProvider
     ? rawName !== undefined
       ? rawName || null
       : undefined
     : rawName || null;
 
-  // For updates: omit api_key when unchanged — signals "not changing credentials"
-  // to both the test-skip logic below and the backend's api_key_changed flag.
   const apiKeyUnchanged =
     !!existingLlmProvider &&
     api_key === (initialValues.api_key as string | undefined);
   const apiKeyForRequest = apiKeyUnchanged ? undefined : api_key;
-  // A second credential (Zoom) follows the same rules as the key. Providers
-  // without one leave it out.
   const apiSecretUnchanged =
     api_secret === undefined ||
     (!!existingLlmProvider && api_secret === initialValues.api_secret);
@@ -315,8 +302,6 @@ export async function submitProvider<T extends BaseLLMFormValues>({
     model_configurations: values.model_configurations,
   };
 
-  // Skip test on updates where api_key is absent (credentials not changing)
-  // A provider kept only for image models has no chat model to test with.
   if (
     testModelName !== "" &&
     (!existingLlmProvider ||
@@ -350,14 +335,8 @@ export async function submitProvider<T extends BaseLLMFormValues>({
     }
   }
 
-  // ── Create/update provider ──────────────────────────────────────────
-  // One request: the provider, its image models and the defaults it moves
-  // save in one transaction, or not at all.
-  // The backend makes it the chat default only if it can serve chat.
   const chatDefaultCandidate =
     shouldMarkAsDefault && testModelName !== "" ? testModelName : undefined;
-  // A request that never gets a response (e.g. offline) fails like a
-  // rejected save, so the modal does not hang in its saving state.
   let response: Response;
   try {
     response = requests
@@ -400,7 +379,6 @@ export async function submitProvider<T extends BaseLLMFormValues>({
     return;
   }
 
-  // ── Post-success ────────────────────────────────────────────────────
   const knownProviders = new Set<string>(Object.values(LLMProviderName));
   track(AnalyticsEvent.CONFIGURED_LLM_PROVIDER, {
     provider: knownProviders.has(providerName) ? providerName : "custom",

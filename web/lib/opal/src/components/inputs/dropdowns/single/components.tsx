@@ -60,7 +60,6 @@ function SingleSelectField(props: WithoutStyles<SingleSelectFieldProps>) {
   const autoId = useId();
   const fieldId = fieldContext?.baseId || props.name || `combo-box-${autoId}`;
   return (
-    // Tab walks the rows from either trigger: the field keeps focus.
     <Dropdown id={fieldId} disabled={disabled} tabKey="walk">
       <SingleSelectFieldInner
         {...props}
@@ -97,11 +96,8 @@ function SingleSelectFieldInner({
   ...rest
 }: WithoutStyles<SingleSelectFieldProps> & { fieldId: string }) {
   const typeIn = trigger === "type-in";
-  // A button trigger has no text to commit, so its set is always closed.
   const strict = !typeIn || mode !== "open";
   const options = useMemo(() => flattenOptions(optionsProp), [optionsProp]);
-  // The value the trigger shows and the dropdown marks: `defaultOption`
-  // stands in for an empty value, so the select never reads as empty.
   const effectiveValue = value || defaultOption || "";
   const strings = useOpalStrings();
   const {
@@ -114,9 +110,6 @@ function SingleSelectFieldInner({
     floatingRef,
   } = useDropdownContext();
 
-  // The selection's visible text — the ONLY value-to-text crossing point.
-  // A strict set shows nothing for a value outside it (the placeholder, with
-  // the validation error); only an open set displays a free-form value.
   const selectedOption = options.find((opt) => opt.value === effectiveValue);
   const selectedLabel = !effectiveValue
     ? ""
@@ -135,9 +128,6 @@ function SingleSelectFieldInner({
     }
   }, [defaultOption, options]);
 
-  // Trigger text is ALWAYS display text (a label or the user's filter);
-  // `value` is the only value-typed state. Closed, the text mirrors the
-  // selection's label; open, only a value-prop change may overwrite it.
   const [inputValue, setInputValue] = useState(selectedLabel);
   useEffect(() => {
     if (!isOpen) setInputValue(selectedLabel);
@@ -146,7 +136,6 @@ function SingleSelectFieldInner({
     if (isOpen && options.some((opt) => opt.value === effectiveValue)) {
       setInputValue(selectedLabel);
     }
-    // Only react to value prop changes while open, not inputValue changes
   }, [value]);
 
   // A committed free-form value (open mode, outside the set) appears in the
@@ -168,14 +157,9 @@ function SingleSelectFieldInner({
     ];
   }, [optionsProp, strict, effectiveValue, options]);
 
-  // What filters the list: a ComboBox's typed text. A Select's search
-  // field is the dropdown's own, and a button trigger's text is only ever
-  // the selection's label.
   const filterText = typeIn ? inputValue : "";
   const hasSearchTerm = filterText.trim() !== "";
 
-  // The create row offers what ISN'T already offerable: it hides when the
-  // text exactly matches an option or the committed free-form value.
   const trimmedInput = filterText.trim().toLowerCase();
   const exactVisibleMatch =
     (!strict && effectiveValue.toLowerCase() === trimmedInput) ||
@@ -186,7 +170,6 @@ function SingleSelectFieldInner({
     );
   const showCreateOption = !strict && hasSearchTerm && !exactVisibleMatch;
 
-  // Validation Logic
   const { isValid, errorMessage } = useValidation({
     value: effectiveValue,
     options,
@@ -197,27 +180,21 @@ function SingleSelectFieldInner({
 
   const [invalidCommit, setInvalidCommit] = useState(false);
 
-  // Event Handlers
   function handleInputChange(e: React.ChangeEvent<HTMLInputElement>) {
     const newValue = e.target.value;
     setInputValue(newValue);
     setInvalidCommit(false);
 
-    // Only call onChange while typing (for controlled input behavior)
-    // onValueChange is only called when selecting from dropdown
     onChange?.(e);
 
-    // Open dropdown when user starts typing
     if (!isOpen) {
       setIsOpen(true);
     }
 
-    // Auto-highlight first match when typing
     setHighlightedIndex(0);
-    setIsKeyboardNav(false); // Reset keyboard navigation mode when typing
+    setIsKeyboardNav(false);
   }
 
-  // Support both onChange (event) and onValueChange (value) patterns
   function emitValue(next: string) {
     if (onChange) {
       const syntheticEvent = {
@@ -242,13 +219,6 @@ function SingleSelectFieldInner({
   function handleOptionSelect(option: DropdownOption) {
     if (option.disabled) return;
 
-    // Re-picking is judged against the committed value, not the displayed
-    // one: picking a default that only stands in for an empty value must
-    // commit it. Re-picking the committed option then has the multi's
-    // symmetry: it unselects, and the dropdown stays open with the filter
-    // cleared, ready for a different pick. With a default there is nothing
-    // to unselect into, so a re-pick just closes the list, like a native
-    // <select>. Both triggers behave the same.
     if (option.value === value && value !== "") {
       if (defaultOption !== undefined) {
         setIsOpen(false);
@@ -265,10 +235,6 @@ function SingleSelectFieldInner({
     commit(option.value, option.title);
   }
 
-  // EXPERIMENT(commit-attempt errors): Enter on text matching no option in
-  // closed mode flags the error variant and keeps the dropdown open; any
-  // typing, selection, or close (blur/outside/Tab already close) clears it,
-  // and the close-sync effect drops the invalid text back to the selection.
   useEffect(() => {
     if (!isOpen) setInvalidCommit(false);
   }, [isOpen]);
@@ -278,8 +244,6 @@ function SingleSelectFieldInner({
     setIsOpen((prev) => {
       const newOpen = !prev;
       if (newOpen) {
-        // Type-in clears the filter to show the whole set; a button trigger has
-        // no filter and keeps the selection's label.
         if (typeIn) setInputValue("");
         setHighlightedIndex(-1);
       }
@@ -321,8 +285,6 @@ function SingleSelectFieldInner({
               }
         }
       >
-        {/* Clicks are the field's own: a type-in resets its text on open, and
-            a button trigger toggles from the root, padding included. */}
         <Dropdown.Trigger asChild typeIn={typeIn} behavior="none">
           <InputTypeIn
             name={name}
@@ -332,8 +294,6 @@ function SingleSelectFieldInner({
             aria-describedby={!isValid ? `${fieldId}-error` : undefined}
             readOnly={!typeIn}
             open={isOpen}
-            // A Select shows the chosen option's icon; a ComboBox's text is
-            // typed, so it shows only the search icon, when asked.
             icon={
               typeIn
                 ? searchIcon
@@ -343,9 +303,6 @@ function SingleSelectFieldInner({
             }
             value={inputValue}
             onChange={handleInputChange}
-            // A button trigger opens on click or ArrowDown and a second click
-            // closes it, like a native <select>. A type-in opens on click or
-            // typing, with the text kept for editing. Focus alone never opens.
             onClick={() => {
               if (!typeIn) return;
               if (!isOpen) {
@@ -354,8 +311,6 @@ function SingleSelectFieldInner({
                 setHighlightedIndex(-1);
               }
             }}
-            // Runs before the dropdown's own handler, which leaves a
-            // cancelled key alone.
             onKeyDown={(event) => {
               if (
                 typeIn &&
@@ -365,7 +320,6 @@ function SingleSelectFieldInner({
                 highlightedIndex < 0 &&
                 inputValue.trim() !== ""
               ) {
-                // Commit attempt with nothing selectable: reject visibly.
                 event.preventDefault();
                 event.stopPropagation();
                 setInvalidCommit(true);
@@ -381,8 +335,6 @@ function SingleSelectFieldInner({
             rightChildren={
               <>
                 {rightChildren && (
-                  // Propagation guard only — the children keep their own
-                  // semantics.
                   <div
                     role="presentation"
                     className="flex items-center"
@@ -421,7 +373,6 @@ function SingleSelectFieldInner({
               : undefined
           }
           value={effectiveValue}
-          // A pick closes through `commit`; a re-pick unselects and stays open.
           closeOnSelect={false}
           exactText={typeIn ? inputValue || effectiveValue : effectiveValue}
           onSelect={handleOptionSelect}
@@ -442,7 +393,6 @@ function SingleSelectFieldInner({
           onReachEnd={onReachEnd}
         />
 
-        {/* Error message - only show internal error messages when not using external isError */}
         {!isValid && errorMessage && externalIsError === undefined && (
           <FieldMessage variant="error" className="ms-0.5 mt-1">
             <FieldMessage.Content

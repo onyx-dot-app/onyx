@@ -94,8 +94,6 @@ func scanSBOM(image, inventory string, stderr io.Writer) (*sbomResult, error) {
 		if len(cpe) != 13 || cpe[0] != "cpe" || cpe[1] != "2.3" || cpe[4] != component.Name || cpe[5] != component.Version {
 			return nil, fmt.Errorf("SBOM CPE must identify the component name and installed version")
 		}
-		// Grype reports UnknownPackage for CPE-only inventories without package metadata.
-		// Leave other identities unclaimed rather than close an unrelated alert.
 		if component.PURL == "" && !strings.HasPrefix(component.BOMRef, "pkg:") && component.Group == "" && len(component.Properties) == 0 {
 			packages = append(packages, ScannedPackage{Ecosystem: "UnknownPackage", Package: component.Name})
 		}

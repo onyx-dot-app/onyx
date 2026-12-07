@@ -66,7 +66,6 @@ def _tool(name: str) -> dict[str, Any]:
 
 TOOLS = [_tool("internal_search"), _tool("web_search")]
 
-# Tool-free requests only reach conversations that allow them.
 TOOL_FREE = RequestConditions(has_tools=False)
 
 PARALLEL_REPLY = Reply(

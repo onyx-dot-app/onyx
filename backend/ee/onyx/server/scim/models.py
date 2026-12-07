@@ -112,9 +112,9 @@ class ScimUserResource(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
     schemas: list[str] = Field(default_factory=lambda: [SCIM_USER_SCHEMA])
-    id: str | None = None  # Onyx's internal user ID, set on responses
-    externalId: str | None = None  # IdP's identifier for this user
-    userName: str  # Typically the user's email address
+    id: str | None = None
+    externalId: str | None = None
+    userName: str
     name: ScimName | None = None
     displayName: str | None = None
     emails: list[ScimEmail] = Field(default_factory=list)
@@ -134,7 +134,7 @@ class ScimGroupMember(BaseModel):
     or removing users from groups. ``value`` is the Onyx user ID.
     """
 
-    value: str  # User ID of the group member
+    value: str
     display: str | None = None
 
 

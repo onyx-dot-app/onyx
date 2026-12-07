@@ -281,7 +281,6 @@ def apply_marketplace_sync__no_commit(
     marketplace = lock_github_marketplace(marketplace_id, db_session)
     if marketplace is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Marketplace not found.")
-    # Only the stored bundles are compared again; the read settled the rest.
     plan = plan_marketplace_sync(
         entries,
         synced_plugin_ids(marketplace_id, db_session),
@@ -298,7 +297,6 @@ def apply_marketplace_sync__no_commit(
     ]
     needed = set(plan.create) | set(plan.add_version)
     if not needed <= staged.keys():
-        # A plugin changed after the read compared it, so its bundle is missing.
         logger.warning(
             "Marketplace %s has no staged bundle for %s",
             marketplace_id,
@@ -331,8 +329,6 @@ def apply_marketplace_sync__no_commit(
         if owner_user_id is None:
             plugin.published_version_id = plugin.current_version_id
         versioned.append(plugin.id)
-    # A new plugin starts off for everyone who has not chosen, as in Claude;
-    # the owner of a personal marketplace turns plugins on one at a time.
     created = [
         create_synced_plugin__no_commit(
             marketplace, key, staged[key], created_by, db_session

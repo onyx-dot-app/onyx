@@ -70,7 +70,7 @@ def operation_invocations(query: str) -> list[tuple[str, str]]:
     for definition in document.definitions:
         if not isinstance(definition, OperationDefinitionNode):
             continue
-        operation_type = definition.operation.value  # "query" | "mutation" | ...
+        operation_type = definition.operation.value
         invocations.extend(
             (operation_type, field)
             for field in _root_field_names(definition.selection_set, fragments, set())

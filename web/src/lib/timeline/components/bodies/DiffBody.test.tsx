@@ -61,7 +61,6 @@ test("a long title is a block, so it cuts with an ellipsis before the counts", (
     "src/components/settings/notifications/NotificationPreferences.tsx";
   render(<DiffBody title={path} oldText="a" newText="b" />);
   const title = screen.getByText(path);
-  // `truncate` clips only a block box; an inline span would overflow.
   expect(title.tagName).toBe("P");
   expect(title).toHaveClass("truncate");
 });
@@ -80,7 +79,6 @@ test("side-by-side columns do not wrap, so their rows stay in line", () => {
 
 test("a narrow panel shows a large replace unified, with no view toggle", () => {
   const original = global.ResizeObserver;
-  // The panel measures 360px wide, under the 30rem a split view needs
   global.ResizeObserver = class {
     constructor(private callback: ResizeObserverCallback) {}
     observe(target: Element) {

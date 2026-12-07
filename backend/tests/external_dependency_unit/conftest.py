@@ -72,8 +72,6 @@ from tests.external_dependency_unit.full_setup import ensure_full_deployment_set
 from tests.external_dependency_unit.session_state_guard import (
     reset_leaked_session_settings,
 )
-
-# Opt into the shared @pytest.mark.secrets / test_secrets infrastructure.
 from tests.utils.pytest_secrets import (
     pytest_collection_modifyitems as pytest_collection_modifyitems,
 )
@@ -196,7 +194,6 @@ def executed_sql(db_session: Session) -> Generator[list[str], None, None]:
     statements: list[str] = []
 
     def capture_statement(statement: str, **_event: object) -> None:
-        # SQLAlchemy supplies the unused connection, cursor, and execution parameters.
         statements.append(statement)
 
     engine = db_session.get_bind()
@@ -243,12 +240,10 @@ def full_deployment_setup() -> Generator[None, None, None]:
 @pytest.fixture(scope="function")
 def tenant_context() -> Generator[None, None, None]:
     """Set up tenant context for testing"""
-    # Set the tenant context for the test
     token = CURRENT_TENANT_ID_CONTEXTVAR.set(POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE)
     try:
         yield
     finally:
-        # Reset the tenant context after the test
         CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
 
 
@@ -336,8 +331,6 @@ def delete_test_users_and_owned_rows(
 ) -> None:
     """Delete test-owned chat resources and their non-cascading links."""
     db_session.rollback()
-    # Published files, thumbnails and previews are file records, which a
-    # chat's delete leaves; a user without any never reaches the file store.
     artifact_files = db_session.scalars(
         select(ChatArtifactVersion.file_id)
         .join(ChatArtifact, ChatArtifact.id == ChatArtifactVersion.artifact_id)
@@ -465,7 +458,6 @@ def temporary_default_llm_provider(
         db_session.rollback()
         if previous_default is not None:
             set_role_model(db_session, ModelRole.CHAT, *previous_default)
-        # Removing the temporary provider also empties the roles its models held.
         provider = fetch_existing_llm_provider(provider_name, db_session)
         if provider is not None:
             remove_llm_provider(db_session, provider.id)
@@ -493,7 +485,7 @@ def _word_vector(text: str, dim: int) -> list[float]:
     """A unit vector of the text's hashed words: texts that share words are
     close, so semantic search ranks the texts that hold the query's words."""
     vector = [0.0] * dim
-    vector[0] = 1e-3  # never the zero vector, which cosine similarity rejects
+    vector[0] = 1e-3
     for word in re.findall(r"\w+", text.lower()):
         bucket = int.from_bytes(hashlib.blake2b(word.encode()).digest()[:8], "big")
         vector[bucket % dim] += 1.0

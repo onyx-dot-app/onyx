@@ -25,12 +25,9 @@ def configure_redis_iam_auth(connection_kwargs: dict[str, Any]) -> None:
     ``TypeError: ... unexpected keyword argument 'ssl_context'`` — i.e. every
     async IAM connection would crash.
     """
-    # Remove password as it's not needed with IAM authentication
     if "password" in connection_kwargs:
         del connection_kwargs["password"]
 
-    # Enable TLS with verification (mirrors create_redis_ssl_context_if_iam:
-    # CERT_REQUIRED + hostname check, system CA store).
     connection_kwargs["ssl"] = True
     connection_kwargs["ssl_cert_reqs"] = "required"
     connection_kwargs["ssl_check_hostname"] = True
@@ -38,7 +35,6 @@ def configure_redis_iam_auth(connection_kwargs: dict[str, Any]) -> None:
 
 def create_redis_ssl_context_if_iam() -> ssl.SSLContext:
     """Create an SSL context for Redis IAM authentication using system CA certificates."""
-    # Use system CA certificates by default - no need for additional CA files
     ssl_context = ssl.create_default_context()
     ssl_context.check_hostname = True
     ssl_context.verify_mode = ssl.CERT_REQUIRED

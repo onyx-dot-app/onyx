@@ -3,8 +3,6 @@ import { PLUGIN_MANIFEST_PATHS } from "@/lib/plugins/upload";
 const ZIP_MIME_TYPE = "application/zip";
 const IGNORED_FILE_NAMES = new Set([".DS_Store", "Thumbs.db"]);
 
-// react-dropzone attaches `path` to dropped files, but types its callbacks with
-// plain `File`. Callers can pass either.
 export type SkillUploadFile = File & { readonly path?: string };
 
 export interface PreparedSkillBundle {
@@ -237,8 +235,6 @@ export async function prepareSkillFilesUpload(
   };
 }
 
-// The per-user write limits of `backend/onyx/skills/limits.py`. A merge stops
-// before it holds more than the server would take.
 const MERGE_MAX_BYTES = 500 * 1024 * 1024;
 const MERGE_MAX_FILES = 5_000;
 
@@ -288,7 +284,6 @@ async function filesOf(
     const entries = (await reader.getEntries()).filter(
       (entry) => !entry.directory
     );
-    // A bundle's files sit beside its SKILL.md, which may be in one folder.
     const skillMd = upload.containsSkillMd
       ? entries.find(
           (entry) =>
@@ -304,7 +299,6 @@ async function filesOf(
       const basename = path.split("/").at(-1) ?? path;
       return !IGNORED_FILE_NAMES.has(basename) && !path.startsWith("__MACOSX/");
     });
-    // Check the sizes the archive declares before unpacking any of it.
     const declared = new MergeBudget();
     for (const entry of wanted) declared.take(entry.uncompressedSize);
     const files: SkillDirectoryEntry[] = [];

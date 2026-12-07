@@ -80,7 +80,6 @@ def test_versions_are_cached_across_calls() -> None:
         second = get_versions()
 
     assert first == second
-    # One page per repo, fetched once.
     assert mock_get.call_count == len(get_state._DOCKERHUB_REPOS)
 
 
@@ -90,7 +89,7 @@ def test_versions_serve_last_good_value_when_dockerhub_fails() -> None:
     ):
         good = get_versions()
 
-    get_state._VERSIONS_CACHE.clear()  # simulate TTL expiry
+    get_state._VERSIONS_CACHE.clear()
     with patch(
         "onyx.server.manage.get_state.requests.get",
         side_effect=requests.ConnectionError("dockerhub down"),
@@ -106,7 +105,7 @@ def test_stale_value_is_served_without_refetch_during_cooldown() -> None:
     ):
         good = get_versions()
 
-    get_state._VERSIONS_CACHE.clear()  # simulate TTL expiry
+    get_state._VERSIONS_CACHE.clear()
     with patch(
         "onyx.server.manage.get_state.requests.get",
         side_effect=requests.ConnectionError("dockerhub down"),
@@ -149,7 +148,6 @@ def test_failure_with_no_last_good_value_is_cached_for_the_cooldown() -> None:
             get_versions()
         assert mock_get.call_count == failed_calls
 
-    # Fresh errors each time, so tracebacks do not pile up across requests.
     assert first.value is not second.value
     assert first.value.error_code == OnyxErrorCode.SERVICE_UNAVAILABLE
     assert len(traceback.extract_tb(second.value.__traceback__)) == len(
@@ -190,7 +188,6 @@ def test_concurrent_misses_share_one_failed_fetch() -> None:
         errors = list(executor.map(lambda _: _call(), range(callers)))
 
     assert all(error is not None for error in errors)
-    # Callers queued behind the failed fetch hit the cooldown.
     assert mock_fetch.call_count == 1
 
 

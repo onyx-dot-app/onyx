@@ -66,5 +66,4 @@ def unstructured_to_text(file: IO[Any], file_name: str) -> str:
         logger.error(err)
         raise ValueError(err)
 
-    # The API returns one dict per document element; only its text is needed.
     return "\n\n".join(el.get("text", "") for el in response.elements or [])

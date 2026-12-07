@@ -47,10 +47,6 @@ export function googleCredentialKind(
   return undefined;
 }
 
-// ---------------------------------------------------------------------------
-// Credential specs
-// ---------------------------------------------------------------------------
-
 /** A source's spec, or null when it has no credential form. */
 export function getCredentialSpec(source: ValidSources): CredentialSpec | null {
   return CREDENTIAL_SPECS[source];
@@ -191,16 +187,10 @@ export function initialCredentialValues(
   );
 }
 
-// ---------------------------------------------------------------------------
-// Validation and edit forms
-// ---------------------------------------------------------------------------
-
 const AUTHENTICATION_METHOD_KEY = "authentication_method";
 const ONEDRIVE_LEGACY_AUTHENTICATION_METHOD_KEY =
   "onedrive_authentication_method";
 
-// The rules for one credential field. With `selected` the required rules
-// apply only while one of the field's auth methods is chosen.
 function fieldSchema(
   key: string,
   field: CredentialSpecField,
@@ -215,7 +205,6 @@ function fieldSchema(
       .transform((v, o) => (o === undefined ? false : v));
   }
   if (field.kind === "file") {
-    // TypedFile fields use mixed schema instead of string.
     const required = Yup.mixed().required(messages.fileRequired(title));
     if (!selected) return required;
     return Yup.mixed().when(AUTHENTICATION_METHOD_KEY, {
@@ -258,8 +247,6 @@ export function createValidationSchema(
     );
   }
   for (const [key, field] of Object.entries(spec.fields)) {
-    // A field several methods share (the Microsoft app ids) is required
-    // under every method that lists it.
     const fieldMethods = methods
       ?.filter((method) => method.fields.includes(key))
       .map((method) => method.value);
@@ -281,7 +268,6 @@ export function createEditingValidationSchema(
   for (const key in jsonValues) {
     if (Object.prototype.hasOwnProperty.call(jsonValues, key)) {
       if (getCredentialFileType(key) !== null) {
-        // TypedFile fields use mixed schema for optional file uploads during editing.
         schemaFields[key] = Yup.mixed().optional();
       } else {
         schemaFields[key] = Yup.string().optional();
@@ -337,8 +323,6 @@ function getStoredAuthMethod(
   credentialJson: Readonly<Record<string, unknown>>,
   sourceType: ValidSources
 ): string | undefined {
-  // Google stores "uploaded" for an uploaded OAuth app as well as for a
-  // service account, so its keys say which tab the account belongs to.
   if (
     sourceType === ValidSources.GoogleDrive ||
     sourceType === ValidSources.Gmail
@@ -431,7 +415,6 @@ export function createInitialValues(
   };
 
   for (const key in credentialFields) {
-    // Initialize TypedFile fields as null, other fields as empty strings
     if (getCredentialFileType(key) !== null) {
       initialValues[key] = null;
     } else {
@@ -442,7 +425,6 @@ export function createInitialValues(
   return initialValues;
 }
 
-// Parse an uploaded OAuth app JSON; toasts and returns null when invalid.
 export const parseOauthAppCredentialJson = (
   value: string
 ): Record<string, unknown> | null => {
@@ -488,10 +470,6 @@ export const filterUploadedCredentials = <
   return { credential_id, uploadedCredentials };
 };
 
-// ---------------------------------------------------------------------------
-// Credential creation methods
-// ---------------------------------------------------------------------------
-
 export function getCredentialCreationMethods(
   details?: OAuthDetails
 ): CredentialCreationMethod[] {
@@ -527,7 +505,6 @@ export interface CredentialDetails {
  * are left out. Values are as the server returns them, which may be masked.
  */
 export function getCredentialDetails(
-  // A saved credential or a draft: both carry their values and source.
   credential: {
     credential_json: Readonly<Record<string, unknown>>;
     source: ValidSources;
@@ -623,8 +600,6 @@ export function bindingCheckCredentialId(
 export function fileToBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    // A data URL is "data:<type>;base64,<content>"; the content follows the
-    // first comma.
     reader.onload = () => {
       const result = typeof reader.result === "string" ? reader.result : "";
       resolve(result.slice(result.indexOf(",") + 1));

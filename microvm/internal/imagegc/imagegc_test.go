@@ -60,7 +60,6 @@ func TestUnusedImagesGoAfterTheGrace(t *testing.T) {
 	f := &fakeImages{ids: set("old", "used", "current"), keep: set("used", "current")}
 	s, counts := newSweeper(&now, f.kind("managed"))
 
-	// The first pass only starts the grace, also for an old image.
 	if got := s.Pass(); len(got) != 0 {
 		t.Fatalf("first pass removed %v", got)
 	}
@@ -84,7 +83,7 @@ func TestAnImageThatWasUsedStartsItsGraceAgain(t *testing.T) {
 	s, _ := newSweeper(&now, f.kind("template"))
 	s.Pass()
 	now = now.Add(2 * time.Hour)
-	s.Pass() // still used
+	s.Pass()
 	f.keep = set()
 	now = now.Add(30 * time.Minute)
 	if got := s.Pass(); len(got) != 0 {
@@ -110,7 +109,6 @@ func TestRefusedOrFailedRemovalsKeepTheImage(t *testing.T) {
 	if !slices.Equal(got["managed"], []string{"x"}) || !f.ids["pinned"] {
 		t.Fatalf("removed %v, left %v", got, f.ids)
 	}
-	// A refused image starts its grace again.
 	now = now.Add(time.Minute)
 	f.refuse = nil
 	if got := s.Pass(); len(got) != 0 {

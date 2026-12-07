@@ -37,9 +37,6 @@ RED_PLANET_DOCS = [
     "Jupiter, the largest planet in our solar system, has a prominent red spot.",
     "Saturn, famous for its rings, is sometimes mistaken for the Red Planet.",
 ]
-# fp32 cosine scores of the query against each doc, with the registry prefixes,
-# from the verified reference loader. The Onyx load matches them to 4 decimals
-# on transformers 5.14.1 and sentence-transformers 5.6.0.
 GOLDEN_SCORES: dict[str, list[float]] = {
     "ibm-granite/granite-embedding-97m-multilingual-r2": [
         0.8453,
@@ -50,8 +47,6 @@ GOLDEN_SCORES: dict[str, list[float]] = {
     "voyageai/voyage-4-nano": [0.4044, 0.6517, 0.5437, 0.5342],
     "nvidia/Nemotron-3-Embed-1B-BF16": [0.2481, 0.6449, 0.4405, 0.4168],
 }
-# Embedded in the same batch as the docs, so each doc gets about 50 pad tokens.
-# If bidirectional attention ignores the padding mask, the scores move.
 PADDING_TEXT = (
     "The rover team planned a long traverse across the crater floor. Engineers "
     "checked the wheels, the power budget and the communication windows before "
@@ -125,8 +120,6 @@ def test_attention_is_bidirectional(spec: EmbeddingModelSpec) -> None:
         )[0]
         for word in ("dog", "cat")
     )
-    # Each is a (tokens, hidden) matrix. One input has no padding, so row 0 is
-    # the first real token. Only row 0 tells causal from bidirectional.
     assert first_a.dim() == 2 and first_b.dim() == 2
     change = (first_a[0] - first_b[0]).abs().max().item()
     assert change > 1e-3, f"Max change {change:.3g}: the attention is causal."

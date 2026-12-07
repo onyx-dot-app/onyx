@@ -67,7 +67,7 @@ def _get_entities(
         params = {
             "EntityType": str(entity_type),
             "SortColumn": "DateUpdated",
-            "SortOrder": "1",  # descending
+            "SortOrder": "1",
             "StartPage": str(page_num),
         }
 
@@ -79,13 +79,6 @@ def _get_entities(
         )
         res.raise_for_status()
 
-        # Axero limitations:
-        # No next page token, can paginate but things may have changed
-        # for example, a doc that hasn't been read in by Onyx is updated and is now front of the list
-        # due to this limitation and the fact that Axero has no rate limiting but API calls can cause
-        # increased latency for the team, we have to just fetch all the pages quickly to reduce the
-        # chance of missing a document due to an update (it will still get updated next pass)
-        # Assumes the volume of data isn't too big to store in memory (probably fine)
         data = res.json()
         total_records = data["TotalRecords"]
         contents = data["ResponseData"]
@@ -200,7 +193,7 @@ def _get_forums(
         params = {
             "EntityType": "54",
             "SortColumn": "DateUpdated",
-            "SortOrder": "1",  # descending
+            "SortOrder": "1",
             "StartPage": str(page_num),
         }
 
@@ -238,7 +231,6 @@ def _translate_forum_to_doc(af: AxeroForum) -> Document:
         source=DocumentSource.AXERO,
         semantic_identifier=af.title,
         doc_updated_at=af.last_update,
-        # NOTE: doc_created_at population not yet verified against live data
         doc_created_at=af.created,
         metadata={},
     )
@@ -264,7 +256,6 @@ def _translate_content_to_doc(content: dict) -> Document:
         source=DocumentSource.AXERO,
         semantic_identifier=content["ContentTitle"],
         doc_updated_at=time_str_to_utc(content["DateUpdated"]),
-        # NOTE: doc_created_at population not yet verified against live data
         doc_created_at=time_str_to_utc(date_created),
         metadata={"space": content["SpaceName"]},
     )
@@ -275,7 +266,6 @@ def _translate_content_to_doc(content: dict) -> Document:
 class AxeroConnector(PollConnector):
     def __init__(
         self,
-        # Strings of the integer ids of the spaces
         spaces: list[str] | None = None,
         include_article: bool = True,
         include_blog: bool = True,
@@ -295,8 +285,6 @@ class AxeroConnector(PollConnector):
 
     def load_credentials(self, credentials: dict[str, Any]) -> dict[str, Any] | None:
         self.axero_key = credentials["axero_api_token"]
-        # As the API key specifically applies to a particular deployment, this is
-        # included as part of the credential
         base_url = credentials["base_url"]
         if not base_url.endswith("/"):
             base_url += "/"

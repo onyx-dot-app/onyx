@@ -28,7 +28,6 @@ class TestServiceStatus:
         assert current["model_dim"] > 0
         assert current["primary_shards"] >= 1
 
-        # A second read within the cache window returns the same result.
         again = client.get(STATUS_URL, headers=admin_user.headers)
         assert again.status_code == 200
         assert again.json()["checked_at"] == status["checked_at"]

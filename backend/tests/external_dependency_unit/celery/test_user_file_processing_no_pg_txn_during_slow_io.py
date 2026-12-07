@@ -101,7 +101,6 @@ def _concurrent_write(
 
     def _commit_change() -> None:
         with get_session_with_current_tenant() as session:
-            # A row lock held across the write would block this forever.
             session.execute(text("SET LOCAL lock_timeout = '5s'"))
             row = session.get(UserFile, user_file_id)
             assert row is not None
@@ -208,7 +207,6 @@ def _run_with_recorded_pool(
                 tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
             )
         finally:
-            # Still patched: work that the write started finishes here.
             after_task()
     return seen, index_delete, task_file_store
 
@@ -218,13 +216,11 @@ def test_no_connection_held_during_slow_calls(
 ) -> None:
     seen, index_delete, _ = _run_with_recorded_pool(db_session, indexing_user_file.id)
 
-    # Each slow call ran at least once, and never with a connection out.
     assert all(seen.values()), seen
     assert all(count == 0 for counts in seen.values() for count in counts), seen
     index_delete.assert_not_called()
     db_session.refresh(indexing_user_file)
     assert indexing_user_file.status == UserFileStatus.COMPLETED
-    # One chunk for the text and one for the image summary.
     assert indexing_user_file.chunk_count == 2
     assert indexing_user_file.needs_project_sync is False
 
@@ -319,9 +315,7 @@ def _run_while_indexing(
 
 class _LockEvents:
     def __init__(self) -> None:
-        # Set when a document write lock is refused.
         self.refused = threading.Event()
-        # Set on a refusal, and by a test when its other writer moves.
         self.moved = threading.Event()
 
 

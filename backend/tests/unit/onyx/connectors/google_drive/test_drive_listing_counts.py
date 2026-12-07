@@ -45,8 +45,6 @@ def test_a_count_with_missed_files_is_partial(
 
 @pytest.mark.parametrize(
     "include_my_drives, partial",
-    # Without My Drives, the failed user only lists shared drives, which
-    # other users list.
     [(True, True), (False, False)],
 )
 def test_a_user_whose_my_drive_was_not_listed_makes_the_count_partial(

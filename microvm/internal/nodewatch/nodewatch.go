@@ -196,14 +196,10 @@ func (c *InCluster) ConfigMap(ctx context.Context, namespace, name string) (map[
 	return cm.Data, nil
 }
 
-// get reads one API object into out.
 func (c *InCluster) get(ctx context.Context, path, what string, out any) error {
 	return c.do(ctx, http.MethodGet, path, what, nil, out)
 }
 
-// do sends one API request; a body is a JSON merge patch. It reads the
-// token on every call, because the kubelet rotates projected tokens. out
-// may be nil.
 func (c *InCluster) do(ctx context.Context, method, path, what string, body []byte, out any) error {
 	tok, err := os.ReadFile(c.TokenPath)
 	if err != nil {

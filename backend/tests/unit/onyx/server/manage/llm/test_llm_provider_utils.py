@@ -98,7 +98,7 @@ class TestGenerateOllamaDisplayName:
     def test_version_number_preserved(self) -> None:
         """Test that version numbers like 3.3 are preserved."""
         result = generate_ollama_display_name("llama3.3:70b")
-        assert "3.3" in result or "3 3" in result  # Either format is acceptable
+        assert "3.3" in result or "3 3" in result
 
     def test_non_size_tag_shown(self) -> None:
         """Test that non-size tags like 'e4b' are included in the display name."""
@@ -163,7 +163,6 @@ class TestStripOpenrouterVendorPrefix:
 
     def test_handles_partial_vendor_match(self) -> None:
         """Test handling partial vendor name matches."""
-        # "Mistral" should match "mistralai"
         result = strip_openrouter_vendor_prefix(
             "Mistral: Some Model", "mistralai/some-model"
         )

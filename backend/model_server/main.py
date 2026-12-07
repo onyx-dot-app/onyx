@@ -88,8 +88,6 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:
     app.state.gpu_type = gpu_type
 
     try:
-        # Walking and moving the cache is blocking filesystem work, and the
-        # tree can be gigabytes. Keep it off the event loop.
         await asyncio.to_thread(_migrate_temp_hf_cache)
     except Exception as e:
         logger.warning(
@@ -97,10 +95,6 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:
             e,
         )
 
-    # torch sizes its intra-op thread pool from the host core count, ignoring the
-    # container's cgroup CPU quota. On a large node this oversubscribes threads against
-    # a small quota, causing thread thrash and CFS throttling. Cap to the quota (while
-    # keeping the historical MIN_THREADS_ML_MODELS floor).
     torch_default_threads = torch.get_num_threads()
     cpu_limit = get_cgroup_cpu_limit()
     num_threads = (
@@ -120,9 +114,6 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:
 
 
 def get_model_app() -> FastAPI:
-    # Point the TLS trust store at any operator-supplied CA roots before the app
-    # (or Sentry, or the first outbound request) is created. Runs on every startup
-    # path since `app = get_model_app()` executes on import.
     configure_trusted_ca_bundle()
 
     application = FastAPI(
@@ -148,7 +139,6 @@ def get_model_app() -> FastAPI:
     application.add_middleware(tenant_header_middleware)
     application.add_middleware(request_id_middleware, prefix=request_id_prefix)
 
-    # Initialize and instrument the app
     Instrumentator().instrument(application).expose(application)
 
     return application

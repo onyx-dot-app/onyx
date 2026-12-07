@@ -12,20 +12,16 @@ const USERS_API = /\/api\/manage\/users\/(accepted\/all|invited)/;
 export class UsersAdminPage {
   readonly page: Page;
 
-  // Top-level elements
   readonly inviteButton: Locator;
   readonly searchInput: Locator;
 
-  // Filter buttons
   readonly accountTypesFilter: Locator;
   readonly groupsFilter: Locator;
   readonly statusFilter: Locator;
 
-  // Table
   readonly table: Locator;
   readonly tableRows: Locator;
 
-  // Pagination & footer
   readonly paginationSummary: Locator;
   readonly downloadCsvButton: Locator;
 
@@ -34,7 +30,6 @@ export class UsersAdminPage {
     this.inviteButton = page.getByRole("button", { name: "Invite Users" });
     this.searchInput = page.getByPlaceholder("Search users...");
 
-    // The trigger button: the open list carries the same label.
     this.accountTypesFilter = page.getByRole("button", {
       name: "Filter by account type",
     });
@@ -50,10 +45,6 @@ export class UsersAdminPage {
     });
   }
 
-  // ---------------------------------------------------------------------------
-  // Popover helper
-  // ---------------------------------------------------------------------------
-
   /**
    * The open filter list or row-action menu. A filter is a listbox and a
    * row's actions a menu; only one is open at a time during these flows.
@@ -62,32 +53,18 @@ export class UsersAdminPage {
     return this.page.getByRole("listbox").or(this.page.getByRole("menu"));
   }
 
-  // ---------------------------------------------------------------------------
-  // Navigation
-  // ---------------------------------------------------------------------------
-
   async goto() {
     await this.page.goto("/admin/users");
     await expect(this.page.getByText("Users & Requests")).toBeVisible({
       timeout: 15000,
     });
-    // Wait for the table to finish loading (pagination summary only appears
-    // after the async data fetch completes).
     await expect(this.paginationSummary).toBeVisible({ timeout: 15000 });
   }
-
-  // ---------------------------------------------------------------------------
-  // Waiting helpers
-  // ---------------------------------------------------------------------------
 
   /** Wait for the users API response that follows a table-refreshing action. */
   private async waitForTableRefresh(): Promise<void> {
     await this.page.waitForResponse(USERS_API);
   }
-
-  // ---------------------------------------------------------------------------
-  // Search
-  // ---------------------------------------------------------------------------
 
   async search(term: string) {
     await this.searchInput.fill(term);
@@ -96,10 +73,6 @@ export class UsersAdminPage {
   async clearSearch() {
     await this.searchInput.fill("");
   }
-
-  // ---------------------------------------------------------------------------
-  // Filters
-  // ---------------------------------------------------------------------------
 
   async openAccountTypesFilter() {
     await this.accountTypesFilter.click();
@@ -133,10 +106,6 @@ export class UsersAdminPage {
     await expect(this.popover).not.toBeVisible();
   }
 
-  // ---------------------------------------------------------------------------
-  // Table interactions
-  // ---------------------------------------------------------------------------
-
   async getVisibleRowCount(): Promise<number> {
     return await this.tableRows.count();
   }
@@ -167,16 +136,10 @@ export class UsersAdminPage {
 
   /** Click the sort button on a column header. */
   async sortByColumn(columnName: string) {
-    // Column headers are <th> elements. The sort button is a child <button>
-    // that only appears on hover — hover first to reveal it.
     const header = this.table.locator("th").filter({ hasText: columnName });
     await header.hover();
     await header.locator("button").first().click();
   }
-
-  // ---------------------------------------------------------------------------
-  // Pagination
-  // ---------------------------------------------------------------------------
 
   /** Click a numbered page button in the table footer. */
   async goToPage(pageNumber: number) {
@@ -186,10 +149,6 @@ export class UsersAdminPage {
       .filter({ hasText: String(pageNumber) })
       .click();
   }
-
-  // ---------------------------------------------------------------------------
-  // Row actions
-  // ---------------------------------------------------------------------------
 
   async openRowActions(email: string) {
     const row = this.getRowByEmail(email);
@@ -201,10 +160,6 @@ export class UsersAdminPage {
   async clickRowAction(actionName: string) {
     await this.popover.getByText(actionName).first().click();
   }
-
-  // ---------------------------------------------------------------------------
-  // Confirmation modals
-  // ---------------------------------------------------------------------------
 
   /**
    * Returns the most recently opened dialog (modal).
@@ -228,10 +183,6 @@ export class UsersAdminPage {
     await expect(this.page.getByText(message)).toBeVisible();
   }
 
-  // ---------------------------------------------------------------------------
-  // Invite modal
-  // ---------------------------------------------------------------------------
-
   /** The email input inside the invite modal. */
   get inviteEmailInput(): Locator {
     return this.dialog.getByRole("textbox");
@@ -249,20 +200,10 @@ export class UsersAdminPage {
   }
 
   async submitInvite() {
-    // Exact, or the substring default also matches a tag's "Remove <email>"
-    // button whenever the address itself contains "invite".
     await this.dialog
       .getByRole("button", { name: "Invite", exact: true })
       .click();
   }
-
-  // ---------------------------------------------------------------------------
-  // Inline role editing (Popover + SelectButton + LineItem)
-  // ---------------------------------------------------------------------------
-
-  // ---------------------------------------------------------------------------
-  // Edit groups modal
-  // ---------------------------------------------------------------------------
 
   /** Stable locator for the edit-groups modal, pinned by accessible name. */
   get editGroupsDialog(): Locator {
@@ -283,18 +224,12 @@ export class UsersAdminPage {
   }
 
   async searchGroupsInModal(term: string) {
-    // Click the input first: the dropdown opens on a click or typing, and
-    // fill() alone does not type.
     await this.groupSearchInput.click();
     await this.groupSearchInput.fill(term);
-    // The group name appears in the dropdown list, which portals into the
-    // modal, so search page-wide.
     await expect(this.page.getByText(term).first()).toBeVisible();
   }
 
   async toggleGroupInModal(groupName: string) {
-    // The dropdown list portals into the modal, so the modal's text holds
-    // the option row (add) or the joined-group row (remove).
     await this.page
       .getByRole("dialog")
       .last()
@@ -304,7 +239,6 @@ export class UsersAdminPage {
   }
 
   async expectJoinedGroup(groupName: string) {
-    // Role-scoped: Truncated renders an aria-hidden copy of the name.
     await expect(
       this.editGroupsDialog.getByRole("button", { name: groupName })
     ).toBeVisible();

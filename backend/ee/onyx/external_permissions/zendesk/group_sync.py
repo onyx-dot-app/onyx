@@ -43,16 +43,13 @@ from onyx.connectors.zendesk.models import (
 from onyx.connectors.zendesk.source_operations import ZendeskSourceOperations
 from onyx.db.models import ConnectorCredentialPair
 
-# ticket_restriction values for agents without a custom role.
 _RESTRICTION_ACCESS: dict[str | None, ZendeskTicketAccess] = {
     None: ZendeskTicketAccess.ALL,
-    # Fails closed: the user does not say whether public groups are included.
     "groups": ZendeskTicketAccess.GROUPS,
     "organization": ZendeskTicketAccess.ORGANIZATION,
     "assigned": ZendeskTicketAccess.ASSIGNED,
 }
 _GUIDE_MANAGER_FORUM_ACCESS: str = "full"
-# Users, memberships and organizations are held in memory for one run.
 MAX_LISTED_ITEMS: int = 500_000
 
 
@@ -76,8 +73,6 @@ def zendesk_group_sync(
     cc_pair: ConnectorCredentialPair,
 ) -> Generator[ExternalUserGroup, None, None]:
     connector: ZendeskConnector = zendesk_connector(cc_pair)
-    # A token that lost admin access reads fewer users and memberships, and
-    # the sync would then shrink every group without an error.
     connector.validate_perm_sync()
     yield from zendesk_groups(connector)
 
@@ -89,7 +84,6 @@ def zendesk_groups(
     account: str = account_key(connector.subdomain)
     deadline = _Deadline()
     listed_roles = ops.list_custom_roles()
-    # None: the plan does not list custom roles.
     custom_roles: dict[int, ZendeskCustomRole] | None = (
         None if listed_roles is None else {role.id: role for role in listed_roles}
     )
@@ -97,7 +91,6 @@ def zendesk_groups(
         ops.iterate_group_memberships(), deadline, "group memberships"
     )
     if connector.content_type == ZendeskContentType.ARTICLES:
-        # Segments can name any user, by tag or organization.
         yield from _article_groups(
             account,
             _users(ops.iterate_users(), deadline, "users"),
@@ -206,8 +199,6 @@ def is_guide_manager(
         or user.custom_role_id is None
         or custom_roles is None
     ):
-        # Without custom roles Zendesk shows no Guide manager status, so only
-        # admins count: agents then read only their segments' articles.
         return False
     role = custom_roles.get(user.custom_role_id)
     return role is not None and role.forum_access == _GUIDE_MANAGER_FORUM_ACCESS
@@ -228,7 +219,6 @@ def in_segment(
         segment.tags or segment.or_tags or segment.organization_ids or segment.group_ids
     )
     if segment.added_user_ids and not has_filters:
-        # An individual-only segment holds only the users it names.
         return False
     if segment.user_type == "staff" and not user.is_staff:
         return False
@@ -239,7 +229,6 @@ def in_segment(
         return False
     if segment.or_tags and not set(segment.or_tags) & tags:
         return False
-    # Organizations restrict end users only; Zendesk ignores them for agents.
     if (
         segment.organization_ids
         and not user.is_staff
@@ -260,7 +249,6 @@ def _article_groups(
     organizations: list[ZendeskOrganization],
     segments: list[ZendeskUserSegment],
 ) -> Generator[ExternalUserGroup, None, None]:
-    # Bare ids: the source prefix is added when the groups are stored.
     yield ExternalUserGroup(id=all_users_group_id(account), user_emails=_emails(users))
     yield ExternalUserGroup(
         id=guide_managers_group_id(account),
@@ -269,7 +257,6 @@ def _article_groups(
     tags_by_organization: dict[int, set[str]] = {
         organization.id: set(organization.tags) for organization in organizations
     }
-    # Segment-independent per user, so computed once.
     profiles: list[tuple[ZendeskUser, set[int], set[str], set[int]]] = []
     for user in users:
         organization_ids: set[int] = organization_members.get(user.id, set())
@@ -335,8 +322,6 @@ def _ticket_groups(
             for group_id in group_members.get(user.id, set()):
                 by_group[group_id].append(user)
         if access[user.id] == ZendeskTicketAccess.ORGANIZATION:
-            # Few agents are limited to organizations, so their memberships
-            # are read one user at a time.
             for organization_id in _memberships(
                 ops.iterate_organization_memberships(user_id=user.id),
                 deadline,

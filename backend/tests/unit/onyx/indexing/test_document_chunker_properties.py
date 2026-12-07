@@ -93,7 +93,6 @@ def _assert_covers(sections: list[str], chunks: list[str]) -> None:
                 if offset == len(texts[index]):
                     index, offset = index + 1, 0
                 break
-            # A whole section of whitespace only can be left out.
             assert offset == 0 and not texts[index].strip(), (
                 chunk,
                 texts[index][offset:],

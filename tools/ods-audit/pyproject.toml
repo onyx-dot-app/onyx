@@ -1,7 +1,4 @@
 [build-system]
-# go-bin ships the Go toolchain that hatch_build.py compiles with. Bump it together
-# with the `go` directive in tools/ods/go.mod and tools/requirements/build-constraints.in;
-# cli/pyproject.toml pins the same version and shares those constraints.
 requires = ["hatchling==1.29.0", "go-bin==1.27.4", "manygo==0.2.0"]
 build-backend = "hatchling.build"
 
@@ -31,9 +28,6 @@ Repository = "https://github.com/onyx-dot-app/onyx"
 [tool.hatch.build]
 include = ["README.md"]
 
-# The Go sources live in the onyx-devtools project next door. Both wheels are
-# built from a git checkout by .github/workflows/release-devtools.yml, so the
-# relative paths always resolve.
 [tool.hatch.version]
 source = "code"
 path = "../ods/internal/_version.py"

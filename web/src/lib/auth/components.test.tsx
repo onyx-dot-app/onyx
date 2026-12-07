@@ -286,9 +286,6 @@ describe("Email/Password Signup Workflow", () => {
 });
 
 describe("Email/Password autofill attributes", () => {
-  // Browsers / password managers (e.g. Firefox) only offer saved passwords on
-  // native `type="password"` fields, and pair the identifier via
-  // autocomplete="username". See issue #11578.
   test("login form exposes password-manager-friendly attributes", () => {
     render(<EmailPasswordForm label="submit" />);
 

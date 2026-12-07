@@ -80,8 +80,6 @@ def _clear_port_orphan_candidates_for_live_docs(
     )
     if target_settings_id is None:
         return
-    # Keep the candidate of a doc that lost its last link (being deleted): its port-copied
-    # chunks remain (the index delete failed), so the sweep still needs to clean them.
     live_ids = [
         document_id
         for document_id, count in get_document_connector_counts(
@@ -93,7 +91,7 @@ def _clear_port_orphan_candidates_for_live_docs(
         return
     cc_pair = get_connector_credential_pair(db_session, connector_id, credential_id)
     if cc_pair is None:
-        return  # cc_pair deleted -> its FK cascade already dropped the candidates
+        return
     clear_port_orphan_candidates(db_session, target_settings_id, cc_pair.id, live_ids)
 
 
@@ -158,7 +156,6 @@ def _plan_cleanup_batch__no_commit(
         db_session, existing_ids, connector_id, credential_id
     )
     plan = CleanupBatchPlan(
-        # A doc with no links at all needs nothing from this cc_pair.
         delete_ids=[
             doc_id
             for doc_id in existing_ids
@@ -186,9 +183,6 @@ def _plan_cleanup_batch__no_commit(
         )
 
     if plan.delete_ids:
-        # If a port is filling a target index, record these deletes so the cc_pair's
-        # port attempt sweeps a doc back out if a racing create-only copy resurrects
-        # it. The commit below makes the candidates durable before the index delete.
         record_port_orphan_candidates_for_documents(
             db_session,
             plan.delete_ids,
@@ -223,7 +217,6 @@ def _hand_batch_to_reconciliation(
             ),
         )
         mark_documents_as_modified__no_commit(failed_ids, db_session)
-        # helper keeps the candidate of a doc this removed the last link from
         _clear_port_orphan_candidates_for_live_docs(
             db_session, connector_id, credential_id, failed_ids
         )
@@ -284,22 +277,14 @@ def _cleanup_documents(
                 completion_status = OnyxCeleryTaskCompletionStatus.SKIPPED
                 return False
 
-            # Client construction can take seconds, so it also stays outside the session.
             document_index = get_default_document_index(
                 active_search_settings.primary,
                 active_search_settings.secondary,
             )
 
-            # Phase 2: document-index I/O with no DB connection held, each step followed
-            # by its PG writeback in a fresh transaction. Deletes complete before the
-            # update, so an update that exhausts retries leaves only the shared docs
-            # for the fallback to unlink.
             if plan.delete_ids:
                 document_index.delete_documents(plan.delete_ids)
                 with get_session_with_current_tenant() as db_session:
-                    # A batch that wrote these documents meanwhile would leave
-                    # chunks with no row. The row locks make a later writer's
-                    # commit wait for this one.
                     get_documents_for_update(plan.delete_ids, db_session)
                     confirm_held()
                     delete_documents_complete(
@@ -312,13 +297,11 @@ def _cleanup_documents(
                 if plan.update_modified_at is None:
                     raise RuntimeError("Updated docs were planned without a watermark")
                 with get_session_with_current_tenant() as db_session:
-                    # The phase-1 watermark keeps a concurrently-modified doc stale.
                     mark_documents_as_synced__no_commit(
                         plan.update_ids,
                         db_session,
                         synced_as_of=plan.update_modified_at,
                     )
-                    # re-link -> docs stay live under another cc_pair; drop stale candidates
                     _clear_port_orphan_candidates_for_live_docs(
                         db_session, connector_id, credential_id, plan.update_ids
                     )
@@ -347,9 +330,8 @@ def _cleanup_documents(
             )
             completion_status = OnyxCeleryTaskCompletionStatus.NON_RETRYABLE_EXCEPTION
         else:
-            # Exponential backoff from 2^4 to 2^6 ... i.e. 16, 32, 64
             countdown = 2 ** (task.request.retries + 4)
-            task.retry(exc=e, countdown=countdown)  # this will raise a celery exception
+            task.retry(exc=e, countdown=countdown)
     finally:
         task_logger.info(
             f"Document cleanup batch completed: status={completion_status.value} "

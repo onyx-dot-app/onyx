@@ -43,8 +43,6 @@ function createObserveNearViewport(
         for (const entry of entries)
           listeners.get(entry.target)?.(entry.isIntersecting);
       },
-      // In pixels, because browsers do not agree on what a percentage of the
-      // root is.
       {
         root,
         rootMargin: `${root.clientHeight * OVERSCAN_VIEWPORTS}px 0px`,
@@ -100,15 +98,10 @@ export function ScrollContainerProvider({
   prepareReveal: (row: Element) => ((cancelled?: boolean) => void) | undefined;
   releaseFollowing: () => void;
 }) {
-  // One observer for every row of the container, rebuilt only when the
-  // container's height changes the margin.
   const observeNearViewport = useMemo(
     () => createObserveNearViewport(scrollContainerRef),
     [scrollContainerRef]
   );
-  // Memoize context value to prevent unnecessary re-renders of consumers.
-  // The refs themselves are stable, but without memoization, a new object
-  // would be created on every parent re-render.
   const value = useMemo(
     () => ({
       scrollContainerRef,

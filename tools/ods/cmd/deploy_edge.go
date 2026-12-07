@@ -19,11 +19,8 @@ import (
 const (
 	edgeTagName = "edge"
 
-	// Deploys are much shorter than the builds they follow.
 	deployPollTimeout = 30 * time.Minute
 
-	// devBuildSlugMaxLen keeps derived tags well under Docker's 128-character
-	// tag limit once the prefix, short SHA and -dev suffix are added.
 	devBuildSlugMaxLen = 40
 )
 
@@ -31,9 +28,7 @@ var (
 	devBuildSlugInvalidRe = regexp.MustCompile(`[^a-z0-9-]+`)
 	devBuildSlugDashesRe  = regexp.MustCompile(`-{2,}`)
 	fullCommitSHARe       = regexp.MustCompile(`^[0-9a-f]{40}$`)
-	// dockerTagRe is Docker's tag grammar with room for the -dev suffix that
-	// deployment.yml appends.
-	dockerTagRe = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,123}$`)
+	dockerTagRe           = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,123}$`)
 )
 
 // DeployEdgeOptions holds options for the deploy edge command.
@@ -148,8 +143,6 @@ func deployEdge(opts *DeployEdgeOptions, polling runPolling) error {
 		}
 	}
 
-	// Capture the most recent existing edge build run id BEFORE pushing, so we
-	// can reliably identify the new run we trigger and not pick up a stale one.
 	priorBuildRunID, err := latestWorkflowRunID(onyxRepo, deploymentWorkflowFile, "push", edgeTagName)
 	if err != nil {
 		return fatalErrorf("Failed to query existing deployment runs: %w", err)
@@ -178,7 +171,6 @@ func deployEdge(opts *DeployEdgeOptions, polling runPolling) error {
 		return fatalErrorf("Failed to push edge tag: %w", err)
 	}
 
-	// Find the new build run, then poll it to completion.
 	log.Info("Waiting for build workflow to start...")
 	buildRun, err := waitForNewRun(polling, onyxRepo, deploymentWorkflowFile, "push", edgeTagName, priorBuildRunID)
 	if err != nil {
@@ -194,8 +186,6 @@ func deployEdge(opts *DeployEdgeOptions, polling runPolling) error {
 	return dispatchEdgeDeploy(opts, polling, deployRepo, deployWorkflow, edgeTagName)
 }
 
-// dispatchEdgeDeploy dispatches the deploy workflow with version_tag=tag and,
-// unless --no-wait-deploy is set, waits for it to finish.
 func dispatchEdgeDeploy(opts *DeployEdgeOptions, polling runPolling, deployRepo, deployWorkflow, tag string) error {
 	priorDeployRunID, err := latestWorkflowRunID(deployRepo, deployWorkflow, "workflow_dispatch", "")
 	if err != nil {
@@ -227,8 +217,6 @@ func dispatchEdgeDeploy(opts *DeployEdgeOptions, polling runPolling, deployRepo,
 	return nil
 }
 
-// deployBranchToEdge builds opts.Ref under an immutable dev-build tag and
-// deploys it.
 func deployBranchToEdge(opts *DeployEdgeOptions, polling runPolling, deployRepo, deployWorkflow string) error {
 	sha, err := resolveOriginCommit(opts.Ref)
 	if err != nil {
@@ -272,8 +260,6 @@ func deployBranchToEdge(opts *DeployEdgeOptions, polling runPolling, deployRepo,
 		}
 	}
 
-	// A reused tag accepts any earlier run of this commit; a new tag accepts
-	// only the run its push starts.
 	var priorBuildRunID int64
 	if reuseTag {
 		log.Infof("Tag '%s' is already on origin at %s; looking up its build run...", tag, shortSHA(sha))
@@ -302,15 +288,10 @@ func deployBranchToEdge(opts *DeployEdgeOptions, polling runPolling, deployRepo,
 	return dispatchEdgeDeploy(opts, polling, deployRepo, deployWorkflow, tag)
 }
 
-// isMainRef reports whether ref names main, which deploys under the moving
-// edge tag. An empty ref means main.
 func isMainRef(ref string) bool {
 	return ref == "" || ref == "main" || ref == "origin/main"
 }
 
-// resolveOriginCommit fetches ref (a branch name or full commit SHA) from
-// origin and returns its commit SHA. The fetch fails when origin does not have
-// the ref, so the returned commit is always one CI can check out.
 func resolveOriginCommit(ref string) (string, error) {
 	if err := git.RunCommand("fetch", "--quiet", "origin", ref); err != nil {
 		return "", fmt.Errorf("origin does not have %s; push it first (pass a branch name or a full commit SHA): %w", ref, err)
@@ -318,8 +299,6 @@ func resolveOriginCommit(ref string) (string, error) {
 	return git.ResolveCommit("FETCH_HEAD")
 }
 
-// remoteTagCommit returns the commit that tag points at on origin, or "" when
-// origin has no such tag.
 func remoteTagCommit(tag string) (string, error) {
 	ref := "refs/tags/" + tag
 	output, err := exec.Command("git", "ls-remote", "origin", ref, ref+"^{}").Output()
@@ -329,8 +308,6 @@ func remoteTagCommit(tag string) (string, error) {
 		}
 		return "", fmt.Errorf("git ls-remote failed: %w", err)
 	}
-	// An annotated tag lists the tag object and the peeled commit (^{}); the
-	// peeled line wins.
 	commit := ""
 	for _, line := range strings.Split(strings.TrimSpace(string(output)), "\n") {
 		fields := strings.Fields(line)
@@ -347,8 +324,6 @@ func remoteTagCommit(tag string) (string, error) {
 	return commit, nil
 }
 
-// devBuildTagName derives dev-build-<slug>-<short-sha> from ref. A full SHA
-// ref has no useful slug, so the tag is dev-build-<short-sha>.
 func devBuildTagName(ref, sha string) string {
 	slug := ""
 	if !fullCommitSHARe.MatchString(ref) {
@@ -360,9 +335,6 @@ func devBuildTagName(ref, sha string) string {
 	return release.DevBuildTagPrefix + slug + "-" + shortSHA(sha)
 }
 
-// devBuildSlug turns a branch name into a tag-safe slug: the leading user/
-// segment is dropped, the rest is lowercased, and runs of other characters
-// become single dashes.
 func devBuildSlug(branch string) string {
 	branch = strings.TrimPrefix(branch, "origin/")
 	if _, rest, found := strings.Cut(branch, "/"); found {
@@ -377,8 +349,6 @@ func devBuildSlug(branch string) string {
 	return slug
 }
 
-// validateDevBuildTag rejects tags that the release environment or
-// deployment.yml would not handle as a dev build.
 func validateDevBuildTag(tag string) error {
 	if !strings.HasPrefix(tag, release.DevBuildTagPrefix) || len(tag) == len(release.DevBuildTagPrefix) {
 		return fmt.Errorf("must start with %s and have a name after it, because the release environment admits only %s* tags", release.DevBuildTagPrefix, release.DevBuildTagPrefix)
@@ -386,8 +356,6 @@ func validateDevBuildTag(tag string) error {
 	if strings.Contains(strings.ToLower(tag), "cloud") {
 		return fmt.Errorf("must not contain \"cloud\", because tag names with \"cloud\" are kept for cloud releases")
 	}
-	// deployment.yml publishes every tag both as <tag> and <tag>-dev, so a tag
-	// that ends in -dev would share images with the tag without the suffix.
 	if strings.HasSuffix(strings.ToLower(tag), "-dev") {
 		return fmt.Errorf("must not end in \"-dev\", because the build also publishes every tag with a -dev suffix")
 	}
@@ -400,7 +368,6 @@ func validateDevBuildTag(tag string) error {
 	return nil
 }
 
-// shortSHA truncates a commit SHA to the 7 characters used in image tags.
 func shortSHA(sha string) string {
 	if len(sha) > 7 {
 		return sha[:7]

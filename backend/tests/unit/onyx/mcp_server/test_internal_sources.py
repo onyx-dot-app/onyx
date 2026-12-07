@@ -30,7 +30,6 @@ from tests.unit.onyx.mcp_server.tool_result import tool_payload
 _TOKEN = AccessToken(token="test-token", client_id="test", scopes=[])
 _DEFAULT_INGESTION = (0, DocumentSource.INGESTION_API)
 
-# Connector rows as (id, source), and the connector ids that hold a document.
 _Seed = Callable[
     [list[tuple[int, DocumentSource]], list[int]], Awaitable[httpx.AsyncClient]
 ]
@@ -44,7 +43,6 @@ async def seed(
     engine = create_engine(
         "sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False}
     )
-    # Only the columns the discovery queries read, to avoid PostgreSQL types.
     metadata = MetaData()
     connector = Table(
         "connector",

@@ -90,8 +90,6 @@ def test_names_and_link_targets_that_are_not_utf8_are_unreadable_as_valid_text()
 
 
 def test_escaped_names_and_link_targets_never_collide() -> None:
-    # A literal backslash is doubled, so the text "\xff" and the byte 0xff
-    # escape apart.
     read = read_repository_archive(
         tar_archive(
             {"plugin/ok.md": b"ok"},
@@ -114,8 +112,6 @@ def test_escaped_names_and_link_targets_never_collide() -> None:
 def test_repository_archive_counts_the_full_size_of_a_cut_file(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # Only the first bytes of a large file are kept, but the stream still
-    # decompresses all of it, so all of it counts toward the limit.
     monkeypatch.setattr(ingest_from_github, "DEFAULT_PER_FILE_MAX_BYTES", 1)
     monkeypatch.setattr(ingest_from_github, "_ARCHIVE_UNPACKED_MAX_BYTES", 10)
     with pytest.raises(OnyxError, match="uncompressed limit"):

@@ -16,7 +16,6 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# Two-int advisory keys do not collide with the single-bigint keys used elsewhere.
 MIGRATION_LOCK_NAMESPACE = 0x4F4E5958
 MIGRATION_LOCK_POLL_INTERVAL_SECONDS = 2.0
 
@@ -33,9 +32,6 @@ async def schema_migration_lock(
     schema_name: str,
     poll_interval_seconds: float = MIGRATION_LOCK_POLL_INTERVAL_SECONDS,
 ) -> AsyncIterator[None]:
-    # Transaction-scoped so PgBouncer transaction pooling pins the lock to its holder.
-    # Waiters poll: a blocked lock call holds a snapshot that CREATE INDEX
-    # CONCURRENTLY in the holder's migration would wait on forever.
     params = {
         "namespace": MIGRATION_LOCK_NAMESPACE,
         "key": migration_lock_key(schema_name),
@@ -51,9 +47,6 @@ async def schema_migration_lock(
                 )
             ).scalar_one()
             if acquired:
-                # Stops a timeout kill from silently dropping the lock. As a
-                # snapshot-free statement, it also replaces the SELECT's open
-                # portal, which would otherwise pin a snapshot for the whole hold.
                 await connection.execute(
                     text("SET LOCAL idle_in_transaction_session_timeout = 0")
                 )

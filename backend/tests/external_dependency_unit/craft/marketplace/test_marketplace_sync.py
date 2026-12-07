@@ -98,7 +98,6 @@ def test_personal_sync_creates_versions_and_deletes(
     assert [item["status"] for item in stored.last_sync_result or []] == ["ok", "ok"]
     owner_row = db_session.get(User, owner.id)
     assert owner_row is not None
-    # New plugins start off; the owner turns them on one at a time.
     assert not {
         skill.plugin_id
         for skill in list_chat_skills(db_session, owner_row, with_sandbox=False)
@@ -550,7 +549,6 @@ def test_remote_repositories_are_fetched_in_parallel_in_entry_order(
     marketplace = make_marketplace(
         db_session, marketplace_ids, login=owner, owner=owner
     )
-    # Every remote download waits until all four are in flight at once.
     fake_github.barriers = {f"{ARCHIVE}/{_UPSTREAM}/": threading.Barrier(len(repos))}
 
     result = sync.sync_marketplace(marketplace.id, full=True)
@@ -606,7 +604,6 @@ def test_a_sync_loads_stored_file_lists_per_batch_and_applies_only_the_changed(
 
     assert result.status == MarketplaceSyncStatus.APPLIED
     assert len(result.versioned) == 1
-    # Each fetch batch loads the file lists of its own entries only.
     batch = reader.REMOTE_REPOSITORY_FETCH_WORKERS
     assert read_loads == [sorted(repos[:batch]), sorted(repos[batch:])]
     assert apply_loads == [[changed]]
@@ -626,7 +623,6 @@ def test_remote_fetch_retries_github_errors(
         db_session, marketplace_ids, login=owner, owner=owner
     )
     monkeypatch.setattr(github, "sleep", lambda _seconds: None)
-    # No login, so no request has a logged-in fallback and each one retries.
     fake_github.scripted = {
         f"{ARCHIVE}/{_UPSTREAM}/one/": [(503, {}), (502, {})],
         f"{ARCHIVE}/{_UPSTREAM}/two/": [(429, {"Retry-After": "7"})],
@@ -652,7 +648,6 @@ def test_remote_fetches_stay_within_the_worker_count(
     marketplace = make_marketplace(
         db_session, marketplace_ids, login=owner, owner=owner
     )
-    # Downloads go through in pairs, so each batch of two fills up.
     fake_github.barriers = {f"{ARCHIVE}/{_UPSTREAM}/": threading.Barrier(2)}
 
     with patch.object(reader, "REMOTE_REPOSITORY_FETCH_WORKERS", 2):
@@ -674,8 +669,6 @@ def test_a_slow_batch_renews_the_sync_lock(
     assert lock.acquire(blocking=False)
     try:
         renew = sync._lock_heartbeat(marketplace_id, lock, monotonic())
-        # The download outlasts the lock's first lease, so only the renewals
-        # keep the lock.
         downloaded = threading.Event()
         fake_github.gates = {f"{ARCHIVE}/{_UPSTREAM}/": downloaded}
         calls: list[str] = []
@@ -683,7 +676,6 @@ def test_a_slow_batch_renews_the_sync_lock(
 
         def heartbeat() -> None:
             renew()
-            # Only the calling thread may renew the lock.
             calls.append(threading.current_thread().name)
             if monotonic() - started > lease_seconds * 2:
                 downloaded.set()
@@ -719,7 +711,6 @@ def test_the_marketplace_download_and_each_build_renew_the_sync_lock(
 ) -> None:
     _push_remote_marketplace(fake_github, ["one", "two"], pinned={"one", "two"})
     monkeypatch.setattr(reader, "HEARTBEAT_SECONDS", 0.01)
-    # The marketplace download finishes only after the lock was renewed.
     downloaded = threading.Event()
     fake_github.gates = {f"{ARCHIVE}/{OWNER}/{REPO}/": downloaded}
     events: list[str] = []
@@ -776,11 +767,9 @@ def test_the_marketplace_download_and_each_build_renew_the_sync_lock(
         )
 
     assert [type(entry) for entry in built] == [ReadyPlugin, ReadyPlugin]
-    # The lock was renewed while the marketplace archive downloaded.
     assert events[: events.index("downloaded")].count("heartbeat") >= 2
     builds = [index for index, event in enumerate(events) if event == "build"]
     assert len(builds) == 2
-    # Each build renews the lock before and after it, the last one too.
     assert all(
         events[index - 1] == events[index + 1] == "heartbeat" for index in builds
     )
@@ -840,7 +829,6 @@ def test_a_remote_branch_with_a_slash_syncs(
         {"skills/slashed/SKILL.md": skill_md("slashed")},
         ref="release/v1",
     )
-    # A later commit on the default branch has no skills.
     fake_github.push(_UPSTREAM, "slashed", {"README.md": b"main"})
     source = {"source": "github", "repo": f"{_UPSTREAM}/slashed", "ref": "release/v1"}
     fake_github.push(
@@ -885,7 +873,6 @@ def test_bundles_are_stored_during_the_read(
 
     assert result.status == MarketplaceSyncStatus.APPLIED
     assert len(urls_at_store) == 2
-    # The first bundle was stored before the second repository was fetched.
     assert not any(f"/{_UPSTREAM}/two/" in url for url in urls_at_store[0])
 
 
@@ -1087,7 +1074,6 @@ def test_a_plugin_deleted_during_the_sync_fails_the_sync(
     sync.sync_marketplace(marketplace.id, full=True)
     revision = reload(db_session, marketplace).last_synced_revision
     alpha_id = synced_plugins(db_session, marketplace.id)["alpha"].id
-    # beta changes, so the read stores a bundle; alpha does not.
     files = plugin_files("alpha", "beta")
     files["plugins/beta/skills/beta/SKILL.md"] += b"changed"
     fake_github.push(OWNER, REPO, files)
@@ -1136,8 +1122,6 @@ def test_a_sync_stores_at_most_the_skill_write_limit(
     alpha_version = synced_plugins(db_session, marketplace.id)[
         "alpha"
     ].current_version_id
-    # alpha changes and beta is new, and both fit; gamma passes the limit, so
-    # the read stops there: epsilon is small and delta is unchanged.
     files = plugin_files("alpha", "beta", "gamma", "epsilon", "delta")
     for name in ("alpha", "beta", "gamma"):
         files[f"plugins/{name}/skills/{name}/data.txt"] = b"x" * 10_000

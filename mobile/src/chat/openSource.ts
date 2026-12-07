@@ -1,6 +1,3 @@
-// Where a source opens. Inline marker taps use `openUrl` directly (the `[[n]](url)` marker already
-// carries the doc URL); source-row taps use `openSource`, which also handles link-less file docs.
-
 import * as WebBrowser from "expo-web-browser";
 
 import { SearchDoc } from "@/chat/contracts/documents";
@@ -39,7 +36,6 @@ export function openSource(doc: SearchDoc): void {
       openUrl(target.url);
       break;
     case "file":
-      // File/internal source with no public link; no mobile doc preview yet.
       toast.info("Preview isn't available on mobile yet.");
       break;
     case "none":

@@ -158,15 +158,12 @@ def test_file_scope_widening_backfills_and_narrowing_prunes(
     assert [step.kind for step in applied.steps] == [EditStepKind.SCOPED_BACKFILL]
     _wait_until(lambda: _can_find(text_c, admin_user), "c.txt backfilled", MAX_DELAY)
     assert _backfill_count(cc_pair, admin_user) == 1
-    # Planned while the backfill is outstanding, the next edit would also
-    # need a full re-index (SCOPED_BACKFILL_SUPERSEDED).
     _wait_until(
         lambda: _backfills_resolved(cc_pair, admin_user),
         "the backfill request resolved",
         MAX_DELAY,
     )
 
-    # A plan is single use.
     response = ConnectorEditManager.apply_response(cc_pair.id, plan.plan_id, admin_user)
     assert response.status_code == _NOT_FOUND
 
@@ -199,8 +196,6 @@ def test_edit_of_a_paused_pair_waits_for_resume(admin_user: DATestUser) -> None:
         admin_user,
     )
     assert EditNoteKind.PAUSED in [note.kind for note in plan.plan.notes]
-    # That the paused pair starts no backfill is covered by
-    # test_pending_backfills.py.
     ConnectorEditManager.apply(cc_pair.id, plan.plan_id, admin_user)
 
     CCPairManager.unpause_cc_pair(cc_pair, admin_user)
@@ -209,8 +204,6 @@ def test_edit_of_a_paused_pair_waits_for_resume(admin_user: DATestUser) -> None:
 
 
 def test_behavior_change_reindexes_from_the_beginning(admin_user: DATestUser) -> None:
-    # Nothing serves this URL: the runs fail, but each attempt records whether
-    # it ran from the beginning.
     cc_pair = CCPairManager.create_from_scratch(
         source=DocumentSource.WEB,
         input_type=InputType.LOAD_STATE,
@@ -270,7 +263,6 @@ def test_access_switches_change_search_visibility(
         MAX_DELAY,
     )
 
-    # PUBLIC -> PRIVATE: only the data-access group can read it.
     private = ConnectorEditManager.current_proposal(cc_pair.id, admin_user)
     private.access_type = AccessType.PRIVATE
     private.data_access_group_ids = [group.id]
@@ -280,7 +272,6 @@ def test_access_switches_change_search_visibility(
     _wait_until(lambda: not _can_find(text, outsider), "the outsider loses it", 180)
     assert _can_find(text, basic_user)
 
-    # PRIVATE -> PUBLIC: everyone reads it again.
     public = ConnectorEditManager.current_proposal(cc_pair.id, admin_user)
     public.access_type = AccessType.PUBLIC
     public.data_access_group_ids = []
@@ -293,15 +284,12 @@ def test_edit_rejections(admin_user: DATestUser, basic_user: DATestUser) -> None
     proposal = ConnectorEditManager.current_proposal(cc_pair.id, admin_user)
     proposal.name = f"renamed-{uuid4().hex[:6]}"
 
-    # Not an Editor of the pair.
     response = ConnectorEditManager.plan_response(cc_pair.id, proposal, basic_user)
     assert response.status_code == _FORBIDDEN
 
-    # Unknown plan.
     response = ConnectorEditManager.apply_response(cc_pair.id, uuid4(), admin_user)
     assert response.status_code == _NOT_FOUND
 
-    # A credential of another source.
     slack_credential = CredentialManager.create(
         user_performing_action=admin_user,
         credential_json={"slack_bot_token": "xoxb-not-a-real-token"},
@@ -311,7 +299,6 @@ def test_edit_rejections(admin_user: DATestUser, basic_user: DATestUser) -> None
     response = ConnectorEditManager.plan_response(cc_pair.id, wrong_source, admin_user)
     assert response.status_code == _BAD_REQUEST
 
-    # A plan goes stale when the pair changes before apply.
     stale = ConnectorEditManager.plan(cc_pair.id, proposal, admin_user)
     other = proposal.model_copy(update={"indexing_start": datetime(2020, 1, 1)})
     ConnectorEditManager.plan_and_apply(cc_pair.id, other, admin_user)

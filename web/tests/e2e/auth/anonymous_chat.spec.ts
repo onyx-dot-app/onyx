@@ -1,11 +1,6 @@
 import { Page, test, expect } from "@playwright/test";
 import { loginAs } from "@tests/e2e/utils/auth";
 
-// Regression coverage for the self-hosted "anonymous chat enabled but can't chat
-// as anonymous user" bug: when an admin enables anonymous chat, a logged-out
-// visitor should reach the chat surface (/app) instead of being redirected to
-// the login page.
-
 // Patch global settings via the admin PATCH endpoint, which merges only the
 // fields sent. `page` must be authenticated as an admin.
 async function patchAdminSettings(
@@ -27,7 +22,6 @@ test.describe("Anonymous chat access @exclusive", () => {
   });
 
   test.afterEach(async ({ page }) => {
-    // Restore the defaults so other suites start from a clean state.
     await loginAs(page, "admin");
     await patchAdminSettings(page, {
       anonymous_user_enabled: false,
@@ -46,7 +40,6 @@ test.describe("Anonymous chat access @exclusive", () => {
 
     await expect(page).toHaveURL(/\/auth\/login/);
 
-    // No anonymous user is synthesized when the setting is off.
     const me = await page.request.get("/api/me");
     expect(me.ok()).toBe(false);
   });
@@ -60,12 +53,9 @@ test.describe("Anonymous chat access @exclusive", () => {
     await page.goto("/app");
     await page.waitForLoadState("networkidle");
 
-    // The cookie-less visitor stays on the chat surface instead of being bounced
-    // to login.
     await expect(page).toHaveURL(/\/app(\/|\?|$)/);
     await expect(page).not.toHaveURL(/\/auth\/login/);
 
-    // The backend serves the synthesized anonymous user.
     const me = await page.request.get("/api/me");
     expect(me.ok()).toBe(true);
     const body = await me.json();

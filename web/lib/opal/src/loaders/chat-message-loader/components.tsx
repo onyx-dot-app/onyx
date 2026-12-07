@@ -17,8 +17,6 @@ const BUBBLE_WIDTH_CLASS = {
   "2/3": "w-2/3",
 } satisfies Record<ChatMessageLoaderBubbleWidth, string>;
 
-// The line counts a random message picks from: a user message is short, a
-// reply runs longer.
 const LINE_RANGE = {
   end: { min: 1, max: 3 },
   start: { min: 1, max: 5 },
@@ -85,7 +83,6 @@ function ChatMessageLoader({
     const width = bubbleWidth ?? pick(BUBBLE_WIDTHS, random);
     return (
       <div aria-hidden className="flex w-full justify-end">
-        {/* The bubble matches a user message: its shape and its tint. */}
         <div
           className={cn(
             "opal-chat-message-loader-bubble rounded-t-16 rounded-es-16 bg-background-tint-02 px-3 py-2",

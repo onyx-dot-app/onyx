@@ -1,10 +1,3 @@
-/*
- * The composer's model picker. Web puts its MultiModelSelector above the input bar; this sits
- * beside the send button instead, because the mobile composer sticks to the keyboard and the
- * space above it belongs to the conversation.
- *
- * Single-select only — web's parallel multi-model comparison has no mobile counterpart yet.
- */
 import { ScrollView, View } from "react-native";
 
 import { Icon } from "@/components/ui/icon";
@@ -19,8 +12,6 @@ import {
 import { useComposerTools } from "@/state/ComposerToolsProvider";
 import SvgCpu from "@/icons/cpu";
 
-// Yoga never shrinks the pill on its own, so without a cap a long model name pushes the send
-// button off the edge of the composer card.
 const TRIGGER_MAX_WIDTH = 140;
 
 const LIST_MAX_HEIGHT = 320;
@@ -31,10 +22,6 @@ interface ModelListProps {
   onSelect: (option: ModelOption) => void;
 }
 
-/*
- * Kept separate from the popover so it can be rendered, and tested, on its own. The panel itself
- * only mounts after the primitive has measured the trigger, which needs real native layout.
- */
 export function ModelList({ options, selected, onSelect }: ModelListProps) {
   const groups = groupModelOptions(options);
   const showGroupHeadings = groups.length > 1;
@@ -46,8 +33,6 @@ export function ModelList({ options, selected, onSelect }: ModelListProps) {
     >
       {groups.map((group) => (
         <View key={group.providerDisplayName}>
-          {/* The px-8 matches LineItemButton's own inset, so the heading lines up with the row
-              labels below it. */}
           {showGroupHeadings ? (
             <Text
               font="secondary-body"
@@ -85,7 +70,6 @@ export function ModelList({ options, selected, onSelect }: ModelListProps) {
 export function ModelSelector() {
   const { modelOptions, effectiveModel, selectModel } = useComposerTools();
 
-  // A lone model is not a choice, so the control would only take up composer width.
   if (modelOptions.length < 2) return null;
 
   return (
@@ -114,8 +98,6 @@ export function ModelSelector() {
         </Text>
       </Popover.Trigger>
 
-      {/* Bounded rather than fixed: model names run from "GPT-6 Sol" to "Claude Sonnet 4.5 (Bedrock)",
-          so any single width is either half empty or clipping. */}
       <Popover.Content
         side="top"
         align="end"

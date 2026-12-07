@@ -22,7 +22,6 @@ def test_google_prebuilt_url_gains_offline_access_params() -> None:
     query = _query(url)
     assert query["access_type"] == ["offline"]
     assert query["prompt"] == ["consent"]
-    # Existing params survive the rewrite.
     assert query["client_id"] == ["x"]
     assert query["state"] == ["s"]
     assert query["code_challenge"] == ["c"]

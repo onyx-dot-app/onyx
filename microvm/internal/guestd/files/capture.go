@@ -42,7 +42,6 @@ type CaptureSummary struct {
 	Roots         []string
 }
 
-// limitWriter counts and hashes what it writes, and fails over max.
 type limitWriter struct {
 	w   io.Writer
 	h   hash.Hash
@@ -106,8 +105,6 @@ func (s *Store) Capture(ctx context.Context, spec CaptureSpec, w io.Writer) (Cap
 		return sum, err
 	}
 	defer func() { _ = root.Close() }()
-	// An interrupted restore can leave an old root only in the trash; an
-	// archive without it would lose those files.
 	if err := removeLeftovers(root); err != nil {
 		return sum, fmt.Errorf("recover an interrupted restore: %w", err)
 	}
@@ -124,8 +121,6 @@ func (s *Store) Capture(ctx context.Context, spec CaptureSpec, w io.Writer) (Cap
 	recoverTop := false
 	for _, r := range roots {
 		if r == TopFilesRoot {
-			// A daemon without TopFilesRoot restores it as a directory: its
-			// files go back under TopFilesRoot, so that they are not lost.
 			fi, err := root.Lstat(r)
 			switch {
 			case err == nil && fi.IsDir():
@@ -164,8 +159,6 @@ func (s *Store) Capture(ctx context.Context, spec CaptureSpec, w io.Writer) (Cap
 		}
 	}
 	if len(topFiles)+len(recovered) > 0 {
-		// Top-level files go under TopFilesRoot: a single-part file member
-		// fails the restore of older daemons.
 		if err := c.topFiles(topFiles, recovered); err != nil {
 			_ = zw.Close()
 			return sum, err
@@ -236,7 +229,6 @@ func (c *capturer) dir(rel string, fi fs.FileInfo, depth int) error {
 			continue
 		}
 		if !restorableName(name) || len(child) > maxPathBytes {
-			// Restore would refuse the member, so the save leaves it out.
 			c.sum.Skipped++
 			continue
 		}
@@ -265,10 +257,6 @@ func (c *capturer) dir(rel string, fi fs.FileInfo, depth int) error {
 	return nil
 }
 
-// recoverTopFiles returns the names of the regular files directly in the
-// session directory TopFilesRoot. It leaves out a name that is also a
-// top-level entry of the session (the top-level entry wins), and nested
-// directories and other entries.
 func (c *capturer) recoverTopFiles() ([]string, error) {
 	ents, err := readDir(c.root, TopFilesRoot, int(c.lim.Entries))
 	if errors.Is(err, errDirTooBig) {
@@ -299,8 +287,6 @@ func (c *capturer) recoverTopFiles() ([]string, error) {
 	return names, nil
 }
 
-// topFiles writes the TopFilesRoot directory, the top-level files names and
-// the files recovered from the session directory TopFilesRoot.
 func (c *capturer) topFiles(names, recovered []string) error {
 	if err := c.entry(); err != nil {
 		return err
@@ -324,7 +310,6 @@ func (c *capturer) topFiles(names, recovered []string) error {
 	return nil
 }
 
-// file writes the regular file rel of the session as the member name.
 func (c *capturer) file(rel, name string) error {
 	if err := c.ctx.Err(); err != nil {
 		return err
@@ -352,7 +337,6 @@ func (c *capturer) file(rel, name string) error {
 		return err
 	}
 	if n < size {
-		// The file shrank after the header: fill the rest with zeros.
 		c.sum.Changed++
 		if _, err := io.CopyN(c.tw, zeroReader{}, size-n); err != nil {
 			return err

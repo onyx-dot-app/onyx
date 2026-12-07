@@ -8,18 +8,13 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# The banner's authored content is one global fact, stored as a single value in
-# the per-tenant KV store. It reaches users as a per-user SYSTEM_ANNOUNCEMENT
-# notification synthesized on read, so there is no separate display endpoint.
 ADMIN_BANNER_KV_KEY = "admin_banner"
 
 
 class AdminBanner(BaseModel):
     title: str
     content: str | None
-    # Admin's choice to also show the announcement as a first-visit popup.
     show_as_popup: bool = False
-    # ISO-8601 timestamp of the last publish/edit.
     updated_at: str
 
 
@@ -53,5 +48,4 @@ def clear_admin_banner() -> None:
     try:
         get_kv_store().delete(ADMIN_BANNER_KV_KEY)
     except KvKeyNotFoundError:
-        # Clearing an absent banner is a no-op.
         pass

@@ -11,7 +11,6 @@ export function connectAction(integration: MemberIntegration): ConnectAction {
     integration.auth_method !== "api_key"
   )
     return null;
-  // Only an admin connects the organization account.
   if (integration.auth_mode === "shared") return null;
   if (integration.status.state === "not_connected") return "connect";
   if (integration.status.state === "needs_reconnect") return "reconnect";
@@ -34,7 +33,6 @@ export function needsAdmin(integration: MemberIntegration): boolean {
   return (
     connectAction(integration) === null &&
     integration.status.state !== "connected" &&
-    // The member fixes an Onyx login by signing in to Onyx again.
     integration.auth_method !== "onyx_login"
   );
 }

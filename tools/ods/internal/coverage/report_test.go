@@ -7,9 +7,9 @@ import (
 
 func TestWriteReport_showsEachStatus(t *testing.T) {
 	profile := profileOf(map[string][2]int{
-		"cmd":            {1, 4}, // 25%, below its 50 floor
-		"internal/audit": {3, 4}, // 75%, above its 50 floor
-		"internal/new":   {1, 2}, // no floor
+		"cmd":            {1, 4},
+		"internal/audit": {3, 4},
+		"internal/new":   {1, 2},
 	})
 	baseline := &Baseline{
 		Total:    50,
@@ -24,10 +24,10 @@ func TestWriteReport_showsEachStatus(t *testing.T) {
 
 	for _, want := range []string{
 		"PACKAGE", "COVERAGE", "FLOOR",
-		"REGRESSED by 25.0", // cmd
-		"+25.0",             // internal/audit
-		"new",               // internal/new
-		"removed",           // internal/gone
+		"REGRESSED by 25.0",
+		"+25.0",
+		"new",
+		"removed",
 		"total",
 	} {
 		if !strings.Contains(report, want) {
@@ -63,7 +63,6 @@ func TestWriteReport_newPackageHasNoFloorValue(t *testing.T) {
 		t.Fatalf("failed to write the report: %v", err)
 	}
 
-	// The only percentage on the row is the measured one; the floor is "-".
 	if got := strings.Count(out.String(), "%"); got != 2 {
 		t.Fatalf("expected one percentage per row, got %d:\n%s", got, out.String())
 	}

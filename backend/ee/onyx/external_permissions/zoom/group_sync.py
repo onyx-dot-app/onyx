@@ -47,8 +47,6 @@ def domain_groups(client: ZoomClient) -> Generator[ExternalUserGroup, None, None
         _, at, domain = email.rpartition("@")
         if at and domain:
             members_by_domain[domain].add(email)
-    # Read before anything is yielded, so a refused catalogue fails the attempt
-    # with no group half-written.
     patterns = sorted(
         {
             domain
@@ -58,7 +56,6 @@ def domain_groups(client: ZoomClient) -> Generator[ExternalUserGroup, None, None
         }
     )
 
-    # A roster domain matches only itself, so one pass serves both.
     for name in [*sorted(members_by_domain), *patterns]:
         members = sorted(
             email

@@ -277,8 +277,6 @@ def test_resolve_drive_personal_picks_by_drive_type_not_position() -> None:
     extra_library = _drive("Extra Library", drive_type="documentLibrary")
     onedrive = _drive("OneDrive", drive_type="business")
 
-    # OneDrive is second in the (unordered) response; positional selection would
-    # have picked the wrong library.
     result = _resolve_personal([extra_library, onedrive])
 
     assert result is not None
@@ -314,8 +312,6 @@ def test_resolve_drive_personal_prefers_type_over_name_collision() -> None:
     """A uniquely-typed primary drive wins even if another library reuses a name."""
     # Localized primary drive name so resolution must rely on driveType.
     primary = _drive("Mon lecteur OneDrive", drive_type="business")
-    # An extra library that happens to carry a fallback OneDrive name but is not
-    # the user's primary drive.
     extra_library = _drive("OneDrive", drive_type="documentLibrary")
 
     result = _resolve_personal([extra_library, primary])
@@ -333,7 +329,6 @@ def test_resolve_drive_personal_ambiguous_raises() -> None:
         _resolve_personal([first, second])
 
 
-# SharePoint strips "&" from the library URL, so "R&D Library" lives at "RD Library".
 _STRIPPED_URL_DRIVE = _drive("R&D Library", url_name="RD Library")
 _DOCUMENTS_SITE = SiteDescriptor(
     url="https://example.sharepoint.com/sites/sample",
@@ -533,10 +528,6 @@ def test_fetch_driveitems_uses_paged_when_folder_path_set() -> None:
     list(connector._fetch_driveitems(site))
 
     assert called_method == ["paged"]
-
-
-# _fetch_driveitems refusal handling. This is the slim path: its callers delete
-# or lock out whatever a run did not reach, so a swallowed error costs a site.
 
 
 def _site() -> SiteDescriptor:

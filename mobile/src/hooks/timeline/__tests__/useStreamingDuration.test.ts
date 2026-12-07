@@ -10,7 +10,6 @@ import { act, renderHook } from "@testing-library/react-native";
 
 import { useStreamingDuration } from "@/hooks/timeline/useStreamingDuration";
 
-// Modern fake timers mock Date.now() too, so elapsed advances with the fake clock as the poll fires.
 describe("useStreamingDuration", () => {
   beforeEach(() => {
     jest.useFakeTimers();
@@ -62,7 +61,6 @@ describe("useStreamingDuration", () => {
 
     rerender({ streaming: false });
     act(() => jest.advanceTimersByTime(5000));
-    // Preserved, not reset, because startTime is still defined.
     expect(result.current).toBe(2);
   });
 
@@ -83,8 +81,6 @@ describe("useStreamingDuration", () => {
     act(() => jest.advanceTimersByTime(3000));
     expect(result.current).toBe(3);
 
-    // New stream while the timer is off: the effect won't reconcile, so the render-phase reset is
-    // what prevents the old 3s from leaking into the new stream.
     rerender({ s: Date.now() + 500, streaming: false });
     expect(result.current).toBe(0);
   });

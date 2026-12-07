@@ -48,7 +48,6 @@ logger = setup_logger()
 
 COORDINATOR_CLOSE_TIMEOUT_SECONDS = 60.0
 MAX_LOADED_AGENTS = 64
-# The root, its children, and their children.
 MAX_CHILD_DEPTH = 2
 REMOTE_POLL_SECONDS = 1.0
 CHILD_TERMINAL_TIMEOUT_SECONDS = 18.0
@@ -168,11 +167,9 @@ class _CoordinatorState:
     """Execution ownership shared by coordinators with different branch access."""
 
     def __init__(self) -> None:
-        # Shared identity metadata supports ancestry and saved response projection.
         self.registrations: dict[str, AgentInfo] = {}
         self.agents: dict[str, _LoadedAgent] = {}
         self.tracked_runs: dict[str, _TrackedRun] = {}
-        # Latest locally executed or released run, independent of archived history reads.
         self.latest: dict[str, RunState] = {}
         self.work = ExecutionWork()
         self.closed = False
@@ -192,13 +189,11 @@ class AgentCoordinator:
     ) -> None:
         self._state = _CoordinatorState()
         self._view_id = uuid4()
-        # Each branch retains its own authorized identities and selected latest runs.
         self._visible_agents: dict[str, AgentInfo] = {}
         self._visible_run_ids: set[str] = set()
         self._directory = directory
         self._store = store
         self.ownership = ownership
-        # Without it, calls that require approval return an error result.
         self.approvals = approvals
 
     def view(
@@ -256,9 +251,7 @@ class AgentCoordinator:
             tracked = self._state.tracked_runs[run.id]
             binding = tracked.coordination
             completion = tracked.completion
-        # The released run no longer changes its children.
         waited = {*watched_run_ids, *(binding.children if binding else ())}
-        # Reserve the local execution until its ownership cleanup finishes.
         try:
             if binding is not None:
                 binding.close(released_run_ids=binding.children)
@@ -273,8 +266,6 @@ class AgentCoordinator:
                 tracked.execution = None
                 self._state.agents.pop(run.agent_id, None)
                 self._state.latest[run.agent_id] = snapshot
-                # Local runs wait for their foreground children, and for the
-                # runs that a ChildRunWait or a delegation watches.
                 still_waited = {
                     run_id
                     for entry in self._state.tracked_runs.values()
@@ -288,7 +279,6 @@ class AgentCoordinator:
                 for run_id in waited - still_waited:
                     observed = self._state.tracked_runs.get(run_id)
                     if observed is not None and observed.observer_stop is not None:
-                        # A later waiter starts a new observation.
                         observed.observer_stop.set()
                         observed.observer_stop = None
         if has_waiters:
@@ -330,7 +320,6 @@ class AgentCoordinator:
                         with self._state.lock:
                             if stop.is_set() or future.done():
                                 return
-                            # Reserve publication before releasing the coordinator lock.
                             stop.set()
                             latest = self._state.latest.get(info.id)
                             if latest is not None and latest.run_id == run_id:
@@ -343,7 +332,6 @@ class AgentCoordinator:
                     with self._state.lock:
                         if stop.is_set() or future.done():
                             return
-                        # A new owner needs a fresh completion once observation expires.
                         stop.set()
                     future.set_exception(
                         TimeoutError("Remote run did not complete in time")
@@ -417,7 +405,6 @@ class AgentCoordinator:
                         )
                     self._visible_run_ids.add(restored.id)
                     break
-            # An observer that selected an outcome publishes without the coordinator lock.
             completion.exception(timeout=max(0, deadline - time.monotonic()))
         if existing is not None:
             if not existing.is_done or existing.snapshot() != saved:
@@ -486,7 +473,6 @@ class AgentCoordinator:
                 and future.done()
                 and future.exception() is not None
             ):
-                # Observation failure does not establish the child's final outcome.
                 if snapshot.status.is_terminal:
                     future = None
                 elif self._directory is not None:
@@ -814,8 +800,6 @@ class AgentCoordinator:
             self.check_open()
             parent = self._state.registrations[parent_id]
             path = f"{parent.path}/{name}"
-            # Agents address each other by path. Chat registers the branch's
-            # saved agents when it creates the view.
             if any(info.path == path for info in self._visible_agents.values()):
                 raise ValueError(
                     f"An agent at {path} already exists. Use send_message to "
@@ -860,7 +844,6 @@ class AgentCoordinator:
             for tracked in self._state.tracked_runs.values()
             if tracked.coordination is not None
         }
-        # `_state.agents` keeps use order: each use moves an agent to the end.
         idle = next(
             (
                 loaded_id
@@ -966,13 +949,11 @@ class AgentCoordinator:
             loaded = self._state.agents.get(agent_id)
         if loaded is None or loaded.view_id != self._view_id:
             return None
-        # Agent.start takes its lock before the coordinator lock.
         if check_history and loaded.agent.latest_run_id != latest_run_id:
             return None
         with self._state.lock:
             if self._state.agents.get(agent_id) is not loaded:
                 return None
-            # A use makes the agent the most recently used.
             self._state.agents[agent_id] = self._state.agents.pop(agent_id)
             return loaded.agent
 
@@ -1076,7 +1057,6 @@ class RunCoordination:
     ) -> None:
         self.coordinator = coordinator
         self.run = run
-        # Map foreground run IDs to whether their failure was handled by a tool.
         self.children: dict[str, bool] = {}
         self._links = ExitStack()
         self._finished = False
@@ -1261,7 +1241,6 @@ class RunCoordination:
                         "Child execution did not publish a terminal record after cancellation"
                     ) from error
         finally:
-            # Cancelling a suspended child can start a new worker before cleanup.
             self.coordinator.track_child_work(self.run, child_run_ids)
             self._links.close()
         if failure is not None:
@@ -1326,13 +1305,10 @@ class _ToolControl(AgentControl):
         if target.latest_run_id is not None and (
             target.status is None or not target.status.is_terminal
         ):
-            # An interrupted run reports no result and wakes no one.
             if coordinator.ownership is not None:
                 coordinator.ownership.withdraw_result(
                     target.latest_run_id, target.parent_id
                 )
-            # Cancelling the run also cancels its tool calls and foreground
-            # children; agents it started in the background keep running.
             coordinator.cancel_child(target.latest_run_id, target.parent_id)
         self.owner.check_tool_active(self.active)
         return target

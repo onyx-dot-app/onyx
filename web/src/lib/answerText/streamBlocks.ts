@@ -1,19 +1,12 @@
-// Adapted from T3 Code (MIT, github.com/pingdotgg/t3code).
-
 /** A blank line as Markdown defines it: only spaces and tabs. */
 function isBlankLine(line: string): boolean {
   return /^[ \t]*$/.test(line);
 }
 
-// Definitions, footnotes, raw HTML and container directives can tie blocks together,
-// also inside block quotes and list items. A line that opens a label without closing
-// it may start a definition whose label spans lines. A label may hold escaped brackets.
-
 const DOCUMENT_WIDE_SYNTAX =
   /^(?:[ \t]*(?:>|[-*+](?=[ \t])|\d{1,9}[.)](?=[ \t])))*[ \t]*(?:\[(?:\\.|[^\]\\\n])+\]:|\[(?:\\.|[^\]\\\n])*\\?$|<[A-Za-z!?/]|:::)|\[\^/m;
 // A backtick fence's info string cannot contain a backtick, so "```a``` is inline" is a code span.
 const FENCE_PATTERN = /^ {0,3}(`{3,}(?![^`\n]*`)|~{3,})/;
-// After a blank line these still continue the previous block: a list item or indented content.
 const CONTINUATION_PATTERN = /^(?:[ \t]|(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$))/;
 
 /**
@@ -39,7 +32,6 @@ function closesMath(line: string, fence: string): boolean {
  */
 export function endsInOpenCodeFence(text: string): boolean {
   let fence: { marker: string; depth: number; indent: number } | null = null;
-  // Content offset of the list item open outside the fence, 0 for none.
   let listContent = 0;
   let afterBlank = false;
   for (const line of text.split("\n")) {
@@ -71,8 +63,6 @@ export function endsInOpenCodeFence(text: string): boolean {
       fence = {
         marker: opener[2],
         depth,
-        // A fence continues the open list item only when it reaches the
-        // item's content; one that falls short stands outside the list.
         indent: inList
           ? prefix.length
           : prefix.length >= listContent
@@ -106,13 +96,11 @@ export function splitMarkdownBlocks(text: string): string[] | null {
   let lineStart = 0;
   let fence: string | null = null;
   let math: string | null = null;
-  // The indent of the open fence or math block.
   let openIndent = 0;
   let afterBlankLine = false;
   for (const line of text.split("\n")) {
     const opener = FENCE_PATTERN.exec(line)?.[1];
     if (fence !== null || math !== null) {
-      // A line left of an indented block may end the list item holding it, which isn't tracked.
       if (/\S/.test(line.slice(0, openIndent))) break;
       if (math !== null) {
         if (closesMath(line, math)) math = null;

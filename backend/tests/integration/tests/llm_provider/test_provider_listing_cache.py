@@ -45,7 +45,6 @@ def test_persona_default_model_edit_invalidates_listing_cache(
         default_model_configuration_id=provider_a.model_configuration_ids[0],
     )
 
-    # Fills the cache for this (persona, user) key.
     default_text = _get_persona_default_text(new_admin_user, persona.id)
     assert default_text is not None
     assert default_text["provider_id"] == provider_a.id

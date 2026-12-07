@@ -62,8 +62,6 @@ def test_get_expiry_warning_stage_boundaries(
         (timedelta(days=2), ExpiryWarningStage.T_14D),
         (timedelta(days=1), ExpiryWarningStage.T_1D),
         (timedelta(hours=12), ExpiryWarningStage.T_1D),
-        # Suppression covers the lead-up only, so a lapsed trial still reaches
-        # grace, where the sync and the daily reminder hang off it.
         (timedelta(0), ExpiryWarningStage.GRACE),
         (timedelta(days=-13), ExpiryWarningStage.GRACE),
         (timedelta(days=-14), ExpiryWarningStage.NONE),
@@ -87,7 +85,6 @@ def test_a_trial_stays_quiet_until_its_final_days(
         (timedelta(days=25), ExpiryWarningStage.NONE),
         (timedelta(days=7), ExpiryWarningStage.NONE),
         (timedelta(hours=1), ExpiryWarningStage.NONE),
-        # The renewal failing to arrive is the first thing worth saying.
         (timedelta(0), ExpiryWarningStage.GRACE),
         (timedelta(days=-13), ExpiryWarningStage.GRACE),
     ],

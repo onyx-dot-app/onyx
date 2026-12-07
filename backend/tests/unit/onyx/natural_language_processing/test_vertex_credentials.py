@@ -129,7 +129,6 @@ def test_a_key_is_always_cached_or_in_flight_once_resolving_starts() -> None:
     cache = VertexCredentialsCache()
     auth = _auth()
     key = auth.credentials_key()
-    # (cached, in flight) each time the cache's lock is released.
     states: list[tuple[bool, bool]] = []
 
     class RecordingLock:
@@ -176,7 +175,6 @@ def test_full_cache_drops_the_entry_used_least_recently() -> None:
         assert cache.resolve(_auth("a")) is a
         cache.resolve(_auth("b"))
 
-    # a, b, c, then b again after c pushed it out.
     assert from_info.call_count == 4
 
 

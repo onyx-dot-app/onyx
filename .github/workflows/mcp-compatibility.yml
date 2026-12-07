@@ -23,7 +23,6 @@ concurrency:
 
 jobs:
   cancel-superseded:
-    # Keeps only the newest run for a same-repo PR (see the called workflow).
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       actions: write

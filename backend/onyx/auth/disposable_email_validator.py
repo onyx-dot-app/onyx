@@ -11,8 +11,6 @@ import json
 from onyx.auth.domain_blocklist import RemoteDomainBlocklist, normalize_domains
 from onyx.configs.app_configs import DISPOSABLE_EMAIL_DOMAINS_URL
 
-# Hardcoded fallback list of common disposable domains
-# This ensures we block at least these even if the remote fetch fails
 FALLBACK_DISPOSABLE_DOMAINS = frozenset(
     {
         "trashlify.com",
@@ -50,12 +48,6 @@ def disposable_domain_blocklist() -> RemoteDomainBlocklist:
     )
 
 
-# The one instance the app uses. Python imports a module once per process, so
-# this runs once and every caller of `is_disposable_email` shares the same
-# cache and refresh thread. That makes it a singleton per process without a
-# `__new__` guard: nothing in the app calls the factory a second time. Each
-# API or Celery worker process has its own instance, as it would with any
-# in-memory cache. Tests call the factory directly to get a fresh, empty cache.
 _blocklist = disposable_domain_blocklist()
 
 

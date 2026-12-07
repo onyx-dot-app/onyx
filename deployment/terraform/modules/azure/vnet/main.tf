@@ -36,8 +36,6 @@ resource "azurerm_subnet" "this" {
   }
 }
 
-# A single public IP keeps egress on one address, so downstream allowlists stay
-# stable across node replacements. Standard SKU is required by NAT gateway.
 resource "azurerm_public_ip" "nat" {
   count = var.enable_nat_gateway ? 1 : 0
 
@@ -75,8 +73,6 @@ resource "azurerm_subnet_nat_gateway_association" "this" {
   subnet_id      = azurerm_subnet.this[each.key].id
   nat_gateway_id = azurerm_nat_gateway.this[0].id
 
-  # Without this the association can be created before the gateway has its
-  # public IP, and egress silently falls back to the default outbound path.
   depends_on = [azurerm_nat_gateway_public_ip_association.this]
 }
 

@@ -84,9 +84,6 @@ def _build_test_client(
     oauth_client = _StubOAuthClient()
     transport = CookieTransport(cookie_name="testsession")
 
-    # The strategy mints the bearer credential (issue_session_credential ->
-    # strategy.write_token). Mock it so we get a deterministic token without a
-    # real session backend.
     strategy = MagicMock()
     strategy.write_token = AsyncMock(return_value=_MINTED_TOKEN)
 
@@ -114,8 +111,6 @@ def _build_test_client(
     async def get_user_manager() -> MagicMock:
         return user_manager
 
-    # enable_pkce=False mirrors Google's real config; OIDC (enable_pkce=True)
-    # shares this router and the same mobile branch, so we exercise both.
     router = get_oauth_router(
         oauth_client=cast(BaseOAuth2[Any], oauth_client),
         backend=backend,
@@ -142,11 +137,8 @@ def _authorize_and_get_state(client: TestClient, params: dict[str, str]) -> str:
 
 
 def _callback(client: TestClient, state: str) -> httpx.Response:
-    # Every callback test resolves the tenant the same way; centralize the patch.
     with patch(
         "onyx.auth.users.fetch_ee_implementation_or_noop",
-        # Dispatch arity varies by target. This test guards the mobile bridge,
-        # not the resolver signature.
         return_value=lambda *_args: "tenant_1",
     ):
         return client.get(
@@ -215,7 +207,6 @@ def test_mobile_callback_returns_deep_link_with_consumable_code() -> None:
     assert "testsession" not in response.cookies
     login_mock.assert_not_awaited()
 
-    # The code redeems exactly once, only with the matching verifier.
     assert asyncio.run(consume_sso_code(code, verifier)) == _MINTED_TOKEN
     assert asyncio.run(consume_sso_code(code, verifier)) is None
 
@@ -235,8 +226,6 @@ def test_web_callback_unchanged_when_marker_absent() -> None:
 
 
 def test_authorize_rejects_disallowed_redirect_uri() -> None:
-    # Fail fast at authorize-time — before the IdP round-trip — for a redirect
-    # URI that isn't allowlisted, so no signed state is ever minted for it.
     client, _, login_mock, _ = _build_test_client()
     _, challenge = generate_pkce_pair()
     response = client.get(
@@ -254,8 +243,6 @@ def test_authorize_rejects_disallowed_redirect_uri() -> None:
 
 
 def test_authorize_rejects_missing_pkce_challenge() -> None:
-    # Mobile SSO is PKCE-only — reject at authorize-time rather than deferring the
-    # failure to the callback (no silent fallback to a non-PKCE code).
     client, _, login_mock, _ = _build_test_client()
     response = client.get(
         "/auth/oauth/authorize",
@@ -271,8 +258,6 @@ def test_authorize_rejects_missing_pkce_challenge() -> None:
 
 
 def test_authorize_pkce_provider_rejects_missing_challenge() -> None:
-    # Same authorize-time rejection on a PKCE provider (OIDC); the raise happens
-    # before any IdP-leg PKCE cookie is issued.
     client, _, login_mock, _ = _build_test_client(enable_pkce=True)
     response = client.get(
         "/auth/oauth/authorize",
@@ -287,14 +272,9 @@ def test_authorize_pkce_provider_rejects_missing_challenge() -> None:
     login_mock.assert_not_awaited()
 
 
-# The mobile branch in the shared complete_login_flow also runs the success path
-# for PKCE providers (OIDC), which share this router and the same mobile branch.
-
-
 def test_mobile_callback_pkce_path_returns_deep_link_with_consumable_code() -> None:
     client, _, login_mock, _ = _build_test_client(enable_pkce=True)
     verifier, challenge = generate_pkce_pair()
-    # authorize sets the IdP-leg PKCE verifier cookie (carried by the client).
     state = _authorize_and_get_state(
         client,
         {

@@ -49,7 +49,6 @@ export default function MarketplaceSyncStatus({
   return (
     <Section flexDirection="row" justifyContent="start" gap={1} height="auto">
       <Badge title={t(`state.${state}`)} color={SYNC_STATE_COLOR[state]} />
-      {/* grow lets the text shrink to the cell and wrap instead of widening it. */}
       <Section grow={1} height="auto" alignItems="start">
         <Text
           font="secondary-body"

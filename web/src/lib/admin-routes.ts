@@ -47,7 +47,6 @@ export interface FeatureFlags {
   tier: Tier | undefined;
   customAnalyticsEnabled: boolean;
   hasSubscription: boolean;
-  // The playground has no billing: the trial is free and sales handles the rest.
   isPlayground: boolean;
   hooksEnabled: boolean;
   queryHistoryEnabled: boolean;
@@ -104,7 +103,6 @@ export interface AdminRouteEntry {
 }
 
 export const ADMIN_ROUTES = {
-  // ── System Configuration (unlabeled section) ──────────────────────
   AI_PROVIDERS: {
     path: "/admin/ai-providers",
     featureKey: PlaygroundRestrictedFeature.LLM_PROVIDERS,
@@ -171,7 +169,6 @@ export const ADMIN_ROUTES = {
       !f.enableCloud && f.customAnalyticsEnabled,
   },
 
-  // ── Agents & Plugins ──────────────────────────────────────────────
   AGENTS: {
     path: "/admin/agents",
     icon: SvgOnyxOctagon,
@@ -213,7 +210,6 @@ export const ADMIN_ROUTES = {
     visibleWhen: null,
   },
 
-  // ── Documents & Knowledge ─────────────────────────────────────────
   CONNECTORS: {
     path: "/admin/connectors",
     icon: SvgLinkedDots,
@@ -285,7 +281,6 @@ export const ADMIN_ROUTES = {
     requiredTier: null,
     visibleWhen: (f: FeatureFlags) => f.vectorDbEnabled,
   },
-  // ── Channels ──────────────────────────────────────────────────────
   SLACK_BOTS: {
     path: "/admin/bots",
     icon: SvgSlack,
@@ -307,7 +302,6 @@ export const ADMIN_ROUTES = {
     visibleWhen: null,
   },
 
-  // ── Permissions ───────────────────────────────────────────────────
   USERS: {
     path: "/admin/users",
     icon: SvgUser,
@@ -354,7 +348,6 @@ export const ADMIN_ROUTES = {
     path: "/admin/oauth-test",
     icon: SvgUserKey,
     title: "OAuth Test",
-    // Deep-link only — main never lists it in the sidebar.
     sidebarLabel: "",
     requiredPermission: Permission.FULL_ADMIN_PANEL_ACCESS,
     section: "",
@@ -362,7 +355,6 @@ export const ADMIN_ROUTES = {
     visibleWhen: null,
   },
 
-  // ── Organization ──────────────────────────────────────────────────
   BILLING: {
     path: "/admin/billing",
     icon: SvgWallet,
@@ -394,8 +386,6 @@ export const ADMIN_ROUTES = {
     requiredTier: null,
     visibleWhen: null,
   },
-  // Business tier gates having *multiple* providers, inside the page itself,
-  // not reaching it.
   SSO_PROVIDERS: {
     path: "/admin/sso-providers",
     featureKey: PlaygroundRestrictedFeature.SSO,
@@ -420,7 +410,6 @@ export const ADMIN_ROUTES = {
     visibleWhen: (f: FeatureFlags) => f.hooksEnabled,
   },
 
-  // ── Usage ─────────────────────────────────────────────────────────
   USAGE: {
     path: "/admin/performance/usage",
     icon: SvgPieChart,
@@ -461,7 +450,6 @@ export const ADMIN_ROUTES = {
     requiredTier: Tier.BUSINESS,
     visibleWhen: (f: FeatureFlags) => f.queryHistoryEnabled,
   },
-  // Tracing config is not supported on multi-tenant cloud.
   TRACING: {
     path: "/admin/tracing",
     icon: SvgBarChart,
@@ -472,7 +460,6 @@ export const ADMIN_ROUTES = {
     requiredTier: null,
     visibleWhen: (f: FeatureFlags) => !f.enableCloud,
   },
-  // Log export reads container-local files; not applicable on multi-tenant cloud.
   EXPORT_LOGS: {
     path: "/admin/export-logs",
     featureKey: PlaygroundRestrictedFeature.LOG_EXPORT,
@@ -484,8 +471,6 @@ export const ADMIN_ROUTES = {
     requiredTier: Tier.ENTERPRISE,
     visibleWhen: (f: FeatureFlags) => !f.enableCloud,
   },
-  // Cloud shares the search cluster across tenants, so it has no status page.
-  // The sandbox node registry is cluster-wide; not on multi-tenant cloud.
   SANDBOX_STATUS: {
     path: "/admin/sandbox",
     icon: SvgServer,
@@ -507,7 +492,6 @@ export const ADMIN_ROUTES = {
     visibleWhen: (f: FeatureFlags) => !f.enableCloud,
   },
 
-  // ── Other (admin-only) ────────────────────────────────────────────
   STANDARD_ANSWERS: {
     path: "/admin/standard-answer",
     featureKey: PlaygroundRestrictedFeature.STANDARD_ANSWERS,
@@ -520,7 +504,6 @@ export const ADMIN_ROUTES = {
     visibleWhen: null,
   },
 
-  // ── Prefix-only entries (layout matching, not sidebar items) ──────
   DOCUMENTS: {
     path: "/admin/documents",
     icon: SvgEmpty,
@@ -558,7 +541,6 @@ export function sidebarItem(route: AdminRouteEntry) {
 export const VECTOR_DB_REQUIRED_ROUTE_PREFIXES: readonly string[] = [
   ADMIN_ROUTES.INDEXING_STATUS.path,
   ADMIN_ROUTES.CONNECTORS.path,
-  // Covers /sets, /explorer, and /feedback — all require a vector DB.
   ADMIN_ROUTES.DOCUMENTS.path,
   ADMIN_ROUTES.INDEX_SETTINGS.path,
   "/admin/connector",

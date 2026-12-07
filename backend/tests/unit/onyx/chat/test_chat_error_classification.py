@@ -86,7 +86,6 @@ class TestEmptyLlmResponseClassification:
         assert err.is_retryable is False
         assert err.finish_reason == "content_filter"
         assert "declined" in err.client_error_msg.lower()
-        # Anthropic-specific fallback suggestion from the issue.
         assert "Claude Opus 4.8" in err.client_error_msg
 
     @pytest.mark.parametrize("finish_reason", sorted(_REFUSAL_FINISH_REASONS))

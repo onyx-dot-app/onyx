@@ -37,7 +37,6 @@ func code(r pb.ErrorReason) codes.Code {
 	}
 }
 
-// apiError returns a gRPC status with an ErrorInfo detail.
 func apiError(r pb.ErrorReason, format string, args ...any) error {
 	st := status.New(code(r), r.String()+": "+fmt.Sprintf(format, args...))
 	if d, err := st.WithDetails(&errdetails.ErrorInfo{Reason: r.String(), Domain: ErrorDomain}); err == nil {
@@ -46,7 +45,6 @@ func apiError(r pb.ErrorReason, format string, args ...any) error {
 	return st.Err()
 }
 
-// execError maps an execs error to a gRPC status.
 func execError(err error) error {
 	var se *execs.StartError
 	switch {
@@ -65,8 +63,6 @@ func execError(err error) error {
 	case errors.As(err, &se):
 		return apiError(pb.ErrorReason_START_FAILED, "%v", err)
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
-		// Keep the context's code (CANCELED or DEADLINE_EXCEEDED), and add
-		// the ErrorInfo that every daemon error has.
 		st := status.FromContextError(err)
 		if d, derr := st.WithDetails(&errdetails.ErrorInfo{Reason: pb.ErrorReason_INTERNAL.String(), Domain: ErrorDomain}); derr == nil {
 			st = d

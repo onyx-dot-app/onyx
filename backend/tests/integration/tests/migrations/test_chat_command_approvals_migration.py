@@ -57,7 +57,6 @@ def engine(user_ids: list[UUID]) -> Generator[Engine, None, None]:
     finally:
         try:
             _migrate("upgrade", "head")
-            # The approval rows go with their sessions.
             with engine.begin() as conn:
                 for statement in (
                     "DELETE FROM chat_session WHERE user_id = ANY(:ids)",

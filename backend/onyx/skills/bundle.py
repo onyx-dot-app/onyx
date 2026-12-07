@@ -42,17 +42,10 @@ _MIB: Final[int] = 1024 * 1024
 DEFAULT_PER_FILE_MAX_BYTES: Final[int] = 25 * _MIB
 DEFAULT_TOTAL_MAX_BYTES: Final[int] = 100 * _MIB
 DEFAULT_ZIP_MAX_BYTES: Final[int] = 25 * _MIB
-# Each new version stores its SKILL.md text in the database.
 SKILL_MD_MAX_BYTES: Final[int] = 256 * 1024
-# Saved bundles are read up to this many ZIP bytes; before the ZIP limit, uploads
-# were capped at the expanded total.
 STORED_ZIP_MAX_BYTES: Final[int] = DEFAULT_TOTAL_MAX_BYTES
-# The ZIP file list limits also bound how many entries a bundle holds. Saved
-# bundles can predate the upload limit, so they get a larger one.
 ZIP_DIRECTORY_MAX_BYTES: Final[int] = 1 * _MIB
 STORED_ZIP_DIRECTORY_MAX_BYTES: Final[int] = 4 * _MIB
-# The fixed part of each entry's record in a ZIP file list (the central
-# directory header), besides its path.
 ZIP_FILE_RECORD_BYTES: Final[int] = 46
 
 SkillBundleLimit = Literal[
@@ -207,7 +200,6 @@ def read_stored_bundle(zip_bytes: bytes) -> tuple[str, list[SkillBundleFile]]:
                 OnyxErrorCode.INTERNAL_ERROR,
                 "Stored skill bundle is missing SKILL.md.",
             ) from exc
-        # A damaged member fails its CRC or decompression only when read.
         except (zipfile.BadZipFile, zlib.error) as exc:
             raise OnyxError(
                 OnyxErrorCode.INTERNAL_ERROR,
@@ -632,8 +624,6 @@ def normalize_custom_bundle(
         )
 
         wrapper_path_prefix = "" if wrapper_prefix is None else f"{wrapper_prefix}/"
-        # With NUL for "/", a path sorts directly before every path under it, so
-        # neighbors show each conflict without building the set of parent paths.
         entries: list[tuple[str, bool, str]] = []
         for info, normalized in normalized_infos:
             if (

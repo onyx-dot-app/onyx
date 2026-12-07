@@ -67,24 +67,17 @@ class _BoundedRetry(Retry):
         return bound_server_wait(retry_after, "youtrack")
 
 
-# urllib3 honors Retry-After on 429 and backs off on 5xx.
 _RETRY: Retry = _BoundedRetry(
     total=8,
     backoff_factor=2,
     status_forcelist=(429, 500, 502, 503, 504),
     allowed_methods=frozenset({"GET"}),
 )
-# A full issue carries comments and custom fields, so it pages smaller than
-# the three-field slim walk.
 ISSUE_PAGE_SIZE: int = 100
 SLIM_PAGE_SIZE: int = 1000
 _LISTING_PAGE_SIZE: int = 500
-# Each page re-reads the last tenth of the previous one, which absorbs that
-# many deletions between two requests.
 _PAGE_OVERLAP_DIVISOR: int = 10
-# A walk still paging past this is a server that ignores $skip.
 _MAX_PAGES: int = 100_000
-# Listings (projects, users, one issue's comments) are held in memory whole.
 _MAX_LISTED_ITEMS: int = 250_000
 
 _USER_FIELDS: str = "id,login,fullName,email,banned,guest,userType(id)"
@@ -167,7 +160,6 @@ class YouTrackSourceOperations(SourceOperations):
         session.headers.update(
             {"Authorization": f"Bearer {token}", "Accept": "application/json"}
         )
-        # Mounted on the API root only, so a redirect elsewhere gets no retries.
         session.mount(api_root, HTTPAdapter(max_retries=_RETRY))
         connector_http_session(session)
         self._session_cache = (session, api_root)
@@ -191,8 +183,6 @@ class YouTrackSourceOperations(SourceOperations):
                 f"The YouTrack token cannot read {path}: {_error_detail(response)}"
             )
         if response.is_redirect:
-            # A redirect usually means the base URL lacks the Server context
-            # path. Following it could send the token to another host.
             location: str = response.headers.get("Location", "")
             raise ConnectorValidationError(
                 f"YouTrack redirected {path} to "

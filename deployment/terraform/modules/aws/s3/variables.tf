@@ -134,11 +134,6 @@ variable "s3_vpc_endpoint_id" {
   default     = ""
 }
 
-# When non-null these override the value the public_access_block resource
-# would otherwise inherit from allow_anonymous_read. Lets a caller keep
-# anonymous-read wiring (policy + AES256) while still locking the bucket's
-# block-public-policy / restrict-public-buckets bits down at the account
-# level.
 variable "block_public_policy" {
   description = "Override for aws_s3_bucket_public_access_block.block_public_policy. Null = derive from allow_anonymous_read."
   type        = bool

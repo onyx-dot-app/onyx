@@ -116,9 +116,6 @@ def check_skill_limit(db_session: Session, user_id: UUID) -> Iterator[None]:
         raise skill_limit_error(total_after)
 
 
-# --- Users past the write limit ------------------------------------------------
-
-
 def users_past_write_limit(db_session: Session) -> list[UserPastWriteLimit]:
     """Active users past the write limit (500 MB or 5,000 files), largest
     first."""

@@ -53,7 +53,6 @@ function step(tabIndex: number): TransformedStep {
   };
 }
 
-// Parallel calls render as one step each, in order.
 const parallelTurn: TurnGroup[] = [
   { turnIndex: 0, steps: [step(0)] },
   { turnIndex: 0, steps: [step(1)] },
@@ -96,7 +95,6 @@ const command: Packet[] = [
     obj: { type: PacketType.EXEC_OUTPUT_DELTA, text: "all tests passed" },
   },
 ];
-// More steps than a hoisted run has, so they collapse into one run card.
 const longRun: TurnGroup[] = [
   ...Array.from({ length: MAX_HOISTED_STEPS }, (_, index) => ({
     turnIndex: index,
@@ -138,12 +136,10 @@ describe("AgentTimeline's handover to the run card", () => {
       )
     );
 
-    // The card's title names the running step, so both buttons share a name.
     expect(
       cardHeader().getByRole("button", { name: /Running npm/, expanded: true })
     ).toBeInTheDocument();
     expect(screen.getByText("all tests passed")).toBeVisible();
-    // Focus follows the step into the run card.
     expect(
       commandStep().getByRole("button", { name: /Running npm/ })
     ).toHaveFocus();
@@ -371,8 +367,6 @@ describe("AgentTimeline's collapsed run card", () => {
         />
       );
       now += 40_000;
-      // The sixth step and the stop arrive together: the run card first
-      // mounts settled.
       view.rerender(
         <AgentTimeline
           turnGroups={longRun}

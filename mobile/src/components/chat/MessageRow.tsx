@@ -1,4 +1,3 @@
-// Memoized on packet count, not array identity: a row re-renders only when its own packets grow.
 import { Fragment, memo, useMemo, useState } from "react";
 import { View } from "react-native";
 
@@ -33,7 +32,6 @@ import { usePacedTurnGroups } from "@/hooks/timeline/usePacedTurnGroups";
 import { usePacketProcessor } from "@/hooks/timeline/usePacketProcessor";
 import { useToolCards } from "@/hooks/useToolCards";
 
-// Non-final display groups don't complete the message.
 const NOOP = (): void => {};
 const GENERATED_IMAGE_SIZE = 160;
 
@@ -55,7 +53,6 @@ function UserMessage({ node }: { node: Message }) {
   );
 }
 
-// Web ErrorBanner. No regenerate action yet.
 function ErrorMessage({ node }: { node: Message }) {
   return (
     <View className="py-6">
@@ -99,7 +96,6 @@ function AssistantMessage({
     onRenderComplete,
   } = usePacketProcessor(node.packets, node.nodeId);
 
-  // Withholds the answer until every step has been revealed.
   const { pacedTurnGroups, pacedDisplayGroups, pacedFinalAnswerComing } =
     usePacedTurnGroups(
       toolTurnGroups,
@@ -115,7 +111,6 @@ function AssistantMessage({
     () => typedAnswerShownBy(toolQuestions),
     [toolQuestions],
   );
-  // Each card follows the answer text of its own and earlier turns.
   const sectionEntries = useMemo(
     () =>
       orderCardsByTurn(pacedDisplayGroups, [
@@ -132,8 +127,6 @@ function AssistantMessage({
       ]),
     [pacedDisplayGroups, toolApprovals, toolQuestions],
   );
-  // An approval decision comes before an answer, since the server refuses a typed answer while an
-  // approval of the response waits.
   const awaitingUser = toolApprovals.some(
     (approval) => approval.status === "pending",
   )
@@ -144,27 +137,19 @@ function AssistantMessage({
   const lastDisplayGroup = pacedDisplayGroups[pacedDisplayGroups.length - 1];
 
   const [sourcesOpen, setSourcesOpen] = useState(false);
-  // Which step's text the full-text reader is showing. Owned here, not in the step: the timeline
-  // auto-collapses when the answer starts, which would unmount the step mid-read.
   const [fullTextKey, setFullTextKey] = useState<string | null>(null);
   const hasDisplayContent = pacedDisplayGroups.length > 0;
 
-  // Re-derived every flush so the reader keeps up with a step that is still streaming; parking the
-  // string at open time would freeze the body and make Copy yield a truncated prefix.
   const fullText = useMemo(
     () => resolveGroupReasoning(processed.groupedPacketsMap, fullTextKey),
     [fullTextKey, processed],
   );
 
-  // Only after the answer completes, to avoid mid-stream layout shift.
   const sources = useMemo(
     () => (processed.isComplete ? selectSources(processed) : null),
     [processed],
   );
 
-  // Keyed on the maps, not on web's `citations.length` proxy: web gets away with a count because it
-  // mutates one map in place, but mobile rebuilds state each flush, so a count would pin a stale map
-  // and a re-cited document would resolve against old metadata.
   const chatState = useMemo<FullChatState>(
     () => ({
       agent,
@@ -176,7 +161,6 @@ function AssistantMessage({
     [agent, processed.citationMap, processed.documentMap],
   );
 
-  // The timeline owns the loading state, so there's no separate spinner here.
   return (
     <View className="gap-12 py-6">
       <AgentTimeline
@@ -193,7 +177,6 @@ function AssistantMessage({
         codeModeWorking={codeModeWorking}
         awaitingUser={awaitingUser}
       />
-      {/* Images from every image generation step lead the answer. */}
       {generatedImages.length > 0 ? (
         <View className="flex-row flex-wrap gap-8 px-12">
           {generatedImages.map((image) => (
@@ -207,7 +190,6 @@ function AssistantMessage({
         </View>
       ) : null}
       {sectionEntries.length > 0 ? (
-        // px-12 aligns the answer under the avatar rail (web's px-3).
         <View className="gap-12 px-12">
           {sectionEntries.map((entry) => {
             if (entry.kind === "card") {
@@ -235,7 +217,6 @@ function AssistantMessage({
                 chatState={chatState}
                 messageNodeId={node.nodeId}
                 hasTimelineThinking={pacedTurnGroups.length > 0 || hasSteps}
-                // Only the last group completes the message.
                 onComplete={
                   displayGroup === lastDisplayGroup ? onRenderComplete : NOOP
                 }
@@ -303,7 +284,6 @@ function MessageRowComponent({
 }) {
   if (node.type === "user") return <UserMessage node={node} />;
   if (node.type === "error") return <ErrorMessage node={node} />;
-  // The follow-up answer after it renders the agents' results.
   if (node.type === "agent_results") return null;
   return <AssistantMessage node={node} agent={agent} />;
 }

@@ -41,10 +41,7 @@ export default function GraphQLFields({
 }: GraphQLFieldsProps) {
   const t = useTranslations("admin.integrations.add.graphql");
   const tAdd = useTranslations("admin.integrations.add");
-  // True from a file pick until its text arrives, so an empty file is told
-  // apart from the clear button, which also reports "".
   const readingFileRef = useRef(false);
-  // An upload over the limit; `importError` shows its error until it is removed.
   const [rejected, setRejected] = useState(false);
 
   /** Applies the schema when it fits; false when it is over the limit. */
@@ -88,8 +85,6 @@ export default function GraphQLFields({
             value={draft.endpoint_url}
             variant={disabled ? "disabled" : "primary"}
             onChange={(event) => {
-              // An edit discards a failed introspection; a refused upload
-              // stays until it is replaced or removed.
               if (!rejected) onImportErrorChange(null);
               onChange({ ...draft, endpoint_url: event.target.value });
             }}
@@ -132,16 +127,12 @@ export default function GraphQLFields({
               setValue={(text) => {
                 const fromFile = readingFileRef.current;
                 readingFileRef.current = false;
-                // A blank or unreadable file or a blank paste is a failed
-                // load; a clear keeps the schema.
                 const failed = !text.trim() && (fromFile || text !== "");
                 setRejected(failed);
                 if (text.trim()) setSchema(text);
                 else onImportErrorChange(failed ? t("schema.required") : null);
               }}
             />
-            {/* A refused or unreadable file is never attached, so the control
-                has no clear button; this one keeps the current schema. */}
             {rejected && importError !== null && (
               <Button
                 type="button"

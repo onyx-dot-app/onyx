@@ -94,8 +94,6 @@ export default function CustomizePluginsPage() {
   const enablement = usePluginEnablement(skills.refresh, (skill) => {
     if (needsAttention(skill.plugin?.needs ?? [])) setTurnedOn(skill);
   });
-  // The admin panel lists every plugin; elsewhere installed plugins are
-  // groups and the rest are the catalog.
   const [groups, notInstalled] = useMemo(() => {
     const options = { userEmail, query, locale };
     return [
@@ -107,13 +105,10 @@ export default function CustomizePluginsPage() {
     ];
   }, [entries, userEmail, query, locale, panel]);
 
-  // A plugin from a marketplace comes from that marketplace; every other one
-  // is the organization's.
   const organization = adminTableCopy("organizationLibrary");
   const sourceOf = (entry: MemberPluginEntry) =>
     entry.marketplace?.name ?? organization;
 
-  // The table keeps the entries' order: by name.
   const shownIds = new Set(
     PLUGIN_GROUPS.flatMap((group) => groups[group].map((entry) => entry.id))
   );
@@ -228,8 +223,6 @@ export default function CustomizePluginsPage() {
             <Button icon={SvgUploadCloud} onClick={uploadPlugin}>
               {t("plugins.empty.upload")}
             </Button>
-            {/* Only once the list loads empty: no flash for users who already
-                have marketplaces. */}
             {marketplaceList.marketplaces?.length === 0 && (
               <Button
                 prominence="secondary"
@@ -312,8 +305,6 @@ export default function CustomizePluginsPage() {
       id: entry.id,
       icon: skillIcon(entry.skill),
       title: entry.name,
-      // A plugin with a skill that does not load says which plugin keeps
-      // the name.
       description: entry.skill.name_in_use
         ? nameInUseCopy(entry.skill.name_in_use)
         : subtitle
@@ -328,7 +319,6 @@ export default function CustomizePluginsPage() {
   }
   const installed: CatalogGroup[] = PLUGIN_GROUPS.map((group) => ({
     title: t(`skills.groups.${group}`),
-    // Two marketplaces can hold a plugin of one name.
     items: groups[group].map((entry) =>
       card(
         entry,
@@ -341,8 +331,6 @@ export default function CustomizePluginsPage() {
       )
     ),
   }));
-  // Each marketplace is a source; organization-wide and shared plugins are
-  // both "Shared with you", the first source after All.
   const sharedTitle = t("skills.groups.shared");
   const toAdd = PLUGIN_GROUPS.flatMap((group) =>
     notInstalled[group].map((entry) => ({
@@ -372,8 +360,6 @@ export default function CustomizePluginsPage() {
           },
         })),
     }));
-  // The installed plugins are in the sidebar and one click away; the page is
-  // the catalog of the ones to install, by source.
   return (
     <CustomizeCatalog
       tab="plugins"

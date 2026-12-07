@@ -61,20 +61,12 @@ export default function MultiModelSelector({
 }: MultiModelSelectorProps) {
   const t = useTranslations("chat.modelSelector");
   const [open, setOpen] = useState(false);
-  // The pill whose switch list is open; null for the add list.
   const [replacingIndex, setReplacingIndex] = useState<number | null>(null);
-  // Remounts the content per open, so a menu opened over another starts on its list.
   const [menuKey, setMenuKey] = useState(0);
-  // A removal unmounts the content with no exit animation; the next open resets it.
   const [closedByRemoval, setClosedByRemoval] = useState<boolean>(false);
   const isPresent = useIsPresent();
   const rowRef = useRef<HTMLDivElement>(null);
-  // The opener's rect frozen at open: a pick can move or unmount the opener
-  // (pills prepend, + hides at max, a replaced pill remounts) while the menu fades.
-  // Only a window resize while open re-measures it, since that reflows the row.
   const openerRef = useRef<HTMLElement | null>(null);
-  // The element outside the row that had focus at open: the composer, when
-  // Cmd/Ctrl+/ or `/model` clicks the pill from code.
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const openerRectRef = useRef<DOMRect>(new DOMRect());
   const anchorRef = useRef<PopoverAnchor>({
@@ -105,8 +97,6 @@ export default function MultiModelSelector({
     reasoningManager
   );
 
-  // Mirror the data source used by `ModelSelectorContent` so the selector is
-  // disabled precisely when the popover would render "No models found".
   const { llmProviders, isLoading } = useLanguageModelsForCurrentAgent();
   const noModelsToSelect = useMemo(
     () => !isLoading && buildLlmOptions(llmProviders).length === 0,
@@ -117,8 +107,6 @@ export default function MultiModelSelector({
   const canAdd: boolean =
     multiModelAllowed && selectedModels.length < MAX_MODELS;
 
-  // Container-level tooltip carries only the disabled reason. The add button
-  // labels itself, so an enabled row shows no tooltip outside the button.
   const selectorTooltip = noModelsToSelect
     ? t("multiModel.noModels.tooltip")
     : undefined;
@@ -163,7 +151,6 @@ export default function MultiModelSelector({
   };
 
   const handleSelect = (option: LLMOption) => {
-    // The content still takes clicks while it fades out after a pick.
     if (!open) return;
     const key = llmOptionKey(option);
 
@@ -178,7 +165,6 @@ export default function MultiModelSelector({
       (m) => llmOptionKey(m) === key
     );
     if (existingIndex >= 0) {
-      // The sole model stays: single-model chat always needs one.
       if (!isMultiModel) return;
       onRemove(existingIndex);
     } else {
@@ -189,9 +175,7 @@ export default function MultiModelSelector({
   };
 
   const openPicker = (element: HTMLElement, index: number | null) => {
-    // `pointer-events-none` only blocks the mouse; guard the keyboard path too.
     if (noModelsToSelect) return;
-    // A second click on the open menu's own opener puts it away.
     if (open && replacingIndex === index) {
       handleOpenChange(false);
       return;
@@ -221,7 +205,6 @@ export default function MultiModelSelector({
     onRemove(index);
   };
 
-  // A multi-model pill's last foreground icon is its x.
   const isRemoveIcon = (pill: Element, target: EventTarget | null): boolean => {
     if (!isMultiModel) return false;
     const icons = pill.querySelectorAll(".interactive-foreground-icon");
@@ -229,8 +212,6 @@ export default function MultiModelSelector({
     return !!lastIcon && target instanceof Node && lastIcon.contains(target);
   };
 
-  // Radix Popover runs its outside-pointerdown dismissal at the document click,
-  // after a + or pill onClick opened its menu; the row's buttons own their close instead.
   const keepOpenForRowButton = (
     event: CustomEvent<{ originalEvent: Event }>
   ) => {
@@ -241,8 +222,6 @@ export default function MultiModelSelector({
     event.preventDefault();
   };
 
-  // With no Popover.Trigger, Radix returns focus nowhere when the menu
-  // closes. Give it back unless the user already moved it.
   const returnFocus = (event: Event) => {
     const target = returnFocusRef.current;
     if (!target?.isConnected || document.activeElement !== document.body) {
@@ -254,8 +233,6 @@ export default function MultiModelSelector({
 
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
-      {/* Disabled state blocks pointer events on children only, so the
-          container stays hoverable and this Tooltip can surface the reason. */}
       <Tooltip tooltip={selectorTooltip} side="top">
         <div
           ref={rowRef}

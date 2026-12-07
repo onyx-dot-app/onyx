@@ -8,10 +8,6 @@ import {
   useAncestorDims,
 } from "@opal/core/disabled/context";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 interface DisabledProps extends WithoutStyles<
   React.HTMLAttributes<HTMLDivElement>
 > {
@@ -56,10 +52,6 @@ interface DisabledProps extends WithoutStyles<
   children?: React.ReactNode;
 }
 
-// ---------------------------------------------------------------------------
-// Disabled
-// ---------------------------------------------------------------------------
-
 /**
  * Wrapper component that applies baseline disabled CSS (opacity, cursor,
  * pointer-events) to its children, and, unless `allowClick` is set, disables
@@ -95,10 +87,6 @@ function Disabled({
   const ancestorDims = useAncestorDims();
   const showTooltip = disabled && tooltip && !tooltipHidden;
   const enableClick = allowClick || showTooltip;
-  // The CSS only blocks the pointer. A disabled fieldset also takes the form
-  // controls inside out of the tab order and stops keyboard input. It is
-  // always rendered, so toggling `disabled` does not remount the children.
-  // `allowClick` keeps the children interactive, so it keeps the keyboard.
   const blockKeyboard: boolean = Boolean(disabled) && !allowClick;
 
   const wrapper = (
@@ -123,7 +111,6 @@ function Disabled({
         {showTooltip ? toPlainString(tooltip) : ""}
       </span>
       <fieldset disabled={blockKeyboard} className="contents">
-        {/* Always rendered, so toggling `disabled` does not remount. */}
         <AncestorDimsContext.Provider value={ancestorDims || Boolean(disabled)}>
           {children}
         </AncestorDimsContext.Provider>
@@ -131,9 +118,6 @@ function Disabled({
     </div>
   );
 
-  // The tooltip wraps the region whenever one is given, and is suppressed
-  // while enabled. Adding the wrapper only while disabled would change the
-  // element tree on each toggle and remount the children.
   if (!tooltip) return wrapper;
 
   return (

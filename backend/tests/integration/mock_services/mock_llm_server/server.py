@@ -199,7 +199,6 @@ def _sse(
             ):
                 if time.monotonic() >= deadline:
                     raise TimeoutError("mock LLM stream gate was not released")
-                # Whitespace reaches adapters that discard empty transport heartbeats.
                 yield _delta(model, {"content": " "})
     if reply.error_after_text is not None:
         error = {"message": reply.error_after_text, "type": "server_error"}
@@ -209,7 +208,6 @@ def _sse(
         function = {"name": call.name, "arguments": ""}
         opening = {"index": index, "id": call.id, "type": "function"}
         yield _delta(model, {"tool_calls": [{**opening, "function": function}]})
-    # Argument fragments interleave across calls, as parallel calls stream.
     fragments = [_fragments(json.dumps(call.arguments)) for call in reply.tool_calls]
     for position in range(max((len(f) for f in fragments), default=0)):
         for index, call_fragments in enumerate(fragments):
@@ -258,7 +256,6 @@ def _error(message: str, status_code: int = 400) -> JSONResponse:
 
 
 def create_app() -> FastAPI:
-    # Every route is async, so all state access runs on the event loop thread.
     scripts: dict[str, _Entry] = {}
     app = FastAPI(title="mock-llm-server")
 
@@ -315,8 +312,6 @@ def create_app() -> FastAPI:
         recorded = _parse_request(body)
         entry.requests.append(recorded)
         reply = _serve(entry, recorded)
-        # Onyx retries a 400 whose message names a request parameter, so the
-        # message never quotes the prompt or names a parameter.
         if reply is None and recorded.error == "no reply matched":
             return _error("mock_llm_server: no scripted reply matched this request")
         if reply is None:

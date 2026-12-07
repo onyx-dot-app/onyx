@@ -25,8 +25,6 @@ export class AgentEditorPage {
     this.instructionsInput = page.locator('textarea[name="instructions"]');
     this.descriptionInput = page.locator('textarea[name="description"]');
     this.createButton = page.getByRole("button", { name: "Create" });
-    // The Default Model picker is a select inside its labelled row; its
-    // list is portalled, so the listbox is found from the page.
     this.defaultModelTrigger = page
       .locator("label")
       .filter({ hasText: "Default Model" })
@@ -36,10 +34,6 @@ export class AgentEditorPage {
       name: "Select model",
     });
   }
-
-  // ---------------------------------------------------------------------------
-  // Navigation
-  // ---------------------------------------------------------------------------
 
   async goto(): Promise<void> {
     await this.page.goto("/app/agents/create");
@@ -67,10 +61,6 @@ export class AgentEditorPage {
     await expect(this.nameInput).toBeVisible();
   }
 
-  // ---------------------------------------------------------------------------
-  // Form
-  // ---------------------------------------------------------------------------
-
   async fill(details: {
     name: string;
     description?: string;
@@ -93,7 +83,6 @@ export class AgentEditorPage {
     await this.defaultModelTrigger.click();
     await expect(this.defaultModelListbox).toBeVisible();
 
-    // Providers are foldable groups; a folded group still shows its title.
     for (const option of expected.visible) {
       await expect(this.defaultModelListbox).toContainText(option);
     }

@@ -23,9 +23,6 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# Extend the chain lease only if we still own it (marker value == our token).
-# Returns 1 when owned+extended, 0 otherwise. Prevents a task whose lease lapsed
-# (and whose chain a later beat has replaced) from extending someone else's lease.
 _REFRESH_IF_OWNED = """
 if redis.call('get', KEYS[1]) == ARGV[1] then
     return redis.call('expire', KEYS[1], ARGV[2])
@@ -34,7 +31,6 @@ else
 end
 """
 
-# Release the chain marker only if we still own it.
 _RELEASE_IF_OWNED = """
 if redis.call('get', KEYS[1]) == ARGV[1] then
     return redis.call('del', KEYS[1])
@@ -117,8 +113,6 @@ def perform_ttl_management_task(
     if not owns_chain:
         return
 
-    # The chain carries the limit it started with, so a limit cleared since
-    # then has to end it here.
     if load_settings().maximum_chat_retention_days is None:
         _release_chain_if_owned(redis_client, chain_token)
         return
@@ -146,8 +140,6 @@ def perform_ttl_management_task(
                 session_id,
             )
 
-    # A full batch means more expired sessions probably remain; continue the
-    # chain. Otherwise the backlog is drained — release the marker (if we own it).
     if len(old_chat_sessions) == CHAT_TTL_DELETE_BATCH_SIZE:
         try:
             self.app.send_task(
@@ -195,8 +187,6 @@ def check_ttl_management_task(self: Task, *, tenant_id: str) -> None:
 
     redis_client = get_redis_client(tenant_id=tenant_id)
     chain_token = uuid.uuid4().hex
-    # Claim the chain. If the marker is already set, a chain is in flight (its
-    # active task may not be sitting in the queue), so don't start another.
     if not redis_client.set(
         OnyxRedisLocks.CHAT_TTL_CHAIN_ACTIVE,
         chain_token,
@@ -218,6 +208,5 @@ def check_ttl_management_task(self: Task, *, tenant_id: str) -> None:
             expires=CELERY_CHAT_TTL_DELETE_TASK_EXPIRES,
         )
     except Exception:
-        # Roll back the claim so the next beat can start the chain.
         _release_chain_if_owned(redis_client, chain_token)
         raise

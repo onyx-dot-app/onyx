@@ -178,7 +178,6 @@ def _tool_record(
 ) -> ToolCallInfo:
     data = tool_response.details if tool_response else None
     sources = tool_result_sources(data)
-    # Artifacts of nested calls belong to the call that made them.
     parts = (
         [part.details for part in tool_result_parts(tool_response)]
         if tool_response
@@ -196,7 +195,6 @@ def _tool_record(
         if isinstance(part, LlmPythonExecutionResult)
         for file in part.generated_files
     ] or None
-    # Custom tools save image/CSV blobs and return their ids.
     generated_file_ids = [
         file_id
         for part in parts
@@ -220,7 +218,7 @@ def _tool_record(
         tool_name=tool_call.name,
         tool_call_id=tool_call.id,
         tool_id=tool_id,
-        reasoning_tokens=output.thinking,  # Calls from one assistant message share its thinking.
+        reasoning_tokens=output.thinking,
         tool_call_arguments=tool_arguments_for_display(tool_call),
         tool_call_response=tool_response.text if tool_response else "",
         search_docs=sources.displayed if sources is not None else None,
@@ -427,7 +425,6 @@ class ResponsePresenter:
         self.layout = ResponseLayout()
         self.renderers: dict[str, MessageRenderer] = {}
         self.tools: dict[tuple[str, str, str], ToolRenderer] = {}
-        # By run ID, the documents of the run's steps so far.
         self.run_documents: dict[str, RunDocuments] = {}
 
     def replay(
@@ -513,8 +510,6 @@ class ResponsePresenter:
             tool = self.tools.get(key)
             amended = isinstance(event, ToolResultAmendedEvent)
             if tool is None:
-                # A call that this stream did not draw gets an open card, which
-                # later events of the call reuse. An amended result completes it.
                 renderer = self.renderers.get(event.run_id)
                 tool = self.tools[key] = tool_renderer(
                     event.tool_call,
@@ -526,7 +521,6 @@ class ResponsePresenter:
                 )
             output = tool.amend(event.result) if amended else tool.consume(event)
         elif isinstance(event, AgentEndEvent):
-            # The response owner reports classified failures separately.
             for key in tuple(self.tools):
                 if key[0] == event.run_id:
                     output.extend(self.tools.pop(key).complete(None))
@@ -618,12 +612,9 @@ def replay_response(
                 and isinstance(details, SearchDocsResponse)
                 and record is not None
             ):
-                # Saved document IDs support citation and source-card links.
                 search = details.model_copy(update={"search_docs": record.search_docs})
                 result = result.model_copy(update={"details": search})
             elif result is not None and details is not None:
-                # Nested results keep documents as citation numbers; the call's
-                # saved documents and the response's documents refill them.
                 saved_documents = record.search_docs if record is not None else []
                 restored = restored_result_details(
                     details,
@@ -700,7 +691,6 @@ def replay_response(
                         )
                     )
             for child in response.child_runs:
-                # Agent tools start background runs, whose output arrives separately.
                 if (
                     call.name in AGENT_START_TOOL_NAMES
                     or child.parent_message_id != message_id

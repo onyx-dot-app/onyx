@@ -98,7 +98,6 @@ def main() -> None:
     try:
         own_data = _request("GET", f"/repos/{repo}/actions/runs/{run_id}", token)
         own = Run.from_api(own_data)
-        # Unfinished runs are the most recent ones, so the first page is enough.
         listing = _request(
             "GET",
             f"/repos/{repo}/actions/workflows/{own_data['workflow_id']}/runs"
@@ -123,7 +122,6 @@ def main() -> None:
         try:
             _request("POST", f"/repos/{repo}/actions/runs/{cancel_id}/cancel", token)
         except (OSError, http.client.HTTPException) as error:
-            # 409 means the run finished after the listing.
             print(f"::warning::Could not cancel run {cancel_id}: {error}")
 
 

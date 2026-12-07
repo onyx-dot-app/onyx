@@ -8,7 +8,6 @@ class NotionSearchObjectType(str, Enum):
     """The object type a search returns (the ``filter.value`` of ``search``)."""
 
     PAGE = "page"
-    # Search returns data sources, not databases, since API version 2025-09-03.
     DATA_SOURCE = "data_source"
 
 

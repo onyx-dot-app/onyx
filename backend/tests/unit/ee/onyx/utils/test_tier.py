@@ -112,9 +112,7 @@ class TestTierFromLicenseMetadata:
         [
             (CustomerTier.BUSINESS, Tier.BUSINESS),
             (CustomerTier.ENTERPRISE, Tier.ENTERPRISE),
-            # back-compat: legacy license without customer_tier → ENTERPRISE
             (None, Tier.ENTERPRISE),
-            # back-compat: unrecognized future tier value → ENTERPRISE
             ("UNRECOGNIZED_FUTURE_TIER", Tier.ENTERPRISE),
         ],
         ids=[

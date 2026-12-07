@@ -66,8 +66,6 @@ class TestGetChatSessionsByUser:
 
         db_session = MagicMock(spec=Session)
 
-        # First execute: returns all sessions
-        # Second execute: returns only the valid session's ID (has non-system msgs)
         mock_result_1 = MagicMock()
         mock_result_1.scalars.return_value.all.return_value = [
             valid_session,
@@ -111,8 +109,6 @@ class TestGetChatSessionsByUser:
 
         assert len(result) == 1
         assert result[0].id == recent_session.id
-        # Should only have been called once — no second query needed
-        # because the recent session is within the leeway window
         assert db_session.execute.call_count == 1
 
     def test_include_failed_chats_skips_filtering(
@@ -137,7 +133,6 @@ class TestGetChatSessionsByUser:
         )
 
         assert len(result) == 2
-        # Only one DB call — no second query for message validation
         assert db_session.execute.call_count == 1
 
     def test_limit_applied_after_filtering(
@@ -166,7 +161,6 @@ class TestGetChatSessionsByUser:
         )
 
         assert len(result) == 2
-        # Should be the first 2 valid sessions (order preserved)
         assert result[0].id == sessions[0].id
         assert result[1].id == sessions[1].id
 

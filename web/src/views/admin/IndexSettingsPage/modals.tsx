@@ -34,13 +34,6 @@ import {
 } from "@/views/admin/IndexSettingsPage/shared";
 import { useModalClose } from "@opal/components";
 
-// ---------------------------------------------------------------------------
-// Shared modal shell — reads `isValid`, `isSubmitting`, `submitForm` from the
-// surrounding Formik context. Every modal in this file is wrapped in a
-// `<Formik>` whose schema enforces field-level validation and whose
-// `onSubmit` toasts backend errors instead of showing inline cards.
-// ---------------------------------------------------------------------------
-
 interface ModalShellProps {
   provider: EmbeddingProvider;
   isEditing: boolean;
@@ -95,18 +88,6 @@ function ModalShell({ provider, isEditing, children }: ModalShellProps) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Tests credentials against the backend then persists them if the test passes.
-// Returns the test result on success so callers can chain their own follow-up
-// (e.g. staging a freshly-defined LiteLLM model). `dimension` is the test
-// vector length, or null when no test ran. On failure, toasts the error and
-// returns `null`.
-//
-// `apiUrl`, `apiVersion`, `deploymentName` default to "" / null so simple
-// providers (OpenAI / Cohere / Voyage / Google) only have to pass `apiKey`
-// and the `modelName` the test embeds with.
-// ---------------------------------------------------------------------------
-
 interface ProviderTestResult {
   dimension: number | null;
 }
@@ -151,10 +132,6 @@ async function testAndSaveProviderCredentials({
   }
 }
 
-// ---------------------------------------------------------------------------
-// Shared props
-// ---------------------------------------------------------------------------
-
 interface ProviderModalProps {
   provider: EmbeddingProvider;
   existingCredentials?: ConfiguredEmbeddingProvider;
@@ -173,10 +150,6 @@ interface ProviderModalProps {
    */
   onSubmit: (req?: EmbeddingModelRequest) => void;
 }
-
-// ---------------------------------------------------------------------------
-// Standard provider modal (OpenAI, Cohere, Voyage)
-// ---------------------------------------------------------------------------
 
 interface StandardFormValues {
   apiKey: string;
@@ -227,10 +200,6 @@ function StandardProviderModal({
     </Formik>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Google
-// ---------------------------------------------------------------------------
 
 interface GoogleFormValues {
   apiKey: string;
@@ -382,10 +351,6 @@ function GoogleProviderModal({
   );
 }
 
-// ---------------------------------------------------------------------------
-// Azure
-// ---------------------------------------------------------------------------
-
 interface AzureFormValues {
   apiUrl: string;
   apiKey: string;
@@ -496,10 +461,6 @@ function AzureProviderModal({
   );
 }
 
-// ---------------------------------------------------------------------------
-// LiteLLM
-// ---------------------------------------------------------------------------
-
 interface LiteLLMFormValues {
   apiUrl: string;
   apiKey: string;
@@ -590,10 +551,6 @@ function LiteLLMProviderModal({
   );
 }
 
-// ---------------------------------------------------------------------------
-// OpenAI-compatible: any `/v1/embeddings` endpoint, through the OpenAI SDK.
-// ---------------------------------------------------------------------------
-
 interface OpenAICompatibleFormValues extends LiteLLMFormValues {
   /** A string, so an empty field stays empty instead of becoming NaN. */
   reducedDimension: string;
@@ -665,7 +622,6 @@ function OpenAICompatibleProviderModal({
             modelName: values.modelName.trim(),
             modelDim: values.modelDim,
             normalize: values.normalize,
-            // The cloud embedding path rejects prefixes, so none are offered.
             queryPrefix: null,
             passagePrefix: null,
             reducedDimension: values.reducedDimension.trim()
@@ -693,7 +649,6 @@ function OpenAICompatibleProviderModal({
           showPrefixes={false}
         />
 
-        {/* Editing saves the connection only; it does not stage a model. */}
         {!isEditing && (
           <TextField
             name="reducedDimension"
@@ -708,11 +663,6 @@ function OpenAICompatibleProviderModal({
     </Formik>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Bifrost — the model is free text. Every save embeds a test string, which
-// rejects non-embedding models and gives the dimension.
-// ---------------------------------------------------------------------------
 
 function isHttpUrl(value: string | undefined): boolean {
   if (!value) return false;
@@ -740,8 +690,6 @@ function BifrostProviderModal({
   const { appName } = useSettings();
   const isEditing = !!existingCredentials;
   const maskedApiKey = existingCredentials?.api_key ?? "";
-  // Editing manages the connection only; another model is picked from the
-  // model list. The kept model is tested against the new URL and key.
   const isModelLocked = isEditing && !!existingModel;
 
   const schema = Yup.object({
@@ -813,10 +761,6 @@ function BifrostProviderModal({
   );
 }
 
-// ---------------------------------------------------------------------------
-// Custom Self-Hosted
-// ---------------------------------------------------------------------------
-
 function CustomSelfHostedModal({
   provider,
   existingModel,
@@ -855,10 +799,6 @@ function CustomSelfHostedModal({
     </Formik>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Provider credentials modal (connect + edit)
-// ---------------------------------------------------------------------------
 
 export function ProviderCredentialsModal(props: ProviderModalProps) {
   switch (props.provider.providerName) {

@@ -39,7 +39,6 @@ def test_locked_when_unconfigured() -> None:
     # RFC 6750: advertise the bearer scheme on 401.
     assert exc_info.value.headers == {"WWW-Authenticate": "Bearer"}
 
-    # Even a bearer header can't satisfy a locked endpoint with no configured token.
     with pytest.raises(OnyxError):
         verify_metrics_token(_request_with_auth("Bearer anything"))
 

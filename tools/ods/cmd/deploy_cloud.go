@@ -70,8 +70,6 @@ Example usage:
 			// variable) must fail validation here, never fall through to the
 			// cut-and-push flow below.
 			if cmd.Flags().Changed("attach") {
-				// Attach mode is watch-only; every other flag configures the
-				// cut-and-push flow and signals a misunderstanding.
 				for _, name := range []string{"ref", "version", "dry-run", "yes", "verify", "no-watch"} {
 					if cmd.Flags().Changed(name) {
 						return fmt.Errorf("--attach cannot be combined with --%s", name)
@@ -106,9 +104,6 @@ Example usage:
 	return cmd
 }
 
-// deployCloud computes and pushes the next cloud tag. It returns the pushed
-// tag name, or an empty string when nothing was pushed (dry run, declined
-// prompt, or any failure).
 func deployCloud(opts *DeployCloudOptions) (string, error) {
 	if opts.Version != "" && !release.IsBareVersion(opts.Version) {
 		return "", fmt.Errorf("--version must be X.Y.Z with no leading v, got %q", opts.Version)
@@ -119,9 +114,6 @@ func deployCloud(opts *DeployCloudOptions) (string, error) {
 	if err := git.RunCommand("fetch", "--quiet", "--force", "origin", "+refs/heads/main:refs/remotes/origin/main"); err != nil {
 		return "", fmt.Errorf("failed to fetch origin/main: %w", err)
 	}
-	// Best-effort: a failure here only leaves the counter stale, which is safe.
-	// If the computed tag already exists on origin, the push (which is never
-	// forced) is rejected and rolled back.
 	if err := release.FetchTags("v*-cloud.*"); err != nil {
 		log.Warnf("Could not fetch cloud tags (using local tags): %v", err)
 	}
@@ -153,8 +145,6 @@ func deployCloud(opts *DeployCloudOptions) (string, error) {
 		return "", fmt.Errorf("failed to create tag %s: %w", tag, err)
 	}
 	if err := git.PushTag(tag, false, opts.Verify); err != nil {
-		// Roll back the local tag so the command stays retryable after a failed
-		// push.
 		if delErr := git.RunCommand("tag", "-d", tag); delErr != nil {
 			log.Warnf("Also failed to delete local tag %s; remove it before retrying: %v", tag, delErr)
 		}

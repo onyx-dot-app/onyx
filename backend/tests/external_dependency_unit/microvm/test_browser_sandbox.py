@@ -81,7 +81,6 @@ class FakeBrowserService:
         self.viewer_messages: list[dict[str, JsonValue]] = []
         self.answer: dict[str, JsonValue] = {"ok": True, "result": {"tab": "t1"}}
         self.raw_answer: bytes | None = None
-        # A call waits for this before it answers.
         self.release = threading.Event()
         self.release.set()
         self.called = threading.Event()
@@ -295,7 +294,6 @@ def test_a_call_restores_the_profile_starts_the_browser_and_returns_the_result(
             if vm.sandbox_id == str(ref.sandbox_id)
         ),
     )
-    # The profile session is set up on the instance, so a stop saves it.
     assert ref.sandbox_id in placement
 
 
@@ -391,7 +389,6 @@ def test_a_stop_cancels_a_call_in_progress(
     signal = CancellationSignal()
 
     def cancel_once_called() -> None:
-        # Cancel only while the reply wait blocks, not during VM setup.
         if service.called.wait(10):
             signal.cancel()
 
@@ -438,7 +435,6 @@ def test_the_live_view_streams_frames_both_ways(
     }
     assert service.hellos[0]["op"] == "view"
     assert service.hellos[0]["chat"] == str(ref.session_id)
-    # Closing the stream closes the service's connection.
     assert service.closed_views.wait(10)
 
 
@@ -462,7 +458,6 @@ def test_a_stop_closes_chrome_before_it_saves_the_profile_without_caches(
     ref: HarnessSandboxRef,
 ) -> None:
     sandbox.browser_call(ref, "status", {}, timeout_seconds=10)
-    # The profile is the session named by the sandbox ID.
     sid = profile = str(ref.sandbox_id)
     for path in (
         "chrome/Default/Cookies",
@@ -511,7 +506,6 @@ def test_a_stop_that_a_call_cancels_starts_chrome_again(
         assert node.agent.capture_started.wait(timeout=10)
         assert sandbox.read_file(ref, "notes.txt", max_bytes=10) == b"a"
     finally:
-        # A wanted sandbox cancels the delayed capture, so the stop ends.
         harness_state.note_wanted(
             get_cache_backend(tenant_id=TENANT_ID), ref.sandbox_id
         )
@@ -544,7 +538,6 @@ def test_a_browser_call_sets_up_the_chat_session_so_its_downloads_are_saved(
     with zipfile.ZipFile(io.BytesIO(node.agent.objects[save.file_id])) as archive:
         assert archive.namelist() == ["downloads/report.pdf"]
 
-    # The next VM restores the chat's save (the empty profile has no file).
     profile_save = harness_state.get_session_save(tenant_cache, ref.sandbox_id)
     assert profile_save is not None and profile_save.file_id is None
     sandbox.browser_call(ref, "status", {}, timeout_seconds=10)
@@ -585,15 +578,11 @@ def test_clear_browser_data_stops_chrome_and_deletes_the_profile_and_its_save(
     assert (sid, sid, "chrome/Default/Cookies") in node.agent.files
     node.agent.events.clear()
 
-    # A save of the profile in progress refuses the clear.
     with session_save_lock(tenant_cache, ref.sandbox_id) as held:
         assert held
         with pytest.raises(HarnessSandboxError, match="being saved"):
             sandbox.clear_browser_data(ref)
 
-    # The viewer reconnects as soon as the clear stops Chrome. That call must
-    # neither restore the old save nor start Chrome on the old profile before
-    # the clear ends.
     racers: list[threading.Thread] = []
     outcomes: list[dict[str, JsonValue] | BaseException] = []
     at_profile_lock = threading.Event()
@@ -676,7 +665,6 @@ def test_sandbox_purge_deletes_the_profile_save(
 ) -> None:
     sid = str(ref.sandbox_id)
     file_id = _saved_profile(tenant_cache, sandbox, node, ref)
-    # A save that the saved-session index lost is found by the sandbox ID.
     harness_state.remove_id(
         tenant_cache, harness_state.SAVED_SESSIONS_PREFIX, ref.sandbox_id, sid
     )

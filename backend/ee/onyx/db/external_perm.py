@@ -30,11 +30,6 @@ logger = setup_logger()
 class ExternalUserGroup(BaseModel):
     id: str
     user_emails: list[str]
-    # `True` for cases like a Folder in Google Drive that give domain-wide
-    # or "Anyone with link" access to all files in the folder.
-    # if this is set, `user_emails` don't really matter.
-    # When this is `True`, this `ExternalUserGroup` object doesn't really represent
-    # an actual "group" in the source.
     gives_anyone_access: bool = False
 
 
@@ -85,11 +80,6 @@ def mark_old_external_groups_as_stale(
         .where(PublicExternalUserGroup.cc_pair_id == cc_pair_id)
         .values(stale=True)
     )
-    # Commit immediately so the transaction closes before potentially long
-    # external API calls (e.g. Google Drive folder iteration). Without this,
-    # the DB connection sits idle-in-transaction during API calls and gets
-    # killed by idle_in_transaction_session_timeout, causing the entire sync
-    # to fail and stale cleanup to never run.
     db_session.commit()
 
 
@@ -115,12 +105,10 @@ def upsert_external_groups(
     if not external_groups:
         return
 
-    # Collect all emails from all groups to batch-add users at once
     all_group_member_emails: set[str] = set()
     for external_group in external_groups:
         all_group_member_emails.update(external_group.user_emails)
 
-    # Batch add users if they don't exist and get their ids
     all_group_members: list[User] = batch_add_ext_perm_user_if_not_exists(
         db_session=db_session,
         emails=list(all_group_member_emails),
@@ -128,11 +116,9 @@ def upsert_external_groups(
 
     email_id_map = {user.email.lower(): user.id for user in all_group_members}
 
-    # After the user insert, which commits, so the lock covers the group writes
     if owning_attempt_id is not None:
         lock_external_group_sync_attempt_if_owned(owning_attempt_id, db_session)
 
-    # Build all user-group mappings and public-group mappings
     user_group_mappings: list[dict] = []
     public_group_mappings: list[dict] = []
 
@@ -180,7 +166,6 @@ def upsert_external_groups(
         }.values()
     )
 
-    # Batch upsert user-group mappings
     for i in range(0, len(user_group_mappings_deduped), _UPSERT_BATCH_SIZE):
         chunk = user_group_mappings_deduped[i : i + _UPSERT_BATCH_SIZE]
         stmt = pg_insert(User__ExternalUserGroupId).values(chunk)
@@ -190,7 +175,6 @@ def upsert_external_groups(
         )
         db_session.execute(stmt)
 
-    # Deduplicate public group mappings as well
     public_group_mappings_deduped = list(
         {
             (m["external_user_group_id"], m["cc_pair_id"]): m
@@ -198,7 +182,6 @@ def upsert_external_groups(
         }.values()
     )
 
-    # Batch upsert public group mappings
     for i in range(0, len(public_group_mappings_deduped), _UPSERT_BATCH_SIZE):
         chunk = public_group_mappings_deduped[i : i + _UPSERT_BATCH_SIZE]
         stmt = pg_insert(PublicExternalUserGroup).values(chunk)

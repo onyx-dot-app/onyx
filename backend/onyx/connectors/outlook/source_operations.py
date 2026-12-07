@@ -84,28 +84,20 @@ CREDENTIAL_DIRECTORY_ID = "outlook_directory_id"
 CREDENTIAL_CLIENT_SECRET = "outlook_client_secret"
 CREDENTIAL_PRIVATE_KEY = "outlook_private_key"
 CREDENTIAL_CERTIFICATE_PASSWORD = "outlook_certificate_password"
-# Missing means client secret, the shared package's default.
 CREDENTIAL_AUTH_METHOD = "authentication_method"
 
 CONFIG_AUTHORITY_HOST = "authority_host"
 CONFIG_GRAPH_API_HOST = "graph_api_host"
 
-# Message pages stay small because each row carries a full body.
 FOLDERS_PAGE_SIZE = 250
 MESSAGES_PAGE_SIZE = 100
-# The calendar view delta takes no $select, so every row carries a full body.
 EVENTS_PAGE_SIZE = 50
-# Enough to tell one group with a display name from several.
 GROUP_NAME_MATCH_LIMIT = 2
 
 MAILBOX_SELECT = "id,mail,userPrincipalName,displayName,proxyAddresses"
-# The user listing's fields plus the aliases a message may name a mailbox by.
 OUTLOOK_USER_SELECT = f"{ENTRA_USER_SELECT},proxyAddresses"
 _SMTP_PREFIX = "smtp:"
 FOLDER_SELECT = "id,displayName,parentFolderId,childFolderCount,isHidden"
-# Identity, thread, placement and headers of a message, never a body. Shared
-# by the delta walk and the conversation outline, which decide who builds and
-# reads a thread from the sender and recipients.
 CHANGE_SELECT = ",".join(
     (
         "id",
@@ -138,12 +130,9 @@ MESSAGE_SELECT = ",".join(
         "hasAttachments",
     )
 )
-# Attachment records without contentBytes, which the listing would otherwise
-# inline for every file attachment.
 ATTACHMENT_SELECT = "id,name,size,isInline"
 FILE_ATTACHMENT_TYPE = "#microsoft.graph.fileAttachment"
 
-# Graph renders bodies as HTML unless asked for text, and text spares a parse.
 TEXT_BODY_PREFERENCE = 'outlook.body-content-type="text"'
 # Graph defaults event times to UTC. Pinned so the naive dateTime never
 # needs a Windows zone table.
@@ -151,19 +140,12 @@ UTC_TIMEZONE_PREFERENCE = 'outlook.timezone="UTC"'
 EVENT_PREFERENCES = f"{TEXT_BODY_PREFERENCE}, {UTC_TIMEZONE_PREFERENCE}"
 SEARCH_FOLDER_TYPE = "#microsoft.graph.mailSearchFolder"
 
-# Graph only orders by a property that leads the filter, so conversation reads
-# carry this always-true bound to be allowed ``$orderby=receivedDateTime desc``.
 EPOCH_TIMESTAMP = "1970-01-01T00:00:00Z"
 
-# MAPI ids of a folder's entry id and of an item's parent folder. Graph hides
-# which calendar an event sits in from app-only callers, so the two are compared.
 FOLDER_ENTRY_ID_PROPERTY = "Binary 0x0FFF"
 PARENT_ENTRY_ID_PROPERTY = "Binary 0x0E09"
-# Messages per page of a received-time scan, which reads headers only.
 RECEIVED_SCAN_PAGE_SIZE = 500
 
-# Graph may answer a collection request with an empty page and a next link.
-# Lookups that want a single item follow at most this many of them.
 EMPTY_PAGE_FOLLOW_LIMIT = 20
 
 
@@ -305,8 +287,6 @@ def _recurrence_summary(raw: dict[str, Any] | None) -> str | None:
     unit = _RECURRENCE_UNITS.get(kind, "time")
     parts = [f"every {unit}" if interval == 1 else f"every {interval} {unit}s"]
     days = ", ".join(pattern.get("daysOfWeek") or [])
-    # Relative patterns pick a weekday by its place in the month ("the last
-    # friday"), absolute ones a day number.
     if days and kind.startswith("relative"):
         parts.append(f"on the {pattern.get('index') or 'first'} {days}")
     elif days:
@@ -326,8 +306,6 @@ def _recurrence_summary(raw: dict[str, Any] | None) -> str | None:
 
 
 def _parse_event(raw: dict[str, Any]) -> OutlookEvent:
-    # Event times arrive as a naive clock in the zone every request asks for,
-    # UTC, and the shared parser reads a naive value as UTC.
     return OutlookEvent(
         id=raw["id"],
         subject=raw.get("subject"),
@@ -383,10 +361,7 @@ class OutlookSourceOperations(SourceOperations):
     sdk_modules = ("msal", "requests")
     config_keys = frozenset({CONFIG_AUTHORITY_HOST, CONFIG_GRAPH_API_HOST})
 
-    # Built lazily on first use so the credential is decrypted at the first
-    # remote call, not at construction.
     _graph_gateway: MicrosoftGraphGateway | None = None
-    # Paces every Graph call. None: the calls are not limited.
     request_pacer: MicrosoftRequestPacer | None = None
 
     def _config_value(self, key: str, default: str) -> str:
@@ -534,8 +509,6 @@ class OutlookSourceOperations(SourceOperations):
                     raise
                 return []
             return [EntraGroup.model_validate(data)]
-        # Pages are followed until a second match or the end, since one
-        # match with a continuation proves nothing about the rest.
         matches: list[EntraGroup] = []
         next_link: str | None = None
         for _ in range(MAX_ENTRA_COLLECTION_PAGES):
@@ -585,8 +558,6 @@ class OutlookSourceOperations(SourceOperations):
             next_link=next_link,
             page_size=page_size,
         )
-        # The member listing takes no accountEnabled filter without advanced
-        # query parameters, so disabled accounts are dropped here.
         mailboxes = [
             mailbox
             for user in page.items
@@ -816,7 +787,6 @@ class OutlookSourceOperations(SourceOperations):
             {"$select": "id", "$expand": _expand_property(FOLDER_ENTRY_ID_PROPERTY)},
         )
         raw = self._get(
-            # The id comes from a stored document id, so it is kept to one segment.
             f"{self._user_url(mailbox_id)}/events/{quote(event_id, safe='')}",
             {"$expand": _expand_property(PARENT_ENTRY_ID_PROPERTY)},
             {"Prefer": EVENT_PREFERENCES},

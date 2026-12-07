@@ -42,11 +42,11 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-_INK = colors.HexColor("#1c1c1c")  # onyx-ink-95
-_ACCENT = colors.HexColor("#286df8")  # action-selection-05 / blue-50
-_BODY = colors.HexColor("#54545d")  # stone-60, 7.5:1 on white
-_HAIRLINE = colors.HexColor("#e6e6e9")  # stone-10
-_SURFACE = colors.HexColor("#f0f0f1")  # stone-05
+_INK = colors.HexColor("#1c1c1c")
+_ACCENT = colors.HexColor("#286df8")
+_BODY = colors.HexColor("#54545d")
+_HAIRLINE = colors.HexColor("#e6e6e9")
+_SURFACE = colors.HexColor("#f0f0f1")
 
 _CONTENT_WIDTH = LETTER[0] - 2 * inch
 _MAX_AXIS_LABELS = 12
@@ -72,7 +72,6 @@ def _display_name(name: str) -> str:
     if not is_api_key_email_address(name):
         return name
 
-    # The key's name can itself contain "@", so split on the last one.
     local_part = name.rsplit("@", 1)[0]
     # Stored emails are lowercased by a DB check constraint, so the prefix
     # cannot be matched case-sensitively against the constant.
@@ -300,20 +299,16 @@ def _table(rows: list[list[str]], col_widths: list[float]) -> Table:
     table.setStyle(
         TableStyle(
             [
-                # Header and body typography.
                 ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
                 ("FONTNAME", (0, 1), (-1, -1), "Helvetica"),
                 ("FONTSIZE", (0, 0), (-1, -1), 9),
                 ("TEXTCOLOR", (0, 0), (-1, 0), _INK),
                 ("TEXTCOLOR", (0, 1), (-1, -1), _BODY),
                 ("TEXTCOLOR", (0, 1), (0, -1), _INK),
-                # Text columns left-align; numeric columns right-align.
                 ("ALIGN", (1, 0), (-1, -1), "RIGHT"),
                 ("ALIGN", (0, 0), (0, -1), "LEFT"),
-                # Separate the header and each body row.
                 ("LINEBELOW", (0, 0), (-1, 0), 1, _INK),
                 ("LINEBELOW", (0, 1), (-1, -2), 0.5, _HAIRLINE),
-                # Keep rows readable without changing column width.
                 ("TOPPADDING", (0, 0), (-1, -1), 7),
                 ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
                 ("LEFTPADDING", (0, 0), (-1, -1), 0),
@@ -327,7 +322,6 @@ def _table(rows: list[list[str]], col_widths: list[float]) -> Table:
 def _axis_labels(days: list[str]) -> list[str]:
     """Keep at most `_MAX_AXIS_LABELS` ticks, blanking the rest."""
     step = max(1, (len(days) + _MAX_AXIS_LABELS - 1) // _MAX_AXIS_LABELS)
-    # Drop the year: the period is already stated on the cover.
     return [day[5:] if index % step == 0 else "" for index, day in enumerate(days)]
 
 
@@ -524,7 +518,6 @@ def render_usage_report_pdf(data: UsageReportData, branding: ReportBranding) -> 
         bottomMargin=0.9 * inch,
         title=f"{branding.application_name} usage report",
         author=branding.application_name,
-        # Byte-identical output for identical input.
         invariant=1,
     )
 

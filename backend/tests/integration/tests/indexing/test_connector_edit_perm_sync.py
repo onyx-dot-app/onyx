@@ -102,7 +102,6 @@ def test_entering_and_leaving_perm_sync_changes_visibility(
     )
     _wait_until(lambda: _can_find(text, basic_user), "the public document", MAX_DELAY)
 
-    # PUBLIC -> SYNC: the synced ACL names only the mock's external users.
     synced = ConnectorEditManager.current_proposal(cc_pair.id, admin_user)
     synced.access_type = AccessType.SYNC
     plan = ConnectorEditManager.plan(cc_pair.id, synced, admin_user)
@@ -110,7 +109,6 @@ def test_entering_and_leaving_perm_sync_changes_visibility(
     _set_next_run(mock_server_client, text)
     ConnectorEditManager.apply(cc_pair.id, plan.plan_id, admin_user)
 
-    # The source gets permissions only while it indexes: a full re-index.
     reindex = IndexAttemptManager.wait_for_index_attempt_start(
         cc_pair_id=cc_pair.id,
         index_attempts_to_ignore=[first.id],
@@ -132,7 +130,6 @@ def test_entering_and_leaving_perm_sync_changes_visibility(
         lambda: not _can_find(text, basic_user), "the document to close", MAX_DELAY
     )
 
-    # SYNC -> PUBLIC.
     public = ConnectorEditManager.current_proposal(cc_pair.id, admin_user)
     public.access_type = AccessType.PUBLIC
     plan = ConnectorEditManager.plan(cc_pair.id, public, admin_user)

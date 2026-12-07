@@ -21,12 +21,8 @@ import { scheduledTaskHref } from "@/lib/scheduledTasks/paths";
 import ApprovalCard from "@/sections/approvals/ApprovalCard";
 import { skillIcon } from "@/sections/customize/skillIcon";
 
-// The prompt shows this many lines until the user asks for all of it.
 const PROMPT_PREVIEW_LINES = 2;
-// An icon stack shows at most this many icons.
 const STACK_ICONS = 3;
-// Each icon of a stack sits on a round chip of this many pixels, and the next
-// chip starts this many pixels later, so the chips overlap.
 const STACK_CHIP = 16;
 const STACK_STEP = 10;
 
@@ -43,7 +39,6 @@ function stackedIcon(icons: IconFunctionComponent[]): IconFunctionComponent {
         viewBox={`0 0 ${width} ${STACK_CHIP}`}
         className={className}
       >
-        {/* The first icon draws last, so it sits on top. */}
         {shown
           .map((Icon, index) => (
             <g key={index}>
@@ -109,8 +104,6 @@ export default function ScheduledTaskApprovalCard({
   const [promptText, setPromptText] = useState<HTMLElement | null>(null);
   const promptCut = useOverflow(promptText);
 
-  // The model and the user choose these strings, so they show without bidi
-  // controls.
   const timeZone = stripBidiControls(task.timezone);
   const schedule = stripBidiControls(task.schedule);
   const integrations = useMemo(
@@ -135,7 +128,6 @@ export default function ScheduledTaskApprovalCard({
       })) ?? null,
     [task.skills]
   );
-  // The icon components keep their identity while the lists stay the same.
   const integrationStack = useMemo(
     () =>
       stackedIcon(integrations?.map((integration) => integration.logo) ?? []),
@@ -178,7 +170,6 @@ export default function ScheduledTaskApprovalCard({
   const needsSignIn = !!integrations?.some(
     (integration) => integration.needs_sign_in
   );
-  // A null list is a lookup that failed; an empty list leaves the part out.
   const integrationsPart =
     integrations === null ? (
       <Text font="secondary-body" color="text-03">
@@ -229,7 +220,6 @@ export default function ScheduledTaskApprovalCard({
       </Popover>
     );
 
-  // A null list is a lookup that failed; an empty list leaves the part out.
   const skillsPart =
     skills === null ? (
       <Text font="secondary-body" color="text-03">
@@ -264,7 +254,6 @@ export default function ScheduledTaskApprovalCard({
       </Popover>
     );
 
-  // A paused task already has a page to open.
   const openTask = task.kind === "scheduled_task_resume" && (
     <Button
       prominence="tertiary"
@@ -300,8 +289,6 @@ export default function ScheduledTaskApprovalCard({
         ariaLabel: t(`approve.${action}.ariaLabel`),
       }}
       collapsible={false}
-      // While the request waits, the summary sits in the footer across from
-      // the decisions; a decided record shows it under the prompt.
       footerStart={
         metaParts && (
           <Section

@@ -186,7 +186,6 @@ def test_cleanup_deletes_orphans_from_both_indices_and_postgres(
     primary, secondary = _new_index(primary_name), _new_index(secondary_name)
     suffix = uuid.uuid4().hex[:8]
     in_both = f"orphan_in_both_{suffix}"
-    # During an index swap, a document can exist in the future index only.
     in_secondary_only = f"orphan_in_secondary_only_{suffix}"
     not_indexed = f"orphan_not_indexed_{suffix}"
     doc_ids = [in_both, in_secondary_only, not_indexed]

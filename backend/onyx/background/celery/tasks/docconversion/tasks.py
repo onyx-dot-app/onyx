@@ -19,10 +19,6 @@ from shared_configs.contextvars import (
 )
 
 
-# Acknowledged on receipt, like docprocessing. With acks_late, the broker
-# redelivers a task that runs past visibility_timeout while the first worker
-# still converts it. A batch lost to a worker crash stays in the stub batch
-# store, so it can be sent again.
 @shared_task(  # ty: ignore[invalid-argument-type]
     name=OnyxCeleryTask.DOCCONVERSION_TASK,
     bind=True,
@@ -73,11 +69,6 @@ def docconversion_task(
             task_id=task_id,
         )
     except Exception as e:
-        # A source error in one batch becomes document failures in
-        # convert_stub_batch. What reaches here is an error of the stage
-        # itself, or too many failed batches. Nothing sends the batch again
-        # after a failure that repeats, so the attempt fails here, as it does
-        # when docfetching raises.
         mark_attempt_failed_unless_terminal(index_attempt_id, e)
         raise
     finally:

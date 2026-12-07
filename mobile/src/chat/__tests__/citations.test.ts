@@ -31,7 +31,7 @@ describe("selectSources", () => {
     let state = createInitialState(1);
     state = processPackets(state, [
       makeSearchDocsPacket([
-        makeSearchDoc({ document_id: "d3" }), // uncited
+        makeSearchDoc({ document_id: "d3" }),
         makeSearchDoc({ document_id: "d1" }),
         makeSearchDoc({ document_id: "d2" }),
         makeSearchDoc({

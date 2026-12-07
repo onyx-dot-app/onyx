@@ -47,7 +47,6 @@ from shared_configs.configs import IS_PLAYGROUND
 
 logger = setup_logger()
 
-# Short-lived flags in the tenant's cache: one queued run at a time.
 _POOL_QUEUED_KEY = "suggested_questions_pool_queued"
 _TOPUP_QUEUED_KEY = "suggested_questions_topup_queued:{}"
 
@@ -57,7 +56,6 @@ def is_enabled() -> bool:
     read-only grace period and an expired trial stop every run."""
     if not IS_PLAYGROUND:
         return False
-    # A failed read raises instead of returning defaults, which say ACTIVE.
     settings = load_settings(raise_on_error=True)
     return settings.application_status == ApplicationStatus.ACTIVE
 
@@ -81,7 +79,6 @@ def request_pool_refresh(
             return False
         cache = get_cache_backend(tenant_id=tenant_id)
         token = _token()
-        # The queued run does the same work, so a second one is not queued.
         if not cache.set_if_absent(_POOL_QUEUED_KEY, token, ex=SQ_TASK_EXPIRES_S):
             return True
         kwargs: dict[str, Any] = {"tenant_id": tenant_id, "reason": reason.value}
@@ -223,15 +220,12 @@ def _send(
     """Send the task. If the send fails, remove this request's flag; another
     request's flag is left alone."""
     try:
-        # Imported here, as other request paths do, so importing this module
-        # does not build the Celery app.
         from onyx.background.celery.versioned_apps.client import app as client_app
 
         client_app.send_task(
             task_name,
             kwargs=kwargs,
             queue=OnyxCeleryQueues.SUGGESTED_QUESTIONS,
-            # Every run has a person waiting for its questions.
             priority=OnyxCeleryPriority.HIGH,
             expires=SQ_TASK_EXPIRES_S,
         )

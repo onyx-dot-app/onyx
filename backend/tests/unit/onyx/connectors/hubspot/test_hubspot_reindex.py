@@ -33,7 +33,6 @@ def _connector(
 
 
 def _record(record_id: str, archived: bool = False) -> HubSpotRecord:
-    # Empty inline associations, so only the notes listing is called.
     return HubSpotRecord(
         id=record_id,
         properties={"name": f"Company {record_id}"},
@@ -134,7 +133,6 @@ def test_failed_association_record_read_fails_the_target() -> None:
     company.associations = {
         "contacts": HubSpotAssociationIds(ids=["7"], has_more=False)
     }
-    # The company reads; the associated contact read fails on both attempts.
     ops.read_records.side_effect = [
         [company],
         HubSpotApiError("contacts batch read", 500, {}, "boom"),

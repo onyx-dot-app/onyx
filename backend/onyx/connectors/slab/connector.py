@@ -32,7 +32,6 @@ from onyx.utils.logger import setup_logger
 logger = setup_logger()
 
 
-# Fairly generous retry because it's not understood why occasionally GraphQL requests fail even with timeout > 1 min
 SLAB_GRAPHQL_MAX_TRIES = 10
 SLAB_API_URL = "https://api.slab.com/v1/graphql"
 
@@ -78,7 +77,7 @@ def run_graphql_request(
 
     raise RuntimeError(
         "Unexpected execution from Slab Connector. This should not happen."
-    )  # for static checker
+    )
 
 
 def get_all_post_ids(bot_token: str) -> list[str]:
@@ -247,7 +246,7 @@ class SlabConnector(LoadConnector, PollConnector, SlimConnectorWithPermSync):
 
             doc_batch.append(
                 Document(
-                    id=post_id,  # can't be url as this changes with the post title
+                    id=post_id,
                     sections=[TextSection(link=page_url, text=content_text)],
                     source=DocumentSource.SLAB,
                     semantic_identifier=post["title"],

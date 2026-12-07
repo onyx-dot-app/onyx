@@ -20,8 +20,6 @@ const mockFindRenderer = findRenderer as unknown as Mock<
   (packets: Packet[]) => DispatchRenderer | null
 >;
 
-// Stub renderer emitting one result. The RenderType it received surfaces as the enhanced result's
-// `renderType` (the component derives one value for both), so no render-time capture is needed.
 const MockRenderer: DispatchRenderer = (props) =>
   props.children([
     {
@@ -33,7 +31,6 @@ const MockRenderer: DispatchRenderer = (props) =>
     },
   ]);
 
-// Omits the optional timelineLayout so enhanceResult's `?? "timeline"` default is exercised.
 const MockRendererNoLayout: DispatchRenderer = (props) =>
   props.children([{ icon: null, status: "S", content: <></> }]);
 
@@ -106,7 +103,6 @@ describe("TimelineRendererComponent", () => {
 
   it("defaults timelineLayout to 'timeline' and isLastStep to true when both are unset", () => {
     mockFindRenderer.mockReturnValue(MockRendererNoLayout);
-    // renderTimeline omits isLastStep → the `?? true` default runs.
     const [result] = renderTimeline({ defaultExpanded: true })();
     expect(result.timelineLayout).toBe("timeline");
     expect(result.isLastStep).toBe(true);

@@ -47,18 +47,11 @@ _MOCK_APP_DIR = (
 _GOLDEN_PATH = Path(__file__).resolve().parent / "docprocessing_bench" / "golden.json"
 _ENV_FILE = _BACKEND_DIR.parent / ".vscode" / ".env"
 _PROFILE_DIR = Path(__file__).resolve().parent / "docprocessing_bench" / "profiles"
-# Every run uses the same database, index and bucket, and a second run on the
-# machine changes the timings of the first. One run at a time.
 _LOCK_PATH = Path(tempfile.gettempdir()) / "docproc-bench.lock"
 _BENCH_PREFIX = "docproc_bench"
 
-# Only connection settings pass from the env file to the worker. API keys and
-# tracing settings stay out, so a run sends nothing to an outside service.
 _PASSED_ENV_PREFIXES = ("POSTGRES_", "REDIS_", "S3_", "OPENSEARCH_", "FILE_STORE_")
 
-# Embed latency in the mock model server. `zero` shows the limit of Onyx's own
-# code. `local` and `api` are estimates until they are calibrated against a real
-# model server and a real provider (see the README).
 _LATENCY_PROFILES: dict[str, dict[str, float | int]] = {
     "zero": {
         "base_ms": 0,
@@ -80,7 +73,6 @@ _LATENCY_PROFILES: dict[str, dict[str, float | int]] = {
     },
 }
 
-# Service names of the docker compose stack.
 _DEFAULT_CONTAINER_ENV = {
     "POSTGRES_HOST": "relational_db",
     "REDIS_HOST": "cache",
@@ -89,7 +81,6 @@ _DEFAULT_CONTAINER_ENV = {
 }
 
 _PASS_REVISION = {"first": 0, "unchanged": 0, "updated": 1}
-# SIGKILL: what the kernel OOM killer sends. 137 is the same from a container.
 _KILLED_CODES = (-9, 137)
 
 
@@ -129,7 +120,6 @@ def _bench_env(mock_port: int, log_level: str) -> dict[str, str]:
     return {
         "POSTGRES_DB": f"{_BENCH_PREFIX}_db",
         "REDIS_DB_NUMBER": "9",
-        # Batch names restart with the database, so never use a shared store.
         "FILE_STORE_BACKEND": "s3",
         "S3_FILE_STORE_BUCKET_NAME": "docproc-bench-file-store",
         "MODEL_SERVER_HOST": "127.0.0.1",
@@ -184,7 +174,6 @@ class ContainerLimits(BaseModel):
     network: str
     memory: str
     cpus: float
-    # Addresses of the services as the container sees them.
     env: dict[str, str]
 
 
@@ -197,7 +186,6 @@ def _container_command(
         if key.startswith(_PASSED_ENV_PREFIXES) or key in _BENCH_ENV_KEYS
     }
     container_env.update(limits.env)
-    # A file keeps the passwords out of the process list.
     env_file = log_dir / "container.env"
     env_file.write_text("".join(f"{k}={v}\n" for k, v in container_env.items()))
     return [
@@ -205,7 +193,6 @@ def _container_command(
         "run",
         "--rm",
         f"--memory={limits.memory}",
-        # Equal to --memory: no swap, so the limit kills as it does in a pod.
         f"--memory-swap={limits.memory}",
         f"--cpus={limits.cpus}",
         f"--network={limits.network}",
@@ -599,8 +586,6 @@ def main() -> None:
     golden = _load_golden()
     print(f"Corpus {spec.corpus_id}, {args.threads} threads, logs in {log_dir}")
 
-    # A container reaches the mock through the docker host gateway, which on
-    # Linux is not the loopback interface.
     mock = start_mock_model_server(
         mock_port,
         "0.0.0.0" if limits else "127.0.0.1",  # noqa: S104
@@ -645,7 +630,6 @@ def main() -> None:
             if args.cprofile:
                 _PROFILE_DIR.mkdir(exist_ok=True)
                 profile_path = _PROFILE_DIR / f"{pass_name}.prof"
-                # Relative to backend/, which is also /app in a container.
                 profile_args = [
                     "--cprofile-out",
                     str(profile_path.relative_to(_BACKEND_DIR)),

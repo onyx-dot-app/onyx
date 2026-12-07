@@ -1,25 +1,12 @@
-# GCP side of a global external Application Load Balancer that the GKE
-# Gateway API builds. The Gateway (class gke-l7-global-external-managed) names
-# the address and the certificate map below; the README has the Kubernetes
-# objects. Terraform does not create those objects: they are CRDs, and a
-# kubernetes_manifest of a CRD fails the plan of a new cluster.
-#
-# The load balancer terminates TLS, so a Cloud Armor policy can attach to its
-# backend service through a GCPBackendPolicy.
 
 locals {
   lb_name = "${var.name}-l7"
 
-  # Certificate Manager names allow 63 characters and no dots, so each domain
-  # gets a short digest. The digest depends on the domain only, so adding or
-  # removing another domain does not rename, and so replace, this one.
   domain_keys = { for d in var.domains : d => "${local.lb_name}-${substr(sha1(d), 0, 8)}" }
 
   deletion_policy = var.deletion_protection ? "PREVENT" : "DELETE"
 }
 
-# Global addresses are always Premium tier, so the resource has no
-# network_tier argument.
 resource "google_compute_global_address" "this" {
   project      = var.project_id
   name         = local.lb_name

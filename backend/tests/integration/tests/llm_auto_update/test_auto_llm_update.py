@@ -154,13 +154,12 @@ def test_manual_mode_provider_not_affected_by_auto_sync(
     """
     custom_model = "my-custom-finetuned-model"
 
-    # Create a provider in Manual mode
     provider = _create_provider_with_api(
         admin_user=admin_user,
         name="test-manual-mode-unchanged",
         provider_type="openai",
         default_model=custom_model,
-        is_auto_mode=False,  # Manual mode
+        is_auto_mode=False,
         model_configurations=[
             {"name": custom_model, "is_visible": True},
             {"name": "another-custom-model", "is_visible": True},
@@ -171,12 +170,10 @@ def test_manual_mode_provider_not_affected_by_auto_sync(
     initial_models = {m["name"] for m in provider["model_configurations"]}
     print(f"Created manual mode provider with models: {initial_models}")
 
-    # Wait for longer than the sync interval
-    wait_time = 15  # Should be longer than AUTO_LLM_UPDATE_INTERVAL_SECONDS
+    wait_time = 15
     print(f"Waiting {wait_time}s to ensure sync task runs...")
     time.sleep(wait_time)
 
-    # Verify models are unchanged
     updated_provider = _get_provider_by_id(admin_user, provider["id"])
     current_models = {m["name"] for m in updated_provider["model_configurations"]}
 

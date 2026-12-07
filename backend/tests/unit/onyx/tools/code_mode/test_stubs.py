@@ -120,14 +120,11 @@ def test_a_program_type_checks_against_only_the_functions_it_names() -> None:
     code = "print(await mcp__1__acme__remote_3(value='x'))\n"
     stubs = _with_deferred(300)
     text = stubs.program_text(code)
-    # The text does not grow with the deferred functions that the code does
-    # not name.
     assert text == _with_deferred(10).program_text(code)
     assert "async def listed(" in text and "async def mcp__1__acme__remote_3(" in text
     assert "field_3: NotRequired[str]" in text
     assert "remote_4" not in text and "field_4" not in text
     assert PRELUDE_STUBS in text and PRELUDE_STUBS not in stubs.listed_text
-    # Python reads names in NFKC form.
     assert "def mcp__1__acme__remote_5(" in stubs.program_text(
         "await mcp__1__\uff41cme__remote_5()"
     )
@@ -140,7 +137,6 @@ def test_a_program_type_checks_against_only_the_functions_it_names() -> None:
         ("3d_render", "tool_3d_render"),
         ("print", "print_tool"),
         ("class", "class_tool"),
-        # Methods of `class tools` can take the names of the program's globals.
         ("json", "json"),
         ("store", "store"),
         ("tool_search", "tool_search"),
@@ -175,8 +171,6 @@ def test_function_names_are_unique_and_sorted() -> None:
 
 def test_built_in_like_search_tool_gets_typed_result() -> None:
     stubs = build_tool_stubs(OPENAI_CODE_MODE, [FakeWebSearchTool(_unused)])
-    # The stub declares the JSON of the results model: keys it leaves out when
-    # empty are NotRequired, and field descriptions become docstrings.
     assert "class SearchResult(TypedDict):" in _full_text(stubs)
     assert (
         '    document: int\n    """Citation number. Cite it in the answer as [n]."""'
@@ -245,7 +239,6 @@ def test_mcp_like_schema_with_odd_names_and_refs() -> None:
     assert "(tool argument `repo-name`) Repository." in function.stub
     assert function.argument_names["repo_name"] == "repo-name"
     assert function.argument_names["class_"] == "class"
-    # An explicit None is sent for an argument that accepts null only.
     assert tool_arguments(
         function, {"repo_name": "onyx", "limit": None, "class_": None}
     ).value == {"repo-name": "onyx", "limit": None}
@@ -442,8 +435,6 @@ def test_a_long_ref_chain_builds_and_types_nullability_with_its_annotation() -> 
     function = build_tool_stubs(
         OPENAI_CODE_MODE, [FakeTool("chain", _unused, parameters=parameters)]
     ).functions["chain"]
-    # Past the depth bound the type is Any and null is not known to be
-    # accepted; a short chain types both.
     assert "deep: Any" in function.stub
     assert "near: int | None = None" in function.stub
     assert function.nullable_arguments == {"near"}
@@ -616,8 +607,6 @@ def test_control_characters_in_a_tool_name_keep_the_stubs_valid(
     ]
     assert any(f"Tool name: {name}\n" in (text or "") for text in docstrings)
 
-    # The sandbox's type checker reads the same stubs: a wrong argument to the
-    # ordinary tool is its only diagnostic.
     code = "await tools.plain(value=1)\n"
     with (
         type_checker.checkout(
@@ -692,7 +681,6 @@ def test_stub_text_is_deterministic() -> None:
     first = _full_text(build_tool_stubs(OPENAI_CODE_MODE, tools))
     second = _full_text(build_tool_stubs(OPENAI_CODE_MODE, list(reversed(tools))))
     assert first == second
-    # By rank, then by name: the built-in tool before the other tools.
     assert (
         first.index("async def web_search(")
         < first.index("async def a(")
@@ -755,8 +743,6 @@ def test_tool_search_ranks_name_matches_first_and_bounds_the_count() -> None:
         FakeTool(f"ticket_{n}", _unused, exposure=CodeModeExposure.DEFERRED)
         for n in range(MAX_TOOL_SEARCH_LIMIT + 5)
     ]
-    # Each shape's search caps its own limit argument, which its stub and its
-    # host function both name.
     for shape in CODE_MODE_SHAPES.values():
         limit = shape.search_limit_argument
         assert f"{limit}: int" in shape.search.stub
@@ -789,8 +775,6 @@ def test_describe_tool_returns_the_match_of_one_listed_or_deferred_function() ->
     [found] = cast(
         list[dict[str, str]], stubs.async_functions["search_tools"]("tickets")
     )
-    # A deferred function by its function name, after `tools.`, or by its
-    # tool's name; the match is the search's.
     for name in (found["name"], f"tools.{found['name']}", deferred.name):
         assert describe(name) == found
     assert describe("echo") == {
@@ -802,7 +786,6 @@ def test_describe_tool_returns_the_match_of_one_listed_or_deferred_function() ->
         describe("nope")
     with pytest.raises(TypeError):
         describe(1)
-    # The OpenAI shape has no describe function.
     assert (
         "describe_tool"
         not in build_tool_stubs(OPENAI_CODE_MODE, [listed, deferred]).async_functions
@@ -841,8 +824,6 @@ def test_the_names_of_different_operations_never_overlap() -> None:
     ]
     names = [name for operation in operations for name in operation]
     assert len(names) == len(set(names))
-    # Each family names each operation; outside code mode's shared run tool,
-    # the families' names differ.
     for family in ToolFamily:
         shape = CODE_MODE_SHAPES[family]
         assert shape.run_name in RUN_TOOL_NAMES
@@ -942,7 +923,6 @@ def test_tool_search_matches_argument_names_and_nested_descriptions() -> None:
     assert index is not None
 
     assert [match.name for match in index.search("swatch", 8)] == ["assign_ticket"]
-    # Here the name match ranks above the match on an argument name.
     assert [match.name for match in index.search("assignee", 8)] == [
         "get_assignee",
         "assign_ticket",
@@ -1042,7 +1022,6 @@ def test_tool_search_skips_schema_data() -> None:
     assert index is not None
 
     assert index.search("zebra giraffe okapi", 8) == []
-    # A property named like a data keyword is still a schema.
     assert [match.name for match in index.search("lemur", 8)] == ["set_animal"]
 
 
@@ -1146,7 +1125,6 @@ def test_mcp_result_types_are_python_names_that_match_their_keys() -> None:
     assert "class Mcp13dListItemsResult(TypedDict):" in function.declarations[0]
     ast.parse(_full_text(stubs))
 
-    # Python reads the field `ﬁle` as `file`, which is not the JSON key.
     compatibility: dict[str, JsonValue] = {
         "type": "object",
         "properties": {"ﬁle": {"type": "string"}},
@@ -1182,7 +1160,6 @@ def test_result_models_with_one_name_are_rejected() -> None:
         def code_mode_result(self) -> CodeModeResultSpec:
             return CodeModeResultSpec(kind=CodeModeResultKind.JSON_OBJECT, model=result)
 
-    # Both Item models are declared, so neither is dropped without notice.
     assert [d.splitlines()[0] for d in model_declarations(result)] == [
         "class Item(TypedDict):",
         "class Item(TypedDict):",

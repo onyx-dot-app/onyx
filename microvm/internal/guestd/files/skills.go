@@ -64,8 +64,6 @@ func (s *Store) InstallSkill(ctx context.Context, spec SkillSpec, r io.Reader) (
 	if err != nil {
 		return sum, err
 	}
-	// One install at a time: removeLeftovers below would delete the staging
-	// directory of another install.
 	unlock, err := s.lock(ctx, "\x00skills")
 	if err != nil {
 		return sum, err
@@ -74,8 +72,6 @@ func (s *Store) InstallSkill(ctx context.Context, spec SkillSpec, r io.Reader) (
 	if err := os.MkdirAll(s.cfg.SkillsRoot, 0o755); err != nil {
 		return sum, fsErr(err)
 	}
-	// A link, or a folder of another user, would let that user change the
-	// skills or send the daemon's writes elsewhere.
 	if fi, err := os.Lstat(s.cfg.SkillsRoot); err != nil || !fi.IsDir() || !ownedByUs(fi) {
 		return sum, errors.Join(fmt.Errorf("the skills root %s is not a folder of uid %d", s.cfg.SkillsRoot, os.Geteuid()), err)
 	}
@@ -133,7 +129,6 @@ func ownedByUs(fi fs.FileInfo) bool {
 	return ok && int(st.Uid) == os.Geteuid()
 }
 
-// installedVersion returns the version of the installed skill, or "".
 func installedVersion(root *os.Root, name string) string {
 	f, err := root.OpenFile(name+"/"+SkillVersionFile, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
@@ -147,9 +142,6 @@ func installedVersion(root *os.Root, name string) string {
 	return string(b)
 }
 
-// readableModes makes every directory 0755 and every file 0644, or 0755
-// when the tar gave it an execute bit, so the sandbox user can read and
-// run the skill but not change it.
 func readableModes(root *os.Root, top string) error {
 	return fs.WalkDir(root.FS(), top, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {

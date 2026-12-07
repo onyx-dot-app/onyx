@@ -69,7 +69,6 @@ def _search_body(results: list[dict[str, Any]], next_cursor: str | None) -> dict
     [
         (401, "unauthorized"),
         (403, "restricted_resource"),
-        # Also the answer for a page that is not shared with the integration.
         (404, "object_not_found"),
         (400, "validation_error"),
         (500, "internal_server_error"),
@@ -262,7 +261,6 @@ def test_generator_operations_translate_errors_raised_while_iterating() -> None:
         listing = gateway.iter_search(
             object_type=NotionSearchObjectType.DATA_SOURCE, fast=True
         )
-        # Nothing is fetched until the caller iterates.
         request.assert_not_called()
         first: NotionSearchResponse = next(listing)
         with pytest.raises(NotionApiError) as raised:

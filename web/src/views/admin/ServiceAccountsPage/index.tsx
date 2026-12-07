@@ -53,10 +53,6 @@ import EditServiceAccountModal from "@/views/admin/ServiceAccountsPage/EditServi
 const API_KEY_SWR_KEY = SWR_KEYS.adminApiKeys;
 const route = ADMIN_ROUTES.API_KEYS;
 
-// ---------------------------------------------------------------------------
-// Page
-// ---------------------------------------------------------------------------
-
 export default function ServiceAccountsPage() {
   const t = useTranslations("admin.serviceAccounts");
   const { appName } = useSettings();
@@ -82,7 +78,6 @@ export default function ServiceAccountsPage() {
   const [groupsRolesTarget, setGroupsRolesTarget] = useState<APIKey | null>(
     null
   );
-  // Targets stay set on close so each modal stays mounted while it animates out.
   const regenerateModal = useCreateModal();
   const deleteModal = useCreateModal();
   const groupsRolesModal = useCreateModal();
@@ -360,8 +355,6 @@ export default function ServiceAccountsPage() {
             setFullApiKey(apiKey.api_key);
           }}
           onClose={() => {
-            // `selectedApiKey` stays set until the next open, so the modal
-            // keeps its edit/create mode while it animates out.
             formModal.toggle(false);
             mutate(API_KEY_SWR_KEY);
           }}

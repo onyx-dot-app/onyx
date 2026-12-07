@@ -58,9 +58,6 @@ from shared_configs.configs import MODEL_SERVER_HOST, MODEL_SERVER_PORT
 logger = setup_logger()
 
 
-# This is just a heuristic that also happens to work well for the UI/UX
-# Users would not find it useful to see a huge list of suggested docs
-# but more than 1 is also likely good as many questions may target more than 1 doc.
 TARGET_NUM_SECTIONS_FOR_LLM_SELECTION = 3
 
 
@@ -93,7 +90,6 @@ def _run_single_search(
         acl_filters=acl_filters,
         embedding_model=embedding_model,
         prefetched_federated_retrieval_infos=federated_retrieval_infos,
-        # Search UI is the only surface that enforces FORCED_DOCUMENT_SET_NAMES.
         forced_document_set=forced_document_set,
     )
 
@@ -124,8 +120,6 @@ def stream_search_query(
         )
         search_settings = get_current_search_settings(db_session)
         document_index = get_default_document_index(search_settings, None)
-        # A keyword-only search embeds nothing. Built in the session: it reads
-        # lazy search settings relationships.
         embedding_model = (
             None
             if request.hybrid_alpha == 0.0
@@ -146,7 +140,6 @@ def stream_search_query(
             document_set_names=filters.document_set if filters else None,
         )
 
-    # Determine queries to execute
     original_query = request.search_query
     keyword_expansions: list[str] = []
 
@@ -167,7 +160,6 @@ def stream_search_query(
             logger.warning("Query expansion failed: %s; using original query only.", e)
             keyword_expansions = []
 
-    # Build list of all executed queries for tracking
     all_executed_queries = [original_query] + keyword_expansions
 
     if not user.is_anonymous:
@@ -179,9 +171,7 @@ def stream_search_query(
                 query_expansions=keyword_expansions or None,
             )
 
-    # Execute search(es)
     if not keyword_expansions:
-        # Single query (original only) - no threading needed
         chunks = _run_single_search(
             query=original_query,
             filters=request.filters,
@@ -195,8 +185,6 @@ def stream_search_query(
             hybrid_alpha=request.hybrid_alpha,
         )
     else:
-        # Multiple queries - run in parallel and merge with RRF
-        # First query is the original (semantic), rest are keyword expansions
         search_functions = [
             (
                 _run_single_search,
@@ -216,7 +204,6 @@ def stream_search_query(
             for query in all_executed_queries
         ]
 
-        # Run all searches in parallel
         all_search_results: list[list[InferenceChunk]] = (
             run_functions_tuples_in_parallel(
                 search_functions,
@@ -224,15 +211,9 @@ def stream_search_query(
             )
         )
 
-        # Separate original query results from keyword expansion results
-        # Note that in rare cases, the original query may have failed and so we may be
-        # just overweighting one set of keyword results, should be not a big deal though.
         original_result = all_search_results[0] if all_search_results else []
         keyword_results = all_search_results[1:] if len(all_search_results) > 1 else []
 
-        # Build valid results and weights
-        # Original query (semantic): weight 2.0
-        # Keyword expansions: weight 1.0 each
         valid_results: list[list[InferenceChunk]] = []
         weights: list[float] = []
 
@@ -255,21 +236,12 @@ def stream_search_query(
                 id_extractor=lambda chunk: f"{chunk.document_id}_{chunk.chunk_id}",
             )
 
-    # Merge chunks into sections
     sections = merge_individual_chunks(chunks)
 
-    # Truncate to the requested number of hits
     sections = sections[: request.num_hits]
     with get_session_with_current_tenant() as db_session:
         populate_file_ids_on_sections(sections, db_session)
 
-    # Apply LLM document selection if requested
-    # num_docs_fed_to_llm_selection specifies how many sections to feed to the LLM for selection
-    # The LLM will always try to select TARGET_NUM_SECTIONS_FOR_LLM_SELECTION sections from those fed to it
-    # llm_selected_doc_ids will be:
-    #   - None if LLM selection was not requested or failed
-    #   - Empty list if LLM selection ran but selected nothing
-    #   - List of doc IDs if LLM selection succeeded
     run_llm_selection = (
         request.num_docs_fed_to_llm_selection is not None
         and request.num_docs_fed_to_llm_selection >= 1
@@ -294,7 +266,6 @@ def stream_search_query(
                 try_to_fill_to_max=True,
                 enforce_llm_input_budget=selection_llm is not primary_llm,
             )
-            # Extract unique document IDs from selected sections (may be empty)
             llm_selected_doc_ids = list(
                 dict.fromkeys(
                     section.center_chunk.document_id for section in selected_sections
@@ -307,14 +278,11 @@ def stream_search_query(
                 llm_selected_doc_ids,
             )
         except Exception as e:
-            # Allowing a blanket exception here as this step is not critical and the rest of the results are still valid
             logger.warning("LLM document selection failed: %s", e)
             llm_selection_failed = True
     elif run_llm_selection and not sections:
-        # LLM selection requested but no sections to evaluate
         llm_selected_doc_ids = []
 
-    # Convert to SearchDocWithContent list, optionally including content
     search_docs = SearchDocWithContent.from_inference_sections(
         sections,
         include_content=request.include_content,
@@ -340,16 +308,10 @@ def stream_search_query(
         query_text=original_query,
     )
 
-    # Yield queries packet
     yield SearchQueriesPacket(all_executed_queries=all_executed_queries)
 
-    # Yield docs packet
     yield SearchDocsPacket(search_docs=search_docs)
 
-    # Yield LLM selected docs packet if LLM selection was requested
-    # - llm_selected_doc_ids is None if selection failed
-    # - llm_selected_doc_ids is empty list if no docs were selected
-    # - llm_selected_doc_ids is list of IDs if docs were selected
     if run_llm_selection:
         yield LLMSelectedDocsPacket(
             llm_selected_doc_ids=None if llm_selection_failed else llm_selected_doc_ids

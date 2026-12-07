@@ -48,8 +48,6 @@ Example usage:
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if !check {
-				// A lone --ref would otherwise print help and exit 0, hiding
-				// a mistyped check invocation from CI.
 				if cmd.Flags().Changed("ref") {
 					return fmt.Errorf("--ref requires --check")
 				}

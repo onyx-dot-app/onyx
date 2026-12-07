@@ -4,15 +4,12 @@ import { WEB_SEARCH_URL, findProviderCard, openProviderModal } from "./svc";
 
 test.describe("Web Search Provider Configuration", () => {
   test.beforeEach(async ({ page }) => {
-    // Log in as admin before each test
     await page.context().clearCookies();
     await loginAs(page, "admin");
 
-    // Navigate to web search config page
     await page.goto(WEB_SEARCH_URL);
     await page.waitForLoadState("networkidle");
 
-    // Wait for page to fully load - look for the Search Engine section heading
     await page.waitForSelector("text=Search Engine", { timeout: 20000 });
 
     console.log("[web-search-test] Page loaded successfully");
@@ -26,21 +23,16 @@ test.describe("Web Search Provider Configuration", () => {
     test.skip("should configure Exa as web search provider", async ({
       page,
     }) => {
-      // Click Connect on the Exa card (or key icon if already configured)
       await openProviderModal(page, "Exa");
 
-      // Wait for modal to open - Modal uses Radix Dialog with role="dialog"
       const modalDialog = page.getByRole("dialog", { name: /set up exa/i });
       await expect(modalDialog).toBeVisible({ timeout: 10000 });
 
-      // Enter API key - clear first in case modal opened with masked credentials
-      // Note: InputPasswordTypeIn uses type="text" with custom ∗ masking per design guidelines
       const apiKeyInput = modalDialog.getByLabel(/api key/i);
       await apiKeyInput.waitFor({ state: "visible", timeout: 5000 });
       await apiKeyInput.clear();
       await apiKeyInput.fill(EXA_API_KEY!);
 
-      // Click Connect in modal - scope to the dialog to avoid matching other Connect buttons
       const modalConnectButton = modalDialog.getByRole("button", {
         name: "Connect",
         exact: true,
@@ -52,17 +44,14 @@ test.describe("Web Search Provider Configuration", () => {
         "[web-search-test] Clicked Connect, waiting for validation..."
       );
 
-      // Wait for modal to close
       await expect(modalDialog).not.toBeVisible({ timeout: 30000 });
 
       console.log(
         "[web-search-test] Modal closed, verifying provider is active..."
       );
 
-      // Wait for page to update
       await page.waitForLoadState("networkidle");
 
-      // Verify Exa is now the current default - look for "Current Default" button in the Exa card
       const exaCard = findProviderCard(page, "Exa");
       await expect(
         exaCard.getByRole("button", { name: "Current Default" })
@@ -84,29 +73,23 @@ test.describe("Web Search Provider Configuration", () => {
     test("should configure Google PSE as web search provider", async ({
       page,
     }) => {
-      // Click Connect on the Google PSE card
       await openProviderModal(page, "Google PSE");
 
-      // Wait for modal to open
       const modalDialog = page.getByRole("dialog", {
         name: /set up google pse/i,
       });
       await expect(modalDialog).toBeVisible({ timeout: 10000 });
 
-      // Google PSE requires both Search Engine ID and API key
-      // Enter Search Engine ID
       const searchEngineIdInput = page.locator(
         'input[placeholder="Enter search engine ID"]'
       );
       await searchEngineIdInput.waitFor({ state: "visible", timeout: 5000 });
       await searchEngineIdInput.fill(GOOGLE_PSE_SEARCH_ENGINE_ID!);
 
-      // Enter API key
       const apiKeyInput = modalDialog.getByLabel(/api key/i);
       await apiKeyInput.waitFor({ state: "visible", timeout: 5000 });
       await apiKeyInput.fill(GOOGLE_PSE_API_KEY!);
 
-      // Click Connect in modal
       const modalConnectButton = modalDialog.getByRole("button", {
         name: "Connect",
         exact: true,
@@ -118,17 +101,14 @@ test.describe("Web Search Provider Configuration", () => {
         "[web-search-test] Clicked Connect for Google PSE, waiting for validation..."
       );
 
-      // Wait for modal to close
       await expect(modalDialog).not.toBeVisible({ timeout: 30000 });
 
       console.log(
         "[web-search-test] Modal closed, verifying Google PSE is active..."
       );
 
-      // Wait for page to update
       await page.waitForLoadState("networkidle");
 
-      // Verify Google PSE is now the current default
       const googleCard = findProviderCard(page, "Google PSE");
       await expect(
         googleCard.getByRole("button", { name: "Current Default" })
@@ -142,13 +122,11 @@ test.describe("Web Search Provider Configuration", () => {
     test("should reconnect with stored API key using update key button", async ({
       page,
     }) => {
-      // First, configure Google PSE if not already configured
       const googleCard = findProviderCard(page, "Google PSE");
       await googleCard.waitFor({ state: "visible", timeout: 10000 });
 
       const connectButton = googleCard.getByRole("button", { name: "Connect" });
 
-      // Only configure if Connect button is visible (not already configured)
       if (await connectButton.isVisible()) {
         await connectButton.click();
         const setupDialog = page.getByRole("dialog", {
@@ -177,7 +155,6 @@ test.describe("Web Search Provider Configuration", () => {
         "[web-search-test] Google PSE configured, now testing update key button..."
       );
 
-      // Now click the Edit icon button
       const updatedGoogleCard = findProviderCard(page, "Google PSE");
       const editButton = updatedGoogleCard.getByRole("button", {
         name: /^Edit /,
@@ -185,25 +162,20 @@ test.describe("Web Search Provider Configuration", () => {
       await expect(editButton).toBeVisible({ timeout: 10000 });
       await editButton.click();
 
-      // Modal should open with masked API key
       const modalDialog = page.getByRole("dialog", {
         name: /set up google pse/i,
       });
       await expect(modalDialog).toBeVisible({ timeout: 10000 });
 
-      // The stored API key shows as a masked tag; the input stays empty.
       const apiKeyInput = modalDialog.getByLabel(/api key/i);
       await apiKeyInput.waitFor({ state: "visible", timeout: 5000 });
       await expect(apiKeyInput).toHaveValue("");
       await expect(
         modalDialog
           .locator(".opal-input")
-          // `has` searches inside each match, so it takes a locator that is
-          // not rooted at the dialog.
           .filter({ has: page.getByLabel(/api key/i) })
       ).toContainText(/\*{2,}|•|\.\.\./);
 
-      // Immediately click Connect without changing anything
       const modalConnectButton = modalDialog.getByRole("button", {
         name: "Connect",
         exact: true,
@@ -215,17 +187,14 @@ test.describe("Web Search Provider Configuration", () => {
         "[web-search-test] Clicked Connect with stored key, waiting for success..."
       );
 
-      // Wait for modal to close (success)
       await expect(modalDialog).not.toBeVisible({ timeout: 30000 });
 
       console.log(
         "[web-search-test] Modal closed, verifying Google PSE is still active..."
       );
 
-      // Wait for page to update
       await page.waitForLoadState("networkidle");
 
-      // Verify Google PSE is still the current default
       const finalGoogleCard = findProviderCard(page, "Google PSE");
       await expect(
         finalGoogleCard.getByRole("button", { name: "Current Default" })
@@ -239,13 +208,11 @@ test.describe("Web Search Provider Configuration", () => {
     test("should fail when changing search engine ID with stored API key", async ({
       page,
     }) => {
-      // First, configure Google PSE if not already configured
       const googleCard = findProviderCard(page, "Google PSE");
       await googleCard.waitFor({ state: "visible", timeout: 10000 });
 
       const connectButton = googleCard.getByRole("button", { name: "Connect" });
 
-      // Only configure if Connect button is visible (not already configured)
       if (await connectButton.isVisible()) {
         await connectButton.click();
         const setupDialog = page.getByRole("dialog", {
@@ -274,7 +241,6 @@ test.describe("Web Search Provider Configuration", () => {
         "[web-search-test] Google PSE configured, now testing invalid search engine ID change..."
       );
 
-      // Now click the Edit icon button
       const updatedGoogleCard = findProviderCard(page, "Google PSE");
       const editButton = updatedGoogleCard.getByRole("button", {
         name: /^Edit /,
@@ -282,13 +248,11 @@ test.describe("Web Search Provider Configuration", () => {
       await expect(editButton).toBeVisible({ timeout: 10000 });
       await editButton.click();
 
-      // Modal should open with masked API key
       const modalDialog = page.getByRole("dialog", {
         name: /set up google pse/i,
       });
       await expect(modalDialog).toBeVisible({ timeout: 10000 });
 
-      // Change the search engine ID to an invalid value
       const searchEngineIdInput = page.locator(
         'input[placeholder="Enter search engine ID"]'
       );
@@ -296,12 +260,9 @@ test.describe("Web Search Provider Configuration", () => {
       await searchEngineIdInput.clear();
       await searchEngineIdInput.fill("invalid-search-engine-id");
 
-      // Do NOT change the API key: the stored key stays as a masked tag,
-      // and the input stays empty.
       const apiKeyInput = modalDialog.getByLabel(/api key/i);
       await expect(apiKeyInput).toHaveValue("");
 
-      // Click Connect - should fail because search engine ID doesn't match the stored API key
       const modalConnectButton = modalDialog.getByRole("button", {
         name: "Connect",
         exact: true,
@@ -313,7 +274,6 @@ test.describe("Web Search Provider Configuration", () => {
         "[web-search-test] Clicked Connect with invalid search engine ID, waiting for error..."
       );
 
-      // Should show error message
       await expect(page.getByText(/failed|invalid|error/i).first()).toBeVisible(
         { timeout: 20000 }
       );
@@ -361,7 +321,6 @@ test.describe("Web Search Provider Configuration", () => {
   });
 
   test.describe("Provider Switching", () => {
-    // These tests require both providers to be configured
     const EXA_API_KEY = process.env.EXA_API_KEY;
     const GOOGLE_PSE_API_KEY = process.env.GOOGLE_PSE_API_KEY;
     const GOOGLE_PSE_SEARCH_ENGINE_ID = process.env.GOOGLE_PSE_SEARCH_ENGINE_ID;
@@ -372,13 +331,11 @@ test.describe("Web Search Provider Configuration", () => {
     );
 
     test("should switch between configured providers", async ({ page }) => {
-      // First, configure Exa if needed
       const exaCard = findProviderCard(page, "Exa");
       await exaCard.waitFor({ state: "visible", timeout: 10000 });
 
       let connectButton = exaCard.getByRole("button", { name: "Connect" });
 
-      // Only configure if Connect button is visible (not already configured)
       if (await connectButton.isVisible()) {
         await connectButton.click();
         const exaDialog = page.getByRole("dialog", { name: /set up exa/i });
@@ -395,7 +352,6 @@ test.describe("Web Search Provider Configuration", () => {
         await page.waitForLoadState("networkidle");
       }
 
-      // Configure Google PSE if needed
       const googleCard = findProviderCard(page, "Google PSE");
       await googleCard.waitFor({ state: "visible", timeout: 10000 });
 
@@ -425,7 +381,6 @@ test.describe("Web Search Provider Configuration", () => {
         await page.waitForLoadState("networkidle");
       }
 
-      // Now test switching - click "Set as Default" on whichever is not current
       const exaSetDefault = exaCard.getByRole("button", {
         name: "Set as Default",
       });
@@ -452,6 +407,4 @@ test.describe("Web Search Provider Configuration", () => {
       }
     });
   });
-
-  // TODO: @jessica - add Serper provider tests
 });

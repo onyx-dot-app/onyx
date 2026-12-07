@@ -11,10 +11,6 @@ import { iconWrapper } from "@opal/components/buttons/icon-wrapper";
 import { ChevronIcon } from "@opal/components/buttons/chevron";
 import { resolveTriggerInteraction } from "@opal/components/buttons/trigger-interaction";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 /**
  * The right slot holds one thing: a free `rightIcon`, or the dropdown
  * `chevron`.
@@ -61,10 +57,6 @@ type RowActionProps = DistributiveOmit<
     disabled?: boolean;
   };
 
-// ---------------------------------------------------------------------------
-// RowAction
-// ---------------------------------------------------------------------------
-
 /**
  * The value or action at the end of a row: icon and title on the left, a
  * `rightIcon` or `chevron` at the right edge. Every mode shares one box, so
@@ -88,8 +80,6 @@ function RowAction({
 }: RowActionProps) {
   const isStatic = !interactiveProps.onClick && !interactiveProps.href;
 
-  // Open popup triggers (Popover, Dropdown) keep the hover look, which also
-  // turns the chevron.
   const popup = interactiveProps["aria-haspopup"];
   const isPopupTrigger =
     popup !== undefined && popup !== false && popup !== "false";
@@ -105,7 +95,6 @@ function RowAction({
       passive={isStatic}
       disabled={disabled}
       interaction={resolvedInteraction}
-      // Always internal: transparent at rest, so the row behind it shows.
       prominence="internal"
       {...interactiveProps}
     >
@@ -113,8 +102,6 @@ function RowAction({
         type={isStatic || interactiveProps.href ? undefined : "button"}
         size="lg"
         width={width}
-        // 8px: concentric with a table row's 12px corners at the cell's 4px
-        // inset.
         rounding={2}
       >
         <Section

@@ -81,19 +81,14 @@ import { BrowserPanel } from "@/sections/chat/browser/BrowserPanel";
 import { useChatBrowserTabs } from "@/lib/chat/browser/hooks";
 
 interface ChatRightPanelProps {
-  // The chat whose panel this is
   sessionId: string | null;
   open: boolean;
   state: ChatRightPanelState;
   dispatch: (action: ChatRightPanelAction) => void;
-  // The newest version of each artifact, newest artifact first
   files: PublishedFile[];
-  // False while the chat loads, before `files` holds its files
   filesLoaded?: boolean;
-  // The Sources tab's content; `hasSources` says whether it has any
   sources: ReactNode;
   hasSources: boolean;
-  // Loads the chat's file list again; rejects when the load fails
   reloadFiles: () => Promise<void>;
   // The "+" menu offers the chat's browser
   browserAvailable?: boolean;
@@ -125,10 +120,6 @@ export const ChatRightPanel = memo(function ChatRightPanel({
   browserAvailable = false,
 }: ChatRightPanelProps) {
   const t = useTranslations("chat.rightPanel");
-  // The file and document tabs, in strip order: each tab's strip item and the
-  // chat file that its preview loads. A file tab shows its artifact's newest
-  // version, or when pinned the version it opened with, under the name that
-  // the list gives the artifact.
   const contentTabs = useMemo(() => {
     const fileTabs = new Map(
       state.tabs.flatMap((tab) => {
@@ -136,7 +127,6 @@ export const ChatRightPanel = memo(function ChatRightPanel({
         const { file, pinned } = tab;
         const newest = newestVersion(file, files);
         const version = pinned ? file : newest;
-        // A rename reaches the list, not the file that the tab opened with
         const name =
           files.find((listed) => artifactKey(listed) === artifactKey(file))
             ?.name ?? file.name;
@@ -152,8 +142,6 @@ export const ChatRightPanel = memo(function ChatRightPanel({
         ];
       })
     );
-    // Tabs of one shown name show their path. A tab of an older version says
-    // which version it shows.
     const sharingALabel = filesSharingALabel(
       [...fileTabs.values()].map((tab) => tab.file)
     );
@@ -164,7 +152,6 @@ export const ChatRightPanel = memo(function ChatRightPanel({
         id: string;
         item: PanelTabItem;
         preview: Pick<PublishedFile, "file_id" | "name" | "title">;
-        // A published file's tab: the version that it shows
         file?: PublishedFile;
         pinned: boolean;
       }[] => {
@@ -211,8 +198,6 @@ export const ChatRightPanel = memo(function ChatRightPanel({
                       ...values,
                       isolate: (chunks) => chunks,
                     }),
-                    // The name shows in its own direction, apart from the
-                    // sentence
                     content: richNodes(
                       t.rich("fileTab.olderVersion", {
                         ...values,
@@ -235,7 +220,6 @@ export const ChatRightPanel = memo(function ChatRightPanel({
     () => dispatch({ type: "showTab", tabId: RIGHT_PANEL_FILES_TAB }),
     [dispatch]
   );
-  // A tab change that the panel makes itself leaves focus where it is
   const insideChangeRef = useRef(false);
   const browser = useChatBrowserTabs({
     sessionId,
@@ -257,7 +241,6 @@ export const ChatRightPanel = memo(function ChatRightPanel({
   const shownContent = contentById.get(shown);
   const shownFile = shownContent?.file;
   const shownPinned = shownContent?.pinned ?? false;
-  // The chat file that the shown file or document tab previews
   const shownPreviewId = shownContent?.preview.file_id;
   // The strip follows the panel's tab order. The open browser shows a tab
   // per page in its place, as T3 Code lists its browser tabs among its other
@@ -287,7 +270,6 @@ export const ChatRightPanel = memo(function ChatRightPanel({
         (page): PanelTabItem => ({
           id: page.id,
           label: page.title ?? t("browserTab.label"),
-          // The agent's pages show its icon; the user's pages, a globe
           icon: page.agent ? SvgAgent : SvgGlobe,
           movable: false,
         })
@@ -301,8 +283,6 @@ export const ChatRightPanel = memo(function ChatRightPanel({
     )
   );
 
-  // Width: a medium share of the workspace, a narrow rule, and full
-  // size over the page
   const workspace = useContext(AppWorkspaceElementsContext);
   if (!workspace)
     throw new Error("The chat's right panel needs the app chrome's workspace");
@@ -312,8 +292,6 @@ export const ChatRightPanel = memo(function ChatRightPanel({
     workspaceRef: workspace.workspace,
     pageRef: workspace.page,
     coverFocusRef: toggleRef,
-    // The host can hide a panel whose state is open, such as Sources
-    // without retrieval
     mode: open ? state.mode : "closed",
     proportion: state.proportion,
     onResize: (proportion) => dispatch({ type: "setProportion", proportion }),
@@ -324,8 +302,6 @@ export const ChatRightPanel = memo(function ChatRightPanel({
     sessionId,
   });
 
-  // Files listed when the panel first shows the Files list or a file count
-  // as seen
   const { seenFileIds, seenInitialized } = state;
   const showsFiles = shown === RIGHT_PANEL_FILES_TAB || shownFile !== undefined;
   useEffect(() => {
@@ -335,8 +311,6 @@ export const ChatRightPanel = memo(function ChatRightPanel({
         fileIds: files.map((file) => file.file_id),
       });
   }, [filesLoaded, open, showsFiles, seenInitialized, files, dispatch]);
-  // A shown file counts as seen, also a new version that its open tab
-  // moves to
   const shownFileId = open ? shownFile?.file_id : undefined;
   useEffect(() => {
     if (shownFileId !== undefined && !seenFileIds.includes(shownFileId))
@@ -352,12 +326,6 @@ export const ChatRightPanel = memo(function ChatRightPanel({
     [files, seenFileIds, seenInitialized]
   );
 
-  // Focus moves when an opening comes from outside the panel (a card, a
-  // citation control, the panel toggle) or a tile opens a file: to the
-  // file's or document's preview, else to the active tab. A card that opens
-  // another version of the shown artifact counts as an opening; a new
-  // version that an unpinned tab follows does not. A switch in the tab strip leaves focus
-  // where it is. Escape on a file goes back to its tile.
   const bodyRef = useRef<HTMLDivElement>(null);
   const returnFocusRef = useRef<string | null>(null);
   const shownRef = useRef({
@@ -395,7 +363,6 @@ export const ChatRightPanel = memo(function ChatRightPanel({
           ?.focus({ preventScroll: true });
       return;
     }
-    // The tile to go back to only counts when the Files list comes next
     const returnTo = returnFocusRef.current;
     returnFocusRef.current = null;
     if (
@@ -408,8 +375,6 @@ export const ChatRightPanel = memo(function ChatRightPanel({
       return;
     const body = bodyRef.current;
     if (!body) return;
-    // Without its tile, such as for a file the list leaves out or a tile the
-    // search hides, focus goes to the Files tab
     if (returnTo !== null && shown === RIGHT_PANEL_FILES_TAB) {
       (
         body.querySelector<HTMLElement>(
@@ -419,7 +384,6 @@ export const ChatRightPanel = memo(function ChatRightPanel({
       return;
     }
     if (inside) return;
-    // Within the shown tab: a hidden tab can preview the same file
     const target =
       shownPreviewId !== undefined
         ? document
@@ -439,7 +403,6 @@ export const ChatRightPanel = memo(function ChatRightPanel({
     if (!browser.closeTab(tabId)) dispatch({ type: "closeTab", tabId });
   };
 
-  // A tile shows the newest version, so its tab follows the newest
   const openFile = useCallback(
     (file: PublishedFile) =>
       dispatch({ type: "openFile", file, pinned: false }),
@@ -454,8 +417,6 @@ export const ChatRightPanel = memo(function ChatRightPanel({
     closeTab(shown);
   };
 
-  // Reload loads the file list; an open file's tab keeps showing its file.
-  // The button is off while the reload runs.
   const [reloading, setReloading] = useState(false);
   const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
   const reload = async () => {
@@ -470,12 +431,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
     }
   };
 
-  // The toggle sits at the workspace's top end, over the chat's header or the
-  // open panel. It moves between the workspace's slot and the panel, so
-  // closing gives focus back to it when it closed the panel, or when the move
-  // or the panel took focus.
   const closedByToggleRef = useRef(false);
-  // The open panel holds the toggle, so the page needs no room for it
   useLayoutEffect(() => {
     const page = workspace.page.current;
     if (!open || !page) return;
@@ -485,16 +441,12 @@ export const ChatRightPanel = memo(function ChatRightPanel({
     };
   }, [open, workspace.page]);
   const toggle = sessionId !== null && (
-    // On the chat header's button line: 8px from the top, as its padding
-    // (a flex box, so no line box shifts it), 12px from the end
     <Section width="fit" height="auto" className="absolute end-3 top-2 z-30">
       <Button
         ref={toggleRef}
         icon={SvgSidebar}
         prominence="tertiary"
         aria-expanded={open}
-        // Decides from what the user sees: the host can hide a panel
-        // whose state is open, such as Sources without retrieval
         onClick={() => {
           closedByToggleRef.current = open;
           dispatch(open ? { type: "closePanel" } : { type: "showFiles" });
@@ -512,7 +464,6 @@ export const ChatRightPanel = memo(function ChatRightPanel({
     if (open || !wasOpen) return;
     const closedByToggle = closedByToggleRef.current;
     closedByToggleRef.current = false;
-    // Runs after the frame gives focus back to an opener outside the panel
     const focused = document.activeElement;
     if (
       closedByToggle ||
@@ -541,8 +492,6 @@ export const ChatRightPanel = memo(function ChatRightPanel({
       <ChatSidePanel
         open={open}
         onEscape={escape}
-        // The page keeps the medium reserve while the panel is full, so a
-        // change of size moves only the panel's edge
         reserve={layout.narrow ? 0 : layout.mediumWidth}
         covers={layout.covers}
         focusOnOpen={false}
@@ -570,12 +519,10 @@ export const ChatRightPanel = memo(function ChatRightPanel({
                 activeTabId={shown}
                 onSelect={selectTab}
                 onClose={(tabId) => {
-                  // The tab strip moves focus to the next tab itself
                   insideChangeRef.current = true;
                   closeTab(tabId);
                 }}
                 onReorder={(tabId, index) => {
-                  // Only content tabs move, among themselves
                   const over = tabs[index];
                   if (!over) return;
                   dispatch({ type: "reorderTab", tabId, overTabId: over.id });
@@ -632,9 +579,6 @@ export const ChatRightPanel = memo(function ChatRightPanel({
                   placeholder={t("sourcesTab.search.placeholder")}
                 />
               ) : browser.shown ? null : (
-                // The Files list has the search; a file or document tab
-                // shows its path or name, and its preview's actions. Reload
-                // loads the file list, so a document tab has none.
                 <PanelUrlBar
                   displayUrl={
                     shownFile
@@ -703,7 +647,6 @@ export const ChatRightPanel = memo(function ChatRightPanel({
                         key: RIGHT_PANEL_BROWSER_TAB,
                         id: browser.tabId,
                         visible: open && browser.shown,
-                        // Keyed: another chat's tab ids can match this chat's
                         content: (
                           <BrowserPanel
                             key={browser.sessionId}
@@ -738,10 +681,6 @@ export const ChatRightPanel = memo(function ChatRightPanel({
                   aria-labelledby={panelTabDomId(id)}
                   aria-hidden={!visible}
                   inert={!visible}
-                  // A hidden tab keeps its state and scroll but leaves
-                  // layout, so a change of width does not reach it.
-                  // `invisible` hides it where content-visibility is
-                  // unsupported.
                   className={cn(
                     "absolute inset-0",
                     !visible &&
@@ -753,9 +692,6 @@ export const ChatRightPanel = memo(function ChatRightPanel({
               ))}
             </div>
           </OutputPanelLayout>
-          {/* Beside the room of the toggle, which the panel places over the
-              workspace's end */}
-          {/* end-12 is --panel-toggle-reserve's 48px (globals.css) */}
           <Section width="fit" height="auto" className="absolute end-12 top-2">
             {!layout.narrow && (
               <PanelSizeButton
@@ -772,11 +708,9 @@ export const ChatRightPanel = memo(function ChatRightPanel({
             )}
           </Section>
           {dragging && (
-            // Over the content, so the pointer hovers nothing in it
             <div className="absolute inset-0 z-40 cursor-col-resize" />
           )}
           {!layout.narrow && (
-            // Inside the panel's first 8px, so no edge clips it
             <PanelResizeHandle
               label={t("resizeHandle.label")}
               workspaceWidth={layout.workspaceWidth}
@@ -813,7 +747,6 @@ export function CurrentChatRightPanel(props: CurrentChatRightPanelProps) {
   const state = useCurrentRightPanelState();
   const dispatch = useChatSessionStore.getState().updateCurrentRightPanel;
   const files = usePublishedFiles("current");
-  // A chat's load, or its creation in this tab, says whether it is incognito
   const filesLoaded = useChatSessionStore(
     (store) =>
       store.sessions.get(store.currentSessionId ?? "")?.incognito !== undefined

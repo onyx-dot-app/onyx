@@ -261,7 +261,6 @@ def test_a_card_answer_must_answer_each_question_with_its_options(
     with pytest.raises(OnyxError) as missing:
         turns.answer(uuid4(), _card("Company"))
     assert missing.value.error_code == OnyxErrorCode.NOT_FOUND
-    # Saving removes NUL characters, so a NUL-only text is no answer.
     with pytest.raises(ValidationError):
         ChatQuestionAnswersRequest(message="\x00 ")
     for body in (
@@ -353,8 +352,6 @@ def test_a_query_hook_that_rejects_a_typed_answer_saves_nothing(
     "field",
     [
         {"question": "x" * MAX_QUESTIONS_BYTES},
-        # Saving removes NUL characters, so the saved text would differ from
-        # the card's.
         {"header": "Sco\x00pe"},
     ],
     ids=["oversized", "changed_once_saved"],

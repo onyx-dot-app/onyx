@@ -57,8 +57,6 @@ def _release_cache_lock(
         lock.release()
         logger.debug("Cache lock %s released after %.3fs.", lock_name, held_s)
     else:
-        # Lease expired before we finished, so a second caller may already
-        # hold it. The fix is a larger max_time_lock_held_s.
         logger.warning(
             "Cache lock %s lost before release: held %.3fs, exceeding the "
             "%.3fs lease. Mutual exclusion may have been violated.",
@@ -98,8 +96,6 @@ async def async_cache_shared_lock(
         except asyncio.CancelledError:
             cancelled = True
 
-            # Release any late-acquired lock on the worker thread — a
-            # Postgres advisory lock has no lease to free it otherwise.
             def release_late_acquire(
                 fut: asyncio.Future[tuple[CacheLock, bool]],
             ) -> None:

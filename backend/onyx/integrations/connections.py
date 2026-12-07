@@ -109,16 +109,13 @@ from onyx.utils.url import SSRFGuardClient
 
 logger = setup_logger()
 
-# Refresh this long before expiry so no request leaves with an expired token.
 REFRESH_SKEW = timedelta(seconds=120)
 # The lock must outlast one token POST plus a few writes.
 _TOKEN_REQUEST_TIMEOUT_S = 30.0
 _REFRESH_LOCK_WAIT_S = _TOKEN_REQUEST_TIMEOUT_S + 5.0
 _REFRESH_LOCK_LEASE_S = 60.0
-# Onyx login tokens: refresh inside this window, as the web refresher does.
 _LOGIN_REFRESH_WINDOW_S = 300
 
-# "{{" and "}}" are literal braces; "{name}" is a placeholder.
 _TEMPLATE_TOKEN_RE = re.compile(r"\{\{|\}\}|\{([^{}]+)\}")
 _PERMANENT_REFRESH_STATUSES = frozenset({400, 401})
 _CLIENT_CREDENTIALS_PERMANENT_ERRORS = frozenset(
@@ -187,7 +184,6 @@ def _connection_or_problem(
             code=ConnectionState.NEEDS_RECONNECT,
             reason=_needs_reconnect_reason(integration, record),
         )
-    # After a refresh attempt, a token that is still expired is not usable.
     if (
         record.expires_at is not None
         and record.expires_at <= datetime.now(timezone.utc)
@@ -321,8 +317,6 @@ def _with_legacy_defaults(
         return resolved
     secret = resolved.secret
     if resolved.connection_id is None:
-        # No sign-in or the Onyx login: the old MCP server filled its
-        # template with the values the user saved.
         saved_record = read_connection(user_row) if user_row else None
         if (
             saved_record is not None
@@ -469,12 +463,9 @@ def _fresh_onyx_login_account(
                 refreshed = _refresh_login_account(user.id, account.id)
         except CacheLockAcquisitionError:
             pass
-    # The user can come from the auth session of the request, so read the
-    # row in the session of the caller.
     current = reload_oauth_account(db_session, account.id)
     if current is None:
         return None
-    # A refresh with no expires_in keeps the old expiry.
     if not refreshed and _login_token_expired(current):
         return None
     return current
@@ -614,7 +605,6 @@ def ensure_fresh_connection(
             "integration_connection.refresh.lock_contended connection_id=%s",
             connection.id,
         )
-    # Another caller can refresh or delete the row while this one waits.
     return connection if reload_connection(db_session, connection) else None
 
 
@@ -782,7 +772,6 @@ def _grant_from_token_response(
     oauth_error, _ = oauth_error_from_response(
         response.content, response.headers.get("content-type")
     )
-    # With client credentials, the client settings are the whole sign-in.
     if client_credentials and (
         (
             isinstance(oauth_error, str)
@@ -792,8 +781,6 @@ def _grant_from_token_response(
     ):
         detail = f" ({oauth_error})" if oauth_error else ""
         raise _RefreshPermanentError(CLIENT_CREDENTIALS_REJECTED_REASON + detail)
-    # Other OAuth errors, such as invalid_client, come from the client
-    # settings, not from a revoked grant. An admin can fix them.
     if oauth_error == "invalid_grant" or (
         response.status_code in _PERMANENT_REFRESH_STATUSES and oauth_error is None
     ):
@@ -804,7 +791,6 @@ def _grant_from_token_response(
     if response.status_code != 200:
         raise _RefreshTemporaryError(f"token endpoint status {response.status_code}")
     if mcp:
-        # An MCP server can answer with a form-encoded body.
         try:
             token = oauth_token_from_response(response.content)
         except ValidationError as error:
@@ -946,7 +932,6 @@ def _connect_client_credentials_under_lock(
             logger=logger,
         ):
             with get_session_with_current_tenant() as db_session:
-                # A settings change holds this row until it commits.
                 oauth_client = get_oauth_client(
                     db_session, integration.id, for_update=True
                 )

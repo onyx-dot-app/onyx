@@ -33,7 +33,6 @@ from onyx.tools.tool_implementations.web_search.web_search_tool import WebSearch
 
 
 def _builtin_definition(tool_class: type[Tool]) -> ToolDefinition:
-    # Definitions use class constants; constructing live clients is unnecessary.
     tool = tool_class.__new__(tool_class)
     if isinstance(tool, OpenURLTool):
         tool._web_fetch_disabled = False

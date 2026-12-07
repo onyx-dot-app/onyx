@@ -35,7 +35,6 @@ def test_cgroup_v2_unlimited(tmp_path: Path) -> None:
 
 def test_cgroup_v2_floors_fractional_quota(tmp_path: Path) -> None:
     v2 = tmp_path / "cpu.max"
-    # 7.5 cores -> floors to 7 so the cap never exceeds the quota (round would give 8).
     v2.write_text("750000 100000")
     assert (
         get_cgroup_cpu_limit(
@@ -49,7 +48,6 @@ def test_cgroup_v2_floors_fractional_quota(tmp_path: Path) -> None:
 
 def test_cgroup_v2_sub_core_floors_to_one(tmp_path: Path) -> None:
     v2 = tmp_path / "cpu.max"
-    # 0.1 cores would round to 0; we floor to 1 so torch always gets a usable count.
     v2.write_text("10000 100000")
     assert (
         get_cgroup_cpu_limit(

@@ -39,9 +39,7 @@ var GoTests = Kind{
 	BaselineFile:     BaselineFile,
 	BaselineHeader:   baselineHeader,
 	DefaultTolerance: DefaultTolerance,
-	// A floor is a coarse minimum, not the last measurement, so small changes
-	// in coverage do not need a baseline update.
-	FloorStep: 5,
+	FloorStep:        5,
 }
 
 // TypeBaselineFile is the name of the committed TypeScript type coverage
@@ -50,13 +48,12 @@ const TypeBaselineFile = ".type-coverage-baseline.yaml"
 
 // TypeScript is TypeScript type coverage, measured per directory.
 var TypeScript = Kind{
-	Name:           "type coverage",
-	Unit:           "directory",
-	Units:          "directories",
-	Remedy:         "Replace the new `any` types, casts and non-null assertions with real types",
-	BaselineFile:   TypeBaselineFile,
-	BaselineHeader: typeScriptBaselineHeader,
-	// Type counts do not depend on ports or timing, so every drop is real.
+	Name:             "type coverage",
+	Unit:             "directory",
+	Units:            "directories",
+	Remedy:           "Replace the new `any` types, casts and non-null assertions with real types",
+	BaselineFile:     TypeBaselineFile,
+	BaselineHeader:   typeScriptBaselineHeader,
 	DefaultTolerance: 0,
 	// web/ always has a baseline, so a missing file must not turn the gate off.
 	RequireBaseline: true,

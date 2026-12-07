@@ -45,10 +45,6 @@ export default function useMultiModelChat(
 ): UseMultiModelChatReturn {
   const [selectedModels, setSelectedModels] = useState<SelectedModel[]>([]);
 
-  // Keep the current model in the option list even if `is_visible` is off
-  // (e.g. a stale admin/personal default pointing at a hidden model), so
-  // `currentLlmModel` below can still match it — mirrors ModelSelector's
-  // `currentModelName` param.
   const providerNames = useProviderNames();
   const llmOptions = useMemo(
     () =>
@@ -63,16 +59,10 @@ export default function useMultiModelChat(
     [llmManager.llmProviders, llmManager.currentLlm.modelName, providerNames]
   );
 
-  // In single-model mode, derive the displayed model directly from
-  // llmManager.currentLlm so it always stays in sync (no stale state).
-  // Only use the selectedModels state array when the user has manually
-  // added multiple models (multi-model mode).
   const currentLlmModel = useMemo((): SelectedModel | null => {
     if (llmOptions.length === 0) return null;
     const { currentLlm } = llmManager;
     if (!currentLlm.modelName) return null;
-    // Two providers can expose a model with the same name; prefer the one
-    // whose provider (instance) name matches the current descriptor.
     const candidates = llmOptions.filter(
       (opt) =>
         opt.provider === currentLlm.provider &&
@@ -99,8 +89,6 @@ export default function useMultiModelChat(
 
   const isMultiModelActive = selectedModels.length > 1;
 
-  // Expose the effective selection: multi-model state when active,
-  // otherwise the single model derived from llmManager.
   const effectiveSelectedModels = useMemo(
     () =>
       isMultiModelActive
@@ -114,16 +102,12 @@ export default function useMultiModelChat(
   const addModel = useCallback(
     (model: SelectedModel) => {
       setSelectedModels((prev) => {
-        // When in effective single-model mode (prev <= 1), always re-seed from
-        // the current derived model so stale state from a prior remove doesn't persist.
         const base =
           prev.length <= 1 && currentLlmModel ? [currentLlmModel] : prev;
         if (base.length >= MAX_MODELS) return base;
         if (base.some((m) => llmOptionKey(m) === llmOptionKey(model))) {
           return base;
         }
-        // Prepend so pills grow right-to-left: the first model keeps the
-        // right-most pill and panel, and is the implicit-preferred default.
         return [model, ...base];
       });
     },
@@ -133,9 +117,6 @@ export default function useMultiModelChat(
   const removeModel = useCallback(
     (index: number) => {
       const next = selectedModels.filter((_, i) => i !== index);
-      // When dropping to single-model, switch llmManager to the surviving
-      // model so it becomes the active model instead of reverting to the
-      // user's default.
       if (next.length === 1 && next[0]) {
         llmManager.updateCurrentLlm({
           name: next[0].name,
@@ -151,8 +132,6 @@ export default function useMultiModelChat(
 
   const replaceModel = useCallback(
     (index: number, model: SelectedModel) => {
-      // In single-model mode, update llmManager directly so currentLlm
-      // (and thus effectiveSelectedModels) reflects the change immediately.
       if (!isMultiModelActive) {
         llmManager.updateCurrentLlm({
           name: model.name,
@@ -163,7 +142,6 @@ export default function useMultiModelChat(
         return;
       }
       setSelectedModels((prev) => {
-        // Don't replace with a model that's already selected elsewhere
         if (
           prev.some(
             (m, i) => i !== index && llmOptionKey(m) === llmOptionKey(model)
@@ -188,8 +166,6 @@ export default function useMultiModelChat(
       if (modelNames.length < 2 || llmOptions.length === 0) return;
       const restored: SelectedModel[] = [];
       for (const name of modelNames) {
-        // Try matching by modelName (raw version string like "claude-opus-4-6")
-        // or by displayName (friendly name like "Claude Opus 4.6")
         const match = llmOptions.find(
           (opt) =>
             opt.modelName === name ||

@@ -41,12 +41,9 @@ func TestParse_Invalid(t *testing.T) {
 }
 
 func TestParse_NegativeComponents(t *testing.T) {
-	// Negative components are rejected because the pre-release/build-metadata
-	// stripping step (IndexAny "-+") treats the leading minus as a suffix
-	// delimiter and truncates the version string before it reaches Atoi.
 	tests := []string{
-		"-1.0.0", // '-' at index 0 truncates to ""
-		"1.-2.3", // '-' at index 2 truncates to "1."
+		"-1.0.0",
+		"1.-2.3",
 	}
 	for _, input := range tests {
 		if _, ok := Parse(input); ok {
@@ -81,16 +78,12 @@ func TestLessThan(t *testing.T) {
 		a, b Semver
 		want bool
 	}{
-		// Major difference
 		{Semver{1, 0, 0}, Semver{2, 0, 0}, true},
 		{Semver{2, 0, 0}, Semver{1, 0, 0}, false},
-		// Minor difference
 		{Semver{1, 1, 0}, Semver{1, 2, 0}, true},
 		{Semver{1, 2, 0}, Semver{1, 1, 0}, false},
-		// Patch difference
 		{Semver{1, 1, 1}, Semver{1, 1, 2}, true},
 		{Semver{1, 1, 2}, Semver{1, 1, 1}, false},
-		// Equal
 		{Semver{1, 1, 1}, Semver{1, 1, 1}, false},
 	}
 	for _, tt := range tests {

@@ -43,7 +43,6 @@ def _run(
     credential_json = build_credentials(
         ADMIN_EMAIL, oauth=False, test_secrets=test_secrets
     )
-    # The form sets the kind of the picked credential.
     config = {**config, "credential_kind": "service_account"}
     context = CapabilityCheckContext(
         source=DocumentSource.GOOGLE_DRIVE,
@@ -94,7 +93,6 @@ def test_checks_pass_on_the_test_workspace(
     }
     assert not not_passed, not_passed
     assert results["google_drive_oauth_user_settings"].applicable is False
-    # The discovery check offers the test shared drive for the shared drive field.
     drive_urls = [
         option.value
         for finding in results["google_drive_shared_drive_listing"].findings
@@ -103,7 +101,6 @@ def test_checks_pass_on_the_test_workspace(
         for option in finding.options
     ]
     assert SHARED_DRIVE_1_URL in drive_urls
-    # The user count applies only when every user's My Drive is indexed.
     user_count_result = results["google_drive_user_count"]
     assert user_count_result.applicable is (config.get("include_my_drives") is True)
     if user_count_result.applicable:

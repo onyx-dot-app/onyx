@@ -36,7 +36,6 @@ test("a failed list fetch makes the checked refresh report false", async () => {
     await refreshSkillListsChecked(result.current.mutate, result.current.cache)
   ).toBe(true);
   fail = true;
-  // SWR keeps the failure in the key's error, so the plain refresh resolves.
   await expect(refreshSkillLists(result.current.mutate)).resolves.toBe(
     undefined
   );

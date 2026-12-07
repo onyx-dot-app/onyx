@@ -1,5 +1,3 @@
-// Shared builders for the timeline hook tests (not a suite — no `.test.` suffix, so jest skips it).
-
 import { Packet, PacketType } from "@/chat/streamingModels";
 import { TransformedStep, TurnGroup } from "@/chat/timeline/transformers";
 

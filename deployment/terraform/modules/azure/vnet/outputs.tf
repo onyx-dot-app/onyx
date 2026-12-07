@@ -25,16 +25,6 @@ output "subnet_address_prefixes" {
   value       = { for key, subnet in azurerm_subnet.this : key => subnet.address_prefixes }
 }
 
-# Convenience outputs for the subnets the other modules expect. Null when the
-# caller replaced the default subnet map and dropped that key.
-#
-# The AKS one waits on the NAT gateway associations. A cluster created with
-# outbound_type = userAssignedNATGateway is rejected outright if its subnet has
-# no gateway attached yet, and nothing else orders the two: the cluster depends
-# on the subnet, the association depends on the subnet, so Terraform is free to
-# run them at the same time. Making the id itself arrive late is what serialises
-# them, and it does so for every consumer rather than asking each one to
-# remember a depends_on.
 output "aks_subnet_id" {
   description = "Resource ID of the AKS subnet, available once any NAT gateway association on it exists"
   value       = try(azurerm_subnet.this["aks"].id, null)

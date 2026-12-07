@@ -84,7 +84,6 @@ function QueryHistoryTableRow({
       <TableCell>
         {timestampToReadableDate(chatSessionMinimal.time_created)}
       </TableCell>
-      {/* Wrapping in <td> to avoid console warnings */}
       <td className="w-0 p-0">
         <NavLink
           href={`/ee/admin/performance/query-history/${chatSessionMinimal.id}`}
@@ -167,7 +166,6 @@ function PreviousQueryHistoryExportsModal({
     startTime: queryHistory.start_time,
   }));
 
-  // sort based off of "most-recently-exported" CSV file.
   tasks.sort((task_a, task_b) => {
     if (task_a.startTime < task_b.startTime) return 1;
     else if (task_a.startTime > task_b.startTime) return -1;

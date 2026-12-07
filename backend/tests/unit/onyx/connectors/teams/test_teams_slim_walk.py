@@ -87,8 +87,6 @@ def test_the_permission_walk_that_leaves_threads_alone_lists_no_team(
     teams_connector.skip_threads_in_perm_sync()
 
     assert list(teams_connector.retrieve_all_slim_docs_perm_sync()) == []
-    # A thread's readers are its channel's group for good, so with no file to
-    # list there is no reason to list a team, a channel or a message.
     listed_teams.assert_not_called()
     assert client.execute_request_direct.call_args_list == []
 
@@ -118,7 +116,6 @@ def test_pruning_always_lists_threads(monkeypatch: pytest.MonkeyPatch) -> None:
     teams_connector = connector(client)
     teams_connector.skip_threads_in_perm_sync()
 
-    # Pruning deletes what the walk leaves out, so it never leaves threads out.
     assert _ids(teams_connector.retrieve_all_slim_docs()) == {"m1", "m2"}
 
 
@@ -136,8 +133,6 @@ def test_pruning_lists_several_channels_at_the_same_time(
     both_in_flight = threading.Barrier(2, timeout=5)
 
     def meet(url: str) -> Any:
-        # Each listing waits for the other, so a walk that takes the channels
-        # one at a time breaks the barrier.
         if "messages/delta" in url:
             both_in_flight.wait()
         return answer(url)
@@ -191,8 +186,6 @@ def test_a_walk_with_readers_gives_each_channel_its_own_rest_context_and_client(
         routes[f"drives/drive-{n}?$select={SHAREPOINT_IDS_PROPERTY}"] = {
             "sharePointIds": {
                 "listId": f"list-{n}",
-                # One site for both, so a context cached per site alone
-                # would be shared.
                 "siteUrl": "https://tenant.sharepoint.example/sites/S",
             }
         }
@@ -210,8 +203,6 @@ def test_a_walk_with_readers_gives_each_channel_its_own_rest_context_and_client(
             self.graph_client = graph_client
 
     def access(**kwargs: Any) -> ExternalAccess:
-        # Each reader waits for the other, so readers one channel at a time
-        # break the barrier.
         both_reading.wait()
         reader = kwargs["reader"]
         seen.append(
@@ -273,7 +264,6 @@ def test_quiet_channels_report_progress_from_their_pages(
         == []
     )
     reports = [c.args[1] for c in callback.progress.call_args_list]
-    # One report per page of every channel, besides the batch reports.
     assert reports.count(0) == 2
 
 
@@ -299,8 +289,6 @@ def test_every_batch_of_channels_reports_progress_and_honors_a_stop(
     callback = MagicMock()
     callback.should_stop.side_effect = [False, True]
     teams_connector = connector(client)
-    # One channel per batch, so the stop lands between the two channels. The
-    # runner's lock lives on the progress reports.
     teams_connector.max_workers = 1
     monkeypatch.setattr("onyx.connectors.teams.connector.CHANNEL_BATCH_PER_WORKER", 1)
 
@@ -312,8 +300,6 @@ def test_every_batch_of_channels_reports_progress_and_honors_a_stop(
 
 
 def test_every_source_declares_the_prefix_the_thread_check_relies_on() -> None:
-    # A source whose prefix the check does not know reads as a thread, and the
-    # permission sync would then stop emptying the access of its documents.
     assert set(ORGANIZER_SOURCE_TYPES) == set(OrganizerSource.__subclasses__())
     prefixes = [FileSource.document_id_prefix] + [
         source.document_id_prefix for source in ORGANIZER_SOURCE_TYPES
@@ -324,7 +310,7 @@ def test_every_source_declares_the_prefix_the_thread_check_relies_on() -> None:
 
 
 def test_a_thread_deleted_since_the_last_poll_replaces_its_document() -> None:
-    poll_start = 1_789_000_000  # 2026-09-12
+    poll_start = 1_789_000_000
     deleted = message(
         "m1",
         None,
@@ -350,9 +336,6 @@ def test_a_thread_deleted_since_the_last_poll_replaces_its_document() -> None:
 
     items, _ = step(connector(client), checkpoint, start=poll_start)
 
-    # The next prune can be days away and the permission sync no longer hides
-    # a thread it does not list, so the deleted text leaves the index now. A
-    # thread created and deleted inside the window was never indexed.
     assert [item.id for item in items if isinstance(item, Document)] == ["m1"]
     (document,) = items
     assert isinstance(document, Document)
@@ -405,7 +388,6 @@ def test_a_long_batch_keeps_reporting_progress(monkeypatch: pytest.MonkeyPatch) 
             yield SlimDocument(id=f"{item}-{n}", external_access=None)
 
     assert len(list(walk.fan_out([1, 2], listing, workers=2))) == 6
-    # One report for the batch of two items, then one per two documents.
     assert (
         callback.progress.call_args_list
         == [call(SLIM_WALK, 2)] + [call(SLIM_WALK, 0)] * 3
@@ -428,7 +410,6 @@ def test_quiet_listings_report_progress_from_their_pages() -> None:
         yield from ()
 
     assert list(walk.fan_out([1, 2, 3, 4], listing, workers=2, batch=4)) == []
-    # One report for the batch, then one per page of every listing.
     assert (
         callback.progress.call_args_list
         == [call(SLIM_WALK, 4)] + [call(SLIM_WALK, 0)] * 8

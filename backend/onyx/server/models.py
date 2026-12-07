@@ -47,8 +47,6 @@ class FullUserSnapshot(BaseModel):
     profile_image_file_id: str | None = None
     created_at: datetime.datetime
     updated_at: datetime.datetime
-    # Most recent chat activity. None when the user has never chatted. Distinct
-    # from `updated_at`, which only moves when the user row itself is written.
     last_active: datetime.datetime | None = None
     groups: list[UserGroupInfo]
     is_scim_synced: bool
@@ -96,19 +94,13 @@ class LimitScope(str, Enum):
     """Whose usage a limit counts."""
 
     TENANT = "tenant"
-    # Each user's own usage. The check needs the user.
     USER = "user"
 
 
 class LimitMeasure(str, Enum):
     """Where a limit's current usage is read from."""
 
-    # A tenant_usage_counter row. Checked before the call, added after it, so one
-    # call can pass the line; callers that need an exact stop pass the amount
-    # they are about to use as ``pending_amount``.
     COUNTER = "counter"
-    # A count of rows that already exist, such as the images a user's chats
-    # generated. Nothing is added after a call: the rows are the usage.
     DERIVED = "derived"
 
 
@@ -118,7 +110,6 @@ class LimitWindow(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     anchor: WindowAnchor
-    # Length of one period. None means one period that never ends.
     length_seconds: int | None = None
 
     @model_validator(mode="after")
@@ -144,18 +135,10 @@ class Allowance(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    # NO_LIMIT for unlimited, 0 for nothing allowed.
     limit: int
     scope: LimitScope = LimitScope.TENANT
     measure: LimitMeasure = LimitMeasure.COUNTER
-    # Required for a COUNTER; it picks the period the count is added up in.
-    # Changing a counter's window starts its count again from 0: the new
-    # period is a new row, and the usage counted under the old window is not
-    # carried over (its rows stay, unread). Changing only ``limit`` keeps the
-    # count. To carry usage over, add the old total into the new period's row
-    # when the change ships, or read the old window's usage alongside the new.
     window: LimitWindow | None = None
-    # Cloud only: the override field that replaces ``limit`` for one tenant.
     override_field: TenantUsageLimitKeys | None = None
 
     @model_validator(mode="after")
@@ -166,7 +149,6 @@ class Allowance(BaseModel):
             if self.scope == LimitScope.USER:
                 raise ValueError("A counter counts a whole tenant, not one user")
         if self.measure == LimitMeasure.DERIVED and self.window is not None:
-            # A derived count covers all rows: on the playground, the trial.
             raise ValueError("A derived allowance cannot have a window yet")
         return self
 
@@ -192,10 +174,7 @@ class PlaygroundCaps(BaseModel):
     are hit. Every field is None off the playground."""
 
     connectors: CapUsage | None = None
-    # Pages a web connector's sitemap may list.
     sitemap_pages: int | None = None
-    # Megabytes one file uploaded to a File connector may have.
     connector_file_mb: int | None = None
     mcp_servers: CapUsage | None = None
-    # OpenAPI and GraphQL integrations.
     custom_apis: CapUsage | None = None

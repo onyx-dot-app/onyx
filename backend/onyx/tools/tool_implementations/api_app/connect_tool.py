@@ -57,7 +57,6 @@ class AppConnectTool(Tool):
     ) -> None:
         self._integration_id = integration_id
         self._integration_name = integration_name
-        # Only an admin can fix a shared sign-in.
         self._needs_admin = shared or problem.code is ConnectionState.NOT_SET_UP
         self._user_can_connect = not self._needs_admin and card_can_connect(auth_method)
         self._reason = problem.reason

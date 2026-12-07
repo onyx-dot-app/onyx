@@ -71,12 +71,9 @@ logger = setup_logger()
 
 DAEMON_CONTAINER_NAME = "sandbox"
 _DAEMON_FILES_VOLUME = "daemon-files"
-# Session directories outlive a daemon (container) restart in the pod.
 _WORKSPACES_VOLUME = "workspaces"
 _OVERLAY_VOLUMES = frozenset({_DAEMON_FILES_VOLUME, _WORKSPACES_VOLUME})
 _ENTRYPOINT = "/usr/local/bin/sandbox-entrypoint"
-# The proxy hostname in the sandbox: the firewall blocks DNS, so the pod
-# gets the proxy's ClusterIP as a hostAlias (as Craft pods do).
 _PROXY_ALIAS = "sandbox-proxy"
 _PROXY_RESOLVE_ATTEMPTS = 3
 _PROXY_RESOLVE_BACKOFF_SECONDS = 0.5
@@ -150,7 +147,6 @@ def overlay_harness_pod(
             name=_DAEMON_FILES_VOLUME,
             secret=client.V1SecretVolumeSource(
                 secret_name=daemon_secret_name(pod_name),
-                # Root's files, readable by the pod's fsGroup (the sandbox user).
                 default_mode=0o440,
                 items=[
                     client.V1KeyToPath(key=name, path=name)
@@ -163,8 +159,6 @@ def overlay_harness_pod(
             ),
         ),
     ]
-    # A daemon that exits restarts in the same pod (same IP); calls on its old
-    # executions then end (ExecSessionEndedError).
     spec.restart_policy = "Always"
     spec.automount_service_account_token = False
     if proxy_ip is not None:
@@ -213,8 +207,6 @@ class PodRuntime(SandboxPodOps, ContainerRuntime):
 
     @property
     def egress_proxy_address(self) -> str:
-        # The address the PodTemplate's proxy env names (onyx.sandboxProxyEnv);
-        # the pod's host alias resolves it.
         return f"{_PROXY_ALIAS}:{SANDBOX_PROXY_PORT}"
 
     def build_pod(self, spec: ContainerSpec) -> client.V1Pod:
@@ -242,7 +234,6 @@ class PodRuntime(SandboxPodOps, ContainerRuntime):
         )
 
     def prepare(self) -> None:
-        # The image prepuller and the kubelet pull images.
         return None
 
     def create(
@@ -268,7 +259,6 @@ class PodRuntime(SandboxPodOps, ContainerRuntime):
             created: client.V1Pod = self._core_api.create_namespaced_pod(
                 namespace=self._namespace, body=pod
             )
-            # The Secret goes with its pod (garbage collection).
             self._core_api.patch_namespaced_secret(
                 name=secret_name,
                 namespace=self._namespace,

@@ -63,5 +63,4 @@ def test_rows_carry_member_and_manager_counts(db_session: Session) -> None:
         0,
     )
     admin_row = next(row for row in rows if row.is_fixed and row.group_name == "Admin")
-    # The admin joined the default Admin group, so it counts at least them.
     assert admin_row.member_count >= 1

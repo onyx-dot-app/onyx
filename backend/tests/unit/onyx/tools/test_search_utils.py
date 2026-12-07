@@ -15,21 +15,12 @@ from onyx.tools.tool_implementations.search.search_utils import (
     weighted_reciprocal_rank_fusion_with_scores,
 )
 
-# =============================================================================
-# Test Data Structures
-# =============================================================================
-
 
 class MockDocument(NamedTuple):
     """Mock document for testing RRF."""
 
     document_id: str
     content: str
-
-
-# =============================================================================
-# Tests for weighted_reciprocal_rank_fusion
-# =============================================================================
 
 
 class TestWeightedReciprocalRankFusion:
@@ -62,7 +53,6 @@ class TestWeightedReciprocalRankFusion:
             id_extractor=lambda doc: doc.document_id,
         )
 
-        # With a single list, order should be preserved
         assert len(result) == 3
         assert result[0].document_id == "doc_a"
         assert result[1].document_id == "doc_b"
@@ -86,7 +76,6 @@ class TestWeightedReciprocalRankFusion:
             id_extractor=lambda doc: doc.document_id,
         )
 
-        # Order should be preserved, but items appear only once
         assert len(result) == 3
         assert result[0].document_id == "doc_a"
         assert result[1].document_id == "doc_b"
@@ -111,11 +100,7 @@ class TestWeightedReciprocalRankFusion:
             id_extractor=lambda doc: doc.document_id,
         )
 
-        # doc_a and doc_c should rank highest (appear in both lists)
         assert len(result) == 4
-        # doc_a appears at rank 1 and 2 in the two lists
-        # doc_c appears at rank 3 and 1 in the two lists
-        # Both should be at top, exact order depends on tiebreaking
         top_two_ids = {result[0].document_id, result[1].document_id}
         assert top_two_ids == {"doc_a", "doc_c"}
 
@@ -125,10 +110,9 @@ class TestWeightedReciprocalRankFusion:
         doc_b = MockDocument("doc_b", "Content B")
         doc_c = MockDocument("doc_c", "Content C")
 
-        # First list has higher weight
         ranked_results = [
-            [doc_a, doc_b],  # weight 2.0
-            [doc_c, doc_a],  # weight 1.0
+            [doc_a, doc_b],
+            [doc_c, doc_a],
         ]
         weights = [2.0, 1.0]
 
@@ -138,10 +122,6 @@ class TestWeightedReciprocalRankFusion:
             id_extractor=lambda doc: doc.document_id,
         )
 
-        # doc_a should be first (rank 1 in list 1 with weight 2.0, rank 2 in list 2 with weight 1.0)
-        # RRF score for doc_a: 2.0/(50+1) + 1.0/(50+2) = 2.0/51 + 1.0/52 = 0.0392 + 0.0192 = 0.0584
-        # RRF score for doc_b: 2.0/(50+2) = 2.0/52 = 0.0385
-        # RRF score for doc_c: 1.0/(50+1) = 1.0/51 = 0.0196
         assert len(result) == 3
         assert result[0].document_id == "doc_a"
         assert result[1].document_id == "doc_b"
@@ -200,7 +180,7 @@ class TestWeightedReciprocalRankFusion:
         doc_a = MockDocument("doc_a", "Content A")
 
         ranked_results = [[doc_a]]
-        weights = [1.0, 2.0]  # Too many weights
+        weights = [1.0, 2.0]
 
         with pytest.raises(ValueError, match="must match"):
             weighted_reciprocal_rank_fusion(
@@ -217,7 +197,6 @@ class TestWeightedReciprocalRankFusion:
         ranked_results = [[doc_a, doc_b]]
         weights = [1.0]
 
-        # With k=10, scores should be: 1/(10+1)=0.091, 1/(10+2)=0.083
         result = weighted_reciprocal_rank_fusion(
             ranked_results=ranked_results,
             weights=weights,
@@ -237,7 +216,7 @@ class TestWeightedReciprocalRankFusion:
 
         ranked_results = [
             [doc_a1, doc_b],
-            [doc_a2],  # Same ID as doc_a1
+            [doc_a2],
         ]
         weights = [1.0, 1.0]
 
@@ -247,24 +226,21 @@ class TestWeightedReciprocalRankFusion:
             id_extractor=lambda doc: doc.document_id,
         )
 
-        # Should use first occurrence of doc_a
         assert len(result) == 2
         doc_a_result = next(doc for doc in result if doc.document_id == "doc_a")
         assert doc_a_result.content == "Content A - First"
 
     def test_realistic_semantic_vs_keyword_search_scenario(self) -> None:
         """Test realistic scenario: semantic search vs keyword search with different weights."""
-        # Semantic search results
         doc_a = MockDocument("doc_a", "Semantic Result A")
         doc_b = MockDocument("doc_b", "Semantic Result B")
         doc_c = MockDocument("doc_c", "Semantic Result C")
 
-        # Keyword search results (doc_c ranks first, doc_a also appears)
         doc_d = MockDocument("doc_d", "Keyword Result D")
 
         ranked_results = [
-            [doc_a, doc_b, doc_c],  # Semantic: weight 1.2
-            [doc_c, doc_a, doc_d],  # Keyword: weight 1.0
+            [doc_a, doc_b, doc_c],
+            [doc_c, doc_a, doc_d],
         ]
         weights = [1.2, 1.0]
 
@@ -274,7 +250,6 @@ class TestWeightedReciprocalRankFusion:
             id_extractor=lambda doc: doc.document_id,
         )
 
-        # doc_a and doc_c appear in both lists and should rank highest
         assert len(result) == 4
         top_two_ids = {result[0].document_id, result[1].document_id}
         assert top_two_ids == {"doc_a", "doc_c"}
@@ -287,10 +262,10 @@ class TestWeightedReciprocalRankFusion:
         doc_d = MockDocument("doc_d", "Content D")
 
         ranked_results = [
-            [doc_a, doc_b],  # weight 1.3
-            [doc_c, doc_a],  # weight 1.0
-            [doc_a, doc_d],  # weight 0.7
-            [doc_b, doc_a],  # weight 0.5
+            [doc_a, doc_b],
+            [doc_c, doc_a],
+            [doc_a, doc_d],
+            [doc_b, doc_a],
         ]
         weights = [1.3, 1.0, 0.7, 0.5]
 
@@ -300,7 +275,6 @@ class TestWeightedReciprocalRankFusion:
             id_extractor=lambda doc: doc.document_id,
         )
 
-        # doc_a appears in all 4 lists, should rank first
         assert len(result) == 4
         assert result[0].document_id == "doc_a"
 
@@ -311,8 +285,8 @@ class TestWeightedReciprocalRankFusion:
         doc_c = MockDocument("doc_c", "Content C")
 
         ranked_results = [
-            [doc_a, doc_b],  # weight 1.0
-            [doc_c],  # weight 0.0 (ignored)
+            [doc_a, doc_b],
+            [doc_c],
         ]
         weights = [1.0, 0.0]
 
@@ -322,7 +296,6 @@ class TestWeightedReciprocalRankFusion:
             id_extractor=lambda doc: doc.document_id,
         )
 
-        # doc_c should rank last due to zero weight
         assert len(result) == 3
         assert result[0].document_id == "doc_a"
         assert result[1].document_id == "doc_b"
@@ -334,8 +307,8 @@ class TestWeightedReciprocalRankFusion:
         doc_b = MockDocument("doc_b", "Content B")
 
         ranked_results = [
-            [doc_a, doc_b],  # weight 1.0
-            [doc_b, doc_a],  # weight -0.5 (penalizes)
+            [doc_a, doc_b],
+            [doc_b, doc_a],
         ]
         weights = [1.0, -0.5]
 
@@ -345,17 +318,9 @@ class TestWeightedReciprocalRankFusion:
             id_extractor=lambda doc: doc.document_id,
         )
 
-        # doc_a should rank higher (benefits from positive weight more)
-        # doc_a: 1.0/(50+1) + (-0.5)/(50+2) = 0.0196 - 0.0096 = 0.0100
-        # doc_b: 1.0/(50+2) + (-0.5)/(50+1) = 0.0192 - 0.0098 = 0.0094
         assert len(result) == 2
         assert result[0].document_id == "doc_a"
         assert result[1].document_id == "doc_b"
-
-
-# =============================================================================
-# Tests for deduplicate_queries
-# =============================================================================
 
 
 class TestDeduplicateQueries:
@@ -386,10 +351,9 @@ class TestDeduplicateQueries:
 
         result = deduplicate_queries(queries_with_weights)
 
-        # Should have one entry with summed weights
         assert len(result) == 1
         assert result[0][0] == "same query"
-        assert result[0][1] == 4.5  # 1.0 + 2.0 + 1.5
+        assert result[0][1] == 4.5
 
     def test_case_insensitive_duplicates(self) -> None:
         """Test that deduplication is case-insensitive."""
@@ -401,11 +365,9 @@ class TestDeduplicateQueries:
 
         result = deduplicate_queries(queries_with_weights)
 
-        # Should have one entry with summed weights
         assert len(result) == 1
-        # Should preserve the casing of first occurrence
         assert result[0][0] == "Search Query"
-        assert result[0][1] == 4.5  # 1.0 + 2.0 + 1.5
+        assert result[0][1] == 4.5
 
     def test_mixed_duplicates_and_unique(self) -> None:
         """Test deduplication with mix of duplicates and unique queries."""
@@ -420,7 +382,6 @@ class TestDeduplicateQueries:
 
         assert len(result) == 3
 
-        # Check for unique queries
         unique_queries = [q for q, w in result if q == "unique query"]
         assert len(unique_queries) == 1
         unique_weight = [w for q, w in result if q == "unique query"][0]
@@ -431,11 +392,10 @@ class TestDeduplicateQueries:
         another_weight = [w for q, w in result if q == "another unique"][0]
         assert another_weight == 3.0
 
-        # Check for deduplicated query
         dup_queries = [q for q, w in result if q.lower() == "duplicate query"]
         assert len(dup_queries) == 1
         dup_weight = [w for q, w in result if q.lower() == "duplicate query"][0]
-        assert dup_weight == 3.5  # 2.0 + 1.5
+        assert dup_weight == 3.5
 
     def test_empty_list(self) -> None:
         """Test deduplication with empty list."""
@@ -465,7 +425,6 @@ class TestDeduplicateQueries:
         result = deduplicate_queries(queries_with_weights)
 
         assert len(result) == 1
-        # First occurrence casing should be preserved
         assert result[0][0] == "First Version"
         assert result[0][1] == 6.0
 
@@ -473,20 +432,17 @@ class TestDeduplicateQueries:
         """Test that queries with different whitespace are treated as different."""
         queries_with_weights = [
             ("query with spaces", 1.0),
-            ("query  with  spaces", 2.0),  # Different spacing
+            ("query  with  spaces", 2.0),
             ("query with spaces", 3.0),
         ]
 
         result = deduplicate_queries(queries_with_weights)
 
-        # Should have two entries (one for single space, one for double)
         assert len(result) == 2
 
-        # Find the summed weight for single-space version
         single_space_weight = [w for q, w in result if q == "query with spaces"][0]
-        assert single_space_weight == 4.0  # 1.0 + 3.0
+        assert single_space_weight == 4.0
 
-        # Find the weight for double-space version
         double_space_weight = [w for q, w in result if q == "query  with  spaces"][0]
         assert double_space_weight == 2.0
 
@@ -517,44 +473,36 @@ class TestDeduplicateQueries:
 
         assert len(result) == 1
         assert result[0][0] == "query"
-        assert result[0][1] == 1.0  # 2.0 + (-1.0)
+        assert result[0][1] == 1.0
 
     def test_realistic_scenario_semantic_and_keyword_queries(self) -> None:
         """Test realistic scenario with semantic and keyword query deduplication."""
         queries_with_weights = [
-            ("What is machine learning?", 1.3),  # Semantic query
-            ("what is machine learning?", 1.0),  # LLM non-custom query
-            ("machine learning definition", 1.0),  # Keyword expansion
-            ("machine learning basics", 1.0),  # Keyword expansion
-            ("MACHINE LEARNING DEFINITION", 1.0),  # Duplicate keyword (different case)
+            ("What is machine learning?", 1.3),
+            ("what is machine learning?", 1.0),
+            ("machine learning definition", 1.0),
+            ("machine learning basics", 1.0),
+            ("MACHINE LEARNING DEFINITION", 1.0),
         ]
 
         result = deduplicate_queries(queries_with_weights)
 
-        # Should have 3 unique queries after deduplication
         assert len(result) == 3
 
-        # Check that "What is machine learning?" variants were deduplicated
         ml_queries = [
             (q, w) for q, w in result if q.lower() == "what is machine learning?"
         ]
         assert len(ml_queries) == 1
-        assert (
-            ml_queries[0][0] == "What is machine learning?"
-        )  # First occurrence casing
-        assert ml_queries[0][1] == 2.3  # 1.3 + 1.0
+        assert ml_queries[0][0] == "What is machine learning?"
+        assert ml_queries[0][1] == 2.3
 
-        # Check that "machine learning definition" variants were deduplicated
         def_queries = [
             (q, w) for q, w in result if q.lower() == "machine learning definition"
         ]
         assert len(def_queries) == 1
-        assert (
-            def_queries[0][0] == "machine learning definition"
-        )  # First occurrence casing
-        assert def_queries[0][1] == 2.0  # 1.0 + 1.0
+        assert def_queries[0][0] == "machine learning definition"
+        assert def_queries[0][1] == 2.0
 
-        # Check that "machine learning basics" is present with its original weight
         basics_queries = [
             (q, w) for q, w in result if q.lower() == "machine learning basics"
         ]
@@ -588,11 +536,6 @@ class TestDeduplicateQueries:
         assert len(result) == 1
         assert result[0][0] == "Café"
         assert result[0][1] == 4.5
-
-
-# =============================================================================
-# Tests for _retrieve_adjacent_chunks
-# =============================================================================
 
 
 def _inference_chunk(document_id: str, chunk_id: int) -> InferenceChunk:
@@ -673,7 +616,6 @@ class TestRetrieveAdjacentChunks:
         ]
         assert ranges == [(1, 2), (5, 7)]
         for call in document_index.id_based_retrieval.call_args_list:
-            # Permissions were already enforced when the section was found.
             assert call.kwargs["filters"].access_control_list is None
             assert call.kwargs["batch_retrieval"] is True
 

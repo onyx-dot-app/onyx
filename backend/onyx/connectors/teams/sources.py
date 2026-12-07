@@ -16,11 +16,7 @@ from onyx.utils.threadpool_concurrency import drain
 
 T = TypeVar("T")
 
-# Pruning and permission sync both run the slim walk, so its signals name the
-# walk and not either caller.
 SLIM_WALK = "teams_slim_walk"
-# The runner's lock lives on the progress reports, so a long batch reports
-# again every so many documents it yields, from the consuming thread.
 PROGRESS_EVERY_DOCUMENTS = 500
 
 
@@ -38,11 +34,7 @@ class SlimWalk:
         self.start: SecondsSinceUnixEpoch = start
         self.callback: IndexingHeartbeatInterface | None = callback
         self.with_readers: bool = with_readers
-        # False when the caller has no use for threads: the group a thread
-        # names never changes, and the group sync says who is in it.
         self.lists_threads: bool = lists_threads
-        # Workers report from their own threads and the runner's callback is
-        # not built for that, so every report goes through one lock.
         self._signal_lock: threading.Lock = threading.Lock()
 
     def raise_if_stopped(self) -> None:

@@ -175,7 +175,6 @@ def test_a_group_document_is_one_candidate_for_each_person_without_it(
     session = MagicMock(spec=Session)
 
     both = selection.choose_documents(session, [alice, bob], set(), {})
-    # Bob already has a question about it on his shelf.
     only_alice = selection.choose_documents(
         session, [alice, bob], set(), {bob.id: {"team-doc"}}
     )
@@ -238,7 +237,6 @@ def test_keep_useful_chunks_caps_per_document_and_prefers_early_chunks(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(selection, "SQ_CHUNKS_PER_DOC", 2)
-    # Distinct words per chunk, so the overlap rule keeps all of them.
     chunks = [
         _chunk("doc", chunk_id, " ".join(f"{word}{i}" for i in range(80)))
         for chunk_id, word in [(5, "alpha"), (0, "beta"), (3, "gamma")]

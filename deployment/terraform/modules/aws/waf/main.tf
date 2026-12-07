@@ -30,7 +30,6 @@ resource "aws_wafv2_ip_set" "rate_limit_exempt_ips" {
   tags = local.tags
 }
 
-# AWS WAFv2 Web ACL
 resource "aws_wafv2_web_acl" "main" {
   name        = "${local.name}-web-acl"
   description = "WAF Web ACL for ${local.name}"
@@ -68,7 +67,6 @@ resource "aws_wafv2_web_acl" "main" {
     }
   }
 
-  # AWS Managed Rules - Core Rule Set
   rule {
     name     = "AWSManagedRulesCommonRuleSet"
     priority = 1 + local.managed_rule_priority
@@ -101,7 +99,6 @@ resource "aws_wafv2_web_acl" "main" {
     }
   }
 
-  # AWS Managed Rules - Known Bad Inputs
   rule {
     name     = "AWSManagedRulesKnownBadInputsRuleSet"
     priority = 2 + local.managed_rule_priority
@@ -124,7 +121,6 @@ resource "aws_wafv2_web_acl" "main" {
     }
   }
 
-  # Rate Limiting Rule
   rule {
     name     = "RateLimitRule"
     priority = 3 + local.managed_rule_priority
@@ -160,7 +156,6 @@ resource "aws_wafv2_web_acl" "main" {
     }
   }
 
-  # Geo Restriction (if enabled)
   dynamic "rule" {
     for_each = length(var.geo_restriction_countries) > 0 ? [1] : []
     content {
@@ -185,7 +180,6 @@ resource "aws_wafv2_web_acl" "main" {
     }
   }
 
-  # IP Rate Limiting
   rule {
     name     = "APIRateLimitRule"
     priority = 5 + local.managed_rule_priority
@@ -221,7 +215,6 @@ resource "aws_wafv2_web_acl" "main" {
     }
   }
 
-  # SQL Injection Protection
   rule {
     name     = "AWSManagedRulesSQLiRuleSet"
     priority = 6 + local.managed_rule_priority
@@ -244,7 +237,6 @@ resource "aws_wafv2_web_acl" "main" {
     }
   }
 
-  # Anonymous IP Protection
   rule {
     name     = "AWSManagedRulesAnonymousIpList"
     priority = 7 + local.managed_rule_priority
@@ -286,7 +278,6 @@ resource "aws_wafv2_web_acl" "main" {
   tags = local.tags
 }
 
-# WAF Logging Configuration (simplified - just CloudWatch)
 resource "aws_cloudwatch_log_group" "waf_logs" {
   count             = var.enable_logging ? 1 : 0
   name              = "/aws/waf/${local.name}"

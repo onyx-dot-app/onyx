@@ -8,7 +8,6 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from onyx.server.settings.models import ApplicationStatus, Settings
 
-# Fields we assert on across all tests
 _ASSERT_FIELDS = {
     "application_status",
     "ee_features_enabled",
@@ -186,7 +185,6 @@ class TestApplyLicenseStatusToSettings:
         "has_perm_synced_cc_pairs, expected_status",
         [
             (True, ApplicationStatus.GATED_ACCESS),
-            # Nothing synced is left to protect, e.g. after a downgrade.
             (False, ApplicationStatus.ACTIVE),
         ],
     )

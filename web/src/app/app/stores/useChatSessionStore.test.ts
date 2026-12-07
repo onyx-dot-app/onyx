@@ -36,7 +36,6 @@ function openChat(sessionId: string) {
   useChatSessionStore.setState({ currentSessionId: sessionId });
 }
 
-// A reload starts with an empty store
 function reload() {
   useChatSessionStore.setState({ sessions: new Map(), currentSessionId: null });
 }
@@ -151,7 +150,6 @@ describe("the right panel, per chat", () => {
       rightPanelFileTab(FILE_A),
     ]);
 
-    // A closed panel stays closed
     useChatSessionStore.getState().updateCurrentRightPanel({
       type: "closePanel",
     });
@@ -212,7 +210,6 @@ describe("the right panel, per chat", () => {
       type: "showFiles",
     });
     reload();
-    // The reloaded chat restores its open panel before its load arrives
     useChatSessionStore.getState().setCurrentSession("first");
     expect(panel("first")?.mode).toBe("medium");
     useChatSessionStore.getState().updateCurrentRightPanel({

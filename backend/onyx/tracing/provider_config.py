@@ -29,7 +29,6 @@ class BraintrustConfig(BaseModel):
 
     api_key: SkipValidation[str]
     project: SkipValidation[str]
-    # Optional custom API URL for self-hosted / non-default Braintrust deployments.
     api_url: SkipValidation[str | None] = None
 
 
@@ -133,7 +132,6 @@ def env_tracing_configured(provider_type: TracingProviderType) -> bool:
 
 
 def resolve_effective_tracing_config() -> EffectiveTracingConfig:
-    # In multi-tenant (cloud) the UI feature is unsupported — env vars only.
     if MULTI_TENANT:
         return EffectiveTracingConfig(
             braintrust=_env_braintrust(), langfuse=_env_langfuse()

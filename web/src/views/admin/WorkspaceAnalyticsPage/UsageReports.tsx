@@ -161,7 +161,6 @@ function GenerateReportMenu({
     setDraftRange(undefined);
   }
 
-  // The custom page: a way back, then the calendar as one row of its own.
   const calendarView: DropdownView = {
     items: [
       {
@@ -178,8 +177,6 @@ function GenerateReportMenu({
         kind: "custom",
         id: "calendar",
         keepOpen: true,
-        // ArrowRight steps into the calendar; its days take the keyboard
-        // from there.
         onSecondary: () =>
           calendarRef.current?.querySelector("button")?.focus(),
         render: ({ props }) => (
@@ -188,7 +185,6 @@ function GenerateReportMenu({
             role="menuitem"
             tabIndex={-1}
             ref={calendarRef}
-            // Escape from a focused day closes the list.
             onKeyDown={(e) => {
               if (e.key === "Escape") {
                 setOpen(false);
@@ -303,10 +299,6 @@ export default function UsageReports() {
   const abortRef = useRef<AbortController | null>(null);
 
   const { mutate: mutateKey } = useSWRConfig();
-  // A worker records the report in the transaction that deletes its job, so
-  // reports read after a jobs response include every job that response lacks.
-  // Read reports again after the first jobs read of a visit and when an open
-  // job ends. A forced read also drops any older reports read in flight.
   const visitReadJobsRef = useRef(false);
   const openJobIdsRef = useRef<Set<string>>(new Set());
   const {
@@ -315,7 +307,6 @@ export default function UsageReports() {
     isLoading: jobsLoading,
     mutate: mutateJobs,
   } = useSWR<UsageReportJob[]>(SWR_KEYS.usageReportJobs, errorHandlingFetcher, {
-    // The mount effect reads jobs, so cached jobs never replace a fresh read.
     revalidateOnMount: false,
     refreshInterval: (latest) => (latest?.some(isOpen) ? POLL_INTERVAL_MS : 0),
     onSuccess: (latest) => {
@@ -332,12 +323,9 @@ export default function UsageReports() {
   useEffect(() => {
     void mutateJobs();
     return () => {
-      // A back navigation can show this page again with its state kept.
       visitReadJobsRef.current = false;
     };
   }, [mutateJobs]);
-  // Only the admin's own request blocks Generate. Jobs of other admins, or
-  // from before a reload, show as rows but do not block a new request.
   const pending = (jobs ?? []).some(
     (job) => job.report_id === requestedReportId && isOpen(job)
   );
@@ -346,7 +334,6 @@ export default function UsageReports() {
     error: listError,
     mutate,
   } = useSWR<UsageReport[]>(SWR_KEYS.usageReport, errorHandlingFetcher, {
-    // Reports load only after a jobs read, from the jobs onSuccess above.
     revalidateOnMount: false,
   });
   const listLoading = !reports && !listError;
@@ -432,7 +419,6 @@ export default function UsageReports() {
       width="full"
       height="fit"
     >
-      {/* sm:flex-row / sm:items-center / sm:justify-between have no Section equivalent, kept as a raw div */}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <Section
           flexDirection="column"

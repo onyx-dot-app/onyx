@@ -55,8 +55,6 @@ import VercelAIGatewayModal from "@/sections/modals/languageModels/VercelAIGatew
 import TrueFoundryModal from "@/sections/modals/languageModels/TrueFoundryModal";
 import type { ProviderEntry } from "@/lib/languageModels/types";
 
-// ─── Text (LLM) providers ────────────────────────────────────────────────────
-
 export const PROVIDERS: Record<string, ProviderEntry> = {
   [LLMProviderName.TYPESAFE]: {
     decisionOnly: true,
@@ -65,8 +63,6 @@ export const PROVIDERS: Record<string, ProviderEntry> = {
     companyName: "TypeSafe AI",
     Modal: TypeSafeModal,
   },
-  // Zoom AI Decisions and Zoom Scribe are separate providers, each with its
-  // own key and secret.
   [LLMProviderName.ZOOM_AI]: {
     decisionOnly: true,
     icon: SvgZoom,
@@ -259,8 +255,6 @@ export const DEFAULT_ENTRY: ProviderEntry = {
   Modal: CustomModal,
 };
 
-// Providers that don't use custom_config themselves, so a non-empty
-// custom_config means the provider was originally created via CustomModal.
 export const CUSTOM_CONFIG_OVERRIDES = new Set<string>([
   LLMProviderName.OPENAI,
   LLMProviderName.ANTHROPIC,
@@ -287,8 +281,6 @@ export const AGGREGATOR_PROVIDERS = new Set([
   LLMProviderName.TRUEFOUNDRY,
   LLMProviderName.VERTEX_AI,
 ]);
-
-// ─── Model icons ─────────────────────────────────────────────────────────────
 
 export const MODEL_ICON_MAP: Record<string, IconFunctionComponent> = {
   [LLMProviderName.TYPESAFE]: SvgTypeSafe,

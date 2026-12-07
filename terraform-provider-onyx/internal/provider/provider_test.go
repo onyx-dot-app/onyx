@@ -18,20 +18,14 @@ import (
 	"github.com/onyx-dot-app/onyx/terraform-provider-onyx/internal/client"
 )
 
-// Acceptance tests need TF_ACC=1 plus ONYX_TF_ACC_SERVER_URL (a live
-// deployment). Auth uses ONYX_TF_ACC_API_KEY when set; otherwise the harness
-// registers/logs in an admin (first registered user becomes admin) and mints
-// an admin API key, mirroring the backend integration-test managers.
-
 var testAccProtoV6ProviderFactories = map[string]func() (tfprotov6.ProviderServer, error){
 	"onyx": providerserver.NewProtocol6WithError(New("test")()),
 }
 
 var (
-	bootstrapOnce   sync.Once
-	bootstrapKey    string
-	bootstrapKeyErr error
-	// 0 means unresolved — real ids come from a sequence starting at 1.
+	bootstrapOnce         sync.Once
+	bootstrapKey          string
+	bootstrapKeyErr       error
 	bootstrapAdminGroupID int64
 )
 
@@ -67,8 +61,6 @@ func testAccPreCheck(t *testing.T) {
 		t.Fatalf("failed to bootstrap an admin API key: %v", bootstrapKeyErr)
 	}
 
-	// The provider under test runs in-process, so its env-var fallbacks read
-	// the test process environment.
 	t.Setenv("ONYX_SERVER_URL", serverURL)
 	t.Setenv("ONYX_API_KEY", bootstrapKey)
 	t.Setenv("ONYX_API_PREFIX", testAccAPIPrefix())
@@ -84,7 +76,6 @@ func testAccAdminGroupID(t *testing.T) int64 {
 	if bootstrapKey == "" {
 		t.Fatal("testAccAdminGroupID called before testAccPreCheck")
 	}
-	// Only reached when ONYX_TF_ACC_API_KEY short-circuited the bootstrap.
 	base := strings.TrimRight(testAccServerURL(), "/")
 	if p := strings.Trim(testAccAPIPrefix(), "/"); p != "" {
 		base += "/" + p
@@ -97,8 +88,6 @@ func testAccAdminGroupID(t *testing.T) int64 {
 	return id
 }
 
-// parseIDString converts a resource id from state into the numeric id the
-// client expects.
 func parseIDString(id string) (int64, error) {
 	parsed, err := strconv.ParseInt(id, 10, 64)
 	if err != nil {
@@ -107,7 +96,6 @@ func parseIDString(id string) (int64, error) {
 	return parsed, nil
 }
 
-// testAccClient returns an API client for pre/post-condition checks.
 func testAccClient(t *testing.T) *client.Client {
 	t.Helper()
 	if bootstrapKey == "" {
@@ -134,8 +122,6 @@ func bootstrapAPIKey(serverURL, apiPrefix string) (string, error) {
 	cookieName := envOr("AUTH_COOKIE_NAME", "fastapiusersauth")
 	httpClient := &http.Client{Timeout: 30 * time.Second}
 
-	// Register (idempotent — failures like already-exists are ignored;
-	// login below is the real gate).
 	registerBody, _ := json.Marshal(map[string]string{
 		"email":    email,
 		"username": email,
@@ -207,8 +193,6 @@ func bootstrapAPIKey(serverURL, apiPrefix string) (string, error) {
 	return *descriptor.APIKey, nil
 }
 
-// findAdminGroupID looks up the seeded "Admin" group — hidden from the default listing
-// unless include_default=true. Auth is by cookie during bootstrap, by API key after.
 func findAdminGroupID(httpClient *http.Client, base string, sessionCookie *http.Cookie, apiKey string) (int64, error) {
 	req, err := http.NewRequest(http.MethodGet, base+"/manage/admin/user-group?include_default=true", nil)
 	if err != nil {

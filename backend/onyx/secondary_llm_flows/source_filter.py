@@ -18,8 +18,6 @@ from onyx.utils.text_processing import parse_bracketed_list
 
 logger = setup_logger()
 
-# Only the most recent user turns feed the scope decision — older turns add
-# tokens and stale directives without helping the current request.
 MAX_SOURCE_FILTER_USER_TURNS = 5
 
 
@@ -44,7 +42,6 @@ def _parse_scope_decision(
         return None
     allowed = set(connected_sources)
     parsed = strings_to_document_sources(raw_sources)
-    # Restrict to connected sources, dedupe, preserve order.
     return list(dict.fromkeys(s for s in parsed if s in allowed)) or None
 
 
@@ -66,11 +63,9 @@ def decide_search_scope(
     the caller supplies both so a backoff sequence can advance to the next source
     when the queries stay on topic, or re-search when they shift.
     """
-    # With fewer than two sources there is nothing to scope between.
     if len(connected_sources) < 2:
         return None
 
-    # Only user-side turns carry the routing intent.
     user_turns = [
         msg.message.strip()
         for msg in history

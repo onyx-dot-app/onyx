@@ -62,8 +62,6 @@ def _invoke_generator(
     """Helper: call the generator with runtime flags fixed and the Celery
     app mocked. Returns the mock so callers can assert on send_task calls."""
     mock_app = MagicMock()
-    # The task binds `self` = the task itself when invoked via `.run()`;
-    # patch its `.app` so `self.app.send_task` routes to our mock.
     with (
         patch.object(cloud_tasks.cloud_beat_task_generator, "app", mock_app),
         patch.object(cloud_tasks, "get_all_tenant_ids", return_value=list(tenant_ids)),
@@ -181,7 +179,6 @@ def test_redis_unavailable_fails_open() -> None:
 def test_work_gated_false_bypasses_gate_entirely() -> None:
     """Beat templates that don't opt in (`work_gated=False`) never consult
     the set — no matter the flag state."""
-    # Even with enforce on and nothing in the set, all tenants dispatch.
     mock_app = _invoke_generator(
         work_gated=False,
         enabled=True,
@@ -195,7 +192,6 @@ def test_work_gated_false_bypasses_gate_entirely() -> None:
 
 def test_gate_disabled_dispatches_everyone_regardless_of_enforce() -> None:
     """enabled=False means the gate isn't computed — dispatch is unchanged."""
-    # Intentionally don't add anyone to the set.
     mock_app = _invoke_generator(
         work_gated=True,
         enabled=False,

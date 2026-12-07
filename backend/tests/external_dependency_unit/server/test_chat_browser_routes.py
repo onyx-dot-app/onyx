@@ -69,12 +69,10 @@ class FakeStream(BrowserStream):
         self.sent.put(frame)
 
     async def receive(self) -> BrowserFrame | None:
-        # The test pushes from its own thread.
         return await asyncio.to_thread(self.incoming.get)
 
     async def aclose(self) -> None:
         self.closed.set()
-        # Ends a receive that still waits.
         self.incoming.put(None)
 
     def next_sent(self) -> dict[str, JsonValue]:
@@ -211,8 +209,6 @@ def _url(chat_session_id: UUID, query: str = "") -> str:
 def test_the_live_view_pumps_frames_and_forwards_viewer_messages(
     client: TestClient, sandbox: FakeSandbox, ref: HarnessSandboxRef
 ) -> None:
-    # TestClient cancels an app that is still cleaning up when the viewer
-    # leaves; the route's cleanup runs anyway, as the end of the test checks.
     with (
         contextlib.suppress(concurrent.futures.CancelledError),
         client.websocket_connect(_url(ref.session_id)) as ws,
@@ -231,18 +227,15 @@ def test_the_live_view_pumps_frames_and_forwards_viewer_messages(
         ws.send_text(json.dumps({"type": "takeControl"}))
         assert sandbox.stream.next_sent() == {"type": "takeControl"}
 
-        # The service checks viewer messages; the route only forwards them.
         ws.send_text("not json")
         assert sandbox.stream.sent.get(timeout=10) == BrowserFrame(
             kind=FrameKind.JSON, payload=b"not json"
         )
-        # A message over the size cap is dropped.
         ws.send_text("x" * (chat_browser._MAX_VIEWER_MESSAGE_BYTES + 1))
         ws.send_text(json.dumps({"type": "releaseControl"}))
         assert sandbox.stream.next_sent() == {"type": "releaseControl"}
 
         assert sandbox.renewed.wait(10)
-    # The viewer left: the route closes its service connection.
     assert sandbox.stream.closed.wait(10)
 
 
@@ -572,14 +565,12 @@ def test_the_owner_check_and_the_setting_gate_the_browser(
         chat_browser, "load_browser_enabled", lambda: settings.browser_enabled
     )
 
-    # A read finds no sandbox before the first use creates it.
     with pytest.raises(OnyxError) as refused:
         chat_browser._existing_browser_ref(chat_session.id, owner)
     assert refused.value.error_code is OnyxErrorCode.NOT_FOUND
     ref = chat_browser._browser_ref(chat_session.id, owner)
     assert ref.session_id == chat_session.id
     assert ref.tenant_id == CURRENT_TENANT_ID_CONTEXTVAR.get()
-    # The same sandbox on each call.
     assert chat_browser._browser_ref(chat_session.id, owner) == ref
     assert chat_browser._existing_browser_ref(chat_session.id, owner) == ref
     with pytest.raises(OnyxError) as refused:

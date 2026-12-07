@@ -11,8 +11,6 @@ import (
 	"time"
 )
 
-// agentCommands are the coding agent CLIs whose working directory marks a
-// worktree as in use.
 var agentCommands = []string{"claude", "codex", "opencode", "cursor-agent"}
 
 // AgentDirs returns the working directory of each running coding agent. It
@@ -28,7 +26,6 @@ func AgentDirs() ([]string, error) {
 			return nil, fmt.Errorf("cannot read /proc to find coding agents: %v", err)
 		}
 		for _, proc := range procs {
-			// A process can rename itself, so the executable name also counts.
 			comm, _ := os.ReadFile(filepath.Join(proc, "comm"))
 			exe, _ := os.Readlink(filepath.Join(proc, "exe"))
 			if !isAgentCommand(strings.TrimSpace(string(comm))) && (exe == "" || !isAgentCommand(filepath.Base(exe))) {
@@ -39,7 +36,6 @@ func AgentDirs() ([]string, error) {
 			case err == nil:
 				dirs = append(dirs, dir)
 			case errors.Is(err, os.ErrNotExist):
-				// The process exited.
 			case errors.Is(err, os.ErrPermission):
 				// Another user's agent cannot work in this user's worktree.
 			default:
@@ -52,7 +48,6 @@ func AgentDirs() ([]string, error) {
 			args = append(args, "-c", name)
 		}
 		out, err := exec.Command("lsof", args...).Output()
-		// lsof exits 1 with no output when no process matches.
 		var exitErr *exec.ExitError
 		noMatch := errors.As(err, &exitErr) && exitErr.ExitCode() == 1 && len(out) == 0
 		if err != nil && !noMatch {
@@ -130,7 +125,6 @@ func LastActivity(row StackRow, agentDirs []string, now time.Time) (time.Time, e
 		}
 		path := filepath.Join(row.Root, name)
 		info, err := os.Lstat(path)
-		// A deletion changes the mtime of the nearest directory that is left.
 		for dir := filepath.Dir(path); errors.Is(err, os.ErrNotExist) && strings.HasPrefix(dir, row.Root); dir = filepath.Dir(dir) {
 			info, err = os.Stat(dir)
 		}

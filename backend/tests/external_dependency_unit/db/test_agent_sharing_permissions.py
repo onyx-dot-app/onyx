@@ -59,7 +59,6 @@ def test_deleted_persona_is_not_fetchable_by_its_owner(db_session: Session) -> N
     db_session.commit()
 
     assert not _can_fetch(db_session, persona.id, owner, editable=True)
-    # upsert_persona's name-reuse path still needs it.
     assert fetch_persona_by_id_for_user(
         db_session=db_session,
         persona_id=persona.id,
@@ -264,7 +263,6 @@ def test_list_stamps_affordance_map_for_owner(db_session: Session) -> None:
     """The list endpoint stamps the per-agent permissions map, so a card gates its icons
     from list data instead of a per-card full-agent refetch (the flicker Nik flagged)."""
     owner = create_test_user(db_session, "list-owner")
-    # delete gates on ADD_AGENTS, which EE does not grant by default.
     owner.effective_permissions = [Permission.ADD_AGENTS.value]
     db_session.commit()
     persona = create_test_persona(db_session, owner)
@@ -310,8 +308,6 @@ def test_builtin_persona_cannot_be_deleted(
     caller, admins included."""
     ce_user = create_test_user(db_session, "builtin-del-ce")
     ee_user = create_test_user(db_session, "builtin-del-ee")
-    # In EE "Create Agents" is a grant, not an auto-grant — model the EE caller by
-    # holding only that permission.
     ee_user.effective_permissions = [Permission.ADD_AGENTS.value]
     db_session.commit()
 
@@ -319,9 +315,6 @@ def test_builtin_persona_cannot_be_deleted(
 
     builtin = create_test_persona(db_session, owner=None, builtin_persona=True)
     try:
-        # Pin each edition — CI runs EE-loaded, so neither auto-grant nor grant
-        # applies on its own. In CE every non-anonymous user holds ADD_AGENTS via
-        # CE_UNGATED_PERMISSIONS — the reported repro's caller.
         with monkeypatch.context() as m:
             m.setattr(global_version, "is_ee_version", lambda: False)
             assert has_global_permission(ce_user, Permission.ADD_AGENTS)
@@ -349,8 +342,6 @@ def test_builtin_persona_cannot_be_deleted(
         db_session.refresh(builtin)
         assert not builtin.deleted
     finally:
-        # get_default_assistant() reads the builtin persona with one_or_none(), so a
-        # stray one breaks every later test in this directory that touches it.
         db_session.delete(builtin)
         db_session.commit()
 
@@ -380,7 +371,7 @@ def test_add_agents_user_does_not_see_others_private_agents(
     assert own.id in visible
     assert public.id in visible
     assert shared.id in visible
-    assert others_private.id not in visible  # ADD_AGENTS no longer grants see-all
+    assert others_private.id not in visible
 
 
 def _edit_persona(
@@ -411,8 +402,8 @@ def test_editor_cannot_publish_via_update(db_session: Session) -> None:
 
     _edit_persona(db_session, persona.id, editor, is_public=True)
     db_session.refresh(persona)
-    assert persona.is_public is False  # editor's publish attempt is dropped
+    assert persona.is_public is False
 
     _edit_persona(db_session, persona.id, owner, is_public=True)
     db_session.refresh(persona)
-    assert persona.is_public is True  # owner can publish
+    assert persona.is_public is True

@@ -60,7 +60,6 @@ const atkinsonHyperlegibleNext = Atkinson_Hyperlegible_Next({
   style: ["normal", "italic"],
   display: "swap",
   preload: false,
-  // next/font has no fallback metrics for this family.
   adjustFontFallback: false,
 });
 
@@ -88,14 +87,9 @@ const openDyslexic = localFont({
       style: "italic",
     },
   ],
-  // Scales the glyphs so the cap height and text width come close to Hanken
-  // Grotesk at the same font size; line heights and the presets stay as they
-  // are. globals.css tightens the spacing.
   declarations: [{ prop: "size-adjust", value: "78%" }],
   display: "swap",
   preload: false,
-  // The generated fallback matches the unscaled font, so it would render
-  // larger than OpenDyslexic while the font loads.
   adjustFontFallback: false,
 });
 
@@ -105,8 +99,6 @@ const dmMono = DM_Mono({
   display: "swap",
 });
 
-// force-dynamic prevents Next.js from statically prerendering pages at build
-// time — many child routes use cookies() which requires dynamic rendering.
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -118,26 +110,16 @@ interface LayoutProps {
 }
 
 export default async function Layout({ children }: LayoutProps) {
-  // The runtime tag comes from the NEXT_LOCALE cookie, or the workspace
-  // default when there is none (see src/i18n/request.ts).
   const locale = await getLocale();
   const messages = await getMessages();
-  // <html lang> and the direction drop the numbering extension, which belongs
-  // to Intl, not the document. UserProvider refreshes when <html lang> differs
-  // from the effective language.
   const language = messageLocale(locale);
 
   const cookieStore = await cookies();
-  // The backend keeps this cookie in step with the saved preferences (see
-  // src/lib/appearance/preferences.ts), so the first paint already has the user's fonts.
   const appearance = parseAppearanceCookie(
     cookieStore.get(APPEARANCE_COOKIE_NAME)?.value
   );
 
   let dir: HtmlDir = htmlDirForLocale(language);
-  // Dev-only escape hatch so QA can preview either direction without
-  // switching account language: set an "onyx-dir" cookie to "rtl" or
-  // "ltr" (with path=/) and reload.
   if (process.env.NODE_ENV === "development") {
     const dirOverride = cookieStore.get("onyx-dir")?.value;
     if (dirOverride === "rtl" || dirOverride === "ltr") {
@@ -162,7 +144,6 @@ export default async function Layout({ children }: LayoutProps) {
           "--font-hanken-grotesk": `${hankenGrotesk.style.fontFamily}, ${SANS_FALLBACK}`,
           "--font-atkinson-hyperlegible-next": `${atkinsonHyperlegibleNext.style.fontFamily}, ${SANS_FALLBACK}`,
           "--font-opendyslexic": `${openDyslexic.style.fontFamily}, ${SANS_FALLBACK}`,
-          // The "system" interface font (globals.css).
           "--font-system": `system-ui, ${SANS_FALLBACK}`,
           "--font-dm-mono": `${dmMono.style.fontFamily}, ${MONO_FALLBACK}`,
         } as React.CSSProperties
@@ -219,8 +200,6 @@ export default async function Layout({ children }: LayoutProps) {
       <body className="relative font-interface">
         <NextIntlClientProvider locale={locale} messages={messages}>
           <OpalStringsBridge>
-            {/* Radix reads direction from context, not the DOM, so popovers,
-              menus and roving focus need this alongside <html dir>. */}
             <DirectionProvider dir={dir}>
               <ThemeProvider
                 attribute="class"

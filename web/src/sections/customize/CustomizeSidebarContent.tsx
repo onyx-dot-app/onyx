@@ -141,8 +141,6 @@ function InstalledSkills() {
     <InstalledList
       tab="skills"
       loading={isLoading}
-      // Built-in skills are only in the installed view, where they open
-      // their preview.
       total={inGroups(SKILL_GROUPS).length}
       items={inGroups(SKILL_GROUPS.filter((group) => group !== "builtin")).map(
         (item): InstalledItem =>

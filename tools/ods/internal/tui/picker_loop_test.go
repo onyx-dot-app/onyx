@@ -8,8 +8,6 @@ import (
 	"github.com/gdamore/tcell/v2"
 )
 
-// runPickerScript runs the picker on pickerGroups, whose rows are:
-// 0 "Group A", 1 "a1", 2 "a2", 3 "Group B", 4 "b1". The cursor starts on a1.
 func runPickerScript(t *testing.T, w, h int, sc script) ([]int, []frame) {
 	t.Helper()
 	return runPickerGroupsScript(t, w, h, pickerGroups, sc)
@@ -98,8 +96,6 @@ func TestRunPicker_highlightsAHeaderUnderTheCursor(t *testing.T) {
 }
 
 func TestRunPicker_scrollsToKeepTheCursorVisible(t *testing.T) {
-	// Height 6 leaves two list rows (2 and 3) for five entries, so a page is
-	// two rows.
 	sc := script{}.
 		text("G").text("g").
 		key(tcell.KeyPgDn).text("j").key(tcell.KeyPgDn).text(" ").
@@ -109,24 +105,21 @@ func TestRunPicker_scrollsToKeepTheCursorVisible(t *testing.T) {
 
 	type view struct{ top, bottom string }
 	rows := func(f frame) view {
-		// The last column holds the scrollbar.
 		return view{strings.TrimRight(f.lines[2][:29], " "), strings.TrimRight(f.lines[3][:29], " ")}
 	}
 	checks := []struct {
 		frame int
 		want  view
-		thumb int // row of the scrollbar thumb
+		thumb int
 	}{
 		{frame: 0, want: view{"  Group A (0/2)", "  > [ ] a1"}, thumb: 2},
 		{frame: 1, want: view{"  Group B (0/1)", "  > [ ] b1"}, thumb: 3},
 		{frame: 2, want: view{"  Group A (0/2)", "    [ ] a1"}, thumb: 2},
 		{frame: 3, want: view{"    [ ] a1", "  > [ ] a2"}, thumb: 2},
 		{frame: 4, want: view{"    [ ] a2", "  Group B (0/1)"}, thumb: 2},
-		// PgDn from row 3 stops at the last row.
 		{frame: 5, want: view{"  Group B (0/1)", "  > [ ] b1"}, thumb: 3},
 		{frame: 7, want: view{"  > [ ] a2", "  Group B (1/1)"}, thumb: 2},
 		{frame: 8, want: view{"  > [ ] a1", "    [ ] a2"}, thumb: 2},
-		// PgUp from row 1 stops at the first row.
 		{frame: 9, want: view{"  Group A (0/2)", "    [ ] a1"}, thumb: 2},
 	}
 	for _, c := range checks {
@@ -144,15 +137,12 @@ func TestRunPicker_scrollsToKeepTheCursorVisible(t *testing.T) {
 			}
 		}
 	}
-	// The last space lands on the Group A header, so the whole group joins b1.
 	if !slices.Equal(got, []int{0, 1, 2}) {
 		t.Fatalf("expected [0 1 2], got %v", got)
 	}
 }
 
 func TestRunPicker_keepsOneListRowOnATinyScreen(t *testing.T) {
-	// Height 4 leaves no room between the header and footer lines; the list
-	// still shows the cursor row.
 	_, frames := runPickerScript(t, 30, 4, script{}.text("j").key(tcell.KeyEscape))
 
 	if got := strings.TrimRight(frames[1].lines[2][:29], " "); got != "  > [ ] a2" {
@@ -173,7 +163,6 @@ func TestRunPicker_redrawsAtTheNewSizeAfterAResize(t *testing.T) {
 	if !strings.HasPrefix(f.row(4), " ↑/↓ move") {
 		t.Errorf("expected the key help on the new last row, got %q", f.row(4))
 	}
-	// One list row remains, so jumping to the end scrolls b1 into it.
 	if got := strings.TrimRight(frames[2].lines[2][:59], " "); got != "  > [ ] b1" {
 		t.Errorf("expected b1 scrolled into view, got %q", got)
 	}

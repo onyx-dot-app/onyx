@@ -22,8 +22,7 @@ logger = setup_logger()
 FIRECRAWL_SCRAPE_URL = "https://api.firecrawl.dev/v2/scrape"
 _DEFAULT_MAX_WORKERS = 5
 
-# Timeout is tuned to stay under the 2-minute outer timeout in
-_DEFAULT_TIMEOUT_SECONDS = 55  # 10 max urls, 2 max batches
+_DEFAULT_TIMEOUT_SECONDS = 55
 
 
 class ExtractedContentFields(BaseModel):
@@ -77,7 +76,6 @@ class FirecrawlClient(WebContentProvider):
             for future in as_completed(futures):
                 yield future.result()
 
-    # This allows the contents call to continue even if one URL fails, and return the results for the other URLs.
     def _get_webpage_content_safe(self, url: str) -> WebContent:
         try:
             return self._get_webpage_content(url)
@@ -91,8 +89,6 @@ class FirecrawlClient(WebContentProvider):
                 scrape_successful=False,
             )
 
-    # Note: explicitly deciding not to retry here, Firecrawl does not seem to ever recover on failed site crawls
-    # Retrying causes other issues like timing out and dropping the entire batch when it's not needed.
     def _get_webpage_content(self, url: str) -> WebContent:
         payload = {
             "url": url,
@@ -104,7 +100,6 @@ class FirecrawlClient(WebContentProvider):
             headers=self._headers,
             json=payload,
             timeout=self._timeout_seconds,
-            # A redirect would resend the key to another host.
             allow_redirects=False,
         )
 

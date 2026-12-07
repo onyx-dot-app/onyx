@@ -51,8 +51,6 @@ SUBFOLDER_A_NAME = "Subfolder A"
 SHARED_FOLDER_NAME = "Shared Folder"
 UPLOADER_FOLDER_NAME = "Uploader Folder"
 
-# A Box web link (bookmark) in the root test folder. Indexed only when
-# include_web_links is enabled; its "content" is just name + description.
 WEB_LINK_NAME = "Onyx Example Link"
 WEB_LINK_URL = "https://www.onyx.app"
 WEB_LINK_DESCRIPTION = "example bookmark for onyx connector tests"
@@ -173,9 +171,6 @@ def test_web_links(
     mock_get_unstructured_api_key: MagicMock,  # noqa: ARG001
     test_secrets: dict[TestSecret, str],
 ) -> None:
-    # web links are indexed only when include_web_links is enabled, as a thin
-    # "bookmark" document: name + description as text, section linking to the
-    # target URL (the linked page's content is NOT fetched).
     connector = BoxConnector(
         folder_ids=[_find_test_folder_id(test_secrets)], include_web_links=True
     )
@@ -183,7 +178,6 @@ def test_web_links(
     result = load_all_from_connector(connector, 0, time())
 
     documents_by_name = {d.semantic_identifier: d for d in result.documents}
-    # the files are still indexed, plus the bookmark
     assert EXPECTED_DOC_NAMES <= set(documents_by_name)
     assert WEB_LINK_NAME in documents_by_name
 
@@ -200,7 +194,6 @@ def test_poll_window_filters_documents_but_not_hierarchy(
     mock_get_unstructured_api_key: MagicMock,  # noqa: ARG001
     box_connector: BoxConnector,
 ) -> None:
-    # A 1970 window can never contain any real Box file.
     result = load_all_from_connector(box_connector, 0, 1_000_000)
     assert result.documents == []
     # The folder tree is time-independent and must still be yielded.
@@ -218,13 +211,11 @@ def test_perm_sync_external_access(
     documents_by_name = {d.semantic_identifier: d for d in result.documents}
     assert set(documents_by_name) == EXPECTED_DOC_NAMES
 
-    # folder-level VIEWER collaboration -> collaborator can read
     shared_access = documents_by_name[SHARED_DOC_NAME].external_access
     assert shared_access is not None
     assert collaborator_email in shared_access.external_user_emails
     assert shared_access.is_public is False
 
-    # file-level EDITOR collaboration -> collaborator can read
     editor_access = documents_by_name[EDITOR_DOC_NAME].external_access
     assert editor_access is not None
     assert collaborator_email in editor_access.external_user_emails
@@ -239,13 +230,11 @@ def test_perm_sync_external_access(
     assert uploader_access.external_user_emails, "owner should still have access"
     assert uploader_access.is_public is False
 
-    # no collaboration, no shared link -> owner-only
     root_access = documents_by_name[ROOT_DOC_NAME].external_access
     assert root_access is not None
     assert collaborator_email not in root_access.external_user_emails
     assert root_access.is_public is False
 
-    # open shared link -> public
     public_access = documents_by_name[PUBLIC_DOC_NAME].external_access
     assert public_access is not None
     assert public_access.is_public is True
@@ -254,7 +243,6 @@ def test_perm_sync_external_access(
     for document in result.documents:
         assert document.external_access is not None
 
-    # folder nodes carry access too; the shared folder grants the collaborator
     shared_folder_node = next(
         n for n in result.hierarchy_nodes if n.display_name == SHARED_FOLDER_NAME
     )
@@ -294,7 +282,6 @@ def test_group_sync(test_secrets: dict[TestSecret, str]) -> None:
     enterprise_group = groups_by_id[enterprise_group_id]
     assert collaborator_email in enterprise_group.user_emails
 
-    # the real Box group from the test corpus, with its membership expanded
     connector = BoxConnector()
     connector.load_credentials(_credentials(test_secrets))
     box_groups = connector.enterprise_client.groups.get_groups(limit=1000)

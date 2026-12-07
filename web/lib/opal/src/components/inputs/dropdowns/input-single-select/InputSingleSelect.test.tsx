@@ -4,13 +4,11 @@ import "@testing-library/jest-dom";
 import userEvent from "@testing-library/user-event";
 import { InputSingleSelect } from "./components";
 
-// Mock createPortal for dropdown rendering
 jest.mock("react-dom", () => ({
   ...jest.requireActual("react-dom"),
   createPortal: (node: React.ReactNode) => node,
 }));
 
-// Mock scrollIntoView which is not available in jsdom
 Element.prototype.scrollIntoView = jest.fn();
 
 const mockOptions = [
@@ -174,19 +172,16 @@ describe("InputSingleSelect", () => {
       );
       screen.getByRole("combobox", { name: "Model" }).focus();
       await user.keyboard("{Enter}");
-      // Nothing highlighted yet; Tab lands on the first row.
       await user.keyboard("{Tab}");
       expect(screen.getByRole("option", { name: /Apple/ })).toHaveAttribute(
         "data-interaction",
         "hover"
       );
-      // Shift+Tab from the first row wraps to the last.
       await user.keyboard("{Shift>}{Tab}{/Shift}");
       expect(screen.getByRole("option", { name: /Cherry/ })).toHaveAttribute(
         "data-interaction",
         "hover"
       );
-      // ArrowDown from the last wraps to the first; Enter picks it.
       await user.keyboard("{ArrowDown}{Enter}");
       expect(handleValueChange).toHaveBeenCalledWith("apple");
     });
@@ -209,13 +204,11 @@ describe("InputSingleSelect", () => {
           .queryAllByRole("option")
           .filter((o) => o.getAttribute("data-interaction") === "hover")
       ).toHaveLength(0);
-      // Shift+Tab from nothing highlighted enters at the last visible row.
       await user.keyboard("{Shift>}{Tab}{/Shift}");
       expect(screen.getByRole("option", { name: /Banana/ })).toHaveAttribute(
         "data-interaction",
         "hover"
       );
-      // Tab from the last row wraps straight to the first; the field keeps focus.
       await user.keyboard("{Tab}");
       expect(screen.getByRole("option", { name: /Apple/ })).toHaveAttribute(
         "data-interaction",
@@ -236,7 +229,6 @@ describe("InputSingleSelect", () => {
       screen.getByRole("combobox", { name: "Model" }).focus();
       await user.keyboard("{Enter}");
       expect(screen.queryAllByRole("option")).toHaveLength(0);
-      // The first stop is the OpenAI title; Enter opens it.
       await user.keyboard("{Tab}{Enter}");
       expect(screen.getAllByRole("option")).toHaveLength(2);
       await user.keyboard("{Enter}");
@@ -621,8 +613,6 @@ describe("InputSingleSelect", () => {
   });
 
   describe("Inside a wrapping label", () => {
-    // A <label> forwards a click on anything but the input to the input,
-    // as InputHorizontal's `withLabel` wraps a row.
     function renderLabelled() {
       render(
         <label htmlFor="fruit">

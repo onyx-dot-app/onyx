@@ -30,10 +30,8 @@ export default function SpendingLimitsPage() {
   const { data, error, mutate } = useSpendingLimits();
   const { data: groups } = useGroups(false, false);
   const baseModelOptions = useModelOptions();
-  // Cards opened through "Add Group Limit" that are not saved yet.
   const [newCardKeys, setNewCardKeys] = useState<number[]>([]);
   const [nextNewCardKey, setNextNewCardKey] = useState(0);
-  // The group card to open and scroll to, and a count that re-triggers it.
   const [reveal, setReveal] = useState<{ card: string; count: number }>({
     card: "",
     count: 0,

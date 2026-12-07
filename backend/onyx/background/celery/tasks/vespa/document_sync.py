@@ -25,11 +25,10 @@ from onyx.redis.redis_tenant_work_gating import maybe_mark_tenant_active
 from onyx.redis.tenant_redis_client import TenantRedisClient
 from onyx.utils.logger import setup_logger
 
-# Redis keys for document sync tracking
 DOCUMENT_SYNC_PREFIX = "documentsync"
 DOCUMENT_SYNC_FENCE_KEY = f"{DOCUMENT_SYNC_PREFIX}_fence"
 DOCUMENT_SYNC_TASKSET_KEY = f"{DOCUMENT_SYNC_PREFIX}_taskset"
-FENCE_TTL = 7 * 24 * 60 * 60  # 7 days - defensive TTL to prevent memory leaks
+FENCE_TTL = 7 * 24 * 60 * 60
 TASKSET_TTL = FENCE_TTL
 
 logger = setup_logger()
@@ -103,8 +102,6 @@ def generate_document_sync_tasks(
 
     stmt = construct_document_id_select_by_needs_sync_or_secondary_pending()
     port_running = any_future_port_in_progress(db_session)
-    # The backlog>0 guard keeps "no active port" from also matching normal steady
-    # state, which would wrongly demote every needs_sync to LOW.
     draining_for_flip = (
         not port_running and count_secondary_only_sync_pending_documents(db_session) > 0
     )
@@ -115,7 +112,6 @@ def generate_document_sync_tasks(
         doc_id = cast(str, doc_id)
         current_time = time.monotonic()
 
-        # Reacquire lock periodically to prevent timeout
         if current_time - last_lock_time >= (
             CELERY_DOCUMENT_SYNC_BEAT_LOCK_TIMEOUT / 4
         ):
@@ -124,16 +120,11 @@ def generate_document_sync_tasks(
 
         num_docs += 1
 
-        # Create a unique task ID
         custom_task_id = f"{DOCUMENT_SYNC_PREFIX}_{uuid4()}"
 
-        # Add to the tracking taskset in Redis BEFORE creating the celery task
         r.sadd(DOCUMENT_SYNC_TASKSET_KEY, custom_task_id)
         r.expire(DOCUMENT_SYNC_TASKSET_KEY, TASKSET_TTL)
 
-        # Deferred FUTURE sync: LOW mid-port (may not be in FUTURE yet; don't
-        # starve needs_sync), HIGH post-port since that drain gates the flip —
-        # which is also why needs_sync yields to LOW during it.
         if is_secondary_pending:
             priority = (
                 OnyxCeleryPriority.LOW if port_running else OnyxCeleryPriority.HIGH
@@ -143,7 +134,6 @@ def generate_document_sync_tasks(
         else:
             priority = OnyxCeleryPriority.MEDIUM
 
-        # Create the Celery task
         celery_app.send_task(
             OnyxCeleryTask.DOCUMENT_INDEX_METADATA_SYNC_TASK,
             kwargs={"document_id": doc_id, "tenant_id": tenant_id},
@@ -170,18 +160,14 @@ def try_generate_stale_document_sync_tasks(
     lock_beat: RedisLock,
     tenant_id: str,
 ) -> int | None:
-    # the fence is up, do nothing
     if is_document_sync_fenced(r):
         return None
 
-    # add tasks to celery and build up the task set to monitor in redis
     stale_doc_count = count_documents_by_needs_sync_or_secondary_pending(db_session)
     if stale_doc_count == 0:
         logger.info("No stale documents found. Skipping sync tasks generation.")
         return None
 
-    # Tenant-work-gating hook: refresh this tenant's active-set membership
-    # whenever vespa sync actually has stale docs to dispatch.
     maybe_mark_tenant_active(tenant_id, caller="vespa_sync")
 
     logger.info(
@@ -191,7 +177,6 @@ def try_generate_stale_document_sync_tasks(
 
     logger.info("generate_document_sync_tasks starting for all documents.")
 
-    # Generate all tasks in one pass
     result = generate_document_sync_tasks(
         r, max_tasks, celery_app, db_session, lock_beat, tenant_id
     )

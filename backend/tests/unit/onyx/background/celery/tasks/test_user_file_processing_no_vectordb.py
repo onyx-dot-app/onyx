@@ -52,8 +52,6 @@ def _make_user_file(
     uf.file_id = file_id
     uf.name = name
     uf.status = status
-    # Explicit: an attribute left to MagicMock reads as truthy and would send
-    # every file down the incognito branch.
     uf.incognito = incognito
     uf.preview_file_id = None
     uf.processing_attempts = 0
@@ -73,11 +71,6 @@ def _mock_session(uf: MagicMock, mock_get_session: MagicMock) -> MagicMock:
     session.get.return_value = uf
     mock_get_session.return_value.__enter__.return_value = session
     return session
-
-
-# ------------------------------------------------------------------
-# _process_user_file_without_vector_db — direct tests
-# ------------------------------------------------------------------
 
 
 class TestProcessUserFileWithoutVectorDb:
@@ -220,11 +213,6 @@ class TestProcessUserFileWithoutVectorDb:
         assert uf.chunk_count == 0
 
 
-# ------------------------------------------------------------------
-# process_user_file_impl — branching on DISABLE_VECTOR_DB
-# ------------------------------------------------------------------
-
-
 class TestProcessImplBranching:
     @patch(f"{TASKS_MODULE}._process_user_file_without_vector_db")
     @patch(f"{TASKS_MODULE}._process_user_file_with_indexing")
@@ -348,11 +336,6 @@ class TestProcessImplBranching:
         mock_run_pipeline.assert_not_called()
 
 
-# ------------------------------------------------------------------
-# delete_user_file_impl — vector DB skip
-# ------------------------------------------------------------------
-
-
 class TestDeleteImplNoVectorDb:
     @patch(f"{TASKS_MODULE}.DISABLE_VECTOR_DB", True)
     @patch(f"{TASKS_MODULE}.get_default_file_store")
@@ -409,11 +392,6 @@ class TestDeleteImplNoVectorDb:
         assert file_store.delete_file.call_count == 2
         session.delete.assert_called_once_with(uf)
         session.commit.assert_called_once()
-
-
-# ------------------------------------------------------------------
-# project_sync_user_file_impl — vector DB skip
-# ------------------------------------------------------------------
 
 
 class TestProjectSyncImplNoVectorDb:

@@ -105,31 +105,18 @@ _ADD_SCOPE_REMEDIATION = (
     "settings and reinstall the app to the workspace."
 )
 
-# Page size when sampling users for email visibility. Workspaces commonly have
-# many bot/deactivated users, so sample enough to nearly always include a human
-# member.
 _EMAIL_PROBE_PAGE_SIZE = 100
 
-# Hang guard for the full-workspace channel enumeration, the one multi-page
-# probe: triple the 600s ``CAPABILITY_CHECK_TIMEOUT_SECONDS`` default, since the
-# gateway's redis-coordinated client also serves any concurrently running
-# indexing job's rate-limit backoff.
 _CHANNEL_ENUMERATION_TIMEOUT_SECONDS = 1800.0
 
-# Bound on the search for one channel of a type. Slack applies ``limit`` before
-# it filters by type, so a page can be empty and still have a cursor; the
-# search follows the cursor across this many pages, about 200 channels in all.
-# Two requests stay well inside the check timeout.
 _CHANNEL_SCAN_PAGE_SIZE = 100
 _CHANNEL_SCAN_PAGE_LIMIT = 2
 _CHANNEL_SCAN_BOUND = _CHANNEL_SCAN_PAGE_SIZE * _CHANNEL_SCAN_PAGE_LIMIT
 
-# Pages of ``auth.teams.list`` read to count a Grid org's workspaces.
 _TEAM_COUNT_PAGE_LIMIT = 5
 
 _NOT_ON_GRID_MESSAGE = "The workspace is not on Enterprise Grid."
 
-# The config field that holds the channel names to index.
 _CHANNELS_FIELD = "channels"
 _BOT_TOKEN_KEY = "slack_bot_token"
 _BOT_TOKEN_PREFIX = "xoxb-"
@@ -139,7 +126,6 @@ _GRID_LISTING_CHECK_ID = "slack_grid_workspace_listing"
 _PUBLIC_LISTING_CHECK_ID = "slack_public_channel_listing"
 _PRIVATE_LISTING_CHECK_ID = "slack_private_channel_listing"
 _PERM_SYNC_PRIVATE_LISTING_CHECK_ID = "slack_perm_sync_private_channel_listing"
-# check_id to the checks it runs after, in run order.
 _DEPENDS_ON: dict[str, tuple[str, ...]] = {
     _GRID_LISTING_CHECK_ID: (_AUTH_CHECK_ID,),
     _PUBLIC_LISTING_CHECK_ID: (_AUTH_CHECK_ID,),
@@ -156,8 +142,6 @@ _DEPENDS_ON: dict[str, tuple[str, ...]] = {
     "slack_user_email_visibility": (_AUTH_CHECK_ID,),
     "slack_grid_public_channel_scoping": (_GRID_LISTING_CHECK_ID,),
 }
-# Checks that share one design row: a probe's variants per capability and the
-# public listing's discovery step.
 _ROW_IDS: dict[str, str] = {
     "slack_readable_channel_listing": _PUBLIC_LISTING_CHECK_ID,
     "slack_perm_sync_channel_listing": _PUBLIC_LISTING_CHECK_ID,
@@ -195,7 +179,6 @@ _TOKEN_REJECTED_ROW = CheckRowText(
         "Permissions page and copy the Bot User OAuth Token."
     ),
 )
-# Slack's error for a token it does not accept, to the row it shows.
 _REJECTIONS: dict[str, Rejection] = {
     "invalid_auth": Rejection(
         message="Invalid or expired Slack bot token (invalid_auth).",
@@ -779,8 +762,6 @@ def _public_channel_to_sample(slack_client: SlackSourceOperations) -> dict[str, 
                 "scanned.\nRe-run the checks."
             ),
         )
-    # On a non-member channel the probe still proves the scope:
-    # ``not_in_channel`` sorts after ``missing_scope``.
     return next(
         (channel for channel in channels if channel.get("is_member")), channels[0]
     )
@@ -1027,8 +1008,6 @@ class _ConfiguredChannelsVisibleCheck(_SlackCheck):
         )
 
     def applies(self, form_state: FormState[SlackConnectorConfig]) -> bool:
-        # No channel filter indexes whatever is visible; patterns are compiled
-        # by ``slack_channel_patterns``, not matched here.
         config = form_state.config
         return bool(config.channels) and not config.channel_regex_enabled
 
@@ -1117,8 +1096,6 @@ class _ConfiguredChannelsVisibleCheck(_SlackCheck):
 
 class _ListedChannel(BaseModel):
     channel: dict[str, Any]
-    # The Grid workspace the channel was listed in, which tells two
-    # same-named channels apart. None off Grid.
     workspace: str | None
 
 
@@ -1177,7 +1154,6 @@ class _ReadableChannelListingCheck(_SlackCheck):
 
     def run(self, context: CapabilityCheckContext) -> CheckOutput:
         try:
-            # The id survives a rename. The label is the name the admin reads.
             finding: OptionsFinding = bounded_options(
                 _iter_public_channels(_slack_client(context)),
                 key=CheckFindingKey.READABLE_CHANNELS,
@@ -1497,7 +1473,6 @@ class _GridPublicChannelScopingCheck(_SlackCheck):
         slack_client = _slack_client(context)
         team = _first_grid_team(slack_client)
         if team is None:
-            # Off-Grid, public channels are workspace-public by design.
             raise CheckNotApplicableError(_NOT_ON_GRID_MESSAGE)
         try:
             next(slack_client.list_users(limit=1, team_id=team.id))

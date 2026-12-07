@@ -16,7 +16,6 @@ def _make_db_session(
     rows: list[tuple[int, list[dict[str, str]] | None]],
 ) -> MagicMock:
     db_session = MagicMock()
-    # One batch of messages; no file is another chat's artifact version.
     messages = db_session.execute.return_value.tuples.return_value.yield_per
     messages.return_value.partitions.return_value = [rows]
     return db_session

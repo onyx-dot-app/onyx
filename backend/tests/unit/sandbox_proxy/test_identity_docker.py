@@ -68,11 +68,6 @@ def _make_lookup() -> tuple[DockerEventsLookup, MagicMock]:
     return lookup, docker_client
 
 
-# ------------------------------------------------------------------------------
-# _identity_from_container parsing
-# ------------------------------------------------------------------------------
-
-
 def test_identity_from_container_happy_path() -> None:
     identity = _identity_from_container(_make_container(), _DEFAULT_NETWORK)
     assert identity is not None
@@ -135,21 +130,12 @@ def test_identity_from_container_rejects_non_uuid_sandbox_id() -> None:
 
 
 def test_identity_from_container_returns_none_when_no_ip_on_network() -> None:
-    # Container created but not yet attached to the network -- legitimate
-    # transient state mid-provision; cache should just skip it.
     assert _identity_from_container(_make_container(ip=None), _DEFAULT_NETWORK) is None
 
 
 def test_identity_from_container_returns_none_when_ip_on_wrong_network() -> None:
-    # IP exists but only on a different bridge. The proxy's iptables anchor is
-    # the sandbox bridge -- IPs on other networks aren't reachable here.
     c = _make_container(ip="10.0.0.1", network="some-other-bridge")
     assert _identity_from_container(c, _DEFAULT_NETWORK) is None
-
-
-# ------------------------------------------------------------------------------
-# DockerEventsLookup._apply_event
-# ------------------------------------------------------------------------------
 
 
 def test_apply_event_start_populates_cache() -> None:
@@ -218,11 +204,9 @@ def test_apply_event_ignores_unknown_actions() -> None:
 
 def test_apply_event_skips_malformed() -> None:
     lookup, _ = _make_lookup()
-    # No Actor; no Action -- defensive against future SDK changes.
     lookup._apply_event({})
     lookup._apply_event({"Action": "start"})
     lookup._apply_event({"Actor": {"ID": "cid-1"}})
-    # No exception, no cache mutation.
     assert lookup.lookup("172.18.0.5") is None
 
 
@@ -237,7 +221,6 @@ def test_apply_event_start_evicts_stale_by_id_on_ip_reclaim() -> None:
     lookup, client = _make_lookup()
     other_uuid = "22222222-2222-2222-2222-222222222222"
 
-    # Container A starts at IP X.
     client.containers.get.return_value = _make_container(
         container_id="cid-a", ip="172.18.0.5"
     )
@@ -245,14 +228,11 @@ def test_apply_event_start_evicts_stale_by_id_on_ip_reclaim() -> None:
     assert lookup.lookup("172.18.0.5") is not None
     assert lookup._by_id["cid-a"] == "172.18.0.5"
 
-    # Container B starts at the same IP (we missed A's die event).
     client.containers.get.return_value = _make_container(
         container_id="cid-b", sandbox_id=other_uuid, ip="172.18.0.5"
     )
     lookup._apply_event({"Action": "start", "Actor": {"ID": "cid-b"}})
 
-    # _cache now reflects B; _by_id should NOT still have a stale cid-a entry
-    # pointing at this IP (otherwise A's die would wipe B).
     identity = lookup.lookup("172.18.0.5")
     assert identity is not None
     assert str(identity.sandbox_id) == other_uuid
@@ -276,14 +256,11 @@ def test_apply_event_start_evicts_stale_by_id_on_same_sandbox_id_restart() -> No
     the restarted container's cache entry.
     """
     lookup, client = _make_lookup()
-    # Both containers carry the SAME sandbox_id (default in _make_container).
-    # Different container_ids though -- that's the sandbox-restart shape.
     client.containers.get.return_value = _make_container(
         container_id="cid-a", ip="172.18.0.5"
     )
     lookup._apply_event({"Action": "start", "Actor": {"ID": "cid-a"}})
 
-    # Same sandbox_id, new container_id, same IP (we missed the die for A).
     client.containers.get.return_value = _make_container(
         container_id="cid-b", ip="172.18.0.5"
     )
@@ -295,11 +272,6 @@ def test_apply_event_start_evicts_stale_by_id_on_same_sandbox_id_restart() -> No
     # A's belated die must not wipe B.
     lookup._apply_event({"Action": "die", "Actor": {"ID": "cid-a"}})
     assert lookup.lookup("172.18.0.5") is not None
-
-
-# ------------------------------------------------------------------------------
-# Initial sync
-# ------------------------------------------------------------------------------
 
 
 def test_initial_sync_raises_on_duplicate_ip() -> None:
@@ -325,11 +297,6 @@ def test_initial_sync_skips_unidentifiable_containers() -> None:
     assert lookup.lookup("172.18.0.6") is None
 
 
-# ------------------------------------------------------------------------------
-# Watch loop
-# ------------------------------------------------------------------------------
-
-
 def test_watch_loop_passes_since_to_events() -> None:
     """
     The events stream must start from ``since_ts`` (captured before the list) so
@@ -338,7 +305,6 @@ def test_watch_loop_passes_since_to_events() -> None:
     unidentifiable until the next reconnect.
     """
     lookup, client = _make_lookup()
-    # iter([]) so the for-loop in _watch_loop returns immediately.
     client.events.return_value = iter([])
 
     lookup._watch_loop(since_ts=12345)
@@ -360,9 +326,6 @@ def test_stop_closes_active_stream_to_unblock_watch_loop() -> None:
     """
     lookup, client = _make_lookup()
 
-    # Block the iterator so _watch_loop is mid-for-loop when stop() fires.
-    # Concrete class instead of MagicMock-with-lambdas so __next__ can raise
-    # StopIteration directly without PEP 479 generator confusion.
     iter_event = threading.Event()
     close_calls = [0]
 
@@ -380,7 +343,6 @@ def test_stop_closes_active_stream_to_unblock_watch_loop() -> None:
     stream_mock = _BlockingStream()
     client.events.return_value = stream_mock
 
-    # Run _watch_loop in a thread so we can call stop() against it.
     thread = threading.Thread(target=lookup._watch_loop, args=(0,))
     thread.start()
 
@@ -401,9 +363,6 @@ def test_stop_closes_active_stream_to_unblock_watch_loop() -> None:
     # stop() must have invoked close() on the live stream.
     assert close_calls[0] >= 1
 
-    # Release the blocking iterator so the thread can drain its finally block.
-    # In production, close() would raise OSError -> StopIteration inside the
-    # iterator; here we just unblock it directly.
     iter_event.set()
     thread.join(timeout=2.0)
     assert not thread.is_alive(), "_watch_loop thread failed to exit after stop()."
@@ -417,7 +376,6 @@ def test_synced_clears_after_watch_loop_returns_cleanly() -> None:
     lookup, client = _make_lookup()
     client.containers.list.return_value = []
 
-    # Empty iter -> _watch_loop exhausts without raising. Stop after one pass.
     call_count = [0]
 
     def events_side_effect(**_: object) -> object:
@@ -445,8 +403,6 @@ def test_watch_loop_close_race_when_stop_fires_between_open_and_publish() -> Non
     stream_mock = MagicMock()
     client.events.return_value = stream_mock
 
-    # Pre-set the stop event so _watch_loop sees it under the lock and bails
-    # before assigning self._stream.
     lookup._stop_event.set()
 
     lookup._watch_loop(since_ts=0)

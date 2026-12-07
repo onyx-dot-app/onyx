@@ -1,7 +1,3 @@
-// Step header (status + collapse control) + body. The collapse control reuses the mobile Button
-// (tertiary/md) — the parity primitive for web's tertiary icon button. No hover, so it's always
-// visible when the renderer supports collapsing. A string header wraps in Text; a ReactElement header
-// renders as-is (RN Text can't nest arbitrary views).
 import type { ReactNode } from "react";
 import { View } from "react-native";
 

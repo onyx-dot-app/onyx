@@ -10,10 +10,6 @@ import { cn } from "@opal/utils";
 import { spacingToRem } from "@opal/shared";
 import type { Spacing } from "@opal/types";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 type ContentActionProps = ContentProps & {
   /** Content rendered on the right side, stretched to full height. */
   rightChildren?: React.ReactNode;
@@ -69,10 +65,6 @@ type ContentActionProps = ContentProps & {
   fillRight?: boolean;
 };
 
-// ---------------------------------------------------------------------------
-// ContentAction
-// ---------------------------------------------------------------------------
-
 /**
  * A row layout that pairs a {@link Content} block with optional right-side
  * action children (e.g. buttons, badges).
@@ -109,27 +101,17 @@ function ContentAction({
 }: ContentActionProps) {
   const paddingStyle = { padding: spacingToRem(padding) };
 
-  // Responsive: the title, the control and the description share a grid that
-  // puts the control on the right on desktop, and between the title and the
-  // description on narrow widths.
   if (responsive && rightChildren) {
     const { description, descriptionMaxLines, ...titleProps } = contentProps;
     const font = contentProps.font ?? "main-ui-action";
-    // Only an icon before the title pushes the title in; reversed or
-    // stacked, the description already lines up with it.
     const indent =
       !!contentProps.icon &&
       (contentProps.orientation ?? "inline") === "inline";
-    // Full width: in a flex-col `align-items: start` parent (e.g. InputHorizontal's
-    // Section) a wrapper without w-full shrinks to content width, so the input
-    // wouldn't fill the row.
     return (
       <div
         className="opal-content-action-responsive w-full min-w-0"
         data-fill={fillRight || undefined}
         data-content-color={contentProps.color ?? "default"}
-        // The same colour variables Content sets, so the description and the
-        // control inherit the content's colours.
         style={{
           ...paddingStyle,
           ...contentColorStyle(
@@ -145,8 +127,6 @@ function ContentAction({
           {rightChildren}
         </div>
         {description && (
-          // With an icon, the description lines up under the title: one icon
-          // box (`1lh` of the title font) and the gap in.
           <div
             className={cn(
               "opal-content-action-responsive-description",
@@ -185,9 +165,5 @@ function ContentAction({
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Exports
-// ---------------------------------------------------------------------------
 
 export { ContentAction, type ContentActionProps };

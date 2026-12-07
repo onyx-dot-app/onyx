@@ -436,7 +436,6 @@ test("a synced plugin names its marketplace, which opens in the drawer", async (
   });
   render(<MemberPluginDetailPage pluginId={PLUGIN_ID} />);
 
-  // The breadcrumb names the marketplace, so no Location fact repeats it.
   const back = await screen.findByRole("button", {
     name: "Back to acme-tools",
   });

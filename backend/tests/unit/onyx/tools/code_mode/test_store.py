@@ -58,7 +58,6 @@ def test_stored_values_folds_writes_in_order() -> None:
         _execution("3", StoreCommit(ordinal=3, follows=2, writes={"b": None})),
     ]
     assert stored_values(messages) == {"a": 2, "c": {"k": "v"}}
-    # A branch is the messages it holds; earlier prefixes give earlier stores.
     assert stored_values(messages[:2]) == {"a": 1, "b": [1, 2]}
     assert stored_values([]) == {}
 
@@ -84,7 +83,6 @@ def test_stored_values_reads_commit_records_and_closing_records() -> None:
 
 
 def test_stored_values_folds_commits_in_completion_order() -> None:
-    # Saved in message order 2, 1; the commit with ordinal 2 completed last.
     messages: list[Message] = [
         _execution("b", StoreCommit(ordinal=2, follows=1, writes={"k": "b"})),
         _execution(
@@ -92,7 +90,6 @@ def test_stored_values_folds_commits_in_completion_order() -> None:
         ),
     ]
     assert stored_values(messages) == {"k": "b", "only_a": 1}
-    # A live commit already in the messages folds once; a newer one folds last.
     live = [
         StoreCommit(ordinal=2, follows=1, writes={"k": "b"}),
         StoreCommit(ordinal=3, follows=2, writes={"only_a": None}),
@@ -102,7 +99,6 @@ def test_stored_values_folds_commits_in_completion_order() -> None:
 
 
 def test_a_commit_applies_only_after_the_commit_it_follows() -> None:
-    # The server stopped before it saved commit 1; commit 2 was made against it.
     messages: list[Message] = [
         _execution("2", StoreCommit(ordinal=2, follows=1, writes={"b": 2})),
     ]
@@ -112,9 +108,7 @@ def test_a_commit_applies_only_after_the_commit_it_follows() -> None:
         2,
         0,
     )
-    # A dropped commit does not count toward the chat's limit on saved writes.
     assert snapshot.committed_bytes == 0
-    # A later commit follows the store as it is, and takes the next ordinal.
     messages.append(_execution("3", StoreCommit(ordinal=3, follows=0, writes={"c": 3})))
     assert stored_values(messages) == {"c": 3}
     assert store_snapshot(messages).committed_bytes == len("c") + len("3")
@@ -127,7 +121,6 @@ def test_a_deletion_committed_meanwhile_leaves_room_for_writes_at_the_limit() ->
         _execution("2", StoreCommit(ordinal=2, follows=1, writes={"a": None})),
     ]
     snapshot = store_snapshot(messages)
-    # The write fills the chat's limit exactly.
     assert commit_limit_error(snapshot, {"b": 1}) is None
     program = ProgramStore(snapshot)
     program.store("b", 1)
@@ -140,9 +133,7 @@ def test_dropped_commits_are_listed_until_an_observation_reports_them() -> None:
     assert store_snapshot(messages).dropped == (dropped,)
     lost = lost_store_writes(store_snapshot(messages).dropped)
     assert lost == LostStoreWrites(through=2, keys=("b", "gone"))
-    # Commits that this response already reported are not listed again.
     assert store_snapshot(messages, reported_through=2).dropped == ()
-    # Nor are commits that a saved observation reported.
     report = ToolResultMessage(
         tool_call_id="3",
         tool_name="execute_code",
@@ -187,7 +178,6 @@ def test_json_value_bounds_dict_keys_and_its_messages() -> None:
     with pytest.raises(ValueError, match="exceeds the limit of 64 bytes") as error:
         json_value({"a": {long_key: 1}}, "v", 64)
     assert f"at ['a'][{'k' * MAX_PATH_KEY_CHARS!r}...]" in str(error.value)
-    # Its repr has 2**18 parts; the message names the key's type only.
     shared: object = ()
     for _ in range(18):
         shared = (shared, shared)
@@ -213,7 +203,6 @@ def test_program_store_buffers_writes_over_a_snapshot() -> None:
         "int": True,
         "missing": None,
     }
-    # A commit leaves out writes that keep a value as it was; True is not 1.
     assert changed_writes(snapshot, store.writes) == {
         "new": {"a": 1},
         "gone": None,
@@ -227,7 +216,6 @@ def test_snapshot_counts_committed_bytes_and_the_chat_limit_applies() -> None:
         _execution("1", StoreCommit(ordinal=1, follows=0, writes={"a": "xy"})),
         _execution("2", StoreCommit(ordinal=2, follows=1, writes={"a": None})),
     ]
-    # 'a' + '"xy"'; the deleted key does not count.
     assert store_snapshot(messages).committed_bytes == 5
 
     full = ProgramStore(
@@ -235,7 +223,6 @@ def test_snapshot_counts_committed_bytes_and_the_chat_limit_applies() -> None:
     )
     with pytest.raises(ValueError, match="bytes per chat"):
         full.store("new", "x")
-    # Deleting and reading still work at the limit.
     full.store("k", None)
     assert full.load("k") is None
     assert full.writes == {"k": None}

@@ -14,7 +14,6 @@ import (
 	"github.com/onyx-dot-app/onyx/microvm/internal/guestd/vsock"
 )
 
-// listenConfig selects the daemon's listener.
 type listenConfig struct {
 	// Spec is "" (vsock on Port), unix:<path> or tcp:<host:port>.
 	Spec    string
@@ -24,9 +23,6 @@ type listenConfig struct {
 	KeyFile string
 }
 
-// listen opens the listener and returns the gRPC transport options for it.
-// TCP needs TLS and a key file: on a network the first caller would
-// otherwise set the key, and the key would travel in plaintext.
 func listen(c listenConfig) (net.Listener, []grpc.ServerOption, error) {
 	tcpAddr, isTCP := strings.CutPrefix(c.Spec, "tcp:")
 	unixPath, isUnix := strings.CutPrefix(c.Spec, "unix:")
@@ -71,8 +67,6 @@ func listen(c listenConfig) (net.Listener, []grpc.ServerOption, error) {
 	}
 }
 
-// readKeyFile returns the key in path, without surrounding white space. An
-// empty file is an error: the first SetKey caller would get the daemon.
 func readKeyFile(path string) (string, error) {
 	if path == "" {
 		return "", nil
@@ -88,10 +82,6 @@ func readKeyFile(path string) (string, error) {
 	return key, nil
 }
 
-// containerDefaults turn off the VM-only parts: drives, the egress relay,
-// the balloon, the CA install (firewall-init installs the proxy CA), the
-// cgroup mount and the root-only user switch. Init skips the clock and
-// entropy.
 var containerDefaults = map[string]string{
 	"attach-cmd":           "",
 	"relay-pidfile":        "",

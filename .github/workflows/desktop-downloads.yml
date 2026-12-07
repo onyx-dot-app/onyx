@@ -1,8 +1,5 @@
 name: Desktop downloads
 
-# Sums the download_count of the desktop assets on GitHub releases and writes
-# a Markdown table to the job summary. Pull requests that change the script
-# run its tests only.
 on:
   schedule:
     - cron: "0 14 * * 1" # Mondays 14:00 UTC

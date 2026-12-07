@@ -8,15 +8,11 @@ output "hostname" {
   value       = azurerm_managed_redis.this.hostname
 }
 
-# Managed Redis speaks TLS on 10000, where Azure Cache for Redis used 6380.
 output "ssl_port" {
   description = "TLS port. Managed Redis offers no plaintext port."
   value       = 10000
 }
 
-# Azure generates the keys and offers no way to set them, so the credential
-# comes back out of the module rather than going in. They live on the database
-# rather than the cluster, hence the enterprise data source.
 output "primary_access_key" {
   description = "Generated primary access key, null when access keys are disabled"
   value       = try(data.azurerm_redis_enterprise_database.this[0].primary_access_key, null)

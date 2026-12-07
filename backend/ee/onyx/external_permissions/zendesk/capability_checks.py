@@ -24,7 +24,6 @@ from onyx.connectors.zendesk.models import ZendeskRole, ZendeskTicketPage, Zende
 from onyx.connectors.zendesk.source_operations import ZendeskSourceOperations
 
 _ADMIN_REMEDIATION: str = "Use the API token of a Zendesk admin."
-# Enough tickets that one is likely live when the oldest were deleted.
 _TICKET_SAMPLE_SIZE: int = 10
 
 
@@ -34,7 +33,6 @@ class _AdminCheck(CapabilityCheck[ZendeskConnectorConfig]):
     def __init__(self, capability: CredentialCapability) -> None:
         super().__init__(
             capability=capability,
-            # One id for both capabilities, so the runner reads the user once.
             check_id="zendesk_perm_sync_admin",
             display_name="The token belongs to an admin",
             requires_connector_instance=False,
@@ -62,7 +60,6 @@ class _ArticleAccessCheck(CapabilityCheck[ZendeskConnectorConfig]):
             check_id="zendesk_article_access",
             display_name="Article visibility is readable",
             requires_connector_instance=False,
-            # Waits for the content type.
             requires_connector_config=True,
             remediation=_ADMIN_REMEDIATION,
         )
@@ -92,7 +89,6 @@ class _TicketAccessCheck(CapabilityCheck[ZendeskConnectorConfig]):
             check_id="zendesk_ticket_access",
             display_name="Ticket users and comments are readable",
             requires_connector_instance=False,
-            # Waits for the content type.
             requires_connector_config=True,
             remediation=_ADMIN_REMEDIATION,
         )
@@ -107,7 +103,6 @@ class _TicketAccessCheck(CapabilityCheck[ZendeskConnectorConfig]):
             page = gateway.get_ticket_page(
                 start_time=0, per_page=_TICKET_SAMPLE_SIZE, include_access=True
             )
-            # The export lists deleted tickets, whose comments are gone.
             live = next(
                 (ticket for ticket in page.data if ticket.get("status") != "deleted"),
                 None,
@@ -119,8 +114,6 @@ class _TicketAccessCheck(CapabilityCheck[ZendeskConnectorConfig]):
         page: ZendeskTicketPage = probe(
             read_first_ticket_access, "The token cannot read ticket access."
         )
-        # A ticket always names a requester, but shared tickets from another
-        # Zendesk name placeholder users without emails, so this only warns.
         if page.data and not any(user.email for user in page.users):
             return CheckOutput(
                 advisories=[
@@ -146,7 +139,6 @@ class _SingleBrandCheck(CapabilityCheck[ZendeskConnectorConfig]):
     def __init__(self, capability: CredentialCapability) -> None:
         super().__init__(
             capability=capability,
-            # One id for both capabilities, so the runner reads brands once.
             check_id="zendesk_single_brand",
             display_name="The account has one brand",
             requires_connector_instance=False,
@@ -195,8 +187,6 @@ class _UsersCheck(CapabilityCheck[ZendeskConnectorConfig]):
             lambda: next(gateway.iterate_users(staff_only=True), []),
             "The token cannot list users.",
         )
-        # The token's own user is staff, so none at all means Zendesk hides
-        # emails from this token, and every group would be empty.
         if not any(user.email for user in users):
             raise InsufficientPermissionsError(
                 f"Zendesk shows no user emails to this token. {_ADMIN_REMEDIATION}"
@@ -243,7 +233,6 @@ class _UserSegmentsCheck(CapabilityCheck[ZendeskConnectorConfig]):
             check_id="zendesk_user_segments",
             display_name="Help Center user segments are readable",
             requires_connector_instance=False,
-            # Waits for the content type.
             requires_connector_config=True,
             remediation=_ADMIN_REMEDIATION,
         )

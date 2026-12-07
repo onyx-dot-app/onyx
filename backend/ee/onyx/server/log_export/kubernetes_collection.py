@@ -60,11 +60,8 @@ SERVICE_ACCOUNT_NAMESPACE_FILE = Path(
     "/var/run/secrets/kubernetes.io/serviceaccount/namespace"
 )
 
-# Labels every pod of one Onyx Helm release carries (``onyx.selectorLabels``).
 RELEASE_SELECTOR_LABELS = ("app.kubernetes.io/name", "app.kubernetes.io/instance")
-# Per-component label set by the chart, e.g. ``celery-worker-docprocessing``.
 COMPONENT_LABEL = "app"
-# Set on ReplicaSet-owned pods; the ReplicaSet name is ``<deployment>-<hash>``.
 POD_TEMPLATE_HASH_LABEL = "pod-template-hash"
 
 PODS_FILE_NAME = "pods.json"
@@ -77,15 +74,12 @@ _UPLOAD_MARGIN_SECONDS = 15.0
 _CONNECT_SECONDS = 5.0
 _MAX_READ_SECONDS = 10.0
 _STREAM_READ_CHUNK_BYTES = 64 * 1024
-# Logs spool to disk past this size, so parallel reads hold little memory.
 _SPOOL_MAX_MEMORY_BYTES = 1024 * 1024
 _TIMED_OUT = "timed out"
 _STREAM_CAP_REACHED = "truncated at the per-log byte cap"
 _TOTAL_CAP_REACHED = "total byte cap reached"
 _CAP_NOTES = frozenset({_STREAM_CAP_REACHED, _TOTAL_CAP_REACHED})
-# Re-reads of a capped log with a shorter tail window, after the first read.
 _MAX_WINDOW_RETRIES = 2
-# Share of the complete lines that fit to request next; newer lines can be longer.
 _WINDOW_SHRINK_FACTOR = 0.8
 _HTTP_FORBIDDEN = 403
 _RBAC_HINT = (
@@ -95,7 +89,6 @@ _RBAC_HINT = (
     "service account get and list on pods, pods/log, and events."
 )
 _EPOCH = datetime.min.replace(tzinfo=timezone.utc)
-# Workload kinds whose pods are named ``<owner name>-<suffix>``.
 _POD_OWNER_KINDS = frozenset({"ReplicaSet", "StatefulSet", "DaemonSet", "Job"})
 
 
@@ -118,11 +111,8 @@ class _FetchedStream:
         self.stream = stream
         self.buffer = buffer
         self.size_bytes = size_bytes
-        # Why nothing was kept; set only when ``buffer`` is None.
         self.error = error
-        # The API refused the read with 403.
         self.denied = denied
-        # Why a kept log is incomplete, e.g. a byte cap or the deadline.
         self.note = note
 
 
@@ -291,8 +281,6 @@ def _read_log_window(
             if time.monotonic() >= deadline_monotonic:
                 note = _TIMED_OUT
                 break
-            # The API honors limit_bytes; this bound guards against one that
-            # does not.
             wanted = min(len(chunk), limit_bytes - size_bytes)
             granted = reserve(wanted)
             kept = chunk[:granted]
@@ -348,7 +336,6 @@ def _fetch_stream(
         deadline_monotonic,
     )
     for _ in range(_MAX_WINDOW_RETRIES):
-        # At least one line when any fit, so a short newest line still gets read.
         tail_lines = max(int(line_count * _WINDOW_SHRINK_FACTOR), min(line_count, 1))
         if (
             fetched.buffer is None
@@ -358,7 +345,6 @@ def _fetch_stream(
         ):
             break
         held_bytes = fetched.size_bytes
-        # The bytes are already reserved, so a re-read never takes more budget.
         retry, line_count = _read_log_window(
             core_api,
             namespace,
@@ -374,8 +360,6 @@ def _fetch_stream(
             or retry.size_bytes == 0
             or (retry.note is not None and retry.note not in _CAP_NOTES)
         ):
-            # A failed, late, or empty re-read (the log rotated or the container
-            # restarted) keeps the earlier read, which is whole up to the cap.
             if retry.buffer is not None:
                 retry.buffer.close()
             break
@@ -536,8 +520,6 @@ def build_kubernetes_log_zip(
 
     streams = [stream for pod in pods for stream in log_streams_for_pod(pod)]
     budget = _ByteBudget(LOG_EXPORT_KUBERNETES_MAX_TOTAL_BYTES)
-    # No pool timeout: each read stops itself at the deadline, so every result
-    # (and its charged bytes) comes back and no buffer is left behind.
     fetched_streams: list[_FetchedStream] = run_functions_tuples_in_parallel(
         [
             (_fetch_stream, (core_api, namespace, stream, budget, deadline_monotonic))

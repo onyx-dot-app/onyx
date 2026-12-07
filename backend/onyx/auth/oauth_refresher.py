@@ -41,29 +41,18 @@ logger = setup_logger()
 
 GOOGLE_TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token"
 
-# Legacy env-credential refresh endpoints, keyed by oauth_account.oauth_name.
 REFRESH_ENDPOINTS: Dict[str, str] = {
     "google": GOOGLE_TOKEN_ENDPOINT,
 }
 
-# Token endpoints from OIDC discovery, keyed by discovery URL. A None entry
-# negative-caches a failed fetch (short TTL) so a hard-down IdP is not re-tried
-# per request. Positive entries re-fetch after the long TTL (endpoint rotation).
 _OIDC_TOKEN_ENDPOINT_CACHE: Dict[str, tuple[Optional[str], float]] = {}
 
-# Default 1 hour: matches Microsoft Entra's default access-token lifetime, so
-# at worst one refresh fails after an endpoint rotation before we self-heal.
 OIDC_DISCOVERY_CACHE_TTL_SECONDS: int = int(
     os.environ.get("OIDC_DISCOVERY_CACHE_TTL_SECONDS") or 3600
 )
 
-# Negative entries retry quickly so a transient IdP outage self-heals fast.
 OIDC_DISCOVERY_NEGATIVE_TTL_SECONDS: int = 45
 
-# Per-discovery-URL locks so one IdP's hanging fetch never blocks another's.
-# An asyncio lock works on one event loop only, and the sync refresh runs each
-# call on a new loop, so each loop has its own locks. A used lock refers to
-# its loop, so the locks are held weakly or the loop is never freed.
 _OIDC_DISCOVERY_LOCKS: weakref.WeakKeyDictionary[
     asyncio.AbstractEventLoop, weakref.WeakValueDictionary[str, asyncio.Lock]
 ] = weakref.WeakKeyDictionary()
@@ -84,8 +73,6 @@ def _get_discovery_lock(config_url: str) -> asyncio.Lock:
         return lock
 
 
-# The cache lock serializes the refresh of one user's login tokens across
-# processes: web requests, background jobs and the sandbox proxy.
 LOGIN_REFRESH_LOCK_LEASE_S = 60.0
 LOGIN_REFRESH_LOCK_WAIT_S = 35.0
 
@@ -135,7 +122,6 @@ async def _get_oidc_token_endpoint(config_url: str) -> Optional[str]:
     if not config_url:
         return None
     try:
-        # Off the event loop: the guard resolves the host, which is blocking DNS.
         await run_in_threadpool(validate_idp_url, config_url, field="openid_config_url")
     except UnsafeSSOUrl as e:
         logger.warning("Refusing OIDC discovery for refresh: %s", e)
@@ -144,8 +130,6 @@ async def _get_oidc_token_endpoint(config_url: str) -> Optional[str]:
     if hit:
         return await _revalidate_cached_endpoint(cached)
     async with _get_discovery_lock(config_url):
-        # Re-check inside the lock — another coroutine may have populated
-        # the cache while we were waiting to acquire it.
         hit, cached = _cached_token_endpoint(config_url)
         if hit:
             return await _revalidate_cached_endpoint(cached)
@@ -164,10 +148,6 @@ async def _get_oidc_token_endpoint(config_url: str) -> Optional[str]:
                 )
                 token_endpoint = raw_endpoint
         except (httpx.HTTPError, ValueError, SSRFException) as e:
-            # ValueError covers json.JSONDecodeError on a non-JSON body, and
-            # UnsafeSSOUrl when the document names a non-public endpoint.
-            # SSRFException is a connection the SSRF setting refuses. All leave
-            # token_endpoint unset, so refresh declines to post the secret.
             logger.warning("Failed to fetch OIDC discovery document: %s", e)
         _OIDC_TOKEN_ENDPOINT_CACHE[config_url] = (token_endpoint, time.monotonic())
         return token_endpoint
@@ -187,10 +167,8 @@ async def _resolve_token_endpoint(provider: str) -> Optional[str]:
 class _RefreshContext(BaseModel):
     model_config = ConfigDict(strict=True, frozen=True)
 
-    # Keep stored values until HTTPX handles the URL and form body.
     token_endpoint: SkipValidation[str]
     client_id: SkipValidation[str]
-    # repr=False keeps the secret out of any future log/repr of the context.
     client_secret: SkipValidation[str] = Field(repr=False)
 
 
@@ -202,9 +180,6 @@ async def _resolve_refresh_context(
     try:
         provider = await fetch_sso_provider_by_name_async(db_session, oauth_name)
     except Exception:
-        # A failed lookup may have aborted the shared transaction that later
-        # persists the token: roll back and skip, or a rotating IdP's fresh
-        # refresh token would be minted and then lost.
         logger.exception(
             "SSO provider lookup failed for %s; skipping token refresh", oauth_name
         )
@@ -226,7 +201,6 @@ async def _refresh_context_for_provider(
             )
             config: Dict[str, Any] = raw_config or {}
         except Exception:
-            # Never fall back to env creds (a different app registration).
             logger.exception(
                 "Could not read SSO provider %s config (re-encryption needed after "
                 "a key rotation?); token refresh disabled for its accounts",
@@ -272,8 +246,6 @@ async def _refresh_context_for_provider(
     )
 
 
-# NOTE: Keeping this as a utility function for potential future debugging,
-# but not using it in production code
 async def _test_expire_oauth_token(
     user: User,
     oauth_account: OAuthAccount,
@@ -467,9 +439,6 @@ async def _refresh_if_still_stale(
     try:
         await db_session.refresh(oauth_account)
     except Exception:
-        # `db_session.refresh` can fail when oauth_account is detached from
-        # this session (e.g. pre-loaded by the caller). Fall through and
-        # attempt the refresh anyway.
         pass
 
     await _reload_oidc_expiry(db_session, user)
@@ -478,7 +447,6 @@ async def _refresh_if_still_stale(
         oauth_account.expires_at
         and oauth_account.expires_at - now_timestamp >= buffer_seconds
     ):
-        # Another caller already refreshed this account.
         return
 
     logger.info("OAuth token for %s is about to expire - refreshing", user.email)
@@ -502,15 +470,12 @@ async def check_and_refresh_oauth_tokens(
 
     now_timestamp = datetime.now(timezone.utc).timestamp()
 
-    # Buffer time to refresh tokens before they expire (in seconds)
-    buffer_seconds = 300  # 5 minutes
+    buffer_seconds = 300
 
     for oauth_account in user.oauth_accounts:
-        # Skip accounts without refresh tokens
         if not oauth_account.refresh_token:
             continue
 
-        # If token is about to expire, refresh it
         if (
             oauth_account.expires_at
             and oauth_account.expires_at - now_timestamp < buffer_seconds
@@ -531,7 +496,6 @@ async def check_and_refresh_oauth_tokens(
                         buffer_seconds,
                     )
             except CacheLockAcquisitionError:
-                # Another process holds the lock and refreshes the token.
                 logger.warning(
                     "OAuth token refresh for %s is already running elsewhere",
                     user.email,

@@ -30,13 +30,9 @@ from shared_configs.configs import TENANT_TEMPLATE_SCHEMA
 def shard() -> Generator[str, None, None]:
     SqlEngine.init_engine(pool_size=5, max_overflow=2)
     shard_name = get_default_shard_name()
-    # The snapshot table comes from the catalog chain, which the single-tenant
-    # test database never runs.
     PublicBase.metadata.create_all(
         SqlEngine.get_engine(), tables=[cast(Table, TenantSchemaSnapshot.__table__)]
     )
-    # The chain seeds cloud-only rows under this flag, which is what the
-    # rollout job's template gets.
     os.environ["MULTI_TENANT"] = "true"
     tenant_snapshot.ensure_template_schema(shard_name)
     try:
@@ -156,7 +152,6 @@ def test_parity_catches_a_dropped_trigger(shard: str, clone: str) -> None:
 
 
 def test_parity_ignores_the_migration_date_seed(shard: str, clone: str) -> None:
-    # The knowledge graph config is seeded with the migration's run date.
     with get_engine_for_shard(shard).begin() as connection:
         connection.execute(
             text(
@@ -168,7 +163,6 @@ def test_parity_ignores_the_migration_date_seed(shard: str, clone: str) -> None:
 
     assert tenant_snapshot.compare_schemas(shard, clone, TENANT_TEMPLATE_SCHEMA) == []
 
-    # Only the dated field is dropped: any other setting still has to match.
     with get_engine_for_shard(shard).begin() as connection:
         connection.execute(
             text(
@@ -195,7 +189,6 @@ def test_parity_catches_a_missing_row(shard: str, clone: str) -> None:
 
 
 def test_deploy_gate_passes_for_the_template_snapshot(shard: str, dump: str) -> None:
-    # Migrates a scratch schema through the full chain, so this is the slow one.
     assert tenant_snapshot.check_snapshot_parity(shard, dump) == []
 
 
@@ -210,10 +203,8 @@ def test_rollout_stores_the_template_only_at_head(shard: str) -> None:
 
 
 def test_template_is_rotated_by_shard(shard: str) -> None:
-    # Enumeration only looks past the default schema in multi-tenant mode.
     with patch.object(tenant_utils, "MULTI_TENANT", True):
         assert get_template_shards() == [shard]
-    # The session binds model tables to the template, which is what rotation reads.
     with tenant_snapshot.template_session(shard) as db_session:
         seeded_tools = db_session.scalar(select(func.count()).select_from(Tool))
     assert seeded_tools and seeded_tools > 0
@@ -271,7 +262,6 @@ def test_snapshot_builds_the_tenant_without_alembic(
 
 @pytest.mark.usefixtures("stored_snapshot")
 def test_a_retried_build_resumes_through_the_chain(clone: str) -> None:
-    # The clone fixture already built the schema, as a failed first attempt would.
     with patch.object(schema_management, "run_alembic_migrations") as alembic:
         schema_management.build_tenant_schema(clone)
 

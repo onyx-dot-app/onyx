@@ -70,9 +70,6 @@ __all__ = ["branch", "user_message"]
 
 PROGRAM = 'print("before")\nr = await tools.send(value="x")\nprint("sent", r)'
 REQUEST_ID = "send-approval"
-# The model's first cell in each scenario: none, one that runs in the
-# background until its `wait` call returns, or one that asks to send "bg"
-# in the background.
 FIRST_CELLS = {
     "program": None,
     "running": 'yield_control()\nr = await tools.wait(value="b")\nprint("waited", r)',
@@ -184,7 +181,6 @@ def _resume_program_in_process(session_id: str, message_id: str, scenario: str) 
     def rebuild(checkpoint: ExecutionCheckpoint, _depth: int) -> Agent:
         agent_id = checkpoint.run_state.agent_id
         assert agent_id is not None
-        # A running first cell ended before the handoff; no call waits here.
         return _program_agent(
             sent, agent_id=agent_id, scenario=scenario, state=checkpoint.agent_state
         )
@@ -215,14 +211,11 @@ def _resume_program_in_process(session_id: str, message_id: str, scenario: str) 
             assert "before" in output and "sent {'sent': 'x'}" in output, output
         elif scenario == "running":
             assert sent == ["x"]
-            # wait points to the closing record that holds the end of
-            # the cell that ended before the run paused in the other process.
             assert output == (
                 "Cell 1 completed before the run paused; its output and result "
                 "are in its earlier result."
             ), output
         else:
-            # The background cell's approved call ran here.
             assert sorted(sent) == ["bg", "x"]
             assert "sent {'sent': 'bg'}" in output, output
     finally:
@@ -280,7 +273,6 @@ def test_a_parked_program_resumes_in_another_process(
                 ),
                 timeout=30,
             )
-            # The background cell still runs, so the run does not suspend.
             assert not suspended.wait(1)
             assert run.status != RunStatus.SUSPENDED
             gate.set()
@@ -288,7 +280,6 @@ def test_a_parked_program_resumes_in_another_process(
         assert saved.status == RunStatus.SUSPENDED, saved.failure
         assert saved.progress is not None
         assert isinstance(saved.progress.pending_tool_calls["program"], NestedInputWait)
-        # The background cell's request stays open with the run.
         assert list(saved.progress.open_inputs) == (
             [BACKGROUND_REQUEST_ID] if scenario == "asking" else []
         )
@@ -300,7 +291,6 @@ def test_a_parked_program_resumes_in_another_process(
         db_session.expire_all()
         assert db_session.get(ChatResponseCheckpoint, branch[1]) is not None
         dumps = file_store.list_files_by_prefix(prefix)
-        # A dump for each parked program.
         assert len(dumps) == (2 if scenario == "asking" else 1)
         db_session.rollback()
 
@@ -327,7 +317,6 @@ def test_a_parked_program_resumes_in_another_process(
         assert saved_result is not None and saved_result.status == RunStatus.COMPLETE
         db_session.expire_all()
         assert db_session.get(ChatResponseCheckpoint, branch[1]) is None
-        # The checkpoint owned the dump, which went when the response ended.
         assert file_store.list_files_by_prefix(prefix) == []
     finally:
         gate.set()

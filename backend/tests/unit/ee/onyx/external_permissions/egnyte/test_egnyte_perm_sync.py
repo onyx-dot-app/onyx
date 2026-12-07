@@ -238,7 +238,6 @@ def test_private_folders_skip_the_permissions_listing_in_any_case() -> None:
 
 def test_a_permission_run_resuming_mid_folder_reads_the_folder_access() -> None:
     connector, ops = _perm_sync_connector()
-    # Saved by a run without permissions, on the folder's second page.
     checkpoint = EgnyteCheckpoint(
         has_more=True, todo=[], current_path="/Shared", offset=180
     )

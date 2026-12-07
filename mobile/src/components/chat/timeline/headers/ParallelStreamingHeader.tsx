@@ -1,5 +1,3 @@
-// The selected tab also decides which branch the collapsed preview below shows, so the shell owns
-// `activeTab` rather than this header.
 import { memo, useMemo } from "react";
 
 import { getToolName, isToolComplete } from "@/chat/timeline/toolDisplay";

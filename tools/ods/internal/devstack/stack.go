@@ -115,7 +115,6 @@ func Open(dir, project string, mode Mode) (*Stack, error) {
 // path: the normalized directory name plus a short hash of the full path.
 func ProjectName(root string) string {
 	var b strings.Builder
-	// Compose accepts lowercase ASCII letters, digits, '-' and '_' only.
 	for _, r := range strings.ToLower(filepath.Base(root)) {
 		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' || r == '_' {
 			b.WriteRune(r)

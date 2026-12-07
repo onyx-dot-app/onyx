@@ -102,7 +102,6 @@ class TestStartMetricsServer:
         mock_start.side_effect = OSError("Address already in use")
         port = start_metrics_server("monitoring")
         assert port is None
-        # Both wildcards are attempted before giving up.
         assert mock_start.call_count == 2
 
     @patch("onyx.server.metrics.metrics_server._start_wsgi_server")
@@ -253,7 +252,6 @@ class TestDualStackListener:
 
         assert mod._httpd is not None
         assert mod._httpd.socket.family == socket.AF_INET6
-        # The guarantee this module makes, independent of net.ipv6.bindv6only.
         assert (
             mod._httpd.socket.getsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY) == 0
         )

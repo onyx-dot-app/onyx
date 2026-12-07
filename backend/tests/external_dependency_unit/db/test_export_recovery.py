@@ -268,7 +268,6 @@ def test_file_of_a_failed_export_is_not_published(db_session: Session) -> None:
     report_name = construct_query_history_report_name(row.task_id)
     now = when.isoformat()
     file_store = get_default_file_store()
-    # A late upload whose delete has not run yet.
     file_store.save_file(
         content=io.BytesIO(b"leaked"),
         display_name=report_name,
@@ -309,7 +308,6 @@ def test_cleanup_deletes_the_file_of_an_expired_failure(db_session: Session) -> 
     task_id = row.task_id
     report_name = construct_query_history_report_name(task_id)
     file_store = get_default_file_store()
-    # The worker stopped after its upload, before it published the file.
     file_store.save_file(
         content=io.BytesIO(b"unpublished"),
         display_name=report_name,
@@ -365,7 +363,6 @@ def test_failed_file_delete_keeps_its_row_and_cleanup_continues(
             )
             export_query_history_cleanup_task.run(tenant_id="public")
         db_session.expire_all()
-        # The row keeps hiding the file that cleanup could not delete.
         assert get_task_with_id(db_session, expired.task_id) is not None
         assert [row.status for row in export_rows[:2]] == [
             TaskStatus.FAILURE,

@@ -57,7 +57,6 @@ _TIMEOUT_TEXT = CheckRowText(
 )
 _SIGN_IN_TIMEOUT_TEXT = sign_in_timeout_text("Notion")
 _ERROR_DETAIL_CHARS = 300
-# Keeps a row's line short when it names a page or database.
 _TITLE_CHARS = 24
 _UNTITLED = "Untitled"
 
@@ -77,15 +76,12 @@ _AUTH_CHECK_ID = "notion_auth"
 _SHARED_CONTENT_CHECK_ID = "notion_shared_content"
 _ROOT_PAGE_CHECK_ID = "notion_root_page"
 _PAGE_CONTENT_CHECK_ID = "notion_page_content"
-# check_id to the checks it runs after.
 _DEPENDS_ON: dict[str, tuple[str, ...]] = {
     _SHARED_CONTENT_CHECK_ID: (_AUTH_CHECK_ID,),
     _ROOT_PAGE_CHECK_ID: (_AUTH_CHECK_ID,),
     "notion_database_rows": (_AUTH_CHECK_ID,),
     "notion_user_info": (_AUTH_CHECK_ID,),
 }
-# The shared-content and root-page checks are alternatives: a config applies
-# only one, and a run without a config waits for the root page.
 _DEPENDS_ON_ANY: dict[str, tuple[str, ...]] = {
     _PAGE_CONTENT_CHECK_ID: (_SHARED_CONTENT_CHECK_ID, _ROOT_PAGE_CHECK_ID),
 }
@@ -412,7 +408,6 @@ class _RootPageCheck(_NotionCheck):
         )
 
     def applies(self, form_state: FormState[NotionConnectorConfig]) -> bool:
-        # An empty root page ID means "every shared page", not a missing value.
         return bool(_root_page_id(form_state.config))
 
     def run(self, context: CapabilityCheckContext) -> CheckOutput:
@@ -502,8 +497,6 @@ class _PageContentCheck(_NotionCheck):
             return self._read_searched_page(gateway, page)
         if root_page_id:
             return self._read_root_page(gateway, root_page_id)
-        # A database row is a page, so search finds no page only when every
-        # shared database is empty.
         raise NothingToCheckError(
             "No page is shared with the integration, so there is no page content "
             "to read.",
@@ -553,8 +546,6 @@ class _PageContentCheck(_NotionCheck):
                     denied=_content_denied("read page content"),
                     denied_row=_PAGE_CONTENT_DENIED_ROW,
                 )
-            # notion_root_page reports a root page that is not readable; a
-            # wiki root is a database, which has no blocks.
             raise InconclusiveValidationError(
                 "Search returned no page, and Notion cannot read the blocks of the "
                 f"root page `{root_page_id}`: {str(e)[:_ERROR_DETAIL_CHARS]}",

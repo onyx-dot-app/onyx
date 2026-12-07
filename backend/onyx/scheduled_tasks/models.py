@@ -29,12 +29,9 @@ TaskPrompt = Annotated[
         strip_whitespace=True, min_length=1, max_length=TASK_PROMPT_MAX_CHARS
     ),
 ]
-# A task saved before the limit can keep its longer prompt; see
-# `operations.update_task`.
 EditedTaskPrompt = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1)
 ]
-# COMPLETED is set only when the rule has no more fires.
 RequestedTaskStatus = Literal[ScheduledTaskStatus.ACTIVE, ScheduledTaskStatus.PAUSED]
 
 
@@ -49,7 +46,6 @@ class CronSchedule(NamedTuple):
     """A 5-field cron in the task time zone."""
 
     cron: str
-    # False: one run, at the first match.
     recurring: bool
 
 
@@ -72,7 +68,6 @@ class TaskCreate(BaseModel):
     editor_mode: EditorMode
     status: RequestedTaskStatus = ScheduledTaskStatus.ACTIVE
     run_immediately: bool = False
-    # None: each integration of the new-task catalog, with inherited actions.
     integrations: list[IntegrationLinkConfiguration] | None = None
 
 
@@ -133,15 +128,12 @@ class _ScheduledTaskBase(BaseModel):
     human_readable_schedule: str
     rrule: str
     timezone: str
-    # None: the rule has no cron form.
     cron_expression: str | None
     editor_mode: str
     # The editor mode and payload of the rule; None when the editor cannot
     # show it.
     editor_state: EditorState | None
     status: ScheduledTaskStatus
-    # The next fire of the schedule, also while the task is paused. Its run
-    # starts up to the task's offset later. None for a COMPLETED task.
     next_run_at: datetime | None
     last_run: RunSummary | None
     created_at: datetime
@@ -194,7 +186,6 @@ class _TaskApproval(BaseModel):
     prompt: str
     schedule: str
     timezone: str
-    # The rule that the task saves when the user approves (schedule.py).
     rrule: str
     next_runs: list[datetime]
     integrations: list[ApprovalIntegration] | None
@@ -213,6 +204,4 @@ class ScheduledTaskResumeApproval(_TaskApproval):
 
     kind: Literal["scheduled_task_resume"] = "scheduled_task_resume"
     task_id: str
-    # The task's last change when the card was made: the resume runs only on
-    # this version of the task.
     task_updated_at: datetime

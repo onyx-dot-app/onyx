@@ -1,7 +1,3 @@
-/*
- * A bottom sheet, not web's trigger-anchored popover: the mobile composer is keyboard-sticky, so
- * an anchored panel would chase a moving anchor.
- */
 import { useState } from "react";
 import { Keyboard, ScrollView } from "react-native";
 
@@ -35,8 +31,6 @@ export function ActionsMenu() {
   const [open, setOpen] = useState(false);
   const [showSources, setShowSources] = useState(false);
 
-  // Deep research lives in this sheet, so an agent with no action tools still needs the trigger.
-  // Gating on `actionTools` alone would leave that toggle with no way to reach it.
   if (actionTools.length === 0 && !showDeepResearch) return null;
 
   function close() {
@@ -51,7 +45,6 @@ export function ActionsMenu() {
         icon={SvgSliders}
         accessibilityLabel="Manage Actions"
         onPress={() => {
-          // A raised keyboard covers the bottom of the sheet, which rises from the same edge.
           Keyboard.dismiss();
           setShowSources(false);
           setOpen(true);
@@ -73,9 +66,6 @@ export function ActionsMenu() {
             <SourceSwitchList />
           ) : (
             <>
-              {/* Deep research is a mode, not a tool: nothing to prefer or disable, so it renders
-                  as a plain switch rather than an ActionLineItem. Web keeps it as a composer
-                  pill instead. */}
               {showDeepResearch ? (
                 <LineItemButton
                   icon={SvgHourglass}

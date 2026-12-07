@@ -31,14 +31,13 @@ import (
 var testKey = strings.Repeat("k", 32)
 
 type fakeSys struct {
-	mu      sync.Mutex
-	clock   []time.Time
-	entropy [][]byte
-	grown   []string
-	minDev  []uint64
-	order   []string
-	cas     [][]byte
-	// If set, SetClock signals inClock and waits for clockGate.
+	mu                 sync.Mutex
+	clock              []time.Time
+	entropy            [][]byte
+	grown              []string
+	minDev             []uint64
+	order              []string
+	cas                [][]byte
 	inClock, clockGate chan struct{}
 }
 
@@ -127,7 +126,6 @@ func newHarnessWith(t *testing.T, ecfg execs.Config, cfg Config, sys *fakeSys) *
 	return &harness{t: t, sys: sys, srv: srv, lis: lis}
 }
 
-// client opens a new connection. Close it to drop the client.
 func (h *harness) client() (pb.SandboxdClient, *grpc.ClientConn) {
 	h.t.Helper()
 	conn, err := grpc.NewClient("passthrough:///bufnet",
@@ -152,7 +150,6 @@ func initReq() *pb.InitRequest {
 	}
 }
 
-// initialized sets the key (as the node agent does) and runs Init.
 func (h *harness) initialized() pb.SandboxdClient {
 	h.t.Helper()
 	c, _ := h.client()
@@ -227,8 +224,6 @@ func collect(t *testing.T, s eventStream) collected {
 
 func sh(script string) *pb.Command { return &pb.Command{Argv: []string{"sh", "-c", script}} }
 
-// pidsGone waits until none of the pids exist (they may be zombies for a
-// moment before their new parent reaps them).
 func pidsGone(t *testing.T, pids []int) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
@@ -264,7 +259,6 @@ func TestInitGateAndKey(t *testing.T) {
 	if err != nil || hr.GetInitialized() || hr.GetKeySet() {
 		t.Fatalf("health before key: %v %v", hr, err)
 	}
-	// Before SetKey nothing but Health and SetKey works, Init included.
 	if _, err := c.Init(keyed(ctx), initReq()); reason(err) != "KEY_NOT_SET" {
 		t.Fatalf("init before key: %v", err)
 	}
@@ -300,7 +294,6 @@ func TestInitGateAndKey(t *testing.T) {
 	if len(h.sys.clock) != 1 || !h.sys.clock[0].Equal(want) {
 		t.Fatalf("clock set to %v, want %v", h.sys.clock, want)
 	}
-	// The step is the host time minus the guest clock at Init.
 	if d := resp.GetClockStep().AsDuration() - want.Sub(before); d > time.Second || d < -time.Second {
 		t.Fatalf("clock step %v, want about %v", resp.GetClockStep().AsDuration(), want.Sub(before))
 	}
@@ -378,7 +371,6 @@ func TestEgressCA(t *testing.T) {
 	if len(h.sys.cas) != 1 || string(h.sys.cas[0]) != string(ca1.PEM) {
 		t.Fatalf("installed %q", h.sys.cas)
 	}
-	// A new CA with the same key (a later Create after a CA rotation).
 	if r, err := c.SetKey(ctx, &pb.SetKeyRequest{Key: testKey, EgressCaPem: ca2.PEM}); err != nil || !r.GetAlreadySet() {
 		t.Fatalf("new CA: %v %v", r, err)
 	}
@@ -391,7 +383,6 @@ func TestEgressCA(t *testing.T) {
 	if len(h.sys.cas) != 2 || string(h.sys.cas[1]) != string(ca2.PEM) {
 		t.Fatalf("second install %d CAs", len(h.sys.cas))
 	}
-	// A restarted daemon keeps the CA for the next Init.
 	m, err := execs.NewManager(execs.Config{Isolator: execs.ProcessGroups{}})
 	if err != nil {
 		t.Fatal(err)
@@ -409,7 +400,6 @@ func TestEgressCA(t *testing.T) {
 	if len(sys2.cas) != 1 || string(sys2.cas[0]) != string(ca2.PEM) {
 		t.Fatalf("after restart: %d CAs", len(sys2.cas))
 	}
-	// A failed install fails Init.
 	h.srv.sys.InstallCA = func([]byte) error { return errors.New("read-only file system") }
 	if _, err := c.Init(keyed(ctx), initReq()); reason(err) != "INIT_FAILED" {
 		t.Fatalf("failed install: %v", err)
@@ -540,7 +530,6 @@ func TestRunTypedResult(t *testing.T) {
 	if r.result.GetStdoutBytes() != int64(len(r.stdout)) || r.result.GetStderrBytes() != 4 {
 		t.Fatalf("byte counts %v", r.result)
 	}
-	// Default deadline is 30 min.
 	if d := r.started.GetDeadlineAt().AsTime().Sub(r.started.GetStartedAt().AsTime()); d != 30*time.Minute {
 		t.Fatalf("default deadline %v", d)
 	}
@@ -575,7 +564,6 @@ func TestErrors(t *testing.T) {
 	if _, err := c.Start(ctx, &pb.StartRequest{Command: &pb.Command{Argv: []string{"/no/such/program"}}}); reason(err) != "START_FAILED" {
 		t.Fatalf("missing program: %v", err)
 	}
-	// The program is looked up in the command's PATH.
 	noPath := &pb.Command{Argv: []string{"sh", "-c", "true"}, Env: map[string]string{"PATH": "/nonexistent"}}
 	if _, err := c.Start(ctx, &pb.StartRequest{Command: noPath}); reason(err) != "START_FAILED" {
 		t.Fatalf("PATH from the command env: %v", err)
@@ -661,7 +649,6 @@ func TestCancelKillsTree(t *testing.T) {
 	}
 	t.Logf("cancel took %v", time.Since(start))
 	pidsGone(t, pids)
-	// The open Run stream also ends with the CANCELED result.
 	if r := collect(t, s); r.result.GetCompletion() != pb.Completion_CANCELED {
 		t.Fatalf("run stream result %v", r.result)
 	}
@@ -712,7 +699,6 @@ func TestRecordSurvivesDisconnect(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := ev.GetStarted().GetExecutionId()
-	// Drop the client while the command runs.
 	_ = conn1.Close()
 
 	c2, _ := h.client()
@@ -728,7 +714,6 @@ func TestRecordSurvivesDisconnect(t *testing.T) {
 	if r.stdout != "one\ntwo\n" || r.result.GetCompletion() != pb.Completion_EXITED || r.result.GetExitCode() != 4 {
 		t.Fatalf("after reconnect: %q %v", r.stdout, r.result)
 	}
-	// Resume from an offset.
 	s3, _ := c2.Stream(ctx, &pb.StreamRequest{ExecutionId: id, StdoutOffset: 4})
 	if r := collect(t, s3); r.stdout != "two\n" {
 		t.Fatalf("from offset 4: %q", r.stdout)
@@ -745,7 +730,6 @@ func TestOutputGap(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := st.GetStarted().GetExecutionId()
-	// A live stream can attach between the two writes; replay after the end.
 	first, _ := c.Stream(ctx, &pb.StreamRequest{ExecutionId: id})
 	collect(t, first)
 	s, _ := c.Stream(ctx, &pb.StreamRequest{ExecutionId: id})

@@ -65,8 +65,6 @@ _ENDPOINTS: list[EndpointSpec] = [
         description="List the labels in the mailbox.",
         matches=(RestRoute(method="GET", path=f"{_USER}/labels"),),
         default_policy=ActionPolicy.ALWAYS,
-        # `gmail.labels` isn't restricted, but labels are only useful alongside
-        # the message reads that are.
         requires_self_hosted_scope=True,
     ),
     EndpointSpec(
@@ -134,8 +132,6 @@ _ENDPOINTS: list[EndpointSpec] = [
     EndpointSpec(
         id=GmailAction.DRAFTS_CREATE,
         normalised_name="Create a draft",
-        # Drafts aren't sent, so creating one is a safe place for the agent to
-        # prepare an email for the user to review and send from Gmail.
         description="Save a new draft email (not sent).",
         matches=(RestRoute(method="POST", path=_DRAFTS),),
         default_policy=ActionPolicy.ALWAYS,
@@ -165,13 +161,7 @@ _ENDPOINTS: list[EndpointSpec] = [
 ]
 
 
-# gmail.modify covers read, send, label, trash, threads, attachments, and the
-# full draft lifecycle — but not permanent message delete, which keeps the
-# integration safer by default.
 _SELF_HOSTED_SCOPE = "https://www.googleapis.com/auth/gmail.modify"
-# Every classic Gmail scope that can read mail or touch drafts is restricted.
-# The granular `gmail.drafts.create` scope is not, so cloud is send plus draft
-# creation. That scope is live in Google's OAuth registry; public docs lag.
 _CLOUD_SCOPE = (
     "https://www.googleapis.com/auth/gmail.send "
     "https://www.googleapis.com/auth/gmail.drafts.create"
@@ -193,8 +183,6 @@ class GmailProvider(GoogleOAuthProvider, OnyxManagedExtApp):
         "client_secret": EXT_APP_GMAIL_CLIENT_SECRET,
     }
 
-    # base64url MIME bodies decoded for the approval card. `messages.send` holds
-    # `raw` top-level; draft create/update nest it under `message`.
     _PAYLOAD_DECODERS: Mapping[str, PayloadDecoder] = {
         GmailAction.MESSAGES_SEND: GmailRawMimeDecoder(),
         GmailAction.DRAFTS_CREATE: GmailRawMimeDecoder(wrapper_key="message"),

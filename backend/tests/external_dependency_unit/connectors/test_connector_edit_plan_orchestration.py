@@ -177,7 +177,6 @@ def test_state_builder_reads_the_pair(
     enable_ee: None,  # noqa: ARG001
 ) -> None:
     slack_pair.access_type = AccessType.PRIVATE
-    # The rows' foreign key needs the pair's new access type stored first.
     db_session.flush()
     for group in reversed(groups):
         db_session.add(
@@ -245,7 +244,6 @@ def test_plan_for_a_widened_scope(
     assert validate_kwargs["connector_specific_config"] == _WIDENED_CONFIG
     assert validate_kwargs["access_type"] == AccessType.PUBLIC
 
-    # Only the plan store is written.
     db_session.expire_all()
     assert slack_pair.connector.connector_specific_config == _STORED_CONFIG
 
@@ -283,7 +281,6 @@ def test_group_only_edit_skips_validation(
     enable_ee: None,  # noqa: ARG001
 ) -> None:
     slack_pair.access_type = AccessType.PRIVATE
-    # The row's foreign key needs the pair's new access type stored first.
     db_session.flush()
     db_session.add(
         UserGroup__CCPairDataAccess(
@@ -320,7 +317,6 @@ def test_access_change_runs_the_access_gates(
         "get_security_settings",
         lambda: MagicMock(allow_connector_group_restrictions=True),
     )
-    # A restricted pair needs a data-access group.
     proposed = _proposed(db_session, slack_pair, access_type=AccessType.SYNC_RESTRICTED)
 
     with pytest.raises(OnyxError) as exc:
@@ -347,7 +343,6 @@ def test_rename_of_a_pair_without_a_connector_class(
         assert stored.plan.changed_settings == ["name"]
         assert stored.plan.steps == []
         validation.validate.assert_not_called()
-        # No connector class: the stored plan comes back without a dry run.
         assert with_latest_dry_run_results(db_session, stored) == stored
     finally:
         db_session.rollback()
@@ -502,7 +497,6 @@ def test_stored_plan_is_scoped_to_its_pair_and_base_state(
     assert load_edit_plan(stored.plan_id, slack_pair.id + 1) is None
     assert load_edit_plan(uuid4(), slack_pair.id) is None
 
-    # A rename is not part of the base state.
     slack_pair.name = "renamed"
     db_session.commit()
     ensure_base_state_matches(

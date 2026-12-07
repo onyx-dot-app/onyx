@@ -53,7 +53,6 @@ const BackgroundThumbnail = ({
 }: BackgroundThumbnailProps) => {
   const t = useTranslations("chat");
   return (
-    /* raw-ok: full-bleed image tile with selection ring, the opal Button has no image-fill variant */
     <button
       onClick={onClick}
       className="relative overflow-hidden rounded-xl transition-all aspect-video cursor-pointer border-none p-0 bg-transparent group"
@@ -123,7 +122,6 @@ export const SettingsPanel = ({
 
   return (
     <>
-      {/* Backdrop overlay — pointer convenience; the panel closes via keyboard. */}
       <div
         role="presentation"
         className={cn(
@@ -135,20 +133,17 @@ export const SettingsPanel = ({
         onClick={toggleSettings}
       />
 
-      {/* Settings panel */}
       <div
         className={cn(
           "fixed top-0 end-0 w-100 h-full z-50",
           "bg-linear-to-b from-background-tint-02 to-background-tint-01",
           "backdrop-blur-xl border-s border-border-01 overflow-y-auto",
           "transition-transform duration-300 ease-out",
-          // rtl: the panel hides toward the inline end, so RTL negates.
           settingsOpen
             ? "translate-x-0"
             : "translate-x-full rtl:-translate-x-full"
         )}
       >
-        {/* Header */}
         <div className="sticky top-0 z-10 bg-linear-to-b from-background-tint-02 to-transparent pb-4">
           <div className="flex items-center justify-between px-6 pt-6 pb-2">
             <div className="flex items-center gap-3">
@@ -160,7 +155,6 @@ export const SettingsPanel = ({
               </Text>
             </div>
             <div className="flex items-center gap-3">
-              {/* Theme Toggle */}
               <Button
                 icon={isDark ? SvgMoon : SvgSun}
                 onClick={() =>
@@ -184,7 +178,6 @@ export const SettingsPanel = ({
         </div>
 
         <div className="px-6 pb-8 flex flex-col gap-8">
-          {/* General Section */}
           <section className="flex flex-col gap-3">
             <div className="uppercase tracking-wider">
               <Text font="secondary-action" color="text-03">
@@ -203,7 +196,6 @@ export const SettingsPanel = ({
             </div>
           </section>
 
-          {/* Background Section */}
           <section className="flex flex-col gap-3">
             <div className="uppercase tracking-wider">
               <Text font="secondary-action" color="text-03">

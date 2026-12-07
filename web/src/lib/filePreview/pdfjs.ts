@@ -1,7 +1,5 @@
 import { pdfjs } from "react-pdf";
 
-// The build copies PDF.js's worker and data files here
-// (tools/prepare-pdf-assets.cjs), so no script loads from another origin.
 const assetRoot = `/pdfjs/${pdfjs.version}/`;
 pdfjs.GlobalWorkerOptions.workerSrc = `${assetRoot}pdf.worker.min.mjs`;
 

@@ -66,12 +66,8 @@ from onyx.connectors.teams.utils import (
 from onyx.file_processing.file_types import OnyxMimeTypes
 from onyx.file_store.staging import RawFileCallback
 
-# Rebuilt on the SharePoint connector's schedule, a hedge against a cached
-# REST token outliving its hour.
 _REST_CTX_MAX_AGE_S = 30 * 60
 
-# Channel files are documents of their own. The prefix keeps them apart from a
-# SharePoint connector indexing the same library, which uses the bare item id.
 FILE_DOCUMENT_ID_PREFIX = "teams-file:"
 
 
@@ -104,14 +100,8 @@ class FileSource:
         self._session = session
         self._requested_teams = requested_teams
         self._raw_file_callback = raw_file_callback
-        # A channel's library, opened once per channel per attempt. None is a
-        # channel whose library would not open, so every page does not try again.
         self._libraries: dict[str, ChannelLibrary | None] = {}
-        # One REST context per channel site on each thread, since the SDK's
-        # context queues requests on the instance, rebuilt after
-        # _REST_CTX_MAX_AGE_S and freed with the thread.
         self._rest_contexts: threading.local = threading.local()
-        # Group expansions SharePoint resolves, shared across files.
         self._permission_cache = SharepointPermissionCache()
 
     def open(self, channel: ChannelRef) -> None:
@@ -178,8 +168,6 @@ class FileSource:
                 )
                 self._probe_sharepoint_rest(library.site_url)
                 return
-            # Every team has a General channel, so this is a listing oddity, not
-            # a verified grant. Reported without marking the connector invalid.
             raise UnexpectedValidationError(
                 "Could not find a channel to check the files grant on. Configure "
                 "the teams to index, or retry once the tenant lists a channel."
@@ -194,12 +182,9 @@ class FileSource:
             raise UnexpectedValidationError(
                 f"Could not read a channel's files folder: {e}"
             )
-        # Outages and MSAL token errors (a ValueError from the REST token) land
-        # here: this error type keeps the pair active so the next attempt retries.
         except (
             ChannelFilesUnavailable,
             GraphRetriesExhausted,
-            # Covers the SharePoint SDK's ClientRequestException, its subclass.
             requests.RequestException,
             ValueError,
         ) as e:
@@ -339,8 +324,6 @@ class FileSource:
             )
         sections = content.sections if content is not None else []
         if not sections:
-            # The slim walk lists this file, so an empty or unreadable one must
-            # still replace its document or its old text would outlive it.
             sections = [TextSection(link=item.web_url, text=item.name)]
         owners = (
             [

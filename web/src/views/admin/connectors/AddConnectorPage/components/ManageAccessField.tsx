@@ -42,8 +42,6 @@ export default function ManageAccessField({
     Permission.MANAGE_CONNECTORS
   );
   const { data: usersData } = useUsers({ includeApiKeys: false });
-  // A scoped manager's user list stops at their groups, so it would count
-  // too few admins; leave the count out rather than show a wrong one.
   const adminCount = isScopedManager
     ? undefined
     : usersData?.accepted.filter((user) => user.is_admin).length;
@@ -72,7 +70,6 @@ export default function ManageAccessField({
     );
   }
 
-  // A group without a role is an Editor, which is what it is sent as.
   function renderRoleMenu(group: GroupShareGroup, remove: () => void) {
     return (
       <SharePermissionMenu
@@ -97,10 +94,6 @@ export default function ManageAccessField({
     icon: SvgUserManage,
     memberCount: adminCount,
     note: t("admins.alwaysShared"),
-    // Admins are always Editors, so the role shows as text, not a menu. The
-    // end margin stands in for the menu's chevron (gap, 16px chevron, end
-    // padding, less the title's own 2px padding), so this "Editor" lines up
-    // with an Editor group's menu below it.
     role: (
       <div className="me-5.5">
         <Content

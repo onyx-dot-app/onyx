@@ -1,5 +1,3 @@
-// Authorize URL is OPENED, never fetched — else the CSRF cookie sets on the wrong client.
-// Only `code_challenge` rides the URL; `code_verifier` stays on-device until the exchange.
 import * as Crypto from "expo-crypto";
 import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
@@ -26,7 +24,6 @@ export class BrowserSsoCancelledError extends Error {
 const B64URL_ALPHABET =
   "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
-// Hand-rolled: Hermes has no reliable `btoa`.
 function base64UrlFromBytes(bytes: Uint8Array): string {
   let out = "";
   for (let i = 0; i < bytes.length; i += 3) {
@@ -118,7 +115,6 @@ export async function runBrowserSso(
   const returnedState = queryParams?.state;
   const code = queryParams?.code;
 
-  // CSRF nonce; plain compare is fine.
   if (typeof returnedState !== "string" || returnedState !== state) {
     throw new Error("Sign-in could not be verified. Please try again.");
   }

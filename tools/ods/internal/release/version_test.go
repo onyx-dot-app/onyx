@@ -9,7 +9,6 @@ import (
 )
 
 func TestParseVersions_sortsNewestFirstIgnoringNonMatching(t *testing.T) {
-	// Precondition.
 	branchNames := []string{
 		"release/v4.4",
 		"release/v3.0-qa-f1df36e",
@@ -19,10 +18,8 @@ func TestParseVersions_sortsNewestFirstIgnoringNonMatching(t *testing.T) {
 		"release/v10.0",
 	}
 
-	// Under test.
 	versions := parseVersions(branchNames)
 
-	// Postcondition.
 	got := make([]string, len(versions))
 	for i, version := range versions {
 		got[i] = version.String()
@@ -34,14 +31,12 @@ func TestParseVersions_sortsNewestFirstIgnoringNonMatching(t *testing.T) {
 }
 
 func TestParseVersions_skipsNumbersPastTheIntRange(t *testing.T) {
-	// Under test.
 	versions := parseVersions([]string{
 		"release/v99999999999999999999.1",
 		"release/v4.99999999999999999999",
 		"release/v4.5",
 	})
 
-	// Postcondition.
 	if len(versions) != 1 || versions[0].String() != "v4.5" {
 		t.Errorf("expected only v4.5, got %v", versions)
 	}
@@ -66,13 +61,10 @@ func TestIsBareVersion(t *testing.T) {
 }
 
 func TestFindTargetVersion_postCutCommitTargetsNewestBranch(t *testing.T) {
-	// Precondition.
 	repo := gittest.SetupReleaseBranchRepo(t)
 
-	// Under test.
 	version, err := FindTargetVersion(repo.PostCutSHA)
 
-	// Postcondition.
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -82,13 +74,10 @@ func TestFindTargetVersion_postCutCommitTargetsNewestBranch(t *testing.T) {
 }
 
 func TestFindTargetVersion_preCutCommitFallsBackToOlderBranch(t *testing.T) {
-	// Precondition.
 	repo := gittest.SetupReleaseBranchRepo(t)
 
-	// Under test.
 	version, err := FindTargetVersion(repo.CutSHA)
 
-	// Postcondition.
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -98,53 +87,41 @@ func TestFindTargetVersion_preCutCommitFallsBackToOlderBranch(t *testing.T) {
 }
 
 func TestFindTargetVersion_commitOnAllBranchesErrors(t *testing.T) {
-	// Precondition.
 	repo := gittest.SetupReleaseBranchRepo(t)
 
-	// Under test.
 	_, err := FindTargetVersion(repo.PreCutSHA)
 
-	// Postcondition.
 	if err == nil || !strings.Contains(err.Error(), "already contained in every release branch") {
 		t.Errorf("expected already-contained error, got %v", err)
 	}
 }
 
 func TestFindTargetVersion_shallowCloneErrors(t *testing.T) {
-	// Precondition.
 	sha := gittest.SetupShallowClone(t)
 
-	// Under test.
 	_, err := FindTargetVersion(sha)
 
-	// Postcondition.
 	if err == nil || !strings.Contains(err.Error(), "shallow clone") {
 		t.Errorf("expected shallow-clone error, got %v", err)
 	}
 }
 
 func TestFindTargetVersion_originUnreachableErrors(t *testing.T) {
-	// Precondition.
 	repo := gittest.SetupReleaseBranchRepo(t)
 	gittest.Git(t, repo.Work, "remote", "set-url", "origin", t.TempDir())
 
-	// Under test.
 	_, err := FindTargetVersion(repo.PostCutSHA)
 
-	// Postcondition.
 	if err == nil || !strings.Contains(err.Error(), "git ls-remote failed") {
 		t.Errorf("expected an ls-remote error, got %v", err)
 	}
 }
 
 func TestFindTargetVersion_unknownCommitErrors(t *testing.T) {
-	// Precondition: a SHA that names no object.
 	gittest.SetupReleaseBranchRepo(t)
 
-	// Under test.
 	_, err := FindTargetVersion("0123456789abcdef0123456789abcdef01234567")
 
-	// Postcondition: an unknown commit is an error, not "not contained".
 	if err == nil || !strings.Contains(err.Error(), "merge-base --is-ancestor") {
 		t.Errorf("expected an ancestry error, got %v", err)
 	}

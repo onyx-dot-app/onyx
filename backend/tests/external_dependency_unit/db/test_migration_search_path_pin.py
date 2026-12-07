@@ -119,7 +119,6 @@ def test_pin_does_not_outlive_the_transaction(
         connection.execute(text("SELECT 1"))
         connection.commit()
 
-        # Raw DBAPI read: SQLAlchemy's begin event (and so the pin) does not fire.
         dbapi_connection = connection.connection.dbapi_connection
         assert dbapi_connection is not None
         cursor = dbapi_connection.cursor()

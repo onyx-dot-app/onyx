@@ -45,7 +45,6 @@ class FileManager:
             )
 
         response_json = response.json()
-        # Convert UserFileSnapshot to FileDescriptor format
         file_descriptors: List[FileDescriptor] = [
             {
                 "id": user_file["file_id"],
@@ -143,8 +142,6 @@ class FileManager:
     ) -> httpx.Response:
         headers = user_performing_action.headers.copy()
         headers.pop("Content-Type", None)
-        # file_ids_to_remove rides in `files` as a plain part: httpx falls back to
-        # urlencoded when the file list is empty, and the route only reads multipart.
         parts: List[Tuple[str, Any]] = [
             ("file_ids_to_remove", (None, json.dumps(file_ids_to_remove or [])))
         ]

@@ -29,7 +29,6 @@ from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 
-# TTL for settings keys - 30 days
 SETTINGS_TTL = 30 * 24 * 60 * 60
 
 _SETTINGS_WRITE_LOCK_TIMEOUT_S = 10.0
@@ -64,13 +63,10 @@ def load_settings(raise_on_error: bool = False) -> Settings:
             Settings.model_validate(stored_settings) if stored_settings else Settings()
         )
     except KvKeyNotFoundError:
-        # Default to empty settings if no settings have been set yet
         logger.debug("No settings found in KV store for key: %s", KV_SETTINGS_KEY)
         settings = Settings()
     except Exception as e:
         logger.error("Error loading settings from KV store: %s", str(e))
-        # Callers guarding access control (e.g. the invite-only check) opt in to
-        # re-raise so they can fail closed instead of trusting the default.
         if raise_on_error:
             raise
         settings = Settings()
@@ -90,8 +86,6 @@ def load_settings(raise_on_error: bool = False) -> Settings:
 
     settings.anonymous_user_enabled = anonymous_user_enabled
 
-    # Restricted on the playground whatever is stored, so the gateway and the
-    # anonymous login refuse and the web app shows the switches off.
     if is_restricted_in_playground(PlaygroundRestrictedFeature.ANONYMOUS_ACCESS):
         settings.anonymous_user_enabled = False
     if is_restricted_in_playground(PlaygroundRestrictedFeature.LLM_GATEWAY):
@@ -106,9 +100,6 @@ def load_settings(raise_on_error: bool = False) -> Settings:
     settings.opensearch_indexing_enabled = True
     settings.hide_query_history_from_admin_panel = HIDE_QUERY_HISTORY_FROM_ADMIN_PANEL
 
-    # Resolve context-aware defaults for token threshold.
-    # None = admin hasn't set a value yet → use context-aware default.
-    # 0 = admin explicitly chose "no limit" → preserve as-is.
     if settings.file_token_count_threshold_k is None:
         settings.file_token_count_threshold_k = (
             DEFAULT_FILE_TOKEN_COUNT_THRESHOLD_K_NO_VECTOR_DB
@@ -116,17 +107,12 @@ def load_settings(raise_on_error: bool = False) -> Settings:
             else DEFAULT_FILE_TOKEN_COUNT_THRESHOLD_K_VECTOR_DB
         )
 
-    # Upload size: 0 and None are treated as "unset" (not "no limit") →
-    # fall back to min(configured default, hard ceiling).
     if not settings.user_file_max_upload_size_mb:
         settings.user_file_max_upload_size_mb = min(
             DEFAULT_USER_FILE_MAX_UPLOAD_SIZE_MB,
             MAX_ALLOWED_UPLOAD_SIZE_MB,
         )
 
-    # Clamp to env ceiling so stale KV values are capped even if the
-    # operator lowered MAX_ALLOWED_UPLOAD_SIZE_MB after a higher value
-    # was already saved (api.py only guards new writes).
     if (
         settings.user_file_max_upload_size_mb > 0
         and settings.user_file_max_upload_size_mb > MAX_ALLOWED_UPLOAD_SIZE_MB

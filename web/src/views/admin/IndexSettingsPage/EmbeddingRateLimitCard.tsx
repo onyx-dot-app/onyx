@@ -47,11 +47,8 @@ export default function EmbeddingRateLimitCard() {
     settings.embedding_rate_limit_period_seconds ??
     DEFAULT_EMBEDDING_RATE_LIMIT_PERIOD_SECONDS;
 
-  // An empty request count means no limit.
   const [requests, setRequests] = useState<number | null>(savedRequests);
   const [period, setPeriod] = useState<number>(savedPeriod);
-  // The values of the last save sent. Saves run one at a time, in order, so
-  // the last one sent is the one that sticks.
   const lastSentRef = useRef<{
     requests: number | null;
     period: number;
@@ -61,7 +58,6 @@ export default function EmbeddingRateLimitCard() {
   function commit(nextRequests: number | null, nextPeriod: number) {
     setRequests(nextRequests);
     setPeriod(nextPeriod);
-    // A stored value outside the bounds is not clamped, so it is not sent.
     if (
       !inRange(nextRequests ?? 1, MAX_EMBEDDING_RATE_LIMIT_REQUESTS) ||
       !inRange(nextPeriod, MAX_EMBEDDING_RATE_LIMIT_PERIOD_SECONDS)
@@ -86,7 +82,6 @@ export default function EmbeddingRateLimitCard() {
         navigation.refresh();
         await mutate(SWR_KEYS.settings);
       } catch (error) {
-        // The stored values are unknown now, so the next commit always saves.
         lastSentRef.current = null;
         toast.error(
           error instanceof Error && error.message
@@ -119,7 +114,6 @@ export default function EmbeddingRateLimitCard() {
               onCommit={(value) => commit(value, period)}
               min={1}
               max={MAX_EMBEDDING_RATE_LIMIT_REQUESTS}
-              // No unit beside the "No limit" placeholder.
               suffix={requests === null ? undefined : t("requests.suffix")}
               placeholder={t("requests.placeholder")}
             />

@@ -39,14 +39,10 @@ class XmlToolCallContentFilter:
 
     def __init__(self) -> None:
         self._pending = ""
-        # Raw text from the first block on; None until a block opens.
         self._held_raw: list[str] | None = None
         self._held_visible: list[str] = []
         self._inside_block = False
-        # Empty until text is emitted.
         self._last_emitted_char = ""
-        # Set after a removed block so spaces after it do not double up with
-        # spaces emitted before it. Line breaks are always kept.
         self._drop_spaces = False
 
     def process(self, content: str) -> str:
@@ -74,7 +70,6 @@ class XmlToolCallContentFilter:
             if open_match is not None:
                 cut = open_match.start()
             else:
-                # A possible marker prefix can only start at the last "<".
                 cut = self._pending.rfind("<")
                 if cut == -1 or not _FUNCTION_CALLS_OPEN_MARKER.startswith(
                     self._pending[cut:].lower()
@@ -105,7 +100,6 @@ class XmlToolCallContentFilter:
         if keep_blocks and self._held_raw is not None:
             remaining = "".join(self._held_raw)
         else:
-            # An incomplete block at stream end is dropped.
             remaining = "".join(self._held_visible) + (
                 "" if self._inside_block else self._pending
             )
@@ -161,7 +155,6 @@ def extract_tool_calls_from_response_text(
     matched_tool_calls: list[tuple[str, dict[str, Any]]] = []
     matched_end = -1
     for start, end, json_obj in iter_json_objects_with_spans(response_text):
-        # The matched call owns its nested objects; separate calls retain identity.
         if start < matched_end:
             continue
         matched_tool_call = _try_match_json_to_tool(
@@ -173,8 +166,6 @@ def extract_tool_calls_from_response_text(
         matched_tool_calls.append(matched_tool_call)
         matched_end = end
 
-    # Some providers/models emit XML-style function calls instead of JSON objects.
-    # Keep this as a fallback behind JSON extraction to preserve current behavior.
     if not matched_tool_calls:
         matched_tool_calls = _extract_xml_tool_calls_from_response_text(
             response_text=response_text,
@@ -317,14 +308,12 @@ def _try_match_json_to_tool(
     Returns:
         Tuple of (tool_name, tool_args) if matched, None otherwise
     """
-    # Format 1: Direct tool call format {"name": "...", "arguments": {...}}
     tool_name = json_obj.get("name")
     if isinstance(tool_name, str) and tool_name in tool_name_to_def:
         arguments = _resolve_tool_arguments(json_obj)
         if arguments is not None:
             return (tool_name, arguments)
 
-    # Format 2: Function call format {"function": {"name": "...", "arguments": {...}}}
     if "function" in json_obj and isinstance(json_obj["function"], dict):
         func_obj = json_obj["function"]
         tool_name = func_obj.get("name")
@@ -333,14 +322,12 @@ def _try_match_json_to_tool(
             if arguments is not None:
                 return (tool_name, arguments)
 
-    # Format 3: Tool name as key {"tool_name": {...arguments...}}
     for tool_name in tool_name_to_def:
         if tool_name in json_obj:
             arguments = json_obj[tool_name]
             if isinstance(arguments, dict):
                 return (tool_name, arguments)
 
-    # Format 4: Check if the JSON object matches a tool's parameter schema
     for tool_name, func_def in tool_name_to_def.items():
         if implicit_tool_names is not None and tool_name not in implicit_tool_names:
             continue
@@ -353,12 +340,9 @@ def _try_match_json_to_tool(
         if not properties:
             continue
 
-        # Check if all required parameters are present (empty required = all optional)
         if all(isinstance(req, str) and req in json_obj for req in required):
-            # Check if any of the tool's properties are in the JSON object
             matching_props = [prop for prop in properties if prop in json_obj]
             if matching_props:
-                # Filter to only include known properties
                 filtered_args = {k: v for k, v in json_obj.items() if k in properties}
                 return (tool_name, filtered_args)
 

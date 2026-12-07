@@ -22,7 +22,6 @@ CHANNEL_ID = "19:channel@thread.tacv2"
 SERVICE_ROOT = "https://graph.microsoft.com/v1.0"
 MEMBERS_URL = f"teams/{TEAM_ID}/channels/{CHANNEL_ID}/allMembers"
 DELTA_URL = message_delta_url(TEAM_ID, CHANNEL_ID, 0)
-# Typed, as every checkpoint saved today is: an untyped channel costs a read.
 CHANNEL = ChannelRef(
     team_id=TEAM_ID, id=CHANNEL_ID, display_name="General", membership_type="standard"
 )
@@ -57,8 +56,6 @@ def _refuse(refusal: Refusal) -> requests.HTTPError:
     status, code, message = (
         (refusal, str(refusal), str(refusal)) if isinstance(refusal, int) else refusal
     )
-    # Graph puts the general code outside and the cause inside, so the outer
-    # one is never the code a caller branches on.
     resp = response(
         status,
         {
@@ -93,14 +90,11 @@ def graph_client(
     def execute_with_headers(request: Any) -> MagicMock:
         url = request.url.removeprefix(SERVICE_ROOT + "/")
         if request.method == HttpMethod.Post:
-            # Kept with its body, then answered by the users it names.
             client.posted.append((url, request.data))
             if url in (refused or {}):
                 raise _refuse((refused or {})[url])
             return response(200, _named_users(routes.get(url, {}), request.data))
         if "Accept" not in request.headers:
-            # A JSON route asked with headers, such as an advanced query: kept
-            # with its headers, then answered and recorded like a plain request.
             client.headers_by_url[url] = dict(request.headers)
             return client.execute_request_direct(url)
         key = (url, request.headers["Accept"])
@@ -182,7 +176,6 @@ def connector(
         include_meeting_chats=include_meeting_chats,
     )
     teams_connector.graph_client = client
-    # The factory grants this from the image analysis setting.
     teams_connector.set_allow_images(True)
     teams_connector.msal_app = MagicMock()
     teams_connector._acquire_token = lambda: {"access_token": "token"}

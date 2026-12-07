@@ -36,7 +36,6 @@ func collectEvents(t *testing.T, events <-chan models.StreamEvent) []models.Stre
 
 func TestStreamOutlivesIdleTimeoutWhileDataArrives(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Heartbeats keep a long turn without output alive.
 		for range 40 {
 			fmt.Fprintln(w, `{"placement":{"turn_index":0},"obj":{"type":"chat_heartbeat"}}`)
 			w.(http.Flusher).Flush()
@@ -46,7 +45,6 @@ func TestStreamOutlivesIdleTimeoutWhileDataArrives(t *testing.T) {
 	}))
 	defer server.Close()
 
-	// The heartbeats span twice the idle timeout, with gaps far below it.
 	events := collectEvents(t, idleTestClient(server.URL, 200*time.Millisecond).SendMessageStream(t.Context(), "hi", nil, 0, nil, nil, nil))
 	for _, event := range events {
 		if e, ok := event.(models.ErrorEvent); ok {
@@ -138,7 +136,6 @@ func TestResumeFromCursorDropsTheCutBatch(t *testing.T) {
 		path = r.URL.RequestURI()
 		fmt.Fprintln(w, `{"placement":{"turn_index":0},"obj":{"type":"message_delta","content":"kept"}}`)
 		fmt.Fprintln(w, `{"stream_id":7,"next_cursor":4,"replay_complete":true}`)
-		// The connection ends inside the next batch.
 		fmt.Fprintln(w, `{"placement":{"turn_index":0},"obj":{"type":"message_delta","content":"cut"}}`)
 	}))
 	defer server.Close()
@@ -163,8 +160,7 @@ func TestResumeFromCursorDropsTheCutBatch(t *testing.T) {
 func TestResumeReportsOnlyA404AsUnavailable(t *testing.T) {
 	for status, want := range map[int][]models.StreamEvent{
 		http.StatusNotFound: {models.StreamUnavailableEvent{}},
-		// A clean end before the first cursor leaves the response resumable.
-		http.StatusOK: nil,
+		http.StatusOK:       nil,
 	} {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if status == http.StatusNotFound {

@@ -57,7 +57,6 @@ interface FieldMessageContentProps extends React.HTMLAttributes<HTMLDivElement> 
   children: React.ReactNode;
 }
 
-// The layout classes sit on a wrapper because Opal's Text takes no className.
 const FieldMessageContent: React.FC<FieldMessageContentProps> = ({
   className,
   children,

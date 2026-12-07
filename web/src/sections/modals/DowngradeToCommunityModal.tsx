@@ -20,8 +20,6 @@ interface DowngradeToCommunityModalProps {
   onClose: () => void;
 }
 
-// Consent screen: spells out what becomes public and what is removed before
-// a self-hosted admin drops the deployment to the Community tier.
 export default function DowngradeToCommunityModal({
   onClose,
 }: DowngradeToCommunityModalProps) {
@@ -33,7 +31,6 @@ export default function DowngradeToCommunityModal({
     setIsDowngrading(true);
     try {
       await downgradeToCommunity();
-      // Tier, gating and branding are cached all over the app, so start clean.
       navigation.reload();
     } catch (error) {
       toast.error(t("failed.text"), {
@@ -49,7 +46,6 @@ export default function DowngradeToCommunityModal({
       color="warning"
       title={t("modal.title")}
       description={t("modal.description")}
-      // Closing would not stop the request, and reopening could send it twice.
       onClose={isDowngrading ? undefined : onClose}
       submit={
         <Button

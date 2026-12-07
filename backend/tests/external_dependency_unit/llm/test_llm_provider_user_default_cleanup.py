@@ -71,6 +71,5 @@ def test_remove_llm_provider_clears_matching_user_defaults(
         )
     finally:
         remove_llm_provider(db_session, provider_to_keep.id)
-        # Bulk delete to avoid loading the users' relationship graph
         delete_test_user(db_session, affected_user, unaffected_user)
         db_session.commit()

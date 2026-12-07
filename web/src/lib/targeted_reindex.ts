@@ -14,9 +14,7 @@ import type {
 export const TARGETED_REINDEX_MAX_PER_REQUEST = 100;
 
 const JOB_POLL_MS = 2000;
-// A stalled read is aborted so the loop always reaches its deadline check.
 const JOB_READ_TIMEOUT_MS = 10_000;
-// Covers time queued in Celery plus the task's 30-minute soft time limit.
 const JOB_WAIT_LIMIT_MS = 60 * 60 * 1000;
 
 const TERMINAL_JOB_STATUSES: ReadonlySet<TargetedReindexJobStatus["status"]> =

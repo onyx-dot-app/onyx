@@ -124,9 +124,7 @@ class _Harness:
         self.errors: dict[str, Exception] = {}
         self.findings: dict[str, list[CheckFinding]] = {}
         self.advisories: dict[str, list[CheckAdvisory]] = {}
-        # Registers a discovery check after the other checks.
         self.with_discovery = False
-        # A check in here waits until its event is set.
         self.slow: dict[str, threading.Event] = {}
         self.send_task = MagicMock()
         monkeypatch.setattr(
@@ -134,7 +132,6 @@ class _Harness:
         )
         for module in (capability_check_runs, capability_check_tasks, creation, runner):
             monkeypatch.setattr(module, "get_capability_checks", self.checks)
-        # The early return would skip validation entirely.
         monkeypatch.setattr(factory, "INTEGRATION_TESTS_MODE", False)
         monkeypatch.setattr(creation, "CREATION_BLOCKING_BUDGET_SECONDS", 1.0)
 
@@ -167,7 +164,6 @@ class _Harness:
 def harness(monkeypatch: pytest.MonkeyPatch) -> Generator[_Harness, None, None]:
     harness = _Harness(monkeypatch)
     yield harness
-    # Ends the abandoned probe threads.
     harness.release_all()
 
 
@@ -314,15 +310,12 @@ def test_fresh_draft_results_for_the_same_form_are_reused(
     )
     run_draft_capability_checks_task(**harness.send_task.call_args.kwargs["kwargs"])
     assert sorted(harness.runs) == sorted([_TOKEN, _CHANNELS])
-    # A reused result counts as finished at once, also for a check that would
-    # now be slow.
     harness.make_slow(_CHANNELS)
     harness.send_task.reset_mock()
 
     started = time.monotonic()
     assert _validate(db_session, slack_pair, {"channels": ["a"]}) is True
     assert time.monotonic() - started < creation.CREATION_BLOCKING_BUDGET_SECONDS
-    # Nothing ran again, and the reused results are stored.
     assert sorted(harness.runs) == sorted([_TOKEN, _CHANNELS])
     harness.send_task.assert_not_called()
     harness.release_all()
@@ -332,7 +325,6 @@ def test_fresh_draft_results_for_the_same_form_are_reused(
         _PERM_SYNC: "skipped",
     }
 
-    # Another form value changes only the config-reading check's key.
     assert _validate(db_session, slack_pair, {"channels": ["b"]}) is True
     assert sorted(harness.runs) == sorted([_TOKEN, _CHANNELS, _CHANNELS])
 
@@ -370,7 +362,6 @@ def test_draft_findings_reach_the_run_and_the_created_pairs_report(
     assert findings_by_check[_CHANNELS] == [channels]
     assert findings_by_check[_TOKEN] == []
 
-    # Creation reuses the cached results, findings included.
     assert _validate(db_session, slack_pair, {"channels": ["a"]}) is True
     db_session.expire_all()
     row: CredentialCapabilityReportRow | None = get_capability_report_row(
@@ -395,7 +386,6 @@ def test_creation_does_not_run_or_wait_for_a_discovery_check(
     assert _validate(db_session, slack_pair, {"channels": ["a"]}) is True
 
     assert _DISCOVERY not in harness.runs
-    # No background run: the first index attempt does not wait for it.
     harness.send_task.assert_not_called()
     assert _stored_statuses(db_session, slack_pair)[_DISCOVERY] == "skipped"
 
@@ -485,7 +475,6 @@ def test_a_cached_required_failure_skips_discovery_in_the_next_draft_run(
     assert _DISCOVERY not in harness.runs
     harness.runs.clear()
 
-    # The failure comes from the cache; the skipped listing was not cached.
     snapshot = _draft_run()
 
     assert harness.runs == []
@@ -546,7 +535,6 @@ def test_a_cached_draft_failure_runs_again_at_creation(
     harness: _Harness,
     slack_pair: ConnectorCredentialPair,
 ) -> None:
-    # A draft run caches a failure; then the admin fixes the source.
     harness.errors[_CHANNELS] = ConnectorValidationError("bot not in channel a")
     start_draft_capability_check_run(
         db_session,
@@ -562,8 +550,6 @@ def test_a_cached_draft_failure_runs_again_at_creation(
     del harness.errors[_CHANNELS]
     harness.runs.clear()
 
-    # A client without a draft run creates the pair: the failed check runs
-    # again instead of reusing the cached failure, and the pair is created.
     assert _validate(db_session, slack_pair, {"channels": ["a"]}) is True
     assert harness.runs == [_CHANNELS]
     assert _stored_statuses(db_session, slack_pair)[_CHANNELS] == "passed"
@@ -625,12 +611,10 @@ def test_fast_required_failure_blocks_while_another_check_is_slow(
     with pytest.raises(ConnectorValidationError, match="bot not in channel a"):
         _validate(db_session, slack_pair, {"channels": ["a"]})
 
-    # The rejection stores the report; no background run starts.
     statuses = _stored_statuses(db_session, slack_pair)
     assert statuses[_CHANNELS] == "failed"
     assert statuses[_TOKEN] == "incomplete"
     harness.send_task.assert_not_called()
-    # The unfinished check's result never arrives, so it is stored as timed out.
     row = get_capability_report_row(
         db_session, slack_pair.credential_id, slack_pair.connector_id
     )
@@ -653,7 +637,6 @@ def test_slow_required_check_does_not_block_and_its_result_lands_later(
     assert _validate(db_session, slack_pair, {"channels": ["a"]}) is True
     assert time.monotonic() - started < creation.CREATION_BLOCKING_BUDGET_SECONDS + 1
 
-    # The row stays RUNNING until the background run stores the full report.
     assert _run_status(db_session, slack_pair) == CapabilityReportRunStatus.RUNNING
     harness.send_task.assert_called_once()
     send_kwargs = harness.send_task.call_args.kwargs
@@ -670,7 +653,6 @@ def test_slow_required_check_does_not_block_and_its_result_lands_later(
         _CHANNELS: "passed",
         _PERM_SYNC: "skipped",
     }
-    # The background run ran only the unfinished check.
     assert sorted(harness.runs) == sorted([_TOKEN, _TOKEN, _CHANNELS])
 
 
@@ -683,7 +665,6 @@ def test_failed_enqueue_marks_the_run_failed_to_run(
     harness.make_slow(_TOKEN)
     harness.send_task.side_effect = RuntimeError("broker down")
 
-    # Creation still succeeds; the dead run is for the admin to re-run.
     assert _validate(db_session, slack_pair, {"channels": ["a"]}) is True
 
     assert (
@@ -735,13 +716,11 @@ def test_creation_awaits_a_check_the_draft_run_is_still_running(
     release = harness.make_slow(_CHANNELS)
     worker = _start_draft_run_in_background(db_session, admin, harness, slack_pair)
     _wait_until_started(harness, _CHANNELS)
-    # The draft finishes the check while creation waits for it.
     threading.Timer(0.3, release.set).start()
 
     assert _validate(db_session, slack_pair, {"channels": ["a"]}) is True
     worker.join(timeout=10)
 
-    # Creation used the draft's result instead of running the check again.
     assert harness.runs.count(_CHANNELS) == 1
     harness.send_task.assert_not_called()
     assert _stored_statuses(db_session, slack_pair)[_CHANNELS] == "passed"
@@ -758,14 +737,11 @@ def test_background_run_awaits_a_draft_check_that_outlasts_the_budget(
     worker = _start_draft_run_in_background(db_session, admin, harness, slack_pair)
     _wait_until_started(harness, _CHANNELS)
 
-    # The draft is still running the check when the budget ends.
     assert _validate(db_session, slack_pair, {"channels": ["a"]}) is True
     assert _run_status(db_session, slack_pair) == CapabilityReportRunStatus.RUNNING
     task_kwargs = harness.send_task.call_args.kwargs["kwargs"]
     assert task_kwargs["check_ids"] == [_CHANNELS]
 
-    # The background run waits for the draft's result instead of starting
-    # another copy.
     threading.Timer(0.3, release.set).start()
     run_capability_checks_task(**task_kwargs)
     worker.join(timeout=10)

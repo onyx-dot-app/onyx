@@ -29,14 +29,10 @@ from onyx.db.tenant_shard import record_tenant_placement
 from onyx.redis.redis_pool import get_redis_client
 from shared_configs.configs import MULTI_TENANT, TENANT_ID_PREFIX
 
-# Maximum tenants to provision in a single task run.
-# Each tenant takes ~80s (alembic migrations), so 15 tenants ≈ 20 minutes.
 _MAX_TENANTS_PER_RUN = 15
 
-# Time limits sized for worst-case: provisioning up to _MAX_TENANTS_PER_RUN new tenants
-# (~90s each) plus migrating up to TARGET_AVAILABLE_TENANTS pool tenants (~90s each).
-_TENANT_PROVISIONING_SOFT_TIME_LIMIT = 60 * 40  # 40 minutes
-_TENANT_PROVISIONING_TIME_LIMIT = 60 * 45  # 45 minutes
+_TENANT_PROVISIONING_SOFT_TIME_LIMIT = 60 * 40
+_TENANT_PROVISIONING_TIME_LIMIT = 60 * 45
 
 
 @shared_task(  # ty: ignore[invalid-argument-type]
@@ -66,7 +62,6 @@ def check_available_tenants(self: Task) -> None:  # noqa: ARG001
         timeout=_TENANT_PROVISIONING_TIME_LIMIT,
     )
 
-    # These tasks should never overlap
     if not lock_check.acquire(blocking=False):
         task_logger.info(
             "Skipping check_available_tenants task because it is already running"
@@ -74,14 +69,11 @@ def check_available_tenants(self: Task) -> None:  # noqa: ARG001
         return
 
     try:
-        # Get the current count of available tenants
         with get_session_with_shared_schema() as db_session:
             num_available_tenants = count_available_tenants(db_session)
 
-        # Get the target number of available tenants
         num_minimum_available_tenants = TARGET_AVAILABLE_TENANTS
 
-        # Calculate how many new tenants we need to provision
         if num_available_tenants < num_minimum_available_tenants:
             tenants_to_provision = num_minimum_available_tenants - num_available_tenants
         else:
@@ -112,7 +104,6 @@ def check_available_tenants(self: Task) -> None:  # noqa: ARG001
 
         task_logger.info(f"Provisioning complete: {provisioned}/{batch_size} succeeded")
 
-        # Migrate any pool tenants that were provisioned before a new migration was deployed
         _migrate_stale_pool_tenants()
 
     except Exception:
@@ -176,10 +167,6 @@ def pre_provision_tenant() -> bool:
 
     Returns True if a tenant was successfully provisioned, False otherwise.
     """
-    # The MULTI_TENANT check is now done at the caller level (check_available_tenants)
-    # rather than inside this function
-    # Imported here: provisioning reaches every tool implementation (~75 MB) and
-    # only multi-tenant deployments run this.
     from ee.onyx.server.tenants.provisioning import setup_tenant
     from ee.onyx.server.tenants.schema_management import (
         create_schema_if_not_exists,
@@ -192,7 +179,6 @@ def pre_provision_tenant() -> bool:
         timeout=_TENANT_PROVISIONING_TIME_LIMIT,
     )
 
-    # Allow multiple pre-provisioning tasks to run, but ensure they don't overlap
     if not lock_provision.acquire(blocking=False):
         task_logger.warning(
             "Skipping pre_provision_tenant — could not acquire provision lock"
@@ -201,36 +187,29 @@ def pre_provision_tenant() -> bool:
 
     tenant_id: str | None = None
     try:
-        # Generate a new tenant ID
         tenant_id = TENANT_ID_PREFIX + str(uuid.uuid4())
         shard_name = get_shard_for_new_tenant()
         task_logger.info(f"Pre-provisioning tenant {tenant_id} on shard {shard_name}")
 
-        # Before schema creation: every step below routes via the catalog.
         record_tenant_placement(tenant_id, shard_name)
 
-        # Create the schema for the new tenant
         schema_created = create_schema_if_not_exists(tenant_id)
         if schema_created:
             task_logger.debug(f"Created schema for tenant: {tenant_id}")
         else:
             task_logger.debug(f"Schema already exists for tenant: {tenant_id}")
 
-        # Set up the tenant with all necessary configurations
         task_logger.debug(f"Setting up tenant configuration: {tenant_id}")
         asyncio.run(setup_tenant(tenant_id))
         task_logger.debug(f"Tenant configuration completed: {tenant_id}")
 
-        # Get the current Alembic version
         alembic_version = get_current_alembic_version(tenant_id)
         task_logger.debug(
             f"Tenant {tenant_id} using Alembic version: {alembic_version}"
         )
 
-        # Store the pre-provisioned tenant in the database
         task_logger.debug(f"Storing pre-provisioned tenant in database: {tenant_id}")
         with get_session_with_shared_schema() as db_session:
-            # Use a transaction to ensure atomicity
             db_session.begin()
             try:
                 create_available_tenant__no_commit(
@@ -253,7 +232,6 @@ def pre_provision_tenant() -> bool:
 
     except Exception:
         task_logger.error("Error in pre_provision_tenant task", exc_info=True)
-        # If we have a tenant_id, attempt to rollback any partially completed provisioning
         if tenant_id:
             task_logger.info(
                 f"Rolling back failed tenant provisioning for: {tenant_id}"

@@ -66,8 +66,6 @@ func validateAPIKey(serverURL string, apiKey string) error {
 	return nil
 }
 
-// --- serve command ---
-
 func newServeCmd() *cobra.Command {
 	var (
 		host              string
@@ -100,7 +98,6 @@ environment variable (the --host-key flag takes precedence).`,
   onyx-cli serve --host 0.0.0.0 --port 2222
   onyx-cli serve --idle-timeout 30m --max-session-timeout 2h`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			// Sessions here belong to remote clients; keep them off the host filesystem.
 			tui.RemoteMode = true
 
 			serverCfg := config.Load()
@@ -141,7 +138,6 @@ environment variable (the --host-key flag takes precedence).`,
 				}
 
 				if apiKey != "" {
-					// Env key is valid — go straight to the TUI.
 					cfg := config.OnyxCliConfig{
 						ServerURL:      serverCfg.ServerURL,
 						APIKey:         apiKey,
@@ -150,8 +146,6 @@ environment variable (the --host-key flag takes precedence).`,
 					return tui.NewModel(cfg, api.NewClient(cfg)), nil
 				}
 
-				// No valid env key — show auth prompt, then transition
-				// to the TUI within the same bubbletea program.
 				return tui.NewServeModel(serverCfg, envErr, validateAPIKey), nil
 			}
 

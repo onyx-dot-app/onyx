@@ -151,7 +151,6 @@ func (r *Reporter) Token(body []byte) (string, error) {
 	return signToken(r.Signer, Audience, body, r.now())
 }
 
-// signToken returns a node token for aud over body.
 func signToken(s *relay.Signer, aud string, body []byte, now time.Time) (string, error) {
 	h, err := json.Marshal(tokenHeader{Alg: "EdDSA", Typ: "JWT", Kid: s.KeyID})
 	if err != nil {
@@ -201,7 +200,6 @@ func (r *Reporter) Send(ctx context.Context) error {
 	req.Header.Set("Authorization", "Bearer "+token)
 	c := r.Client
 	if c == nil {
-		// Above the api_server's 20 s pass deadline.
 		c = &http.Client{Timeout: 30 * time.Second}
 	}
 	resp, err := c.Do(req)
@@ -227,8 +225,6 @@ func Backoff(interval, maxBackoff time.Duration, failures int) time.Duration {
 	return min(wait, maxBackoff)
 }
 
-// send is Send, with a panic turned into an error: a report never stops
-// the agent.
 func (r *Reporter) send(ctx context.Context) (err error) {
 	defer func() {
 		if p := recover(); p != nil {

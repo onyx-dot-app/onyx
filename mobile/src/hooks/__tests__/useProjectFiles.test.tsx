@@ -18,7 +18,6 @@ import { toast } from "@/hooks/useToast";
 import { useProjectFiles } from "@/hooks/useProjectFiles";
 import { useUserFileStore } from "@/state/userFileStore";
 
-// `jest.mock` is hoisted above the imports by babel-jest.
 const mockSettingsRef = { maxMb: null as number | null };
 let mockTransportResult: Promise<CategorizedFiles>;
 
@@ -142,8 +141,6 @@ describe("useProjectFiles", () => {
     await waitFor(() =>
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: projectKey }),
     );
-    // C: the record stays in the store (no hand-off removal); the task lingers as succeeded and
-    // the file is reconciled to its server id/status. The project-details refetch re-hydrates it.
     const state = useUserFileStore.getState();
     expect(state.tasksById["tmp-1"]?.status).toBe("succeeded");
     expect(state.filesById["tmp-1"]?.file.id).toBe("new");
@@ -244,7 +241,6 @@ describe("useProjectFiles", () => {
     });
 
     it("renders a just-committed upload once and clears its optimistic task", async () => {
-      // A project upload reconciled to server id "new" (its temp-keyed record + task linger).
       useUserFileStore
         .getState()
         .beginUpload({ kind: "project", projectId: PROJECT_ID }, [
@@ -264,13 +260,10 @@ describe("useProjectFiles", () => {
         }),
       ]);
 
-      // Project-details refetch brings the same file back keyed by its server id "new".
       const { result } = setup([
         committedFile({ id: "new", status: UserFileStatus.INDEXING }),
       ]);
 
-      // upsert maps "new" back to the temp clientId and clears the succeeded task, so the file
-      // renders exactly once (committed) and can't resurrect as a phantom on a later unlink.
       await waitFor(() =>
         expect(useUserFileStore.getState().tasksById["tmp-1"]).toBeUndefined(),
       );

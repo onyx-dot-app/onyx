@@ -111,7 +111,6 @@ describe("chatPublishedFiles", () => {
 
     expect(files()).toEqual(["b", "a"]);
 
-    // A stream appends to the same array.
     packets.push(publishEnd([published("c", "/w/notes.md")]));
     expect(files()).toEqual(["c", "b", "a"]);
   });
@@ -123,7 +122,6 @@ describe("chatPublishedFiles", () => {
         published("b", "/w/chart.png"),
       ]),
       publishEnd([published("c", "/w/report.md", 2)]),
-      // A repeated report of one call adds nothing.
       publishEnd([published("c", "/w/report.md", 2)]),
     ]);
 
@@ -156,7 +154,6 @@ describe("chatPublishedFiles", () => {
   });
 
   test("lists the files of every branch", () => {
-    // Answers 2 and 3 answer question 1; the shown branch holds answer 3.
     const question: Message = {
       ...response(1, 1, []),
       type: "user",
@@ -178,7 +175,6 @@ describe("chatPublishedFiles", () => {
         chatPublishedFiles(NO_LOADED_PUBLISHED_FILES, tree(messages), CHAT_ID)
       )
     ).toEqual(["shown", "switched"]);
-    // The server's list holds a file of a branch that is not loaded too.
     expect(
       fileIds(
         chatPublishedFiles(
@@ -201,7 +197,6 @@ describe("chatPublishedFiles", () => {
     const saved = response(6, 6, [
       publishEnd([published("loaded", "/w/data.csv")]),
     ]);
-    // The list also holds a background subagent's file, which no packet has.
     const loaded = load(
       [
         published("old-report", "/w/report.md", 1, "Report"),
@@ -210,7 +205,6 @@ describe("chatPublishedFiles", () => {
       ],
       [saved]
     );
-    // A live answer, with no saved ID yet, publishes the report's path again.
     const live = response(-1, undefined, [
       publishEnd([published("new-report", "/w/report.md", 2, "Report v2")]),
     ]);
@@ -227,9 +221,6 @@ describe("chatPublishedFiles", () => {
   });
 
   test("a replayed file that the list leaves out stays out", () => {
-    // The load leaves out the answer's own file, whose object is missing, a
-    // file saved without an artifact, and an older version of the notes. It lists a
-    // background subagent's version of the report.
     const saved = response(2, 2, [
       publishEnd([
         published("missing", "/w/report.md", 2),
@@ -250,7 +241,6 @@ describe("chatPublishedFiles", () => {
       ["notes", "subagent"]
     );
 
-    // An older page replays more of them; they stay out too.
     const older = response(1, 1, [
       publishEnd([unversioned("oldest", "/w/report.md")]),
     ]);
@@ -263,8 +253,6 @@ describe("chatPublishedFiles", () => {
       fileIds(chatPublishedFiles(withOlder, tree([older, saved]), CHAT_ID))
     ).toEqual(["notes", "subagent"]);
 
-    // An answer saved after the load publishes a newer version, which keeps
-    // the report's place.
     const newer = response(4, 4, [
       publishEnd([published("newer", "/w/report.md", 3)]),
     ]);
@@ -276,12 +264,10 @@ describe("chatPublishedFiles", () => {
   });
 
   test("an answer that resumes after a load adds the files it publishes then", () => {
-    // The answer waits for approval when the chat loads.
     const packets = [publishEnd([published("before", "/w/report.md")])];
     const answer = response(2, 2, packets);
     const loaded = load([published("before", "/w/report.md")], [answer]);
 
-    // Approval resumes the same answer, with the same message ID.
     packets.push(publishEnd([published("after", "/w/report.md", 2)]));
     packets.push(publishEnd([published("chart", "/w/chart.png")]));
 
@@ -297,7 +283,6 @@ describe("chatPublishedFiles", () => {
     const live = response(-1, undefined, []);
     const started = startChatLoad(tree([saved, live]));
 
-    // The live answer publishes after the load's fetch read the list.
     live.packets.push(publishEnd([published("live", "/w/chart.png")]));
     const loaded = addLoadedPublishedFiles(
       NO_LOADED_PUBLISHED_FILES,
@@ -314,8 +299,6 @@ describe("chatPublishedFiles", () => {
   });
 
   test("a packet file that no load replayed shows only when newer than the listed version", () => {
-    // A running answer publishes the report twice. A load whose list holds
-    // the second version does not replay the answer.
     const answer = response(-1, undefined, [
       publishEnd([published("first", "/w/report.md", 1)]),
       publishEnd([published("second", "/w/report.md", 2)]),
@@ -333,8 +316,6 @@ describe("chatPublishedFiles", () => {
   });
 
   test("a version that the chat adds to another chat's artifact stays out, as after a reload", () => {
-    // The answer adds a version to an artifact of chat A, whose list this
-    // chat's load leaves out; the reply card shows it.
     const answer = response(-1, undefined, [
       publishEnd([
         { ...published("other", "/w/report.md", 2), chat_id: "chat-a" },
@@ -422,7 +403,6 @@ describe("newestVersion", () => {
 
     expect(newestVersion(v1, [other, v2])).toBe(v2);
     expect(newestVersion(v2, [v1, other])).toBe(v2);
-    // An equal version keeps the file itself
     expect(newestVersion(v2, [{ ...v2 }])).toBe(v2);
     expect(newestVersion(unversioned("d", "/w/report.md"), [v2]).file_id).toBe(
       "d"
@@ -451,9 +431,6 @@ describe("names", () => {
   });
 });
 
-// The links that both the backend parser (artifact_url's reader) and
-// parseArtifactLink read: each with its artifact and version, or null for one
-// that they refuse.
 interface ArtifactLinkExample {
   link: string;
   artifact_id: string | null;

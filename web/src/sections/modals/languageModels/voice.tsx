@@ -33,10 +33,6 @@ import type {
 } from "@/sections/modals/languageModels/utils";
 import { TargetUriField } from "@/sections/modals/languageModels/shared";
 
-// The voice settings of a provider modal: Zoom's API secret, Azure's target
-// URI and spoken languages, Zoom's spoken language, and the default voice of
-// a provider with a text-to-speech model. They sit after the Models card.
-
 const AZURE_PORTAL_URL = "https://portal.azure.com/";
 
 /** The voice settings in a provider form. `voice_config` is built from them
@@ -99,8 +95,6 @@ export function toVoiceRequestValues(
   } = values;
   const entry = getProvider(providerName).voice;
   const config: VoiceConfig = { ...existingLlmProvider?.voice_config };
-  // A stored region wins over the one the endpoint names, so a new endpoint
-  // drops it: requests then go to the new endpoint's region.
   if ((values.api_base ?? "") !== (existingLlmProvider?.api_base ?? "")) {
     delete config.speech_region;
   }
@@ -184,8 +178,6 @@ export function voiceValidationShape(
   };
 }
 
-// ─── APISecretField ─────────────────────────────────────────────────────────
-
 export interface APISecretFieldProps {
   entry: VoiceSettingsEntry;
   companyName: string;
@@ -218,8 +210,6 @@ export function APISecretField({ entry, companyName }: APISecretFieldProps) {
   );
 }
 
-// ─── SpeechTargetUriField ───────────────────────────────────────────────────
-
 /** Azure Speech's endpoint, stored as the provider's API base. */
 export function SpeechTargetUriField() {
   const t = useTranslations("admin.voice.setupModal");
@@ -238,8 +228,6 @@ export function SpeechTargetUriField() {
     />
   );
 }
-
-// ─── SpokenLanguagesField ───────────────────────────────────────────────────
 
 export interface SpokenLanguagesFieldProps {
   docsUrl: string;
@@ -265,8 +253,6 @@ export function SpokenLanguagesField({ docsUrl }: SpokenLanguagesFieldProps) {
     </InputPadder>
   );
 }
-
-// ─── SpokenLanguageField ────────────────────────────────────────────────────
 
 export interface SpokenLanguageFieldProps {
   entry: VoiceSettingsEntry;
@@ -298,8 +284,6 @@ export function SpokenLanguageField({ entry }: SpokenLanguageFieldProps) {
     </InputPadder>
   );
 }
-
-// ─── DefaultVoiceField ──────────────────────────────────────────────────────
 
 interface VoiceOptionResponse {
   id: string;
@@ -344,7 +328,6 @@ export function DefaultVoiceField({
     [data]
   );
 
-  // A new provider starts on the first voice, as the provider would.
   const firstVoice = options[0]?.value;
   useEffect(() => {
     if (values.id == null && !values.default_voice && firstVoice) {
@@ -355,7 +338,6 @@ export function DefaultVoiceField({
   if (!showField) return null;
   return (
     <>
-      {/* Like every voice setting, set off from the group above it. */}
       <InputDivider />
       <InputPadder>
         <InputVertical

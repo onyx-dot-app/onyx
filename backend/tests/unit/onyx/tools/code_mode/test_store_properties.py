@@ -21,7 +21,6 @@ from onyx.tools.tool_implementations.code_mode.store import (
     json_value,
 )
 
-# Text without lone surrogates: JSON escapes, control and multibyte characters.
 _TEXT = st.text(st.characters(exclude_categories=("Cs",)), max_size=8)
 _SCALAR = st.one_of(
     st.none(),
@@ -30,7 +29,6 @@ _SCALAR = st.one_of(
     st.floats(allow_nan=False, allow_infinity=False),
     _TEXT,
 )
-# Tuples are sandbox sequences too; the copy turns them into lists.
 _VALUE: st.SearchStrategy[object] = st.recursive(
     _SCALAR,
     lambda children: st.one_of(
@@ -53,7 +51,6 @@ def _with_surrogate(text: str, at: int, surrogate: str) -> str:
 @example([])
 @example("x")
 @example([[[]], (1, 2)])
-# Escapes and multibyte characters make the JSON longer than the text.
 @example(['quote " and \\ backslash', "control \n\x00", "é, 中文 and 😀"])
 @example({"é" * 10: [10**30, 1e16, False]})
 def test_size_is_the_encoded_json_and_the_limit_is_exact(value: object) -> None:
@@ -62,7 +59,6 @@ def test_size_is_the_encoded_json_and_the_limit_is_exact(value: object) -> None:
     assert copied.text == json_text(copied.value)
     assert copied.size == len(copied.text.encode("utf-8"))
     assert json.loads(copied.text) == copied.value
-    # The copy accepts exactly its own size and rejects one byte less.
     assert json_value(value, "v", copied.size).size == copied.size
     with pytest.raises(
         ValueError, match=f"v exceeds the limit of {copied.size - 1} bytes"
@@ -76,12 +72,10 @@ def test_size_is_the_encoded_json_and_the_limit_is_exact(value: object) -> None:
     max_bytes=st.integers(0, 4096),
     leaf=st.one_of(st.integers(), _TEXT),
 )
-# 2**64 leaves as JSON; the copy stops once it passes 1 KB.
 @example(doublings=64, max_bytes=1024, leaf=1)
 def test_shared_references_end_in_a_copy_or_a_size_error(
     doublings: int, max_bytes: int, leaf: object
 ) -> None:
-    # x = [x, x]: the JSON doubles with each step, the object graph does not.
     value: object = [leaf]
     for _ in range(doublings):
         value = [value, value]
@@ -91,7 +85,6 @@ def test_shared_references_end_in_a_copy_or_a_size_error(
     except ValueError as error:
         message = str(error)
         assert len(message) < 2048
-        # The value nests doublings + 1 lists.
         if doublings < MAX_VALUE_DEPTH:
             assert f"exceeds the limit of {max_bytes} bytes" in message
         else:
@@ -153,7 +146,6 @@ _WRITE = st.one_of(st.none(), st.text(max_size=12), st.integers(), st.booleans()
     store_limit=st.integers(0, 60),
     chat_limit=st.integers(0, 80),
 )
-# A store that fills the chat limit exactly, then a deletion.
 @example(
     initial={"a": "x"},
     committed=40 - len('b"v"'),
@@ -188,13 +180,10 @@ def test_store_limits_match_the_entry_sizes_and_the_commit_check(
             try:
                 program.store(key, value)
             except ValueError:
-                # A deletion always passes.
                 assert value is not None
                 continue
             assert after <= store_limit or after <= before
             visible = after_values
             assert {k: program.load(k) for k in visible} == visible
 
-        # The commit of a program whose store() calls all passed, with no other
-        # program in between, passes the same limits.
         assert commit_limit_error(snapshot, program.changed_writes) is None

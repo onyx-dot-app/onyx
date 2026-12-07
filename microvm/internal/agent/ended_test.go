@@ -9,7 +9,6 @@ import (
 	pb "github.com/onyx-dot-app/onyx/microvm/proto/hostagent/v1"
 )
 
-// clock is a test clock that Manager goroutines can read.
 type clock struct {
 	mu sync.Mutex
 	t  time.Time
@@ -51,7 +50,6 @@ func TestEndedListsExitAndStopForTheRetention(t *testing.T) {
 	if _, err := f.m.Stop(ctx, sb2, 3, stopped.Generation); err != nil {
 		t.Fatal(err)
 	}
-	// A Stop of the exited VM keeps its first reason.
 	if _, err := f.m.Stop(ctx, sb1, 1, exited.Generation); err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +66,6 @@ func TestEndedListsExitAndStopForTheRetention(t *testing.T) {
 		got[1].Generation != stopped.Generation || !got[1].EndedAt.Equal(c.now()) {
 		t.Fatalf("stopped entry %+v", got[1])
 	}
-	// Every read lists them again until the retention ends.
 	if again := f.m.Ended(); len(again) != 2 {
 		t.Fatalf("second read %+v", again)
 	}

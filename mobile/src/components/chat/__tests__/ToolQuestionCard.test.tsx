@@ -155,7 +155,6 @@ describe("ToolQuestionCard", () => {
     ).toBe(true);
     expect(view.queryByLabelText("Submit your answers")).toBeNull();
 
-    // Picking an option does not move to the next page.
     fireEvent.press(view.getByText("Large"));
     expect(view.getByText("Which scope?")).toBeTruthy();
 
@@ -254,7 +253,6 @@ describe("ToolQuestionCard", () => {
     const submit = view.getByLabelText("Submit your answers");
     expect(submit.props.accessibilityState.disabled).toBe(true);
     fireEvent.press(view.getByText("Other"));
-    // An empty note does not answer.
     expect(submit.props.accessibilityState.disabled).toBe(true);
     fireEvent.changeText(view.getByLabelText("Your answer: Tests"), " Later ");
     fireEvent.press(submit);
@@ -301,7 +299,6 @@ describe("ToolQuestionCard", () => {
     fireEvent.press(view.getByText("Wiki"));
     fireEvent.press(view.getByText("Slack"));
     fireEvent.press(view.getByText("Email"));
-    // A second press clears an option; "Other" adds a note to the others.
     fireEvent.press(view.getByText("Slack"));
     fireEvent.press(view.getByText("Other"));
     fireEvent.changeText(view.getByLabelText("Your answer: Channels"), "Teams");
@@ -560,7 +557,6 @@ describe("MessageRow questions", () => {
     expect(view.getByText("No longer waiting")).toBeTruthy();
   });
 
-  // One typed message answers both questions that a turn asked at once.
   it("shows one typed answer once for the questions it answered", () => {
     const typed = {
       outcome: "answered",

@@ -13,7 +13,7 @@ from onyx.server.query_and_chat.models import ChatSessionDetails
 
 class UserFileSnapshot(BaseModel):
     id: UUID
-    temp_id: str | None = None  # Client-side temporary ID for optimistic updates
+    temp_id: str | None = None
     name: str
     project_id: int | None = None
     user_id: UUID | None
@@ -97,8 +97,6 @@ class UserProjectSnapshot(BaseModel):
             created_at=model.created_at,
             user_id=model.user_id,
             instructions=model.instructions,
-            # A project lists its sessions by title, so an incognito chat would
-            # surface here the same way it would in the sidebar.
             chat_sessions=[
                 ChatSessionDetails.from_model(chat)
                 for chat in model.chat_sessions

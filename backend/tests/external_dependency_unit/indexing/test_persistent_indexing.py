@@ -49,17 +49,11 @@ from tests.external_dependency_unit.indexing_helpers import (
     make_cc_pair,
 )
 
-# ---------------------------------------------------------------------------
-# Mock checkpointed connector with configurable failure behavior
-# ---------------------------------------------------------------------------
-
 
 class _MockCheckpoint(ConnectorCheckpoint):
     """Minimal checkpoint type for the mock connector."""
 
 
-# Module-level config so the connector instance (constructed by the factory
-# with empty kwargs) can pick up test-specific behavior.
 _MOCK_BEHAVIOR: dict[str, Any] = {
     "docs": [],
     "failures": [],
@@ -116,11 +110,6 @@ class MockCheckpointedConnector(CheckpointedConnector[_MockCheckpoint]):
         yield from []
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
 def _make_doc(doc_id: str) -> Document:
     return Document(
         id=doc_id,
@@ -143,9 +132,6 @@ def _seed_attempt(db_session: Session) -> tuple[int, int, int]:
 
     Returns (cc_pair_id, search_settings_id, index_attempt_id)."""
     cc_pair = make_cc_pair(db_session)
-    # `make_cc_pair` defaults the connector's input_type to LOAD_STATE, but our
-    # mock implements CheckpointedConnector — which the factory only accepts
-    # under POLL. Override before the entrypoint runs.
     cc_pair.connector.input_type = InputType.POLL
     db_session.commit()
 
@@ -179,7 +165,6 @@ def _seed_attempt(db_session: Session) -> tuple[int, int, int]:
 def _teardown_attempt(
     db_session: Session, cc_pair_id: int, search_settings_id: int, attempt_id: int
 ) -> None:
-    # IndexAttemptError FKs index_attempt; drop child rows first.
     db_session.query(IndexAttemptError).filter(
         IndexAttemptError.index_attempt_id == attempt_id
     ).delete(synchronize_session="fetch")
@@ -201,11 +186,6 @@ def _teardown_attempt(
         cleanup_cc_pair(db_session, cc_pair)
 
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
-
-
 @pytest.fixture
 def register_mock_connector(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """Inject MockCheckpointedConnector into the production factory cache."""
@@ -219,11 +199,6 @@ def register_mock_connector(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
         yield
     finally:
         _reset_mock_behavior()
-
-
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
 
 
 def test_unhandled_exception_default_marks_attempt_failed(
@@ -255,8 +230,6 @@ def test_unhandled_exception_default_marks_attempt_failed(
         assert attempt.status == IndexingStatus.FAILED
 
         errors = get_index_attempt_errors(attempt_id, db_session)
-        # No persistent-mode catch-all recorded — only what the connector
-        # itself yielded (none here).
         assert len(errors) == 0
     finally:
         _teardown_attempt(db_session, cc_pair_id, search_settings_id, attempt_id)
@@ -298,7 +271,6 @@ def test_unhandled_exception_persistent_mode_still_marks_failed(
         assert attempt is not None
         assert attempt.status == IndexingStatus.FAILED
 
-        # No generic catch-all was triggered; no entity-level failure rows.
         errors = get_index_attempt_errors(attempt_id, db_session)
         assert len(errors) == 0
     finally:
@@ -322,14 +294,12 @@ def test_threshold_disabled_in_persistent_mode(
 
     cc_pair_id, search_settings_id, attempt_id = _seed_attempt(db_session)
 
-    # 10 yielded failures, no docs — would trip >3-failures-AND->10%-ratio.
     _MOCK_BEHAVIOR["failures"] = [
         _make_doc_failure(f"doc-{i}-{uuid4().hex[:8]}") for i in range(10)
     ]
 
     try:
         mock_app = MagicMock()
-        # No raise expected — threshold guard early-returns.
         run_docfetching_entrypoint(
             app=mock_app,
             index_attempt_id=attempt_id,
@@ -342,10 +312,8 @@ def test_threshold_disabled_in_persistent_mode(
         assert attempt is not None
         assert attempt.status != IndexingStatus.FAILED
 
-        # All 10 failures recorded.
         errors = get_index_attempt_errors(attempt_id, db_session)
         assert len(errors) == 10
-        # All are document failures (what the connector yielded).
         for err in errors:
             assert err.document_id is not None
             assert err.entity_id is None

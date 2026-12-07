@@ -125,8 +125,6 @@ def _update_user_record(
         wait_for_lock_s=SQ_USER_RECORD_LOCK_TIMEOUT_S,
         logger=logger,
     ):
-        # Read Postgres, not the cache: an unlocked reader can refill the
-        # cache with an older value after a locked writer has saved.
         record = update(load_user_record(user_id, refresh_cache=True))
         get_kv_store().store(
             KV_SUGGESTED_QUESTIONS_USER_KEY.format(user_id),
@@ -137,7 +135,6 @@ def _update_user_record(
 
 def record_seen(user_id: UUID, now: datetime) -> UserRecord:
     def mark(record: UserRecord) -> UserRecord:
-        # Two tabs can take the lock out of order; never move the time back.
         if record.last_seen_at is not None and record.last_seen_at >= now:
             return record
         return record.model_copy(update={"last_seen_at": now})

@@ -29,10 +29,7 @@ func (a *AgentEgress) Attach(vm agent.VM, info agent.ProcInfo) error {
 		return errors.New("VM has no vsock socket path")
 	}
 	path := info.VsockUDS + "_" + strconv.Itoa(GuestPort)
-	// Close a listener of an earlier VM first: closing it later would
-	// remove the new socket file.
 	a.Relay.Detach(vm.SandboxID)
-	// A previous agent process may have left the socket file.
 	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}

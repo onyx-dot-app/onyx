@@ -18,9 +18,6 @@ const opalRoot = resolve(root, "..", "opal");
 const run = (script, extra = []) =>
   spawn("bun", ["run", script, ...extra], { cwd: root, stdio: "inherit" });
 
-// Rebuild tokens, then re-inline them into Opal's dist/root.css. Opal bakes shared's
-// CSS in at build time, so the web dev server only sees a token change once Opal is
-// re-bundled. bundle-css.mjs is pure Node and fast, so chaining it here is cheap.
 function rebuildTokens() {
   spawn("bun", ["run", "build:tokens"], { cwd: root, stdio: "inherit" }).on(
     "exit",
@@ -35,8 +32,8 @@ function rebuildTokens() {
   );
 }
 
-rebuildTokens(); // initial token build (+ Opal re-inline)
-run("build:ts", ["--", "--watch", "--preserveWatchOutput"]); // incremental TS watch
+rebuildTokens();
+run("build:ts", ["--", "--watch", "--preserveWatchOutput"]);
 
 let timer;
 watch(resolve(root, "tokens"), { recursive: true }, (_event, file) => {

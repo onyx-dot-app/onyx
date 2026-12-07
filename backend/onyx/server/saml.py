@@ -18,9 +18,6 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# Azure AD / Entra ID often returns the email attribute under different keys.
-# Keep a list of common variations so we can fall back gracefully if the IdP
-# does not send the plain "email" attribute name.
 EMAIL_ATTRIBUTE_KEYS = {
     "email",
     "emailaddress",
@@ -52,30 +49,18 @@ async def upsert_saml_user(email: str) -> User:
             async with get_user_manager_context(user_db) as user_manager:
                 try:
                     user = await user_manager.get_by_email(email)
-                    # If user has a non-authenticated account type, treat as non-existent
                     if not user.account_type.is_web_login():
                         raise exceptions.UserNotExists()
                     return user
                 except exceptions.UserNotExists:
                     logger.info("Creating user from SAML login")
 
-                # Generate a secure random password meeting validation requirements
-                # We use a secure random password since we never need to know what it is
-                # (SAML users authenticate via their IdP)
                 secure_random_password = "".join(
                     [
-                        # Ensure minimum requirements are met
-                        secrets.choice(
-                            string.ascii_uppercase
-                        ),  # at least one uppercase
-                        secrets.choice(
-                            string.ascii_lowercase
-                        ),  # at least one lowercase
-                        secrets.choice(string.digits),  # at least one digit
-                        secrets.choice(
-                            "!@#$%^&*()-_=+[]{}|;:,.<>?"
-                        ),  # at least one special
-                        # Fill remaining length with random chars (mix of all types)
+                        secrets.choice(string.ascii_uppercase),
+                        secrets.choice(string.ascii_lowercase),
+                        secrets.choice(string.digits),
+                        secrets.choice("!@#$%^&*()-_=+[]{}|;:,.<>?"),
                         "".join(
                             secrets.choice(
                                 string.ascii_letters
@@ -87,17 +72,11 @@ async def upsert_saml_user(email: str) -> User:
                     ]
                 )
 
-                # Create the user with SAML-appropriate settings.
-                # UserManager.create triggers fastapi-users' on_after_register,
-                # which places the user in the Admin default group if they are
-                # the first user in the tenant (or their email is in
-                # get_default_admin_user_emails()) and the Basic default group
-                # otherwise — this replaces the old explicit role assignment.
                 user = await user_manager.create(
                     UserCreate(
                         email=email,
-                        password=secure_random_password,  # Pass raw password, not hash
-                        is_verified=True,  # SAML users are pre-verified by their IdP
+                        password=secure_random_password,
+                        is_verified=True,
                     ),
                 )
 
@@ -108,9 +87,6 @@ async def prepare_from_fastapi_request(request: Request) -> dict[str, Any]:
     if request.client is None:
         raise ValueError("Invalid request for SAML")
 
-    # Derive http_host, server_port and https from WEB_DOMAIN (a trusted env var)
-    # instead of X-Forwarded-* headers, which can be spoofed by an attacker
-    # to poison SAML redirect URLs (host header poisoning).
     parsed_domain = urlparse(WEB_DOMAIN)
     http_host = parsed_domain.hostname or request.client.host
     server_port = parsed_domain.port or (443 if parsed_domain.scheme == "https" else 80)
@@ -119,19 +95,14 @@ async def prepare_from_fastapi_request(request: Request) -> dict[str, Any]:
         "http_host": http_host,
         "server_port": server_port,
         "script_name": request.url.path,
-        # OneLogin assumes HTTPS only on port 443, so without this an HTTPS
-        # WEB_DOMAIN on another port fails the Destination check.
         "https": "on" if parsed_domain.scheme == "https" else "off",
         "post_data": {},
         "get_data": {},
     }
 
-    # Handle query parameters (for GET requests)
     if request.query_params:
         rv["get_data"] = dict(request.query_params)
 
-    # A SAMLResponse is only read from a POST body: the redirect binding is not
-    # permitted for responses, and a query string lands in access logs.
     if request.method == "POST":
         form_data = await request.form()
         if "SAMLResponse" in form_data:
@@ -160,7 +131,6 @@ def _sanitize_relay_state(candidate: str | None) -> str | None:
     if "\\" in relay_state:
         return None
 
-    # Reject colon before query/fragment to match frontend validation
     path_portion = relay_state.split("?", 1)[0].split("#", 1)[0]
     if ":" in path_portion:
         return None

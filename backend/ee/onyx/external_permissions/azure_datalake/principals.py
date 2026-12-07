@@ -23,7 +23,6 @@ from onyx.access.models import ExternalAccess
 class PrincipalKind(str, Enum):
     USER = "user"
     GROUP = "group"
-    # Every user of the tenant: the ACL ``other`` class.
     EVERYONE = "everyone"
 
 
@@ -35,7 +34,6 @@ class PrincipalTerm(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     kind: PrincipalKind
-    # The Entra object id. Empty for EVERYONE.
     principal_id: str = ""
     excluded_users: frozenset[str] = frozenset()
     excluded_groups: frozenset[str] = frozenset()
@@ -71,7 +69,6 @@ class ExpansionLimitError(Exception):
     """Exact access needs more entries than one document can hold."""
 
 
-# No document can list more users, so a larger group intersection fails early.
 _MAX_SHARED_MEMBERS = ExternalAccess.MAX_NUM_ENTRIES
 
 
@@ -79,7 +76,6 @@ class ResolvedPrincipals(BaseModel):
     user_emails: set[str]
     group_ids: set[str]
     everyone: bool
-    # Group and tenant terms with exclusions.
     exclusion_terms: set[PrincipalTerm]
 
 
@@ -150,7 +146,6 @@ def _intersect_terms(
     ):
         kept = a
     else:
-        # Two different groups: only their common members are in both.
         shared: frozenset[str] = directory.group_members(
             a.principal_id
         ) & directory.group_members(b.principal_id)
@@ -236,8 +231,6 @@ def intersect(
         return b
     if b == frozenset({EVERYONE_TERM}):
         return a
-    # Users are compared as sets, so an expanded side costs one membership
-    # test per user and term of the other side, not one per pair of users.
     users_a: set[str] = {t.principal_id for t in a if t.kind is PrincipalKind.USER}
     users_b: set[str] = {t.principal_id for t in b if t.kind is PrincipalKind.USER}
     others_a: list[PrincipalTerm] = [t for t in a if t.kind is not PrincipalKind.USER]

@@ -65,8 +65,6 @@ async def test_token_is_minted_against_the_target_workspace() -> None:
                 impersonate_request=SimpleNamespace(email=target_user.email),  # ty: ignore[invalid-argument-type]
                 superuser=superuser,  # ty: ignore[invalid-argument-type]
             )
-            # Checked before the test's own reset, so this is the handler's
-            # restoration and not this fixture's.
             assert SESSION_TENANT_OVERRIDE_CONTEXTVAR.get() == _SUPERUSER_TENANT
     finally:
         SESSION_TENANT_OVERRIDE_CONTEXTVAR.reset(context_token)

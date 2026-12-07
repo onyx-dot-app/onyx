@@ -56,7 +56,6 @@ describe("redactEventUrls", () => {
     expect(result?.$set_once?.$initial_current_url).toBe(
       "https://onyx.example.com/auth/magic-link?token=redacted"
     );
-    // Only URL properties are touched.
     expect(result?.properties.other).toBe("token=abc");
     expect(result?.properties.$referrer).toBe("https://mail.example.com/");
   });
@@ -68,7 +67,6 @@ describe("redactEventUrls", () => {
 
 describe("redactCapturedRequest", () => {
   test("hides the token in the URL a replay records, keeping the rest", () => {
-    // The recorder passes the page URL as a bare `{ name }`.
     const request = {
       name: "https://onyx.example.com/auth/magic-link?token=abc",
       method: "GET",

@@ -49,7 +49,6 @@ interface ScopeSelectorProps {
   disabled: boolean;
 }
 
-// Data-driven from the /scopes payload, so new scopes need no change here.
 function ScopeSelector({
   scopeOptions,
   selectedScopes,
@@ -89,7 +88,6 @@ function ScopeSelector({
     );
   }
 
-  // scope -> label of a selected scope that implies it (so it's auto-included).
   const lockedBy = new Map<string, string>();
   for (const scope of selectedScopes) {
     const option = scopeOptions.find((o) => o.scope === scope);
@@ -97,7 +95,6 @@ function ScopeSelector({
   }
 
   return (
-    // Two groups per row in the modal: each group starts at 12rem and grows.
     <Section
       flexDirection="row"
       justifyContent="start"
@@ -152,7 +149,6 @@ function ScopeSelector({
                         })
                       : option.label}
                   </Text>
-                  {/* Fixed 2-line slot so every row is the same height. */}
                   <div className="h-8 overflow-hidden">
                     <Text
                       as="p"
@@ -402,8 +398,6 @@ export function usePATCreation({
     createModal.toggle(true);
   }, [reset, createModal.toggle]);
 
-  // The next open resets the draft, so the modal keeps its content while it
-  // animates out.
   const closeTokenModal = useCallback(() => {
     createModal.toggle(false);
   }, [createModal.toggle]);

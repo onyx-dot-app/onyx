@@ -1,5 +1,3 @@
-// Visual wrapper for one timeline step — rail icon + connector, tint/error surface, header, body.
-// Hover dropped: the node icon rests at text-02. The renderer supplies icon/header/content.
 import type { ReactNode } from "react";
 import { View } from "react-native";
 
@@ -26,7 +24,6 @@ export interface StepContainerProps {
   hideHeader?: boolean;
   collapsedIcon?: IconFunctionComponent;
   noPaddingRight?: boolean;
-  // Render without the rail (nested/parallel content).
   withRail?: boolean;
   surfaceBackground?: TimelineSurfaceBackground;
 }

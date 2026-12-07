@@ -151,10 +151,7 @@ from shared_configs.configs import MODEL_SERVER_HOST, MODEL_SERVER_PORT
 
 logger = setup_logger()
 
-# How often a copy that waits for its write checks for pod shutdown.
 _SLOT_CHECK_SECONDS = 1.0
-# The most writes of one dedupe copy: other writers can take names after
-# the listing.
 _MATERIALIZE_NAME_TRIES = 5
 
 
@@ -291,10 +288,7 @@ def publish(
     published: list[PublishedFile] = []
     try:
         with artifact_errors("The publish"):
-            # The turn's chat session is the root chat's, whose readers
-            # may download the files; subagent runs share it.
             ref = turn.start_call()
-            # The budget starts once the first read has woken the VM.
             render_until: float | None = None
             for requested in files:
                 cancellation.check()
@@ -314,8 +308,6 @@ def publish(
                     if artifact is not None and requested.title is None
                     else _short_text(requested.title, PUBLISH_FILES_MAX_TITLE_CHARS)
                 )
-                # A file with no render still publishes. Once the budget is
-                # spent, no render looks up its file or logs.
                 rendered: RenderedPreview | None = None
                 if (
                     posixpath.splitext(path)[1].lower() in RENDER_PREVIEW_SUFFIXES
@@ -353,13 +345,10 @@ def publish(
                         ),
                     )
                 )
-            # A Stop during the last copy publishes nothing.
             cancellation.check()
     except BaseException:
         # A failed clean-up must not replace the call's own error or Stop.
         try:
-            # An indexing beat may have indexed an artifact that the
-            # clean-up deletes.
             delete_chat_artifacts_from_index(
                 delete_unpublished_chat_artifacts(published)
             )
@@ -533,8 +522,6 @@ def materialize(
         )
         for item in arguments.items
     ]
-    # Each copy to make: its index, file, directory, name, and whether
-    # the name is the file's chat file name.
     copies: list[tuple[int, ListedArtifact, str, str, bool]] = []
     with artifact_errors("The copy"):
         with get_session_with_current_tenant() as db_session:
@@ -572,20 +559,13 @@ def materialize(
             ref = turn.start_call()
             files = turn.sandbox.session_files(ref)
         pool = file_copies.file_copy_pool()
-        # Each listed directory: the size of each regular file by name, None
-        # for any other entry, and whether the listing is cut. The names that
-        # this call wrote or found taken join it.
         listings: dict[str, tuple[dict[str, int | None], bool]] = {}
-        # Why the sandbox stopped responding, once it did.
         stopped: str | None = None
         for index, file, item_directory, name, prefixed in copies:
-            # Before each item, as a cached or refused item writes nothing.
             cancellation.check()
             try:
                 if stopped is not None:
                     raise tool_error(f"The copy failed: {stopped}; try again")
-                # The listing is a snapshot, and a cut one can miss a file at
-                # the name, so these writes never replace a file.
                 no_replace = not prefixed and destination.conflict_policy != "overwrite"
                 with artifact_errors("The copy"):
                     if (prefixed or no_replace) and item_directory not in listings:
@@ -611,13 +591,8 @@ def materialize(
                             },
                             listing.truncated,
                         )
-                # An overwrite outside the chat file names needs no listing.
                 names, truncated = listings.get(item_directory, ({}, False))
-                # In place, as file_copies.in_place: a regular file of the
-                # file's size.
                 cached = prefixed and names.get(name) == file.file_size_bytes
-                # Each candidate is cut to fit the name limits; partial binds
-                # the requested name, which the loop below rebinds.
                 numbered = partial(safe_file_name, (name,))
                 free_names = (
                     candidate
@@ -654,8 +629,6 @@ def materialize(
                         lambda: cancellation.cancelled,
                         lambda _files, failure, done=written: done.set_result(failure),
                     )
-                    # The wait has no timeout: the write's tries have theirs,
-                    # and pod shutdown drops a queued write.
                     while True:
                         try:
                             failure = wait_for_future(
@@ -673,8 +646,6 @@ def materialize(
                         raise tool_error(
                             f"The copy failed: {failure.reason}; try again"
                         )
-                    # A written name holds the file's size, so the same file
-                    # again is cached.
                     names[name] = file.file_size_bytes if failure is None else None
                     if failure is None:
                         break
@@ -799,7 +770,6 @@ def delete_approval_details(
     ]
     if not deletes:
         return None
-    # Each artifact's or unresolved target's card name and line
     entries: dict[UUID | str, tuple[str, str]] = {}
     also: list[JsonValue] = []
     try:
@@ -820,7 +790,6 @@ def delete_approval_details(
                         entries[given] = (given, f"{given} (not found yet)")
                         continue
                     name = _card_path(shown_artifact(newest))
-                    # The delete of a newer version removes the whole file.
                     entries[given] = (
                         name,
                         f"{name} (version {target.version_number} not published "
@@ -832,7 +801,6 @@ def delete_approval_details(
                     )
                     continue
                 name = _card_path(file)
-                # A lookup always sets the newest version.
                 versions = file.latest_version_number
                 entries[file.library_file_id] = (
                     name,
@@ -972,7 +940,6 @@ def manage(
                         with get_session_with_current_tenant() as db_session:
                             rename_chat_artifact(db_session, file.library_file_id, name)
                             db_session.commit()
-                            # The target can name an older version.
                             newest = _published_file(
                                 db_session,
                                 user_id,
@@ -1020,10 +987,6 @@ def manage(
     return ManageResults(results=results)
 
 
-# Room in a read or find item's JSON for the numbers that its lines,
-# text or matches set (total_lines, total_pages, start_line, end_line,
-# next_start_line, total_matches_seen, next_match_offset, reached_line); the
-# empty item shows them as 0, null or not at all.
 _ITEM_NUMBERS_CHARS = 64
 
 
@@ -1234,7 +1197,6 @@ def find(user_id: UUID, arguments: LibraryFindArguments) -> ArtifactsFound:
     return result
 
 
-# How much text a snippet keeps before the first query word that it shows.
 _SNIPPET_LEAD_CHARS = 60
 
 
@@ -1266,7 +1228,6 @@ def search_snippet(
             match_start, match_end = min(found)
             start = match_start - _SNIPPET_LEAD_CHARS
             word_start = text.rfind(" ", 0, start) + 1
-            # "…" and the text up to the match's end fit before the cut.
             if word_start and 1 + match_end - word_start < (
                 LIBRARY_SEARCH_SNIPPET_MAX_CHARS
             ):
@@ -1377,9 +1338,6 @@ def search_artifacts(
         for index, query in enumerate(queries)
         if not DISABLE_VECTOR_DB and not query.search_title_only
     ]
-    # The words of each query that a name, a title and a snippet match.
-    # Stopwords go after the split, so "What's" leaves no stray "s". An
-    # underscore splits words, as a name's other separators do.
     term_sets = [
         strip_stopwords(" ".join(words)) or words
         for words in (regex.findall(r"[^\W_]+", query.q) for query in queries)
@@ -1415,7 +1373,6 @@ def search_artifacts(
             if content_query_indices and candidates:
                 search_settings = get_current_search_settings(db_session)
                 document_index = get_default_document_index(search_settings, None)
-                # The other sorts search by keyword only and embed no query.
                 if arguments.sort == "relevance":
                     embedding_model = EmbeddingModel.from_db_model(
                         search_settings=search_settings,
@@ -1447,15 +1404,12 @@ def search_artifacts(
                 ]
             )
             chunks_by_query = dict(zip(content_query_indices, chunk_sets, strict=True))
-    # Each file's chunks by the index of the query that found them, best
-    # first, with that query's words.
     chunks_of: dict[UUID, dict[int, list[tuple[InferenceChunk, list[str]]]]] = (
         defaultdict(dict)
     )
     rankings: list[list[UUID]] = []
     for index, terms in enumerate(term_sets):
         if index in chunks_by_query:
-            # The files that the query's chunks found, by their best chunk.
             found: dict[UUID, None] = {}
             for chunk in chunks_by_query[index]:
                 artifact_id = by_document_id.get(chunk.document_id)
@@ -1496,7 +1450,6 @@ def search_artifacts(
             "name": lambda hit: hit.file.file_name.casefold(),
             "size": lambda hit: hit.file.file_size_bytes,
         }[arguments.sort]
-        # Stable: equal keys keep their relevance order.
         hits.sort(key=sort_key, reverse=arguments.sort_order == "desc")
     shown = hits[offset : offset + top_k]
     if arguments.result_format == "snippets":

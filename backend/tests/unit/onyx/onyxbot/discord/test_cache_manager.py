@@ -184,7 +184,7 @@ class TestCacheUpdates:
 
         mock_config = MagicMock()
         mock_config.guild_id = 111111
-        mock_config.enabled = False  # Disabled!
+        mock_config.enabled = False
 
         with (
             patch("onyx.onyxbot.discord.cache.get_session_with_tenant") as mock_session,
@@ -199,7 +199,6 @@ class TestCacheUpdates:
 
             await cache.refresh_guild(111111, "tenant1")
 
-        # Should not be added because it's disabled
         assert cache.get_tenant(111111) is None
 
     def test_remove_guild(self) -> None:
@@ -242,7 +241,6 @@ class TestThreadSafety:
         def slow_refresh(tenant_id: str, cached_key: str | None) -> TenantDiscordData:  # noqa: ARG001
             nonlocal call_count
             call_count += 1
-            # Simulate slow operation (sync: runs in the refresh thread pool)
             time.sleep(0.01)
             return TenantDiscordData([111111], "api_key")
 
@@ -257,14 +255,12 @@ class TestThreadSafety:
             ),
             patch.object(cache, "_load_tenant_data", side_effect=slow_refresh),
         ):
-            # Run multiple concurrent refreshes
             await asyncio.gather(
                 cache.refresh_all(),
                 cache.refresh_all(),
                 cache.refresh_all(),
             )
 
-        # Each refresh should complete without error
         assert cache.is_initialized is True
 
     @pytest.mark.asyncio
@@ -283,7 +279,6 @@ class TestThreadSafety:
                 cache._guild_tenants[200000 + i] = f"tenant{i}"
                 await asyncio.sleep(0.001)
 
-        # Should not raise any exceptions
         await asyncio.gather(read_loop(), write_loop())
 
 
@@ -361,9 +356,7 @@ class TestAPIKeyProvisioning:
 
             await cache.refresh_all()
 
-        # Should NOT call create because key is already cached
         mock_create.assert_not_called()
-        # Cached key should be preserved after refresh
         assert cache.get_api_key("tenant1") == "cached_key"
 
 
@@ -375,7 +368,6 @@ class TestGatedTenantHandling:
         """Gated tenant's guilds are not loaded."""
         cache = DiscordCacheManager()
 
-        # tenant2 is gated
         gated_tenants = {"tenant2"}
 
         mock_config_t1 = MagicMock()
@@ -387,8 +379,7 @@ class TestGatedTenantHandling:
         mock_config_t2.enabled = True
 
         def mock_get_configs(db: MagicMock) -> list[MagicMock]:  # noqa: ARG001
-            # Track which tenant this was called for
-            return [mock_config_t1]  # Always return same for simplicity
+            return [mock_config_t1]
 
         with (
             patch(
@@ -415,9 +406,7 @@ class TestGatedTenantHandling:
 
             await cache.refresh_all()
 
-        # Only tenant1 should be loaded (tenant2 is gated)
         assert "tenant1" in cache._api_keys and 111111 in cache._guild_tenants
-        # tenant2's guilds should NOT be in cache
         assert "tenant2" not in cache._api_keys and 222222 not in cache._guild_tenants
 
     @pytest.mark.asyncio
@@ -464,7 +453,7 @@ class TestGatedTenantHandling:
             ),
             patch(
                 "onyx.onyxbot.discord.cache.fetch_ee_implementation_or_noop",
-                return_value=lambda: set(),  # No gated tenants
+                return_value=lambda: set(),
             ),
             patch("onyx.onyxbot.discord.cache.get_session_with_tenant") as mock_session,
             patch(
@@ -515,6 +504,5 @@ class TestCacheErrorHandling:
         ):
             await cache.refresh_all()
 
-        # Should still complete and load tenant2
-        assert call_count == 2  # Both tenants attempted
+        assert call_count == 2
         assert cache.get_tenant(222222) == "tenant2"

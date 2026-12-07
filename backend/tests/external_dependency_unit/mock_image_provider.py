@@ -73,12 +73,10 @@ class MockImageGenerationProvider(
         if delay > 0.0:
             try:
                 asyncio.get_running_loop()
-                # Event loop is running - run sleep in executor to avoid blocking the event loop
                 with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
                     future = executor.submit(time.sleep, delay)
                     future.result()
             except RuntimeError:
-                # No running event loop, use regular thread sleep
                 time.sleep(delay)
 
         return ImageResponse(
@@ -114,22 +112,18 @@ def use_mock_image_generation_provider() -> Generator[
     image_gen_provider = MockImageGenerationProvider()
 
     with (
-        # Mock the image generation provider factory
         patch(
             "onyx.tools.tool_implementations.images.image_generation_tool.get_image_generation_provider",
             return_value=image_gen_provider,
         ),
-        # Mock is_available to return True so the tool is registered
         patch(
             "onyx.tools.tool_implementations.images.image_generation_tool.ImageGenerationTool.is_available",
             return_value=True,
         ),
-        # Mock the config lookup in tool_constructor to return a valid LLMConfig
         patch(
             "onyx.tools.tool_constructor._get_image_generation_config",
             return_value=_create_mock_image_generation_llm_config(),
         ),
-        # No default image config exists, so the access check would skip the tool
         patch(
             "onyx.tools.tool_constructor.can_user_generate_images",
             return_value=True,

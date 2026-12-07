@@ -4,8 +4,6 @@ import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 import { RequiredIntegrationGate } from "@tests/e2e/pages/RequiredIntegrationGate";
 import type { IntegrationCreate } from "@/lib/integrations/types";
 
-// A company-wide Required integration blocks every user, so this spec runs
-// alone in the exclusive project.
 test.describe("Required integration gate @exclusive", () => {
   test.describe.configure({ mode: "serial" });
 

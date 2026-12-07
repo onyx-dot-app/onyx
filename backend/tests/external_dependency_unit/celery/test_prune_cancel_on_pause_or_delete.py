@@ -106,7 +106,6 @@ def _prune_status(db_session: Session, pair: ConnectorCredentialPair) -> SyncSta
 def _run_deletion_beat(
     pair: ConnectorCredentialPair, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # Only this pair, without fence validation, and clear of a running beat.
     monkeypatch.setattr(
         connector_deletion_tasks,
         "get_connector_credential_pairs",
@@ -181,7 +180,6 @@ def test_deletion_stop_timeout_cancels_the_prune(
 ) -> None:
     _set_status(db_session, cc_pair, ConnectorCredentialPairStatus.DELETING)
     redis_connector = _queue_prune(db_session, cc_pair)
-    # The deletion beat already signaled stop, and its wait timed out.
     redis_connector.stop.set_fence(True)
     redis_connector.redis.set(redis_connector.stop.deadline_key, time.time() - 1)
 
@@ -220,7 +218,6 @@ def test_the_deletion_wait_keeps_the_key_older_beats_read(
     redis_connector = RedisConnector(get_current_tenant_id(), cc_pair.id)
     redis_connector.stop.set_timeout()
 
-    # Older beats treat the timeout key's presence as "still waiting".
     ttl = redis_connector.redis.ttl(redis_connector.stop.timeout_key)
     assert 0 < ttl <= redis_connector.stop.TIMEOUT_TTL
 
@@ -263,7 +260,6 @@ def test_a_new_deletion_starts_its_own_wait(
     status: ConnectorCredentialPairStatus,
     keeps_the_wait: bool,
 ) -> None:
-    # A wait left by an earlier deletion, e.g. one resumed by older code.
     _set_status(db_session, cc_pair, status)
     redis_connector = RedisConnector(get_current_tenant_id(), cc_pair.id)
     redis_connector.stop.set_timeout()
@@ -319,7 +315,6 @@ def test_prune_generator_leaves_a_newer_prune_alone(
     )
     lock_row = pruning_tasks.lock_connector_credential_pair_row
 
-    # A pause drops this run and a newer prune starts before it takes the lock.
     def _replace_then_lock(
         session: Session, cc_pair_id: int
     ) -> ConnectorCredentialPair | None:

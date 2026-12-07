@@ -10,34 +10,22 @@ import {
 import { cn } from "@opal/utils";
 import { useEscapeInterrupt } from "@/hooks/useEscapeInterrupt";
 
-// Without a reserve, the open panel is 25rem wide where its host places it.
-// With one, the panel sits over the end of the nearest positioned ancestor,
-// such as the app's workspace row, and a change of width never moves it.
 type ChatSidePanelPlacement =
   | { reserve?: undefined; covers?: undefined; className?: string }
   | {
-      // Pixels the page beside the panel gives up to it while it is open:
-      // also the panel's width beside the page
       reserve: number;
-      // The panel fills the row, over the page
       covers: boolean;
       className?: undefined;
     };
 
 type ChatSidePanelProps = ChatSidePanelPlacement & {
   open: boolean;
-  // Escape in the panel: closes it, or steps back inside it
   onEscape: () => void;
-  // Moves focus into the panel when it opens; a host that places focus
-  // itself turns this off
   focusOnOpen?: boolean;
-  // What the panel shows, such as its active tab. An element outside the
-  // panel that switches it becomes the element that closing focuses.
   shows?: string;
   children: ReactNode;
 };
 
-// Closed, beside the page, or over it
 type PanelShape = "closed" | "beside" | "covers";
 
 /**
@@ -77,8 +65,6 @@ export function ChatSidePanel({
   const wasOpenRef = useRef(open);
   const shownRef = useRef(shows);
 
-  // A layout effect, so it records the opener before a host's layout effect
-  // moves focus into the panel, as a panel that covers the page does
   useLayoutEffect(() => {
     const panel = panelRef.current;
     const wasOpen = wasOpenRef.current;
@@ -106,7 +92,6 @@ export function ChatSidePanel({
     }
     const opener = openerRef.current;
     openerRef.current = null;
-    // Only when focus was in the panel, which an inert panel drops
     const focused = document.activeElement;
     if (
       opener?.isConnected &&
@@ -116,7 +101,6 @@ export function ChatSidePanel({
     }
   }, [open, focusOnOpen, shows]);
 
-  // Esc closes only the top layer: a dialog that the panel opened first.
   useEscapeInterrupt({
     enabled: open,
     onInterrupt: onEscape,

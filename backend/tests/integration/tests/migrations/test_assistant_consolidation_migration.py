@@ -13,14 +13,12 @@ from tests.integration.common_utils.reset import downgrade_postgres, upgrade_pos
 
 def test_cold_startup_default_assistant() -> None:
     """Test that cold startup creates only the default assistant."""
-    # Start fresh at the head revision
     downgrade_postgres(
         database="postgres", config_name="alembic", revision="base", clear_data=True
     )
     upgrade_postgres(database="postgres", config_name="alembic", revision="head")
 
     with get_session_with_current_tenant() as db_session:
-        # Check only default assistant exists
         result = db_session.execute(
             text("""
                 SELECT id, name, builtin_persona, is_featured, deleted
@@ -31,7 +29,6 @@ def test_cold_startup_default_assistant() -> None:
         )
         assistants = result.fetchall()
 
-        # Should have exactly one builtin assistant
         assert len(assistants) == 1, "Should have exactly one builtin assistant"
         default = assistants[0]
         assert default[0] == 0, "Default assistant should have ID 0"
@@ -40,7 +37,6 @@ def test_cold_startup_default_assistant() -> None:
         assert default[3] is True, "Should be is_featured"
         assert default[4] is False, "Should not be deleted"
 
-        # Check tools are properly associated
         result = db_session.execute(
             text("""
                 SELECT t.name, t.display_name
@@ -54,7 +50,6 @@ def test_cold_startup_default_assistant() -> None:
         tool_names = [row[0] for row in tool_associations]
         tool_display_names = [row[1] for row in tool_associations]
 
-        # Verify all three main tools are attached
         assert "internal_search" in tool_names, (
             "Default assistant should have SearchTool attached"
         )
@@ -69,7 +64,6 @@ def test_cold_startup_default_assistant() -> None:
         )
         assert "run_python" not in tool_names, "The Python tool is retired"
 
-        # Also verify by display names for clarity
         assert "Internal Search" in tool_display_names, (
             "Default assistant should have Internal Search tool"
         )
@@ -83,7 +77,6 @@ def test_cold_startup_default_assistant() -> None:
             "Default assistant should have File Reader tool"
         )
 
-        # Should have exactly 6 tools
         assert len(tool_associations) == 5, (
             f"Default assistant should have exactly 5 tools attached, got {len(tool_associations)}"
         )

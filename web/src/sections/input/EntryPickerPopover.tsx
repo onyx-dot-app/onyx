@@ -62,9 +62,6 @@ function EntryPickerPopover({
     setSelectedIndex(0);
   }, [open, query]);
 
-  // SWR may revalidate while open and shrink the row count; clamp so Enter
-  // doesn't silently fall back to a different row than the one highlighted.
-  // The Manage skills footer takes the index after the last entry.
   const rowCount = flatEntries.length + (onManageSkills ? 1 : 0);
   const footerIndex = onManageSkills ? flatEntries.length : null;
 
@@ -86,7 +83,6 @@ function EntryPickerPopover({
     if (!open) return;
 
     function handleKeyDown(e: KeyboardEvent) {
-      // An IME uses these keys to compose text.
       if (e.isComposing) return;
       if (e.key === "ArrowDown") {
         e.preventDefault();
@@ -129,9 +125,6 @@ function EntryPickerPopover({
 
   if (!anchorRect) return null;
 
-  // `position: fixed` is containing-block-relative under a transformed
-  // ancestor (some app shells), so portal to body to
-  // keep the anchor's coords viewport-relative.
   if (typeof document === "undefined") return null;
 
   return createPortal(
@@ -159,7 +152,6 @@ function EntryPickerPopover({
         align="start"
         width={70}
         onOpenAutoFocus={(e) => e.preventDefault()}
-        // The keydown handler above owns Esc.
         onEscapeKeyDown={(e) => e.preventDefault()}
         data-testid="skill-picker-popover"
         aria-label={t("entryPickerPopover.content.ariaLabel")}
@@ -215,7 +207,6 @@ interface BuildMenuChildrenArgs {
   groupLabels: { skills: string; apps: string; mcpServers: string };
 }
 
-// `Popover.Menu` renders a literal `null` between children as a divider.
 function buildMenuChildren({
   sections,
   selectedIndex,
@@ -361,8 +352,6 @@ interface ConnectableRowProps {
   rowIndex: number;
 }
 
-// Shared by external apps and MCP servers: identical affordances, and the
-// section header above already says which kind the row is.
 function ConnectableRow({
   logo: Logo,
   name,
@@ -377,9 +366,6 @@ function ConnectableRow({
   const unauth = !authenticated;
   return (
     <div className="cursor-pointer">
-      {/* The logo takes the icon slot rather than riding inside the label,
-          and the unauthenticated dimming becomes the muted colour mode
-          rather than opacity on a hand-rolled span. */}
       <LineItemButton
         font="main-ui-action"
         presentational

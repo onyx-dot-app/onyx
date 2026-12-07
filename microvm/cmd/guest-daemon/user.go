@@ -8,16 +8,14 @@ import (
 	"github.com/onyx-dot-app/onyx/microvm/internal/guestd/files"
 )
 
-// Env defaults when the image has no passwd entry for the command user.
 const (
 	fallbackHome = "/home/onyx"
 	fallbackName = "sandbox"
 )
 
-// account is the passwd and group data of a uid; empty fields when unknown.
 type account struct {
 	name, home string
-	groups     []string // supplementary gids
+	groups     []string
 }
 
 func lookupAccount(uid int) account {
@@ -32,14 +30,11 @@ func lookupAccount(uid int) account {
 	return account{name: u.Username, home: u.HomeDir, groups: groups}
 }
 
-// commandIdentity is the user that commands run as, and its env.
 type commandIdentity struct {
 	cred *syscall.Credential
-	env  map[string]string // HOME, USER, LOGNAME
+	env  map[string]string
 }
 
-// parseCommandUser reads --command-user ("uid:gid"). Empty: nil, commands
-// run as the daemon (root).
 func parseCommandUser(spec string, lookup func(uid int) account) (*commandIdentity, error) {
 	owner, err := files.ParseOwner(spec)
 	if err != nil || owner == nil {

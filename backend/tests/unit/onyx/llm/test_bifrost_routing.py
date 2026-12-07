@@ -47,7 +47,6 @@ def test_chat_completions_mode_routes_via_openai_with_v1_base() -> None:
     kwargs = _completion_kwargs(llm)
     assert kwargs["custom_llm_provider"] == "openai"
     assert kwargs["base_url"] == "https://bifrost.example.com/v1"
-    # OpenAI-compatible proxies send a bare model name.
     assert kwargs["model"] == "openai.gpt-6.1-sol"
 
 
@@ -57,7 +56,6 @@ def test_chat_completions_mode_coerces_bare_base_to_v1() -> None:
 
 
 def test_default_mode_is_chat_completions() -> None:
-    # No mode key (every pre-existing provider) -> old behavior preserved.
     llm = _make_bifrost_llm(None)
     assert llm._api_surface is LlmApiSurface.OPENAI_CHAT_COMPLETIONS
     assert llm._custom_llm_provider == "openai"
@@ -80,7 +78,6 @@ def test_responses_mode_prefixes_model_and_keeps_v1_base() -> None:
     kwargs = _completion_kwargs(llm)
     assert kwargs["custom_llm_provider"] == "openai"
     assert kwargs["base_url"] == "https://bifrost.example.com/v1"
-    # The prefix drives litellm's bridge; it is stripped before the wire call.
     assert kwargs["model"] == "responses/openai.gpt-6.1-sol"
 
 

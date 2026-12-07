@@ -29,12 +29,8 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# HubSpot's token response omits the granted scopes, so the actual per-user
-# grant (which diverges under `optional_scope`) is read from the token-info
-# endpoint, which returns a `scopes` array.
 _TOKEN_INFO_URL = "https://api.hubapi.com/oauth/v1/access-tokens/{access_token}"
 
-# Bounded so a slow/hung token-info call can't pin the OAuth connect flow.
 _TOKEN_INFO_TIMEOUT_SECONDS = 15.0
 
 
@@ -139,8 +135,6 @@ _ENDPOINTS: list[EndpointSpec] = [
 ]
 
 
-# `oauth` is mandatory for the auth-code flow; the reads cover the CRM objects
-# this provider catalogs. Every HubSpot tier can grant these.
 _REQUIRED_SCOPES = [
     "oauth",
     "crm.objects.owners.read",
@@ -149,9 +143,6 @@ _REQUIRED_SCOPES = [
     "crm.objects.deals.read",
 ]
 
-# Optional, read-only/free tiers can't grant writes, and HubSpot
-# fails the whole authorize page on any ungrantable required scope. As optional
-# scopes it drops what the account lacks, so everyone can still connect.
 _OPTIONAL_WRITE_SCOPES = [
     "crm.objects.contacts.write",
     "crm.objects.companies.write",
@@ -215,10 +206,6 @@ class HubspotProvider(OAuthExternalAppProvider, OnyxManagedExtApp):
     def classify_token_response(
         self, response: requests.Response, body: dict[str, Any]
     ) -> str | None:
-        # HubSpot's token endpoint returns a non-2xx with a machine-readable
-        # `status` (e.g. `BAD_REFRESH_TOKEN`, `BAD_AUTH_CODE`) rather than the
-        # OAuth `error` field the generic helper looks for. Surface that code so
-        # terminal-vs-transient classification can match it.
         if (
             response.status_code >= 400
             and isinstance(body, dict)
@@ -238,8 +225,6 @@ class HubspotProvider(OAuthExternalAppProvider, OnyxManagedExtApp):
             "access_token": access_token,
             "token_type": response_data.get("token_type"),
         }
-        # HubSpot always returns a rotating refresh token and an expiry; keep
-        # them so the lazy-refresh path can mint fresh access tokens.
         if response_data.get("refresh_token"):
             creds["refresh_token"] = response_data["refresh_token"]
         if response_data.get("expires_in"):

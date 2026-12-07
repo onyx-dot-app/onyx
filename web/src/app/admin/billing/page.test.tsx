@@ -32,8 +32,6 @@ const mockClaimLicense = jest.fn() as jest.Mock;
 const mockRefreshBilling = jest.fn() as jest.Mock;
 const mockRefreshLicense = jest.fn() as jest.Mock;
 
-// ---- Mocks ----
-
 jest.mock("next/navigation", () => ({
   ...jest.requireActual<typeof import("@tests/setup/mocks/nextNavigation")>(
     "@tests/setup/mocks/nextNavigation"
@@ -121,11 +119,8 @@ jest.mock("@/lib/constants", () => ({
   NEXT_PUBLIC_CLOUD_ENABLED: false,
 }));
 
-// ---- Import after mocks ----
 import BillingPage from "./page";
 import { useBillingInformation, useLicense } from "@/lib/billing";
-
-// ---- Test helpers ----
 
 function setupHooks() {
   (useBillingInformation as jest.Mock).mockReturnValue({
@@ -141,18 +136,13 @@ function setupHooks() {
   });
 }
 
-// ---- Tests ----
-
 describe("BillingPage: handleBillingReturn retry logic", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     jest.useFakeTimers();
     setupHooks();
-    // Default: no billing-return params
     mockSearchParams.get.mockReturnValue(null);
-    // Clear any activating state from prior tests
     sessionStorage.clear();
-    // `go()` skips a navigation to the URL it is already on.
     window.history.replaceState(null, "", "/");
   });
 
@@ -179,7 +169,6 @@ describe("BillingPage: handleBillingReturn retry logic", () => {
     });
     expect(mockRouter.refresh).toHaveBeenCalled();
     expect(mockRefreshBilling).toHaveBeenCalled();
-    // URL cleaned up after checkout return
     expect(mockRouter.replace).toHaveBeenCalledWith("/admin/billing", {
       scroll: false,
     });
@@ -202,7 +191,6 @@ describe("BillingPage: handleBillingReturn retry logic", () => {
     await waitFor(() => {
       expect(mockClaimLicense).toHaveBeenCalledTimes(2);
     });
-    // On eventual success, router and billing should be refreshed
     expect(mockRouter.refresh).toHaveBeenCalled();
     expect(mockRefreshBilling).toHaveBeenCalled();
   });
@@ -211,7 +199,6 @@ describe("BillingPage: handleBillingReturn retry logic", () => {
     mockSearchParams.get.mockImplementation((key: string) =>
       key === "session_id" ? "cs_all_fail" : null
     );
-    // All 3 attempts fail
     mockClaimLicense.mockRejectedValue(new Error("Webhook not processed yet"));
 
     const consoleSpy = jest
@@ -227,13 +214,10 @@ describe("BillingPage: handleBillingReturn retry logic", () => {
     await waitFor(() => {
       expect(mockClaimLicense).toHaveBeenCalledTimes(3);
     });
-    // User stays on plans view with the activating banner
     await waitFor(() => {
       expect(screen.getByTestId("plans-view")).toBeInTheDocument();
     });
-    // refreshBilling still fires so billing state is up to date
     expect(mockRefreshBilling).toHaveBeenCalled();
-    // Failure is logged
     expect(consoleSpy).toHaveBeenCalledWith(
       expect.stringContaining("Failed to sync license after billing return"),
       expect.any(Error)
@@ -256,7 +240,6 @@ describe("BillingPage: handleBillingReturn retry logic", () => {
 
     await waitFor(() => {
       expect(mockClaimLicense).toHaveBeenCalledTimes(1);
-      // No session_id for portal returns — called with undefined
       expect(mockClaimLicense).toHaveBeenCalledWith(undefined);
     });
     expect(mockRefreshBilling).toHaveBeenCalled();
@@ -324,7 +307,6 @@ describe("BillingPage: handleBillingReturn retry logic", () => {
 
     render(<BillingPage />);
 
-    // Flush React effects — banner is visible from lazy state init, no timer advancement needed
     await act(async () => {});
 
     expect(screen.getByTestId("activating-banner")).toBeInTheDocument();
@@ -355,16 +337,13 @@ describe("BillingPage: handleBillingReturn retry logic", () => {
       String(Date.now() + 120_000)
     );
     mockSearchParams.get.mockReturnValue(null);
-    // Poll attempt succeeds
     mockClaimLicense.mockResolvedValueOnce({ success: true });
 
     render(<BillingPage />);
 
-    // Flush effects — banner visible from lazy state init
     await act(async () => {});
     expect(screen.getByTestId("activating-banner")).toBeInTheDocument();
 
-    // Advance past one poll interval (15s)
     await act(async () => {
       await jest.advanceTimersByTimeAsync(15_000);
     });
@@ -388,7 +367,6 @@ describe("BillingPage: handleBillingReturn retry logic", () => {
 
     render(<BillingPage />);
 
-    // Flush effects — banner visible from lazy state init
     await act(async () => {});
     expect(screen.getByTestId("activating-banner")).toBeInTheDocument();
 

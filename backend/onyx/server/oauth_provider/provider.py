@@ -140,8 +140,6 @@ def validate_public_oauth_client(client: OAuthClientInformationFull) -> None:
         raise ValueError("Between one and ten redirect URIs are required")
     for redirect_uri in client.redirect_uris:
         validate_oauth_url(str(redirect_uri), allow_query=True)
-    # Clients may advertise grants we do not serve (Claude lists jwt-bearer);
-    # the token endpoint rejects those, so only the code flow is required here.
     if (
         "authorization_code" not in client.grant_types
         or "code" not in client.response_types
@@ -219,7 +217,6 @@ def _revoke_token(token: str, *, client_id: str, resource: str) -> None:
             return
         user_id = str(grant.user_id)
         grant_id = str(grant.id)
-    # The client revoked its own token, or its owner left the workspace.
     emit_audit_event(
         AuditAction.OAUTH_GRANT_REVOKE,
         AuditOutcome.SUCCESS,
@@ -281,9 +278,6 @@ class OnyxOAuthProvider(OAuthProvider):
                 AnyUrl(validate_oauth_url(uri, allow_query=True))
                 for uri in document.redirect_uris
             ]
-            # The token endpoint only serves public PKCE clients. A client that signs
-            # token requests (ChatGPT) is served as public only when no local app
-            # can receive its codes on a loopback redirect.
             if document.token_endpoint_auth_method != "none" and any(
                 is_loopback_host(urlsplit(str(uri)).hostname) for uri in redirect_uris
             ):

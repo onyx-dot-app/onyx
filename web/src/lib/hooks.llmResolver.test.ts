@@ -184,9 +184,6 @@ describe("LLM resolver helpers", () => {
       }),
     ];
 
-    // Personal default points at a provider that no longer exists (e.g. it
-    // was deleted by an admin). The admin-configured global default should
-    // win over the first provider in the list.
     const descriptor = getValidLlmDescriptorForProviders(
       structureValue("Deleted Provider", "litellm", "some-old-model"),
       providers,
@@ -269,9 +266,6 @@ describe("duplicate provider display names", () => {
   ];
 
   test("model configuration id resolves the exact row despite the shared name", () => {
-    // The stored model segment is stale on purpose: only the id branch
-    // re-derives the row's true model name, so this fails if the id path
-    // regresses to name-based resolution.
     const descriptor = getValidLlmDescriptorForProviders(
       structureValue("Gateway Dual", "bifrost", "gateway/renamed-model", 202),
       sameNameProviders

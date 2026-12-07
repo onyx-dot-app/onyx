@@ -39,7 +39,7 @@ def _fetch(api_base: str = "https://api.portkey.ai/v1") -> dict:
             request=PortkeyModelsRequest(
                 api_base=api_base,
                 api_key="pk-key",
-                provider_id=None,  # skip DB sync
+                provider_id=None,
             ),
             _=cast(User, None),
             db_session=cast(Session, None),
@@ -50,7 +50,6 @@ def _fetch(api_base: str = "https://api.portkey.ai/v1") -> dict:
 def test_embedding_and_idless_entries_dropped() -> None:
     by_name = _fetch()
     assert "text-embedding-3-large" not in by_name
-    # Only the two chat models remain (embedding + id-less entry dropped).
     assert set(by_name) == {"gpt-6-sol", "claude-sonnet-5"}
 
 
@@ -81,6 +80,5 @@ def test_results_sorted_by_name() -> None:
 
 
 def test_messages_mode_bare_base_still_fetches() -> None:
-    # Messages mode passes the bare host; the fetcher still resolves /v1/models.
     by_name = _fetch(api_base="https://api.portkey.ai")
     assert set(by_name) == {"gpt-6-sol", "claude-sonnet-5"}

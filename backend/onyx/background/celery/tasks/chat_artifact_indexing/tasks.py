@@ -64,7 +64,6 @@ def check_for_chat_artifact_indexing(self: Task, *, tenant_id: str) -> None:
         queue_length = celery_get_queue_length(
             OnyxCeleryQueues.USER_FILE_PROCESSING, celery_get_broker_client(self.app)
         )
-        # The queue is shared with user files, so the beat fills only its room.
         room = USER_FILE_PROCESSING_MAX_QUEUE_DEPTH - queue_length
         if room <= 0:
             task_logger.warning(
@@ -109,7 +108,6 @@ def process_single_chat_artifact(
     artifact_uuid = UUID(artifact_id)
     cache = get_cache_backend(tenant_id=tenant_id)
     cache.delete(chat_artifact_queued_key(artifact_uuid))
-    # A beat send while this runs finds the lock and counts no second pickup.
     lock = cache.lock(
         f"{OnyxRedisLocks.CHAT_ARTIFACT_INDEXING_LOCK_PREFIX}:{artifact_id}",
         timeout=CELERY_USER_FILE_PROCESSING_LOCK_TIMEOUT,
@@ -138,7 +136,6 @@ def process_single_chat_artifact(
             source=DocumentSource.CHAT_ARTIFACT,
             semantic_identifier=name,
             title=name,
-            # A file too large to extract is found by its name and title.
             sections=[
                 TextSection(text=page, link=indexed.link)
                 for page in (text.pages if text is not None else [""])
@@ -163,7 +160,6 @@ def process_single_chat_artifact(
                     adapter=ChatArtifactIndexingAdapter(
                         tenant_id=tenant_id, db_session=db_session, indexed=indexed
                     ),
-                    # There is no document row to write or stamp.
                     skip_document_row_writes=True,
                     stamp_content_hash=False,
                     written_search_settings_id=search_settings.id,

@@ -47,18 +47,11 @@ CRONS = (
     "0 9 1-7 * 1#1",
     "0 9 1-3 * 1#1",
 )
-# The cron that a converted rule gives back, where it is not the stored cron.
 CANONICAL_CRONS: dict[str, str | None] = {
     "0,* 9 * * *": "* 9 * * *",
     "0 9 1-7 * 1#1": "0 9 * * 1#1",
     "0 9 1-3 * 1#1": "0 9 * * 1#1",
 }
-# Interval editor crons: the rule, the editor payload, the step between
-# fires, the pending fire, and whether its dispatch has the task offset (a row
-# saved before offsets has none). A step that divides its period (60 minutes,
-# 24 hours) keeps the fire times of the cron (None); the other steps change
-# them. DTSTART is the pending fire, or else the first fire of the cron at or
-# after creation.
 INTERVAL_CRONS: dict[
     str, tuple[str, IntervalPayload, timedelta | None, datetime | None, bool]
 ] = {
@@ -76,7 +69,6 @@ INTERVAL_CRONS: dict[
         datetime(2026, 12, 2, 10, 45, tzinfo=UTC),
         True,
     ),
-    # Saved without an offset: 11:00 less the offset is not a cron fire.
     "*/50 * * * *": (
         "DTSTART:20261202T110000\nRRULE:FREQ=MINUTELY;INTERVAL=50",
         IntervalPayload(unit="minutes", every=50),
@@ -84,7 +76,6 @@ INTERVAL_CRONS: dict[
         datetime(2026, 12, 2, 11, 0, tzinfo=UTC),
         False,
     ),
-    # The next cron fire after 10:59 is 11:00, inside the offset.
     "*/59 * * * *": (
         "DTSTART:20261202T105900\nRRULE:FREQ=MINUTELY;INTERVAL=59",
         IntervalPayload(unit="minutes", every=59),
@@ -114,7 +105,6 @@ INTERVAL_CRONS: dict[
         True,
     ),
 }
-# Seconds in created_at do not move the fires.
 CREATED_AT = datetime(2026, 5, 25, 8, 59, 30, tzinfo=UTC)
 
 
@@ -145,8 +135,6 @@ def engine() -> Generator[Engine, None, None]:
 
 def test_cron_tasks_keep_their_fire_times(engine: Engine) -> None:
     user_id = uuid4()
-    # A task with a pending fire gets an offset of 180 s with the default
-    # window of 300 s, more than the minute after the 10:59 fire of */59.
     task_ids = {("advanced", cron): uuid4() for cron in CRONS} | {
         ("interval", cron): (
             UUID(int=uuid4().int // 300 * 300 + 180)
@@ -202,7 +190,6 @@ def test_cron_tasks_keep_their_fire_times(engine: Engine) -> None:
                 )
             }
         after = datetime(2026, 12, 2, 10, 0, tzinfo=UTC)
-        # Evaluation looks ten years ahead.
         window_end = after + timedelta(days=3653)
         for (mode, cron), task_id in task_ids.items():
             row = rows[task_id]
@@ -217,7 +204,6 @@ def test_cron_tasks_keep_their_fire_times(engine: Engine) -> None:
                 continue
             rule, payload, step, _, _ = INTERVAL_CRONS[cron]
             assert row.rrule == rule
-            # The pending dispatch stays.
             assert row.next_run_at == dispatches.get(task_ids[(mode, cron)]), cron
             assert decode_editor_state(row.rrule, "interval") == EditorState(
                 mode="interval", payload=payload
@@ -228,7 +214,6 @@ def test_cron_tasks_keep_their_fire_times(engine: Engine) -> None:
                 assert len(fires) == 100, cron
                 assert all(b - a == step for a, b in pairwise(fires)), cron
 
-        # The widened status column holds COMPLETED; a downgrade pauses it.
         completed_id = task_ids[("advanced", "0 9 * 3 *")]
         with engine.begin() as conn:
             conn.execute(

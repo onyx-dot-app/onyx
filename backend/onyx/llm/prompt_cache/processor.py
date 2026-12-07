@@ -39,7 +39,6 @@ def process_with_prompt_cache(
             continuation=continuation,
         )
     except Exception as e:
-        # Best-effort: fall back to the messages without cache markers.
         logger.warning(
             "Error processing prompt with caching for provider=%s: %s. Falling back to non-cached behavior.",
             llm_config.model_provider,

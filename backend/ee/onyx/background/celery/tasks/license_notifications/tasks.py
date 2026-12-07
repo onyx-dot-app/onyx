@@ -53,7 +53,6 @@ def check_license_expiry_notifications_task(*, tenant_id: str) -> None:  # noqa:
         if stage == ExpiryWarningStage.GRACE:
             payload, renewal_error = _sync_expired_license(db_session, payload)
             if renewal_error is None:
-                # The renewal landed, so there is nothing left to warn about.
                 return
             stage = get_expiry_warning_stage(
                 payload.expires_at, payload.ends_with_trial, payload.self_renewing
@@ -95,7 +94,5 @@ def _sync_expired_license(
         return stored, "Onyx could not be reached to check for a renewal."
 
     if renewed.issued_at <= stored.issued_at:
-        # Same license back: the subscription did not renew. Whether that is a
-        # declined card or a cancellation is only knowable from billing.
         return stored, "No renewed license is available for your subscription."
     return renewed, None

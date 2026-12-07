@@ -295,7 +295,7 @@ class TestTableBlockExtraction:
                             "plain_text": "Has Value",
                         }
                     ],
-                    [],  # empty cell
+                    [],
                 ]
             },
             "has_children": False,

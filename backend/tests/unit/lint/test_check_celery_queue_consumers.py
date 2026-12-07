@@ -110,8 +110,6 @@ def test_a_complete_map_passes() -> None:
 
 
 def test_a_declared_queue_with_no_worker_fails() -> None:
-    # llm_model_update was declared and never consumed; connector_hierarchy_fetching
-    # was sent to for months before any worker consumed it.
     constants = _CONSTANTS.replace(
         '    CONNECTOR_PRUNING = "connector_pruning"\n',
         '    CONNECTOR_PRUNING = "connector_pruning"\n'
@@ -357,11 +355,8 @@ def test_fix_rewrites_only_the_helm_lists_that_differ() -> None:
 @pytest.mark.parametrize(
     "heavy",
     [
-        # Malformed entry.
         'OnyxCeleryWorker.HEAVY: "connector_pruning"',
-        # A queue with two workers.
         "OnyxCeleryWorker.HEAVY: (OnyxCeleryQueues.CONNECTOR_PRUNING, OnyxCeleryQueues.CONNECTOR_DELETION)",
-        # A queue with no worker.
         "OnyxCeleryWorker.HEAVY: (OnyxCeleryQueues.CONNECTOR_DELETION,)",
     ],
 )

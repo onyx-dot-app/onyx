@@ -11,8 +11,6 @@ import (
 	"github.com/charlievieth/fastwalk"
 )
 
-// skipDirs are never worth descending into for .tf files. `.terraform` holds
-// provider plugins and vendored modules, which are not ours to format or lint.
 var skipDirs = map[string]struct{}{
 	".git":         {},
 	".terraform":   {},
@@ -33,8 +31,6 @@ func Discover(roots []string) ([]string, error) {
 
 	var files []string
 	seen := make(map[string]struct{})
-	// fastwalk calls the callback from several goroutines, so the collector
-	// needs a lock of its own.
 	var mu sync.Mutex
 	add := func(p string) {
 		mu.Lock()
@@ -67,8 +63,6 @@ func Discover(roots []string) ([]string, error) {
 }
 
 func walkDir(root string, add func(string)) error {
-	// fastwalk fans out across the tree and reuses the dirent type from
-	// readdir, so it avoids a stat syscall per entry.
 	conf := fastwalk.Config{Follow: false}
 	return fastwalk.Walk(&conf, root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -91,7 +85,6 @@ func isTerraformFile(path string) bool {
 	if !strings.HasSuffix(path, ".tf") {
 		return false
 	}
-	// An explicit path can still point inside a vendored provider directory.
 	for _, part := range strings.Split(filepath.ToSlash(path), "/") {
 		if _, skip := skipDirs[part]; skip {
 			return false

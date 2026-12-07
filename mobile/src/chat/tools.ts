@@ -1,6 +1,3 @@
-// Pure tool contract + selection logic. Mirrors the Tier-2 subset of web's ToolSnapshot
-// (web/src/lib/tools/interfaces.ts) and the in-code tool ids in
-// web/src/app/app/components/tools/constants.ts. No React — jest-unit-testable.
 import type { IconFunctionComponent } from "@/icons/types";
 import SvgSearch from "@/icons/search";
 import SvgGlobe from "@/icons/globe";
@@ -14,21 +11,16 @@ export interface ToolSnapshot {
   name: string;
   display_name: string;
   description: string;
-  // Matches an in-code id below; null for custom (OpenAPI) tools.
   in_code_tool_id: string | null;
-  // Set → this is an MCP tool, excluded from the Tier-2 actions list.
   mcp_server_id: number | null;
-  // false → the tool is never offered in the chat actions menu.
   chat_selectable: boolean;
 }
 
-// In-code tool identifiers (backend `in_code_tool_id`).
 export const SEARCH_TOOL_ID = "SearchTool";
 export const WEB_SEARCH_TOOL_ID = "WebSearchTool";
 export const IMAGE_GENERATION_TOOL_ID = "ImageGenerationTool";
 export const OPEN_URL_TOOL_ID = "OpenURLTool";
 export const KNOWLEDGE_GRAPH_TOOL_ID = "KnowledgeGraphTool";
-// Always hidden from the actions list (it isn't a user-selectable action).
 export const FILE_READER_TOOL_ID = "FileReaderTool";
 
 const TOOL_ICONS: Record<string, IconFunctionComponent> = {
@@ -39,8 +31,6 @@ const TOOL_ICONS: Record<string, IconFunctionComponent> = {
   [KNOWLEDGE_GRAPH_TOOL_ID]: SvgServer,
 };
 
-// Falls back to the cpu glyph for custom/unknown tools, matching web's getIconForAction catch-all
-// (web/src/app/app/services/actionUtils.ts).
 export function getIconForToolId(
   inCodeToolId: string | null,
 ): IconFunctionComponent {
@@ -58,12 +48,10 @@ export function isWebSearchTool(tool: ToolSnapshot): boolean {
   return tool.in_code_tool_id === WEB_SEARCH_TOOL_ID;
 }
 
-// Deep research (and the source sub-view) only apply when the agent can search.
 export function hasSearchToolsAvailable(tools: ToolSnapshot[]): boolean {
   return tools.some((t) => isSearchTool(t) || isWebSearchTool(t));
 }
 
-// The tools shown in the actions menu: selectable, non-MCP, and not the File Reader.
 export function displayableTools(tools: ToolSnapshot[]): ToolSnapshot[] {
   return tools.filter(
     (t) =>
@@ -73,7 +61,6 @@ export function displayableTools(tools: ToolSnapshot[]): ToolSnapshot[] {
   );
 }
 
-// A built-in tool by its id, or a plugin (the backend `tool_options.allowed` entries).
 export type ToolOptionsEntry =
   | { type: "capability"; tool_id: number }
   | { type: "plugin"; plugin_id: string };

@@ -11,7 +11,6 @@ import { type Page, type Locator, expect } from "@playwright/test";
 const ACCOUNT_PATH = "/app/settings/account";
 const PROFILE_API = "/api/user/personalization";
 const PROFILE_IMAGE_API = "/api/user/profile-image";
-// The crop dialog saves a square of this size; test photos are smaller.
 const CROPPED_PHOTO_SIZE_PX = 512;
 
 export interface PhotoFile {
@@ -36,7 +35,6 @@ export class SettingsAccountPage {
 
   constructor(page: Page) {
     this.page = page;
-    // The photo control is the only file input on the tab.
     this.photoInput = page.locator('input[type="file"]');
     this.uploadPhotoButton = page.getByRole("button", {
       name: "Upload a profile photo",
@@ -46,7 +44,6 @@ export class SettingsAccountPage {
     });
     this.photoMenu = page.getByRole("menu", { name: "Profile photo options" });
     this.cropDialog = page.getByRole("dialog", { name: "Crop photo" });
-    // The row's label also holds its description.
     this.fullNameInput = page.getByRole("textbox", { name: /^Full Name/ });
     this.preferredNameInput = page.getByRole("textbox", { name: /^Nickname/ });
     this.workRoleSelect = page.getByRole("combobox", {
@@ -84,7 +81,6 @@ export class SettingsAccountPage {
     });
     await this.page.reload();
     await expect(this.workRoleSelect).toBeVisible();
-    // Later requests pass through the route at once.
     releaseProfile();
   }
 

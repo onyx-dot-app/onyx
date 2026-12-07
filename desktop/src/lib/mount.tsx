@@ -3,7 +3,6 @@ import { createRoot } from "react-dom/client";
 import { TooltipProvider } from "@radix-ui/react-tooltip";
 import "@/styles.css";
 
-// Opal's Button renders a Radix Tooltip, which needs the provider above it.
 export function mount(element: ReactElement, bodyClass?: string): void {
   // Follow the system appearance live, as native windows do.
   const scheme = window.matchMedia("(prefers-color-scheme: dark)");

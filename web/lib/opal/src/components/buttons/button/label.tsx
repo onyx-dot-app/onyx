@@ -18,7 +18,6 @@ interface ButtonLabelProps {
 type LabelPhase = "idle" | "out" | "resize" | "in";
 
 const STEP_MS = 150;
-// Each step waits for `transitionend`; this is the fallback if it never fires.
 const FALLBACK_MS = STEP_MS + 100;
 
 function textOf(label: string | RichStr): string {
@@ -38,12 +37,9 @@ function ButtonLabel({
   responsiveHide,
 }: ButtonLabelProps) {
   const ref = useRef<HTMLSpanElement>(null);
-  // The label on screen: the old text until it has faded out.
   const [shown, setShown] = useState(children);
   const [phase, setPhase] = useState<LabelPhase>("idle");
-  // The old text's width, where the resize starts.
   const [fromWidth, setFromWidth] = useState(0);
-  // The newest label, for steps that finish after a later render.
   const latestRef = useRef(children);
   useLayoutEffect(() => {
     latestRef.current = children;
@@ -51,11 +47,8 @@ function ButtonLabel({
 
   useLayoutEffect(() => {
     const changed = textOf(children) !== textOf(shown);
-    // The same text switching between plain and markdown changes at once.
     const sameTextNewKind = !changed && typeof children !== typeof shown;
     if (changed && (phase === "idle" || phase === "in")) {
-      // The DOM still shows the old text. No layout (hidden, or tests) or
-      // reduced motion changes the text at once.
       const width = ref.current?.getBoundingClientRect().width ?? 0;
       if (width > 0 && !prefersReducedMotion()) {
         setFromWidth(width);
@@ -64,7 +57,6 @@ function ButtonLabel({
         setShown(children);
       }
     } else if (changed && phase === "resize") {
-      // A newer label mid-resize: resize to it from the width on screen.
       setFromWidth(ref.current?.getBoundingClientRect().width ?? fromWidth);
       setShown(children);
     } else if (sameTextNewKind && phase !== "out") {
@@ -86,15 +78,12 @@ function ButtonLabel({
     };
     control.addEventListener("click", block, true);
     control.setAttribute("aria-disabled", "true");
-    // React applies the button's own `aria-disabled` after this cleanup, so a
-    // `disabled` that changes in the same render still ends correct.
     return () => {
       control.removeEventListener("click", block, true);
       if (!disabled) control.removeAttribute("aria-disabled");
     };
   }, [phase, disabled]);
 
-  // Resize: hold the old width, then transition to the new text's width.
   useLayoutEffect(() => {
     const label = ref.current;
     if (phase !== "resize" || !label) return;
@@ -105,7 +94,6 @@ function ButtonLabel({
       return;
     }
     label.style.width = `${fromWidth}px`;
-    // The read commits the start width before the transition is set.
     label.getBoundingClientRect();
     label.style.transition = `width ${STEP_MS}ms ease-out`;
     label.style.width = `${toWidth}px`;
@@ -126,12 +114,10 @@ function ButtonLabel({
     }
   }
 
-  // No step stalls when `transitionend` does not arrive.
   const advanceRef = useRef(advance);
   useLayoutEffect(() => {
     advanceRef.current = advance;
   });
-  // A new target mid-resize restarts the timer.
   useEffect(() => {
     if (phase === "idle") return;
     const fallback = window.setTimeout(
@@ -144,7 +130,6 @@ function ButtonLabel({
   return (
     <span
       ref={ref}
-      // A hook for a host that hides labels by its own container's width
       data-button-label=""
       className={cn(
         "overflow-x-clip whitespace-nowrap transition-opacity duration-150 ease-out motion-reduce:transition-none",

@@ -106,13 +106,10 @@ class RelayTLSListener:
         self._config = config
         self._listen_host = listen_host
         self._upstream = (upstream_host, upstream_port)
-        # Raises if a file does not load, so a bad setup stops the proxy.
         self._files = _ContextFiles(config)
         self._server: asyncio.Server | None = None
 
     async def start(self) -> None:
-        # TLS starts per connection (start_tls), so each handshake uses the
-        # current files and a failed handshake is logged.
         self._server = await asyncio.start_server(
             self._handle,
             host=self._listen_host,
@@ -169,8 +166,6 @@ class RelayTLSListener:
             logger.exception("relay_tls_upstream_failed peer=%s", peer)
             await _close(writer)
             return
-        # Close both sides when either one ends, like the relay: the guest
-        # vsock carries no half-close.
         tasks = [
             asyncio.create_task(_pipe(reader, up_writer)),
             asyncio.create_task(_pipe(up_reader, writer)),

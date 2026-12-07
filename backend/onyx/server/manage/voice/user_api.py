@@ -39,9 +39,7 @@ logger = setup_logger()
 
 router = APIRouter(prefix="/voice")
 
-# Max audio file size: 25MB (Whisper limit)
 MAX_AUDIO_SIZE = 25 * 1024 * 1024
-# Chunk size for streaming uploads (8KB)
 UPLOAD_READ_CHUNK_SIZE = 8192
 
 
@@ -86,8 +84,6 @@ async def _transcribe_with_provider(
     except VoiceSessionLimitExceeded as e:
         raise OnyxError(OnyxErrorCode.RATE_LIMITED, str(e))
     try:
-        # A cancelled transcribe still tears down its session, so the handler
-        # budget is the cap minus the provider's teardown budget.
         async with asyncio.timeout(policy.handler_seconds):
             return await provider.transcribe(audio_data, audio_format)
     finally:
@@ -119,7 +115,6 @@ async def transcribe_audio(
             "Voice provider API key not configured.",
         )
 
-    # Read in chunks to enforce size limit during streaming (prevents OOM attacks)
     chunks: list[bytes] = []
     total = 0
     while chunk := await audio.read(UPLOAD_READ_CHUNK_SIZE):
@@ -132,7 +127,6 @@ async def transcribe_audio(
         chunks.append(chunk)
     audio_data = b"".join(chunks)
 
-    # Extract format from filename
     filename = audio.filename or "audio.webm"
     audio_format = filename.rsplit(".", 1)[-1] if "." in filename else "webm"
 
@@ -178,12 +172,10 @@ def _extract_provider_error(exc: Exception) -> str:
     """
     raw = str(exc)
     try:
-        # Many providers embed JSON after a prefix like "ElevenLabs TTS failed: {...}"
         json_start = raw.find("{")
         if json_start == -1:
             return raw
         parsed = json.loads(raw[json_start:])
-        # Shape: {"detail": {"message": "..."}} (ElevenLabs)
         detail = parsed.get("detail", parsed)
         if isinstance(detail, dict):
             return detail.get("message") or detail.get("error") or raw
@@ -213,8 +205,6 @@ async def synthesize_speech(
         "TTS request: text length=%s, voice=%s, speed=%s", len(text), voice, speed
     )
 
-    # Use short-lived session to fetch provider config, then release connection
-    # before starting the long-running streaming response
     with get_session_with_current_tenant() as db_session:
         provider_db = fetch_default_tts_provider(db_session, user)
         if provider_db is None:
@@ -231,11 +221,9 @@ async def synthesize_speech(
                 "Voice provider API key not configured.",
             )
 
-        # Use request voice or provider default
         final_voice = voice or default_voice_from_config(
             provider_db.provider.voice_config
         )
-        # Use explicit None checks to avoid falsy float issues (0.0 would be skipped with `or`)
         final_speed = (
             speed
             if speed is not None
@@ -257,9 +245,6 @@ async def synthesize_speech(
             logger.error("Failed to get voice provider: %s", exc)
             raise OnyxError(OnyxErrorCode.INTERNAL_ERROR, str(exc)) from exc
 
-    # Pull the first chunk before returning the StreamingResponse. If the
-    # provider rejects the request (e.g. text too long), the error surfaces
-    # as a proper HTTP error instead of a broken audio stream.
     stream_iter = provider.synthesize_stream(
         text=text, voice=final_voice, speed=final_speed
     )

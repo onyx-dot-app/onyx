@@ -67,7 +67,6 @@ _BEAT_OPTIONS_WITH_EXPIRES = """\
 _BEAT_OPTIONS_WITHOUT_EXPIRES = """\
 "options": {"priority": OnyxCeleryPriority.MEDIUM},"""
 
-# The scheduler copies an entry and attaches its options in a later statement.
 _BEAT_FORWARDER = """\
 for task in tasks_to_schedule:
     tenant_task = {{{marker}
@@ -141,13 +140,10 @@ def test_enqueue_without_expiry_is_flagged(source: str, line: int, fix: str) -> 
         _SEND_WITH_SPREAD_AND_EXPIRES,
         "task.apply_async(kwargs={'tenant_id': tenant_id}, expires=expires)\n",
         _BEAT_ENTRY.format(options=_BEAT_OPTIONS_WITH_EXPIRES),
-        # Not an enqueue: a local task run in tests, a retry, a revoke.
         "connector_pruning_generator_task.apply(kwargs={'cc_pair_id': 1})\n",
         "self.retry(exc=e, countdown=countdown)\n",
         "client_app.control.revoke(task_id)\n",
-        # A dict that is not a schedule entry.
         '{"task": OnyxCeleryTask.CHECK_FOR_INDEXING, "name": "check"}\n',
-        # asyncio code names a variable send_task; only a method call counts.
         "send_task = asyncio.create_task(send_audio())\n",
     ],
 )

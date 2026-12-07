@@ -33,10 +33,6 @@ type endedKey struct {
 	generation uint64
 }
 
-// addEndedLocked keeps vm in the ended list for Config.EndedRetention. The
-// node state report sends the list in every report in that window, so the
-// api_server clears the VM's record even if it misses some reports. A Stop
-// of an exited VM keeps the first reason. Needs m.mu.
 func (m *Manager) addEndedLocked(vm VM, reason EndedReason) {
 	if m.cfg.EndedRetention <= 0 {
 		return

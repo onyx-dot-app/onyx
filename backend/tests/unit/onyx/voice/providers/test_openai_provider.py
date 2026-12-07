@@ -17,8 +17,6 @@ from onyx.voice.providers.openai import (
     _http_to_ws_url,
 )
 
-# --- _http_to_ws_url ---
-
 
 def test_http_to_ws_url_converts_https_to_wss() -> None:
     assert _http_to_ws_url("https://api.openai.com") == "wss://api.openai.com"
@@ -32,9 +30,6 @@ def test_http_to_ws_url_passes_through_ws() -> None:
     assert _http_to_ws_url("wss://already.ws") == "wss://already.ws"
 
 
-# --- StrEnum comparison ---
-
-
 def test_realtime_message_type_compares_as_string() -> None:
     assert str(OpenAIRealtimeMessageType.ERROR) == "error"
     assert (
@@ -42,9 +37,6 @@ def test_realtime_message_type_compares_as_string() -> None:
         == "conversation.item.input_audio_transcription.delta"
     )
     assert isinstance(OpenAIRealtimeMessageType.ERROR, str)
-
-
-# --- _create_wav_header ---
 
 
 def test_wav_header_is_44_bytes() -> None:
@@ -77,9 +69,6 @@ def test_wav_header_produces_valid_wav() -> None:
         assert wav_file.getnframes() == data_length // 2
 
 
-# --- Provider Defaults ---
-
-
 def test_provider_default_models() -> None:
     provider = OpenAIVoiceProvider(api_key="test")
     assert provider.stt_model == "whisper-1"
@@ -104,9 +93,6 @@ def test_provider_get_available_voices_returns_copy() -> None:
     voices = provider.get_available_voices()
     voices.clear()
     assert len(provider.get_available_voices()) > 0
-
-
-# --- Streaming error propagation ---
 
 
 class FakeMessage:

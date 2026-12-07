@@ -85,7 +85,6 @@ def test_ttl_throttles_repeated_reconcile() -> None:
     ):
         proc = DynamicTracingProcessor(ttl_seconds=1000)
         proc.reconcile(force=True)
-        # Within the TTL and not forced -> no re-read of config.
         proc.reconcile()
         proc.reconcile()
         assert mock_resolve.call_count == 1
@@ -119,7 +118,6 @@ def test_config_change_retires_and_shuts_down_old_delegates() -> None:
         proc.reconcile(force=True)
 
         assert proc._delegates == [new]
-        # No in-flight traces, so the old set is shut down immediately.
         assert "shutdown" in old.calls
 
 
@@ -132,25 +130,22 @@ def test_in_flight_trace_keeps_its_original_delegates() -> None:
         patch(BUILD, side_effect=[[old], [new]]),
     ):
         proc = DynamicTracingProcessor(ttl_seconds=1000)
-        proc.reconcile(force=True)  # `old` active
+        proc.reconcile(force=True)
 
         trace = _trace("t1")
-        proc.on_trace_start(trace)  # pins `old` to t1 (inner reconcile() is throttled)
+        proc.on_trace_start(trace)
 
-        proc.reconcile(
-            force=True
-        )  # swap to `new`; `old` retired but t1 still in flight
+        proc.reconcile(force=True)
         assert "shutdown" not in old.calls
 
-        proc.on_span_end(_span("t1"))  # routed to the pinned `old`
+        proc.on_span_end(_span("t1"))
         assert old.calls.count("on_span_end") == 1
         assert "on_span_end" not in new.calls
 
-        proc.on_trace_end(trace)  # routed to `old`; then `old` drains and shuts down
+        proc.on_trace_end(trace)
         assert "on_trace_end" in old.calls
         assert "shutdown" in old.calls
 
-        # A brand-new trace uses the current (`new`) delegates.
         proc.on_trace_start(_trace("t2"))
         assert "on_trace_start" in new.calls
 

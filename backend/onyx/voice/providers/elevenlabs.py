@@ -31,24 +31,18 @@ from onyx.voice.interface import (
     VoiceProviderInterface,
 )
 
-# Default ElevenLabs API base URL
 DEFAULT_ELEVENLABS_API_BASE = "https://api.elevenlabs.io"
 
-# Default sample rates for STT streaming
 DEFAULT_INPUT_SAMPLE_RATE = 24000  # What the browser frontend sends
-DEFAULT_TARGET_SAMPLE_RATE = 16000  # What ElevenLabs Scribe expects
+DEFAULT_TARGET_SAMPLE_RATE = 16000
 
-# Default streaming TTS output format
 DEFAULT_TTS_OUTPUT_FORMAT = "mp3_44100_64"
 
-# Default TTS voice settings
 DEFAULT_VOICE_STABILITY = 0.5
 DEFAULT_VOICE_SIMILARITY_BOOST = 0.75
 
-# Chunk length schedule for streaming TTS (optimized for real-time playback)
 DEFAULT_CHUNK_LENGTH_SCHEDULE = [120, 160, 250, 290]
 
-# Default STT streaming VAD configuration
 DEFAULT_VAD_SILENCE_THRESHOLD_SECS = 1.0
 DEFAULT_VAD_THRESHOLD = 0.4
 DEFAULT_MIN_SPEECH_DURATION_MS = 100
@@ -82,7 +76,6 @@ def _http_to_ws_url(http_url: str) -> str:
     return http_url
 
 
-# Common ElevenLabs voices
 ELEVENLABS_VOICES = [
     {"id": "21m00Tcm4TlvDq8ikWAM", "name": "Rachel"},
     {"id": "AZnzlk1XvdvUeBnXmlld", "name": "Domi"},
@@ -108,7 +101,6 @@ class ElevenLabsStreamingTranscriber(StreamingTranscriberProtocol):
         language_code: str = "en",
         api_base: str | None = None,
     ):
-        # Import logger first
         from onyx.utils.logger import setup_logger
 
         self._logger = setup_logger()
@@ -183,7 +175,6 @@ class ElevenLabsStreamingTranscriber(StreamingTranscriberProtocol):
                 await self._session.close()
             raise
 
-        # Start receiving transcripts in background
         self._receive_task = asyncio.create_task(self._receive_loop())
 
     async def _receive_loop(self) -> None:
@@ -218,7 +209,6 @@ class ElevenLabsStreamingTranscriber(StreamingTranscriberProtocol):
                         continue
                     data = parsed_data
 
-                    # ElevenLabs uses message_type field - fail fast if missing
                     if "message_type" not in data and "type" not in data:
                         self._logger.error(
                             "ElevenLabsStreamingTranscriber: malformed packet missing 'message_type' field: %s",
@@ -231,15 +221,11 @@ class ElevenLabsStreamingTranscriber(StreamingTranscriberProtocol):
                         msg_type,
                         list(data.keys()),
                     )
-                    # Check for error in various formats. An empty `error` value
-                    # accompanies normal packets, so it is not a failure.
                     if data.get("error") or msg_type == ElevenLabsSTTMessageType.ERROR:
                         error_msg = data.get("error", data.get("message", data))
                         self._logger.error(
                             "ElevenLabsStreamingTranscriber: API error: %s", error_msg
                         )
-                        # The API keeps the socket open after an error, so the
-                        # stream ends here to report the failure right away.
                         self._stream_failed = True
                         break
 
@@ -253,7 +239,6 @@ class ElevenLabsStreamingTranscriber(StreamingTranscriberProtocol):
                             data.get("config"),
                         )
                     elif msg_type == ElevenLabsSTTMessageType.PARTIAL_TRANSCRIPT:
-                        # Interim result — updated as more audio is processed
                         text = data.get("text", "")
                         if text:
                             self._logger.info(
@@ -265,7 +250,6 @@ class ElevenLabsStreamingTranscriber(StreamingTranscriberProtocol):
                                 TranscriptResult(text=text, is_vad_end=False)
                             )
                     elif msg_type == ElevenLabsSTTMessageType.COMMITTED_TRANSCRIPT:
-                        # Final transcript for the current utterance (VAD detected end)
                         text = data.get("text", "")
                         if text:
                             self._logger.info(
@@ -277,7 +261,6 @@ class ElevenLabsStreamingTranscriber(StreamingTranscriberProtocol):
                                 TranscriptResult(text=text, is_vad_end=True)
                             )
                     elif msg_type == ElevenLabsSTTMessageType.UTTERANCE_END:
-                        # VAD detected end of speech (may carry text or be empty)
                         text = data.get("text", "") or self._final_transcript
                         if text:
                             self._logger.info(
@@ -295,7 +278,6 @@ class ElevenLabsStreamingTranscriber(StreamingTranscriberProtocol):
                         self._session_ended = True
                         break
                     else:
-                        # Log unhandled message types with full data for debugging
                         self._logger.warning(
                             "ElevenLabsStreamingTranscriber: unhandled message_type: %s, full data: %s",
                             msg_type,
@@ -340,8 +322,6 @@ class ElevenLabsStreamingTranscriber(StreamingTranscriberProtocol):
                 "ElevenLabsStreamingTranscriber: receive loop ended, close_code=%s",
                 close_code,
             )
-            # The socket ends the message iterator on close, so a server close
-            # without an explicit session_ended packet is an unexpected end.
             if not self._session_ended and not self._closed:
                 self._stream_failed = True
             if self._stream_failed and not self._failure_reported:
@@ -366,7 +346,6 @@ class ElevenLabsStreamingTranscriber(StreamingTranscriberProtocol):
             return
 
         try:
-            # Resample from input rate (24kHz) to target rate (16kHz)
             resampled = self._resampler.resample(chunk)
             self._logger.info(
                 "send_audio: %s bytes -> %s bytes (resampled)",
@@ -395,9 +374,7 @@ class ElevenLabsStreamingTranscriber(StreamingTranscriberProtocol):
         try:
             return await asyncio.wait_for(self._transcript_queue.get(), timeout=0.1)
         except asyncio.TimeoutError:
-            return TranscriptResult(
-                text="", is_vad_end=False
-            )  # No transcript yet, but not done
+            return TranscriptResult(text="", is_vad_end=False)
 
     async def close(self) -> str:
         """Close the session and return final transcript. Safe to call more than once."""
@@ -406,7 +383,6 @@ class ElevenLabsStreamingTranscriber(StreamingTranscriberProtocol):
         self._logger.info("ElevenLabsStreamingTranscriber: closing session")
         self._closed = True
         if self._ws and not self._ws.closed:
-            # Send the resampled tail the last chunk held back.
             trailing_audio = self._resampler.flush()
             if trailing_audio:
                 try:
@@ -414,7 +390,6 @@ class ElevenLabsStreamingTranscriber(StreamingTranscriberProtocol):
                 except Exception as e:
                     self._logger.debug("Error sending trailing audio: %s", e)
             try:
-                # Just close the WebSocket - ElevenLabs Scribe doesn't need a special end message
                 self._logger.info(
                     "ElevenLabsStreamingTranscriber: closing WebSocket connection"
                 )
@@ -491,7 +466,7 @@ class ElevenLabsStreamingSynthesizer(StreamingSynthesizerProtocol):
         await self._ws.send_str(
             json.dumps(
                 {
-                    "text": " ",  # Initial space to start the stream
+                    "text": " ",
                     "voice_settings": {
                         "stability": DEFAULT_VOICE_STABILITY,
                         "similarity_boost": DEFAULT_VOICE_SIMILARITY_BOOST,
@@ -504,7 +479,6 @@ class ElevenLabsStreamingSynthesizer(StreamingSynthesizerProtocol):
             )
         )
 
-        # Start receiving audio in background
         self._receive_task = asyncio.create_task(self._receive_loop())
         self._logger.info("ElevenLabsStreamingSynthesizer: connected")
 
@@ -527,14 +501,12 @@ class ElevenLabsStreamingSynthesizer(StreamingSynthesizerProtocol):
                     break
                 if msg.type == aiohttp.WSMsgType.TEXT:
                     data = json.loads(msg.data)
-                    # Process audio if present
                     if "audio" in data and data["audio"]:
                         audio_bytes = base64.b64decode(data["audio"])
                         chunk_count += 1
                         total_bytes += len(audio_bytes)
                         await self._audio_queue.put(audio_bytes)
 
-                    # Check isFinal separately - a message can have both audio AND isFinal
                     if "isFinal" in data:
                         self._logger.info(
                             "ElevenLabsStreamingSynthesizer: received isFinal=%s, "
@@ -549,7 +521,6 @@ class ElevenLabsStreamingSynthesizer(StreamingSynthesizerProtocol):
                             )
                             await self._audio_queue.put(None)
 
-                    # Check for errors
                     if "error" in data or data.get("type") == "error":
                         self._logger.error(
                             "ElevenLabsStreamingSynthesizer: received error: %s", data
@@ -593,12 +564,10 @@ class ElevenLabsStreamingSynthesizer(StreamingSynthesizerProtocol):
                 len(text),
                 text,
             )
-            # Let ElevenLabs buffer and auto-generate based on chunk_length_schedule
-            # Don't trigger generation here - wait for flush() at the end
             await self._ws.send_str(
                 json.dumps(
                     {
-                        "text": text + " ",  # Space for natural speech flow
+                        "text": text + " ",
                     }
                 )
             )
@@ -617,7 +586,7 @@ class ElevenLabsStreamingSynthesizer(StreamingSynthesizerProtocol):
         try:
             return await asyncio.wait_for(self._audio_queue.get(), timeout=0.1)
         except asyncio.TimeoutError:
-            return b""  # No audio yet, but not done
+            return b""
 
     async def flush(self) -> None:
         """Signal end of text input. ElevenLabs will generate remaining audio and close."""
@@ -652,7 +621,6 @@ class ElevenLabsStreamingSynthesizer(StreamingSynthesizerProtocol):
             await self._session.close()
 
 
-# Valid ElevenLabs model IDs
 ELEVENLABS_STT_MODELS = {"scribe_v1", "scribe_v2_realtime"}
 ELEVENLABS_TTS_MODELS = {
     "eleven_multilingual_v2",
@@ -676,7 +644,6 @@ class ElevenLabsVoiceProvider(VoiceProviderInterface):
     ):
         self.api_key = api_key
         self.api_base = api_base or DEFAULT_ELEVENLABS_API_BASE
-        # Validate and default models - use valid ElevenLabs model IDs
         self.stt_model = (
             stt_model if stt_model in ELEVENLABS_STT_MODELS else "scribe_v1"
         )
@@ -707,13 +674,10 @@ class ElevenLabsVoiceProvider(VoiceProviderInterface):
 
         url = f"{self.api_base}/v1/speech-to-text"
 
-        # The chunked WebSocket fallback sends raw PCM16, which the REST API
-        # does not accept without a container.
         if audio_format.lower() in {"pcm", "pcm16", "raw"}:
             audio_data = pcm16_to_wav(audio_data, sample_rate=24000)
             audio_format = "wav"
 
-        # Map common formats to MIME types
         mime_types = {
             "webm": "audio/webm",
             "mp3": "audio/mpeg",
@@ -728,7 +692,6 @@ class ElevenLabsVoiceProvider(VoiceProviderInterface):
             "xi-api-key": self.api_key,
         }
 
-        # ElevenLabs expects multipart form data
         form_data = aiohttp.FormData()
         form_data.add_field(
             "audio",
@@ -736,7 +699,6 @@ class ElevenLabsVoiceProvider(VoiceProviderInterface):
             filename=f"audio.{audio_format}",
             content_type=mime_type,
         )
-        # For batch STT, use scribe_v1 (not the realtime model)
         batch_model = self.stt_model if self.stt_model == "scribe_v1" else "scribe_v1"
         form_data.add_field("model_id", batch_model)
 
@@ -788,7 +750,7 @@ class ElevenLabsVoiceProvider(VoiceProviderInterface):
         if not self.api_key:
             raise ValueError("ElevenLabs API key required for TTS")
 
-        voice_id = voice or self.default_voice or "21m00Tcm4TlvDq8ikWAM"  # Rachel
+        voice_id = voice or self.default_voice or "21m00Tcm4TlvDq8ikWAM"
 
         url = f"{self.api_base}/v1/text-to-speech/{voice_id}/stream"
 
@@ -834,7 +796,6 @@ class ElevenLabsVoiceProvider(VoiceProviderInterface):
                         logger.error("ElevenLabs TTS failed: %s", error_text)
                         raise RuntimeError(f"ElevenLabs TTS failed: {error_text}")
 
-                    # Use 8192 byte chunks for smoother streaming
                     chunk_count = 0
                     total_bytes = 0
                     async for chunk in response.content.iter_chunked(8192):
@@ -875,8 +836,6 @@ class ElevenLabsVoiceProvider(VoiceProviderInterface):
                         )
                     except Exception:
                         status = ""
-                    # "missing_permissions" means the key is valid but
-                    # lacks this specific scope — that's fine.
                     if status == "missing_permissions":
                         return
                     raise RuntimeError("Invalid ElevenLabs API key.")
@@ -913,10 +872,6 @@ class ElevenLabsVoiceProvider(VoiceProviderInterface):
         """Create a streaming transcription session."""
         if not self.api_key:
             raise ValueError("API key required for streaming transcription")
-        # ElevenLabs realtime STT requires scribe_v2_realtime model.
-        # Frontend sends PCM16 at DEFAULT_INPUT_SAMPLE_RATE (24kHz),
-        # but ElevenLabs expects DEFAULT_TARGET_SAMPLE_RATE (16kHz).
-        # The transcriber resamples automatically.
         transcriber = ElevenLabsStreamingTranscriber(
             api_key=self.api_key,
             model="scribe_v2_realtime",

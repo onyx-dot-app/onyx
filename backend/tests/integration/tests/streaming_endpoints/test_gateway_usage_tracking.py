@@ -9,7 +9,6 @@ from tests.integration.common_utils.managers.pat import PATManager
 from tests.integration.common_utils.test_models import DATestUser
 
 _GATEWAY_MODEL = CI_OPENAI_MODEL
-# Drain thread flushes on a ~2s interval; give it generous headroom.
 _POLL_TIMEOUT_SECONDS = 45
 
 

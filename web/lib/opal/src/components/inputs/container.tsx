@@ -6,10 +6,6 @@ import { IconContainer } from "@opal/components/icon-container/components";
 import type { IconFunctionComponent, InputVariants } from "@opal/types";
 import { cn } from "@opal/utils";
 
-// ---------------------------------------------------------------------------
-// InputContainer
-// ---------------------------------------------------------------------------
-
 interface InputContainerProps extends React.HTMLAttributes<HTMLDivElement> {
   ref?: React.Ref<HTMLDivElement>;
   /** Visual state; see `shared.css`. */
@@ -65,7 +61,6 @@ function InputContainer({
         }
         focusTarget(event.currentTarget)?.focus();
       }}
-      // `onBlur` stays a plain handler, so a wrapping `Tooltip` still closes.
       onBlur={(event) => {
         onBlur?.(event);
         if (!onFieldBlur) return;
@@ -78,10 +73,6 @@ function InputContainer({
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// InputTitleLine
-// ---------------------------------------------------------------------------
 
 interface InputTitleLineProps {
   /** Leading icon, in a 20px icon container. */

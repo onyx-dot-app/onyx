@@ -43,7 +43,6 @@ test.describe("Web Search Provider Disconnect", () => {
       await expect(disconnectButton).toBeVisible();
       await expect(disconnectButton).toBeEnabled();
 
-      // Mock the DELETE to succeed
       await page.route(
         "**/api/admin/web-search/search-providers/2",
         async (route) => {
@@ -96,7 +95,6 @@ test.describe("Web Search Provider Disconnect", () => {
     test("should disconnect active search provider when alternatives exist", async ({
       page,
     }) => {
-      // Exa is active, Brave is also configured
       const searchProviders = [
         { ...FAKE_SEARCH_PROVIDERS.exa },
         { ...FAKE_SEARCH_PROVIDERS.brave },
@@ -139,7 +137,6 @@ test.describe("Web Search Provider Disconnect", () => {
     test("should show connect message when disconnecting active search provider with no alternatives", async ({
       page,
     }) => {
-      // Only Exa configured and active
       await mockWebSearchApis(page, [{ ...FAKE_SEARCH_PROVIDERS.exa }], []);
 
       await page.goto(WEB_SEARCH_URL);
@@ -157,12 +154,10 @@ test.describe("Web Search Provider Disconnect", () => {
       const confirmDialog = page.getByRole("dialog");
       await expect(confirmDialog).toBeVisible({ timeout: 5000 });
 
-      // Should show message about connecting another provider
       await expect(
         confirmDialog.getByText("Connect another search engine")
       ).toBeVisible();
 
-      // Disconnect button should be enabled
       const confirmButton = confirmDialog.getByRole("button", {
         name: "Disconnect",
       });
@@ -199,7 +194,6 @@ test.describe("Web Search Provider Disconnect", () => {
     test("should disconnect a connected (non-active) content provider", async ({
       page,
     }) => {
-      // Firecrawl connected but not active, Exa is active
       const contentProviders = [
         { ...FAKE_CONTENT_PROVIDERS.firecrawl, is_active: false },
         { ...FAKE_CONTENT_PROVIDERS.exa, is_active: true },
@@ -219,7 +213,6 @@ test.describe("Web Search Provider Disconnect", () => {
       await expect(disconnectButton).toBeVisible();
       await expect(disconnectButton).toBeEnabled();
 
-      // Mock the DELETE to succeed
       await page.route(
         "**/api/admin/web-search/content-providers/10",
         async (route) => {
@@ -268,7 +261,6 @@ test.describe("Web Search Provider Disconnect", () => {
     test("should disconnect active content provider when alternatives exist", async ({
       page,
     }) => {
-      // Firecrawl is active, Exa is also configured
       const contentProviders = [
         { ...FAKE_CONTENT_PROVIDERS.firecrawl },
         { ...FAKE_CONTENT_PROVIDERS.exa },
@@ -290,7 +282,6 @@ test.describe("Web Search Provider Disconnect", () => {
       const confirmDialog = page.getByRole("dialog");
       await expect(confirmDialog).toBeVisible({ timeout: 5000 });
 
-      // Should show disconnect modal with content provider text
       await expect(
         confirmDialog.getByText(
           "will no longer be used to read search result web pages"

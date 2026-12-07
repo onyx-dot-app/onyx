@@ -124,8 +124,6 @@ def _sentinel_connection_kwargs() -> tuple[dict[str, Any], dict[str, Any]]:
         "health_check_interval": REDIS_HEALTH_CHECK_INTERVAL,
         **REDIS_SOCKET_TIMEOUT_KWARGS,
     }
-    # Passing sentinel_kwargs (needed for sentinel auth and TLS) disables redis-py's
-    # copy of socket_* options from connection_kwargs, so seed the deadlines here too.
     sentinel_kwargs: dict[str, Any] = dict(REDIS_SOCKET_TIMEOUT_KWARGS)
     if REDIS_SENTINEL_PASSWORD:
         sentinel_kwargs["password"] = REDIS_SENTINEL_PASSWORD
@@ -246,7 +244,6 @@ class RedisPool:
         # Using ConnectionPool is not well documented.
         # Useful examples: https://github.com/redis/redis-py/issues/780
 
-        # Handle Sentinel (HA) first — it owns master/replica discovery.
         if REDIS_SENTINEL_HOSTS:
             return RedisPool._create_sentinel_pool(
                 db=db,
@@ -255,23 +252,20 @@ class RedisPool:
                 operation_timeout=operation_timeout,
             )
 
-        # Handle IAM authentication
         if USE_REDIS_IAM_AUTH:
-            # For IAM authentication, we don't use password
-            # and ensure SSL is enabled with proper context
             ssl_context = create_redis_ssl_context_if_iam()
             return redis.BlockingConnectionPool(
                 host=host,
                 port=port,
                 db=db,
-                password=None,  # No password with IAM auth
+                password=None,
                 max_connections=max_connections,
                 timeout=operation_timeout,
                 health_check_interval=REDIS_HEALTH_CHECK_INTERVAL,
                 socket_keepalive=True,
                 socket_keepalive_options=REDIS_SOCKET_KEEPALIVE_OPTIONS,
                 connection_class=redis.SSLConnection,
-                ssl_context=ssl_context,  # Use IAM auth SSL context
+                ssl_context=ssl_context,
                 **connection_settings,
             )
 
@@ -324,8 +318,6 @@ class RedisPool:
             for kwargs in (connection_kwargs, sentinel_kwargs):
                 kwargs["socket_timeout"] = operation_timeout
                 kwargs["socket_connect_timeout"] = operation_timeout
-        # Data connections only: discover_master already moves on to the next
-        # sentinel node on errors.
         connection_kwargs.update(_pool_retry_kwargs(operation_timeout))
         sentinel = Sentinel(
             REDIS_SENTINEL_HOSTS,
@@ -340,16 +332,6 @@ class RedisPool:
 
 
 redis_pool = RedisPool()
-
-
-# # Usage example
-# redis_pool = RedisPool()
-# redis_client = redis_pool.get_client()
-
-# # Example of setting and getting a value
-# redis_client.set('key', 'value')
-# value = redis_client.get('key')
-# print(value.decode())  # Output: 'value'
 
 
 def get_redis_client(
@@ -431,16 +413,6 @@ def get_raw_redis_replica_client() -> Redis:
     return redis_pool.get_raw_replica_client()
 
 
-# Async Redis connections are cached PER EVENT LOOP, not globally. redis-py binds
-# a connection's socket and its asyncio Futures to the loop that first used it, so
-# a single client reused across loops raises "got Future attached to a different
-# loop" (e.g. an auth-token lookup running under a loop other than the one that
-# created the client). Keying by the running loop gives each loop its own client;
-# entries for closed loops (e.g. short-lived loops from asyncio.run in tests /
-# sync workers) are pruned so the map can't grow unbounded. The guard is a plain
-# threading.Lock, NOT an asyncio.Lock (which is itself loop-bound); the
-# aioredis.Redis(...) constructor opens no sockets, so building it under a sync
-# lock is safe.
 _async_redis_connections: dict["asyncio.AbstractEventLoop", aioredis.Redis] = {}
 _async_redis_init_lock = threading.Lock()
 
@@ -462,7 +434,6 @@ def _build_async_sentinel_connection() -> aioredis.Redis:
 
 
 def _build_async_redis_connection() -> aioredis.Redis:
-    # Sentinel (HA) takes precedence — it owns master discovery.
     if REDIS_SENTINEL_HOSTS:
         return _build_async_sentinel_connection()
 
@@ -481,21 +452,15 @@ def _build_async_redis_connection() -> aioredis.Redis:
     if USE_REDIS_IAM_AUTH:
         configure_redis_iam_auth(connection_kwargs)
     elif REDIS_SSL:
-        # redis-py's async client builds its own SSLContext from these kwargs;
-        # unlike the sync SSLConnection it does NOT accept a prebuilt
-        # ssl_context, so passing one is silently ignored (TLS still negotiates
-        # but the CA / client cert are dropped). Hand it the native ssl_* params.
         connection_kwargs["ssl"] = True
         connection_kwargs["ssl_cert_reqs"] = REDIS_SSL_CERT_REQS
         connection_kwargs["ssl_check_hostname"] = REDIS_SSL_CHECK_HOSTNAME
         if REDIS_SSL_CA_CERTS:
             connection_kwargs["ssl_ca_certs"] = REDIS_SSL_CA_CERTS
-        # Client certificate for mutual TLS, if configured.
         if REDIS_SSL_CERTFILE:
             connection_kwargs["ssl_certfile"] = REDIS_SSL_CERTFILE
             connection_kwargs["ssl_keyfile"] = REDIS_SSL_KEYFILE
 
-    # Create a new Redis connection (or connection pool) with SSL configuration
     return aioredis.Redis(**connection_kwargs)
 
 
@@ -507,21 +472,15 @@ async def get_async_redis_connection() -> aioredis.Redis:
     """
     loop = asyncio.get_running_loop()
 
-    # Fast path: a connection already exists for this loop.
     existing = _async_redis_connections.get(loop)
     if existing is not None:
         return existing
 
     with _async_redis_init_lock:
-        # Double-check inside the lock to avoid creating two clients for the loop.
         existing = _async_redis_connections.get(loop)
         if existing is not None:
             return existing
 
-        # Drop entries for closed loops to keep the map bounded. We can't
-        # aclose() them (their connections are bound to the now-dead loop), so
-        # we drop the reference and let GC reclaim the sockets. Only the
-        # long-lived server loop matters in prod; it never closes.
         for dead_loop in [
             cached_loop
             for cached_loop in _async_redis_connections
@@ -555,8 +514,6 @@ async def log_redis_server_diagnostics() -> None:
         info.get("aof_enabled", "unknown"),
         info.get("rdb_last_bgsave_status", "unknown"),
     )
-    # ``volatile-*`` policies evict only TTL-bearing keys, and session tokens
-    # always carry a TTL, so they are exposed under both policy families.
     if str(maxmemory_policy).startswith(("allkeys", "volatile")):
         logger.warning(
             "Redis maxmemory_policy=%s can evict live session keys under memory "
@@ -622,11 +579,8 @@ async def retrieve_auth_token_data_from_bearer(request: Request) -> dict | None:
     return await retrieve_auth_token_data(token)
 
 
-# WebSocket token prefix (separate from regular auth tokens)
 REDIS_WS_TOKEN_PREFIX = "ws_token:"
-# WebSocket tokens expire after 60 seconds
 WS_TOKEN_TTL_SECONDS = 60
-# Rate limit: max tokens per user per window
 WS_TOKEN_RATE_LIMIT_MAX = 10
 WS_TOKEN_RATE_LIMIT_WINDOW_SECONDS = 60
 REDIS_WS_TOKEN_RATE_LIMIT_PREFIX = "ws_token_rate:"
@@ -634,7 +588,6 @@ REDIS_WS_TOKEN_RATE_LIMIT_PREFIX = "ws_token_rate:"
 # A session member outlives the policy cap by this grace so a slow teardown
 # cannot free capacity before the provider session is really gone.
 VOICE_SESSION_TTL_GRACE_SECONDS = 60
-# How long a caller waits for the admission lock.
 VOICE_SESSION_ADMISSION_WAIT_SECONDS = 5
 # Lease on the admission lock. The critical section is a few Redis commands,
 # so this only matters if Redis itself stalls; it must outlive that stall or
@@ -651,8 +604,6 @@ class VoiceSessionLimitExceeded(Exception):
 
 
 def _voice_session_keys(*, scope: str, tenant_id: str, user_id: str) -> tuple[str, str]:
-    # Concurrency is an account-level quota and a tenant can hold several rows
-    # for one account, so the budget is per tenant and provider family.
     base_key = f"voice_sessions:{scope}:tenant:{tenant_id}"
     return base_key, f"{base_key}:user:{user_id}"
 
@@ -693,9 +644,6 @@ async def acquire_voice_session(*, policy: VoiceSessionPolicy, user_id: str) -> 
             raise VoiceSessionLimitExceeded(policy.limit_message)
         if await redis.zcard(user_key) >= policy.user_concurrency_limit:
             raise VoiceSessionLimitExceeded(policy.limit_message)
-        # MULTI/EXEC so a reservation is written to both keys or to neither;
-        # a half-written member would hold quota until its TTL with no id to
-        # release it.
         async with redis.pipeline(transaction=True) as pipe:
             pipe.zadd(tenant_key, {session_member_id: expires_at_ms})
             pipe.zadd(user_key, {session_member_id: expires_at_ms})
@@ -730,7 +678,6 @@ async def store_ws_token(token: str, user_id: str) -> None:
     """
     redis = await get_async_redis_connection()
 
-    # Atomically increment and check rate limit to avoid TOCTOU races
     rate_limit_key = REDIS_WS_TOKEN_RATE_LIMIT_PREFIX + user_id
     pipe = redis.pipeline()
     pipe.incr(rate_limit_key)
@@ -739,7 +686,6 @@ async def store_ws_token(token: str, user_id: str) -> None:
     new_count = results[0]
 
     if new_count > WS_TOKEN_RATE_LIMIT_MAX:
-        # Over limit — decrement back since we won't use this slot
         await redis.decr(rate_limit_key)
         logger.warning("WS token rate limit exceeded for user %s", user_id)
         raise WsTokenRateLimitExceeded(
@@ -788,10 +734,6 @@ async def retrieve_ws_token_data(token: str) -> dict | None:
 
 
 def redis_lock_dump(lock: RedisLock, r: TenantRedisClient) -> None:
-    # Diagnostic logging for lock errors. `lock.name` is the prefixed name so we
-    # read through the raw client to avoid the prefix being applied a second
-    # time (idempotent prefixing handles it either way, but the raw client is
-    # the more honest call here).
     name = lock.name
     raw = r.raw_client
     ttl = raw.ttl(name)

@@ -52,7 +52,6 @@ def validate_federated_connector_credentials(
 ) -> bool:
     """Validate credentials for a federated connector using the connector's validation logic."""
     try:
-        # the initialization will fail if the credentials are invalid
         get_federated_connector(source, credentials)
         return True
     except Exception as e:
@@ -69,16 +68,13 @@ def create_federated_connector(
     """Create a new federated connector with credential and config validation."""
     reject_masked_credentials(credentials)
 
-    # Validate credentials before creating
     if not validate_federated_connector_credentials(source, credentials):
         raise ValueError(
             f"Invalid credentials for federated connector source: {source}"
         )
 
-    # Validate config using connector-specific validation
     if config:
         try:
-            # Get connector instance to access validate_config method
             connector = get_federated_connector(source, credentials)
             if not connector.validate_config(config):
                 raise ValueError(
@@ -105,7 +101,6 @@ def update_federated_connector_oauth_token(
     expires_at: datetime | None = None,
 ) -> FederatedConnectorOAuthToken:
     """Update or create OAuth token for a federated connector and user."""
-    # First, try to find existing token for this user and connector
     stmt = select(FederatedConnectorOAuthToken).where(
         FederatedConnectorOAuthToken.federated_connector_id == federated_connector_id,
         FederatedConnectorOAuthToken.user_id == user_id,
@@ -113,13 +108,11 @@ def update_federated_connector_oauth_token(
     existing_token = db_session.execute(stmt).scalar_one_or_none()
 
     if existing_token:
-        # Update existing token
         existing_token.token = token  # ty: ignore[invalid-assignment]
         existing_token.expires_at = expires_at
         db_session.commit()
         return existing_token
     else:
-        # Create new token
         oauth_token = FederatedConnectorOAuthToken(
             federated_connector_id=federated_connector_id,
             user_id=user_id,
@@ -254,7 +247,6 @@ def get_federated_connector_document_set_mappings_by_document_set_names(
         .where(DocumentSet.name.in_(document_set_names))
     )
     result = db_session.scalars(stmt)
-    # Use unique() because joinedload can cause duplicate rows
     return list(result.unique())
 
 
@@ -271,8 +263,6 @@ def update_federated_connector(
     if not federated_connector:
         return None
 
-    # Use provided credentials if updating them, otherwise use existing credentials
-    # This is needed to instantiate the connector for config validation when only config is being updated
     creds_to_use = (
         credentials
         if credentials is not None
@@ -286,7 +276,6 @@ def update_federated_connector(
     if credentials is not None:
         reject_masked_credentials(credentials)
 
-        # Validate credentials before updating
         if not validate_federated_connector_credentials(
             federated_connector.source, credentials
         ):
@@ -296,9 +285,7 @@ def update_federated_connector(
         federated_connector.credentials = credentials  # ty: ignore[invalid-assignment]
 
     if config is not None:
-        # Validate config using connector-specific validation
         try:
-            # Get connector instance to access validate_config method
             connector = get_federated_connector(
                 federated_connector.source, creds_to_use
             )
@@ -327,8 +314,6 @@ def delete_federated_connector(
     if not federated_connector:
         return False
 
-    # Delete related OAuth tokens (cascade should handle this)
-    # Delete related document set mappings (cascade should handle this)
     db_session.delete(federated_connector)
     db_session.commit()
     return True

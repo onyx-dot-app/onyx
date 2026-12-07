@@ -14,7 +14,6 @@ import (
 	"github.com/onyx-dot-app/onyx/cli/internal/models"
 )
 
-// handleSlashCommand dispatches slash commands and returns updated model + cmd.
 func handleSlashCommand(m Model, text string) (Model, tea.Cmd) {
 	parts := strings.SplitN(text, " ", 2)
 	command := strings.ToLower(parts[0])
@@ -71,11 +70,8 @@ func handleSlashCommand(m Model, text string) (Model, tea.Cmd) {
 	}
 }
 
-// openBrowser is a variable so tests can observe launches.
 var openBrowser = browser.OpenBrowser
 
-// cmdOpenWebPage opens a page of the Onyx web app. Over SSH it only prints
-// the URL, so a remote session never starts a program on the server host.
 func cmdOpenWebPage(m Model, path string) Model {
 	url := config.OnyxWebURL(m.config.ServerURL) + path
 	switch {
@@ -108,7 +104,6 @@ func cmdNew(m Model) (Model, tea.Cmd) {
 	m.needsRename = false
 	m.citations = nil
 	m.viewport.clearAll()
-	// Re-add splash as a scrollable entry
 	viewportHeight := m.viewportHeight()
 	if viewportHeight < 1 {
 		viewportHeight = m.height
@@ -138,12 +133,10 @@ func cmdSelectAgent(m Model, idStr string) (Model, tea.Cmd) {
 			return nil, fmt.Errorf("no agents available; run /agent to refresh the list")
 		}
 
-		// Exact name wins over numeric ID parsing (e.g. agent named "42").
 		switch exact := agents.ExactNameMatches(m.agents, idStr); len(exact) {
 		case 1:
 			return &exact[0], nil
 		case 0:
-			// fall through
 		default:
 			agent, err := agents.ResolveByName(m.agents, idStr)
 			if err != nil {
@@ -198,7 +191,6 @@ func applyAgentSelection(m Model, lookup func() (*models.AgentSummary, error)) (
 	m.status.setAgent(target.Name)
 	m.viewport.addInfo("Switched to agent: " + target.Name)
 
-	// Over SSH the selection is session-only: the config file belongs to the host operator.
 	if !RemoteMode {
 		m.config.DefaultAgentID = target.ID
 		_ = config.Save(m.config)
@@ -207,26 +199,21 @@ func applyAgentSelection(m Model, lookup func() (*models.AgentSummary, error)) (
 	return m, nil
 }
 
-// modelOption is one selectable model, flattened across providers.
 type modelOption struct {
 	configID      *int
-	name          string // model name sent to the API
-	label         string // display name shown in the UI
-	providerName  string // provider config name, for name-based override fallback
-	providerLabel string // provider display name shown in the UI
-	isDefault     bool   // true when this is the workspace default text model
+	name          string
+	label         string
+	providerName  string
+	providerLabel string
+	isDefault     bool
 }
 
-// flattenModelOptions turns the provider listing into a flat list of visible
-// models, marking the workspace default.
 func flattenModelOptions(resp *models.LLMProviderResponse) []modelOption {
 	if resp == nil {
 		return nil
 	}
 	var options []modelOption
 	for _, provider := range resp.Providers {
-		// Only the provider config name works for the name-based override
-		// fallback on older servers; the provider type key does not resolve.
 		providerName := ""
 		if provider.Name != nil {
 			providerName = *provider.Name
@@ -260,8 +247,6 @@ func cmdShowModels(m Model) (Model, tea.Cmd) {
 	}
 }
 
-// cmdSelectModel applies the picker selection. idxStr is an index into
-// m.llmModels (model names and config IDs are not unique across providers).
 func cmdSelectModel(m Model, idxStr string) (Model, tea.Cmd) {
 	idx, err := strconv.Atoi(idxStr)
 	if err != nil || idx < 0 || idx >= len(m.llmModels) {
@@ -314,14 +299,11 @@ func cmdSessions(m Model) (Model, tea.Cmd) {
 	}
 }
 
-// cmdResume loads a session. origin is the stream that asks to reload its
-// session, or nil when the user opens one.
 func cmdResume(m Model, sessionIDStr string, origin <-chan models.StreamEvent) (Model, tea.Cmd) {
 	client := m.client
 	return m, func() tea.Msg {
 		targetID := sessionIDStr
 
-		// Short prefix — scan the list for a match
 		if len(sessionIDStr) < 36 {
 			sessions, err := client.ListChatSessions(context.Background())
 			if err != nil {
@@ -335,10 +317,6 @@ func cmdResume(m Model, sessionIDStr string, origin <-chan models.StreamEvent) (
 			}
 		}
 
-		// Status comes first: a response that ends before the snapshot is in
-		// the snapshot, and one that ends after the status is followed.
-		// A failed status query counts as running. Following a session that
-		// runs nothing ends at once, and its readiness check reports the failure.
 		status, _ := client.ChatSessionStatus(context.Background(), targetID)
 		detail, err := client.GetChatSession(context.Background(), targetID)
 		if err != nil {
@@ -348,7 +326,6 @@ func cmdResume(m Model, sessionIDStr string, origin <-chan models.StreamEvent) (
 	}
 }
 
-// cmdReload loads the open chat's saved session for a status read.
 func cmdReload(m Model, reload sessionReload) (Model, tea.Cmd) {
 	reload.streams = m.streams
 	m, load := cmdResume(m, reload.sessionID, nil)
@@ -359,7 +336,6 @@ func cmdReload(m Model, reload sessionReload) (Model, tea.Cmd) {
 	}
 }
 
-// loadAgentsCmd returns a tea.Cmd that loads agents from the API.
 func loadAgentsCmd(client api.ClientAPI) tea.Cmd {
 	return func() tea.Msg {
 		agents, err := client.ListAgents(context.Background())
@@ -367,8 +343,6 @@ func loadAgentsCmd(client api.ClientAPI) tea.Cmd {
 	}
 }
 
-// loadModelsCmd fetches LLM providers at startup so the status bar can show
-// the current (default) model.
 func loadModelsCmd(client api.ClientAPI) tea.Cmd {
 	return func() tea.Msg {
 		resp, err := client.ListLLMProviders(context.Background())

@@ -71,39 +71,23 @@ def _schema_name_pattern(schema: str) -> re.Pattern[str]:
     return re.compile(rf'(?<!\w)"?{re.escape(schema)}"?(?!\w)')
 
 
-# The image being replaced keeps its own snapshot until the rollout completes.
 _SNAPSHOTS_KEPT_PER_SHARD = 2
-# The dump names the template everywhere, including inside trigger function bodies,
-# so rendering is one identifier swap. pg_dump leaves the plain template name bare
-# but a real tenant name needs quoting, so every occurrence is rendered quoted.
 _TEMPLATE_NAME = _schema_name_pattern(TENANT_TEMPLATE_SCHEMA)
-# Dropped from the dump: the schema line (the caller owns the target schema),
-# psql meta-commands, and session settings, which vary by pg_dump version and
-# have no place inside a tenant build.
 _DRIVER_UNSAFE_LINES = re.compile(
     r"^(CREATE SCHEMA .*;|\\(un)?restrict .*|SET \w+ = .*;|SELECT pg_catalog\.set_config\(.*\);)$",
     re.MULTILINE,
 )
-# libpq reads these instead of a URL, so the password never appears in argv.
 _LIBPQ_SSL_ENV = {
     "sslmode": "PGSSLMODE",
     "sslrootcert": "PGSSLROOTCERT",
     "sslcert": "PGSSLCERT",
     "sslkey": "PGSSLKEY",
 }
-# Values that legitimately differ between a clone and a fresh migration: row
-# timestamps, encrypted blobs (a random salt per write) and generated ids.
 _UNCOMPARED_COLUMN_TYPES = (DateTime, LargeBinary, Uuid)
 _DIFF_LINES_REPORTED = 60
-# Seeded rows with one JSON field set to the migration's run date, so clone and
-# fresh schema differ by day. Only that field is dropped before comparing.
-# Table to (key column, key value, JSON column, dated field).
 _RUN_DATE_SEEDED_FIELDS = {
     "key_value_store": ("key", "kg_config", "value", "KG_COVERAGE_START")
 }
-# Postgres deparses a varchar list in a CHECK or partial index either as an array
-# of casts or as a cast of an array, flipping form on every re-parse. Same
-# constraint, so both spellings compare as one.
 _ARRAY_OF_CASTS = re.compile(
     r"ARRAY\[((?:\('[^']*'::character varying\)::text(?:, )?)+)\]"
 )
@@ -111,10 +95,8 @@ _CAST_OF_ARRAY = re.compile(
     r"\(ARRAY\[((?:'[^']*'::character varying(?:, )?)+)\]\)::text\[\]"
 )
 _QUOTED_LITERAL = re.compile(r"'[^']*'")
-# Where alembic.ini lives: the alembic subprocess and the head lookup run from here.
 _BACKEND_DIR = Path(__file__).resolve().parents[3]
 
-# The catalog tables the structure comparison reads.
 _PG_CATALOG = "pg_catalog"
 _pg_namespace = table(
     "pg_namespace", column("oid"), column("nspname"), schema=_PG_CATALOG
@@ -246,13 +228,9 @@ _schema_oid = (
     .scalar_subquery()
 )
 _in_schema = _pg_class.c.relnamespace == _schema_oid
-# relkind is a "char". The text form compares and sorts like any string.
 _relkind = cast(_pg_class.c.relkind, Text)
 _sequence_owner = _pg_class.alias("sequence_owner")
 _owned_sequence = _pg_class.alias("owned_sequence")
-# What Onyx schemas hold, each as one line of text. Any relation the other
-# queries do not break down still shows up here by kind and name.
-# Rows are ordered by name within each kind. Columns keep their table order.
 _STRUCTURE_QUERIES = (
     select(
         literal("relation"),
@@ -262,7 +240,6 @@ _STRUCTURE_QUERIES = (
         cast(_pg_class.c.relreplident, Text),
         _pg_class.c.relrowsecurity,
         _pg_class.c.relforcerowsecurity,
-        # Storage options, and a view's security_invoker and barrier settings.
         _pg_class.c.reloptions,
         func.pg_get_partkeydef(_pg_class.c.oid),
         func.pg_get_expr(_pg_class.c.relpartbound, _pg_class.c.oid),
@@ -319,7 +296,6 @@ _STRUCTURE_QUERIES = (
         _pg_constraint.c.conname,
         func.pg_get_constraintdef(_pg_constraint.c.oid),
     )
-    # Outer join: a domain's constraint has no table.
     .select_from(
         _pg_constraint.outerjoin(
             _pg_class, _pg_class.c.oid == _pg_constraint.c.conrelid
@@ -406,7 +382,6 @@ _STRUCTURE_QUERIES = (
         literal("type"),
         cast(_pg_type.c.typtype, Text),
         _pg_type.c.typname,
-        # Domain: base type, nullability, default. Range: subtype. Enum: labels.
         func.format_type(_pg_type.c.typbasetype, _pg_type.c.typtypmod),
         _pg_type.c.typnotnull,
         _pg_type.c.typdefault,
@@ -424,7 +399,6 @@ _STRUCTURE_QUERIES = (
     )
     .where(
         _pg_type.c.typnamespace == _schema_oid,
-        # Enums, domains and ranges. A composite type is a relation, listed above.
         cast(_pg_type.c.typtype, Text).in_(["e", "d", "r"]),
     )
     .order_by(_pg_type.c.typname),
@@ -435,7 +409,6 @@ _STRUCTURE_QUERIES = (
 def get_head_revision() -> str | None:
     """Head of the tenant chain, fixed for the life of the process."""
     config = Config(str(_BACKEND_DIR / "alembic.ini"))
-    # The ini names the scripts folder relative to the working directory.
     config.set_main_option("script_location", str(_BACKEND_DIR / "alembic"))
     return ScriptDirectory.from_config(config).get_current_head()
 
@@ -508,7 +481,6 @@ def _libpq_env(shard_name: str) -> dict[str, str]:
     """The shard's connection as libpq variables, with the same auth and TLS
     settings the engine uses for that shard."""
     spec = get_shard_spec(shard_name)
-    # The spec carries the URL-encoded form the engine embeds in its URL.
     env = {
         "PGHOST": spec.host,
         "PGPORT": spec.port,
@@ -517,7 +489,6 @@ def _libpq_env(shard_name: str) -> dict[str, str]:
         "PGPASSWORD": unquote_plus(spec.password),
     }
     if USE_IAM_AUTH:
-        # Same token and TLS the engine's IAM connect handler applies.
         env["PGPASSWORD"] = get_iam_auth_token(
             spec.host, spec.port, spec.user, AWS_REGION_NAME
         )
@@ -526,7 +497,6 @@ def _libpq_env(shard_name: str) -> dict[str, str]:
         return env
     ssl_args = pg_ssl_psycopg2_connect_args()
     if "sslpassword" in ssl_args:
-        # libpq has no variable for it and argv would expose it.
         raise RuntimeError("pg_dump cannot use a passphrase-protected client key")
     for arg, variable in _LIBPQ_SSL_ENV.items():
         value = ssl_args.get(arg)
@@ -635,8 +605,6 @@ def apply_snapshot(engine: Engine, dump: str, tenant_id: str) -> None:
             connection.execute(CreateSchema(tenant_id, if_not_exists=True))
             _execute_verbatim(connection, rendered)
             _grant_readonly_usage(connection, tenant_id)
-        # Defensive: a session setting the strip regex let through would
-        # otherwise stay on this pooled connection.
         connection.invalidate()
 
 
@@ -651,8 +619,6 @@ def _execute_verbatim(connection: Connection, statements: str) -> None:
 
 
 def _grant_readonly_usage(connection: Connection, tenant_id: str) -> None:
-    # tenant_id was validated in render_snapshot. The role name is trusted
-    # config, interpolated the way the migration that grants this does.
     _execute_verbatim(
         connection,
         f"""
@@ -774,8 +740,6 @@ def _row_digest(
     if not columns:
         count = connection.scalar(select(func.count()).select_from(source))
         return int(count or 0), ""
-    # A row constructor keeps NULL positions, so a NULL moving between columns
-    # still differs.
     row_text = cast(
         tuple_(*(_compared_value(source, name) for name in columns)),
         Text,

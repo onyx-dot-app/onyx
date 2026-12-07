@@ -18,8 +18,6 @@ interface ScheduleSectionProps {
   disabled?: boolean;
 }
 
-// `indexingStart` is stored as a "YYYY-MM-DD" string. Read and write it in
-// local time so the picked day does not shift across time zones.
 function parseIndexingStart(value: string | null | undefined): Date | null {
   if (!value) return null;
   const [year, month, day] = value.split("-").map(Number);
@@ -75,7 +73,6 @@ export default function ScheduleSection({
   disabled,
 }: ScheduleSectionProps) {
   const t = useTranslations("admin.connectorsList.scheduled");
-  // A cleared field shows the backend's default, which a new form starts at.
   const settings = useSettings();
   const placeholderOf = (seconds: number | undefined, unit: number) =>
     seconds === undefined ? undefined : String(seconds / unit);
@@ -140,7 +137,6 @@ export default function ScheduleSection({
                 min={MIN_SCHEDULE_HOURS}
                 max={MAX_PRUNE_FREQ_HOURS}
                 decimalPlaces={3}
-                // Cleared, the checks run only on request.
                 placeholder={t("checkFrequency.placeholder")}
                 suffix={t("units.hours")}
                 disabled={disabled}

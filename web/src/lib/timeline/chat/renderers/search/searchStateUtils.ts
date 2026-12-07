@@ -32,7 +32,6 @@ export {
   RESULTS_PER_EXPANSION,
 } from "@/lib/timeline/components/bodies/RetrievalBody";
 
-// Applied time window; null == no time filter, either bound may be open-ended.
 export interface TimeFilter {
   start: string | null;
   end: string | null;
@@ -51,8 +50,6 @@ export interface SearchState {
 
 const MAX_HEADER_SOURCES = 3;
 
-// The bounds are day-granularity UTC dates. Format in UTC so a midnight start
-// doesn't render as the previous day in western timezones.
 const formatFilterDate = (
   iso: string | null,
   locale: string
@@ -68,8 +65,6 @@ const formatFilterDate = (
   });
 };
 
-// Phrases a window with the timeWindow catalog entries. A bound that is not a
-// date is treated as open, and a window inside one day names that day.
 export const formatTimeWindow = (
   timeFilter: TimeFilter | null,
   t: TimelineTranslate,
@@ -129,7 +124,6 @@ export const formatSearchHeader = (
   const full = timeWindow
     ? t("internalSearch.header.withTimeWindow", { header, timeWindow })
     : header;
-  // A running search ends with an ellipsis, after the time window.
   return done ? full : t("internalSearch.header.running", { header: full });
 };
 
@@ -151,7 +145,6 @@ export const constructCurrentSearchState = (
     .filter((packet) => packet.obj.type === PacketType.SEARCH_TOOL_FILTER_DELTA)
     .map((packet) => packet.obj as SearchToolFilterDelta);
 
-  // Time rides on the same filter delta; take the latest one carrying a bound.
   const timeDelta = filterDeltas
     .filter(
       (delta) =>
@@ -177,7 +170,6 @@ export const constructCurrentSearchState = (
       packet.obj.type === PacketType.ERROR
   )?.obj as SectionEnd | null;
 
-  // Deduplicate queries using Set for O(n) instead of indexOf which is O(n²)
   const seenQueries = new Set<string>();
   const queries = queryDeltas
     .flatMap((delta) => delta?.queries || [])
@@ -187,7 +179,6 @@ export const constructCurrentSearchState = (
       return true;
     });
 
-  // Deduped union of every connector a filter was applied to this search block.
   const seenSources = new Set<string>();
   const sourceFilters = filterDeltas
     .flatMap((delta) => delta?.sources || [])

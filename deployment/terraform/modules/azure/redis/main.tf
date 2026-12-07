@@ -2,23 +2,15 @@ locals {
   create_private_dns_zone = var.enable_private_endpoint && var.private_dns_zone_id == null
   private_dns_zone_id     = local.create_private_dns_zone ? azurerm_private_dns_zone.this[0].id : var.private_dns_zone_id
 
-  # A cache behind a private endpoint has no reason to answer on its public
-  # hostname, so that is the default unless the caller says otherwise.
   public_network_access_enabled = var.public_network_access_enabled != null ? var.public_network_access_enabled : !var.enable_private_endpoint
 
   alert_frequency   = "PT5M"
   alert_window_size = "PT15M"
-  # Managed Redis is Redis Enterprise underneath, and reports under that
-  # namespace rather than the Microsoft.Cache/redis one the retiring service used.
-  metric_namespace = "Microsoft.Cache/redisEnterprise"
+  metric_namespace  = "Microsoft.Cache/redisEnterprise"
 
-  # Managed Redis speaks TLS on 10000. There is no plaintext port to disable.
   port = 10000
 }
 
-# Azure stopped accepting new Azure Cache for Redis instances -- a create now
-# returns "Azure Cache for Redis is retiring, create Azure Managed Redis
-# instance instead" -- so this is the managed service rather than azurerm_redis_cache.
 resource "azurerm_managed_redis" "this" {
   name                = var.name
   resource_group_name = var.resource_group_name
@@ -30,12 +22,9 @@ resource "azurerm_managed_redis" "this" {
 
   default_database {
     access_keys_authentication_enabled = var.access_keys_enabled
-    # Not a variable. The service this replaced had no plaintext port to turn
-    # on, and offering one here would be a weaker guarantee than the module it
-    # replaced, not a new feature.
-    client_protocol   = "Encrypted"
-    clustering_policy = var.clustering_policy
-    eviction_policy   = var.eviction_policy
+    client_protocol                    = "Encrypted"
+    clustering_policy                  = var.clustering_policy
+    eviction_policy                    = var.eviction_policy
   }
 
   tags = var.tags

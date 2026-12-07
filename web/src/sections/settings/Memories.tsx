@@ -25,16 +25,10 @@ export default function Memories({ memories, onSaveMemories }: MemoriesProps) {
   return (
     <>
       {memories.length === 0 ? (
-        // A call-to-action, not a list row: the legacy LineItem "skeleton"
-        // dressed this as a placeholder, but it is a clickable card that
-        // opens the add-memory modal. The dashed border keeps the
-        // "nothing here yet" reading.
         <SelectCard
           border="dashed"
           padding={2}
           rounding={3}
-          // Keep the card visually engaged while the modal it opened is up —
-          // the same treatment SelectButton and Divider give their popovers.
           interaction={memoriesModal.isOpen ? "hover" : "rest"}
           onClick={() => {
             setTargetMemoryId(null);
@@ -53,9 +47,6 @@ export default function Memories({ memories, onSaveMemories }: MemoriesProps) {
               size="md"
               aria-label={t("empty.addButton.ariaLabel")}
               onClick={(event) => {
-                // The card underneath opens the same modal; without this the
-                // click runs both handlers and relies on them staying
-                // identical.
                 event.stopPropagation();
                 setTargetMemoryId(null);
                 memoriesModal.toggle(true);

@@ -54,8 +54,6 @@ class SlimConnectorExtractionResult(BaseModel):
     raw_id_to_parent: dict[str, str | None]
     hierarchy_nodes: list[HierarchyNode]
     id_to_created_at: dict[str, datetime]
-    # The start the listing applied, None if it listed all documents. A listing
-    # from a start can omit hierarchy nodes that are still live.
     listed_from: SecondsSinceUnixEpoch | None = None
 
 
@@ -174,9 +172,6 @@ def extract_ids_from_runnable_connector(
     all_hierarchy_nodes: list[HierarchyNode] = []
     all_id_to_created_at: dict[str, datetime] = {}
 
-    # Pruning only needs doc ids, but non-slim tabular connectors won't yield a
-    # doc without staging its CSV. Stage to a tracked list and reap in the finally
-    # — no index attempt for the standard staging reapers to key on.
     staging_callback, staged_csv_ids = build_tracking_raw_file_callback(
         metadata={
             "context": "pruning-id-enumeration",
@@ -185,7 +180,6 @@ def extract_ids_from_runnable_connector(
     )
     runnable_connector.set_raw_file_callback(staging_callback)
 
-    # Sequence (covariant) lets all the specific list[...] iterator types unify here
     raw_batch_generator: (
         Iterator[Sequence[Document | SlimDocument | HierarchyNode | ConnectorFailure]]
         | None
@@ -197,7 +191,6 @@ def extract_ids_from_runnable_connector(
         raw_batch_generator = runnable_connector.retrieve_all_slim_docs_perm_sync(
             start=start
         )
-    # If the connector isn't slim, fall back to running it normally to get ids
     elif isinstance(runnable_connector, LoadConnector):
         raw_batch_generator = runnable_connector.load_from_state()
     elif isinstance(runnable_connector, PollConnector):
@@ -214,7 +207,6 @@ def extract_ids_from_runnable_connector(
     else:
         raise RuntimeError("Pruning job could not find a valid runnable_connector.")
 
-    # this function is called per batch for rate limiting
     doc_batch_processing_func = (
         rate_limit_builder(
             max_calls=MAX_PRUNING_DOCUMENT_RETRIEVAL_PER_MINUTE, period=60
@@ -223,7 +215,6 @@ def extract_ids_from_runnable_connector(
         else lambda x: x
     )
 
-    # process raw batches to extract both IDs and hierarchy nodes
     enumeration_start = time.monotonic()
     try:
         for doc_list in raw_batch_generator:

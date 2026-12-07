@@ -61,7 +61,6 @@ export default function CredentialBoundFields({
           values={values}
           connector={connector}
           currentCredential={currentCredential}
-          // A bound field is read before the checks run, so no listing.
           reportScope={null}
         />
         {error && (

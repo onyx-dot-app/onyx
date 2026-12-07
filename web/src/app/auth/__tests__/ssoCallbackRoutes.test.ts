@@ -10,7 +10,6 @@ import { GET as oidcCallback } from "@/app/auth/oidc/callback/route";
 
 const APP_DOMAIN = "https://onyx.example.com";
 
-// Next resolves this build-time marker itself, so it has no module to load here.
 jest.mock("server-only", () => ({}), { virtual: true });
 
 jest.mock("@/lib/utilsSS", () => ({
@@ -25,8 +24,6 @@ const SESSION_COOKIE =
   "fastapiusersauth=session-token; Path=/; HttpOnly; Secure; SameSite=lax";
 const PKCE_CLEANUP_COOKIE = "pkce_verifier=; Path=/; Max-Age=0";
 
-// Models the FastAPI GET /auth/{oauth,oidc}/callback responses: success is a
-// 302 with cookies, rejection is JSON carrying a detail.
 function loginSucceeded(): Response {
   const headers = new Headers({ location: "/app?new_team=true" });
   headers.append("set-cookie", SESSION_COOKIE);

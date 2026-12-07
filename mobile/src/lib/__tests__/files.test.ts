@@ -37,7 +37,6 @@ describe("partitionBySize", () => {
   });
 
   it("uses the finite fallback (not unlimited) when the setting is null (BUG2)", () => {
-    // 150 MB is under no server cap but over the 100 MB fallback → rejected client-side.
     const { valid, rejections } = partitionBySize(
       [asset("huge.zip", 150 * MB)],
       null,

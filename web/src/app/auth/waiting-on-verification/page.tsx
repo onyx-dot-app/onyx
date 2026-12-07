@@ -11,9 +11,6 @@ import { getTranslations } from "next-intl/server";
 
 export default async function Page() {
   const t = await getTranslations("auth");
-  // catch cases where the backend is completely unreachable here
-  // without try / catch, will just raise an exception and the page
-  // will not render
   let authTypeMetadata: AuthTypeMetadata | null = null;
   let currentUser: User | null = null;
   try {

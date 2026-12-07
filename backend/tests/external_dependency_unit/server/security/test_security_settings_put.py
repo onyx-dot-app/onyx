@@ -56,7 +56,6 @@ class _FakeRequest:
         return self._body
 
 
-# The `_: User` Depends param is unread; direct invocation bypasses Depends.
 _PLACEHOLDER_USER: User = cast(User, None)
 
 
@@ -120,11 +119,6 @@ def _clean_db_and_cache(
     invalidate_security_cache(POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE)
 
 
-# -----------------------------------------------------------------------------
-# Single-tenant PUT semantics
-# -----------------------------------------------------------------------------
-
-
 def test_put_writes_only_explicit_fields() -> None:
     """Absent fields must not appear as non-null columns in the row."""
     _put({"user_directory_admin_only": True})
@@ -138,7 +132,6 @@ def test_put_explicit_null_clears_previously_set_field() -> None:
     assert _load_row_as_dict() == {"user_directory_admin_only": True}
 
     _put({"user_directory_admin_only": None})
-    # Row exists but every column is NULL → empty dict after exclude_none.
     assert _load_row_as_dict() == {}
 
 
@@ -149,7 +142,6 @@ def test_put_cross_field_validation_against_effective_state(
     (min > max) must be rejected with INVALID_INPUT."""
     from onyx.configs import app_configs
 
-    # Force env max=8 so payload min=10 violates after merge.
     monkeypatch.setattr(app_configs, "PASSWORD_MAX_LENGTH", 8, raising=False)
 
     with pytest.raises(OnyxError) as exc_info:
@@ -199,11 +191,6 @@ def test_put_rejects_max_length_below_floor() -> None:
         _put({"password_max_length": 3})
     assert exc_info.value.error_code is OnyxErrorCode.INVALID_INPUT
     assert _load_row_as_dict() is None
-
-
-# -----------------------------------------------------------------------------
-# Multi-tenant operator-locked rejection
-# -----------------------------------------------------------------------------
 
 
 def test_put_multi_tenant_rejects_operator_locked_field(
@@ -258,13 +245,7 @@ def test_put_single_tenant_changes_llm_env_injection() -> None:
     assert result.llm_custom_config_env_injection is True
 
 
-# -----------------------------------------------------------------------------
-# Concurrency: lock serializes writers, both disjoint writes land
-# -----------------------------------------------------------------------------
-
-
 def _put_in_thread(body: dict[str, Any], errors: list[BaseException]) -> None:
-    # Threads don't inherit contextvars; re-establish before the PUT.
     token = CURRENT_TENANT_ID_CONTEXTVAR.set(POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE)
     try:
         _put(body)
@@ -306,7 +287,6 @@ def test_concurrent_puts_under_invariant_pressure_never_corrupt(
     """
     from onyx.configs import app_configs
 
-    # Pin env so natural defaults don't accidentally satisfy a bad ordering.
     monkeypatch.setattr(app_configs, "PASSWORD_MIN_LENGTH", 8, raising=False)
     monkeypatch.setattr(app_configs, "PASSWORD_MAX_LENGTH", 64, raising=False)
 
@@ -324,7 +304,6 @@ def test_concurrent_puts_under_invariant_pressure_never_corrupt(
     t_min.join()
     t_max.join()
 
-    # Exactly one writer wins; the other sees the merged state and is rejected.
     rejections = [
         e
         for e in errors
@@ -338,11 +317,6 @@ def test_concurrent_puts_under_invariant_pressure_never_corrupt(
     effective_min = stored.get("password_min_length", env.password_min_length)
     effective_max = stored.get("password_max_length", env.password_max_length)
     assert effective_min <= effective_max
-
-
-# -----------------------------------------------------------------------------
-# Storage-layer belt-and-braces (defense-in-depth)
-# -----------------------------------------------------------------------------
 
 
 def test_apply_patch_strips_operator_locked_in_multi_tenant(
@@ -367,13 +341,6 @@ def test_apply_patch_strips_operator_locked_in_multi_tenant(
     )
 
     assert _load_row_as_dict() == {"user_directory_admin_only": True}
-
-
-# -----------------------------------------------------------------------------
-# Password auth kill switch: KV-backed (never a row column) and unable to
-# strand the instance. The guard keys on the global enabled-provider count, so
-# the count source is patched rather than relying on the shared DB's rows.
-# -----------------------------------------------------------------------------
 
 
 def _patch_enabled_providers(
@@ -519,11 +486,6 @@ def test_pinned_fields_endpoint_reflects_env(
     monkeypatch.setattr(security_store._cfg, "JWT_EXPECTED_ISSUER", None)
     monkeypatch.setattr(security_store._cfg, "JWT_PUBLIC_KEY_URL", None)
     assert get_pinned_fields_endpoint(_PLACEHOLDER_USER) == ["jwt_expected_audience"]
-
-
-# -----------------------------------------------------------------------------
-# Audit settings (Enterprise only)
-# -----------------------------------------------------------------------------
 
 
 def test_put_audit_settings_round_trip_on_enterprise(

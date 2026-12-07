@@ -7,9 +7,6 @@ import (
 	"testing"
 )
 
-// kubeKubectlScript fakes kubectl for whois: the context exists, one api-server
-// pod is ready, and pginto prints execOutput. $5 is the verb after the
-// --context/--namespace flags.
 func kubeKubectlScript(execOutput string) string {
 	return `case "$5" in
   get) printf 'api-server-0 False\nweb-server-1 True\napi-server-1 True\n' ;;
@@ -18,8 +15,6 @@ esac
 `
 }
 
-// kubeExecSQL returns the SQL of the last pginto call, after checking it ran
-// on the ready api-server pod of the prod cluster.
 func kubeExecSQL(t *testing.T, calls [][]string) string {
 	t.Helper()
 	kubectl := kubeCallsTo(calls, "kubectl")
@@ -52,7 +47,6 @@ func TestWhois_emailSearchEscapesTheFragmentAndPrintsATable(t *testing.T) {
 	if kubectl := kubeCallsTo(got, "kubectl"); len(kubectl) != 3 || kubectl[0][0] != "config" || kubectl[1][4] != "get" {
 		t.Fatalf("expected get-contexts, get po, exec; got %q", kubectl)
 	}
-	// Quotes and semicolons are dropped; LIKE wildcards and backslashes are escaped.
 	wantSQL := `SELECT email, tenant_id, active FROM public.user_tenant_mapping WHERE email LIKE '%ob\_r\%\\%' ORDER BY email;`
 	if sql := kubeExecSQL(t, got); sql != wantSQL {
 		t.Fatalf("expected %q, got %q", wantSQL, sql)

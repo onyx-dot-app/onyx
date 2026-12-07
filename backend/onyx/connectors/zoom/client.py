@@ -53,18 +53,10 @@ _ZOOM_HOST = "zoom.us"
 
 _TOKEN_REFRESH_MARGIN_SECONDS = 60
 
-# Zoom's date-scoped query parameters are whole UTC days.
 _ZOOM_DATE_FORMAT = "%Y-%m-%d"
 
-# Zoom caps page_size at 300 on every listing this client pages through.
 _MAX_PAGE_SIZE = 300
 
-# Backstop for a cursor that keeps advancing forever; the cycle check in
-# _paginate catches one that repeats. A Celery task has no working time limit,
-# so nothing else would stop either loop. Tripping this drops the document
-# rather than truncating its access list. Every listing ends on its own when
-# Zoom sends no next token, so at 300 a page this only has to sit above the
-# largest account's user count, which the group sync walks in full.
 MAX_LISTING_PAGES = 2000
 
 _RecordT = TypeVar("_RecordT")
@@ -108,7 +100,6 @@ def _not_entitled_message(response: requests.Response) -> str | None:
     return str(body.get("message") or "no permission")
 
 
-# Zoom words the same answer differently for a session and for its recording.
 _REGISTRATION_OFF_MESSAGES = (
     "registration has not been enabled",
     "has not registration required",
@@ -168,9 +159,6 @@ def _raise_for_zoom_error(response: requests.Response, description: str) -> None
     )
 
 
-# Zoom answers a wrong secret, a wrong account id and a deactivated app all
-# with 400. Only the reason text tells them apart, and only the disabled app
-# is fixed somewhere other than the credential form.
 _APP_DISABLED_REASONS = ("disabled", "not activated", "deactivated")
 
 
@@ -213,9 +201,6 @@ class ZoomClient:
             rate_limit_settings or ZoomRateLimitSettings()
         )
 
-        # urllib3 re-sends inside one call, which skips the pacer, and Zoom
-        # counts a request it received however slowly it answered. So nothing
-        # retries here: ZoomRateLimiter sends every attempt, a slot each.
         self._session = requests.Session()
         for scheme in ("https://", "http://"):
             self._session.mount(scheme, HTTPAdapter(max_retries=0))
@@ -236,8 +221,6 @@ class ZoomClient:
                 timeout=REQUEST_TIMEOUT_SECONDS,
             ),
         )
-        # A Server-to-Server client secret never expires, so a refusal here is
-        # invalid, not expired. The 401 in _send_authorized is a real expiry.
         if response.status_code in (400, 401):
             _raise_for_token_refusal(response)
         if response.status_code == 403:
@@ -297,8 +280,6 @@ class ZoomClient:
             )
         if response.status_code == 403:
             raise self._entitlement_aware_denial(endpoint, description)
-        # Zoom reports a missing scope as a 400, not a 403, so without this it
-        # would read as a bad request and never reach the admin as a scope fix.
         if response.status_code == 400:
             missing = _missing_scope_message(response)
             if missing is not None:
@@ -353,8 +334,6 @@ class ZoomClient:
         ):
             denial = _not_entitled_message(response)
             if denial is not None:
-                # Zoom's message names the user whose licence is missing, which
-                # the hint can't know.
                 hint = ENTITLEMENT_HINTS[endpoint.requires]
                 raise InsufficientPermissionsError(f"{hint} Zoom said: {denial}")
 

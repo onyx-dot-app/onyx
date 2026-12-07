@@ -79,7 +79,6 @@ class _Pairs(BaseModel):
 
     done: ConnectorCredentialPair
     current: ConnectorCredentialPair
-    # Documents of the current pair, in ID order.
     current_doc_ids: list[str]
 
 
@@ -173,7 +172,6 @@ def _store(
 def test_status_reports_connector_and_document_progress(
     db_session: Session, pairs: _Pairs
 ) -> None:
-    # The cursor is past 2 of the current pair's 3 documents.
     _store(
         pending=[pairs.current.id],
         snapshot=[pairs.done.id, pairs.current.id],
@@ -208,7 +206,6 @@ def test_status_without_a_snapshot_reports_only_what_is_left(
 
 @pytest.mark.usefixtures("kv_progress_restored", "flags_restored")
 def test_status_before_start_and_after_completion(db_session: Session) -> None:
-    # The mode depends on the flags, so pin them off.
     OnyxRuntime.set_cc_pair_access_filter_flags(enabled=False, enforce=False)
     _store(pending=None)
     status = _status(db_session)
@@ -243,7 +240,6 @@ def test_enforce_needs_a_complete_backfill(db_session: Session) -> None:
     with pytest.raises(OnyxError) as exc_info:
         _set_mode(db_session, CCPairAccessMode.ENFORCE)
     assert exc_info.value.error_code is OnyxErrorCode.FEATURE_NOT_AVAILABLE
-    # Shadow does not depend on the backfill.
     assert _set_mode(db_session, CCPairAccessMode.SHADOW).access_mode == (
         CCPairAccessMode.SHADOW
     )

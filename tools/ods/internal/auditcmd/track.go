@@ -20,7 +20,6 @@ type AuditTrackOptions struct {
 	Summary string
 }
 
-// newAuditTrackCommand creates the `ods audit track` subcommand.
 func newAuditTrackCommand() *cobra.Command {
 	opts := &AuditTrackOptions{}
 
@@ -69,7 +68,6 @@ func runAuditTrack(opts *AuditTrackOptions, now time.Time) error {
 	return os.WriteFile(opts.Summary, []byte(audit.RenderTrackSummary(history)+"\n"), 0644)
 }
 
-// readCodeScanningAlerts reads gh's paginated output, one JSON array per page.
 func readCodeScanningAlerts(path string) ([]audit.CodeScanningAlert, error) {
 	f, err := os.Open(path)
 	if err != nil {

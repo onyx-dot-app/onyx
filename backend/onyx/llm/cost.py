@@ -24,10 +24,6 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# Catalog cost blocks carry long-context tiers when a provider charges more
-# past a threshold: `context_over_200k` (legacy single tier at 200k) or
-# `tiers` entries carrying arbitrary `{"type": "context", "size": N}`
-# thresholds (e.g. claude-haiku-5-5's 5x rates above 100k).
 _LONG_CONTEXT_THRESHOLD_TOKENS = 200_000
 
 _LOCALLY_HOSTED_PROVIDERS = frozenset(
@@ -37,8 +33,6 @@ _LOCALLY_HOSTED_PROVIDERS = frozenset(
         LlmProviderNames.OLLAMA.value,
     }
 )
-# Ollama Cloud serves hosted, billable inference under the same provider names
-# as local Ollama, distinguished only by a "-cloud" or ":cloud" tag on the model.
 _OLLAMA_CLOUD_MODEL_SUFFIXES = ("-cloud", ":cloud")
 
 
@@ -57,8 +51,6 @@ def _is_locally_hosted(model: str, provider: str | None) -> bool:
 class ModelPrice(BaseModel):
     model: str
     provider: str | None
-    # The saved model configuration this price is for, when known. Providers of
-    # one type can price the same model name differently (admin overrides).
     model_configuration_id: int | None = None
     input_per_mtok: float | None
     output_per_mtok: float | None
@@ -313,8 +305,6 @@ def compute_cost_cents(
             cache_creation_tokens,
         )
 
-    # Unpriced model: configurable default rates; warning distinguishes a
-    # genuinely unpriced model from a transient lookup failure above.
     input_cents = prompt_tokens / 1_000_000 * DEFAULT_LLM_INPUT_COST_PER_MTOK * 100
     output_cents = (
         completion_tokens / 1_000_000 * DEFAULT_LLM_OUTPUT_COST_PER_MTOK * 100

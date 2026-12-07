@@ -238,14 +238,12 @@ func runCI(prNumber string, opts *RunCIOptions) error {
 		log.Warning("=== DRY RUN MODE: No remote operations will be performed ===")
 	}
 
-	// The current branch decides between resetting and pointing the CI branch
 	originalBranch, err := git.GetCurrentBranch()
 	if err != nil {
 		return fatalErrorf("Failed to get current branch: %w", err)
 	}
 	log.Debugf("Original branch: %s", originalBranch)
 
-	// Get PR info using GitHub CLI
 	prInfo, err := getPRInfo(prNumber)
 	if err != nil {
 		return fatalErrorf("Failed to get PR info: %w", err)
@@ -289,7 +287,6 @@ func runCI(prNumber string, opts *RunCIOptions) error {
 		log.Info("Will update the CI branch with the latest fork changes to re-trigger CI.")
 	}
 
-	// Confirm before proceeding
 	if !opts.Yes {
 		action := "Create CI branch"
 		if existingPRURL != "" {
@@ -301,7 +298,6 @@ func runCI(prNumber string, opts *RunCIOptions) error {
 		}
 	}
 
-	// Fetch the fork's branch
 	if forkRepo == "" {
 		return fatalErrorf("Could not determine fork repository - headRepositoryOwner or headRepository.name is empty")
 	}
@@ -319,9 +315,7 @@ func runCI(prNumber string, opts *RunCIOptions) error {
 		return fatalErrorf("Fork branch moved since PR #%s was read: fetched %s, expected %s. Re-run to review the new head", prNumber, fetchedSHA, prInfo.HeadRefOid)
 	}
 
-	// Create or update the CI branch from the confirmed commit
 	if originalBranch == ciBranch {
-		// Already on the CI branch - stash any uncommitted changes before resetting
 		stashResult, err := git.StashChanges()
 		if err != nil {
 			return fatalErrorf("Failed to stash changes: %w", err)
@@ -332,8 +326,6 @@ func runCI(prNumber string, opts *RunCIOptions) error {
 		}
 		git.RestoreStash(stashResult)
 	} else {
-		// Never check out fork code: a checkout fires post-checkout hooks,
-		// which read the fork's .pre-commit-config.yaml.
 		log.Infof("Pointing CI branch %s at %s", ciBranch, fetchedSHA)
 		if err := git.RunCommand("branch", "--force", ciBranch, fetchedSHA); err != nil {
 			return fatalErrorf("Failed to create CI branch: %w", err)
@@ -352,7 +344,6 @@ func runCI(prNumber string, opts *RunCIOptions) error {
 
 	// Editable branches must still be absent when pushed.
 	log.Infof("Pushing CI branch: %s", ciBranch)
-	// Hooks would run with the fork's hook config, so the push skips them.
 	pushArgs := []string{"push", "--no-verify"}
 	if opts.ForEdits {
 		pushArgs = append(pushArgs, fmt.Sprintf("--force-with-lease=refs/heads/%s:", ciBranch))
@@ -371,13 +362,11 @@ func runCI(prNumber string, opts *RunCIOptions) error {
 	}
 
 	if existingPRURL != "" {
-		// PR already exists - force push is enough to re-trigger CI
 		log.Infof("CI PR updated successfully: %s", existingPRURL)
 		log.Info("The force push will re-trigger CI. Remember to close (not merge) this PR after CI completes!")
 		return nil
 	}
 
-	// Create PR using GitHub CLI
 	log.Info("Creating PR...")
 	prURL, err := createCIPR(ciBranch, prInfo.BaseRefName, prMetadata.Title, prMetadata.Body)
 	if err != nil {
@@ -393,7 +382,6 @@ func runCI(prNumber string, opts *RunCIOptions) error {
 	return nil
 }
 
-// getPRInfo fetches PR information using the GitHub CLI
 func getPRInfo(prNumber string) (*PRInfo, error) {
 	cmd := exec.Command("gh", "pr", "view", prNumber,
 		"--json", "number,title,body,headRefName,headRefOid,headRepository,headRepositoryOwner,baseRefName,isCrossRepository")
@@ -413,8 +401,6 @@ func getPRInfo(prNumber string) (*PRInfo, error) {
 	return &prInfo, nil
 }
 
-// findExistingCIPR checks if an open PR already exists for the given CI branch.
-// Returns the PR URL if found, or empty string if not.
 func findExistingCIPR(headBranch string) (string, error) {
 	return findExistingPR(headBranch, prStateOpen)
 }
@@ -468,7 +454,6 @@ func remoteBranchExists(branchName string) (bool, error) {
 	return strings.TrimSpace(string(output)) != "", nil
 }
 
-// createCIPR creates a pull request for CI using the GitHub CLI
 func createCIPR(headBranch, baseBranch, title, body string) (string, error) {
 	cmd := exec.Command("gh", "pr", "create",
 		"--base", baseBranch,

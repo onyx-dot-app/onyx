@@ -118,7 +118,6 @@ def test_reasoning_item_replays_through_the_bridge(streaming: bool) -> None:
     """A reasoning item is kept with its thinking, stored, and replayed before
     the tool call it reasoned for."""
     if streaming:
-        # The bridge sends the item on the final chunk, after the tool call.
         message = _stream(
             [
                 {
@@ -163,7 +162,6 @@ def test_reasoning_item_replays_through_the_bridge(streaming: bool) -> None:
     provider_messages, _ = serialize_request(
         GenerationRequest(messages=messages_for_model(history)), _CONFIG
     )
-    # cast-ok: the bridge types its input items loosely
     items = cast(
         list[dict[str, Any]],
         Bridge().convert_chat_completion_messages_to_responses_api(
@@ -203,10 +201,7 @@ def test_reasoning_item_without_a_summary_is_kept() -> None:
 
 
 _PROMPT: list[ChatCompletionMessage] = [
-    # The breakpoint turns on OpenAI's explicit cache copy of the messages.
     ProviderUserMessage(content="hi", cache_breakpoint=True),
-    # One message never carries both in practice; the fixture checks each
-    # route keeps only the state it can read.
     ProviderAssistantMessage(
         content="answer",
         thinking_blocks=[ThinkingBlock(thinking="signed", signature="proof")],
@@ -251,7 +246,6 @@ def _complete(llm: LitellmLLM, completion: Any) -> list[dict[str, Any]]:
         patch(
             "onyx.llm.litellm_singleton.litellm.completion", side_effect=completion
         ) as mocked,
-        # OpenAI's explicit cache breakpoints send a second copy of the messages.
         patch("onyx.llm.multi_llm.uses_explicit_cache_breakpoints", return_value=True),
     ):
         llm._completion(
@@ -271,9 +265,6 @@ def _complete(llm: LitellmLLM, completion: Any) -> list[dict[str, Any]]:
     [
         (LlmProviderNames.OPENAI, "gpt-5", True),
         (LlmProviderNames.AZURE, "gpt-5", True),
-        # An uncatalogued deployment alias the admin flags as reasoning takes
-        # LiteLLM's effort style and reaches Responses through the tool-turn
-        # bridge.
         (LlmProviderNames.AZURE, "gpt-5.4-team-alias", True),
         (LlmProviderNames.ANTHROPIC, "claude-sonnet-4-5", False),
     ],

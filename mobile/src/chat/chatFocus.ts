@@ -1,4 +1,3 @@
-// Maps pathname → ChatSurface focus; null = non-chat route (surface hides). Pure for tests.
 export type ChatFocus =
   | { kind: "new"; sessionId: null; projectId: null }
   | { kind: "chat"; sessionId: string; projectId: null }
@@ -18,7 +17,6 @@ export function deriveFocus(pathname: string): ChatFocus | null {
   if (pathname.startsWith(PROJECT_PREFIX)) {
     const raw = firstSegment(pathname.slice(PROJECT_PREFIX.length));
     const projectId = Number(raw);
-    // Number("") is a finite 0; require a non-empty id.
     return raw && Number.isFinite(projectId)
       ? { kind: "project", sessionId: null, projectId }
       : null;

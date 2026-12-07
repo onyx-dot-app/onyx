@@ -309,7 +309,6 @@ def test_a_file_edit_reports_its_own_version_when_another_save_follows(
         )
         return respond(*args, **kwargs)
 
-    # The response is built after the edit commits: the gap another save fills.
     monkeypatch.setattr(skill_api, "_editable_skill_response", save_by_someone_else)
     response = skill_api.remove_current_user_skill_file(
         published_skill.skill.id,

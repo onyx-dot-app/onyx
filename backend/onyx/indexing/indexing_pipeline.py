@@ -136,7 +136,7 @@ from shared_configs.configs import MULTI_TENANT
 
 logger = setup_logger()
 
-MAX_CONTEXTUAL_RAG_WORKERS = 128  # Assume 8mb of memory per worker
+MAX_CONTEXTUAL_RAG_WORKERS = 128
 MAX_IMAGE_WORKERS = 16
 CONTEXTUAL_RAG_ENRICHMENT_NAME = "contextual RAG"
 IMAGE_SUMMARIZATION_ENRICHMENT_NAME = "image summarization"
@@ -146,9 +146,6 @@ LLM_ENRICHMENT_SPEND_LIMIT_FAILURE_MESSAGE = (
 )
 INDEXING_PIPELINE_TRACE_NAME = "indexing_pipeline"
 
-# Contextual-RAG doc/chunk summaries are a short, non-reasoning task. On a reasoning
-# model the hidden reasoning tokens consume the small MAX_CONTEXT_TOKENS budget and the
-# visible summary returns empty, so disable reasoning for these calls.
 CONTEXTUAL_RAG_REASONING_EFFORT = ReasoningEffort.OFF
 
 
@@ -187,13 +184,8 @@ class _LLMEnrichmentPartition(BaseModel):
 
 
 class IndexingPipelineResult(BaseModel):
-    # number of documents that are completely new (e.g. did
-    # not exist as a part of this OR any other connector)
     new_docs: int
-    # NOTE: need total_docs, since the pipeline can skip some docs
-    # (e.g. not even insert them into Postgres)
     total_docs: int
-    # number of chunks that were inserted into the document index
     total_chunks: int
 
     failures: list[ConnectorFailure]
@@ -209,7 +201,7 @@ class IndexingPipelineResult(BaseModel):
 
 
 class ChunkEmbeddingResult(BaseModel):
-    successful_chunk_ids: list[tuple[int, str]]  # (chunk_id, document_id)
+    successful_chunk_ids: list[tuple[int, str]]
     connector_failures: list[ConnectorFailure]
 
 
@@ -231,10 +223,8 @@ def _upsert_documents_in_db(
         index_attempt_metadata.connector_id,
         index_attempt_metadata.credential_id,
     )
-    # Only perm-synced pairs may write source ACLs.
     keep_external_access = cc_pair is not None and cc_pair.access_type.is_perm_synced()
 
-    # Metadata here refers to basic document info, not metadata about the actual content
     document_metadata_list: list[DocumentMetadata] = []
     for doc in documents:
         first_link = next(
@@ -251,7 +241,6 @@ def _upsert_documents_in_db(
             from_ingestion_api=doc.from_ingestion_api,
             external_access=doc.external_access if keep_external_access else None,
             doc_metadata=doc.doc_metadata,
-            # parent_hierarchy_node_id is resolved in docfetching using Redis cache
             parent_hierarchy_node_id=doc.parent_hierarchy_node_id,
             file_id=doc.file_id,
             source_mime_type=doc.source_mime_type,
@@ -265,7 +254,6 @@ def _upsert_documents_in_db(
         source=documents[0].source if documents else None,
     )
 
-    # Insert document content metadata
     upsert_document_tags_batch(
         documents=[
             DocumentTagInput(
@@ -297,15 +285,11 @@ def _embed_chunks_to_store(
     """
     successful_chunk_ids: list[tuple[int, str]] = []
     all_embedding_failures: list[ConnectorFailure] = []
-    # Track failed doc IDs across all batches so that a failure in batch N
-    # causes chunks for that doc to be skipped in batch N+1 and stripped
-    # from earlier batches.
     all_failed_doc_ids: set[str] = set()
 
     for batch_idx, chunk_batch in enumerate(
         batch_generator(chunks, MAX_CHUNKS_PER_DOC_BATCH)
     ):
-        # Skip chunks belonging to documents that failed in earlier batches.
         chunk_batch = [
             c for c in chunk_batch if c.source_document.id not in all_failed_doc_ids
         ]
@@ -323,7 +307,6 @@ def _embed_chunks_to_store(
         all_embedding_failures.extend(embedding_failures)
         all_failed_doc_ids.update(_get_failed_doc_ids(embedding_failures))
 
-        # Only keep successfully embedded chunks for non-failed docs.
         chunks_with_embeddings = [
             c
             for c in chunks_with_embeddings
@@ -337,7 +320,6 @@ def _embed_chunks_to_store(
         store.save(chunks_with_embeddings, batch_idx)
         del chunks_with_embeddings
 
-    # Scrub earlier batches for docs that failed in later batches.
     if all_failed_doc_ids:
         store.scrub_failed_docs(all_failed_doc_ids)
         successful_chunk_ids = [
@@ -388,8 +370,6 @@ def embed_and_stream(
             request_id=request_id,
             store=store,
         )
-        # The store holds the chunks now. This frame lives for the whole
-        # ``with`` body, so drop its reference and let the caller free them.
         del chunks
         embed_duration_ms = max(0, int((time.monotonic() - embed_start) * 1000))
         emit_stage_counter(
@@ -406,7 +386,6 @@ def embed_and_stream(
             IndexAttemptStage.EMBEDDING, attempt_id, embed_duration_ms
         )
         rate_limit_wait_end, provider_throttle_wait_end = wait_totals.snapshot()
-        # Wait stages are recorded only for batches that waited.
         for stage, waited_seconds in (
             (
                 IndexAttemptStage.EMBEDDING_RATE_LIMIT_WAIT,
@@ -485,8 +464,6 @@ def get_docs_to_update(
                 or doc.external_access.is_public != db_doc.is_public
             )
         )
-        # An unchanged timestamp and hash would otherwise skip a newly reported
-        # type or size forever. A source that stops reporting forces nothing.
         source_info_changed = bool(
             db_doc
             and (
@@ -506,7 +483,6 @@ def get_docs_to_update(
             and doc.doc_updated_at > id_update_time_map[doc.id]
         )
 
-        # Gate 1: timestamp present and not advanced → skip without hashing
         if (
             not ignore_timestamp_gate
             and doc.doc_updated_at
@@ -517,9 +493,6 @@ def get_docs_to_update(
         ):
             continue
 
-        # Gate 2: hash-based skip when the timestamp hasn't advanced.
-        # A timestamp advance is authoritative evidence of a change — skip the hash
-        # check so we never suppress a legitimate re-index (see docstring).
         content_hash = doc.content_hash()
         if not timestamp_advanced and not ignore_content_hash_gate:
             if (
@@ -560,8 +533,6 @@ def index_doc_batch_with_handler(
     stamp_content_hash: bool = True,
     on_indexable_batch: Callable[[], None] | None = None,
 ) -> IndexingPipelineResult:
-    # Documents whose prepare() committed before the batch raised. Their change
-    # gates would now see nothing to do, so a retry of them forces the update.
     prepared: set[str] = set()
 
     def record_prepared(document_ids: set[str]) -> None:
@@ -607,8 +578,6 @@ def index_doc_batch_with_handler(
             )
             raise e
         except Exception as e:
-            # Below error level so Sentry's logging integration ignores a batch
-            # that may yet succeed per document. _failure_result reports it.
             logger.warning(
                 "Indexing raised for %s: %s", [doc.id for doc in documents], e
             )
@@ -619,7 +588,6 @@ def index_doc_batch_with_handler(
     ) -> IndexingPipelineResult:
         """The failure of every document in ``documents``. Only a failure that
         will not be retried reaches here, so this is where Sentry hears of it."""
-        # don't log the batch directly, it's too much text
         logger.error(
             "Failed to index documents: %s", [doc.id for doc in documents], exc_info=e
         )
@@ -657,9 +625,6 @@ def index_doc_batch_with_handler(
     if len(document_batch) == 1 or isinstance(batch_result, DocumentPushFailure):
         return _failure_result(document_batch, batch_result)
 
-    # One bad document raises for the whole batch, so retry each alone. Only
-    # the documents the batch had prepared skip the change gates. The rest
-    # were up to date and stay that way.
     results: list[IndexingPipelineResult] = []
     for document in document_batch:
         result: IndexingPipelineResult | Exception = _index(
@@ -741,20 +706,16 @@ def index_doc_batch_prepare(
     enrichment still reads the live rows, so chunks stay correct."""
     documents = sanitize_documents_for_postgres(documents)
 
-    # Create a trimmed list of docs that don't have a newer updated at
-    # Shortcuts the time-consuming flow on connector index retries
     document_ids: list[str] = [document.id for document in documents]
     db_docs: list[DBDocument] = get_documents_by_ids(
         db_session=db_session,
         document_ids=document_ids,
     )
 
-    # Capture previous file_ids BEFORE any writes so we know what to reap.
     previous_file_ids: dict[str, str] = {
         db_doc.id: db_doc.file_id for db_doc in db_docs if db_doc.file_id is not None
     }
 
-    # The upsert keeps OneDrive's access on rows a perm-synced OneDrive pair owns.
     access_owned_elsewhere = (
         frozenset(get_onedrive_permission_owned_doc_ids(db_session, document_ids))
         if documents and documents[0].source == DocumentSource.SHAREPOINT
@@ -778,12 +739,7 @@ def index_doc_batch_prepare(
             skipped_doc_ids,
         )
 
-    # for all updatable docs, upsert into the DB
-    # Does not include doc_updated_at which is also used to indicate a successful update
     if updatable_docs and not skip_document_row_writes:
-        # Queue the STAGING → CONNECTOR origin flips BEFORE the Document upsert
-        # so `upsert_documents`' commit flushes Document.file_id and the origin
-        # flip atomically
         _promote_new_staged_files(
             documents=updatable_docs,
             previous_file_ids=previous_file_ids,
@@ -794,7 +750,6 @@ def index_doc_batch_prepare(
             index_attempt_metadata=index_attempt_metadata,
             db_session=db_session,
         )
-        # Blob deletes run only after Document.file_id is durable.
         _delete_replaced_files(
             documents=updatable_docs,
             previous_file_ids=previous_file_ids,
@@ -807,7 +762,6 @@ def index_doc_batch_prepare(
         len(documents),
     )
 
-    # for all docs, upsert the document to cc pair relationship
     upsert_document_by_connector_credential_pair(
         db_session,
         index_attempt_metadata.connector_id,
@@ -823,10 +777,9 @@ def index_doc_batch_prepare(
             db_session=db_session,
             document_ids=document_ids,
             source=documents[0].source,
-            commit=False,  # We'll commit with the rest of the transaction
+            commit=False,
         )
 
-    # No docs to process because the batch is empty or every doc was already indexed
     if not updatable_docs:
         return None
 
@@ -886,10 +839,6 @@ def filter_documents(
             and not document.semantic_identifier.strip()
             and empty_contents
         ):
-            # Skip documents that have neither title nor content
-            # If the document doesn't have either, then there is no useful information in it
-            # This is again verified later in the pipeline after chunking but at that point there should
-            # already be no documents that are empty.
             logger.warning(
                 "Skipping document with ID %s as it has neither title nor content.",
                 document.id,
@@ -897,8 +846,6 @@ def filter_documents(
             continue
 
         if document.title is not None and not document.title.strip() and empty_contents:
-            # The title is explicitly empty ("" and not None) and the document is empty
-            # so when building the chunk text representation, it will be empty and unuseable
             logger.warning(
                 "Skipping document with ID %s as the chunks will be empty.", document.id
             )
@@ -951,10 +898,8 @@ def filter_documents(
         total_chars_in_batch += doc_total_chars
         documents.append(document)
 
-    # Log batch statistics for OOM debugging
     if documents:
         avg_chars = total_chars_in_batch / len(documents)
-        # Get the source from the first document (all in batch should be same source)
         source = documents[0].source.value if documents[0].source else "unknown"
         logger.debug(
             "Document batch filter [%s]: %s docs kept, %s skipped (too long). Total chars: %s, Avg: %s chars/doc",
@@ -967,7 +912,7 @@ def filter_documents(
         if skipped_too_long:
             logger.warning(
                 "Skipped oversized documents [%s]: %s", source, skipped_too_long[:5]
-            )  # Log first 5
+            )
 
     return documents, failures
 
@@ -1084,9 +1029,6 @@ def _process_image_sections(
         return _convert_documents_without_image_summaries(documents)
 
     indexed_documents: list[IndexingDocument] = []
-    # Sections that need LLM summarization, paired with their image data.
-    # Each Section is already placed in its document's processed_sections
-    # list — we just fill in .text after the parallel run.
     pending: list[_PendingImageSummarization] = []
     file_store = get_default_file_store()
 
@@ -1095,8 +1037,6 @@ def _process_image_sections(
 
         for section in document.sections:
             if not isinstance(section, ImageSection):
-                # model_copy keeps the concrete section (incl. a TabularSection's
-                # csv_file_id) intact; rebuilding as a base Section would drop it.
                 processed_sections.append(section.model_copy())
                 continue
 
@@ -1136,7 +1076,6 @@ def _process_image_sections(
             )
         )
 
-    # Summarize all images in parallel
     if pending:
 
         def _summarize(image_data: bytes, context_name: str) -> str:
@@ -1171,7 +1110,6 @@ def _summarize_document(doc_content: str, llm: LLM) -> str:
     """The LLM's summary of a document. A failed call raises so the document
     fails on its own after the per-document retry: Contextual Retrieval on
     never means documents silently indexed without it."""
-    # The document changes on every call, so there is no prefix to cache.
     prompt_msg = UserMessage(
         content=DOCUMENT_SUMMARY_PROMPT.format(document=doc_content)
     )
@@ -1204,9 +1142,6 @@ def add_document_summaries(
     """
 
     doc_tokens = []
-    # this is value is the same for each chunk in the document; 0 indicates
-    # There is not enough space for contextual RAG (the chunk content
-    # and possibly metadata took up too much space)
     if chunks_by_doc[0].contextual_rag_reserved_tokens == 0:
         return None
 
@@ -1232,25 +1167,20 @@ def add_chunk_summaries(
     Chunk summaries look at the chunk as well as the entire document (or a summary,
     if the document is too long) and describe how the chunk relates to the document.
     """
-    # all chunks within a document have the same contextual_rag_reserved_tokens
     if chunks_by_doc[0].contextual_rag_reserved_tokens == 0:
         return
 
-    # use values computed in above doc summary section if available
     doc_tokens = doc_tokens or tokenizer.encode(
         chunks_by_doc[0].source_document.get_text_content()
     )
     doc_content = tokenizer_trim_middle(doc_tokens, trunc_doc_chunk_tokens, tokenizer)
 
-    # only compute doc summary if needed
     doc_info = (
         doc_content
         if len(doc_tokens) <= MAX_TOKENS_FOR_FULL_INCLUSION
         else chunks_by_doc[0].doc_summary
     )
     if not doc_info:
-        # This happens if the document is too long AND document summaries are turned off
-        # In this case we compute a doc summary using the LLM
         doc_info = _summarize_document(doc_content, llm)
 
     from onyx.llm.prompt_cache.processor import cached_user_message
@@ -1259,7 +1189,6 @@ def add_chunk_summaries(
 
     def assign_context(chunk: DocAwareChunk) -> None:
         context_prompt2 = CONTEXTUAL_RAG_PROMPT2.format(chunk=chunk.content)
-        # Apply prompt caching: cache the document context (prompt1), chunk content is the suffix
         processed_prompt = cached_user_message(
             llm.config, prefix=context_prompt1, suffix=context_prompt2
         )
@@ -1280,7 +1209,6 @@ def add_chunk_summaries(
         )
         chunk.chunk_context = response.text
 
-    # A failed call raises for the same reason as in _summarize_document.
     run_functions_tuples_in_parallel(
         functions_with_args=[(assign_context, (chunk,)) for chunk in chunks_by_doc],
         max_workers=MAX_CONTEXTUAL_RAG_WORKERS,
@@ -1301,7 +1229,6 @@ def add_contextual_summaries(
     for chunk in chunks:
         doc2chunks[chunk.source_document.id].append(chunk)
 
-    # The number of tokens allowed for the document when computing a document summary
     trunc_doc_summary_tokens = llm.config.max_input_tokens - len(
         tokenizer.encode(DOCUMENT_SUMMARY_PROMPT)
     )
@@ -1309,8 +1236,6 @@ def add_contextual_summaries(
     prompt_tokens = len(
         tokenizer.encode(CONTEXTUAL_RAG_PROMPT1 + CONTEXTUAL_RAG_PROMPT2)
     )
-    # The number of tokens allowed for the document when computing a
-    # "chunk in context of document" summary
     trunc_doc_chunk_tokens = (
         llm.config.max_input_tokens - prompt_tokens - chunk_token_limit
     )
@@ -1449,8 +1374,6 @@ def _apply_document_ingestion_hook(
         return documents
 
     with get_session_with_current_tenant() as db_session:
-        # Run the hook for the first document. If it returns HookSkipped the hook
-        # is not configured — skip the remaining N-1 DB lookups.
         first_doc = documents[0]
         first_payload = _build_payload(first_doc).model_dump()
         first_hook_result = execute_hook(
@@ -1516,9 +1439,6 @@ def _maybe_push_documents(
         if cc_pair is None or cc_pair.access_type != AccessType.PUBLIC:
             return
 
-        # Either/or: the config-driven endpoint wins when set — checked first
-        # since it is a cached local read, while the hook path does a DB
-        # lookup per document.
         use_config_push = get_document_push_config() is not None
 
         doc_map = {doc.id: doc for doc in filtered_documents}
@@ -1605,7 +1525,6 @@ def index_doc_batch(
     Returns a tuple where the first element is the number of new docs and the
     second element is the number of chunks."""
 
-    # Log connector info for debugging OOM issues
     logger.debug(
         "Starting index_doc_batch: connector_id=%s, credential_id=%s, tenant_id=%s, num_docs=%s",
         adapter.connector_id,
@@ -1652,9 +1571,6 @@ def index_doc_batch(
             failures=filter_failures + enrichment_partition.failures,
         )
 
-    # Convert documents to IndexingDocument objects with processed section.
-    # Only record IMAGE_PROCESSING when there's actually image work to do --
-    # otherwise the average/stddev gets polluted with no-op zero events.
     has_image_section = any(
         section.type == SectionType.IMAGE
         for document in context.updatable_docs
@@ -1680,13 +1596,10 @@ def index_doc_batch(
     logger.debug("Starting indexing process for documents: %s", doc_descriptors)
 
     logger.debug("Starting chunking")
-    # NOTE: no special handling for failures here, since the chunker is not
-    # a common source of failure for the indexing pipeline
     with time_stage_if_set(IndexAttemptStage.CHUNKING, attempt_id):
         chunks: list[DocAwareChunk] = chunker.chunk(context.indexable_docs)
     llm_tokenizer: BaseTokenizer | None = None
 
-    # contextual RAG
     if enable_contextual_rag and llm_enrichment_allowed:
         if llm is None:
             raise ValueError("Contextual RAG requires a language model client")
@@ -1695,8 +1608,6 @@ def index_doc_batch(
             provider_type=llm.config.model_provider,
         )
 
-        # Because the chunker's tokens are different from the LLM's tokens,
-        # We add a fudge factor to ensure we truncate prompts to the LLM's token limit
         with time_stage_if_set(IndexAttemptStage.CONTEXTUAL_RAG, attempt_id):
             chunks = add_contextual_summaries(
                 chunks=chunks,
@@ -1706,9 +1617,6 @@ def index_doc_batch(
             )
 
     logger.debug("Starting embedding")
-    # ``embed_and_stream`` records EMBEDDING internally so the timer captures
-    # only the actual embedding work (which finishes before ``yield``), not
-    # the surrounding vector-db write loop in the ``with`` body.
     with embed_and_stream(
         chunks, embedder, tenant_id, request_id, attempt_id=attempt_id
     ) as (
@@ -1729,9 +1637,6 @@ def index_doc_batch(
             embedding_result.connector_failures
         )
 
-        # Filter to only successfully embedded chunks so
-        # doc_id_to_new_chunk_cnt reflects what's actually written to the
-        # document index.
         embedded_chunks = [
             c for c in chunks if c.source_document.id not in embedding_failed_doc_ids
         ]
@@ -1749,8 +1654,6 @@ def index_doc_batch(
                     chunks=embedded_chunks,
                     db_session=db_session,
                 )
-            # The write reads the chunks back from the store, one batch file
-            # at a time. Free the full list before it starts.
             del chunks, embedded_chunks
 
             doc_id_to_chunk_cnt_diff: dict[str, IndexingMetadata.ChunkCounts] = {}
@@ -1796,8 +1699,6 @@ def index_doc_batch(
             failed_document_ids = embedding_failed_doc_ids | _get_failed_doc_ids(
                 write_failures
             )
-            # Work outside Postgres, such as file-store writes, with no
-            # transaction open.
             adapter.after_index_write(
                 context=context,
                 enrichment=enricher,
@@ -1918,8 +1819,6 @@ def run_indexing_pipeline(
     placeholder (see skip_tabular_content). Only connector indexing sets it:
     user files and the ingestion API need the content they were given.
     """
-    # Chunking and enrichment follow the settings whose index is written, not
-    # whichever row is PRESENT or FUTURE at this moment.
     if db_session is not None:
         search_settings = get_search_settings_by_id(
             db_session, written_search_settings_id
@@ -1956,7 +1855,6 @@ def run_indexing_pipeline(
         enable_multipass=multipass_config.multipass_indexing,
         enable_large_chunks=multipass_config.enable_large_chunks,
         enable_contextual_rag=contextual_rag_configured and llm_enrichment_allowed,
-        # after every doc, update status in case there are a bunch of really long docs
     )
 
     attempt = adapter.index_attempt_metadata

@@ -1,4 +1,3 @@
-// Only an admin may start the Community downgrade from the lock page.
 import { render, screen } from "@tests/setup/test-utils";
 import { ApplicationStatus } from "@/lib/settings/types";
 import AccessRestrictedPage from "@/components/errorPages/AccessRestrictedPage";

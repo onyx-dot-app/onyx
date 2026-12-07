@@ -43,8 +43,6 @@ export default function ProjectContextPanel({
   setPresentingDocument,
 }: ProjectContextPanelProps) {
   const t = useTranslations("chat");
-  // Mirrors `MaxSelectedDocumentTokens` in chat_backend.py. A failed first
-  // fetch leaves no data, so the default applies.
   const { data: agentBudget } = useSWR<{ max_tokens: number }>(
     hasAnyProvider && agentId !== undefined
       ? SWR_KEYS.maxSelectedDocumentTokens(agentId)
@@ -56,7 +54,6 @@ export default function ProjectContextPanel({
     agentBudget?.max_tokens ?? DEFAULT_CONTEXT_TOKENS;
   const addInstructionModal = useCreateModal();
   const projectFilesModal = useCreateModal();
-  // Convert ProjectFile to MinimalOnyxDocument format for viewing
   const handleOnView = useCallback(
     (file: ProjectFile) => {
       if (!setPresentingDocument) return;
@@ -108,7 +105,6 @@ export default function ProjectContextPanel({
     [handleUploadFiles]
   );
 
-  // Nested dropzone for drag-and-drop within ProjectContextPanel
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     noClick: true,
     noKeyboard: true,
@@ -123,10 +119,8 @@ export default function ProjectContextPanel({
   const projectName =
     currentProject?.name || t("projects.contextPanel.loadingProject.label");
 
-  if (!currentProjectId) return null; // no selection yet
+  if (!currentProjectId) return null;
 
-  // Detect if there are any non-image files in the displayed files
-  // to determine if images should be compact
   const displayedFiles = allCurrentProjectFiles.slice(0, 4);
   const shouldCompactImages = hasNonImageFiles(displayedFiles);
 
@@ -231,14 +225,12 @@ export default function ProjectContextPanel({
             }
           />
 
-          {/* Hidden input just to satisfy dropzone contract; we rely on FilePicker for clicks */}
           <input {...getInputProps()} />
 
           {isLoadingProjectDetails && !currentProjectDetails ? (
             <IconLoader />
           ) : allCurrentProjectFiles.length > 0 ? (
             <>
-              {/* Mobile / small screens: just show a button to view files */}
               <div className="sm:hidden">
                 <LineItemButton
                   font="main-ui-action"
@@ -250,7 +242,6 @@ export default function ProjectContextPanel({
                 />
               </div>
 
-              {/* Desktop / larger screens: show previews with optional View All */}
               <div className="hidden sm:flex gap-1 relative items-center">
                 {allCurrentProjectFiles.slice(0, 4).map((f) => (
                   <FileCard

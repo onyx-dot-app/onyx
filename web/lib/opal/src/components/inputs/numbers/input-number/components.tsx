@@ -21,9 +21,6 @@ type InputNumberVariant =
   | "disabled"
   | "readOnly";
 
-// Inner text colour per variant; the wrapper chrome is the shared .opal-input.
-// The font and the placeholder style are the same in every variant, so the
-// field keeps its height when it turns to the error state.
 const INNER_CLASSES: Record<InputNumberVariant, string | null> = {
   primary: "text-text-04",
   internal: "text-text-04",
@@ -132,14 +129,11 @@ export default function InputNumber({
     value === null ? "" : String(value)
   );
   const isDisabled = disabled || variant === "disabled";
-  // A negative lower bound lets the value start with a minus sign. A lone
-  // "-" is a value still being typed, so it never reaches onChange.
   const allowsNegative: boolean = min !== undefined && min < 0;
   const inputPattern: string =
     (allowsNegative ? "-?" : "") +
     (decimalPlaces === 0 ? "[0-9]*" : `[0-9]*[.]?[0-9]{0,${decimalPlaces}}`);
 
-  // Sync input value when external value changes (e.g., from stepper buttons or reset)
   React.useEffect(() => {
     setInputValue((typed) => textFor(value, typed));
   }, [value]);
@@ -153,8 +147,6 @@ export default function InputNumber({
   const normalizePrecision = (newValue: number) =>
     Number(newValue.toFixed(decimalPlaces));
 
-  // A typed value is not clamped until it settles, so a step from it can still
-  // be out of range; clamp to both bounds.
   const clampToBounds = (n: number) =>
     Math.min(max ?? Infinity, Math.max(min ?? -Infinity, n));
 
@@ -181,11 +173,8 @@ export default function InputNumber({
     }
   };
 
-  // Whether the text was typed into since the field took focus. Settling
-  // clamps only a typed value, so a stored value outside the bounds stays as is.
   const typedRef = React.useRef(false);
 
-  // Blur and Enter both settle the value: clamp it, sync the text, commit it.
   const settle = () => {
     const typed: boolean = typedRef.current;
     typedRef.current = false;
@@ -197,11 +186,9 @@ export default function InputNumber({
     } else if (inputValue.trim() === "" && !allowEmpty) {
       setInputValue(value === null ? "" : String(value));
     } else if (inputValue.trim() === "") {
-      // Kept as null so the placeholder shows.
       settled = null;
       onChange(null);
     } else if (typed && value !== null && min !== undefined && value < min) {
-      // Typing is free; leaving the field clamps to the nearest bound.
       settled = min;
       onChange(min);
       setInputValue(String(min));
@@ -216,7 +203,6 @@ export default function InputNumber({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    // Enter that confirms an IME composition is not a commit.
     if (e.key !== "Enter" || e.nativeEvent.isComposing || e.keyCode === 229) {
       return;
     }
@@ -235,7 +221,6 @@ export default function InputNumber({
     setInputValue(rawValue);
     typedRef.current = true;
 
-    // Allow empty input while typing (fallback applied on blur)
     if (rawValue === "") {
       return;
     }
@@ -244,8 +229,6 @@ export default function InputNumber({
     if (!Number.isFinite(val)) {
       return;
     }
-    // Typed values are not clamped while typing, so a partial value (the "0"
-    // of "0.5") or a long one is kept as typed; blur clamps to the bounds.
     onChange(val);
   };
 
@@ -256,7 +239,6 @@ export default function InputNumber({
       ref={inputRef}
       id={id}
       type="text"
-      // Numeric soft keyboards have no minus key.
       inputMode={
         allowsNegative ? undefined : decimalPlaces === 0 ? "numeric" : "decimal"
       }
@@ -264,7 +246,6 @@ export default function InputNumber({
       disabled={isDisabled}
       value={inputValue}
       placeholder={placeholder}
-      // The default size (20 characters) would set the sizer's minimum width.
       size={valueSuffix ? 1 : undefined}
       aria-describedby={
         valueSuffix && inputValue !== "" ? valueSuffixId : undefined
@@ -275,7 +256,6 @@ export default function InputNumber({
       onKeyDown={handleKeyDown}
       className={cn(
         "w-full h-6 bg-transparent py-0.5 ps-0.5 focus:outline-hidden disabled:cursor-not-allowed placeholder:!font-main-ui-muted placeholder:text-text-02",
-        // Flush against the value suffix.
         valueSuffix ? "pe-0" : "pe-0.5",
         valueFont,
         INNER_CLASSES[variant]
@@ -284,13 +264,10 @@ export default function InputNumber({
   );
 
   return (
-    // Pointer convenience only — this forwards a click to the input, which is
-    // already keyboard reachable.
     <InputTooltip tooltip={tooltip}>
       <InputContainer variant={variant} focusTarget={() => inputRef.current}>
         {valueSuffix ? (
           <span className="opal-input-number-value">
-            {/* The input grows with its text, so the suffix follows the value. */}
             <span
               className={cn("opal-input-number-sizer", valueFont)}
               data-value={inputValue || placeholder || ""}
@@ -315,15 +292,12 @@ export default function InputNumber({
           input
         )}
 
-        {/* A pointer press on the controls keeps focus in the input. Otherwise
-          blur commits the typed value just before the control commits its own. */}
         <div
           role="presentation"
           className="flex flex-row items-center gap-1"
           onMouseDown={(e) => e.preventDefault()}
         >
           {suffix && (
-            // The placeholder's style: muted weight in text-02.
             <Text
               font="main-ui-muted"
               color={isDisabled ? "text-01" : "text-02"}
@@ -341,9 +315,6 @@ export default function InputNumber({
             />
           )}
           {!plain && (
-            // The two steppers share the text line's height (1.5rem), so the
-            // field stays as tall as the other inputs. Each arrow moves 0.5px
-            // toward the other, so the chevrons sit 8px apart.
             <div className="flex flex-col h-6">
               <div className="flex flex-1 items-end justify-center translate-y-[0.5px]">
                 <Interactive.Stateless

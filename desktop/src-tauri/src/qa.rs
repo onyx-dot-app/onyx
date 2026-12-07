@@ -32,7 +32,6 @@ fn qa_dir() -> Option<&'static Path> {
             return None;
         }
         let dir = PathBuf::from(std::env::var_os("ONYX_DESKTOP_QA_DIR")?);
-        // Later file access uses the checked, resolved path.
         match private_dir(&dir).and_then(|()| dir.canonicalize().map_err(|e| e.to_string())) {
             Ok(dir) => Some(dir),
             Err(e) => {
@@ -118,8 +117,6 @@ pub fn start(app: &AppHandle) {
     };
     let app = app.clone();
     thread::spawn(move || loop {
-        // A folder that was removed and recreated (for example by another
-        // user under a shared /tmp) is not the one that was checked.
         if dir_identity(dir) != Some(identity) {
             log::warn!("QA harness off: {} was removed or replaced", dir.display());
             return;
@@ -151,7 +148,6 @@ fn handle_request(app: &AppHandle, request: &Path) {
         Ok(action) => run(app, &action).unwrap_or_else(|e| json!({ "error": e })),
         Err(e) => json!({ "error": format!("bad request: {e}") }),
     };
-    // Written beside the answer, then renamed, so a reader never sees half.
     let out = request.with_extension("out.json");
     let partial = request.with_extension("out.json.partial");
     let body = serde_json::to_string_pretty(&result).unwrap_or_default();
@@ -328,7 +324,6 @@ fn eval(app: &AppHandle, label: &str, js: &str) -> Result<Value, String> {
     let raw = rx
         .recv_timeout(Duration::from_secs(10))
         .map_err(|_| "eval timed out")?;
-    // The callback gets the JSON encoding of the returned string.
     let inner: String = serde_json::from_str(&raw).unwrap_or(raw);
     Ok(serde_json::from_str(&inner).unwrap_or(Value::String(inner)))
 }
@@ -409,7 +404,6 @@ mod native {
             "right" => 124,
             "down" => 125,
             "up" => 126,
-            // Shifted symbols use their base key; post_key adds Shift.
             "!" => 18,
             "@" => 19,
             "#" => 20,
@@ -475,7 +469,6 @@ mod native {
             "escape" | "esc" => "\u{1b}".into(),
             "space" => " ".into(),
             "backspace" => "\u{7f}".into(),
-            // AppKit's function-key characters (NSUpArrowFunctionKey and so on).
             "up" => "\u{f700}".into(),
             "down" => "\u{f701}".into(),
             "left" => "\u{f702}".into(),
@@ -540,7 +533,6 @@ mod native {
                 {
                     return Err("the main thread did not answer".to_string());
                 }
-                // It started just in time: wait for it to finish.
                 rx.recv().map_err(|e| e.to_string())
             }
         }
@@ -553,7 +545,6 @@ mod native {
         with_up: bool,
     ) -> Result<(), String> {
         let code = key_code(key).ok_or_else(|| format!("unsupported key {key}"))?;
-        // Shift in `mods` changes the text like a real key press ("1" -> "!").
         let chars = if mods.iter().any(|m| m == "shift") {
             characters(key).chars().map(shifted).collect()
         } else {
@@ -580,7 +571,6 @@ mod native {
             if key_code(&key).is_some() {
                 post_key(app, &key, &[], true)?;
             } else {
-                // keyCode 0 only carries the characters; nothing is pressed.
                 post_key_events(app, 0, key, 0, true)?;
             }
         }
@@ -763,7 +753,6 @@ mod native {
         to: (f64, f64),
     ) -> Result<(), String> {
         post_mouse(app, label, MOUSE_DOWN, from, 1)?;
-        // Give the page time to call Tauri's start_dragging.
         thread::sleep(Duration::from_millis(250));
         for step in 1..=12 {
             let t = f64::from(step) / 12.0;

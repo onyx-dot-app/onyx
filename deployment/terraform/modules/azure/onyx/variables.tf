@@ -24,8 +24,6 @@ variable "resource_group_name" {
 variable "tags" {
   type        = map(string)
   description = "Base tags applied to every resource"
-  # Add an owner tag here if your asset inventory expects one. Everything set
-  # here is stamped on every resource this module creates.
   default = {
     "project" = "onyx"
   }
@@ -49,7 +47,6 @@ variable "size" {
   }
 }
 
-# --- Network -----------------------------------------------------------------
 
 variable "create_virtual_network" {
   type        = bool
@@ -98,9 +95,6 @@ variable "enable_nat_gateway" {
   default     = true
 }
 
-# A supplied subnet may already carry a NAT gateway. Without this the
-# composition would force AKS to manage outbound and throw away the stable
-# address that gateway provides.
 variable "aks_outbound_type" {
   type        = string
   description = "How cluster nodes reach the internet. Null derives it: userAssignedNATGateway when this module created the network with a NAT gateway, loadBalancer otherwise. Set it to userAssignedNATGateway when bringing a subnet that already has one."
@@ -112,9 +106,6 @@ variable "aks_outbound_type" {
   }
 }
 
-# Off by default, unlike the AWS modules, because Azure needs a Network Watcher
-# in the region and writes flow logs to a storage account. Turning this on
-# creates a second storage account dedicated to logs.
 variable "enable_flow_logs" {
   type        = bool
   description = "Send virtual network flow logs to a dedicated storage account. Requires a Network Watcher in this region; Azure names the one it creates \"NetworkWatcher_<region>\"."
@@ -138,7 +129,6 @@ variable "network_watcher_resource_group_name" {
   default     = "NetworkWatcherRG"
 }
 
-# --- Storage -----------------------------------------------------------------
 
 variable "storage_account_name" {
   type        = string
@@ -198,7 +188,6 @@ variable "sandbox_archive_noncurrent_expiration_days" {
   }
 }
 
-# --- Postgres ----------------------------------------------------------------
 
 variable "postgres_sku_name" {
   type        = string
@@ -296,11 +285,7 @@ variable "tenant_id" {
   default     = null
 }
 
-# --- Redis -------------------------------------------------------------------
 
-# Azure stopped accepting new Azure Cache for Redis instances, so the redis
-# module now provisions Azure Managed Redis. That sizes by a single SKU name
-# rather than the tier, family and capacity the retiring service used.
 variable "redis_sku_name" {
   type        = string
   description = "Managed Redis SKU, for example \"Balanced_B5\" for 5 GB. Null uses the t-shirt size default."
@@ -313,7 +298,6 @@ variable "redis_high_availability_enabled" {
   default     = false
 }
 
-# --- Cluster -----------------------------------------------------------------
 
 variable "kubernetes_version" {
   type        = string
@@ -339,8 +323,6 @@ variable "main_node_max_count" {
   default     = null
 }
 
-# Azure has no managed OpenSearch, so this pool is where the document index
-# runs. It is on by default, unlike the AWS module's equivalent.
 variable "index_node_pool_enabled" {
   type        = bool
   description = "Create the document-index node pool"
@@ -409,7 +391,6 @@ variable "enable_sandbox_node_pool" {
   default     = true
 }
 
-# Defaults match the aks module's, so passing them through changes nothing.
 variable "sandbox_node_vm_size" {
   type        = string
   description = "VM size for the sandbox pool"
@@ -446,7 +427,6 @@ variable "enable_craft_pod_sandbox_node_pool" {
   default     = false
 }
 
-# Defaults match the aks module's, so passing them through changes nothing.
 variable "craft_pod_sandbox_node_vm_size" {
   type        = string
   description = "VM size for the pod sandbox pool next to a Firecracker pool"
@@ -495,7 +475,6 @@ variable "create_workload_service_account" {
   default     = true
 }
 
-# --- WAF ---------------------------------------------------------------------
 
 variable "enable_redis" {
   type        = bool
@@ -527,8 +506,6 @@ variable "waf_rate_limit_exempt_ip_cidrs" {
   default     = []
 }
 
-# The NAT gateway is what the cluster's own outbound traffic comes from, so
-# this is how a deployment that calls itself avoids rate-limiting itself.
 variable "waf_trust_nat_gateway_ip" {
   type        = bool
   description = "Add the NAT gateway's egress address to the WAF allowlist and rate-limit exemptions"
@@ -553,7 +530,6 @@ variable "waf_api_rate_limit_requests_per_5_minutes" {
   default     = 1000
 }
 
-# --- Alerts ------------------------------------------------------------------
 
 variable "action_group_ids" {
   type        = list(string)

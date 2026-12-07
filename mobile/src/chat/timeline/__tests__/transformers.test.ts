@@ -51,14 +51,12 @@ describe("transformers", () => {
     expect(turns[1]!.steps.map((s) => s.tabIndex)).toEqual([0, 1]);
   });
 
-  // Mirrors web's timeline/transformers.test.ts case for case; keep the two in step.
   describe("code mode", () => {
     const at = (turn: number, tab = 0, sub?: number) => ({
       turn_index: turn,
       tab_index: tab,
       sub_turn_index: sub,
     });
-    // An observation of a cell; the first has no cell id until its final delta.
     const observation = (
       turn: number,
       cellId: number,
@@ -102,7 +100,6 @@ describe("transformers", () => {
         ...p,
         placement: at(p.placement.turn_index, tab),
       }));
-    // Steps of a stream, grouped as the message processor groups them.
     const stepsOf = (packets: Packet[]) =>
       transformPacketGroups(
         processPackets(createInitialState(0), packets).toolGroups,
@@ -176,18 +173,15 @@ describe("transformers", () => {
       expect(working(observation(0, 1, search(0, 0, false)))).toBe(false);
       expect(working(observation(0, 1, search(0, 0, true)))).toBe(true);
       expect(working(observation(0, 1, [], "completed"))).toBe(false);
-      // A program that yields runs on, but the model acts next.
       expect(working(observation(0, 1, search(0, 0, true), "running"))).toBe(
         false,
       );
-      // A call carried from an earlier observation is still running.
       expect(
         working([
           ...observation(0, 1, search(0, 0, false), "running"),
           ...observation(1, 1, []),
         ]),
       ).toBe(false);
-      // The model is still writing the program.
       expect(
         working([
           {
@@ -201,7 +195,6 @@ describe("transformers", () => {
           } as Packet,
         ]),
       ).toBe(false);
-      // A program with a direct sibling after it in the same turn.
       expect(
         working([
           ...observation(0, 1, search(0, 0, true)),
@@ -225,7 +218,6 @@ describe("transformers", () => {
       ).steps;
 
       expect(before.map((s) => s.key)).toEqual(["0-0-0", "0-1"]);
-      // The new call sits with its cell, so the direct step moves; its key does not.
       expect(after.map((s) => s.key)).toEqual(["0-0-0", "0-0-1", "0-1"]);
     });
 

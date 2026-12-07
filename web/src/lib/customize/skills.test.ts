@@ -140,7 +140,6 @@ test("an installed plugin's skills are From plugins; an uninstalled one's are wi
     "on/skills/plan",
     "on/skills/review",
   ]);
-  // The owner is the user, so the skills to install are under "mine".
   expect(groups.mine.map(idOf)).toEqual([
     "off/skills/plan",
     "off/skills/review",

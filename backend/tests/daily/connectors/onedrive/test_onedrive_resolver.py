@@ -39,7 +39,6 @@ pytestmark = [
     ),
 ]
 
-# Well-formed OneDrive item id that no drive contains.
 BOGUS_ITEM_ID = "01VDPSAMAAAAAAAAAAAAAAAAAAAAAAAAAA"
 UNPARSEABLE_ITEM_ID = "not a drive item/../id?"
 
@@ -138,7 +137,6 @@ def test_reindex_single_file_with_link(
     assert docs[0].parent_hierarchy_raw_node_id == _folder_node_id(
         state, FolderPath.INHERITED_NESTED
     )
-    # Root -> fixture root -> 20-inherited -> nested, parents before children.
     nodes_by_id = {node.raw_node_id: node for node in nodes}
     root_id = drive_root_id(state.drive.id)
     fixture_root_id = hierarchy_item_id(state.drive.id, state.root_item.id)
@@ -174,7 +172,6 @@ def test_reindex_multiple_files_across_drives(
     assert failures == []
     assert sorted(doc.id for doc in docs) == sorted(item.id for item in targets)
     node_ids = [node.raw_node_id for node in nodes]
-    # Shared ancestors are emitted once per call.
     assert len(node_ids) == len(set(node_ids))
     assert drive_root_id(state.drive.id) in node_ids
     assert drive_root_id(state.second_drive.id) in node_ids
@@ -291,7 +288,6 @@ def test_reindex_unparseable_id_yields_failure(
         ],
     )
 
-    # The bad targets do not stop the good one.
     assert [doc.id for doc in docs] == [good.id]
     assert _failed_ids(failures) == {UNPARSEABLE_ITEM_ID, "weird-link-id"}
 

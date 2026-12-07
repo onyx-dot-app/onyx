@@ -100,8 +100,6 @@ def test_compacted_tool_history_preserves_answer_and_source(
     )
     result = agent.start(background=False, max_steps=1).result()
     assert agent.state.checkpoint is not None
-    # The history is outside the cacheable prefix, so this summary uses the
-    # transcript batches.
     batch_prompt = AGENT_COMPACTION_BATCH_PROMPT.format(
         summary_tokens=context_budget(model).summary
     )
@@ -153,9 +151,7 @@ def test_compaction_reads_the_prompt_cache_of_the_step_request(
         execute=lambda _: ToolResult(content=evidence),
     )
     system_prompt = "You answer from the shipment archive search results."
-    # Thinking stays on, as in a chat step.
     options = GenerationOptions(reasoning_effort=ReasoningEffort.LOW)
-    # Chat steps end with a reminder in the uncached tail.
     prepared = PreparedStep(
         system_prompt=system_prompt,
         options=options,
@@ -180,7 +176,6 @@ def test_compaction_reads_the_prompt_cache_of_the_step_request(
             state=AgentState(messages=[message.model_copy() for message in messages]),
         )
 
-    # A unique prefix keeps earlier runs' cache entries out of the measurement.
     question = UserMessage(
         id="question",
         content=f"Session {uuid4().hex}. Search the archive for Harbor shipments, then say which shipment record 137 lists.",
@@ -188,7 +183,6 @@ def test_compaction_reads_the_prompt_cache_of_the_step_request(
     )
     history: list[Message]
     if mid_loop:
-        # A real step leaves signed thinking, the tool call and its result.
         loop = agent(claude(200_000), [question])
         run_agent(loop, max_steps=1)
         history = [
@@ -223,11 +217,8 @@ def test_compaction_reads_the_prompt_cache_of_the_step_request(
             UserMessage(id="followup", content="Which shipment does record 137 list?"),
         ]
 
-    # The step request writes the cache, as an earlier step of the turn does.
     run_agent(agent(claude(200_000), history), max_steps=1)
 
-    # A window where the same request crosses the compaction trigger but still
-    # holds the summary instruction and output.
     step_tokens = request_tokens(
         prepared.generation_request(history, tools=[search.definition])
     )
@@ -247,20 +238,15 @@ def test_compaction_reads_the_prompt_cache_of_the_step_request(
     assert response.usage is not None
     print("Compaction usage:", response.usage.model_dump())
     if mid_loop and not reminder:
-        # A user message after the loop's thinking makes budget-thinking Claude
-        # drop it, which misses the cache from there, so the summary uses
-        # transcript batches.
         assert not request.tools
         assert request.system_prompt == AGENT_COMPACTION_BATCH_PROMPT.format(
             summary_tokens=budget.summary
         )
         return
-    # The cached-prefix reply is the checkpoint.
     assert len(small.summaries) == 1
     assert checkpoint.summary == response.text.strip()
     assert request.tools == [search.definition]
     assert request.messages[-1].text == AGENT_COMPACTION_PROMPT.format(
         summary_tokens=budget.summary
     )
-    # prompt_tokens includes the cached tokens that were read.
     assert response.usage.cache_read_input_tokens >= 0.8 * response.usage.prompt_tokens

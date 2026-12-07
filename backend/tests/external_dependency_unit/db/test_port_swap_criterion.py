@@ -108,7 +108,6 @@ from tests.external_dependency_unit.indexing_helpers import (
 
 _PENDING_DOC_PREFIX = "swapdoc-"
 _VERIFY_DOC_PREFIX = "swapdoc-verify-"
-# Snapshot bounds that sort after every seeded id, so a test scope covers them all.
 _ALL_DOCS_BOUND = "swapdoc-verify-zzzzzzzz"
 _ALL_FILES_BOUND = "ffffffff-ffff-ffff-ffff-ffffffffffff"
 
@@ -176,7 +175,7 @@ def test_port_swap_blocks_on_active_port(
     future_ss = db_session.get(SearchSettings, future_id)
     assert future_ss is not None
     attempt = create_port_attempt(db_session, cc_pair.id, future_id)
-    mark_port_in_progress(db_session, attempt.id)  # active, not terminal
+    mark_port_in_progress(db_session, attempt.id)
     assert _port_swap_ready(db_session, future_ss, [cc_pair], []) is False
 
 
@@ -203,7 +202,6 @@ def test_port_swap_paused_connector_blocks_until_success(
     _pause_unit(db_session, cc_pair.id, future_id)
     assert _port_swap_ready(db_session, future_ss, [cc_pair], []) is False
 
-    # a Resume mints a fresh attempt that eventually SUCCEEDs -> latest is SUCCESS -> ready
     _make_success_port(db_session, cc_pair.id, future_id)
     db_session.expire_all()
     assert _port_swap_ready(db_session, future_ss, [cc_pair], []) is True
@@ -226,7 +224,6 @@ def test_port_swap_paused_user_blocks(
         )
         assert pause_port_attempt(db_session, attempt.id) is True
 
-        # no required connectors; the single required user is PAUSED -> blocked
         assert _port_swap_ready(db_session, future_ss, [], [user.id]) is False
     finally:
         db_session.rollback()
@@ -447,7 +444,7 @@ def test_port_swap_blocks_on_unfinished_ingestion_port(
     ingestion = make_cc_pair(db_session, source=DocumentSource.INGESTION_API)
     try:
         attempt = create_port_attempt(db_session, ingestion.id, future_id)
-        mark_port_in_progress(db_session, attempt.id)  # active -> not done
+        mark_port_in_progress(db_session, attempt.id)
         assert _port_swap_ready(db_session, future_ss, [ingestion], []) is False
     finally:
         db_session.query(PortAttempt).filter(
@@ -489,13 +486,11 @@ def test_required_cc_pairs_for_switchover_scopes_by_mode(
     db_session.commit()
     all_ccp = [active, paused, deleting]
     try:
-        # REINDEX uses indexable_statuses (incl PAUSED, excl DELETING)
         reindex = _required_cc_pairs_for_switchover(
             db_session, all_ccp, SwitchoverType.REINDEX
         )
         assert {c.id for c in reindex} == {active.id, paused.id}
 
-        # ACTIVE_ONLY uses active_statuses (excl PAUSED + DELETING)
         active_only = _required_cc_pairs_for_switchover(
             db_session, all_ccp, SwitchoverType.ACTIVE_ONLY
         )
@@ -512,7 +507,7 @@ def test_swap_holds_when_port_not_ready(
     future_ss = db_session.get(SearchSettings, future_id)
     assert future_ss is not None
     future_ss.use_port_flow = True
-    future_ss.switchover_type = SwitchoverType.REINDEX  # not INSTANT -> gated
+    future_ss.switchover_type = SwitchoverType.REINDEX
     db_session.commit()
 
     with patch.object(swap_index, "_perform_index_swap") as mock_swap:
@@ -540,8 +535,6 @@ def test_mode_c_swaps_immediately(
 
     assert result is sentinel
     mock_swap.assert_called_once()
-    # port-flow INSTANT swaps live WITHOUT the wipe: the port backfills the new
-    # index, so cleanup_documents would destroy live data — the swap omits it.
     assert mock_swap.call_args.kwargs.get("cleanup_documents") is not True
 
 
@@ -559,7 +552,6 @@ def test_instant_swap_never_commits_a_state_without_present(
     db_session.commit()
     old_present_id = get_current_search_settings(db_session).id
 
-    # (PRESENT row count, PRESENT id, its backfill source) seen after each commit
     observed: list[tuple[int, int | None, int | None]] = []
 
     def _read_committed_state(_session: Session) -> None:
@@ -593,7 +585,6 @@ def test_instant_swap_never_commits_a_state_without_present(
 
     assert observed, "the swap made no commit"
     assert all(count == 1 for count, _, _ in observed), observed
-    # The status flip and the backfill pin land in the same commit.
     first_promoted = next(o for o in observed if o[1] == future_id)
     assert first_promoted[2] == old_present_id
 
@@ -601,15 +592,12 @@ def test_instant_swap_never_commits_a_state_without_present(
 def test_legacy_path_does_not_consult_port_helpers(
     db_session: Session, cc_pair_and_future: tuple[ConnectorCredentialPair, int]
 ) -> None:
-    _, future_id = cc_pair_and_future  # use_port_flow stays False (default)
+    _, future_id = cc_pair_and_future
     future_ss = db_session.get(SearchSettings, future_id)
     assert future_ss is not None
-    future_ss.switchover_type = SwitchoverType.REINDEX  # non-INSTANT legacy path
+    future_ss.switchover_type = SwitchoverType.REINDEX
     db_session.commit()
 
-    # Asserts one thing: the legacy path never consults the port helper. The swap
-    # decision itself is covered in test_index_swap_workflow.py; _perform_index_swap
-    # is patched only to keep a swap off the real DB/index.
     with (
         patch.object(
             swap_index,
@@ -621,9 +609,6 @@ def test_legacy_path_does_not_consult_port_helpers(
         check_and_perform_index_swap(db_session)
 
     mock_ready.assert_not_called()
-
-
-# --- two-phase cancel: the port_attempt contract that keeps deletion the last writer
 
 
 def _port_row(db_session: Session, attempt_id: int) -> PortAttempt:
@@ -707,10 +692,10 @@ def test_mark_in_progress_rejects_duplicate_and_terminal(
     attempt = create_port_attempt(db_session, cc_pair.id, future_id)
 
     assert mark_port_in_progress(db_session, attempt.id) is True
-    assert mark_port_in_progress(db_session, attempt.id) is False  # duplicate
+    assert mark_port_in_progress(db_session, attempt.id) is False
 
     mark_port_terminal(db_session, attempt.id, PortAttemptStatus.CANCELED)
-    assert mark_port_in_progress(db_session, attempt.id) is False  # terminal
+    assert mark_port_in_progress(db_session, attempt.id) is False
 
 
 def test_cancel_active_port_attempts_is_two_phase(
@@ -721,7 +706,6 @@ def test_cancel_active_port_attempts_is_two_phase(
     CANCELED, IN_PROGRESS -> flagged-but-active (so a concurrent deletion waiting on
     that port isn't unblocked mid-write)."""
     future_id = make_future_search_settings(db_session).id
-    # active-unique is per (cc_pair, ss), so use two cc_pairs on one FUTURE
     not_started_pair = make_cc_pair(db_session)
     in_progress_pair = make_cc_pair(db_session)
     try:
@@ -874,7 +858,6 @@ def test_swap_holds_while_an_index_attempt_is_still_running(
         swap_index, "find_documents_missing_from_index", return_value=[]
     ) as lookup:
         assert _port_swap_ready(db_session, future_ss, [cc_pair], []) is False
-    # The running attempt held the swap before the sample, so no lookup was made.
     lookup.assert_not_called()
 
     mark_attempt_succeeded(attempt_id, db_session)
@@ -1029,7 +1012,6 @@ def test_pre_swap_check_gates_on_what_is_in_the_new_index(
         swap_index, "find_documents_missing_from_index", return_value=[]
     ) as lookup:
         assert _port_swap_ready(db_session, future_ss, [cc_pair], []) is True
-    # The lookup received the real sample, not an empty list.
     assert seeded[0] in lookup.call_args[0][1]
 
 
@@ -1085,7 +1067,6 @@ def test_zero_retry_delay_writes_no_backoff_key(
         patch.object(swap_index, "find_documents_with_no_chunks", return_value=[]),
     ):
         assert _port_swap_ready(db_session, future_ss, [cc_pair], []) is False
-    # With no backoff key the next tick re-checks immediately.
     assert not get_redis_client().exists(_verification_backoff_key(future_id))
 
 
@@ -1227,11 +1208,9 @@ def test_pre_swap_warmup_holds_the_swap_until_it_finishes(
             assert send_task.call_args.kwargs["queue"] == OnyxCeleryQueues.PORT
             assert send_task.call_args.kwargs["expires"] > 0
 
-            # In flight: the next tick holds without sending a second task.
             assert _port_swap_ready(db_session, future_ss, [cc_pair], []) is False
             send_task.assert_called_once()
 
-            # A warm-up that fails (here, on a missing index) still releases the swap.
             warm_index_before_swap(
                 future_id,
                 f"missing_index_{uuid4().hex[:8]}",

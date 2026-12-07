@@ -76,7 +76,6 @@ test("a failed sync shows its reason and offers Sync now", async () => {
   expect(
     await screen.findByText("The last sync of acme/plugins failed")
   ).toBeInTheDocument();
-  // The attention card gives the reason; the Sync cell gives the time.
   expect(screen.getAllByText(error)).toHaveLength(1);
   expect(screen.getByText("Sync failed")).toBeInTheDocument();
 

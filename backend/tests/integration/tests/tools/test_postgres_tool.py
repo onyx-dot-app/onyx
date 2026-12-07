@@ -81,7 +81,6 @@ def test_postgres_tool_counts_documents(
     )
     search_tool_id = _search_tool_id(admin_user)
     for i in range(2):
-        # Doc ids surface in the title: "Test Document pgtool-<tag>-<i>"
         DocumentManager.seed_doc_with_content(
             cc_pair=cc_pair,
             content=f"Postgres tool test document number {i}",
@@ -170,8 +169,6 @@ def test_postgres_tool_matches_document_content(
     )
 
     assert response.error is None, f"Unexpected stream error: {response.error}"
-    # With code mode on, one program runs both calls and its output comes back
-    # under the first call's id.
     results = [
         result
         for request in mock_llm.requests_in("content")
@@ -179,7 +176,6 @@ def test_postgres_tool_matches_document_content(
         if (result := request.tool_result(call_id)) is not None
     ]
     output = "\n".join(results)
-    # The count ends its line with "." and the listing with ":".
     assert "1 matching documents" in output
     assert f"pgtool-{tag}-0" in output
     assert f"pgtool-{tag}-1" not in output
@@ -213,14 +209,12 @@ def test_postgres_tool_chat_history_is_user_scoped(
         _answer_after(_ADMIN_CALL_ID),
         _tool_call(_BASIC_CALL_ID, history_query),
         _answer_after(_BASIC_CALL_ID),
-        # The tool is offered on every turn, so keep the codeword turn out.
         conditions=RequestConditions(prompt_contains=[ask]),
     )
     persona = PersonaManager.create(
         user_performing_action=admin_user, tool_ids=[search_tool_id], is_public=True
     )
 
-    # The admin has a past conversation containing the secret.
     past_session = ChatSessionManager.create(
         persona_id=persona.id, user_performing_action=admin_user
     )
@@ -241,9 +235,7 @@ def test_postgres_tool_chat_history_is_user_scoped(
         )
         assert response.error is None, f"Unexpected stream error: {response.error}"
 
-    # The owner finds their own past message.
     assert codeword_message in _tool_result(mock_llm, "history", _ADMIN_CALL_ID)
-    # Another user gets a scoped (empty) result — no error, no leaked content.
     basic_result = _tool_result(mock_llm, "history", _BASIC_CALL_ID)
     assert "0 matching chat messages." in basic_result
     assert secret not in basic_result
@@ -303,7 +295,6 @@ def test_postgres_tool_respects_agent_document_sets(
     assert "1 matching documents." in result
 
 
-# Follows next_cursor until the last page, one document per page.
 _PAGING_PROGRAM = """
 cursor: str | None = None
 pages = 0
@@ -398,5 +389,4 @@ def test_postgres_tool_comes_only_with_internal_search(
 
     assert response.error is None, f"Unexpected stream error: {response.error}"
     [request] = mock_llm.requests_in("no_search")
-    # Neither offered as a tool nor named in a code mode program's functions.
     assert _TOOL_NAME not in str(request.body)

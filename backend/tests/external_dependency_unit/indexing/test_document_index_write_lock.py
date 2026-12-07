@@ -158,8 +158,6 @@ def _index_batch(
 
 @pytest.fixture(autouse=True)
 def _pipeline_fakes() -> Generator[None, None, None]:
-    # Entered once on the test thread: patches entered from the batch threads
-    # would restore each other's fakes.
     with (
         patch(
             f"{_PIPELINE}._apply_document_ingestion_hook",
@@ -178,17 +176,13 @@ class _ObservedCache:
     def __init__(self) -> None:
         self._cache = get_cache_backend()
         self.lock_refused = threading.Event()
-        # Set on a refused lock, and by a test when its other writer moves.
         self.other_writer_moved = threading.Event()
         self._renewals_lock = threading.Lock()
         self.concurrent_renewals = 0
         self.max_concurrent_renewals = 0
-        # Set once `renewals_needed` renewals have succeeded.
         self.renewed = threading.Event()
         self.renewals_needed = 1
         self._renewals = 0
-        # Set once `watched_key` has been renewed `watched_renewals_needed`
-        # times since `watched_renewals` was reset.
         self.watched_key = ""
         self.watched_renewals = 0
         self.watched_renewals_needed = 1
@@ -273,7 +267,6 @@ def pair_ids(
 ) -> Generator[tuple[int, int], None, None]:
     pair: ConnectorCredentialPair = make_cc_pair(db_session)
     ids = (pair.connector_id, pair.credential_id)
-    # The pipeline runs on its own sessions; keep this one out of a transaction.
     db_session.commit()
     try:
         yield ids
@@ -309,7 +302,6 @@ def test_batches_that_share_a_document_write_it_one_at_a_time(
     writes: list[tuple[float, float]] = []
     entered: list[float] = []
     writes_lock = threading.Lock()
-    # Set when a batch is refused the shared lock, or enters the write second.
     other_batch_moved = observed_cache.other_writer_moved
 
     def record_write(_ids: set[str]) -> None:
@@ -318,8 +310,6 @@ def test_batches_that_share_a_document_write_it_one_at_a_time(
             entered.append(start)
             first = len(entered) == 1
         if first:
-            # Stay in the write until the other batch is refused the lock, or
-            # starts a write that overlaps this one.
             other_batch_moved.wait(_WAIT_S)
         else:
             other_batch_moved.set()
@@ -372,8 +362,6 @@ def test_a_batch_whose_write_locks_expired_commits_nothing(
     modified_during_write: list[datetime | None] = []
 
     def take_the_lock_over(_ids: set[str]) -> None:
-        # Another writer holds the key once the lease lapsed. No renewal has
-        # noticed yet; the commit itself must.
         cache.set(lock_key, b"another-writer", ex=60)
         with get_session_with_current_tenant() as reader:
             row = reader.get(DbDocument, doc_id)
@@ -387,11 +375,9 @@ def test_a_batch_whose_write_locks_expired_commits_nothing(
 
         row = get_doc_row(db_session, doc_id)
         assert row is not None and row.chunk_count is None
-        # Marked modified, so the metadata sync rewrites what the write left.
         (modified_before,) = modified_during_write
         assert modified_before is not None and row.last_modified is not None
         assert row.last_modified > modified_before
-        # The batch leaves the other writer's lock alone.
         assert cache.get(lock_key) == b"another-writer"
     finally:
         cache.delete(lock_key)
@@ -440,7 +426,6 @@ def test_a_lease_lost_while_waiting_for_another_stops_the_batch(
     writes: list[set[str]] = []
 
     def take_the_first_then_free_the_busy() -> None:
-        # The batch holds the first lease and waits for the busy one.
         observed_cache.lock_refused.wait(_WAIT_S)
         cache.set(first_key, b"another-writer", ex=60)
         cache.delete(busy_key)
@@ -455,7 +440,6 @@ def test_a_lease_lost_while_waiting_for_another_stops_the_batch(
                 _RecordingIndex(writes.append),
             )
         assert writes == []
-        # The batch leaves the other writer's lock alone.
         assert cache.get(first_key) == b"another-writer"
     finally:
         releaser.join(timeout=_WAIT_S)
@@ -500,7 +484,6 @@ def test_a_nested_lock_reuses_the_locks_its_context_holds(
         ) as confirm_held:
             confirm_held()
             assert cache.get(inner_key) is not None
-        # The inner block leaves the lock it did not take.
         assert cache.get(outer_key) is not None
         assert cache.get(inner_key) is None
     assert cache.get(outer_key) is None
@@ -516,12 +499,9 @@ def test_a_lease_stays_held_while_the_batch_waits_for_another(
     cache.set(busy_key, b"another-writer", ex=60)
     first_held_during_write: list[bool] = []
 
-    # Twelve renewals 0.2 s apart outlast the first 2 s lease.
     observed_cache.renewals_needed = 12
 
     def release_once_renewed() -> None:
-        # The batch holds the first lease and waits for the busy one. Free the
-        # busy one only after the wait has outlasted the first lease.
         observed_cache.lock_refused.wait(_WAIT_S)
         observed_cache.renewed.wait(_WAIT_S)
         cache.delete(busy_key)
@@ -557,7 +537,6 @@ def test_cleanup_deletes_a_document_only_after_its_write(
     doc_id = f"write-lock-cleanup-{uuid4().hex[:8]}"
     connector_id, credential_id = pair_ids
     order: list[str] = []
-    # Set when the cleanup is refused the lock, or deletes under the write.
     cleanup_moved = observed_cache.other_writer_moved
     cleanup_results: list[bool] = []
 
@@ -657,7 +636,6 @@ def _cleanup_taking_over_its_lock(
                 None,
             )
     except _CleanupRetried as retried:
-        # The cleanup reached its index call and then lost the lock.
         assert any(name == index_call for name, _, _ in document_index.mock_calls)
         assert isinstance(retried.exc, CacheLockLostError)
         raise
@@ -706,7 +684,6 @@ def test_ingestion_delete_waits_for_the_write(
     doc_id = f"write-lock-ingestion-wait-{uuid4().hex[:8]}"
     user = make_test_user("ingestion_delete_wait", is_admin=True)
     order: list[str] = []
-    # Set when the delete is refused the lock, or deletes under the write.
     delete_moved = observed_cache.other_writer_moved
     delete_errors: list[BaseException] = []
     deleting_index = MagicMock()

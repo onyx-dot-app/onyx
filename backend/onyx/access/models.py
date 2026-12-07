@@ -11,17 +11,12 @@ from onyx.configs.constants import PUBLIC_DOC_PAT
 
 
 class ExternalAccess(BaseModel):
-    # arbitrary limit to prevent excessively large permissions sets
-    # not internally enforced ... the caller can check this before using the instance
     model_config = ConfigDict(strict=True, frozen=True)
 
     MAX_NUM_ENTRIES: ClassVar[int] = 5000
 
-    # Emails of external users with access to the doc externally
     external_user_emails: set[StrictStr] = Field(strict=False)
-    # Names or external IDs of groups with access to the doc
     external_user_group_ids: set[StrictStr] = Field(strict=False)
-    # Whether the document is public in the external system or Onyx
     is_public: bool
 
     def __str__(self) -> str:
@@ -78,7 +73,6 @@ class DocExternalAccess(BaseModel):
     model_config = ConfigDict(strict=True, frozen=True)
 
     external_access: ExternalAccess
-    # The document ID
     doc_id: str
 
     def to_dict(self) -> dict:
@@ -119,9 +113,7 @@ class NodeExternalAccess(BaseModel):
     model_config = ConfigDict(strict=True, frozen=True)
 
     external_access: ExternalAccess
-    # The raw node ID from the source system (e.g., Google Drive folder ID)
     raw_node_id: str
-    # The source type (e.g., "google_drive")
     source: str
 
     def to_dict(self) -> dict:
@@ -155,15 +147,12 @@ class NodeExternalAccess(BaseModel):
         )
 
 
-# Union type for elements that can have permissions synced
 ElementExternalAccess = DocExternalAccess | NodeExternalAccess
 
 
 class DocumentAccess(ExternalAccess):
-    # User emails for Onyx users, None indicates admin
     user_emails: set[str | None]
 
-    # Names of user groups associated with this document
     user_groups: set[str]
 
     external_user_emails: set[str]

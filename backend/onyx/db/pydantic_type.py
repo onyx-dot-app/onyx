@@ -11,7 +11,6 @@ from onyx.utils.postgres_sanitization import sanitize_json_like
 
 class PydanticType(TypeDecorator):
     impl = JSONB
-    # The model class and serialization options are stable for each column.
     cache_ok = True
 
     def __init__(
@@ -49,7 +48,6 @@ class PydanticType(TypeDecorator):
 
 class PydanticListType(TypeDecorator):
     impl = JSONB
-    # The only state is the item type, so statements stay cacheable.
     cache_ok = True
 
     def __init__(

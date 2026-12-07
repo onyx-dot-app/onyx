@@ -57,10 +57,6 @@ import type {
   RowGroup,
 } from "@opal/components/dropdown/types";
 
-// ---------------------------------------------------------------------------
-// Dropdown
-// ---------------------------------------------------------------------------
-
 interface DropdownProps {
   /** Controlled open state. */
   open?: boolean;
@@ -135,7 +131,6 @@ function Dropdown({
   const autoId = useId();
   const id = idProp ?? `dropdown-${autoId}`;
   const [mode, setMode] = useState<DropdownMode>("picker");
-  // A view on top may ask for a width of its own.
   const [viewWidth, setViewWidth] = useState<DropdownWidth | undefined>(
     undefined
   );
@@ -179,16 +174,12 @@ function Dropdown({
       typeIn: boolean;
       nativeButton?: boolean;
     }): DropdownTriggerProps => ({
-      // A picker's trigger is the combobox, unless it is a <button>: a
-      // combobox takes no name from its content, so a button would lose
-      // its name. A button keeps its role, with the popup it owns.
       role: mode === "picker" && !nativeButton ? "combobox" : undefined,
       "aria-expanded": isOpen,
       "aria-haspopup": mode === "picker" ? "listbox" : "menu",
       "aria-controls": `${id}-listbox`,
       "aria-activedescendant": isOpen ? activeId : undefined,
       "aria-autocomplete": typeIn ? "list" : undefined,
-      // A type-in's letters are its filter; any other trigger types ahead.
       onKeyDown: (event) =>
         handleKeyDown(event, { typeIn, typeAhead: !typeIn, textField: typeIn }),
     }),
@@ -259,10 +250,6 @@ function Dropdown({
   );
 }
 
-// ---------------------------------------------------------------------------
-// Dropdown.Anchor
-// ---------------------------------------------------------------------------
-
 interface DropdownAnchorProps {
   /** Merge onto the child element instead of rendering a wrapper. */
   asChild?: boolean;
@@ -279,10 +266,6 @@ function DropdownAnchor({ asChild, children }: DropdownAnchorProps) {
   const Component = asChild ? Slot : "div";
   return <Component ref={setAnchorRef}>{children}</Component>;
 }
-
-// ---------------------------------------------------------------------------
-// Dropdown.Trigger
-// ---------------------------------------------------------------------------
 
 /**
  * What a click does: `"toggle"` opens and closes, like a button; `"open"`
@@ -329,8 +312,6 @@ function DropdownTrigger({
     getTriggerProps,
   } = useDropdownContext();
   const nodeRef = useRef<HTMLElement | null>(null);
-  // Whether the element is a <button>: known once it mounts, and it decides
-  // the role the trigger carries.
   const [nativeButton, setNativeButton] = useState(false);
   const ref = useCallback(
     (node: HTMLElement | null) => {
@@ -347,7 +328,6 @@ function DropdownTrigger({
     },
     [setTriggerRef, releaseTriggerRef, registerTrigger, unregisterTrigger]
   );
-  // This trigger is the one in use: it anchors the list and takes focus back.
   const claim = () => setTriggerRef(nodeRef.current);
 
   const triggerProps = getTriggerProps({ typeIn, nativeButton });
@@ -382,10 +362,6 @@ function DropdownTrigger({
     </Component>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Dropdown.Data
-// ---------------------------------------------------------------------------
 
 interface DropdownDataBaseProps {
   /** Typography and spacing for built-in rows. Defaults to `"main-ui"`. */
@@ -564,14 +540,10 @@ function DropdownData(props: DropdownDataProps) {
   } = useDropdownContext();
   const strings = useOpalStrings();
 
-  // The trigger reads the mode for its role, before the first paint.
   useLayoutEffect(() => {
     setMode(isPicker ? "picker" : "menu");
   }, [isPicker, setMode]);
 
-  // The view stack. The top view's rows and search replace the root's; the
-  // root-only features (the trigger's query, create, other options, exact
-  // text) wait underneath. The stack empties with the list.
   const [stack, setStack] = useState<ViewEntry[]>([]);
   const [viewDirection, setViewDirection] = useState<"forward" | "back">(
     "forward"
@@ -602,8 +574,6 @@ function DropdownData(props: DropdownDataProps) {
   const exactText = top ? undefined : rootExactText;
   const highlightExactQuery = top ? false : rootHighlightExactQuery;
 
-  // Search text is transient and per view: the root's clears with the list,
-  // a view's leaves with the view. Each reports `""` as it goes.
   const [rootSearchText, setRootSearchText] = useState("");
   const rootSearchOnChange = rootSearch?.onChange;
   useEffect(() => {
@@ -632,13 +602,9 @@ function DropdownData(props: DropdownDataProps) {
     : (query ?? (rootSearch ? rootSearchText : ""));
   const searching = filterText.trim() !== "";
 
-  // The view stack as the rows see it. A handler that pushes or pops keeps
-  // the list open; the highlight follows the keyboard into the new view,
-  // or back to the row that pushed it.
   const activatingRef = useRef<string | undefined>(undefined);
   const movedRef = useRef(false);
   const pendingHighlightRef = useRef<PendingHighlight | null>(null);
-  // Read at event time, so Escape can count as the keyboard before a pop.
   const isKeyboardNavRef = useRef(isKeyboardNav);
   useLayoutEffect(() => {
     isKeyboardNavRef.current = isKeyboardNav;
@@ -681,7 +647,6 @@ function DropdownData(props: DropdownDataProps) {
     }),
     [setIsOpen]
   );
-  // Runs a row's handler and reports whether it moved the stack.
   const runHandler = useCallback((handler: () => void) => {
     movedRef.current = false;
     handler();
@@ -690,8 +655,6 @@ function DropdownData(props: DropdownDataProps) {
     return moved;
   }, []);
 
-  // A view without a search field hands focus back to the trigger, so the
-  // field that just left does not drop focus on the body.
   const hasSearch = search !== undefined;
   const lastViewKeyRef = useRef(currentViewKey);
   useEffect(() => {
@@ -719,8 +682,6 @@ function DropdownData(props: DropdownDataProps) {
     return filtered;
   }, [groups, filterText, searching, otherOptionsTitle, allRows]);
 
-  // The selection: a picked option, or a toggle that is on. Both keep a
-  // foldable group open when the list opens.
   const isSelected = useCallback(
     (row: DropdownRow) => {
       if (row.kind === "option") {
@@ -751,9 +712,6 @@ function DropdownData(props: DropdownDataProps) {
     [foldedGroups, create?.text]
   );
 
-  // What Enter, or a click, does to a stop. An action or a custom row
-  // closes the list unless it asked to stay, leads to a view or moved the
-  // stack; a toggle and a multi pick keep it open for the next one.
   const onCreate = create?.onCreate;
   const activateRow = useCallback(
     (row: DropdownRow) => {
@@ -761,7 +719,6 @@ function DropdownData(props: DropdownDataProps) {
       activatingRef.current = rowElementId(id, row);
       switch (row.kind) {
         case "option": {
-          // A link option navigates as an anchor; it is not a pick.
           if (row.href !== undefined) {
             setIsOpen(false);
             break;
@@ -771,7 +728,6 @@ function DropdownData(props: DropdownDataProps) {
           break;
         }
         case "action": {
-          // A link action's row is an anchor: the click itself navigates.
           const moved = runHandler(() => row.onSelect?.(views));
           if (!row.keepOpen && !moved) setIsOpen(false);
           break;
@@ -807,7 +763,6 @@ function DropdownData(props: DropdownDataProps) {
     },
     [id, activateRow, onCreate, toggleGroup]
   );
-  // ArrowRight: a custom row's secondary control.
   const secondary = useCallback(
     (item: NavItem) => {
       if (item.kind !== "row" || item.row.disabled) return false;
@@ -819,8 +774,6 @@ function DropdownData(props: DropdownDataProps) {
     },
     [id, views]
   );
-  // Escape is the keyboard, whatever typing in the search field left the
-  // flag at: the highlight returns to the row that led in.
   const back = useCallback(() => {
     if (stackRef.current.length === 0) return false;
     isKeyboardNavRef.current = true;
@@ -829,8 +782,6 @@ function DropdownData(props: DropdownDataProps) {
     return true;
   }, [views, setIsKeyboardNav]);
 
-  // The keyboard reads the stops through the ref at event time; the
-  // trigger reads the highlighted stop's id for aria-activedescendant.
   useLayoutEffect(() => {
     listRef.current = { items: navItems, activate, secondary, back };
   });
@@ -842,16 +793,11 @@ function DropdownData(props: DropdownDataProps) {
     );
   }, [id, navItems, highlightedIndex, setActiveId]);
 
-  // The stops changed under a highlight the caller did not move (a type-in
-  // filtered the rows): follow the highlighted stop to its new index, or
-  // clear the highlight when it filtered out. A highlight the caller moved
-  // in the same render (typing resets it to the first row) is theirs.
   const lastNavRef = useRef<{ items: NavItem[]; index: number } | null>(null);
   useLayoutEffect(() => {
     const last = lastNavRef.current;
     lastNavRef.current = { items: navItems, index: highlightedIndex };
     if (!last || last.items === navItems) return;
-    // A view change places the highlight itself, below.
     if (pendingHighlightRef.current) return;
     if (last.index !== highlightedIndex || highlightedIndex < 0) return;
     const wanted = navItemElementId(id, last.items[last.index]);
@@ -861,8 +807,6 @@ function DropdownData(props: DropdownDataProps) {
     if (index !== highlightedIndex) setHighlightedIndex(index);
   }, [id, navItems, highlightedIndex, setHighlightedIndex]);
 
-  // The stops now reflect a view change: the keyboard lands on the view's
-  // first row, or back on the row that pushed it; the pointer on nothing.
   useLayoutEffect(() => {
     const pending = pendingHighlightRef.current;
     if (!pending) return;
@@ -880,8 +824,6 @@ function DropdownData(props: DropdownDataProps) {
     }
   }, [id, navItems, currentViewKey, setHighlightedIndex]);
 
-  // A type-in combobox highlights the option its text matches exactly; the
-  // keyboard, once it drives, keeps its own stop.
   useEffect(() => {
     if (!highlightExactQuery || isKeyboardNav || !isOpen || !searching) {
       return;
@@ -903,7 +845,6 @@ function DropdownData(props: DropdownDataProps) {
     setHighlightedIndex,
   ]);
 
-  // The first exact match reads as selected, like the selection itself.
   const exactValue = useMemo(() => {
     if (exactText === undefined) return undefined;
     return allOptions.find((option) => optionMatchesExactly(option, exactText))
@@ -915,9 +856,6 @@ function DropdownData(props: DropdownDataProps) {
     [toggleGroup]
   );
 
-  // Escape in the search field: inside a view it pops, and focus moves to
-  // the field below or the trigger; at the root it closes and the trigger
-  // takes focus back, so the field is not left orphaned.
   const below = stack.length > 1 ? stack[stack.length - 2] : undefined;
   const belowHasSearch =
     stack.length > 1
@@ -953,17 +891,12 @@ function DropdownData(props: DropdownDataProps) {
         maxHeight={maxHeight}
         noMatchText={noMatchText}
         onReachEnd={onReachEnd && (() => onReachEnd(shownOptions))}
-        // The pointer took over: the keyboard highlight yields to the row's
-        // own hover on whatever the pointer is on.
         onMouseMove={() => {
           if (isKeyboardNav) {
             setIsKeyboardNav(false);
             setHighlightedIndex(-1);
           }
         }}
-        // Focus would leave the list from a control inside it: hand the key
-        // to the trigger, so Tab walks on and wraps, or closes the list, as
-        // it does from the trigger.
         onTabOut={(event) => {
           focusTrigger();
           handleKeyDown(event, {
@@ -982,13 +915,10 @@ function DropdownData(props: DropdownDataProps) {
                 onChange: (next) => {
                   setSearchText(next);
                   search.onChange?.(next);
-                  // Typing never highlights; only walking the list does.
                   setHighlightedIndex(-1);
                   setIsKeyboardNav(false);
                 },
                 onKeyDown: (event) => {
-                  // The field's letters are the filter, so no type-ahead; Tab
-                  // follows the dropdown's setting, else leaves.
                   handleKeyDown(event, {
                     typeIn: false,
                     typeAhead: false,
@@ -1005,10 +935,6 @@ function DropdownData(props: DropdownDataProps) {
     </DropdownViewsContext.Provider>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Exports
-// ---------------------------------------------------------------------------
 
 const DropdownCompound = Object.assign(Dropdown, {
   Anchor: DropdownAnchor,

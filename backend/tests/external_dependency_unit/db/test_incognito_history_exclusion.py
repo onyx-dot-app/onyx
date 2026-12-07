@@ -44,7 +44,6 @@ def owner(db_session: Session) -> Generator[User, None, None]:
     yield user
 
     db_session.rollback()
-    # Sessions before projects: chat_session.project_id references user_project.
     db_session.query(ChatSession).filter(ChatSession.user_id == user.id).delete()
     db_session.query(UserProject).filter(UserProject.user_id == user.id).delete()
     delete_test_user(db_session, user)
@@ -66,8 +65,6 @@ def _make_session(
         project_id=project_id,
     )
     chat_session.incognito_record_mode = mode
-    # Commit rather than flush: the next create_chat_session would otherwise be
-    # what commits this assignment, leaving the last one written only in memory.
     db_session.commit()
     return chat_session
 
@@ -334,7 +331,5 @@ def test_search_excludes_incognito_matching_only_in_a_message(
         user_id=owner.id, db_session=db_session, query="aardvark"
     )
     returned_ids = {session.id for session in sessions}
-    # The ordinary control proves the query actually matches message bodies,
-    # so the incognito assertion is not passing for want of any hit at all.
     assert ordinary.id in returned_ids
     assert incognito.id not in returned_ids

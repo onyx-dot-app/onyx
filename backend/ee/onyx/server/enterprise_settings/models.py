@@ -47,10 +47,6 @@ MAX_POPUP_HEADER_LEN: int = 100
 MAX_POPUP_CONTENT_LEN: int = 500
 MAX_CONSENT_SCREEN_PROMPT_LEN: int = 200
 
-# Field name to cap, for callers that have to reconcile a stored value against
-# these limits rather than reject it. `load_settings` is the one that does:
-# the caps validate on deserialisation too, so a blob written before they
-# existed would otherwise make the settings endpoint unreadable.
 APPEARANCE_FIELD_MAX_LENGTHS: dict[str, int] = {
     "application_name": MAX_APPLICATION_NAME_LEN,
     "custom_greeting_message": MAX_GREETING_MESSAGE_LEN,
@@ -75,10 +71,8 @@ class EnterpriseSettings(BaseModel):
     use_custom_logotype: bool = False
     logo_display_style: LogoDisplayStyle | None = None
 
-    # custom navigation
     custom_nav_items: List[NavigationItem] = Field(default_factory=list)
 
-    # custom Chat components
     two_lines_for_chat_header: bool | None = None
     custom_lower_disclaimer_content: str | None = Field(
         default=None, max_length=MAX_LOWER_DISCLAIMER_CONTENT_LEN
@@ -100,14 +94,10 @@ class EnterpriseSettings(BaseModel):
     custom_greeting_message: str | None = Field(
         default=None, max_length=MAX_GREETING_MESSAGE_LEN
     )
-    # login page subtitle under the "Welcome to <app name>" heading. Blank
-    # falls back to the default Onyx tagline.
     custom_login_subtitle: str | None = Field(
         default=None, max_length=MAX_LOGIN_SUBTITLE_LEN
     )
 
-    # custom help link surfaced in the profile dropdown alongside the
-    # built-in "Help & FAQ" item
     custom_help_link_url: str | None = None
     custom_help_link_label: str | None = None
 

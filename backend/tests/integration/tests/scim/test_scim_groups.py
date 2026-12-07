@@ -165,11 +165,6 @@ def _create_scim_group(
     )
 
 
-# ------------------------------------------------------------------
-# Lifecycle: create → get → list → replace → patch → delete
-# ------------------------------------------------------------------
-
-
 def test_create_group(scim_token: str, idp_style: str) -> None:
     """POST /Groups creates a group and returns 201."""
     name = f"Engineering {idp_style}"
@@ -179,7 +174,7 @@ def test_create_group(scim_token: str, idp_style: str) -> None:
     body = resp.json()
     assert body["displayName"] == name
     assert body["externalId"] == f"ext-eng-{idp_style}"
-    assert body["id"]  # integer ID assigned by server
+    assert body["id"]
     assert body["meta"]["resourceType"] == "Group"
 
 
@@ -374,12 +369,8 @@ def test_replace_group_preserves_manager_for_retained_member(
     )
     assert resp.status_code == 200
 
-    # keeper stays a manager; dropped loses it only because they left the group.
     assert UserGroupManager.get_manager_ids(created["id"], scim_admin) == {keeper["id"]}
 
-    # get_manager_ids reads edge rows, which the removal deletes regardless of whether the
-    # rollup recompute ran. Assert the cached is_group_manager column (what GATE 1 reads) and
-    # the source edges agree: cleared for the departed manager, intact for the keeper.
     assert is_group_manager(dropped["id"]) is False
     assert managed_group_ids(dropped["id"]) == set()
     assert is_group_manager(keeper["id"]) is True
@@ -491,7 +482,6 @@ def test_patch_replace_members(scim_token: str, idp_style: str) -> None:
         members=[{"value": user_a["id"]}],
     ).json()
 
-    # Replace member list: swap A for B
     resp = ScimClient.patch(
         f"/Groups/{created['id']}",
         scim_token,
@@ -533,7 +523,6 @@ def test_patch_rename_group(scim_token: str, idp_style: str) -> None:
     assert resp.status_code == 200
     assert resp.json()["displayName"] == new_name
 
-    # Confirm via GET
     get_resp = ScimClient.get(f"/Groups/{created['id']}", scim_token)
     assert get_resp.json()["displayName"] == new_name
 
@@ -549,7 +538,6 @@ def test_delete_group(scim_token: str, idp_style: str) -> None:
     resp = ScimClient.delete(f"/Groups/{created['id']}", scim_token)
     assert resp.status_code == 204
 
-    # Second DELETE returns 404 (group hard-deleted)
     resp2 = ScimClient.delete(f"/Groups/{created['id']}", scim_token)
     assert resp2.status_code == 404
 
@@ -569,15 +557,9 @@ def test_delete_group_preserves_members(scim_token: str, idp_style: str) -> None
     resp = ScimClient.delete(f"/Groups/{created['id']}", scim_token)
     assert resp.status_code == 204
 
-    # User should still be active and retrievable
     user_resp = ScimClient.get(f"/Users/{user['id']}", scim_token)
     assert user_resp.status_code == 200
     assert user_resp.json()["active"] is True
-
-
-# ------------------------------------------------------------------
-# Error cases
-# ------------------------------------------------------------------
 
 
 def test_create_group_duplicate_name(scim_token: str, idp_style: str) -> None:
@@ -649,7 +631,6 @@ def test_patch_add_duplicate_member_is_idempotent(
     ).json()
     assert len(created["members"]) == 1
 
-    # Add same member again
     resp = ScimClient.patch(
         f"/Groups/{created['id']}",
         scim_token,
@@ -659,7 +640,7 @@ def test_patch_add_duplicate_member_is_idempotent(
         ),
     )
     assert resp.status_code == 200
-    assert len(resp.json()["members"]) == 1  # still just one member
+    assert len(resp.json()["members"]) == 1
 
 
 def test_create_group_reserved_name_admin(scim_token: str) -> None:
@@ -719,7 +700,6 @@ def test_patch_rename_to_reserved_name(scim_token: str, idp_style: str) -> None:
 
 def test_delete_reserved_group_rejected(scim_token: str) -> None:
     """DELETE /Groups/{id} on a reserved group ('Admin') returns 409."""
-    # Look up the reserved 'Admin' group via SCIM filter
     resp = ScimClient.get('/Groups?filter=displayName eq "Admin"', scim_token)
     assert resp.status_code == 200
     resources = resp.json()["Resources"]
@@ -735,7 +715,6 @@ def test_scim_created_group_has_basic_permission(
     scim_token: str, idp_style: str
 ) -> None:
     """POST /Groups assigns the 'basic' permission to the group itself."""
-    # Create a SCIM group (no members needed — we check the group's permissions)
     resp = _create_scim_group(
         scim_token,
         f"Basic Perm Group {idp_style}",
@@ -744,7 +723,6 @@ def test_scim_created_group_has_basic_permission(
     assert resp.status_code == 201
     group_id = resp.json()["id"]
 
-    # Log in as the admin user (created by the scim_token fixture).
     admin = DATestUser(
         id="",
         email=build_email(ADMIN_USER_NAME),
@@ -755,9 +733,6 @@ def test_scim_created_group_has_basic_permission(
     )
     admin = UserManager.login_as_user(admin)
 
-    # Verify the group itself was granted the basic permission. BASIC_ACCESS
-    # is non-toggleable so the default GET response hides it; pass
-    # include_non_toggleable=true to surface all grants for this assertion.
     perms_resp = client.get(
         f"{API_SERVER_URL}/manage/admin/user-group/{group_id}/permissions",
         params={"include_non_toggleable": "true"},

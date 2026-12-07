@@ -10,34 +10,18 @@ import (
 )
 
 const (
-	// Overrides the internal infra repo (owner/name) that the bump PR is
-	// looked up in; see resolveInternalRepo.
 	cloudDeploymentRepoEnv = "ODS_CLOUD_DEPLOYMENT_REPO"
-	// The workflow in the internal infra repo that opens the version bump PR.
-	bumpWorkflowFile = "bump-cloud-version.yml"
-	// The bump workflow opens its PR from the branch bump-version/<tag>.
-	bumpPRBranchPrefix = "bump-version/"
+	bumpWorkflowFile       = "bump-cloud-version.yml"
+	bumpPRBranchPrefix     = "bump-version/"
 
-	// The deployment.yml job that sends the new-cloud-image dispatch; its
-	// success means the bump workflow was triggered.
 	dispatchJobName = "dispatch-cloud-deployment"
 
-	// The bump workflow usually opens the PR within a few minutes of the
-	// dispatch at the end of the build. The window covers its 15-minute job
-	// timeout plus runner queue delay.
 	bumpPRDiscoveryTimeout = 20 * time.Minute
 	bumpPRPollInterval     = 15 * time.Second
 )
 
-// watchCloudRelease follows the release pipeline of an already-pushed cloud
-// tag: the deployment.yml build, then the bump PR that the dispatched bump
-// workflow opens in the infra repo. Everything here is read-only polling, so
-// interrupting or re-running it is always safe.
 func watchCloudRelease(polling runPolling, tag string) error {
 	log.Info("Looking up the deployment run...")
-	// A cloud tag is unique per push and never reused, so any run on this
-	// branch is the right one. A prior-run-id floor above 0 would also break
-	// re-attaching to runs that started before newer releases.
 	run, err := waitForNewRun(polling, onyxRepo, deploymentWorkflowFile, "push", tag, 0)
 	if err != nil {
 		return fmt.Errorf(
@@ -47,9 +31,6 @@ func watchCloudRelease(polling runPolling, tag string) error {
 	log.Infof("Deployment run: %s", run.URL)
 	fmt.Println(run.URL)
 
-	// A failed or timed-out run does not always mean no PR: the dispatch job
-	// can succeed while an unrelated job fails. Whether that job succeeded
-	// decides if a PR is worth waiting for.
 	if buildErr := waitForRunCompletion(polling, onyxRepo, run.DatabaseID, buildPollTimeout, "build"); buildErr != nil {
 		log.Warnf("Deployment run did not succeed: %v", buildErr)
 		dispatched, err := dispatchJobSucceeded(run.DatabaseID)
@@ -78,7 +59,6 @@ func watchCloudRelease(polling runPolling, tag string) error {
 	}
 
 	log.Info("Build completed; waiting for the bump PR...")
-	// Resolved this late so a lookup failure never hides the build progress.
 	deployRepo, err := resolveInternalRepo(cloudDeploymentRepoEnv)
 	if err != nil {
 		return err
@@ -91,8 +71,6 @@ func watchCloudRelease(polling runPolling, tag string) error {
 	return nil
 }
 
-// announceBumpPR prints the bump PR, wording the log line by PR state: a
-// re-attached watch can find a PR that was already merged or closed.
 func announceBumpPR(pr *pullRequest) {
 	switch pr.State {
 	case "MERGED":
@@ -105,8 +83,6 @@ func announceBumpPR(pr *pullRequest) {
 	fmt.Println(pr.URL)
 }
 
-// waitForBumpPR polls until the bump PR for tag exists or the discovery timeout
-// fires.
 func waitForBumpPR(polling runPolling, deployRepo, tag string) (*pullRequest, error) {
 	deadline := time.Now().Add(polling.bumpPRTimeout)
 	for {
@@ -124,9 +100,6 @@ func waitForBumpPR(polling runPolling, deployRepo, tag string) (*pullRequest, er
 	}
 }
 
-// dispatchJobSucceeded reports whether the run's bump dispatch job concluded
-// successfully. A job that is missing, skipped, or still running counts as not
-// dispatched.
 func dispatchJobSucceeded(runID int64) (bool, error) {
 	cmd := exec.Command(
 		"gh", "run", "view", fmt.Sprintf("%d", runID),
@@ -157,16 +130,12 @@ func dispatchJobSucceeded(runID int64) (bool, error) {
 	return false, nil
 }
 
-// pullRequest is a partial representation of a gh pr list JSON entry.
 type pullRequest struct {
 	Number int    `json:"number"`
 	State  string `json:"state"`
 	URL    string `json:"url"`
 }
 
-// findBumpPR returns the bump PR for tag in deployRepo, or nil when none exists
-// yet. Bump branches are bot-owned with one branch per tag, so the head-branch
-// filter identifies the PR exactly.
 func findBumpPR(deployRepo, tag string) (*pullRequest, error) {
 	cmd := exec.Command(
 		"gh", "pr", "list",

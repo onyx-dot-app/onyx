@@ -21,8 +21,6 @@ function buildMessage(overrides: Partial<Message>): Message {
   };
 }
 
-// Builds a multi-model turn: one response per entry of `models`, in panel
-// layout order (first model last).
 function buildTurn(
   tree: Map<number, Message>,
   models: (string | { model: string; type: "error" })[],
@@ -62,8 +60,6 @@ function buildTurn(
   return { userMessage, responses };
 }
 
-// The production chain walk, so tests exercise the same traversal onSubmit
-// feeds the helpers.
 const chainOf = getLatestMessageChain;
 
 beforeEach(() => {

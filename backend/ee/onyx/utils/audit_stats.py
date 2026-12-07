@@ -19,7 +19,6 @@ import time
 
 from onyx.cache.factory import get_cache_backend
 
-# Not under ``onyx.audit``, so these warnings never reach the audit stream.
 _internal_logger = logging.getLogger(__name__)
 
 _HOUR_SECONDS = 3600
@@ -56,9 +55,6 @@ def _write_event(tenant_id: str | None, event_class: str, ts: float) -> None:
     ):
         return
     _last_event_written_at[throttle_key] = time.monotonic()
-    # Writers in other processes can lag; never move the time backwards. Two
-    # writers racing here can still swap within a minute, which is fine for a
-    # diagnostic.
     current = cache.get(_last_event_key(event_class))
     if current is None or float(current) < ts:
         cache.set(_last_event_key(event_class), ts, ex=_LAST_EVENT_TTL_SECONDS)
@@ -79,8 +75,6 @@ def _drain() -> None:
 
 def _ensure_writer() -> None:
     global _writer
-    # A forked worker inherits the reference but not the thread, so check that
-    # it runs, not only that it exists.
     if _writer is not None and _writer.is_alive():
         return
     with _writer_lock:

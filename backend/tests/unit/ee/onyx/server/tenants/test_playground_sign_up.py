@@ -30,7 +30,6 @@ _MODULE = "ee.onyx.server.tenants.provisioning"
 EMAIL = "someone@example.com"
 
 
-# Kept before any patch: the tests patch `httpx.AsyncClient` on the module.
 _ASYNC_CLIENT = httpx.AsyncClient
 
 

@@ -17,8 +17,6 @@ func profileOf(percents map[string][2]int) *Profile {
 	return profile
 }
 
-// floorReference makes the committed floors the comparison target, which is
-// what a check against a baseline uses.
 func floorReference(baseline *Baseline) *Reference {
 	if baseline == nil {
 		return nil
@@ -63,8 +61,6 @@ func TestCompare_packageStatus(t *testing.T) {
 		},
 		// A package without a floor cannot fail a check it was never measured for.
 		{"new package", map[string][2]int{"cmd": {1, 2}, "internal/new": {3, 10}}, floor50, "internal/new", StatusNew, 0, 0},
-		// A package below the first floor step has no floor to record, so it is
-		// not new and does not ask for a baseline update on every run.
 		{
 			"package below the first step", map[string][2]int{"cmd": {1, 2}, "internal/low": {4, 100}},
 			floorReference(&Baseline{Total: 50, Step: 5, Packages: map[string]float64{"cmd": 50}}), "internal/low", StatusOK, 0, 0,
@@ -95,7 +91,7 @@ func TestCompare_packageStatus(t *testing.T) {
 // A fresh baseline rounds each floor down. With no tolerance, that rounding
 // must not show as an improvement.
 func TestCompare_roundingIsNotAnImprovement(t *testing.T) {
-	profile := profileOf(map[string][2]int{"cmd": {1985, 2000}}) // 99.25%
+	profile := profileOf(map[string][2]int{"cmd": {1985, 2000}})
 	baseline := &Baseline{Total: 99.2, Packages: map[string]float64{"cmd": 99.2}}
 
 	report := Compare(profile, floorReference(baseline), 0)
@@ -171,8 +167,6 @@ func TestCompare_noBaselineMarksEverythingNew(t *testing.T) {
 	}
 }
 
-// baseReference makes the exact coverage of a base commit the comparison
-// target, which is what a report against `--base` uses.
 func baseReference(counts map[string][2]int) *Reference {
 	return NewSnapshot(profileOf(counts), testCommit, "tools/ods").Reference()
 }

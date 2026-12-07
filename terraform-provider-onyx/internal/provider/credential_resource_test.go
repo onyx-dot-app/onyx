@@ -36,10 +36,9 @@ resource "onyx_credential" "test" {
 				),
 			},
 			{
-				ResourceName:      "onyx_credential.test",
-				ImportState:       true,
-				ImportStateVerify: true,
-				// The API only ever returns the payload masked.
+				ResourceName:            "onyx_credential.test",
+				ImportState:             true,
+				ImportStateVerify:       true,
 				ImportStateVerifyIgnore: []string{"credential_json"},
 			},
 			{
@@ -64,9 +63,6 @@ resource "onyx_credential" "test" {
 	})
 }
 
-// testAccCheckCredentialTokenStored asserts the rotated secret reached the
-// server. The read-back is masked as first4...last4, so this compares the
-// visible ends.
 func testAccCheckCredentialTokenStored(t *testing.T, wantToken string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		rs, ok := s.RootModule().Resources["onyx_credential.test"]

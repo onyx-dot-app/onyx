@@ -38,9 +38,7 @@ ITEM_SEPARATOR = ","
 class ConfigFieldChange(BaseModel):
     field_name: str
     field_class: FieldClass
-    # NONE for fields that are not SCOPE.
     scope_direction: ScopeDirection = ScopeDirection.NONE
-    # Set only for ScopeInclude and ScopeExclude fields.
     added_items: list[str] = []
     removed_items: list[str] = []
 
@@ -200,7 +198,6 @@ def _validate(
     try:
         return config_class.model_validate(config)
     except pydantic.ValidationError as e:
-        # Rows written before typed configs existed may not conform.
         logger.warning(
             "Connector config does not match %s: errors=%s",
             config_class.__name__,
@@ -393,7 +390,6 @@ def build_scoped_backfill_config(
     delta_config = dict(new_config)
     new_value = new_config.get(change.field_name)
     if isinstance(new_value, str):
-        # A one-item string keeps its exact value.
         delta_config[change.field_name] = (
             ITEM_SEPARATOR.join(change.added_items)
             if policy.scope.split_on_commas

@@ -35,7 +35,7 @@ class NamedSpend(BaseModel):
 
 
 class DailySpend(BaseModel):
-    day: str  # YYYY-MM-DD
+    day: str
     cost_cents: float
     active_users: int
 
@@ -84,7 +84,6 @@ def _top_n(spend_by_name: dict[str, NamedSpend], limit: int) -> list[NamedSpend]
         return ordered
 
     head, tail = ordered[:limit], ordered[limit:]
-    # Folding a single entry hides a name and saves no space.
     if len(tail) == 1:
         return ordered
 
@@ -142,8 +141,6 @@ def build_usage_report_data(
         total_cache_creation += row.cache_creation_tokens
 
         daily_cost[row.day] += row.cost_cents
-        # Their spend still counts toward totals so the pack reconciles with the
-        # CSV, but neither is a person.
         if row.email != DELETED_USER_EXPORT_EMAIL and not is_api_key_email_address(
             row.email
         ):

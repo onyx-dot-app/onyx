@@ -20,7 +20,6 @@ import (
 	"github.com/onyx-dot-app/onyx/microvm/internal/guestd/vsock"
 )
 
-// version is set with -ldflags "-X main.version=...".
 var version = "dev"
 
 func main() {
@@ -84,7 +83,6 @@ func main() {
 	r.Reset()
 }
 
-// raiseNoFile sets the soft open-file limit to the hard limit.
 func raiseNoFile(log *slog.Logger) {
 	var lim syscall.Rlimit
 	if err := syscall.Getrlimit(syscall.RLIMIT_NOFILE, &lim); err != nil {

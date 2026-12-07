@@ -25,16 +25,6 @@ import (
 	"github.com/onyx-dot-app/onyx/cli/internal/iostreams"
 )
 
-// The two colors that carry weight rather than meaning — the accent and the
-// grey everything secondary is written in — follow the terminal's background.
-// ANSI 6 (cyan) and ANSI 8 (bright black) were picked for dark terminals: on
-// a light one the cyan washes out and the grey, which most light schemes
-// define as a pale silver, drops close to the background. Their light
-// counterparts are deliberately out of the first sixteen slots, since those
-// are whatever the color scheme says they are: a "blue" a light theme defines
-// as pastel would put us back where we started. 25 is a dark blue that keeps
-// the accent's weight, and 243 is the lightest grey that still reads as text
-// on white.
 var (
 	accentDark  = lipgloss.Color("6")
 	accentLight = lipgloss.Color("25")
@@ -68,7 +58,6 @@ func DetectBackground(ios *iostreams.IOStreams) {
 	detectOnce.Do(func() { useBackground(darkBackground(ios)) })
 }
 
-// useBackground repaints the styles whose colors depend on the background.
 func useBackground(dark bool) {
 	ac, dc := accentLight, dimLight
 	if dark {
@@ -80,9 +69,6 @@ func useBackground(dark bool) {
 	paneBox = paneBox.BorderForeground(dc)
 }
 
-// darkBackground resolves the terminal's background, defaulting to dark —
-// the assumption the palette was built on, and the safer one to be wrong
-// about since cyan on a light background is dull rather than invisible.
 func darkBackground(ios *iostreams.IOStreams) bool {
 	switch strings.ToLower(strings.TrimSpace(os.Getenv(BackgroundEnv))) {
 	case "light":
@@ -90,12 +76,6 @@ func darkBackground(ios *iostreams.IOStreams) bool {
 	case "dark":
 		return true
 	}
-	// Only a real terminal on both ends can be asked, and the query has to go
-	// to the actual descriptors rather than whatever ios wraps. A terminal
-	// that stays silent (or sits behind a multiplexer that swallows the
-	// query) keeps the dark default; lipgloss pairs the query with a device
-	// attributes request every terminal answers, so a non-answer costs a
-	// round trip rather than the full timeout.
 	if !Color(ios) || !ios.IsStdinTTY ||
 		!term.IsTerminal(int(os.Stdin.Fd())) || !term.IsTerminal(int(os.Stdout.Fd())) {
 		return true
@@ -103,8 +83,6 @@ func darkBackground(ios *iostreams.IOStreams) bool {
 	return lipgloss.HasDarkBackground(os.Stdin, os.Stdout)
 }
 
-// promptMark heads a question. It is the dot the chat TUI marks its own turns
-// with (internal/tui), so being asked something looks the same across the CLI.
 const promptMark = "◉ "
 
 // Color reports whether styled output belongs on this stream: stdout is a
@@ -162,21 +140,14 @@ type ServiceRow struct {
 	Ready  bool
 }
 
-// Layout constants. The wizard is two columns when there is room for both;
-// narrower screens drop the rail so the pane keeps the full width.
 const (
-	railWidth    = 22
-	minTwoColumn = 64
-	minPaneInner = 20
-	// paneChrome is what the pane's box costs horizontally: a border column
-	// and a padding column on each side. The summary card pads wider.
-	paneChrome = 4
-	cardChrome = 6
-	// An option line is "  Label  hint": a two-column cursor, then at least
-	// this much space before the hint.
-	cursorWidth = 2
-	hintGap     = 2
-	// Sizes assumed until the first window-size message arrives.
+	railWidth     = 22
+	minTwoColumn  = 64
+	minPaneInner  = 20
+	paneChrome    = 4
+	cardChrome    = 6
+	cursorWidth   = 2
+	hintGap       = 2
 	defaultWidth  = 80
 	defaultHeight = 24
 )
@@ -200,11 +171,11 @@ type (
 		title string
 		opts  []Option
 		def   int
-		reply chan int // -1 = aborted
+		reply chan int
 	}
 	askInputMsg struct {
 		title, def string
-		reply      chan *string // nil = aborted
+		reply      chan *string
 	}
 	stageMsg     int
 	answerMsg    struct{ label, value string }
@@ -240,7 +211,7 @@ type wizModel struct {
 
 	taskActive bool
 	aborted    bool
-	userQuit   bool // aborted by a key press, not programmatically
+	userQuit   bool
 }
 
 func tick() tea.Cmd {
@@ -261,8 +232,6 @@ func (m wizModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.sel, m.cursor = &msg, msg.def
 		return m, nil
 	case askInputMsg:
-		// Prefill the default as real, editable text — backspacing to tweak
-		// e.g. just the patch version beats retyping the whole tag.
 		m.inp, m.typed = &msg, msg.def
 		return m, nil
 	case stageMsg:
@@ -351,7 +320,6 @@ func (m wizModel) handleKey(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.aborted, m.userQuit = true, true
 			return m, tea.Quit
 		case "backspace":
-			// Rune-wise: byte slicing would split a multi-byte character.
 			if r := []rune(m.typed); len(r) > 0 {
 				m.typed = string(r[:len(r)-1])
 			}
@@ -371,8 +339,6 @@ func (m wizModel) handleKey(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// renderNote styles one note line (shared by the live view and the
-// post-exit tail).
 func renderNote(n noteMsg, live bool) string {
 	switch n.level {
 	case "ok":
@@ -399,8 +365,6 @@ func (m wizModel) View() tea.View {
 	}
 	twoColumn := width >= minTwoColumn
 
-	// Pane content width: the box costs paneChrome, and the rail (when shown)
-	// takes the left of the screen.
 	inner := width - paneChrome
 	if twoColumn {
 		inner -= railWidth
@@ -422,14 +386,7 @@ func (m wizModel) View() tea.View {
 		notes = append(notes, truncate(renderNote(n, true), width-1))
 	}
 
-	// The pane is the only part that can shed content, so it is what gives on
-	// a short screen: everything else here is fixed height (the box adds a
-	// border row above and below).
 	budget := height - len(head) - len(rail) - len(notes) - len(foot) - 2
-	// The box is told its width rather than left to hug its content: a border
-	// that moves with the longest line makes the pane look like it shrinks
-	// whenever a phase has less to say, and leaves the screen's right edge
-	// ragged. Width is the outer size, so the chrome is added back here.
 	pane := paneBox.Width(inner + paneChrome).Render(strings.Join(m.paneLines(inner, max(budget, 3)), "\n"))
 
 	lines := make([]string, 0, height)
@@ -443,8 +400,6 @@ func (m wizModel) View() tea.View {
 		lines = append(lines, strings.Split(pane, "\n")...)
 	}
 
-	// Notes are re-printed on the normal screen when the wizard exits, so a
-	// screen with no room for them loses the least by dropping the oldest.
 	for len(notes) > 0 && len(lines)+len(notes)+len(foot) > height {
 		notes = notes[1:]
 	}
@@ -459,7 +414,6 @@ func (m wizModel) View() tea.View {
 	return v
 }
 
-// railLines renders the left rail: stages, then the answers recorded so far.
 func (m wizModel) railLines(width int) []string {
 	var rail []string
 	for i, name := range stageNames {
@@ -479,8 +433,6 @@ func (m wizModel) railLines(width int) []string {
 	return rail
 }
 
-// compactRail is the narrow-screen stand-in for the rail: the current step and
-// the answers on one line each, above the pane instead of beside it.
 func (m wizModel) compactRail(width int) []string {
 	step := dim.Render(fmt.Sprintf("Step %d/%d", min(m.stage+1, len(stageNames)), len(stageNames)))
 	lines := []string{truncate(" "+step+" "+railOn.Render(stageNames[min(m.stage, len(stageNames)-1)]), width)}
@@ -494,14 +446,9 @@ func (m wizModel) compactRail(width int) []string {
 	return lines
 }
 
-// paneLines renders the active pane — a question, the live task, or nothing —
-// within inner columns and at most maxLines rows, dropping the optional parts
-// (hints, checklist rows) rather than running off a short screen.
 func (m wizModel) paneLines(inner, maxLines int) []string {
 	switch {
 	case m.sel != nil:
-		// Shed the optional parts before the options themselves: a question
-		// the user can't see the choices for is worse than a terse one.
 		pane := m.selectPane(inner, true, true)
 		if len(pane) > maxLines {
 			pane = m.selectPane(inner, false, true)
@@ -520,9 +467,6 @@ func (m wizModel) paneLines(inner, maxLines int) []string {
 	}
 }
 
-// selectPane renders the question and its options. hints and a wrapped (as
-// opposed to single-line) title are what it gives up, in that order, when the
-// pane has to get shorter.
 func (m wizModel) selectPane(inner int, hints, wrapTitle bool) []string {
 	title := accent.Render(promptMark) + m.sel.title
 	pane := []string{truncate(title, inner)}
@@ -540,8 +484,6 @@ func (m wizModel) selectPane(inner int, hints, wrapTitle bool) []string {
 			pane = append(pane, truncate(line, inner))
 			continue
 		}
-		// Keep the hint beside its option while it fits; otherwise it wraps
-		// underneath rather than being cut off.
 		pad := max(col-lipgloss.Width(line), hintGap)
 		if lipgloss.Width(line)+pad+lipgloss.Width(o.Hint) <= inner {
 			pane = append(pane, line+strings.Repeat(" ", pad)+dim.Render(o.Hint))
@@ -555,9 +497,6 @@ func (m wizModel) selectPane(inner int, hints, wrapTitle bool) []string {
 	return pane
 }
 
-// hintColumn is the column the hints all start at, so they read down the pane
-// as one column instead of stepping in and out with the labels. Zero means
-// each hint simply follows its own label.
 func hintColumn(opts []Option, inner int) int {
 	widest := 0
 	for _, o := range opts {
@@ -584,7 +523,6 @@ func hintColumn(opts []Option, inner int) int {
 	return col
 }
 
-// clip keeps a pane within its row budget, marking what it cut.
 func clip(lines []string, maxLines int) []string {
 	if maxLines < 1 || len(lines) <= maxLines {
 		return lines
@@ -592,7 +530,6 @@ func clip(lines []string, maxLines int) []string {
 	return append(lines[:maxLines-1:maxLines-1], dim.Render("  …"))
 }
 
-// taskPane renders the running task and its checklist, within maxLines rows.
 func (m wizModel) taskPane(inner, maxLines int) []string {
 	spin := spinners[m.frame%len(spinners)]
 	head := fmt.Sprintf("%s %s %s", accent.Render(spin), m.taskLabel,
@@ -608,7 +545,6 @@ func (m wizModel) taskPane(inner, maxLines int) []string {
 	}
 
 	rows := m.services
-	// One row is held back for the "… n more" line whenever some are cut.
 	if room := maxLines - len(pane); len(rows) > room {
 		rows = rows[:max(room-1, 0)]
 	}
@@ -619,8 +555,6 @@ func (m wizModel) taskPane(inner, maxLines int) []string {
 		}
 		line := fmt.Sprintf("  %s %s", mark, svc.Name)
 		if detail := fitDetail(svc.Detail, inner-lipgloss.Width(line)-1); detail != "" {
-			// Right-aligned so the figures form a column instead of jittering
-			// with every name length.
 			gap := max(inner-lipgloss.Width(line)-lipgloss.Width(detail), 1)
 			line += strings.Repeat(" ", gap) + dim.Render(detail)
 		}
@@ -632,11 +566,6 @@ func (m wizModel) taskPane(inner, maxLines int) []string {
 	return pane
 }
 
-// fitDetail shortens a checklist note to the room left on its row. Notes are
-// written most-significant-part first and separated by a double space
-// ("62%" then "310.4 MB / 500.1 MB"), so shedding trailing parts keeps the
-// figure worth reading; a note that still doesn't fit is dropped rather than
-// truncated into a unit-less number.
 func fitDetail(detail string, room int) string {
 	if detail == "" || room < 1 {
 		return ""
@@ -654,8 +583,6 @@ func fitDetail(detail string, room int) string {
 	return ""
 }
 
-// truncate/wrap are the width guards for every line the wizard prints; both
-// are ANSI-aware, and both refuse widths x/ansi would treat as "no limit".
 func truncate(s string, width int) string {
 	if width < 1 {
 		return ""
@@ -670,10 +597,6 @@ func wrap(s string, width int) []string {
 	return strings.Split(ansi.WrapWc(s, width, " -/"), "\n")
 }
 
-// wrapHanging wraps a line so what overflows stays under it. Indented card
-// lines (a list of commands under its heading) would otherwise continue at the
-// left margin, where the eye reads them as another entry rather than the rest
-// of one.
 func wrapHanging(s string, width int) []string {
 	body := strings.TrimLeft(s, " ")
 	indent := s[:len(s)-len(body)]
@@ -689,12 +612,9 @@ func wrapHanging(s string, width int) []string {
 
 // Wizard drives the model from the orchestration goroutine.
 type Wizard struct {
-	prog *tea.Program
-	done chan struct{}
-	out  io.Writer
-	// width is the terminal width the program last knew, kept for output
-	// printed after it has exited. Written before done is closed and read
-	// only once that close has been observed.
+	prog  *tea.Program
+	done  chan struct{}
+	out   io.Writer
 	width int
 }
 
@@ -724,19 +644,12 @@ func StartWizard(out io.Writer, title, version string, onAbort func()) *Wizard {
 	return w
 }
 
-// printTail re-prints what the discarded alt screen was showing to the
-// normal screen, where it survives in scrollback: the summary card when the
-// run finished, otherwise the accumulated notes — exactly what the user
-// needs after an abort or failure.
 func (w *Wizard) printTail(m wizModel) {
 	width := m.width
 	if width <= 0 {
 		width = defaultWidth
 	}
 	if m.card != nil {
-		// Sized to the terminal for the same reason the pane is: a card that
-		// takes its width from its longest line ends up narrower than the run
-		// it is summarizing, which reads as the layout coming apart at the end.
 		inner := max(width-cardChrome, minPaneInner)
 		var lines []string
 		for _, l := range m.card {
@@ -806,10 +719,6 @@ func (w *Wizard) Suspend(fn func() error) error {
 func (w *Wizard) Finish(lines ...string) {
 	select {
 	case <-w.done:
-		// The program is already gone — the user quit during the last question
-		// the run asks, after the work itself was over. A send now would go
-		// nowhere, so the card is printed directly: quitting a prompt should
-		// not cost the user the URL they just waited for.
 		w.printTail(wizModel{width: w.width, card: lines})
 		return
 	default:

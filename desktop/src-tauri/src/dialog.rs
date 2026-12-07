@@ -33,8 +33,6 @@ where
             then(&app, choice);
         });
     }
-    // Owned by a visible app window, so the dialog opens in front of it and
-    // not behind the window in front.
     #[cfg(windows)]
     let dialog = {
         use tauri::Manager;

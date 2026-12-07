@@ -62,11 +62,8 @@ export default function VoiceProviderModal({
   const isZoom = providerName === LLMProviderName.ZOOM_AI;
   const onClose = () => onOpenChange?.(false);
 
-  // A voice row shows no access fields. Its stored access goes back as it
-  // was, since the save writes access with the rest of the row.
   const initialValues = {
     ...useInitialValues(false, providerName, existingLlmProvider, "voice"),
-    // Voice providers never follow the chat catalog.
     is_auto_mode: false,
     ...voiceInitialValues(providerName, existingLlmProvider),
   };

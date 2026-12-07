@@ -23,7 +23,6 @@ def lock_session_grants__no_commit(db_session: Session, chat_session_id: UUID) -
     db_session.execute(
         select(ChatSession.id)
         .where(ChatSession.id == chat_session_id)
-        # FOR NO KEY UPDATE: inserts that reference the chat do not wait.
         .with_for_update(key_share=True)
     )
 
@@ -49,8 +48,6 @@ def create_approval_request__no_commit(
             action_id=action_id,
             tool_call_id=tool_call_id,
             tool_name=tool_name,
-            # The card's copy of the call; PostgreSQL stores no NUL or
-            # surrogate characters.
             display_name=sanitize_string(display_name),
             arguments=sanitize_json_like(arguments),
         )

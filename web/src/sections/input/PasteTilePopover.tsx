@@ -14,10 +14,6 @@ interface PasteTilePopoverProps {
   onExpand: () => void;
 }
 
-// Popover anchored to a paste tile that lets the user view/edit the full
-// pasted text. Rendered via portal so it floats above the contentEditable.
-// Uses raw HTML elements because it sits outside the opal/refresh component
-// tree (the tile itself is a raw DOM node inside contentEditable).
 function PasteTilePopover({
   text,
   tileElement,

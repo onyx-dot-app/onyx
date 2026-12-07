@@ -4,13 +4,11 @@ import "@testing-library/jest-dom";
 import userEvent from "@testing-library/user-event";
 import { InputMultiSelect } from "./components";
 
-// Mock createPortal for dropdown rendering
 jest.mock("react-dom", () => ({
   ...jest.requireActual("react-dom"),
   createPortal: (node: React.ReactNode) => node,
 }));
 
-// Mock scrollIntoView which is not available in jsdom
 Element.prototype.scrollIntoView = jest.fn();
 
 const mockOptions = [
@@ -62,7 +60,6 @@ describe("InputMultiSelect", () => {
       const user = setupUser();
       render(<ControlledSelect initial={["claude"]} />);
       await user.click(screen.getByRole("combobox", { name: "Model" }));
-      // Anthropic opens for its selection; OpenAI is opened by hand.
       await user.click(screen.getByText("OpenAI"));
       expect(screen.getAllByRole("option")).toHaveLength(3);
 
@@ -162,7 +159,6 @@ describe("InputMultiSelect", () => {
       expect(screen.getByRole("button", { name: /Apple/ })).toHaveFocus();
       await user.keyboard("{ArrowRight}{ArrowRight}");
       expect(field).toHaveFocus();
-      // Chips are not Tab stops.
       await user.keyboard("{Tab}");
       expect(screen.getByRole("button", { name: "After" })).toHaveFocus();
     });

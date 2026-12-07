@@ -18,21 +18,19 @@ def unique_stripped(values: Iterable[str]) -> list[str]:
     )
 
 
-# Mapping of curly/smart quotes to straight quotes
 CURLY_TO_STRAIGHT_QUOTES: dict[str, str] = {
-    "\u2019": "'",  # Right single quotation mark
-    "\u2018": "'",  # Left single quotation mark
-    "\u201c": '"',  # Left double quotation mark
-    "\u201d": '"',  # Right double quotation mark
+    "\u2019": "'",
+    "\u2018": "'",
+    "\u201c": '"',
+    "\u201d": '"',
 }
 
-# Zero-width characters that should typically be removed during text normalization
 ZERO_WIDTH_CHARS: set[str] = {
-    "\u200b",  # Zero-width space
-    "\u200c",  # Zero-width non-joiner
-    "\u200d",  # Zero-width joiner
-    "\ufeff",  # Byte order mark / zero-width no-break space
-    "\u2060",  # Word joiner
+    "\u200b",
+    "\u200c",
+    "\u200d",
+    "\ufeff",
+    "\u2060",
 }
 
 
@@ -62,16 +60,15 @@ ESCAPE_SEQUENCE_RE = re.compile(
 
 _INITIAL_FILTER = re.compile(
     "["
-    "\U0000fff0-\U0000ffff"  # Specials
-    "\U0001f000-\U0001f9ff"  # Emoticons
-    "\U0000200b-\U0000200f\U0000202a-\U0000202e\U00002060-\U0000206f"  # Format controls
-    "\U00002190-\U000021ff"  # Arrows
-    "\U00002700-\U000027bf"  # Dingbats
+    "\U0000fff0-\U0000ffff"
+    "\U0001f000-\U0001f9ff"
+    "\U0000200b-\U0000200f\U0000202a-\U0000202e\U00002060-\U0000206f"
+    "\U00002190-\U000021ff"
+    "\U00002700-\U000027bf"
     "]+",
     flags=re.UNICODE,
 )
 
-# Control characters below space, except tab and newline.
 _CONTROL_CHAR_DELETIONS: dict[int, None] = {
     code: None for code in range(ord(" ")) if chr(code) not in "\n\t"
 }
@@ -113,7 +110,6 @@ def replace_whitespaces_w_space(s: str) -> str:
     return re.sub(r"\s", " ", s)
 
 
-# Function to remove punctuation from a string
 def remove_punctuation(s: str) -> str:
     return s.translate(str.maketrans("", "", string.punctuation))
 
@@ -177,13 +173,10 @@ def iter_json_objects_with_spans(
 
     for start, end in _balanced_brace_spans(text):
         if start >= group_end:
-            # A new top-level span: it always gets a decode.
             group_end = end
             budget = _JSON_DECODE_BUDGET_PER_CHAR * (end - start)
         elif budget <= 0:
             continue
-        # A candidate costs its length: the slice copy plus a decode (and any
-        # error position lookup) bounded by the slice.
         budget -= end - start
         try:
             parsed = json.loads(text[start:end])
@@ -212,7 +205,6 @@ def _find_fenced_json_span(content: str) -> tuple[int, int] | None:
     if brace_start == -1:
         return None
 
-    # Greedy: the last closing fence that follows a '}' after the opening brace.
     closing = content.rfind(_CODE_FENCE)
     while closing > brace_start:
         brace_end = closing - 1
@@ -302,21 +294,14 @@ def shared_precompare_cleanup(text: str) -> str:
     """
     text = text.lower()
 
-    # \s: matches any whitespace character (spaces, tabs, newlines, etc.)
-    # |: acts as an OR.
-    # \*: matches the asterisk character.
-    # \\": matches the \" sequence.
-    # [.,:`"#-]: matches any character inside the square brackets.
     text = re.sub(r'\s|\*|\\"|[.,:`"#-]', "", text)
 
     return text
 
 
 def clean_text(text: str) -> str:
-    # Remove specific Unicode ranges that might cause issues
     cleaned = _INITIAL_FILTER.sub("", text)
 
-    # Remove any control characters except for newline and tab
     return cleaned.translate(_CONTROL_CHAR_DELETIONS)
 
 

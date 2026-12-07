@@ -9,7 +9,6 @@ function olderPagesState(sessionId: string) {
   return {
     hasOlder: session?.hasOlderMessages ?? false,
     loading: session?.isLoadingOlderMessages ?? false,
-    // A failed page turns `hasOlder` off, but the messages are still missing.
     missing:
       (session?.hasOlderMessages ?? false) ||
       (session?.olderMessagesFailed ?? false),
@@ -39,7 +38,6 @@ export async function loadOlderPagesForFind(
   maxPages = FIND_MAX_OLDER_PAGES
 ): Promise<boolean> {
   for (let page = 0; page < maxPages; page++) {
-    // The scroll loader may be loading a page already.
     await pageLoadSettled(sessionId);
     if (cancelled()) return false;
     if (!olderPagesState(sessionId).hasOlder) break;

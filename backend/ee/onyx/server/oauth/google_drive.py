@@ -49,7 +49,7 @@ class GoogleDriveOAuth:
 
         email: str
         user_id: uuid.UUID | None = None
-        redirect_on_success: str | None  # Where to send the user if OAuth flow succeeds
+        redirect_on_success: str | None
 
     CLIENT_ID = OAUTH_GOOGLE_DRIVE_CLIENT_ID
     CLIENT_SECRET = OAUTH_GOOGLE_DRIVE_CLIENT_SECRET
@@ -82,7 +82,6 @@ class GoogleDriveOAuth:
 
     @classmethod
     def _generate_oauth_url_helper(cls, redirect_uri: str, state: str) -> str:
-        # without prompt=consent, a refresh token is only issued the first time the user approves
         url = (
             f"https://accounts.google.com/o/oauth2/v2/auth"
             f"?client_id={cls.CLIENT_ID}"
@@ -129,15 +128,9 @@ def handle_google_drive_oauth_callback(
 
     cache = get_cache_backend(tenant_id=tenant_id)
 
-    # recover the state
-    padded_state = state + "=" * (
-        -len(state) % 4
-    )  # Add padding back (Base64 decoding requires padding)
-    uuid_bytes = base64.urlsafe_b64decode(
-        padded_state
-    )  # Decode the Base64 string back to bytes
+    padded_state = state + "=" * (-len(state) % 4)
+    uuid_bytes = base64.urlsafe_b64decode(padded_state)
 
-    # Convert bytes back to a UUID
     oauth_uuid = uuid.UUID(bytes=uuid_bytes)
     oauth_uuid_str = str(oauth_uuid)
 
@@ -165,7 +158,6 @@ def handle_google_drive_oauth_callback(
         else:
             redirect_uri = GoogleDriveOAuth.DEV_REDIRECT_URI
 
-        # Exchange the authorization code for an access token
         response = requests.post(
             GoogleDriveOAuth.TOKEN_URL,
             headers={"Content-Type": "application/x-www-form-urlencoded"},
@@ -183,10 +175,6 @@ def handle_google_drive_oauth_callback(
 
         authorization_response: dict[str, Any] = response.json()
 
-        # the connector wants us to store the json in its authorized_user_info format
-        # returned from OAuthCredentials.get_authorized_user_info().
-        # So refresh immediately via get_google_oauth_creds with the params filled in
-        # from fields in authorization_response to get the json we need
         authorized_user_info = {}
         authorized_user_info["client_id"] = OAUTH_GOOGLE_DRIVE_CLIENT_ID
         authorized_user_info["client_secret"] = OAUTH_GOOGLE_DRIVE_CLIENT_SECRET
@@ -199,7 +187,6 @@ def handle_google_drive_oauth_callback(
         if not oauth_creds:
             raise RuntimeError("get_google_oauth_creds returned None.")
 
-        # save off the credentials
         oauth_creds_sanitized_json_str = sanitize_oauth_credentials(oauth_creds)
 
         credential_dict: dict[str, str] = {}
@@ -228,7 +215,6 @@ def handle_google_drive_oauth_callback(
     finally:
         cache.delete(r_key)
 
-    # return the result
     return JSONResponse(
         content={
             "success": True,

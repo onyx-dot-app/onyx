@@ -27,10 +27,6 @@ import {
   createPythonToolDeltaPacket,
 } from "./__tests__/testHelpers";
 
-// ============================================================================
-// Tests
-// ============================================================================
-
 describe("packetProcessor", () => {
   describe("createInitialState", () => {
     test("creates state with correct nodeId", () => {
@@ -93,7 +89,6 @@ describe("packetProcessor", () => {
     test("processes only new packets on subsequent calls", () => {
       const state = createInitialState(1);
 
-      // First call with 2 packets
       const packets1 = [
         createSearchToolStartPacket({ turn_index: 0 }),
         createPacket(PacketType.SECTION_END, { turn_index: 0 }),
@@ -101,7 +96,6 @@ describe("packetProcessor", () => {
       const result1 = processPackets(state, packets1);
       expect(result1.nextPacketIndex).toBe(2);
 
-      // Second call with 4 packets (2 new)
       const packets2 = [
         ...packets1,
         createMessageStartPacket({ turn_index: 1 }),
@@ -120,7 +114,6 @@ describe("packetProcessor", () => {
       ];
       const result = processPackets(state, packets);
 
-      // Should process valid packets without error
       expect(result.nextPacketIndex).toBe(3);
       expect(result.toolGroupKeys.has("0-0")).toBe(true);
     });
@@ -145,10 +138,8 @@ describe("packetProcessor", () => {
       const result1 = processPackets(state, packets);
       const toolGroups1 = result1.toolGroups;
 
-      // Process same packets again
       const result2 = processPackets(result1, packets);
 
-      // Same reference since no new packets processed
       expect(result2.toolGroups).toBe(toolGroups1);
     });
   });
@@ -157,7 +148,6 @@ describe("packetProcessor", () => {
     test("resets state when packets array shrinks", () => {
       const state = createInitialState(1);
 
-      // Process 5 packets
       const packets = [
         createSearchToolStartPacket({ turn_index: 0 }),
         createSearchToolQueriesPacket(["query1"], { turn_index: 0 }),
@@ -171,11 +161,9 @@ describe("packetProcessor", () => {
       expect(result1.nextPacketIndex).toBe(5);
       expect(result1.documentMap.size).toBe(1);
 
-      // Process with shorter array (simulating reset)
       const shorterPackets = [createSearchToolStartPacket({ turn_index: 0 })];
       const result2 = processPackets(result1, shorterPackets);
 
-      // State should be reset
       expect(result2.nextPacketIndex).toBe(1);
       expect(result2.documentMap.size).toBe(0);
     });
@@ -189,7 +177,6 @@ describe("packetProcessor", () => {
       ];
       const result1 = processPackets(state, packets);
 
-      // Shrink array to trigger reset
       const shorterPackets = [createSearchToolStartPacket({ turn_index: 0 })];
       const result2 = processPackets(result1, shorterPackets);
 
@@ -250,7 +237,6 @@ describe("packetProcessor", () => {
       const state = createInitialState(1);
       const packets = [
         createSearchToolStartPacket({ turn_index: 0 }),
-        // These delta packets should not affect categorization
         createSearchToolQueriesPacket(["query"], { turn_index: 0 }),
         createPacket(PacketType.SECTION_END, { turn_index: 0 }),
       ];
@@ -299,7 +285,6 @@ describe("packetProcessor", () => {
       expect(result.toolGroupKeys.size).toBe(0);
     });
 
-    // Parameterized tests for tool packet types
     test.each([
       [PacketType.SEARCH_TOOL_START, "SEARCH_TOOL_START"],
       [PacketType.PYTHON_TOOL_START, "PYTHON_TOOL_START"],
@@ -318,7 +303,6 @@ describe("packetProcessor", () => {
       expect(result.toolGroupKeys.has("0-0")).toBe(true);
     });
 
-    // Parameterized tests for display packet types
     test.each([[PacketType.MESSAGE_START, "MESSAGE_START"]])(
       "%s categorizes as display group",
       (packetType) => {
@@ -364,12 +348,10 @@ describe("packetProcessor", () => {
       const state = createInitialState(1);
       const packets = [
         createSearchToolStartPacket({ turn_index: 0 }),
-        // No explicit SECTION_END before turn change
         createMessageStartPacket({ turn_index: 1 }),
       ];
       const result = processPackets(state, packets);
 
-      // SECTION_END should be injected for turn 0
       expect(result.groupKeysWithSectionEnd.has("0-0")).toBe(true);
     });
 
@@ -381,7 +363,6 @@ describe("packetProcessor", () => {
       ];
       const result = processPackets(state, packets);
 
-      // No SECTION_END should be injected for parallel tools
       expect(result.groupKeysWithSectionEnd.has("0-0")).toBe(false);
       expect(result.groupKeysWithSectionEnd.has("0-1")).toBe(false);
     });
@@ -406,7 +387,6 @@ describe("packetProcessor", () => {
       const packets = [
         createSearchToolStartPacket({ turn_index: 0, tab_index: 0 }),
         createSearchToolStartPacket({ turn_index: 0, tab_index: 1 }),
-        // Turn changes
         createMessageStartPacket({ turn_index: 1 }),
       ];
       const result = processPackets(state, packets);
@@ -571,7 +551,6 @@ describe("packetProcessor", () => {
       ];
       const result = processPackets(state, packets);
 
-      // finalAnswerComing should be reset since tool follows message
       expect(result.finalAnswerComing).toBe(false);
     });
 
@@ -703,7 +682,6 @@ describe("packetProcessor", () => {
       ];
       const result = processPackets(state, packets);
 
-      // ERROR counts as section end
       expect(result.groupKeysWithSectionEnd.has("0-0")).toBe(true);
     });
   });
@@ -799,7 +777,7 @@ describe("packetProcessor", () => {
       const result = processPackets(state, packets);
 
       const group = result.groupedPacketsMap.get("0-0");
-      expect(group?.length).toBe(5); // START + 3 DELTAs + SECTION_END
+      expect(group?.length).toBe(5);
     });
 
     test("python tool with stderr (error output)", () => {
@@ -913,7 +891,6 @@ describe("packetProcessor", () => {
       const state = createInitialState(1);
       const packets = [
         createSearchToolStartPacket({ turn_index: 0 }),
-        // No explicit SECTION_END
         createStopPacket(),
       ];
       const result = processPackets(state, packets);
@@ -929,7 +906,6 @@ describe("packetProcessor", () => {
       ];
       const result = processPackets(state, packets);
 
-      // First stop reason should be preserved
       expect(result.stopReason).toBe(StopReason.FINISHED);
     });
 
@@ -990,7 +966,6 @@ describe("packetProcessor", () => {
       ];
       const result = processPackets(state, packets);
 
-      // Reasoning is just thinking, not an actual tool call
       expect(result.finalAnswerComing).toBe(true);
     });
 
@@ -1018,7 +993,6 @@ describe("packetProcessor", () => {
       ];
       const result = processPackets(state, packets);
 
-      // Stop already seen, so finalAnswerComing should remain true
       expect(result.finalAnswerComing).toBe(true);
     });
 
@@ -1039,7 +1013,6 @@ describe("packetProcessor", () => {
         createPythonToolStartPacket("print(1)", { turn_index: 0 }),
       ]);
       expect(result.finalAnswerComing).toBe(false);
-      // The call is still running: the message did not end its section.
       expect(
         result.groupedPacketsMap
           .get("0-0")
@@ -1068,7 +1041,6 @@ describe("packetProcessor", () => {
         ),
       ]);
       expect(result.finalAnswerComing).toBe(false);
-      // The call is still running: the message did not end its section.
       expect(
         result.groupedPacketsMap
           .get("0-0")
@@ -1184,7 +1156,6 @@ describe("packetProcessor", () => {
             error: null,
           }
         ),
-        // A repeated report of the same call adds nothing.
         createPacket(
           PacketType.PUBLISH_FILES_END,
           { turn_index: 1, sub_turn_index: 0 },
@@ -1228,11 +1199,9 @@ describe("packetProcessor", () => {
   describe("buildGroupsFromKeys", () => {
     test("filters out groups without content packets", () => {
       const state = createInitialState(1);
-      // Create a group with only SECTION_END (no content packet)
       const packets = [createPacket(PacketType.SECTION_END, { turn_index: 0 })];
       const result = processPackets(state, packets);
 
-      // Group should exist in map but not in result arrays
       expect(result.groupedPacketsMap.has("0-0")).toBe(true);
       expect(result.toolGroups.length).toBe(0);
       expect(result.potentialDisplayGroups.length).toBe(0);
@@ -1262,9 +1231,7 @@ describe("packetProcessor", () => {
       const mapPackets = result.groupedPacketsMap.get("0-0");
       const resultPackets = result.toolGroups[0]?.packets;
 
-      // Should be different array references
       expect(resultPackets).not.toBe(mapPackets);
-      // But same content
       expect(resultPackets).toEqual(mapPackets);
     });
 
@@ -1289,7 +1256,6 @@ describe("packetProcessor", () => {
     test("Search + Python + Fetch in same conversation", () => {
       const state = createInitialState(1);
       const packets = [
-        // Turn 0: Search
         createSearchToolStartPacket({ turn_index: 0, tab_index: 0 }),
         createSearchToolDocumentsPacket([{ document_id: "search-doc" }], {
           turn_index: 0,
@@ -1297,7 +1263,6 @@ describe("packetProcessor", () => {
         }),
         createPacket(PacketType.SECTION_END, { turn_index: 0, tab_index: 0 }),
 
-        // Turn 1: Python
         createPythonToolStartPacket("analyze()", {
           turn_index: 1,
           tab_index: 0,
@@ -1308,7 +1273,6 @@ describe("packetProcessor", () => {
         }),
         createPacket(PacketType.SECTION_END, { turn_index: 1, tab_index: 0 }),
 
-        // Turn 2: Fetch
         createFetchToolStartPacket({ turn_index: 2, tab_index: 0 }),
         createFetchToolUrlsPacket(["https://api.example.com"], {
           turn_index: 2,
@@ -1320,7 +1284,6 @@ describe("packetProcessor", () => {
         }),
         createPacket(PacketType.SECTION_END, { turn_index: 2, tab_index: 0 }),
 
-        // Turn 3: Final answer
         createMessageStartPacket({ turn_index: 3, tab_index: 0 }),
         createStopPacket(),
       ];
@@ -1368,7 +1331,6 @@ describe("packetProcessor", () => {
     test("tool-after-message Claude workaround scenario", () => {
       const state = createInitialState(1);
       const packets = [
-        // Claude sends message first
         createMessageStartPacket({ turn_index: 0 }),
         createPacket(
           PacketType.MESSAGE_DELTA,
@@ -1381,7 +1343,6 @@ describe("packetProcessor", () => {
           turn_index: 1,
         }),
         createPacket(PacketType.SECTION_END, { turn_index: 1 }),
-        // Then actual final answer
         createMessageStartPacket({ turn_index: 2 }),
         createStopPacket(),
       ];
@@ -1433,7 +1394,7 @@ describe("packetProcessor", () => {
       ];
       const result = processPackets(state, packets);
 
-      expect(result.toolGroups.length).toBe(2); // Plan + Research agent
+      expect(result.toolGroups.length).toBe(2);
       expect(result.potentialDisplayGroups.length).toBe(1);
     });
   });
@@ -1455,7 +1416,6 @@ describe("packetProcessor", () => {
 
       const result = processPackets(state, packets);
 
-      // Should handle sparse array
       expect(result.nextPacketIndex).toBe(6);
     });
 
@@ -1623,7 +1583,6 @@ describe("packetProcessor", () => {
           type: PacketType.CODE_MODE_DELTA,
           response_ended: true,
         });
-        // A late packet of a known step is not a new tool call.
         expect(result.finalAnswerComing).toBe(true);
         expect(result.generatedImages.map((i) => i.file_id)).toEqual([
           "closing-0",
@@ -1631,8 +1590,6 @@ describe("packetProcessor", () => {
       });
 
       test("a replayed response gives the same steps as the live one", () => {
-        // The closing record follows the step's SECTION_END in both. Live, it
-        // also follows the streamed answer; replay sends it before the answer.
         const live = processPackets(createInitialState(1), [
           ...runningObservation(),
           createMessageStartPacket(answer),

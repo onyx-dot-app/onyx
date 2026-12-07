@@ -13,8 +13,6 @@ import (
 	"github.com/onyx-dot-app/onyx/microvm/internal/guestd"
 )
 
-// moveMountBeneath is MOVE_MOUNT_BENEATH (Linux 6.5); x/sys/unix does not
-// define it yet.
 const moveMountBeneath = 0x00000200
 
 // Managed implements guestd.ManagedOps with the Linux mount API.
@@ -35,7 +33,6 @@ func (Managed) Probe(dev string) (guestd.DevState, error) {
 		return guestd.DevState{}, fmt.Errorf("%s is not a block device", dev)
 	}
 	out := guestd.DevState{Present: true, Rdev: st.Rdev}
-	// O_DIRECT reads the device, not the guest's cached blocks.
 	fd, err := unix.Open(dev, unix.O_RDONLY|unix.O_DIRECT|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return out, fmt.Errorf("open %s: %w", dev, err)
@@ -50,8 +47,6 @@ func (Managed) Probe(dev string) (guestd.DevState, error) {
 			out.UUID = ext4UUID(buf)
 		}
 	}
-	// An exclusive open fails with EBUSY while a file system holds the
-	// device, also a lazily detached one that still has open files.
 	efd, err := unix.Open(dev, unix.O_RDONLY|unix.O_EXCL|unix.O_CLOEXEC, 0)
 	switch {
 	case err == nil:
@@ -72,7 +67,6 @@ func devSize(fd int) (uint64, error) {
 	return n, nil
 }
 
-// alignedBuf returns n bytes aligned to 4096, for O_DIRECT.
 func alignedBuf(n int) []byte {
 	raw := make([]byte, n+4096)
 	off := 4096 - int(uintptr(unsafe.Pointer(&raw[0]))&4095)
@@ -180,7 +174,6 @@ func (Managed) Mount(dev, mountPoint string, beneath bool) error {
 	return nil
 }
 
-// fsLog reads the messages that the file system context logged.
 func fsLog(fsfd int) string {
 	var out string
 	buf := make([]byte, 512)

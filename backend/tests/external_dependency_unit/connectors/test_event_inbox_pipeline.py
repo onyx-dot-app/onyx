@@ -148,8 +148,6 @@ def event_pair(db_session: Session) -> Generator[ConnectorCredentialPair, None, 
     try:
         yield pair
     finally:
-        # A failed test leaves the session unusable, and the deletes below
-        # would then raise and mask it.
         db_session.rollback()
         db_session.query(IndexAttempt).filter_by(
             connector_credential_pair_id=pair.id
@@ -211,8 +209,6 @@ def test_a_redelivery_is_accepted_but_stored_once(
     assert _post(client, body).status_code == 200
     second = _post(client, body)
 
-    # 200, not an error: the provider has nothing to fix, and a retry would
-    # only write the same conflict again.
     assert second.status_code == 200
     assert second.json() == {"accepted": 0, "duplicates": 1, "ignored": 0}
     assert count_events_by_status(db_session, event_pair.id) == {
@@ -269,7 +265,6 @@ def test_a_delivery_becomes_a_document_on_the_next_run(
             documents.append(item)
 
     assert [document.id for document in documents] == ["doc-1"]
-    # Claimed, not completed: the row settles on this attempt's outcome.
     assert count_events_by_status(db_session, event_pair.id) == {
         ConnectorEventStatus.IN_PROGRESS: 1
     }
@@ -292,7 +287,6 @@ def test_the_route_refuses_a_spec_with_no_verifier(
     unsigned = WebhookSourceSpec(
         source=SOURCE, slug=SLUG, parser=_parser, verifier=None, allow_unsigned=True
     )
-    # Reproduce the state the validator forbids.
     object.__setattr__(unsigned, "allow_unsigned", False)
     unregister_webhook_source(SLUG)
     register_webhook_source(unsigned)

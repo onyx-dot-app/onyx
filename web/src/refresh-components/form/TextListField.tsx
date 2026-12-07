@@ -84,15 +84,12 @@ export default function TextListField({
   const rawItems: unknown = getIn(values, name);
   const items: unknown[] = Array.isArray(rawItems) ? rawItems : [];
   const rowKeys: StableRowKeys = useStableRowKeys(items.length);
-  // An empty last entry is the list's empty row; otherwise one is added.
   const last: unknown = items[items.length - 1];
   const lastIsEmpty: boolean =
     items.length > 0 && (typeof last !== "string" || last.trim() === "");
   const rowCount: number = lastIsEmpty ? items.length : items.length + 1;
 
   const listError: unknown = getIn(errors, name);
-  // A string is an error on the whole list. Read at a row's path, it would
-  // show as one of its characters, so rows then show no error of their own.
   const rowErrors: boolean = typeof listError !== "string";
   const listErrorText: string | undefined =
     getIn(touched, name) && typeof listError === "string"
@@ -105,9 +102,6 @@ export default function TextListField({
       render={(arrayHelpers: ArrayHelpers) => (
         <Section gap={2} alignItems="start" width="full">
           {Array.from({ length: rowCount }, (_, index) => {
-            // The empty row that ends the list has nothing to remove. It is
-            // bound to the next index, so typing in it adds the entry; it
-            // takes the key that entry's row gets, so focus stays.
             const trailing: boolean = index === rowCount - 1;
             return (
               <Section

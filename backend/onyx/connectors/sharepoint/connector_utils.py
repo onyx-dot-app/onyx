@@ -5,7 +5,6 @@ from onyx.connectors.outbound_http import connector_outbound_params
 from onyx.connectors.sharepoint.config import is_site_url_well_formed
 from onyx.utils.url import SSRFException, validate_outbound_http_url
 
-# OneDrive sites live on '<tenant>-my.<suffix>' instead of '<tenant>.<suffix>'.
 ONEDRIVE_HOST_SUFFIX = "-my"
 
 

@@ -91,7 +91,6 @@ _SIGN_IN_TIMEOUT_TEXT = sign_in_timeout_text("Jira")
 _SITE_FIELDS = frozenset({"jira_base_url"})
 _ERROR_DETAIL_CHARS = 300
 _CLOUD_HOST_SUFFIX = ".atlassian.net"
-# Atlassian's text when a scoped token lacks the scope of an API.
 _SCOPE_MISMATCH_TEXT = "scope does not match"
 _TENANT_INFO_PATH = "/_edge/tenant_info"
 _RATE_LIMITED_STATUS = 429
@@ -99,7 +98,6 @@ _RATE_LIMITED_STATUS = 429
 
 _INDEXING_SCOPE = "read:jira-work"
 _BROWSE_NEED = "Browse Projects on the projects to index"
-# Statuses at which a Cloud site turns away a credential without an email.
 _SIGN_IN_REFUSED_STATUSES = frozenset({401, 403, 404})
 
 
@@ -183,7 +181,6 @@ def _raise_for_api_error(
         _raise_for_timeout(error)
     status: int | None = error.status_code
     detail: str = _error_detail(error)
-    # Callers' texts can end in a full stop; the mapper adds its own.
     denied = denied.rstrip(".")
     if status == 401 and _SCOPE_MISMATCH_TEXT in (error.body or ""):
         scope_row = scope_row or CheckRowText(
@@ -253,8 +250,6 @@ _SCOPE_CHECK_IDS = (
     "jira_configured_project",
     "jira_jql_query",
 )
-# check_id to the checks it runs after, in run order. A listed check that does
-# not apply (the other token type, a scope not in use) is left out.
 _DEPENDS_ON: dict[str, tuple[str, ...]] = {
     "jira_projects_visible": _SIGN_IN_CHECK_IDS,
     "jira_configured_project": ("jira_projects_visible",),
@@ -263,7 +258,6 @@ _DEPENDS_ON: dict[str, tuple[str, ...]] = {
     "jira_permission_scheme_read": _SCOPE_CHECK_IDS,
     "jira_project_access_mappable": ("jira_permission_scheme_read",),
     "jira_project_roles_read": ("jira_permission_scheme_read",),
-    # Not the roles check: a project with no role grants can still grant users.
     "jira_permission_user_emails": ("jira_permission_scheme_read",),
     "jira_group_listing": _SIGN_IN_CHECK_IDS,
     "jira_group_listing_complete": ("jira_group_listing",),
@@ -364,9 +358,6 @@ class _SiteAuthCheck(_JiraCheck):
             name: Any = gateway.get_myself(fast=True).get("displayName")
             return CheckOutput(summary=f"Signed in as {name}" if name else "Signed in")
         except requests.HTTPError as e:
-            # Only the scoped token's tenant_info call raises a raw HTTPError.
-            # tenant_info needs no auth: a 4xx means the URL is not a Cloud
-            # site. 429 and 5xx fall through as INCOMPLETE.
             response: requests.Response | None = e.response
             config: JiraConnectorConfig = self.config(context)
             if (
@@ -394,7 +385,6 @@ class _SiteAuthCheck(_JiraCheck):
                 ),
             ) from e
         except (JiraTimeoutError, requests.Timeout) as e:
-            # A raw Timeout comes from the scoped token's tenant_info call.
             raise TimedOutValidationError(
                 f"{self.config(context).jira_base_url} did not answer the sign-in "
                 f"in time: {e}",
@@ -422,7 +412,6 @@ class _SiteAuthCheck(_JiraCheck):
                 ),
             ) from e
         except (ValueError, KeyError) as e:
-            # The client read an answer that is not Jira's (e.g. a login page).
             raise ConnectorValidationError(
                 f"{self.config(context).jira_base_url} did not answer like Jira: {e}",
                 summary="Site did not answer like Jira",
@@ -440,8 +429,6 @@ class _SiteAuthCheck(_JiraCheck):
     ) -> NoReturn:
         config: JiraConnectorConfig = self.config(context)
         is_cloud_credential: bool = is_cloud_gateway(gateway)
-        # Only a refusal means the missing email: a rate limit or a server
-        # error says nothing about it.
         if (
             not is_cloud_credential
             and (self._scoped or _is_cloud_site(config))
@@ -750,7 +737,6 @@ class _IssueReadCheck(_JiraCheck):
             )
         except JiraApiError as e:
             if e.status_code == 400:
-                # jira_jql_query / jira_configured_project report a bad scope.
                 raise UnexpectedValidationError(
                     "Jira rejected the indexing scope query, so this check cannot "
                     f"run. Fix the scope settings first: {_error_detail(e)}",
@@ -769,8 +755,6 @@ class _IssueReadCheck(_JiraCheck):
                 ),
             )
         if issue is None:
-            # An empty scope fails the first check that reads it: the
-            # connector would index nothing.
             if not _project_key(config) and not _jql(config):
                 raise ConnectorValidationError(
                     "Jira projects are visible, but this credential can read no "
@@ -820,11 +804,6 @@ def build_jira_indexing_checks() -> list[CapabilityCheck]:
         _IssueReadCheck(),
     ]
 
-
-# Permission sync. The EE registry registers these checks. Doc sync reads the
-# Browse Projects grants of each project's permission scheme, the actors of its
-# project roles, and the email of each user. Group sync lists the groups and
-# the members of each group. Both map Jira users to Onyx users by email.
 
 _PERMISSION_SYNC_SCOPES = "`read:jira-user` and `manage:jira-configuration`"
 _PUBLIC_HOLDER_TYPES = frozenset({HOLDER_TYPE_ANYONE, HOLDER_TYPE_APPLICATION_ROLE})
@@ -896,7 +875,6 @@ def _jql_issue_projects(
     """The distinct projects of the first page of issues the query matches,
     or None when it matches no issue. Raises ``JiraApiError``."""
     issues: list[dict[str, Any]]
-    # True when the page holds every matching issue.
     complete: bool
     if is_cloud_gateway(gateway):
         page: JiraIssueIdPage = gateway.search_issue_ids(
@@ -918,8 +896,6 @@ def _jql_issue_projects(
         )
         if not issues:
             return None
-        # Jira can return fewer issues than asked for, so a short page is
-        # complete only when the next offset holds no issue.
         complete = len(issues) < _PROBE_ISSUE_PAGE and not gateway.search_issues(
             jql=jql, start_at=len(issues), max_results=1, fields="project", fast=True
         )
@@ -1106,7 +1082,6 @@ def _check_sampled_projects(
             try:
                 scheme = _read_permission_scheme(context, config, project_key)
             except RateLimitedValidationError:
-                # More calls to a throttled Jira only add load.
                 raise
             except (ConnectorValidationError, UnexpectedValidationError) as e:
                 logger.warning(
@@ -1443,7 +1418,6 @@ class _PermissionUserEmailsCheck(_JiraCheck):
                 summary="Access comes through groups",
                 description=f"Group sync gives the access in {project_key}.",
             )
-        # Direct user grants carry the expanded user.
         emails: list[str | None] = [
             holder["user"].get("emailAddress")
             for holder in holders
@@ -1505,7 +1479,6 @@ class _PermissionUserEmailsCheck(_JiraCheck):
                 )
             account_type: Any = details.get("accountType")
             if account_type is not None and account_type != _ATLASSIAN_ACCOUNT_TYPE:
-                # Apps and customers never map to Onyx users.
                 continue
             emails.append(details.get("emailAddress"))
         if not emails:
@@ -1636,7 +1609,6 @@ def _sample_group_members(
             )
         except JiraApiError as e:
             if e.status_code == 404 and "does not exist" in (e.body or ""):
-                # The group was deleted after the listing; group sync skips it.
                 continue
             _raise_for_api_error(
                 e,
@@ -1700,7 +1672,6 @@ class _GroupListingCheck(_JiraCheck):
         config: JiraConnectorConfig = self.config(context)
         group_names: list[str] = _list_groups(context, config).group_names
         if not group_names:
-            # Group sync fails when the listing is empty.
             raise InsufficientPermissionsError(
                 "Jira listed no groups, and group sync fails without groups. "
                 f"{_perm_sync_hint(config, _GROUP_ACCESS_HINT)}",
@@ -1791,7 +1762,6 @@ class _GroupMembershipCheck(_JiraCheck):
         config: JiraConnectorConfig = self.config(context)
         sample: JiraGroupMemberSample = _sample_group_members(context, config)
         if not sample.members:
-            # The reads succeeded: the first groups can be empty.
             raise InconclusiveValidationError(
                 "The sampled groups have no members, so Onyx did not verify that "
                 "group members are readable.",
@@ -1828,7 +1798,6 @@ class _GroupMemberEmailsCheck(_JiraCheck):
                 summary="Cannot read group members",
                 description="Read group members reports why.",
             ) from e
-        # Group sync skips app and customer accounts.
         people: list[dict[str, Any]] = [
             member
             for member in sample.members

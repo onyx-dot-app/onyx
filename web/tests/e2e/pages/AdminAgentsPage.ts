@@ -56,7 +56,6 @@ export class AdminAgentsPage {
     agentId: number,
     expected: { visible: AgentRowAction[]; hidden: AgentRowAction[] }
   ): Promise<void> {
-    // a closing menu stays mounted for its exit animation; settle first
     await expect(this.page.getByRole("menu")).toHaveCount(0);
     await this.openOverflow(agentId);
 
@@ -69,7 +68,6 @@ export class AdminAgentsPage {
     for (const action of expected.hidden) {
       await expect(menu.getByRole("menuitem", { name: action })).toHaveCount(0);
     }
-    // Close so the next row's menu isn't shadowed.
     await this.page.keyboard.press("Escape");
     await expect(this.page.getByRole("menu")).toHaveCount(0);
   }

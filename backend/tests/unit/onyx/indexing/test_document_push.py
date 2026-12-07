@@ -113,8 +113,6 @@ def test_non_positive_timeout_disables_push() -> None:
 
 
 def test_private_network_url_is_allowed() -> None:
-    # Operator-supplied env config may target internal systems — the primary
-    # self-hosted use case.
     with patch(
         f"{_MODULE}.DOCUMENT_PUSH_ENDPOINT_URL", "http://192.168.1.10:8080/push"
     ):

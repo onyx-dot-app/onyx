@@ -32,7 +32,6 @@ from onyx.connectors.exceptions import (
 from onyx.connectors.interfaces import BaseConnector
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 
-# Bounds every wait, so a wrong schedule fails instead of hanging.
 _WAIT_SECONDS = 10
 
 
@@ -162,7 +161,6 @@ def test_a_rate_limit_stops_new_checks_and_running_checks_finish(
 
     def running() -> None:
         started.set()
-        # Holds its slot until the rate limit is recorded.
         recorded.wait_for("limited")()
 
     later = _Check("later")

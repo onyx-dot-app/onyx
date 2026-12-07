@@ -30,11 +30,6 @@ interface SharedGroupResourcesProps {
   attachedAgents?: Agent[];
 }
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-// Stable identity for the default — an inline [] would re-run the merge every render.
 const NO_ATTACHED_AGENTS: Agent[] = [];
 
 function SharedBadge() {
@@ -82,10 +77,6 @@ function SourceIconStack({ sources }: SourceIconStackProps) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
-
 function SharedGroupResources({
   selectedCcPairIds,
   onCcPairIdsChange,
@@ -101,8 +92,6 @@ function SharedGroupResources({
 
   const { data: connectors = [] } = useConnectorStatus();
   const { documentSets } = useDocumentSets();
-  // Admin list, not the chat list: a global holder gets every agent, a scoped manager
-  // only the ones they can edit. Built-ins are already public, so sharing one is a no-op.
   const { agents: allAgents } = useAdminAgents();
   const agents = useMemo(() => {
     const shareable = allAgents.filter((agent) => !agent.builtin_persona);
@@ -114,8 +103,6 @@ function SharedGroupResources({
       ),
     ];
   }, [allAgents, attachedAgents]);
-
-  // --- Derived data ---
 
   const selectedCcPairSet = useMemo(
     () => new Set(selectedCcPairIds),
@@ -142,8 +129,6 @@ function SharedGroupResources({
     () => agents.filter((a) => selectedAgentSet.has(a.id)),
     [agents, selectedAgentSet]
   );
-
-  // --- Popover sections ---
 
   const connectorDocSetSections: PopoverSection[] = useMemo(() => {
     const q = connectorSearch.toLowerCase();
@@ -294,8 +279,6 @@ function SharedGroupResources({
     t,
   ]);
 
-  // --- Handlers ---
-
   function removeConnector(id: number) {
     onCcPairIdsChange(selectedCcPairIds.filter((cid) => cid !== id));
   }
@@ -325,7 +308,6 @@ function SharedGroupResources({
             justifyContent="start"
             width="full"
           >
-            {/* Connectors & Document Sets */}
             <Section
               gap={2}
               height="auto"
@@ -396,7 +378,6 @@ function SharedGroupResources({
 
             <Divider paddingParallel={0} paddingPerpendicular={0} />
 
-            {/* Agents */}
             <Section
               gap={2}
               height="auto"

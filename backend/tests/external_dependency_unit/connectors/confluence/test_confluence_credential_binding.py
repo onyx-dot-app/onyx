@@ -33,8 +33,6 @@ def instantiate_connector(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     mock = MagicMock(return_value=MagicMock(spec=BaseConnector))
     monkeypatch.setattr(factory, "instantiate_connector", mock)
     monkeypatch.setattr(factory, "INTEGRATION_TESTS_MODE", False)
-    # Confluence has named checks, so validation runs them after the binding
-    # gate. These tests cover only the gate; the checks would reach the site.
     monkeypatch.setattr(
         creation, "validate_pairing_with_named_checks", MagicMock(return_value=True)
     )
@@ -76,10 +74,8 @@ def test_other_site_is_rejected_before_the_connector_is_built(
     confluence_oauth_cc_pair: ConnectorCredentialPair,
     instantiate_connector: MagicMock,
 ) -> None:
-    # Precondition.
     _set_wiki_base(db_session, confluence_oauth_cc_pair, "https://other.atlassian.net")
 
-    # Under test.
     with pytest.raises(ConnectorValidationError, match="authorized for"):
         validate_ccpair_for_user(
             confluence_oauth_cc_pair.connector_id,
@@ -89,7 +85,6 @@ def test_other_site_is_rejected_before_the_connector_is_built(
             user=None,
         )
 
-    # Postcondition.
     instantiate_connector.assert_not_called()
 
 
@@ -99,12 +94,10 @@ def test_authorized_site_is_accepted(
     confluence_oauth_cc_pair: ConnectorCredentialPair,
     instantiate_connector: MagicMock,
 ) -> None:
-    # Precondition: same host, different path and case.
     _set_wiki_base(
         db_session, confluence_oauth_cc_pair, "https://ACME.atlassian.net/wiki/"
     )
 
-    # Under test.
     result = validate_ccpair_for_user(
         confluence_oauth_cc_pair.connector_id,
         confluence_oauth_cc_pair.credential_id,
@@ -113,7 +106,6 @@ def test_authorized_site_is_accepted(
         user=None,
     )
 
-    # Postcondition.
     assert result is True
     instantiate_connector.assert_called_once()
 
@@ -124,10 +116,8 @@ def test_http_downgrade_of_the_authorized_site_is_rejected(
     confluence_oauth_cc_pair: ConnectorCredentialPair,
     instantiate_connector: MagicMock,
 ) -> None:
-    # Precondition.
     _set_wiki_base(db_session, confluence_oauth_cc_pair, "http://acme.atlassian.net")
 
-    # Under test.
     with pytest.raises(ConnectorValidationError, match="authorized for"):
         validate_ccpair_for_user(
             confluence_oauth_cc_pair.connector_id,
@@ -137,7 +127,6 @@ def test_http_downgrade_of_the_authorized_site_is_rejected(
             user=None,
         )
 
-    # Postcondition.
     instantiate_connector.assert_not_called()
 
 
@@ -155,7 +144,6 @@ def test_config_edit_is_checked_against_paired_credentials(
     admin: User,
     confluence_oauth_cc_pair: ConnectorCredentialPair,
 ) -> None:
-    # Under test / postcondition: the edit an admin would PATCH.
     with pytest.raises(ConnectorValidationError, match="authorized for"):
         validate_connector_credential_bindings(
             confluence_oauth_cc_pair.connector_id,

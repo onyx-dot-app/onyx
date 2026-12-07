@@ -53,7 +53,6 @@ class ParallelSearchClient(WebSearchProvider):
 
     @property
     def supports_site_filter(self) -> bool:
-        # Parallel asks for plain keyword queries; `site:` maps to include_domains.
         return False
 
     def _build_request_body(self, query: str) -> dict[str, Any]:
@@ -76,7 +75,6 @@ class ParallelSearchClient(WebSearchProvider):
             advanced_settings["location"] = self._location
 
         mode = self._mode
-        # Turbo mode does not support domain/path prefixes in source_policy.
         if mode == "turbo" and any("/" in d for d in include_domains + exclude_domains):
             mode = "fast"
 

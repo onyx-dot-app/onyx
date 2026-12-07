@@ -34,7 +34,6 @@ beforeEach(() => {
     "onyx:craft:output-thumbnails:v1:user",
     "private bytes"
   );
-  // The store caches places in memory, which outlives the storage clear.
   clearWindowPlaces();
   rememberWindowPlace("chat", "/app?chatId=private-chat");
 });

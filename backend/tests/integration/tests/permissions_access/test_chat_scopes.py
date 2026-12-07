@@ -12,7 +12,6 @@ _SESSION_ID = "00000000-0000-0000-0000-000000000000"
 READ_CHAT_ROUTE = ("GET", "/chat/get-user-chat-sessions")
 WRITE_CHAT_ROUTE = ("POST", f"/chat/stop-chat-session/{_SESSION_ID}")
 BASIC_ONLY_ROUTE = ("DELETE", f"/chat/delete-chat-session/{_SESSION_ID}")
-# read:chat route on the allow_anonymous path.
 CHAT_DEP_ROUTE = ("GET", f"/chat/get-chat-session/{_SESSION_ID}")
 
 
@@ -54,7 +53,6 @@ def test_write_chat_reaches_read_route(write_chat_headers: dict[str, str]) -> No
 
 
 def test_write_chat_reaches_write_route(write_chat_headers: dict[str, str]) -> None:
-    # bogus id -> 4xx, never 403
     assert request_status(write_chat_headers, WRITE_CHAT_ROUTE) != 403
 
 
@@ -63,7 +61,6 @@ def test_write_chat_denied_on_delete(write_chat_headers: dict[str, str]) -> None
 
 
 def test_read_chat_reaches_chat_dep_route(read_chat_headers: dict[str, str]) -> None:
-    # bogus id -> 4xx, never 403
     assert request_status(read_chat_headers, CHAT_DEP_ROUTE) != 403
 
 
@@ -80,6 +77,5 @@ def test_limited_service_account_reaches_chat(
     (implies read:chat), so they reach the chat surface but not basic-only routes."""
     headers = limited_service_account.headers
     assert request_status(headers, READ_CHAT_ROUTE) < 400
-    # bogus id -> 4xx, never 403
     assert request_status(headers, WRITE_CHAT_ROUTE) != 403
     assert request_status(headers, BASIC_ONLY_ROUTE) == 403

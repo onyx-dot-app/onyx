@@ -31,7 +31,6 @@ logger = setup_logger()
 
 
 def _has_vms(node: SandboxNodeStatus) -> bool:
-    # A node with no info yet may run VMs.
     return node.vm_slots_used is None or node.vm_slots_used > 0
 
 
@@ -56,7 +55,6 @@ def compute_node_demand(
     cap and there is no fallback."""
     live = [node for node in nodes if node.live]
     accepting = [node for node in live if not node.draining]
-    # A draining node's cap still tells the size of a new node.
     caps = [node.max_vms for node in live if node.max_vms]
     vms_per_node = min(caps) if caps else fallback_vms_per_node
     if vms_per_node <= 0:
@@ -68,8 +66,6 @@ def compute_node_demand(
         if node.max_vms
     )
     nodes_with_vms = sum(1 for node in accepting if _has_vms(node))
-    # Each such pod keeps a replica from asking for a node; one more replica
-    # each makes up for it. A node that is not registered yet is a new node.
     by_id = {node.node_id: node for node in nodes}
     held = sum(
         1

@@ -12,13 +12,12 @@ type PickerGroup struct {
 	Items []string
 }
 
-// entry is a single row in the picker (either a group header or an item).
 type entry struct {
 	label    string
 	isHeader bool
 	selected bool
 	groupIdx int
-	flatIdx  int // index across all items (ignoring headers), -1 for headers
+	flatIdx  int
 }
 
 // Pick shows a full-screen grouped multi-select picker.
@@ -39,8 +38,6 @@ func Pick(groups []PickerGroup) ([]int, error) {
 	return runPicker(screen, groups), nil
 }
 
-// runPicker drives the picker on an already-initialized screen. Split out from
-// Pick so it can be exercised with a tcell SimulationScreen in tests.
 func runPicker(screen tcell.Screen, groups []PickerGroup) []int {
 	entries := buildEntries(groups)
 	totalItems := countItems(entries)
@@ -102,7 +99,6 @@ func runPicker(screen tcell.Screen, groups []PickerGroup) []int {
 				setAll(entries, false)
 			}
 
-			// Keep the cursor visible
 			listHeight := h - headerLines - footerLines
 			if listHeight < 1 {
 				listHeight = 1
@@ -116,8 +112,6 @@ func runPicker(screen tcell.Screen, groups []PickerGroup) []int {
 		}
 	}
 }
-
-// --- actions ----------------------------------------------------------------
 
 type action int
 
@@ -176,8 +170,6 @@ func keyAction(ev *tcell.EventKey) action {
 	}
 	return actionNoop
 }
-
-// --- data helpers ------------------------------------------------------------
 
 func buildEntries(groups []PickerGroup) []entry {
 	var entries []entry
@@ -248,7 +240,6 @@ func toggleAtCursor(entries []entry, cursor int) {
 	}
 	e := entries[cursor]
 	if e.isHeader {
-		// Toggle entire group: if all selected -> deselect all, else select all
 		allSelected := true
 		for _, e2 := range entries {
 			if !e2.isHeader && e2.groupIdx == e.groupIdx && !e2.selected {
@@ -274,11 +265,9 @@ func setAll(entries []entry, selected bool) {
 	}
 }
 
-// --- drawing ----------------------------------------------------------------
-
 const (
-	headerLines = 2 // title + blank line
-	footerLines = 2 // blank line + keybinds
+	headerLines = 2
+	footerLines = 2
 )
 
 var (
@@ -303,11 +292,9 @@ func drawPicker(
 ) {
 	screen.Clear()
 
-	// Title
 	title := fmt.Sprintf(" Select traces to open (%d/%d selected)", selectedCount, totalItems)
 	drawLine(screen, 0, 0, w, title, styleTitle)
 
-	// List area
 	listHeight := h - headerLines - footerLines
 	if listHeight < 1 {
 		listHeight = 1
@@ -322,12 +309,10 @@ func drawPicker(
 		renderEntry(screen, entries, groups, ei, cursor, w, y)
 	}
 
-	// Scrollbar hint
 	if len(entries) > listHeight {
 		drawScrollbar(screen, w-1, headerLines, listHeight, offset, len(entries))
 	}
 
-	// Footer
 	footerY := h - 1
 	footer := " ↑/↓ move  space toggle  a all  n none  enter open  q/esc quit"
 	drawLine(screen, 0, footerY, w, footer, styleFooter)
@@ -358,7 +343,6 @@ func renderEntry(screen tcell.Screen, entries []entry, groups []PickerGroup, ei,
 		return
 	}
 
-	// Item row: "    [x] label" or "  > [x] label"
 	prefix := "    "
 	if isCursor {
 		prefix = "  > "
@@ -403,16 +387,13 @@ func drawScrollbar(screen tcell.Screen, x, top, height, offset, total int) {
 	}
 }
 
-// drawLine fills an entire row starting at x=startX, padding to width w.
 func drawLine(screen tcell.Screen, startX, y, w int, s string, style tcell.Style) {
 	x := drawStr(screen, startX, y, w, s, style)
-	// Clear the rest of the line
 	for ; x < w; x++ {
 		screen.SetContent(x, y, ' ', nil, style)
 	}
 }
 
-// drawStr writes a string at (x, y) up to maxX and returns the next x position.
 func drawStr(screen tcell.Screen, x, y, maxX int, s string, style tcell.Style) int {
 	for _, ch := range s {
 		if x >= maxX {

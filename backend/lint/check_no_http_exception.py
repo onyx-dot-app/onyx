@@ -29,10 +29,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 BASELINE_PATH = Path(__file__).resolve().with_name("no_http_exception_baseline.txt")
-# Apps with no OnyxError handler are out of scope: model_server, and the sandbox
-# daemon, which runs in the sandbox image without the onyx package.
 SCAN_ROOTS = ("backend/onyx", "backend/ee")
-# The FOSS mirror removes the enterprise code, so its baseline rows do not apply there.
 ENTERPRISE_ROOT = "backend/ee/"
 ENTERPRISE_PACKAGE = "backend/ee/onyx"
 SKIP_PREFIXES = ("backend/onyx/server/features/sandbox/image/sandbox_daemon/",)
@@ -46,7 +43,6 @@ _HTTP_EXCEPTIONS = {
     "starlette.exceptions.HTTPException",
 }
 _STATUS_CONSTANT = re.compile(r"^(?:fastapi|starlette)\.status\.(?:HTTP|WS)_\d+_\w+$")
-# Every violation names one of these, so other files need no parse.
 _TEXT_GATE = re.compile(r"HTTPException|\b(?:HTTP|WS)_\d")
 _SIMPLE_STATEMENTS = (ast.Assign, ast.AnnAssign, ast.Expr, ast.Raise, ast.Return)
 _BASELINE_HEADER = """\
@@ -137,7 +133,6 @@ class _Finder(ast.NodeVisitor):
         return f"{self._aliases[head]}.{rest}" if rest else self._aliases[head]
 
     def visit(self, node: ast.AST) -> None:
-        # Restore on exit: a decorator is visited after the function body.
         enclosing = self._statement
         if isinstance(node, ast.stmt):
             self._statement = node

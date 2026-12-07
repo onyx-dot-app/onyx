@@ -1,17 +1,3 @@
-// A `web_search` tool that searches the web through Onyx's own web search
-// (`POST /web-search/search-lite`), so it uses the admin's search provider and
-// egress rules, as chat's web search does.
-//
-// It returns readable text for the model and the structured queries and
-// results as the tool part's `metadata`. The api-server copies that metadata
-// into the tool call's `_meta.onyx.search` (serve_client._onyx_search_meta), so
-// the frontend shows the results without parsing text.
-//
-// Auth and base URL come from the sandbox's env allowlist: `ONYX_SERVER_URL`
-// (the complete API base) and `ONYX_PAT`, the same credentials onyx-cli uses.
-//
-// Module resolution: see connect-app.ts; the `tool` helper is loaded at
-// runtime by absolute path from opencode's bundled SDK.
 
 import type { Plugin } from "@opencode-ai/plugin";
 import type { tool as ToolFactory } from "@opencode-ai/plugin/tool";
@@ -21,15 +7,12 @@ const SDK_TOOL_PATHS = [
   "/home/sandbox/.config/opencode/node_modules/@opencode-ai/plugin/dist/tool.js",
 ];
 
-// Caps on what is sent back. Every tool-call update repeats the whole object,
-// and the final one is saved, so keep it small.
 const MAX_RESULTS_PER_QUERY = 10;
 const MAX_RESULTS = 20;
 const MAX_QUERY_CHARS = 500;
 const MAX_TITLE_CHARS = 300;
 const MAX_URL_CHARS = 2048;
 const MAX_SNIPPET_CHARS = 300;
-// A stalled search fails to the model's fallback instead of hanging the call.
 const SEARCH_TIMEOUT_MS = 30_000;
 
 /** The first `max` characters, by code point, so a cut never splits a pair. */
@@ -62,7 +45,6 @@ function asResults(body: unknown): SearchResult[] {
   for (const item of results) {
     if (typeof item !== "object" || item === null) continue;
     const { title, url, snippet } = item as Record<string, unknown>;
-    // A cut URL would be a broken link, so a long one is left out.
     if (typeof url !== "string" || url.length === 0) continue;
     if (url.length > MAX_URL_CHARS) continue;
     out.push({
@@ -133,13 +115,10 @@ export const WebSearch: Plugin = async () => {
               }
             );
           } catch (error) {
-            // The caller's cancellation still propagates; only the deadline
-            // becomes a failure the model can work around.
             if (!timeout.aborted) throw error;
             return "Web search timed out. Try fewer or shorter queries, or webfetch a known URL instead.";
           }
           if (!response.ok) {
-            // Tell the model plainly; it can fall back to webfetch.
             return `Web search failed (HTTP ${response.status}). Web search may not be configured; try webfetch on a known URL instead.`;
           }
 

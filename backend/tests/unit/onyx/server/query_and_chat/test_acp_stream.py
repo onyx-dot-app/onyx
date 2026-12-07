@@ -39,7 +39,6 @@ def test_file_tool_progress_opens_the_call_that_its_start_continues() -> None:
     }
     call_id = opened["toolCallId"]
 
-    # Later progress updates the open call; only the start names it again.
     [progress] = translate(FileToolProgress(tool_name="write", paths=["a.md"]))
     assert progress["sessionUpdate"] == "tool_call_update"
     assert progress["toolCallId"] == call_id

@@ -4,8 +4,6 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import { ChatSessionList } from "@/components/chat/ChatSessionList";
 import type { ChatSessionSummary } from "@/api/chat/sessions";
 
-// SidebarTab imports `router` from expo-router at module load; `jest.mock` is
-// hoisted above the imports by babel-jest.
 jest.mock("expo-router", () => ({ router: { navigate: jest.fn() } }));
 
 function makeSession(

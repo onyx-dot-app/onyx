@@ -86,7 +86,6 @@ test.describe("Admin integrations", () => {
     const integrations = new AdminIntegrationsPage(page);
     const detail = new AdminIntegrationDetailPage(page);
 
-    // MCP server with one organization API key.
     await integrations.goto();
     await integrations.openAdd("MCP server");
     await integrations.fillMcpServer({
@@ -106,7 +105,6 @@ test.describe("Admin integrations", () => {
     await detail.saveActions();
     await detail.expectSetByAdmin(MCP_TOOL);
 
-    // OpenAPI app with no sign-in; a schema edit adds an action.
     createdIds.push(
       await integrations.addOpenApiApp(openApiSchema(openApiName), openApiName)
     );

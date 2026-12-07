@@ -32,7 +32,6 @@ def test_a_new_user_releases_the_address_from_every_former_holder() -> None:
     assert "array_remove" in sql
     assert "prior_emails @>" in sql
     assert "'recycled@example.com'" in sql
-    # A fresh row has no id to exclude, so every holder is released.
     assert '"user".id !=' not in sql
 
 

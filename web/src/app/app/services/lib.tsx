@@ -83,7 +83,6 @@ export async function updateReasoningEffortForChatSession(
   return response;
 }
 
-// Mirrors backend `CreateChatSessionID`. Older servers omit `incognito`.
 interface CreateChatSessionResponse {
   chat_session_id: string;
   incognito?: boolean;
@@ -126,8 +125,6 @@ export async function createChatSession(
   }
   const chatSessionResponseJson: CreateChatSessionResponse =
     await createChatSessionResponse.json();
-  // A server that omits the echo (e.g. an old pod mid-deploy) did not pin the
-  // mode, so proceeding would silently persist a believed-incognito chat.
   if (incognito && chatSessionResponseJson.incognito !== true) {
     throw Error("Server did not honor the incognito request");
   }
@@ -135,7 +132,6 @@ export async function createChatSession(
 }
 
 export async function endIncognitoSession(sessionId: string): Promise<boolean> {
-  // The server finds the session's uploads itself, so nothing to send.
   const response = await fetch(`/api/chat/end-incognito-session/${sessionId}`, {
     method: "POST",
   });
@@ -159,8 +155,6 @@ export type PacketType =
   | UserKnowledgeFilePacket
   | Packet;
 
-// Origin of the message for telemetry tracking.
-// Keep in sync with backend: backend/onyx/server/query_and_chat/models.py::MessageOrigin
 export type MessageOrigin =
   | "webapp"
   | "chrome_extension"
@@ -179,26 +173,18 @@ export interface LLMOverride {
 export interface SendMessageParams {
   message: string;
   fileDescriptors?: FileDescriptor[];
-  // What the user tagged in the message with `@`, one per tile.
   mentions?: ComposedMention[];
   parentMessageId: number | null;
   chatSessionId: string;
-  // The tools, plugins and search filters of this request. A preferred tool
-  // is a preference; invocation is not guaranteed.
   toolOptions: ChatToolOptions;
   signal?: AbortSignal;
   deepResearch?: boolean;
-  // LLM override parameters
   modelProvider?: string;
   modelVersion?: string;
   modelConfigurationId?: number | null;
   temperature?: number;
-  // Multi-model: send multiple LLM overrides for parallel generation
   llmOverrides?: LLMOverride[];
-  // Origin of the message for telemetry tracking
   origin?: MessageOrigin;
-  // Additional context injected into the LLM call but not stored/shown in chat.
-  // Used e.g. by Chrome extension "Read this tab" feature.
   additionalContext?: string;
 }
 
@@ -224,7 +210,6 @@ export async function* sendMessage({
   origin,
   additionalContext,
 }: SendMessageParams): AsyncGenerator<PacketType, void, unknown> {
-  // Build payload for new send-chat-message API
   const payload = {
     message: message,
     chat_session_id: chatSessionId,
@@ -242,16 +227,11 @@ export async function* sendMessage({
             model_configuration_id: modelConfigurationId ?? null,
           }
         : null,
-    // Multi-model: list of LLM overrides for parallel generation
     llm_overrides: llmOverrides ?? null,
-    // Default to "unknown" for consistency with backend; callers should set explicitly
     origin: origin ?? "unknown",
     additional_context: additionalContext ?? null,
-    // The user's IANA time zone, for times the agent reads or schedules.
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    // The web chat shows responses that background agents start later.
     accepts_follow_ups: true,
-    // The web chat updates the sidebar when the server names a new chat.
     accepts_chat_session_name: true,
   };
 
@@ -271,9 +251,6 @@ export async function* sendMessage({
       .json()
       .catch(() => ({}));
 
-    // Surface the usage rate-limit (429) as a structured StreamingError packet
-    // so the chat UI can render the dedicated usage-limit banner. Throwing a
-    // bare Error here would flatten error_code/reset_at into an opaque string.
     if (
       response.status === 429 &&
       data.error_code === RATE_LIMITED_ERROR_CODE
@@ -290,7 +267,6 @@ export async function* sendMessage({
         error: data.detail ?? "You've reached your usage limit.",
         stack_trace: "",
         error_code: RATE_LIMITED_ERROR_CODE,
-        // Regenerate would just re-trip the limit, so this is not retryable.
         is_retryable: false,
         details: rateLimitDetails,
       };
@@ -317,8 +293,6 @@ export async function* sendMessage({
   );
 }
 
-// Both readers of a turn pass through here, so either one removes the pending
-// input a turn accepts.
 async function* readChatStream<T extends PacketType | StreamCursor>(
   chatSessionId: string,
   response: Response,
@@ -337,7 +311,6 @@ async function* readChatStream<T extends PacketType | StreamCursor>(
   }
 }
 
-// Drops keepalive heartbeats so stream consumers only ever see run state.
 async function* withoutHeartbeats(
   stream: AsyncGenerator<PacketType, void, unknown>
 ): AsyncGenerator<PacketType, void, unknown> {
@@ -349,7 +322,6 @@ async function* withoutHeartbeats(
   }
 }
 
-// Cursors apply only to the named stream and its retained packet prefix.
 export async function* resumeStream(
   chatSessionId: string,
   streamId: number,
@@ -526,8 +498,6 @@ export function processRawChatHistory(
     }
 
     const message: Message = {
-      // for existing messages, use the message_id as the nodeId
-      // all that matters is that the nodeId is unique for a given chat session
       nodeId: messageInfo.message_id,
       messageId: messageInfo.message_id,
       responseStatus: messageInfo.response_status,
@@ -554,13 +524,10 @@ export function processRawChatHistory(
       packets: packetsForMessage || [],
       currentFeedback: messageInfo.current_feedback as FeedbackType | null,
       timeSent: messageInfo.time_sent,
-      // Multi-model answer generation
       preferredResponseId: messageInfo.preferred_response_id ?? null,
       modelDisplayName: messageInfo.model_display_name ?? null,
     };
 
-    // Only agent messages carry these fields, so that a reloaded message is
-    // identical to what is computed at streaming time.
     if (messageInfo.message_type === "assistant") {
       message.retrievalType = retrievalType;
       message.researchType = messageInfo.research_type as
@@ -585,7 +552,6 @@ export function processRawChatHistory(
     }
   });
 
-  // Populate childrenMessageIds for each message
   parentMessageChildrenMap.forEach((childrenIds, parentId) => {
     childrenIds.sort((a, b) => a - b);
     const parentMesage = messages.get(parentId);
@@ -599,11 +565,9 @@ export function processRawChatHistory(
 
 const PARAMS_TO_SKIP = [
   ...ONE_SHOT_SEARCH_PARAMS,
-  // only use these if explicitly passed in
   SEARCH_PARAM_NAMES.CHAT_ID,
   SEARCH_PARAM_NAMES.AGENT_ID,
   SEARCH_PARAM_NAMES.PROJECT_ID,
-  // do not persist project context in the URL after navigation
   "projectid",
 ];
 

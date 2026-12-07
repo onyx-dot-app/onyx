@@ -12,13 +12,10 @@ _COLLABORATIVE_INBOX_GROUPS = "collaborative_inbox_groups"
 
 class GmailConnectorConfig(ConnectorConfig):
     batch_size: Annotated[int, FieldPolicy(FieldClass.COSMETIC)] = INDEX_BATCH_SIZE
-    # Addresses of Google Groups with Collaborative Inbox turned on. The mail
-    # they deliver is indexed once for the group, not once per member.
     collaborative_inbox_groups: Annotated[
         list[str] | None, FieldPolicy(FieldClass.BEHAVIOR)
     ] = None
 
-    # Normalized so that a reorder or a case change is not a config change.
     @field_validator("collaborative_inbox_groups", mode="before")
     @classmethod
     def _normalize_collaborative_inbox_groups(cls, value: Any) -> Any:
@@ -41,9 +38,6 @@ class GmailConnectorConfig(ConnectorConfig):
 def gmail_planning_rule(
     old: GmailConnectorConfig, new: GmailConnectorConfig
 ) -> ConnectorChangeOverride | None:
-    # By design, an added group applies to mail indexed from then on. Older mail
-    # stays in its owner-only thread documents: a re-index reads every mailbox,
-    # so the admin starts it. A removed group keeps the default full re-index.
     old_groups = set(old.collaborative_inbox_groups or [])
     new_groups = set(new.collaborative_inbox_groups or [])
     if old_groups == new_groups or old_groups - new_groups:

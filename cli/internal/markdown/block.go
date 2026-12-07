@@ -9,7 +9,6 @@ import (
 	extast "github.com/yuin/goldmark/extension/ast"
 )
 
-// renderBlocks renders each child block of node at the given wrap width.
 func renderBlocks(source []byte, node ast.Node, width int) []string {
 	var blocks []string
 	for c := node.FirstChild(); c != nil; c = c.NextSibling() {
@@ -50,8 +49,6 @@ func renderBlock(source []byte, node ast.Node, width int) (string, bool) {
 	case *extast.Table:
 		return renderTable(source, n, width), true
 	default:
-		// Unknown block kind: render its block children if any, else fall
-		// back to its inline content.
 		if inner := renderBlocks(source, n, width); len(inner) > 0 {
 			return strings.Join(inner, "\n\n"), true
 		}
@@ -86,7 +83,6 @@ func renderList(source []byte, n *ast.List, width int) (string, bool) {
 		var marker string
 		switch {
 		case isTaskItem(it):
-			// The checkbox glyph rendered inline acts as the marker.
 		case n.IsOrdered():
 			marker = fmt.Sprintf("%d. ", num)
 			num++
@@ -103,7 +99,6 @@ func renderList(source []byte, n *ast.List, width int) (string, bool) {
 	return strings.Join(items, sep), true
 }
 
-// isTaskItem reports whether a list item starts with a GFM task checkbox.
 func isTaskItem(item ast.Node) bool {
 	block := item.FirstChild()
 	if block == nil {
@@ -161,9 +156,6 @@ func renderHTMLBlock(source []byte, n *ast.HTMLBlock, width int) (string, bool) 
 	return strings.Join(out, "\n"), true
 }
 
-// innerWidth is the wrap budget left inside a prefixed block. It never drops
-// below 1: x/ansi wrappers return input unwrapped for limits < 1, which would
-// produce arbitrarily long lines.
 func innerWidth(width, prefix int) int {
 	if w := width - prefix; w > 0 {
 		return w
@@ -171,7 +163,6 @@ func innerWidth(width, prefix int) int {
 	return 1
 }
 
-// prefixLines prepends first to the first line of s and rest to every other.
 func prefixLines(s, first, rest string) string {
 	lines := strings.Split(s, "\n")
 	for i := range lines {
@@ -184,8 +175,6 @@ func prefixLines(s, first, rest string) string {
 	return strings.Join(lines, "\n")
 }
 
-// styleLines applies style to each line of s independently so that no SGR
-// state leaks across newlines (the viewport indents continuation lines).
 func styleLines(s string, style interface{ Render(...string) string }) string {
 	lines := strings.Split(s, "\n")
 	for i := range lines {

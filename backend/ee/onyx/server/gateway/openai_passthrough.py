@@ -52,8 +52,6 @@ from onyx.utils.url import SSRFException, SSRFGuardClient
 
 logger = setup_logger()
 
-# 401/403 describe OUR credential, not the caller's request, so they are
-# sanitized rather than added here.
 _FORWARDABLE_STATUSES = {400, 404, 413, 429}
 
 _SANITIZED_ERROR = "The upstream LLM request failed."
@@ -64,7 +62,6 @@ _NO_STORAGE_MESSAGE = (
     "conversation in `input` instead of `{field}`."
 )
 
-# OpenAI Responses API `tools[].type` wire values, not identifiers we own.
 _TOOL_TYPE_MCP = "mcp"
 _TOOL_TYPE_FILE_SEARCH = "file_search"
 _TOOL_TYPE_CODE_INTERPRETER = "code_interpreter"
@@ -73,8 +70,6 @@ _TOOL_TYPE_CODE_INTERPRETER = "code_interpreter"
 def is_openai_passthrough_eligible(
     provider: LLMProviderView, model_config: ModelConfigurationView
 ) -> bool:
-    # Azure needs api-key auth, an api-version param, and deployment-scoped
-    # URLs, none of which this module's Bearer /v1/responses shape produces.
     if provider.provider == LlmProviderNames.AZURE:
         return False
     return OPENAI_GATEWAY_PASSTHROUGH_ENABLED and is_true_openai_model(
@@ -84,8 +79,6 @@ def is_openai_passthrough_eligible(
 
 def _base_url(provider: LLMProviderView) -> str:
     base = (provider.api_base or "https://api.openai.com").rstrip("/")
-    # Operator-supplied api_base conventionally already ends in /v1; strip it
-    # so _responses_url does not double up.
     return base.removesuffix("/v1")
 
 
@@ -106,8 +99,6 @@ def _build_upstream_request(
     user_id: str,
     stream: bool,
 ) -> dict[str, Any]:
-    # exclude_unset + extra="allow" is what forwards unknown client fields
-    # verbatim; dropping either silently degrades the passthrough.
     body = request.model_dump(exclude_unset=True)
     if request.previous_response_id is not None:
         raise OnyxError(
@@ -129,24 +120,17 @@ def _build_upstream_request(
             continue
         tool_type = tool.get("type")
         if tool_type == _TOOL_TYPE_MCP:
-            # Would make OpenAI connect to a client-specified URL under our
-            # account.
             raise OnyxError(
                 OnyxErrorCode.INVALID_INPUT,
                 "mcp tools are not supported by the Onyx gateway.",
             )
         if tool_type == _TOOL_TYPE_FILE_SEARCH:
-            # Requires org-scoped vector_store_ids no gateway caller can
-            # own; we do not proxy /v1/vector_stores.
             raise OnyxError(
                 OnyxErrorCode.INVALID_INPUT,
                 "file_search tools are not supported by the Onyx gateway.",
             )
         if tool_type == _TOOL_TYPE_CODE_INTERPRETER:
             container = tool.get("container")
-            # A string container references an existing sandbox under our
-            # shared org key, and an auto container's file_ids reference
-            # org-scoped uploads; only a bare "auto" form is allowed.
             if isinstance(container, str) or (
                 isinstance(container, dict) and container.get("file_ids")
             ):
@@ -168,26 +152,19 @@ def _build_upstream_request(
                     and part.get("type") in ("input_file", "input_image")
                     and part.get("file_id")
                 ):
-                    # References an uploaded file under our shared org key;
-                    # we do not proxy /v1/files.
                     raise OnyxError(
                         OnyxErrorCode.INVALID_INPUT,
                         "file_id references are not supported by the Onyx "
                         "gateway; send file content inline.",
                     )
     if body.get("prompt") is not None:
-        # A stored prompt template reference, scoped to our shared org key.
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
             "prompt template references are not supported by the Onyx gateway.",
         )
     body["model"] = model_name
     body["stream"] = stream
-    # OpenAI defaults this to true, which would persist state under our
-    # shared key where any other gateway caller could read it back.
     body["store"] = False
-    # Always overwrite: opaque provider-side abuse/cache attribution, never a
-    # client-supplied identifier.
     hashed_user = hashlib.sha256(user_id.encode()).hexdigest()
     body["user"] = hashed_user
     body["safety_identifier"] = hashed_user
@@ -196,8 +173,6 @@ def _build_upstream_request(
 
 
 def _build_upstream_headers(provider: LLMProviderView) -> dict[str, str]:
-    # Never forward inbound headers: OpenAI-Organization/OpenAI-Project would
-    # select a billing scope in the caller's OpenAI account, not ours.
     if not provider.api_key:
         raise OnyxError(
             OnyxErrorCode.BAD_GATEWAY,
@@ -275,8 +250,6 @@ def handle_openai_responses_passthrough(
     )
     headers = _build_upstream_headers(provider)
     url = _responses_url(provider)
-    # llm is built only for tracing config (model/provider metadata); the
-    # actual call goes straight over httpx, never through llm.invoke_raw/stream_raw.
     llm = llm_from_provider(model_name=model_config.name, llm_provider=provider)
 
     if request.stream:
@@ -321,8 +294,6 @@ def handle_openai_responses_passthrough(
         except httpx.HTTPError as e:
             if span is not None:
                 span.set_error({"message": f"{type(e).__name__}: {e}", "data": None})
-            # Exception repr carries the request URL, which for custom
-            # api_base values can embed query credentials; log the type only.
             logger.warning(
                 "OpenAI passthrough transport error for model %s: %s",
                 request.model,
@@ -368,8 +339,6 @@ def handle_openai_responses_passthrough(
         )
         converted_usage = _usage_from_openai_wire(usage) if usage else None
         if converted_usage is not None:
-            # Managed-key cost accounting normally happens inside
-            # LitellmLLM.invoke_raw/stream_raw, which this path bypasses.
             llm._track_llm_cost(converted_usage)
         if span is not None:
             record_llm_span_output(
@@ -381,8 +350,6 @@ def handle_openai_responses_passthrough(
             )
             reasoning_tokens = _reasoning_tokens(usage) if usage else None
             if reasoning_tokens:
-                # No Usage slot for reasoning-token pricing yet; surface it
-                # in traces instead.
                 span.span_data.model_config = {
                     **(span.span_data.model_config or {}),
                     "reasoning_tokens": reasoning_tokens,
@@ -568,7 +535,5 @@ def _openai_passthrough_stream_worker(
                         response_created_at = frame_created_at
                     if frame_next_sequence is not None:
                         next_sequence_number = frame_next_sequence
-            # Managed-key cost accounting normally happens inside
-            # LitellmLLM.invoke_raw/stream_raw, which this path bypasses.
             if state.usage is not None:
                 llm._track_llm_cost(state.usage)

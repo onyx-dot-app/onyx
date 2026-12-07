@@ -1,6 +1,3 @@
-// Top-anchored FlashList mirroring web (short chats read top→down). Streaming auto-follow, the
-// scroll-up-to-pause behavior, and the floating jump chevron all live in useChatAutoScroll; it honors
-// the app-wide autoScroll setting.
 import { useCallback, useEffect, useRef } from "react";
 import { Pressable, View } from "react-native";
 import { FlashList, FlashListRef } from "@shopify/flash-list";
@@ -17,7 +14,6 @@ import SvgChevronDown from "@/icons/chevron-down";
 
 interface MessageListProps {
   messages: Message[];
-  // for the assistant-message avatar
   agent: MinimalAgent | null;
 }
 
@@ -50,7 +46,6 @@ export function MessageList({ messages, agent }: MessageListProps) {
     contentSignature: contentSignature(messages),
   });
 
-  // A blocked send points at the waiting approval card, which ends the latest turn.
   const approvalNudge = useToolApprovalUi((state) => state.nudgeSeq);
   const seenNudge = useRef(approvalNudge);
   useEffect(() => {
@@ -59,10 +54,6 @@ export function MessageList({ messages, agent }: MessageListProps) {
     scrollToBottom();
   }, [approvalNudge, scrollToBottom]);
 
-  // `key` is load-bearing. FlashList pools its ViewHolder React keys and re-hands them to different
-  // items, so an unkeyed row inherits a scrolled-away turn's state — timeline expansion, active
-  // branch tab, open sources sheet. `keyExtractor` doesn't help: it supplies the stable id, not the
-  // React key.
   const renderItem = useCallback(
     ({ item }: { item: Message }) => (
       <MessageRow key={item.nodeId} node={item} agent={agent} />

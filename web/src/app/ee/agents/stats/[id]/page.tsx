@@ -12,7 +12,6 @@ export default async function GalleryPage(props: {
   const params = await props.params;
   noStore();
 
-  // Only check authentication - data fetching is done client-side via SWR hooks
   const authResult = await requireAuth();
 
   if (authResult.redirect) {

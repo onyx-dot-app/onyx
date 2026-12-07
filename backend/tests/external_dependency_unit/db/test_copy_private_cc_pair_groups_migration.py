@@ -30,8 +30,6 @@ def _run_upgrade(db_session: Session) -> None:
     assert spec is not None and spec.loader is not None
     migration = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(migration)
-    # The migration predates the rows' access_type column and inserts without
-    # it. The test transaction rolls this back.
     db_session.execute(
         text(
             "ALTER TABLE user_group__cc_pair_data_access "
@@ -70,7 +68,6 @@ def test_copies_current_groups_of_private_pairs(
                     role=ConnectorManageRole.EDITOR,
                 )
             )
-        # An existing row is kept, not duplicated.
         db_session.add(
             UserGroup__CCPairDataAccess(
                 user_group_id=copied_group.id,

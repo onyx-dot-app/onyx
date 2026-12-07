@@ -163,7 +163,7 @@ def test_batch_done_after_old_attempt_loaded(
     """A batch ends after docfetching loaded the old attempt and before the
     listing. The loaded completed_batches does not count it."""
     old_attempt, new_attempt, old_storage, new_storage = attempts
-    assert old_attempt.completed_batches == 0  # loaded, now stale
+    assert old_attempt.completed_batches == 0
     _old_task_finishes(old_storage, 0)
 
     app = MagicMock()
@@ -231,7 +231,6 @@ def test_batch_deleted_while_being_moved(
 ) -> None:
     """The re-issue lists and moves a batch while an old task deletes it. The
     moved record must not point at an object the delete removed."""
-    # The delete is paused through an S3BackedFileStore method.
     if not isinstance(get_default_file_store(), S3BackedFileStore):
         pytest.skip("Needs the S3 file store backend")
     old_attempt, new_attempt, old_storage, new_storage = attempts
@@ -267,7 +266,6 @@ def test_batch_deleted_while_being_moved(
         S3BackedFileStore._delete_legacy_object
     )
 
-    # The delete has read the batch's record and is about to remove its object.
     def reissue_during_delete(store: S3BackedFileStore, bucket: str, key: str) -> None:
         reissue_thread.start()
         _wait_until_lock_wait(reissue_thread, reissue_pids)

@@ -103,8 +103,6 @@ type Drive struct {
 	ReadOnly bool
 }
 
-// layoutDrives are the drive slots of each layout in guest order (vda, vdb,
-// ...). The guest finds its drives by this order.
 var layoutDrives = map[int][]Drive{
 	4: {
 		{RootfsDriveID, RootfsFile, true},
@@ -230,9 +228,6 @@ var Drives = DrivesFor(LayoutVersion)
 // Files are the data files of the layout that the agent builds.
 var Files = FilesFor(LayoutVersion)
 
-// snapshotFiles are the files that the snapshot hash covers first. A
-// mismatched memory and vmstate pair, or another root drive, breaks a
-// restored VM without an error from Firecracker.
 var snapshotFiles = []string{VMStateFile, MemFile, RootfsFile}
 
 var versionRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
@@ -267,7 +262,7 @@ type Key struct {
 func (k Key) Hash() string {
 	raw, err := json.Marshal(k)
 	if err != nil {
-		panic(err) // a struct of strings and numbers always marshals
+		panic(err)
 	}
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])
@@ -305,7 +300,6 @@ func (k Key) CheckNode(n NodeKey) error {
 	add("cpu model", k.CPUModel, n.CPUModel)
 	add("host kernel", k.HostKernel, n.HostKernel)
 	add("guest kernel sha256", k.GuestKernelSHA256, n.GuestKernelSHA256)
-	// A template with no CA in its root drive fits every CA.
 	if n.CAFingerprint != "" && k.CAFingerprint != "" {
 		add("egress CA", k.CAFingerprint, n.CAFingerprint)
 	}
@@ -353,7 +347,6 @@ func SnapshotHash(layout int, keySHA string, files map[string]string) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-// check verifies the manifest's own hashes and fields.
 func (m *Manifest) check(version string) error {
 	if !SupportedLayout(m.Schema) || m.LayoutVersion != m.Schema {
 		return fmt.Errorf("manifest schema %d (layout %d), the agent reads %d to %d", m.Schema, m.LayoutVersion, OldestLayout, LayoutVersion)
@@ -388,8 +381,7 @@ func (m *Manifest) check(version string) error {
 // Template is a manifest and its directory.
 type Template struct {
 	Manifest
-	Dir string
-	// prints are the file fingerprints at the last full verification.
+	Dir    string
 	prints map[string]fingerprint
 }
 
@@ -436,20 +428,14 @@ func (t *Template) CheckUnchanged() error {
 type Store struct {
 	Dir string
 
-	mu sync.Mutex
-	// verified holds the fingerprints of templates whose hashes were checked.
+	mu       sync.Mutex
 	verified map[string]verifiedPrints
-	// locks serialize the full hash check per template.
-	locks map[string]*sync.Mutex
+	locks    map[string]*sync.Mutex
 
-	// removeMu orders Pin with the in-use check and removal in
-	// RemoveUnused and GC.
 	removeMu sync.Mutex
 	pins     map[string]int
 }
 
-// verifiedPrints are the file fingerprints of a full hash check and the
-// snapshot hash of the manifest that the check compared with.
 type verifiedPrints struct {
 	prints   map[string]fingerprint
 	snapshot string
@@ -527,7 +513,6 @@ func (s *Store) Verify(t *Template) error {
 				"template %q file %s has SHA256 %s, the manifest has %s", t.Version, f, sums[f], t.Files[f])
 		}
 	}
-	// A file that changed during the hash is not verified.
 	for _, f := range files {
 		p, err := statPrint(t.Path(f))
 		if err != nil || p != prints[f] {
@@ -688,7 +673,6 @@ func (s *Store) GC(keep int, inUse func() map[string]bool) ([]string, error) {
 		}
 		cands = append(cands, c)
 	}
-	// Newest first; invalid ones last.
 	sort.SliceStable(cands, func(i, j int) bool {
 		if cands[i].valid != cands[j].valid {
 			return cands[i].valid

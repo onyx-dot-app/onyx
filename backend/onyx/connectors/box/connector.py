@@ -66,8 +66,6 @@ logger = setup_logger()
 BOX_ROOT_FOLDER_ID = "0"
 BOX_APP_BASE_URL = "https://app.box.com"
 
-# Items per Box folder-items page; also the checkpoint granularity (one page
-# of one folder is processed per load_from_checkpoint call).
 _BOX_PAGE_SIZE = 200
 _SLIM_BATCH_SIZE = 500
 _DOWNLOAD_CHUNK_SIZE = 1024 * 1024
@@ -76,8 +74,6 @@ _MAX_PAGINATION_ITERATIONS = 10_000
 _FILE_DOCUMENT_ID_PREFIX = "box-file"
 _WEB_LINK_DOCUMENT_ID_PREFIX = "box-weblink"
 
-# Fields requested on folder-items listings. Extra fields that don't apply to
-# an entry type are ignored by the API.
 _ITEM_FIELDS = [
     "type",
     "id",
@@ -107,8 +103,6 @@ def box_group_id(group_id: str) -> str:
 
 
 def box_all_enterprise_users_group_id(enterprise_id: str) -> str:
-    # Scoped by enterprise so two Box connectors on one tenant can't leak
-    # "company"-link docs across enterprises via a shared group id.
     return f"{BOX_ALL_ENTERPRISE_USERS_GROUP_PREFIX}-{enterprise_id}"
 
 
@@ -148,7 +142,6 @@ def parse_box_folder_id(folder_id_or_url: str) -> str:
         if hostname != "box.com" and not hostname.endswith(".box.com"):
             raise ConnectorValidationError(f"Not a Box folder URL: {folder_id_or_url}")
         path_parts = [part for part in parsed.path.split("/") if part]
-        # Box uses both /folder/<id> and /folders/<id> in its URLs.
         if len(path_parts) < 2 or path_parts[-2] not in ("folder", "folders"):
             raise ConnectorValidationError(
                 f"Could not extract a folder ID from Box URL: {folder_id_or_url}"
@@ -174,7 +167,6 @@ def box_api_status_code(error: BoxAPIError) -> int | None:
     return error.response_info.status_code
 
 
-# Box returns these in an HTTP 400 body when the app credentials are wrong.
 _BOX_CREDENTIAL_OAUTH_ERRORS = frozenset({"invalid_client", "unauthorized_client"})
 
 
@@ -201,7 +193,6 @@ def _in_time_window(
     end: SecondsSinceUnixEpoch | None,
 ) -> bool:
     if modified_at is None:
-        # Items without a modification time can never be excluded safely.
         return True
     timestamp = modified_at.timestamp()
     if start is not None and timestamp < start:
@@ -737,7 +728,6 @@ class BoxConnector(
                 if not _in_time_window(item.modified_at, start, end):
                     continue
                 if slim:
-                    # Mirror the full path's skip criteria (see _file_is_indexable).
                     if not self._file_is_indexable(item):
                         continue
                     yield self._build_slim_document(item, entry, include_permissions)
@@ -826,8 +816,6 @@ class BoxConnector(
                     checkpoint = e.value
                     break
                 if isinstance(item, ConnectorFailure):
-                    # Slim retrieval feeds permission sync and pruning; silently
-                    # dropping a subtree could revoke or leak access, so fail loudly.
                     raise RuntimeError(
                         f"Box slim retrieval failed: {item.failure_message}"
                     ) from item.exception
@@ -893,8 +881,6 @@ class BoxConnector(
                 name = folder.name or folder.id
                 access: ExternalAccess | None = None
                 if include_permissions:
-                    # Same order as the crawl: access of the folders above the
-                    # entry folder, then each folder's own grants on the way down.
                     inherited = (
                         parent.access
                         if parent is not None
@@ -989,7 +975,6 @@ class BoxConnector(
                     converted.exception, BoxAPIError
                 ) and _is_box_credential_error(converted.exception):
                     raise converted.exception
-                # Rekey on the input id so the caller can match it.
                 yield _reindex_failure(
                     document_id, converted.failure_message, converted.exception
                 )
@@ -1008,7 +993,6 @@ class BoxConnector(
         errors: list[ConnectorFailure],
         include_permissions: bool = False,
     ) -> Generator[Document | ConnectorFailure | HierarchyNode, None, None]:
-        # Folder access and hierarchy nodes are shared by many targets.
         folder_cache: dict[str, BoxFolderFrontierEntry] = {}
         yielded_folder_ids: set[str] = set()
         for failure in errors:
@@ -1055,8 +1039,6 @@ class BoxConnector(
         if self._auth is None:
             raise ConnectorMissingCredentialError("Box")
 
-        # Identity check in its own block so its failure reports a credential
-        # problem, not the folder-not-found message below.
         try:
             self.content_client.users.get_user_me()
         except BoxAPIError as e:

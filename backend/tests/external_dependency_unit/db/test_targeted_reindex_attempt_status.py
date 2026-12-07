@@ -149,7 +149,6 @@ def _retry_attempts(
         )
         .all()
     )
-    # One per active search settings. CI may run with PRESENT and FUTURE.
     assert attempts
     return attempts
 
@@ -189,7 +188,6 @@ def test_every_target_failing_again_fails_the_retry_attempt(
         not resolved and cc_pair_id == pair.id
         for _, resolved, cc_pair_id in _retry_error_docs(db_session, attempts)
     )
-    # The original errors stay open on the run that first failed.
     for error_id in original_error_ids:
         original = db_session.get(IndexAttemptError, error_id)
         assert original is not None
@@ -293,7 +291,6 @@ def test_a_failed_retry_files_this_runs_failure_message(
     messages = {
         (e.document_id, e.failure_message) for e in _errors_of(db_session, attempts)
     }
-    # A document with no new failure keeps the original error's message.
     assert messages == {("doc-new", "parse failed again"), ("doc-unreturned", "boom")}
     assert all(a.error_msg == "Every retried document failed again." for a in attempts)
 
@@ -316,7 +313,6 @@ def test_a_raising_pair_files_the_exception_on_its_errors_and_attempts(
     assert {(e.failure_message, e.error_type) for e in errors} == {
         ("no usable credential", "RuntimeError")
     }
-    # One error per retry attempt, one attempt per active search settings.
     assert len(errors) == len(attempts)
 
 
@@ -331,7 +327,6 @@ def test_a_landed_retry_closes_every_open_error_of_the_document(
     )
     assert retry_errors
 
-    # Retry again from the error the first retry filed, and land the document.
     retry_targets, _ = resolve_error_ids_to_targets(db_session, [retry_errors[0].id])
     _run(db_session, made, retry_targets, _outcome({pair.id: {"doc-x"}}, {}))
 
@@ -449,7 +444,6 @@ def test_a_cancel_during_a_pair_ends_its_attempts_canceled(
     attempts = _retry_attempts(db_session, job_id, pair)
     assert all(a.status == IndexingStatus.CANCELED for a in attempts)
     assert all(a.time_finished is not None for a in attempts)
-    # The document that failed again before the Cancel keeps its error.
     assert {doc for doc, _, _ in _retry_error_docs(db_session, attempts)} == {"doc-a"}
 
 

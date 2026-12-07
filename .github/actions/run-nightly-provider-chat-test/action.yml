@@ -69,9 +69,6 @@ runs:
         ONYX_MODEL_SERVER_IMAGE=${MODEL_SERVER_IMAGE}
         EOF2
 
-    # The api_server runs in-process inside pytest via FastAPI TestClient (see
-    # tests/integration/conftest.py), so no backend image / api_server container
-    # is needed here — just the supporting services.
     - name: Start Docker containers
       shell: bash
       run: |

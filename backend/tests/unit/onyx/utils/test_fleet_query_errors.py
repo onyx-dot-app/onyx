@@ -99,7 +99,6 @@ def test_custom_provider_names_are_never_reported(sink: Mock) -> None:
 
 
 def test_same_code_from_onyx_is_not_an_llm_failure(sink: Mock) -> None:
-    # NOT_FOUND is both an Onyx code and an LLM code; only the marker decides.
     packet = StreamingError(
         error="PRIVATE", error_code="NOT_FOUND", is_retryable=True, details={}
     )

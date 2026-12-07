@@ -248,7 +248,6 @@ def test_the_renders_of_a_call_share_one_budget(
 
     def read_file(_ref: HarnessSandboxRef, path: str, **_: object) -> bytes:
         if not reads:
-            # The first read wakes the VM.
             now[0] += 25.0
         reads.append(path)
         return b"data"

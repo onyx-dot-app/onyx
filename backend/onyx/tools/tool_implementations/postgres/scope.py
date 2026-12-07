@@ -13,12 +13,9 @@ def build_document_scope(
     form the Postgres tool applies."""
     includes_user_files = project_id_filter is not None or persona_id_filter is not None
     if project_id_filter is not None and persona_id_filter is None:
-        # Project-only search: only the project's files, and the request
-        # filters do not apply.
         return DocumentScope(includes_user_files=True)
 
     filters = user_selected_filters or BaseFilters()
-    # The request's document sets replace the persona's.
     document_set_names = (
         filters.document_set
         if filters.document_set is not None

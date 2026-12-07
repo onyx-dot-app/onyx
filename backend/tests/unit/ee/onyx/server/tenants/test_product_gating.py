@@ -39,8 +39,8 @@ class TestUpdateTenantGating:
     @pytest.mark.parametrize(
         "status,should_add_to_set",
         [
-            ("gated_access", True),  # Only GATED_ACCESS adds to set
-            ("active", False),  # All other statuses remove from set
+            ("gated_access", True),
+            ("active", False),
         ],
     )
     @patch("ee.onyx.server.tenants.product_gating.get_cache_backend")

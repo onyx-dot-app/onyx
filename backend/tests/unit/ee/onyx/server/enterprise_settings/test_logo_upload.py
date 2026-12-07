@@ -34,8 +34,6 @@ def file_store() -> Generator[MagicMock, None, None]:
 
 def _png_bytes() -> bytes:
     buffer = io.BytesIO()
-    # Noisy pixels so the compressed stream stays long, which keeps the
-    # corruption below inside IDAT rather than on a chunk header.
     pixels = bytes((index * 37) % 256 for index in range(64 * 64 * 3))
     Image.frombytes("RGB", (64, 64), pixels).save(buffer, format="PNG")
     return buffer.getvalue()
@@ -43,8 +41,6 @@ def _png_bytes() -> bytes:
 
 def _png_with_a_broken_raster() -> bytes:
     body = bytearray(_png_bytes())
-    # The 8-byte signature and the IHDR chunk end at byte 33; the IDAT chunk
-    # header runs to byte 41. Scramble the compressed pixels after it.
     for index in range(50, 80):
         body[index] ^= 0xA5
     return bytes(body)
@@ -72,7 +68,6 @@ def test_a_valid_png_is_stored_under_its_sniffed_type(file_store: MagicMock) -> 
 
 def test_a_png_header_with_a_broken_raster_is_rejected(file_store: MagicMock) -> None:
     body = _png_with_a_broken_raster()
-    # Magic bytes alone still say PNG, so only the decode check can reject this.
     assert puremagic.magic_string(body)[0].mime_type == "image/png"
 
     with pytest.raises(OnyxError) as raised:
@@ -96,8 +91,6 @@ def test_a_compression_bomb_under_the_byte_cap_is_rejected(
     file_store: MagicMock,
 ) -> None:
     body = _compression_bomb_bytes()
-    # It is a real PNG and well under the byte cap, so neither of those stops
-    # it. get_emailable_logo() would thumbnail it while sending an email.
     assert puremagic.magic_string(body)[0].mime_type == "image/png"
     assert len(body) < MAX_LOGO_SIZE_BYTES
 

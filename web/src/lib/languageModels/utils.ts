@@ -71,7 +71,6 @@ export function getFinalLLM(
 
   if (agent) {
     if (agent.default_model_configuration_id != null) {
-      // Canonical path: resolve provider and model from the model config ID.
       for (const p of llmProviders) {
         const mc = p.model_configurations.find(
           (m) => m.id === agent.default_model_configuration_id
@@ -97,7 +96,6 @@ export function getProviderOverrideForAgent(
   activeAgent: MinimalAgent,
   llmProviders: LLMProviderDescriptor[]
 ): LlmDescriptor | null {
-  // Canonical path: resolve from model configuration ID.
   if (activeAgent.default_model_configuration_id != null) {
     for (const provider of llmProviders) {
       const mc = provider.model_configurations.find(
@@ -124,8 +122,6 @@ export const structureValue = (
   modelConfigurationId?: number | null
 ) => {
   const base = `${name}__${provider}__${modelName}`;
-  // "mc:" marks the segment as an id so legacy model names that happen to
-  // contain "__<digits>" can never be misread as one.
   return modelConfigurationId != null
     ? `${base}__mc:${modelConfigurationId}`
     : base;
@@ -138,8 +134,6 @@ export const parseLlmDescriptor = (value: string): LlmDescriptor => {
     return { name: "Unknown", provider: "", modelName: "" };
   }
 
-  // The id is always the marked last segment; everything between the provider
-  // and it belongs to the model name, which may itself contain "__".
   const last = parts[parts.length - 1];
   const hasId =
     parts.length >= 4 && last !== undefined && /^mc:\d+$/.test(last);
@@ -256,7 +250,6 @@ export function getModelIcon(
     }
   }
 
-  // Check if provider name directly matches an icon
   if (lowerProviderName in MODEL_ICON_MAP) {
     const icon = MODEL_ICON_MAP[lowerProviderName];
     if (icon) {
@@ -264,7 +257,6 @@ export function getModelIcon(
     }
   }
 
-  // For non-aggregator providers, check if model name contains any of the keys
   if (modelName) {
     const lowerModelName = modelName.toLowerCase();
     for (const [key, icon] of Object.entries(MODEL_ICON_MAP)) {
@@ -274,7 +266,6 @@ export function getModelIcon(
     }
   }
 
-  // Fallback to CPU icon if no matches
   return SvgCpu;
 }
 

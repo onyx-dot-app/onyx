@@ -34,7 +34,6 @@ def _delete_created_tasks(_db_access: None) -> Generator[None, None, None]:  # n
         yield
     finally:
         if _created_task_ids:
-            # Runs and integration links cascade with their task.
             with get_session_with_current_tenant() as db_session:
                 db_session.execute(
                     delete(ScheduledTask).where(ScheduledTask.id.in_(_created_task_ids))
@@ -186,8 +185,6 @@ def test_a_schedule_runs_at_local_times_of_its_timezone(
     assert len(local_runs) == 3
     assert all((run.hour, run.minute) == (9, 0) for run in local_runs)
     assert all(run.isoweekday() <= 5 for run in local_runs)
-    # The next run is the schedule time, not the dispatch time with the
-    # task's offset, in the detail and in the list.
     assert datetime.fromisoformat(body["next_run_at"]) == datetime.fromisoformat(
         body["next_runs"][0]
     )
@@ -244,7 +241,6 @@ def test_an_interval_counts_from_the_save_time(admin_user: DATestUser) -> None:
     assert body["human_readable_schedule"] == "Every 90 minutes"
     runs = [datetime.fromisoformat(run) for run in body["next_runs"]]
     assert [b - a for a, b in pairwise(runs)] == [timedelta(minutes=90)] * 2
-    # A save does not fire at once: the first dispatch follows the first fire.
     assert datetime.fromisoformat(body["next_run_at"]) >= runs[0]
     created = datetime.fromisoformat(body["created_at"])
     assert timedelta(0) < runs[0] - created <= timedelta(minutes=90)
@@ -445,7 +441,6 @@ def test_create_with_run_immediately_enqueues(admin_user: DATestUser) -> None:
     [run] = [
         r for r in runs if r.trigger_source == ScheduledTaskTriggerSource.MANUAL_RUN_NOW
     ]
-    # Executor may have advanced the run past QUEUED already.
     assert run.status in {
         ScheduledTaskRunStatus.QUEUED,
         ScheduledTaskRunStatus.RUNNING,

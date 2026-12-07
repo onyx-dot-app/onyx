@@ -133,7 +133,6 @@ def test_concurrent_saves_of_one_agent_integration_link_both_succeed(
 
     def save(session: Session) -> None:
         persona = session.get_one(Persona, persona_id)
-        # The same values as the stored agent, so only the link is written.
         upsert_persona(
             user=None,
             name=persona.name,

@@ -91,8 +91,6 @@ class tools:
         ...
 """
 FUNCTIONS = frozenset({"search", "slow", "fail"})
-# The default memory limit: a waiting program dumps only while its worker holds
-# less than a share of it.
 LIMITS = SandboxLimits(
     lifetime_seconds=10,
     max_tool_calls=5,
@@ -199,12 +197,10 @@ def test_gather_runs_tool_calls_in_parallel() -> None:
     assert result.result == "['done', 'done', 'done', 'done']"
     assert result.tool_call_count == 4
     assert sorted(call.index for call in recorder.calls) == [0, 1, 2, 3]
-    # In sequence the calls would take 4 seconds.
     assert elapsed < 3
 
 
 def test_positional_arguments_are_rejected() -> None:
-    # Untyped parameters hide the call from the type checker; the runtime rejects it.
     result = run(
         "def call(f, *args):\n    return f(*args)\nawait call(tools.search, 'x')\n"
     )
@@ -289,7 +285,6 @@ def test_type_error_in_tool_call_stops_before_any_tool_runs() -> None:
 
 
 def test_non_tool_type_errors_do_not_stop_the_program() -> None:
-    # Rebinding a name to another type is valid Python but a type error.
     result = run("docs = await tools.search(query='a')\ndocs = None\nprint(docs)\n")
     assert result.status == "completed"
     assert result.stdout == "None\n"
@@ -322,7 +317,6 @@ def test_a_program_out_of_memory_is_told_to_keep_less() -> None:
     assert result.error is not None
     assert "MemoryError" in result.error
     assert result.error.endswith(PROGRAM_MEMORY_HINT)
-    # Other errors get no such hint.
     other = run("raise ValueError('bad')\n")
     assert other.error is not None and PROGRAM_MEMORY_HINT not in other.error
 
@@ -372,9 +366,7 @@ def test_allowed_modules_are_imported_in_every_program(
     )
     ran = run(code)
     assert (ran.status, ran.stdout) == ("completed", "[n, n]\n"), ran
-    # The type checker knows the modules too.
     assert diagnostics == []
-    # A traceback gives the program's own line numbers.
     failed = run(code + "raise ValueError('stop')\n")
     assert "line 6" in (failed.error or ""), failed.error
     explicit = run("import json\nfrom json import dumps\n[json.dumps(1), dumps(2)]\n")
@@ -432,7 +424,6 @@ UNTYPED_CALL = "def call(f, *args):\n    return f(*args)\n"
     ],
 )
 def test_store_rejects_invalid_values_and_keys(statement: str, message: str) -> None:
-    # The untyped helpers keep the type checker from rejecting the calls first.
     result = run(f"import json\n{UNTYPED_CALL}{statement}\n")
     assert result.status == "failed", result
     assert result.error is not None
@@ -463,7 +454,6 @@ def test_store_size_limits() -> None:
     assert total_limit.status == "failed"
     assert "the limit is 1048576 bytes" in (total_limit.error or "")
 
-    # Replacing or deleting keys of a full store is allowed.
     shrink = run(
         "store('k0', 'small')\nstore('k1', None)\n", store=StoreSnapshot(values=full)
     )
@@ -471,8 +461,6 @@ def test_store_size_limits() -> None:
 
 
 def test_shared_references_are_rejected_inside_the_program() -> None:
-    # Each step doubles the JSON size of `x` at no cost to the program: 2**25
-    # leaves. The host copies stop at their byte limits.
     tracemalloc.start()
     started = time.monotonic()
     try:
@@ -522,7 +510,6 @@ def test_deep_values_are_rejected_inside_the_program() -> None:
 
 
 def test_the_result_limits_bytes_of_the_copy_and_characters_of_its_repr() -> None:
-    # 800 bytes as JSON, 402 characters as repr: within both limits.
     assert run("'é' * 400\n").result == repr("é" * 400)
     cut = run("'é' * 900\n")
     assert cut.status == "completed", cut
@@ -614,9 +601,7 @@ def test_stop_during_computation_kills_the_worker(two_workers: Monty) -> None:
     assert result.status == "cancelled", result
     assert _worker_losses("killed") == killed + 1
     assert result.error == "The execution was cancelled."
-    # Far less than the compute limit.
     assert time.monotonic() - started < 5
-    # The pool replaces the killed worker.
     assert run("print(1)\n", pool=two_workers).stdout == "1\n"
 
 
@@ -648,7 +633,6 @@ _NO_ATTRIBUTE = "AttributeError: module"
 @pytest.mark.parametrize(
     ("code", "error", "result"),
     [
-        # File system, environment and process functions are denied.
         ("os.environ\n", _DENIED, None),
         ("os.getenv('HOME')\n", _DENIED, None),
         ("os.listdir('/')\n", _DENIED, None),
@@ -656,7 +640,6 @@ _NO_ATTRIBUTE = "AttributeError: module"
         ("open('/etc/passwd').read()\n", _DENIED, None),
         ("pathlib.Path('/etc/passwd').read_text()\n", _DENIED, None),
         ("pathlib.Path('/etc/passwd').exists()\n", _DENIED, None),
-        # Other modules do not exist.
         ("import subprocess\n", _UNRESOLVED_IMPORT, None),
         ("import socket\n", _UNRESOLVED_IMPORT, None),
         ("import ctypes\n", _UNRESOLVED_IMPORT, None),
@@ -666,7 +649,6 @@ _NO_ATTRIBUTE = "AttributeError: module"
         ("os.system('id')\n", _NO_ATTRIBUTE, None),
         ("os.getpid()\n", _NO_ATTRIBUTE, None),
         ("sys.exit(0)\n", _NO_ATTRIBUTE, None),
-        # Monty's fixed values, nothing from the host.
         ("os.getcwd()\n", None, "'/'"),
         ("sys.version\n", None, "'3.14.0 (Monty)'"),
         ("sys.argv\n", None, "['main.py']"),
@@ -780,7 +762,6 @@ def test_tenant_counters_follow_worker_time_and_busy_rejections(
         CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
     assert ran.stdout == "done\n"
     assert rejected.error == BUSY_MESSAGE
-    # The program kept its worker while its call ran: no other program waited.
     held = (
         _tenant_count("onyx_code_mode_sandbox_worker_seconds_total", tenant_id)
         - seconds
@@ -822,7 +803,6 @@ def test_programs_return_their_worker_while_tools_run(two_workers: Monty) -> Non
     assert [result.stdout for result in results] == [
         f"done done {index}\n" for index in range(programs)
     ], results
-    # Holding a worker through both calls would take programs * seconds in total.
     assert elapsed < programs * seconds * 0.75, elapsed
 
 
@@ -889,23 +869,19 @@ def test_a_dump_that_cannot_fit_is_skipped(monkeypatch: pytest.MonkeyPatch) -> N
         on_print=lambda _text: None,
         on_yield=lambda: None,
     )
-    # A fake snapshot: skip the isinstance validation.
     waiting = ProgramWaiting.model_construct(state=cast(FunctionSnapshot, Snapshot()))
     monkeypatch.setattr(sandbox, "_worker_memory_bytes", lambda _pid: 0)
     worker = sandbox._Worker(pid=1, idle_bytes=0)
     assert sandbox._suspend(run_state, waiting, worker) is None
     assert sandbox._suspend(run_state, waiting, worker) is None
-    # The second dump is skipped: the first did not fit.
     assert Snapshot.dumps == 1
 
 
 def test_a_program_too_large_to_dump_keeps_its_worker(
     monkeypatch: pytest.MonkeyPatch, two_workers: Monty
 ) -> None:
-    # Another program always waits, so each wait of this one gives up its worker.
     monkeypatch.setattr(sandbox._worker_demand, "gives_up", lambda _wake: True)
     over_memory = _suspensions("over_memory")
-    # About 39 MB of heap: its dump would exceed the default memory limit.
     result = run(
         "big = 'x' * (39 * 1024 * 1024)\n"
         "store('k', 'v')\n"
@@ -924,7 +900,6 @@ def test_the_worker_s_own_memory_does_not_count_toward_a_dump(
     monkeypatch: pytest.MonkeyPatch, two_workers: Monty
 ) -> None:
     monkeypatch.setattr(sandbox._worker_demand, "gives_up", lambda _wake: True)
-    # A worker that holds the whole memory limit before the program runs.
     monkeypatch.setattr(
         sandbox, "_worker_memory_bytes", lambda _pid: LIMITS.max_memory_bytes
     )
@@ -938,7 +913,6 @@ def test_a_dump_that_runs_out_of_memory_fails_the_program_clearly(
     monkeypatch: pytest.MonkeyPatch, two_workers: Monty
 ) -> None:
     monkeypatch.setattr(sandbox._worker_demand, "gives_up", lambda _wake: True)
-    # The worker's memory reads low, so the dump runs and exceeds the limit.
     monkeypatch.setattr(sandbox, "_worker_memory_bytes", lambda _pid: 0)
     lost = _worker_losses("out_of_memory")
     result = run(
@@ -961,10 +935,8 @@ def test_each_waiting_program_claims_one_holder() -> None:
     with demand.holding(first), demand.holding(second):
         with demand.waiting(waiters[0]):
             assert woken == ["first"]
-            # A repeated claim adds none while the claim stands.
             demand.claim(waiters[0])
             assert woken == ["first"]
-        # The waiter left before the holder gave up: the claim is withdrawn.
         assert not demand.gives_up(first)
         with demand.waiting(waiters[1]), demand.waiting(waiters[2]):
             assert woken == ["first", "first", "second"]
@@ -983,12 +955,8 @@ def test_a_worker_freed_for_a_waiter_stands_in_for_its_claim() -> None:
         with demand.holding(first), demand.holding(second), demand.waiting(waiter):
             assert woken == ["first"] and demand.gives_up(first)
             first_worker.close()
-            # The waiter's checkout timed out as the first holder's worker
-            # returned: that worker is free for its next checkout.
             demand.claim(waiter)
             assert woken == ["first"]
-            # The next timeout means another program took the worker, so the
-            # waiter claims again.
             demand.claim(waiter)
             assert woken == ["first", "second"]
 
@@ -1034,10 +1002,7 @@ def test_a_worker_taken_as_it_returns_leaves_no_credit_behind() -> None:
         session = cast(MontySession, _ReturningSession(taken_by_the_late_waiter))
         with demand.worker(session, first, "tenant"):
             pass
-        # The second holder's dump does not fit, so it keeps its worker.
         demand.kept(second)
-        # The first holder's worker went to the late waiter, so the earlier
-        # waiter claims the third holder.
         for _ in range(2):
             demand.claim(waiter)
         assert woken == ["first", "second", "third"]
@@ -1057,7 +1022,6 @@ def test_a_waiter_stopped_with_a_credit_leaves_no_credit_behind() -> None:
         assert demand.gives_up(first) and demand.gives_up(second)
         with demand.worker(cast(MontySession, nullcontext()), first, "tenant"):
             pass
-        # The first waiter stops before it takes the worker freed for it.
         stopped.close()
         demand.kept(second)
         demand.claim(waiter)
@@ -1106,7 +1070,6 @@ def test_a_waiting_program_dumps_one_holder(
 ) -> None:
     demand = sandbox._WorkerDemand(2)
     monkeypatch.setattr(sandbox, "_worker_demand", demand)
-    # The dump outlasts the waiter's checkout retries.
     dumps = _slow_counted_dumps(monkeypatch, 3 * sandbox.CHECKOUT_POLL_SECONDS)
     dumped = _suspensions("dumped")
     with _holders(demand, two_workers, 2) as results:
@@ -1126,7 +1089,6 @@ def test_a_program_that_finds_every_worker_busy_claims_one_at_once(
         with _holders(demand, pool, 1) as results:
             started = time.monotonic()
             assert run("print(1)\n", pool=pool).stdout == "1\n"
-            # Far less than the pool's checkout timeout.
             assert time.monotonic() - started < 1.5
     assert [result.stdout for result in results] == ["done\n"]
     assert dumps == [1]
@@ -1162,7 +1124,6 @@ def test_a_dumped_program_resumes_for_a_batch_of_calls(
         pool=two_workers,
     )
     assert (result.status, result.stdout) == ("completed", f"{calls}\n"), result
-    # The calls end 20 ms apart; one load for each would be 20.
     assert 1 <= len(always_dumped) <= calls // 3, len(always_dumped)
 
 
@@ -1181,7 +1142,6 @@ def test_a_dumped_program_resumes_without_waiting_for_calls_it_does_not_await(
     )
     assert (result.status, result.stdout) == ("completed", "done\ndone\n"), result
     assert always_dumped
-    # The first line comes soon after the second call, not after the first.
     assert printed[0] - started < 1.5, printed[0] - started
 
 
@@ -1208,7 +1168,6 @@ def test_stop_ends_a_dumped_program_that_batches_its_calls(
 ) -> None:
     monkeypatch.setattr(sandbox, "RESUME_BATCH_SECONDS", 30.0)
     cancellation = CancellationSignal()
-    # The first call ends at 0.2 s, then the batch window would last 30 s.
     threading.Timer(0.6, cancellation.cancel).start()
     started = time.monotonic()
     result = run(
@@ -1259,14 +1218,12 @@ def test_cancellation_during_a_released_wait(two_workers: Monty) -> None:
         cancellation=cancellation,
         pool=two_workers,
     )
-    # The call ignores cancellation; let it return so it frees its thread.
     release.set()
     assert result.status == "cancelled"
     assert time.monotonic() - started < 10
 
 
 def test_crashed_worker_reports_the_crash_and_keeps_output() -> None:
-    # The pool kills a worker that runs past its request timeout.
     with Monty(min_processes=1, max_processes=1, request_timeout=0.5) as pool:
         result = run(
             "print('before')\nstore('k', 1)\nawait tools.search(query='a')\n"
@@ -1308,7 +1265,6 @@ def test_stop_while_waiting_for_a_worker() -> None:
             )
     assert result.status == "cancelled", result
     assert result.error == "The execution was cancelled."
-    # Far less than the checkout timeout.
     assert time.monotonic() - started < 5
     assert recorder.calls == []
 
@@ -1331,14 +1287,12 @@ def test_duration_excludes_waiting_for_a_worker() -> None:
         holder.join()
     assert result.status == "completed"
     assert waited > 0.5
-    # The run's duration leaves out most of the wait for the worker.
     assert result.duration_seconds < waited - 0.3
 
 
 def test_sleeping_programs_return_their_worker(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # A program that waits longer than this for the only worker fails as busy.
     monkeypatch.setattr(sandbox, "CHECKOUT_TIMEOUT_SECONDS", 1.0)
     sleep = 2
     printed = {marker: threading.Event() for marker in "abc"}
@@ -1397,10 +1351,7 @@ def test_parallel_sleeps_start_no_threads() -> None:
         sampler.join()
     assert result.status == "completed", result
     assert result.stdout == "slept\n"
-    # In sequence the sleeps would take 120 seconds.
     assert elapsed < 10
-    # No thread per sleep; other threads (the sampler, the watchdog, pool upkeep)
-    # stay far below one per sleep.
     assert peak < threads_before + 20
 
 
@@ -1433,7 +1384,6 @@ def test_yield_control_returns_at_once_and_the_program_continues() -> None:
 
 
 def test_yield_control_takes_no_arguments() -> None:
-    # The type checker stops a direct call; the host rejects an indirect one.
     assert "`yield_control`" in (run("yield_control(1)\n").error or "")
     result = run("def call(f, *args):\n    return f(*args)\ncall(yield_control, 1)\n")
     assert result.status == "failed"
@@ -1450,7 +1400,6 @@ def test_sleeps_reach_the_host_unclamped(monkeypatch: pytest.MonkeyPatch) -> Non
         return 0.0
 
     monkeypatch.setattr(sandbox, "_sleep_seconds", record)
-    # A new pool: a warm worker keeps the OS policy of its first checkout.
     with Monty(min_processes=1, max_processes=1) as pool:
         result = run(
             "import asyncio, time\nawait asyncio.sleep(600)\ntime.sleep(700)\n",
@@ -1497,8 +1446,6 @@ def test_a_resumed_program_waits_for_a_worker(
         held = threading.Event()
 
         def hold_the_worker() -> None:
-            # Waits for the worker as programs do, so the waiting program gives
-            # it up.
             with sandbox._worker_demand.waiting(held.set):
                 while True:
                     try:
@@ -1510,7 +1457,6 @@ def test_a_resumed_program_waits_for_a_worker(
                         continue
 
         def handler(_call: ExternalCall) -> object:
-            # The only worker is busy for longer than a new program would wait.
             holder = threading.Thread(target=hold_the_worker)
             holders.append(holder)
             holder.start()
@@ -1570,7 +1516,6 @@ def test_a_call_that_outlives_its_program_keeps_its_thread_until_it_returns(
     result = run("pending = tools.slow(seconds=1)\n'started'\n", handler)
     assert result.status == "completed", result
     assert [call.function_name for call in result.unawaited_calls] == ["slow"]
-    # The unawaited call still holds the only thread, and the gauge shows it.
     assert not threads.acquire(lambda: None)
     assert _held_after_end() == 1
     release.set()
@@ -1609,7 +1554,6 @@ def test_queued_calls_that_never_started_are_not_reported_as_started(
     assert [call.index for call in result.unawaited_calls] == [0]
     assert [call.index for call in result.unstarted_calls] == [1]
 
-    # The call returns its thread to the patched budget before the patch ends.
     def probe() -> None:
         pass
 
@@ -1626,12 +1570,9 @@ def test_programs_waiting_for_threads_share_them_equally() -> None:
     def second() -> None:
         pass
 
-    # Alone, a program may take every thread.
     assert all(threads.acquire(first) for _ in range(4))
     assert not threads.acquire(second)
     threads.release(first)
-    # The released thread goes to the waiting program, not back to the first,
-    # which already holds more than its share.
     assert not threads.acquire(first)
     assert threads.acquire(second)
     for program in (first, first, first, second):
@@ -1663,7 +1604,6 @@ def test_type_checker_notes_stay_within_the_output_limit() -> None:
     result = run(code)
     assert result.status == "failed"
     assert result.type_check_notes is not None
-    # The last diagnostic is kept.
     assert "main.py:60:" in result.type_check_notes
     assert len(result.type_check_notes) < LIMITS.max_output_chars + 100
 

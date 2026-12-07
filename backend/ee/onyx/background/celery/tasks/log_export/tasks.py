@@ -14,17 +14,9 @@ from onyx.utils.platform_utils import is_running_in_container
 
 logger = setup_logger()
 
-# Supervisord captures each worker program's stdout to
-# ``/var/log/<program>.log`` in the Compose ``background`` container. Only the
-# top level is searched: its subdirectories hold system logs (e.g. ``apt/``),
-# not Onyx logs.
 SUPERVISORD_LOG_DIRECTORY = Path("/var/log")
 
 
-# A celery queue delivers each collect task to one consumer, so this samples one
-# replica per worker type, and a worker whose threads are all busy can miss the
-# deadline. On Kubernetes, ``kubernetes_collection`` in the api_server covers
-# every replica's stdout and crashed containers.
 @shared_task(
     name=OnyxCeleryTask.EXPORT_LOGS_COLLECT_TASK,
     ignore_result=True,

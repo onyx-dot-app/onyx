@@ -55,23 +55,11 @@ from onyx.db.scheduled_task import (
 )
 from onyx.scheduled_tasks.enqueue import send_scheduled_run
 
-# --- Tunables -----------------------------------------------------------------
-
-# Max tasks claimed per beat tick. Larger than typical per-tenant load to
-# keep the dispatcher tick infrequent and the batch size healthy. The
-# query is `FOR UPDATE SKIP LOCKED` so over-sizing the batch is safe —
-# concurrent ticks just see "no rows" and exit.
 DISPATCH_BATCH_SIZE = 50
 
-# Celery expiry (send_scheduled_run) and the stuck-QUEUED sweep are one
-# policy: a run that sat queued past the residency limit is dropped
-# unexecuted and its row reclaimed by the same threshold.
 STUCK_QUEUED_OLDER_THAN = timedelta(seconds=SCHEDULED_RUN_QUEUE_RESIDENCY_SECONDS)
-# A started run makes its chat response within seconds; counted from the start.
 NO_RESPONSE_OLDER_THAN = timedelta(minutes=15)
 APPROVAL_WAIT_LIMIT = timedelta(hours=24)
-# The chat of a run that nobody approved in time says that its approval wait
-# expired, not that the user stopped it.
 _APPROVAL_WAIT_ENDED = {
     ScheduledTaskErrorClass.APPROVAL_TIMEOUT: RunFailure(
         kind=RunFailureKind.APPROVAL_EXPIRED,
@@ -165,9 +153,6 @@ def _cancel_parked_runs(
             sync_chat_run__no_commit(db_session, run)
 
 
-# --- Dispatch ----------------------------------------------------------------
-
-
 def _record_failed_fire(
     db_session: Session, task: ScheduledTask, now: datetime
 ) -> None:
@@ -228,9 +213,6 @@ def dispatch_due_scheduled_tasks(self: Task, *, tenant_id: str) -> int:
         db_session.commit()
 
     with get_session_with_current_tenant() as db_session:
-        # FOR UPDATE SKIP LOCKED: concurrent ticks see the rest of the
-        # rows; we don't double-fire. The locks release on commit at the
-        # end of this `with` block.
         claimed_tasks = claim_due_scheduled_tasks(
             db_session=db_session,
             now=now,
@@ -240,19 +222,12 @@ def dispatch_due_scheduled_tasks(self: Task, *, tenant_id: str) -> int:
         if not claimed_tasks:
             return 0
 
-        # We need to know the run id of every QUEUED insert so we can
-        # enqueue the executor. Collect them inside the txn; only enqueue
-        # AFTER commit so the executor doesn't see a phantom QUEUED row
-        # if our transaction rolls back for some reason.
         to_enqueue: list[UUID] = []
 
         for task in claimed_tasks:
             queued_run_id: UUID | None = None
             try:
-                # A savepoint per task: a failure leaves no run behind to
-                # be committed and sent with the rest of the batch.
                 with db_session.begin_nested():
-                    # A fire replaces a run that still waits for approval.
                     parked = list_chat_runs_in_flight(
                         db_session=db_session,
                         task_id=task.id,
@@ -264,16 +239,12 @@ def dispatch_due_scheduled_tasks(self: Task, *, tenant_id: str) -> int:
                         parked,
                         ScheduledTaskErrorClass.SUPERSEDED_BY_NEXT_FIRE,
                     )
-                    # A parked run that did not cancel (its response is still
-                    # parking) stays in flight; the next fire tries again.
                     if has_in_flight_run_for_task(
                         db_session=db_session, task_id=task.id
                     ) or any(
                         run.status == ScheduledTaskRunStatus.AWAITING_APPROVAL
                         for run in parked
                     ):
-                        # A prior run is still queued or running. Write a skipped
-                        # row so the user can see the miss.
                         insert_run(
                             db_session=db_session,
                             task_id=task.id,
@@ -289,8 +260,6 @@ def dispatch_due_scheduled_tasks(self: Task, *, tenant_id: str) -> int:
                             status=ScheduledTaskRunStatus.QUEUED,
                         ).id
 
-                    # Always advance next_run_at; otherwise the next tick
-                    # would re-claim the same row.
                     advance_next_run_at(db_session=db_session, task=task, now=now)
             except Exception:
                 task_logger.exception("Error dispatching scheduled task %s", task.id)
@@ -304,8 +273,6 @@ def dispatch_due_scheduled_tasks(self: Task, *, tenant_id: str) -> int:
 
         db_session.commit()
 
-    # Post-commit enqueues. If we crash between commit and enqueue, the
-    # stuck-run sweeper fails the QUEUED run after the residency limit.
     for run_id in to_enqueue:
         try:
             send_scheduled_run(self.app, run_id, tenant_id)
@@ -327,15 +294,9 @@ def dispatch_due_scheduled_tasks(self: Task, *, tenant_id: str) -> int:
     return dispatched_count + skipped_count
 
 
-# --- Run executor wrapper ----------------------------------------------------
-
-
 @shared_task(  # ty: ignore[invalid-argument-type]
     name=OnyxCeleryTask.SCHEDULED_TASKS_RUN,
     ignore_result=True,
-    # acks_late=False so a worker crash doesn't cause Celery to retry the
-    # message — V1 has no retries, and the stuck-run sweeper handles dead
-    # workers separately.
     acks_late=False,
     bind=True,
     track_started=True,
@@ -351,7 +312,7 @@ def run_scheduled_task(self: Task, *, run_id: str, tenant_id: str) -> None:
     is responsible for translating failures into a ``FAILED`` row +
     notification.
     """
-    _ = self  # bound only for symmetry with other shared_task wrappers
+    _ = self
     _ = tenant_id
     try:
         from onyx.scheduled_tasks.executor import run_scheduled_task_logic
@@ -362,9 +323,6 @@ def run_scheduled_task(self: Task, *, run_id: str, tenant_id: str) -> None:
             "Unhandled exception escaped run_scheduled_task_logic for run %s",
             run_id,
         )
-
-
-# --- Stuck-run sweeper -------------------------------------------------------
 
 
 @shared_task(  # ty: ignore[invalid-argument-type]

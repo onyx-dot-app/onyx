@@ -8,7 +8,6 @@ from onyx.external_apps.presentation.decode import decode_payload
 from onyx.external_apps.presentation.payload_decoders import GmailRawMimeDecoder
 from onyx.external_apps.providers.gmail import GmailAction, GmailProvider
 
-# The `messages.send` decoder; draft create/update wrap the MIME under `message`.
 _SEND_DECODER = GmailRawMimeDecoder()
 
 
@@ -55,7 +54,7 @@ def test_decodes_recipients_subject_and_body() -> None:
 
     assert decoded["to"] == ["alice@example.com", "Bob <bob@example.com>"]
     assert decoded["cc"] == ["carol@example.com"]
-    assert decoded["bcc"] == ["dave@example.com"]  # Bcc surfaced, not hidden
+    assert decoded["bcc"] == ["dave@example.com"]
     assert decoded["subject"] == "Q2 numbers"
     assert decoded["body"] == "Here are the numbers."
     assert "raw" not in decoded
@@ -101,7 +100,6 @@ def test_attachment_surfaced_as_metadata_only() -> None:
             "size": len(b"%PDF-1.4 fake"),
         }
     ]
-    # Metadata only — the bytes themselves are never carried.
     assert "%PDF" not in str(decoded)
 
 
@@ -121,12 +119,10 @@ def test_missing_raw_returns_payload_unchanged() -> None:
 
 def test_malformed_base64_fails_open_to_raw() -> None:
     payload = {"raw": "!!!! not base64 !!!!"}
-    # No exception, original payload returned so the reviewer still sees a body.
     assert _SEND_DECODER.decode(payload) == payload
 
 
 def test_decodes_nested_draft_message() -> None:
-    # Draft create/update wrap the MIME under `message`.
     payload = {"message": _raw(_message(to="alice@example.com", subject="Draft"))}
 
     decoded = GmailRawMimeDecoder(wrapper_key="message").decode(payload)
@@ -137,7 +133,7 @@ def test_decodes_nested_draft_message() -> None:
 
 
 def test_nested_decoder_fails_open_when_message_absent() -> None:
-    payload = {"id": "draft-123"}  # e.g. a body without the nested message
+    payload = {"id": "draft-123"}
     assert GmailRawMimeDecoder(wrapper_key="message").decode(payload) == payload
 
 

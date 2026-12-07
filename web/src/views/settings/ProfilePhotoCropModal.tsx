@@ -83,7 +83,6 @@ export default function ProfilePhotoCropModal({
         <Modal.Header
           title={t("profile.photo.cropModal.title")}
           description={t("profile.photo.cropModal.description")}
-          // A running save would still upload after the dialog closed.
           onClose={isSaving ? undefined : onCancel}
         />
         <Modal.Body>
@@ -101,14 +100,11 @@ export default function ProfilePhotoCropModal({
                   showGrid={false}
                   onCropChange={setCrop}
                   onZoomChange={setZoom}
-                  // Fires for every crop change, including Reset. The
-                  // crop-complete event misses a crop-only update.
                   onCropAreaChange={(_area, areaPixels) =>
                     setCropPixels(areaPixels)
                   }
                   mediaProps={{
                     alt: "",
-                    // A damaged file of an allowed type does not decode.
                     onError: () => {
                       toast.error(t("profile.photo.errors.invalidType"));
                       onCancel();

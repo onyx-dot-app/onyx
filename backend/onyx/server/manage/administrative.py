@@ -75,7 +75,6 @@ def get_most_boosted_docs(
         BoostDoc(
             document_id=doc.id,
             semantic_id=doc.semantic_id,
-            # source=doc.source,
             link=doc.link or "",
             boost=doc.boost,
             hidden=doc.hidden,
@@ -118,7 +117,6 @@ def document_hidden_update(
 def validate_existing_genai_api_key(
     _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
 ) -> None:
-    # Only validate every so often
     kv_store = get_kv_store()
     curr_time = datetime.now(tz=timezone.utc)
     try:
@@ -129,7 +127,6 @@ def validate_existing_genai_api_key(
         if curr_time - last_check < check_freq_sec:
             return
     except KvKeyNotFoundError:
-        # First time checking the key, nothing unusual
         pass
 
     try:
@@ -141,7 +138,6 @@ def validate_existing_genai_api_key(
     if error:
         raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, error)
 
-    # Mark check as successful
     curr_time = datetime.now(tz=timezone.utc)
     kv_store.store(KV_GEN_AI_KEY_CHECK_TIME, curr_time.timestamp())
 
@@ -171,19 +167,14 @@ def create_deletion_attempt_for_connector_id(
         logger.error(error)
         raise OnyxError(OnyxErrorCode.CONNECTOR_NOT_FOUND, error)
 
-    # Held through the status commit, so attempt creation (which takes the
-    # same lock) runs before this cancel or sees DELETING.
     lock_connector_credential_pair_row(db_session, cc_pair.id)
-    # A new deletion starts its own revoke-and-wait; a retry keeps its wait.
     if cc_pair.status != ConnectorCredentialPairStatus.DELETING:
         RedisConnector(tenant_id, cc_pair.id).stop.clear_timeout()
 
-    # Cancel any scheduled indexing attempts
     cancel_indexing_attempts_for_ccpair(
         cc_pair_id=cc_pair.id, db_session=db_session, include_secondary_index=True
     )
 
-    # mark as deleting
     update_connector_credential_pair_from_id(
         db_session=db_session,
         cc_pair_id=cc_pair.id,
@@ -192,7 +183,6 @@ def create_deletion_attempt_for_connector_id(
 
     db_session.commit()
 
-    # run the beat task to pick up this deletion from the db immediately
     client_app.send_task(
         OnyxCeleryTask.CHECK_FOR_CONNECTOR_DELETION,
         priority=OnyxCeleryPriority.HIGH,

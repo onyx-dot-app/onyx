@@ -22,9 +22,6 @@ from onyx.utils.logger import setup_logger
 logger = setup_logger()
 
 
-# === DiscordBotConfig ===
-
-
 def get_discord_bot_config(db_session: Session) -> DiscordBotConfig | None:
     """Get the Discord bot config for this tenant (at most one)."""
     return db_session.scalar(select(DiscordBotConfig).limit(1))
@@ -60,9 +57,6 @@ def delete_discord_bot_config(db_session: Session) -> bool:
     return result.rowcount > 0  # ty: ignore[unresolved-attribute]
 
 
-# === Discord Service API Key ===
-
-
 def get_discord_service_api_key(db_session: Session) -> ApiKey | None:
     """Get the Discord service API key if it exists."""
     return db_session.scalar(
@@ -89,7 +83,6 @@ def get_or_create_discord_service_api_key(
     Raises:
         RuntimeError: If API key creation fails.
     """
-    # Check for existing key
     existing = get_discord_service_api_key(db_session)
     if existing:
         # Database only stores the hash, so we must regenerate to get the raw key.
@@ -104,7 +97,6 @@ def get_or_create_discord_service_api_key(
         db_session.flush()
         return new_api_key
 
-    # Create new API key
     logger.info("Creating Discord service API key for tenant %s", tenant_id)
     api_key_args = APIKeyArgs(
         name=DISCORD_SERVICE_API_KEY_NAME,
@@ -112,7 +104,7 @@ def get_or_create_discord_service_api_key(
     api_key_descriptor = insert_api_key(
         db_session=db_session,
         api_key_args=api_key_args,
-        user_id=None,  # Service account, no owner
+        user_id=None,
     )
 
     if not api_key_descriptor.api_key:
@@ -144,9 +136,6 @@ def delete_discord_service_api_key(db_session: Session) -> bool:
     remove_api_key(db_session, existing_key.id)
     logger.info("Deleted Discord service API key")
     return True
-
-
-# === DiscordGuildConfig ===
 
 
 def get_guild_configs(
@@ -240,9 +229,6 @@ def delete_guild_config(
     )
     db_session.flush()
     return result.rowcount > 0  # ty: ignore[unresolved-attribute]
-
-
-# === DiscordChannelConfig ===
 
 
 def get_channel_configs(
@@ -348,7 +334,6 @@ def bulk_create_channel_configs(
     channels: list[DiscordChannelView],
 ) -> list[DiscordChannelConfig]:
     """Create multiple channel configs at once. Skips existing channels."""
-    # Get existing channel IDs for this guild
     existing_channel_ids = set(
         db_session.scalars(
             select(DiscordChannelConfig.channel_id).where(
@@ -357,7 +342,6 @@ def bulk_create_channel_configs(
         ).all()
     )
 
-    # Create configs for new channels only
     new_configs = []
     for channel_view in channels:
         if channel_view.channel_id not in existing_channel_ids:
@@ -393,29 +377,24 @@ def sync_channel_configs(
     }
     current_channel_ids = set(current_channel_map.keys())
 
-    # Get existing configs
     existing_configs = get_channel_configs(db_session, guild_config_id)
     existing_channel_ids = {c.channel_id for c in existing_configs}
 
-    # Find channels to add, remove, and potentially update
     to_add = current_channel_ids - existing_channel_ids
     to_remove = existing_channel_ids - current_channel_ids
 
-    # Add new channels
     added_count = 0
     for channel_id in to_add:
         channel_view = current_channel_map[channel_id]
         create_channel_config(db_session, guild_config_id, channel_view)
         added_count += 1
 
-    # Remove deleted channels
     removed_count = 0
     for config in existing_configs:
         if config.channel_id in to_remove:
             db_session.delete(config)
             removed_count += 1
 
-    # Update names, types, and privacy for existing channels if changed
     updated_count = 0
     for config in existing_configs:
         if config.channel_id in current_channel_ids:

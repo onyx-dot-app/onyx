@@ -19,7 +19,6 @@ import { ApiError } from "@/api/errors";
 import { useToolQuestionUi } from "@/chat/toolQuestions";
 import { persister, queryClient } from "@/query/client";
 
-// babel-jest hoists `jest.mock` above the imports, so these can sit below the import block.
 jest.mock("@/api/client");
 jest.mock("@/api/auth/tokenStore");
 jest.mock("@/api/auth/browserSso");
@@ -27,14 +26,12 @@ jest.mock("@/query/client", () => ({
   queryClient: { clear: jest.fn() },
   persister: { removeClient: jest.fn() },
 }));
-// `mock`-prefixed and read lazily so the hoisted factory can close over it.
 let mockServerUrl: string | null = "https://a.test";
 jest.mock("@/state/session", () => ({
   useSession: { getState: () => ({ setStatus: jest.fn() }) },
   getStoredServerUrl: () => mockServerUrl,
 }));
 
-// generic `apiFetch<T>` makes jest.mocked() infer `never`; cast to a concrete Mock signature.
 const mockApiFetch = apiFetch as unknown as Mock<
   (path: string, init?: ApiFetchInit) => Promise<unknown>
 >;
@@ -88,7 +85,6 @@ describe("login", () => {
     expect(body.get("password")).toBe("pw");
 
     expect(mockSetToken).toHaveBeenCalledWith("tok-login");
-    // Token installed BEFORE cache purge, so a query firing mid-purge reads the new token.
     expect(mockSetToken.mock.invocationCallOrder[0]).toBeLessThan(
       mockClear.mock.invocationCallOrder[0],
     );
@@ -288,10 +284,6 @@ describe("refreshToken (single-flight)", () => {
   });
 
   it("still answers null when clearing the session fails after a rejected token", async () => {
-    /*
-     * A throw from inside the catch escapes it, so this used to reject instead — reaching the
-     * fire-and-forget refresh loop as an unlogged rejection with the session half-cleared.
-     */
     const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
     const clearFailure = new Error("keychain unavailable");
     mockApiFetch.mockRejectedValue(new ApiError({ status: 401 }));
@@ -304,10 +296,6 @@ describe("refreshToken (single-flight)", () => {
   });
 
   it("logs a transient failure once, however many callers were waiting on it", async () => {
-    /*
-     * Every caller swallows this rejection, so this line is the only trace a session that dies
-     * from repeated failed refreshes ever leaves.
-     */
     const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
     mockGetToken.mockResolvedValue("stored-tok");
     const failure = new ApiError({ status: 500 });
@@ -347,7 +335,7 @@ describe("refreshToken (single-flight)", () => {
     });
 
     const refreshP = refreshToken();
-    await logout(); // bumps the session epoch
+    await logout();
 
     resolveRefresh(token("tok-late"));
     await expect(refreshP).resolves.toBeNull();
@@ -365,15 +353,10 @@ describe("refreshToken (single-flight)", () => {
     );
 
     const refreshP = refreshToken();
-    // The connect screen swaps instances without touching the session epoch.
     mockServerUrl = "https://b.test";
     resolveRefresh(token("tok-instance-a"));
 
     await expect(refreshP).resolves.toBeNull();
-    /*
-     * `setToken` keys off the *current* URL, so writing here would file instance A's bearer under
-     * instance B's key and hand it to a different server on the next request.
-     */
     expect(mockSetToken).not.toHaveBeenCalledWith("tok-instance-a");
   });
 
@@ -390,7 +373,6 @@ describe("refreshToken (single-flight)", () => {
     rejectRefresh(new ApiError({ status: 401 }));
 
     await expect(refreshP).resolves.toBeNull();
-    // A dead token on instance A says nothing about B; wiping would sign the user out of B.
     expect(mockClear).not.toHaveBeenCalled();
     expect(mockSetToken).not.toHaveBeenCalledWith(null);
   });

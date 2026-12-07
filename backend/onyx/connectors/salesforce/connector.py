@@ -129,8 +129,6 @@ _DEFAULT_ATTRIBUTES_TO_KEEP: dict[str, dict[str, str]] = {
 
 _ESSENTIAL_TYPES = (USER_OBJECT_TYPE, ACCOUNT_OBJECT_TYPE)
 
-# Salesforce record ids are 15 (case-sensitive) or 18 (case-safe) alphanumerics.
-# The first 3 characters are the key prefix of the record's object type.
 _SF_RECORD_ID_PATTERN = re.compile(r"^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$")
 _SF_KEY_PREFIX_LENGTH = 3
 
@@ -179,18 +177,14 @@ class SalesforceCheckpoint(ConnectorCheckpoint):
 class SalesforceConnectorContext:
     parent_types: set[str] = set()
     child_types: set[str] = set()
-    parent_to_child_types: dict[str, set[str]] = {}  # map from parent to child types
-    child_to_parent_types: dict[str, set[str]] = {}  # map from child to parent types
+    parent_to_child_types: dict[str, set[str]] = {}
+    child_to_parent_types: dict[str, set[str]] = {}
     parent_reference_fields_by_type: dict[str, dict[str, list[str]]] = {}
     type_to_queryable_fields: dict[str, set[str]] = {}
-    prefix_to_type: dict[str, str] = {}  # infer the object type of an id immediately
+    prefix_to_type: dict[str, str] = {}
 
-    parent_to_child_relationships: dict[
-        str, set[str]
-    ] = {}  # map from parent to child relationships
-    parent_to_relationship_fields: dict[
-        str, dict[str, SalesforceChildFields]
-    ] = {}  # parent -> relationship -> child fields
+    parent_to_child_relationships: dict[str, set[str]] = {}
+    parent_to_relationship_fields: dict[str, dict[str, SalesforceChildFields]] = {}
 
     parent_child_names_to_relationships: dict[str, str] = {}
 
@@ -227,7 +221,6 @@ def _validate_custom_query_config(config: dict[str, Any]) -> None:
                 f"top level object {object_type} must be mapped to a dictionary"
             )
 
-        # Check if fields is a list when present
         if "fields" in obj_config:
             if not isinstance(obj_config["fields"], list):
                 raise ValueError("if fields key exists, value must be a list")
@@ -235,7 +228,6 @@ def _validate_custom_query_config(config: dict[str, Any]) -> None:
                 if not isinstance(v, str):
                     raise ValueError(f"if fields list value {v} is not a string")
 
-        # Check if associations is a dict when present
         if "associations" in obj_config:
             if not isinstance(obj_config["associations"], dict):
                 raise ValueError(
@@ -313,7 +305,7 @@ class SalesforceConnector(
         )
 
     MAX_BATCH_BYTES = 1024 * 1024
-    LOG_INTERVAL = 10.0  # how often to log stats in loop heavy parts of the connector
+    LOG_INTERVAL = 10.0
 
     @classmethod
     def oauth_enabled(cls) -> bool:
@@ -390,15 +382,12 @@ class SalesforceConnector(
         self._sf_client: OnyxSalesforce | None = None
         self._credentials_provider: CredentialsProviderInterface | None = None
 
-        # Validate and store custom query config
         if custom_query_config:
             config_json = json.loads(custom_query_config)
             self.custom_query_config: dict[str, Any] | None = config_json
-            # If custom query config is provided, use the object types from it
             self.parent_object_list = list(config_json.keys())
         else:
             self.custom_query_config = None
-            # Use the traditional requested_objects approach
             self.parent_object_list = resolve_parent_object_types(requested_objects)
 
     def load_credentials(
@@ -442,8 +431,8 @@ class SalesforceConnector(
 
         for filename in os.listdir(directory):
             if filename.endswith(".csv"):
-                parts = filename.split(".", 1)  # Split on the first period
-                object_type = parts[0]  # Take the first part as the object type
+                parts = filename.split(".", 1)
+                object_type = parts[0]
                 object_types[object_type].append(os.path.join(directory, filename))
 
         return dict(object_types)
@@ -457,10 +446,8 @@ class SalesforceConnector(
         start: SecondsSinceUnixEpoch | None = None,
         end: SecondsSinceUnixEpoch | None = None,
     ) -> None:
-        # checkpoint - we've found all object types, now time to fetch the data
         logger.info("Fetching CSVs for all object types")
 
-        # This takes like 30 minutes first time and <2 minutes for updates
         object_type_to_csv_path = fetch_all_csvs_in_parallel(
             sf_client=sf_client,
             all_types_to_filter=all_types_to_filter,
@@ -470,7 +457,6 @@ class SalesforceConnector(
             target_dir=directory,
         )
 
-        # print useful information
         num_csvs = 0
         num_bytes = 0
         for object_type, csv_paths in object_type_to_csv_path.items():
@@ -510,17 +496,6 @@ class SalesforceConnector(
             csv_directory
         )
 
-        # NOTE(rkuo): this timing note is meaningless without a reference point in terms
-        # of number of records, etc
-        # This takes like 10 seconds
-
-        # This is for testing the rest of the functionality if data has
-        # already been fetched and put in sqlite
-        # from import onyx.connectors.salesforce.sf_db.sqlite_functions find_ids_by_type
-        # for object_type in self.parent_object_list:
-        #     updated_ids.update(list(find_ids_by_type(object_type)))
-
-        # This takes 10-70 minutes first time (idk why the range is so big)
         total_types = len(object_type_to_csv_path)
         logger.info("Starting to process %s object types", total_types)
 
@@ -530,11 +505,9 @@ class SalesforceConnector(
             logger.info(
                 "Processing object type %s (%s/%s)", object_type, i, total_types
             )
-            # If path is None, it means it failed to fetch the csv
             if csv_paths is None:
                 continue
 
-            # Go through each csv path and use it to update the db
             for csv_path in csv_paths:
                 num_records = 0
 
@@ -583,51 +556,9 @@ class SalesforceConnector(
     # ) -> set[str]:
     #     all_types: set[str] = set(parent_types)
 
-    #     # Step 1 - get all object types
-    #     logger.info(f"Parent object types: num={len(parent_types)} list={parent_types}")
-
-    #     # This takes like 20 seconds
-    #     for parent_object_type in parent_types:
-    #         child_types = sf_client.get_children_of_sf_type(parent_object_type)
-    #         logger.debug(
-    #             f"Found {len(child_types)} child types for {parent_object_type}"
-    #         )
-
-    #         all_types.update(child_types.keys())
-
-    #     # Always want to make sure user is grabbed for permissioning purposes
-    #     all_types.add(USER_OBJECT_TYPE)
-    #     # Always want to make sure account is grabbed for reference purposes
-    #     all_types.add(ACCOUNT_OBJECT_TYPE)
-
-    #     logger.info(f"All object types: num={len(all_types)} list={all_types}")
-
-    #     # gc.collect()
-    #     return all_types
-
     # @staticmethod
     # def _get_all_types(parent_types: list[str], sf_client: Salesforce) -> set[str]:
     #     all_types: set[str] = set(parent_types)
-
-    #     # Step 1 - get all object types
-    #     logger.info(f"Parent object types: num={len(parent_types)} list={parent_types}")
-
-    #     # This takes like 20 seconds
-    #     for parent_object_type in parent_types:
-    #         child_types = get_children_of_sf_type(sf_client, parent_object_type)
-    #         logger.debug(
-    #             f"Found {len(child_types)} child types for {parent_object_type}"
-    #         )
-
-    #         all_types.update(child_types)
-
-    #     # Always want to make sure user is grabbed for permissioning purposes
-    #     all_types.add(USER_OBJECT_TYPE)
-
-    #     logger.info(f"All object types: num={len(all_types)} list={all_types}")
-
-    #     # gc.collect()
-    #     return all_types
 
     def _yield_doc_batches(
         self,
@@ -673,7 +604,6 @@ class SalesforceConnector(
                 )
                 continue
 
-            # use the db to create a document we can yield
             doc = convert_sf_object_to_doc(
                 sf_db,
                 sf_object=parent_object,
@@ -682,7 +612,6 @@ class SalesforceConnector(
 
             doc.metadata["object_type"] = parent_type
 
-            # Add default attributes to the metadata
             for (
                 sf_attribute,
                 canonical_attribute,
@@ -697,8 +626,6 @@ class SalesforceConnector(
             docs_to_yield.append(doc)
             increment_parents_changed()
 
-            # memory usage is sensitive to the input length, so we're yielding immediately
-            # if the batch exceeds a certain byte length
             if (
                 len(docs_to_yield) >= self.batch_size
                 or docs_to_yield_bytes > SalesforceConnector.MAX_BATCH_BYTES
@@ -707,7 +634,6 @@ class SalesforceConnector(
                 docs_to_yield = []
                 docs_to_yield_bytes = 0
 
-                # observed a memory leak / size issue with the account table if we don't gc.collect here.
                 gc.collect()
 
         yield docs_to_yield
@@ -738,7 +664,6 @@ class SalesforceConnector(
             )
             gc.collect()
 
-            # Step 2 - load CSV's to sqlite
             object_type_to_csv_paths = SalesforceConnector.reconstruct_object_types(
                 temp_dir
             )
@@ -752,11 +677,9 @@ class SalesforceConnector(
                 logger.info(
                     "Processing object type %s (%s/%s)", object_type, i, total_types
                 )
-                # If path is None, it means it failed to fetch the csv
                 if csv_paths is None:
                     continue
 
-                # Go through each csv path and use it to update the db
                 for csv_path in csv_paths:
                     num_records = 0
                     with open(csv_path, "r", newline="", encoding="utf-8") as f:
@@ -804,7 +727,6 @@ class SalesforceConnector(
                 "Starting to process parent objects of types: %s", ctx.parent_types
             )
 
-            # Step 3 - extract and index docs
             def increment_parents_changed() -> None:
                 nonlocal parents_changed
                 parents_changed += 1
@@ -859,7 +781,6 @@ class SalesforceConnector(
             )
             gc.collect()
 
-            # Step 2 - load CSV's to sqlite
             changed_ids_to_type = SalesforceConnector._load_csvs_to_db(
                 temp_dir, False, sf_db
             )
@@ -870,7 +791,6 @@ class SalesforceConnector(
                 "Starting to process parent objects of types: %s", ctx.parent_types
             )
 
-            # Step 3 - extract and index docs
             docs_to_yield: list[Document | HierarchyNode] = []
             docs_to_yield_bytes = 0
 
@@ -890,15 +810,12 @@ class SalesforceConnector(
                 parent_relationship_fields_by_type=ctx.parent_reference_fields_by_type,
                 prefix_to_type=ctx.prefix_to_type,
             ):
-                # this yields back each changed parent record, where changed means
-                # the parent record itself or a child record was updated.
                 now = time.monotonic()
 
                 doc = self._build_parent_doc(parent_id, actual_parent_type, ctx)
                 if doc is None:
                     continue
 
-                # for this parent type, increment the counter on the stats object
                 type_to_processed[actual_parent_type] = (
                     type_to_processed.get(actual_parent_type, 0) + 1
                 )
@@ -908,8 +825,6 @@ class SalesforceConnector(
                 docs_to_yield.append(doc)
                 parents_changed += 1
 
-                # memory usage is sensitive to the input length, so we're yielding immediately
-                # if the batch exceeds a certain byte length
                 if (
                     len(docs_to_yield) >= self.batch_size
                     or docs_to_yield_bytes > SalesforceConnector.MAX_BATCH_BYTES
@@ -918,7 +833,6 @@ class SalesforceConnector(
                     docs_to_yield = []
                     docs_to_yield_bytes = 0
 
-                    # observed a memory leak / size issue with the account table if we don't gc.collect here.
                     gc.collect()
 
                 processed = num_examined
@@ -968,8 +882,6 @@ class SalesforceConnector(
             ctx.parent_to_relationship_fields[parent_type],
         )
 
-        # NOTE(rkuo): does using the parent last modified make sense if the update
-        # is being triggered because a child object changed?
         primary_owner_list: list[BasicExpertInfo] | None = None
         if "LastModifiedById" in record:
             try:
@@ -997,7 +909,6 @@ class SalesforceConnector(
 
         doc.metadata["object_type"] = parent_type
 
-        # Add default attributes to the metadata
         for (
             sf_attribute,
             canonical_attribute,
@@ -1022,48 +933,33 @@ class SalesforceConnector(
 
         full_sync = start is None and end is None
 
-        # Step 1 - make a list of all the types to download (parent + direct child + USER_OBJECT_TYPE)
         ctx = self._describe_parent_types(parent_object_list, sf_client)
         ctx.prefix_to_type = _get_prefix_to_type(sf_client)
         parent_types = ctx.parent_types
         child_types = ctx.child_types
         type_to_queryable_fields = ctx.type_to_queryable_fields
 
-        # for a given object, the fields reference parent objects
         parent_reference_fields_by_type: dict[str, dict[str, list[str]]] = {}
 
         all_types: set[str] = set(parent_types)
         all_types.update(child_types)
 
-        # NOTE(rkuo): should this be an implicit parent type?
-        all_types.add(USER_OBJECT_TYPE)  # Always add User for permissioning purposes
-        all_types.add(ACCOUNT_OBJECT_TYPE)  # Always add Account for reference purposes
+        all_types.add(USER_OBJECT_TYPE)
+        all_types.add(ACCOUNT_OBJECT_TYPE)
 
         logger.info("All object types: num=%s list=%s", len(all_types), all_types)
 
-        # 1.1 - Detect all fields in child types which reference a parent type.
-        # build dicts to detect relationships between parent and child
         for child_type in child_types.union(_ESSENTIAL_TYPES):
-            # onyx_sf_type = OnyxSalesforceType(child_type, sf_client)
             parent_reference_fields = sf_client.get_parent_reference_fields(
                 child_type, parent_types
             )
 
             parent_reference_fields_by_type[child_type] = parent_reference_fields
 
-        # Only add time filter if there is at least one object of the type
-        # in the database. We aren't worried about partially completed object update runs
-        # because this occurs after we check for existing csvs which covers this case
-        # NOTE(rkuo):
         all_types_to_filter: dict[str, bool] = {}
         for sf_type in all_types:
-            # onyx_sf_type = OnyxSalesforceType(sf_type, sf_client)
-
-            # NOTE(rkuo): I'm not convinced it makes sense to restrict filtering at all
-            # all_types_to_filter[sf_type] = sf_db.object_type_count(sf_type) > 0
             all_types_to_filter[sf_type] = not full_sync
 
-        # Step 1.2 - bulk download the CSV's for each object type
         SalesforceConnector._download_object_csvs(
             all_types_to_filter,
             type_to_queryable_fields,
@@ -1086,20 +982,13 @@ class SalesforceConnector(
         parent_reference_fields_by_type."""
         parent_types = set(parent_object_list)
         child_types: set[str] = set()
-        parent_to_child_types: dict[
-            str, set[str]
-        ] = {}  # map from parent to child types
-        child_to_parent_types: dict[
-            str, set[str]
-        ] = {}  # map from child to parent types
+        parent_to_child_types: dict[str, set[str]] = {}
+        child_to_parent_types: dict[str, set[str]] = {}
 
         type_to_queryable_fields: dict[str, set[str]] = {}
 
-        parent_to_child_relationships: dict[
-            str, set[str]
-        ] = {}  # map from parent to child relationships
+        parent_to_child_relationships: dict[str, set[str]] = {}
 
-        # keyed by parent then relationship: relationship names repeat across parents
         parent_to_relationship_fields: dict[str, dict[str, SalesforceChildFields]] = {}
 
         parent_child_names_to_relationships: dict[str, str] = {}
@@ -1108,12 +997,9 @@ class SalesforceConnector(
             "Parent object types: num=%s list=%s", len(parent_types), parent_types
         )
         for parent_type in parent_types:
-            # parent_onyx_sf_type = OnyxSalesforceType(parent_type, sf_client)
-
             custom_fields: list[str] | None = []
             associations_config: dict[str, list[str]] | None = None
 
-            # Set queryable fields for parent type
             if self.custom_query_config:
                 custom_fields, associations_config = (
                     _extract_fields_and_associations_from_config(
@@ -1122,22 +1008,15 @@ class SalesforceConnector(
                 )
                 custom_fields = custom_fields or []
 
-                # Get custom fields for parent type
                 field_set = set(custom_fields)
-                # used during doc conversion
-                # field_set.add(NAME_FIELD) # does not always exist
                 field_set.add(ID_FIELD)
                 field_set.add(MODIFIED_FIELD)
-                # Like NAME_FIELD, CreatedDate isn't on every sobject; only
-                # request it when present so it can't break the whole SOQL query.
                 if CREATED_FIELD in sf_client.get_queryable_fields_by_type(parent_type):
                     field_set.add(CREATED_FIELD)
 
-                # Use only the specified fields
                 type_to_queryable_fields[parent_type] = field_set
                 logger.info("Using custom fields for %s: %s", parent_type, field_set)
             else:
-                # Use all queryable fields
                 type_to_queryable_fields[parent_type] = (
                     sf_client.get_queryable_fields_by_type(parent_type)
                 )
@@ -1170,27 +1049,19 @@ class SalesforceConnector(
             parent_to_relationship_fields[parent_type] = {}
 
             for child_type, child_relationship in child_types_working.items():
-                # onyx_sf_type = OnyxSalesforceType(child_type, sf_client)
-
-                # map parent name to child name
                 parent_to_child_types[parent_type].add(child_type)
 
-                # reverse map child name to parent name
                 if child_type not in child_to_parent_types:
                     child_to_parent_types[child_type] = set()
                 child_to_parent_types[child_type].add(parent_type)
 
-                # map parent name to child relationship
                 parent_to_child_relationships[parent_type].add(child_relationship)
 
-                # map relationship to the child's queryable and sortable fields
                 child_fields = sf_client.get_child_fields_by_type(child_type)
                 if config_fields := (
                     associations_config and associations_config.get(child_type)
                 ):
                     field_set = set(config_fields)
-                    # these are expected and used during doc conversion
-                    # field_set.add(NAME_FIELD) # does not always exist
                     field_set.add(ID_FIELD)
                     field_set.add(MODIFIED_FIELD)
                     child_fields = SalesforceChildFields(
@@ -1222,7 +1093,6 @@ class SalesforceConnector(
             "Final child object types: num=%s list=%s", len(child_types), child_types
         )
 
-        # Ensure User and Account have queryable fields if they weren't already processed
         for essential_type in _ESSENTIAL_TYPES:
             if essential_type not in type_to_queryable_fields:
                 type_to_queryable_fields[essential_type] = (
@@ -1258,7 +1128,6 @@ class SalesforceConnector(
         self, start: SecondsSinceUnixEpoch, end: SecondsSinceUnixEpoch
     ) -> GenerateDocumentsOutput:
         """Poll source will synchronize updated parent objects one by one."""
-        # Always use a temp directory - see comment in load_from_state()
         with tempfile.TemporaryDirectory() as temp_dir:
             yield from self._delta_sync(temp_dir, start, end)
 
@@ -1279,7 +1148,7 @@ class SalesforceConnector(
         and archived records; child relationships and fields come from the same
         describe step (blacklist, Attachments, custom_query_config).
         """
-        targets: dict[str, str] = {}  # document id -> record id
+        targets: dict[str, str] = {}
         for failure in errors:
             if failure.failed_document is None:
                 continue
@@ -1299,11 +1168,9 @@ class SalesforceConnector(
         if not targets:
             return
 
-        # the key prefix of a record id names its object type; SOQL names
-        # are case-insensitive, so match configured types the same way
         prefix_to_type = _get_prefix_to_type(self.sf_client)
         configured_types = {t.lower(): t for t in self.parent_object_list}
-        target_types: dict[str, str] = {}  # document id -> parent type
+        target_types: dict[str, str] = {}
         for document_id, record_id in targets.items():
             object_type = prefix_to_type.get(record_id[:_SF_KEY_PREFIX_LENGTH])
             parent_type = (
@@ -1379,11 +1246,7 @@ class SalesforceConnector(
     ) -> GenerateSlimDocumentOutput:
         doc_metadata_list: list[SlimDocument | HierarchyNode] = []
         for parent_object_type in self.parent_object_list:
-            # parent_object_type comes from connector config; SOQL has no
-            # parameter binding for table identifiers, so validate it.
             validate_sf_identifier(parent_object_type)
-            # CreatedDate isn't on every sobject; only request it when present so
-            # it can't break the whole SOQL query. Checked once per parent type.
             has_created_field = (
                 CREATED_FIELD
                 in self.sf_client.get_queryable_fields_by_type(parent_object_type)
@@ -1413,7 +1276,6 @@ class SalesforceConnector(
         """
 
         try:
-            # Attempt to fetch a small batch of objects (arbitrary endpoint) to verify credentials
             self.sf_client.describe()
         except Exception as e:
             raise ConnectorMissingCredentialError(

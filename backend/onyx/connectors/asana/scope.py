@@ -12,7 +12,6 @@ from onyx.connectors.asana.source_operations import (
 from onyx.connectors.exceptions import ConnectorValidationError
 from onyx.connectors.models import fit_summary
 
-# Workspaces a not-found row names, so it stays within three lines.
 _MAX_LISTED_WORKSPACES: int = 3
 
 

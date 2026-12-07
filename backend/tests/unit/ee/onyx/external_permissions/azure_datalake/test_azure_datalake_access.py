@@ -55,7 +55,6 @@ PRINCIPALS_MODULE = "ee.onyx.external_permissions.azure_datalake.principals"
 EVERYONE_GROUP = f"entra_tenant_everyone:{TENANT}"
 ROOT_ACL = access("user::rwx,group::---,other::--x")
 PRIVATE_FILE = "user::rw-,group::r--,other::---"
-# Every file: the owner reads it, and so does the RBAC group.
 BASE_EMAILS = {"owner@onyx.app"}
 BASE_GROUPS = {RBAC_GROUP}
 EXCLUSION_GROUP_EMAILS: list[str] = [
@@ -138,8 +137,6 @@ def _walk(acls: dict[str, AzureDataLakeAccessControl]) -> dict[str, ExternalAcce
         ("00-private/private.txt", set(), set()),
         ("10-named-user/named-user.txt", {"raunak@onyx.app"}, set()),
         ("20-group-a/group-a.txt", set(), {GROUP_A}),
-        # Traverse through group A and read through group B: only members of
-        # both read it.
         ("30-cross-group/cross-group.txt", {"raunak@onyx.app"}, set()),
         ("40-mask/masked.txt", set(), set()),
         ("55-other-no-traverse/other-blocked.txt", set(), set()),
@@ -160,7 +157,6 @@ def test_fixture_matrix(
 def test_other_is_the_tenant_everyone_group() -> None:
     result: ExternalAccess = _walk(_matrix())["50-other/other-readable.txt"]
 
-    # The tenant holds the owner and the RBAC group's members.
     assert result.external_user_emails == set()
     assert result.external_user_group_ids == {EVERYONE_GROUP}
 
@@ -182,7 +178,6 @@ def test_other_minus_a_group_is_an_exclusion_group_of_the_tenant() -> None:
 
 def test_users_over_the_cap_fail_closed(monkeypatch: pytest.MonkeyPatch) -> None:
     acls = _matrix()
-    # The owner and Raunak.
     monkeypatch.setattr(ExternalAccess, "MAX_NUM_ENTRIES", 1)
     resolver = _resolver(acls)
     name = "10-named-user/named-user.txt"
@@ -200,7 +195,6 @@ def test_walk_across_pages_reads_missing_ancestors_again() -> None:
     resolver.page_access([directory("20-group-a")])
     resolver.page_access([directory("30-cross-group")])
 
-    # The next page starts inside a directory the walk already left.
     result = resolver.page_access([file("20-group-a/group-a.txt")])[
         "20-group-a/group-a.txt"
     ]
@@ -216,7 +210,6 @@ def test_deleted_path_stays_private() -> None:
         "00-private/private.txt"
     ]
 
-    # RBAC readers still read it if it comes back; the ACL grants nothing.
     assert result.external_user_emails == BASE_EMAILS
     assert result.external_user_group_ids == BASE_GROUPS
 
@@ -252,7 +245,6 @@ def test_container_and_directory_access() -> None:
     named = resolver.directory_access("10-named-user")
 
     assert root.external_user_group_ids == BASE_GROUPS | {GROUP_A}
-    # Listing needs read on the directory; Raunak has only execute.
     assert named.external_user_emails == BASE_EMAILS
     assert named.external_user_group_ids == BASE_GROUPS
 
@@ -264,7 +256,6 @@ def _granted(
 
 
 def test_owner_class_matches_first() -> None:
-    # The owner lacks read, so a group that grants it does not help them.
     granted = _granted(
         f"user::-wx,group::---,group:{GROUP_A}:r--,mask::r--,other::r--",
         AclBit.READ,
@@ -300,7 +291,6 @@ def test_group_entries_union_and_do_not_fall_through_to_other() -> None:
         {
             user_term(OWNER),
             group_term(GROUP_A),
-            # Members of B match B's entry, unless A also holds them.
             everyone_term(excluded_groups={GROUP_B}),
         }
     )
@@ -347,9 +337,7 @@ def test_permissions_string_without_acl() -> None:
 @pytest.mark.parametrize(
     "acl",
     [
-        # A mask entry without its fields.
         "user::rwx,group::r-x,mask,other::---",
-        # An entry type Onyx does not know.
         f"user::rwx,principal:{RAUNAK}:r--,other::---",
     ],
 )
@@ -376,7 +364,6 @@ def test_group_shared_by_both_sides_stays_a_group() -> None:
         [directory("20-group-a"), file("20-group-a/group-a.txt")]
     )["20-group-a/group-a.txt"]
 
-    # No user of group A is listed: the group stays whole.
     assert "raunak@onyx.app" not in result.external_user_emails
     assert ADMIN not in result.external_user_emails
 
@@ -401,7 +388,6 @@ def test_an_exclusion_of_an_unreadable_group_syncs_empty() -> None:
         group.id: group.user_emails for group in tenant_groups(ops, {exclusion_group})
     }
 
-    # Raunak is in group A, so counting A as empty would let him read.
     assert synced[exclusion_group] == []
 
 
@@ -453,13 +439,11 @@ def test_a_deny_assignment_also_overrides_acl_access() -> None:
 
     result = resolver.page_access(paths)["10-named-user/named-user.txt"]
 
-    # Raunak's named-user ACL entry grants read, but the deny wins.
     assert result.external_user_emails == BASE_EMAILS
 
 
 def test_a_group_intersection_over_the_entry_limit_fails_closed() -> None:
     acls = _matrix()
-    # Raunak is in both groups, so any shared member is over a limit of 0.
     resolver = AzureDataLakeAccessResolver(fake_ops(acls), ACCOUNT, CONTAINER)
     paths = [
         directory(name) if not name.endswith(".txt") else file(name)
@@ -478,7 +462,6 @@ def test_users_and_groups_over_the_entry_limit_fail_closed(
 ) -> None:
     acls = _matrix()
     monkeypatch.setattr(ExternalAccess, "MAX_NUM_ENTRIES", 1)
-    # The owner's email and the RBAC group: 2 entries, 1 user.
     paths = [
         directory(name) if not name.endswith(".txt") else file(name)
         for name in sorted(acls)

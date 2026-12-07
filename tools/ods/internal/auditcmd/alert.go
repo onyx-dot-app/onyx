@@ -20,7 +20,6 @@ type AuditAlertOptions struct {
 	Failing   string
 }
 
-// newAuditAlertCommand creates the `ods audit alert` subcommand.
 func newAuditAlertCommand() *cobra.Command {
 	opts := &AuditAlertOptions{}
 
@@ -83,8 +82,6 @@ func runAuditAlert(opts *AuditAlertOptions, stdout io.Writer) error {
 			return err
 		}
 	}
-	// Print the recorded alerts even after a failed sync, so they still get
-	// announced.
 	enc := json.NewEncoder(stdout)
 	enc.SetIndent("", "  ")
 	if err := enc.Encode(alerts); err != nil {

@@ -18,8 +18,6 @@ import (
 // FileName is the manifest's name inside the install root.
 const FileName = "install-state.json"
 
-// pristineDirName holds the as-written copies of managed files, keyed by
-// their DestRel paths, inside the install root.
 const pristineDirName = ".onyx-cli-pristine"
 
 // SchemaVersion is the current manifest schema.

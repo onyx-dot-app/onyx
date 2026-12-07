@@ -55,9 +55,6 @@ if TYPE_CHECKING:
 logger = setup_logger()
 
 
-# A full collection costs about 0.1 s in a loaded worker. One follows every
-# spreadsheet (openpyxl leaves cycles) and otherwise at most one per interval,
-# which bounds the cyclic garbage the other parsers leave in a long-lived worker.
 GC_COLLECT_INTERVAL_SECONDS = 10.0
 _last_gc_collect_at = 0.0
 
@@ -78,11 +75,6 @@ def get_markitdown_converter() -> "MarkItDown":
 
     if _MARKITDOWN_CONVERTER is None:
         from markitdown import MarkItDown
-
-        # Patch this function to effectively no-op because we were seeing this
-        # module take an inordinate amount of time to convert charts to markdown,
-        # making some powerpoint files with many or complicated charts nearly
-        # unindexable.
         from markitdown.converters._pptx_converter import PptxConverter
 
         setattr(  # noqa: B010
@@ -135,7 +127,7 @@ def is_macos_resource_fork_file(file_name: str) -> bool:
 def to_bytesio(stream: IO[bytes]) -> BytesIO:
     if isinstance(stream, BytesIO):
         return stream
-    data = stream.read()  # consumes the stream!
+    data = stream.read()
     return BytesIO(data)
 
 
@@ -160,9 +152,7 @@ def load_files_from_zip(
             ) or file_info.filename == ONYX_METADATA_FILENAME:
                 continue
 
-            # zipfile caps each read at the declared size checked above.
             with zip_file.open(file_info.filename, "r") as subfile:
-                # Try to match by exact filename first
                 yield file_info, subfile
 
 
@@ -204,7 +194,6 @@ def read_text_file(
     metadata = {}
     file_content_raw = ""
     for ind, line in enumerate(file):
-        # decode
         try:
             line = line.decode(encoding) if isinstance(line, bytes) else line
         except UnicodeDecodeError:
@@ -214,7 +203,6 @@ def read_text_file(
                 else line
             )
 
-        # optionally parse metadata in the first line
         if ind == 0 and not ignore_onyx_metadata:
             potential_meta = _extract_onyx_metadata(line)
             if potential_meta is not None:
@@ -273,7 +261,6 @@ def _read_pdf_pages(
     metadata: dict[str, Any] = {}
     extracted_images: list[tuple[bytes, str]] = []
     try:
-        # Read once: the text extractor and the metadata/image reader share these bytes.
         file_bytes = file.read()
         pdf_reader = PdfReader(io.BytesIO(file_bytes))
 
@@ -300,7 +287,6 @@ def _read_pdf_pages(
                 )
                 return [], metadata, []
 
-        # Basic PDF metadata
         if pdf_reader.metadata is not None:
             for key, value in pdf_reader.metadata.items():
                 clean_key = key.lstrip("/")
@@ -311,8 +297,6 @@ def _read_pdf_pages(
                 ):
                     metadata[clean_key] = ", ".join(value)
 
-        # PDFium can hard-abort or hang on a malformed PDF (uncatchable in-process),
-        # so run it isolated; a crash, timeout, or PdfiumError falls back to pypdf.
         try:
             if isolate_pdfium:
                 pages = run_in_isolated_process(
@@ -339,7 +323,6 @@ def _read_pdf_pages(
                 if image_callback is None:
                     extracted_images.extend(images)
                 else:
-                    # Stream each image out immediately
                     for img_bytes, image_name in images:
                         image_callback(img_bytes, image_name)
             except Exception:
@@ -348,15 +331,8 @@ def _read_pdf_pages(
         return pages, metadata, extracted_images
 
     except PdfStreamError as e:
-        # Malformed/truncated PDF content — a per-document content issue, not
-        # a platform bug. The function returns empty text and the connector
-        # continues with the next doc; no need to ship a stack trace to
-        # Sentry for every corrupt file we encounter.
         logger.warning("Invalid PDF file, skipping content extraction: %s", e)
     except Exception as e:
-        # Unknown PDF parsing failure — elevate just the message, not a
-        # traceback, for the same reason. Callers treat empty text as a
-        # non-fatal skip.
         logger.warning("Failed to read PDF, skipping content extraction: %s", e)
 
     return [], metadata, []
@@ -449,7 +425,6 @@ def read_docx_file(
             e,
         )
 
-        # May be an invalid docx, but still a valid text file
         file.seek(0)
         encoding = detect_encoding(file)
         text_content_raw, _ = read_text_file(
@@ -462,7 +437,6 @@ def read_docx_file(
     if extract_images:
         if image_callback is None:
             return doc.markdown, list(extract_docx_images(to_bytesio(file)))
-        # If a callback is provided, iterate and stream images without accumulating
         try:
             for img_file_bytes, img_file_name in extract_docx_images(to_bytesio(file)):
                 image_callback(img_file_bytes, img_file_name)
@@ -671,7 +645,6 @@ def xlsx_sheet_extraction(
     sheets: list[tuple[str, str]] = []
     try:
         for sheet in workbook.worksheets:
-            # Declared dimensions can be different to what is actually there
             ro_sheet = cast(ReadOnlyWorksheet, sheet)
             ro_sheet.reset_dimensions()
             csv_text = _sheet_to_csv(ro_sheet.iter_rows(values_only=True))
@@ -745,7 +718,6 @@ def eml_to_text(file: IO[Any]) -> str:
         message = parser.parse(text_file)
     finally:
         try:
-            # Keep underlying upload handle open for downstream consumers.
             raw_file = text_file.detach()
         except Exception as detach_error:
             logger.warning(
@@ -835,10 +807,9 @@ def extract_file_text_locally(
     """
     extension_to_function: dict[str, Callable[[IO[Any]], str]] = {
         ".pdf": lambda f: pdf_to_text(f, isolate_pdfium=isolate_pdfium),
-        ".docx": lambda f: read_docx_file(f, file_name)[0],  # no images
+        ".docx": lambda f: read_docx_file(f, file_name)[0],
         ".pptx": lambda f: pptx_to_text(f, file_name),
         ".xlsx": lambda f: xlsx_to_text(f, file_name),
-        # openpyxl reads macro-enabled workbooks like any other.
         ".xlsm": lambda f: xlsx_to_text(f, file_name),
         ".eml": eml_to_text,
         ".epub": epub_to_text,
@@ -852,7 +823,6 @@ def extract_file_text_locally(
         file.seek(0)
         return func(file)
 
-    # If unknown extension, maybe it's a text file
     file.seek(0)
     if is_text_file(file):
         return file_io_to_text(file)
@@ -869,7 +839,6 @@ class PagedText(NamedTuple):
     paged: bool
 
 
-# The marker that markitdown writes before each slide of a PowerPoint file.
 _SLIDE_MARKER = re.compile(r"^<!-- Slide number: \d+ -->$\n?", re.MULTILINE)
 
 
@@ -905,7 +874,6 @@ def extract_text_pages(file: IO[Any], file_name: str) -> PagedText:
             before_first, *slides = _SLIDE_MARKER.split(pptx_to_text(file, file_name))
             if not slides:
                 return PagedText([before_first], paged=False)
-            # Any text before the first marker belongs to the first slide.
             return PagedText([before_first + slides[0], *slides[1:]], paged=True)
         if extension in OnyxFileExtensions.SPREADSHEET_EXTENSIONS:
             return PagedText(
@@ -986,7 +954,6 @@ def _collect_garbage_if_due(file_name: str, content_type: str | None) -> None:
         and now - _last_gc_collect_at < GC_COLLECT_INTERVAL_SECONDS
     ):
         return
-    # Racing threads may both collect. The duplicate is harmless.
     _last_gc_collect_at = now
     logger.info("Unreachable objects: %s", gc.collect())
 
@@ -1018,20 +985,13 @@ def _extract_text_and_images(
                 "Failed to process with Unstructured: %s. Falling back to normal processing.",
                 str(e),
             )
-            file.seek(0)  # Reset file pointer just in case
+            file.seek(0)
 
-    # When we upload a document via a connector or MyDocuments, we extract and store the content of files
-    # with content types in UploadMimeTypes.DOCUMENT_MIME_TYPES as plain text files.
-    # As a result, the file name extension may differ from the original content type.
-    # We process files with a plain text content type first to handle this scenario.
     if content_type in OnyxMimeTypes.TEXT_MIME_TYPES:
         return extract_result_from_text_file(file)
 
-    # Default processing
     try:
         extension = get_file_ext(file_name)
-        # One setting read per file. With extraction off, no image is decoded
-        # for any format, which is what lets upload validation skip its caps.
         extract_images = get_image_extraction_and_analysis_enabled()
 
         if extension == ".docx":
@@ -1091,12 +1051,9 @@ def _extract_text_and_images(
                 metadata={},
             )
 
-        # If we reach here and it's a recognized text extension
         if extension in OnyxFileExtensions.PLAIN_TEXT_EXTENSIONS:
             return extract_result_from_text_file(file)
 
-        # If it's an image file or something else, we do not parse embedded images from them
-        # just return empty text
         return ExtractionResult(text_content="", embedded_images=[], metadata={})
 
     except Exception as e:

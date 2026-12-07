@@ -11,10 +11,6 @@ let config = getDefaultConfig(__dirname);
 // block its dev-only node_modules from the crawl to avoid Haste/duplicate-module collisions.
 const sharedRoot = path.resolve(__dirname, "../web/lib/shared");
 
-// Bundle Mode emits worklet modules under react-native-worklets/.worklets after the initial
-// crawl, so Metro can't hash them and throws "Failed to get the SHA-1". Watching the folder isn't
-// enough on its own — the actual fix is Software Mansion's official metro patch
-// (patches/metro@0.84.4.patch; see patches/README.md and metro#330).
 const workletsDir = path.resolve(
   __dirname,
   "node_modules/react-native-worklets/.worklets",
@@ -22,9 +18,7 @@ const workletsDir = path.resolve(
 
 config.watchFolders = [...(config.watchFolders ?? []), sharedRoot, workletsDir];
 
-// Resolve shared's subpath exports ("./nativewind-theme", "./native").
 config.resolver.unstable_enablePackageExports = true;
-// Anchor resolution to mobile/node_modules (single React/RN copy).
 config.resolver.nodeModulesPaths = [path.resolve(__dirname, "node_modules")];
 
 const blockShared = /[/\\]web[/\\]lib[/\\]shared[/\\]node_modules[/\\].*/;
@@ -49,6 +43,4 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
   return context.resolveRequest(context, moduleName, platform);
 };
 
-// withNativeWind LAST: it returns a new config that preserves watchFolders verbatim and wraps
-// (chains to) the bundle-mode resolveRequest above — so the .worklets routing survives.
 module.exports = withNativeWind(config, { input: "./src/global.css" });

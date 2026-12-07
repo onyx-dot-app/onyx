@@ -5,19 +5,13 @@
  * with built-in component props. Prefer using component props over custom CSS.
  */
 
-/* -----------------------------------------------------------------------------
- * Plan Card
- * -------------------------------------------------------------------------- */
-
 .plan-card {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  /* Let parent's align-items: stretch handle the height */
   align-self: stretch;
 }
 
-/* Override Card's inner Section to grow and fill the card */
 .plan-card > div {
   display: flex;
   flex-direction: column;
@@ -61,10 +55,6 @@
   flex-shrink: 0;
 }
 
-/* -----------------------------------------------------------------------------
- * Other Billing Components
- * -------------------------------------------------------------------------- */
-
 .billing-payment-card {
   min-width: 17.5rem;
   flex: 1;
@@ -96,10 +86,6 @@
   border-radius: 0.5rem;
   color: var(--status-success-05);
 }
-
-/* -----------------------------------------------------------------------------
- * Checkout View
- * -------------------------------------------------------------------------- */
 
 .billing-option {
   width: 14rem;

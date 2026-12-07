@@ -57,7 +57,6 @@ import { ResearchAgentRenderer } from "@/lib/timeline/chat/renderers/deepresearc
 import { WebSearchToolRenderer } from "@/lib/timeline/chat/renderers/search/WebSearchToolRenderer";
 import { InternalSearchToolRenderer } from "@/lib/timeline/chat/renderers/search/InternalSearchToolRenderer";
 
-// Different types of chat packets using discriminated unions
 interface GroupedPackets {
   packets: Packet[];
 }
@@ -157,7 +156,6 @@ function isDeepResearchPlanPacket(packet: Packet) {
 }
 
 function isResearchAgentPacket(packet: Packet) {
-  // Check for any packet type that indicates a research agent group
   return (
     packet.obj.type === PacketType.RESEARCH_AGENT_START ||
     packet.obj.type === PacketType.INTERMEDIATE_REPORT_START ||
@@ -174,7 +172,6 @@ export function findRenderer(
   if (packets.some(isChatPacket)) {
     return MessageTextRenderer;
   }
-  // Deep research groups can also hold reasoning and fetch packets.
   if (packets.some(isDeepResearchPlanPacket)) {
     return DeepResearchPlanRenderer;
   }
@@ -205,7 +202,6 @@ export function findRenderer(
   if (packets.some(isPublishFilesToolPacket)) {
     return PublishFilesToolRenderer;
   }
-  // Spawns of one turn, which the timeline groups into one step
   if (packets.filter(isSpawnPacket).length > 1) {
     return AgentGroupRenderer;
   }
@@ -259,8 +255,6 @@ export type RunStepKind =
   | "image"
   | "memory";
 
-// Built on first use: a renderer that draws nested steps imports this
-// module, so not all renderers are defined while it loads.
 let runStepKinds: Map<MessageRenderer<any, any>, RunStepKind> | null = null;
 
 function getRunStepKinds(): Map<MessageRenderer<any, any>, RunStepKind> {
@@ -301,7 +295,6 @@ export function runStepKind(packets: Packet[]): RunStepKind | null {
   return getRunStepKinds().get(renderer) ?? null;
 }
 
-// Props interface for RendererComponent
 interface RendererComponentProps {
   packets: Packet[];
   nestedCalls: NestedCall[];
@@ -316,7 +309,6 @@ interface RendererComponentProps {
   children: (result: RendererOutput) => JSX.Element;
 }
 
-// Custom comparison to prevent unnecessary re-renders
 function areRendererPropsEqual(
   prev: RendererComponentProps,
   next: RendererComponentProps
@@ -334,7 +326,6 @@ function areRendererPropsEqual(
   );
 }
 
-// React component wrapper that directly uses renderer components
 export const RendererComponent = memo(function RendererComponent({
   packets,
   nestedCalls,

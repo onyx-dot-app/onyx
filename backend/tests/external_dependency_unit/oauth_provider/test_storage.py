@@ -644,7 +644,6 @@ async def test_access_token_does_not_resolve_in_other_tenant(
     ("approved", "granted"),
     [
         (["read:search", "read:chat"], ("read:search", "read:chat")),
-        # A consent page opened before read:chat was added.
         (["read:search"], ("read:search",)),
         (["read:chat"], None),
     ],

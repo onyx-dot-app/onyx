@@ -13,7 +13,6 @@ import {
 import type { NestedCall } from "@/lib/timeline/chat/packetHelpers";
 import type { RunStepProps } from "@/lib/timeline/components/RunStep";
 
-// Each row shows its status as text, so a test reads how a row ended.
 jest.mock("@/lib/timeline/components/RunStep", () => ({
   RunStep: ({ status, title, body }: RunStepProps) => (
     <article aria-label={String(title)}>

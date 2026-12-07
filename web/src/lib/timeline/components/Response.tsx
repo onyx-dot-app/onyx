@@ -88,13 +88,9 @@ function useTurnCursor(
 
     let frame: number | null = null;
     let shown = false;
-    // Where the cursor rests: its last marker's place, and the marker's kind.
     let target: Point | null = null;
     let targetKind: string | null = null;
-    // Where the cursor is drawn.
     let drawn: Point = { x: 0, y: 0 };
-    // A glide eases from where it started to the target, so it lands smoothly
-    // also on a marker that moves, such as one under a run card that opens.
     let glide: { from: Point; start: number } | null = null;
 
     const draw = (to: Point, now: number) => {
@@ -104,7 +100,6 @@ function useTurnCursor(
         if (progress >= 1) {
           glide = null;
         } else {
-          // Ease out (cubic).
           const eased = 1 - (1 - progress) ** 3;
           drawn = {
             x: glide.from.x + (to.x - glide.from.x) * eased,
@@ -127,17 +122,12 @@ function useTurnCursor(
       );
       const anchor = anchors.item(anchors.length - 1);
       const kind = anchor?.getAttribute(RESPONSE_CURSOR_ANCHOR_ATTRIBUTE);
-      // The root's `data-cursor-hidden`, or a last marker of kind "hidden"
-      // (text that streams into an open code block), says it may not show.
       if (root.hasAttribute("data-cursor-hidden") || kind === "hidden") {
         hide();
         return;
       }
       const now = performance.now();
       if (!anchor) {
-        // The root's `data-working` says the turn still works: a shown
-        // cursor rests at the last marker's place, ending a glide toward it,
-        // until the next marker arrives or the turn ends.
         if (!target || !shown || !root.hasAttribute("data-working")) {
           hide();
           return;
@@ -150,15 +140,12 @@ function useTurnCursor(
       }
       const reduced = prefersReducedMotion();
       if (reduced || !shown) {
-        // Reduced motion (also turned on mid-glide), or a cursor that
-        // appears: it goes straight to its marker.
         glide = null;
       } else if (kind !== targetKind) {
         glide = { from: drawn, start: now };
       }
       const rootRect = root.getBoundingClientRect();
       const anchorRect = anchor.getBoundingClientRect();
-      // Physical offsets: the cursor sits at `left-0`, in any direction.
       target = {
         x: anchorRect.left - rootRect.left,
         y: anchorRect.top - rootRect.top,
@@ -231,8 +218,6 @@ export function ResponseCursorScope({
         data-cursor-hidden={hidden || undefined}
       >
         {children}
-        {/* The outer element places and fades the cursor; the inner one
-            pulses. A pulse animates opacity, which would override the fade. */}
         <span
           ref={cursorRef}
           data-testid="response-cursor"
@@ -260,10 +245,6 @@ export function ResponseCursorScope({
  */
 export function Response({ items, working = false }: ResponseProps) {
   const [initialKeys] = useState(() => new Set(items.map((item) => item.key)));
-  // The keys of the previous render, and the text that took the cursor
-  // item's place in the last change. They update together: a state update
-  // during render renders again before children mount, so the decision must
-  // survive into the render that mounts the new text.
   const [keyState, setKeyState] = useState<{
     keys: React.Key[];
     replacingCursor: ReadonlySet<React.Key>;
@@ -306,9 +287,6 @@ export function Response({ items, working = false }: ResponseProps) {
             (!initialKeys.has(item.key) &&
               !keyState.replacingCursor.has(item.key));
           return (
-            // An arriving item opens the column's gap above it with its
-            // height, so what sits below it (the cursor too) slides down
-            // instead of jumping by the gap first.
             <div
               key={item.key}
               className={cn(
@@ -322,8 +300,6 @@ export function Response({ items, working = false }: ResponseProps) {
               )}
             >
               <Presence appear={appear} grow>
-                {/* Every item but a run card punches in to the run card's
-                    content. */}
                 <ResponseInset flush={item.flush}>{item.node}</ResponseInset>
               </Presence>
             </div>

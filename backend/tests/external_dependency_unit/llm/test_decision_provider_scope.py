@@ -93,7 +93,6 @@ def test_decision_provider_is_its_own_row(transaction: Session) -> None:
         discovered_models={name: True},
     )
     assert decision.purpose == LLMProviderPurpose.DECISION
-    # A chat-capable decision model carries only the decision capability.
     assert _flows_by_name(transaction, decision.id) == {name: {"decision"}}
     model = transaction.scalar(
         select(ModelConfiguration).where(
@@ -102,7 +101,6 @@ def test_decision_provider_is_its_own_row(transaction: Session) -> None:
     )
     assert model is not None and model.is_visible is False
 
-    # Deselecting removes the model from the decision row.
     upsert_decision_provider(
         DecisionProviderUpsertRequest(
             id=decision.id,
@@ -115,7 +113,6 @@ def test_decision_provider_is_its_own_row(transaction: Session) -> None:
     transaction.expire_all()
     assert _flows_by_name(transaction, decision.id) == {}
 
-    # The chat provider API refuses the decision row.
     with pytest.raises(OnyxError, match="decision provider API"):
         upsert_llm_provider(
             LLMProviderUpsertRequest(
@@ -159,7 +156,6 @@ def test_zoom_decisions_and_scribe_are_separate_rows(transaction: Session) -> No
     }
     assert _flows_by_name(transaction, scribe.id) == {"scribe-live": {"stt"}}
 
-    # Rotating one row's key leaves the other's alone.
     upsert_decision_provider(
         DecisionProviderUpsertRequest(
             id=decisions.id,
@@ -177,7 +173,6 @@ def test_zoom_decisions_and_scribe_are_separate_rows(transaction: Session) -> No
     assert saved_scribe is not None and saved_scribe.api_key is not None
     assert saved_scribe.api_key.get_value(apply_mask=False) == "voice-key"
 
-    # Deleting the decision row keeps Zoom Scribe.
     remove_llm_provider(transaction, decisions.id)
     transaction.expire_all()
     assert transaction.get(LLMProvider, decisions.id) is None

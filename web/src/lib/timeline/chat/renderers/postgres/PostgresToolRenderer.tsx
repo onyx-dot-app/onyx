@@ -34,7 +34,6 @@ import {
   postgresQueryFolderId,
 } from "./postgresQueryChips";
 
-// A query has a handful of parts; show them all.
 const documentToSourceInfo = (doc: OnyxDocument): SourceInfo => ({
   id: doc.document_id,
   title: doc.semantic_identifier || doc.document_id,
@@ -101,7 +100,6 @@ export const PostgresToolRenderer: MessageRenderer<PostgresToolPacket, {}> = ({
     sourceName,
     folder?.title
   );
-  // A count (or a count grouped by a field) answers with a number.
   const query = start?.query ?? {};
   const listsDocuments =
     !(query.count === true || query.count === "true") && !query.group_by;
@@ -133,17 +131,11 @@ export const PostgresToolRenderer: MessageRenderer<PostgresToolPacket, {}> = ({
       doneStatus: endedLabel,
       supportsCollapsible: true,
       timelineLayout: "timeline",
-      // The same body as internal search: the query's parts, then the
-      // documents read, with a shimmer until they arrive. Nothing to open
-      // until the query arrives.
       content:
         chips.length === 0 && documents.length === 0 && !error ? null : (
           <Section alignItems="stretch" gap={1} height="auto">
             <RetrievalBody
               queries={chips.map((chip) => chip.label)}
-              // A count returns a number, not documents: it has no
-              // "Documents read" section, so no shimmer and no empty state.
-              // A failed query read none either.
               results={
                 listsDocuments && error === null
                   ? documents.map(documentToSourceInfo)

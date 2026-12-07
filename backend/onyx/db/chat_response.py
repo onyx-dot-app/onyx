@@ -101,7 +101,6 @@ from onyx.utils.logger import setup_logger
 from onyx.utils.postgres_sanitization import sanitize_json_like, sanitize_string
 
 logger = setup_logger()
-# The context of logs about the parked programs' dumps that checkpoints owned.
 CHECKPOINT_DUMP_CLEANUP = "parked program dumps"
 
 
@@ -198,8 +197,6 @@ def save_chat_turn(
     sanitized_message_text = (
         sanitize_string(message_text) if message_text else message_text
     )
-    # A content-free turn keeps the row and its token count, which comes from
-    # the real answer, but none of the conversation-derived parts.
     if persist_content:
         assistant_message.message = sanitized_message_text
         assistant_message.reasoning_tokens = (
@@ -213,7 +210,6 @@ def save_chat_turn(
         all_search_docs = {}
         emitted_citations = set()
     assistant_message.is_clarification = is_clarification
-    # Attribution, not content, so incognito keeps it.
     assistant_message.request_params = (
         request_params.model_dump(mode="json") if request_params is not None else None
     )
@@ -221,7 +217,6 @@ def save_chat_turn(
     if pre_answer_processing_time is not None:
         assistant_message.processing_duration_seconds = pre_answer_processing_time
 
-    # Stored token counts use a stable tokenizer across model changes.
     default_tokenizer = get_tokenizer(None, None)
     if sanitized_message_text:
         assistant_message.token_count = len(
@@ -248,8 +243,6 @@ def save_chat_turn(
                 if key in search_doc_key_to_id:
                     search_doc_ids_for_tool.append(search_doc_key_to_id[key])
                 else:
-                    # Displayed doc not in all_search_docs - create it
-                    # This can happen if displayed_docs contains docs not in search_docs
                     db_search_doc = create_db_search_doc(
                         server_search_doc=search_doc_py,
                         db_session=db_session,
@@ -264,7 +257,6 @@ def save_chat_turn(
     citation_number_to_search_doc_id: dict[int, int] = {}
 
     for citation_num, search_doc_py in citation_to_doc.items():
-        # Skip citations that weren't actually emitted (if emitted_citations is provided)
         if emitted_citations is not None and citation_num not in emitted_citations:
             continue
 
@@ -289,10 +281,6 @@ def save_chat_turn(
                     search_doc_py.document_id,
                 )
 
-            # Create the SearchDoc in the database
-            # NOTE: It's important that this maps to the saved DB Document ID, because
-            # the match-highlights are specific to this saved version, not any document that has
-            # the same document_id.
             db_search_doc = create_db_search_doc(
                 server_search_doc=search_doc_py,
                 db_session=db_session,
@@ -301,10 +289,8 @@ def save_chat_turn(
             db_search_doc_id = db_search_doc.id
             search_doc_key_to_id[search_doc_key] = db_search_doc_id
 
-        # Build mapping from citation number to search doc ID
         citation_number_to_search_doc_id[citation_num] = db_search_doc_id
 
-    # History restoration resolves citations through the response's sources.
     final_search_doc_ids = list(set(search_doc_key_to_id.values()))
     if final_search_doc_ids:
         add_search_docs_to_chat_message(
@@ -402,8 +388,6 @@ def save_chat_response_to_db(
         )
         dumps = finish_checkpoint__no_commit(session, message_id)
         processing_time = response.pre_answer_processing_time
-        # A run stopped before its answer has no answer start; it worked
-        # until the stop, so keep that time for the stopped header.
         if response.cancelled and processing_time is None:
             processing_time = max(
                 0.0,
@@ -464,7 +448,6 @@ def _child_responses(
         db_session.scalars(
             select(ChatMessage)
             .join(ranked, ranked.c.id == ChatMessage.id)
-            # Each root reads at most one run past its limit, to detect it.
             .where(ranked.c.rank <= MAX_AGENT_HISTORY_RUNS + 1)
             .options(
                 joinedload(ChatMessage.chat_session),
@@ -472,10 +455,8 @@ def _child_responses(
                     ChatMessage.invoking_tool_call
                 ),
                 selectinload(ChatMessage.response_items),
-                # The replay reads these tool calls' search docs.
                 selectinload(ChatMessage.tool_calls).selectinload(ToolCall.search_docs),
             )
-            # Stable display order; predecessor links determine child history.
             .order_by(ranked.c.step_index, ChatMessage.id)
         )
     )
@@ -494,7 +475,6 @@ def load_child_responses(
     }
     run_counts = dict.fromkeys(root_by_response, 1)
     parents = dict(root_by_response)
-    # Messages between agents add levels, so the run count bounds the walk.
     while parents:
         rows = _child_responses(db_session, parents)
         parents = {}
@@ -836,7 +816,6 @@ def reserve_child_response__no_commit(
         if child_session.spawned_by_message_id is not None
         else None
     )
-    # Any agent in the visible tree can start a run of an existing child.
     if creation_response is None or not response_on_branch(
         session, creation_response, branch_ids
     ):
@@ -866,7 +845,6 @@ def reserve_child_response__no_commit(
     )
     session.add(question)
     session.flush()
-    # The caller commits the running response together with its execution lease.
     response = ChatMessage(
         chat_session_id=child_session.id,
         parent_message_id=question.id,
@@ -874,14 +852,12 @@ def reserve_child_response__no_commit(
         token_count=0,
         message_type=MessageType.ASSISTANT,
         response_status=RunStatus.RUNNING,
-        # A child runs on its spawner's model
         model_display_name=parent.model_display_name,
     )
     session.add(response)
     session.flush()
     question.latest_child_message_id = response.id
     if delivers_result:
-        # Results go to the spawner, whichever agent started this run.
         session.add(
             ChatInput(
                 recipient_session_id=creation_response.chat_session_id,
@@ -945,7 +921,6 @@ def read_response_steps(response: ChatMessage) -> list[StepRecord]:
         (tool.turn_number, tool.tool_call_id): tool
         for tool in response.tool_calls or []
     }
-    # Assistant call order determines result order, not tool completion order.
     for row in sorted(response.response_items, key=lambda row: row.step_index):
         if row.chat_message_id != response.id:
             raise ValueError("Response item ownership is invalid")
@@ -1017,7 +992,6 @@ def _invoking_message_id(invocation: ToolCall) -> str:
 
 
 def _accepted_inputs(messages: list[UserMessage]) -> list[AcceptedChatInput]:
-    # A picked skill's message is saved with the input that picked it.
     skills = {message.id: message for message in messages if is_input_context(message)}
     inputs: list[AcceptedChatInput] = []
     for message in messages:
@@ -1247,14 +1221,11 @@ def read_response_status__no_commit(
         parent.session_id != child.parent_session_id
         for child, parent in zip(chain, chain[1:], strict=False)
     ):
-        # An agent other than the spawner can start a run, so the invokers are
-        # not the session ancestors.
         ancestors = session_ancestors(session, [response.session_id])
         ancestor_agent_ids = [
             str(ancestor.id)
             for ancestor in agent_ancestor_chain(response.session_id, ancestors)[1:]
         ]
-    # A continued run can belong to a later turn than its invocation.
     root_message_id = (
         ownership_root_id(session, response_id)
         if any(
@@ -1429,8 +1400,6 @@ def read_response_replay_data(
         reference.record_id: reference for reference in execution.tool_records
     }
     accepted: set[tuple[str, str]] = set()
-    # The runs whose records the replay shows: background agents' runs, which
-    # agent tools start, show elsewhere.
     run_ids: list[str] = []
     pending = [(execution.response, True)]
     while pending:
@@ -1452,7 +1421,6 @@ def read_response_replay_data(
             (child, shown and child.parent_tool_call_id not in agent_calls)
             for child in response.child_runs
         )
-    # Only agent tools start background agents.
     starts_agents = any(
         call.name in AGENT_START_TOOL_NAMES
         for step in execution.response.steps
@@ -1464,8 +1432,6 @@ def read_response_replay_data(
     ):
         raise ValueError("Tool replay reference is not part of this response")
 
-    # The session replay prefetches these tool calls' search docs; load them
-    # only for calls that do not have them yet, in one query.
     unloaded_ids = [
         tool.id
         for tool in tool_calls.values()
@@ -1489,7 +1455,6 @@ def read_response_replay_data(
             tool_id=tool.tool_id,
             search_docs=search_docs,
         )
-    # A running response's requests reach the client through its stream.
     approvals: dict[tuple[str, str], list[SavedToolApproval]] = {}
     status = execution.response.status
     shows_requests = (
@@ -1499,7 +1464,6 @@ def read_response_replay_data(
         for run_id in run_ids:
             for request in chat_approvals.requests.get(int(run_id), []):
                 approvals.setdefault((run_id, request.tool_call_id), []).append(request)
-    # Only the root run asks questions.
     questions = (
         {
             (execution.response.run_id, question.tool_call_id): question
@@ -1508,8 +1472,6 @@ def read_response_replay_data(
         if accepted and (status.is_terminal or status == RunStatus.SUSPENDED)
         else {}
     )
-    # Background agents wait independently of this response's status; the
-    # runs whose records the response shows are left out.
     agent_approvals: dict[tuple[str, str], list[AgentToolApproval]] = {}
     if starts_agents:
         for agent_response_id, anchor_call_id in chat_approvals.started_runs.get(
@@ -1636,7 +1598,6 @@ def waiting_approval_reply_ids(db_session: Session, chat_session_id: UUID) -> se
             ),
         )
     ).one()
-    # Only root responses ask, so a waiting question's response is a reply.
     asking = (
         set(
             db_session.scalars(

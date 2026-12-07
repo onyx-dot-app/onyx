@@ -71,8 +71,6 @@ _TIMEOUT_TEXT = CheckRowText(
 )
 _PROBE_PAGE_SIZE = 1
 _CANDIDATE_PAGES = 20
-# A bound on the pages the drive count reads. Pages hold up to 999 users, so
-# the count reaches its cap long before this unless Graph sends empty pages.
 _COUNT_PAGES = 20
 _LOCKED_STATUS = 423
 
@@ -89,12 +87,10 @@ _USERS_CHECK_ID = "onedrive_users"
 _CONFIGURED_USERS_CHECK_ID = "onedrive_configured_users"
 _DRIVE_CHECK_ID = "onedrive_drive"
 _GROUPS_CHECK_ID = "onedrive_groups"
-# check_id to the checks it runs after, in run order.
 _DEPENDS_ON: dict[str, tuple[str, ...]] = {
     _USERS_CHECK_ID: (_SIGN_IN_CHECK_ID,),
     "onedrive_drive_count": (_USERS_CHECK_ID,),
     _CONFIGURED_USERS_CHECK_ID: (_USERS_CHECK_ID,),
-    # The selected users too: with none found there is no OneDrive to open.
     _DRIVE_CHECK_ID: (_USERS_CHECK_ID, _CONFIGURED_USERS_CHECK_ID),
     "onedrive_delta": (_DRIVE_CHECK_ID,),
     "onedrive_item_permissions": (_DRIVE_CHECK_ID,),
@@ -147,8 +143,6 @@ def _gateway(context: CapabilityCheckContext) -> OneDriveSourceOperations:
 
 
 def _config(context: CapabilityCheckContext) -> OneDriveConnectorConfig:
-    # The runner fails a config-reading check before ``run`` when the config
-    # has an invalid field.
     return form_config(context, OneDriveConnectorConfig)
 
 
@@ -506,7 +500,6 @@ def _users_output(identifiers: list[str], problems: list[UserProblem]) -> CheckO
         )
     detail: str = "\n".join(lines)
     if len(problems) == len(identifiers):
-        # A locked user may come back, so only a missing one FAILS.
         if not missing:
             row: CheckRowText = (
                 first

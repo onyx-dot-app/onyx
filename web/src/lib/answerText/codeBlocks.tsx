@@ -42,8 +42,6 @@ export function AnswerCodeBlock({
     code?.data?.meta ?? undefined
   );
   return (
-    // not-prose: the answer's typography styles tables, so without it every
-    // code line gets a row border, cell padding and the answer's font size.
     <div data-testid="answer-code-block" className="not-prose">
       <CodeBlockBody
         code={code ? textOf(code.children).replace(/\n$/, "") : ""}
@@ -60,8 +58,6 @@ export function InlineCode({
   children,
 }: React.ComponentProps<"code"> & ExtraProps) {
   return (
-    // dir="ltr": code is always LTR, even inside RTL prose. The dir attribute
-    // also bidi-isolates the run from the surrounding text.
     <span
       dir="ltr"
       data-testid="code-block"

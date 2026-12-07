@@ -34,10 +34,6 @@ import {
 } from "./UserActionModals";
 import type { UserRow } from "./types";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 enum Modal {
   DEACTIVATE = "deactivate",
   ACTIVATE = "activate",
@@ -52,10 +48,6 @@ interface UserRowActionsProps {
   onMutate: () => void;
 }
 
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
-
 export default function UserRowActions({
   user,
   onMutate,
@@ -64,7 +56,6 @@ export default function UserRowActions({
   const [modal, setModal] = useState<Modal | null>(null);
   const actionModal = useCreateModal();
   const [menuOpen, setMenuOpen] = useState(false);
-  // below Business the group editor is empty, so don't offer it
   const canManageGroups = useCanManageGroups();
 
   const openModal = (type: Modal) => {
@@ -72,7 +63,6 @@ export default function UserRowActions({
     actionModal.toggle(true);
   };
 
-  // Keep `modal` set on close so the modal stays mounted while it animates out.
   const closeModal = () => actionModal.toggle(false);
 
   const closeAndMutate = () => {
@@ -80,7 +70,6 @@ export default function UserRowActions({
     onMutate();
   };
 
-  // the only edition-independent way to promote/demote; group editing is EE-only
   const toggleAdminAccess = () => {
     void (async () => {
       try {
@@ -133,11 +122,7 @@ export default function UserRowActions({
     onSelect: () => openModal(Modal.RESET_PASSWORD),
   };
 
-  // Status-aware action menus. A line sits between groups.
   const menuItems: DropdownMenuItem[] = (() => {
-    // SCIM-managed users get limited actions: most changes would be
-    // overwritten on the next IdP sync. Deactivate shows, so a SCIM admin
-    // can see the action exists, but never fires.
     if (user.is_scim_synced) {
       return [
         {

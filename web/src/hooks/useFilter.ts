@@ -52,7 +52,6 @@ export default function useFilter<T>(
   const filtered = useMemo(() => {
     const trimmedQuery = query.trim();
 
-    // Return all items if query is empty
     if (!trimmedQuery) {
       return items;
     }

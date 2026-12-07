@@ -38,8 +38,6 @@ def record_tenant_placement(tenant_id: str, shard_name: str) -> None:
                 {"tenant_id": tenant_id, "shard_name": shard_name},
             )
 
-    # A lookup before this write caches "default" for a full TTL, which would send the
-    # schema to the wrong database. Local-only: nothing else has seen this tenant.
     invalidate_shard_cache(tenant_id)
     logger.info("Placed tenant %s on shard %s", tenant_id, shard_name)
 

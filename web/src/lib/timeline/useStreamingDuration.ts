@@ -15,7 +15,6 @@ export function useStreamingDuration(
   isStreaming: boolean,
   startTime: number | undefined
 ): number {
-  // A start in the past shows its time from the first render, not 0
   const [elapsedSeconds, setElapsedSeconds] = useState(() =>
     startTime ? Math.floor((Date.now() - startTime) / 1000) : 0
   );
@@ -29,8 +28,6 @@ export function useStreamingDuration(
       return;
     }
     if (!isStreaming) {
-      // Read the clock once more: a hidden tab pauses animation frames, so
-      // the last frame's count can be stale.
       const elapsed = Math.floor((Date.now() - startTime) / 1000);
       lastElapsedRef.current = elapsed;
       setElapsedSeconds(elapsed);
@@ -41,7 +38,6 @@ export function useStreamingDuration(
       const now = Date.now();
       const elapsed = Math.floor((now - startTime) / 1000);
 
-      // Only update state when seconds change to avoid unnecessary re-renders
       if (elapsed !== lastElapsedRef.current) {
         lastElapsedRef.current = elapsed;
         setElapsedSeconds(elapsed);
@@ -50,7 +46,6 @@ export function useStreamingDuration(
       rafRef.current = requestAnimationFrame(updateElapsed);
     };
 
-    // Start the animation loop
     rafRef.current = requestAnimationFrame(updateElapsed);
 
     return () => {

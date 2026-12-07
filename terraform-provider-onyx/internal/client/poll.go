@@ -6,14 +6,11 @@ import (
 	"time"
 )
 
-// Defaults for the convergence polls. Several Onyx writes only schedule work
-// for Celery, so the API answers long before the change is real.
 const (
 	pollInitialInterval = 2 * time.Second
 	pollMaxInterval     = 15 * time.Second
 )
 
-// pollSettings is the knob set the tests drive directly.
 type pollSettings struct {
 	timeout         time.Duration
 	initialInterval time.Duration
@@ -64,8 +61,6 @@ func pollWith(
 	operation string,
 	check func(ctx context.Context) (done bool, lastState string, err error),
 ) error {
-	// Keep the caller's context: when Terraform cancels the run, both it and
-	// the derived one report Done, and only the caller's says why.
 	caller := ctx
 	ctx, cancel := context.WithTimeout(caller, settings.timeout)
 	defer cancel()
@@ -78,8 +73,6 @@ func pollWith(
 			if callerErr := caller.Err(); callerErr != nil {
 				return callerErr
 			}
-			// A check cancelled by our own deadline is a timeout, not a
-			// transport failure; report it as one.
 			if ctx.Err() != nil {
 				return &TimeoutError{Operation: operation, Timeout: settings.timeout, LastState: lastState}
 			}

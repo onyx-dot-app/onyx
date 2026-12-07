@@ -42,34 +42,21 @@ type FileViolation struct {
 	ViolationLines []ViolationLine
 }
 
-// stringState tracks an open string literal across physical lines.
 type stringState struct {
-	// braceDepth is the replacement-field brace nesting depth in an f-string.
 	braceDepth int
 	open       bool
 	quote      byte
 	triple     bool
-	// fstring marks an f-prefixed literal, whose replacement fields are code.
-	fstring bool
-	// fieldQuote is the quote byte of a nested one-line string literal inside a
-	// replacement field, or 0 when not inside one.
+	fstring    bool
 	fieldQuote byte
 }
 
-// scannedLine is the comment/string-aware decomposition of one physical line.
 type scannedLine struct {
-	// code is the source text with each string literal replaced by a single
-	// space and the comment removed.
-	code string
-	// comment is the text after the first '#' in code context.
-	comment string
-	// endsInString reports whether the line ends inside an open string literal,
-	// where appending a trailing comment would change the code.
+	code         string
+	comment      string
 	endsInString bool
 }
 
-// scanLine splits one line into code and comment given the string state left
-// over from the previous line, and returns the state for the next line.
 func scanLine(line string, st stringState) (scannedLine, stringState) {
 	var code strings.Builder
 	comment := ""
@@ -78,7 +65,6 @@ func scanLine(line string, st stringState) (scannedLine, stringState) {
 		if st.open {
 			c := line[i]
 			if st.fstring && st.fieldQuote != 0 {
-				// A nested string literal inside a replacement field.
 				if c == '\\' {
 					i += 2
 					continue
@@ -90,7 +76,6 @@ func scanLine(line string, st stringState) (scannedLine, stringState) {
 				continue
 			}
 			if st.fstring && st.braceDepth > 0 {
-				// A replacement field: its text is code.
 				switch c {
 				case '\'', '"':
 					st.fieldQuote = c
@@ -108,15 +93,11 @@ func scanLine(line string, st stringState) (scannedLine, stringState) {
 				continue
 			}
 			if c == '\\' {
-				// A backslash always consumes the next character, so an escaped
-				// quote never closes the literal. This holds for raw strings
-				// too: a backslash still blocks the closing quote.
 				i += 2
 				continue
 			}
 			if st.fstring && (c == '{' || c == '}') {
 				if i+1 < len(line) && line[i+1] == c {
-					// An escaped literal brace.
 					i += 2
 					continue
 				}
@@ -177,8 +158,6 @@ func scanLine(line string, st stringState) (scannedLine, stringState) {
 	return scannedLine{code: code.String(), comment: comment, endsInString: st.open}, st
 }
 
-// isFStringPrefix reports whether the code text ends in a string prefix that
-// contains 'f', marking the literal that follows as an f-string.
 func isFStringPrefix(codeBefore string) bool {
 	j := len(codeBefore)
 	for j > 0 {
@@ -194,7 +173,6 @@ func isFStringPrefix(codeBefore string) bool {
 		return false
 	}
 	if j > 0 && (codeBefore[j-1] == '_' || (codeBefore[j-1] >= '0' && codeBefore[j-1] <= '9')) {
-		// The letters are the tail of a longer identifier, not a prefix.
 		return false
 	}
 	hasF := false
@@ -210,10 +188,8 @@ func isFStringPrefix(codeBefore string) bool {
 	return hasF
 }
 
-// ignoreMarkerPattern matches 'ods: ignore[rule1, rule2]' inside a comment.
 var ignoreMarkerPattern = regexp.MustCompile(`ods:\s*ignore\[([^\]]*)\]`)
 
-// suppressed reports whether the comment carries an ignore marker naming rule.
 func suppressed(comment string, rule string) bool {
 	for _, m := range ignoreMarkerPattern.FindAllStringSubmatch(comment, -1) {
 		for _, name := range strings.Split(m[1], ",") {
@@ -225,14 +201,10 @@ func suppressed(comment string, rule string) bool {
 	return false
 }
 
-// isIdentifierRune reports whether r can appear in a Python identifier.
 func isIdentifierRune(r rune) bool {
 	return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r)
 }
 
-// matchesCode reports whether the scanned code text references the banned name,
-// excluding attribute access like 'obj.getattr' and longer identifiers, with
-// Unicode-aware identifier boundaries.
 func (r BannedName) matchesCode(code string) bool {
 	for start := 0; ; {
 		idx := strings.Index(code[start:], r.Name)
@@ -278,14 +250,12 @@ func CheckContent(content string, rule BannedName) []ViolationLine {
 	return violations
 }
 
-// skipDirectories are directories that are never scanned.
 var skipDirectories = map[string]struct{}{
 	".venv":       {},
 	"venv":        {},
 	"__pycache__": {},
 }
 
-// isCheckablePythonFile reports whether the file should be scanned.
 func isCheckablePythonFile(filePath string) bool {
 	if !strings.HasSuffix(filePath, ".py") {
 		return false
@@ -298,9 +268,6 @@ func isCheckablePythonFile(filePath string) bool {
 	return true
 }
 
-// collectPythonFiles resolves the provided files and directories to the Python
-// files inside the backend directory. A selector that resolves to nothing is an
-// error rather than a silent empty scan.
 func collectPythonFiles(startPoints []string, backendDir string) ([]string, error) {
 	var collected []string
 
@@ -317,7 +284,6 @@ func collectPythonFiles(startPoints []string, backendDir string) ([]string, erro
 					return err
 				}
 				if info.IsDir() {
-					// Do not descend into vendored or cache directories.
 					if _, skip := skipDirectories[info.Name()]; skip {
 						return filepath.SkipDir
 					}
@@ -341,8 +307,6 @@ func collectPythonFiles(startPoints []string, backendDir string) ([]string, erro
 	return collected, nil
 }
 
-// targetFiles resolves providedPaths (or the whole backend when empty) to the
-// Python files to scan.
 func targetFiles(providedPaths []string) ([]string, string, error) {
 	backendDir, err := paths.BackendDir()
 	if err != nil {
@@ -359,7 +323,6 @@ func targetFiles(providedPaths []string) ([]string, string, error) {
 	return files, backendDir, nil
 }
 
-// relTo returns filePath relative to baseDir, falling back to filePath.
 func relTo(baseDir string, filePath string) string {
 	relPath, err := filepath.Rel(baseDir, filePath)
 	if err != nil {
@@ -405,9 +368,6 @@ type AnnotateResult struct {
 	ManualFiles []FileViolation
 }
 
-// annotateFile appends the marker to every violating line of one file. It
-// returns the number of lines annotated and the violations that need manual
-// markers because a trailing comment would change the code there.
 func annotateFile(filePath string, rule BannedName, marker string) (int, []ViolationLine, error) {
 	info, err := os.Stat(filePath)
 	if err != nil {
@@ -432,7 +392,6 @@ func annotateFile(filePath string, rule BannedName, marker string) (int, []Viola
 			manual = append(manual, ViolationLine{LineNum: i + 1, Content: line})
 			continue
 		}
-		// Insert the marker before a CRLF line ending so the '\r' survives.
 		body := strings.TrimSuffix(line, "\r")
 		lines[i] = body + marker + line[len(body):]
 		annotated++

@@ -90,7 +90,6 @@ def _reset() -> None:
         _live.discard(pair)
         client_sock = pair[0].get_extra_info("socket")
         if client_sock is not None:
-            # Linger 0: close() sends RST, not FIN after the buffered data.
             client_sock.setsockopt(
                 socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0)
             )

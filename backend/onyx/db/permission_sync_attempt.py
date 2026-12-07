@@ -27,7 +27,6 @@ from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
 
 logger = setup_logger()
 
-# Enough consecutive failures to reach the longest retry delay.
 _SYNC_BACKOFF_LOOKBACK = 8
 
 _FAILURE_STATUSES = (PermissionSyncStatus.FAILED, PermissionSyncStatus.CANCELED)
@@ -35,7 +34,6 @@ _OPEN_STATUSES = (PermissionSyncStatus.NOT_STARTED, PermissionSyncStatus.IN_PROG
 _RUNNING_STATUSES: tuple[PermissionSyncStatus, ...] = (
     PermissionSyncStatus.IN_PROGRESS,
 )
-# The terminal statuses the retry backoff reads; see _get_sync_retry_after.
 _SYNC_OUTCOME_STATUSES = (
     PermissionSyncStatus.SUCCESS,
     PermissionSyncStatus.COMPLETED_WITH_ERRORS,
@@ -73,11 +71,6 @@ class ExternalGroupSyncProgress(BaseModel):
 class PermissionSyncAttemptLostError(RuntimeError):
     """The attempt is no longer IN_PROGRESS, e.g. the reaper failed it after its
     lease expired. The worker that ran it must stop."""
-
-
-# =============================================================================
-# DOC PERMISSION SYNC ATTEMPT CRUD
-# =============================================================================
 
 
 def create_doc_permission_sync_attempt(
@@ -126,7 +119,6 @@ def _fail_not_started_attempts(
         db_session.execute(
             update(model)
             .where(model.id.in_(attempt_ids))
-            # A task that started meanwhile keeps its attempt
             .where(model.status == PermissionSyncStatus.NOT_STARTED)
             .values(
                 status=PermissionSyncStatus.FAILED,
@@ -172,7 +164,6 @@ def _try_create_attempt(
             status=PermissionSyncStatus.NOT_STARTED,
             celery_task_id=celery_task_id,
         )
-        # The only other unique constraint is the primary key
         .on_conflict_do_nothing()
         .returning(model.id)
     ).scalar_one_or_none()
@@ -336,7 +327,6 @@ def lock_open_doc_permission_sync_attempt__no_commit(
             == connector_credential_pair_id
         )
         .where(DocPermissionSyncAttempt.status.in_(_OPEN_STATUSES))
-        # FOR NO KEY UPDATE, the lock the cancel's UPDATE takes
         .with_for_update(key_share=True)
     ).scalar_one_or_none()
 
@@ -470,7 +460,6 @@ def mark_doc_permission_sync_attempt_failed(
         ).scalar_one()
 
         if attempt.status in _FAILURE_STATUSES:
-            # The reaper or a cancel already closed it; keep that reason.
             db_session.commit()
             return
 
@@ -521,11 +510,9 @@ def complete_doc_permission_sync_attempt(
                 f"Doc permission sync attempt {attempt_id} is {attempt.status}, not IN_PROGRESS"
             )
 
-        # Final counts replace the running counts the heartbeat wrote
         attempt.total_docs_synced = total_docs_synced
         attempt.docs_with_permission_errors = docs_with_permission_errors
 
-        # Set final status based on whether there were errors
         if docs_with_permission_errors > 0:
             attempt.status = PermissionSyncStatus.COMPLETED_WITH_ERRORS
         else:
@@ -583,11 +570,6 @@ def is_doc_permission_sync_attempt_resumable(
         .limit(1)
     ).scalar_one_or_none()
     return later_non_failure is None
-
-
-# =============================================================================
-# EXTERNAL GROUP PERMISSION SYNC ATTEMPT CRUD
-# =============================================================================
 
 
 def create_external_group_sync_attempt(
@@ -814,7 +796,6 @@ def mark_external_group_sync_attempt_failed(
         ).scalar_one()
 
         if attempt.status in _FAILURE_STATUSES:
-            # The reaper or a cancel already closed it; keep that reason.
             db_session.commit()
             return
 
@@ -867,12 +848,10 @@ def complete_external_group_sync_attempt(
                 f"External group sync attempt {attempt_id} is {attempt.status}, not IN_PROGRESS"
             )
 
-        # Final counts replace the running counts the heartbeat wrote
         attempt.total_users_processed = total_users_processed
         attempt.total_groups_processed = total_groups_processed
         attempt.total_group_memberships_synced = total_group_memberships_synced
 
-        # Set final status based on whether there were errors
         if errors_encountered > 0:
             attempt.status = PermissionSyncStatus.COMPLETED_WITH_ERRORS
         else:
@@ -885,11 +864,6 @@ def complete_external_group_sync_attempt(
         db_session.rollback()
         logger.exception("complete_external_group_sync_attempt exceptioned.")
         raise
-
-
-# =============================================================================
-# RETRY BACKOFF
-# =============================================================================
 
 
 def _get_sync_retry_after(
@@ -962,11 +936,6 @@ def get_external_group_sync_retry_after(
     return _get_sync_retry_after(
         ExternalGroupPermissionSyncAttempt, cc_pair_id, db_session
     )
-
-
-# =============================================================================
-# LEASES
-# =============================================================================
 
 
 def _renew_lease(
@@ -1093,7 +1062,6 @@ def _fail_expired_attempts(
     for that long, even while its lease is still renewed."""
     now = func.now()
     last_alive = func.coalesce(model.heartbeat_at, model.time_started)
-    # Lease first, so a dead worker's attempt records the lease reason
     failed_ids = _fail_attempts_where(
         model,
         db_session,
@@ -1153,11 +1121,6 @@ def fail_expired_external_group_sync_attempts(
         lease_timeout,
         not_started_timeout,
     )
-
-
-# =============================================================================
-# DELETION FUNCTIONS
-# =============================================================================
 
 
 def delete_doc_permission_sync_attempts__no_commit(

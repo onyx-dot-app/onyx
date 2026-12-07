@@ -150,7 +150,6 @@ def test_downgrade_recreates_the_tables(at_previous_revision: Engine) -> None:
             text(f"SELECT status FROM {DOCUMENT_RECORD_TABLE}")
         ).scalar_one()
     assert status == "pending"
-    # The singleton index allows only one tenant record.
     with pytest.raises(Exception, match="idx_opensearch_tenant_migration_singleton"):
         with engine.begin() as conn:
             conn.execute(text(f"INSERT INTO {TENANT_RECORD_TABLE} (id) VALUES (2)"))
@@ -182,7 +181,6 @@ def test_upgrade_waits_out_a_long_lock_on_document(
     holder.join()
     assert _current_revision(engine) == DROP_REVISION
     assert _migration_tables(engine) == set()
-    # The first attempt timed out behind the lock, so the drop was retried.
     assert elapsed >= 5.0
 
 
@@ -211,8 +209,6 @@ def test_upgrade_fails_fast_on_an_error_that_is_not_a_lock_timeout(
         with engine.begin() as conn:
             conn.execute(text(f"DROP VIEW IF EXISTS {view_name}"))
 
-    # A retry would add at least one 5 s delay.
     assert elapsed < 5.0
-    # The migration ran in one transaction, so nothing was dropped.
     assert _current_revision(engine) == PREVIOUS_REVISION
     assert _migration_tables(engine) == {DOCUMENT_RECORD_TABLE, TENANT_RECORD_TABLE}

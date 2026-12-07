@@ -109,14 +109,11 @@ export function RunStep({
   const shared = openState !== null && id !== undefined;
   const open = shared ? openState.openIds.has(id) : localOpen;
   const toggle = () => {
-    // A run card's step list reveals its own steps.
     if (!(shared && openState.contained)) onToggle(!open);
     if (shared) openState.setOpen(id, !open);
     else setLocalOpen(!open);
   };
 
-  // A failed step has finished too: it shows how it ended, e.g. "failed
-  // (HTTP 401)".
   const shownTitle =
     status === "done" || status === "error" ? (doneTitle ?? title) : title;
   // A running step can always be opened (it still starts closed): before its
@@ -131,8 +128,6 @@ export function RunStep({
         expandable: true as const,
         expanded: open,
         expandedContent: (
-          // The shimmer swaps out for the first content; later content
-          // updates in place.
           <Presence.Swap swapKey={body === null ? "loading" : "content"}>
             {shownBody}
           </Presence.Swap>
@@ -147,9 +142,6 @@ export function RunStep({
         title={shownTitle ?? ""}
         titleKey={titleKey}
         shimmer={status === "streaming"}
-        // A failed step says so in one red word. The row is not tinted. Any
-        // other step passes its accessory alone, so a row without one keeps
-        // the whole width for its title.
         rightChildren={
           status === "error" ? (
             <>
@@ -162,10 +154,8 @@ export function RunStep({
             headerAccessory
           )
         }
-        // Filled while open; otherwise only on hover.
         filled={hasBody && open}
         onClick={hasBody ? toggle : undefined}
-        // The body starts under the title text.
         bodyInset="title"
         {...cardBody}
       />

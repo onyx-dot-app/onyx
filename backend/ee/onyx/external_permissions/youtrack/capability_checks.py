@@ -40,7 +40,6 @@ class _RestrictedIssuesCheck(CapabilityCheck[YouTrackConnectorConfig]):
     def __init__(self, capability: CredentialCapability) -> None:
         super().__init__(
             capability=capability,
-            # One id for both capabilities, so the runner reads roles once.
             check_id="youtrack_reads_restricted",
             display_name="The token's user reads every issue, restricted ones too",
             requires_connector_instance=False,
@@ -127,8 +126,6 @@ class _UserEmailsCheck(CapabilityCheck[YouTrackConnectorConfig]):
         active: list[YouTrackUser] = [
             user for user in users if not user.banned and not user.guest
         ]
-        # One user without an email is ordinary. None at all means YouTrack
-        # hides them from this token, and every group would be empty.
         if active and not any(user.email for user in active):
             raise InsufficientPermissionsError(
                 f"YouTrack shows no user emails to this token. {_ADMIN_REMEDIATION}"

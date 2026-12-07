@@ -53,8 +53,6 @@ func writeRow(w io.Writer, result Result) error {
 	return err
 }
 
-// writeTotalRow renders the module total. The total is not gated, so a drop
-// is shown as a signed delta rather than a regression.
 func writeTotalRow(w io.Writer, result Result) error {
 	if result.Status == StatusNew {
 		_, err := fmt.Fprintf(w, "%s\t%.1f%%\t-\t\n", result.Package, result.Percent)

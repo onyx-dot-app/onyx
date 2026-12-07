@@ -79,7 +79,6 @@ class RunFailureKind(str, Enum):
     EXECUTION = "execution"
     DEADLINE = "deadline"
     STOPPED_BY_USER = "stopped_by_user"
-    # The system ended a run whose approval requests nobody answered in time.
     APPROVAL_EXPIRED = "approval_expired"
 
 
@@ -182,13 +181,9 @@ class AgentInfo(BaseModel):
     description: str
     restoration_config: SerializeAsAny[BaseModel] | None
     latest_run_id: str | None = None
-    # When the latest run started.
     latest_run_started_at: datetime | None = None
     status: RunStatus | None = None
-    # Why the latest run failed or was stopped, when it records a reason.
     failure_kind: RunFailureKind | None = None
-    # Whether the latest run started in the application's current user turn;
-    # chat computes it from the branch when it loads agent metadata.
     current_turn: bool = False
 
     @property
@@ -222,10 +217,6 @@ class CompactionMetadata(BaseModel):
 
     compaction_text: str | None = None
     allow_compaction_cutoff: bool = True
-    # Context of the user message before it, such as a skill that the message
-    # picked. It belongs to that message: it is never the task or a turn of its
-    # own, a cut never separates it from that message, and compacted history
-    # keeps only the message.
     is_input_context: bool = False
 
 
@@ -295,16 +286,10 @@ class ToolResultContext(BaseModel):
     copies, because results can be large: read them, and return a new result
     to replace `result`."""
 
-    # The step's assistant message.
     message_id: str
-    # The calls that share the result: one, or a merged batch.
     calls: tuple[ToolCall, ...]
     result: ToolResult
-    # The other results of this step that the run recorded. Empty for an
-    # amendment: amendments do not count toward a step budget.
     step_results: tuple[ToolResultMessage, ...]
-    # A release hook's amendment (see `on_finish`), which replaces a result
-    # that this hook may already have prepared.
     amended: bool = False
 
 
@@ -363,7 +348,6 @@ class ToolExecutionRecord(BaseModel):
 
     status: ExecutionStatus
     result: ToolResultMessage | None = None
-    # The called tool's display name; None for a tool without one.
     display_name: str | None = None
 
 
@@ -397,10 +381,7 @@ class RunProgress(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     step_index: int = 0
-    # Can be raised or lowered so that one extra step is the run's last step;
-    # see "Preparing and completing steps" in the agents README.
     step_limit: int = Field(gt=0)
-    # Absolute UTC deadline includes time spent suspended or between execution owners.
     deadline_at: datetime | None = None
     action: RunAction = RunAction.PREPARE
     options: GenerationOptions | None = None
@@ -412,8 +393,6 @@ class RunProgress(BaseModel):
     pending_tool_calls: dict[str, PendingToolInput | ChildRunWait | NestedInputWait] = (
         Field(default_factory=dict)
     )
-    # Requests that tools opened for the calls they make for the model, by
-    # request ID, while no NestedInputWait holds them; see NestedCallGate.
     open_inputs: dict[str, NestedInputRequest] = Field(default_factory=dict)
     human_tool_answers: dict[str, HumanToolAnswer] = Field(default_factory=dict)
     child_run_ids: list[str] = Field(default_factory=list)
@@ -486,8 +465,6 @@ class ExecutionCheckpoint(BaseModel):
     run_state: RunState
 
 
-# Called with the run's recorded tool results; returns final results of its calls,
-# or raises ReleaseFailed to fail the run after it applies them.
 ReleaseHook = Callable[[list[ToolResultMessage]], list[ToolResultAmendment]]
 
 
@@ -499,8 +476,6 @@ class RunHooks(BaseModel):
 
     model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
 
-    # The feature's tools for this run, bound to its live state; the agent's
-    # own tools come first.
     tools: tuple[AgentTool, ...] = ()
     prepare_step: Callable[[StepInput], PreparedStep] | None = None
     after_step: Callable[[StepResult], bool] | None = None
@@ -508,18 +483,10 @@ class RunHooks(BaseModel):
         Callable[[ToolCallContext], ToolResult | PendingToolInput | None] | None
     ) = None
     after_tool_call: Callable[[ToolCallContext, ToolResult], ToolResult] | None = None
-    # Replaces a completed result before the run records and streams it, so
-    # the live events, the saved history and the model see the same result.
-    # Results arrive one at a time, in the order calls complete.
     prepare_tool_result: Callable[[ToolResultContext], ToolResult] | None = None
-    # The result of a call of a tool that the agent does not have, when it
-    # says what to call instead; None: the default result.
     unknown_tool_hint: Callable[[str], str | None] | None = None
     on_finish: ReleaseHook | None = None
-    # Called when the run suspends, before its state is captured.
     on_suspend: ReleaseHook | None = None
-    # The feature state to save when the run suspends, for immediate
-    # serialization; nested values may be borrowed.
     capture_state: Callable[[], BaseModel] | None = None
 
     def bind(self) -> "RunHooks":
@@ -536,12 +503,9 @@ class RunConfig(BaseModel):
     model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
 
     llm: LLM
-    # The step without a prepare_step hook: the agent's instructions and options.
     defaults: PreparedStep
     tools: tuple[AgentTool, ...]
     tool_phases: Mapping[str, frozenset[str]]
-    # Calls that wait for the user's approval before they run; see
-    # AgentTool.approval_required.
     approval_required: frozenset[str]
     # The agent's context, with the run's own cancellation signal.
     generation_context: GenerationContext

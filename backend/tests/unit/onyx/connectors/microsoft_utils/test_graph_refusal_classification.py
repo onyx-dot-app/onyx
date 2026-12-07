@@ -15,7 +15,6 @@ from onyx.connectors.microsoft_utils.graph_client import (
     is_permanent_refusal_status,
 )
 
-# 410 is here on purpose: Graph answers it for an expired delta or page token.
 NON_PERMANENT_STATUSES = [400, 401, 410, 429, 500, 502, 503, 504]
 
 
@@ -55,7 +54,6 @@ def test_other_statuses_are_not_a_permanent_refusal(status_code: int) -> None:
 
 
 def test_response_less_error_is_not_a_permanent_refusal() -> None:
-    # response=None is transport, whichever layer produced it, never a refusal.
     error = _sdk_error(404)
     error.response = None
     assert is_permanent_refusal(error) is False

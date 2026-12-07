@@ -77,8 +77,6 @@ def render_skills_catalog(
     budget = max(context_window_tokens * CATALOG_CONTEXT_PERCENT // 100, 1)
     descriptions = [skill.short_description or skill.description for skill in skills]
     capped = [truncate_catalog_description(text) for text in descriptions]
-    # The bytes of each description cut to k characters. A cut before the
-    # cap keeps no part of the cap's ellipsis.
     description_bytes = [
         [
             *accumulate(
@@ -182,7 +180,6 @@ def accept_picked_skills(
         db_session,
         with_sandbox=with_sandbox,
     )
-    # Stored counts use one tokenizer, as question counts do.
     tokenizer = get_tokenizer(None, None)
     accepted: list[AcceptedPicks] = []
     for mentions in picks:
@@ -198,7 +195,6 @@ def accept_picked_skills(
                 continue
             version_id = skill.version_id
             if len(encoded := text.encode()) > MAX_SKILL_PROMPT_BYTES:
-                # A cut inside a character leaves that character out.
                 kept = encoded[:MAX_SKILL_PROMPT_BYTES].decode(errors="ignore")
                 text = kept + MENTIONED_SKILL_TRUNCATED_NOTE.format(
                     name=mention.name, start_char=len(kept)

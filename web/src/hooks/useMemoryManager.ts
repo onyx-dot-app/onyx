@@ -26,7 +26,6 @@ export function useMemoryManager({
   const initialMemoriesRef = useRef<MemoryItem[]>([]);
   const isSavingRef = useRef(false);
 
-  // Initialize local memories from props
   useEffect(() => {
     const existingMemories: LocalMemory[] = memories.map((mem, index) => ({
       id: mem.id ?? -(index + 1),
@@ -59,7 +58,6 @@ export function useMemoryManager({
       return existingEmpty.id;
     }
 
-    // Save any unsaved new item with content before creating a new one
     const unsavedNewItem = localMemories.find(
       (m) => m.isNew && m.content.trim()
     );

@@ -25,7 +25,6 @@ def test_seeding_republishes_the_cached_license(
         seed_dev_license.main()
 
     assert [call[0] for call in calls.mock_calls] == ["upsert", "publish"]
-    # Publishing opens a second session inside the first, plus a lock connection.
     pool: dict[str, int] = engine.init_engine.call_args.kwargs
     assert pool["pool_size"] + pool["max_overflow"] >= 3
 

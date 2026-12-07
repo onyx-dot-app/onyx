@@ -55,9 +55,6 @@ function NextMonthButton({
 function Calendar(props: CalendarProps) {
   return (
     <DayPicker
-      // Spread first so the Opal-owned chrome below wins even against
-      // untyped callers that smuggle in stripped props. Every key in the
-      // CalendarProps omit list is re-pinned here so none survive the spread.
       {...props}
       className={undefined}
       style={undefined}
@@ -69,7 +66,6 @@ function Calendar(props: CalendarProps) {
         range_preview_end: "opal-calendar-cell--range-preview-end",
       }}
       modifiersStyles={undefined}
-      // Outside days render as empty fixed-width cells, never as numerals.
       showOutsideDays={false}
       classNames={{
         root: "opal-calendar",

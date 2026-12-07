@@ -84,7 +84,6 @@ export function endedRunStatus(
 }
 
 export const UNSEEN_RUNS_STORAGE_KEY = "onyx:unseen-runs:v1";
-// The newest records kept; older ones (e.g. of deleted chats) are dropped.
 const MAX_UNSEEN_RUNS = 50;
 const ENDED_RUNS: ReadonlySet<string> = new Set<EndedRun>(["failed", "done"]);
 
@@ -120,9 +119,7 @@ function saveUnseenRuns(unseen: ReadonlyMap<string, EndedRun>): void {
       UNSEEN_RUNS_STORAGE_KEY,
       JSON.stringify([...unseen].slice(-MAX_UNSEEN_RUNS))
     );
-  } catch {
-    // Blocked storage keeps the records for this page only.
-  }
+  } catch {}
 }
 
 interface UnseenRunsState {
@@ -140,7 +137,6 @@ export const useUnseenRuns = create<UnseenRunsState>()((set) => ({
   unseen: typeof window === "undefined" ? new Map() : readUnseenRuns(),
   markUnseen: (sessionId, stopped) =>
     set((state) => {
-      // A new record goes last, so the cap drops the oldest first.
       const unseen = new Map(state.unseen);
       unseen.delete(sessionId);
       unseen.set(sessionId, stopped);
@@ -150,9 +146,7 @@ export const useUnseenRuns = create<UnseenRunsState>()((set) => ({
   clearAll: () => {
     try {
       window.sessionStorage.removeItem(UNSEEN_RUNS_STORAGE_KEY);
-    } catch {
-      // Disabled storage does not affect the in-memory records.
-    }
+    } catch {}
     set({ unseen: new Map() });
   },
   markSeen: (sessionId) =>

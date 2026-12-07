@@ -1,12 +1,8 @@
-# The module now skips creating its own security group when the caller passes
-# security_group_ids, so the SG moved from a bare address to index 0. No-op for
-# state that is already indexed.
 moved {
   from = aws_security_group.redis_sg
   to   = aws_security_group.redis_sg[0]
 }
 
-# Define the Redis security group (skipped when security_group_ids is provided)
 resource "aws_security_group" "redis_sg" {
   count       = length(var.security_group_ids) == 0 ? 1 : 0
   name        = "${var.name}-sg"
@@ -14,7 +10,6 @@ resource "aws_security_group" "redis_sg" {
   vpc_id      = var.vpc_id
   tags        = var.tags
 
-  # Standard Redis port
   ingress {
     from_port   = 6379
     to_port     = 6379
@@ -36,7 +31,6 @@ resource "aws_elasticache_subnet_group" "elasticache_subnet_group" {
   tags       = var.tags
 }
 
-# The actual Redis instance
 resource "aws_elasticache_replication_group" "redis" {
   replication_group_id = var.name
   description          = "Redis cluster for ${var.name}"
@@ -49,31 +43,19 @@ resource "aws_elasticache_replication_group" "redis" {
   security_group_ids   = length(var.security_group_ids) > 0 ? var.security_group_ids : [aws_security_group.redis_sg[0].id]
   subnet_group_name    = aws_elasticache_subnet_group.elasticache_subnet_group.name
 
-  # Enable transit encryption (SSL/TLS)
   transit_encryption_enabled = var.transit_encryption_enabled
 
-  # Enable encryption at rest
   at_rest_encryption_enabled = true
 
-  # Enable authentication if auth_token is provided
-  # If transit_encryption_enabled is true, AWS requires an auth_token to be set.
-  # For IAM authentication, auth_token can be null
-  auth_token = var.enable_redis_iam_auth ? null : var.auth_token
-  # Provider 6 dropped the ROTATE default; keep it so existing groups see no diff.
+  auth_token                 = var.enable_redis_iam_auth ? null : var.auth_token
   auth_token_update_strategy = var.enable_redis_iam_auth || nonsensitive(var.auth_token == null) ? null : "ROTATE"
   tags                       = var.tags
 }
 
-# The single member node's cluster id (num_cache_clusters = 1). ElastiCache
-# publishes per-node CloudWatch metrics under the CacheClusterId dimension.
 locals {
   cache_cluster_id = tolist(aws_elasticache_replication_group.redis.member_clusters)[0]
 }
 
-# Memory is the failure mode that has actually taken clusters down: a broker
-# whose keys never expire climbs to maxmemory, evictions can't free anything, and
-# Redis starts rejecting writes -> the whole celery fleet crashloops at once.
-# DatabaseMemoryUsagePercentage is the leading indicator.
 resource "aws_cloudwatch_metric_alarm" "memory_high" {
   alarm_name          = "${var.name}-memory-high"
   alarm_description   = "ElastiCache ${var.name} memory usage high (warning)"
@@ -133,8 +115,6 @@ resource "aws_cloudwatch_metric_alarm" "engine_cpu_high" {
   tags       = var.tags
 }
 
-# Swap on an in-memory store means it has overrun physical memory — always a
-# problem, precedes the memory-critical failure.
 resource "aws_cloudwatch_metric_alarm" "swap_usage" {
   alarm_name          = "${var.name}-swap-usage"
   alarm_description   = "ElastiCache ${var.name} is swapping — memory pressure"

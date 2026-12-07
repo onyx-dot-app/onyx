@@ -46,7 +46,6 @@ def _group(
     try:
         member_ids: frozenset[str] = members()
     except GroupMembersUnreadableError as e:
-        # Unreadable members: sync the group empty so it grants nothing.
         logger.warning("%s", e)
         member_ids = frozenset()
     return ExternalUserGroup(
@@ -85,8 +84,6 @@ def tenant_groups(
     ops: AzureDataLakeSourceOperations,
     exclusion_group_ids: set[str],
 ) -> Generator[ExternalUserGroup, None, None]:
-    # The caller checks its deadline only per yielded group, and one large
-    # group's member pages can take long, so the walk checks it too.
     deadline: float = time.monotonic() + PERMISSION_SYNC_TIMEOUT
     directory = GraphDirectory(ops)
     yield from _exclusion_groups(ops, directory, exclusion_group_ids, deadline)
@@ -112,8 +109,6 @@ def azure_datalake_group_sync(
     cc_pair: ConnectorCredentialPair,
 ) -> Generator[ExternalUserGroup, None, None]:
     connector: AzureDataLakeConnector = azure_datalake_connector(cc_pair)
-    # An app that lost its Graph permissions would read no members, and the
-    # sync would then empty every group without an error.
     connector.validate_perm_sync()
     source_prefix: str = build_ext_group_name_for_onyx(
         "", DocumentSource.AZURE_DATALAKE

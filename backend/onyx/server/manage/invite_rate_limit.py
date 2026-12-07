@@ -49,18 +49,12 @@ _INVITE_TENANT_PER_DAY = 15
 _REMOVE_ADMIN_PER_MIN = 3
 _REMOVE_ADMIN_PER_DAY = 30
 
-# Per-admin buckets are scoped by globally unique admin UUIDs. The tenant/day
-# bucket also embeds the tenant_id directly so two tenants never share a bucket
-# even when the keys collide post-prefixing — defence in depth alongside
-# the per-tenant prefix the cache backend applies.
 _INVITE_PUT_ADMIN_MIN_KEY = "ratelimit:invite_put:admin:{user_id}:min"
 _INVITE_PUT_ADMIN_DAY_KEY = "ratelimit:invite_put:admin:{user_id}:day"
 _INVITE_PUT_TENANT_DAY_KEY = "ratelimit:invite_put:tenant:{tenant_id}:day"
 _INVITE_REMOVE_ADMIN_MIN_KEY = "ratelimit:invite_remove:admin:{user_id}:min"
 _INVITE_REMOVE_ADMIN_DAY_KEY = "ratelimit:invite_remove:admin:{user_id}:day"
 
-# Serializes check+increment for one tenant. The lease covers a few cache
-# round trips; the wait bounds how long a request queues behind another.
 _LOCK_KEY = "ratelimit:invite:lock"
 _LOCK_LEASE_SECONDS = 10
 _LOCK_WAIT_SECONDS = 5
@@ -104,12 +98,10 @@ def _check_and_increment(
         # ends here and another request counts first, the write fails and
         # cannot erase that request's increment.
         if raw is None or remaining == TTL_KEY_NOT_FOUND:
-            # No counter, or its window ended after the read: start a new window.
             stored = cache.set_if_absent(
                 bucket.key, bucket.increment, ex=bucket.ttl_seconds
             )
         else:
-            # Keep the window. A TTL of 0 is a window with under a second left.
             stored = cache.replace_if_value(
                 bucket.key,
                 raw,

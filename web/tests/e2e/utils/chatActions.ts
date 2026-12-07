@@ -40,14 +40,11 @@ export async function sendMessage(page: Page, message: string) {
   await chat.inputBar.fill(message);
   await chat.inputBar.sendButton.click();
 
-  // Wait on the latest turn, not on a count of AI messages: a long chat
-  // mounts only the messages near the viewport.
   await expect(chat.humanMessages.last()).toContainText(message, {
     timeout: 30000,
   });
   await chat.expectLatestReplyComplete();
 
-  // Wait for up to 10 seconds for the URL to contain 'chatId='
   await page.waitForFunction(
     () => window.location.href.includes("chatId="),
     null,
@@ -60,8 +57,6 @@ export async function switchModel(page: Page, modelName: string) {
 }
 
 export async function startNewChat(page: Page) {
-  // An agent's page is in the Agents window; the Chats tab brings back the
-  // Chat sidebar, where New Session starts over.
   await new AppShellPage(page).clickRailTab("chat");
   await page.getByTestId("AppSidebar/new-session").click();
   await expect(page.getByTestId("chat-intro")).toBeVisible();
@@ -76,7 +71,6 @@ export async function ensureOnboardingComplete(page: Page): Promise<void> {
   await page.request
     .patch("/api/user/personalization", { data: { name: "Playwright User" } })
     .catch((error) => {
-      // Best-effort, but surface the failure so a broken setup is visible.
       console.warn(`Failed to set display name during onboarding: ${error}`);
     });
   await page.reload();

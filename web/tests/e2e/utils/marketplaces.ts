@@ -86,7 +86,6 @@ export class FakeMarketplacesApi {
     const now = new Date().toISOString();
     const plugin_id = crypto.randomUUID();
     const remote_plugin_id = crypto.randomUUID();
-    // The sync that the add starts reads the local and the remote plugin.
     return {
       id: crypto.randomUUID(),
       name: request.repository,

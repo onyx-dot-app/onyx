@@ -61,13 +61,9 @@ _SOURCE = DocumentSource.MOCK_CONNECTOR
 class _Env:
     owner: User
     admin: User
-    # An admin who is a plain member of ``group``.
     admin_member: User
-    # A group manager of ``group``: Manage Connectors scoped to it.
     manager: User
-    # A plain member of ``group`` without Manage Connectors.
     member: User
-    # A group manager of ``other_group`` only.
     other_manager: User
     group: UserGroup
     other_group: UserGroup
@@ -192,7 +188,6 @@ def test_admins_reach_global_connector_managers_only(
     credential = _credential(db_session, env.owner, admin_public=True)
 
     assert credential.id in _visible_ids(env.admin, db_session)
-    # A group manager is no admin: scoped Manage Connectors does not count.
     assert credential.id not in _visible_ids(env.manager, db_session)
     assert credential.id not in _visible_ids(env.member, db_session)
 
@@ -207,8 +202,6 @@ def test_groups_reach_connector_managers_in_the_group(
 
     assert credential.id in _visible_ids(env.manager, db_session)
     assert credential.id in _visible_ids(env.admin_member, db_session)
-    # A member without Manage Connectors, a manager of another group, and an
-    # admin outside the group do not get it.
     assert (
         fetch_credential_by_id_for_user(credential.id, env.member, db_session) is None
     )
@@ -280,7 +273,6 @@ def test_owner_changes_sharing(env: _Env, db_session: Session) -> None:
     assert snapshot.name == credential.name
     assert credential.id in _visible_ids(env.manager, db_session)
 
-    # Back to "Only Me".
     snapshot = update_credential_sharing_endpoint(
         credential.id,
         CredentialSharing(admin_public=False),
@@ -398,9 +390,6 @@ def test_update_keeps_the_owner(env: _Env, db_session: Session) -> None:
     assert updated.user_id == env.owner.id
 
 
-# Secret values: a user who may reuse a credential but not edit it never gets
-# them, whatever the workspace masking setting.
-
 _SECRET = "secret-token-0123456789abcdef"
 
 
@@ -452,7 +441,6 @@ def test_shared_user_gets_masked_values(env: _Env, db_session: Session) -> None:
             )[credential.id],
         ]
         for token in tokens:
-            # A masked value keeps its key, so the form still sees the field.
             assert (token == _SECRET) is expect_secret, user.email
 
 
@@ -485,8 +473,6 @@ def test_pair_views_mask_a_credential_the_reader_cannot_edit(
         db_session.commit()
         pairs.append(pair)
     try:
-        # The admin reads every pair, but edits neither credential: only its
-        # owner may.
         full_infos = [
             get_cc_pair_full_info(pair.id, user=env.admin, db_session=db_session)
             for pair in pairs

@@ -1,5 +1,3 @@
-// Per-family packet predicates + collapsed-streaming sets. Port of web's packetHelpers.
-
 import {
   CODE_INTERPRETER_TOOL_TYPES,
   CODE_MODE_TOOL_TYPE,
@@ -8,8 +6,6 @@ import {
   ToolCallArgumentDelta,
 } from "@/chat/streamingModels";
 
-// TOOL_CALL_ARGUMENT_DELTA is intentionally excluded — it needs a tool_type check (see
-// stepSupportsCollapsedStreaming).
 export const COLLAPSED_STREAMING_PACKET_TYPES = new Set<PacketType>([
   PacketType.SEARCH_TOOL_START,
   PacketType.FETCH_TOOL_START,
@@ -20,13 +16,9 @@ export const COLLAPSED_STREAMING_PACKET_TYPES = new Set<PacketType>([
   PacketType.DEEP_RESEARCH_PLAN_START,
 ]);
 
-// A packet from a tool call nested under a parent tool (code mode, research agent).
-// Nested packets share the parent's group key and set sub_turn_index.
 export const isNestedPacket = (packet: Packet): boolean =>
   packet.placement.sub_turn_index != null;
 
-// A parent-level SECTION_END or ERROR ends a group. A nested call ends with its own SECTION_END
-// while the parent tool keeps running.
 export const isGroupEndPacket = (packet: Packet): boolean =>
   !isNestedPacket(packet) &&
   (packet.obj.type === PacketType.SECTION_END ||
@@ -82,13 +74,9 @@ export function nextCodeModeProgram(
   return program;
 }
 
-// The step-kind checks below take a step's own packets (GroupedPacket.packets), which exclude
-// the packets of nested calls.
 export const isResearchAgentPackets = (packets: Packet[]): boolean =>
   packets.some((p) => p.obj.type === PacketType.RESEARCH_AGENT_START);
 
-// Parent-level packets that identify a code mode group: the streamed program (argument deltas),
-// its start, and its output deltas.
 export const isCodeModePacket = (packet: Packet): boolean =>
   !isNestedPacket(packet) &&
   (packet.obj.type === PacketType.CODE_MODE_START ||
@@ -120,8 +108,6 @@ export const stepSupportsCollapsedStreaming = (packets: Packet[]): boolean =>
           CODE_INTERPRETER_TOOL_TYPES.PYTHON),
   );
 
-// Whether a step has content worth rendering yet — avoids empty containers when only START packets
-// have arrived.
 export const stepHasCollapsedStreamingContent = (
   packets: Packet[],
 ): boolean => {

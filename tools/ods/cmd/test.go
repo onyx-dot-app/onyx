@@ -31,8 +31,6 @@ func NewTestCommand() *cobra.Command {
 		},
 		Run: runTest,
 	}
-	// Stop parsing at the first positional so flags meant for the test runner
-	// reach it instead of cobra.
 	cmd.Flags().SetInterspersed(false)
 
 	return cmd
@@ -60,10 +58,6 @@ func runTest(cmd *cobra.Command, args []string) {
 	runGoSuite(root, suite, dropSeparator(suiteArgs))
 }
 
-// dropSeparator removes the first "--" from the arguments. Writing it is habit
-// for anyone used to `bun run` or `npm test`, and it can land either before or
-// after a path. go test would read a literal "--" as a package pattern rather
-// than a separator.
 func dropSeparator(args []string) []string {
 	for i, arg := range args {
 		if arg == "--" {
@@ -73,13 +67,9 @@ func dropSeparator(args []string) []string {
 	return args
 }
 
-// runGoSuite runs a Go module's tests from the module directory, which is where
-// go test resolves its "./..." package patterns.
 func runGoSuite(root string, suite *testsuite.Suite, suiteArgs []string) {
 	goArgs := []string{"test"}
 	goArgs = append(goArgs, suite.DefaultArgs...)
-	// go test with no packages tests only the module root, so a bare run gets
-	// "./..." to cover the whole module.
 	if !testsuite.HasTarget(suiteArgs) {
 		goArgs = append(goArgs, "./...")
 	}

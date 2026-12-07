@@ -1,9 +1,7 @@
-// Always require withSentryConfig
 const { withSentryConfig } = require("@sentry/nextjs/config");
 const { PHASE_DEVELOPMENT_SERVER } = require("next/constants");
 const createNextIntlPlugin = require("next-intl/plugin");
 
-// Points next-intl at the request-scoped locale/message resolution.
 const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 
 /** @type {import('next').NextConfig} */
@@ -18,26 +16,15 @@ const nextConfig = {
     // TypeScript 7 has no classic JS API, so `next build` must type-check
     // through the `tsc` CLI.
     useTypeScriptCli: true,
-    // Next truncates larger bodies before they reach the API catch-all. This
-    // applies when requests reach Next directly (local dev); nginx and the Helm
-    // ingress send /api to the backend. Skill uploads allow a 25 MiB ZIP.
     proxyClientMaxBodySize: "32mb",
   },
   transpilePackages: ["@onyx-ai/opal", "@onyx-ai/shared"],
   typedRoutes: true,
-  // `next dev` otherwise appends its own managed block to web/AGENTS.md on every
-  // start, which dirties the tree. Keep our agent instructions author-owned.
   agentRules: false,
-  // NOTE: `reactCompiler` is set per-phase in module.exports below — enabled for
-  // builds, disabled for the dev server. See the comment there for the rationale.
-  // Pin the workspace root to this directory so Turbopack resolves modules
-  // against web/bun.lock. Without this, Next.js detects multiple lockfiles
-  // (the repo-root bun.lock and web/bun.lock) and infers the wrong root.
   turbopack: {
     root: __dirname,
   },
   images: {
-    // Used to fetch favicons
     remotePatterns: [
       {
         protocol: "https",
@@ -46,7 +33,7 @@ const nextConfig = {
         pathname: "/s2/favicons/**",
       },
     ],
-    unoptimized: true, // Disable image optimization to avoid requiring Sharp
+    unoptimized: true,
   },
   async headers() {
     return [
@@ -76,8 +63,6 @@ const nextConfig = {
   },
   async rewrites() {
     return [
-      // Integration OAuth apps are registered with this redirect URI, so it
-      // stays. Proxy still sees this path.
       {
         source: "/craft/v1/apps/oauth/callback",
         destination: "/mcp/oauth/callback",
@@ -101,13 +86,13 @@ const nextConfig = {
         }/:path*`,
       },
       {
-        source: "/api/docs/:path*", // catch /api/docs and /api/docs/...
+        source: "/api/docs/:path*",
         destination: `${
           process.env.INTERNAL_URL || "http://localhost:8080"
         }/docs/:path*`,
       },
       {
-        source: "/api/docs", // if you also need the exact /api/docs
+        source: "/api/docs",
         destination: `${
           process.env.INTERNAL_URL || "http://localhost:8080"
         }/docs`,
@@ -127,8 +112,6 @@ const nextConfig = {
         destination: "/app",
         permanent: true,
       },
-      // NRF routes: Redirect to /nrf which doesn't require auth
-      // (NRFPage handles unauthenticated users gracefully with a login modal)
       {
         source: "/app/nrf/side-panel",
         destination: "/nrf/side-panel",
@@ -144,7 +127,6 @@ const nextConfig = {
         destination: "/app/:path*",
         permanent: true,
       },
-      // Released CLI binaries open these settings paths.
       {
         source: "/app/settings/general",
         destination: "/app/settings/account",
@@ -164,7 +146,6 @@ const nextConfig = {
         destination: "/admin/agents",
         permanent: true,
       },
-      // Old plugin and action pages. Their ids are not integration ids.
       {
         source: "/admin/mcp-actions/:path*",
         destination: "/admin/integrations",
@@ -195,14 +176,11 @@ const nextConfig = {
         destination: "/admin/integrations",
         permanent: false,
       },
-      // Marketplaces moved into a section of the Plugins page.
       {
         source: "/app/customize/plugins/marketplaces",
         destination: "/app/customize/plugins#marketplaces",
         permanent: true,
       },
-      // The member plugin and skill pages moved to Customize. Next.js passes
-      // the query of the old URL on to the new one.
       {
         source: "/app/plugins",
         destination: "/app/customize/plugins",
@@ -297,8 +275,6 @@ const nextConfig = {
         destination: "/ee/agents/:path*",
         permanent: true,
       },
-      // Next.js does not chain redirects, so these two point at the flattened
-      // paths directly rather than at their old /admin/configuration/ targets.
       {
         source: "/admin/configuration/search",
         destination: "/admin/index-settings",
@@ -309,7 +285,6 @@ const nextConfig = {
         destination: "/admin/default-models",
         permanent: true,
       },
-      // Legacy /admin/configuration/* → /admin/* redirects. The segment provided no additional value.
       {
         source: "/admin/configuration/chat-preferences",
         destination: "/admin/chat-preferences",
@@ -330,8 +305,6 @@ const nextConfig = {
         destination: "/admin/document-processing",
         permanent: true,
       },
-      // Language Models and Image Generation merged into Default Models; Decision Models
-      // only set up providers, which AI Providers now does.
       {
         source: "/admin/chat-image-models",
         destination: "/admin/default-models",
@@ -342,7 +315,6 @@ const nextConfig = {
         destination: "/admin/ai-providers",
         permanent: true,
       },
-      // AI Models split into AI Providers and Default Models.
       {
         source: "/admin/ai-models",
         destination: "/admin/ai-providers",
@@ -378,8 +350,6 @@ const nextConfig = {
         destination: "/admin/ai-providers",
         permanent: true,
       },
-      // Voice providers are set up on AI Providers; the defaults are on
-      // Default Models.
       {
         source: "/admin/voice",
         destination: "/admin/ai-providers",
@@ -390,23 +360,16 @@ const nextConfig = {
         destination: "/admin/web-search",
         permanent: true,
       },
-      // The connector catalog moved from /admin/add-connector to
-      // /admin/connectors, beside the per-source wizard at /admin/connectors/:source.
       {
         source: "/admin/add-connector",
         destination: "/admin/connectors",
         permanent: true,
       },
-      // The indexing status page moved from /admin/indexing/status to
-      // /admin/indexing-status; the /indexing/ segment held nothing else.
       {
         source: "/admin/indexing/status",
         destination: "/admin/indexing-status",
         permanent: true,
       },
-      // Legacy /admin/actions/* → /admin/*. Only `mcp` and `open-api` held a
-      // real page; `actions`, `new`, `edit-mcp` and `edit/:toolId` were all
-      // redirect pages pointing at the MCP list, so they redirect there too.
       {
         source: "/admin/actions/mcp",
         destination: "/admin/mcp-actions",
@@ -441,22 +404,16 @@ const nextConfig = {
   },
 };
 
-// Sentry configuration for error monitoring:
-// - Without SENTRY_AUTH_TOKEN and NEXT_PUBLIC_SENTRY_DSN: Sentry is completely disabled
-// - With both configured: Capture errors and limited performance data
-
-// Determine if Sentry should be enabled
 const sentryEnabled = Boolean(
   process.env.SENTRY_AUTH_TOKEN && process.env.NEXT_PUBLIC_SENTRY_DSN
 );
 
-// Sentry webpack plugin options
 const sentryWebpackPluginOptions = {
   org: process.env.SENTRY_ORG || "onyx-vl",
   project: process.env.SENTRY_PROJECT || "onyx-web",
   authToken: process.env.SENTRY_AUTH_TOKEN,
-  silent: !sentryEnabled, // Silence output when Sentry is disabled
-  dryRun: !sentryEnabled, // Don't upload source maps when Sentry is disabled
+  silent: !sentryEnabled,
+  dryRun: !sentryEnabled,
   ...(sentryEnabled && {
     sourceMaps: {
       include: ["./.next"],

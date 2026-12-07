@@ -123,8 +123,6 @@ def test_discovery_does_not_run_after_a_required_failure() -> None:
     results: list[CapabilityCheckResult] = run_capability_checks(checks, _context())
 
     assert order == ["token"]
-    # Shown as "Not run" naming the failed check, not as a check that does
-    # not apply.
     assert results[1].status == CapabilityCheckStatus.SKIPPED
     assert results[1].applicable is True
     assert results[1].not_run_reason == CheckNotRunReason.DEPENDENCY_FAILED
@@ -188,7 +186,6 @@ def test_only_discovery_results_aggregate_to_skipped() -> None:
         [_Check("spaces", _found, discovery=True)], _context()
     )
 
-    # A capability is never PASSED on the basis of discovery alone.
     assert aggregate_capability_verdict(True, results) == CapabilityVerdict.SKIPPED
 
 
@@ -221,7 +218,6 @@ def test_bounded_options_stop_at_the_cap() -> None:
 
     assert len(finding.options) == MAX_FINDING_OPTIONS
     assert finding.truncated is True
-    # Reads one past the cap to know there is more, and no further.
     assert len(read) == MAX_FINDING_OPTIONS + 1
     assert finding.options[0].label == "Space 0"
 

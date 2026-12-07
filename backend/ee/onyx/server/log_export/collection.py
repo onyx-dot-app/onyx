@@ -20,13 +20,8 @@ from onyx.utils.platform_utils import is_running_in_container
 
 README_FILE_NAME = "README.txt"
 
-# Matches the base log files plus their rotations (e.g. ``onyx_debug.log.3``).
 LOG_FILE_GLOB = "*.log*"
 
-# Known Debian package-manager logs at the top level of ``/var/log`` in the
-# backend image; build-time noise with no diagnostic value. Exact names only, so
-# unknown system logs fail open: they are collected as noise rather than risking
-# dropped Onyx logs.
 EXCLUDED_SYSTEM_LOG_FILE_NAMES = frozenset(
     {"dpkg.log", "alternatives.log", "fontconfig.log"}
 )
@@ -45,9 +40,7 @@ class BuiltLogZip(BaseModel):
 
     # Positioned at offset 0; the caller owns the buffer and must close it.
     zip_buffer: tempfile.SpooledTemporaryFile[bytes]
-    # Number of log files in the archive (the README is not counted).
     log_file_count: int
-    # Total size of the finished archive in bytes.
     size_bytes: int
 
 
@@ -89,9 +82,6 @@ def _find_log_files(
                 continue
             resolved = path.resolve()
             if not resolved.is_relative_to(root):
-                # A planted ``*.log*`` symlink pointing outside the log
-                # directory would otherwise pull arbitrary server-readable
-                # files into the archive.
                 continue
             if resolved in seen:
                 continue

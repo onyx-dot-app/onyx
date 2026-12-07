@@ -39,18 +39,15 @@ ROOT = Path(__file__).resolve().parents[3]
 HELPER = Path(__file__).with_name("craft_fc_pod_helper.py")
 USER_ENV = "CRAFT_DEV_USER"
 RESULT_PREFIX = "@@craft-fc "
-# Reads the helper source, then runs it on the rest of stdin.
 BOOT = (
     "import sys;b=sys.stdin.buffer;n=int(b.readline());"
     "exec(compile(b.read(n),'craft_fc_pod_helper.py','exec'))"
 )
 MOUNTS = ("skills", "user-uploads", "spaces")
-# The agent's defaults: --managed-max-zip-mib, --managed-max-mib, --managed-max-files.
 MAX_ZIP_BYTES = 256 << 20
 MAX_CONTENT_BYTES = 512 << 20
 MAX_ENTRIES = 50_000
 SKIP_NAMES = frozenset({".DS_Store", ".git", "__pycache__"})
-# 1980-01-01, the earliest zip time: the same tree gives the same bytes.
 ZIP_EPOCH = (1980, 1, 1, 0, 0, 0)
 
 
@@ -76,9 +73,6 @@ class Target:
         if self.kubeconfig:
             base += ["--kubeconfig", self.kubeconfig]
         return base + ["--context", self.context, "-n", namespace or self.namespace]
-
-
-# Profile
 
 
 def target_from(
@@ -126,9 +120,6 @@ def load_profile(path: str | None) -> RemoteProfile:
         return remote.load_profile(ROOT, Path(path) if path else None)
     except (ValueError, OSError) as e:
         raise CommandError(str(e)) from e
-
-
-# Bundles
 
 
 @dataclass
@@ -188,7 +179,6 @@ def build_bundle(src: Path, mount_path: str = "/mnt/skills") -> Bundle:
                 continue
             if not stat.S_ISREG(mode):
                 raise CommandError(f"{name}: only files and directories are allowed")
-            # Check the size first so an oversized file is never loaded.
             remaining = MAX_CONTENT_BYTES - content
             if info_stat.st_size > remaining:
                 raise CommandError(f"content is over {MAX_CONTENT_BYTES >> 20} MiB")
@@ -214,9 +204,6 @@ def build_bundle(src: Path, mount_path: str = "/mnt/skills") -> Bundle:
     if files == 0:
         raise CommandError(f"{src} has no files")
     return Bundle(data=data, files=files, content_bytes=content, warnings=warnings)
-
-
-# Pod helper
 
 
 def helper_input(request: dict[str, Any], payload: bytes, script: bytes) -> bytes:
@@ -307,9 +294,6 @@ def single(results: Iterable[dict[str, Any]]) -> dict[str, Any]:
     if last.get("t") == "error":
         raise CommandError(f"{last.get('code')}: {last.get('message')}")
     return last
-
-
-# Commands
 
 
 def _age(seconds: object) -> str:
@@ -507,7 +491,6 @@ def cmd_logs(target: Target, args: argparse.Namespace) -> int:
     agent = not args.guest
     failed: list[str] = []
     for pod in pods:
-        # --tail counts this VM's lines, so the filter applies it, not kubectl.
         argv = target.kubectl(target.agent_namespace) + [
             "logs",
             pod,

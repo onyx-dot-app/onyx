@@ -31,8 +31,6 @@ def check_federated_connectors_exist(db_session: Session) -> bool:
 
 
 def check_connectors_exist(db_session: Session) -> bool:
-    # Connector 0 is created on server startup as a default for ingestion
-    # it will always exist and we don't need to count it for this
     stmt = select(exists(Connector).where(Connector.id > 0))
     result = db_session.execute(stmt)
     return result.scalar() or False
@@ -152,7 +150,6 @@ def create_connector(
         connector_specific_config=connector_data.connector_specific_config,
         refresh_freq=connector_data.refresh_freq,
         indexing_start=connector_data.indexing_start,
-        # Omitted takes the default; an explicit null never prunes.
         prune_freq=(
             connector_data.prune_freq
             if "prune_freq" in connector_data.model_fields_set
@@ -209,12 +206,9 @@ def update_connector(
     connector.input_type = connector_data.input_type
     connector.connector_specific_config = connector_data.connector_specific_config
     connector.refresh_freq = connector_data.refresh_freq
-    # As check_freq: omitted keeps the schedule, an explicit null clears it
-    # (the connector then never prunes).
     if "prune_freq" in connector_data.model_fields_set:
         connector.prune_freq = connector_data.prune_freq
         connector.validate_prune_freq()
-    # Omitted keeps the schedule (Terraform's upsert never sends it), an explicit null clears it.
     if "check_freq" in connector_data.model_fields_set:
         connector.check_freq = connector_data.check_freq
         connector.validate_check_freq()
@@ -251,8 +245,6 @@ def delete_connector(
             success=True, message="Connector was already deleted", data=connector_id
         )
 
-    # Manage rows have no ON DELETE CASCADE, so the cc-pair delete below
-    # would fail on them.
     db_session.execute(
         delete(UserGroup__ConnectorCredentialPair).where(
             UserGroup__ConnectorCredentialPair.cc_pair_id.in_(
@@ -338,9 +330,7 @@ def fetch_latest_index_attempts_by_status(
 
 
 _INTERNAL_ONLY_SOURCES = {
-    # Used by the ingestion API, not a user-created connector.
     DocumentSource.INGESTION_API,
-    # Backs the user library / build feature, not a connector users filter by.
     DocumentSource.CRAFT_FILE,
 }
 
@@ -355,8 +345,6 @@ def fetch_unique_document_sources(
         for source in distinct_sources
         if source[0] not in _INTERNAL_ONLY_SOURCES
     ]
-    # The default Ingestion API connector always exists, so list its source
-    # only once documents were pushed to an Ingestion API connector.
     if include_ingestion_api and db_session.scalar(
         select(
             exists().where(
@@ -385,7 +373,6 @@ def create_initial_default_connector(db_session: Session) -> None:
             logger.warning(
                 "Default connector does not have expected values. Updating to proper state."
             )
-            # Ensure default connector has correct values
             default_connector.source = DocumentSource.INGESTION_API
             default_connector.input_type = InputType.LOAD_STATE
             default_connector.refresh_freq = None
@@ -395,7 +382,6 @@ def create_initial_default_connector(db_session: Session) -> None:
             db_session.commit()
         return
 
-    # Create a new default connector if it doesn't exist
     connector = Connector(
         id=default_connector_id,
         name="Ingestion API",
@@ -470,9 +456,6 @@ def mark_cc_pair_as_external_group_synced(db_session: Session, cc_pair_id: int) 
     if cc_pair is None:
         raise ValueError(f"No cc_pair with ID: {cc_pair_id}")
 
-    # The sync time can be marked after it ran because all group syncs
-    # are run in full, not polling for changes.
-    # If this changes, we need to update this function.
     cc_pair.last_time_external_group_sync = datetime.now(timezone.utc)
     db_session.commit()
 

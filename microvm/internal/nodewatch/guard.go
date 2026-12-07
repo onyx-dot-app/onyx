@@ -17,7 +17,6 @@ const (
 	GuardOwnerKey        = "onyx.app/craft-fc-scale-down-guard"
 )
 
-// errVMStarted stops a removal when a VM started during the check.
 var errVMStarted = errors.New("a VM started")
 
 // NodeAnnotator reads and annotates the agent's own Node.
@@ -70,8 +69,6 @@ func (g *ScaleDownGuard) kicks() chan struct{} {
 // Once checks the VM count and updates the annotation if needed.
 func (g *ScaleDownGuard) Once(ctx context.Context) {
 	block, decided := g.want()
-	// An idle node with the annotation removed needs no read; a node with
-	// VMs is read every time.
 	if !decided || (!block && g.applied != nil && !*g.applied) {
 		return
 	}
@@ -138,8 +135,6 @@ func (g *ScaleDownGuard) apply(ctx context.Context, block bool) error {
 		g.foreign = false
 		g.Log.Info("scale-down guard: VMs run; the cluster autoscaler may not remove this node", "annotation", ScaleDownDisabledKey)
 	case ours:
-		// A VM can start during the Node read; Run checks again at once
-		// (Kick) if one starts during the patch.
 		if g.VMs() > 0 {
 			g.idleSince = time.Time{}
 			return errVMStarted

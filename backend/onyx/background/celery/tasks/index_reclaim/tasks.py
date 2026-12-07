@@ -73,10 +73,6 @@ from shared_configs.contextvars import get_current_tenant_id
 _RECLAIM_BEAT_SOFT_TIME_LIMIT_S = 60 * 5
 _RECLAIM_TASK_SOFT_TIME_LIMIT_S = 60 * 5
 
-# Per-DELETING-row wall-clock budget. On a whale (multi-tenant delete_by_query is
-# bounded per call), loop many bounded batches within one dispatch so it drains in
-# hours, not one batch per 30-min tick. Celery time limits are inert under thread
-# pools, so this self-imposed budget is the real bound.
 _DELETE_TIME_BUDGET_S = 60
 
 # Per-row lock TTL. Must exceed a single dispatch's max runtime (the delete budget +
@@ -125,8 +121,6 @@ def _drive_pending(
         return
 
     consented = search_settings.pending_cc_pair_deletions or []
-    # Atomic conditional transition (re-validation + state change in one UPDATE) so a
-    # connector re-activated after consent was captured can't be clobbered into DELETING.
     deleted = mark_cc_pairs_deleting_if_still_wont_port__no_commit(
         db_session, consented
     )
@@ -134,8 +128,6 @@ def _drive_pending(
     db_session.commit()
 
     if deleted:
-        # Kick the connector-deletion pipeline (crash-resumable) now that DELETING is
-        # committed and the worker can see it; mirrors administrative.py's delete trigger.
         celery_app.send_task(
             OnyxCeleryTask.CHECK_FOR_CONNECTOR_DELETION,
             priority=OnyxCeleryPriority.HIGH,
@@ -183,14 +175,9 @@ def _drive_deleting(db_session: Session, search_settings: SearchSettings) -> Non
     budget so a whale drains fast. On COMPLETE (count-verified empty) mark the row
     RECLAIMED and KEEP it (we only delete the OpenSearch index, not the PAST row).
     INCOMPLETE leaves it DELETING for next tick."""
-    # Don't delete while a canceled port task may still be writing to this FUTURE's index;
-    # defer a tick (the stall watchdog frees a dead worker, so this can't wedge). No-op for a
-    # normal old-index reclaim — those attempts target the FUTURE, not this swapped-out PRESENT.
     if has_active_port_attempts(db_session, search_settings.id):
         return
 
-    # This is the only place that actually destroys data, so it re-checks rather than
-    # trust whichever path marked the row.
     if search_settings.index_name == get_current_search_settings(db_session).index_name:
         raise RuntimeError(
             f"Reclaim target {search_settings.id} names the live index "
@@ -216,7 +203,6 @@ def _drive_deleting(db_session: Session, search_settings: SearchSettings) -> Non
             )
             return
 
-        # a bounded batch was deleted (progress) — reset attempts so a long drain can't trip BLOCKED
         search_settings.reclaim_attempts = 0
         db_session.commit()
         if time.monotonic() >= deadline:
@@ -343,7 +329,7 @@ def run_check_for_old_index_reclaim(tenant_id: str, celery_app: Celery) -> int |
             ]
         for settings_id in settings_ids:
             if redis_client.lock(_reclaim_row_lock_key(settings_id)).locked():
-                continue  # a run task is already draining this row
+                continue
             enqueue_index_reclaim(celery_app, tenant_id, settings_id)
             enqueued += 1
     finally:

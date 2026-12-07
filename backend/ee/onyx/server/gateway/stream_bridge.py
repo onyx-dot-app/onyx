@@ -87,7 +87,6 @@ _USAGE_DRAIN_MAX_SECONDS = 10.0
 def _drain_for_usage(state: _StreamAccumulator, label: str, model: str) -> None:
     """Read trailing usage after disconnect, within chunk and elapsed-time limits."""
     upstream = state.upstream
-    # Native passthrough owns an ExitStack, not a chunk iterator.
     if state.usage is not None or not isinstance(upstream, Iterator):
         return
     chunks = cast(Iterator[ModelResponseStream], upstream)
@@ -213,7 +212,6 @@ def _run_bridged_stream(
                 except queue.Empty:
                     continue
             else:
-                # Worker died before signalling: drain, or the stream truncates.
                 try:
                     item = out.get_nowait()
                 except queue.Empty:
@@ -255,8 +253,6 @@ def merge_tool_call_delta(
     """
     existing = buffer.get(delta.index)
     if existing is None:
-        # Copy into a fresh pydantic model so later mutations don't leak back
-        # into the caller's chunk object.
         delta_fn = delta.function
         buffer[delta.index] = ChatCompletionDeltaToolCall(
             id=delta.id,

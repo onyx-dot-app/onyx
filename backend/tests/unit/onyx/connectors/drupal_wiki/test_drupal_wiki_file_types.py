@@ -8,7 +8,6 @@ from onyx.connectors.drupal_wiki.connector import DrupalWikiConnector
     [
         ("report.pdf", True),
         ("table.csv", True),
-        # Images pass here. allow_images is applied after the download.
         ("photo.png", True),
         ("archive.zip", False),
         ("", False),

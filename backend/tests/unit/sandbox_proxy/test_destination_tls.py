@@ -66,7 +66,6 @@ def _mock_dns(monkeypatch: pytest.MonkeyPatch, loopback: str) -> None:
         assert type in {0, socket.SOCK_STREAM}
         assert proto in {0, socket.IPPROTO_TCP}
         assert flags in {0, socket.AI_NUMERICHOST}
-        # Only the policy may resolve the hostname; TCP uses its numeric pin.
         if host == _HOST and proto != socket.IPPROTO_TCP:
             raise socket.gaierror("TCP connection bypassed the address pin")
         if loopback == "::1":

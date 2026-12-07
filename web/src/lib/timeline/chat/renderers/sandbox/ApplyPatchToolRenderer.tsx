@@ -22,7 +22,6 @@ import {
 } from "@/lib/timeline/components/bodies/diffLines";
 import { useSandboxCallStatus } from "@/lib/sandbox/hooks";
 
-// git-style status letters for the changed files
 const CHANGE_MARKERS = {
   add: "A",
   update: "M",
@@ -70,12 +69,6 @@ export function ApplyPatchToolRenderer({
     onComplete
   );
 
-  // The collapsed view gets one line more than it shows, so it detects the
-  // cut, and never lays out the whole patch. That line is never blank: a
-  // blank last line would render as nothing and hide the cut.
-  // While the model writes the arguments, their progress names the step; the
-  // start packet replaces it with the card that replay shows. A call that
-  // ends without a start shows only how it ended.
   const liveProgress = start !== null || isComplete ? null : progress;
   const [progressPath] = liveProgress?.paths ?? [];
   const pathCode =
@@ -83,8 +76,6 @@ export function ApplyPatchToolRenderer({
       ? null
       : codeSpan(stripBidiControls(progressPath));
 
-  // A call on one file names it: the file its patch reads, then the file
-  // its end reports. The preview can miss a target the backend accepts.
   const targets = useMemo(() => patchTargetCount(patch), [patch]);
   const [patchFile] =
     parsed?.files.length === 1 && parsed.omittedFiles === 0 && targets <= 1
@@ -132,8 +123,6 @@ export function ApplyPatchToolRenderer({
                   })
                 );
 
-  // The changed files, once the patch applied: a change marker (A, M or D)
-  // and the path, with its new path when it moved.
   const changedFiles =
     end !== null && error === null
       ? end.files
@@ -148,9 +137,6 @@ export function ApplyPatchToolRenderer({
           .join("\n")
       : "";
 
-  // One panel: each file's diff. The output band shows only when it adds
-  // something: the error, or the changed files when some have no panel
-  // (past the line limit, or a header the preview did not read).
   const showOutput =
     error !== null ||
     !parsed?.files.length ||
@@ -164,7 +150,6 @@ export function ApplyPatchToolRenderer({
           title={stripBidiControls(file.path) || t("sandbox.patch.title")}
           copyText={index === 0 ? patch : undefined}
           lines={[
-            // The title is the new path, so a cut title keeps where it went
             ...(file.movedFrom !== null
               ? [
                   {
@@ -175,8 +160,6 @@ export function ApplyPatchToolRenderer({
                   },
                 ]
               : []),
-            // A delete or an empty new file has no lines; the panel names the
-            // operation, which holds before and after the call ends.
             ...(file.change !== "update" && file.lines.length === 0
               ? [
                   {
@@ -221,16 +204,12 @@ export function ApplyPatchToolRenderer({
     {
       icon: STEP_ICONS.edit,
       status,
-      // The live progress updates in place; only the end of the call swaps
-      // the title.
       statusKey: liveProgress === null ? undefined : "progress",
       headerAccessory:
         error === null && !stopped ? (
           <DiffStat added={parsed?.added ?? 0} removed={parsed?.removed ?? 0} />
         ) : undefined,
       supportsCollapsible: true,
-      // Nothing to open until the patch, its end or an error arrives; until
-      // then the step shows a loading shimmer.
       content: patch || end !== null || error !== null ? content : null,
     },
   ]);

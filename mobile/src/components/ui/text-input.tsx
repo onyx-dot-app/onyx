@@ -18,8 +18,6 @@ import SvgEye from "@/icons/eye";
 import SvgEyeClosed from "@/icons/eye-closed";
 import SvgX from "@/icons/x";
 
-// `placeholderTextColor` is a prop, not a style — bridge a class to it via cssInterop.
-// Exported so other bare TextInputs (e.g. the chat composer) reuse the same bridge.
 export const FieldTextInput = cssInterop(RNTextInput, {
   className: { target: "style" },
   placeholderClassName: {
@@ -96,7 +94,6 @@ function TextInput({
   }, [editable]);
 
   const focusBorder = focused && variant === "idle" ? "border-border-05" : "";
-  // Always mounted (stable input width), inert when empty.
   const hasValue = !!value;
   const showClear = clearButton && !rightSlot && editable;
 
@@ -156,7 +153,6 @@ function TextInput({
   );
 }
 
-// Backend secrets arrive as all-bullet placeholders; they can't be revealed.
 const BACKEND_PLACEHOLDER = /^•+$/;
 
 export interface PasswordTextInputProps extends Omit<
@@ -176,7 +172,6 @@ function PasswordTextInput({
   onBlur,
   ...rest
 }: PasswordTextInputProps) {
-  // `revealed` deliberately persists across blur (matches web).
   const [revealed, setRevealed] = useState(false);
   const [focused, setFocused] = useState(false);
 
@@ -198,7 +193,6 @@ function PasswordTextInput({
       value={value}
       secureTextEntry={hidden}
       autoCapitalize={autoCapitalize ?? "none"}
-      // "new-password" so managers don't autofill a saved login into a secret field.
       autoComplete={autoComplete ?? "new-password"}
       textContentType={textContentType ?? "password"}
       onFocus={(e) => {

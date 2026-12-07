@@ -115,7 +115,6 @@ def create_message_packets(
 def create_citation_packets(
     citation_info_list: list[CitationInfo], turn_index: int
 ) -> list[Packet]:
-    # Emit each citation as a separate CitationInfo packet
     packets: list[Packet] = [
         Packet(
             placement=Placement(turn_index=turn_index),
@@ -266,7 +265,6 @@ def create_file_reader_packets(
             )
         )
     except (json.JSONDecodeError, KeyError):
-        # Gracefully degrade for old data that wasn't saved as JSON summary
         pass
 
     packets.append(Packet(placement=placement, obj=SectionEnd()))
@@ -288,7 +286,6 @@ def create_research_agent_packets(
     """
     packets: list[Packet] = []
 
-    # Emit research agent start
     packets.append(
         Packet(
             placement=Placement(turn_index=turn_index, tab_index=tab_index),
@@ -296,9 +293,7 @@ def create_research_agent_packets(
         )
     )
 
-    # Emit report content if available
     if report_content:
-        # Emit IntermediateReportStart before delta
         packets.append(
             Packet(
                 placement=Placement(turn_index=turn_index, tab_index=tab_index),
@@ -313,7 +308,6 @@ def create_research_agent_packets(
             )
         )
 
-    # Emit section end
     packets.append(
         Packet(
             placement=Placement(turn_index=turn_index, tab_index=tab_index),
@@ -331,21 +325,18 @@ def create_fetch_packets(
     tab_index: int = 0,
 ) -> list[Packet]:
     packets: list[Packet] = []
-    # Emit start packet
     packets.append(
         Packet(
             placement=Placement(turn_index=turn_index, tab_index=tab_index),
             obj=OpenUrlStart(),
         )
     )
-    # Emit URLs packet
     packets.append(
         Packet(
             placement=Placement(turn_index=turn_index, tab_index=tab_index),
             obj=OpenUrlUrls(urls=urls),
         )
     )
-    # Emit documents packet
     packets.append(
         Packet(
             placement=Placement(turn_index=turn_index, tab_index=tab_index),
@@ -433,7 +424,6 @@ def create_python_tool_packets(
                 stdout=str(response["stdout"]),
                 stderr=str(response["stderr"]),
                 file_ids=file_ids,
-                # A bool is an int in Python, and is not an exit code.
                 exit_code=exit_code if type(exit_code) is int else None,
             ),
         ),
@@ -459,7 +449,6 @@ def create_search_packets(
         )
     )
 
-    # Emit queries if present
     if search_queries:
         packets.append(
             Packet(
@@ -468,7 +457,6 @@ def create_search_packets(
             ),
         )
 
-    # Emit documents if present
     if search_docs:
         sorted_search_docs = sorted(
             search_docs, key=lambda x: x.score or 0.0, reverse=True
@@ -547,7 +535,6 @@ def translate_assistant_message_to_packets(
         raise ValueError(f"Chat message {chat_message.id} is not an assistant message")
 
     if chat_message.tool_calls:
-        # Group tool calls by turn_number
         tool_calls_by_turn: dict[int, list] = {}
         for tool_call in chat_message.tool_calls:
             turn_num = tool_call.turn_number
@@ -556,11 +543,9 @@ def translate_assistant_message_to_packets(
             tool_calls_by_turn[turn_num].append(tool_call)
 
         tool_call_turns = set(tool_calls_by_turn.keys())
-        # Process each turn in order
         for turn_num in sorted(tool_calls_by_turn.keys()):
             tool_calls_in_turn = tool_calls_by_turn[turn_num]
 
-            # Insert pre-tool reasoning once per turn (if available)
             turn_reasoning = next(
                 (
                     tool_call.reasoning_tokens
@@ -570,7 +555,6 @@ def translate_assistant_message_to_packets(
                 None,
             )
             if turn_reasoning:
-                # Use the previous turn slot when free to preserve reasoning-before-tool ordering.
                 reasoning_turn_index = turn_num
                 if turn_num > 0 and (turn_num - 1) not in tool_call_turns:
                     reasoning_turn_index = turn_num - 1
@@ -581,7 +565,6 @@ def translate_assistant_message_to_packets(
                     )
                 )
 
-            # Process each tool call in this turn (single pass).
             turn_tool_packets: list[Packet] = []
             for tool_call in tool_calls_in_turn:
                 try:
@@ -598,7 +581,6 @@ def translate_assistant_message_to_packets(
                             turn_tool_packets.extend(python_packets)
                         continue
 
-                    # Handle different tool types
                     if tool.in_code_tool_id in [
                         SearchTool.__name__,
                         WebSearchTool.__name__,
@@ -626,7 +608,6 @@ def translate_assistant_message_to_packets(
                             translate_db_search_doc_to_saved_search_doc(doc)
                             for doc in tool_call.search_docs
                         ]
-                        # Get URLs from tool_call_arguments
                         urls = cast(
                             list[str], tool_call.tool_call_arguments.get("urls", [])
                         )
@@ -661,7 +642,6 @@ def translate_assistant_message_to_packets(
                         )
 
                     elif tool.in_code_tool_id == RESEARCH_AGENT_IN_CODE_ID:
-                        # Not ideal but not a huge issue if the research task is lost.
                         research_task = cast(
                             str,
                             tool_call.tool_call_arguments.get(RESEARCH_AGENT_TASK_KEY)
@@ -694,8 +674,6 @@ def translate_assistant_message_to_packets(
                             )
 
                     else:
-                        # Custom tool or unknown tool
-                        # Try to parse as structured CustomToolCallSummary JSON
                         custom_data: dict | list | str | int | float | bool | None = (
                             tool_call.tool_call_response
                         )
@@ -754,8 +732,6 @@ def translate_assistant_message_to_packets(
 
             packet_list.extend(turn_tool_packets)
 
-    # Determine the next turn_index for the final message
-    # It should come after all tool calls
     max_tool_turn = 0
     if chat_message.tool_calls:
         max_tool_turn = max(tc.turn_number for tc in chat_message.tool_calls)
@@ -764,8 +740,6 @@ def translate_assistant_message_to_packets(
     citation_info_list: list[CitationInfo] = []
 
     if citations:
-        # A citation points at one of the answer's own search docs, which are
-        # already loaded; only a doc outside them needs a query.
         loaded_docs_by_id = {doc.id: doc for doc in chat_message.search_docs}
         for citation_num, search_doc_id in citations.items():
             search_doc = loaded_docs_by_id.get(
@@ -779,14 +753,12 @@ def translate_assistant_message_to_packets(
                     )
                 )
 
-        # Sort citations by order of appearance in message text
         citation_order = extract_citation_order_from_text(chat_message.message or "")
         order_map = {num: idx for idx, num in enumerate(citation_order)}
         citation_info_list.sort(
             key=lambda c: order_map.get(c.citation_number, float("inf"))
         )
 
-    # Message comes after tool calls, with optional reasoning step beforehand
     message_turn_index = max_tool_turn + 1
     if chat_message.reasoning_tokens:
         packet_list.extend(
@@ -809,7 +781,6 @@ def translate_assistant_message_to_packets(
             )
         )
 
-    # Citations come after the message
     citation_turn_index = (
         message_turn_index + 1 if citation_info_list else message_turn_index
     )
@@ -819,7 +790,6 @@ def translate_assistant_message_to_packets(
             create_citation_packets(citation_info_list, citation_turn_index)
         )
 
-    # Return the highest turn_index used
     final_turn_index = 0
     if chat_message.message_type == MessageType.ASSISTANT:
         max_tool_turn = 0
@@ -834,13 +804,11 @@ def translate_assistant_message_to_packets(
         if citation_info_list:
             final_turn_index = max(final_turn_index, citation_turn_index)
 
-    # Determine stop reason - check if message indicates user cancelled
     stop_reason: str | None = None
     if chat_message.message:
         if "generation was stopped" in chat_message.message.lower():
             stop_reason = "user_cancelled"
 
-    # Add overall stop packet at the end
     packet_list.append(
         Packet(
             placement=Placement(turn_index=final_turn_index),

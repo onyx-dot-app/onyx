@@ -11,21 +11,12 @@ from html import unescape
 
 _TIMING_LINE_RE = re.compile(r"^(?:\d+:)?\d{1,2}:\d{2}[.,]\d{1,3}\s*-->")
 
-# Matching loosely here eats a cue whose identifier merely starts with one of
-# these words, taking the speech under it. Only NOTE and WEBVTT may carry
-# trailing text.
 _NON_CUE_BLOCK_RE = re.compile(r"^(?:(?:WEBVTT|NOTE)(?:[ \t].*)?|STYLE|REGION)$")
 
 _CUE_TAG_RE = re.compile(r"<[^>]*>")
 
-# A voice span names its speaker in the tag's annotation: <v Jane Doe> or, with
-# classes, <v.loud.fast Jane Doe>. Teams writes one per cue, Zoom writes none
-# and puts "Jane Doe: " in the text instead. The spec separates classes from
-# the annotation with a space or tab only, so a non-breaking space is not one.
 _VOICE_TAG_RE = re.compile(r"<v(?:\.[^ \t>]*)?[ \t]+([^>]+)>")
 
-# A span starts at its tag and ends at </v>. Speech after the close and before
-# the next tag belongs to nobody, so both are boundaries.
 _VOICE_BOUNDARY_RE = re.compile(rf"{_VOICE_TAG_RE.pattern}|</v>")
 
 

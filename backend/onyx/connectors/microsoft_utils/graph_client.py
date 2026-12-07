@@ -36,15 +36,10 @@ logger = setup_logger()
 
 GRAPH_API_MAX_RETRIES = 5
 
-# Rate limits plus the gateway 5xx codes. The raw GET's set, Teams uses it too.
 GRAPH_API_RETRYABLE_STATUSES: frozenset[int] = frozenset({429, 500, 502, 503, 504})
 
-# The narrow set, the default for SDK queries through sleep_and_retry.
 RETRYABLE_HTTP_STATUSES: frozenset[int] = frozenset({429, 503})
 
-# Transient transport failures, seen both bare and as the cause of a
-# ClientRequestException. ChunkedEncodingError and ContentDecodingError are
-# siblings of ConnectionError under RequestException, so each is listed.
 TRANSIENT_TRANSPORT_EXCEPTIONS: tuple[type[BaseException], ...] = (
     requests.exceptions.ConnectionError,
     requests.exceptions.Timeout,
@@ -52,9 +47,6 @@ TRANSIENT_TRANSPORT_EXCEPTIONS: tuple[type[BaseException], ...] = (
     requests.exceptions.ContentDecodingError,
 )
 
-# No grant (403), gone (404), admin-locked or M365-archived (423): true of one
-# entity whatever the caller does next, so a walk records it and moves on. 410
-# stays out, since Graph also answers it for an expired delta or page token.
 PERMANENT_REFUSAL_STATUSES: frozenset[int] = frozenset({403, 404, 423})
 
 
@@ -158,8 +150,6 @@ def sleep_and_retry(
             if pacer is not None and e.response is not None:
                 pacer.report_response(status, e.response.headers.get("Retry-After"))
 
-            # Some office365 versions wrap a transport error into a
-            # ClientRequestException with no response, still retryable.
             wrapped_transport_error = e.response is None and isinstance(
                 e.__cause__ or e.__context__, TRANSIENT_TRANSPORT_EXCEPTIONS
             )
@@ -184,9 +174,6 @@ def sleep_and_retry(
                 time.sleep(sleep_time)
                 continue
 
-            # Callers swallow expected statuses themselves, such as a 404
-            # for a deleted Entra group, so log at warning rather than make
-            # this helper a source of Sentry events for handled conditions.
             if e.response is not None:
                 logger.warning(
                     "Graph request failed for %s: status=%s, ", method_name, status
@@ -226,7 +213,6 @@ def graph_api_get_json(
     for attempt in range(GRAPH_API_MAX_RETRIES + 1):
         if pacer is not None:
             pacer.acquire(graph_call_type(url))
-        # Tokens can expire during long traversals, so re-acquire per attempt.
         access_token = get_access_token()
         request_headers = {
             **(headers or {}),
@@ -256,8 +242,6 @@ def graph_api_get_json(
                 time.sleep(wait)
                 continue
             log_and_raise_for_status(response)
-            # ValueError covers the empty/non-JSON 2xx bodies Graph
-            # intermittently returns under load.
             return response.json()
         except TRANSIENT_TRANSPORT_EXCEPTIONS + (ValueError,) as e:
             if attempt < GRAPH_API_MAX_RETRIES:

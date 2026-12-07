@@ -31,8 +31,6 @@ pytestmark = pytest.mark.skipif(
 
 PERMISSION = Permission.ADD_AGENTS.value
 
-# Private with no groups — the personal-agent shape an ADD_AGENTS-only holder may
-# create. Public or grouped would drag in publish / scope gates.
 _CREATE_AGENT_BODY: dict[str, Any] = {
     "name": "perm-test-agent",
     "description": "perm-test agent",
@@ -79,8 +77,6 @@ def test_access_matrix(
 ) -> None:
     headers, cookies = resolve_credentials(user_kind, request)
     if body is _CREATE_AGENT_BODY:
-        # an admin's duplicate-name lookup is unscoped, so a shared name 400s here
-        # and assert_response reads that as "allowed"
         body = {**body, "name": f"perm-test-agent-{user_kind}-{uuid4()}"}
 
     resp = call_endpoint(method, path, body, headers, cookies)

@@ -16,7 +16,6 @@ permissions:
 
 jobs:
   cancel-superseded:
-    # Keeps only the newest run for a same-repo PR (see the called workflow).
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       actions: write
@@ -73,8 +72,6 @@ jobs:
         with:
           bun-version: "1.3.14"
 
-      # An install sometimes hangs until the job timeout cancels it. Stop each
-      # attempt after 2 minutes and retry, so a hang does not use up the job.
       - name: Install node dependencies
         working-directory: ./web
         run: |
@@ -87,7 +84,6 @@ jobs:
           echo "::error::bun install failed after 3 attempts"
           exit 1
 
-      # Use every core: the default 50% leaves half of the runner idle.
       - name: Run Jest tests
         working-directory: ./web
         run: bun run test -- --ci --coverage --maxWorkers=100%
@@ -122,7 +118,6 @@ jobs:
         run: bun run test
 
   required:
-    # Branch protection requires this check name.
     name: Jest Tests
     needs: [changes, web-tests, widget-tests]
     if: always()

@@ -223,9 +223,6 @@ describe("ProjectsContext beginUpload size precheck", () => {
     expect(tempId).toBeTruthy();
     expect(mockUploadFiles).toHaveBeenCalledTimes(1);
     expect(mockToastWarning).toHaveBeenCalledTimes(1);
-    // AgentEditorPage relies on this callback firing with the failed temp id
-    // to strip the file from user_file_ids; otherwise the submit button stays
-    // disabled forever waiting on a phantom "uploading" file.
     expect(onFailure).toHaveBeenCalledWith([tempId]);
   });
 });
@@ -261,7 +258,6 @@ describe("ProjectsContext beginUpload with files of one name", () => {
     const { result } = renderHook(() => useProjectsContext(), { wrapper });
     const first = new File(["one"], "notes.txt", { type: "text/plain" });
     const second = new File(["two"], "notes.txt", { type: "text/plain" });
-    // The server answers in another order.
     mockUploadFiles.mockImplementation(
       async (_files: File[], _projectId: unknown, tempIds: string[]) => ({
         user_files: [
@@ -396,7 +392,6 @@ describe("ProjectsContext attached file status polling", () => {
       .mockImplementation(async (ids: string[]) => completedStatuses(ids));
     const { result } = renderHook(() => useProjectsContext(), { wrapper });
 
-    // A draft set aside for an edit keeps the pending copy.
     await act(async () => {
       result.current.setCurrentMessageFiles([pendingFile]);
     });
@@ -435,7 +430,6 @@ describe("ProjectsContext attached file status polling", () => {
     );
     const { result } = renderHook(() => useProjectsContext(), { wrapper });
 
-    // The first poll finishes its file, then waits on the recent files.
     await act(async () => {
       result.current.setCurrentMessageFiles([makePendingFile("file-1")]);
     });
@@ -726,7 +720,6 @@ describe("ProjectsContext beginUpload cancel", () => {
       });
     });
 
-    // The refresh waits while the unlink is still running.
     await waitFor(() =>
       expect(mockUnlinkFileFromProject).toHaveBeenCalledWith(7, "user-sent")
     );
@@ -787,7 +780,6 @@ describe("ProjectsContext beginUpload cancel", () => {
     });
     const tempId = optimisticFiles[0]?.temp_id ?? "";
     const keptTempId = optimisticFiles[1]?.temp_id ?? "";
-    // The kept file has finished processing by the first status poll.
     mockGetUserFileStatuses.mockResolvedValue([
       {
         ...optimisticFiles[1],
@@ -827,8 +819,6 @@ describe("ProjectsContext beginUpload cancel", () => {
       });
     });
 
-    // The poll sees the kept file finish, but no refresh runs while the
-    // cancelled file is still being unlinked.
     await waitFor(() =>
       expect(mockUnlinkFileFromProject).toHaveBeenCalledWith(7, "user-sent")
     );

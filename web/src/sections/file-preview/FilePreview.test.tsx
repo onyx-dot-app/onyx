@@ -29,9 +29,7 @@ interface MockPdfPage {
 const mockPdfLoad: {
   fail: boolean;
   pageFail: "load" | "render" | null;
-  // Each page's width and height; a page not listed is US Letter
   pageSizes: Record<number, [number, number]>;
-  // Settles before the document returns a page
   pageReady: Promise<void>;
 } = {
   fail: false,
@@ -124,7 +122,6 @@ function expectDownloadLink(name: string, fileName: string) {
   const link = screen.getByRole("link", { name });
   expect(link).toHaveAttribute("href", FILE_URL);
   expect(link).toHaveAttribute("download", fileName);
-  // The link is the button: one tab stop, no control nested in it.
   expect(within(link).queryByRole("button")).toBeNull();
 }
 
@@ -161,7 +158,6 @@ describe("loading and failure", () => {
     );
     renderPreview("notes.txt");
 
-    // A fast load shows no loader
     expect(screen.queryByRole("status", { name: "Loading" })).toBeNull();
     expect(
       await screen.findByRole("status", { name: "Loading" })
@@ -234,7 +230,6 @@ describe("text formats", () => {
       const view = renderPreview(name);
 
       await screen.findByText(/hello/);
-      // The body and the footer's fade each match the file kind
       for (const selector of [
         ".bg-background-code-01",
         ".from-background-code-01",
@@ -281,7 +276,6 @@ describe("text formats", () => {
 
     const frame = await screen.findByTitle("page.html");
     expect(frame).toHaveAttribute("sandbox", "");
-    // A fixed prologue carries the policy; the page follows unchanged
     const srcdoc = frame.getAttribute("srcdoc") ?? "";
     expect(srcdoc).toMatch(
       /^<!DOCTYPE html><meta http-equiv="Content-Security-Policy" content="default-src 'none';[^"]*form-action 'none'">/
@@ -292,7 +286,6 @@ describe("text formats", () => {
     const prologue = srcdoc.match(/^<!DOCTYPE html><meta [^>]*>/)?.[0];
     expect(prologue).toContain("script-src 'none'");
     expect(prologue).not.toMatch(/https?:/);
-    // The parser applies the policy whatever head-like text the file has
     const parsed = new DOMParser().parseFromString(
       srcdoc.replace(html, "<!-- <head> --><script>fetch('/x')</script>"),
       "text/html"
@@ -349,7 +342,6 @@ describe("text formats", () => {
   });
 
   test("JSON indented past the highlight limit shows plain", async () => {
-    // Compact, the JSON fits the limit; indented, it does not
     const json = JSON.stringify(
       Array.from({ length: 7_000 }, (_, index) => ({ k: index }))
     );
@@ -522,7 +514,6 @@ describe("text formats", () => {
     const www = screen.getByRole("link", { name: "www" });
     expect(www).toHaveAttribute("href", "https://www.onyx.app");
     expect(www).toHaveAttribute("rel", "noopener noreferrer");
-    // A relative link has no target outside the file: its text stays
     expect(screen.queryByRole("link", { name: "guide" })).toBeNull();
     expect(screen.queryByRole("link", { name: "setup" })).toBeNull();
     expect(
@@ -579,7 +570,6 @@ describe("text formats", () => {
     const table = await screen.findByRole("table");
     const [, short, empty] = within(table).getAllByRole("row");
     expect(within(table).getAllByRole("row")).toHaveLength(3);
-    // The gap cell is hidden from assistive technology
     const shortCells = within(short!).getAllByRole("cell", { hidden: true });
     expect(shortCells).toHaveLength(2);
     expect(shortCells[0]).toHaveTextContent("North");
@@ -648,7 +638,6 @@ describe("documents", () => {
     fireEvent.click(screen.getByRole("button", { name: "Go to page 3" }));
     expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-page", "3");
     expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
-    // One tab stop: the current page. Focus follows the arrow keys.
     const third = screen.getByRole("button", { name: "Go to page 3" });
     expect(third).toHaveAttribute("tabindex", "0");
     expect(
@@ -754,12 +743,8 @@ describe("documents", () => {
     const box = (page: number) =>
       screen.getByRole("button", { name: `Go to page ${page}` })
         .firstElementChild?.firstElementChild;
-    // A landscape slide gets a landscape box, and so does a page that has
-    // not loaded its own shape
     expect(box(1)).toHaveStyle({ aspectRatio: String(1280 / 720) });
     expect(box(2)).toHaveStyle({ aspectRatio: String(1280 / 720) });
-    // A page of another size gets its own shape once it loads, and keeps it
-    // when its drawing is dropped
     fireEvent.click(screen.getByRole("button", { name: "Go to page 2" }));
     expect(box(2)).toHaveStyle({ aspectRatio: String(612 / 792) });
     fireEvent.click(screen.getByRole("button", { name: "Go to page 3" }));
@@ -772,14 +757,12 @@ describe("documents", () => {
     const observed = observeResizes();
     try {
       await renderPdf();
-      // Not drawn until measured, so no page draws at a wrong width
       expect(screen.queryAllByTestId("thumbnail")).toHaveLength(0);
       const firstBox = screen.getByRole("button", { name: "Go to page 1" })
         .firstElementChild?.firstElementChild;
       const resized = firstBox ? observed.get(firstBox) : undefined;
       if (!resized)
         throw new Error("the first thumbnail's box is not observed");
-      // Fractions round down, so the page never overflows its box
       act(() =>
         resized(
           [{ contentRect: { width: 101.6 } } as ResizeObserverEntry],
@@ -842,7 +825,6 @@ describe("documents", () => {
       await renderPdf();
       const column = separator();
       if (!column) throw new Error("the column shows before a measurement");
-      // The observed row holds the column and its resize separator
       const [row, resized] =
         Array.from(observed).find(([element]) => element.contains(column)) ??
         [];
@@ -855,13 +837,10 @@ describe("documents", () => {
           )
         );
 
-      // A phone-width preview
       resize(389);
       expect(separator()).not.toBeInTheDocument();
-      // A hidden tab reports width 0
       resize(0);
       expect(separator()).not.toBeInTheDocument();
-      // A rotation to a wide preview shows them
       resize(800);
       expect(separator()).toBeInTheDocument();
       resize(0);
@@ -871,7 +850,6 @@ describe("documents", () => {
         screen.getByRole("button", { name: "Toggle page thumbnails" })
       );
       expect(separator()).not.toBeInTheDocument();
-      // The toggle wins over a later width
       resize(900);
       expect(separator()).not.toBeInTheDocument();
     } finally {
@@ -880,7 +858,6 @@ describe("documents", () => {
   });
 
   test("a PDF on a phone-width preview mounts without its thumbnail column", async () => {
-    // The observer never reports: the row's width comes from its mount
     observeResizes();
     jest
       .spyOn(HTMLElement.prototype, "clientWidth", "get")

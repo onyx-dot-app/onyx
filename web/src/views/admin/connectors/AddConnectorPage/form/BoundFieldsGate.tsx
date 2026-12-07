@@ -75,7 +75,6 @@ export function BoundFieldsGate<FormValues extends Record<string, unknown>>({
   const gate = useBoundFieldsGate({
     source,
     credential,
-    // New values are a new credential reference, so a draft needs no time.
     credentialUpdatedAt:
       currentCredential === null || isDraftCredential(currentCredential)
         ? null
@@ -92,8 +91,6 @@ export function BoundFieldsGate<FormValues extends Record<string, unknown>>({
     reason: gate.reason,
     fieldErrors: gate.fieldErrors,
   });
-  // `reported` and `requestCheck` hold everything the page reads, so an equal
-  // gate is not reported again.
   useEffect(() => {
     onChange(gate);
   }, [reported, onChange, gate.requestCheck]);

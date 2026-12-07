@@ -196,7 +196,6 @@ fn show_with(
     let offline = app.state::<Offline>();
     let started = {
         let mut pending = offline.pending();
-        // Under the lock `dismiss` takes after the epoch ends.
         if state.epoch() != epoch {
             return Ok(());
         }
@@ -227,7 +226,6 @@ fn show_with(
         }
     };
     log::warn!("server unreachable ({reason}); showing the offline window");
-    // The main window only holds the failed page; it comes back on recovery.
     if let Some(main) = app.get_webview_window(main_window::LABEL) {
         let _ = main.hide();
     }
@@ -247,7 +245,6 @@ fn show_with(
             return Err(e);
         }
     };
-    // A sign-out after the epoch check above dismissed the state.
     let current = match (offline.pending().as_ref(), started) {
         (Some(p), Some(id)) => p.id == id,
         (Some(_), None) => true,
@@ -263,7 +260,6 @@ fn show_with(
     };
     let close_app = app.clone();
     window.on_window_event(move |event| match event {
-        // Closed like the app closes it, so its web view goes too.
         #[cfg(windows)]
         tauri::WindowEvent::CloseRequested { api, .. } => {
             api.prevent_close();
@@ -362,7 +358,6 @@ async fn monitor(app: AppHandle, id: u64) {
         let by_hand = take_retry_by_hand(&app, id);
         let delay = Duration::from_secs(BACKOFF_SECS[step.min(BACKOFF_SECS.len() - 1)]);
         let delay_ms = u64::try_from(delay.as_millis()).unwrap_or(u64::MAX);
-        // Made before the page can send Retry, so no wake is lost.
         let offline = app.state::<Offline>();
         let wake = offline.wake.notified();
         if !update(&app, Some(id), |s| {
@@ -378,7 +373,6 @@ async fn monitor(app: AppHandle, id: u64) {
         } else {
             tokio::time::timeout(delay, wake).await.is_ok()
         };
-        // A manual retry starts the backoff over.
         step = if woken { 0 } else { step + 1 };
         if !update(&app, Some(id), |s| {
             s.checking = true;
@@ -459,7 +453,6 @@ pub fn path_of(url: &Url) -> String {
 /// the server returns 5xx errors (a proxy error page also finishes loading).
 pub fn watch_load(app: &AppHandle, url: &Url) {
     let load = app.state::<Offline>().loads().navigated();
-    // Taken when the navigation starts: a later page request wins.
     let choice = next_choice(app);
     let epoch = app.state::<AppState>().epoch();
     let path = path_of(url);
@@ -503,8 +496,6 @@ pub fn watch_load(app: &AppHandle, url: &Url) {
             if finished && !reason.server_answered() {
                 return;
             }
-            // wry reports iframe navigations here too, so recovery reopens
-            // the window's own document, not the URL this check started for.
             let path = top_level_path(&app, &server).unwrap_or(path);
             if let Err(e) = show(&app, &path, choice, reason, epoch) {
                 log::warn!("the main window keeps the failed page: {e}");
@@ -547,8 +538,6 @@ async fn check_idle(app: &AppHandle) {
     let Err(reason) = state.api.health(&server).await else {
         return;
     };
-    // Not for a window that was hidden meanwhile, nor for a page that is
-    // not the server's.
     let Some(path) = top_level_path(app, &server).filter(|_| due()) else {
         return;
     };
@@ -602,7 +591,6 @@ pub fn watch_webview_failures(window: &tauri::WebviewWindow) {
         let view = webview.inner();
         let failed_app = app.clone();
         view.connect_load_failed(move |_, _, uri, error| {
-            // Downloads, blocked navigations and stopped loads are not outages.
             let ignored = error.matches(webkit2gtk::NetworkError::Cancelled)
                 || error.kind::<webkit2gtk::PolicyError>().is_some()
                 || error.kind::<webkit2gtk::DownloadError>().is_some()
@@ -616,7 +604,6 @@ pub fn watch_webview_failures(window: &tauri::WebviewWindow) {
         view.connect_load_failed_with_tls_errors(move |_, uri, _, flags| {
             log::warn!("the main window rejected the certificate of {uri}: {flags:?}");
             webview_failed(&app, uri, Some(Unreachable::Tls));
-            // Handled, so WebKit does not also emit `load-failed`.
             true
         });
     });
@@ -641,7 +628,6 @@ enum WebErrorKind {
 #[cfg(any(windows, test))]
 fn web_error_kind(status: i32, certs_handled: bool) -> WebErrorKind {
     match status {
-        // Common name, expired, client certificate, revoked, invalid.
         1..=5 if certs_handled => WebErrorKind::Ignored,
         1..=5 => WebErrorKind::Tls,
         // Server unreachable, timeout, invalid response, connection reset,
@@ -649,8 +635,6 @@ fn web_error_kind(status: i32, certs_handled: bool) -> WebErrorKind {
         // failed too: with the error page off it leaves a blank page, and
         // if the server answers, only Retry checks again.
         6..=8 | 10..=13 | 15 => WebErrorKind::Connection,
-        // Unknown (also HTTP errors), aborted (downloads), canceled,
-        // unexpected, sign-in required.
         _ => WebErrorKind::Ignored,
     }
 }
@@ -711,8 +695,6 @@ pub fn watch_webview_failures(window: &tauri::WebviewWindow) {
         } {
             log::warn!("could not turn off the main window's error page: {e}");
         }
-        // The URI of the latest top-level navigation, to tell it apart from
-        // a subresource in a certificate error.
         let navigating = std::sync::Arc::new(Mutex::new(String::new()));
         let started = navigating.clone();
         let completed = navigating.clone();
@@ -731,8 +713,6 @@ pub fn watch_webview_failures(window: &tauri::WebviewWindow) {
         if let Err(e) = unsafe { core.add_NavigationStarting(&handler, &mut token) } {
             log::warn!("could not watch the main window's navigations: {e}");
         }
-        // Older WebView2 runtimes have no certificate event; their
-        // certificate page then counts as a failed navigation below.
         let certs_handled = match core.cast::<ICoreWebView2_14>() {
             Ok(core) => {
                 let cert_app = app.clone();
@@ -850,8 +830,6 @@ fn webview_failed(app: &AppHandle, uri: &str, known: Option<Unreachable>) {
         return;
     }
     let path = path_of(&url);
-    // At once, before the check below: a recovery meanwhile loads this
-    // path, not the failed page.
     let choice = app.state::<Offline>().next_choice();
     if let Some(p) = app.state::<Offline>().pending().as_mut() {
         p.page_replaced(&path, choice);
@@ -863,7 +841,6 @@ fn webview_failed(app: &AppHandle, uri: &str, known: Option<Unreachable>) {
             Some(reason) => (reason, true),
             None => webview_failure(app.state::<AppState>().api.health(&server).await),
         };
-        // A newer navigation replaced the failed page.
         if !app.state::<Offline>().loads().is_latest(load)
             || app.get_webview_window(main_window::LABEL).is_none()
         {
@@ -908,35 +885,26 @@ mod tests {
             retry_by_hand: false,
             keep_page,
         };
-        // A second idle report keeps the page.
         let mut idle = pending(true);
         idle.merge("/app", 2, Unreachable::Timeout, false, true);
         assert!(idle.keep_page);
-        // A failed load while the window shows does not.
         let mut failed = pending(true);
         failed.merge("/chat", 2, Unreachable::Refused, true, false);
         assert!(!failed.keep_page);
         assert!(failed.retry_by_hand);
         assert_eq!(failed.path, "/chat");
-        // A load failure never becomes a kept page.
         let mut load = pending(false);
         load.merge("/app", 2, Unreachable::Refused, false, true);
         assert!(!load.keep_page);
 
-        // A load fails while the window shows: recovery loads it at once,
-        // before its own report arrives.
         let mut raced = pending(true);
         raced.page_replaced("/chat", 2);
         assert_eq!(raced.path, "/chat");
         assert!(!raced.keep_page);
-        // The user then opens another page; the late report of the failed
-        // load does not replace it.
         raced.page_replaced("/search", 3);
         raced.merge("/chat", 2, Unreachable::Refused, false, false);
         assert_eq!(raced.path, "/search");
 
-        // A load check numbers its path when the navigation starts, so its
-        // late report loses to a page request made after that.
         let offline = super::Offline::default();
         let mut late = pending(false);
         late.path_choice = 0;
@@ -944,7 +912,6 @@ mod tests {
         late.page_replaced("/search", offline.next_choice());
         late.merge("/app", watch, Unreachable::Refused, false, false);
         assert_eq!(late.path, "/search");
-        // With nothing newer chosen, its report sets the path.
         let mut alone = pending(false);
         alone.path_choice = 0;
         alone.merge(
@@ -1016,7 +983,6 @@ mod tests {
         let first = loads.navigated();
         loads.committed();
         let second = loads.navigated();
-        // The first document finishes after the second navigation started.
         loads.finished();
         assert!(!loads.is_latest(first));
         assert!(!loads.has_finished(second));
@@ -1050,10 +1016,8 @@ mod tests {
         for status in [12, 13, 7, 15] {
             assert_eq!(web_error_kind(status, true), WebErrorKind::Connection);
         }
-        // Certificate is invalid (for example, an unknown authority).
         assert_eq!(web_error_kind(5, false), WebErrorKind::Tls);
         assert_eq!(web_error_kind(5, true), WebErrorKind::Ignored);
-        // Unknown (HTTP errors), aborted (downloads), canceled (blocked navigations).
         for status in [0, 9, 14] {
             assert_eq!(web_error_kind(status, false), WebErrorKind::Ignored);
         }
@@ -1064,12 +1028,10 @@ mod tests {
         let page = "https://onyx.example/app";
         let script = "https://onyx.example/static/app.js";
         let server = "https://onyx.example";
-        // The page itself failed while it loaded.
         assert_eq!(
             recovery_uri(page, page, "https://onyx.example/old", server),
             Some(page)
         );
-        // A subresource of the open page failed.
         assert_eq!(recovery_uri(script, page, page, server), Some(page));
     }
 
@@ -1081,7 +1043,6 @@ mod tests {
             recovery_uri(image, page, page, "https://onyx.example"),
             None
         );
-        // Another site as the top-level navigation is not the server either.
         assert_eq!(
             recovery_uri(image, image, page, "https://onyx.example"),
             None

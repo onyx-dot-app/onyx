@@ -217,7 +217,6 @@ _SPEC_FETCH_TIMEOUT_SECONDS = 15
 
 _CLIENT_CREDENTIAL_KEYS = ("client_id", "client_secret")
 
-# The fields of an update that Onyx owns for an Onyx-managed preset.
 _ONYX_MANAGED_FIELDS = frozenset(
     {
         "auth_mode",
@@ -236,7 +235,6 @@ _TOKEN_METHODS = frozenset(
         IntegrationAuthMethod.CLIENT_CREDENTIALS,
     }
 )
-# Sign-in methods that keep their settings in an OAuth client row.
 _OAUTH_CLIENT_METHODS = frozenset(
     {IntegrationAuthMethod.OAUTH2, IntegrationAuthMethod.CLIENT_CREDENTIALS}
 )
@@ -340,8 +338,6 @@ def _shapes(
         if integration.tool_id is not None:
             shapes[integration.id] = (IntegrationShape.OPENAPI, None)
             continue
-        # For one release a REST app also has its tool row, so an api_app
-        # row alone is a GraphQL app.
         if integration.api_app_id is not None:
             shapes[integration.id] = (IntegrationShape.GRAPHQL, None)
             continue
@@ -459,7 +455,6 @@ def _check_server_url(server_url: str, *, allow_relative: bool = False) -> None:
             f"Server URL '{server_url}' is not valid: {e}",
         ) from e
     if parsed.query or parsed.fragment:
-        # Tools append the endpoint path to the whole server URL.
         raise OnyxError(
             OnyxErrorCode.VALIDATION_ERROR,
             f"Server URL '{server_url}' cannot have a query or a fragment.",
@@ -467,10 +462,8 @@ def _check_server_url(server_url: str, *, allow_relative: bool = False) -> None:
     if allow_relative and not parsed.scheme:
         if not parsed.netloc:
             return
-        # The client gives a scheme-relative URL the scheme of the spec URL.
         server_url = f"https:{server_url}"
     try:
-        # No DNS at save time; each call resolves and checks again.
         validate_api_app_url(server_url, resolve_dns=False)
     except (SSRFException, ValueError) as e:
         raise OnyxError(
@@ -625,7 +618,6 @@ def import_openapi_document(request: OpenApiEndpointsRequest) -> OpenApiConfigVi
             f"Onyx cannot fetch the spec: {e}{ssrf_error_hint(spec_url, e)}",
         ) from e
     except (requests.RequestException, urllib3.exceptions.HTTPError) as e:
-        # The URL and the error text can carry tokens of a signed spec URL.
         logger.warning(
             "Could not fetch the spec at host %s: %s",
             urlparse(spec_url).hostname,
@@ -660,7 +652,6 @@ def _graphql_endpoint_url(config: GraphQLConfigInput) -> str:
     check_api_document_size(config.graphql_schema, "schema")
     endpoint_url = config.endpoint_url.strip()
     try:
-        # No DNS at save time; each call resolves and checks again.
         validate_api_app_url(endpoint_url, resolve_dns=False)
     except (SSRFException, ValueError) as e:
         raise OnyxError(
@@ -681,12 +672,9 @@ def introspect_graphql_endpoint(
             "POST",
             endpoint_url,
             headers={},
-            # An admin setup fetch: the admin SSRF level, as for the spec URL
-            # import and MCP servers, not the chat tool policy.
             ssrf=outbound_ssrf_params(get_security_settings().ssrf_protection_level),
             max_response_bytes=_MAX_SPEC_BYTES,
             json_body={"query": get_introspection_query(descriptions=True)},
-            # The HTTP rules of the spec URL fetch and MCP setup.
             timeout=_SPEC_FETCH_TIMEOUT_SECONDS,
             trust_env=False,
         )
@@ -889,7 +877,6 @@ def _write_oauth_client(
     client_secret = oauth_client.client_secret or org_credentials.get("client_secret")
     additional_params = oauth_client.additional_params
     if preset_mode:
-        # A preset keeps its host settings here (``preset_host_values``).
         stored = get_oauth_client(db_session, integration.id)
         additional_params = (
             _host_values(org_credentials)
@@ -986,8 +973,6 @@ def _discover_and_sync(
     integration: Integration, user: User, db_session: Session
 ) -> None:
     if integration.kind is IntegrationKind.MCP:
-        # Discovery calls the server, so it runs before the lock. Under the
-        # lock, an update that changed the server meanwhile refuses the result.
         integration_id = integration.id
         target = _mcp_target(integration_id, db_session)
         actions = fetch_mcp_actions(integration, user, db_session)
@@ -1005,7 +990,6 @@ def _discover_and_sync(
     sync_integration_actions__no_commit(integration, db_session)
 
 
-# The shapes the playground caps per tenant, and the cap each counts against.
 _CAPPED_SHAPES: dict[IntegrationShape, UsageType] = {
     IntegrationShape.MCP_SERVER: UsageType.MCP_SERVERS,
     IntegrationShape.OPENAPI: UsageType.CUSTOM_APIS,
@@ -1175,7 +1159,6 @@ def create_integration__no_commit(
             db_session=db_session,
         )
     if auth_method is IntegrationAuthMethod.CLIENT_CREDENTIALS:
-        # Onyx can sign in by itself, so the actions load right away.
         db_session.flush()
         connect_client_credentials__no_commit(integration, db_session)
         with _reaching(name):
@@ -1195,8 +1178,6 @@ def create_integration__no_commit(
 
     capped = _CAPPED_SHAPES.get(shape)
     if capped is not None:
-        # Last, after every remote call above, so the lock covers only the
-        # count and the caller's commit. The count includes this integration.
         db_session.flush()
         check_integration_cap(db_session, get_current_tenant_id(), capped)
     return integration
@@ -1364,9 +1345,6 @@ def update_integration__no_commit(
         "header_template",
     }:
         _check_onyx_login(user, auth_method)
-    # A save that changes no sign-in setting keeps the stored one. A migrated
-    # API key integration has no header template: its headers are in its
-    # legacy connection.
     if fields & _SIGN_IN_FIELDS:
         _validate_sign_in(
             shape=shape,
@@ -1417,7 +1395,6 @@ def update_integration__no_commit(
         reload_actions=needs_sync,
         db_session=db_session,
     )
-    # New client settings can reach other tools.
     if needs_sync or new_token:
         if integration.kind is IntegrationKind.MCP:
             _reload_mcp_actions(integration, user, db_session)
@@ -1441,17 +1418,12 @@ def _apply_sign_in_change(
         get_oauth_client(db_session, integration.id),
         sign_in_host(integration, db_session),
     )
-    # A new field leaves each saved connection without a value for it.
     if before != after or not set(credential_field_keys(integration)) <= fields_before:
         mark_sign_in_settings_changed(integration.id, db_session)
     if integration.auth_method is not IntegrationAuthMethod.CLIENT_CREDENTIALS or not (
         before != after or new_client or reload_actions
     ):
         return False
-    # A new token from the new settings, and a refused client fails the save.
-    # A new secret alone also gets a new token. The token is written in this
-    # transaction before the tools load, so loading them never waits on a
-    # token request in another session that this transaction blocks.
     connect_client_credentials__no_commit(integration, db_session)
     return True
 
@@ -1538,7 +1510,6 @@ def _access_views(
             ),
             user_choice=state.choice if state is not None else None,
             user_enabled=state.turned_on if state is not None else False,
-            # The owner of an integration for the organization stays hidden.
             owner_email=(
                 owner_emails.get(integration.id) if is_private(integration) else None
             ),
@@ -1619,8 +1590,6 @@ def _organization_statuses(
 ) -> dict[int, IntegrationStatus]:
     """The status of each organization connection, with a reason that tells
     the admin what to do."""
-    # The old organization row of an integration with no template may not
-    # read, so its status is not resolved.
     statuses = integration_statuses(
         [
             integration
@@ -1951,10 +1920,7 @@ def set_admin_actions__no_commit(
     if integration.kind is IntegrationKind.API and not list_integration_actions(
         integration.id, db_session
     ):
-        # The migration writes no API actions, and a read never writes them.
         sync_integration_actions__no_commit(integration, db_session)
-    # Only the fields that the request names change, so a save from a stale
-    # page does not undo a newer save of another action.
     values: dict[str, IntegrationActionPolicyValue | None] = {}
     if "default_policy" in request.model_fields_set:
         values[DEFAULT_ACTION_KEY] = _stored_value(request.default_policy)
@@ -2001,14 +1967,10 @@ def load_unloaded_mcp_actions(
             error.detail,
         )
         return
-    # Discovery ran before the lock. Under it, another sign-in that loaded
-    # the actions meanwhile, or a changed server, keeps what is stored.
     lock_integration__no_commit(integration_id, db_session)
     if _mcp_target(
         integration_id, db_session
     ) == target and not list_integration_actions(integration_id, db_session):
-        # A member's server can list fewer tools than the admin's, so the
-        # admin policies of the missing ones stay.
         replace_integration_actions__no_commit(
             integration_id,
             IntegrationActionSource.MCP,
@@ -2240,9 +2202,6 @@ def set_action_grants__no_commit(
         view.key: view.effective_admin_policy
         for view in action_views(integration, db_session)
     }
-    # A value equal to the admin value is not saved, so it follows the admin.
-    # Ask is always saved: it is the user's only way to make an agent's Allow
-    # ask again. None clears the choice.
     values = {
         key: (
             None
@@ -2314,7 +2273,6 @@ def agent_catalog(user: User, db_session: Session) -> list[AgentIntegrationOptio
     ]
 
 
-# Each member list and plugin check scans these, so one integration holds few.
 MAX_LINKED_SERVER_URLS = 20
 
 

@@ -175,7 +175,6 @@ def test_red_cluster_notifies_admins_once(
     assert notification.additional_data is not None
     assert notification.additional_data["link"] == SERVICE_STATUS_LINK
     assert not notification.dismissed
-    # Only full admins can open the page, so only they hear about it.
     assert _notifications(db_session, basic.id) == []
 
 
@@ -236,7 +235,6 @@ def test_warnings_and_community_tier_do_not_notify(
     _check()
     assert _notifications(db_session, admin.id) == []
 
-    # The page needs the Business tier, so a Community deployment is not told.
     monkeypatch.setattr(opensearch_notifications, "get_tier", lambda: Tier.COMMUNITY)
     cluster.extend([_status(RED)])
     _check()
@@ -249,8 +247,6 @@ def test_a_failed_read_keeps_known_alerts_open(
     make_user: Callable[[str, bool], User],
 ) -> None:
     admin = make_user("os_notif_timeout_admin", True)
-    # Disk is told after two checks; a timeout does not clear it or restart its
-    # wait, and red health is not told again for the same incident.
     cluster.extend(
         [
             _status(DISK_CRITICAL, RED),
@@ -279,12 +275,10 @@ def test_lost_state_still_clears_and_does_not_repeat(
     admin = make_user("os_notif_lost_admin", True)
     cluster.extend([_status(RED), _status(RED), _status()])
     _check()
-    # The cache is lost while the cluster stays red: no second notification.
     get_shared_cache_backend().delete(STATE_KEY)
     _check()
     [red] = _notifications(db_session, admin.id)
     assert not red.dismissed
-    # Lost again, then healthy: the open banner is still cleared.
     get_shared_cache_backend().delete(STATE_KEY)
     _check()
     [red] = _notifications(db_session, admin.id)
@@ -312,7 +306,6 @@ def test_a_failed_dismissal_is_retried_on_the_next_check(
         _check()
     [red] = _notifications(db_session, admin.id)
     assert not red.dismissed
-    # The next healthy check still finds the open banner and clears it.
     monkeypatch.setattr(
         opensearch_notifications,
         "dismiss_notifications_by_additional_data",
@@ -351,7 +344,6 @@ def test_a_failed_state_save_does_not_hide_a_returning_issue(
     with pytest.raises(ConnectionError):
         _check()
     monkeypatch.setattr(cache_class, "set", real_set)
-    # Red is back, and an admin still has an open alert for it.
     _check()
     assert [n for n in _notifications(db_session, admin.id) if not n.dismissed]
 
@@ -375,7 +367,5 @@ def test_a_generated_node_name_reads_as_a_data_node(
     cluster.extend([status, status])
     _check()
     _check()
-    # Not the hash, and not "Node 1": the page's numbering can change while
-    # the notification stays.
     [notification] = _notifications(db_session, admin.id)
     assert notification.title == "Vector memory at 260% on a data node"

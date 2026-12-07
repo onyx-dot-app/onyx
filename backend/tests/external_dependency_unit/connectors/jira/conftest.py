@@ -21,7 +21,7 @@ class JiraTestCredentials(BaseModel):
 def jira_connector_config() -> dict[str, Any]:
     return {
         "jira_base_url": "https://danswerai.atlassian.net",
-        "project_key": "",  # Empty to sync all projects
+        "project_key": "",
         "scoped_token": False,
     }
 

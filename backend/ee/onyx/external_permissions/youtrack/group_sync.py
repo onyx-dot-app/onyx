@@ -43,8 +43,6 @@ def youtrack_group_sync(
     cc_pair: ConnectorCredentialPair,
 ) -> Generator[ExternalUserGroup, None, None]:
     connector: YouTrackConnector = youtrack_connector(cc_pair)
-    # A token that lost Override Visibility Restrictions walks past restricted
-    # issues, and the sync would then drop their groups without an error.
     connector.validate_perm_sync()
     yield from project_groups(connector)
 
@@ -70,8 +68,6 @@ def project_groups(
     instance: str = instance_key(connector.base_url)
     users: list[YouTrackUser] = ops.list_users()
     emails: dict[str, str] = _member_emails(users)
-    # Customers read only what a helpdesk ticket's visibility names, never
-    # through a role, even one granted to a group they belong to.
     customers: set[str] = {user.id for user in users if user.is_customer}
     members = GroupMembers(ops)
     grants = RoleGrants(
@@ -81,18 +77,13 @@ def project_groups(
     def emails_of(user_ids: set[str]) -> list[str]:
         return sorted({emails[user_id] for user_id in user_ids if user_id in emails})
 
-    # Per project, who a visibility entry may grant: everyone in a helpdesk
-    # project, whose tickets name every reader, else the project's readers.
     allowed_by_project: dict[str, set[str] | None] = {}
     for project in active_projects(ops, connector.projects):
         access: ProjectReaders = grants.project_readers(project.id, members)
         readers: set[str] = access.readers - customers
         allowed_by_project[project.id] = None if project.is_helpdesk else readers
-        # Bare ids: the source prefix is added when the groups are stored.
         yield ExternalUserGroup(
             id=project_group_id(instance, project.id),
-            # Never public: guest reads also need a server-wide setting the
-            # API does not expose, and every registered reader is listed.
             user_emails=emails_of(readers),
         )
         yield ExternalUserGroup(
@@ -104,8 +95,6 @@ def project_groups(
     if query is None:
         return
     emitted: dict[str, VisibilityEntries] = {}
-    # The caller checks its deadline only per yielded group, and a run of
-    # pages can yield none, so the walk checks the same deadline itself.
     deadline: float = time.monotonic() + PERMISSION_SYNC_TIMEOUT
     for page in ops.iterate_issue_access(query=query):
         if time.monotonic() > deadline:

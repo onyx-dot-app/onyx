@@ -13,7 +13,6 @@ from mock_llm.profiles import profile_kind, turn_profile
 from mock_llm.response_plan import KNOB_RE, Knobs
 from onyx_client.messages import load_messages
 
-# Flag suffixes that change a profile's plan.
 MANIFEST_FLAGS: dict[str, set[str]] = {
     "search": {"codebatched"},
     "code": {"claude"},
@@ -35,7 +34,6 @@ def main() -> None:
         parser.error(str(error))
     if kind is None:
         parser.error("Select a representative profile model")
-    # Base profile names with the suffixes that a manifest models, in any order.
     base = f"mock-profile-{kind}-v1"
     flags = set(KNOB_RE.sub("", args.model).removeprefix(base).split("-")) - {""}
     knob_names = {name for name, _ in KNOB_RE.findall(args.model)}

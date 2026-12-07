@@ -57,11 +57,8 @@ class DocumentScope(BaseModel):
     document_set_names: list[str] = Field(default_factory=list)
     attached_document_ids: list[str] = Field(default_factory=list)
     hierarchy_node_ids: list[int] = Field(default_factory=list)
-    # Persona or project files are knowledge too, but they are not rows in
-    # `document`, so no document query can match them.
     includes_user_files: bool = False
 
-    # An empty list matches nothing.
     source_types: list[DocumentSource] | None = None
     updated_at_range: TimeRange | None = None
     created_at_range: TimeRange | None = None

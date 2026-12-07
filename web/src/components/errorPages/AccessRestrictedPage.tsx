@@ -50,8 +50,6 @@ export default function AccessRestricted() {
   const downgradeModal = useCreateModal();
   const navigation = useNavigation();
 
-  // Lands on the held login page: with SSO as the only way in, a reload would
-  // sign the user straight back in through the IdP session.
   async function handleLogout() {
     await logout();
     navigation.load(loginPath({ autoRedirectToSso: false }));
@@ -84,7 +82,6 @@ export default function AccessRestricted() {
     setIsLoading(true);
     setError(null);
     try {
-      // `url` covers both the new-checkout and past_due payment-update responses.
       const { url } = await fetchResubscriptionSession();
       if (!url) {
         throw new Error("No redirect URL returned");

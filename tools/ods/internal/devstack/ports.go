@@ -19,10 +19,8 @@ import (
 const (
 	registryFileName = "ports.json"
 	registryLockName = "ports.lock"
-	// registryWait bounds the short critical section other worktrees hold.
-	registryWait = 30 * time.Second
-	// maxScan is how far above the preferred port a lease may land.
-	maxScan = 1000
+	registryWait     = 30 * time.Second
+	maxScan          = 1000
 )
 
 // neverLease holds ports a lease must not take. The Slack bot binds its
@@ -92,7 +90,6 @@ func (r *Registry) LeaseFor(root, stateDir string, requests []PortRequest) (map[
 	}
 	leases = pruneStale(leases, root)
 
-	// Ports leased to other live stacks are never offered to this one.
 	foreignLeases := map[int][]Lease{}
 	mine := map[string]Lease{}
 	for _, l := range leases {
@@ -147,8 +144,6 @@ func (r *Registry) LeaseFor(root, stateDir string, requests []PortRequest) (map[
 	return result, r.write(updated)
 }
 
-// reclaimer decides whether another owner's lease is abandoned. It reads
-// each owner's state and each Compose project at most once per Lease call.
 type reclaimer struct {
 	states   map[string]*reclaimState
 	projects map[string]bool
@@ -159,10 +154,6 @@ type reclaimState struct {
 	project string
 }
 
-// abandoned reports whether l belongs to a stack that no longer uses it:
-// the owner's state is stopped or missing, none of its recorded process
-// groups is alive, and, for an infrastructure port, its Compose project has
-// no running container.
 func (c *reclaimer) abandoned(l Lease) bool {
 	dir := l.StateDir
 	if dir == "" {
@@ -214,13 +205,10 @@ func anyGroupAlive(recs []ServiceRecord) bool {
 	return false
 }
 
-// isInfraLease reports whether a lease name is a Compose host port.
 func isInfraLease(name string) bool {
 	return strings.HasSuffix(name, "_HOST_PORT")
 }
 
-// projectContainersRunning reports whether a Compose project has a running
-// container. Tests replace it.
 var projectContainersRunning = func(project string) (bool, error) {
 	out, err := exec.Command("docker", "ps", "-q", "--filter", "label="+docker.ComposeProjectLabel+"="+project, "--filter", "status=running").Output()
 	if err != nil {
@@ -246,7 +234,6 @@ func (r *Registry) ReleaseNames(root string, names []string) error {
 	return r.release(root, drop)
 }
 
-// release drops root's leases for names, or all of them when names is nil.
 func (r *Registry) release(root string, names map[string]bool) error {
 	release, err := r.lock()
 	if err != nil {
@@ -279,8 +266,6 @@ func choosePort(req PortRequest, current int, foreign func(int) bool, claimed ma
 		return !claimed[port] && !neverLease[port] && !foreign(port) && bindable(port)
 	}
 	if !req.Replace && current > 0 {
-		// A service that is not running moves down to a lower free port,
-		// so leases drift back toward the preferred port.
 		if !req.Running && req.Preferred > 0 && current > req.Preferred {
 			for port := req.Preferred; port < current && port < req.Preferred+maxScan && port <= 65535; port++ {
 				if free(port) {
@@ -303,7 +288,6 @@ func choosePort(req PortRequest, current int, foreign func(int) bool, claimed ma
 	return 0, fmt.Errorf("port %s: no free port in %d-%d", req.Name, req.Preferred, req.Preferred+maxScan-1)
 }
 
-// bindable reports whether the port can be bound on every interface.
 func bindable(port int) bool {
 	available := false
 	for _, probe := range []struct{ network, host string }{

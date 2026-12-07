@@ -45,10 +45,6 @@ def token_response_error(http_response: requests.Response, body: Any) -> str | N
             return f"unexpected token response (status={http_response.status_code})"
         return None
     if http_response.status_code >= 400:
-        # Prefer the machine-readable `error` code over the human-readable
-        # `error_description`: terminal-vs-transient classification matches against
-        # OAuth error codes (e.g. `invalid_grant`), so returning the prose would
-        # misclassify a dead grant as transient and skip required reconnect handling.
         return body.get("error") or body.get("error_description") or "unknown"
     if body.get("ok") is False:
         return body.get("error") or "unknown"
@@ -98,15 +94,8 @@ class OAuthFlowSpec(BaseModel):
     authorize_url: str
     token_url: str
     scope: str
-    # The query param the `scope` value rides under. Slack uses `user_scope`
-    # to request user-acting tokens; without it Slack assumes bot scopes.
     scope_param: str
-    # Space-joined scopes requested as optional. Providers that honor them
-    # (e.g. HubSpot) drop any the account can't grant rather than failing the
-    # whole authorize page, so writes don't lock out read-only tiers. Empty
-    # means the param is omitted.
     optional_scope: str = ""
-    # The query param `optional_scope` rides under, mirroring `scope_param`.
     optional_scope_param: str = "optional_scope"
     extra_authorize_params: dict[str, str] = {}
     supports_pkce: bool = False
@@ -129,8 +118,6 @@ class AdminDescriptorSpec(BaseModel):
     upstream_url_patterns: list[str]
     auth_template: dict[str, str]
     required_org_credential_fields: list[OrgCredentialField]
-    # Short steps, one action each. The setup panel shows the callback URL
-    # and the scopes on their own, so the steps only refer to them.
     setup_steps: list[str]
     # The vendor page where the admin creates the OAuth app.
     setup_url: str | None = None
@@ -147,7 +134,6 @@ class ProviderSpec(BaseModel):
     app_type: ExternalAppType
     app_name: str
     descriptor: AdminDescriptorSpec
-    # The actions an admin can govern. Empty for a provider with no catalog yet.
     endpoint_catalog: list[EndpointSpec] = []
 
 
@@ -191,7 +177,6 @@ class ExternalAppProvider(ABC):
 
     spec: ClassVar[ProviderSpec]
 
-    # The spec subtype this tier requires. Overridden by OAuth providers.
     _spec_type: ClassVar[type[ProviderSpec]] = ProviderSpec
 
     def __init_subclass__(cls, *, abstract: bool = False, **kwargs: Any) -> None:
@@ -249,8 +234,6 @@ class OnyxManagedExtApp(ExternalAppProvider, abstract=True):
     managed_org_credentials: ClassVar[dict[str, str]] = {}
 
     def __init_subclass__(cls, *, abstract: bool = False, **kwargs: Any) -> None:
-        # Forward ``abstract`` so the base still validates ``spec`` first (and
-        # skips abstract tiers); only then check our credential mapping.
         super().__init_subclass__(abstract=abstract, **kwargs)
         if abstract:
             return
@@ -270,10 +253,9 @@ class OnyxManagedExtApp(ExternalAppProvider, abstract=True):
         """This provider's Onyx-owned credentials if fully configured, else None."""
         creds = {k: v.strip() for k, v in self.managed_org_credentials.items()}
         if not any(creds.values()):
-            return None  # nothing configured
+            return None
         if all(creds.values()):
             return creds
-        # partially set — almost always a config mistake worth surfacing
         missing = ", ".join(
             f"EXT_APP_{self.spec.app_type.value}_{k.upper()}"
             for k, v in creds.items()
@@ -301,16 +283,12 @@ class OAuthExternalAppProvider(ExternalAppProvider, abstract=True):
     spec: ClassVar[OAuthProviderSpec]
     _spec_type: ClassVar[type[ProviderSpec]] = OAuthProviderSpec
 
-    # --- Refresh configuration (override per provider as needed) ---
-
-    # Bounded so a slow token endpoint can't pin the refresh (and the gate).
     refresh_http_timeout_seconds: ClassVar[float] = 20.0
 
     # Error codes meaning the grant itself is dead, so the user must reconnect
     # (RFC 6749 §5.2).
     terminal_refresh_errors: ClassVar[frozenset[str]] = frozenset({"invalid_grant"})
 
-    # Mirrors ``TokenExchangeRequest.json_encoded``, for the refresh POST.
     refresh_json_encoded: ClassVar[bool] = False
 
     def resolve_oauth_flow(
@@ -351,8 +329,6 @@ class OAuthExternalAppProvider(ExternalAppProvider, abstract=True):
         """
         return parse_granted_scopes(response_data.get("scope"))
 
-    # --- Initial-grant token exchange (override for divergent client auth) ---
-
     def build_token_exchange_request(
         self,
         code: str,
@@ -379,8 +355,6 @@ class OAuthExternalAppProvider(ExternalAppProvider, abstract=True):
                 code_verifier=code_verifier,
             ),
         )
-
-    # --- Refresh template method (override a hook below, not this) ---
 
     def refresh_credentials(
         self,
@@ -412,8 +386,6 @@ class OAuthExternalAppProvider(ExternalAppProvider, abstract=True):
         try:
             response = requests.post(
                 token_url,
-                # Ask for JSON so providers that default to form-encoded
-                # refresh responses (e.g. GitHub) still parse via response.json().
                 headers={
                     "Content-Type": (
                         "application/json"
@@ -422,7 +394,6 @@ class OAuthExternalAppProvider(ExternalAppProvider, abstract=True):
                     ),
                     "Accept": "application/json",
                 },
-                # Exactly one of data/json, or `requests` drops the form body.
                 data=None if json_encoded else body,
                 json=body if json_encoded else None,
                 timeout=self.refresh_http_timeout_seconds,
@@ -447,16 +418,10 @@ class OAuthExternalAppProvider(ExternalAppProvider, abstract=True):
         except TokenRefreshError:
             raise
         except Exception as exc:
-            # A 2xx body we can't map (unexpected shape) isn't a dead grant —
-            # transient, so the caller keeps the existing token, not clears it.
-            # Keeps this method's contract: it raises only TokenRefreshError.
             raise TokenRefreshTransientError(
                 f"could not map refresh response: {exc}"
             ) from exc
 
-        # Merge onto the stored creds (response wins) rather than replace, so
-        # connect-time-only fields (Slack's team_id, a prior id_token, …) and the
-        # refresh token survive a refresh that returns only the rotated subset.
         return {**stored, **mapped}
 
     def build_refresh_request(

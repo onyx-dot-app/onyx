@@ -14,7 +14,6 @@ import pytest
 
 _LOG_DIR = Path(__file__).resolve().parents[3] / "log"
 _THREAD_DUMP_INTERVAL_S = 120
-# Every onyx module logs through this one logger.
 _ONYX_LOGGER = "onyx.utils.logger"
 
 
@@ -27,7 +26,6 @@ def _in_process_log_file() -> Generator[None, None, None]:
             "%(asctime)s %(threadName)s %(name)s %(levelname)s %(message)s"
         )
     )
-    # Debug reaches only this file: the stdout handler keeps its own level.
     onyx_logger = logging.getLogger(_ONYX_LOGGER)
     previous_level = onyx_logger.level
     onyx_logger.setLevel(logging.DEBUG)
@@ -50,8 +48,6 @@ def _thread_dump_file() -> Generator[TextIO, None, None]:
 def _dump_threads_while_hung(
     request: pytest.FixtureRequest, _thread_dump_file: TextIO
 ) -> Generator[None, None, None]:
-    # Repeated dumps show whether a hung test is stuck in one place or moving.
-    # This replaces pytest's faulthandler_timeout: faulthandler keeps one timer.
     _thread_dump_file.write(f"\n=== {request.node.nodeid}\n")
     _thread_dump_file.flush()
     faulthandler.dump_traceback_later(

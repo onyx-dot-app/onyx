@@ -39,24 +39,20 @@ from onyx.utils.audit import (
 
 AUDIT_SCHEMA_VERSION = "1.1"
 
-# Root of the audit logger tree; children propagate up to the dedicated stdout
-# handler configured in ``_configure_audit_logging``.
 AUDIT_LOGGER_ROOT = "onyx.audit"
 AUDIT_HANDLER_NAME = "onyx_audit_stdout"
 
-# Diagnostics logger for the subsystem's own failures. Deliberately NOT under
-# ``onyx.audit`` so internal warnings never land in the parsed audit stream.
 _internal_logger = logging.getLogger(__name__)
 
 
 class OCSFEventClass(str, Enum):
     """OCSF event class carried on every event (lets consumers route by class)."""
 
-    AUTHENTICATION = "authentication"  # OCSF class_uid 3002
-    ACCOUNT_CHANGE = "account_change"  # OCSF class_uid 3001
-    USER_ACCESS_MANAGEMENT = "user_access_management"  # OCSF class_uid 3005
-    GROUP_MANAGEMENT = "group_management"  # OCSF class_uid 3006
-    API_ACTIVITY = "api_activity"  # OCSF class_uid 6003
+    AUTHENTICATION = "authentication"
+    ACCOUNT_CHANGE = "account_change"
+    USER_ACCESS_MANAGEMENT = "user_access_management"
+    GROUP_MANAGEMENT = "group_management"
+    API_ACTIVITY = "api_activity"
 
 
 _OCSF_CLASS_BY_ACTION: dict[AuditAction, OCSFEventClass] = {
@@ -103,8 +99,6 @@ _OCSF_CLASS_BY_ACTION: dict[AuditAction, OCSFEventClass] = {
     AuditAction.CREDENTIAL_UPDATE: OCSFEventClass.API_ACTIVITY,
     AuditAction.CREDENTIAL_DELETE: OCSFEventClass.API_ACTIVITY,
     AuditAction.CREDENTIAL_ACCESS: OCSFEventClass.API_ACTIVITY,
-    # OCSF has no authorization-denial class, so a refused request maps onto the
-    # request surface instead.
     AuditAction.PERMISSION_DENIED: OCSFEventClass.API_ACTIVITY,
     AuditAction.PAT_CREATE: OCSFEventClass.API_ACTIVITY,
     AuditAction.PAT_REVOKE: OCSFEventClass.API_ACTIVITY,
@@ -208,8 +202,6 @@ if _uncategorized:
         f"{sorted(a.value for a in _uncategorized)}"
     )
 
-# Written whatever the categories say, so turning a category off is itself on
-# the record.
 _ALWAYS_EMITTED: frozenset[AuditAction] = frozenset(
     {AuditAction.SECURITY_SETTINGS_CHANGE}
 )
@@ -250,10 +242,6 @@ def _query_text_if_allowed(query_text: str | None) -> str | None:
         return None
 
 
-# Best-effort context gathering: each degrades to ``None`` rather than raising,
-# so emission works off the request path (e.g. a connector thread) too.
-
-
 def _safe_get_tenant_id() -> str | None:
     try:
         from shared_configs.contextvars import get_current_tenant_id
@@ -290,8 +278,6 @@ def _safe_get_client_ip() -> str | None:
         return None
 
 
-# Emission is checked on hot paths, and ``get_tier`` reads the cache backend on
-# every call, so each process keeps the answer per tenant for a short time.
 _TIER_CACHE_TTL_SECONDS = 60.0
 _tier_cache: TTLCache[str, bool] = TTLCache(
     maxsize=10_000, ttl=_TIER_CACHE_TTL_SECONDS, timer=time.monotonic
@@ -362,8 +348,6 @@ def emit_audit_event(
     try:
         tenant_id = _safe_get_tenant_id()
 
-        # Check the tier and category before the dedup, so a dropped event
-        # claims no window.
         if not audit_enabled_for_tenant(tenant_id):
             return
         if action not in _ALWAYS_EMITTED and not category_enabled(
@@ -397,8 +381,6 @@ def emit_audit_event(
         if allowed_query_text is not None:
             payload["extra"] = {**(extra or {}), "query_text": allowed_query_text}
 
-        # JSON as the message body so it parses identically under plain/json
-        # LOG_FORMAT; default=str keeps a stray value from raising.
         _logger_for(ocsf_class).info(json.dumps(payload, default=str))
         record_event(tenant_id, ocsf_class.value if ocsf_class else "unclassified")
     except Exception:
@@ -425,11 +407,6 @@ def _configure_audit_logging() -> None:
     audit_root.propagate = False
 
 
-# IMPORT-TIME SIDE EFFECT (deliberate): configure the audit handler on import
-# so the subsystem is self-contained in every process that imports it. A
-# startup-hook entrypoint would reintroduce the bug this fixes -- a process
-# emitting events without having called it drops them silently. Idempotent and
-# inert until an event is actually emitted.
 _configure_audit_logging()
 
 

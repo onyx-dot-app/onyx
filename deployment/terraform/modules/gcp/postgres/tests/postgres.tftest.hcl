@@ -1,5 +1,3 @@
-# Plans the module against a mocked provider, so these run without a GCP
-# project or credentials. Run with `terraform test` from the module directory.
 
 mock_provider "google" {}
 
@@ -107,8 +105,6 @@ run "slow_statement_logging_can_be_turned_on" {
 run "the_builtin_postgres_user_gets_the_password" {
   command = plan
 
-  # "postgres" is what the chart and the backend default to. Cloud SQL ships
-  # that user, so the module sets its password rather than creating it.
   assert {
     condition     = length(google_sql_user.this) == 0
     error_message = "Creating the built-in postgres user again would fail."
@@ -333,7 +329,6 @@ run "an_explicit_connections_threshold_wins" {
   }
 }
 
-# --- Validation ----------------------------------------------------------------
 
 run "rejects_a_missing_password" {
   command = plan
@@ -508,7 +503,6 @@ run "rejects_a_bad_backup_start_time" {
 run "rejects_a_bad_maintenance_day" {
   command = plan
 
-  # Cloud SQL counts from Monday = 1, so 0 is not a day.
   variables {
     maintenance_window = { day = 0, hour = 4 }
   }

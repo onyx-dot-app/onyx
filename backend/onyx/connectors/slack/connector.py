@@ -75,18 +75,13 @@ _SLACK_LIMIT = 900
 
 
 class SlackCheckpoint(ConnectorCheckpoint):
-    channel_ids: list[str] | None  # e.g. C8E6WHE2X
+    channel_ids: list[str] | None
 
-    # channel id mapped to the timestamp we want to retrieve messages up to
-    # NOTE: this is usually the earliest timestamp of all the messages we have
-    # since we walk backwards
     channel_completion_map: dict[str, str]
     current_channel: ChannelType | None
     current_channel_access: ExternalAccess | None
 
-    seen_thread_ts: list[
-        str
-    ]  # apparently we identify threads/messages uniquely by timestamp?
+    seen_thread_ts: list[str]
 
 
 def _collect_paginated_channels(
@@ -96,8 +91,6 @@ def _collect_paginated_channels(
     team_id: str | None = None,
 ) -> list[ChannelType]:
     channels: list[ChannelType] = []
-    # The variant names the permission class of the call: any request that
-    # includes private channels needs ``groups:read``.
     variant = (
         SlackChannelVariant.PRIVATE
         if "private_channel" in channel_types
@@ -105,7 +98,6 @@ def _collect_paginated_channels(
     )
     for result in slack_client.list_channels(
         variant=variant,
-        # also get private channels the bot is added to
         channel_types=channel_types,
         exclude_archived=exclude_archived,
         team_id=team_id,
@@ -129,7 +121,6 @@ def get_channels(
         channel_types.append("public_channel")
     if get_private:
         channel_types.append("private_channel")
-    # Try fetching both public and private channels first:
     try:
         channels = _collect_paginated_channels(
             slack_client=slack_client,
@@ -217,8 +208,6 @@ def _channel_history_variant(channel: ChannelType) -> SlackChannelVariant:
     )
 
 
-# conversations.join errors that describe the channel or the bot's standing in
-# it. Anything else (auth, scope, transient) is about the run and propagates.
 _CHANNEL_JOIN_REFUSALS = frozenset(
     {
         "is_archived",
@@ -231,10 +220,6 @@ _CHANNEL_JOIN_REFUSALS = frozenset(
 )
 
 
-# Slack errors about the token or the whole workspace. Targeted reindex stops
-# on these; any other error fails only the target that caused it. A missing
-# scope is per target: the crawl also reads public channels without
-# ``groups:*``.
 _RUN_LEVEL_SLACK_ERRORS = frozenset(
     {
         "invalid_auth",
@@ -453,14 +438,12 @@ def default_msg_filter(message: MessageType) -> SlackMessageFilterReason | None:
     Returns None if the message can be kept.
     """
 
-    # Don't keep messages from bots
     if message.get("bot_id") or message.get("app_id"):
         bot_profile_name = message.get("bot_profile", {}).get("name")
         if bot_profile_name == "DanswerBot Testing":
             return None
         return SlackMessageFilterReason.BOT
 
-    # Uninformative
     if message.get("subtype", "") in _DISALLOWED_MSG_SUBTYPES:
         return SlackMessageFilterReason.DISALLOWED
 
@@ -503,7 +486,6 @@ def filter_channels(
             )
         ]
 
-    # unlike includes, exclude entries aren't validated: excluding a missing channel is harmless
     if channels_to_exclude:
         if not exclude_regex_enabled:
             channels_to_exclude = normalize_channel_entries(channels_to_exclude)
@@ -552,11 +534,8 @@ def channel_in_scope(
     )
 
 
-# A channel id: a type letter, then uppercase letters and digits. A channel
-# name is lowercase, so the two never collide.
 _CHANNEL_ID_PATTERN = re.compile(r"[CGD][A-Z0-9]{8,}")
 
-# A doc id from `_build_doc_id`: the channel id and the thread root's ts.
 _DOC_ID_PATTERN = re.compile(
     rf"(?P<channel_id>{_CHANNEL_ID_PATTERN.pattern})__(?P<thread_ts>\d+\.\d+)"
 )
@@ -621,8 +600,6 @@ def channel_keys(channels: list[ChannelType]) -> set[str]:
 def _validate_channels_exist(
     all_channels: list[ChannelType], channels_to_include: list[str]
 ) -> None:
-    # fail loudly on an unknown channel so the user knows one of the
-    # channels they've specified is typo'd or private
     known_channels = channel_keys(all_channels)
     all_channel_names = {channel["name"] for channel in all_channels}
     for channel in channels_to_include:
@@ -665,7 +642,7 @@ def _channel_to_hierarchy_node(
 
     return HierarchyNode(
         raw_node_id=channel["id"],
-        raw_parent_id=None,  # Direct child of SOURCE
+        raw_parent_id=None,
         display_name=f"#{channel['name']}",
         link=link,
         node_type=HierarchyNodeType.CHANNEL,
@@ -704,8 +681,6 @@ def _get_messages(
     if not _join_channel_or_skip(slack_client, channel):
         return [], False
 
-    # Single page: the gateway paginator is lazy, so taking one yield makes
-    # exactly one request, and the page still carries the cursor metadata.
     response = next(
         slack_client.fetch_channel_history(
             variant=_channel_history_variant(channel),
@@ -741,11 +716,6 @@ def _message_to_doc(
     """
     thread_ts = message.get("thread_ts")
     if thread_ts:
-        # NOTE: if thread_ts is present, there's a thread we need to process
-        # ... otherwise, we can skip it
-
-        # skip threads we've already seen, since we've already processed all
-        # messages in that thread
         if thread_ts in seen_thread_ts:
             return None, None
 
@@ -842,8 +812,6 @@ def _get_all_doc_ids(
 
     for channel in filtered_channels:
         channel_id = channel["id"]
-        # NOTE: external_access is a frozen object, so it's okay to safe to use a single
-        # instance for all documents in the channel
         external_access = get_channel_access(
             slack_client=slack_client,
             channel=channel,
@@ -851,7 +819,6 @@ def _get_all_doc_ids(
             team_id_to_user_emails=team_id_to_user_emails,
         )
 
-        # Yield the channel as a HierarchyNode first (before any documents)
         yield [
             _channel_to_hierarchy_node(
                 channel,
@@ -865,7 +832,7 @@ def _get_all_doc_ids(
             slack_client=slack_client,
             channel=channel,
             callback=callback,
-            oldest=str(start) if start else None,  # 0.0 -> None intentionally
+            oldest=str(start) if start else None,
             latest=str(end) if end is not None else None,
         )
 
@@ -876,10 +843,6 @@ def _get_all_doc_ids(
                 if filter_reason:
                     continue
 
-                # The document id is the channel id and the ts of the first message in the thread
-                # Since we already have the first message of the thread, we dont have to
-                # fetch the thread for id retrieval, saving time and API calls
-
                 slim_doc_batch.append(
                     SlimDocument(
                         id=build_slack_doc_id(
@@ -887,7 +850,6 @@ def _get_all_doc_ids(
                         ),
                         external_access=external_access,
                         parent_hierarchy_raw_node_id=channel_id,
-                        # Slack ts is the thread root's creation time (epoch seconds)
                         doc_created_at=datetime.fromtimestamp(
                             float(message["ts"]), tz=timezone.utc
                         ),
@@ -899,13 +861,8 @@ def _get_all_doc_ids(
 
 class ProcessedSlackMessage(BaseModel):
     doc: Document | None
-    # if the message is part of a thread, this is the thread_ts
-    # otherwise, this is the message_ts. Either way, will be a unique identifier.
-    # In the future, if the message becomes a thread, then the thread_ts
-    # will be set to the message_ts.
     thread_or_message_ts: str
 
-    # if doc is None, filter_reason may be populated
     filter_reason: SlackMessageFilterReason | None
     failure: ConnectorFailure | None
 
@@ -926,11 +883,6 @@ def _process_message(
     thread_ts = message.get("thread_ts")
     thread_or_message_ts = thread_ts or message["ts"]
     try:
-        # causes random failures for testing checkpointing / continue on failure
-        # import random
-        # if random.random() > 0.95:
-        #     raise RuntimeError("Random failure :P")
-
         doc, filter_reason = _message_to_doc(
             message=message,
             slack_client=slack_client,
@@ -1009,34 +961,22 @@ class SlackConnector(
     CheckpointedConnectorWithPermSync[SlackCheckpoint],
     Resolver,
 ):
-    # A thread whose root is older than `start` is indexed through a newer
-    # broadcast reply, but the slim listing lists only the reply.
     slim_listing_honors_indexing_start = False
 
     MAX_CHANNELS_TO_LOG = 50
-
-    # *** values to use when filtering bot channels ***
 
     # the number of messages in the batch must be greater than or equal to this number
     # to consider filtering the channel
     BOT_CHANNEL_MIN_BATCH_SIZE = 256
 
-    # the percentage of messages in the batch above which the channel will be considered
-    # a bot channel
     BOT_CHANNEL_PERCENTAGE_THRESHOLD = 0.95
 
     def __init__(
         self,
         channels: list[str] | None = None,
-        # if specified, will treat the specified channel strings as
-        # regexes, and will only index channels that fully match the regexes
         channel_regex_enabled: bool = False,
-        # channels to skip; applied after the include filter above
         exclude_channels: list[str] | None = None,
-        # if specified, will treat the excluded channel strings as
-        # regexes, and will skip channels that fully match the regexes
         exclude_channel_regex_enabled: bool = False,
-        # if True, messages from bots/apps will be indexed instead of filtered out
         include_bot_messages: bool = False,
         batch_size: int = INDEX_BATCH_SIZE,
         num_threads: int = SLACK_NUM_THREADS,
@@ -1053,12 +993,10 @@ class SlackConnector(
         self.batch_size = batch_size
         self.num_threads = num_threads
         self.slack_client: SlackSourceOperations | None = None
-        # just used for efficiency
         self.text_cleaner: SlackTextCleaner | None = None
         self.user_cache: dict[str, BasicExpertInfo | None] = {}
         self.credentials_provider: CredentialsProviderInterface | None = None
         self.use_redis: bool = use_redis
-        # None until _ensure_workspace_metadata() resolves it.
         self._workspace_metadata: _WorkspaceMetadata | None = None
         self._workspace_metadata_lock = threading.Lock()
 
@@ -1092,8 +1030,6 @@ class SlackConnector(
         if not is_slack_host(parsed.netloc):
             return NormalizationResult(normalized_url=None, use_default=False)
 
-        # Slack document IDs are format: channel_id__thread_ts
-        # Extract from URL pattern: .../archives/{channel_id}/p{timestamp}
         path_parts = parsed.path.split("/")
         if "archives" not in path_parts:
             return NormalizationResult(normalized_url=None, use_default=False)
@@ -1110,10 +1046,8 @@ class SlackConnector(
         if not thread_part.startswith("p"):
             return NormalizationResult(normalized_url=None, use_default=False)
 
-        # Convert p1234567890123456 to 1234567890.123456 format
-        timestamp_str = thread_part[1:]  # Remove 'p' prefix
+        timestamp_str = thread_part[1:]
         if len(timestamp_str) == 16:
-            # Insert dot at position 10 to match canonical format
             thread_ts = f"{timestamp_str[:10]}.{timestamp_str[10:]}"
         else:
             thread_ts = timestamp_str
@@ -1137,9 +1071,6 @@ class SlackConnector(
     def set_credentials_provider(
         self, credentials_provider: CredentialsProviderInterface
     ) -> None:
-        # The gateway owns client construction (coordinated + fast) and builds
-        # lazily on first operation, so the credential decrypt happens at first
-        # remote call rather than here.
         self.slack_client = SlackSourceOperations(
             credentials_provider=credentials_provider,
             connector_specific_config={"use_redis": self.use_redis},
@@ -1289,8 +1220,6 @@ class SlackConnector(
 
         checkpoint = copy.deepcopy(checkpoint)
 
-        # if this is the very first time we've called this, need to
-        # get all relevant channels and save them into the checkpoint
         if checkpoint.channel_ids is None:
             grid_team_ids = self.grid_team_ids
             if grid_team_ids:
@@ -1319,7 +1248,6 @@ class SlackConnector(
 
             checkpoint.current_channel = filtered_channels[0]
             if include_permissions:
-                # checkpoint.current_channel is guaranteed to be non-None here since we just assigned it
                 if checkpoint.current_channel is None:
                     raise RuntimeError("Slack checkpoint has no current channel.")
                 channel_access = get_channel_access(
@@ -1365,10 +1293,8 @@ class SlackConnector(
 
             channel_message_ts = checkpoint.channel_completion_map.get(channel_id)
             if channel_message_ts:
-                # Set oldest to the checkpoint timestamp to resume from where we left off
                 oldest = channel_message_ts
             else:
-                # First time processing this channel - yield its hierarchy node
                 yield _channel_to_hierarchy_node(
                     channel,
                     checkpoint.current_channel_access,
@@ -1395,20 +1321,13 @@ class SlackConnector(
                 latest,
             )
 
-            # message_batch[0] is the newest message (Slack returns newest to oldest)
             new_oldest = message_batch[0]["ts"] if message_batch else latest
 
             num_threads_start = len(seen_thread_ts)
 
-            # Process messages in parallel using ThreadPoolExecutor
             with ThreadPoolExecutor(max_workers=self.num_threads) as executor:
-                # NOTE(rkuo): this seems to be assuming the slack sdk is thread safe.
-                # That's a very bold assumption! Haven't seen a direct issue with this
-                # yet, but likely not correct to rely on.
-
                 futures: list[Future[ProcessedSlackMessage]] = []
                 for message in message_batch:
-                    # Capture the current context so that the thread gets the current tenant ID
                     current_context = contextvars.copy_context()
                     futures.append(
                         executor.submit(  # ty: ignore[invalid-argument-type]
@@ -1454,8 +1373,6 @@ class SlackConnector(
 
             num_threads_processed = len(seen_thread_ts) - num_threads_start
 
-            # calculate a percentage progress for the current channel by determining
-            # how much of the time range we've processed so far
             new_oldest_seconds_epoch = SecondsSinceUnixEpoch(new_oldest)
             range_start = start or max(0, channel_created)
             if new_oldest_seconds_epoch < range_start:
@@ -1489,10 +1406,6 @@ class SlackConnector(
             checkpoint.seen_thread_ts = list(seen_thread_ts)
             checkpoint.channel_completion_map[channel["id"]] = new_oldest
 
-            # bypass channels where the first set of messages seen are all
-            # filtered (bots + disallowed subtypes like channel_join)
-            # check at least MIN_BOT_MESSAGE_THRESHOLD messages are in the batch
-            # we shouldn't skip based on a small sampling of messages
             if (
                 channel_message_ts is None
                 and len(message_batch) > SlackConnector.BOT_CHANNEL_MIN_BATCH_SIZE
@@ -1591,7 +1504,6 @@ class SlackConnector(
         if self.slack_client is None or self.text_cleaner is None:
             raise ConnectorMissingCredentialError("Slack")
 
-        # channel id -> {doc id -> thread ts}
         targets_by_channel: dict[str, dict[str, str]] = {}
         for error in errors:
             if error.failed_document is None:
@@ -1697,8 +1609,6 @@ class SlackConnector(
             thread = get_thread(
                 slack_client=slack_client, channel=channel, thread_id=thread_ts
             )
-            # The crawl ids a thread by its first kept message, which is a
-            # reply when the root is filtered. Read the whole thread then.
             root_ts = thread[0].get("thread_ts") if thread else None
             if root_ts and root_ts != thread[0]["ts"]:
                 thread = get_thread(
@@ -1743,9 +1653,6 @@ class SlackConnector(
         Channel existence (for non-regex includes) is validated during indexing
         via filter_channels, not here.
         """
-        # Config-shape validation. Pairing creation runs the named capability
-        # checks instead (``slack/capability_checks.py``), where
-        # ``_ChannelPatternsCheck`` mirrors this.
         if self.channel_regex_enabled:
             validate_channel_regexes(self.channels, "channel")
         if self.exclude_channel_regex_enabled:
@@ -1763,7 +1670,6 @@ class SlackConnector(
                 error_msg = auth_response.error or "Unknown error from Slack auth_test"
                 raise ConnectorValidationError(f"Failed Slack auth_test: {error_msg}")
 
-            # 2) Minimal test to confirm listing channels works
             test_resp = next(
                 self.slack_client.list_channels(
                     variant=SlackChannelVariant.PUBLIC,
@@ -1786,8 +1692,6 @@ class SlackConnector(
                     f"Slack API returned a failure: {error_msg}"
                 )
 
-            # 3) Grid: verify team:read, and the users scopes that public-channel
-            # ACLs depend on, so a missing scope fails here instead of at index time.
             if auth_response.enterprise_id:
                 teams_response = next(self.slack_client.list_teams(limit=1, fast=True))
                 teams = teams_response.teams
@@ -1798,34 +1702,9 @@ class SlackConnector(
                         )
                     )
 
-            # 4) If channels are specified and regex is not enabled, verify each is accessible
-            # NOTE: removed this for now since it may be too slow for large workspaces which may
-            # have some automations which create a lot of channels (100k+)
-
-            # if self.channels and not self.channel_regex_enabled:
-            #     accessible_channels = get_channels(
-            #         slack_client=self.slack_client,
-            #         exclude_archived=True,
-            #         get_public=True,
-            #         get_private=True,
-            #     )
-            #     # For quick lookups by name or ID, build a map:
-            #     accessible_channel_names = {ch["name"] for ch in accessible_channels}
-            #     accessible_channel_ids = {ch["id"] for ch in accessible_channels}
-
-            #     for user_channel in self.channels:
-            #         if (
-            #             user_channel not in accessible_channel_names
-            #             and user_channel not in accessible_channel_ids
-            #         ):
-            #             raise ConnectorValidationError(
-            #                 f"Channel '{user_channel}' not found or inaccessible in this workspace."
-            #             )
-
         except SlackApiError as e:
             slack_error = e.response.get("error", "")
             if slack_error == "ratelimited":
-                # Handle rate limiting specifically
                 retry_after = (
                     parse_retry_after_seconds(e.response.headers.get("Retry-After"))
                     or 1
@@ -1834,7 +1713,6 @@ class SlackConnector(
                     "Slack API rate limited during validation. Retry suggested after %s seconds. Proceeding with validation, but be aware that connector operations might be throttled.",
                     retry_after,
                 )
-                # Continue validation without failing - the connector is likely valid but just rate limited
                 return
             elif slack_error == "missing_scope":
                 needed_scope = e.response.get("needed", "")
@@ -1918,7 +1796,7 @@ if __name__ == "__main__":
     connector.set_credentials_provider(provider)
 
     current = time.time()
-    one_day_ago = current - 24 * 60 * 60  # 1 day
+    one_day_ago = current - 24 * 60 * 60
 
     checkpoint = connector.build_dummy_checkpoint()
 

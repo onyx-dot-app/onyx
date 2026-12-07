@@ -188,10 +188,6 @@ export const StandardAnswerCreationForm = ({
                   onAdd={async (name) => {
                     setCategoryInput("");
 
-                    // Skip if already selected. This also covers categories
-                    // created earlier this session, which won't appear in the
-                    // `standardAnswerCategories` prop snapshot — so re-typing
-                    // the same name never fires a duplicate create.
                     if (
                       values.categories.some(
                         (c) => c.name.toLowerCase() === name.toLowerCase()
@@ -200,8 +196,6 @@ export const StandardAnswerCreationForm = ({
                       return;
                     }
 
-                    // Reuse an existing category (case-insensitive) rather than
-                    // creating a duplicate.
                     const existing = standardAnswerCategories.find(
                       (category) =>
                         category.name.toLowerCase() === name.toLowerCase()

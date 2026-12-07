@@ -104,8 +104,6 @@ function renderMessage(packets: Packet[]) {
   );
 }
 
-// Opens the run card when it is folded, then its steps, which start closed.
-// The card's fold button is named by the step count.
 async function openRun() {
   const fold = screen.queryByRole("button", { name: /^\d+ steps?$/ });
   if (fold?.getAttribute("aria-expanded") === "false") {
@@ -181,12 +179,8 @@ test("a command shows its output while it runs and how it ended", async () => {
     ).toBeGreaterThan(0);
     await openRun();
     expect(view.container).toHaveTextContent("$ make test");
-    // While it runs, the whole output streams in; the panel follows its
-    // newest line.
     expect(screen.getByText(/collecting[\s\S]*test_8 ok/)).toBeInTheDocument();
 
-    // The saved output is what the model saw, cut by tokens; it replaces the
-    // live preview.
     view.rerender(
       renderMessage([
         ...running,
@@ -206,18 +200,14 @@ test("a command shows its output while it runs and how it ended", async () => {
       ])
     );
     await expandTimeline();
-    // The title names the program and how it ended.
     expect(screen.getByText("make exited with code 2")).toBeInTheDocument();
-    // Where it ran is a comment above the command.
     expect(view.container).toHaveTextContent("# in /home/onyx/workspaces/abc");
     expect(
       screen.getByText(/collecting\s+…12 tokens truncated…\s+1 failed/)
     ).toBeInTheDocument();
     expect(view.container).not.toHaveTextContent("test_9 ok");
-    // The title carries the exit code, so the panel does not repeat it.
     expect(view.container).not.toHaveTextContent("Exit code 2");
     expect(screen.getByText("Output truncated")).toBeInTheDocument();
-    // A failed command is a failed step: it says so, as failed Python does.
     expectFailedWord(screen.getByText("make exited with code 2"));
   } finally {
     view.unmount();
@@ -321,7 +311,6 @@ test("session input shows typed keys, and polls show the session state", async (
   );
   try {
     await expandTimeline();
-    // Ctrl+C went to a process that still runs: the title claims no more.
     expect(screen.getByText("Sent Ctrl+C to session 7")).toBeInTheDocument();
     expect(screen.queryByText(/^Interrupted/)).not.toBeInTheDocument();
     expect(screen.getByText("^C")).toBeInTheDocument();
@@ -334,7 +323,6 @@ test("session input shows typed keys, and polls show the session state", async (
       screen.getByText("Could not send input to session 9")
     ).toBeInTheDocument();
     expect(screen.getByText("Session 9 has ended")).toBeInTheDocument();
-    // A command still running at its end has only started.
     expect(screen.getByText("Started npm")).toBeInTheDocument();
     expect(screen.getByText("Still running (session 12)")).toBeInTheDocument();
   } finally {
@@ -371,8 +359,6 @@ test("a poll that reports a command deadline shows the time limit in its title",
   }
 });
 
-// Renderer contract: the backend renderer starts a write_stdin call whose
-// arguments are wrong-typed with an empty session ID.
 test("a session call without a session ID leaves the session out", async () => {
   const call = at({ turn_index: 0, tab_index: 0 });
   const view = render(
@@ -436,14 +422,11 @@ test("a patch lists the files it changed, and a failed patch says why", async ()
   try {
     await expandTimeline();
     expect(screen.getByText("Edited 2 files")).toBeInTheDocument();
-    // Each patch shows each file's diff under a header with its path.
     expect(screen.getAllByText("new.py")).toHaveLength(2);
-    // A moved file's title is where it went; its first row, where from.
     expect(screen.getAllByText("moved.py")).toHaveLength(2);
     expect(screen.getAllByText("Moved from old.py")).toHaveLength(2);
     expect(screen.getAllByText("print('hi')")).toHaveLength(2);
     expect(screen.getAllByText("a = 2")).toHaveLength(2);
-    // The diffs name the changed files, so no file list repeats them.
     expect(view.container).not.toHaveTextContent(/A new\.py/);
     expect(screen.getByText("Could not edit files")).toBeInTheDocument();
     expect(
@@ -489,9 +472,6 @@ test("a patch shows its line counts in the header, and a failed one does not", a
   );
   try {
     await expandTimeline();
-    // The patch adds two lines and removes one. Only the applied step's
-    // header shows the total; each file's panel shows its own counts, in
-    // both steps.
     expect(
       screen.getAllByRole("group", { name: "2 additions, 1 deletion" })
     ).toHaveLength(1);
@@ -553,7 +533,6 @@ test("a write shows its progress while it streams, then the replayed card", asyn
     const progress = wholeText("Writing report.md…");
     expect((await screen.findAllByText(progress)).length).toBeGreaterThan(0);
 
-    // The start packet alone replaces the progress line.
     view.rerender(renderMessage([...streaming, ...finished.slice(0, 1)]));
     await openRun();
     expect(view.container).not.toHaveTextContent("Writing");
@@ -591,7 +570,6 @@ test("a patch counts its files while it streams, then matches its replay", async
   const view = render(renderMessage(streaming));
   try {
     await screen.findAllByText("Patching 2 files…");
-    // The patch, with its file headers, arrives with the start packet.
     expect(screen.queryByText("new.py")).not.toBeInTheDocument();
   } finally {
     view.unmount();
@@ -636,7 +614,6 @@ test("a call names its file once the path arrives, in the same title element", a
   const view = render(renderMessage([call(fileProgress("edit", []))]));
   try {
     const titles = await screen.findAllByText("Editing a file…");
-    // A remounted title would restart its animation.
     view.rerender(renderMessage([call(fileProgress("edit", ["src/app.py"]))]));
     for (const title of titles) {
       await waitFor(() =>
@@ -651,7 +628,6 @@ test("a call names its file once the path arrives, in the same title element", a
 });
 
 test("sandbox text is isolated in markup, and paths show without bidi controls", async () => {
-  // A path that closes an isolate early, then overrides the direction.
   const path = "a\u2069\u202Eb.py";
   const streaming = at({ turn_index: 0, tab_index: 0 });
   const patched = at({ turn_index: 1, tab_index: 0 });
@@ -678,8 +654,6 @@ test("sandbox text is isolated in markup, and paths show without bidi controls",
     ])
   );
   try {
-    // Displayed paths and labels drop their bidi controls, and markup
-    // isolates them, so copied text has no hidden characters.
     expect(
       (await screen.findAllByText(wholeText("Writing ab.py…"))).length
     ).toBeGreaterThan(0);
@@ -687,10 +661,8 @@ test("sandbox text is isolated in markup, and paths show without bidi controls",
       expect(code).toHaveAttribute("dir", "ltr");
     }
     await openRun();
-    // The patch's file header and the published file's chip.
     expect(screen.getByText("ab.py", { selector: "p" })).toBeInTheDocument();
     expect(screen.getAllByText("notes").length).toBeGreaterThan(0);
-    // The patch and the error keep the sandbox's text, inside an isolate.
     expect(screen.getByText("x").closest("[dir]")).toHaveAttribute(
       "dir",
       "ltr"
@@ -710,7 +682,6 @@ test("a patch stopped while it streams shows only that it stopped, as on replay"
     stop_reason: StopReason.USER_CANCELLED,
   });
   const progress = call(fileProgress("apply_patch", ["new.py"]));
-  // A stop before the call's start: the live card keeps no partial progress.
   const view = render(renderMessage([progress, stop]));
   try {
     await openRun();
@@ -720,8 +691,6 @@ test("a patch stopped while it streams shows only that it stopped, as on replay"
   } finally {
     view.unmount();
   }
-  // The stopped call's start and end follow its progress live; replay sends
-  // them alone.
   const stopped = [
     call({
       type: PacketType.APPLY_PATCH_START,
@@ -759,7 +728,6 @@ test("a patch whose call fails after its progress shows only the error", async (
     await expandTimeline();
     expect(screen.getByText("Could not edit files")).toBeInTheDocument();
     expect(screen.getByText("Permission denied")).toBeInTheDocument();
-    // The progress title is gone; the patch names its files.
     expect(screen.queryByText(/Patching/)).not.toBeInTheDocument();
     expect(screen.getByText("new.py")).toBeInTheDocument();
   } finally {
@@ -804,8 +772,6 @@ test.each([
   }
 });
 
-// Renderer contract: the backend renderer starts an edit whose arguments are
-// wrong-typed with an empty patch, and ends it with the validation error.
 test("an edit with wrong-typed arguments shows only that it failed and why", async () => {
   const call = at({ turn_index: 0, tab_index: 0 });
   const view = render(
@@ -859,7 +825,6 @@ test("parallel edit and write calls render as separate steps", async () => {
   );
   try {
     await expandTimeline();
-    // Each call is its own step with its own patch.
     expect(screen.getAllByText("print('hi')")).toHaveLength(2);
     expect(screen.queryByRole("tab")).not.toBeInTheDocument();
   } finally {
@@ -898,7 +863,6 @@ test("a patch shows each file's whole diff, blank lines included", async () => {
   );
   try {
     await expandTimeline();
-    // A bare hunk header is dropped; every other line is a row.
     expect(screen.getByText("TWO").closest("tbody")?.children).toHaveLength(5);
     expect(screen.getByText("three")).toBeInTheDocument();
   } finally {
@@ -919,7 +883,6 @@ test("sandbox calls of a code mode program show as their own steps", async () =>
         cmd: "pytest",
         workdir: null,
       }),
-      // A replay sends no output deltas: the end carries the saved output.
       command({
         type: PacketType.EXEC_END,
         exit_code: 0,
@@ -991,8 +954,6 @@ test("a call that spans two code mode observations shows all its output", async 
         observation: 0,
       }),
       at(cell)(sectionEnd),
-      // The later observation reports the call again, with only its own
-      // deltas; the end carries the whole saved output.
       at(waited)({
         type: PacketType.CODE_MODE_START,
         code: "",
@@ -1114,7 +1075,6 @@ test("a call the user stopped shows as stopped, not as a result", async () => {
   );
   try {
     await openRun();
-    // Both calls show as stopped.
     expect(await screen.findAllByText("Stopped")).toHaveLength(2);
     expect(screen.getByText("waiting")).toBeInTheDocument();
     expect(screen.queryByText("Ran sleep")).not.toBeInTheDocument();
@@ -1137,7 +1097,6 @@ test("a code mode call that its cell's end cut off shows as stopped", async () =
       workdir: null,
     }),
     command({ type: PacketType.EXEC_OUTPUT_DELTA, text: "waiting\n" }),
-    // The cell timed out: the nested call gets no end packet.
     program({
       type: PacketType.CODE_MODE_DELTA,
       stdout: "",
@@ -1149,7 +1108,6 @@ test("a code mode call that its cell's end cut off shows as stopped", async () =
   ];
   const view = render(renderMessage(cellPackets));
   try {
-    // Stopped as soon as the cell ends, while the turn goes on
     await openRun();
     expect(await screen.findByText("Stopped")).toBeInTheDocument();
     expect(screen.getByText("waiting")).toBeInTheDocument();
@@ -1215,12 +1173,10 @@ test("published files show in the timeline and as download cards after the answe
       }),
       first({
         type: PacketType.PUBLISH_FILES_END,
-        // The card shows the title without its bidi controls.
         files: [report("file-1", "\u202EQ3 report", 1)],
         error: null,
       }),
       first(sectionEnd),
-      // A blank title shows the file's name
       again({
         type: PacketType.PUBLISH_FILES_START,
         files: [{ path: "out/report.csv", title: "  " }],
@@ -1261,7 +1217,6 @@ test("published files show in the timeline and as download cards after the answe
     ).toEqual(["/api/chat/file/file-1", "/api/chat/file/file-2"]);
 
     await expandTimeline();
-    // A call for one file names it in its title.
     expect(
       screen.getByText(wholeText("Published Q3 report"))
     ).toBeInTheDocument();
@@ -1269,7 +1224,6 @@ test("published files show in the timeline and as download cards after the answe
       screen.getByText(wholeText("Published report.csv"))
     ).toBeInTheDocument();
     expect(screen.getByText("The quarterly numbers")).toBeInTheDocument();
-    // Each call's title, file chip and card
     expect(screen.getAllByText("Q3 report")).toHaveLength(3);
     expect(screen.getAllByText("report.csv")).toHaveLength(3);
     const failedTitle = screen.getByText(
@@ -1402,7 +1356,6 @@ test("a deleted file's panel names the operation", async () => {
   );
   try {
     await expandTimeline();
-    // The title names the file and what happened to it.
     expect(screen.getByText(wholeText("Deleted gone.py"))).toBeInTheDocument();
     expect(screen.getAllByText("gone.py")).toHaveLength(2);
     expect(screen.getByText("Delete file")).toBeInTheDocument();
@@ -1513,9 +1466,7 @@ test("a patch on one file names it when it moved and when it failed", async () =
   );
   try {
     await expandTimeline();
-    // A moved file shows under its new path, as its diff does.
     expect(screen.getByText(wholeText("Edited moved.py"))).toBeInTheDocument();
-    // A failed patch names the file it could not change.
     expectFailedWord(screen.getByText(wholeText("Could not edit old.py")));
   } finally {
     view.unmount();
@@ -1556,7 +1507,6 @@ test("a publishing call names its one file while it runs and counts many", async
       many(sectionEnd),
       one({
         type: PacketType.PUBLISH_FILES_START,
-        // Markdown in a title shows as written.
         files: [{ path: "out/chart.png", title: "Sales *by* region" }],
         description: null,
       }),
@@ -1612,7 +1562,6 @@ test("a named command says how it was stopped, and a canceled one is no failure"
     await expandTimeline();
     expectFailedWord(screen.getByText("npm was stopped by a signal"));
     expectFailedWord(screen.getByText("pytest was stopped at its time limit"));
-    // The title says it once: the panel does not repeat how it ended.
     expect(screen.queryByText("Stopped by a signal")).not.toBeInTheDocument();
     const canceled = screen.getAllByText("Canceled")[0]!;
     expect(

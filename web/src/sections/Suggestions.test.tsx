@@ -89,7 +89,6 @@ describe("suggested questions on the default agent", () => {
       AnalyticsEvent.CLICKED_SUGGESTED_QUESTION,
       { position: 1, private: false }
     );
-    // The clicked question leaves the list without a new request.
     expect(mockMutate).toHaveBeenCalledWith(expect.any(Function), {
       revalidate: false,
     });

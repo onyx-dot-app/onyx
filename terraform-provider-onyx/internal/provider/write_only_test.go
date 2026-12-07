@@ -12,8 +12,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
 
-// secretConfig builds a configuration holding a secret and its write-only twin,
-// each either a value or null.
 func secretConfig(stored, writeOnly *string) tfsdk.Config {
 	value := func(s *string) tftypes.Value {
 		if s == nil {
@@ -126,8 +124,6 @@ func TestEitherAttributeIsSet(t *testing.T) {
 	}
 }
 
-// fakePrivateState stands in for the framework's private-state type, which
-// lives in an internal package.
 type fakePrivateState struct {
 	values map[string][]byte
 }
@@ -151,8 +147,6 @@ func TestWriteOnlySourceMarker(t *testing.T) {
 	private := &fakePrivateState{}
 	var diags diag.Diagnostics
 
-	// An unwritten marker reads as "not write-only", which is what state
-	// written before the twin existed should mean.
 	if writeOnlySourceMarked(ctx, private, key, &diags) {
 		t.Error("an absent marker must read as false")
 	}
@@ -162,8 +156,6 @@ func TestWriteOnlySourceMarker(t *testing.T) {
 		t.Error("marker set to true must read back as true")
 	}
 
-	// Moving a secret back to the stored attribute has to clear the marker, or
-	// the refresh would keep skipping the attribute it is meant to track.
 	diags.Append(markWriteOnlySource(ctx, private, key, false)...)
 	if writeOnlySourceMarked(ctx, private, key, &diags) {
 		t.Error("marker set to false must read back as false")

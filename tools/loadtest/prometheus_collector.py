@@ -18,8 +18,6 @@ _LABELS = ["name", "method"]
 
 
 def _percentile(entry: Any, pct: float) -> float:
-    # Prefer the sliding-window value (better for time-series correlation);
-    # fall back to all-time when the response-times cache isn't populated.
     val = entry.get_current_response_time_percentile(pct)
     if val is None:
         val = entry.get_response_time_percentile(pct) or 0

@@ -24,8 +24,6 @@ function GroupsPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const { user } = useUser();
 
-  // Create is global-only (route has no allow_scope); gate on the global token, not
-  // admin_capabilities, which would show it to scoped managers who'd then 403.
   const canCreateGroup = hasPermission(
     user?.effective_permissions ?? [],
     Permission.MANAGE_USER_GROUPS
@@ -40,18 +38,12 @@ function GroupsPage() {
     errorHandlingFetcher
   );
 
-  // The list is READ_USER_GROUPS-scoped (implied by MANAGE_LLMS etc.), so filter to
-  // manageable groups — else a read-only holder sees groups with no open action.
-  // `manage_members` is the broadest action, and the only one a default group keeps —
-  // so this also hides Admin/Basic from non-full-admins.
   const manageableGroups = useMemo(
     () => (groups ?? []).filter((group) => can(group, "manage_members")),
     [groups]
   );
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
-  // The field mounts once the groups load, so it takes focus then, as the
-  // connectors catalog's does on arrival.
   const focusOnMount = useFocusOnMount<HTMLInputElement>();
   const setSearchInput = useCallback(
     (input: HTMLInputElement | null) => {
@@ -70,7 +62,6 @@ function GroupsPage() {
     if (!input) return;
     if (nextQuery !== undefined) setSearchQuery(nextQuery);
     input.focus();
-    // After React writes the new value.
     requestAnimationFrame(() => {
       const end = input.value.length;
       input.setSelectionRange(end, end);
@@ -79,8 +70,6 @@ function GroupsPage() {
 
   useHotkey("/", () => focusSearch());
 
-  // Up and Down move between the cards, Tab follows them in order, and Enter
-  // opens one. Leaving the top card, Escape, or typing returns to search.
   const { ref: listRef, focusFirst } = useGridNavigation({
     itemSelector: "[data-card]",
     onExit: (direction) => {
@@ -93,10 +82,7 @@ function GroupsPage() {
     },
   });
 
-  // Enter or ArrowDown moves to the first card. Escape clears the query,
-  // then, on an empty field, leaves it.
   function handleSearchKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-    // Keys that build or cancel an IME composition belong to the IME.
     if (e.nativeEvent.isComposing) return;
     if (e.key === "Escape") {
       e.preventDefault();
@@ -122,7 +108,6 @@ function GroupsPage() {
         />
       </div>
 
-      {/* The search row's own padding spaces it from the cards. */}
       <SettingsLayouts.Body gap={0}>
         <AdminListHeader
           hasItems={!isLoading && !error && manageableGroups.length > 0}

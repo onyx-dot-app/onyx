@@ -44,7 +44,6 @@ def mock_opensearch_index() -> Iterator[MagicMock]:
         patch(f"{_FACTORY}.MULTI_TENANT", False),
         patch(f"{_FACTORY}.DISABLE_VECTOR_DB", False),
     ):
-        # One distinct instance per construction, so primary != secondary.
         index_cls.side_effect = lambda **_kwargs: MagicMock()
         yield index_cls
 
@@ -134,7 +133,6 @@ def test_primary_backfill_flag_is_keyword_only() -> None:
     """A positional third argument used to be the DB session. Keeping the flag
     keyword-only makes a stale positional call fail loudly instead of passing a
     truthy session as the flag."""
-    # Typed as Any so the type checker lets the stale call through to runtime.
     get_default_document_index = cast(Any, factory.get_default_document_index)
     with pytest.raises(TypeError):
         get_default_document_index(_search_settings("primary_index"), None, True)

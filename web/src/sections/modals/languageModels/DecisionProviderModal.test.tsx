@@ -17,7 +17,6 @@ jest.mock("@/lib/languageModels/hooks", () => ({
   }),
 }));
 
-// The modal's own requests are the only fetches; lists it reads load empty.
 jest.mock("swr", () => ({
   ...jest.requireActual("swr"),
   __esModule: true,
@@ -95,11 +94,9 @@ it.each([LLMProviderName.OPENAI, LLMProviderName.VERCEL_AI_GATEWAY] as const)(
       screen.queryByRole("button", { name: "Refresh models" }) !== null
     ).toBe(providerName === "vercel_ai_gateway");
     expect(screen.queryByText("Auto-update models")).not.toBeInTheDocument();
-    // Decision models take an admin name, but have no chat settings.
     expect(
       screen.queryByRole("button", { name: "Model Settings" })
     ).not.toBeInTheDocument();
-    // A decision row has no chat settings to link to.
     expect(
       screen.queryByRole("link", {
         name: "Manage chat settings in Default Models",
@@ -263,7 +260,6 @@ it.each([true, false])(
     expect(
       screen.getByRole("checkbox", { name: "OpenAI Decisions" })
     ).not.toBeChecked();
-    // A decision row needs a model.
     expect(screen.getByRole("button", { name: "Update" })).toBeDisabled();
     expect(fetchSpy).not.toHaveBeenCalled();
   }

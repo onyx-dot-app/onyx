@@ -20,8 +20,6 @@ from onyx.server.documents.models import (
     CCPairThroughputWindow,
 )
 
-# Bars per window, each wide enough to read at the chart's width: 3 minutes over
-# an hour, 20 over a day and 2 hours over a week. All time reuses the week's count.
 THROUGHPUT_SLICES: dict[CCPairThroughputWindow, int] = {
     CCPairThroughputWindow.HOURS_1: 20,
     CCPairThroughputWindow.HOURS_24: 72,
@@ -29,21 +27,13 @@ THROUGHPUT_SLICES: dict[CCPairThroughputWindow, int] = {
     CCPairThroughputWindow.ALL: 84,
 }
 
-# The client asks for as many bars as its width fits, within what the chart can read.
 MIN_THROUGHPUT_BINS: int = 12
 MAX_THROUGHPUT_BINS: int = 84
 
-# UTC offsets run from -14:00 to +14:00.
 MAX_TZ_OFFSET_MINUTES: int = 14 * 60
 
-# All time spans at least a day, so a first run minutes old still gets
-# readable slices.
 MIN_ALL_TIME_SPAN: timedelta = timedelta(days=1)
 
-# Slice boundaries are multiples of the slice width since this midnight in the
-# caller's UTC offset: a width that divides a day lands on their clock, any other
-# width keeps its own grid from here. The offset is the caller's current one, so
-# across a DST change the far side of the window sits an hour off their clock.
 _EPOCH: datetime = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
 
@@ -82,7 +72,6 @@ def docs_indexed_per_slice(
             slice_start = window_start + width * index
             overlap = min(run_end, slice_start + width) - max(run_start, slice_start)
             totals[index] += per_second * max(0.0, overlap.total_seconds())
-    # Round the running total, not each slice, so the slices sum to the window total.
     counts: list[int] = []
     running = 0.0
     for total in totals:
@@ -146,7 +135,6 @@ def throughput_of(
         window_start=window_start,
         window_end=window_end,
         docs_indexed=docs_indexed,
-        # Every run the query gives overlaps the window, also one that began before it.
         runs=[_throughput_run(attempt) for attempt in attempts],
         slices=slices,
     )
@@ -157,8 +145,6 @@ def _all_time_width(
 ) -> timedelta:
     earliest = min(_run_started(attempt) for attempt in attempts) if attempts else now
     span = max(MIN_ALL_TIME_SPAN, now - earliest)
-    # Rounding the end up moves it by under one slice, so the span keeps one
-    # spare slice and the oldest run still starts inside the window.
     return span / (slice_count - 1)
 
 
@@ -186,8 +172,6 @@ def _slice_range(
     first = min(slice_count - 1, max(0, (run_start - window_start) // width))
     if run_end == run_start:
         return range(first, first + 1)
-    # A run that ends on a boundary does not reach the slice that starts there,
-    # so one ending at the window's start is in none.
     if run_end == window_start:
         return range(0)
     after_last = -(-(min(run_end, window_end) - window_start) // width)
@@ -212,8 +196,6 @@ def _closed_attempt_ids(
         superseded=None,
         resolved=None,
     )
-    # Only a failed attempt can be superseded, and the newer-run check reads its
-    # pair's whole history, so a window with no failures makes no such query.
     failed = [
         (CCPairRunKind.INDEXING, attempt.id)
         for attempt in attempts
@@ -226,12 +208,10 @@ def _closed_attempt_ids(
 
 
 def _run_end(attempt: IndexAttempt, run_start: datetime, now: datetime) -> datetime:
-    # A run still going has reached now and no further.
     return run_ended_at(attempt, run_start) or max(now, run_start)
 
 
 def _run_started(attempt: IndexAttempt) -> datetime:
-    # A queued run has no start yet, so it starts at its creation.
     return attempt.time_started or attempt.time_created
 
 

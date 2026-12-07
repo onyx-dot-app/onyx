@@ -59,8 +59,6 @@ function InputSwitch({
   }
 
   return (
-    // The mocks pad the track by 1px vertically and 2px horizontally; the
-    // wrapper carries that so the button stays the exact track size.
     <InputTooltip tooltip={tooltip}>
       <div className="opal-switch">
         <button
@@ -91,7 +89,6 @@ function InputSwitch({
           <span
             className={cn(
               "pointer-events-none block h-3.5 w-3.5 rounded-full ring-0 transition-transform",
-              // rtl: the knob travels toward the inline end, so RTL negates.
               checked
                 ? "translate-x-[15px] rtl:-translate-x-[15px]"
                 : "translate-x-px rtl:-translate-x-px",

@@ -60,11 +60,7 @@ def test_rope_prewarm_runs_again_only_for_a_longer_context() -> None:
             encoders.get_embedding_model(
                 _NOMIC_MODEL_NAME, max_context_length=max_context_length
             )
-    # The load pre-warms to 512 and the first 2048 to 2048. The rest reuse them.
     assert model.encode.call_count == 2
-
-
-# ---- Loading off the event loop ----
 
 
 def _slow_loader(
@@ -107,7 +103,6 @@ async def test_model_load_does_not_block_event_loop() -> None:
 
         assert started.is_set()
         assert await embed_task == [[0.1, 0.2]]
-    # The loop kept running while the load slept.
     assert ticks >= 5
 
 
@@ -140,7 +135,6 @@ async def test_cancelled_request_does_not_cancel_shared_load() -> None:
         patch.object(encoders, "_MODEL_LOAD_EXECUTOR", busy_executor),
         patch(_LOAD_EMBEDDING_MODEL, side_effect=_slow_loader(0.1, calls)),
     ):
-        # The shared job waits in the queue. A cancel there would succeed.
         busy_executor.submit(time.sleep, 0.2)
         cancelled = asyncio.create_task(_embed(_CUSTOM_MODEL_NAME))
         kept = asyncio.create_task(_embed(_CUSTOM_MODEL_NAME))
@@ -169,12 +163,8 @@ async def test_failed_load_is_retried_by_next_request() -> None:
     assert encoders._PENDING_MODEL_JOBS == {}
 
 
-# ---- embed_text / process_embed_request ----
-
-
 @pytest.mark.asyncio
 async def test_embed_text_no_model_name() -> None:
-    # Test that the function raises an error when no model name is provided
     with pytest.raises(
         ValueError,
         match="Model name must be provided to run embeddings",
@@ -232,8 +222,6 @@ async def test_concurrent_embeddings() -> None:
         reduced_dimension=None,
     )
 
-    # process_embed_request imports litellm on first use, which takes seconds.
-    # Import it before the clock starts so the test only measures the embeds.
     import litellm.exceptions  # noqa: F401
 
     with patch("model_server.encoders.get_embedding_model") as mock_get_model:
@@ -247,7 +235,4 @@ async def test_concurrent_embeddings() -> None:
 
         end_time = time.time()
 
-        # 5 * 5 seconds = 25 seconds, this test ensures that the embeddings are at least yielding the thread
-        # However, the developer may still introduce unnecessary blocking above the mock and this test will
-        # still pass as long as it's less than (7 - 5) / 5 seconds
         assert end_time - start_time < 7

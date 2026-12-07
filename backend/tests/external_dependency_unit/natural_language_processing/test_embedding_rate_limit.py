@@ -79,7 +79,6 @@ def test_acquire_blocks_until_a_slot_frees(tenant_id: str) -> None:
     limiter.acquire()
     elapsed = time.monotonic() - start
 
-    # The window frees after 1s; retries come every 0.5s.
     assert 0.9 <= elapsed <= 2
 
 
@@ -94,9 +93,7 @@ def test_wait_gives_up_at_the_time_limit(tenant_id: str) -> None:
         pytest.raises(EmbeddingWaitTimeoutError),
     ):
         limiter.acquire(on_wait=waits.append)
-    # 0.5s retries up to the limit, then the limit check fails.
     assert 1.2 <= time.monotonic() - start <= 2.5
-    # The wait is reported even though it ended in a timeout.
     assert len(waits) == 1 and waits[0] >= 1.2
 
 

@@ -10,13 +10,11 @@ import { useEffect, useState } from "react";
 import { SvgMousePointer } from "@opal/icons";
 import type { BrowserPointer } from "@/lib/chat/browser/types";
 
-// How long the cursor stays fully shown after each move or click
 const CURSOR_ACTIVE_MS = 700;
 
 interface AgentBrowserCursorProps {
   phase: BrowserPointer["phase"];
   sequence: number;
-  // CSS px from the view's top start corner
   left: number;
   top: number;
 }
@@ -41,7 +39,6 @@ export function AgentBrowserCursor({
 
   return (
     <div
-      // The page's coordinates run left to right in any reading direction
       className="pointer-events-none absolute left-0 top-0 z-20 transition-[opacity,transform] duration-150 ease-out motion-reduce:transition-none"
       style={{
         opacity: active ? 1 : 0.35,

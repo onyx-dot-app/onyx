@@ -160,18 +160,11 @@ type Egress interface {
 var tenantIDRE = regexp.MustCompile(`^[A-Za-z0-9_-]{1,63}$`)
 
 type entry struct {
-	vm   VM
-	proc Process
-	// busy is closed when the current Create, Stop or exit cleanup ends.
-	// It is nil when no operation runs.
-	busy chan struct{}
-	// swap is closed when the current managed drive swap ends. Create and
-	// Stop wait for it; the VM stays usable during a swap.
-	swap chan struct{}
-	// createErr is set when Create failed; the entry is then removed.
-	createErr error
-	// cleanupErr is set when the cleanup of an exited VM failed. Stop
-	// retries it.
+	vm         VM
+	proc       Process
+	busy       chan struct{}
+	swap       chan struct{}
+	createErr  error
 	cleanupErr error
 }
 
@@ -193,36 +186,24 @@ type Manager struct {
 	now       func() time.Time
 	journal   *journal.Journal
 	egress    Egress
-	// releases run when a VM stops or exits, after the egress detach and
-	// before the VM's vsock socket and jailer UID are freed.
-	releases []func(VM)
-	// admits run when a Create or a template build takes a VM slot.
-	admits []func()
-	// adopter rescans the processes for the doubt rules (doubt.go).
-	adopter Adopter
-	scanMu  sync.Mutex
-	// guardScan is set while a ScaleDownHolds scan runs.
+	releases  []func(VM)
+	admits    []func()
+	adopter   Adopter
+	scanMu    sync.Mutex
 	guardScan atomic.Bool
 
-	mu      sync.Mutex
-	vms     map[string]*entry
-	tombs   map[string]tombstone
-	lastGen uint64
-	// ended holds the instances that ended within cfg.EndedRetention.
-	ended map[endedKey]EndedVM
-	// doubt holds the sandboxes whose Firecracker the agent keeps running
-	// but could not verify. needScan: the UIDs of such processes are not
-	// known, so Create waits for a scan that works.
+	mu       sync.Mutex
+	vms      map[string]*entry
+	tombs    map[string]tombstone
+	lastGen  uint64
+	ended    map[endedKey]EndedVM
 	doubt    map[string]*doubt
 	needScan bool
-	// building maps the jailer IDs of template build VMs (BuildSlot) to
-	// their guest memory in MiB.
 	building map[string]uint32
 
 	managedGuest ManagedGuest
 	swapTimeout  time.Duration
 
-	// drain is the drain state (drain.go), under mu.
 	drain drainState
 }
 
@@ -260,11 +241,6 @@ func (m *Manager) admitted() {
 	}
 }
 
-// release removes everything that names the VM: first its relay identity
-// and relay connections, then the OnRelease users (the daemon pass-through).
-// Callers kill the process (which frees the vsock socket) and free the UID
-// only after release returns, so a reused UID or socket path never carries
-// the old identity.
 func (m *Manager) release(vm VM) {
 	if m.egress != nil {
 		m.egress.Detach(vm.SandboxID)
@@ -316,8 +292,6 @@ type CreateRequest struct {
 	TenantID   string
 }
 
-// nextGeneration returns a node-unique, increasing generation. It starts from
-// the wall clock so that it also increases across agent restarts.
 func (m *Manager) nextGeneration() uint64 {
 	g := uint64(m.now().UnixNano())
 	if g <= m.lastGen {
@@ -338,7 +312,6 @@ func (m *Manager) Create(ctx context.Context, req CreateRequest) (VM, bool, erro
 	if !tenantIDRE.MatchString(req.TenantID) {
 		return VM{}, false, apierr.New(pb.ErrorReason_INVALID_ARGUMENT, "tenant_id %q must match [A-Za-z0-9_-]{1,63}", req.TenantID)
 	}
-	// Before checkDoubt: the scan can put this sandbox in doubt.
 	m.rescanAtCap()
 	if err := m.checkDoubt(ctx, req.SandboxID, true); err != nil {
 		return VM{}, false, err
@@ -385,7 +358,6 @@ func (m *Manager) Create(ctx context.Context, req CreateRequest) (VM, bool, erro
 				return VM{}, false, apierr.New(pb.ErrorReason_VMM_FAILED,
 					"cleanup of exited attempt %d failed (%v); Stop it to retry", vm.Attempt, e.cleanupErr)
 			}
-			// A newer attempt replaces an exited VM. Its files are already removed.
 			if err := m.removeLocked(e); err != nil {
 				m.mu.Unlock()
 				return VM{}, false, err
@@ -395,8 +367,6 @@ func (m *Manager) Create(ctx context.Context, req CreateRequest) (VM, bool, erro
 			m.mu.Unlock()
 			return VM{}, false, err
 		}
-		// Refuse early, before the template hash check. The checks under
-		// the lock below are the ones that count.
 		if err := m.drainErrLocked(); err != nil {
 			m.mu.Unlock()
 			return VM{}, false, err
@@ -409,7 +379,6 @@ func (m *Manager) Create(ctx context.Context, req CreateRequest) (VM, bool, erro
 		break
 	}
 
-	// The pin keeps template GC away until the VM is in the table.
 	unpin := m.templates.Pin(req.Template)
 	defer unpin()
 	tpl, err := m.admit(req)
@@ -423,18 +392,14 @@ func (m *Manager) Create(ctx context.Context, req CreateRequest) (VM, bool, erro
 		m.mu.Unlock()
 		return m.Create(ctx, req)
 	}
-	// A Create and Stop of the same sandbox may have run during admission.
 	if err := m.staleLocked(req); err != nil {
 		m.mu.Unlock()
 		return VM{}, false, err
 	}
-	// A process scan during admission may have put the sandbox in doubt.
 	if m.doubt[req.SandboxID] != nil {
 		m.mu.Unlock()
 		return VM{}, false, m.doubtError(req.SandboxID)
 	}
-	// Drain and memory are checked under the lock, so two Creates never
-	// count the same free memory.
 	if err := m.drainErrLocked(); err != nil {
 		m.mu.Unlock()
 		return VM{}, false, err
@@ -476,8 +441,6 @@ func (m *Manager) Create(ctx context.Context, req CreateRequest) (VM, bool, erro
 	defer cancel()
 	t0 := m.now()
 	var proc Process
-	// A "starting" record tells a restarted agent that this VM was never
-	// handed out, so it may clean it up.
 	launchErr := m.writeRecord(starting)
 	if launchErr == nil {
 		proc, launchErr = m.launcher.Launch(startCtx, LaunchSpec{
@@ -514,7 +477,6 @@ func (m *Manager) Create(ctx context.Context, req CreateRequest) (VM, bool, erro
 		}
 		delete(m.vms, req.SandboxID)
 		if errors.Is(launchErr, ErrVMLeft) {
-			// Never give a second VM the UID of a process that may still run.
 			m.log.Error("VM may still run after a failed create; the sandbox is in doubt",
 				"sandbox_id", req.SandboxID, "uid", uid)
 			m.doubt[req.SandboxID] = &doubt{reason: "a failed start may have left its VM running", uids: []uint32{uid}}
@@ -523,7 +485,6 @@ func (m *Manager) Create(ctx context.Context, req CreateRequest) (VM, bool, erro
 		} else {
 			m.uids.Put(uid)
 		}
-		// Put the stopped attempt back over the starting record.
 		if t, ok := m.tombs[req.SandboxID]; ok {
 			if err := m.writeTombstone(req.SandboxID, t); err != nil {
 				m.log.Error("write journal tombstone", "sandbox_id", req.SandboxID, "err", err)
@@ -543,7 +504,6 @@ func (m *Manager) Create(ctx context.Context, req CreateRequest) (VM, bool, erro
 	return e.vm, true, nil
 }
 
-// staleLocked rejects an attempt that is not newer than the stopped one.
 func (m *Manager) staleLocked(req CreateRequest) error {
 	m.pruneTombstonesLocked()
 	if t, ok := m.tombs[req.SandboxID]; ok && req.Attempt <= t.attempt {
@@ -586,10 +546,6 @@ func (m *Manager) admit(req CreateRequest) (*template.Template, error) {
 	return tpl, nil
 }
 
-// memChargeMiB is what a starting VM of memMiB guest memory counts in
-// admission: memMiB / divisor, rounded up. Firecracker maps guest memory
-// lazily, and a restored VM touches only part of it, so a VM rarely uses
-// its full size soon after it starts. Divisor 0 counts as 1.
 func memChargeMiB(memMiB, divisor uint32) uint64 {
 	d := uint64(max(divisor, 1))
 	return (uint64(memMiB) + d - 1) / d
@@ -606,7 +562,6 @@ func memChargeMiB(memMiB, divisor uint32) uint64 {
 func (m *Manager) admitMemoryLocked(memMiB uint32) error {
 	total, avail, err := m.stats.MemInfo()
 	if err != nil {
-		// An unreadable statistic is a refusal: no VM started, another node may accept.
 		return apierr.New(pb.ErrorReason_CAPACITY_MEMORY, "read memory info: %v", err)
 	}
 	room, limited, err := m.stats.SliceRoomMiB()
@@ -653,9 +608,6 @@ func sliceRoomText(room uint64, limited bool) string {
 // MaxVMs is the VM cap; 0 is no cap.
 func (m *Manager) MaxVMs() int { return m.cfg.MaxVMs }
 
-// vmSlotsUsedLocked counts the Firecracker processes that MaxVMs caps. A
-// doubt counts one per jailer UID it holds (each process has its own), and
-// at least one.
 func (m *Manager) vmSlotsUsedLocked() int {
 	n := m.liveVMsLocked() + len(m.building)
 	for _, d := range m.doubt {
@@ -664,7 +616,6 @@ func (m *Manager) vmSlotsUsedLocked() int {
 	return n
 }
 
-// scaleDownScanWait bounds how long ScaleDownHolds waits for a process scan.
 var scaleDownScanWait = 5 * time.Second
 
 // ScaleDownHolds counts what keeps the node from scale-down: the VM slots in
@@ -682,7 +633,6 @@ func (m *Manager) ScaleDownHolds() int {
 	if need && m.adopter != nil && m.guardScan.CompareAndSwap(false, true) {
 		done := make(chan struct{})
 		go func() {
-			// Clear the flag first, so a caller that wakes on done can scan.
 			defer close(done)
 			defer m.guardScan.Store(false)
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -697,7 +647,7 @@ func (m *Manager) ScaleDownHolds() int {
 			extra = 1
 		}
 	} else if need && m.adopter != nil {
-		extra = 1 // an earlier scan still runs
+		extra = 1
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -708,8 +658,6 @@ func (m *Manager) ScaleDownHolds() int {
 	return n
 }
 
-// rescanAtCap scans the processes again when processes in doubt hold slots
-// of a node at its cap, so a doubt whose process exited frees its slot.
 func (m *Manager) rescanAtCap() {
 	m.mu.Lock()
 	need := m.cfg.MaxVMs > 0 && len(m.doubt) > 0 && m.vmSlotsUsedLocked() >= m.cfg.MaxVMs
@@ -724,9 +672,6 @@ func (m *Manager) rescanAtCap() {
 	}
 }
 
-// admitSlotLocked refuses a new VM when the node runs MaxVMs. On nested
-// virtualization the L0 hypervisor fails random running VMs above a fixed
-// count (KVM_EXIT_FAIL_ENTRY), long before memory runs out.
 func (m *Manager) admitSlotLocked() error {
 	if m.cfg.MaxVMs <= 0 {
 		return nil
@@ -742,8 +687,6 @@ func (m *Manager) admitSlotLocked() error {
 	return e
 }
 
-// startingMiBLocked is the admission charge of the VMs that are starting and
-// of the template build VMs (see memChargeMiB).
 func (m *Manager) startingMiBLocked() uint64 {
 	var n uint64
 	for _, mib := range m.building {
@@ -816,13 +759,11 @@ func (m *Manager) Stop(ctx context.Context, sandboxID string, attempt, generatio
 		break
 	}
 
-	// Kill also runs for an exited VM: it retries a cleanup that failed, and
-	// does nothing after one that worked.
 	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), m.cfg.StopTimeout)
 	defer cancel()
 	m.release(e.vm)
 	var killErr error
-	if e.proc != nil { // nil: a journaled VM that was gone at start-up
+	if e.proc != nil {
 		killErr = e.proc.Kill(stopCtx)
 	}
 
@@ -835,8 +776,6 @@ func (m *Manager) Stop(ctx context.Context, sandboxID string, attempt, generatio
 	if killErr != nil {
 		select {
 		case <-e.proc.Done():
-			// The process is gone; only the cleanup failed. A retried Stop
-			// retries it.
 			e.vm.State = pb.VMState_VM_STATE_EXITED
 			e.cleanupErr = killErr
 		default:
@@ -845,7 +784,6 @@ func (m *Manager) Stop(ctx context.Context, sandboxID string, attempt, generatio
 		return StopResult{}, apierr.New(pb.ErrorReason_VMM_FAILED, "stop VM: %v", killErr)
 	}
 	if err := m.removeLocked(e); err != nil {
-		// The process is gone. A retried Stop saves the tombstone.
 		e.vm.State = pb.VMState_VM_STATE_EXITED
 		m.log.Error("stop: save the stopped state", "sandbox_id", sandboxID, "err", err)
 		return StopResult{}, err
@@ -891,7 +829,6 @@ func (m *Manager) GuestTarget(sandboxID string) (GuestTarget, error) {
 		}
 		return GuestTarget{}, apierr.New(pb.ErrorReason_SANDBOX_NOT_FOUND, "sandbox %s has no VM on this node", sandboxID)
 	}
-	// busy: a Create, Stop or exit cleanup runs, so the VM is not usable.
 	if e.proc == nil || e.busy != nil || e.vm.State != pb.VMState_VM_STATE_RUNNING {
 		state := e.vm.State.String()
 		if e.busy != nil && e.vm.State == pb.VMState_VM_STATE_RUNNING {
@@ -928,8 +865,6 @@ func (m *Manager) CloseConnections(sandboxID string, attempt, generation uint64)
 	return n, nil
 }
 
-// removeLocked drops a stopped entry and keeps a tombstone, also in the
-// journal. If the journal write fails, the entry stays.
 func (m *Manager) removeLocked(e *entry) error {
 	t := tombstone{attempt: e.vm.Attempt, generation: e.vm.Generation, at: m.now()}
 	if err := m.writeTombstone(e.vm.SandboxID, t); err != nil {
@@ -959,12 +894,10 @@ func (m *Manager) pruneTombstonesLocked() {
 	}
 }
 
-// watch handles a Firecracker process that exits without Stop.
 func (m *Manager) watch(sandboxID string, e *entry) {
 	<-e.proc.Done()
 	m.mu.Lock()
 	if m.vms[sandboxID] != e || e.busy != nil || e.vm.State != pb.VMState_VM_STATE_RUNNING {
-		// Stop is running or has removed the entry.
 		m.mu.Unlock()
 		return
 	}
@@ -988,7 +921,6 @@ func (m *Manager) watch(sandboxID string, e *entry) {
 		e.cleanupErr = killErr
 		m.log.Error("cleanup of exited VM failed", "sandbox_id", sandboxID, "err", killErr)
 	}
-	// The UID stays reserved until the entry is removed.
 }
 
 // List returns every VM, sorted by sandbox ID.

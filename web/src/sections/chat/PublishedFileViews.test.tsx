@@ -25,7 +25,6 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-// Every observed tile is in view
 function observeAllInView() {
   jest.spyOn(global, "IntersectionObserver").mockImplementation(
     (callback) =>
@@ -91,12 +90,10 @@ test("the Files list shows a tile for each file, with its title, else its name",
     "drafts/notes.md",
     "final/notes.md",
   ]);
-  // Names show in their own direction
   expect(within(tiles[0]!).getByText("Q3 report")).toHaveAttribute(
     "dir",
     "auto"
   );
-  // An image shows a lazy thumbnail, and its icon when the image fails.
   const thumbnail = document.querySelector("img");
   expect(thumbnail).toHaveAttribute("src", "/api/chat/file/file-3");
   expect(thumbnail).toHaveAttribute("loading", "lazy");
@@ -186,7 +183,6 @@ test("a text tile shows the start of its file once it nears the view", async () 
   const tile = screen.getByRole("button", { name: "Open notes.md" });
   await waitFor(() => expect(tile).toHaveTextContent("Ship the panel."));
   expect(tile.querySelector("h1")).toHaveTextContent("Plan");
-  // A file past the text limit keeps its icon, and loads nothing
   expect(fetchChatFile).toHaveBeenCalledTimes(1);
   expect(fetchChatFile).toHaveBeenCalledWith("file-6", "original", undefined);
 });
@@ -232,8 +228,6 @@ test("an SVG tile draws its image and a CSV tile shows its rows", async () => {
 
 test("a text tile reads its file through the preview's bounded loader", async () => {
   observeAllInView();
-  // The server reports a body over the loader's text limit. A raw read of
-  // the whole response would show its text.
   const response = fileResponse("# Hidden", "text/markdown", "huge.md");
   response.headers.set("Content-Length", String(6 * 1024 * 1024));
   response.text = async () => "# Hidden";
@@ -249,7 +243,6 @@ test("a text tile reads its file through the preview's bounded loader", async ()
 
   const tile = screen.getByRole("button", { name: "Open huge.md" });
   await waitFor(() => expect(fetchChatFile).toHaveBeenCalled());
-  // The load settled once the tile's loading placeholder goes
   await waitFor(() =>
     expect(tile.querySelector("[inert] > .bg-background-neutral-02")).toBeNull()
   );
@@ -278,13 +271,11 @@ test("a document tile shows its published thumbnail, else its icon", () => {
   const thumbnail = reportTile.querySelector("img");
   expect(thumbnail).toHaveAttribute("src", "/api/chat/file/thumbnail-8");
   expect(thumbnail).toHaveAttribute("loading", "lazy");
-  // A file without a thumbnail shows its icon and loads nothing
   const deckTile = screen.getByRole("button", { name: "Open deck.pptx" });
   expect(deckTile.querySelector("img")).toBeNull();
   expect(deckTile.querySelector("svg")).not.toBeNull();
   expect(fetchChatFile).not.toHaveBeenCalled();
 
-  // A thumbnail that fails to load falls back to the icon
   act(() => {
     thumbnail?.dispatchEvent(new Event("error"));
   });
@@ -308,8 +299,6 @@ test("a text tile whose preview fails loads nothing again when it mounts again",
   const view = render(grid);
   await waitFor(() => expect(fetchFile).toHaveBeenCalledTimes(1));
 
-  // A tile that mounts again, as on a later visit to the Files tab, keeps
-  // its icon and fetches nothing
   view.rerender(<></>);
   view.rerender(grid);
   const tile = screen.getByRole("button", { name: "Open notes.md" });

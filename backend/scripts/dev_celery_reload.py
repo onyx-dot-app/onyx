@@ -25,10 +25,6 @@ from pathlib import Path
 
 from watchfiles import DefaultFilter, run_process
 
-# Built-in ext-app + craft skill bundles are content shipped to the sandbox,
-# not imported by the worker, so editing them shouldn't trigger a restart.
-# Mirrors BUILTIN_SKILLS_PATH (onyx/skills/built_in.py); kept inline to avoid
-# importing onyx.db into the reloader supervisor just for a path.
 _BACKEND_DIR = Path(__file__).resolve().parents[1]
 _SKILLS_BUNDLE_DIR = str(_BACKEND_DIR / "onyx" / "skills" / "builtin")
 _SANDBOX_IMAGE_DIR = str(

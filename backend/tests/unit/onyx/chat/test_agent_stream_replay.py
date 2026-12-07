@@ -22,7 +22,6 @@ def test_a_claimed_response_replays_with_its_unfinished_calls_open() -> None:
     response.model_copy = lambda update: SimpleNamespace(**{**vars(response), **update})
     execution = SimpleNamespace(response=response, presentation={})
     presenter = MagicMock()
-    # Only the fields that `_replay_saved` reads; no run or cache is needed.
     stream = object.__new__(BackgroundRunStream)
     stream._response_id = 7
     stream._root_session_id = uuid4()

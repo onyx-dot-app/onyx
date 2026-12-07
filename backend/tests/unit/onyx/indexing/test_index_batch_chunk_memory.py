@@ -71,7 +71,6 @@ def test_index_batch_frees_the_chunks_before_the_index_write() -> None:
     chunks_alive_at_write: list[int] = []
     written_chunk_ids: list[int] = []
 
-    # Plain functions and classes: a mock would keep its arguments alive.
     class _Chunker:
         chunk_token_limit = 512
 

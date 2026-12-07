@@ -84,7 +84,7 @@ func TestRunAuditIgnoreAdd_rejections(t *testing.T) {
 		name string
 		id   string
 		opts AuditIgnoreAddOptions
-		file string // allowlist content; empty means no file
+		file string
 		want string
 	}{
 		{
@@ -173,13 +173,11 @@ func TestAuditIgnoreCommand_addUsesTheSharedIgnoreURL(t *testing.T) {
 	}
 }
 
-// fakeEditUI is an editUI with canned replies. The editor records the rows it
-// was shown and the confirmation prompt records its question.
 type fakeEditUI struct {
-	rows   []map[string]string // what the editor hands back
+	rows   []map[string]string
 	saved  bool
 	err    error
-	answer bool // the confirmation reply
+	answer bool
 
 	shown    []map[string]string
 	question string
@@ -201,8 +199,6 @@ func (f *fakeEditUI) ui() editUI {
 	}
 }
 
-// noTerminalUI is an editUI whose editor fails the way tcell does without a
-// terminal.
 func noTerminalUI() editUI {
 	return (&fakeEditUI{err: errors.New("no terminal")}).ui()
 }
@@ -212,7 +208,7 @@ func TestRunAuditEdit_withoutTerminalPrintsTheAllowlist(t *testing.T) {
 
 	cases := []struct {
 		name    string
-		content string // empty means no file
+		content string
 		want    string
 	}{
 		{
@@ -259,14 +255,14 @@ func TestRunAuditEdit_savedRows(t *testing.T) {
 
 	cases := []struct {
 		name       string
-		missingDir bool // put the allowlist below a directory that does not exist
+		missingDir bool
 		rows       []map[string]string
 		saved      bool
 		answer     bool
-		wantErr    string // command error prefix; empty means success
+		wantErr    string
 		wantOut    string
 		wantAsked  bool
-		wantFile   []audit.IgnoreEntry // nil means unchanged
+		wantFile   []audit.IgnoreEntry
 	}{
 		{
 			name:    "closed without saving",

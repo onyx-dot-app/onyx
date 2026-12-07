@@ -156,9 +156,6 @@ def frozen_clock(monkeypatch: pytest.MonkeyPatch) -> _FrozenClock:
 
 
 def _point_at(monkeypatch: pytest.MonkeyPatch, url: str) -> None:
-    # Both modules read the shared security settings at call time. The URL is
-    # treated as env-pinned, matching the env-configured deployment this test
-    # simulates, so the local plain-http JWKS server stays fetchable.
     settings = _build_env_defaults().model_copy(update={"jwt_public_key_url": url})
     monkeypatch.setattr(jwt_module, "get_security_settings", lambda: settings)
     monkeypatch.setattr(users_module, "get_security_settings", lambda: settings)
@@ -189,20 +186,16 @@ async def test_bearer_jwt_authenticates_existing_user(
     monkeypatch: pytest.MonkeyPatch,
     key_path: str,
 ) -> None:
-    # Precondition.
     user = create_test_user(db_session, "jwt_passthrough")
     key = _RSAKey(kid="primary")
     key_server.set_key(key)
     _point_at(monkeypatch, key_server.url(key_path))
 
-    # Under test.
     authenticated = await _authenticate(key.mint_token(user.email))
 
-    # Postcondition.
     assert authenticated is not None
     assert authenticated.id == user.id
 
-    # A second request is served from the cached key material.
     authenticated_again = await _authenticate(key.mint_token(user.email))
     assert authenticated_again is not None
     assert authenticated_again.id == user.id
@@ -215,16 +208,13 @@ async def test_bearer_jwt_jit_provisions_unknown_user(
     key_server: _KeyServer,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # Precondition.
     key = _RSAKey(kid="primary")
     key_server.set_key(key)
     _point_at(monkeypatch, key_server.url("/jwks"))
     email = f"jwt_jit_{uuid4().hex[:8]}@example.com"
 
-    # Under test.
     authenticated = await _authenticate(key.mint_token(email))
 
-    # Postcondition: the user was created from the token, verified, and usable.
     assert authenticated is not None
     assert authenticated.email == email
     assert authenticated.is_verified
@@ -242,17 +232,14 @@ async def test_token_signed_by_unknown_key_rejected(
     key_server: _KeyServer,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # Precondition.
     user = create_test_user(db_session, "jwt_wrong_key")
     trusted_key = _RSAKey(kid="primary")
     key_server.set_key(trusted_key)
     _point_at(monkeypatch, key_server.url("/jwks"))
 
-    # Under test: signed by a key the server never served, claiming its kid.
     attacker_key = _RSAKey(kid="attacker")
     forged = attacker_key.mint_token(user.email, kid="primary")
 
-    # Postcondition.
     assert await _authenticate(forged) is None
 
 
@@ -263,16 +250,13 @@ async def test_expired_token_rejected(
     key_server: _KeyServer,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # Precondition.
     user = create_test_user(db_session, "jwt_expired")
     key = _RSAKey(kid="primary")
     key_server.set_key(key)
     _point_at(monkeypatch, key_server.url("/jwks"))
 
-    # Under test.
     expired = key.mint_token(user.email, expires_in_seconds=-300)
 
-    # Postcondition.
     assert await _authenticate(expired) is None
 
 
@@ -283,18 +267,15 @@ async def test_rotated_key_refetched_without_restart(
     key_server: _KeyServer,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # Precondition: prime the in-process cache with the old key.
     user = create_test_user(db_session, "jwt_rotation")
     old_key = _RSAKey(kid="old")
     key_server.set_key(old_key)
     _point_at(monkeypatch, key_server.url("/jwks"))
     assert await _authenticate(old_key.mint_token(user.email)) is not None
 
-    # Under test: the IdP rotates its signing key.
     new_key = _RSAKey(kid="new")
     key_server.set_key(new_key)
 
-    # Postcondition: verification retries with a fresh fetch and succeeds.
     authenticated = await _authenticate(new_key.mint_token(user.email))
     assert authenticated is not None
     assert authenticated.id == user.id
@@ -309,7 +290,6 @@ async def test_invalid_bearers_do_not_force_key_refetches(
     monkeypatch: pytest.MonkeyPatch,
     key_path: str,
 ) -> None:
-    # Precondition: prime the cache with the trusted key.
     user = create_test_user(db_session, "jwt_refetch_flood")
     key = _RSAKey(kid="primary")
     key_server.set_key(key)
@@ -338,15 +318,12 @@ async def test_invalid_bearers_do_not_force_key_refetches(
             assert await _authenticate(bearer) is None
     assert key_server.fetch_count == 1
 
-    # Under test: tokens signed by an unknown key (known and unknown kid).
     attacker_key = _RSAKey(kid="attacker")
     for _ in range(10):
         assert await _authenticate(attacker_key.mint_token(user.email)) is None
         forged = attacker_key.mint_token(user.email, kid="primary")
         assert await _authenticate(forged) is None
 
-    # Postcondition: one rate-limited refetch at most, off the event loop, and
-    # the trusted key is still usable.
     assert key_server.fetch_count <= 2
     assert threading.get_ident() not in fetch_threads
     assert await _authenticate(key.mint_token(user.email)) is not None
@@ -361,7 +338,6 @@ async def test_rotated_key_accepted_after_refetch_interval(
     monkeypatch: pytest.MonkeyPatch,
     frozen_clock: _FrozenClock,
 ) -> None:
-    # Precondition: a forged token has already used the refetch budget.
     user = create_test_user(db_session, "jwt_rotation_rate_limited")
     old_key = _RSAKey(kid="old")
     key_server.set_key(old_key)
@@ -370,13 +346,11 @@ async def test_rotated_key_accepted_after_refetch_interval(
     forged = _RSAKey(kid="attacker").mint_token(user.email, kid="old")
     assert await _authenticate(forged) is None
 
-    # Under test: the IdP rotates its signing key.
     new_key = _RSAKey(kid="new")
     key_server.set_key(new_key)
     assert await _authenticate(new_key.mint_token(user.email)) is None
     assert key_server.fetch_count == 0
 
-    # Postcondition: once the interval elapses, the rotated key is fetched.
     frozen_clock.now += jwt_module._PUBLIC_KEY_REFRESH_MIN_INTERVAL_SECONDS
     authenticated = await _authenticate(new_key.mint_token(user.email))
     assert authenticated is not None
@@ -391,7 +365,6 @@ async def test_idp_outage_recovers_after_failure_backoff(
     monkeypatch: pytest.MonkeyPatch,
     frozen_clock: _FrozenClock,
 ) -> None:
-    # Precondition: the IdP key endpoint is down; the refetch clock is frozen.
     user = create_test_user(db_session, "jwt_idp_outage")
     key = _RSAKey(kid="primary")
     key_server.set_key(key)
@@ -400,17 +373,13 @@ async def test_idp_outage_recovers_after_failure_backoff(
     backoff = jwt_module._PUBLIC_KEY_FETCH_FAILURE_BACKOFF_SECONDS
     forged = _RSAKey(kid="attacker").mint_token(user.email, kid="primary")
 
-    # Under test: valid and forged tokens during the outage.
     for window in range(1, 4):
         for _ in range(10):
             assert await _authenticate(key.mint_token(user.email)) is None
             assert await _authenticate(forged) is None
-        # At most one fetch per backoff window.
         assert key_server.fetch_count == window
         frozen_clock.now += backoff
 
-    # Postcondition: once the IdP is back, a valid token is accepted after the
-    # short backoff, not the long refresh interval.
     key_server.set_key(key)
     assert await _authenticate(key.mint_token(user.email)) is not None
     assert key_server.fetch_count == 1

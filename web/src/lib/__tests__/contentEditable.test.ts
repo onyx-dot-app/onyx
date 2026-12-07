@@ -222,9 +222,6 @@ describe("createRichInputTileNode: mention tiles", () => {
   });
 });
 
-// Caret/selection helpers — only the text-node fast paths are exercised here;
-// the Selection.modify node-boundary fallback isn't implemented by jsdom and is
-// left to e2e (the helpers guard on `typeof sel.modify !== "function"`).
 function caretAt(node: Node, offset: number): void {
   const sel = window.getSelection()!;
   const r = document.createRange();

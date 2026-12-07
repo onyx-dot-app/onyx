@@ -29,14 +29,11 @@ logger = setup_logger()
 router = APIRouter(prefix="/admin/service-status")
 
 CLUSTER_STATUS_KEY = "opensearch_cluster_status"
-# Each read costs several cluster API calls, so page loads share one result.
 CLUSTER_STATUS_TTL_SECONDS = 60
-# A refresh skips the shared result only when it is at least this old.
 CLUSTER_STATUS_MIN_REFRESH_SECONDS = 10
 
 
 def _check_available() -> None:
-    # Cloud shares the cluster across tenants, so its numbers are not a tenant's.
     if MULTI_TENANT:
         raise OnyxError(
             OnyxErrorCode.SINGLE_TENANT_ONLY,

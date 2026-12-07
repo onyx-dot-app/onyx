@@ -9,10 +9,6 @@ import type { TableProminence } from "@opal/components/table/TableRow";
 import type { IconFunctionComponent } from "@opal/types";
 import type { SortDirection } from "@opal/components/table/TableHead";
 
-// ---------------------------------------------------------------------------
-// Column width (mirrors useColumnWidths types)
-// ---------------------------------------------------------------------------
-
 /** Width config for a data column (participates in proportional distribution). */
 export type TableAppearance = "cards" | "list";
 
@@ -28,17 +24,9 @@ export interface FixedColumnWidth {
 
 export type ColumnWidth = DataColumnWidth | FixedColumnWidth;
 
-// ---------------------------------------------------------------------------
-// Column kind discriminant
-// ---------------------------------------------------------------------------
-
 export type QualifierContentType = "checkbox" | "icon" | "image";
 
 export type OnyxColumnKind = "qualifier" | "data" | "display" | "actions";
-
-// ---------------------------------------------------------------------------
-// Public columns: plain literals, discriminated on `kind`
-// ---------------------------------------------------------------------------
 
 /** The leading cell: a checkbox, icon or image per row. */
 export interface TableQualifierColumn<TData> {
@@ -160,10 +148,6 @@ export type TableColumn<TData> =
   | TableDisplayColumn<TData>
   | TableActionsColumn<TData>;
 
-// ---------------------------------------------------------------------------
-// Internal column definitions, resolved from `TableColumn`
-// ---------------------------------------------------------------------------
-
 export type ColumnAlignment = "left" | "center" | "right";
 
 interface OnyxColumnBase<TData> {
@@ -228,10 +212,6 @@ export type OnyxColumnDef<TData> =
   | OnyxDisplayColumn<TData>
   | OnyxActionsColumn<TData>;
 
-// ---------------------------------------------------------------------------
-// Server-side pagination / sorting / search
-// ---------------------------------------------------------------------------
-
 /** Server-side configuration for DataTable. */
 export interface ServerSideConfig {
   /** Total row count from the server. Used to compute page count. */
@@ -245,10 +225,6 @@ export interface ServerSideConfig {
   /** Fired when `query` changes. */
   onQueryChange: (query: string) => void;
 }
-
-// ---------------------------------------------------------------------------
-// DataTable props
-// ---------------------------------------------------------------------------
 
 export interface DataTableDraggableConfig {
   /** Called after a successful reorder with the new ID order and changed positions. */

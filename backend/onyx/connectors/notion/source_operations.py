@@ -45,7 +45,7 @@ NOTION_INTEGRATION_TOKEN_KEY = "notion_integration_token"
 NOTION_API_VERSION = "2026-03-11"
 
 _NOTION_API_URL = "https://api.notion.com/v1"
-_NOTION_CALL_TIMEOUT = 30  # seconds
+_NOTION_CALL_TIMEOUT = 30
 _NOTION_PAGE_SIZE = 100
 _RATE_LIMITED_STATUS = 429
 _ERROR_TEXT_CHARS = 300
@@ -121,7 +121,6 @@ def _error_from_response(
 class NotionSourceOperations(SourceOperations):
     source = DocumentSource.NOTION
     sdk_modules = ("requests",)
-    # The gateway reads only the credential.
     config_keys = frozenset()
 
     def _headers(self) -> dict[str, str]:

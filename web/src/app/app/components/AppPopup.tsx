@@ -64,10 +64,6 @@ export function AppPopup() {
   const hasCustomLogo = Boolean(settings.enterprise?.use_custom_logo);
   const logoDisplayStyle = settings.enterprise?.logo_display_style;
 
-  // Header icon rules:
-  // - If neither app name nor custom logo exists -> show Onyx icon
-  // - If logo display is "name_only" -> show alert icon
-  // - Otherwise -> show uploaded custom logo (fallback to Onyx icon)
   const headerIcon =
     !hasApplicationName && !hasCustomLogo
       ? (props: IconProps) => <SvgOnyxLogo size={24} {...props} />
@@ -155,7 +151,6 @@ export function AppPopup() {
                   </FormField.Control>
                   <FormField.Label>
                     <ReactMarkdown
-                      // [&_p]:my-0! keeps the markdown aligned with the checkbox.
                       className="prose prose-neutral dark:prose-invert max-w-full [&_p]:my-0!"
                       components={{
                         a: ({ node, children, ...props }) => (

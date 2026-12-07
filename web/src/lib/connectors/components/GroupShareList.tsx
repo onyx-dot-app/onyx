@@ -104,7 +104,6 @@ export default function GroupShareList({
   const t = useTranslations("admin.connector.groupRestriction");
   const locked: boolean = !useTierAtLeast(requiredTier);
   const lockForTier = useTierLockedOptions(requiredTier);
-  // Below the tier the groups request is refused, so it is not sent.
   const { data: userGroups, isLoading, error } = useUserGroups(!locked);
   // Without the groups there is nothing to pick from, and the rows already
   // added cannot show; say so rather than show an empty picker.
@@ -114,7 +113,6 @@ export default function GroupShareList({
   const [query, setQuery] = useState("");
 
   const selectedIds = new Set(field.value);
-  // Every group, the picked ones shown selected: picking one again drops it.
   const options = (userGroups ?? []).map((group) => ({
     value: String(group.id),
     title: group.name,
@@ -122,8 +120,6 @@ export default function GroupShareList({
     icon: SvgUsers,
   }));
 
-  // Below the tier the fixed rows sit locked under the upgrade link, so the
-  // list names what the plan adds to.
   const lockedOptions = lockedRows.map((row) => ({
     value: row.id,
     title: row.name,
@@ -162,8 +158,6 @@ export default function GroupShareList({
     setGroups([...field.value, id]);
   }
 
-  // The picked groups, as the search marks them selected. They show as rows
-  // or pills below, not as chips in the search.
   const pickedTags: TagItem[] = (userGroups ?? [])
     .filter((group) => selectedIds.has(group.id))
     .map((group) => ({ id: String(group.id), label: group.name }));
@@ -196,14 +190,11 @@ export default function GroupShareList({
         />
       ),
     },
-    // The locked rows' note and the picked groups' own control share one
-    // trailing column, so they line up.
     ...(hasLockedRows || rowAction
       ? [
           {
             kind: "display",
             id: "trailing",
-            // A locked row's note and role stay on one line.
             width: { weight: 20, minWidth: hasLockedRole ? 260 : undefined },
             hideable: false,
             alignment: "right",

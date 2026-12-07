@@ -28,7 +28,6 @@ export interface SourceInfo {
     tags?: string[];
   };
   icon?: React.FunctionComponent<IconProps>;
-  // Support for questions
   isQuestion?: boolean;
   questionData?: SubQuestionDetail;
 }
@@ -90,7 +89,6 @@ const SourceTagDetailsCardInner = ({
 
   return (
     <div className="w-70 bg-background-neutral-00 border border-border-01 rounded-12 shadow-box-01 overflow-hidden">
-      {/* Navigation header - only shown for multiple sources */}
       {showNavigation && (
         <div className="flex items-center justify-between p-2 bg-background-tint-01 border-b border-border-01">
           <div className="flex items-center gap-1">
@@ -118,7 +116,6 @@ const SourceTagDetailsCardInner = ({
       )}
 
       <div className="p-1 flex flex-col gap-1">
-        {/* Header with icon and title */}
         <div className="flex items-start gap-1 p-0.5 min-h-7 w-full text-start hover:bg-background-tint-01 rounded-08 transition-colors">
           <div className="flex items-center justify-center p-0.5 shrink-0 w-5 h-5">
             {isQuestion ? (
@@ -145,7 +142,6 @@ const SourceTagDetailsCardInner = ({
           </div>
         </div>
 
-        {/* Metadata row */}
         {(currentSource.metadata?.author ||
           currentSource.metadata?.tags?.length ||
           relativeDate) && (
@@ -169,7 +165,6 @@ const SourceTagDetailsCardInner = ({
           </div>
         )}
 
-        {/* Description */}
         {currentSource.description && (
           <div className="px-1.5 pb-1">
             <Text font="secondary-body" color="text-03" maxLines={4}>

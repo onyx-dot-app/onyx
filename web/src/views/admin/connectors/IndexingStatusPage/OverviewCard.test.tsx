@@ -125,7 +125,6 @@ it("shows dashes, not the last window's counts, once a refresh fails", async () 
     paused_connectors: 65,
     throughput: throughputFixture(),
   };
-  // Only the first window loads, so picking another fails while SWR keeps the first response.
   global.fetch = jest.fn(async (input: RequestInfo | URL) =>
     String(input).includes("window=1h")
       ? new Response(JSON.stringify(overview), {

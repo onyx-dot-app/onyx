@@ -21,12 +21,12 @@ from tests.integration.common_utils.test_models import (
 )
 
 GitHubTestEnvSetupTuple = tuple[
-    DATestUser,  # admin_user
-    DATestUser,  # test_user_1
-    DATestUser,  # test_user_2
-    DATestCredential,  # github_credential
-    DATestConnector,  # github_connector
-    DATestCCPair,  # github_cc_pair
+    DATestUser,
+    DATestUser,
+    DATestUser,
+    DATestCredential,
+    DATestConnector,
+    DATestCCPair,
 ]
 
 
@@ -79,10 +79,8 @@ def github_test_env_setup(
     Returns:
         Tuple containing: (admin_user, test_user_1, test_user_2, github_credential, github_connector, github_cc_pair)
     """
-    # Reset all resources before setting up the test environment
     reset_all()
 
-    # Get user emails from environment (with fallbacks)
     admin_email = os.environ.get("ONYX_GITHUB_ADMIN_EMAIL", "admin@example.com")
     test_user_1_email = os.environ.get(
         "ONYX_GITHUB_TEST_USER_1_EMAIL", "subash@onyx.app"
@@ -96,15 +94,12 @@ def github_test_env_setup(
             "Skipping GitHub test environment setup due to missing environment variables"
         )
 
-    # Create users
     admin_user: DATestUser = UserManager.create(email=admin_email)
     test_user_1: DATestUser = UserManager.create(email=test_user_1_email)
     test_user_2: DATestUser = UserManager.create(email=test_user_2_email)
 
-    # Create LLM provider - required for document search to work
     LLMProviderManager.create(user_performing_action=admin_user)
 
-    # Create GitHub credentials
     github_credentials = {
         "github_access_token": github_access_token,
     }
@@ -115,7 +110,6 @@ def github_test_env_setup(
         user_performing_action=admin_user,
     )
 
-    # Create GitHub connector
     github_connector: DATestConnector = ConnectorManager.create(
         name="GitHub Test Connector",
         input_type=InputType.POLL,
@@ -130,7 +124,6 @@ def github_test_env_setup(
         user_performing_action=admin_user,
     )
 
-    # Create CC pair linking connector and credential
     github_cc_pair: DATestCCPair = CCPairManager.create(
         credential_id=github_credential.id,
         connector_id=github_connector.id,
@@ -139,9 +132,6 @@ def github_test_env_setup(
         user_performing_action=admin_user,
     )
 
-    # Wait for initial indexing to complete
-    # GitHub API operations can be slow due to rate limiting and network latency
-    # Use a longer timeout for initial indexing to avoid flaky test failures
     before = datetime.now(tz=timezone.utc)
     CCPairManager.wait_for_indexing_completion(
         cc_pair=github_cc_pair,

@@ -183,17 +183,14 @@ describe("useTimelineHeader", () => {
     );
     expect(result.current.headerText).toBe("header.thinking.label");
 
-    // Plain text has no title: the header stays "Thinking".
     const plain = reasoning("The user wants a list.\nI should check.\n\n");
     rerender({ packets: [start, plain] });
     expect(result.current.headerText).toBe("header.thinking.label");
 
-    // A title line wins, without its markdown markers.
     const first = reasoning("**Planning the answer**\n\nI will list ");
     rerender({ packets: [start, plain, first] });
     expect(result.current.headerText).toBe("Planning the answer");
 
-    // A later title replaces it; a heading counts once its line ends.
     const partial = reasoning("the steps.\n\n## Checking `sources`");
     rerender({ packets: [start, plain, first, partial] });
     expect(result.current.headerText).toBe("Planning the answer");
@@ -241,7 +238,6 @@ describe("useTimelineHeader", () => {
     );
     expect(result.current.headerText).toBe("header.searchingWeb.label");
 
-    // Stderr marks a step failed, but it still runs until its end packet.
     const warning = step(1, [
       {
         placement: placement(1),

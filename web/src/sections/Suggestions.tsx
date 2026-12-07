@@ -33,7 +33,6 @@ export default function Suggestions({
     activeAgent?.id ?? null
   );
 
-  // A blocked send would still clear the draft and mark the question used.
   function send(message: string): boolean {
     if (disabled) return false;
     onChat({ message, mentions: [] });

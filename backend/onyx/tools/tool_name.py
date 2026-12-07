@@ -3,11 +3,7 @@ import re
 
 from onyx.external_apps.models import OTHER_REQUEST_ACTION_KEY
 
-# Bedrock rejects toolUse.name values that don't match [a-zA-Z0-9_-]+, and
-# OpenAI imposes the same constraint on function names. User-supplied Tool.name
-# and OpenAPI operationId can contain spaces, dots, etc.
 _INVALID_TOOL_NAME_CHARS = re.compile(r"[^a-zA-Z0-9_-]")
-# OpenAI function names are limited to 64 ASCII characters.
 MAX_TOOL_NAME_LENGTH = 64
 _TOOL_NAME_HASH_LENGTH = 12
 
@@ -24,9 +20,6 @@ def normalize_external_tool_name(qualified: str) -> str:
     digest = hashlib.sha256(qualified.encode()).hexdigest()[:_TOOL_NAME_HASH_LENGTH]
     prefix_length = MAX_TOOL_NAME_LENGTH - len(digest) - 1
     return f"{sanitized[:prefix_length]}_{digest}"
-
-
-# Saved chats keep tool names, so the prefixes ``custom__`` and ``app__`` stay.
 
 
 def api_app_tool_name(integration_id: int, operation_id: str) -> str:

@@ -30,13 +30,9 @@ import (
 	sdpb "github.com/onyx-dot-app/onyx/microvm/proto/sandboxd/v1"
 )
 
-// startTBAgent runs the agent binary in a privileged container (private
-// cgroup namespace, like the DaemonSet) that builds its template from
-// rootfsDir.
 func startTBAgent(t *testing.T, e env, name, rootfsDir, ca, certDir string, certs *testcerts.Set, extra ...string) {
 	t.Helper()
 	bin := getenv("KVM_AGENT_BIN", "/opt/agent/host-agent")
-	// The image needs mkfs.ext4 (e2fsprogs) for the template's empty drives.
 	image := getenv("KVM_AGENT_IMAGE", "craft-fc-tb-agent:local")
 	args := []string{"run", "-d", "--name", name, "--privileged", "--pid=host", "--cgroupns=private", "--network=host",
 		"-v", e.DataDir + ":" + e.DataDir,
@@ -54,9 +50,6 @@ func startTBAgent(t *testing.T, e env, name, rootfsDir, ca, certDir string, cert
 	}
 }
 
-// putRootfs replaces the agent's --rootfs-dir content with a copy of src
-// (a build-rootfs.sh output). With label set, the copy gets that ext4 label,
-// so it is another root drive build (other SHA256), and the manifest says so.
 func putRootfs(t *testing.T, src, dst, label string) {
 	t.Helper()
 	if err := os.RemoveAll(dst); err != nil {
@@ -157,7 +150,6 @@ func TestTemplateBuildKVM(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 1. The agent starts with an empty --rootfs-dir: no template yet.
 	startTBAgent(t, e, "tb-a1", rootfsDir, ca, certDir, certs)
 	conn := ptConn(t, ctx, certs, "tb-a1")
 	ha, sd := pb.NewHostAgentClient(conn), sdpb.NewSandboxdClient(conn)
@@ -165,7 +157,6 @@ func TestTemplateBuildKVM(t *testing.T) {
 		t.Logf("agent with no root drive: %s", l)
 	}
 
-	// 2. Build from the real build-rootfs.sh output.
 	putRootfs(t, src, rootfsDir, "")
 	t0 := time.Now()
 	br, err := ha.BuildTemplate(ctx, &pb.BuildTemplateRequest{})
@@ -228,7 +219,6 @@ func TestTemplateBuildKVM(t *testing.T) {
 		}
 	}
 
-	// 3. Restore n VMs at once, then Init + Run each through the pass-through.
 	memBefore := memAvailMiB(t)
 	ids, keys := make([]string, n), make([]string, n)
 	vms := make([]*pb.VM, n)
@@ -263,7 +253,6 @@ func TestTemplateBuildKVM(t *testing.T) {
 	t.Logf("BENCH host_mem_per_vm_mib=%.0f (MemAvailable %d -> %d MiB for %d VMs after Init + Run)",
 		float64(int64(memBefore)-int64(memAfter))/float64(n), memBefore, memAfter, n)
 
-	// No hard links: each VM file is its own inode with one link.
 	linked := 0
 	tplIno := map[string]uint64{}
 	for _, f := range template.Files {
@@ -298,7 +287,6 @@ func TestTemplateBuildKVM(t *testing.T) {
 		stop(vm)
 	}
 
-	// Restore one at a time (page cache warm).
 	var seqMS, seqIR []float64
 	for i := 0; i < n; i++ {
 		id, key := newUUID(), randKey()
@@ -317,7 +305,6 @@ func TestTemplateBuildKVM(t *testing.T) {
 	t.Logf("BENCH restore_ms n=%d (one at a time) p50=%.1f p95=%.1f max=%.1f", n, pctl(seqMS, 0.5), pctl(seqMS, 0.95), pctl(seqMS, 1))
 	t.Logf("BENCH init_run_health_ms n=%d (one at a time) p50=%.1f p95=%.1f max=%.1f", n, pctl(seqIR, 0.5), pctl(seqIR, 0.95), pctl(seqIR, 1))
 
-	// 4. A tampered template file is refused before the restore.
 	t.Run("tampered", func(t *testing.T) {
 		mem := filepath.Join(tplDir, tplA.GetVersion(), template.MemFile)
 		f, err := os.OpenFile(mem, os.O_RDWR, 0)
@@ -340,7 +327,6 @@ func TestTemplateBuildKVM(t *testing.T) {
 		if apierr.FromStatus(err) != pb.ErrorReason_TEMPLATE_INCOMPATIBLE || !strings.Contains(err.Error(), "mem") {
 			t.Fatalf("tampered template: %v", err)
 		}
-		// BuildTemplate replaces it.
 		r, err := ha.BuildTemplate(ctx, &pb.BuildTemplateRequest{})
 		if err != nil || !r.GetBuilt() || r.GetTemplate().GetVersion() != tplA.GetVersion() {
 			t.Fatalf("rebuild: %v %v", r, err)
@@ -358,8 +344,6 @@ func TestTemplateBuildKVM(t *testing.T) {
 		t.Logf("rebuilt template restores and runs")
 	})
 
-	// 5. A template whose key does not fit this node is refused, also when its
-	// manifest is consistent.
 	t.Run("mismatched_key", func(t *testing.T) {
 		store := &template.Store{Dir: tplDir}
 		orig, err := store.Get(tplA.GetVersion())
@@ -387,7 +371,6 @@ func TestTemplateBuildKVM(t *testing.T) {
 			if apierr.FromStatus(err) != pb.ErrorReason_TEMPLATE_INCOMPATIBLE || !strings.Contains(err.Error(), "cpu model") {
 				t.Errorf("mismatched key: %v", err)
 			}
-			// Forge it: the key says this node's CPU, the key hash is the old one.
 			raw, _ := os.ReadFile(filepath.Join(dir, template.ManifestFile))
 			var m template.Manifest
 			_ = json.Unmarshal(raw, &m)
@@ -409,7 +392,6 @@ func TestTemplateBuildKVM(t *testing.T) {
 		t.Logf("node: cpu %q, firecracker %s, host kernel %s", ni.GetCpuModel(), ni.GetFirecrackerVersion(), ni.GetHostKernel())
 	})
 
-	// 6. GC keeps the 2 newest templates and the ones that VMs use.
 	t.Run("gc_keeps_2", func(t *testing.T) {
 		idA, keyA := newUUID(), randKey()
 		vmA, _, err := create(idA, keyA, tplA.GetVersion())
@@ -437,14 +419,11 @@ func TestTemplateBuildKVM(t *testing.T) {
 		if !slices.Equal(got, want) {
 			t.Errorf("templates %v, want %v", got, want)
 		}
-		// The old template still runs its VM.
 		if r, err := ptRun(vmCtx(ctx, idA, keyA), sd, "echo", "alive"); err != nil || r.stdout != "alive\n" {
 			t.Errorf("VM on the old template: %v %q", err, r.stdout)
 		}
 		stop(vmA)
 
-		// Agent restart: build-on-start finds the template valid (full hash
-		// after a restart) and GC removes the template no VM uses.
 		tStop := time.Now()
 		if out, err := exec.Command("docker", "stop", "-t", "10", "tb-a1").CombinedOutput(); err != nil {
 			t.Fatalf("docker stop: %v %s", err, out)

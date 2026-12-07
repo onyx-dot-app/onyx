@@ -102,8 +102,6 @@ def test_a_retry_after_pauses_a_second_connector_on_the_app(
     own_mock_sharepoint: MockSharepoint,
     limiter_tenant: str,
 ) -> None:
-    # 5 RU in each 2 s, and a wait of 2 s when the app passes it. A full run
-    # of the corpus needs more.
     own_mock_sharepoint.patch_config(
         {
             "quota": {
@@ -129,7 +127,6 @@ def test_a_retry_after_pauses_a_second_connector_on_the_app(
     runner.start()
     try:
         deadline = time.monotonic() + 30
-        # The first connector got a 429 and set the shared pause.
         while (
             own_mock_sharepoint.stats()["throttled"] == 0
             or _shared_pause_left(limiter_tenant) <= 0
@@ -137,11 +134,7 @@ def test_a_retry_after_pauses_a_second_connector_on_the_app(
             assert time.monotonic() < deadline, "no shared pause was set"
             time.sleep(0.05)  # test-flakes: allow the test polls the mock and Redis
         throttled_at = time.monotonic()
-        # Read after throttled_at, so it is never more than the pause that
-        # is left at that time.
         pause_left = _shared_pause_left(limiter_tenant)
-        # The first connector stops. The second one calls while the pause
-        # is still on.
         first_stop.set()
         started = time.monotonic()
         site_urls = second.ops.list_site_urls().site_urls
@@ -153,14 +146,11 @@ def test_a_retry_after_pauses_a_second_connector_on_the_app(
     assert not runner.is_alive()
 
     assert site_urls
-    # The second connector's first call started in the pause and waited for
-    # its end. 0.1 s covers the clock of Redis against the local clock.
     assert started - throttled_at < _RETRY_AFTER_SECONDS / 2
     assert ended - throttled_at >= pause_left - 0.1
     stats = own_mock_sharepoint.stats()
     assert stats["throttled"] >= 1
     assert stats["calls_during_pause_total"] == 0
-    # The Graph calls name the client. The sign-in calls of MSAL do not.
     assert stats["user_agents"][MICROSOFT_USER_AGENT] > 0
 
 

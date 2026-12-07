@@ -711,7 +711,6 @@ def test_onedrive_hierarchy_is_drive_scoped_without_unread_access() -> None:
 
     assert node.raw_node_id == "d:folder"
     assert node.raw_parent_id == drive_root_id("d")
-    # Access that was not read is None, so the stored node access stays.
     assert node.external_access is None
 
 
@@ -875,7 +874,6 @@ def test_onedrive_folder_access_is_the_same_on_indexing_and_slim_walks(
         output: list[object]
         if slim:
             monkeypatch.setattr(connector, "build_dummy_checkpoint", lambda: checkpoint)
-            # The first batch holds the one delta page of the drive.
             output = list(next(iter(connector.retrieve_all_slim_docs_perm_sync())))
         else:
             output = list(_run_perm_step(connector, checkpoint)[0])
@@ -890,7 +888,6 @@ def test_onedrive_folder_access_is_the_same_on_indexing_and_slim_walks(
     indexing_access = folder_node_access(slim=False)
     slim_access = folder_node_access(slim=True)
 
-    # Storage adds the source prefix, so both walks yield the bare id.
     assert indexing_access is not None
     assert indexing_access.external_user_group_ids == {"<visible-group-id>"}
     assert slim_access == indexing_access
@@ -1315,7 +1312,6 @@ def test_onedrive_capability_config_rejects_wrong_field_types() -> None:
 
     (result,) = run_capability_checks([check], context)
 
-    # The runner fails a config-reading check before it runs.
     assert result.status == CapabilityCheckStatus.FAILED
     assert "users" in result.message
     gateway.get_user.assert_not_called()

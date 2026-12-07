@@ -34,7 +34,6 @@ def test_personalization_round_trip(
     user = user_factory()
     headers, cookies = _get_auth_headers(user)
 
-    # baseline should have empty personalization
     me_initial = _get_me(headers, cookies)
     assert me_initial["personalization"]["name"] == ""
     assert me_initial["personalization"]["role"] == ""
@@ -70,7 +69,6 @@ def test_personalization_round_trip(
         "Loves peanut butter",
     ]
 
-    # update memories to empty
     payload["memories"] = []
     _patch_personalization(headers, cookies, payload)
     me_final = _get_me(headers, cookies)
@@ -83,16 +81,13 @@ def test_enable_memory_tool_round_trip(
     user = user_factory()
     headers, cookies = _get_auth_headers(user)
 
-    # default should be True
     me_initial = _get_me(headers, cookies)
     assert me_initial["personalization"]["enable_memory_tool"] is True
 
-    # disable enable_memory_tool
     _patch_personalization(headers, cookies, {"enable_memory_tool": False})
     me_after = _get_me(headers, cookies)
     assert me_after["personalization"]["enable_memory_tool"] is False
 
-    # re-enable
     _patch_personalization(headers, cookies, {"enable_memory_tool": True})
     me_reenabled = _get_me(headers, cookies)
     assert me_reenabled["personalization"]["enable_memory_tool"] is True
@@ -104,7 +99,6 @@ def test_enable_memory_tool_independent_of_use_memories(
     user = user_factory()
     headers, cookies = _get_auth_headers(user)
 
-    # set use_memories=False and enable_memory_tool=True simultaneously
     _patch_personalization(
         headers, cookies, {"use_memories": False, "enable_memory_tool": True}
     )
@@ -112,7 +106,6 @@ def test_enable_memory_tool_independent_of_use_memories(
     assert me["personalization"]["use_memories"] is False
     assert me["personalization"]["enable_memory_tool"] is True
 
-    # reverse: use_memories=True and enable_memory_tool=False
     _patch_personalization(
         headers, cookies, {"use_memories": True, "enable_memory_tool": False}
     )
@@ -135,7 +128,6 @@ def test_profile_only_update_keeps_memories(
     memories_before = _get_me(headers, cookies)["personalization"]["memories"]
     assert len(memories_before) == 2
 
-    # A profile edit sends only the profile fields it shows.
     _patch_personalization(
         headers, cookies, {"name": "Jane Doe", "role": "Data engineer"}
     )
@@ -159,7 +151,6 @@ def test_preferred_name_is_separate_from_full_name(
     assert me["personalization"]["name"] == "Jonathan Smith"
     assert me["personalization"]["preferred_name"] == "Jon"
 
-    # Omitting the field keeps it; an empty string clears it.
     _patch_personalization(headers, cookies, {"role": "Engineering"})
     assert _get_me(headers, cookies)["personalization"]["preferred_name"] == "Jon"
     _patch_personalization(headers, cookies, {"preferred_name": ""})

@@ -64,11 +64,6 @@ def activate_user(
     created while inactive or deactivated before the backfill migration.
     """
     user.is_active = True
-    # That reconciliation is for STANDARD users only. A service account's groups
-    # are chosen at API-key creation, and is_limited_user won't exclude one that
-    # holds the derived write:chat, so reactivating a chat-only key would drop it
-    # into Basic and hand it the whole basic bundle.
-    # assign_user_to_default_groups__no_commit itself skips ANONYMOUS/BOT/EXT_PERM.
     if not is_limited_user(user) and user.account_type != AccountType.SERVICE_ACCOUNT:
         assign_user_to_default_groups__no_commit(
             db_session, user, is_admin=user_is_admin(user)
@@ -168,10 +163,8 @@ def replace_user_memories__no_commit(
     db_session: Session, user_id: UUID, memories: list[MemoryItem]
 ) -> None:
     """Make the user's memories match `memories`."""
-    # ID-based upsert: use real DB IDs from the frontend to match memories.
     incoming_ids = {m.id for m in memories if m.id is not None}
 
-    # Delete existing rows not in the incoming set (scoped to user_id)
     existing_memories = list(
         db_session.scalars(select(Memory).where(Memory.user_id == user_id)).all()
     )
@@ -185,13 +178,11 @@ def replace_user_memories__no_commit(
             )
         )
 
-    # Update existing rows whose IDs match
     existing_by_id = {mem.id: mem for mem in existing_memories}
     for item in memories:
         if item.id is not None and item.id in existing_by_id:
             existing_by_id[item.id].memory_text = item.content
 
-    # Create new rows for items without an ID
     new_items = [m for m in memories if m.id is None]
     if new_items:
         db_session.add_all(

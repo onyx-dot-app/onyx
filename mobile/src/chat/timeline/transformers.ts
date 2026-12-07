@@ -1,5 +1,3 @@
-// GroupedPacket → step → turn-group transforms + parallel detection. Port of web's transformers.
-
 import { GroupedPacket } from "@/chat/messageProcessor";
 import { CodeModeProgram, NestedCall } from "@/chat/timeline/packetHelpers";
 
@@ -8,9 +6,7 @@ export interface TransformedStep {
   turnIndex: number;
   tabIndex: number;
   packets: GroupedPacket["packets"];
-  // Tool calls nested under the step, ordered by sub_turn_index
   nestedCalls: NestedCall[];
-  // The program of a code mode step; null for other steps
   codeMode: CodeModeProgram | null;
 }
 
@@ -102,16 +98,12 @@ export function expandCodeModeSteps(
   steps: TransformedStep[],
 ): CodeModeTimeline {
   const out: TransformedStep[] = [];
-  // Where each call's step sits in `out`, the turn index it got first, its cell, and the report
-  // it shows.
   const slotByKey = new Map<
     string,
     { index: number; turnIndex: number; cellKey: string; call: NestedCall }
   >();
   const directTurns = new Map<number, number>();
-  // The key of each cell's first step; the keys of its calls derive from it.
   const cellKeys = new Map<number, string>();
-  // Cell keys of observations whose program is running.
   const runningCells = new Set<string>();
   let nextTurn = 0;
 

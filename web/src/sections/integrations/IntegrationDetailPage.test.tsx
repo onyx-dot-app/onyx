@@ -82,8 +82,6 @@ beforeEach(() => {
 });
 afterEach(() => jest.restoreAllMocks());
 
-// ── Page ─────────────────────────────────────────────────────────────────────
-
 test("shows the three tabs and opens a tab in the URL", async () => {
   mockFetch({ [URL_DETAIL]: makeDetail() });
   const u = user();
@@ -108,8 +106,6 @@ test("says when the integration does not exist", async () => {
   expect(await screen.findByText(detailCopy.notFound)).toBeInTheDocument();
 });
 
-// ── Overview ─────────────────────────────────────────────────────────────────
-
 test("shows the overview with no on/off switch", async () => {
   mockFetch({ [URL_DETAIL]: makeDetail() });
   open();
@@ -117,7 +113,6 @@ test("shows the overview with no on/off switch", async () => {
   expect(await view.findByText("Manage issues")).toBeInTheDocument();
   expect(view.getByText("Each user (OAuth)")).toBeInTheDocument();
   expect(view.getByText("admin@example.com")).toBeInTheDocument();
-  // The install setting is a fact; Share changes it.
   expect(view.getByText(copy.installation.title)).toBeInTheDocument();
   expect(
     view.getByText(messages.skills.installationPolicy.AVAILABLE.label)
@@ -151,7 +146,6 @@ test("Share holds the install setting and the group settings, and Save stores bo
     })
   );
   const dialog = within(await screen.findByRole("dialog"));
-  // An organization integration has no people shares to load.
   expect(
     fetchMock.mock.calls.some(([input]) =>
       String(input).endsWith("/api/integrations/1/access")
@@ -166,7 +160,6 @@ test("Share holds the install setting and the group settings, and Save stores bo
     })
   );
   await u.click(dialog.getByRole("button", { name: /Remove Sales/ }));
-  // Nothing saves before Save.
   expect(fetchMock.mock.calls.some(([, init]) => init?.method === "PUT")).toBe(
     false
   );
@@ -199,7 +192,6 @@ test("an integration that is off shows Off and Turn on", async () => {
       selector: "[data-opal-content-title]",
     })
   ).toBeInTheDocument();
-  // The header shows the actions as buttons, as plugin and skill pages do.
   await u.click(
     screen.getByRole("button", { name: detailCopy.overview.turnOn })
   );
@@ -299,8 +291,6 @@ test("hides Uninstall for an app that Onyx provides", async () => {
     screen.queryByRole("button", { name: detailCopy.overview.delete.label })
   ).not.toBeInTheDocument();
 });
-
-// ── Configuration ────────────────────────────────────────────────────────────
 
 test("saves the sign-in settings", async () => {
   const fetchMock = mockFetch({
@@ -460,7 +450,6 @@ test("sends an edited endpoint line, or a reimported spec", async () => {
 
   await u.clear(endpoints);
   await u.type(endpoints, "GET /reports List all reports");
-  // The tool appends paths that start with "/".
   await u.type(
     view.getByRole("textbox", { name: copy.add.rest.baseUrl.title }),
     "/"
@@ -477,7 +466,6 @@ test("sends an edited endpoint line, or a reimported spec", async () => {
     })
   );
 
-  // A reimport that changes only the document is still a change.
   await u.type(
     view.getByRole("textbox", { name: copy.add.rest.import.url }),
     "https://reports.example.com/openapi.json"
@@ -1236,7 +1224,6 @@ test("an unreadable schema upload blocks Save until it is removed", async () => 
   ).toBeInTheDocument();
   expect(save).toBeDisabled();
 
-  // An endpoint edit does not discard the refused upload.
   await u.type(
     view.getByRole("textbox", { name: copy.add.graphql.endpointUrl.title }),
     "/v2"
@@ -1708,7 +1695,6 @@ test("keeps the saved spec as the server returns it", async () => {
     expect(endpoints).toHaveValue("GET /reports?limit List all reports")
   );
 
-  // The stored spec, not the one sent, is the base of the next save.
   await u.click(save);
   await waitFor(() => expect(patchBodies(fetchMock)).toHaveLength(2));
   expect(patchBodies(fetchMock)[1]).toEqual({

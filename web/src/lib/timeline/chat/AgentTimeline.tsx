@@ -160,12 +160,8 @@ export const AgentTimeline = React.memo(function AgentTimeline({
     status: runStatus(step.packets, stopPacketSeen, userStopped),
     step,
   }));
-  // The run works until the stream ends or text follows it. A wait for an
-  // approval or an answer keeps it working after text.
   const isActive =
     !stopPacketSeen && (!hasDisplayContent || awaitingUser !== null);
-  // A finished run says what it did by kind, in the order it first did each:
-  // "Searched the web, ran 2 commands".
   const tSummary = useTranslations("chat.messages.timeline.runSummary");
   const format = useFormatter();
   const locale = useLocale();
@@ -173,7 +169,6 @@ export const AgentTimeline = React.memo(function AgentTimeline({
     if (isActive) return undefined;
     const counts = new Map<RunStepKind, number>();
     for (const { step, status } of steps) {
-      // A failed step did not do what its kind says.
       if (status === "error") continue;
       const kind = runStepKind(step.packets);
       if (kind) counts.set(kind, (counts.get(kind) ?? 0) + 1);
@@ -186,8 +181,6 @@ export const AgentTimeline = React.memo(function AgentTimeline({
     const [first = "", ...rest] = summary;
     return first.toLocaleUpperCase(locale) + rest.join("");
   }, [isActive, steps, tSummary, format, locale]);
-  // A later run starts when its first step arrives here, which can be well
-  // before its run card mounts.
   const [runStartedAt, setRunStartedAt] = useState<number | undefined>(() =>
     isActive && steps.length > 0 ? Date.now() : undefined
   );
@@ -197,8 +190,6 @@ export const AgentTimeline = React.memo(function AgentTimeline({
       setRunStartedAt(Date.now());
     }
   }, [runStartedAt, isActive, hasSteps]);
-  // When the run stopped working here, for a run card that first mounts
-  // after that and so never timed the run itself.
   const [runEndedAt, setRunEndedAt] = useState<number | undefined>();
   useLayoutEffect(() => {
     if (runStartedAt !== undefined && !isActive && runEndedAt === undefined) {
@@ -211,27 +202,16 @@ export const AgentTimeline = React.memo(function AgentTimeline({
       ? Math.max(1, Math.round((runEndedAt - runStartedAt) / 1000))
       : undefined;
 
-  // Hoisted: each step of a short run is its own run card, with the step's
-  // title as its header. Once the run has more steps, they collapse into one
-  // run card: the step cards fold together into its place as it fades in,
-  // folded.
   const hoisted = steps.length > 0 && steps.length <= MAX_HOISTED_STEPS;
   const [layout, setLayout] = useState<RunLayout>(
     hoisted ? "hoisted" : "collapsed"
   );
-  // Whether the run card took the step cards' place here: it then fades in,
-  // folded.
   const [cardHandedOver, setCardHandedOver] = useState(false);
-  // One set for the step cards and the run card, so an open step stays open
-  // across the handover.
   const ownOpenState = useRunStepOpenState();
   const stepOpenState = sharedOpenState ?? ownOpenState;
-  // A step was open at the handover: the run card takes over at once and
-  // open, so the step the user reads does not vanish.
   const [handedOverOpen, setHandedOverOpen] = useState(false);
   if (hoisted && layout === "collapsed") setLayout("hoisted");
   if (!hoisted && layout === "hoisted") {
-    // An open id is its step's id and the index of the step's row.
     const keepOpen = Array.from(stepOpenState.openIds).some((openId) =>
       steps.some((step) => openId.startsWith(`${step.id}:`))
     );
@@ -243,11 +223,7 @@ export const AgentTimeline = React.memo(function AgentTimeline({
   const boxRef = useRef<HTMLDivElement>(null);
   const stepsRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
-  // The step whose card holds focus: its id, null for no step, or undefined
-  // when focus is outside the step cards.
   const focusedStepRef = useRef<string | null | undefined>(undefined);
-  // Focus in an outgoing step card moves to the same step in the run card,
-  // or to the run card's fold control.
   const moveFocusToCard = useCallback((card: HTMLElement) => {
     const stepId = focusedStepRef.current;
     if (stepId === undefined) return;
@@ -258,7 +234,6 @@ export const AgentTimeline = React.memo(function AgentTimeline({
       card.querySelector<HTMLElement>("button")
     )?.focus();
   }, []);
-  // A handover with an open step skips the animation; move focus here.
   useLayoutEffect(() => {
     if (layout === "collapsed" && cardRef.current) {
       moveFocusToCard(cardRef.current);
@@ -273,10 +248,7 @@ export const AgentTimeline = React.memo(function AgentTimeline({
       setLayout("collapsed");
       return;
     }
-    // The step cards are inert while they leave.
     moveFocusToCard(card);
-    // The box closes from the step cards' height to the run card's, while
-    // each step card slides up into the first one's place and fades.
     const ease = `${HANDOVER_MS}ms ease-in-out`;
     box.style.height = `${stepList.offsetHeight}px`;
     const items = Array.from(
@@ -287,8 +259,6 @@ export const AgentTimeline = React.memo(function AgentTimeline({
     void box.offsetHeight;
     box.style.transition = `height ${ease}`;
     box.style.height = `${card.offsetHeight}px`;
-    // Shrink toward the top inline-start corner, so the icons keep their
-    // column.
     const origin =
       getComputedStyle(box).direction === "rtl" ? "top right" : "top left";
     items.forEach((item, index) => {
@@ -310,8 +280,6 @@ export const AgentTimeline = React.memo(function AgentTimeline({
       <TimelineRoot>
         <Section alignItems="stretch" gap={2} height="auto">
           {steps.slice(0, MAX_HOISTED_STEPS).map((runStep) => (
-            // A step that arrives while the run works rises in; a saved run's
-            // steps appear at once.
             <Presence
               key={runStep.id}
               appear={isActive}
@@ -325,8 +293,6 @@ export const AgentTimeline = React.memo(function AgentTimeline({
                 chatState={chatState}
                 stopPacketSeen={stopPacketSeen}
                 stopReason={stopReason}
-                // A finished memory step keeps its tag in its header, as the
-                // collapsed run card does.
                 headerAccessory={
                   runStep.status === "done"
                     ? memoryStepTag(runStep.step.packets)
@@ -335,8 +301,6 @@ export const AgentTimeline = React.memo(function AgentTimeline({
               />
             </Presence>
           ))}
-          {/* A short run has no run card of its own, so a wait for the user's
-            approval or answer shows as a header-only card under its steps. */}
           <Presence show={awaitingUser !== null} grow>
             <RunCard
               steps={[]}
@@ -351,14 +315,10 @@ export const AgentTimeline = React.memo(function AgentTimeline({
   );
 
   return (
-    // The step cards and the run card share one box, so the step cards keep
-    // their state into the handover and the run card stays mounted after it.
     <div ref={boxRef} className="relative">
       {layout !== "hoisted" && (
         <div key="card" ref={cardRef}>
           <Presence appear={cardHandedOver && !handedOverOpen}>
-            {/* Collapsed: the run's steps in one run card, titled by its
-                current step while it works. */}
             <RunCard
               steps={steps}
               workingText={headerText}
@@ -402,7 +362,6 @@ export const AgentTimeline = React.memo(function AgentTimeline({
         <div
           key="steps"
           ref={stepsRef}
-          // During the handover the step cards lie over the run card.
           className={
             layout === "handover"
               ? "absolute inset-x-0 top-0 pointer-events-none"

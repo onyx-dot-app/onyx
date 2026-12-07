@@ -92,7 +92,6 @@ def test_sustained_saturation_reports_not_ready() -> None:
         now=100.0 + get_state._UNREADY_AFTER_SECONDS,
     )
 
-    # Returned, not raised, so the global handler does not log every probe.
     assert isinstance(response, JSONResponse)
     assert response.status_code == 503
     assert OnyxErrorCode.SERVICE_UNAVAILABLE.code in bytes(response.body).decode()
@@ -104,7 +103,6 @@ def test_recovery_between_samples_restarts_the_timer() -> None:
     _readiness(borrowed=10, total=40, waiting=0, now=105.0)
     assert get_state._SATURATED_SINCE is None
 
-    # Long past the original window, but this is a fresh saturation streak.
     response = _ready(borrowed=40, total=40, waiting=5, now=200.0)
 
     assert response.success is True

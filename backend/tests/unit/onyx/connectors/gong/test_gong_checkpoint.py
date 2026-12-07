@@ -81,11 +81,9 @@ class TestGongConnectorCheckpoint:
         connector: GongConnector,
     ) -> None:
         """First checkpoint call should resolve workspaces and return without fetching."""
-        # No workspaces configured — should resolve to [None]
         checkpoint = connector.build_dummy_checkpoint()
         generator = connector.load_from_checkpoint(0, time.time(), checkpoint)
 
-        # Should return immediately (no yields)
         with pytest.raises(StopIteration) as exc_info:
             next(generator)
 
@@ -94,8 +92,6 @@ class TestGongConnectorCheckpoint:
         assert new_checkpoint.has_more is True
         assert new_checkpoint.workspace_index == 0
 
-        # No API calls should have been made for workspace resolution
-        # when no workspaces are configured
         mock_request.assert_not_called()
 
     @patch.object(GongConnector, "_throttled_request")
@@ -120,7 +116,6 @@ class TestGongConnectorCheckpoint:
 
         mock_request.side_effect = [transcript_response, details_response]
 
-        # Start from a checkpoint that already has workspaces resolved
         checkpoint = GongConnectorCheckpoint(
             has_more=True,
             workspace_ids=[None],
@@ -153,7 +148,6 @@ class TestGongConnectorCheckpoint:
         connector: GongConnector,
     ) -> None:
         """Two pages of transcripts — cursor advances between checkpoint calls."""
-        # Page 1: returns cursor
         page1_response = MagicMock()
         page1_response.status_code = 200
         page1_response.json.return_value = {
@@ -167,7 +161,6 @@ class TestGongConnectorCheckpoint:
             "calls": [_make_call_detail("call1", "Call One")]
         }
 
-        # Page 2: no cursor (done)
         page2_response = MagicMock()
         page2_response.status_code = 200
         page2_response.json.return_value = {
@@ -196,7 +189,6 @@ class TestGongConnectorCheckpoint:
 
         all_docs: list[Document] = []
 
-        # First checkpoint call — page 1
         generator = connector.load_from_checkpoint(0, time.time(), checkpoint)
         try:
             while True:
@@ -210,7 +202,6 @@ class TestGongConnectorCheckpoint:
         assert checkpoint.cursor == "page2cursor"
         assert checkpoint.has_more is True
 
-        # Second checkpoint call — page 2
         generator = connector.load_from_checkpoint(0, time.time(), checkpoint)
         try:
             while True:
@@ -261,9 +252,6 @@ class TestGongConnectorCheckpoint:
         failures: list[ConnectorFailure] = []
         docs: list[Document] = []
 
-        # Jump the clock past any retry deadline on each invocation so we
-        # exercise the retry path without real sleeping. The test for the
-        # backoff-gate itself lives in test_backoff_gate_prevents_retry_too_soon.
         fake_now = [1_000_000.0]
 
         def _advance_clock() -> float:
@@ -305,7 +293,6 @@ class TestGongConnectorCheckpoint:
         connector: GongConnector,
     ) -> None:
         """Checkpoint iterates through multiple workspaces."""
-        # Workspace 1: one call
         ws1_transcript = MagicMock()
         ws1_transcript.status_code = 200
         ws1_transcript.json.return_value = {
@@ -318,7 +305,6 @@ class TestGongConnectorCheckpoint:
             "calls": [_make_call_detail("call_ws1", "WS1 Call")]
         }
 
-        # Workspace 2: one call
         ws2_transcript = MagicMock()
         ws2_transcript.status_code = 200
         ws2_transcript.json.return_value = {
@@ -346,7 +332,6 @@ class TestGongConnectorCheckpoint:
 
         all_docs: list[Document] = []
 
-        # Checkpoint call 1 — workspace 1
         generator = connector.load_from_checkpoint(0, time.time(), checkpoint)
         try:
             while True:
@@ -359,7 +344,6 @@ class TestGongConnectorCheckpoint:
         assert checkpoint.workspace_index == 1
         assert checkpoint.has_more is True
 
-        # Checkpoint call 2 — workspace 2
         generator = connector.load_from_checkpoint(0, time.time(), checkpoint)
         try:
             while True:
@@ -422,14 +406,12 @@ class TestGongConnectorCheckpoint:
             "records": {},
         }
 
-        # First fetch: returns call1 but not call2
         partial_details = MagicMock()
         partial_details.status_code = 200
         partial_details.json.return_value = {
             "calls": [_make_call_detail("call1", "Call One")]
         }
 
-        # Second fetch (next invocation): returns call2
         missing_details = MagicMock()
         missing_details.status_code = 200
         missing_details.json.return_value = {
@@ -459,7 +441,6 @@ class TestGongConnectorCheckpoint:
         with patch(
             "onyx.connectors.gong.connector.time.time", side_effect=_advance_clock
         ):
-            # Invocation 1: fetches page + details, yields call1, stashes call2
             generator = connector.load_from_checkpoint(0, fake_now[0], checkpoint)
             try:
                 while True:
@@ -476,7 +457,6 @@ class TestGongConnectorCheckpoint:
             assert checkpoint.pending_retry_after is not None
             assert checkpoint.has_more is True
 
-            # Invocation 2: retries missing (only call2), yields it, clears pending
             generator = connector.load_from_checkpoint(0, fake_now[0], checkpoint)
             try:
                 while True:
@@ -492,9 +472,7 @@ class TestGongConnectorCheckpoint:
         assert checkpoint.pending_call_details_attempts == 0
         assert checkpoint.pending_retry_after is None
 
-        # Verify: 3 API calls total (1 transcript + 1 full details + 1 retry for missing only)
         assert mock_request.call_count == 3
-        # The retry call should only request call2, not both
         retry_call_body = mock_request.call_args_list[2][1]["json"]
         assert retry_call_body["filter"]["callIds"] == ["call2"]
 
@@ -510,7 +488,6 @@ class TestGongConnectorCheckpoint:
         """
         pending_transcript = _make_transcript("call1")
         fixed_now = 1_000_000.0
-        # Deadline is 30s in the future from fixed_now
         retry_after = fixed_now + 30
 
         checkpoint = GongConnectorCheckpoint(
@@ -530,9 +507,7 @@ class TestGongConnectorCheckpoint:
             except StopIteration as e:
                 checkpoint = e.value
 
-        # No API calls should have been made — we were inside the backoff window
         mock_request.assert_not_called()
-        # Pending state preserved for later retry
         assert "call1" in checkpoint.pending_transcripts
         assert checkpoint.pending_call_details_attempts == 1
         assert checkpoint.pending_retry_after == retry_after
@@ -592,9 +567,6 @@ class TestGongConnectorCheckpoint:
                 except StopIteration as e:
                     checkpoint = e.value
 
-            # The only legitimate sleep is the sub-second throttle in
-            # _throttled_request (<= MIN_REQUEST_INTERVAL). Assert we never
-            # sleep for anything close to the per-retry backoff delays.
             for call in mock_sleep.call_args_list:
                 delay_arg = call.args[0] if call.args else 0
                 assert delay_arg <= GongConnector.MIN_REQUEST_INTERVAL
@@ -613,7 +585,6 @@ class TestGongConnectorCheckpoint:
 
         mock_request.return_value = expired_response
 
-        # Checkpoint mid-pagination with a (now-expired) cursor
         checkpoint = GongConnectorCheckpoint(
             has_more=True,
             workspace_ids=[None],
@@ -632,7 +603,6 @@ class TestGongConnectorCheckpoint:
             checkpoint = e.value
 
         assert len(docs) == 0
-        # Cursor reset so next call restarts the workspace from scratch
         assert checkpoint.cursor is None
         assert checkpoint.workspace_index == 0
         assert checkpoint.has_more is True
@@ -650,7 +620,6 @@ def test_default_base_url_when_not_overridden() -> None:
 
 def test_base_url_override_normalizes_scheme_and_trailing_slash() -> None:
     connector = GongConnector()
-    # No scheme and a trailing slash — both should be normalized.
     connector.load_credentials(
         {**_GONG_CREDS, "gong_base_url": "eu-99999.api.gong.io/"}
     )

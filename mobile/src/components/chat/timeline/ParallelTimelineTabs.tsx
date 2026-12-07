@@ -28,7 +28,6 @@ export interface ParallelTimelineTabsProps {
   chatState: FullChatState;
   stopPacketSeen: boolean;
   stopReason?: StopReason;
-  // Drives the trailing connector, on whichever row ends up last in the group.
   isLastTurnGroup: boolean;
   isFirstTurnGroup: boolean;
 }
@@ -46,7 +45,6 @@ export function ParallelTimelineTabs({
   const handleToggle = useCallback(() => setIsExpanded((prev) => !prev), []);
 
   const topSpacerVariant = isFirstTurnGroup ? "first" : "none";
-  // Folding a finished group leaves just the tabs; folding a running one still shows its output.
   const shouldShowResults = !(!isExpanded && stopPacketSeen);
 
   const activeStep = useMemo(
@@ -140,7 +138,6 @@ export function ParallelTimelineTabs({
 
       {shouldShowResults && activeStep ? (
         <TimelineRendererComponent
-          // Re-key so switching tab or folding remounts the renderer at the right expansion.
           key={`${activeTab}-${isExpanded}`}
           packets={activeStep.packets}
           chatState={chatState}

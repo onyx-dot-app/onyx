@@ -97,7 +97,6 @@ def setup(
         owner,
         db_session,
     )
-    # Written before Confluence joined the family: stays in its source's keys.
     legacy_credential = Credential(
         source=DocumentSource.CONFLUENCE,
         credential_json={
@@ -150,7 +149,6 @@ def setup(
 def test_family_credential_is_listed_for_other_family_sources(
     db_session: Session, setup: _Setup
 ) -> None:
-    # Under test.
     jira_listing = get_cc_source_full_info(
         source_type=DocumentSource.JIRA, user=setup.owner, db_session=db_session
     )
@@ -158,7 +156,6 @@ def test_family_credential_is_listed_for_other_family_sources(
         source_type=DocumentSource.CONFLUENCE, user=setup.owner, db_session=db_session
     )
 
-    # Postcondition.
     assert [snapshot.id for snapshot in jira_listing] == [setup.family_credential.id]
     assert set(jira_listing[0].credential_json) == {"jira_user_email", "jira_api_token"}
     assert {snapshot.id for snapshot in confluence_listing} == {
@@ -171,7 +168,6 @@ def test_family_credential_is_listed_for_other_family_sources(
 def test_usage_hints_only_show_manageable_pairs(
     db_session: Session, setup: _Setup
 ) -> None:
-    # Under test.
     owner_listing = get_cc_source_full_info(
         source_type=DocumentSource.JIRA, user=setup.owner, db_session=db_session
     )
@@ -179,7 +175,6 @@ def test_usage_hints_only_show_manageable_pairs(
         source_type=DocumentSource.JIRA, user=setup.admin, db_session=db_session
     )
 
-    # Postcondition.
     owner_usages = owner_listing[0].usages
     assert [usage.cc_pair_id for usage in owner_usages] == [setup.owned_pair.id]
     assert owner_usages[0].credential_binding == JiraCredentialBinding(
@@ -200,7 +195,6 @@ def test_usage_hints_only_show_manageable_pairs(
 def test_refresh_write_back_keeps_the_family_shape(
     db_session: Session, setup: _Setup
 ) -> None:
-    # Under test: a Jira connector writes back refreshed material.
     backend_update_credential_json(
         setup.family_credential,
         DocumentSource.JIRA,
@@ -208,7 +202,6 @@ def test_refresh_write_back_keeps_the_family_shape(
         db_session,
     )
 
-    # Postcondition.
     db_session.refresh(setup.family_credential)
     assert setup.family_credential.credential_json is not None
     stored = setup.family_credential.credential_json.get_value(apply_mask=False)
@@ -224,7 +217,6 @@ def test_refresh_write_back_keeps_the_family_shape(
 def test_family_credential_update_from_another_source_is_rejected(
     db_session: Session, setup: _Setup
 ) -> None:
-    # Under test / postcondition.
     with pytest.raises(ValueError, match="update it as confluence"):
         update_credential(
             setup.family_credential.id,

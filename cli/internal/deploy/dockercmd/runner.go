@@ -71,7 +71,7 @@ func (ExecRunner) Run(ctx context.Context, c Command) (Result, error) {
 
 func mergedEnv(extra map[string]string) []string {
 	if len(extra) == 0 {
-		return nil // inherit as-is
+		return nil
 	}
 	env := os.Environ()
 	for _, k := range sortedKeys(extra) {
@@ -80,7 +80,6 @@ func mergedEnv(extra map[string]string) []string {
 	return env
 }
 
-// sortedKeys keeps env ordering deterministic for tests and logs.
 func sortedKeys(m map[string]string) []string {
 	keys := make([]string, 0, len(m))
 	for k := range m {

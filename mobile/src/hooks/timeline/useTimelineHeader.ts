@@ -1,7 +1,3 @@
-// Timeline header text derivation (packet-type → activity label). Port of web's useTimelineHeader.
-// Search degrades to a generic "Searching" until the search phase ports constructCurrentSearchState
-// (web's "Reading"/"Searching the web" sub-labels need it); every other branch is 1:1.
-
 import { useMemo } from "react";
 
 import {
@@ -13,7 +9,6 @@ import { isDisplayPacket, isToolPacket } from "@/chat/timeline/packetUtils";
 import { customToolLabel } from "@/chat/timeline/toolDisplay";
 import { TurnGroup } from "@/chat/timeline/transformers";
 
-// What a waiting response waits for from the user.
 export type AwaitingUser = "approval" | "answer";
 
 const AWAITING_HEADER: Record<AwaitingUser, string> = {
@@ -73,7 +68,6 @@ export function useTimelineHeader(
     const packetType = firstPacket.obj.type;
 
     if (packetType === PacketType.SEARCH_TOOL_START) {
-      // generic until the search phase (see file header)
       return { headerText: "Searching", hasPackets, userStopped };
     }
 

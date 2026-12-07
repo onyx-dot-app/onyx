@@ -97,8 +97,6 @@ import { can } from "@/lib/permissions/resource-actions";
 import { useDraft, draftKey } from "@/hooks/useDraft";
 import type { Agent } from "@/lib/agents/types";
 
-// Length of the translated starterExamples array, which is local to
-// AgentStarterMessages, shared here so the editor can size against it.
 const STARTER_MESSAGES_COUNT = 4;
 
 interface AgentIconEditorProps {
@@ -142,21 +140,17 @@ function AgentIconEditor({ existingAgent }: AgentIconEditorProps) {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    // Clear previous preview to free memory
     setUploadedImagePreview(null);
 
-    // Clear selected icon and remove_image flag when uploading an image
     setFieldValue("icon_name", null);
     setFieldValue("remove_image", false);
 
-    // Show preview immediately
     const reader = new FileReader();
     reader.onloadend = () => {
       setUploadedImagePreview(reader.result as string);
     };
     reader.readAsDataURL(file);
 
-    // Upload the file
     try {
       const formData = new FormData();
       formData.append("file", file);
@@ -199,7 +193,6 @@ function AgentIconEditor({ existingAgent }: AgentIconEditorProps) {
     setUploadedImagePreview(null);
     setPopoverOpen(false);
 
-    // Reset the file input so the same file can be uploaded again later
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
     }
@@ -219,7 +212,6 @@ function AgentIconEditor({ existingAgent }: AgentIconEditorProps) {
         <Dropdown.Trigger asChild>
           <Hoverable.Root group="inputAvatar" width="fit">
             <InputAvatar className="relative flex flex-col items-center justify-center h-30 w-30">
-              {/* We take the `InputAvatar`'s height/width (in REM) and multiply it by 16 (the REM -> px conversion factor). */}
               <CustomAgentAvatar
                 size={imageSrc ? 7.5 * 16 : 40}
                 src={imageSrc}
@@ -250,14 +242,10 @@ function AgentIconEditor({ existingAgent }: AgentIconEditorProps) {
             {
               kind: "group",
               items: [
-                // The icon grid is one row with its own controls; a pick
-                // closes the list itself.
                 {
                   kind: "custom",
                   id: "icon-grid",
                   keepOpen: true,
-                  // ArrowRight steps into the grid; its buttons take the
-                  // keyboard from there.
                   onSecondary: () =>
                     iconGridRef.current?.querySelector("button")?.focus(),
                   render: ({ props }) => (
@@ -267,7 +255,6 @@ function AgentIconEditor({ existingAgent }: AgentIconEditorProps) {
                       tabIndex={-1}
                       ref={iconGridRef}
                       className="grid grid-cols-4 gap-1"
-                      // Escape from a focused icon closes the list.
                       onKeyDown={(e) => {
                         if (e.key === "Escape") setPopoverOpen(false);
                       }}
@@ -318,11 +305,9 @@ function AgentStarterMessages() {
 
   const starters = values.starter_messages || [];
 
-  // Count how many non-empty starters we have
   const filledStarters = starters.filter((s) => s).length;
   const canAddMore = filledStarters < max_starters;
 
-  // Show at least 1, or all filled ones, or filled + 1 empty (up to max)
   const visibleCount = Math.min(
     max_starters,
     Math.max(
@@ -353,12 +338,9 @@ function AgentStarterMessages() {
 
 interface AgentDraftManagerProps {
   storageKey: string;
-  // Lets the parent's save-success path cancel a pending write before clearing.
   clearRef: React.RefObject<(() => void) | null>;
 }
 
-// Headless: auto-saves the form while dirty and auto-restores the draft on
-// mount. Only mounted for agent creation.
 export function AgentDraftManager({
   storageKey,
   clearRef,
@@ -381,14 +363,10 @@ export function AgentDraftManager({
     if (loaded && dirty) save(values);
   }, [values, dirty, loaded, save]);
 
-  // Restore once read. The !dirty guard avoids clobbering if the user typed
-  // before the read landed.
   useEffect(() => {
     if (!loaded || restoredRef.current) return;
     restoredRef.current = true;
     if (hasDraft && draft && !dirty) {
-      // Revive the date field that JSON serialized to an ISO string. A draft
-      // from an older version can lack a field, so the form values fill it.
       const cutoff = draft.knowledge_cutoff_date;
       setValues({
         ...values,
@@ -418,8 +396,6 @@ export default function AgentEditorPage({
   const shareAgentModal = useCreateModal();
   const deleteAgentModal = useCreateModal();
   const { permissions } = useUser();
-  // Prefer the server's per-agent answer; a new agent has none yet, so fall back to the
-  // global token — which is exactly what the projection stamps for `feature`.
   const canShare = !existingAgent || can(existingAgent, "share");
   const canDelete = can(existingAgent, "delete");
   const canUpdateFeaturedStatus = existingAgent
@@ -431,21 +407,15 @@ export default function AgentEditorPage({
     hide_provider_grouping: hideProviderGrouping,
   } = useSettings();
   const businessTier = useTierAtLeast(Tier.BUSINESS);
-  // The providers this agent may use; a new agent gets the unscoped list.
   const { llmProviders: agentLlmProviders } = useLanguageModelsForAgent(
     existingAgent?.id
   );
-  // The Global Default row names the workspace default, which only the
-  // unscoped list is sure to carry.
   const { llmProviders: globalLlmProviders, defaultText } = useLanguageModels();
 
   const agentDraftStorageKey = draftKey("agent-editor", "new");
   const clearAgentDraftRef = useRef<(() => void) | null>(null);
-  // Tracks the latest user_file_ids so async upload callbacks reconcile against
-  // current form state rather than a stale snapshot from when the upload began.
   const userFileIdsRef = useRef<string[]>([]);
 
-  // Labels are edited in the Share Agent section and saved with the form
   const { labels: allLabels, createLabel } = useAgentLabels();
   const [labelInputValue, setLabelInputValue] = useState("");
   const addAgentLabel = useCallback(
@@ -493,17 +463,12 @@ export default function AgentEditorPage({
     }
   }, [existingAgent, refreshAgent, refreshAgents, t]);
 
-  // Hooks for Knowledge section
   const { allRecentFiles, beginUpload } = useProjectsContext();
   const { data: documentSets } = useDocumentSets();
   const userFilesModal = useCreateModal();
   const [presentingDocument, setPresentingDocument] =
     useState<MinimalOnyxDocument | null>(null);
 
-  // Check if the *BUILT-IN* tools are available.
-  // The built-in tools are:
-  // - image-gen
-  // - web-search
   const { tools: availableTools, isLoading: isToolsLoading } =
     useAvailableTools();
   const searchTool = availableTools?.find(
@@ -524,22 +489,18 @@ export default function AgentEditorPage({
     : t("editor.actions.imageGeneration.unavailable.tooltip");
 
   const initialValues = {
-    // General
     icon_name: existingAgent?.icon_name ?? null,
     uploaded_image_id: existingAgent?.uploaded_image_id ?? null,
     remove_image: false,
     name: existingAgent?.name ?? "",
     description: existingAgent?.description ?? "",
 
-    // Prompts
     instructions: existingAgent?.system_prompt ?? "",
     starter_messages: Array.from(
       { length: STARTER_MESSAGES_COUNT },
       (_, i) => existingAgent?.starter_messages?.[i]?.message ?? ""
     ),
 
-    // Knowledge - enabled if the agent has the internal search tool attached
-    // or any knowledge sources attached.
     enable_knowledge:
       (existingAgent?.tools?.some(
         (tool) => tool.in_code_tool_id === SEARCH_TOOL_ID
@@ -550,16 +511,12 @@ export default function AgentEditorPage({
       (existingAgent?.attached_documents?.length ?? 0) > 0 ||
       (existingAgent?.user_file_ids?.length ?? 0) > 0,
     document_set_ids: existingAgent?.document_sets?.map((ds) => ds.id) ?? [],
-    // Individual document IDs from hierarchy browsing
     document_ids: existingAgent?.attached_documents?.map((doc) => doc.id) ?? [],
-    // Hierarchy node IDs (folders/spaces/channels) for scoped search
     hierarchy_node_ids:
       existingAgent?.hierarchy_nodes?.map((node) => node.id) ?? [],
     user_file_ids: existingAgent?.user_file_ids ?? [],
-    // Selected sources for the new knowledge UI - derived from document sets
     selected_sources: [] as ValidSources[],
 
-    // Advanced
     default_model_configuration_id:
       existingAgent?.default_model_configuration_id ?? null,
     knowledge_cutoff_date: existingAgent?.search_start_date
@@ -568,9 +525,6 @@ export default function AgentEditorPage({
     replace_base_system_prompt:
       existingAgent?.replace_base_system_prompt ?? false,
     reminders: existingAgent?.task_prompt ?? "",
-    // For new agents, default to false for optional tools to avoid
-    // "Tool not available" errors when the tool isn't configured.
-    // For existing agents, preserve the current tool configuration.
     image_generation:
       !!imageGenTool &&
       (existingAgent?.tools?.some(
@@ -591,19 +545,15 @@ export default function AgentEditorPage({
         false),
     integrations: (existingAgent?.integrations ?? []).map(draftFromLink),
 
-    // Sharing
     shared_user_ids: existingAgent?.users?.map((user) => user.id) ?? [],
     shared_group_ids: existingAgent?.groups ?? [],
     is_public: existingAgent?.is_public ?? false,
-    // Full leveled share draft captured by the dialog before the agent
-    // exists; applied via the share endpoint right after create
     shared_draft: null as ShareDraftState | null,
     label_ids: existingAgent?.labels?.map((l) => l.id) ?? [],
     is_featured: existingAgent?.is_featured ?? false,
   };
 
   const validationSchema = Yup.object().shape({
-    // General
     icon_name: Yup.string().nullable(),
     remove_image: Yup.boolean().optional(),
     uploaded_image_id: Yup.string().nullable(),
@@ -617,7 +567,6 @@ export default function AgentEditorPage({
       )
       .optional(),
 
-    // Prompts
     instructions: Yup.string().optional(),
     starter_messages: Yup.array().of(
       Yup.string().max(
@@ -628,7 +577,6 @@ export default function AgentEditorPage({
       )
     ),
 
-    // Knowledge
     enable_knowledge: Yup.boolean(),
     document_set_ids: Yup.array().of(Yup.number()),
     document_ids: Yup.array().of(Yup.string()),
@@ -636,7 +584,6 @@ export default function AgentEditorPage({
     user_file_ids: Yup.array().of(Yup.string()),
     selected_sources: Yup.array().of(Yup.string()),
 
-    // Advanced
     default_model_configuration_id: Yup.number().nullable().optional(),
     knowledge_cutoff_date: Yup.date()
       .nullable()
@@ -652,7 +599,6 @@ export default function AgentEditorPage({
 
   async function handleSubmit(values: typeof initialValues) {
     try {
-      // Map conversation starters
       const starterMessages = values.starter_messages
         .filter((message: string) => message.trim() !== "")
         .map((message: string) => ({
@@ -660,11 +606,8 @@ export default function AgentEditorPage({
           name: message,
         }));
 
-      // Send null instead of empty array if no starter messages
       const finalAgentStarterMessages =
         starterMessages.length > 0 ? starterMessages : null;
-
-      // Always look up tools in availableTools to ensure we can find all tools
 
       const toolIds = [];
       if (values.enable_knowledge) {
@@ -682,16 +625,12 @@ export default function AgentEditorPage({
         toolIds.push(openURLTool.id);
       }
 
-      // Build submission data
       const submissionData: AgentUpsertParameters = {
         name: values.name,
         description: values.description,
         document_set_ids: values.enable_knowledge
           ? values.document_set_ids
           : [],
-        // Sharing on saved agents is managed by the share dialog — omitting
-        // the fields here keeps form saves from clobbering it. Creates carry
-        // the draft share state captured before the agent existed.
         is_public: existingAgent ? undefined : values.is_public,
         users: existingAgent ? undefined : values.shared_user_ids,
         groups: existingAgent ? undefined : values.shared_group_ids,
@@ -700,14 +639,12 @@ export default function AgentEditorPage({
         starter_messages: finalAgentStarterMessages,
         tool_ids: toolIds,
         integrations: values.integrations.map(toIntegrationInput),
-        // uploaded_image: null, // Already uploaded separately
         remove_image: values.remove_image ?? false,
         uploaded_image_id: values.uploaded_image_id,
         icon_name: values.icon_name,
         search_start_date: values.knowledge_cutoff_date || null,
         label_ids: values.label_ids,
         is_featured: values.is_featured,
-        // display_priority: ...,
 
         user_file_ids: values.enable_knowledge ? values.user_file_ids : [],
         hierarchy_node_ids: values.enable_knowledge
@@ -721,7 +658,6 @@ export default function AgentEditorPage({
         datetime_aware: existingAgent ? existingAgent.datetime_aware : false,
       };
 
-      // Call API
       let personaResponse;
       if (existingAgent) {
         personaResponse = await updateAgent(existingAgent.id, submissionData);
@@ -729,7 +665,6 @@ export default function AgentEditorPage({
         personaResponse = await createAgent(submissionData);
       }
 
-      // Handle response
       if (!personaResponse || !personaResponse.ok) {
         const detail = personaResponse
           ? await parseErrorDetail(
@@ -748,15 +683,11 @@ export default function AgentEditorPage({
         return;
       }
 
-      // Success
       const agent: Omit<Agent, "user_permission"> =
         await personaResponse.json();
 
-      // clear() (not clearDraft) so an in-flight debounced write is cancelled too.
       clearAgentDraftRef.current?.();
 
-      // Apply the leveled share draft captured in the dialog before the
-      // agent existed (the create payload only carries viewer-level ids)
       if (!existingAgent && values.shared_draft) {
         const draft = values.shared_draft;
         const shareError = await updateAgentShares(
@@ -785,13 +716,11 @@ export default function AgentEditorPage({
         })
       );
 
-      // Refresh agents list and the specific agent
       await refreshAgents();
       if (refreshAgent) {
         refreshAgent();
       }
 
-      // Immediately start a chat with this agent.
       appPosition.openAgent(agent.id);
     } catch (error) {
       console.error("Submit error:", error);
@@ -799,7 +728,6 @@ export default function AgentEditorPage({
     }
   }
 
-  // Delete agent handler
   async function handleDeleteAgent() {
     if (!existingAgent) return;
 
@@ -820,7 +748,6 @@ export default function AgentEditorPage({
     }
   }
 
-  // FilePickerPopover callbacks for Knowledge section
   function handlePickRecentFile(
     file: ProjectFile,
     currentFileIds: string[],
@@ -858,10 +785,6 @@ export default function AgentEditorPage({
     const files = e.target.files;
     if (!files || files.length === 0) return;
     try {
-      // Seed lazily from the latest form state on the first async callback so
-      // selections the user changed while the upload was in flight are kept.
-      // onFailure and onSuccess share this variable and both run in the same
-      // resolution, so their edits stay consistent with each other.
       let workingIds: string[] | null = null;
       const seed = () => {
         if (workingIds === null) workingIds = [...userFileIdsRef.current];
@@ -882,8 +805,6 @@ export default function AgentEditorPage({
           setFieldValue("user_file_ids", workingIds);
         },
         (failedTempIds) => {
-          // Drop optimistic ids for rejected files (e.g. size/token limit) so
-          // they don't linger as "uploading" and keep the submit button disabled.
           const failed = new Set(failedTempIds);
           workingIds = seed().filter((id) => !failed.has(id));
           setFieldValue("user_file_ids", workingIds);
@@ -901,8 +822,6 @@ export default function AgentEditorPage({
     }
   }
 
-  // Wait for the built-in tools before rendering the form. Formik captures
-  // initialValues on mount, and the tool switches start from them.
   if (isToolsLoading) {
     return null;
   }
@@ -936,7 +855,6 @@ export default function AgentEditorPage({
           initialStatus={{ warnings: {} }}
         >
           {({ isSubmitting, isValid, dirty, values, setFieldValue }) => {
-            // Keep the ref in sync so async upload callbacks read current ids.
             userFileIdsRef.current = values.user_file_ids;
 
             const fileStatusMap = new Map(
@@ -962,8 +880,6 @@ export default function AgentEditorPage({
                 );
               }
             );
-            // Saved agents report their status (group ownership counts as
-            // shared); unsaved ones derive it from the draft form state.
             const sharingStatus: PersonaSharingStatus = existingAgent
               ? existingAgent.sharing_status
               : values.is_public
@@ -993,9 +909,6 @@ export default function AgentEditorPage({
                           (f) => f.id === userFileId
                         );
                         if (rf) return rf;
-                        // Placeholder for a selected file that is not in the
-                        // recent-files list. Mirrors the optimistic upload
-                        // placeholder built in `ProjectsContext`.
                         const placeholder: ProjectFile = {
                           id: userFileId,
                           name: t("editor.filesModal.placeholderName", {
@@ -1045,9 +958,6 @@ export default function AgentEditorPage({
                     agentId={existingAgent?.id}
                     draftShares={values.shared_draft}
                     onDraftSave={(draft) => {
-                      // Saved agents persist sharing inside the dialog; the
-                      // draft only exists for agents not yet created and is
-                      // applied via the share endpoint right after create.
                       setFieldValue("shared_draft", draft);
                       setFieldValue(
                         "shared_user_ids",
@@ -1128,9 +1038,7 @@ export default function AgentEditorPage({
                       divider
                     />
 
-                    {/* Agent Form Content */}
                     <SettingsLayouts.Body>
-                      {/* Drafts only for new agents; edits are assumed minor. */}
                       {!existingAgent && (
                         <AgentDraftManager
                           storageKey={agentDraftStorageKey}

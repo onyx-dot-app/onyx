@@ -40,7 +40,6 @@ const DEFAULT_API_MODE: PortkeyApiMode = "chat_completions";
 const PORTKEY_API_MODE_KEY = "portkey_api_mode";
 const DEFAULT_DISPLAY_NAME = "Portkey Gateway";
 
-// Switching modes replaces these, but leaves a self-hosted base alone.
 const KNOWN_DEFAULT_BASES = new Set<string>([
   DEFAULT_API_BASE_OPENAI,
   DEFAULT_API_BASE_ANTHROPIC,
@@ -99,7 +98,6 @@ function PortkeyModalInternals({
       | PortkeyApiMode
       | undefined) ?? DEFAULT_API_MODE;
   const modeDefaultBase = defaultBaseForMode(mode);
-  // A self-hosted gateway can serve its catalog without a key.
   const canFetch = !!values.api_base;
   const isBaseDefault = values.api_base === modeDefaultBase;
 
@@ -123,7 +121,6 @@ function PortkeyModalInternals({
     return models;
   };
 
-  // Refetch once on open so an edit's picker matches the "add" view.
   const autoRefetched = useRef(false);
   useEffect(() => {
     if (autoRefetched.current || !existingLlmProvider?.id) return;
@@ -226,8 +223,6 @@ export default function PortkeyModal({
     existingLlmProvider
   ) as PortkeyModalValues;
 
-  // useInitialValues drops custom_config, so seed it for submitProvider's
-  // custom_config_changed diff (mirrors CustomModal).
   const initialMode =
     (existingLlmProvider?.custom_config?.[PORTKEY_API_MODE_KEY] as
       | PortkeyApiMode

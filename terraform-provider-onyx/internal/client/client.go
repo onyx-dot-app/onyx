@@ -63,8 +63,6 @@ func NewClient(cfg Config) *Client {
 	retry.RetryWaitMax = retryWaitMax
 	retry.Logger = nil
 	retry.CheckRetry = retryPolicy
-	// Return the last response instead of a generic "giving up" error, so the
-	// caller still reports the server's status code and body.
 	retry.ErrorHandler = retryablehttp.PassthroughErrorHandler
 
 	return &Client{
@@ -90,7 +88,6 @@ func retryPolicy(ctx context.Context, resp *http.Response, err error) (bool, err
 	if ctx.Err() != nil {
 		return false, ctx.Err()
 	}
-	// A 429 is rejected before the handler runs, so replay is always safe.
 	if resp != nil && resp.StatusCode == http.StatusTooManyRequests {
 		return true, nil
 	}
@@ -118,8 +115,6 @@ func (c *Client) newRequest(ctx context.Context, method, path string, body io.Re
 	}
 	req.Header.Set("User-Agent", c.userAgent)
 	if c.apiKey != "" {
-		// X-Onyx-Authorization is checked first server-side and survives
-		// proxies that consume the Authorization header.
 		bearer := "Bearer " + c.apiKey
 		req.Header.Set("Authorization", bearer)
 		req.Header.Set("X-Onyx-Authorization", bearer)
@@ -127,8 +122,6 @@ func (c *Client) newRequest(ctx context.Context, method, path string, body io.Re
 	return req, nil
 }
 
-// doJSON sends a JSON request and decodes the JSON response into result
-// (skipped when result is nil). Non-2xx responses return an *APIError.
 func (c *Client) doJSON(ctx context.Context, method, path string, reqBody any, result any) error {
 	var body io.Reader
 	if reqBody != nil {

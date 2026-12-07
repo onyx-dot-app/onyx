@@ -482,7 +482,6 @@ def test_incognito_trim_keeps_each_question_with_its_skill(
 
     retained = incognito_context._retained_state(state, required_messages=2)
 
-    # The first question leaves with its skill; the second keeps its own.
     assert [message.id for message in retained.messages] == [
         second.id,
         second_skill.id,
@@ -506,7 +505,6 @@ def test_incognito_history_keeps_saved_skills_with_their_questions() -> None:
     )
     with patch("onyx.chat.history_store.load_incognito_context", return_value=cached):
         prepared_history, _, _ = store.prepare_messages(
-            # The content-free rows carry no skill text.
             ChatHistoryResult(
                 messages=[
                     UserMessage(id="chat:15", content=""),
@@ -518,7 +516,6 @@ def test_incognito_history_keeps_saved_skills_with_their_questions() -> None:
             None,
         )
 
-    # Selection and regeneration reuse the saved skill text after each question.
     assert prepared_history.messages == [
         earlier,
         earlier_skill,

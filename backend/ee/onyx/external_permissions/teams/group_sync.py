@@ -41,7 +41,6 @@ def teams_group_sync(
         logger.info("Group %s has %s members", group_id, len(emails))
         yield ExternalUserGroup(id=group_id, user_emails=emails)
 
-    # Only channel files name the groups of a site.
     if not connector.include_attachments:
         return
 

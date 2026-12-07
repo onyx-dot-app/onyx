@@ -105,7 +105,6 @@ class ServerSignals:
     """What the test MCP server's tools report to one test."""
 
     def __init__(self) -> None:
-        # Set when `slow` starts; `slow_release` lets its calls return.
         self.slow_started = threading.Event()
         self.slow_release = threading.Event()
 
@@ -163,7 +162,6 @@ def mcp_server_url() -> Generator[str, None, None]:
         """Fail as a server that refuses the request."""
         raise ToolError(f"{DENIED} for {name}")
 
-    # The server takes the bound socket, so no other process can take the port.
     sock = socket.socket()
     sock.bind(("127.0.0.1", 0))
     port = sock.getsockname()[1]
@@ -187,7 +185,6 @@ def mcp_server_url() -> Generator[str, None, None]:
     sock.close()
 
 
-# Code mode includes the integration ID in each MCP function namespace.
 MCP_SERVER = "acme"
 
 
@@ -204,7 +201,6 @@ def _persona_with_mcp_tool(
         name=MCP_SERVER,
         tools=tool_names,
         description="Say hi.",
-        # FastMCP wraps a str result as {"result": str}.
         output_schema=output_schema
         or {
             "type": "object",
@@ -232,7 +228,6 @@ def _persona_with_mcp_tool(
     db_session.add(persona)
     db_session.flush()
     link_persona(db_session, persona.id, integration.id)
-    # These tests run programs, not approvals, so the tools run without asking.
     for name in tool_names:
         set_policy(db_session, integration.id, name, IntegrationActionPolicyValue.ALLOW)
     db_session.refresh(persona)
@@ -279,7 +274,6 @@ def _assert_code_mode_block(packets: Sequence[object], program: str) -> None:
     assert final[0].tool_call_count == 2
     assert PRINTED in "".join(delta.stdout for delta in deltas)
 
-    # The code mode block closes at the parent placement.
     assert any(
         isinstance(p, Packet)
         and isinstance(p.obj, SectionEnd)
@@ -341,7 +335,6 @@ def test_code_mode_program_calls_mcp_tool_in_parallel(
     assert final_answer(parts) == "Both greetings worked."
     _assert_code_mode_block(parts, program)
 
-    # The second model step receives the program output as the tool result.
     assert len(llm.requests) == 2
     assert PRINTED in last_tool_text(llm, "code")
 
@@ -402,7 +395,6 @@ def test_stored_values_reach_a_program_in_a_later_turn(
         db_session=db_session,
     )
     if temporary:
-        # A temporary chat keeps its history, and so the store, in Redis.
         chat_session.incognito_record_mode = IncognitoRecordMode.USAGE_ONLY
         db_session.commit()
 
@@ -423,13 +415,10 @@ def test_stored_values_reach_a_program_in_a_later_turn(
         assert final_answer(send(chat_session.id, user, first, "Save a greeting.")) == (
             "Saved."
         )
-        # A program that stops at an uncaught exception still commits its writes.
-        # Deleting a missing key changes nothing, so the commit leaves it out.
         stored = last_tool_text(first, "store")
         assert "ValueError: after storing" in stored
         assert stored.endswith("Stored: greeting.")
 
-        # A new turn runs in a new interpreter; the store comes from the saved turn.
         second = ChatLLM(
             [
                 code_step(
@@ -490,7 +479,6 @@ def test_stop_keeps_the_calls_a_program_made(
     )
 
     def stop_when_slow_starts() -> None:
-        # The user presses Stop while the program waits on its second call.
         assert signals.slow_started.wait(30)
         _press_stop(chat_session.id)
 
@@ -508,7 +496,6 @@ def test_stop_keeps_the_calls_a_program_made(
         if isinstance(part, Packet) and isinstance(part.obj, OverallStop)
     ]
     assert [stop.stop_reason for stop in stops] == ["user_cancelled"]
-    # The live stream ends at Stop; the client marks the open step as cancelled.
     assert any("Hello, alpha!" in data for data in _nested_hello_data(parts))
     assert not any(
         isinstance(part, Packet)
@@ -517,7 +504,6 @@ def test_stop_keeps_the_calls_a_program_made(
         for part in parts
     )
 
-    # A reload shows the same cancelled step with the call that ran.
     chat_detail = get_chat_session(
         session_id=chat_session.id, user=user, db_session=db_session
     )
@@ -526,7 +512,6 @@ def test_stop_keeps_the_calls_a_program_made(
     assert (final.status, final.tool_call_count) == ("cancelled", 2)
     assert any("Hello, alpha!" in data for data in _nested_hello_data(replayed))
 
-    # The next turn's model learns which calls ran.
     follow_up = ChatLLM([Delta(content="Alpha was greeted.")])
     assert final_answer(send(chat_session.id, user, follow_up, "What ran?")) == (
         "Alpha was greeted."
@@ -558,7 +543,6 @@ def test_stop_during_computation_saves_the_cancelled_program(
         ]
     )
     started = time.monotonic()
-    # The live output shows the program in its busy loop on a sandbox worker.
     parts = send(
         chat_session.id,
         user,
@@ -566,7 +550,6 @@ def test_stop_during_computation_saves_the_cancelled_program(
         "Greet alpha, then loop.",
         on_part=_stop_on_stdout(chat_session.id, "looping"),
     )
-    # Far less than the program's compute limit.
     assert time.monotonic() - started < 20
     assert [
         part.obj.stop_reason
@@ -587,14 +570,12 @@ def test_stop_during_computation_saves_the_cancelled_program(
         (f"{namespace}__hello", "ok")
     ]
 
-    # A reload shows the cancelled step.
     chat_detail = get_chat_session(
         session_id=chat_session.id, user=user, db_session=db_session
     )
     [replayed] = chat_detail.packets
     assert final_deltas(replayed)[0].status == "cancelled"
 
-    # The sandbox replaced the killed worker: the next program runs.
     follow_up = ChatLLM(
         [code_step(OPENAI_CODE_MODE, "next", "print(6 * 7)\n"), Delta(content="42.")]
     )
@@ -764,7 +745,6 @@ def test_wait_collects_the_result_of_a_yielded_cell(
     assert final_answer(send(chat_session.id, user, follow_up, "Read it.")) == ("Read.")
     loaded = last_tool_text(follow_up, "load")
     assert "Output:\nHello, alpha!" in loaded
-    # Ids continue after the highest id of the branch.
     assert "in cell 2" in loaded
 
 
@@ -785,7 +765,6 @@ def test_a_cell_running_at_the_answer_gets_a_closing_record(
     )
 
     def after_print() -> None:
-        # `slow` starts after the greeting printed and runs past the answer.
         assert signals.slow_started.wait(30)
 
     llm = ChatLLM(
@@ -870,7 +849,6 @@ def test_stop_during_wait_stops_the_cell(
         ]
     )
     started = time.monotonic()
-    # wait streams the output printed since the last observation.
     parts = send(
         chat_session.id,
         user,
@@ -891,7 +869,6 @@ def test_stop_during_wait_stops_the_cell(
         (0, "running", "a\n"),
         (1, "cancelled", "b\n"),
     ]
-    # The last observation reports the end, so no closing record is added.
     assert saved[0].closing is None
     waited = (
         db_session.query(ToolCall)
@@ -903,7 +880,6 @@ def test_stop_during_wait_stops_the_cell(
     assert waited.result.is_error
     assert waited.result.text.startswith("Execution was cancelled in cell 1 after ")
 
-    # A later turn reads the end of the cell with the calls of all its observations.
     follow_up = ChatLLM([Delta(content="It was stopped.")])
     assert final_answer(send(chat_session.id, user, follow_up, "What ran?")) == (
         "It was stopped."
@@ -929,11 +905,9 @@ def test_an_unobserved_commit_after_a_later_one_keeps_the_live_store(
         db_session=db_session,
     )
 
-    # Threads that earlier tests left; this response waits only for its own.
     earlier_threads = set(threading.enumerate())
 
     def after_cell_1_completes() -> None:
-        # Cell 2 committed `k` in step 1; cell 1 commits it after, unobserved.
         signals.slow_release.set()
         deadline = time.monotonic() + 30
         while any(
@@ -1001,7 +975,6 @@ def test_a_server_reported_tool_error_reaches_the_program_and_the_model(
         user=user,
         db_session=db_session,
     )
-    # A program can catch the error and sees the server's text.
     program = ChatLLM(
         [
             code_step(
@@ -1020,9 +993,6 @@ def test_a_server_reported_tool_error_reaches_the_program_and_the_model(
     )
     assert f"Output:\ncaught {DENIED} for onyx" in last_tool_text(program, "code")
 
-    # A direct call returns the same text as an error result. The refusal is the
-    # tool's result, not a credentials failure. A direct call that succeeds reads
-    # the server's text, not its structured content.
     direct = ChatLLM(
         [
             Delta(
@@ -1159,8 +1129,6 @@ def test_a_program_finds_a_deferred_mcp_function_with_tool_search(
     )
     assert final_answer(send(chat_session.id, user, llm, "Say hi.")) == "Found it."
 
-    # MCP functions are deferred: the description lists their namespace with
-    # the first line of the integration's description, not the stub.
     [description] = [
         tool["function"]["description"]
         for tool in llm.requests[0]["tools"]
@@ -1175,7 +1143,6 @@ def test_a_program_finds_a_deferred_mcp_function_with_tool_search(
 
     text = last_tool_text(llm, "find")
     assert f"Output:\n{namespace}__hello\n" in text
-    # The stub types the result from the server's output schema.
     assert f"-> Mcp{namespace.split('__')[1]}AcmeHelloResult" in text
     assert text.rstrip().endswith("Hello, alpha!")
 
@@ -1249,14 +1216,12 @@ def test_input_sent_during_a_tool_step_is_read_at_the_next_step(
             tool_step(f"{namespace}__slow", "waited", {"name": "alpha"}),
             Delta(content="Done."),
         ]
-    # The step whose tool is running when the input arrives, and the next one.
     running_step = len(steps) - 2
     incoming = "Use the newer source"
 
     def arrive_while_the_tool_runs() -> None:
         def arrive() -> None:
             assert signals.slow_started.wait(30)
-            # The user sends to the running response, which reads it later.
             with Session(db_session.get_bind()) as session:
                 submit_human_message__no_commit(
                     session,
@@ -1276,7 +1241,6 @@ def test_input_sent_during_a_tool_step_is_read_at_the_next_step(
     parts = send(chat_session.id, user, llm, "Greet alpha slowly.", code_mode=code_mode)
 
     assert final_answer(parts) == "Done."
-    # The tool step completes before the input is read.
     assert "Slowly, alpha!" in last_tool_text(llm, "waited")
     if code_mode:
         assert [

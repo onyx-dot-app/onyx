@@ -133,23 +133,13 @@ SHARED_DOCUMENTS_MAP = {
     "Documentos": "Documentos compartidos",
 }
 
-# `driveType` values that identify a user's primary OneDrive (as opposed to an
-# extra "documentLibrary" added to the personal site). OneDrive personal returns
-# "personal", OneDrive for Business returns "business".
 ONEDRIVE_PRIMARY_DRIVE_TYPES = frozenset({"personal", "business"})
 PERSONAL_SITE_URL_MARKER = "/personal/"
-# A listed site on the OneDrive host is a personal site, which this connector
-# leaves to the OneDrive connector.
 ONEDRIVE_HOST_MARKER = "-my.sharepoint"
 
 ASPX_EXTENSION = ".aspx"
 
-# Conversion reads the access of one folder, library or site at a time under
-# one of these locks, chosen by a hash of its key.
 _CONTAINER_LOCK_COUNT = 64
-# The self-check: about one in this many files that inherit, and the first
-# _SELF_CHECK_FIRST_FILES of each listing run in each process, also get a
-# permission read of their own, which is compared with the inherited access.
 _SELF_CHECK_ONE_IN = 100
 _SELF_CHECK_FIRST_FILES = 3
 
@@ -162,12 +152,6 @@ def is_site_excluded(site_url: str, excluded_site_patterns: list[str]) -> bool:
         ):
             return True
     return False
-
-
-# Cap how many configured sites the perm-sync RoleAssignments probe checks at
-# validation time. Each probe is one HTTP round-trip, so we trade exhaustive
-# coverage for keeping connector creation responsive on tenants with many
-# configured sites.
 
 
 class SiteDescriptor(BaseModel):
@@ -297,50 +281,24 @@ class SharepointConnectorCheckpoint(ConnectorCheckpoint):
         ),
         exclude=True,
     )
-    # Next delta API page URL for per-page checkpointing within a drive.
-    # When set, Phase 3b fetches one page at a time so progress is persisted
-    # between pages.  None means BFS path or no active delta traversal.
     current_drive_delta_next_link: str | None = None
     current_drive_delta_resync_attempted: bool = False
 
-    # The full pass of the current drive, on the stub listing. The walk reads
-    # the folders of the drive with `/children`, several at one time. None
-    # when the drive is read with delta only.
-    # The children pages still to read, as a stack, so that it stays small.
     full_pass_folders: list[FolderCursor] | None = None
-    # The delta cursor of the drive from before the walk. The walk can miss
-    # an item that is written or moved while it runs, so the delta from this
-    # cursor runs after the walk.
     full_pass_catch_up_link: str | None = None
-    # True while the delta from that cursor runs. Its items are all changes
-    # since the cursor, so the time window does not filter them.
     full_pass_catching_up: bool = False
 
     process_site_pages: bool = False
 
-    # The raw ids (URLs) of the hierarchy nodes that the walk yielded for the
-    # current site and drive, so that it yields each node one time. The walk
-    # drops the folder ids when it leaves a drive, and every id above
-    # MAX_SEEN_HIERARCHY_NODE_IDS. A node that is yielded again is stored
-    # again with no harm.
     seen_hierarchy_node_raw_ids: set[str] = Field(default_factory=set)
 
-    # Checkpoints from before the stub listing kept every document id of the
-    # current drive here. It is read, so that such a checkpoint resumes, and
-    # not written.
     legacy_seen_document_ids: set[str] | None = Field(
         default=None,
         validation_alias=AliasChoices("legacy_seen_document_ids", "seen_document_ids"),
         exclude=True,
     )
-    # The id of this listing run, set by its first step. Each stub carries
-    # it, and conversion keys the Redis permission cache by it.
     listing_run_id: str | None = None
 
-    # Checkpoints from before the conversion stage kept the group expansions
-    # here. Each run now reads them again; conversion shares them through
-    # Redis for one listing run. Read, so that such a checkpoint resumes, and
-    # not written.
     legacy_permission_cache: dict[str, Any] | None = Field(
         default=None,
         validation_alias=AliasChoices("legacy_permission_cache", "permission_cache"),
@@ -350,12 +308,8 @@ class SharepointConnectorCheckpoint(ConnectorCheckpoint):
 
 GRAPH_INVALID_REQUEST_CODE = "invalidRequest"
 _EPOCH = datetime.fromtimestamp(0, tz=timezone.utc)
-# The most hierarchy node ids that a checkpoint keeps. A drive with more
-# folders yields some folder nodes again.
 MAX_SEEN_HIERARCHY_NODE_IDS = 20_000
 
-# What one step of the walk yields: documents on the fetching path, stubs on
-# the listing path, and hierarchy nodes and failures on both.
 _WalkItem = Document | ConnectorFailure | HierarchyNode | SlimDocument
 _WalkOutput = Generator[_WalkItem, None, "SharepointConnectorCheckpoint"]
 
@@ -502,19 +456,15 @@ def _convert_sitepage_to_document(
     treat_sharing_link_as_public: bool = False,
 ) -> Document:
     """Convert a SharePoint site page to a Document object."""
-    # Extract text content from the site page
     page_text = ""
-    # Get title and description
     title = cast(str, site_page.get("title", ""))
     description = cast(str, site_page.get("description", ""))
 
-    # Build the text content
     if title:
         page_text += f"# {title}\n\n"
     if description:
         page_text += f"{description}\n\n"
 
-    # Extract content from canvas layout if available
     canvas_layout = site_page.get("canvasLayout", {})
     if canvas_layout:
         horizontal_sections = canvas_layout.get("horizontalSections", [])
@@ -523,15 +473,11 @@ def _convert_sitepage_to_document(
             for column in columns:
                 webparts = column.get("webparts", [])
                 for webpart in webparts:
-                    # Extract text from different types of webparts
                     webpart_type = webpart.get("@odata.type", "")
 
-                    # Extract text from text webparts
                     if webpart_type == "#microsoft.graph.textWebPart":
                         inner_html = webpart.get("innerHtml", "")
                         if inner_html:
-                            # Basic HTML to text conversion
-                            # Remove HTML tags but preserve some structure
                             text_content = re.sub(r"<br\s*/?>", "\n", inner_html)
                             text_content = re.sub(r"<li>", "• ", text_content)
                             text_content = re.sub(r"</li>", "\n", text_content)
@@ -542,20 +488,16 @@ def _convert_sitepage_to_document(
                             text_content = re.sub(r"<p[^>]*>", "\n", text_content)
                             text_content = re.sub(r"</p>", "\n", text_content)
                             text_content = re.sub(r"<[^>]+>", "", text_content)
-                            # Decode HTML entities
                             text_content = html.unescape(text_content)
-                            # Clean up extra whitespace
                             text_content = re.sub(
                                 r"\n\s*\n", "\n\n", text_content
                             ).strip()
                             if text_content:
                                 page_text += f"{text_content}\n\n"
 
-                    # Extract text from standard webparts
                     elif webpart_type == "#microsoft.graph.standardWebPart":
                         data = webpart.get("data", {})
 
-                        # Extract from serverProcessedContent
                         server_content = data.get("serverProcessedContent", {})
                         searchable_texts = server_content.get(
                             "searchablePlainTexts", []
@@ -566,32 +508,27 @@ def _convert_sitepage_to_document(
                                 key = text_item.get("key", "")
                                 value = text_item.get("value", "")
                                 if value:
-                                    # Add context based on key
                                     if key == "title":
                                         page_text += f"## {value}\n\n"
                                     else:
                                         page_text += f"{value}\n\n"
 
-                        # Extract description if available
                         description = data.get("description", "")
                         if description:
                             page_text += f"{description}\n\n"
 
-                        # Extract title if available
                         webpart_title = data.get("title", "")
                         if webpart_title and webpart_title != description:
                             page_text += f"## {webpart_title}\n\n"
 
     page_text = page_text.strip()
 
-    # If no content extracted, use the title as fallback
     if not page_text and title:
         page_text = title
 
     created_datetime = parse_graph_datetime(site_page.get("createdDateTime"))
     last_modified_datetime = parse_graph_datetime(site_page.get("lastModifiedDateTime"))
 
-    # Extract owner information
     primary_owners = []
     created_by = site_page.get("createdBy", {}).get("user", {})
     if created_by.get("displayName"):
@@ -694,7 +631,6 @@ def _convert_sitepage_to_slim_document(
 
 
 def _strip_share_link_tokens(path: str) -> list[str]:
-    # Share links often include a token prefix like /:f:/r/ or /:x:/r/.
     segments: list[str] = [segment for segment in path.split("/") if segment]
     if segments and segments[0].startswith(":"):
         segments = segments[1:]
@@ -748,7 +684,6 @@ def extract_site_descriptors(site_urls: list[str]) -> list[SiteDescriptor]:
         remaining_parts: list[str] = parts[site_type_index + 2 :]
         site_url: str = f"{base_url}/" + "/".join(site_path)
 
-        # Extract drive name and folder path
         drive_name: str | None
         folder_path: str | None
         if remaining_parts:
@@ -832,11 +767,9 @@ class _LibraryInheritanceRead(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    # (listing run id, site URL, list id)
     key: tuple[str, str, str]
     started_at: datetime
     finished_at: datetime
-    # The securable of each file that inherits, by list item id.
     sources: dict[int, SharepointSecurable]
 
 
@@ -863,7 +796,6 @@ class SharepointConnector(
         authority_host: str = DEFAULT_AUTHORITY_HOST,
         graph_api_host: str = DEFAULT_GRAPH_API_HOST,
         sharepoint_domain_suffix: str = DEFAULT_SHAREPOINT_DOMAIN_SUFFIX,
-        # Read by the limiter factory from the stored config, not here.
         ru_per_minute: int | None = None,  # noqa: ARG002
     ) -> None:
         if excluded_paths is None:
@@ -877,22 +809,15 @@ class SharepointConnector(
         self.excluded_sites = [s for p in excluded_sites if (s := p.strip())]
         self.excluded_paths = [s for p in excluded_paths if (s := p.strip())]
         self.treat_sharing_link_as_public = treat_sharing_link_as_public
-        # Read by EE group sync: also enumerate every Entra group in the tenant.
         self.site_descriptors: list[SiteDescriptor] = extract_site_descriptors(sites)
         self._ops: SharepointSourceOperations | None = None
         self.include_site_pages = include_site_pages
         self.include_site_documents = include_site_documents
-        # The group expansions of the permission reads of this connector
-        # object. Conversion uses one cache for each listing run instead
-        # (_run_permission_cache).
         self._permission_cache = SharepointPermissionCache()
         self._run_permission_caches: dict[str, SharedSharepointPermissionCache] = {}
         self._run_permission_caches_lock = threading.Lock()
         self._container_locks = [threading.Lock() for _ in range(_CONTAINER_LOCK_COUNT)]
-        # The inheritance of the library that the stub listing lists now.
-        # One library at a time.
         self._library_inheritance: _LibraryInheritanceRead | None = None
-        # The self-checks that this object started, by listing run.
         self._self_checks_started: dict[str, int] = {}
         self._self_checks_lock = threading.Lock()
 
@@ -947,9 +872,6 @@ class SharepointConnector(
         """Yield items and hierarchy context lazily for all drives in a site."""
         try:
             drives = self._list_drives_for_site(site_descriptor.url)
-        # The site read and its drive listing run together here, before any
-        # item is yielded, so a refusal of either is the whole site, never a
-        # partial one.
         except MicrosoftGraphError as e:
             if not e.is_permanent_refusal:
                 raise
@@ -1024,7 +946,6 @@ class SharepointConnector(
         if not site_urls:
             raise RuntimeError("No sites found in the tenant")
 
-        # OneDrive personal sites should not be indexed with SharepointConnector
         site_descriptors = [
             SiteDescriptor(url=site_url, drive_name=None, folder_path=None)
             for site_url in site_urls
@@ -1193,8 +1114,6 @@ class SharepointConnector(
         checkpoint.full_pass_catch_up_link = None
         checkpoint.full_pass_catching_up = False
         checkpoint.legacy_seen_document_ids = None
-        # The folder nodes of the drive are not needed after it. The site
-        # node stays, so that the next drive does not yield it again.
         site = checkpoint.current_site_descriptor
         checkpoint.seen_hierarchy_node_raw_ids = (
             {site.url}
@@ -1405,7 +1324,6 @@ class SharepointConnector(
                         yield doc_batch
                         doc_batch = []
 
-            # Process site pages if flag is True
             if self.include_site_pages:
                 try:
                     site_pages = self._fetch_site_pages(
@@ -1458,9 +1376,6 @@ class SharepointConnector(
                 except ConnectorStopSignal:
                     raise
                 except Exception as e:
-                    # Broadened from per-site Graph 4xx to any Exception.
-                    # Slim retrieval can't yield ConnectorFailure, so
-                    # log-and-skip to keep perm sync alive for other sites.
                     if isinstance(e, MicrosoftGraphError):
                         logger.warning(
                             "Skipping slim site pages for %s: Graph returned %s (%s)",
@@ -1489,9 +1404,6 @@ class SharepointConnector(
     def set_credentials_provider(
         self, credentials_provider: CredentialsProviderInterface
     ) -> None:
-        # Checked here, on both credential paths, so a bad credential fails
-        # pairing as a ConnectorValidationError instead of a MicrosoftAuthError
-        # on the first Graph call.
         _validate_credential_fields(credentials_provider.get_credentials())
         self._ops = SharepointSourceOperations(
             credentials_provider=credentials_provider,
@@ -1564,7 +1476,6 @@ class SharepointConnector(
 
         checkpoint.seen_hierarchy_node_raw_ids.add(site_url)
 
-        # Extract display name from URL (last path segment)
         display_name = site_url.rstrip("/").split("/")[-1]
         external_access = None
         if include_permissions:
@@ -1577,7 +1488,7 @@ class SharepointConnector(
 
         yield HierarchyNode(
             raw_node_id=site_url,
-            raw_parent_id=None,  # Parent is SOURCE
+            raw_parent_id=None,
             display_name=display_name,
             link=site_url,
             node_type=HierarchyNodeType.SITE,
@@ -1611,7 +1522,7 @@ class SharepointConnector(
 
         yield HierarchyNode(
             raw_node_id=drive.web_url,
-            raw_parent_id=site_url,  # Site URL is parent
+            raw_parent_id=site_url,
             display_name=drive.display_name,
             link=drive.web_url,
             node_type=HierarchyNodeType.DRIVE,
@@ -1830,8 +1741,6 @@ class SharepointConnector(
             elif isinstance(doc_or_failure, ConnectorFailure):
                 yield doc_or_failure
             elif is_targeted_reindex:
-                # Converter returned None: excluded/malformed content type or
-                # over the size threshold (it logs the specifics).
                 yield _create_document_failure(
                     driveitem,
                     "not indexable (excluded content type or over size limit)",
@@ -2119,8 +2028,6 @@ class SharepointConnector(
                 end=end,
             )
         except MicrosoftGraphError as e:
-            # A folder deleted after its parent was read. The catch-up delta
-            # lists its deletion, and the walk goes on with the other folders.
             if e.status_code != 404 or cursor.folder_id is None:
                 raise
             logger.info(
@@ -2250,7 +2157,6 @@ class SharepointConnector(
                         checkpoint.cached_site_descriptors.popleft()
                     )
                     checkpoint.cached_drives = None
-                    # The next site's drives point at its node as their parent.
                     yield from self._yield_site_hierarchy_node(
                         checkpoint.current_site_descriptor,
                         checkpoint,
@@ -2332,7 +2238,6 @@ class SharepointConnector(
             end_dt = datetime.fromtimestamp(end, tz=timezone.utc)
             current_drive = checkpoint.current_drive
 
-            # --- determine item source ---
             driveitems: Iterable[DriveItemData]
             has_more_delta_pages = False
 
@@ -2359,7 +2264,6 @@ class SharepointConnector(
                     )
                     self._clear_drive_checkpoint_state(checkpoint)
                     return checkpoint
-                # The catch-up delta follows the walk.
                 has_more_delta_pages = True
             elif checkpoint.current_drive_delta_next_link:
                 try:
@@ -2416,11 +2320,7 @@ class SharepointConnector(
                 )
 
             item_count = 0
-            # The documents of this call. Not in the checkpoint: see
-            # _process_drive_item.
             seen_document_ids: set[str] = set()
-            # Outer try catches BFS-generator failures mid-iteration;
-            # per-item errors are still caught by the inner try below.
             try:
                 for driveitem in driveitems:
                     item_count += 1
@@ -2457,7 +2357,6 @@ class SharepointConnector(
                     (start_dt, end_dt),
                     e,
                 )
-                # Clear drive state to avoid resuming on the same broken drive.
                 self._clear_drive_checkpoint_state(checkpoint)
                 return checkpoint
 
@@ -2472,8 +2371,6 @@ class SharepointConnector(
 
             self._clear_drive_checkpoint_state(checkpoint)
 
-        # Phase 4: Progression logic - determine next step
-        # If we have more drives in current site, continue with current site
         if checkpoint.cached_drives:
             logger.debug(
                 "Continuing with %s remaining drives in current site",
@@ -2493,12 +2390,10 @@ class SharepointConnector(
             checkpoint.process_site_pages = True
             return checkpoint
 
-        # Phase 5: Process site pages
         if (
             checkpoint.process_site_pages
             and checkpoint.current_site_descriptor is not None
         ):
-            # Fetch SharePoint site pages (.aspx files)
             site_descriptor = checkpoint.current_site_descriptor
             start_dt = datetime.fromtimestamp(start, tz=timezone.utc)
             end_dt = datetime.fromtimestamp(end, tz=timezone.utc)
@@ -2522,9 +2417,6 @@ class SharepointConnector(
                     page_label = site_page.get(
                         "webUrl", site_page.get("name", "Unknown")
                     )
-                    # Skip a single broken page instead of aborting the
-                    # rest of the site (perm-sync error, malformed field,
-                    # token refresh blip, etc.).
                     try:
                         logger.debug("Processing site page: %s", page_label)
                         yield (
@@ -2535,7 +2427,6 @@ class SharepointConnector(
                                 site_descriptor.url,
                                 permission_cache=self._permission_cache,
                                 include_permissions=include_permissions,
-                                # Site pages have the site as their parent
                                 parent_hierarchy_raw_node_id=site_descriptor.url,
                                 treat_sharing_link_as_public=self.treat_sharing_link_as_public,
                             )
@@ -2579,10 +2470,6 @@ class SharepointConnector(
                 raise
             except Exception as e:
                 _raise_if_throttled(e)
-                # Broadened from per-site Graph 4xx to any Exception:
-                # _fetch_site_pages failures skip the site-pages stage
-                # instead of failing the attempt. Per-page errors are
-                # caught above.
                 if isinstance(e, MicrosoftGraphError):
                     logger.warning(
                         "Skipping site pages for %s: Graph returned %s (%s)",
@@ -2605,7 +2492,6 @@ class SharepointConnector(
                     e,
                 )
 
-        # If no more drives, move to next site if available
         if (
             checkpoint.cached_site_descriptors
             and len(checkpoint.cached_site_descriptors) > 0
@@ -2629,7 +2515,6 @@ class SharepointConnector(
                 "Remaining sites to process: %s",
                 len(checkpoint.cached_site_descriptors) + 1,
             )
-            # Yield site hierarchy node for the new site
             yield from self._yield_site_hierarchy_node(
                 checkpoint.current_site_descriptor,
                 checkpoint,
@@ -2637,7 +2522,6 @@ class SharepointConnector(
             )
             return checkpoint
 
-        # No more sites or drives - we're done
         current_site = (
             checkpoint.current_site_descriptor.url
             if checkpoint.current_site_descriptor
@@ -2716,8 +2600,6 @@ class SharepointConnector(
         resolved = self._resolve_driveitem_by_link(
             document_id, document_link, site_drives_cache
         )
-        # Emit the ancestor chain (site -> drive). The crawl yields these outside
-        # the per-item loop, so the shared helper only emits folder nodes.
         yield from self._yield_site_hierarchy_node(
             SiteDescriptor(url=resolved.site_url, drive_name=None, folder_path=None),
             dedup,
@@ -2791,8 +2673,6 @@ class SharepointConnector(
         if self._ops is None:
             raise ConnectorMissingCredentialError("Sharepoint")
 
-        # Throwaway checkpoint used purely as a dedup container for the shared
-        # helpers (seen_hierarchy_node_raw_ids).
         dedup = self.build_dummy_checkpoint()
         seen_document_ids: set[str] = set()
         site_drives_cache: dict[str, list[SiteDrive]] = {}
@@ -3183,20 +3063,16 @@ if __name__ == "__main__":
         }
     )
 
-    # Create a time range from epoch to now
     end_time = datetime.now(timezone.utc)
     start_time = datetime.fromtimestamp(0, tz=timezone.utc)
     time_range = (start_time, end_time)
 
-    # Initialize the runner with a batch size of 10
     runner: ConnectorRunner[SharepointConnectorCheckpoint] = ConnectorRunner(
         connector, batch_size=10, include_permissions=False, time_range=time_range
     )
 
-    # Get initial checkpoint
     checkpoint = connector.build_dummy_checkpoint()
 
-    # Run the connector
     while checkpoint.has_more:
         for doc_batch, _hierarchy_node_batch, failure, next_checkpoint in runner.run(
             checkpoint

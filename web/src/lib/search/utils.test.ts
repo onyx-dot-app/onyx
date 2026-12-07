@@ -67,9 +67,6 @@ describe("openDocument", () => {
   });
 
   it("opens the in-app preview for user-uploaded UserFile documents without a link", () => {
-    // Regression test: prior to the fix, "Uploaded Files" citations
-    // (source_type=user_file, link=null) silently no-op'd on click because
-    // openDocument only matched ValidSources.File.
     const updatePresentingDocument = jest.fn();
     const document = makeDocument({
       link: "",

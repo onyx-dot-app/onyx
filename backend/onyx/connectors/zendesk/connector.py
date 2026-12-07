@@ -52,7 +52,7 @@ from onyx.connectors.zendesk.source_operations import (
 from onyx.file_processing.html_utils import parse_html_page_basic
 from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
 
-MAX_AUTHOR_MAP_SIZE = 50_000  # Reset author map cache if it gets too large
+MAX_AUTHOR_MAP_SIZE = 50_000
 _SLIM_BATCH_SIZE = 1000
 
 
@@ -109,8 +109,6 @@ def _iterate_ticket_pages(
 def _fetch_author(
     ops: ZendeskSourceOperations, author_id: str | int
 ) -> BasicExpertInfo | None:
-    # Skip fetching if author_id is invalid
-    # cast to str to avoid issues with zendesk changing their types
     if not author_id or str(author_id) == "-1":
         return None
 
@@ -145,7 +143,6 @@ def _article_to_document(
     created_at = article.get("created_at")
     create_time = time_str_to_utc(created_at) if created_at else None
 
-    # Build metadata
     metadata: dict[str, str | list[str]] = {
         "labels": [str(label) for label in article.get("label_names", []) if label],
         "content_tags": [
@@ -155,7 +152,6 @@ def _article_to_document(
         ],
     }
 
-    # Remove empty values
     metadata = {k: v for k, v in metadata.items() if v}
 
     return new_author_mapping, Document(
@@ -290,10 +286,8 @@ def _sideload_maps(page: ZendeskTicketPage) -> _TicketSideloads:
 
 
 class ZendeskConnectorCheckpoint(ConnectorCheckpoint):
-    # We use cursor-based paginated retrieval for articles
     after_cursor_articles: str | None
 
-    # We use timestamp-based paginated retrieval for tickets
     next_start_time_tickets: int | None
 
     cached_author_map: dict[str, BasicExpertInfo] | None
@@ -316,7 +310,6 @@ class ZendeskConnector(
         self.content_type = content_type
         self.grant_end_users = grant_end_users
         self.subdomain = ""
-        # Fetch all tags ahead of time
         self.content_tags: dict[str, str] = {}
         self.calls_per_minute = calls_per_minute
         self._ops: ZendeskSourceOperations | None = None
@@ -415,12 +408,10 @@ class ZendeskConnector(
         include_permissions: bool,
     ) -> CheckpointOutput[ZendeskConnectorCheckpoint]:
         if checkpoint.cached_content_tags is None:
-            # Tickets have no content tags, and Support-only accounts have no
-            # Help Center to read them from.
             checkpoint.cached_content_tags = (
                 self.ops.list_content_tags() if self.content_type == "articles" else {}
             )
-            return checkpoint  # save the content tags to the checkpoint
+            return checkpoint
         self.content_tags = checkpoint.cached_content_tags
 
         if self.content_type == "articles":
@@ -444,7 +435,6 @@ class ZendeskConnector(
         include_permissions: bool,
     ) -> CheckpointOutput[ZendeskConnectorCheckpoint]:
         checkpoint = copy.deepcopy(checkpoint)
-        # This one is built on the fly as there may be more many more authors than tags
         author_map: dict[str, BasicExpertInfo] = checkpoint.cached_author_map or {}
         after_cursor = checkpoint.after_cursor_articles
         doc_batch: list[Document] = []
@@ -455,8 +445,6 @@ class ZendeskConnector(
         )
         articles = response.data
         has_more = response.has_more
-        # A page that claims more but repeats or omits its cursor would make
-        # every later checkpoint call read the same page.
         after_cursor = (
             next_cursor(response.meta, checkpoint.after_cursor_articles)
             if has_more
@@ -493,8 +481,6 @@ class ZendeskConnector(
             checkpoint.has_more = False
             return checkpoint
 
-        # Sometimes no documents are retrieved, but the cursor
-        # is still updated so the connector makes progress.
         yield from doc_batch
         checkpoint.after_cursor_articles = after_cursor
 
@@ -642,7 +628,6 @@ class ZendeskConnector(
             ):
                 sideloads: _TicketSideloads = _sideload_maps(page)
                 for ticket in page.data:
-                    # Access may read each ticket's comments, so check often.
                     stop_if_requested()
                     if _skips_ticket(ticket):
                         continue
@@ -663,8 +648,6 @@ class ZendeskConnector(
                     if len(slim_doc_batch) >= _SLIM_BATCH_SIZE:
                         yield slim_doc_batch
                         slim_doc_batch = []
-                    # Per ticket: with grant_end_users, each one may read its
-                    # comments, and a page can take long enough to look stalled.
                     if callback is not None:
                         callback.progress("zendesk_slim_tickets", 1)
         else:
@@ -683,7 +666,6 @@ class ZendeskConnector(
                 self.ops.get_article_page(start_time=0, page_size=1)
         except ZendeskRequestError as e:
             if e.status_code is None:
-                # Zendesk could not be reached: an outage, not a bad setting.
                 raise
             if e.status_code == 404:
                 raise ConnectorValidationError(
@@ -721,7 +703,7 @@ if __name__ == "__main__":
     )
 
     current = time.time()
-    one_day_ago = current - 24 * 60 * 60  # 1 day
+    one_day_ago = current - 24 * 60 * 60
     document_batches = connector.load_from_checkpoint(
         one_day_ago,
         current,

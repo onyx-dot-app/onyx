@@ -14,7 +14,6 @@ pub fn register(app: &AppHandle, accelerator: &str) -> Result<(), String> {
             }
         })
         .map_err(|e| {
-            // The library's message is for the log, not the settings window.
             log::warn!("could not register {accelerator}: {e}");
             "That shortcut is not available. Try a different one.".to_string()
         })
@@ -32,8 +31,6 @@ pub fn notice(app: &AppHandle, accelerator: &str) -> Option<String> {
                 .into(),
         );
     }
-    // global-hotkey grabs keys on X11 only. Under Wayland the registration
-    // reports success, but no key press reaches Onyx while a Wayland app has focus.
     #[cfg(target_os = "linux")]
     if is_wayland() {
         return Some(

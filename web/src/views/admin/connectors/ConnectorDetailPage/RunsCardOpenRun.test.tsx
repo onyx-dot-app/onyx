@@ -134,7 +134,6 @@ beforeEach(() => {
       canceled: 0,
     },
   };
-  // The runs feed answers; stage metrics and anything else stay pending.
   global.fetch = jest.fn((input: RequestInfo | URL) =>
     String(input).includes(`/cc-pair/${CC_PAIR_ID}/runs?`)
       ? Promise.resolve(jsonResponse(response))
@@ -239,7 +238,6 @@ describe("RunsCard openRun", () => {
 
   it("opens nothing for a prune run, whose id an index run shares", async () => {
     await renderRuns({ id: 1, kind: "pruning" });
-    // A pass of the open effect after the list settles.
     await screen.findAllByText("indexed");
     expect(screen.queryByRole("button", { name: CLOSE_STAGES })).toBeNull();
     expect(screen.queryByRole("button", { name: CLOSE_CHECKS })).toBeNull();
@@ -296,7 +294,6 @@ describe("RunsCard openRun", () => {
     await waitFor(() =>
       expect(pagesAsked().some((url) => url.includes("page_num=1"))).toBe(true)
     );
-    // A pass of the open effect after the last page settles.
     await screen.findAllByText("indexed");
     expect(pagesAsked().some((url) => url.includes("page_num=2"))).toBe(false);
     expect(screen.queryByRole("button", { name: CLOSE_STAGES })).toBeNull();
@@ -315,7 +312,6 @@ describe("RunsCard openRun", () => {
         )
       ).toBe(true);
     });
-    // The picked type filter and the listed run.
     await waitFor(() =>
       expect(
         screen.getAllByText(copy("admin.connector.runs.kinds.pruning"))

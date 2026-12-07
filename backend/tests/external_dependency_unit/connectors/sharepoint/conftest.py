@@ -33,15 +33,11 @@ _SMALL_CORPUS = {
     "folder_branching": 2,
     "files_per_folder": 2,
     "pages_per_site": 2,
-    # Enough unique permissions and sharing links for the permission tests.
     "unique_permission_fraction": 0.3,
     "public_fraction": 0.3,
     "sharing_link_fraction": 0.2,
 }
 _CONFIG = {"corpus": _SMALL_CORPUS, "latency": {"enabled": False}}
-# The module's shared server serves several full runs with permission reads
-# in one minute, which pass the smallest tier. Throttle tests use their own
-# server and set its quota.
 _SHARED_CONFIG = {**_CONFIG, "quota": {"ru_per_minute": 1_000_000}}
 
 
@@ -62,8 +58,6 @@ class MockSharepoint(BaseModel):
         response = self.client.post(path, json=body or {})
         response.raise_for_status()
         return response.json()
-
-    # --- the corpus ---
 
     def summary(self) -> dict[str, Any]:
         return self._get("/_mock/corpus/summary", include_ids=True)
@@ -130,8 +124,6 @@ class MockSharepoint(BaseModel):
     def walk_hooks(self) -> list[dict[str, Any]]:
         return list(self._get("/_mock/corpus/write-during-walk")["hooks"])
 
-    # --- the server ---
-
     def stats(self) -> dict[str, Any]:
         return self._get("/_mock/stats")
 
@@ -157,8 +149,6 @@ class MockSharepoint(BaseModel):
         `certificate=True`: SharePoint REST refuses a client secret token."""
         connector = SharepointConnector(**kwargs)
         connector.load_credentials(self.credentials(certificate))
-        # As instantiate_connector does, so conversion shares the permission
-        # lookups of a listing run through Redis.
         connector.set_run_scoped_cache_factory(RedisRunScopedCache)
         return connector
 

@@ -123,7 +123,7 @@ def get_page_of_chat_sessions(
         .order_by(
             desc(ChatSession.time_created),
             ChatSession.id,
-            asc(ChatMessage.id),  # Ensure chronological message order
+            asc(ChatMessage.id),
         )
     )
 
@@ -164,8 +164,6 @@ def fetch_chat_sessions_eagerly_by_time(
     asc_time_order: UnaryExpression = asc(ChatSession.time_created)
     message_order: UnaryExpression = asc(ChatMessage.id)
 
-    # Unfiltered on record mode: this backs the usage report, which carries
-    # token counts and no message content. Child runs also meter attributed usage.
     filters: list[ColumnElement | BinaryExpression] = [
         ChatSession.time_created.between(start, end),
     ]

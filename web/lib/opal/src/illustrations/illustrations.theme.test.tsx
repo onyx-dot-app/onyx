@@ -10,7 +10,6 @@ const VIEWBOX_SIZE = 120;
 
 type Mode = "light" | "dark";
 
-// Token JSON is the only per-mode map keyed by CSS var name. Dist ships CSS and mobile maps.
 function readTokens(mode: Mode): TokenFile {
   return JSON.parse(
     readFileSync(
@@ -39,7 +38,6 @@ function renderSvg(
   return svg;
 }
 
-// Stroke width in viewBox units on the stroked element or the nearest ancestor that sets it.
 function strokeWidths(svg: SVGSVGElement): number[] {
   return Array.from(svg.querySelectorAll("[stroke]"))
     .filter((el) => el.getAttribute("stroke") !== "none")
@@ -77,7 +75,6 @@ describe.each(ILLUSTRATIONS)("%s", (_name, Illustration) => {
     }
   );
 
-  // Without a size the line weight assumes the 120 px size.
   it.each<[number, number | undefined]>([
     [2.5, 64],
     [3.5, 120],

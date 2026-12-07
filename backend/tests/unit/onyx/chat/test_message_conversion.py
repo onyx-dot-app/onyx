@@ -49,11 +49,8 @@ class TestSanitizeLlmOutput:
 
     def test_removes_surrogates(self) -> None:
         """Test that UTF-16 surrogates are removed from strings."""
-        # Low surrogate
         assert sanitize_string("hello\ud800world") == "helloworld"
-        # High surrogate
         assert sanitize_string("hello\udfffworld") == "helloworld"
-        # Middle of surrogate range
         assert sanitize_string("test\uda00value") == "testvalue"
 
     def test_removes_mixed_bad_characters(self) -> None:
@@ -62,11 +59,8 @@ class TestSanitizeLlmOutput:
 
     def test_preserves_valid_unicode(self) -> None:
         """Test that valid Unicode characters are preserved."""
-        # Emojis
         assert sanitize_string("hello 👋 world") == "hello 👋 world"
-        # Chinese characters
         assert sanitize_string("你好世界") == "你好世界"
-        # Mixed scripts
         assert sanitize_string("Hello мир 世界") == "Hello мир 世界"
 
     def test_empty_string(self) -> None:
@@ -372,8 +366,6 @@ class TestTranslateHistoryToLlmFormat:
             )
 
 
-# Minimal valid PNG header bytes so get_image_type_from_bytes returns image/png
-# instead of raising — keeps the image-emission path running in tests.
 _PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
 
 
@@ -553,7 +545,6 @@ class TestImageCap:
 
     @pytest.fixture(autouse=True)
     def _vision_capable(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        # These tests exercise the cap, not the vision gate — pin it open.
         monkeypatch.setattr(
             conversion_module, "model_supports_image_input", lambda *_: True
         )
@@ -774,7 +765,6 @@ def test_model_formatting_drops_application_payloads_without_copying_them(
     assert isinstance(prepared_assistant, CanonicalAssistantMessage)
     assert isinstance(prepared_result, ToolResultMessage)
     assert prepared_result.details is None
-    # New message objects that share their content with the history.
     assert prepared_assistant is not assistant
     assert prepared_assistant.tool_calls[0] is assistant.tool_calls[0]
     prepared_result.content = "Changed evidence"

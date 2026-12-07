@@ -26,8 +26,6 @@ from onyx.skills.ingest_from_github import RepositoryArchive, copy_repository_pa
 from onyx.skills.marketplace.models import BlockedPlugin, ReadyPlugin
 from onyx.skills.marketplace.reader import build_entry_bundle
 
-# The repository folder of a checkout is "repo", which no target names, so a
-# target that leaves the repository never comes back into it.
 _NAMES = ("a", "b", "c", "d", "e", "__pycache__")
 _PATHS = st.lists(st.sampled_from(_NAMES), min_size=1, max_size=5).map("/".join)
 _TARGETS = st.one_of(
@@ -53,7 +51,6 @@ def _repositories(draw: st.DrawFn) -> RepositoryArchive:
     unreadable: dict[str, str] = {}
     taken: list[str] = []
     for path, kind in entries:
-        # Each entry is a file or a link, so no entry holds another.
         if any(
             path == other
             or path.startswith(f"{other}/")
@@ -137,7 +134,6 @@ def _checkout_copy(
                         if real is None:
                             return None
                     else:
-                        # A path that is not in the repository has no files.
                         real = None
                         break
                 if real is None:
@@ -214,8 +210,6 @@ def test_a_chain_of_links_resolves_up_to_the_hop_limit() -> None:
 
 
 def test_cached_links_count_toward_the_hop_limit() -> None:
-    # Each link points to the one before it, so a copy of the root follows
-    # the shorter chains first and reuses them.
     def chain(length: int) -> RepositoryArchive:
         links = {f"l{index}": f"l{index - 1}" for index in range(1, length)}
         return RepositoryArchive(files={"f": b"end"}, links={"l0": "f", **links})
@@ -229,8 +223,6 @@ def test_cached_links_count_toward_the_hop_limit() -> None:
 def test_links_in_a_row_on_one_path_count_toward_the_hop_limit(
     second: int, allowed: bool
 ) -> None:
-    # "a0" follows 20 links to the folder "B", then "c0" follows ``second``
-    # links to "B/f": one lookup of "a0/c0" follows the sum, as in a checkout.
     links = {f"a{index}": f"a{index + 1}" for index in range(19)} | {"a19": "B"}
     links |= {f"B/c{index}": f"c{index + 1}" for index in range(second - 1)}
     links[f"B/c{second - 1}"] = "f"
@@ -255,8 +247,6 @@ def test_a_link_to_an_empty_path_is_refused() -> None:
 
 
 def test_pending_folder_links_share_their_ancestry() -> None:
-    # 100 folder links 600 folders deep: a list of the folders above each
-    # link would hold about 40 MB.
     folder = "/".join(["a"] * 600)
     links = {f"{folder}/l{index}": "t" for index in range(100)}
     repository = RepositoryArchive(files={f"{folder}/t/f.md": b"x"}, links=links)
@@ -281,7 +271,6 @@ def test_a_link_to_a_path_past_the_path_limit_is_refused() -> None:
 
 
 def test_a_path_inside_another_kept_path_counts_once() -> None:
-    # Three 20 MiB files are 60 MiB, under the 100 MiB bundle limit.
     content = b"x" * (20 * 1024 * 1024)
     repository = RepositoryArchive(
         files={f"plugin/skills/foo/{index}.bin": content for index in range(3)}
@@ -293,7 +282,6 @@ def test_a_path_inside_another_kept_path_counts_once() -> None:
 
 
 def test_nested_folder_links_stop_at_the_path_limit() -> None:
-    # Each folder links to the next, so every copy path is one level longer.
     depth = 600
     name = "x" * 10
     repository = RepositoryArchive(
@@ -332,7 +320,6 @@ def _bounded(
         tracemalloc.stop()
     assert error.value.extra is not None and error.value.extra["limit"] == limit
     assert peak < 64 * 1024 * 1024
-    # Each followed link, and each copied file, is a file list record.
     records = ZIP_DIRECTORY_MAX_BYTES // ZIP_FILE_RECORD_BYTES
     assert lookups() <= 2 * records + 8 * len(repository.links)
 
@@ -351,7 +338,6 @@ def test_links_to_one_large_file_stop_at_the_bundle_size(
 def test_folder_links_that_double_each_level_stop_at_the_file_list_size(
     lookups: Callable[[], int],
 ) -> None:
-    # 2**30 empty files through 60 links.
     depth = 30
     links = {
         f"level{index}/{side}": f"../level{index + 1}"
@@ -371,8 +357,6 @@ def test_folder_links_that_double_each_level_stop_at_the_file_list_size(
 def test_many_links_into_a_long_chain_of_folder_links_stop_at_the_file_list_size(
     lookups: Callable[[], int],
 ) -> None:
-    # Each followed folder link is a record, so 300 links into a chain of
-    # 2,000 folders stop at the file list limit, not after 600,000 hops.
     depth = 2000
     links = {f"T{index}/a": f"../T{index + 1}" for index in range(depth)}
     links |= {f"plugin/l{index}": "../T0" for index in range(300)}
@@ -386,7 +370,6 @@ def test_many_links_into_a_long_chain_of_folder_links_stop_at_the_file_list_size
 def test_folder_links_that_repeat_dropped_files_stop_at_the_entry_count(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # 2**12 copies of a folder of 3,000 dropped files through 24 links.
     checks = 0
     is_dropped = ingest_from_github.is_dropped_bundle_path
 
@@ -416,7 +399,6 @@ def test_folder_links_that_repeat_dropped_files_stop_at_the_entry_count(
 def test_listed_folders_that_link_to_a_large_folder_stop_at_the_entry_limit(
     lookups: Callable[[], int],
 ) -> None:
-    # Each of 400 listed links lists the root of 800 names: 320,000 names.
     links = {f"l{index}": "." for index in range(400)}
     files = {f"f{index}/notes.md": b"" for index in range(400)}
     result = build_entry_bundle(

@@ -55,7 +55,6 @@ describe("MessageTextRenderer", () => {
         {renderResults}
       </MessageTextRenderer>,
     );
-    // animate=false snaps the typewriter to full immediately.
     expect(mockMarkdownProps?.content).toBe("Hello world");
     expect(mockMarkdownProps?.isStreaming).toBe(false);
   });
@@ -83,7 +82,6 @@ describe("MessageTextRenderer", () => {
   });
 
   it("treats a MESSAGE_END packet as complete even without a STOP (messageEndSeen branch)", () => {
-    // stopPacketSeen=false → only the messageEndSeen half of isStreamFinished can drive completion.
     const endedPackets = [
       makePacket({
         type: "message_start",
@@ -159,7 +157,6 @@ describe("MessageTextRenderer", () => {
   });
 
   it("reveals content gradually and withholds onComplete while streaming (live path)", () => {
-    // animate=true + no MESSAGE_END/STOP → the typewriter starts empty and reveals over rAF.
     const streaming = [
       makePacket({
         type: "message_start",
@@ -184,8 +181,6 @@ describe("MessageTextRenderer", () => {
         {renderResults}
       </MessageTextRenderer>,
     );
-    // A snap-to-full regression (content={content}) would show all 60 chars at once; the live typewriter
-    // shows far fewer, stays streaming, and withholds onComplete until completion.
     expect((mockMarkdownProps?.content ?? "").length).toBeLessThan(60);
     expect(mockMarkdownProps?.isStreaming).toBe(true);
     expect(calls).toBe(0);

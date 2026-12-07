@@ -46,7 +46,6 @@ describe("usePinnedAgents", () => {
     expect(result.current.canWritePins).toBe(false);
     await act(() => result.current.togglePinnedAgent(agents[1]!, true));
     expect(pinAgents).not.toHaveBeenCalled();
-    // A reorder is a user action, so its refusal reaches the caller.
     await expect(
       result.current.updatePinnedAgents([agents[1]!])
     ).rejects.toThrow();

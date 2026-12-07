@@ -2,9 +2,6 @@ import { render, screen, waitFor } from "@tests/setup/test-utils";
 import { Line } from "@opal/components";
 import { SvgEdit } from "@opal/icons";
 
-// jsdom's setup reduces motion, so a swap would skip its animation. With
-// motion on, a swap keeps showing the old title until its exit ends, which
-// never happens in jsdom.
 let motion: jest.SpyInstance;
 beforeEach(() => {
   motion = jest.spyOn(window, "matchMedia").mockImplementation(
@@ -43,7 +40,6 @@ test("a new key swaps the title", () => {
   view.rerender(
     <Line icon={SvgEdit} title="Edited 1 file" titleKey="done" filled={false} />
   );
-  // The old title leaves through the swap's exit first.
   expect(screen.getByText("Writing a.py")).toBeInTheDocument();
   expect(screen.queryByText("Edited 1 file")).not.toBeInTheDocument();
 });

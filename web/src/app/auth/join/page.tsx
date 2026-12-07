@@ -25,9 +25,6 @@ const Page = async (props: {
     ? searchParams?.team[0]
     : searchParams?.team || "your team";
 
-  // catch cases where the backend is completely unreachable here
-  // without try / catch, will just raise an exception and the page
-  // will not render
   let authTypeMetadata: AuthTypeMetadata | null = null;
   let currentUser: User | null = null;
   try {
@@ -39,7 +36,6 @@ const Page = async (props: {
     console.log(`Some fetch failed for the login page - ${e}`);
   }
 
-  // if user is already logged in, take them to the main app page
   if (currentUser && currentUser.is_active && !currentUser.is_anonymous_user) {
     if (!authTypeMetadata?.requiresVerification || currentUser.is_verified) {
       return redirect("/app");
@@ -48,7 +44,6 @@ const Page = async (props: {
   }
   const cloud = authTypeMetadata?.multiTenant === true;
 
-  // No auth metadata (backend unreachable), nothing to render here.
   if (authTypeMetadata?.multiTenant !== false && !cloud) {
     return redirect("/app");
   }

@@ -29,7 +29,6 @@ function GroupCard({ group }: GroupCardProps) {
   const isAdmin = group.name === "Admin";
   const isBasic = builtIn && group.name === "Basic";
   const isSyncing = !group.is_up_to_date;
-  // a default group has only members, so no `manage` — `manage_members` still opens it
   const canManage = can(group, "manage");
   const canManageMembers = can(group, "manage_members");
 
@@ -74,8 +73,6 @@ function GroupCard({ group }: GroupCardProps) {
             prominence="tertiary"
             tooltip={t("card.viewGroup.label")}
             disabled={!canManageMembers}
-            // Repeats the card's action: a click bubbles to the card's
-            // `openGroup`, and the card is the tab stop.
             tabIndex={-1}
           >
             {formatMemberCount(group.active_member_count, t)}

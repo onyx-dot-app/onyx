@@ -65,14 +65,11 @@ def admin_search(
             query=query,
             filters=final_filters,
             num_to_retrieve=NUM_RETURNED_HITS,
-            # Admin search should expose hidden documents so admins can inspect
-            # / unhide them.
             include_hidden=True,
         )
 
     documents = SearchDoc.from_chunks_or_sections(matching_chunks)
 
-    # Deduplicate documents by id
     deduplicated_documents: list[SearchDoc] = []
     seen_documents: set[str] = set()
     for document in documents:
@@ -85,9 +82,8 @@ def admin_search(
 @basic_router.get("/valid-tags")
 def get_tags(
     match_pattern: str | None = None,
-    # If this is empty or None, then tags for all sources are considered
     sources: list[DocumentSource] | None = None,
-    allow_prefix: bool = True,  # This is currently the only option
+    allow_prefix: bool = True,
     limit: int = 50,
     user: User = Depends(require_permission(Permission.READ_SEARCH)),
     db_session: Session = Depends(get_session),
@@ -101,7 +97,6 @@ def get_tags(
     value_prefix = match_pattern
     require_both_to_match = False
 
-    # split on = to allow the user to type in "author=bob"
     EQUAL_PAT = "="
     if match_pattern and EQUAL_PAT in match_pattern:
         split_pattern = match_pattern.split(EQUAL_PAT)

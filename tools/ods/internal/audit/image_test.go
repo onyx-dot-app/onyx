@@ -16,8 +16,6 @@ func TestImageFindingsFromResults(t *testing.T) {
 	res := models.VulnerabilityResults{
 		Results: []models.PackageSource{
 			{
-				// Container scans report a layer/package path here; image
-				// findings should override it with the image ref.
 				Source: models.SourceInfo{Path: "sha256:deadbeef"},
 				Packages: []models.PackageVulns{
 					{

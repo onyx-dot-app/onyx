@@ -48,12 +48,9 @@ func loadVectors(t *testing.T) vectorFile {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The vectors are shared with the proxy tests. Keep the copy equal once
-	// the proxy file is in this tree.
 	backend := filepath.Join("..", "..", "..", "backend", "tests", "unit", "sandbox_proxy", "signed_identity_vectors.json")
 	switch other, err := os.ReadFile(backend); {
 	case errors.Is(err, os.ErrNotExist):
-		// The proxy file is not in this tree yet.
 	case err != nil:
 		t.Fatalf("read %s: %v", backend, err)
 	case !bytes.Equal(other, raw):
@@ -91,7 +88,7 @@ func TestSharedVectors(t *testing.T) {
 		case "other":
 			s = other
 		default:
-			continue // HS256: the relay never signs it.
+			continue
 		}
 		tok := s.SignRaw([]byte(c.HeaderJSON), []byte(c.ClaimsJSON))
 		parts := strings.Split(tok, ".")
@@ -223,7 +220,6 @@ func TestHeadStripAndStamp(t *testing.T) {
 		t.Fatalf("stamped head\n got %q\nwant %q", got, want)
 	}
 
-	// CONNECT and Upgrade keep their Connection header.
 	h, _ = readHead(t, "CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\nProxy-Connection: keep-alive\r\n\r\n")
 	h.Stamp("T")
 	if s := string(h.Bytes()); !strings.Contains(s, "Proxy-Connection: keep-alive") || strings.Contains(s, "Connection: close") || strings.Contains(s, SessionHintHeader) {
@@ -234,7 +230,6 @@ func TestHeadStripAndStamp(t *testing.T) {
 	if s := string(h.Bytes()); !strings.Contains(s, "Connection: Upgrade") {
 		t.Fatalf("upgrade head %q", s)
 	}
-	// A hint with control bytes is dropped.
 	evil := base64.StdEncoding.EncodeToString([]byte("a\r\nX-Evil: 1:p"))
 	h, _ = readHead(t, "CONNECT h:443 HTTP/1.1\r\nProxy-Authorization: Basic "+evil+"\r\n\r\n")
 	h.Stamp("T")
@@ -306,7 +301,7 @@ func (u *upstream) serve(c net.Conn) {
 	u.mu.Unlock()
 	if strings.HasPrefix(head.String(), "CONNECT ") {
 		_, _ = io.WriteString(c, "HTTP/1.1 200 Connection established\r\n\r\n")
-		_, _ = io.Copy(c, br) // echo the tunnel
+		_, _ = io.Copy(c, br)
 		return
 	}
 	_, _ = io.WriteString(c, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
@@ -422,7 +417,6 @@ func TestCloseAll(t *testing.T) {
 		}
 		_ = c.Close()
 	}
-	// The listener stays: a new connection works.
 	c, err := net.Dial("unix", sock)
 	if err != nil {
 		t.Fatal(err)
@@ -473,7 +467,6 @@ func TestFDsFlatAfterManyConnections(t *testing.T) {
 			}
 			_, _ = io.Copy(io.Discard, resp.Body)
 		} else {
-			// A client that sends a CONNECT and goes away.
 			_, _ = io.WriteString(c, "CONNECT x:443 HTTP/1.1\r\n\r\n")
 		}
 		_ = c.Close()
@@ -563,7 +556,6 @@ func TestRegistrar(t *testing.T) {
 	}
 }
 
-// connect opens a CONNECT tunnel through the relay.
 func connect(t *testing.T, sock string) net.Conn {
 	t.Helper()
 	c, err := net.Dial("unix", sock)
@@ -577,7 +569,6 @@ func connect(t *testing.T, sock string) net.Conn {
 	return c
 }
 
-// closeConn records whether Close was called.
 type closeConn struct {
 	net.Conn
 	closed chan struct{}
@@ -641,7 +632,6 @@ func TestConnectionCap(t *testing.T) {
 	}
 	_ = a.Close()
 	waitFor(t, func() bool { return r.Live(vm.SandboxID) == 1 })
-	// A slot is free again. The relay may still be freeing it, so retry.
 	waitFor(t, func() bool {
 		c, err := net.Dial("unix", sock)
 		if err != nil {
@@ -699,7 +689,6 @@ func TestNodeConnectionCap(t *testing.T) {
 	})
 }
 
-// flakyListener fails its first Accept calls with a passing error.
 type flakyListener struct {
 	net.Listener
 	fails int
@@ -880,7 +869,6 @@ func TestRegistrarRunObservesEachResult(t *testing.T) {
 		BaseURL: srv.URL, Secret: "s", Signer: NewSigner("node-a", "node-a-1", key),
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Interval: time.Millisecond, Retry: time.Millisecond,
 		Observe: func(err error) {
-			// Never block Run: only the first results are checked.
 			select {
 			case results <- err:
 			default:

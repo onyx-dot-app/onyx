@@ -46,9 +46,6 @@ def _make_tool_call_info(
     )
 
 
-# ---- _extract_referenced_file_descriptors tests ----
-
-
 def test_returns_empty_when_no_generated_files() -> None:
     tool_call = _make_tool_call_info(generated_files=None)
     result = _extract_referenced_file_descriptors([tool_call], "some message")
@@ -91,7 +88,6 @@ def test_extracts_referenced_file() -> None:
 def test_generated_spreadsheet_is_tabular_without_system_mime_types(
     monkeypatch: MonkeyPatch,
 ) -> None:
-    # Simulate a server image without /etc/mime.types.
     monkeypatch.setattr("mimetypes.guess_type", lambda *_a, **_k: (None, None))
     file_id = "xlsx-123"
     files = [

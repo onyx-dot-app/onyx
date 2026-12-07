@@ -3,7 +3,6 @@ import { act, render, screen } from "@tests/setup/test-utils";
 import WindowedRow from "@/lib/chatScroll/components/WindowedRow";
 import { ScrollContainerProvider } from "@/lib/chatScroll/components/ScrollContainerContext";
 
-// Distance from the row to the scroll container's viewport.
 const ROW_DISTANCE_PX = 400;
 
 const resizeCallbacks = new Map<Element, () => void>();
@@ -16,12 +15,10 @@ beforeEach(() => {
   resizeCallbacks.clear();
   resizeTargets.length = 0;
   intersectionObservers = 0;
-  // Native scroll anchoring, so rows make no scroll corrections.
   Object.defineProperty(window, "CSS", {
     value: { supports: () => true },
     configurable: true,
   });
-  // Reports the row as near when its distance fits in the observer's margin.
   global.IntersectionObserver = class {
     constructor(
       private readonly callback: IntersectionObserverCallback,
@@ -87,7 +84,6 @@ test("a row mounted while the chat was short stays mounted once the chat grows",
   Object.defineProperty(root, "clientHeight", { get: () => height });
   render(<Chat root={root} />);
   expect(screen.queryByText("First message")).not.toBeInTheDocument();
-  // The rows share one observer of the container.
   expect(intersectionObservers).toBe(1);
   expect(resizeTargets.filter((target) => target === root)).toHaveLength(1);
 

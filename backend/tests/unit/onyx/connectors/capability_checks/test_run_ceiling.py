@@ -21,9 +21,6 @@ class _StubCheck(CapabilityCheck):
 def test_ceiling_sums_distinct_guards_once_plus_instantiation_slack(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # Precondition.
-    # Two capabilities mirror one check (a single execution at run time), plus
-    # one check on the default hang guard.
     checks = [
         _StubCheck(
             capability=CredentialCapability.DOC_PERMISSION_SYNC,
@@ -45,14 +42,9 @@ def test_ceiling_sums_distinct_guards_once_plus_instantiation_slack(
     ]
     monkeypatch.setattr(runner, "get_capability_checks", lambda _source: checks)
 
-    # Under test.
     ceiling = runner.capability_check_run_ceiling_seconds(DocumentSource.SLACK)
     lease = runner.capability_check_run_lease(DocumentSource.SLACK)
 
-    # Postcondition.
-    # One slack unit for instantiation, the mirrored guard counted once, and one
-    # default guard. The lease spans instantiation plus the slowest single
-    # check, not the sum.
     assert ceiling == 2 * runner.CAPABILITY_CHECK_TIMEOUT_SECONDS + 100
     assert lease == timedelta(
         seconds=2 * runner.CAPABILITY_CHECK_TIMEOUT_SECONDS

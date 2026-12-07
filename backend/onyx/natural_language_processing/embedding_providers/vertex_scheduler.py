@@ -33,8 +33,6 @@ class VertexRetrySettings(BaseModel):
     stop_check_interval_seconds: float = 5.0
     backoff_base_seconds: float = 0.25
     backoff_max_seconds: float = 16.0
-    # After this, the request policy takes over the rate limit with its own,
-    # longer schedule.
     rate_limit_retry_budget_seconds: float = 60.0
     transient_error_tries: int = 3
 
@@ -47,8 +45,6 @@ def is_transient_vertex_error(error: BaseException) -> bool:
     import aiohttp
     from google.genai import errors as genai_errors
 
-    # Timeouts are not transient: each one already waited the full timeout.
-    # Some aiohttp timeouts are connection errors too.
     if isinstance(error, TimeoutError):
         return False
     if isinstance(error, genai_errors.ServerError):
@@ -158,7 +154,6 @@ class VertexRequestScheduler:
         return self._process_limit
 
     def model_limit(self, project_location_model: str) -> AdaptiveSemaphore:
-        # Vertex counts quota per project and base model.
         with self._lock:
             limit = self._model_limits.get(project_location_model)
             if limit is None:
@@ -180,7 +175,6 @@ class VertexRequestScheduler:
         model_slot = _ModelSlot(
             limit, partial(self._acquire_unless_stopped, limit, policy.should_stop)
         )
-        # Outside the policy, so its wait limit does not count the slot wait.
         await model_slot.acquire()
         try:
             clock = _WaitClock()

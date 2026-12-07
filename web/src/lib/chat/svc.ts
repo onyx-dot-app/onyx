@@ -46,8 +46,6 @@ export async function fetchChatFile(
   const { method, suffix } = CHAT_FILE_VARIANT_REQUEST[variant];
   const response = await fetch(
     `${CHAT_FILE_PREFIX}/${encodeURIComponent(fileId)}${suffix}`,
-    // The server marks a GET file immutable; the default cache mode reuses
-    // it and fetches a failed load again.
     { method, signal }
   );
 

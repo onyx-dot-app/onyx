@@ -31,12 +31,8 @@ def fetch_chunk_counts_for_user_files(
 
     results = db_session.execute(stmt).all()
 
-    # Create a dictionary of user_file_id to chunk_count
     chunk_counts = {str(row.id): row.chunk_count or 0 for row in results}
 
-    # Return a list of tuples, preserving `None` for documents not found or with
-    # an unknown chunk count. Callers should handle the `None` case and fall
-    # back to an existence check against the vector DB if necessary.
     return [
         (user_file_id, chunk_counts.get(user_file_id, 0))
         for user_file_id in user_file_ids
@@ -47,7 +43,6 @@ def calculate_user_files_token_count(file_ids: list[UUID], db_session: Session) 
     """Calculate total token count for specified files"""
     total_tokens = 0
 
-    # Get tokens from individual files
     if file_ids:
         file_tokens = (
             db_session.query(func.sum(UserFile.token_count))
@@ -179,7 +174,6 @@ def fetch_user_file_ids_needing_sync(db_session: Session) -> Sequence[UUID]:
                     or_(
                         UserFile.needs_project_sync.is_(True),
                         UserFile.needs_persona_sync.is_(True),
-                        # re-enqueue un-reconciled files so the reconciler retries
                         UserFile.secondary_reconcile_pending.is_(True),
                     ),
                     UserFile.status == UserFileStatus.COMPLETED,
@@ -268,11 +262,6 @@ def fetch_user_files_with_access_relationships(
         .filter(UserFile.id.in_(user_file_ids))
         .all()
     )
-
-
-# Port scope helpers. The port threads document ids as `str` (a user file's doc id is
-# `str(UserFile.id)`), so these accept/return `str` and convert to UUID for the query;
-# ordering is by UUID value and every bound converts the same way.
 
 
 def fetch_port_scope_user_ids(db_session: Session) -> list[UUID]:
@@ -519,7 +508,6 @@ def prepare_chat_file_inputs(
     descriptors: list[FileDescriptor], db_session: Session
 ) -> list[ChatFileInput]:
     """Capture processing status before reading attachment content."""
-    # The lookup uses the canonical UUID string; clients may send other forms.
     canonical_ids: dict[str, str] = {}
     for descriptor in descriptors:
         raw_id = descriptor.get("user_file_id")
@@ -556,7 +544,6 @@ def fetch_recent_user_files(db_session: Session, user_id: UUID) -> list[UserFile
         .filter(UserFile.user_id == user_id)
         .filter(UserFile.status != UserFileStatus.FAILED)
         .filter(UserFile.status != UserFileStatus.DELETING)
-        # Incognito uploads live only inside their session, never in recents.
         .filter(UserFile.incognito.is_(False))
         .order_by(UserFile.last_accessed_at.desc())
         .all()

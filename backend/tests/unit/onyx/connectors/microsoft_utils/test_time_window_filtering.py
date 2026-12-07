@@ -29,7 +29,6 @@ from onyx.connectors.microsoft_utils.graph_client import GraphApiClient
 GRAPH_API_BASE = "https://graph.microsoft.com/v1.0"
 DRIVE_ID = "fake-drive-id"
 
-# The incremental window: "everything that changed since the last run".
 START = datetime(2026, 3, 1, tzinfo=timezone.utc)
 END = datetime(2026, 3, 2, tzinfo=timezone.utc)
 
@@ -49,26 +48,19 @@ def _item(item_id: str, created: str | None, modified: str | None) -> dict[str, 
     return item
 
 
-# A file synced in during the window, carrying its original (much older)
-# modification date from the user's local filesystem.
 SYNCED_IN_ITEM = _item("synced-in", "2026-03-01T10:00:00Z", "2025-11-14T08:30:00Z")
 
-# A file that predates the window on both timestamps.
 UNCHANGED_ITEM = _item("unchanged", "2025-01-05T09:00:00Z", "2025-02-06T09:00:00Z")
 
-# A file created in the window and modified after it closed.
 STRADDLING_ITEM = _item("straddling", "2026-03-01T12:00:00Z", "2026-03-03T09:00:00Z")
 
-# A file that landed after the window closed.
 AFTER_WINDOW_ITEM = _item(
     "after-window", "2026-03-05T10:00:00Z", "2026-03-05T10:00:00Z"
 )
 
-# Files whose latest change sits exactly on a bound.
 AT_START_ITEM = _item("at-start", "2026-03-01T00:00:00Z", "2025-12-01T00:00:00Z")
 AT_END_ITEM = _item("at-end", "2026-02-01T00:00:00Z", "2026-03-02T00:00:00Z")
 
-# A file Graph returned without either timestamp.
 NO_TIMESTAMPS_ITEM = _item("no-timestamps", None, None)
 
 ALL_ITEMS = [
@@ -143,14 +135,12 @@ def _one_delta_page_ids(client: GraphApiClient, window: Window) -> list[str]:
     ]
 
 
-# Each item source applies the same window filter, so they get the same cases.
 ITEM_SOURCES = [
     pytest.param(_paged_ids, id="iter_drive_items_paged"),
     pytest.param(_delta_pages_ids, id="iter_delta_pages"),
     pytest.param(_one_delta_page_ids, id="fetch_drive_delta_checkpoint_page"),
 ]
 
-# (window, ids expected out of ALL_ITEMS). Order follows ALL_ITEMS.
 WINDOW_CASES = [
     pytest.param(
         (START, END),

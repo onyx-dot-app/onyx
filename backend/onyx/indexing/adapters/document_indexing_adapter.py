@@ -100,9 +100,6 @@ class DocumentIndexingBatchAdapter(IndexingBatchAdapter):
             )
 
             if not context:
-                # even though we didn't actually index anything, we should still
-                # mark them as "completed" for the CC Pair in order to make the
-                # counts match
                 mark_document_as_indexed_for_cc_pair__no_commit(
                     connector_id=self.index_attempt_metadata.connector_id,
                     credential_id=self.index_attempt_metadata.credential_id,
@@ -169,7 +166,6 @@ class DocumentIndexingBatchAdapter(IndexingBatchAdapter):
         """Do all DB lookups once and return a per-chunk enricher."""
         _enrich_start = time.monotonic()
         updatable_ids = [doc.id for doc in context.updatable_docs]
-        # A concurrent delete would leave the written chunks with no row.
         missing_ids = set(updatable_ids) - filter_existing_document_ids(
             db_session, updatable_ids
         )
@@ -252,11 +248,6 @@ class DocumentIndexingBatchAdapter(IndexingBatchAdapter):
         result: dict[str, list[int]] = {}
 
         for doc in documents:
-            # The raw id first: resolving it refreshes the cache on a miss,
-            # so it recovers an ancestry docfetching had to fall back on. Its
-            # fallback is the SOURCE node, which reads here as a document that
-            # really sits at the root. Only a document rebuilt from its stored
-            # row has no raw id, and that one carries the resolved id instead.
             if (
                 doc.parent_hierarchy_raw_node_id is None
                 and doc.parent_hierarchy_node_id is not None
@@ -295,20 +286,12 @@ class DocumentIndexingBatchAdapter(IndexingBatchAdapter):
         ids_to_new_created_at = {}
         for doc in context.updatable_docs:
             last_modified_ids.append(doc.id)
-            # doc_updated_at is the source's idea (on the other end of the connector)
-            # of when the doc was last modified. It marks the version in the
-            # PRESENT index, so a failed write keeps the old one and is
-            # retried, and a FUTURE write does not set it: a FUTURE attempt
-            # that fails before the swap leaves PRESENT with the old version.
             if (
                 doc.doc_updated_at is not None
                 and doc.id not in failed_document_ids
                 and not index_to_secondary
             ):
                 ids_to_new_updated_at[doc.id] = doc.doc_updated_at
-            # doc_created_at is written to the index on this path; persist it so the
-            # DB reflects that this doc's creation time is collected (the backfill
-            # sweep keys off doc_created_at IS NULL).
             if doc.doc_created_at is not None:
                 ids_to_new_created_at[doc.id] = doc.doc_created_at
 
@@ -324,21 +307,12 @@ class DocumentIndexingBatchAdapter(IndexingBatchAdapter):
             document_ids=last_modified_ids, db_session=db_session
         )
 
-        # Only for documents the index actually took. A failed write left the
-        # old chunks in place, so committing the new count would describe an
-        # index state that does not exist - the same reason the content hash
-        # below is written only for confirmed writes.
         update_docs_chunk_count__no_commit(
             document_ids=[i for i in updatable_ids if i not in failed_document_ids],
             doc_id_to_chunk_count=enrichment.doc_id_to_new_chunk_cnt,
             db_session=db_session,
         )
 
-        # these documents can now be counted as part of the CC Pairs
-        # document count, so we need to mark them as indexed
-        # NOTE: even documents we skipped since they were already up
-        # to date should be counted here in order to maintain parity
-        # between CC Pair and index attempt counts
         mark_document_as_indexed_for_cc_pair__no_commit(
             connector_id=self.index_attempt_metadata.connector_id,
             credential_id=self.index_attempt_metadata.credential_id,
@@ -346,7 +320,6 @@ class DocumentIndexingBatchAdapter(IndexingBatchAdapter):
             db_session=db_session,
         )
 
-        # save the chunk boost components to postgres
         update_chunk_boost_components__no_commit(
             chunk_data=updatable_chunk_data, db_session=db_session
         )

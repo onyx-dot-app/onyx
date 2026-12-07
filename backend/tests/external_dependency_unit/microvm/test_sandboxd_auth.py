@@ -103,7 +103,6 @@ def test_create_sends_a_new_random_key_and_stores_it(
     assert raw is not None
     assert key not in caplog.text and key not in repr(placed)
 
-    # A repeat wake returns the VM and its key without a Create.
     again = _wake(shared_cache, tenant_cache, client_factory, first)
     assert again.sandboxd_key == placed.sandboxd_key
     assert len(node.agent.create_requests) == 2
@@ -147,7 +146,6 @@ def test_guest_unreachable_after_retries_does_not_try_another_node(
     assert exc.value.extra is not None
     assert exc.value.extra["reason"] == HostAgentErrorReason.GUEST_UNREACHABLE.value
     assert second.agent.create_calls == 0
-    # The VM runs on the first node; its key stays for a later retry.
     assert get_sandbox_daemon_key(tenant_cache, sandbox_id, attempt=1) is not None
 
 
@@ -160,7 +158,6 @@ def test_key_rejected_stops_the_vm_and_creates_the_next_attempt(
 ) -> None:
     node = add_node(_node("rejected"))
     sandbox_id = new_sandbox_id()
-    # A VM of this attempt whose daemon holds another key.
     stale = node.agent.add_vm(
         sandbox_id=str(sandbox_id), tenant_id=TENANT_ID, attempt=1, daemon_key="k" * 64
     )
@@ -225,7 +222,6 @@ def test_init_carries_the_key_and_scratch_size(
     assert request.sandbox_id == str(sandbox_id)
     assert dict(request.env) == {"A": "1"} and list(request.session_ids) == ["s1"]
     assert 32 <= len(request.entropy) <= 4096
-    # Health needs no key.
     health = SandboxDaemonClient(
         client_factory.client(placed.node.address).channel,
         sandbox_id=str(sandbox_id),
@@ -262,7 +258,6 @@ def test_key_not_set_makes_the_vm_unusable(
     assert node.agent.stop_calls == [(str(sandbox_id), 1, placed.vm.generation)]
     assert get_sandbox_placement(tenant_cache, sandbox_id) is None
     assert get_sandbox_daemon_key(tenant_cache, sandbox_id, attempt=1) is None
-    # The next wake starts the next attempt.
     assert _wake(
         shared_cache, tenant_cache, client_factory, sandbox_id, exc.value.attempt
     ).created
@@ -288,7 +283,6 @@ def test_daemon_errors_are_typed(
     assert daemon_exc.value.reason is SandboxDaemonErrorReason.UNAUTHENTICATED
     assert daemon_exc.value.vm_unusable
 
-    # The pass-through refuses SetKey; the client has no SetKey call.
     with pytest.raises(grpc.RpcError) as rpc_exc:
         sandboxd_pb2_grpc.SandboxdStub(channel).SetKey(
             sandboxd_pb2.SetKeyRequest(key="k" * 64),

@@ -96,8 +96,6 @@ def test_findings_turned_off_during_a_run_are_not_kept(
     )
     second: _UsersCheck = _UsersCheck()
     second.check_id = "users_check_2"
-    # Checks run side by side; the second runs after the first, so the setting
-    # is read for them in this order.
     second.depends_on = ("users_check",)
 
     results: list[CapabilityCheckResult] = run_capability_checks(
@@ -121,7 +119,6 @@ def test_with_findings_off_cached_findings_are_not_reused() -> None:
     apply_cached_result(state, _cached())
 
     assert state.findings == []
-    # Creation would otherwise store them in the pair's report.
     assert cached_check_result(check, _cached()).findings == []
 
 

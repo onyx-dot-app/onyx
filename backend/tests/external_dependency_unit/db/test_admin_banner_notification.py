@@ -26,8 +26,6 @@ def _clear_banner_between_tests(
     db_session: Session,  # noqa: ARG001 (initializes the DB engine before the KV clear)
     tenant_context: None,  # noqa: ARG001 (keeps the KV clear inside the test tenant)
 ) -> Generator[None, None, None]:
-    # The banner is one global KV value in the shared default tenant, so a leak
-    # would synthesize a stray notification in every other test's read path.
     clear_admin_banner()
     try:
         yield
@@ -110,7 +108,6 @@ def test_upsert_wipes_prior_rows_so_edit_reshows(
         db_session,
     )
     assert edited.title == "v2 title"
-    # The dismissed row is gone after the edit, so the reader re-materializes it.
     assert _system_announcements(admin, db_session) == []
 
     ensure_system_announcement_notification(admin, db_session)
@@ -133,7 +130,6 @@ def test_delete_clears_banner_and_notifications(
 
     assert get_admin_banner() is None
     assert _system_announcements(admin, db_session) == []
-    # A later read no longer re-creates it.
     ensure_system_announcement_notification(admin, db_session)
     assert _system_announcements(admin, db_session) == []
 

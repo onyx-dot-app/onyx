@@ -124,7 +124,6 @@ def submit_targeted_reindex(
             % (len(target_specs_in), MAX_TARGETS_PER_REQUEST),
         )
 
-    # GATE 2 after resolution — error_ids expand into cc_pairs the caller never named
     if not verify_user_can_manage_all_cc_pairs(
         {spec.cc_pair_id for spec in target_specs_in},
         db_session,
@@ -147,15 +146,8 @@ def submit_targeted_reindex(
         raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, str(e))
 
     tenant_id = get_current_tenant_id()
-    # Keeps check_for_indexing, which runs the stale-job validator, scheduled
-    # for this tenant until a lost task's job reaches its deadline.
     maybe_mark_tenant_active(tenant_id, caller="targeted_reindex")
     try:
-        # Route to the existing PRIMARY queue. The design has the trigger
-        # task running on the primary worker that already owns the
-        # indexing scheduler. Per-cc-pair fan-out (connector fetch +
-        # docprocessing) hands off to the existing docfetching/
-        # docprocessing queues from inside the task body.
         client_app.send_task(
             OnyxCeleryTask.TARGETED_REINDEX_TASK,
             expires=TARGETED_REINDEX_TASK_EXPIRES,
@@ -196,7 +188,6 @@ def get_targeted_reindex_status(
     if job is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Job not found.")
 
-    # GATE 2 by submitter, not cc_pair: the submit gate already bounded what they started
     if (
         has_permission(user, Permission.MANAGE_CONNECTORS)
         is not PermissionAuthority.GLOBAL

@@ -18,11 +18,7 @@ from onyx.tools.tool_implementations.open_url.onyx_web_crawler import (
 from onyx.utils.playwright_fetch import RenderedPage
 
 SUCCESS_HTML = "<html><head><title>Real Page</title></head><body><p>Hello world, this is real content from the page after rendering.</p></body></html>"
-# Empty rendered page — what we'd get if Playwright navigation produced nothing
-# parseable (e.g. CF challenge hung past our grace period and was never replaced).
 EMPTY_HTML = "<html><body></body></html>"
-# Realistic-ish CF challenge interstitial. The marker that triggers detection
-# is the script src referencing `challenges.cloudflare.com`.
 CF_CHALLENGE_HTML = """<html>
 <head><title>Just a moment...</title></head>
 <body>
@@ -56,11 +52,6 @@ def _ok_rendered() -> RenderedPage:
         last_modified=None,
         status=200,
     )
-
-
-# ---------------------------------------------------------------------------
-# Fallback-trigger tests: which responses cause us to invoke Playwright?
-# ---------------------------------------------------------------------------
 
 
 @patch("onyx.tools.tool_implementations.open_url.onyx_web_crawler.fetch_rendered_html")
@@ -127,11 +118,6 @@ def test_4xx_with_server_cloudflare_triggers_playwright_fallback(
     mock_render.assert_called_once()
 
 
-# ---------------------------------------------------------------------------
-# Conservatism: don't fire Playwright when there's no reason to.
-# ---------------------------------------------------------------------------
-
-
 @patch("onyx.tools.tool_implementations.open_url.onyx_web_crawler.fetch_rendered_html")
 @patch("onyx.tools.tool_implementations.open_url.onyx_web_crawler.ssrf_safe_get")
 def test_2xx_skips_playwright_fallback(
@@ -182,11 +168,6 @@ def test_500_without_cloudflare_signals_skips_playwright_fallback(
     OnyxWebCrawler()._fetch_url("https://example.com/")
 
     mock_render.assert_not_called()
-
-
-# ---------------------------------------------------------------------------
-# Feature flag and fallback failure behavior.
-# ---------------------------------------------------------------------------
 
 
 @patch("onyx.tools.tool_implementations.open_url.onyx_web_crawler.fetch_rendered_html")
@@ -311,15 +292,9 @@ def test_bare_403_without_cf_signals_yields_generic_403_reason(
 
     result = OnyxWebCrawler()._fetch_url("https://example.com/")
 
-    mock_render.assert_called_once()  # fallback still tried
+    mock_render.assert_called_once()
     assert not result.scrape_successful
     assert result.failure_reason == FailureReason.HTTP_403_BLOCKED
-
-
-# ---------------------------------------------------------------------------
-# Failure-reason coverage on non-CF paths: every failure path should set
-# `failure_reason` so the open_url tool can pass it to the LLM.
-# ---------------------------------------------------------------------------
 
 
 @patch("onyx.tools.tool_implementations.open_url.onyx_web_crawler.ssrf_safe_get")
@@ -384,13 +359,6 @@ def test_bare_403_with_fallback_disabled_yields_generic_403_reason(
 
     assert not result.scrape_successful
     assert result.failure_reason == FailureReason.HTTP_403_BLOCKED
-
-
-# ---------------------------------------------------------------------------
-# The fallback path routes through the helper module so existing tests that
-# patch `ssrf_safe_get` directly continue to work; this test exists to lock
-# in the import name we expose for monkey-patching.
-# ---------------------------------------------------------------------------
 
 
 def test_fetch_rendered_html_is_importable_from_crawler_module() -> None:

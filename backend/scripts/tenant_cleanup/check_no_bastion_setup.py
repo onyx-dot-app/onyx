@@ -32,7 +32,6 @@ def check_kubectl_access() -> bool:
         if result.returncode == 0:
             print(f"✅ kubectl is installed: {result.stdout.strip()}")
 
-            # Try to access cluster
             result = subprocess.run(
                 ["kubectl", "get", "ns"],
                 capture_output=True,
@@ -78,14 +77,14 @@ def check_worker_pods() -> tuple[bool, list[str]]:
         lines = result.stdout.strip().split("\n")
         worker_pods = []
 
-        for line in lines[1:]:  # Skip header
+        for line in lines[1:]:
             if "celery-worker-user-file-processing" in line and "Running" in line:
                 pod_name = line.split()[0]
                 worker_pods.append(pod_name)
 
         if worker_pods:
             print(f"✅ Found {len(worker_pods)} running worker pod(s):")
-            for pod in worker_pods[:3]:  # Show first 3
+            for pod in worker_pods[:3]:
                 print(f"   - {pod}")
             if len(worker_pods) > 3:
                 print(f"   ... and {len(worker_pods) - 3} more")
@@ -93,7 +92,7 @@ def check_worker_pods() -> tuple[bool, list[str]]:
         else:
             print("❌ No running celery-worker-user-file-processing pods found")
             print("   Available pods:")
-            for line in lines[1:6]:  # Show first 5 pods
+            for line in lines[1:6]:
                 print(f"   {line}")
             return False, []
 
@@ -143,7 +142,6 @@ def check_pod_db_access(pod_name: str) -> dict:
     }
 
     try:
-        # Check for control plane DB env vars
         result = subprocess.run(
             ["kubectl", "exec", pod_name, "--", "env"],
             capture_output=True,
@@ -154,7 +152,6 @@ def check_pod_db_access(pod_name: str) -> dict:
         if result.returncode == 0:
             env_output = result.stdout
 
-            # Check control plane access
             if any(
                 var in env_output
                 for var in [
@@ -170,7 +167,6 @@ def check_pod_db_access(pod_name: str) -> dict:
                 )
                 print("   (This might be okay if they're dynamically loaded)")
 
-            # Check data plane access
             if any(
                 var in env_output
                 for var in ["POSTGRES_URI", "POSTGRES_HOST", "DATABASE_URL"]
@@ -220,11 +216,9 @@ def main() -> None:
 
     all_checks_passed = True
 
-    # 1. Check kubectl access
     if not check_kubectl_access():
         all_checks_passed = False
 
-    # 2. Check for worker pods
     has_pods, worker_pods = check_worker_pods()
     if not has_pods:
         all_checks_passed = False
@@ -232,23 +226,18 @@ def main() -> None:
         print_header("SETUP VERIFICATION FAILED")
         sys.exit(1)
 
-    # Use first worker pod for remaining checks
     test_pod = worker_pods[0]
 
-    # 3. Check exec permissions
     if not check_pod_exec_permission(test_pod):
         all_checks_passed = False
 
-    # 4. Check database access
     db_checks = check_pod_db_access(test_pod)
     if not db_checks["data_plane"]:
         all_checks_passed = False
 
-    # 5. Check required scripts
     if not check_required_scripts():
         all_checks_passed = False
 
-    # Summary
     print_header("VERIFICATION SUMMARY")
 
     if all_checks_passed and db_checks["control_plane"]:

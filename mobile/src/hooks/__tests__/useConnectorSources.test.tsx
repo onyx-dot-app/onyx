@@ -22,11 +22,6 @@ const CONNECTOR_ROWS = [
   { has_successful_run: true, source: "notion", status: "ACTIVE" },
 ];
 
-/*
- * `/settings` is stubbed rather than `useWorkspaceSettings`, because what the hook keys off is that
- * hook's own defaulting: an outage leaves `vector_db_enabled` at its optimistic `true` while
- * `isPending` goes false, and stubbing above that layer can't tell an outage from a `true` answer.
- */
 type SettingsOutcome =
   { kind: "ok"; vectorDb: boolean } | { kind: "pending" } | { kind: "error" };
 
@@ -89,10 +84,6 @@ describe("useConnectorSources", () => {
   });
 
   it("waits for the setting rather than guessing at it", async () => {
-    /*
-     * The whole `/manage` router answers 501 without a vector DB, and the retry doubles it — so a
-     * guess here costs those deployments two failed requests on every launch.
-     */
     mockApi({ kind: "pending" });
 
     renderSources();
@@ -112,7 +103,6 @@ describe("useConnectorSources", () => {
   });
 
   it("still offers federated connectors without a vector DB", async () => {
-    // Queried live rather than indexed, so they don't depend on the vector DB at all.
     mockApi({ kind: "ok", vectorDb: false }, [
       { id: 1, source: "federated_slack", name: "" },
     ]);

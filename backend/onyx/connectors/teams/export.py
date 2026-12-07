@@ -108,8 +108,6 @@ class ExportSource:
                 if message.replyToId is None:
                     roots[root_id] = message
         except requests.HTTPError as e:
-            # The channel walk records what each channel refuses, as it does
-            # for an app without the approval.
             if not is_export_refusal(e):
                 raise
             logger.warning(
@@ -171,8 +169,6 @@ class ExportSource:
                     exception=e,
                 )
                 return
-        # Every reply is younger than its root, so a root created inside the
-        # window has every reply changed inside it in the stream too.
         replies: list[Message] | None = (
             [message for message in messages if message.id != root_id]
             if root.created_date_time.timestamp() >= start

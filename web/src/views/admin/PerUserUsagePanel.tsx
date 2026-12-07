@@ -54,7 +54,6 @@ export default function PerUserUsagePanel({
   const locale = useLocale();
   const { usage, isLoading, error } = useUsageExport(timeRange);
   const [selectedEmail, setSelectedEmail] = useState<string | null>(null);
-  // `selectedEmail` stays set on close so the modal can animate out.
   const detailModal = useCreateModal();
 
   const users = usage?.users ?? [];
@@ -100,7 +99,6 @@ export default function PerUserUsagePanel({
       height="fit"
     >
       <Text font="heading-section">{t("panel.title")}</Text>
-      {/* Holds the selected period, so visual tests mask it. */}
       <Text
         font="secondary-body"
         color="text-03"

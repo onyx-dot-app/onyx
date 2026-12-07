@@ -14,7 +14,6 @@ class SearchPromptBudget:
             available_tokens = min(
                 available_tokens, budget.context_tokens - budget.safety_tokens
             )
-        # Completion limits include reasoning before the visible utility response.
         output_tokens = min(
             max_output_tokens,
             budget.max_output_tokens or max_output_tokens,
@@ -52,7 +51,6 @@ class SearchPromptBudget:
         if empty > self.input_tokens:
             return None
         lower, upper = 0, length
-        # Start at the observed token density, then bisect if the prefix differs.
         probe = (self.input_tokens - empty) * length // (full - empty)
         while upper - lower > 1:
             probe = max(lower + 1, min(probe, upper - 1))

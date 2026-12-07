@@ -290,7 +290,6 @@ def test_rekey_moves_the_row_the_caller_names() -> None:
         db_session.scalar.return_value = None
         mapping_query = MagicMock()
         locked = mapping_query.filter.return_value.with_for_update.return_value
-        # The unrelated active row sorts first.
         locked.all.return_value = [other_active, renamed]
         locked.one_or_none.return_value = None
         account_query = MagicMock()
@@ -338,8 +337,6 @@ def test_rekey_leaves_a_co_owners_subject_link_alone() -> None:
             previous_email="old@example.com",
         )
 
-    # Mocks do not evaluate filters, so assert the association query is scoped by
-    # subject as well as by row. Without it a co-owner's link moves too.
     sql = str(
         account_query.filter.call_args.args[1].compile(
             dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}
@@ -366,8 +363,6 @@ def test_rekey_declines_when_a_row_carries_another_identitys_subject() -> None:
         locked.all.return_value = [source]
         locked.one_or_none.return_value = None
         db_session.query.side_effect = [mapping_query, mapping_query]
-        # Address is free, but a subject outside this login's identities is
-        # attached to one of the candidate rows.
         db_session.scalar.side_effect = [None, "someone-elses-sub"]
 
         rekey_user_mapping_email(
@@ -459,9 +454,6 @@ def test_accept_invite_moves_every_link_off_a_row_this_identity_owns() -> None:
 
         accept_user_invite("User@Example.com", "tenant_new", [("google", "sub-123")])
 
-    # Mocks do not evaluate filters, so assert the association query is keyed by
-    # the owning row rather than by the presented identities. Keying by identity
-    # silently drops github below.
     association_filter = account_query.filter.call_args.args[-1]
     sql = str(
         association_filter.compile(
@@ -509,19 +501,14 @@ def test_accept_invite_leaves_a_former_holders_links_alone() -> None:
         account_query = MagicMock()
         account_query.filter.return_value.with_for_update.return_value.all.return_value = []
         db_session.query.side_effect = [mapping_query, account_query]
-        # The accepting user's subject links nowhere yet, so no row is provably
-        # theirs and nothing may be moved.
         db_session.execute.return_value.all.return_value = []
 
         accept_user_invite("user@example.com", "tenant_new", [("google", "sub-123")])
 
-    # The association table is never queried at all when no row is owned.
     assert db_session.query.call_count == 1
     created = db_session.add_all.call_args.args[0]
     assert [(a.oauth_name, a.account_id) for a in created] == [("google", "sub-123")]
     assert destination.active is True
-    # Deactivated to free the address, never deleted: the row and its subject
-    # links belong to whoever held the address before.
     db_session.delete.assert_not_called()
     assert stranger_mapping.active is False
 
@@ -542,7 +529,6 @@ def test_accept_invite_activates_the_row_for_the_accepted_address() -> None:
     ):
         db_session = session_ctx.return_value.__enter__.return_value
         mapping_query = MagicMock()
-        # The stale row sorts first, which is what the tenant-only predicate hit.
         mapping_query.filter.return_value.with_for_update.return_value.all.return_value = [
             stale_same_tenant,
             invitation,

@@ -105,7 +105,6 @@ describe("browser service", () => {
     socket.write(header);
     await closed;
     assert.equal(Buffer.concat(received).length, 0);
-    // The service still answers other connections.
     const reply = await call(service.socketPath, newChat(), "status");
     assert.equal(reply.ok, true);
   });
@@ -176,7 +175,6 @@ describe("browser service", () => {
     const chat = newChat();
     await ok(service.socketPath, chat, "open", { url: `${site.url}/busy-frame` });
     const ref = refFor((await ok(service.socketPath, chat, "snapshot")).text as string, 'button "Go"');
-    // The ad frame reloads once after the snapshot
     await new Promise((resolve) => setTimeout(resolve, 600));
     await ok(service.socketPath, chat, "act", { action: "click", ref });
     await ok(service.socketPath, chat, "waitFor", { text: "clicked", timeoutMs: 5_000 });
@@ -222,13 +220,11 @@ describe("browser service", () => {
       assert.equal(reopen.ok, false);
       if (!reopen.ok) assert.equal(reopen.error.code, "human_control");
 
-      // Reads still work.
       const snap = await ok(service.socketPath, chat, "snapshot");
       assert.match(snap.text as string, /Press me/);
       const status = await ok(service.socketPath, chat, "status");
       assert.equal((status.tabs as Array<TabJson>)[0]?.controller, "human");
 
-      // A new tab keeps the agent working, and the controlling viewer stays on its tab.
       const other = await ok(service.socketPath, chat, "open", { url: `${site.url}/second`, newTab: true });
       const otherId = (other.tab as TabJson).id;
       assert.notEqual(otherId, tabId);
@@ -258,7 +254,6 @@ describe("browser service", () => {
       });
       const read = call(service.socketPath, chat, "snapshot");
       const write = call(service.socketPath, chat, "act", { action: "click", selector: "#btn" });
-      // Let both calls reach the tab's queue behind the evaluation.
       await new Promise((resolve) => setTimeout(resolve, 300));
       viewer.send({ type: "takeControl" });
       await viewer.message("control", (m) => m.controller === "you");
@@ -352,7 +347,6 @@ describe("browser service", () => {
       await viewer.waitFor(() => viewer.frames.length >= 1);
       const first = viewer.frames[0]!;
       assert.equal(first.readUInt16BE(0), 0xffd8);
-      // Without an ack no other frame arrives on an animated page.
       await new Promise((resolve) => setTimeout(resolve, 700));
       assert.equal(viewer.frames.length, 1);
       viewer.send({ type: "ack" });
@@ -363,7 +357,6 @@ describe("browser service", () => {
       await new Promise((resolve) => setTimeout(resolve, 2_000));
       const count = viewer.frames.length - start;
       assert.ok(count >= 3, `too few frames: ${count}`);
-      // 100 ms ack pacing with three frames in Chromium's window caps near 30 fps.
       assert.ok(count <= 70, `ack pacing missing: ${count} frames in 2 s`);
     } finally {
       viewer.close();
@@ -425,7 +418,6 @@ describe("browser service", () => {
       const tab = (tabs.tabs as Array<TabJson>)[0]!;
       assert.equal(tabs.selected, tab.id);
       await viewer.message("control", (m) => m.controller === "you");
-      // A second window shows the same tab, though no agent made it current.
       const second = await ViewerClient.connect(service.socketPath, chat);
       second.autoAck = true;
       try {
@@ -484,7 +476,6 @@ describe("browser service", () => {
       await viewer.message("control", (m) => m.controller === "you");
       clickAt(viewer, center.x, center.y);
       const chooser = await viewer.message("fileChooser");
-      // The release arrives while the answer's path checks wait on the disk.
       viewer.sendAll([
         { type: "fileChooser", id: chooser.id, paths: ["browser-uploads/notes.txt"] },
         { type: "releaseControl" },
@@ -572,7 +563,6 @@ describe("browser service", () => {
     try {
       await ok(service.socketPath, chat, "open", { url: `${site.url}/download-storm` });
       await viewer.waitFor(() => viewer.messages.filter((m) => m.type === "download").length >= 20);
-      // Give the rest of the storm (4 s) time to arrive.
       await new Promise((resolve) => setTimeout(resolve, 4_000));
       assert.equal(viewer.messages.filter((m) => m.type === "download").length, 20);
       const saved = await NodeFSP.readdir(NodePath.join(service.sessionsRoot, chat, "downloads"));
@@ -699,7 +689,6 @@ describe("browser service", () => {
   test("a crashed tab closes so the agent can open another", async () => {
     const chat = newChat();
     await ok(service.socketPath, chat, "open", { url: `${site.url}/second?crash` });
-    // A raw CDP socket: a second Playwright client resets download behavior when it leaves.
     const targets = (await (await fetch(`${chrome.cdpUrl}/json/list`)).json()) as Array<{
       url: string;
       webSocketDebuggerUrl: string;
@@ -731,7 +720,6 @@ describe("browser service", () => {
       await viewer.message("viewport");
       const reply = await call(service.socketPath, chat, "navigate", { url: `${site.url}/long-name` });
       assert.equal(reply.ok, false);
-      // The budget can refuse the save, so the reply does not promise one.
       if (!reply.ok) assert.match(reply.error.message, /started a download instead of a page; a saved download appears in the chat.s downloads\/ folder/);
       const saved = await viewer.message("download");
       const name = saved.fileName as string;
@@ -747,9 +735,7 @@ describe("browser service", () => {
   test("a page with a huge title cannot cut the browser connection", async () => {
     const chat = newChat();
     await ok(service.socketPath, chat, "open", { url: `${site.url}/second` });
-    // Over Playwright's CDP message limit, if the title came back whole.
     await ok(service.socketPath, chat, "evaluate", { expression: "document.title = 'x'.repeat(3e8); 1" });
-    // A status read gives up after 250 ms, and this page is slow to answer.
     const deadline = Date.now() + 10_000;
     let title = "";
     while (title.length !== 512 && Date.now() < deadline) {

@@ -30,10 +30,8 @@ import (
 	"github.com/onyx-dot-app/onyx/microvm/internal/guestd/vsock"
 )
 
-// windowBytes is the HTTP/2 flow-control window of the gRPC server.
 const windowBytes = 16 << 20
 
-// version is set with -ldflags "-X main.version=...".
 var version = "dev"
 
 func main() {
@@ -148,8 +146,6 @@ func main() {
 		sys.ResetRelay = func() (bool, error) { return sysops.SignalPIDFile(pf) }
 	}
 	if *reportOrder >= 0 {
-		// Without the balloon (older templates) or page reporting in the
-		// kernel there is no knob; the VM then never returns free memory.
 		if err := sysops.SetPageReportingOrder(*reportOrder); err != nil {
 			log.Warn("set the page reporting order", "order", *reportOrder, "err", err)
 		} else {
@@ -195,8 +191,6 @@ func main() {
 	}
 }
 
-// baseEnv is the command env before Init: the defaults, the daemon's env
-// over them, then the command user's HOME, USER and LOGNAME.
 func baseEnv(environ []string, ident *commandIdentity) map[string]string {
 	base := maps.Clone(guestd.DefaultBaseEnv)
 	for _, kv := range environ {
@@ -218,7 +212,6 @@ func checkPorts(port uint, listen, browserBin string) error {
 	return nil
 }
 
-// splitList splits a comma-separated flag. An empty flag is an empty list.
 func splitList(s string) []string {
 	out := []string{}
 	for _, p := range strings.Split(s, ",") {
@@ -271,7 +264,6 @@ func run(log *slog.Logger, sys guestd.System, managed *guestd.ManagedConfig, rec
 			mounts = append(mounts, mp)
 		}
 	}
-	// The image's guest.env (proxy and CA settings) comes in as the daemon's env.
 	base := baseEnv(os.Environ(), ident)
 	srv, err := guestd.NewServer(guestd.Config{
 		Version: version, GrowMounts: mounts, StateFile: stateFile, BaseEnv: base, Managed: managed, Browser: br,
@@ -281,8 +273,6 @@ func run(log *slog.Logger, sys guestd.System, managed *guestd.ManagedConfig, rec
 		return err
 	}
 
-	// vsock (through the node agent), a Unix socket only the daemon user can
-	// open (tests), or TCP with TLS and a key file (containers).
 	ln, transport, err := listen(lc)
 	if err != nil {
 		return err
@@ -298,9 +288,6 @@ func run(log *slog.Logger, sys guestd.System, managed *guestd.ManagedConfig, rec
 			return fmt.Errorf("browser relay port %d: %w", browser.RelayPort, err)
 		}
 		defer func() { _ = bln.Close() }()
-		// Each connection goes to the service socket, or closes when no service
-		// runs. There is no idle timeout: a viewer gets no bytes while its tab
-		// does not change, and the host side ends the stream.
 		relay := &egressrelay.Relay{Dial: br.DialService, Log: log}
 		go func() {
 			if err := relay.Serve(bln); err != nil {

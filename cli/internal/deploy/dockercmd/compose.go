@@ -87,8 +87,6 @@ func (c *Compose) Command(dir string, env map[string]string, composeFiles []stri
 	return cmd
 }
 
-// commandFor generalizes Docker.Command to any binary needing the sudo/env
-// wrapping treatment.
 func (d *Docker) commandFor(name string, env map[string]string, args ...string) Command {
 	if !d.sudo {
 		return Command{Name: name, Args: args, Env: env}

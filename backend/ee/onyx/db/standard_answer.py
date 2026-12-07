@@ -151,10 +151,6 @@ def remove_standard_answer_category(
     try:
         db_session.commit()
     except IntegrityError:
-        # A concurrent write can attach an answer or a Slack config between the
-        # check above and this commit. Both association tables carry a foreign
-        # key to the category, so the delete is refused rather than leaving the
-        # new row dangling. Report it the same way the check does.
         db_session.rollback()
         raise OnyxError(
             OnyxErrorCode.RESOURCE_IN_USE,
@@ -295,7 +291,6 @@ def find_matching_standard_answers(
                 matching_standard_answers.append((standard_answer, match_group))
 
         else:
-            # Remove punctuation and split the keyword into individual words
             keyword_words = set(
                 "".join(
                     char
@@ -304,12 +299,10 @@ def find_matching_standard_answers(
                 ).split()
             )
 
-            # Remove punctuation and split the query into individual words
             query_words = "".join(
                 char for char in query.lower() if char not in string.punctuation
             ).split()
 
-            # Check if all of the keyword words are in the query words
             if standard_answer.match_any_keywords:
                 for word in query_words:
                     if word in keyword_words:

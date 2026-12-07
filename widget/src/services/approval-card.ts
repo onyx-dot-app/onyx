@@ -20,15 +20,12 @@ export const ICON_CHECK = html`<svg viewBox="0 0 16 16" fill="none" stroke="curr
 const ICON_X = html`<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M12 4L4 12M4 4l8 8"/></svg>`;
 export const ICON_CLOCK = html`<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.5"/><path d="M8 4.5V8l2.5 1.5"/></svg>`;
 
-// Rows of each request's arguments, built once instead of on each render
 const argumentRowCache = new WeakMap<ToolApprovalRequest, ArgumentRow[]>();
 
 /** The widget state one card reads, and its handlers. */
 export interface ApprovalCardView {
   submitting: boolean;
   failed: boolean;
-  // Expanded argument values, as `[approval id, key]` JSON, and cards that
-  // show all their rows, as `[approval id]` JSON
   expanded: ReadonlySet<string>;
   onDecide: (request: ToolApprovalRequest, decision: ApprovalDecision) => void;
   onToggle: (id: string) => void;

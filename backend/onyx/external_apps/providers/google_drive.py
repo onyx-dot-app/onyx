@@ -46,8 +46,6 @@ _UPLOAD_FILES = "/upload/drive/v3/files"
 _UPLOAD_ITEM = f"{_UPLOAD_FILES}/{{fileId}}"
 _DOCS = "/v1/documents"
 _DOC_ITEM = f"{_DOCS}/{{documentId}}"
-# Google's `:verb` suffixes (`ID:batchUpdate`, `RANGE:append`) share a path
-# segment with the resource id, so a trailing `{name}` placeholder matches both.
 _SHEETS = "/v4/spreadsheets"
 _SHEET_ITEM = f"{_SHEETS}/{{spreadsheetId}}"
 _SHEET_VALUES = f"{_SHEET_ITEM}/values/{{range}}"
@@ -86,7 +84,6 @@ _ENDPOINTS: list[EndpointSpec] = [
             RestRoute(method="GET", path="/drive/v3/drives/{driveId}"),
         ),
         default_policy=ActionPolicy.ALWAYS,
-        # drives.list needs a Drive-wide scope; `drive.file` can't reach it.
         requires_self_hosted_scope=True,
     ),
     EndpointSpec(
@@ -199,14 +196,7 @@ _ENDPOINTS: list[EndpointSpec] = [
 ]
 
 
-# Full drive scope: read, search, create, edit, and delete any of the user's
-# files. It also authorizes the Docs, Sheets, and Slides APIs. Mutations are
-# gated by per-action ASK approval.
 _SELF_HOSTED_SCOPE = "https://www.googleapis.com/auth/drive"
-# Every Drive-wide scope is restricted, so cloud pairs per-file access (files
-# Onyx created or the user opened with it) with the Docs, Sheets, and Slides
-# APIs, whose sensitive (not restricted) scopes each reach any file of their
-# type by id.
 _CLOUD_SCOPE = (
     "https://www.googleapis.com/auth/drive.file "
     "https://www.googleapis.com/auth/documents "
@@ -222,9 +212,7 @@ class GoogleDriveProvider(GoogleOAuthProvider, OnyxManagedExtApp):
         scope=_CLOUD_SCOPE if MULTI_TENANT else _SELF_HOSTED_SCOPE,
         upstream_url_patterns=[
             "https://www\\.googleapis\\.com/drive/.*",
-            # Content uploads use the separate /upload host path.
             "https://www\\.googleapis\\.com/upload/drive/.*",
-            # The Docs, Sheets, and Slides APIs each live on their own host.
             "https://docs\\.googleapis\\.com/.*",
             "https://sheets\\.googleapis\\.com/.*",
             "https://slides\\.googleapis\\.com/.*",

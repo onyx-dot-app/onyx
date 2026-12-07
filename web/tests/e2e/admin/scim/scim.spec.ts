@@ -14,23 +14,19 @@ test.describe("SCIM Token Management", () => {
   }) => {
     await gotoScimPage(adminPage);
 
-    // No token yet — click generate
     await adminPage
       .getByRole("button", { name: "Generate SCIM Token" })
       .click();
 
-    // Token modal opens (.first() to skip hidden Radix aria-describedby element)
     await expect(
       adminPage.getByText("Save this key before continuing").first()
     ).toBeVisible({ timeout: 10000 });
 
-    // Grab the raw token from the textarea
     const textarea = adminPage.locator("textarea");
     await textarea.waitFor({ state: "visible" });
     const tokenValue = await textarea.inputValue();
     expect(tokenValue).toContain("scim_test_token_");
 
-    // Copy to clipboard
     await adminPage
       .context()
       .grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -41,7 +37,6 @@ test.describe("SCIM Token Management", () => {
       })
       .toBe(tokenValue);
 
-    // Download
     const downloadPromise = adminPage.waitForEvent("download");
     await adminPage.getByRole("button", { name: "Download" }).click();
     const download = await downloadPromise;
@@ -49,24 +44,19 @@ test.describe("SCIM Token Management", () => {
   });
 
   test("regenerate token", async ({ adminPage, mockTokenEndpoint }) => {
-    // Start with an existing token so the card shows "Regenerate"
     mockTokenEndpoint.seedToken();
     await gotoScimPage(adminPage);
 
-    // Click regenerate on the card
     await adminPage.getByRole("button", { name: "Regenerate Token" }).click();
 
-    // Confirmation modal appears
     await expect(adminPage.getByText("Regenerate SCIM Token")).toBeVisible();
     await expect(
       adminPage.getByText("Your current SCIM token will be revoked")
     ).toBeVisible();
 
-    // Confirm via the danger button inside the dialog
     const dialog = adminPage.locator('[role="dialog"]');
     await dialog.getByRole("button", { name: "Regenerate Token" }).click();
 
-    // Token display modal replaces the confirmation modal
     await expect(
       adminPage.getByText("Save this key before continuing").first()
     ).toBeVisible({ timeout: 10000 });

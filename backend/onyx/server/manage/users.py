@@ -251,9 +251,6 @@ def list_accepted_users(
     page_size: int = Query(10, ge=1, le=1000),
     is_active: bool | None = Query(default=None),
     account_types: list[AccountType] = Query(default=[]),
-    # Accepted only to raise a clear error for callers still sending the
-    # removed ``roles`` filter; would otherwise be silently ignored by FastAPI
-    # and return unfiltered results.
     roles: list[str] = Query(default=[], deprecated=True, include_in_schema=False),
     _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
     db_session: Session = Depends(get_session),
@@ -293,7 +290,6 @@ def list_accepted_users(
     groups_by_user = batch_get_user_groups(db_session, user_ids, include_default=True)
     last_active_by_user = batch_get_last_active(db_session, user_ids)
 
-    # Batch-fetch SCIM mappings to mark synced users
     scim_synced_ids: set[UUID] = set()
     try:
         scim_synced_ids = fetch_scim_synced_user_ids(db_session, user_ids)
@@ -337,7 +333,6 @@ def list_all_accepted_users(
     groups_by_user = batch_get_user_groups(db_session, user_ids, include_default=True)
     last_active_by_user = batch_get_last_active(db_session, user_ids)
 
-    # Batch-fetch SCIM mappings to mark synced users
     scim_synced_ids: set[UUID] = set()
     try:
         scim_synced_ids = fetch_scim_synced_user_ids(db_session, user_ids)
@@ -377,7 +372,6 @@ def list_invited_users(
 ) -> list[InvitedUserSnapshot]:
     invited_emails = get_invited_users()
 
-    # Filter out users who are already active in the system
     active_user_emails = {user.email for user in get_all_users(db_session)}
     filtered_invited_emails = [
         email for email in invited_emails if email not in active_user_emails
@@ -452,7 +446,6 @@ def list_all_users(
         else:
             accepted_users.append(user)
 
-    # Filter out users who are already active (either accepted or slack users)
     all_active_emails = {user.email for user in users}
     invited_emails = (
         [email for email in get_invited_users() if email not in all_active_emails]
@@ -461,9 +454,6 @@ def list_all_users(
     )
 
     if q:
-        # Plain case-insensitive substring match (mirrors the ilike used for
-        # accepted users). Never compile q as a regex: it is attacker-controlled
-        # and a crafted pattern can cause catastrophic backtracking (ReDoS).
         q_lower = q.lower()
         invited_emails = [email for email in invited_emails if q_lower in email.lower()]
 
@@ -471,7 +461,6 @@ def list_all_users(
     slack_users_count = len(slack_users)
     invited_count = len(invited_emails)
 
-    # If any of q, accepted_page, or invited_page is None, return all users
     if accepted_page is None or invited_page is None or slack_users_page is None:
         accepted_snapshots, slack_snapshots = _snapshots_with_groups(
             db_session, accepted_users, slack_users, visible_group_ids
@@ -485,8 +474,6 @@ def list_all_users(
             slack_users_pages=1,
         )
 
-    # Otherwise, return paginated results. Slice before building snapshots so
-    # only the requested page is serialized.
     accepted_snapshots, slack_snapshots = _snapshots_with_groups(
         db_session,
         accepted_users[
@@ -519,19 +506,13 @@ def download_users_csv(
     db_session: Session = Depends(get_session),
 ) -> StreamingResponse:
     """Download all users as a CSV file."""
-    # Get all users from the database
     users = get_all_users(db_session)
 
-    # Create CSV content in memory
     output = io.StringIO()
     writer = csv.writer(output)
 
-    # Write CSV header
     writer.writerow(["Email", "Role", "Status"])
 
-    # Write user data. Emails are user-supplied (a local part can legally
-    # start with a formula trigger like `=`), so sanitize to prevent
-    # CSV/formula injection against the admin opening the export.
     for user in users:
         writer.writerow(
             [
@@ -541,7 +522,6 @@ def download_users_csv(
             ]
         )
 
-    # Prepare the CSV content for download
     csv_content = output.getvalue()
     output.close()
 
@@ -569,7 +549,6 @@ def bulk_invite_users(
 
     try:
         for email in emails:
-            # Allow syntactically valid emails without DNS deliverability checks; tests use test domains
             email_info = validate_email(email, check_deliverability=False)
             new_invited_emails.append(email_info.normalized)
 
@@ -579,7 +558,6 @@ def bulk_invite_users(
             f"Invalid email address: {email} - {str(e)}",  # ty: ignore[possibly-unresolved-reference]
         )
 
-    # Count only new users (not already invited or existing) that need seats
     existing_users = {user.email for user in get_all_users(db_session)}
     already_invited = set(get_invited_users())
     emails_needing_seats = [
@@ -596,10 +574,6 @@ def bulk_invite_users(
     if emails_needing_seats and not MULTI_TENANT:
         enforce_seat_limit_locked(db_session, seats_needed=len(emails_needing_seats))
 
-    # Enforce the trial invite cap via the monotonic `tenant_invite_counter`.
-    # The UPSERT holds a row-level lock on `tenant_id` during the UPDATE, so
-    # concurrent bulk-invite flows for the same tenant are serialized without
-    # an advisory lock. On reject we ROLLBACK so the reservation does not stick.
     trial_invite_reservation = 0
     if MULTI_TENANT and is_tenant_on_trial_fn(tenant_id):
         num_new_invites = len(emails_needing_seats)
@@ -641,10 +615,6 @@ def bulk_invite_users(
     try:
         number_of_invited_users = write_invited_users(all_emails)
     except Exception:
-        # KV write failed after the counter already reserved slots. Release
-        # the reservation so the counter tracks invites that actually reached
-        # the store. Compensation failures are logged and never re-raised —
-        # the original KV error is what the caller needs to see.
         if trial_invite_reservation > 0:
             try:
                 with get_session_with_shared_schema() as comp_session:
@@ -662,7 +632,6 @@ def bulk_invite_users(
                 )
         raise
 
-    # send out email invitations only to new users (not already invited or existing)
     if not ENABLE_EMAIL_INVITES:
         email_invite_status = EmailInviteStatus.DISABLED
     elif not EMAIL_CONFIGURED:
@@ -677,7 +646,6 @@ def bulk_invite_users(
             email_invite_status = EmailInviteStatus.SEND_FAILED
 
     if MULTI_TENANT and not DEV_MODE:
-        # for billing purposes, write to the control plane about the number of new users
         try:
             logger.info("Registering tenant users")
             fetch_ee_implementation_or_noop(
@@ -689,15 +657,11 @@ def bulk_invite_users(
                 "Reverting changes: removing users from tenant and resetting invited users"
             )
             try:
-                write_invited_users(initial_invited_users)  # Reset to original state
+                write_invited_users(initial_invited_users)
                 fetch_ee_implementation_or_noop(
                     "onyx.db.user_tenant_mapping", "remove_users_from_tenant", None
                 )(new_invited_emails, tenant_id)
             finally:
-                # Release the counter reservation regardless of whether the KV /
-                # user-mapping reverts above succeeded — otherwise a double-fault
-                # (billing failure + revert failure) permanently inflates the
-                # counter for an invite batch the system considers rolled back.
                 if trial_invite_reservation > 0:
                     try:
                         with get_session_with_shared_schema() as comp_session:
@@ -715,8 +679,6 @@ def bulk_invite_users(
                         )
             raise e
 
-    # Genuinely-new invites (not existing or already-invited) are the accounts
-    # an admin is provisioning access for; re-invites of known emails are no-ops.
     if emails_needing_seats:
         emit_audit_event(
             AuditAction.USER_CREATE,
@@ -799,8 +761,6 @@ def deactivate_user_api(
         extra={"target_email": user_to_deactivate.email},
     )
 
-    # Invalidate license cache so used_seats reflects the new count
-    # Only for self-hosted (non-multi-tenant) deployments
     if not MULTI_TENANT:
         fetch_ee_implementation_or_noop(
             "onyx.db.license", "invalidate_license_cache", None
@@ -827,11 +787,9 @@ async def delete_user(
             OnyxErrorCode.BAD_REQUEST, "User must be deactivated before deleting"
         )
 
-    # Capture identifiers before the row is detached/deleted below.
     deleted_user_id = str(user_to_delete.id)
     deleted_user_email = user_to_delete.email
 
-    # Detach the user from the current session
     db_session.expunge(user_to_delete)
 
     try:
@@ -851,8 +809,6 @@ async def delete_user(
             extra={"target_email": deleted_user_email},
         )
 
-        # Invalidate license cache so used_seats reflects the new count
-        # Only for self-hosted (non-multi-tenant) deployments
         if not MULTI_TENANT:
             fetch_ee_implementation_or_noop(
                 "onyx.db.license", "invalidate_license_cache", None
@@ -918,8 +874,6 @@ def activate_user_api(
         extra={"target_email": user_to_activate.email},
     )
 
-    # Invalidate license cache so used_seats reflects the new count
-    # Only for self-hosted (non-multi-tenant) deployments
     if not MULTI_TENANT:
         fetch_ee_implementation_or_noop(
             "onyx.db.license", "invalidate_license_cache", None
@@ -970,7 +924,6 @@ def get_current_auth_token_expiry_redis(
     without the grace window, their TTL is the exact logical expiry, so it is
     used directly.
     """
-    # Anonymous users don't have auth tokens.
     if user.is_anonymous:
         return None
     try:
@@ -992,7 +945,6 @@ def get_current_auth_token_expiry_redis(
             return None
 
         if result.issued_at is None:
-            # Pre-upgrade value: its physical TTL is its logical expiry.
             ttl = cast(int, redis.ttl(redis_key))
             if ttl <= 0:
                 return None
@@ -1008,7 +960,6 @@ def get_current_auth_token_expiry_redis(
 def get_current_token_creation_postgres(
     user: User, db_session: Session
 ) -> datetime | None:
-    # Anonymous users don't have auth tokens
     if user.is_anonymous:
         return None
 
@@ -1081,10 +1032,7 @@ def verify_user_logged_in(
 ) -> UserInfo:
     tenant_id = get_current_tenant_id()
 
-    # User can be None if not authenticated.
-    # We use optional_user to allow unverified users to access this endpoint.
     if user is None:
-        # If anonymous access is enabled, return anonymous user info
         if anonymous_user_enabled(tenant_id=tenant_id):
             store = get_kv_store()
             # A browser that still carries a signed-out user's cookie follows
@@ -1113,9 +1061,6 @@ def verify_user_logged_in(
 
     token_expires_at = _get_token_expires_at(user, request, db_session)
     track_oidc = get_security_settings().track_external_idp_expiry
-    # When OIDC tracking is enabled, cap expiry at the IdP token's lifetime.
-    # Guard against stale oidc_expiry from a previous OIDC session (same comment
-    # as the old track_external_idp_expiry guard in UserInfo.from_model).
     oidc_expiry = user.oidc_expiry if track_oidc else None
     if oidc_expiry is not None:
         token_expires_at = (
@@ -1128,8 +1073,6 @@ def verify_user_logged_in(
     new_tenant: TenantSnapshot | None = None
     tenant_invitation: TenantSnapshot | None = None
 
-    # Service-account (API key) emails are synthetic with no UserTenantMapping row,
-    # so get_tenant_id_for_email raises. An API key belongs only to its own tenant.
     if MULTI_TENANT and user.account_type == AccountType.SERVICE_ACCOUNT:
         team_name = tenant_id
     else:
@@ -1229,7 +1172,6 @@ class ReasoningEffortDefaultRequest(BaseModel):
     @field_validator("reasoning_effort_default", mode="before")
     @classmethod
     def _validate_reasoning_effort(cls, value: Any) -> Any:
-        # AUTO has no rank and an unset column already means it.
         if value is None:
             return value
         try:
@@ -1443,7 +1385,6 @@ def update_user_personalization_api(
     )
     if "preferred_name" in profile:
         profile["preferred_name"] = profile["preferred_name"].strip() or None
-    # Runs first: it rejects the shared anonymous account before any write.
     upsert_user_preferences__no_commit(
         db_session,
         user.id,
@@ -1509,7 +1450,6 @@ def get_user_profile_image(
     if not file_id:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Profile photo not found")
 
-    # Serve only files that the upload route stored.
     file_record = get_filerecord_by_file_id_optional(file_id, db_session)
     if file_record is None or file_record.file_origin != FileOrigin.USER_PROFILE_IMAGE:
         logger.warning(
@@ -1519,7 +1459,6 @@ def get_user_profile_image(
         )
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Profile photo not found")
 
-    # The client URL carries the file id, so a new photo is a new URL.
     etag = f'"{file_id}-{RESPONSE_POLICY_VERSION}"'
     cache_headers = {
         "Cache-Control": "private, max-age=31536000, immutable",
@@ -1567,7 +1506,6 @@ def update_user_assistant_visibility_api(
     db_session: Session = Depends(get_session),
 ) -> None:
     preferences = fetch_user_preferences(user, db_session)
-    # Copies, so the loaded row is never changed in place.
     visible_assistants = list(preferences.visible_assistants)
     hidden_assistants = list(preferences.hidden_assistants)
     added_to, removed_from = (

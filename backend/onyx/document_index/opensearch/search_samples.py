@@ -35,22 +35,12 @@ logger = setup_logger()
 SAMPLE_KEY_PREFIX = "opensearch_search_samples"
 SAMPLE_WINDOW_MINUTES = 30
 FLUSH_INTERVAL_SECONDS = 5.0
-# A process drops samples beyond this many between flushes.
 MAX_BUFFERED_SAMPLES = 5000
-# Batches per minute that a read takes; each process flushes about 12 a minute.
 MAX_BATCHES_PER_MINUTE = 2000
-# The response lists each slow or failed search, up to this many (the latest).
 MAX_RETURNED_SAMPLES = 1000
-# The response also lists up to this many of each minute's other searches.
 MAX_TYPICAL_SAMPLES_PER_MINUTE = 20
 SLOW_SEARCH_MS = 1000
-# A minute whose p90 is above this shows as slow on the status page. A healthy
-# 1.56M-chunk index in memory measured a p95 under 700 ms; a disk or memory
-# limit pushed it past 800 ms.
 SLOW_P90_MS = 700
-# The searches the page counts: one main query per user search. The fetches
-# that follow it (the hits' text, neighboring chunks) are cheap lookups by ID,
-# about 16 per search, and would hide a slow main query.
 MAIN_SEARCH_TYPES: frozenset[str] = frozenset(
     {
         OpenSearchSearchType.HYBRID.value,
@@ -74,8 +64,6 @@ _buffer = _Buffer()
 
 
 def _reset_buffer_after_fork() -> None:
-    # A forked child inherits the parent's buffer, and a lock the parent's
-    # flusher may hold, but not the flusher thread.
     _buffer.lock = threading.Lock()
     _buffer.samples = []
     _buffer.process_id = uuid.uuid4().hex
@@ -84,9 +72,6 @@ def _reset_buffer_after_fork() -> None:
 
 os.register_at_fork(after_in_child=_reset_buffer_after_fork)
 
-# Cloud shares the cluster across tenants and does not serve the page. The
-# PostgreSQL cache keeps set members without an expiry, so samples there would
-# never be removed.
 RECORDING_ENABLED = (
     not MULTI_TENANT
     and not DISABLE_VECTOR_DB
@@ -195,7 +180,6 @@ def read_search_activity(now_ms: int | None = None) -> SearchActivity:
         batches: list[bytes] = cache.set_members(
             _minute_key(minute), limit=MAX_BATCHES_PER_MINUTE
         )
-        # A full read may have left batches out.
         partial = partial or len(batches) >= MAX_BATCHES_PER_MINUTE
         for raw in batches:
             for item in json.loads(raw)["samples"]:
@@ -222,7 +206,6 @@ def read_search_activity(now_ms: int | None = None) -> SearchActivity:
         rate.append(
             SearchRatePoint(
                 minute_ms=minute_ms,
-                # At least 1 s, so a rate never divides by zero.
                 seconds=max(1.0, min(60000, now_ms - minute_ms) / 1000),
                 count=len(minute_samples),
                 error_count=len(minute_samples) - len(ok),
@@ -233,13 +216,11 @@ def read_search_activity(now_ms: int | None = None) -> SearchActivity:
         typical: list[SearchSample] = [
             sample for sample in minute_samples if not _is_notable(sample)
         ]
-        # Seeded by the minute, so a refresh shows the same searches.
         typical_samples.extend(
             random.Random(minute_ms).sample(
                 typical, min(len(typical), MAX_TYPICAL_SAMPLES_PER_MINUTE)
             )
         )
-    # Failures and timeouts are counted, not timed: a 60 s timeout would skew them.
     durations: list[float] = sorted(
         sample.client_ms for sample in samples if sample.result == SearchResult.OK
     )

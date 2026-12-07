@@ -102,7 +102,7 @@ class SandboxPodOps:
                 name=pod_name,
                 namespace=self._namespace,
                 container=container_name,
-                tail_lines=100,  # Get last 100 lines
+                tail_lines=100,
             )
             return logs or "(no logs available)"
         except ApiException as e:
@@ -233,9 +233,6 @@ class SandboxPodOps:
                         logger.info("Pod %s is ready", pod_name)
                         return True
             except ApiException as e:
-                # 410 Gone: resource_version aged out — re-list, check the
-                # snapshot for Ready (the pod may have flipped while the
-                # watch was expiring), then resume from the list's RV.
                 if e.status == 410:
                     listing = self._core_api.list_namespaced_pod(
                         namespace=self._namespace, field_selector=field_selector
@@ -250,7 +247,6 @@ class SandboxPodOps:
             finally:
                 w.stop()
 
-        # On timeout, re-check init container status one more time.
         try:
             pod = self._core_api.read_namespaced_pod(
                 name=pod_name, namespace=self._namespace
@@ -306,16 +302,13 @@ class SandboxPodOps:
                 else:
                     raise ValueError(f"Unknown resource type: {resource_type}")
 
-                # Resource still exists, wait and retry
                 logger.debug("Waiting for %s %s to be deleted...", resource_type, name)
             except ApiException as e:
                 if e.status == 404:
-                    # Resource is gone
                     logger.debug(
                         "%s %s fully deleted", resource_type.capitalize(), name
                     )
                     return True
-                # Other error, log and continue waiting
                 logger.warning(
                     "Error checking %s %s status: %s", resource_type, name, e
                 )

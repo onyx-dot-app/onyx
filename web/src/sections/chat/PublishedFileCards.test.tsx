@@ -61,9 +61,6 @@ test("a card shows the title, type and size, and downloads the file", () => {
 });
 
 test("files that show one name also show their path in the chat's folder", () => {
-  // The backend sends the path to show: relative to the chat's working
-  // directory, or the whole path outside it. The card shows it as sent and
-  // knows nothing of the VM's layout.
   const csv = (
     fileId: string,
     displayPath: string,
@@ -90,7 +87,6 @@ test("files that show one name also show their path in the chat's folder", () =>
         csv("final", "final/summary.csv"),
         csv("outside", "/tmp/onyx/summary.csv"),
         csv("unique", "drafts/report.csv"),
-        // Only a title shares a name with nothing: it shows no path.
         csv("titled", "other/summary.csv", "Summary"),
       ]}
     />
@@ -99,7 +95,6 @@ test("files that show one name also show their path in the chat's folder", () =>
   const cards = screen.getAllByRole("button", { name: /^Preview / });
   ["drafts/summary.csv", "final/summary.csv", "/tmp/onyx/summary.csv"].forEach(
     (path, index) => {
-      // Under the title, before the type and size
       const shownPath = within(cards[index]!).getByText(path);
       expect(shownPath.parentElement?.textContent).toMatch(
         new RegExp(`^${path} · CSV · 512`)
@@ -107,14 +102,12 @@ test("files that show one name also show their path in the chat's folder", () =>
     }
   );
   const text = cards.map((card) => card.textContent);
-  // Not the whole VM path inside the working directory
   expect(text.slice(0, 2).join()).not.toContain("/vm/");
   expect(text[3]).not.toContain("drafts/");
   expect(text[4]).not.toContain("other/");
 });
 
 test("a path or name that the model chose cannot reorder the type and size", () => {
-  // U+202E reverses the text after it, up to the end of its element
   const path = "drafts/\u202Eodaerp.csv";
   const file = {
     file_id: "override",
@@ -137,8 +130,6 @@ test("a path or name that the model chose cannot reorder the type and size", () 
 
   const card = screen.getAllByRole("button", { name: /^Preview / })[0]!;
   expect(within(card).getByText("Report")).toBeInTheDocument();
-  // The path shows in its own direction, before the type and size, without
-  // controls
   const shownPath = within(card).getByText("drafts/odaerp.csv");
   expect(shownPath).toHaveAttribute("dir", "ltr");
   expect(shownPath.parentElement?.textContent).toMatch(

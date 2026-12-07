@@ -28,7 +28,6 @@ variable "region" {
   }
 }
 
-# The instance gets no public IP, so this network is its only way in.
 variable "network_id" {
   type        = string
   description = "VPC network the instance joins through Private Service Access. Pass the vpc module's private_service_access_network_id so the instance waits for the peering."
@@ -50,8 +49,6 @@ variable "database_version" {
   }
 }
 
-# The module pins the ENTERPRISE edition, which takes custom and shared-core
-# tiers only. The db-perf-optimized-* tiers belong to ENTERPRISE_PLUS.
 variable "tier" {
   type        = string
   description = "Machine tier. db-custom-<vCPUs>-<MiB>, for example \"db-custom-2-8192\" for 2 vCPUs and 8 GiB. Shared-core tiers carry no SLA."
@@ -139,8 +136,6 @@ variable "ssl_mode" {
   }
 }
 
-# Onyx holds a pool per process, so the connection count grows with pods and
-# workers, not with users. 500 matches the AWS module's connection alarm.
 variable "max_connections" {
   type        = number
   description = "max_connections database flag. Size it to pods x workers x (pool size + overflow). Changing it restarts the instance."
@@ -227,9 +222,6 @@ variable "labels" {
   }
 }
 
-# --- Alerts ------------------------------------------------------------------
-# Same shape as the AWS modules: the alerts always exist, and stay silent until
-# a caller supplies somewhere to send them.
 
 variable "enable_alerts" {
   type        = bool
@@ -243,8 +235,6 @@ variable "notification_channels" {
   default     = []
 }
 
-# Cloud SQL publishes CPU, memory and disk as fractions of 0-1. The thresholds
-# are percentages, like the Azure module, and divided by 100 in main.tf.
 variable "cpu_alarm_threshold" {
   type        = number
   description = "CPU utilisation percentage to alert above"
@@ -256,8 +246,6 @@ variable "cpu_alarm_threshold" {
   }
 }
 
-# The AWS module alarms on free bytes; Cloud SQL publishes the fraction used.
-# The threshold is therefore inverted, not translated.
 variable "memory_alarm_threshold" {
   type        = number
   description = "Memory utilisation percentage to alert above"

@@ -86,8 +86,6 @@ describe("hasAnyAdminPermission", () => {
 
 describe("getFirstPermittedAdminRoute", () => {
   it("returns the first sidebar-labelled route for a full admin", () => {
-    // FULL_ADMIN_PANEL_ACCESS unlocks every route, so the first ADMIN_ROUTES
-    // entry (declaration order) with a non-empty sidebarLabel wins — today AI_PROVIDERS.
     expect(
       getFirstPermittedAdminRoute([Permission.FULL_ADMIN_PANEL_ACCESS])
     ).toBe(ADMIN_ROUTES.AI_PROVIDERS.path);
@@ -103,8 +101,6 @@ describe("getFirstPermittedAdminRoute", () => {
   });
 
   it("falls back to /admin/agents when the user holds no admin permissions", () => {
-    // Documented fallback — keeps the redirect target stable for the
-    // ClientLayout loop-avoidance check.
     expect(getFirstPermittedAdminRoute([])).toBe(ADMIN_ROUTES.AGENTS.path);
   });
 });

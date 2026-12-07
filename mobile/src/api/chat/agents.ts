@@ -15,7 +15,6 @@ export function useAgents() {
   const serverUrl = useSession((state) => state.serverUrl);
   const query = useQuery({
     queryKey: QUERY_KEYS.agents(serverUrl),
-    // No serverUrl → `getBaseUrl()` throws, so stay idle until connected.
     enabled: serverUrl !== null,
     queryFn: ({ signal }) => apiFetch<MinimalAgent[]>("/persona", { signal }),
     refetchInterval: 60_000,
@@ -23,7 +22,6 @@ export function useAgents() {
   return { ...query, agents: query.data ?? [] };
 }
 
-// Sidebar rail agents (see resolvePinnedAgents) + an auto-pin action.
 export function usePinnedAgents() {
   const { agents } = useAgents();
   const { data: user } = useCurrentUser();
@@ -37,8 +35,6 @@ export function usePinnedAgents() {
     [agents, pinnedIds],
   );
 
-  // Append to the pinned list and PATCH the full ordered ids, then refetch the user.
-  // Never pins id 0; best-effort.
   const ensurePinned = useCallback(
     async (agent: MinimalAgent) => {
       if (agent.id === DEFAULT_AGENT_ID) return;
@@ -52,9 +48,7 @@ export function usePinnedAgents() {
         await queryClient.invalidateQueries({
           queryKey: QUERY_KEYS.me(serverUrl),
         });
-      } catch {
-        // best-effort
-      }
+      } catch {}
     },
     [pinnedAgents, queryClient, serverUrl],
   );

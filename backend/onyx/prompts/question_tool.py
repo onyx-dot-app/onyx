@@ -1,6 +1,3 @@
-# The description of the question tool that the model reads; each shape
-# fills in its limits.
-
 QUESTION_TOOL_DESCRIPTION = """Ask the user 1-{max_questions} short multiple-choice questions and wait for the answers.
 
 Prefer reasonable assumptions: ask only when the answer materially changes the work and you cannot infer it from the conversation. Do not ask for permission to continue or to confirm a plan. Ask all your questions in one call.

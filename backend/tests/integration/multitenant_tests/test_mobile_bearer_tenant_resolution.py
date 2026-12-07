@@ -22,15 +22,12 @@ from tests.integration.tests.mobile_auth._helpers import bearer, mobile_login
 
 
 def test_mobile_bearer_resolves_tenant(reset_multitenant: None) -> None:  # noqa: ARG001
-    # A fresh email provisions its own tenant; the first user is ADMIN and lives
-    # in that tenant's schema, not the default/public schema.
     unique = uuid4().hex
     user: DATestUser = UserManager.create(
         name=f"mobile_{unique}", email=f"mobile_{unique}@example.com"
     )
     assert UserManager.is_admin(user)
 
-    # Obtain a Bearer session token via the mobile login endpoint.
     resp = mobile_login(user.email, user.password)
     resp.raise_for_status()
     token = resp.json()["access_token"]

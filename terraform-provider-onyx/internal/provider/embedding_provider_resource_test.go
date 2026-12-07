@@ -18,8 +18,6 @@ func TestAccEmbeddingProviderResource(t *testing.T) {
 		CheckDestroy:             testAccCheckEmbeddingProviderDestroyed(t),
 		Steps: []resource.TestStep{
 			{
-				// voyage is the least likely provider type to be configured
-				// on a dev deployment already.
 				Config: `
 resource "onyx_embedding_provider" "test" {
   provider_type = "voyage"
@@ -35,17 +33,13 @@ resource "onyx_embedding_provider" "test" {
 				),
 			},
 			{
-				ResourceName:      "onyx_embedding_provider.test",
-				ImportState:       true,
-				ImportStateId:     "voyage",
-				ImportStateVerify: true,
-				// The API only ever returns the key masked, so imported state
-				// has it null.
+				ResourceName:            "onyx_embedding_provider.test",
+				ImportState:             true,
+				ImportStateId:           "voyage",
+				ImportStateVerify:       true,
 				ImportStateVerifyIgnore: []string{"api_key"},
 			},
 			{
-				// Rotate the key; a masked write-back would corrupt it
-				// (verified server-side below).
 				Config: `
 resource "onyx_embedding_provider" "test" {
   provider_type = "voyage"
@@ -63,8 +57,6 @@ resource "onyx_embedding_provider" "test" {
 	})
 }
 
-// testAccCheckEmbeddingKeyNotMasked asserts the stored key is a real value,
-// not a masked placeholder that got written back.
 func testAccCheckEmbeddingKeyNotMasked(t *testing.T, providerType string) resource.TestCheckFunc {
 	return func(_ *terraform.State) error {
 		remote, err := testAccClient(t).GetEmbeddingProvider(context.Background(), providerType)
@@ -74,8 +66,6 @@ func testAccCheckEmbeddingKeyNotMasked(t *testing.T, providerType string) resour
 		if remote.APIKey == nil || *remote.APIKey == "" {
 			return fmt.Errorf("stored api_key is empty after update — the raw key was not persisted")
 		}
-		// The mask keeps a real key's prefix; a corrupted (masked-then-stored)
-		// key would start with the mask filler instead of the raw prefix.
 		masked := *remote.APIKey
 		if len(masked) < 2 || masked[:2] != "pa" {
 			return fmt.Errorf("stored api_key looks corrupted (masked value written back?): %q", masked)
@@ -107,7 +97,6 @@ func TestUpsertFromPlanStatesKeyIntent(t *testing.T) {
 		t.Errorf("a configured key must send api_key_changed = true, got %v", withKey.APIKeyChanged)
 	}
 
-	// No key keeps the old wire shape, so servers before the flag see no change.
 	withoutKey := upsertFromPlan(plan, types.StringNull())
 	if withoutKey.APIKeyChanged != nil {
 		t.Errorf("no key must omit api_key_changed, got %v", *withoutKey.APIKeyChanged)

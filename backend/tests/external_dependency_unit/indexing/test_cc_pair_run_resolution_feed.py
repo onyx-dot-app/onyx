@@ -49,7 +49,6 @@ from onyx.server.documents.models import (
 from tests.external_dependency_unit.conftest import create_test_user, delete_test_user
 from tests.external_dependency_unit.indexing_helpers import cleanup_cc_pair
 
-# The perm sync kinds come from the EE-only sync_params helpers.
 pytestmark = pytest.mark.usefixtures("enable_ee")
 
 _T0 = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -91,7 +90,6 @@ def cc_pair(db_session: Session) -> Generator[ConnectorCredentialPair, None, Non
     db_session.commit()
     yield pair
     db_session.rollback()
-    # IndexAttemptError has no FK cascade, so its rows go first.
     for model in (IndexAttemptError, IndexAttempt, DocPermissionSyncAttempt):
         db_session.query(model).filter(
             model.connector_credential_pair_id == pair.id
@@ -201,7 +199,6 @@ def test_resolved_failures_leave_the_failures_feed_and_keep_their_status(
     assert _keys(closed) == both
     assert all(run.resolved_at is not None for run in closed.items)
     assert closed.status_counts[CCPairRunStatusGroup.FAILED] == 2
-    # Resolving twice keeps the first resolution.
     _resolve(db_session, admin, cc_pair, both)
     again = _runs(db_session, admin, cc_pair, _FAILED, None, True)
     assert [run.resolved_at for run in again.items] == [
@@ -232,8 +229,6 @@ def test_a_resolved_run_with_open_doc_errors_stays_in_the_errors_level(
     assert _keys(closed) == [key]
     run = closed.items[0]
     assert isinstance(run, CCPairIndexRun)
-    # The resolution closes the run's document errors without marking the rows,
-    # which the poll cursor and Retry still read.
     assert run.attempt.error_count == 1
     assert run.attempt.open_doc_error_count == 0
     db_session.refresh(doc_error)
@@ -314,7 +309,6 @@ def fleet_pairs(
     yield scoped, operated, read_only
     db_session.rollback()
     for pair in (operated, read_only):
-        # IndexAttemptError has no FK cascade, so its rows go first.
         for model in (IndexAttemptError, IndexAttempt):
             db_session.query(model).filter(
                 model.connector_credential_pair_id == pair.id
@@ -332,7 +326,6 @@ def test_fleet_batch_resolve_marks_only_the_operated_pairs_matching_runs(
     fleet_pairs: tuple[User, ConnectorCredentialPair, ConnectorCredentialPair],
 ) -> None:
     scoped, operated, read_only = fleet_pairs
-    # Earlier runs leave rows behind, so the runs carry a mark the batch searches by.
     mark = f"resolution-batch-{uuid4().hex}"
     first = _index_attempt(db_session, operated, 0, IndexingStatus.FAILED, mark)
     second = _index_attempt(db_session, operated, 1, IndexingStatus.FAILED, mark)

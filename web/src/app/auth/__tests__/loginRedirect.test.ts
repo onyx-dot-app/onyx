@@ -10,7 +10,6 @@ import { SERVER_SIDE_ONLY__AUTH_COOKIE_NAME } from "@/lib/constants";
 const APP_DOMAIN = "https://onyx.example.com";
 const STAMPED = `x-middleware-request-${ORIGINAL_PATH_HEADER}`;
 
-// Next resolves this build-time marker itself, so it has no module to load here.
 jest.mock("server-only", () => ({}), { virtual: true });
 
 jest.mock("@/lib/utilsSS", () => ({
@@ -80,7 +79,6 @@ describe("requireAuth turns the stamped path into next", () => {
     mockCookies.mockResolvedValue({
       getAll: () => [],
     } as unknown as Awaited<ReturnType<typeof cookies>>);
-    // Mock GET /auth/type (public) and GET /me (no session, 403).
     jest.spyOn(global, "fetch").mockImplementation(async (input) => {
       const url =
         typeof input === "string"

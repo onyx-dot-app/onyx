@@ -74,10 +74,6 @@ def get_onyx_bot_auth_ids(
         bot_id = slack_token_bot_ids.get(cache_key)
 
     if user_id is None or bot_id is None:
-        # Network I/O happens outside the lock so that an in-flight or slow
-        # auth_test() for one (tenant, bot) does not block cache reads for
-        # other keys. A rare duplicate auth_test() on cold-start for the
-        # same key returns identical values and is harmless.
         response = web_client.auth_test()
         user_id = response.get("user_id")
         bot_id = response.get("bot_id")
@@ -99,13 +95,13 @@ def get_channel_type_from_id(web_client: WebClient, channel_id: str) -> ChannelT
             channel: dict[str, Any] = channel_info.get("channel", {})
 
             if channel.get("is_im"):
-                return ChannelType.IM  # Direct message
+                return ChannelType.IM
             elif channel.get("is_mpim"):
-                return ChannelType.MPIM  # Multi-person direct message
+                return ChannelType.MPIM
             elif channel.get("is_private"):
-                return ChannelType.PRIVATE_CHANNEL  # Private channel
+                return ChannelType.PRIVATE_CHANNEL
             elif channel.get("is_channel"):
-                return ChannelType.PUBLIC_CHANNEL  # Public channel
+                return ChannelType.PUBLIC_CHANNEL
             else:
                 logger.warning(
                     "Could not determine channel type for %s, defaulting to unknown",
@@ -266,7 +262,7 @@ def respond_in_thread_or_channel(
                 unfurl_media=unfurl,
             )
         except Exception as e:
-            blocks_str = str(blocks)[:1024]  # truncate block logging
+            blocks_str = str(blocks)[:1024]
             logger.warning("Failed to post message: %s \n blocks: %s", e, blocks_str)
             logger.warning("Trying again without blocks that have urls")
 
@@ -278,7 +274,6 @@ def respond_in_thread_or_channel(
             ]
             blocks_without_urls.append(_build_error_block(str(e)))
 
-            # Try again wtihout blocks containing url
             response = client.chat_postMessage(
                 channel=channel,
                 text=text,
@@ -304,7 +299,7 @@ def respond_in_thread_or_channel(
                     unfurl_media=unfurl,
                 )
             except Exception as e:
-                blocks_str = str(blocks)[:1024]  # truncate block logging
+                blocks_str = str(blocks)[:1024]
                 logger.warning(
                     "Failed to post message: %s \n blocks: %s", e, blocks_str
                 )
@@ -318,7 +313,6 @@ def respond_in_thread_or_channel(
                 ]
                 blocks_without_urls.append(_build_error_block(str(e)))
 
-                # Try again wtihout blocks containing url
                 response = client.chat_postEphemeral(
                     channel=channel,
                     user=receiver,
@@ -584,13 +578,9 @@ def read_slack_thread(
                 is_onyx_bot_response = True
 
             if is_onyx_bot_response:
-                # OnyxBot response
                 message_type = MessageType.ASSISTANT
                 user_sem_id = "Assistant"
 
-                # OnyxBot responses have both text and blocks
-                # The useful content is in the blocks, specifically the first block unless there are
-                # auto-detected filters
                 blocks = reply.get("blocks")
                 if not blocks:
                     logger.warning("OnyxBot response has no blocks: %s", reply)
@@ -598,25 +588,18 @@ def read_slack_thread(
 
                 message = blocks[0].get("text", {}).get("text")
 
-                # If auto-detected filters are on, use the second block for the actual answer
-                # The first block is the auto-detected filters
                 if message is not None and message.startswith("_Filters"):
                     if len(blocks) < 2:
                         logger.warning("Only filter blocks found: %s", reply)
                         continue
-                    # This is the OnyxBot answer format, if there is a change to how we respond,
-                    # this will need to be updated to get the correct "answer" portion
                     message = reply["blocks"][1].get("text", {}).get("text")
             else:
-                # Other bots are not counted as the LLM response which only comes from Onyx
                 message_type = MessageType.USER
                 bot_user_name = fetch_user_semantic_id_from_id(
                     reply.get("user"), client
                 )
                 user_sem_id = bot_user_name or "Unknown" + " Bot"
 
-                # For other bots, just use the text as we have no way of knowing that the
-                # useful portion is
                 message = reply.get("text")
                 if not message:
                     message = (
@@ -646,7 +629,6 @@ class SlackRateLimiter:
         self.waiting_questions: list[int] = []
 
     def refill(self) -> None:
-        # If elapsed time is greater than the period, reset the active question count
         if (time.time() - self.last_reset_time) > 60:
             self.active_question = 0
             self.last_reset_time = time.time()

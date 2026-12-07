@@ -42,9 +42,6 @@ def _node(
 @pytest.fixture()
 def search_nodes(db_session: Session) -> Generator[list[HierarchyNode], None, None]:
     tag = uuid4().hex[:8]
-    # Display names are deliberately simple so search substrings are unambiguous.
-    # "Engineering {tag}" appears in both the GDrive folder and Slack channel;
-    # "Marketing {tag}" is intentionally different.
     nodes = [
         _node(f"eng_folder_{tag}", f"Engineering {tag}", DocumentSource.GOOGLE_DRIVE),
         _node(f"eng_channel_{tag}", f"Engineering {tag}", DocumentSource.SLACK),
@@ -98,9 +95,6 @@ def acl_nodes(db_session: Session) -> Generator[list[HierarchyNode], None, None]
     db_session.commit()
 
 
-# --- Basic search behavior (MIT version) ---
-
-
 def test_case_insensitive_match(
     db_session: Session, search_nodes: list[HierarchyNode]
 ) -> None:
@@ -134,7 +128,6 @@ def test_stub_nodes_excluded(
     db_session: Session, search_nodes: list[HierarchyNode]
 ) -> None:
     tag = search_nodes[0].raw_node_id.split("_")[-1]
-    # The stub node has the same display_name as the engineering folder/channel
     results = mit_search(db_session, f"Engineering {tag}", None, "", [])
     result_ids = {n.raw_node_id for n in results}
 
@@ -146,8 +139,6 @@ def test_source_nodes_never_returned(db_session: Session) -> None:
     """SOURCE-type root nodes must never appear in search results."""
     source_node = get_source_hierarchy_node(db_session, DocumentSource.GOOGLE_DRIVE)
     assert source_node is not None
-    # Searching by the SOURCE node's display_name would return it if the notin_ filter
-    # were absent — asserting it's missing proves the filter is active.
     results = mit_search(db_session, source_node.display_name, None, "", [], 1000)
     assert all(n.id != source_node.id for n in results)
 
@@ -164,7 +155,7 @@ def test_source_filter_narrows_results(
 
     eng_folder, eng_channel, *_ = search_nodes
     assert eng_folder.raw_node_id in gdrive_ids
-    assert eng_channel.raw_node_id not in gdrive_ids  # Slack, filtered out
+    assert eng_channel.raw_node_id not in gdrive_ids
 
 
 def test_multi_source_filter(
@@ -212,9 +203,6 @@ def test_like_metacharacters_treated_as_literals(db_session: Session) -> None:
         db_session.commit()
 
 
-# --- ACL filtering (EE version) ---
-
-
 def test_ee_public_node_visible_to_all(
     db_session: Session, acl_nodes: list[HierarchyNode]
 ) -> None:
@@ -232,7 +220,6 @@ def test_ee_email_gated_node(
     tag = acl_nodes[0].raw_node_id.split("_")[-1]
     public_node, email_node, group_node, hidden_node = acl_nodes
 
-    # Alice can see the email-gated node
     results = ee_search(db_session, f"Reports {tag}", None, "alice@example.com", [])
     result_ids = {n.raw_node_id for n in results}
     assert email_node.raw_node_id in result_ids

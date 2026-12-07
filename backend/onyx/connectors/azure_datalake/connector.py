@@ -60,14 +60,10 @@ from onyx.utils.logger import setup_logger
 logger = setup_logger()
 
 DOCUMENT_ID_PREFIX = "azure_datalake"
-# Paths per checkpoint step. The listing allows up to 5000.
 PAGE_SIZE = 1000
-# Backstop for a cursor that cycles.
 _MAX_PAGES = 1_000_000
 BLOB_ENDPOINT_SUFFIX = "blob.core.windows.net"
 
-# Failures that stop the attempt: the credential or the account itself, not
-# one file.
 _ATTEMPT_ERRORS = (
     CredentialInvalidError,
     UnreachableValidationError,
@@ -331,11 +327,9 @@ class AzureDataLakeConnector(
     ) -> GenerateSlimDocumentOutput:
         """Every directory and indexable file in scope, parents first. With a
         walker, each with who may read the file or list the directory."""
-        # Pruning keeps only the hierarchy nodes a full listing yields.
         batch: list[SlimDocument | HierarchyNode] = list(self._prefix_nodes(walker))
         continuation_token: str | None = None
         for _ in range(_MAX_PAGES):
-            # A partial walk would read as deleted files, so stopping raises.
             if callback is not None and callback.should_stop():
                 raise RuntimeError(
                     f"Azure Data Lake {progress_label}: stop signal detected"
@@ -355,8 +349,6 @@ class AzureDataLakeConnector(
                 walker.page_access(entries) if walker is not None else {}
             )
             for path in entries:
-                # Every entry has access with a walker. A node without it
-                # would keep its old access.
                 path_access: ExternalAccess | None = (
                     access[path.name] if walker is not None else None
                 )

@@ -34,7 +34,6 @@ function PreviewModalContent({
   const preview = useChatFilePreview(fileId, displayName);
   const { data } = preview;
 
-  // Until the file loads, its name picks the size, so the modal rarely resizes
   const kind =
     data?.kind ??
     resolveFilePreviewFormat(displayName, "application/octet-stream").kind;

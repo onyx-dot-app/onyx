@@ -14,8 +14,6 @@ from onyx.connectors.edit_plan.planner import normalize_steps
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 
-# Steps an admin can add. Backfills need a window, and access and restart
-# steps follow from the proposed state.
 ADDABLE_STEP_KINDS = frozenset(
     {
         EditStepKind.FULL_REINDEX,

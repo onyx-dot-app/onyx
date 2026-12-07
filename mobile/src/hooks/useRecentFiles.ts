@@ -13,11 +13,6 @@ import {
   useUserFileStore,
 } from "@/state/userFileStore";
 
-// Recent library files (the user's full file library). Fetched only while a picker is open; this
-// lens holds the list and seeds the userFileStore with the records, then renders each file's live
-// store record so its status stays fresh via the single UploadReconciler poll. In-flight uploads
-// (from any surface) are shown immediately too, mirroring web's optimistic recent list. The
-// engine/lens sibling of useProjectFiles — a hook, hence it lives here and not with the api wrappers.
 export function useRecentFiles(enabled: boolean) {
   const serverUrl = useSession((state) => state.serverUrl);
   const query = useQuery({
@@ -27,8 +22,6 @@ export function useRecentFiles(enabled: boolean) {
       try {
         return await apiFetch<ProjectFile[]>("/user/files/recent", { signal });
       } catch (error) {
-        // Log real failures (an empty picker is otherwise silent); skip aborts (picker closed /
-        // server switch). Rethrow so TanStack Query keeps its error/retry state.
         if (!signal.aborted) console.warn("recent files fetch failed", error);
         throw error;
       }

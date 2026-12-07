@@ -34,8 +34,6 @@ _IDP = {
     "idp_x509_cert": "IDPCERT",
     "sp_entity_id": "https://onyx.example.com/saml",
 }
-# Test doubles: the router functions never touch the real Session, only pass it
-# to the monkeypatched fetch.
 _DB = cast(Session, object())
 
 
@@ -66,7 +64,6 @@ def test_build_saml_settings_optional_sp_defaults_empty() -> None:
 
 
 def _callback_request(cookie: str | None = None) -> Request:
-    # TLS ends at the reverse proxy, so the API server sees plain HTTP.
     return Request(
         {
             "type": "http",
@@ -485,7 +482,6 @@ async def test_callback_rejects_replayed_assertion(
     _pending_request(cache, "REQ1", _IDP["idp_entity_id"])
     await _run_callback()
 
-    # A second pending request answered with the same assertion id.
     _stub_callback(monkeypatch, cache, in_response_to="REQ2")
     _pending_request(cache, "REQ2", _IDP["idp_entity_id"])
     with pytest.raises(OnyxError):

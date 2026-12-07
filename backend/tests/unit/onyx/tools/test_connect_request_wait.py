@@ -148,7 +148,6 @@ def test_the_connect_tool_fails_for_a_sign_in_the_card_cannot_make() -> None:
     outcome = tool.run(_invocation(), _asks(asked))
     assert isinstance(outcome, ToolResult) and outcome.is_error
     assert asked == []
-    # The user fixes an own sign-in, so the result does not name an admin.
     assert "Sign in to GitHub." in outcome.text
     assert "admin" not in outcome.text
 

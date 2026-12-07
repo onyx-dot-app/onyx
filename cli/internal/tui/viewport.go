@@ -12,7 +12,6 @@ import (
 	"github.com/onyx-dot-app/onyx/cli/internal/sanitize"
 )
 
-// entryKind is the type of chat entry.
 type entryKind int
 
 const (
@@ -24,16 +23,14 @@ const (
 	entryCard
 )
 
-// chatEntry is a single rendered entry in the chat history.
 type chatEntry struct {
 	kind       entryKind
-	content    string // raw content (for agent: the markdown source)
-	rendered   string // pre-rendered output
-	cardID     string // for entryCard: the approval request or question request the entry shows
-	responseID int    // the agent message whose response the entry shows; 0 for none
+	content    string
+	rendered   string
+	cardID     string
+	responseID int
 }
 
-// pickerKind distinguishes what the picker is selecting.
 type pickerKind int
 
 const (
@@ -42,18 +39,14 @@ const (
 	pickerModel
 )
 
-// pickerItem is a selectable item in the picker. detail, when set, is
-// right-aligned on the row (like a tabwriter column).
 type pickerItem struct {
 	id     string
 	label  string
 	detail string
 }
 
-// streamRenderInterval is the minimum time between markdown re-renders during streaming.
 const streamRenderInterval = 100 * time.Millisecond
 
-// viewport manages the chat display.
 type viewport struct {
 	entries      []chatEntry
 	streamBuf    string
@@ -62,26 +55,21 @@ type viewport struct {
 	width        int
 	pickerIndex  int
 	pickerType   pickerKind
-	scrollOffset int // lines scrolled up from bottom (0 = pinned to bottom)
+	scrollOffset int
 
-	// Progressive markdown rendering during streaming
-	streamRendered string // cached rendered output during streaming
+	streamRendered string
 	lastRenderTime time.Time
-	lastRenderLen  int // length of streamBuf at last render (skip if unchanged)
+	lastRenderLen  int
 
-	// The entries of the streaming response start at streamStart. responseID
-	// is its agent message ID, 0 until the stream reports it.
 	streamStart int
 	responseID  int
 
 	streaming      bool
 	showSources    bool
 	pickerActive   bool
-	streamMarkdown bool // feature flag: render markdown while streaming
+	streamMarkdown bool
 }
 
-// newMarkdownRenderer creates a markdown renderer wrapping at width-4 to
-// leave room for the agent-entry indent.
 func newMarkdownRenderer(width int) *markdown.Renderer {
 	return markdown.NewRenderer(width - 4)
 }
@@ -130,7 +118,6 @@ func (v *viewport) startAgent() {
 	v.streamRendered = ""
 	v.lastRenderLen = 0
 	v.lastRenderTime = time.Time{}
-	// Add a blank-line spacer entry before the agent message
 	v.entries = append(v.entries, chatEntry{kind: entryInfo, rendered: ""})
 }
 
@@ -153,7 +140,6 @@ func (v *viewport) appendToken(token string) {
 func (v *viewport) finishAgent() {
 	if v.streamBuf == "" {
 		v.streaming = false
-		// Remove the blank spacer entry added by startAgent()
 		if len(v.entries) > 0 && v.entries[len(v.entries)-1].kind == entryInfo && v.entries[len(v.entries)-1].rendered == "" {
 			v.entries = v.entries[:len(v.entries)-1]
 		}
@@ -173,8 +159,6 @@ func (v *viewport) finishAgent() {
 	v.lastRenderLen = 0
 }
 
-// showResponse records the agent message ID of the streaming response. A
-// replay of a response that this view already shows replaces its entries.
 func (v *viewport) showResponse(id int) {
 	kept := make([]chatEntry, 0, len(v.entries))
 	for i, entry := range v.entries {
@@ -188,7 +172,6 @@ func (v *viewport) showResponse(id int) {
 	v.responseID = id
 }
 
-// endResponse ties the entries of the finished response to its message ID.
 func (v *viewport) endResponse() {
 	for i := v.streamStart; i < len(v.entries); i++ {
 		v.entries[i].responseID = v.responseID
@@ -196,8 +179,6 @@ func (v *viewport) endResponse() {
 	v.responseID = 0
 }
 
-// withdrawUserMessage removes the last user message and the entries after it,
-// for a message that the server did not accept.
 func (v *viewport) withdrawUserMessage() {
 	for i := len(v.entries) - 1; i >= 0; i-- {
 		if v.entries[i].kind == entryUser {
@@ -347,7 +328,6 @@ func (v *viewport) clearDisplay() {
 	v.streamBuf = ""
 }
 
-// pickerTitle returns a title for the current picker kind.
 func (v *viewport) pickerTitle() string {
 	switch v.pickerType {
 	case pickerAgent:
@@ -361,11 +341,9 @@ func (v *viewport) pickerTitle() string {
 	}
 }
 
-// renderPicker renders the picker as a bordered overlay.
 func (v *viewport) renderPicker(width, height int) string {
 	title := v.pickerTitle()
 
-	// Determine picker dimensions
 	maxItems := len(v.pickerItems)
 	panelWidth := width - 4
 	if panelWidth < 30 {
@@ -374,10 +352,9 @@ func (v *viewport) renderPicker(width, height int) string {
 	if panelWidth > 70 {
 		panelWidth = 70
 	}
-	innerWidth := panelWidth - 4 // border + padding
+	innerWidth := panelWidth - 4
 
-	// Visible window of items (scroll if too many)
-	maxVisible := height - 6 // room for border, title, hint
+	maxVisible := height - 6
 	if maxVisible < 3 {
 		maxVisible = 3
 	}
@@ -385,7 +362,6 @@ func (v *viewport) renderPicker(width, height int) string {
 		maxVisible = maxItems
 	}
 
-	// Calculate scroll window around current index
 	startIdx := 0
 	if v.pickerIndex >= maxVisible {
 		startIdx = v.pickerIndex - maxVisible + 1
@@ -399,8 +375,6 @@ func (v *viewport) renderPicker(width, height int) string {
 		}
 	}
 
-	// Computed over all items (not just the visible window) so the column
-	// stays put while scrolling.
 	detailCol := pickerDetailCol(v.pickerItems, innerWidth-4)
 
 	var itemLines []string
@@ -431,14 +405,11 @@ func (v *viewport) renderPicker(width, height int) string {
 		Bold(true).
 		Render(" " + title + " ")
 
-	// Build top border manually to avoid ANSI-corrupted rune slicing. Measure
-	// the rendered panel instead of assuming its width — lipgloss box sizing
-	// would put the replacement line off by one.
 	panelLines := strings.Split(panel, "\n")
 	panelTotalWidth := lipgloss.Width(panelLines[len(panelLines)-1])
 	borderColor := lipgloss.NewStyle().Foreground(accentColor)
 	titleWidth := lipgloss.Width(titleRendered)
-	rightDashes := panelTotalWidth - 3 - titleWidth // total - "╭─" - "╮" - title
+	rightDashes := panelTotalWidth - 3 - titleWidth
 	if rightDashes < 0 {
 		rightDashes = 0
 	}
@@ -450,13 +421,9 @@ func (v *viewport) renderPicker(width, height int) string {
 	}
 	panel = strings.Join(panelLines, "\n")
 
-	// Center the panel in the viewport
 	return lipgloss.Place(width, height, lipgloss.Center, lipgloss.Center, panel)
 }
 
-// pickerDetailCol returns the column where the detail column starts, so
-// details left-align across rows: two past the widest label, pulled back so
-// the widest detail still fits in avail. Zero when no item has a detail.
 func pickerDetailCol(items []pickerItem, avail int) int {
 	maxLabel, maxDetail := 0, 0
 	for _, it := range items {
@@ -483,9 +450,6 @@ func pickerDetailCol(items []pickerItem, avail int) int {
 	return col
 }
 
-// formatPickerLabel fits an item into avail columns. When the item has a
-// detail, the label is truncated to end before detailCol and the detail is
-// left-aligned at detailCol.
 func formatPickerLabel(item pickerItem, avail int, detailCol int) string {
 	label := []rune(item.label)
 	if item.detail == "" || detailCol <= 0 {
@@ -505,12 +469,10 @@ func formatPickerLabel(item pickerItem, avail int, detailCol int) string {
 	return string(out)
 }
 
-// streamingContent returns the display content for the in-progress stream.
 func (v *viewport) streamingContent() string {
 	if v.streamMarkdown && v.streamRendered != "" {
 		return v.streamRendered
 	}
-	// Fall back to raw text with agent dot prefix
 	bufLines := strings.Split(v.streamBuf, "\n")
 	if len(bufLines) > 0 {
 		bufLines[0] = agentDot + " " + bufLines[0]
@@ -521,7 +483,6 @@ func (v *viewport) streamingContent() string {
 	return strings.Join(bufLines, "\n")
 }
 
-// totalLines computes the total number of rendered content lines.
 func (v *viewport) totalLines() int {
 	var lines []string
 	for _, e := range v.entries {
@@ -539,9 +500,7 @@ func (v *viewport) totalLines() int {
 	return len(strings.Split(content, "\n"))
 }
 
-// view renders the full viewport content.
 func (v *viewport) view(height int) string {
-	// If picker is active, render it as an overlay
 	if v.pickerActive && len(v.pickerItems) > 0 {
 		return v.renderPicker(v.width, height)
 	}
@@ -555,7 +514,6 @@ func (v *viewport) view(height int) string {
 		lines = append(lines, e.rendered)
 	}
 
-	// Streaming buffer
 	if v.streaming && v.streamBuf != "" {
 		lines = append(lines, v.streamingContent())
 	} else if v.streaming {
@@ -576,14 +534,12 @@ func (v *viewport) view(height int) string {
 	}
 
 	if total <= height {
-		// Content fits — pad with empty lines at top to push content down
 		padding := make([]string, height-total)
 		for i := range padding {
 			padding[i] = ""
 		}
 		contentLines = append(padding, contentLines...)
 	} else {
-		// Show a window: end is (total - scrollOffset), start is (end - height)
 		end := total - scrollOffset
 		start := end - height
 		if start < 0 {

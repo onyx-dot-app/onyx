@@ -24,7 +24,6 @@ logger = setup_logger()
 SERPER_SEARCH_URL = "https://google.serper.dev/search"
 SERPER_CONTENTS_URL = "https://scrape.serper.dev"
 
-# 1 minute timeout for Serper API requests to prevent indefinite hangs
 SERPER_REQUEST_TIMEOUT_SECONDS = 60
 
 
@@ -108,8 +107,6 @@ class SerperClient(WebSearchProvider, WebContentProvider):
         if not urls:
             return []
 
-        # Serper can responds with 500s regularly. We want to retry,
-        # but in the event of failure, return an unsuccesful scrape.
         def safe_get_webpage_content(url: str) -> WebContent:
             try:
                 return self._get_webpage_content(url)
@@ -152,16 +149,13 @@ class SerperClient(WebSearchProvider, WebContentProvider):
 
         response_json = response.json()
 
-        # Response only guarantees text
         text = response_json["text"]
 
-        # metadata & jsonld is not guaranteed to be present
         metadata = response_json.get("metadata", {})
         jsonld = response_json.get("jsonld", {})
 
         title = extract_title_from_metadata(metadata)
 
-        # Serper does not provide a reliable mechanism to extract the url
         response_url = url
         published_date_str = extract_published_date_from_jsonld(jsonld)
         published_date = None

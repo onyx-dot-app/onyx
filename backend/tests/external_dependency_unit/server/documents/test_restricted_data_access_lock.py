@@ -82,13 +82,11 @@ def test_concurrent_removals_keep_one_group_on_a_restricted_pair(
             other = threading.Thread(target=context.run, args=(_remove_second,))
             other.start()
             time.sleep(1)
-            # The other PUT waits for this transaction.
             assert other.is_alive()
             holder.commit()
         other.join(timeout=30)
         assert not other.is_alive()
 
-        # The other PUT read the groups after this commit, so it kept one.
         assert errors == []
         db_session.expire_all()
         assert [

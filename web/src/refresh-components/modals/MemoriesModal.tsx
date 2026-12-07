@@ -142,7 +142,6 @@ function resolveTargetMemoryId(
   if (targetMemoryId != null) return targetMemoryId;
 
   if (targetIndex != null && memories.length > 0) {
-    // Backend index is ASC (oldest-first), frontend displays DESC (newest-first)
     const descIdx = memories.length - 1 - targetIndex;
     return memories[descIdx]?.id ?? null;
   }
@@ -174,7 +173,6 @@ export default function MemoriesModal({
   const close = useModalClose(onClose);
   const [focusMemoryId, setFocusMemoryId] = useState<number | null>(null);
 
-  // Self-fetching: when no props provided, fetch from UserProvider
   const { user, refreshUser, updateUserPersonalization } = useUser();
   const { handleSavePersonalization } = useUserPersonalization(
     user,
@@ -189,7 +187,6 @@ export default function MemoriesModal({
     if (memoriesProp === undefined) {
       void refreshUser();
     }
-    // Only run on mount
   }, []);
 
   const internalSaveMemories = useCallback(
@@ -207,7 +204,6 @@ export default function MemoriesModal({
     memoriesProp ?? user?.personalization?.memories ?? [];
   const effectiveSave = onSaveMemoriesProp ?? internalSaveMemories;
 
-  // Drives scroll-into-view + highlight when opening from a FileTile click
   const [highlightMemoryId, setHighlightMemoryId] = useState<number | null>(
     null
   );
@@ -242,7 +238,6 @@ export default function MemoriesModal({
     onNotify: (message, type) => toast[type](message),
   });
 
-  // Always start with an empty card; optionally focus it (View/Add button)
   const hasAddedEmptyRef = useRef(false);
   useEffect(() => {
     if (hasAddedEmptyRef.current) return;

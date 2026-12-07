@@ -15,7 +15,6 @@ if [ "${#stale[@]}" -eq 0 ]; then
   exit 0
 fi
 
-# Chrome for Testing publishes no checksums, so hash the archives themselves.
 checksum() {
   curl --fail --silent --show-error --location --retry 3 \
     "https://storage.googleapis.com/chrome-for-testing-public/${latest}/$1/chrome-$1.zip" \

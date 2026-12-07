@@ -19,11 +19,8 @@ from onyx.indexing.chunking.tabular_section_chunker.cell_values import (
     unit_marker,
 )
 
-# A text column with at most this many distinct values is a category.
 CATEGORY_MAX_DISTINCT = 50
 
-# Distinct values tracked per column; later ones are not counted, which keeps
-# memory flat on very large sheets.
 _MAX_TRACKED_VALUES = 20_000
 
 _MAX_TRACKED_MONTHS = 1200
@@ -65,7 +62,6 @@ class ColumnStats:
         "minimum",
         "maximum",
         "is_date",
-        # Both readings run side by side until a value settles the order.
         "date_min_day_first",
         "date_max_day_first",
         "date_min_month_first",
@@ -87,7 +83,6 @@ class ColumnStats:
         self.name = name
         self.non_empty = 0
         self.is_numeric = True
-        # "%", "$" or "" once seen; None until the first number.
         self.unit: str | None = None
         self.units_mixed = False
         self.total = 0.0
@@ -235,7 +230,7 @@ class ColumnStats:
         self, day_first: str | None, month_first: str | None
     ) -> str | None:
         if not self.has_ambiguous_dates:
-            return day_first  # the two readings agree on every value
+            return day_first
         order = self.date_order
         if order is DateOrder.DAY_FIRST:
             return day_first
@@ -305,12 +300,8 @@ class Breakdowns(BaseModel):
     category_columns: list[int] = Field(default_factory=list)
     numeric_columns: list[int] = Field(default_factory=list)
     date_column: int | None = None
-    # How to read the date column's values; see DateOrder.
     date_order: DateOrder | None = None
-    # category column -> category value -> (sums, counts) aligned with
-    # numeric_columns
     by_category: dict[int, dict[str, "Sums"]] = Field(default_factory=dict)
-    # month (YYYY-MM) -> sums aligned with numeric_columns
     by_month: dict[str, "Sums"] = Field(default_factory=dict)
     months_complete: bool = True
 
@@ -349,7 +340,6 @@ class Breakdowns(BaseModel):
             or other.date_column != self.date_column
             or other.date_order != self.date_order
         ):
-            # Different probes picked different columns: keep only this side.
             return
         for col, groups in other.by_category.items():
             mine = self.by_category.setdefault(col, {})
@@ -376,7 +366,6 @@ class SheetProfile(BaseModel):
     names: list[str]
     kind: SheetKind
     header: list[str] = Field(default_factory=list)
-    # True when the sheet has no header row and the names are made up.
     synthetic_header: bool = False
     preamble: list[str] = Field(default_factory=list)
     text_lines: list[str] = Field(default_factory=list)
@@ -384,10 +373,7 @@ class SheetProfile(BaseModel):
     columns: list[ColumnStats] = Field(default_factory=list)
     breakdowns: Breakdowns = Field(default_factory=Breakdowns)
     samples: list[list[str]] = Field(default_factory=list)
-    # Formatted rows while they fit the full-rows budget; None once they do not.
     full_rows: list[str] | None = Field(default_factory=list)
-    # Values repeat inside another column (a first name inside a full name),
-    # so these get no value lists.
     redundant_columns: set[int] = Field(default_factory=set)
 
     @property
@@ -410,5 +396,4 @@ class Block(BaseModel):
     lines: list[str]
     repeat: int = 1
     max_chunks: int = 1
-    # Named in the log when the chunk budget drops this block.
     label: str = ""

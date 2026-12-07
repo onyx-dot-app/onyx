@@ -12,10 +12,6 @@ function renderEmpty() {
   };
 }
 
-// ---------------------------------------------------------------------------
-// Typing
-// ---------------------------------------------------------------------------
-
 describe("typing", () => {
   it("fills each segment in turn and commits on Enter", async () => {
     const user = setupUser();
@@ -58,7 +54,6 @@ describe("typing", () => {
     expect(month).toHaveValue("01");
     expect(day).toHaveValue("2");
     expect(day).toHaveFocus();
-    // The caret sits just after the separator, ahead of the moved digits.
     expect(day.selectionStart).toBe(0);
   });
 
@@ -87,10 +82,6 @@ describe("typing", () => {
     expect(fields.day).toHaveFocus();
   });
 });
-
-// ---------------------------------------------------------------------------
-// Pasting
-// ---------------------------------------------------------------------------
 
 describe("pasting", () => {
   it.each([
@@ -154,10 +145,6 @@ describe("pasting", () => {
     expect(fields.onChange).toHaveBeenCalledWith(new Date(2026, 9, 19));
   });
 });
-
-// ---------------------------------------------------------------------------
-// Actions
-// ---------------------------------------------------------------------------
 
 it("Escape on the calendar button returns focus to the first segment", async () => {
   const user = setupUser();

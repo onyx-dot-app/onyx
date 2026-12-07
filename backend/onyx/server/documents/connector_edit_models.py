@@ -32,8 +32,6 @@ class ConnectorEditProposal(BaseModel):
 
     connector_specific_config: dict[str, Any]
     access_type: AccessType
-    # None keeps the pair's data-access groups. An editor may see only some
-    # of them, so a form whose access did not change sends None.
     data_access_group_ids: list[int] | None = None
     credential_id: int
     indexing_start: datetime | None = None
@@ -49,12 +47,8 @@ class ConnectorEditPlanResponse(BaseModel):
     created_at: datetime
     expires_at: datetime
     proposed: ProposedPairState
-    # Steps, notes, the choices to make, validation, dry-run results and the
-    # indexed document count.
     plan: EditPlan
     validation_blocks_apply: bool
-    # POST here to run the slow checks on the proposed state, then GET the
-    # plan again for their results.
     dry_run_checks_path: str
 
     @classmethod
@@ -87,9 +81,7 @@ class ConnectorEditApplyRequest(EditPlanChoices):
 class ConnectorEditApplyResponse(BaseModel):
     cc_pair_id: int
     plan_id: UUID
-    # The steps that ran or are requested, in apply order.
     steps: list[EditStep]
-    # The pair was INVALID and the validation of the new state passed.
     reactivated: bool
 
 
@@ -98,6 +90,5 @@ class ConnectorEditChecksRequest(DraftCheckActions):
 
     connector_specific_config: dict[str, Any]
     access_type: AccessType
-    # None keeps the pair's credential.
     credential_id: int | None = None
     rerun: DraftRerunMode = DraftRerunMode.NONE

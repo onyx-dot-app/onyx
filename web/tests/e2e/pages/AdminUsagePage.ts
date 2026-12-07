@@ -17,8 +17,6 @@ export class AdminUsagePage {
   }
 
   async expectUser(email: string): Promise<void> {
-    // The table only renders the first page (by spend) without filtering, so
-    // narrow to this user via search before asserting their row is visible.
     await this.userSearchInput.fill(email);
     const row = this.page.getByRole("row", {
       name: `View usage details for ${email}`,

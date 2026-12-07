@@ -24,10 +24,6 @@ import { ChevronIcon } from "@opal/components/buttons/chevron";
 import { resolveTriggerInteraction } from "@opal/components/buttons/trigger-interaction";
 import { useOpalStrings } from "@opal/strings";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 /**
  * Content props — a discriminated union on `foldable` that enforces:
  *
@@ -112,10 +108,6 @@ type SelectButtonProps = InteractiveStatefulProps &
     disabled?: boolean;
   };
 
-// ---------------------------------------------------------------------------
-// SelectButton
-// ---------------------------------------------------------------------------
-
 function SelectButton({
   icon: Icon,
   children,
@@ -136,8 +128,6 @@ function SelectButton({
   ...statefulProps
 }: SelectButtonProps) {
   const strings = useOpalStrings();
-  // Inside a Radix or Opal Dropdown trigger, the open state drives the hover
-  // look (and the chevron's rotation) unless `interaction` is set.
   const resolvedInteraction = resolveTriggerInteraction(
     interaction,
     statefulProps
@@ -159,8 +149,6 @@ function SelectButton({
     </Text>
   ) : null;
 
-  // The clear button overlays the chevron, which keeps its space so the
-  // button's width does not change.
   const trailingEl = onClear ? (
     <div style={{ visibility: showClear ? "hidden" : "visible" }}>
       {iconWrapper(TrailingIcon, size, !!children)}
@@ -196,8 +184,6 @@ function SelectButton({
             {trailingEl}
           </Section>
         ) : (
-          // Not a Section: its inline `gap` would override the foldable
-          // host's gap transition.
           <div
             className={cn(
               "opal-select-content",
@@ -226,15 +212,10 @@ function SelectButton({
   );
 
   const withClear = onClear ? (
-    // Hugs the button so the clear button sits
-    // over the chevron, not at the edge of a wider container.
     <div className="relative w-fit">
       {button}
       {showClear && (
         <div className="absolute end-2 top-1/2 -translate-y-1/2">
-          {/* Force hover state so the X stays visually prominent against
-              the inverted selected background — without this it renders
-              dimmed and looks disabled. */}
           <Button
             icon={SvgX}
             size="2xs"

@@ -68,10 +68,6 @@ export class InputBar {
     this.tileMeta = page.locator(".rich-input-tile-meta");
   }
 
-  // ---------------------------------------------------------------------------
-  // Text input
-  // ---------------------------------------------------------------------------
-
   async fill(text: string): Promise<void> {
     await this.textbox.fill(text);
   }
@@ -102,7 +98,6 @@ export class InputBar {
           range.setStart(node, remaining);
           range.setEnd(node, remaining + 1);
           const rect = range.getBoundingClientRect();
-          // The left part of a character puts the caret before it.
           return {
             x: rect.left + rect.width / 4,
             y: rect.top + rect.height / 2,
@@ -120,10 +115,6 @@ export class InputBar {
     await this.page.keyboard.press("ControlOrMeta+a");
     await this.page.keyboard.press("Backspace");
   }
-
-  // ---------------------------------------------------------------------------
-  // Paste
-  // ---------------------------------------------------------------------------
 
   async paste(text: string): Promise<void> {
     await this.page.evaluate((t) => {
@@ -204,10 +195,6 @@ export class InputBar {
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // Submission
-  // ---------------------------------------------------------------------------
-
   async send(): Promise<void> {
     await this.page.keyboard.press("Enter");
   }
@@ -241,7 +228,6 @@ export class InputBar {
     if (delivery === "queue") await this.queue();
     else await this.send();
     await expect(this.textbox).toHaveText("");
-    // The composer holds new input until the server accepts this one.
     await expect(
       this.queuedMessages.getByText(text, { exact: true })
     ).toBeVisible();
@@ -264,10 +250,6 @@ export class InputBar {
   async clickSend(): Promise<void> {
     await this.sendButton.click();
   }
-
-  // ---------------------------------------------------------------------------
-  // Skill picker
-  // ---------------------------------------------------------------------------
 
   /** Types `@query`, then opens Customize from the menu's Manage skills row. */
   async openManageSkills(query: string): Promise<void> {
@@ -292,10 +274,6 @@ export class InputBar {
     }
     await expect(this.skillPicker).toBeHidden();
   }
-
-  // ---------------------------------------------------------------------------
-  // Tile interactions
-  // ---------------------------------------------------------------------------
 
   async clickTile(index = 0): Promise<void> {
     await this.tile.nth(index).click();
@@ -322,10 +300,6 @@ export class InputBar {
     await this.tilePopoverBackdrop.click();
     await expect(this.tilePopover).toHaveCount(0);
   }
-
-  // ---------------------------------------------------------------------------
-  // Assertions
-  // ---------------------------------------------------------------------------
 
   async expectFocused(): Promise<void> {
     await expect(this.textbox).toBeFocused();

@@ -17,18 +17,14 @@ import { ToolApprovalCard } from "@tests/e2e/pages/ToolApprovalCard";
 import { CustomizeIntegrationPage } from "@tests/e2e/pages/CustomizeIntegrationPage";
 
 const API_KEY = process.env.MCP_API_KEY || "test-api-key-12345";
-// Without it, each server takes a free port.
 const BASE_PORT = process.env.MCP_APPROVAL_TEST_PORT
   ? Number(process.env.MCP_APPROVAL_TEST_PORT)
   : undefined;
-// A shared mock server gets a query string, so specs that clean up servers by
-// URL never delete this spec's server.
 const SHARED_SERVER_URL = process.env.MCP_API_KEY_TEST_URL
   ? `${process.env.MCP_API_KEY_TEST_URL}?spec=tool-approval`
   : null;
 const TOOL_NAME = "tool_0";
 const TOOL_OUTPUT = "Secret value 200!";
-// Auto-approved; sleeps until the call is cancelled, so its turn stays live.
 const SLOW_TOOL_NAME = "slow_tool";
 
 /**
@@ -47,13 +43,11 @@ test.describe("MCP tool approval in chat @code-mode", () => {
   let qualifiedToolName: string;
   let qualifiedSlowToolName: string;
   let toolDisplayName: string;
-  // The card's headline: the action and its integration.
   let cardHeadline: string;
 
   test.beforeAll(async ({ browser }, workerInfo) => {
     let serverUrl = SHARED_SERVER_URL;
     if (!serverUrl) {
-      // Projects that select this spec can run in parallel workers.
       const projectIndex = workerInfo.config.projects.findIndex(
         (project) => project.name === workerInfo.project.name
       );
@@ -156,7 +150,6 @@ test.describe("MCP tool approval in chat @code-mode", () => {
       name: conversation,
       conditions: { prompt_contains: [nonce] },
       replies: [
-        // Code mode calls the tools from an execute_code program.
         slowSibling
           ? mockLlmToolCallReply(
               [
@@ -205,7 +198,6 @@ test.describe("MCP tool approval in chat @code-mode", () => {
       conditions: { prompt_contains: [`Start a mailer ${nonce}`] },
       replies: [
         {
-          // Agent tools stay direct tools in code mode.
           tool_calls: [
             {
               id: `spawn-${nonce}`,
@@ -307,7 +299,6 @@ test.describe("MCP tool approval in chat @code-mode", () => {
     const chat = new ChatPage(page);
     await chat.expectLatestReplyComplete();
     await expect(chat.answerText(answer)).toBeVisible();
-    // The call, or in code mode the program that made it, sees the rejection.
     const requests = await getMockLlmConversationRequests(conversation);
     expect(
       requests
@@ -335,7 +326,6 @@ test.describe("MCP tool approval in chat @code-mode", () => {
     await chat.expectLatestReplyComplete();
     await expect(chat.answerText(first.answer)).toBeVisible();
 
-    // The next call in this chat runs at once.
     const second = await askForToolCall(page, { sameChat: true });
     await chat.expectLatestReplyComplete();
     await expect(chat.answerText(second.answer, 1)).toBeVisible();
@@ -364,7 +354,6 @@ test.describe("MCP tool approval in chat @code-mode", () => {
     await chat.inputBar.expectAcceptsSend();
     await chat.reload();
 
-    // The saved response replays the request; no stream runs.
     await card.expectPending(cardHeadline);
     await card.expectPendingInView();
     await chat.inputBar.expectAcceptsSend();
@@ -391,7 +380,6 @@ test.describe("MCP tool approval in chat @code-mode", () => {
     await chat.inputBar.expectAcceptsSend();
 
     await card.approve();
-    // The agent continues in the background; its result wakes the chat.
     await expect(chat.answerText(followUp, 1)).toBeVisible({
       timeout: 60_000,
     });
@@ -411,7 +399,6 @@ test.describe("MCP tool approval in chat @code-mode", () => {
     await card.expectPending(cardHeadline);
     await chat.expectLatestReplyComplete();
 
-    // The session load replays the agent's waiting request.
     await chat.reload();
     await card.expectPending(cardHeadline);
     await card.expectAgentRequest("mailer", toolDisplayName);
@@ -450,8 +437,6 @@ test.describe("MCP tool approval in chat @code-mode", () => {
     await card.expectPending(cardHeadline);
     await chat.expectLatestReplyComplete();
 
-    // The decision starts no stream; the chat reads its status until the
-    // resumed agent parks on its next request.
     await card.approve();
     await card.expectArgument(secondArgument, 60_000);
     await card.expectPending(cardHeadline);
@@ -493,8 +478,6 @@ test.describe("MCP tool approval in chat @code-mode", () => {
     }
   });
 
-  // Stop shows only while the turn is live. A lone gated call suspends the turn
-  // as soon as its card opens, so the slow tool runs beside it.
   test("Stop during a live turn rejects its open card and the chat takes new messages", async ({
     page,
   }) => {
@@ -520,7 +503,6 @@ test.describe("MCP tool approval in chat @code-mode", () => {
     await chat.expectLatestReplyComplete();
     await expect(chat.answerText(`Hello again ${nonce}`, 1)).toBeVisible();
 
-    // The stopped answer has settled; its record stays, also after a reload.
     await card.expectNotApproved(cardHeadline);
     await chat.reload();
     await card.expectNotApproved(cardHeadline);

@@ -19,10 +19,6 @@ from onyx.server.manage.llm.models import (
     ModelConfigurationUpsertRequest,
 )
 from tests.common.models import CI_OPENAI_MODEL
-
-# This suite lives outside tests/external_dependency_unit (so the EDU CI
-# matrix doesn't discover it) but runs against the same live dependencies,
-# so it reuses that tree's fixtures via explicit imports.
 from tests.external_dependency_unit.answer.conftest import (  # noqa: F401  # noqa: F401  # noqa: F401
     mock_document_index,
     mock_external_deps,
@@ -35,13 +31,9 @@ from tests.external_dependency_unit.conftest import (
     full_deployment_setup,  # noqa: F401
 )
 
-# This suite makes real LLM calls, so it is disabled by default and only runs
-# when explicitly opted in.
 _RUN_FLAG_ENV = "RUN_CONNECTOR_FILTER_EVAL"
 _PACKAGE_DIR = Path(__file__).parent
 
-# Provider auto-provisioned (from OPENAI_API_KEY) when the database has none,
-# so the eval can run against a fresh CI database. Cheap tier per repo policy.
 _FALLBACK_PROVIDER_NAME = "connector-filter-eval"
 _FALLBACK_MODEL = CI_OPENAI_MODEL
 

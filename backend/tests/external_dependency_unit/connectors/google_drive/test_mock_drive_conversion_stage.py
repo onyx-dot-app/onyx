@@ -159,8 +159,6 @@ def test_conversion_stage_indexes_every_mock_drive_file_once(
             tenant_id=tenant_id,
             callback=None,
         )
-        # Run each conversion task once, in the order it was sent. A task
-        # sends the next stub batches when it ends.
         converted: list[int] = []
         while len(
             sent := _sent_batch_nums(app, OnyxCeleryTask.DOCCONVERSION_TASK)

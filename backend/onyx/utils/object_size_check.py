@@ -11,7 +11,7 @@ def deep_getsizeof(obj: T, seen: set[int] | None = None) -> int:
 
     obj_id = id(obj)
     if obj_id in seen:
-        return 0  # Prevent infinite recursion for circular references
+        return 0
 
     seen.add(obj_id)
     size = sys.getsizeof(obj)

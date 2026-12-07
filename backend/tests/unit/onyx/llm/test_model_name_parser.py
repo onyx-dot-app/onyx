@@ -53,6 +53,5 @@ def test_unknown_model_fallback() -> None:
     result = parse_litellm_model_name("some-unknown-model-xyz")
 
     assert result.raw_name == "some-unknown-model-xyz"
-    # Unknown models get title-cased display names
     assert result.display_name == "Some Unknown Model Xyz"
     assert result.vendor is None

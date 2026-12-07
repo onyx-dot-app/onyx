@@ -5,7 +5,6 @@ const MINUTE_MS = 60_000;
 const listeners = new Set<() => void>();
 let timer: ReturnType<typeof setTimeout> | null = null;
 
-// Ticks on each clock minute, so a reader is never more than a minute behind.
 function scheduleTick(): void {
   timer = setTimeout(
     () => {

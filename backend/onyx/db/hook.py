@@ -12,8 +12,6 @@ from onyx.db.models import Hook, HookExecutionLog
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 
-# ── Hook CRUD ────────────────────────────────────────────────────────────
-
 
 def get_hook_by_id(
     *,
@@ -98,8 +96,6 @@ def create_hook__no_commit(
         is_reachable=is_reachable,
         creator_id=creator_id,
     )
-    # Use a savepoint so that a failed insert only rolls back this operation,
-    # not the entire outer transaction.
     savepoint = db_session.begin_nested()
     try:
         db_session.add(hook)
@@ -111,7 +107,7 @@ def create_hook__no_commit(
                 OnyxErrorCode.CONFLICT,
                 f"A hook for '{hook_point.value}' already exists.",
             )
-        raise  # re-raise unrelated integrity errors (FK violations, etc.)
+        raise
     return hook
 
 
@@ -171,9 +167,6 @@ def delete_hook__no_commit(
     hook.deleted = True
     hook.is_active = False
     db_session.flush()
-
-
-# ── HookExecutionLog CRUD ────────────────────────────────────────────────
 
 
 def create_hook_execution_log__no_commit(

@@ -22,7 +22,6 @@ from onyx.connectors.zendesk.source_operations import ZendeskSourceOperations
 T = TypeVar("T")
 
 PROBE_PAGE_SIZE: int = 1
-# Enough tickets that one is likely live when the oldest were deleted.
 _TICKET_SAMPLE_SIZE: int = 10
 
 
@@ -72,8 +71,6 @@ class _ArticlesCheck(CapabilityCheck[ZendeskConnectorConfig]):
             check_id="zendesk_articles",
             display_name="Help Center articles are readable",
             requires_connector_instance=False,
-            # Waits for the content type, so a credential is not failed for
-            # content it will not index.
             requires_connector_config=True,
             remediation=(
                 "Use a token of a Guide admin or an agent who can read the Help Center."
@@ -94,8 +91,6 @@ class _ArticlesCheck(CapabilityCheck[ZendeskConnectorConfig]):
             if not author_id:
                 return "No article to read, so author access was not checked."
             if gateway.get_user(user_id=author_id) is None:
-                # A deleted author or a passing outage gives None too, so this
-                # does not prove a permission problem.
                 return (
                     "The sampled article's author could not be read, so that "
                     "document will have no owner. If many documents show no owner, "

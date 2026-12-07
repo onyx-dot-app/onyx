@@ -32,10 +32,7 @@ def test_a_full_pass_walks_the_folders_and_then_reads_the_delta(
     ops = mock_sharepoint.stats()["ops"]
     drives = len(mock_sharepoint.drive_ids())
     folders = len(mock_sharepoint.summary()["folder_ids"])
-    # One children page for each drive root and each folder.
     assert ops["graph.drive.children"]["count"] == drives + folders
-    # For each drive: the cursor before the walk, and the delta from it,
-    # which has no change.
     assert ops["graph.drive.delta"]["count"] == 2 * drives
 
 
@@ -54,7 +51,6 @@ def test_a_write_during_the_walk_is_listed(
     own_mock_sharepoint: MockSharepoint,
 ) -> None:
     drive_id = own_mock_sharepoint.drive_ids()[0]
-    # The file appears in the drive root after the walk read the root.
     own_mock_sharepoint.write_during_walk(
         drive_id=drive_id,
         op="children",

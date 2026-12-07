@@ -45,7 +45,6 @@ def _cleanup_provider(db_session: Session, name: str) -> None:
         remove_llm_provider(db_session, provider.id)
 
 
-# The providers the running test created. The sync below is limited to them.
 _created_provider_names: set[str] = set()
 
 
@@ -133,7 +132,6 @@ def test_sync_applies_releases_and_retirements_after_setup(
         models={"gpt-a": True, "gpt-b": False, "gpt-old": True, "my-finetune": True},
     )
 
-    # The first sync only records the catalog the admin set up against.
     _sync_with_catalog(["gpt-a", "gpt-b", "gpt-old", "gpt-unpicked"])
     assert _visibility(db_session, provider_name) == {
         "gpt-a": True,
@@ -219,7 +217,6 @@ def test_turning_auto_update_on_records_a_new_baseline(
             db_session=db_session,
         )
 
-    # Released while auto-update was off, so the admin has already seen it.
     _sync_with_catalog(["gpt-a", "gpt-while-off"])
     _sync_with_catalog(["gpt-a", "gpt-while-off"])
     assert _visibility(db_session, provider_name) == {"gpt-a": True}
@@ -302,7 +299,6 @@ def test_aggregators_do_not_get_auto_update(
     )
     assert provider.is_auto_mode is False
 
-    # A provider saved with the flag before auto-update was limited to labs.
     provider.is_auto_mode = True
     db_session.commit()
 
@@ -368,7 +364,6 @@ def test_playground_sync_shows_exactly_the_models_its_price_rule_offers(
     _sync_with_catalog(["gpt-a", "gpt-b"])
     catalog = ["gpt-a", "gpt-b", "gpt-new"]
 
-    # Released before the recommended list includes it: hidden.
     _sync_on_playground(catalog, {"gpt-a", "gpt-b"}, None)
     assert _visibility(db_session, provider_name) == {
         "gpt-a": True,
@@ -376,7 +371,6 @@ def test_playground_sync_shows_exactly_the_models_its_price_rule_offers(
         "gpt-new": False,
     }
 
-    # The list now includes it, and gpt-b stops qualifying.
     _sync_on_playground(catalog, {"gpt-a", "gpt-new"}, None)
     assert _visibility(db_session, provider_name) == {
         "gpt-a": True,
@@ -563,7 +557,6 @@ def test_playground_sync_applies_the_rule_to_openrouter_without_a_catalog(
     ):
         sync_auto_update_providers()
 
-    # OpenRouter has no lab catalog to fetch.
     catalog_fetch.assert_not_called()
     assert _visibility(db_session, provider_name) == {
         "z-ai/glm-cheap": True,
@@ -712,7 +705,6 @@ def test_sync_task_holds_no_connection_during_catalog_fetch(
             llm_update_tasks, "AUTO_LLM_CONFIG_URL", "https://example.com/llm.json"
         ),
     ):
-        # The first run records the catalog; the second applies the release.
         results = []
         for catalog in (["gpt-a"], ["gpt-a", "gpt-new"]):
             current_catalog[:] = catalog

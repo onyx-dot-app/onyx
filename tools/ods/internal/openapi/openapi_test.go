@@ -13,8 +13,6 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/gittest"
 )
 
-// chdirOutsideRepo makes an empty directory the working directory and stops
-// git from finding a repository above it.
 func chdirOutsideRepo(t *testing.T) {
 	t.Helper()
 	dir := t.TempDir()
@@ -22,7 +20,6 @@ func chdirOutsideRepo(t *testing.T) {
 	t.Chdir(dir)
 }
 
-// fakePath replaces PATH with a directory that holds only git.
 func fakePath(t *testing.T) string {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -40,8 +37,6 @@ func fakePath(t *testing.T) string {
 	return dir
 }
 
-// newRepo creates a git repository with a backend directory and makes it the
-// working directory.
 func newRepo(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -57,8 +52,6 @@ func newRepo(t *testing.T) string {
 	return root
 }
 
-// writeExecutable writes a shell script. The script records its working
-// directory and args in <path>.calls and its stdin in <path>.stdin.
 func writeExecutable(t *testing.T, path, body string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -203,7 +196,6 @@ func TestRunScript_errors(t *testing.T) {
 		if err := os.Chmod(venv, 0o644); err != nil {
 			t.Fatal(err)
 		}
-		// Stat still finds the file, but exec needs an execute bit, even for root.
 		if err := RunScript(nil); err == nil || !strings.HasPrefix(err.Error(), "failed to start python: ") {
 			t.Fatalf("expected a start error, got %v", err)
 		}

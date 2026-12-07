@@ -41,12 +41,8 @@ from onyx.utils.logger import setup_logger
 logger = setup_logger()
 
 _CACHE_KEY = "usage_limits:{tenant_id}"
-# How long an empty value is kept after the control plane could not be read.
 _FETCH_FAILED_TTL_SECONDS = 60
 
-# A trial start never changes after sign-up (an extension moves only the trial
-# end), so each process keeps it after the first read. Adding usage after every
-# model call then needs no cache read for it.
 _trial_starts: LRUCache[str, datetime] = LRUCache(maxsize=10_000)
 _trial_starts_lock = threading.Lock()
 

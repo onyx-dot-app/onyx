@@ -52,7 +52,6 @@ def test_a_name_ends_without_whitespace_or_dots() -> None:
     assert _upload_path("report.pdf.") == "attachments/3f2a9c1e-report.pdf"
     assert _upload_path("x" + " " * 300) == "attachments/3f2a9c1e-x"
     assert _upload_path("..." + "\u3000") == f"attachments/3f2a9c1e-{_FILE_ID}"
-    # The cut leaves only dots or spaces, so the name falls back to the file ID.
     assert _upload_path("." * 300 + "x") == f"attachments/3f2a9c1e-{_FILE_ID}"
     assert _upload_path(" " * 250 + "x") == f"attachments/3f2a9c1e-{_FILE_ID}"
 

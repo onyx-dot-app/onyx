@@ -21,7 +21,6 @@ from ee.onyx.external_permissions.azure_datalake.principals import (
 )
 from onyx.connectors.azure_datalake.models import AzureDataLakeAccessControl
 
-# Not a principal: the owner or owning group of a path nobody owns.
 SUPERUSER = "$superuser"
 _DEFAULT_SCOPE = "default"
 
@@ -46,7 +45,6 @@ class MalformedAclError(ValueError):
 
 class AclEntry(BaseModel):
     entry_type: AclEntryType
-    # The Entra object id. Empty for the owner, owning group, mask and other.
     qualifier: str
     permissions: str
 
@@ -77,8 +75,6 @@ def parse_acl(acl: str) -> list[AclEntry]:
 def _short_form_entries(permissions: str) -> list[AclEntry]:
     """The three base entries of a permission string such as ``rwxr-x---``,
     for a path that returns no ACL."""
-    # A sticky bit shows in other's execute slot: "t" with execute, "T"
-    # without.
     bits: str = permissions[:9].ljust(9, "-")[:8] + {"t": "x", "T": "-"}.get(
         permissions[8:9], permissions[8:9] or "-"
     )
@@ -103,8 +99,6 @@ def granted_principals(access: AzureDataLakeAccessControl, bit: AclBit) -> Princ
     owner_permissions: str = ""
     other_permissions: str = ""
     named_users: dict[str, str] = {}
-    # A group can match both as the owning group and as a named group; its
-    # members then hold the union of both entries.
     group_permissions: dict[str, str] = {}
     for entry in entries:
         if entry.entry_type is AclEntryType.MASK:
@@ -127,7 +121,6 @@ def granted_principals(access: AzureDataLakeAccessControl, bit: AclBit) -> Princ
         return bit.value in permissions and (mask is None or bit.value in mask)
 
     terms: list[PrincipalTerm] = []
-    # Matched by an earlier class without the bit: no later class can give it.
     denied_users: set[str] = set()
     owner: str = access.owner
     if _is_principal(owner):
@@ -152,8 +145,6 @@ def granted_principals(access: AzureDataLakeAccessControl, bit: AclBit) -> Princ
         for group_id in granting_groups
     )
     if bit.value in other_permissions:
-        # Members of a group entry without the bit match that entry, not
-        # ``other``. Members of a granting group are in through its term.
         terms.append(
             everyone_term(
                 excluded_users=denied_users,

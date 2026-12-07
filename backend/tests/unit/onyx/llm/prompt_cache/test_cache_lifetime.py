@@ -20,7 +20,6 @@ from onyx.llm.prompt_cache.providers.factory import get_provider_adapter
             {"AZURE_API_BASE": "https://team.openai.azure.com"},
             1800,
         ),
-        # An endpoint without explicit breakpoints caches implicitly.
         ("openai", "gpt-5.6-luna", "https://llm-proxy.example.com/v1", None, None),
         (
             "openai",
@@ -30,7 +29,6 @@ from onyx.llm.prompt_cache.providers.factory import get_provider_adapter
             None,
         ),
         ("azure", "gpt-5.6-luna", "https://llm-proxy.example.com", None, None),
-        # Older OpenAI models and Gemini cache implicitly, without a lifetime.
         ("openai", "gpt-5.5", None, None, None),
         ("vertex_ai", "gemini-2.5-pro", None, None, None),
     ],

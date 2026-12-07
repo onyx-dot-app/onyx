@@ -97,11 +97,9 @@ function NodeRow({ entry }: NodeRowProps) {
   const t = useTranslations("admin.connector.configuration.breakdown");
   return (
     <BreakdownRow docCount={entry.doc_count}>
-      {/* A SharePoint key is a whole site URL, so the key truncates and the link rides on an icon. */}
       <Text
         maxLines={1}
         overflowTooltip
-        // A numeric key (a Confluence page ID) reads as an ID.
         font={
           /^\d+$/.test(entry.raw_node_id) ? "main-ui-mono" : "main-ui-action"
         }
@@ -168,7 +166,6 @@ function BreakdownGroup({ title, children }: BreakdownGroupProps) {
         />
       </Section>
       <Fold open={open}>
-        {/* The gap to the title lives inside the fold, so a closed group has none. */}
         <Section alignItems="stretch" gap={2} height="fit" className="mt-2">
           {children}
         </Section>
@@ -208,7 +205,6 @@ export default function HierarchyBreakdown({
     return <BreakdownNote>{t("loadError")}</BreakdownNote>;
   }
   if (data === undefined) return <LineLoader lines={2} />;
-  // null until the pair has a successful index run.
   if (data === null) return note("unavailable");
   const groups = breakdownGroups(data);
   if (groups.length === 0 && data.other_doc_count === 0) return note("empty");

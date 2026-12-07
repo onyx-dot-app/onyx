@@ -9,8 +9,6 @@ import (
 	"testing"
 )
 
-// fakeTools puts shell scripts named after each key on PATH, and nothing else.
-// Every call appends its argv (tool name first) to a log that calls reads back.
 func fakeTools(t *testing.T, scripts map[string]string) func() [][]string {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -89,7 +87,6 @@ func TestEnsureContext_reportsTheAWSOutputOnFailure(t *testing.T) {
 }
 
 func TestFindPod_returnsTheFirstReadyMatch(t *testing.T) {
-	// Scripts only have shell builtins: PATH holds nothing but the fakes.
 	calls := fakeTools(t, map[string]string{"kubectl": `printf '%s\n' \
   'web-server-abc        True' \
   'api-server-starting   False' \

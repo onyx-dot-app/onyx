@@ -56,7 +56,6 @@ def _selected_history(
             or not response.message_ids
             or response.message_ids[-1] not in retained_ids
         ):
-            # Failed saves and retention can leave a canonical row without content.
             continue
         selected_ids.update(response.message_ids)
         selected_response = response
@@ -124,7 +123,6 @@ class RedisChatHistoryStore(ChatHistoryStore):
             if accepted_text is not None
             else set()
         )
-        # The branch owns availability; temporary history owns retained text names and sizes.
         history = history.model_copy(
             update={
                 "all_injected_file_metadata": {
@@ -178,8 +176,6 @@ class RedisChatHistoryStore(ChatHistoryStore):
         selected_id = f"chat:{self.message_id}"
         for index, message in enumerate(stored.messages):
             if isinstance(message, UserMessage) and message.id == selected_id:
-                # Regeneration reuses the exact saved question, attachment and
-                # skill content.
                 start, end = input_group(stored.messages, index)
                 return (
                     history.model_copy(

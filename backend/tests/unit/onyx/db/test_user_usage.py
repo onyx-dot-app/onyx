@@ -72,7 +72,6 @@ from onyx.db.user_usage import (
 def test_period_windows_use_utc_calendar_periods(
     period: TokenRateLimitPeriod, start: datetime.datetime, reset: datetime.datetime
 ) -> None:
-    # Wednesday; the week starts Monday and December rolls into the next year.
     now = datetime.datetime(2026, 12, 23, 13, 30, tzinfo=datetime.timezone.utc)
 
     assert get_period_window_start(now, period) == start
@@ -159,8 +158,6 @@ def db_session() -> Generator[Session, None, None]:
             "timezone", 2, lambda _tz, value: value
         )
 
-    # Minimal stand-in for the real fastapi-users table: only id/email are ever
-    # referenced by these queries, and User.__table__ drags in unrelated FKs.
     with engine.begin() as conn:
         conn.exec_driver_sql(
             'CREATE TABLE "user" (id CHAR(36) PRIMARY KEY, email VARCHAR)'
@@ -331,7 +328,6 @@ class TestUsageExport:
             {"id": live_user, "email": "live@example.com"},
         )
         _seed_usage(db_session, live_user, "m", "CHAT", None, 10, 5, 0, 3.0, window)
-        # user_id NULL is what SET NULL leaves behind after the user is deleted.
         db_session.add(
             UserUsage(
                 user_id=None,

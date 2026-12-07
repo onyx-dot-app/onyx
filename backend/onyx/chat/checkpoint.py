@@ -180,8 +180,6 @@ class CheckpointSerializer:
 
 def _digest(context: AgentState, serializer: CheckpointSerializer) -> str:
     content = "\n".join(
-        # The serializer preserves typed metadata that BaseMessage excludes from
-        # JSON. Digests hash what PostgreSQL keeps, so stored history matches.
         json.dumps(
             sanitize_json_like(serializer.encode_message(message)),
             sort_keys=True,
@@ -200,7 +198,6 @@ def _response_digest(response: ResponseRecord) -> str:
                     "steps": [step.model_dump(mode="json") for step in response.steps],
                     "answer_step_index": response.answer_step_index,
                     "input": [
-                        # The question is durable; attachment, skill and request context live in the checkpoint.
                         item.model_dump(mode="json")
                         for item in [
                             message
@@ -339,7 +336,6 @@ def _restore_checkpoint_state(
     snapshot.revision = data.revision
     snapshot.progress = serializer.decode_progress(data.progress)
     snapshot.request_params = data.request_params
-    # Truncation cutoffs belong to suspended execution; they have no SUMMARY row.
     snapshot.checkpoint = (
         data.compaction_checkpoint.model_copy(deep=True)
         if data.compaction_checkpoint is not None

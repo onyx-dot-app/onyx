@@ -139,9 +139,6 @@ def selected_responses(branch: ChatBranch) -> CTE:
         )
         .cte("selected_responses", recursive=True)
     )
-    # Every child question, including a follow-up, records its invocation.
-    # Messages between agents chain runs beyond the spawn depth; each run is
-    # newer than the run that started it, so the walk ends.
     invoked = responses.union_all(
         select(
             ChatMessage.id,
@@ -159,8 +156,6 @@ def selected_responses(branch: ChatBranch) -> CTE:
             ChatMessage.id > responses.c.id,
         )
     )
-    # A run can continue history from another turn than its sender's, so it is
-    # visible only when its previous run is visible too.
     connected = (
         select(invoked)
         .where(
@@ -251,8 +246,6 @@ def read_agent_completions(
         db_session, [response.chat_session_id for response, _ in rows]
     )
     responses = {response.id: response for response, _ in rows}
-    # Each step's rendering holds only the citations new to its run, so the
-    # output's citations are those of every step up to the output's.
     output_steps = {
         response.id: item.step_index for response, item in rows if item is not None
     }
@@ -671,7 +664,6 @@ def load_session_agent_metadata(
             branch,
             [str(agent.id) for agent in agents if agent.id != branch.chat_session_id],
         )
-        # Runs reserved after the user's latest message belong to the current turn.
         latest_user_message = (
             db_session.scalar(
                 select(func.max(ChatMessage.id)).where(
@@ -685,7 +677,6 @@ def load_session_agent_metadata(
         metadata: list[AgentInfo] = []
         for agent in agents:
             if agent.id == branch.chat_session_id:
-                # Root discovery needs only the latest response, not its full history.
                 latest_root = db_session.execute(
                     select(ChatMessage.id, ChatMessage.response_status)
                     .where(

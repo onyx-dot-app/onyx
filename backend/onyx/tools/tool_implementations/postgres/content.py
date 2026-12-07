@@ -66,22 +66,12 @@ from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
 from shared_configs.configs import MULTI_TENANT
 from shared_configs.contextvars import get_current_tenant_id
 
-# At most this many candidates take the Postgres-first way.
 MAX_POSTGRES_FIRST_CANDIDATES = 20_000
-# Candidates that one OpenSearch request checks on the Postgres-first way.
 CANDIDATE_BATCH_SIZE = 5_000
-# Text matches that one OpenSearch request returns on the OpenSearch-first way.
 MATCH_BATCH_SIZE = 500
-# Work one call may do before it returns what it has, with a cursor.
 TIME_BUDGET_S = 15.0
-# Counting stops here and reports a lower bound.
 MAX_COUNT = 50_000
 
-# Filters that only Postgres applies. Without them, OpenSearch counts alone,
-# trusting its own copy of the permissions as search does. That count can be
-# a little higher than the listing: it includes the boundary second of a
-# fractional date bound, uploaded files that have no document row, and
-# documents whose index permissions are behind Postgres.
 _POSTGRES_ONLY_FILTERS = ("title_contains", "owned_by", "parent_hierarchy_node_id")
 
 
@@ -121,9 +111,7 @@ class ContentPage(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
     rows: list[tuple[Document, DocumentSource]]
-    # Set when more documents may match after this page.
     next_cursor: ContentCursor | None
-    # True when the time budget ran out before the page was full.
     is_partial: bool
 
 
@@ -156,16 +144,12 @@ class ContentFilter:
         self._user = user
         self._external_group_ids = external_group_ids
         self._deadline = time.monotonic() + TIME_BUDGET_S
-        # The tool's document filter kwargs for the Postgres queries, with
-        # the sources narrowed to those the scope allows.
         self._filters: dict[str, Any] = {
             **filters,
             "source_type": document_source_types(filters.get("source_type"), scope),
         }
         self._scope = scope
         self._phrases = phrases
-        # Every match comes from OpenSearch, so this one check covers both
-        # ways and every count.
         self._censoring_sources = sorted(_censoring_sources())
         self._uncensored_cc_pair_ids = (
             public_cc_pair_ids_for_sources(db_session, self._censoring_sources)
@@ -255,7 +239,6 @@ class ContentFilter:
         )
 
     def _no_source_can_match(self) -> bool:
-        # OpenSearch reads an empty source list as no source filter.
         return self._filters["source_type"] == []
 
     def _has_postgres_only_filter(self) -> bool:
@@ -317,7 +300,6 @@ class ContentFilter:
                     self._matching_candidates(candidates) if candidates else set()
                 )
             except SEARCH_TIMEOUT_ERRORS:
-                # Keep the batches already checked; with none, the call fails.
                 if position == after:
                     raise
                 return matched, position, True
@@ -325,13 +307,11 @@ class ContentFilter:
                 if candidate.document_id not in matching:
                     continue
                 matched.append(candidate)
-                # One match past the page shows that more exist.
                 if len(matched) > limit:
                     return matched[:limit], matched[limit - 1], False
             if len(candidates) < CANDIDATE_BATCH_SIZE:
                 return matched, None, False
             position = candidates[-1]
-            # Checked after a batch, so a partial page always has a cursor.
             if self._out_of_time():
                 return matched, position, True
 
@@ -339,8 +319,6 @@ class ContentFilter:
         """The text match with every filter that OpenSearch applies the same
         way as Postgres, or more loosely: Postgres checks the matches again."""
         scope = self._scope
-        # Postgres counts a selected node's own document, such as a
-        # Confluence page; the index lists only its descendants under it.
         attached_document_ids = scope.attached_document_ids + (
             hierarchy_node_own_document_ids(self._db_session, scope.hierarchy_node_ids)
             if scope.hierarchy_node_ids
@@ -390,7 +368,6 @@ class ContentFilter:
                     request, date_field, order.is_descending, position, MATCH_BATCH_SIZE
                 )
             except SEARCH_TIMEOUT_ERRORS:
-                # Keep the batches already checked; with none, the call fails.
                 if position is None or position == after:
                     raise
                 return kept, _as_cursor(position), True
@@ -423,7 +400,6 @@ class ContentFilter:
                 if candidates:
                     count += len(self._matching_candidates(candidates))
             except SEARCH_TIMEOUT_ERRORS:
-                # Keep the batches already counted; with none, the call fails.
                 if position is None:
                     raise
                 return ContentMatchCount(count=count, is_complete=False)
@@ -448,7 +424,6 @@ class ContentFilter:
                     MATCH_BATCH_SIZE,
                 )
             except SEARCH_TIMEOUT_ERRORS:
-                # Keep the batches already counted; with none, the call fails.
                 if position is None:
                     raise
                 return ContentMatchCount(count=count, is_complete=False)

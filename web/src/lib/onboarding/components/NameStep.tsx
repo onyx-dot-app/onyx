@@ -18,8 +18,6 @@ const NameStep = React.memo(function NameStep({
   actions: onboardingActions,
 }: NameStepProps) {
   const { user } = useUser();
-  // The typed Full Name, so Next turns on as soon as it is filled. It saves
-  // on blur, which pressing Next also causes.
   const [fullName, setFullName] = useState(user?.personalization?.name ?? "");
   const hasFullName = fullName.trim() !== "";
   const { setButtonActive } = onboardingActions;
@@ -28,7 +26,6 @@ const NameStep = React.memo(function NameStep({
     setButtonActive(hasFullName);
   }, [hasFullName, setButtonActive]);
 
-  // Full Name is ready to type in as soon as the step appears.
   const cardRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     cardRef.current?.querySelector("input")?.focus();

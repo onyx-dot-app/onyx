@@ -67,8 +67,6 @@ export default function AdminListHeader({
   onSearchKeyDown,
 }: AdminListHeaderProps) {
   const t = useTranslations("admin.shared");
-  // Pin the button to its label width — the flexible sibling (search input /
-  // empty-state text) absorbs the row shrink; otherwise the button clips its label.
   const actionButton =
     onAction && actionLabel ? (
       <div className="shrink-0">

@@ -41,10 +41,6 @@ var (
 	requirementsScan     = scanLockfiles
 )
 
-// pypiToolsFromCrates maps crates.io names the image scanner records for
-// Rust-built PyPI tools to their PyPI names. Their binaries carry
-// cargo-auditable data, so the scanner sees a crate, while the advisories
-// are filed on PyPI.
 var pypiToolsFromCrates = map[string]string{"uv": "uv"}
 
 // RunImage scans a container image for known vulnerabilities, applies the same
@@ -104,13 +100,9 @@ func RunImage(opts ImageOptions) (*Result, error) {
 	return result, nil
 }
 
-// filterFindings dedupes findings, applies the allowlist at ignoreURL and marks
-// the kept findings at or above failOn as blocking.
 func filterFindings(findings []Finding, ignoreURL string, failOn Severity) *Result {
 	ignores, err := FetchIgnores(ignoreURL)
 	if err != nil {
-		// Err toward blocking: proceed with an empty allowlist so unignored
-		// criticals still fail the gate rather than slipping through.
 		log.Warnf("Could not fetch allowlist from %s: %v (continuing with no suppressions)", ignoreURL, err)
 		ignores = nil
 	}
@@ -128,21 +120,13 @@ func filterFindings(findings []Finding, ignoreURL string, failOn Severity) *Resu
 	}
 }
 
-// scanImage runs osv-scanner's layer-aware container scanner (as a library)
-// over ref and maps the results into Findings. ref may be a remote image, which
-// is pulled using the ambient Docker credentials.
 func scanImage(ref string, strict bool) ([]Finding, error) {
 	res, err := containerScan(osvscanner.ScannerActions{
-		Image: ref,
-		// Fetch the OSV databases so matching works on a fresh CI runner
-		// regardless of whether container scanning defaults to online or offline.
+		Image:             ref,
 		DownloadDatabases: true,
-		// List packages with no findings too, so the PyPI pass below sees them.
-		ShowAllPackages: true,
+		ShowAllPackages:   true,
 	})
 	if err != nil {
-		// ErrVulnerabilitiesFound is the normal "found something" path; results
-		// are still populated. ErrNoPackagesFound means nothing to scan.
 		if errors.Is(err, osvscanner.ErrNoPackagesFound) && !strict {
 			return nil, nil
 		}
@@ -165,8 +149,6 @@ func scanImage(ref string, strict bool) ([]Finding, error) {
 	return findings, nil
 }
 
-// pypiRequirementsFromCrates returns a pinned PyPI requirement for each
-// crates.io package in res that is a PyPI tool.
 func pypiRequirementsFromCrates(res models.VulnerabilityResults) []string {
 	seen := map[string]bool{}
 	var reqs []string
@@ -187,7 +169,6 @@ func pypiRequirementsFromCrates(res models.VulnerabilityResults) []string {
 	return reqs
 }
 
-// scanRequirements matches pinned PyPI requirements against OSV.
 func scanRequirements(reqs []string) ([]Finding, error) {
 	dir, err := os.MkdirTemp("", "ods-pypi-*")
 	if err != nil {
@@ -201,9 +182,6 @@ func scanRequirements(reqs []string) ([]Finding, error) {
 	return requirementsScan([]string{path}, true)
 }
 
-// imageFindingsFromResults maps osv-scanner's container results into Findings,
-// tagging them as image findings and pointing their manifest at the ref. Pure
-// (no I/O) so it can be unit tested.
 func imageFindingsFromResults(res models.VulnerabilityResults, ref string) []Finding {
 	findings := findingsFromResults(res)
 	for i := range findings {

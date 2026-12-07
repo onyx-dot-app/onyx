@@ -42,11 +42,9 @@ resource "onyx_llm_provider" "test" {
 				),
 			},
 			{
-				ResourceName:      "onyx_llm_provider.test",
-				ImportState:       true,
-				ImportStateVerify: true,
-				// Unverifiable on import: api_key is masked, model_configurations
-				// carry server-enriched values, force_delete is client-side only.
+				ResourceName:            "onyx_llm_provider.test",
+				ImportState:             true,
+				ImportStateVerify:       true,
 				ImportStateVerifyIgnore: []string{"api_key", "model_configurations", "force_delete"},
 			},
 			{
@@ -106,8 +104,6 @@ resource "onyx_llm_provider" "test" {
 	})
 }
 
-// testAccCheckLLMProviderModelNames asserts the server-side model list for the
-// resource's provider id matches exactly the given names.
 func testAccCheckLLMProviderModelNames(t *testing.T, resourceName string, want []string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		rs, ok := s.RootModule().Resources[resourceName]

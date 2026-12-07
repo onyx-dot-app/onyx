@@ -1,21 +1,3 @@
-# Builds the Craft Firecracker root drive image:
-# onyxdotapp/craft-fc-artifacts:rootfs-<version>. See
-# deployment/craft-fc/rootfs/README.md ("Delivery to nodes").
-#
-# The root drive has no egress CA, so one image serves every deployment. The
-# host agent sends the deployment CA to the guest daemon, which installs it
-# at Init.
-#
-# Pull requests and pushes to main check Dockerfile.image and
-# install-rootfs.sh with a small test drive, with no push. Conversion and
-# KVM boot of the real image are checked by craft-runtime.yml.
-# Two paths convert a source image and publish it:
-# - a manual dispatch on main, as rootfs-<version> (for example rootfs-0.2.1);
-# - craft-runtime-release.yml on each stable, beta, nightly and cloud Onyx tag: it converts
-#   onyxdotapp/craft-runtime:<tag> and publishes rootfs-<tag> (for example
-#   rootfs-v5.3.0). The chart defaults to it.
-# A publish audits the root drive files (OS packages and the Go binaries)
-# before the push. An unignored critical stops it.
 name: Craft Firecracker Rootfs
 concurrency:
   group: Craft-FC-Rootfs-${{ github.workflow }}-${{ github.head_ref || github.ref }}
@@ -164,8 +146,6 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # ratchet:docker/setup-buildx-action@v4
 
-      # Never replace an existing tag. Only a clear "not found" counts as
-      # absent; any other error stops the job.
       - name: Refuse to replace a published tag
         run: |
           set -euo pipefail
@@ -194,7 +174,6 @@ jobs:
       - name: Pull the source image
         run: docker pull --platform linux/amd64 "${SOURCE_IMAGE}"
 
-      # The kernel and Firecracker of the published host agent (microvm/Dockerfile ARTIFACTS_TAG).
       - name: Get the Firecracker artifacts
         run: |
           set -euo pipefail
@@ -204,8 +183,6 @@ jobs:
           docker cp "${cid}:/craft-fc" "${RUNNER_TEMP}/artifacts/"
           docker rm "${cid}" >/dev/null
 
-      # The same check as craft-runtime.yml: convert with no CA, boot in
-      # Firecracker, and run the daemon, init, restore and egress CA tests.
       - name: Check the source image in Firecracker KVM
         run: |
           sudo modprobe kvm_intel
@@ -226,8 +203,6 @@ jobs:
             --daemon-bin "${RUNNER_TEMP}/bin/guest-daemon" --relay-bin "${RUNNER_TEMP}/bin/egress-relay" --out "${out}"
           bash "${ROOTFS_DIR}/check-image.sh" --context-from "${out}" "${RUNNER_TEMP}/context"
 
-      # The KVM check and the build run as root and leave root-owned files in
-      # the Docker config (buildx state). The push runs as the runner user.
       - name: Give the Docker config back to the runner user
         run: sudo chown -R "$(id -u):$(id -g)" "${DOCKER_CONFIG:-$HOME/.docker}"
 
@@ -240,8 +215,6 @@ jobs:
         working-directory: tools/ods
         run: go build -o "${RUNNER_TEMP}/ods-audit" ./odsaudit
 
-      # The source image is audited when it is published. This audit also
-      # covers what the conversion adds: packages and the guest Go binaries.
       - name: Audit the root drive
         run: |
           set -euo pipefail

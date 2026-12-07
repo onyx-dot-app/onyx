@@ -28,7 +28,6 @@ def _render(extra_args: list[str], template: str = _TEMPLATE) -> list[dict[str, 
     """Rendered documents, or [] when the template renders nothing."""
     result = render_chart([*extra_args, "--show-only", template])
     if result.returncode != 0:
-        # --show-only on an empty template is a helm error, not empty output.
         if "could not find template" in result.stderr:
             return []
         if "missing in charts/" in result.stderr:
@@ -56,7 +55,6 @@ def test_preflight_renders_by_default() -> None:
         ["--set", "craft.firecrackerPreflight.enabled=false"],
         ["--set", "craft.sandboxRuntime=pod"],
         ["--set", "craft.sandboxRuntime=off"],
-        # "auto" acts as "pod" before v6.
         ["--set-string", "global.version=v5.1.3"],
     ],
 )
@@ -71,12 +69,10 @@ def test_preflight_schedules_like_sandbox_pods_without_runtime_class() -> None:
     args = ["--set-string", "sandboxPod.runtimeClassName=gvisor"]
     preflight = _pod_spec(args)
 
-    # Only the Firecracker nodes: a cluster without KVM nodes gets no pods.
     assert preflight["nodeSelector"] == {
         "onyx.app/workload": "sandbox",
         "onyx.app/kvm": "true",
     }
-    # Also the Firecracker nodes, which Terraform taints onyx.app/kvm.
     assert preflight["tolerations"] == [
         {
             "key": "workload",
@@ -110,8 +106,6 @@ def test_preflight_mounts_script_and_scratch_host_path() -> None:
         "path": "/data/onyx-preflight",
         "type": "DirectoryOrCreate",
     }
-    # The only host mount: CPU, kernel, sysctl and cgroup data are visible
-    # from inside the container.
     assert [v for v in spec["volumes"] if "hostPath" in v] == [volumes["scratch"]]
     env = {e["name"]: e.get("value") for e in container["env"]}
     assert env["SCRATCH_DIR"] == "/scratch"
@@ -165,7 +159,6 @@ def test_preflight_carries_a_deny_all_network_policy() -> None:
     assert "ingress" not in policy["spec"]
     assert "egress" not in policy["spec"]
     assert policy["spec"]["podSelector"]["matchLabels"].items() <= pod_labels.items()
-    # Not `component: sandbox`, so the sandbox NetworkPolicies do not select it.
     assert pod_labels["app.kubernetes.io/component"] == "craft-fc-preflight"
 
 

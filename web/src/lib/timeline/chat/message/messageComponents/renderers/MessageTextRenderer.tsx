@@ -111,14 +111,9 @@ export const MessageTextRenderer: MessageRenderer<
     (state) => state.setIsStreamDraining
   );
 
-  // The last content that voice sync showed. It only grows while synced.
   const [lastStableSyncedContent, setLastStableSyncedContent] = useState("");
-  // The content at the user's cancel, which stays frozen.
   const [cancelledContent, setCancelledContent] = useState<string | null>(null);
 
-  // Timeout guard: if TTS doesn't start within 5s of voice sync
-  // activating, fall back to normal streaming. Prevents permanent
-  // content suppression when the voice WebSocket fails to connect.
   const [voiceSyncTimedOut, setVoiceSyncTimedOut] = useState(false);
   const voiceSyncTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
     null
@@ -150,7 +145,6 @@ export const MessageTextRenderer: MessageRenderer<
     typeof messageNodeId === "number" &&
     activeMessageNodeId === messageNodeId;
 
-  // Start/clear the timeout when voice sync activates/deactivates.
   useEffect(() => {
     if (shouldUseAutoPlaybackSync && isAwaitingAutoPlaybackStart) {
       if (!voiceSyncTimeoutRef.current) {
@@ -159,7 +153,6 @@ export const MessageTextRenderer: MessageRenderer<
         }, 5000);
       }
     } else {
-      // TTS started or sync deactivated — clear timeout
       if (voiceSyncTimeoutRef.current) {
         clearTimeout(voiceSyncTimeoutRef.current);
         voiceSyncTimeoutRef.current = null;
@@ -179,9 +172,6 @@ export const MessageTextRenderer: MessageRenderer<
     voiceSyncTimedOut,
   ]);
 
-  // Normal streaming hands full text to the typewriter. Voice-sync
-  // paths pre-slice and bypass. If shouldUseAutoPlaybackSync is false
-  // (including after the 5s timeout), all paths fall through to fullContent.
   const getComputedContent = () => {
     if (shouldUseAutoPlaybackSync && isAwaitingAutoPlaybackStart) {
       return "";
@@ -206,7 +196,6 @@ export const MessageTextRenderer: MessageRenderer<
 
   const wasUserCancelled = stopReason === StopReason.USER_CANCELLED;
 
-  // Monotonic guard for voice sync.
   const getSyncedContent = () => {
     if (!shouldUseAutoPlaybackSync) {
       return computedContent;
@@ -229,7 +218,6 @@ export const MessageTextRenderer: MessageRenderer<
   };
   const syncedContent = getSyncedContent();
 
-  // Freeze on user cancel.
   const isFrozen = wasUserCancelled && animate;
   if (isFrozen && cancelledContent === null) {
     setCancelledContent(syncedContent);
@@ -274,22 +262,13 @@ export const MessageTextRenderer: MessageRenderer<
   const streamFullyDisplayed =
     isStreamFinished && displayedContent.length >= content.length;
 
-  // Capture `animate` at mount. `animate = !stopPacketSeen`, which only
-  // ever goes true→false during a renderer's lifetime, so its mount-time
-  // value distinguishes "actively-streaming renderer" (animate=true) from
-  // "historical mount" (animate=false) for scroll draining below.
   const wasEverAnimatingRef = useRef(animate);
 
-  // Keep scroll-draining updates on the session that mounted this renderer.
   const [sessionIdAtMount] = useState(currentChatSessionId);
   useEffect(() => {
     if (streamFullyDisplayed) onComplete();
   }, [streamFullyDisplayed, onComplete]);
 
-  // Mirror the typewriter's drain state into the chat-session store so
-  // ChatScrollContainer can pause auto-scroll while the drain runs. Only
-  // the actively-animating renderer writes — historical mounts never
-  // enter the drain branch in useTypewriter.
   useEffect(() => {
     if (!wasEverAnimatingRef.current || !sessionIdAtMount) return;
     setIsStreamDraining(sessionIdAtMount, isDraining);
@@ -297,10 +276,6 @@ export const MessageTextRenderer: MessageRenderer<
 
   const processedContent = stripPartialCitations(displayedContent);
 
-  // Components for ReactMarkdown. Their identities change only with `docs`
-  // and `citations`, so memoized blocks re-render on a citation update. The
-  // other `state` fields flow through a ref, so a typewriter tick does not
-  // invalidate reconciliation of the markdown subtree.
   const stateRef = useRef(state);
   useLayoutEffect(() => {
     stateRef.current = state;
@@ -389,8 +364,6 @@ export const MessageTextRenderer: MessageRenderer<
     !hasTimelineThinking &&
     !stopPacketSeen;
 
-  // A stop turns the animation off, but the typewriter still reveals the
-  // text it holds; the cursor stays at its end until the text is all shown.
   const shouldShowCursor =
     displayedContent.length > 0 &&
     ((isStreamingAnimationEnabled && !streamFullyDisplayed) ||
@@ -398,9 +371,6 @@ export const MessageTextRenderer: MessageRenderer<
         (!stopPacketSeen || displayedContent.length < content.length)) ||
       (shouldUseAutoPlaybackSync && content.length < fullContent.length));
 
-  // In a response, an empty answer marks the response's one cursor. Text
-  // keeps its marker while the turn works, so the cursor stays at the end of
-  // the text and not where the text ended when it was last placed.
   const inResponse = useInResponse();
   const showCursor = shouldShowCursor || (inResponse && !stopPacketSeen);
 

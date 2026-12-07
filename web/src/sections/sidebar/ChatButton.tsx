@@ -104,7 +104,6 @@ const ChatButton = memo(
   }: ChatButtonProps) => {
     const t = useTranslations("sidebar");
     const locale = useLocale();
-    // Re-renders each minute, so the row's time stays current.
     const nowMinute = useNowMinute();
     const appPosition = useAppPosition();
     const active = useMemo(
@@ -141,8 +140,6 @@ const ChatButton = memo(
     const optionsRef = useRef<HTMLDivElement>(null);
     const focusOptionsOnOpen = useRef(false);
 
-    // The menu's keys are handled on its trigger, so a menu opened from the
-    // row needs focus there.
     useEffect(() => {
       if (!menuOpen) {
         focusOptionsOnOpen.current = false;
@@ -160,11 +157,7 @@ const ChatButton = memo(
     const [navigateAfterMoveProjectId, setNavigateAfterMoveProjectId] =
       useState<number | null>(null);
 
-    // Drag and drop setup for chat sessions
     const dragId = `${DRAG_TYPES.CHAT}-${chatSession.id}`;
-    // `attributes` is intentionally dropped: it turns the wrapper into a
-    // focusable role="button", which adds a second tab stop per row and lets
-    // Enter/Space start a keyboard drag that looks like the chat is disabled.
     const { listeners, setNodeRef, transform, isDragging } = useDraggable({
       id: dragId,
       data: {
@@ -175,14 +168,11 @@ const ChatButton = memo(
       disabled: !draggable || renaming,
     });
 
-    // Sync local name state when chatSession.name changes (e.g., after auto-naming)
     useEffect(() => {
       const newName = chatSession.name || UNNAMED_CHAT;
       const oldName = displayName;
 
-      // Only animate if transitioning from UNNAMED_CHAT to a real name
       if (oldName === UNNAMED_CHAT && newName !== UNNAMED_CHAT && mounted) {
-        // Type out the name character by character
         let currentIndex = 0;
         const typingInterval = setInterval(() => {
           currentIndex++;
@@ -191,17 +181,15 @@ const ChatButton = memo(
           if (currentIndex >= newName.length) {
             clearInterval(typingInterval);
           }
-        }, 30); // 30ms per character
+        }, 30);
 
         return () => clearInterval(typingInterval);
       } else {
-        // No animation for other changes (manual rename, initial load, etc.)
         setDisplayName(newName);
       }
     }, [chatSession.name, mounted]);
 
     const filteredProjects = useMemo(() => {
-      // Trimmed, as the list's own filter trims it.
       const term = searchTerm.trim().toLowerCase();
       if (!term) return projects;
       return projects.filter((project) =>
@@ -212,8 +200,6 @@ const ChatButton = memo(
     const availableProjects = filteredProjects.filter(
       (candidateProject) => candidateProject.id !== project?.id
     );
-    // The move page: the view's own search filters the projects; the way
-    // back and the create row stay pinned above the filter.
     const moveView: DropdownView = {
       search: {
         placeholder: t("chatButton.projectSearchInput.placeholder"),
@@ -239,7 +225,6 @@ const ChatButton = memo(
               onSelect: () => handleChatMove(targetProject),
             })
           ),
-        // A create row when no project matches the search.
         ...(availableProjects.length === 0 && searchTerm.trim() !== ""
           ? [
               {
@@ -339,7 +324,6 @@ const ChatButton = memo(
       },
     ];
 
-    // Pin the chat's agent when clicking on the conversation
     const chatLink = appPosition.linkToChat(chatSession.id);
 
     async function handleClick(event: React.MouseEvent<HTMLElement>) {
@@ -347,7 +331,6 @@ const ChatButton = memo(
       await pinChatAgent(chatSession);
     }
 
-    // A project's chat rows read the projects cache, not the recents list.
     async function refreshAfterRename() {
       await Promise.all([
         refreshChatSessions(),
@@ -398,8 +381,6 @@ const ChatButton = memo(
       )
         return;
       event.preventDefault();
-      // The first click opens the chat, which focuses the composer on load
-      // and would blur the rename input.
       markRecentChatShortcutTarget(chatSession.id);
       setRenaming(true);
     }
@@ -409,7 +390,6 @@ const ChatButton = memo(
         await deleteChatSession(chatSession.id);
         removeSession(chatSession.id);
 
-        // Never leave the user on the chat they deleted.
         if (active) {
           if (project) {
             appPosition.openProject(project.id, { replace: true });
@@ -441,7 +421,6 @@ const ChatButton = memo(
         });
         setSearchTerm("");
       } catch (error) {
-        // handleMoveOperation already handles error notification
         console.error("Failed to move chat:", error);
       }
     }
@@ -470,16 +449,12 @@ const ChatButton = memo(
 
     async function handleCreateProjectAndMove(projectName: string) {
       try {
-        // Create the new project using the service directly (without navigation)
         const newProject = await createProjectService(projectName);
 
-        // Refresh projects list to include the new project
         await fetchProjects();
 
-        // Mark that we want to navigate to this project after moving
         setNavigateAfterMoveProjectId(newProject.id);
 
-        // Check if we should show the move modal for custom agents
         if (shouldShowMoveModal(chatSession)) {
           setPendingMoveProjectId(newProject.id);
           moveCustomAgentModal.toggle(true);
@@ -487,10 +462,8 @@ const ChatButton = memo(
           return;
         }
 
-        // Move the chat to the newly created project
         await performMove(newProject.id);
 
-        // Navigate to the new project to see the chat
         appPosition.openProject(newProject.id);
         setNavigateAfterMoveProjectId(null);
       } catch (error) {
@@ -510,7 +483,6 @@ const ChatButton = memo(
     const updatedDate = new Date(chatSession.time_updated);
     const hasUpdatedDate = !Number.isNaN(updatedDate.getTime());
     const timeLabel = hasUpdatedDate ? (
-      // Inset like the options button's icon, which replaces it on hover.
       <Section width="fit" height="fit" className="me-1">
         <Text
           as="p"
@@ -540,15 +512,12 @@ const ChatButton = memo(
 
     const rightMenu = (
       <>
-        {/* The click stays here: the row underneath opens the chat. */}
         <div
           role="presentation"
           ref={optionsRef}
           data-testid="ChatButton/options"
           onClick={noProp()}
         >
-          {/* While renaming the row is an input, so the menu stays away unless
-              its own list is already open. */}
           {!renaming && runStatusMarker && (
             <span
               data-touch-run-marker
@@ -574,7 +543,6 @@ const ChatButton = memo(
         </div>
         <Dropdown.Data
           label={t("chatButton.options.label")}
-          // The default 15rem cap hides "Delete" below a scroll.
           maxHeight="none"
           items={menuItems}
           views={{ move: moveView }}
@@ -621,7 +589,6 @@ const ChatButton = memo(
           interaction={menuOpen ? "hover" : "rest"}
         >
           <SidebarTab
-            /* While renaming, drop the click target so the input stays usable. */
             href={isDragging || renaming ? undefined : chatLink.href}
             onClick={renaming ? undefined : handleClick}
             selected={active}
@@ -691,7 +658,6 @@ const ChatButton = memo(
               setPendingMoveProjectId(null);
               if (target != null) {
                 await performMove(target);
-                // Navigate if this was triggered by creating a new project
                 if (shouldNavigate != null) {
                   appPosition.openProject(shouldNavigate);
                   setNavigateAfterMoveProjectId(null);

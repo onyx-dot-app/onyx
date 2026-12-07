@@ -276,7 +276,6 @@ export function translateConfiguration(
     const out: ConnectorField = {
       ...f,
       ...(f.label !== undefined && { label: text(f.label) }),
-      // A description with form arguments is formatted when it is shown.
       ...(f.description !== undefined &&
         !(f.type === "string_tab" && f.descriptionValues) && {
           description: text(f.description),
@@ -335,9 +334,6 @@ export function translateConfiguration(
   };
 }
 
-// Shared "Include Attachments" checkbox. Pair with an `include_attachments`
-// kwarg on the backend connector; see backend/onyx/connectors/README.md for
-// the convention, including how to pick the default.
 export function buildIncludeAttachmentsOption(
   defaultValue: boolean,
   description: string = "connectors.shared.fields.include_attachments.description"
@@ -394,7 +390,6 @@ function confluenceSpaceKey(entry: string): string {
   try {
     return decodeURIComponent(match[1]);
   } catch {
-    // A malformed escape, e.g. "KB%": keep the segment as typed.
     return match[1];
   }
 }
@@ -586,7 +581,6 @@ export const connectorConfigs: Record<
                 optional: false,
                 placeholder:
                   "connectors.github.fields.repositories.placeholder",
-                // The config takes one comma-separated string.
                 transform: (names: string[]) => names.join(","),
               },
             ],
@@ -978,7 +972,6 @@ export const connectorConfigs: Record<
           false: "confluenceDataCenter",
         },
         description: "connectors.confluence.fields.is_cloud.description",
-        // An OAuth credential is for Confluence Cloud only.
         initial: (currentCredential) =>
           currentCredential?.credential_json?.confluence_refresh_token
             ? true
@@ -1004,7 +997,6 @@ export const connectorConfigs: Record<
           }
           return false;
         },
-        // Cloud sites live on atlassian.net; Data Center is self-hosted.
         placeholder: (values) =>
           values.is_cloud === false
             ? "connectors.confluence.fields.wiki_base.placeholderDataCenter"
@@ -1047,10 +1039,7 @@ export const connectorConfigs: Record<
                   checkId: "confluence_space_listing",
                   label: "connectors.confluence.fields.space.available",
                 },
-                // Either list may stay empty, but not both; the schema checks
-                // the pair, so neither is marked optional.
                 optional: false,
-                // The config takes one comma-separated string of keys.
                 transform: (entries: string[]) =>
                   entries.map(confluenceSpaceKey).join(","),
               },
@@ -1066,7 +1055,6 @@ export const connectorConfigs: Record<
                   label: "connectors.confluence.fields.page_id.available",
                 },
                 optional: false,
-                // The config takes one comma-separated string of page IDs.
                 transform: (entries: string[]) =>
                   entries.map(confluencePageId).join(","),
               },
@@ -1822,7 +1810,6 @@ export const connectorConfigs: Record<
         label: "connectors.google_sites.fields.base_url.label",
         name: "base_url",
         optional: false,
-        // The published site's root; each page's link is this plus its path.
         placeholder: "connectors.google_sites.fields.base_url.placeholder",
       },
       {
@@ -2233,8 +2220,6 @@ export const connectorConfigs: Record<
     description: "connectors.zoom.description",
     subtext: "connectors.zoom.subtext",
     values: [
-      // Two lists rather than one: the same number can be a legal meeting id
-      // and a legal webinar id, so the list it is typed into says which.
       zoomMeetingIdsOption,
       zoomWebinarIdsOption,
       {
@@ -2500,17 +2485,12 @@ export const connectorConfigs: Record<
     advanced_values: [],
   },
 };
-// Match the backend minimums in Connector.validate_refresh_freq / validate_prune_freq.
 const MIN_REFRESH_FREQ_SECONDS = 60;
 const MIN_PRUNE_FREQ_SECONDS = 300;
 export const MIN_REFRESH_FREQ_MINUTES = MIN_REFRESH_FREQ_SECONDS / 60;
-// Rounded up to the prune input's 3 decimals, so it converts to at least 300s.
 export const MIN_PRUNE_FREQ_HOURS =
   Math.ceil((MIN_PRUNE_FREQ_SECONDS / 3600) * 1000) / 1000;
-// The columns are 32-bit integers of seconds; larger values fail on save.
 const MAX_FREQ_SECONDS = 2_147_483_647;
 export const MAX_REFRESH_FREQ_MINUTES = Math.floor(MAX_FREQ_SECONDS / 60);
 export const MAX_PRUNE_FREQ_HOURS = Math.floor(MAX_FREQ_SECONDS / 3600);
-// The create form's floor for its hour fields (Prune, Run Checks): a whole
-// hour, above the backend's 5 minutes, which the connector page still allows.
 export const MIN_SCHEDULE_HOURS = 1;

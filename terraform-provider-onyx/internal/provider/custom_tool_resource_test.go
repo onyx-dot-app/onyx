@@ -12,8 +12,6 @@ import (
 	"github.com/onyx-dot-app/onyx/terraform-provider-onyx/internal/client"
 )
 
-// A definition Onyx accepts: it needs info.title, info.description, a server
-// URL, and an operationId plus a summary on every operation.
 const customToolDefinition = `jsonencode({
     openapi = "3.0.0"
     info = {
@@ -87,10 +85,6 @@ resource "onyx_custom_tool" "test" {
 				),
 			},
 			{
-				// A full-replace update: rename, change the definition, drop
-				// the headers, and disable the action. Dropping the headers
-				// only works because the write sends an empty list rather than
-				// null, which the server reads as "leave them alone".
 				Config: `
 resource "onyx_custom_tool" "test" {
   name       = "tf-acc-weather-renamed"

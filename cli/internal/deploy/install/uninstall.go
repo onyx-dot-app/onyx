@@ -34,11 +34,6 @@ func (in *installer) runUninstall(ctx context.Context) error {
 		in.warnf("No Onyx data directory found at %s. Nothing to remove.", in.root.Dir)
 		return nil
 	}
-	// The directory is about to be removed recursively, and --dir,
-	// ONYX_DEPLOYMENT_DIR and the legacy INSTALL_PREFIX all name it freely, so
-	// it has to both look like a deployment and be a directory whose entire
-	// contents can be written off. Markers alone don't settle the second
-	// question: a deployment/ under $HOME marks $HOME.
 	if !paths.IsInstall(in.root.Dir) && !state.Exists(in.root.Dir) {
 		return exitcodes.Newf(exitcodes.BadRequest,
 			"%s doesn't look like an Onyx deployment (no deployment/docker-compose.yml, deployment/.env or %s) — refusing to delete it",
@@ -88,9 +83,6 @@ func (in *installer) runUninstall(ctx context.Context) error {
 		cmd.Stdout, cmd.Stderr = in.deps.IOS.Out, in.deps.IOS.ErrOut
 		if _, err := in.deps.Runner.Run(ctx, cmd); err != nil {
 			in.errorf("Failed to remove containers and volumes: %v", err)
-			// Deleting the directory now would strand the containers and
-			// volumes with nothing left that describes them, so the files
-			// stay put for a retry unless the user insists.
 			if !in.opts.Force {
 				return exitcodes.Newf(exitcodes.General,
 					"containers or volumes are still present — %s was left in place so you can retry; pass --force to delete it anyway",

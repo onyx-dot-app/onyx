@@ -12,7 +12,6 @@ from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from typing import TypedDict
 
-# (asset name suffix, platform, format), first match wins.
 KINDS: Sequence[tuple[str, str, str]] = (
     (".app.tar.gz.sig", "", ""),
     (".sig", "", ""),

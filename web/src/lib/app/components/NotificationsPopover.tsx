@@ -44,10 +44,6 @@ import { SvgEmpty } from "@opal/illustrations";
 import { Hoverable } from "@opal/core";
 import { noProp } from "@/lib/utils";
 
-// ---------------------------------------------------------------------------
-// NotificationItem
-// ---------------------------------------------------------------------------
-
 type NotificationState = "new" | "older";
 
 interface NotificationItemProps {
@@ -114,10 +110,6 @@ function NotificationItem({
   );
 }
 
-// ---------------------------------------------------------------------------
-// NotificationsPopover
-// ---------------------------------------------------------------------------
-
 interface NotificationsPopoverProps {
   onClose: () => void;
   onNavigate: () => void;
@@ -148,7 +140,6 @@ export default function NotificationsPopover({
     loadMoreRef.current = loadMore;
   }, [loadMore]);
 
-  // Track IDs dismissed during this session (before popover closes)
   const [sessionDismissedIds, setSessionDismissedIds] = useState<Set<number>>(
     new Set()
   );
@@ -161,7 +152,6 @@ export default function NotificationsPopover({
         next.add(notificationId);
         return next;
       });
-      // Shared invalidation so the banner queue and badge update too.
       void invalidateNotificationCaches();
     } catch (error) {
       console.error("Error dismissing notification:", error);
@@ -199,8 +189,6 @@ export default function NotificationsPopover({
     [sessionDismissedIds]
   );
 
-  // Admin site-wide announcement pins above the New/Older sections while
-  // undismissed, instead of paging through with the rest of the feed.
   const pinnedAnnouncement = useMemo(
     () =>
       notifications.find(
@@ -234,8 +222,6 @@ export default function NotificationsPopover({
         newNotifications.forEach((notification) => {
           next.add(notification.id);
         });
-        // The pinned announcement is excluded from newNotifications, but the
-        // server call dismissed it too, so unpin it client-side immediately.
         if (pinnedAnnouncement) {
           next.add(pinnedAnnouncement.id);
         }
@@ -339,8 +325,6 @@ export default function NotificationsPopover({
           </Section>
         </div>
       ) : newNotifications.length === 0 && olderNotifications.length === 0 ? (
-        // With a pinned announcement and nothing else, render nothing below it
-        // (an empty-state here would contradict the visible notification).
         !pinnedAnnouncement && (
           <div className="h-(--notifications-popover)">
             <Section>

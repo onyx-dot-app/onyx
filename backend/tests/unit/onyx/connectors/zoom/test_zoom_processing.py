@@ -62,8 +62,6 @@ class TestZoomDocumentId:
     @pytest.mark.parametrize("session_type", list(ZoomSessionType))
     @pytest.mark.parametrize(
         "occurrence_uuid",
-        # Zoom uuids are base64, so an underscore, a slash and padding all
-        # turn up in real ones.
         ["uuid-abc", "xy_z==", "4444AAAiAAAAAiAiAiiAii==", "a/b+c_d=="],
     )
     def test_an_id_round_trips(
@@ -110,7 +108,6 @@ class TestProcessOccurrence:
         client.get_past_meeting_details.assert_called_once_with("uuid-abc")
 
     def test_never_recorded_is_skipped(self) -> None:
-        # Zoom answers 404 for a session it holds no cloud recording for.
         client = _client_with_transcript()
         client.get_recording.side_effect = http_error(404)
 
@@ -118,7 +115,6 @@ class TestProcessOccurrence:
         client.download_transcript_vtt.assert_not_called()
 
     def test_a_recording_without_a_transcript_is_skipped(self) -> None:
-        # Zoom reports this as a recording with nothing to read, not an error.
         client = _client_with_transcript()
         client.get_recording.return_value = recording_entry(recording_files=[])
 
@@ -135,7 +131,6 @@ class TestProcessOccurrence:
         client.download_transcript_vtt.assert_not_called()
 
     def test_a_transcript_still_processing_is_skipped_even_with_a_url(self) -> None:
-        # Zoom fills in the download URL before the file is finished.
         client = _client_with_transcript()
         client.get_recording.return_value = recording_with_transcript(
             download_url="https://zoom.example/t.vtt",
@@ -153,7 +148,6 @@ class TestProcessOccurrence:
 
         items = _run(client, occurrence_work())
 
-        # A ConnectorFailure is also one item, so the type has to be asserted.
         assert len(items) == 1
         assert isinstance(items[0], Document)
         client.download_transcript_vtt.assert_called_once_with(
@@ -178,7 +172,6 @@ class TestProcessOccurrence:
         assert isinstance(failure, ConnectorFailure)
         assert failure.failed_document is not None
         assert failure.failed_document.document_id == "ZOOM_MEETING_uuid-abc"
-        # The runner only reports a failure to Sentry when this is set.
         assert failure.exception is not None
 
     def test_transcript_download_failure_yields_document_failure(self) -> None:
@@ -201,8 +194,6 @@ class TestProcessOccurrence:
         assert _run(client, occurrence_work()) == []
 
     def test_a_session_zoom_no_longer_has_falls_back_to_a_generic_title(self) -> None:
-        # Zoom answers 404 once a meeting ages past the details endpoint's
-        # one-year window.
         client = _client_with_transcript()
         client.get_past_meeting_details.side_effect = http_error(404)
 
@@ -274,8 +265,6 @@ class TestSystemicFailuresStopTheRun:
             http_error(503),
             requests.ConnectionError("reset"),
             requests.Timeout("timed out"),
-            # None of these three is an HTTPError, so code that classifies on status
-            # code alone reads a broken exchange as one bad session and skips it.
             requests.exceptions.RetryError("too many 429s"),
             requests.exceptions.ChunkedEncodingError("body stopped early"),
             requests.exceptions.JSONDecodeError("truncated", "{", 1),
@@ -322,9 +311,6 @@ class TestSystemicFailuresStopTheRun:
     def test_a_systemic_details_failure_still_yields_the_document(
         self, error: Exception
     ) -> None:
-        # The details call runs last, once the transcript is downloaded, so even
-        # a systemic error here costs a title rather than the document. The next
-        # occurrence fetches its transcript first and stops the run there.
         client = _client_with_transcript()
         client.get_past_meeting_details.side_effect = error
 

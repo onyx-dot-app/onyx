@@ -95,6 +95,5 @@ func (p *Prompter) readLine() (string, error) {
 	if err != nil && err != io.EOF {
 		return "", err
 	}
-	// EOF with partial input is fine; EOF with nothing reads as empty.
 	return strings.TrimSpace(line), nil
 }

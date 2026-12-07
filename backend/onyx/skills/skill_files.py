@@ -69,7 +69,6 @@ def _add_static_builtin(
 ) -> None:
     source_dir = definition.source_dir
     for path in iter_builtin_skill_files(source_dir):
-        # Template sources are rendered separately; never ship them raw.
         if path.suffix == TEMPLATE_SUFFIX:
             continue
         sandbox_path = _sandbox_path(path.relative_to(source_dir).as_posix(), folders)
@@ -221,7 +220,6 @@ def _assemble_skills(
         skill_files: FileSet = {}
         size = SkillUsage()
         if runtime_skill.built_in_skill_id is not None:
-            # Built-ins load through _chat_built_in_skill_files.
             continue
         if runtime_skill.usage is not None and left_out(
             runtime_skill, runtime_skill.usage
@@ -239,7 +237,6 @@ def _assemble_skills(
                     and (sandbox_path := _sandbox_path(info.filename, folders))
                     is not None
                 ]
-                # The zip directory bounds memory before the files are read.
                 size = _larger(
                     runtime_skill.usage,
                     SkillUsage(

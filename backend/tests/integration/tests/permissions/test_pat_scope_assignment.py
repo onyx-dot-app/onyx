@@ -8,7 +8,6 @@ from onyx.db.enums import Permission
 from tests.integration.common_utils.managers.pat import PATManager
 from tests.integration.common_utils.test_models import DATestUser
 
-# The scopes a user may assign today (admin scopes are intentionally excluded).
 EXPECTED_SELECTABLE_SCOPES = {
     Permission.READ_SEARCH.value,
     Permission.READ_CHAT.value,
@@ -27,7 +26,6 @@ def test_scope_implications(permission_basic_user: DATestUser) -> None:
     by_scope = {
         o["scope"]: o for o in PATManager.selectable_scopes(permission_basic_user)
     }
-    # write:chat implies read:chat (write superset of read); reads imply nothing.
     assert by_scope[Permission.WRITE_CHAT.value]["implies"] == [
         Permission.READ_CHAT.value
     ]

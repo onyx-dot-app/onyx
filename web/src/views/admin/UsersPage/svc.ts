@@ -142,8 +142,6 @@ export async function inviteUsers(emails: string[]): Promise<void> {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ emails }),
-      // Seat enforcement can stall server-side (control-plane + Stripe round
-      // trips under a tenant lock); bound the wait so the failure surfaces.
       signal: AbortSignal.timeout(INVITE_REQUEST_TIMEOUT_MS),
     });
   } catch (err) {

@@ -27,8 +27,6 @@ func Select(title string, options []string, defaultIndex int) (int, error) {
 	return runSelect(screen, title, options, defaultIndex)
 }
 
-// runSelect drives the list on an already-initialized screen. Split out from
-// Select so it can be exercised with a tcell SimulationScreen in tests.
 func runSelect(screen tcell.Screen, title string, options []string, defaultIndex int) (int, error) {
 	cursor := defaultIndex
 	if cursor < 0 || cursor >= len(options) {
@@ -42,8 +40,6 @@ func runSelect(screen tcell.Screen, title string, options []string, defaultIndex
 
 		switch ev := screen.PollEvent().(type) {
 		case nil:
-			// PollEvent returns nil once the screen stops, which would
-			// otherwise spin this loop forever.
 			return -1, fmt.Errorf("the terminal stopped delivering events")
 		case *tcell.EventError:
 			return -1, fmt.Errorf("terminal error: %w", ev)
@@ -82,8 +78,6 @@ func drawSelect(screen tcell.Screen, title string, options []string, cursor, w, 
 
 	drawLine(screen, 0, 0, w, " "+title, styleTitle)
 
-	// The highlight covers the longest row rather than the whole terminal
-	// width, so a wide window does not turn into a full-width bar.
 	rowWidth := 0
 	for _, option := range options {
 		if len(option) > rowWidth {

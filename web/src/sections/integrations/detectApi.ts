@@ -69,7 +69,6 @@ export async function detectApi(
       : null;
   }
   if (file) {
-    // The URL is the API's base URL here, not where the spec came from.
     const view = await importOpenApiSpec({ openapi_document: file.text });
     return openApiResult(view, url, url ? apiBaseUrl(url) : null);
   }
@@ -85,8 +84,6 @@ export async function detectApi(
     if (isUnreachable(error)) {
       return restResult(url, { reason: "unreachable", detail: error.message });
     }
-    // Onyx stops reading at the size limit, before it knows if the answer is
-    // a spec, so a REST base URL with a large answer stays possible.
     if (error instanceof FetchError && error.status === 413) {
       return restResult(url, { reason: "tooLarge", detail: error.message });
     }
@@ -141,8 +138,6 @@ export function specBaseUrl(
   try {
     return apiBaseUrl(new URL(baseUrl.trim() || "/", specUrl).href);
   } catch {
-    // A variable with no default in the port, such as `:{port}`, is no URL;
-    // the admin sets it in the Base URL field.
     return apiBaseUrl(baseUrl.trim());
   }
 }
@@ -166,8 +161,6 @@ function openApiResult(
   fallback: string | null
 ): DetectedApi | null {
   const baseUrl = fallback ?? specBaseUrl(view.base_url, url);
-  // Onyx fills server variables with their defaults; a "{" left in the URL is
-  // a variable with no default. The admin sets it, or fixes a non-http(s) one.
   const baseUrlGuessed =
     fallback !== null ||
     !view.base_url.trim() ||
@@ -226,8 +219,6 @@ function rootTypeName(
   operation: "query" | "mutation",
   fallback: string
 ): string | null {
-  // indexOf, not a regex with "[^{]*", so a header with no brace after it
-  // does not rescan the rest of the SDL for each match.
   const start = /\bschema\s*[@{]/.exec(sdl)?.index;
   const open = start === undefined ? -1 : sdl.indexOf("{", start);
   const close = open === -1 ? -1 : sdl.indexOf("}", open);
@@ -250,7 +241,6 @@ function rootFieldCount(sdl: string, typeName: string | null): number {
     if (open === -1) break;
     const block = blockFields(sdl, open + 1);
     count += block.count;
-    // Go on after the block, so headers before one brace are scanned once.
     header.lastIndex = block.end;
   }
   return count;
@@ -267,8 +257,6 @@ function blockFields(
     if (sdl[end] === "{") depth++;
     else if (sdl[end] === "}") depth--;
   }
-  // Arguments hold colons too; keep only the text outside parentheses, in one
-  // pass so deep nesting stays linear.
   let body = "";
   let parens = 0;
   for (const char of sdl.slice(bodyStart, end - 1)) {

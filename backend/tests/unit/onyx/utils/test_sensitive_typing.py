@@ -8,16 +8,12 @@ These tests show what mypy will catch when SensitiveValue is misused.
 
 from typing import Any
 
-# This file demonstrates what mypy will catch.
-# The commented-out code below would produce type errors.
-
 
 def demonstrate_correct_usage() -> None:
     """Shows correct patterns that pass type checking."""
     from onyx.utils.encryption import decrypt_bytes_to_string, encrypt_string_to_bytes
     from onyx.utils.sensitive import SensitiveValue
 
-    # Create a SensitiveValue
     encrypted = encrypt_string_to_bytes('{"api_key": "secret"}')
     sensitive: SensitiveValue[dict[str, Any]] = SensitiveValue(
         encrypted_bytes=encrypted,
@@ -25,20 +21,16 @@ def demonstrate_correct_usage() -> None:
         is_json=True,
     )
 
-    # CORRECT: Using get_value() to access the value
     raw_dict: dict[str, Any] = sensitive.get_value(apply_mask=False)
     assert raw_dict["api_key"] == "secret"
 
     masked_dict: dict[str, Any] = sensitive.get_value(apply_mask=True)
     assert "secret" not in str(masked_dict)
 
-    # CORRECT: Using bool for truthiness
     if sensitive:
         print("Value exists")
 
 
-# The code below demonstrates what mypy would catch.
-# Uncomment to see the type errors.
 """
 def demonstrate_incorrect_usage() -> None:
     '''Shows patterns that mypy will flag as errors.'''

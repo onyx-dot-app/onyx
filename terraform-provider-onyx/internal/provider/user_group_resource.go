@@ -58,10 +58,6 @@ func (r *userGroupResource) Metadata(_ context.Context, req resource.MetadataReq
 	resp.TypeName = req.ProviderTypeName + "_user_group"
 }
 
-// emptyStringSet is the default for every collection the configuration owns.
-// Optional-and-computed with no default leaves an unset list unknown and makes
-// the resource invent a meaning for it. An explicit empty default says plainly
-// that an absent list means an empty one.
 func emptyStringSet() types.Set {
 	return types.SetValueMust(types.StringType, nil)
 }
@@ -179,10 +175,6 @@ func (r *userGroupResource) ValidateConfig(ctx context.Context, req resource.Val
 		return
 	}
 
-	// Unknown values only resolve during apply, so anything still unknown may
-	// yet satisfy this. That covers a single unknown id inside an otherwise
-	// known list as well: reading one out fails the plan outright, which would
-	// turn a perfectly good configuration into an error.
 	if config.ManagerIDs.IsNull() || config.UserIDs.IsNull() ||
 		setIsNotFullyKnown(config.ManagerIDs) || setIsNotFullyKnown(config.UserIDs) {
 		return
@@ -213,8 +205,6 @@ func (r *userGroupResource) ValidateConfig(ctx context.Context, req resource.Val
 	}
 }
 
-// setIsNotFullyKnown reports whether the set, or any id in it, is still
-// unknown.
 func setIsNotFullyKnown(set types.Set) bool {
 	if set.IsUnknown() {
 		return true
@@ -240,9 +230,6 @@ func (r *userGroupResource) Create(ctx context.Context, req resource.CreateReque
 		return
 	}
 
-	// Members ride the create body, so the roster is in place before the
-	// manager calls below, which need the membership row to exist. Connector
-	// links start empty: a new group has nothing shared with it yet.
 	group, err := r.client.CreateUserGroup(ctx, client.UserGroupCreate{
 		Name:      plan.Name.ValueString(),
 		UserIDs:   userIDs,
@@ -255,13 +242,6 @@ func (r *userGroupResource) Create(ctx context.Context, req resource.CreateReque
 
 	plan.ID = types.StringValue(strconv.FormatInt(group.ID, 10))
 
-	// None of these three writes pass through the sync gate, so a group left
-	// syncing by its own create still accepts them.
-	//
-	// A failure is collected rather than returned. The group exists now, so it
-	// has to reach state or it is leaked, and returning here would leave the
-	// computed attributes below unknown — which Terraform reports as four
-	// provider bugs that bury the real reason the apply failed.
 	followUps := diag.Diagnostics{}
 	if r.applyManagers(ctx, group.ID, plan.ManagerIDs, &followUps) {
 		if plan.IncognitoEnabled.ValueBool() {
@@ -321,26 +301,15 @@ func (r *userGroupResource) Update(ctx context.Context, req resource.UpdateReque
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	// Bound the whole update, so the two waits below share one budget rather
-	// than each getting the full timeout.
 	ctx, cancel := context.WithTimeout(ctx, updateTimeout)
 	defer cancel()
 
-	// Read the roster up front. Converting it mid-way would need an early
-	// return on failure, and every return before the refresh below leaves the
-	// computed attributes unknown.
 	userIDs, diags := stringSetValues(ctx, plan.UserIDs)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	// Renaming and changing membership both pass through the sync gate, and
-	// each one leaves the group syncing again, so each waits for itself.
-	//
-	// As in Create, a write failure is collected rather than returned: the
-	// refresh at the end has to run either way, or the computed attributes stay
-	// unknown and Terraform reports provider bugs instead of the real cause.
 	writes := diag.Diagnostics{}
 	if !plan.Name.Equal(state.Name) {
 		if err := r.client.WaitForUserGroupSettled(ctx, id, updateTimeout); err != nil {
@@ -358,16 +327,10 @@ func (r *userGroupResource) Update(ctx context.Context, req resource.UpdateReque
 		}
 	}
 
-	// Managers are reconciled after the roster, against what the group now
-	// holds: a member dropped above takes their manager flag with them, so
-	// demoting them here would fail on a membership row that no longer exists.
 	if !writes.HasError() {
 		r.applyManagers(ctx, id, plan.ManagerIDs, &writes)
 	}
 
-	// Incognito and permissions both need full admin access, which someone who
-	// manages a group need not hold. Calling them unconditionally would fail an
-	// update that never touched either.
 	if !writes.HasError() && !plan.IncognitoEnabled.Equal(state.IncognitoEnabled) {
 		if _, err := r.client.SetUserGroupIncognito(ctx, id, plan.IncognitoEnabled.ValueBool()); err != nil {
 			writes.AddError("Unable to set incognito access on the user group", err.Error())
@@ -413,24 +376,13 @@ func (r *userGroupResource) Delete(ctx context.Context, req resource.DeleteReque
 		return
 	}
 
-	// The row usually outlives the call: Onyx marks the group for deletion and
-	// a background sync removes it. Returning early would let a replacement
-	// fail on the name the group still holds.
 	if err := r.client.WaitForUserGroupDeleted(ctx, id, deleteTimeout); err != nil {
 		resp.Diagnostics.AddError("Unable to delete the user group", err.Error())
 	}
 }
 
-// maxUserGroupDeleteAttempts bounds the retries when a delete meets the sync
-// gate. Each attempt first waits for the group to settle.
 const maxUserGroupDeleteAttempts = 5
 
-// deleteUserGroup asks Onyx to delete the group and reports whether it had
-// already gone.
-//
-// The delete passes through the sync gate. A group that starts syncing again
-// between the wait and the delete answers 409 RESOURCE_SYNCING, so the
-// provider waits and tries again.
 func (r *userGroupResource) deleteUserGroup(ctx context.Context, id int64, timeout time.Duration) (alreadyGone bool, err error) {
 	for attempt := 0; attempt < maxUserGroupDeleteAttempts; attempt++ {
 		if err := r.client.WaitForUserGroupSettled(ctx, id, timeout); err != nil {
@@ -458,10 +410,6 @@ func (r *userGroupResource) ImportState(ctx context.Context, req resource.Import
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
 }
 
-// applyManagers reconciles the manager flags against what the group currently
-// holds, rather than against prior state, so a change made in the admin panel
-// is corrected too. Onyx has no bulk form: each promotion or demotion is its
-// own call.
 func (r *userGroupResource) applyManagers(ctx context.Context, id int64, planned types.Set, diags *diag.Diagnostics) bool {
 	desired, valueDiags := stringSetValues(ctx, planned)
 	diags.Append(valueDiags...)
@@ -522,9 +470,6 @@ func (r *userGroupResource) applyPermissions(ctx context.Context, id int64, plan
 	if diags.HasError() {
 		return false
 	}
-	// A new group starts with no toggleable grant, so an empty set on create is
-	// already true and the call is skipped. On update the caller has compared
-	// against prior state, so reaching here with an empty set means a revoke.
 	if len(permissions) == 0 {
 		current, err := r.client.GetUserGroupPermissions(ctx, id)
 		if err != nil {
@@ -542,9 +487,6 @@ func (r *userGroupResource) applyPermissions(ctx context.Context, id int64, plan
 	return true
 }
 
-// readInto refreshes model from the API. A group that has gone is dropped from
-// state through remove, and the false return says so: writing the model back
-// afterwards would put the resource straight back into state.
 func (r *userGroupResource) readInto(
 	ctx context.Context,
 	id int64,
@@ -562,8 +504,6 @@ func (r *userGroupResource) readInto(
 		return false
 	}
 
-	// The permissions route needs global manage:user_groups, which a scoped
-	// group manager does not hold. Keep the known value rather than fail.
 	permissions, err := r.client.GetUserGroupPermissions(ctx, id)
 	keepPermissions := client.IsForbidden(err)
 	if err != nil && !keepPermissions {
@@ -587,8 +527,6 @@ func (r *userGroupResource) readInto(
 	return true
 }
 
-// stringSetFrom builds a set from values the API returned. A nil slice becomes
-// an empty set rather than null, matching the schema defaults.
 func stringSetFrom(ctx context.Context, values []string, diags *diag.Diagnostics) types.Set {
 	if values == nil {
 		values = []string{}

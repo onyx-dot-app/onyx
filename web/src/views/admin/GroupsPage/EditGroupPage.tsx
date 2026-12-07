@@ -71,10 +71,6 @@ import GroupPermissionsSection from "./GroupPermissionsSection";
 import GroupSpendingLimitsSection from "./GroupSpendingLimitsSection";
 import { can } from "@/lib/permissions/resource-actions";
 
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
-
 interface EditGroupPageProps {
   groupId: number;
 }
@@ -89,8 +85,6 @@ function EditGroupPage({ groupId }: EditGroupPageProps) {
   const isEnterpriseTier = tierAtLeast(settings.tier, Tier.ENTERPRISE);
   const tokenLimitsDisabledTooltip = markdown(t("tokenLimits.disabledTooltip"));
 
-  // Fetch the group data — poll every 5s while syncing so the UI updates
-  // automatically when the backend finishes processing the previous edit.
   const {
     data: groupData,
     isLoading: groupLoading,
@@ -110,7 +104,6 @@ function EditGroupPage({ groupId }: EditGroupPageProps) {
 
   const isSyncing = group != null && !group.is_up_to_date;
 
-  // Fetch permissions for this group (admin only)
   const { data: groupPermissions, isLoading: permissionsLoading } = useSWR<
     string[]
   >(
@@ -118,9 +111,6 @@ function EditGroupPage({ groupId }: EditGroupPageProps) {
     errorHandlingFetcher
   );
 
-  // The flag only does anything under designated-groups availability, so the
-  // field stays off the page entirely elsewhere. Curators get a 403 reading
-  // security settings, which also leaves it hidden.
   const { data: securitySettings } = useSWR<
     Pick<SecuritySettings, "incognito_availability">
   >(SWR_KEYS.adminSecuritySettings, errorHandlingFetcher, {
@@ -129,7 +119,6 @@ function EditGroupPage({ groupId }: EditGroupPageProps) {
   const showIncognitoField =
     securitySettings?.incognito_availability === "groups";
 
-  // Form state
   const [groupName, setGroupName] = useState("");
   const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
@@ -149,7 +138,6 @@ function EditGroupPage({ groupId }: EditGroupPageProps) {
   const initialAgentIdsRef = useRef<number[]>([]);
   const initialDocSetIdsRef = useRef<number[]>([]);
 
-  // Users + service accounts (curator-accessible — see hook docs).
   const {
     rows: allRows,
     isLoading: candidatesLoading,
@@ -157,11 +145,9 @@ function EditGroupPage({ groupId }: EditGroupPageProps) {
   } = useGroupMemberCandidates();
 
   const isLoading = groupLoading || candidatesLoading || permissionsLoading;
-  // A missing or hidden group renders the not-found state, not a load error.
   const error =
     (isNotFoundError(groupError) ? undefined : groupError) ?? candidatesError;
 
-  // Pre-populate form when group data loads
   useEffect(() => {
     if (group && !initialized) {
       setGroupName(group.name);
@@ -178,8 +164,6 @@ function EditGroupPage({ groupId }: EditGroupPageProps) {
     }
   }, [group, initialized]);
 
-  // Pre-populate permissions once. Re-seeding on later revalidations (focus,
-  // reconnect, a concurrent edit) would silently discard unsaved toggles.
   const permissionsSeededRef = useRef(false);
   useEffect(() => {
     if (groupPermissions && !permissionsSeededRef.current) {
@@ -220,7 +204,6 @@ function EditGroupPage({ groupId }: EditGroupPageProps) {
     [currentUserId, managerIds, pendingManagerIds]
   );
 
-  // Mirrors the backend guard. Persisted only — dropping an unsaved add strands nobody.
   const isLastGroupMember = useCallback(
     (row: MemberRow) =>
       row.account_type === AccountType.STANDARD &&
@@ -229,7 +212,6 @@ function EditGroupPage({ groupId }: EditGroupPageProps) {
     [persistedMemberIds]
   );
 
-  // Hits its endpoint immediately (member add/remove defers to Save), then revalidates.
   const handleToggleManager = useCallback(
     async (userId: string, makeManager: boolean) => {
       setPendingManagerIds((prev) => new Set(prev).add(userId));
@@ -350,26 +332,16 @@ function EditGroupPage({ groupId }: EditGroupPageProps) {
     ]
   );
 
-  // IDs of members not visible in the add-mode table (e.g. inactive users).
-  // We preserve these so they aren't silently removed when the table fires
-  // onSelectionChange with only the visible rows.
   const hiddenMemberIds = useMemo(() => {
     const visibleIds = new Set(allRows.map((r) => r.id ?? r.email));
     return selectedUserIds.filter((id) => !visibleIds.has(id));
   }, [allRows, selectedUserIds]);
 
-  // Guard onSelectionChange: ignore updates until the form is fully initialized.
-  // Without this, TanStack fires onSelectionChange before all rows are loaded,
-  // which overwrites selectedUserIds with a partial set.
   const handleSelectionChange = useCallback(
     (kept: ReadonlySet<string>) => {
       if (!initialized) return;
-      // Both rules run: one deselection can strip your own row and a last-group
-      // member at once, and returning after the first leaves the other removed.
       const forcedIds: string[] = [];
 
-      // Add mode can deselect your own row, which the member list disables — it would
-      // drop the membership carrying your manager role. The backend rejects it too.
       if (
         currentUserId &&
         isOwnManagerRow(currentUserId) &&
@@ -379,8 +351,6 @@ function EditGroupPage({ groupId }: EditGroupPageProps) {
         forcedIds.push(currentUserId);
       }
 
-      // Same rule as the remove button; add mode can't disable a checkbox, so re-select.
-      // Rows already forced above are skipped, so one row never raises two toasts.
       const strandedIds = allRows
         .filter((row) => {
           const rowId = row.id ?? row.email;
@@ -420,7 +390,6 @@ function EditGroupPage({ groupId }: EditGroupPageProps) {
       return;
     }
 
-    // Re-fetch group to check sync status before saving
     const freshGroupResponse = await fetch(userGroupUrl(groupId));
     if (!freshGroupResponse.ok) {
       toast.error(t("edit.toasts.updateFailed"));
@@ -435,23 +404,19 @@ function EditGroupPage({ groupId }: EditGroupPageProps) {
     isSubmittingRef.current = true;
     setIsSubmitting(true);
     try {
-      // Rename if name changed
       if (canManage && group && trimmed !== group.name) {
         await renameGroup(group.id, trimmed);
       }
 
-      // Update members and cc_pairs
       await updateGroup(groupId, selectedUserIds, selectedCcPairIds);
 
       if (canManage) {
-        // Update agent sharing (add/remove this group from changed agents)
         await updateAgentGroupSharing(
           groupId,
           initialAgentIdsRef.current,
           selectedAgentIds
         );
 
-        // Update document set sharing (add/remove this group from changed doc sets)
         await updateDocSetGroupSharing(
           groupId,
           initialDocSetIdsRef.current,
@@ -459,7 +424,6 @@ function EditGroupPage({ groupId }: EditGroupPageProps) {
         );
       }
 
-      // Bulk desired-state replace; FULL_ADMIN only.
       if (canEditPermissions) {
         await saveGroupPermissions(groupId, enabledPermissions);
       }
@@ -470,7 +434,6 @@ function EditGroupPage({ groupId }: EditGroupPageProps) {
         await setGroupIncognito(groupId, incognitoEnabled);
       }
 
-      // Update refs so subsequent saves diff correctly
       initialAgentIdsRef.current = selectedAgentIds;
       initialDocSetIdsRef.current = selectedDocSetIds;
 
@@ -478,7 +441,6 @@ function EditGroupPage({ groupId }: EditGroupPageProps) {
       if (canEditPermissions) {
         mutate(SWR_KEYS.userGroupPermissions(groupId));
       }
-      // Membership and the incognito flag both feed chat availability.
       mutate(SWR_KEYS.incognitoAvailability);
       toast.success(t("edit.toasts.updated", { name: trimmed }));
       navigation.go("/admin/groups");
@@ -509,8 +471,6 @@ function EditGroupPage({ groupId }: EditGroupPageProps) {
     }
   }
 
-  // 404 state: a group the caller can't act on reads as absent, so a deep link to a
-  // default group as a non-full-admin lands here — matching the list, which hides it.
   if (!isLoading && !error && !canManageMembers) {
     return (
       <SettingsLayouts.Root>
@@ -577,7 +537,6 @@ function EditGroupPage({ groupId }: EditGroupPageProps) {
                 />
               )}
 
-              {/* Group Name */}
               <Section
                 gap={2}
                 height="auto"
@@ -599,7 +558,6 @@ function EditGroupPage({ groupId }: EditGroupPageProps) {
 
               <Divider paddingParallel={0} paddingPerpendicular={0} />
 
-              {/* Members table */}
               <Section
                 gap={3}
                 height="auto"
@@ -690,7 +648,6 @@ function EditGroupPage({ groupId }: EditGroupPageProps) {
                 />
               )}
 
-              {/* a default group has no sharing, limits or incognito to show */}
               {canManage && (
                 <>
                   <SharedGroupResources
@@ -728,7 +685,6 @@ function EditGroupPage({ groupId }: EditGroupPageProps) {
                 </Card>
               )}
 
-              {/* Delete This Group */}
               {canDelete && (
                 <Card border="solid" rounding={4}>
                   <Section alignItems="start" height="fit">

@@ -50,8 +50,6 @@ from tests.external_dependency_unit.indexing_helpers import (
     make_cc_pair,
 )
 
-# Name, one-hot index of its vector, text. The decoys share index 0. Each text
-# is long enough for the junk rules and shares few words with the others.
 DOCS = [
     (
         "remote",
@@ -110,7 +108,6 @@ def seeded(
     dim = search_settings.final_embedding_dim
     pair = make_cc_pair(db_session)
     index = get_default_document_index(search_settings, None)
-    # Clean up whatever setup created, even if setup fails part way.
     try:
         _clear_pool()
         now = datetime.now(UTC)
@@ -132,7 +129,6 @@ def seeded(
             chunk = make_chunk(doc_id, content=text)
             chunk = chunk.model_copy(
                 update={
-                    # The title the writing prompt shows.
                     "source_document": chunk.source_document.model_copy(
                         update={"semantic_identifier": doc_id}
                     ),
@@ -150,7 +146,6 @@ def seeded(
         OpenSearchIndexClient(index_name=search_settings.index_name).refresh_index()
         yield {"ids": ids, "dim": dim}
     finally:
-        # Each step runs even if an earlier one fails; failures are reported.
         steps: list[Callable[[], object]] = [_clear_pool]
         steps += [lambda d=doc_id: index.delete(d) for doc_id in ids.values()]
         steps.append(lambda: cleanup_cc_pair(db_session, pair))
@@ -214,7 +209,6 @@ def models(seeded: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> dict[str,
         "EmbeddingModel",
         MagicMock(from_db_model=MagicMock(return_value=embedder)),
     )
-    # Spy on the real search, to see what each question actually returned.
     real_search = verification._search_everything
     state["searched"] = {}
 
@@ -231,7 +225,6 @@ def models(seeded: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> dict[str,
 
 
 def _pool_run() -> None:
-    # Typed loosely: celery's stubs do not know the task's keyword arguments.
     task: Any = tasks.generate_suggested_questions_pool
     task.run(
         tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
@@ -248,16 +241,13 @@ def test_a_pool_run_keeps_only_questions_that_find_their_document(
     assert pool is not None
     ids = seeded["ids"]
     by_document = {q.document_id: q for q in pool.questions}
-    # Each answerable question found its own document first.
     assert {ids[n] for n in QUESTIONS} <= set(by_document)
     assert all(by_document[ids[n]].search_position == 0 for n in QUESTIONS)
-    # The off-topic search ran and found only decoys, so it failed the test.
     top_three = list(dict.fromkeys(models["searched"][OFF_TOPIC]))[:3]
     assert set(top_three) == {ids[n] for n in ("decoy-a", "decoy-b", "decoy-c")}
     assert OFF_TOPIC not in {q.text for q in pool.questions}
     assert len(pool.runs) == 1
 
-    # A second run right after is too soon: no model call.
     calls = models["llm"].invoke.call_count
     _pool_run()
     assert models["llm"].invoke.call_count == calls

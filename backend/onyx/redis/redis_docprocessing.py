@@ -6,12 +6,8 @@ from onyx.configs.constants import INDEXING_WORKER_HEARTBEAT_INTERVAL
 from onyx.redis.redis_pool import get_redis_client
 from onyx.redis.tenant_redis_client import TenantRedisClient
 
-# Safety-net TTL against leaked keys if cleanup() fails silently. Long enough
-# that no legitimate sync will hit it; keys are normally deleted by cleanup().
-_COUNTER_TTL_SECONDS = 15 * 24 * 3600  # 15 days
+_COUNTER_TTL_SECONDS = 15 * 24 * 3600
 
-# A running task refreshes its live entry on each heartbeat. The entry of a
-# task whose worker was killed expires after this long.
 LIVE_TASK_TTL_SECONDS = 4 * INDEXING_WORKER_HEARTBEAT_INTERVAL
 
 # Why Lua scripts for decrements:
@@ -102,7 +98,6 @@ class RedisDocprocessing:
     def incr_pending(self) -> None:
         val = self.redis.incr(self.pending_key)
         if val == 1:
-            # Set TTL on first dispatch — safety net against leaked keys.
             self.redis.expire(self.pending_key, _COUNTER_TTL_SECONDS)
 
     def decr_pending_incr_in_flight(self) -> None:

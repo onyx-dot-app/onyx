@@ -10,7 +10,6 @@ from onyx.db.enums import ConnectorCredentialPairStatus
 from onyx.db.search_settings import get_active_search_settings
 from onyx.db.tag import delete_orphan_tags_batched
 
-# Modify sys.path
 current_dir = os.path.dirname(os.path.abspath(__file__))
 parent_dir = os.path.dirname(current_dir)
 sys.path.append(parent_dir)
@@ -18,7 +17,6 @@ sys.path.append(parent_dir)
 # pylint: disable=E402
 # flake8: noqa: E402
 
-# Now import Onyx modules
 from onyx.configs.constants import DocumentSource
 from onyx.db.connector import fetch_connector_by_id
 from onyx.db.connector_credential_pair import (
@@ -65,7 +63,6 @@ def _unsafe_deletion(
 
     num_docs_deleted = 0
 
-    # Gather and delete documents
     while True:
         documents = get_documents_for_connector_credential_pair(
             db_session=db_session,
@@ -89,13 +86,11 @@ def _unsafe_deletion(
 
         num_docs_deleted += len(documents)
 
-    # Delete index attempts
     delete_index_attempts(
         db_session=db_session,
         cc_pair_id=cc_pair.id,
     )
 
-    # Delete permission sync attempts
     delete_doc_permission_sync_attempts__no_commit(
         db_session=db_session,
         cc_pair_id=cc_pair.id,
@@ -105,29 +100,24 @@ def _unsafe_deletion(
         cc_pair_id=cc_pair.id,
     )
 
-    # Delete document sets
     stmt = delete(DocumentSet__ConnectorCredentialPair).where(
         DocumentSet__ConnectorCredentialPair.connector_credential_pair_id == pair_id
     )
     db_session.execute(stmt)
 
-    # delete user group associations
     stmt = delete(UserGroup__ConnectorCredentialPair).where(
         UserGroup__ConnectorCredentialPair.cc_pair_id == pair_id
     )
     db_session.execute(stmt)
 
-    # need to flush to avoid foreign key violations
     db_session.flush()
 
-    # delete the actual connector credential pair
     stmt = delete(ConnectorCredentialPair).where(
         ConnectorCredentialPair.connector_id == connector_id,
         ConnectorCredentialPair.credential_id == credential_id,
     )
     db_session.execute(stmt)
 
-    # Delete Connector
     connector = fetch_connector_by_id(
         db_session=db_session,
         connector_id=connector_id,
@@ -137,7 +127,6 @@ def _unsafe_deletion(
         db_session.delete(connector)
     db_session.commit()
 
-    # runs after the commit above since it commits per batch
     delete_orphan_tags_batched(db_session)
 
     logger.notice(

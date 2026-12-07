@@ -61,8 +61,6 @@ export function SearchChipList<T>({
     setVisibleCount((prev) => prev + expansionCount);
   };
 
-  // Keys from earlier lists do not animate again. Only a key that the list
-  // gains animates, and it keeps its class until the list changes.
   const keys = displayList.map(getEntryKey);
   const [shownKeys, setShownKeys] = useState<{
     keys: string[];

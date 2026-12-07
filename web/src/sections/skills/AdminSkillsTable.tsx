@@ -179,7 +179,6 @@ export default function AdminSkillsTable({
         });
   }
 
-  // A phone has no room for the detail columns: the name and menu.
   const phoneColumns = columns
     .filter((column) => column.kind !== "display")
     .map((column) =>

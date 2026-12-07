@@ -63,8 +63,6 @@ def get_tenant_id_for_email(email: str) -> str:
         )
         tenant_id = result.scalar_one_or_none()
 
-        # Only auto-join a single pending invitation. Choosing among several
-        # would enroll the user in a workspace they never accepted.
         if tenant_id is None:
             inactive_tenant_ids = (
                 db_session.execute(
@@ -163,8 +161,6 @@ def resolve_tenant_id(
     except exceptions.UserNotExists:
         return superseded_tenant_id
     except OnyxError:
-        # A linked subject names exactly one workspace, so it settles an address
-        # the caller would otherwise have to disambiguate.
         if superseded_tenant_id is None:
             raise
         return superseded_tenant_id
@@ -391,9 +387,6 @@ def rekey_user_mapping_email(
 
     normalized_new_email = new_email.lower()
     with get_catalog_session() as db_session:
-        # uq_user_active_email_idx spans tenants, so the address may already be
-        # held. Moving the row onto it anyway would make the other tenant's row
-        # answer this user's next login, and the subject link still resolves it.
         held_elsewhere = db_session.scalar(
             select(UserTenantMapping.tenant_id).where(
                 UserTenantMapping.email == normalized_new_email,
@@ -431,9 +424,6 @@ def rekey_user_mapping_email(
             .with_for_update()
             .one_or_none()
         )
-        # A row carries someone else's subject once a declined rekey parks it
-        # and an invite hands the address on. Renaming one promotes them into a
-        # workspace, and deleting one cascades their membership away.
         candidate_keys = {(row.email, row.tenant_id) for row in matched_mappings}
         if destination is not None:
             candidate_keys.add((destination.email, destination.tenant_id))
@@ -466,8 +456,6 @@ def rekey_user_mapping_email(
                 ),
                 None,
             ) or next(
-                # No caller-named row, so fall back to keeping an active
-                # membership active rather than reviving a retired one.
                 (mapping for mapping in matched_mappings if mapping.active),
                 matched_mappings[0],
             )
@@ -489,9 +477,6 @@ def rekey_user_mapping_email(
                             for mapping in source_mappings
                         ]
                     ),
-                    # A row can carry a stranger's subject, so scope the move to
-                    # this user's. `identities` is every provider they have
-                    # linked, not just the one used today, so none is stranded.
                     tuple_(
                         UserTenantMappingOAuthAccount.oauth_name,
                         UserTenantMappingOAuthAccount.account_id,
@@ -504,8 +489,6 @@ def rekey_user_mapping_email(
                 account.email = destination.email
                 account.tenant_id = destination.tenant_id
 
-            # Land the FK moves before the source mappings are deleted, or
-            # ON DELETE CASCADE takes the links with them.
             db_session.flush()
 
         destination.active = destination.active or any(
@@ -531,11 +514,8 @@ def add_users_to_tenant(emails: list[str], tenant_id: str) -> None:
 
     with get_catalog_session() as db_session:
         try:
-            # Start a transaction
             db_session.begin()
 
-            # Batch query 1: Get all existing mappings for these emails to this tenant
-            # Lock rows to prevent concurrent modifications
             existing_mappings = (
                 db_session.query(UserTenantMapping)
                 .filter(
@@ -547,7 +527,6 @@ def add_users_to_tenant(emails: list[str], tenant_id: str) -> None:
             )
             emails_with_mapping = {m.email for m in existing_mappings}
 
-            # Batch query 2: Get all active mappings for these emails (any tenant)
             active_mappings = (
                 db_session.query(UserTenantMapping)
                 .filter(
@@ -558,8 +537,6 @@ def add_users_to_tenant(emails: list[str], tenant_id: str) -> None:
             )
             emails_with_active_mapping = {m.email for m in active_mappings}
 
-            # Emails that will produce a NEW active mapping (consume a
-            # seat). Invitations to other tenants don't count.
             new_active_seat_emails = [
                 email
                 for email in unique_emails
@@ -570,21 +547,16 @@ def add_users_to_tenant(emails: list[str], tenant_id: str) -> None:
             if new_active_seat_emails:
                 from ee.onyx.server.tenants.billing import enforce_cloud_seat_limit
 
-                # Lock + bill held across the inserts below. Rolled back
-                # on Stripe decline by the outer ``except Exception``.
                 enforce_cloud_seat_limit(
                     seats_needed=len(new_active_seat_emails),
                     tenant_id=tenant_id,
                     db_session=db_session,
                 )
 
-            # Add mappings for emails that don't already have one to this tenant
             for email in unique_emails:
                 if email in emails_with_mapping:
                     continue
 
-                # Create mapping: inactive if user belongs to another tenant (invitation),
-                # active otherwise
                 db_session.add(
                     UserTenantMapping(
                         email=email,
@@ -593,7 +565,6 @@ def add_users_to_tenant(emails: list[str], tenant_id: str) -> None:
                     )
                 )
 
-            # Commit the transaction
             db_session.commit()
             logger.info("Successfully added users %s to tenant %s", emails, tenant_id)
 
@@ -660,18 +631,12 @@ def approve_user_invite(email: str, tenant_id: str) -> None:
             ),
             None,
         )
-        # Approving by email address proves nothing about identity, since that
-        # address may have been reassigned. Rival rows are deactivated rather than
-        # deleted so their owner's subject links are not cascaded away.
         for mapping in existing_mappings:
             if mapping is not destination:
                 mapping.active = False
 
-        # uq_user_active_email_idx is immediate, so free the email address
-        # before this tenant's row becomes active.
         db_session.flush()
         if destination is None:
-            # A fresh mapping starts unlinked: subjects attach on the next login.
             destination = UserTenantMapping(
                 email=email,
                 tenant_id=tenant_id,
@@ -682,8 +647,6 @@ def approve_user_invite(email: str, tenant_id: str) -> None:
             destination.active = True
         db_session.commit()
 
-    # Consume the pending request. It is stored as the requester typed it, so an
-    # exact match would leave a stale entry behind to authorize a later move.
     pending_users = get_pending_users()
     remaining_pending = [
         pending for pending in pending_users if pending.lower() != email
@@ -691,7 +654,6 @@ def approve_user_invite(email: str, tenant_id: str) -> None:
     if len(remaining_pending) != len(pending_users):
         write_pending_users(remaining_pending)
 
-    # Add to invited users
     invited_users = get_invited_users()
     if email not in invited_users:
         invited_users.append(email)
@@ -759,15 +721,10 @@ def accept_user_invite(
                     (oauth_name, account_id)
                     for oauth_name, account_id, _, _ in presented_links
                 }
-                # Rows this login's OAuth subjects are already linked to. Matching
-                # on the email address alone would also catch rows belonging to
-                # whoever held that address before this user.
                 owned_mapping_keys = {
                     (owner_email, owner_tenant_id)
                     for _, _, owner_email, owner_tenant_id in presented_links
                 } - {(mapping.email, mapping.tenant_id)}
-                # The owned row is deleted below, so all of its links move
-                # first or ON DELETE CASCADE takes the providers not presented.
                 association_accounts = (
                     db_session.query(UserTenantMappingOAuthAccount)
                     .filter(
@@ -797,23 +754,16 @@ def accept_user_invite(
                         if (oauth_name, account_id) not in linked_identities
                     ]
                 )
-                # Every subject presented today that was not already linked now
-                # links to the destination row.
                 db_session.flush()
 
                 for candidate in mappings:
                     if candidate is mapping or not candidate.active:
                         continue
-                    # One active row per email address, so a rival yields. A row
-                    # this user does not own is only deactivated, because its
-                    # OAuth subject links belong to that address's previous holder.
                     if (candidate.email, candidate.tenant_id) in owned_mapping_keys:
                         db_session.delete(candidate)
                     else:
                         candidate.active = False
 
-                # uq_user_active_email_idx is immediate, so free the email
-                # address before the destination becomes active.
                 db_session.flush()
                 mapping.active = True
                 db_session.commit()
@@ -835,7 +785,6 @@ def accept_user_invite(
             )
             raise
 
-    # Remove from invited users list since they've accepted
     token = CURRENT_TENANT_ID_CONTEXTVAR.set(tenant_id)
     try:
         invited_users = get_invited_users()
@@ -854,7 +803,6 @@ def deny_user_invite(email: str, tenant_id: str) -> None:
     """
     email = email.lower()
     with get_catalog_session() as db_session:
-        # Delete the mapping for this user and tenant
         result = (
             db_session.query(UserTenantMapping)
             .filter(
@@ -898,7 +846,6 @@ def get_tenant_count(tenant_id: str) -> int:
     from onyx.configs.constants import ANONYMOUS_USER_EMAIL
     from onyx.db.models import User
 
-    # First get all emails with active mappings to this tenant
     with get_catalog_session() as db_session:
         active_mapping_emails = (
             db_session.query(UserTenantMapping.email)
@@ -914,7 +861,6 @@ def get_tenant_count(tenant_id: str) -> int:
     if not emails:
         return 0
 
-    # Now count how many of those users are actually active in the tenant's User table
     with get_session_with_tenant(tenant_id=tenant_id) as db_session:
         user_count = (
             db_session.query(User)
@@ -935,7 +881,6 @@ def get_tenant_invitation(email: str) -> TenantSnapshot | None:
     """
     email = email.lower()
     with get_catalog_session() as db_session:
-        # Get the first tenant invitation for this user
         invitation = (
             db_session.query(UserTenantMapping)
             .filter(
@@ -946,7 +891,6 @@ def get_tenant_invitation(email: str) -> TenantSnapshot | None:
         )
 
         if invitation:
-            # Get the user count for this tenant
             user_count = (
                 db_session.query(UserTenantMapping)
                 .filter(

@@ -26,7 +26,6 @@ jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 34, left: 0, right: 0 }),
 }));
 
-// jest-expo reports a 750x1334 window, so screen-relative sizing is assertable.
 const SCREEN_HEIGHT = 1334;
 
 const mockSetString = jest.fn(async (_text: string) => true);
@@ -48,7 +47,6 @@ describe("ReasoningTextSheet", () => {
     mockSetString.mockClear();
   });
 
-  // The copy toast holds a 4s dismissal timer that would otherwise outlive the run.
   afterEach(() => {
     toast.clearAll();
   });
@@ -56,7 +54,6 @@ describe("ReasoningTextSheet", () => {
   it("renders the full reasoning, heading included", () => {
     renderSheet();
     expect(mockMarkdownProps?.content).toBe(CONTENT);
-    // The reader is never mid-stream; it always shows a settled snapshot.
     expect(mockMarkdownProps?.isStreaming).toBe(false);
   });
 
@@ -64,11 +61,9 @@ describe("ReasoningTextSheet", () => {
     renderSheet();
     expect(screen.getByText("Full text")).toBeTruthy();
     expect(screen.getByText("20 Bytes")).toBeTruthy();
-    // "# Planning" / "" / "the body"
     expect(screen.getByText("3 lines")).toBeTruthy();
   });
 
-  // Reasoning is long-form, so the body takes most of the screen — unlike 9a's short Sources list.
   it("sizes the body to most of the screen, not a fixed 420px", () => {
     renderSheet();
     const body = screen.UNSAFE_getAllByType(ScrollView)[0]!;

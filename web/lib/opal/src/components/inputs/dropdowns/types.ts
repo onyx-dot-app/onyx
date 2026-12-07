@@ -56,10 +56,6 @@ export type SelectOptions = (SelectOption | SelectDivider)[];
  */
 export type FieldTrigger = "type-in" | "button";
 
-// ---------------------------------------------------------------------------
-// Single arity
-// ---------------------------------------------------------------------------
-
 type InputSingleBaseProps = Omit<
   React.InputHTMLAttributes<HTMLInputElement>,
   "onChange" | "value" | "placeholder" | "readOnly"
@@ -157,10 +153,6 @@ export type InputSingleSelectProps = InputSingleBaseProps & {
 export type SingleSelectFieldProps =
   | (InputSingleComboBoxProps & { trigger: "type-in" })
   | (InputSingleSelectProps & { trigger: "button" });
-
-// ---------------------------------------------------------------------------
-// Multi arity
-// ---------------------------------------------------------------------------
 
 type InputMultiBaseProps = Omit<
   InputTypeInTagProps,

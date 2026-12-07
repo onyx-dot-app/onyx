@@ -67,7 +67,6 @@ export default function BulkSkillSharingModal({
     Permission.MANAGE_PLUGINS
   );
   const count = items.length;
-  // The API rejects an organization access change the caller may not make.
   const canChangeOrgAccess = items.every((item) =>
     canChangeOrganizationAccess(item, isOrganizationManager)
   );
@@ -75,15 +74,12 @@ export default function BulkSkillSharingModal({
   const companyOptions = usePolicyOptions({
     inherit: { scope: "skill", policy: null },
   });
-  // The parent keeps this modal mounted; fetch only while it is open.
   const { data: users } = useShareableUsers({
     includeApiKeys: true,
     enabled: open,
   });
   const { data: groups } = useShareableGroups(open, Permission.MANAGE_PLUGINS);
-  // Publishing is one-way, so bulk can publish but never make skills private.
   const [stagedScope, setScope] = useState<"KEEP" | "PUBLIC">("KEEP");
-  // A selection that loses organization access drops a staged publish.
   const scope = canChangeOrgAccess ? stagedScope : "KEEP";
   const [policy, setPolicy] = useState<typeof KEEP | PolicyChoice>(KEEP);
   const [permission, setPermission] = useState<SkillSharePermission>("VIEWER");
@@ -100,8 +96,6 @@ export default function BulkSkillSharingModal({
     stagedUsers.length > 0 ||
     stagedGroups.length > 0;
 
-  // The parent keeps this modal mounted, so a generic close (X, backdrop)
-  // keeps the staged edits. Cancel and a submitted save discard them.
   function reset() {
     setScope("KEEP");
     setPolicy(KEEP);

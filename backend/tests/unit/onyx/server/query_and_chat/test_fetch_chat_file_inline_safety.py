@@ -27,7 +27,6 @@ from onyx.server.query_and_chat.chat_backend import (
 
 FILE_ID = "chat-file-1"
 CURRENT_ETAG = f'"{FILE_ID}-{RESPONSE_POLICY_VERSION}"'
-# What the endpoint returned before it gained the security headers.
 PRE_POLICY_ETAG = f'"{FILE_ID}"'
 
 
@@ -177,7 +176,6 @@ def test_security_headers_on_the_not_modified_response(
     assert response.status_code == 304
     assert response.headers["x-content-type-options"] == "nosniff"
     assert response.headers["content-security-policy"] == "sandbox"
-    # A 304 updates the stored response, so it repeats the 200's disposition.
     assert response.headers["content-disposition"].startswith("attachment;")
     file_store.read_file.assert_not_called()
 

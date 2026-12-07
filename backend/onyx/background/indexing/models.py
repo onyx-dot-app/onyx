@@ -12,7 +12,6 @@ class IndexAttemptErrorPydantic(BaseModel):
 
     document_id: str | None
     document_link: str | None
-    # The indexed document's title. None until the document lands.
     document_name: str | None = None
 
     entity_id: str | None

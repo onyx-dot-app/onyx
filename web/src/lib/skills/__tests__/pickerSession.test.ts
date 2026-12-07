@@ -70,7 +70,6 @@ describe("reduceOnInput", () => {
     expect(
       reduceOnInput(open(0, "foo", "@"), atEnd("@foox"), "@", hasMatches)
     ).toBe(INITIAL_PICKER_SESSION);
-    // `@fo|bar`: the query is the whole word, so `fo` alone does not match.
     expect(
       reduceOnInput(
         INITIAL_PICKER_SESSION,
@@ -79,7 +78,6 @@ describe("reduceOnInput", () => {
         hasMatches
       )
     ).toBe(INITIAL_PICKER_SESSION);
-    // Deleting back to a matching word opens it again.
     expect(
       reduceOnInput(INITIAL_PICKER_SESSION, atEnd("@foo"), "@", hasMatches)
     ).toEqual(open(0, "foo", "@"));
@@ -109,8 +107,6 @@ describe("reduceOnInput", () => {
 
   it("keeps a suppressed session alive across a space while its slash survives", () => {
     const state = suppressed(0, "company");
-    // "/company " has no active trigger (whitespace in the query) but the slash
-    // at index 0 survives, so the session is preserved (not reset).
     expect(reduceOnInput(state, atEnd("/company "), "/", anything)).toBe(state);
   });
 
@@ -137,7 +133,6 @@ describe("reduceOnInput", () => {
   });
 
   it("treats a slash shifted by leading edits as a new token", () => {
-    // Prepending text pushes the slash to index 2; that's a different token.
     expect(
       reduceOnInput(suppressed(0, "comp"), atEnd("x /comp"), "/", anything)
     ).toEqual(open(2, "comp"));

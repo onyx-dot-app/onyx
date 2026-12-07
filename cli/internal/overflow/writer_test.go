@@ -40,7 +40,7 @@ func TestWriter_UnderLimit(t *testing.T) {
 func TestWriter_OverLimit(t *testing.T) {
 	var buf bytes.Buffer
 	w := &Writer{Limit: 5, Out: &buf}
-	w.Write("hello world") // 11 bytes, limit 5
+	w.Write("hello world")
 	if !w.truncated {
 		t.Fatal("should be truncated")
 	}
@@ -71,10 +71,10 @@ func TestWriter_OverLimit(t *testing.T) {
 func TestWriter_MultipleChunks(t *testing.T) {
 	var buf bytes.Buffer
 	w := &Writer{Limit: 10, Out: &buf}
-	w.Write("hello") // 5 bytes
-	w.Write(" ")     // 6 bytes
-	w.Write("world") // 11 bytes, crosses limit
-	w.Write("!")     // 12 bytes, already truncated
+	w.Write("hello")
+	w.Write(" ")
+	w.Write("world")
+	w.Write("!")
 
 	if !w.truncated {
 		t.Fatal("should be truncated")
@@ -133,7 +133,6 @@ func TestWriter_QuietMode(t *testing.T) {
 	if w.buf.String() != "hello world" {
 		t.Fatalf("buffer should contain full content, got %q", w.buf.String())
 	}
-	// Nothing should have been written to Out during writes
 	if buf.Len() != 0 {
 		t.Fatalf("expected no output during writes, got %q", buf.String())
 	}

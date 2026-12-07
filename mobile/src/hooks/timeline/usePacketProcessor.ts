@@ -1,10 +1,3 @@
-// Grouping reducer + derived timeline data for one assistant message.
-//
-// Restructured from web (which mutates a state ref during render): mobile's react-hooks/refs lint
-// forbids that, so processPackets runs as a full useMemo recompute per flush — O(n)/flush, fine at
-// chat scale, re-optimizable to incremental later behind the same API. renderComplete/forceShowAnswer
-// are the only true UI state; everything else derives from the packets.
-
 import { useCallback, useMemo, useState } from "react";
 
 import {
@@ -27,8 +20,6 @@ import {
 } from "@/chat/timeline/transformers";
 
 export interface UsePacketProcessorResult {
-  // The raw reducer output, exposed because `selectSources` and the full-text reader want the whole
-  // state; deriving it in a second hook would reduce every packet twice per flush.
   processed: ProcessedMessageState;
   toolGroups: GroupedPacket[];
   displayGroups: GroupedPacket[];
@@ -64,8 +55,6 @@ export function usePacketProcessor(
     [nodeId, rawPackets],
   );
 
-  // Reset transient UI state synchronously during render (React re-renders before commit) so a
-  // message switch or a retracted answer can't briefly show the prior node's completion.
   const [prevNodeId, setPrevNodeId] = useState(nodeId);
   const [prevFinalAnswerComing, setPrevFinalAnswerComing] = useState(
     state.finalAnswerComing,
@@ -102,8 +91,6 @@ export function usePacketProcessor(
     return { toolTurnGroups: groupStepsByTurn(steps), codeModeWorking };
   }, [state.toolGroups]);
 
-  // Read the current render's finalAnswerComing, not an effect-lagged mirror — so a renderer's
-  // onComplete fired in the same commit the answer begins isn't dropped.
   const onRenderComplete = useCallback(() => {
     if (state.finalAnswerComing) {
       setRenderComplete(true);
@@ -131,7 +118,6 @@ export function usePacketProcessor(
     finalAnswerComing: state.finalAnswerComing,
     toolProcessingDuration: state.toolProcessingDuration,
 
-    // The stream stopped, and the answer finished rendering or there is no answer to render.
     isComplete:
       state.stopPacketSeen && (renderComplete || displayGroups.length === 0),
 

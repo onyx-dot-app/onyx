@@ -106,7 +106,6 @@ def test_colliding_plugins_and_standalone_skills_get_their_source() -> None:
     shared = _state(
         "notes", {"": "notes"}, is_author=False, owner_email="Alice.B@acme.com"
     )
-    # A plugin and a standalone skill with one name do not collide.
     plugin_named_notes = _state("notes", {"skills/x": "x"})
 
     names = name_custom_skills([acme, other, mine, library, shared, plugin_named_notes])
@@ -159,7 +158,6 @@ def test_a_clash_that_survives_the_prefix_keeps_the_company_copy_then_the_oldest
         (skip.used_by_plugin, skip.used_by_source) for skip in names.skipped.values()
     } == {("kit", "Acme")}
 
-    # Without the company copy, the oldest personal copy keeps the names.
     names = name_custom_skills([personal, older_personal])
     assert {key[0] for key in names.addresses} == {older_personal.plugin_id}
 
@@ -185,7 +183,6 @@ def test_each_name_has_its_own_one_segment_folder() -> None:
     assert skill_folder("acme:kit:review") == "acme--kit--review"
     longest = f"{'a' * 64}:{'b' * 64}:{'c' * 64}"
     assert skill_folder(longest) == longest.replace(":", "--")
-    # A segment never holds "--", so different names never share a folder.
     assert skill_folder("a-b:c") != skill_folder("a:b-c")
     assert "/" not in skill_folder(longest)
 

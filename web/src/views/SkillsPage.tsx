@@ -54,8 +54,6 @@ export default function AdminSkillsPage() {
     searchInputRef.current?.focus();
   });
 
-  // Each skill, and each skill of a plugin as its own row: the row takes
-  // the plugin's access, and opens the skill on the plugin's page.
   const [items, pluginRows] = useMemo(() => {
     const rows = new Map<string, { plugin: CustomSkill; path: string }>();
     const list: CustomSkill[] = [];
@@ -88,13 +86,10 @@ export default function AdminSkillsPage() {
 
   const groupFilter = useGroupFilter(items);
 
-  // The Organization library is the published skills; All adds the
-  // private ones.
   const organizationLibrary = t("adminTable.organizationLibrary");
   const hasLibrary = items.some(
     (item) => item.published_version_number !== null
   );
-  // With no published skill the pill is gone, so the filter resets to All.
   if (libraryOnly && !hasLibrary) setLibraryOnly(false);
   const visibleItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -122,13 +117,11 @@ export default function AdminSkillsPage() {
   ]);
 
   const bulk = usePluginBulkActions({
-    // A plugin's skills change with their plugin, on the Plugins page.
     items: visibleItems.filter((item) => !pluginRows.has(item.id)),
     enablement,
     noun: "skill",
   });
 
-  // A skill and the create pages are subpages in place of the list.
   if (creating) return <SkillCreatePages onImported={revalidateSkills} />;
   if (openId)
     return <CustomizeSkillPage key={openId} skillId={openId} from="admin" />;

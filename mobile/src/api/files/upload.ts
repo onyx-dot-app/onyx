@@ -28,7 +28,6 @@ export function buildFileKey(asset: NormalizedAsset): string {
   return `${asset.size ?? ""}|${namePrefix}`;
 }
 
-// The uploader resolves for non-2xx too, so the status is checked here rather than caught.
 function parseUploadResponse(status: number, body: string): CategorizedFiles {
   if (status < 200 || status >= 300) {
     throw new ApiError({ status, detail: "Failed to upload file.", body });
@@ -54,19 +53,11 @@ function parseUploadResponse(status: number, body: string): CategorizedFiles {
   return parsed as CategorizedFiles;
 }
 
-/*
- * `cancel()` aborts the in-flight request, but it's the epoch guard — not cancellation — that
- * guarantees a late result can't land.
- */
 export interface StartedUpload {
   result: Promise<CategorizedFiles>;
   cancel: () => void;
 }
 
-/*
- * Bypasses apiFetch so expo can stream the file from disk. Null `projectId` leaves the file
- * unlinked — a per-message attachment.
- */
 export function startUpload(
   asset: NormalizedAsset,
   projectId: number | null,

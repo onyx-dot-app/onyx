@@ -44,7 +44,6 @@ func TestAlertCommand_dryRunPrintsTheAlerts(t *testing.T) {
 	}
 }
 
-// brokenWriter fails every write, like a closed stdout pipe.
 type brokenWriter struct{}
 
 func (brokenWriter) Write([]byte) (int, error) { return 0, errors.New("closed pipe") }
@@ -67,7 +66,6 @@ func TestAlertCommand_printsAlertsBeforeFailing(t *testing.T) {
 	restoreLogger(t)
 	bin := fakeBinDir(t)
 	chdirNewRepo(t)
-	// The allowlist is unreadable, so the sync fails before recording anything.
 	writeFakeCommand(t, bin, "gh", "echo '[]'")
 	results := writeFixture(t, t.TempDir(), "deps.json", blockingResult)
 

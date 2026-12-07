@@ -57,7 +57,6 @@ class TestIndexingTaskPrerun:
         assert "task-1" not in _indexing_start_times
 
     def test_emits_started_for_docfetching(self) -> None:
-        # Pre-populate cache to avoid DB lookup (tenant-scoped key)
         _connector_cache[("tenant-1", 42)] = ConnectorInfo(
             source="google_drive", name="My Google Drive"
         )
@@ -103,7 +102,6 @@ class TestIndexingTaskPrerun:
         task = _make_task("connector_doc_fetching_task")
         kwargs = {"cc_pair_id": 42, "tenant_id": "public"}
 
-        # No DB patches needed — cache should be used
         on_indexing_task_prerun("task-1", task, kwargs)
         assert "task-1" in _indexing_start_times
 
@@ -158,7 +156,6 @@ class TestIndexingTaskPrerun:
         ):
             task = _make_task("connector_doc_fetching_task")
             kwargs = {"cc_pair_id": 1, "tenant_id": "public"}
-            # Should not raise
             on_indexing_task_prerun("task-1", task, kwargs)
 
 
@@ -167,7 +164,6 @@ class TestIndexingTaskPostrun:
         task = _make_task("some_other_task")
         kwargs = {"cc_pair_id": 1, "tenant_id": "public"}
         on_indexing_task_postrun("task-1", task, kwargs, "SUCCESS")
-        # Should not raise
 
     def test_emits_completed_and_duration(self) -> None:
         _connector_cache[("public", 42)] = ConnectorInfo(
@@ -177,7 +173,6 @@ class TestIndexingTaskPostrun:
         task = _make_task("docprocessing_task")
         kwargs = {"cc_pair_id": 42, "tenant_id": "public"}
 
-        # Simulate prerun
         on_indexing_task_prerun("task-1", task, kwargs)
 
         before_completed = INDEXING_TASK_COMPLETED.labels(
@@ -248,7 +243,6 @@ class TestIndexingTaskPostrun:
         task = _make_task("docprocessing_task")
         kwargs = {"cc_pair_id": 42, "tenant_id": "public"}
 
-        # No prerun — should still emit completed counter, just skip duration
         on_indexing_task_postrun("task-1", task, kwargs, "SUCCESS")
 
 
@@ -267,7 +261,6 @@ class TestResolveConnector:
 
             result = _resolve_connector(999, "test-tenant")
             assert result.source == "unknown"
-            # Should NOT be cached so subsequent calls can retry
             assert ("test-tenant", 999) not in _connector_cache
 
     def test_exception_not_cached(self) -> None:

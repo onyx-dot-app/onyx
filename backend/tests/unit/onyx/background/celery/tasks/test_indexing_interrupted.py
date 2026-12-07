@@ -50,9 +50,6 @@ def test_consecutive_failed_is_repeated_error(mock_recent: MagicMock) -> None:
 
 @patch(f"{_UTILS}.get_recent_attempts_for_cc_pair")
 def test_interrupted_breaks_the_failed_streak(mock_recent: MagicMock) -> None:
-    # A single infra interruption anywhere in the recent window keeps the
-    # connector out of the repeated-error state, so a deploy/scale-down burst
-    # never auto-pauses it.
     attempts = [
         _attempt(IndexingStatus.FAILED)
         for _ in range(NUM_REPEAT_ERRORS_BEFORE_REPEATED_ERROR_STATE - 1)
@@ -68,8 +65,6 @@ def test_interrupted_breaks_the_failed_streak(mock_recent: MagicMock) -> None:
 
 
 def test_mark_attempt_interrupted_skips_already_terminal() -> None:
-    # TOCTOU guard: if the locked row is already terminal (e.g. the subprocess
-    # finished SUCCESS just as shutdown began), the mark is a no-op, not a clobber.
     attempt = MagicMock()
     attempt.status = IndexingStatus.SUCCESS
     db_session = MagicMock()

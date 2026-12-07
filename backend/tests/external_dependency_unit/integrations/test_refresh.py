@@ -133,7 +133,6 @@ def test_two_concurrent_refreshes_make_one_call(
                 results.append(read_connection_secret(fresh).access_token)
         except BaseException as error:
             errors.append(error)
-            # A blocked peer raises BrokenBarrierError instead of hanging.
             start.abort()
         finally:
             CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
@@ -142,8 +141,6 @@ def test_two_concurrent_refreshes_make_one_call(
     with patch("onyx.integrations.connections.cache_shared_lock", counted_lock):
         for thread in threads:
             thread.start()
-        # Both callers saw the stale token and asked for the lock while the
-        # first one still waits for its token response.
         assert token_endpoint.entered.wait(timeout=30)
         assert lock_attempts.acquire(timeout=30)
         assert lock_attempts.acquire(timeout=30)
@@ -316,7 +313,6 @@ def test_dead_refresh_token_needs_reconnect_and_keeps_row(
     assert kept.status_reason == result.reason
     assert read_connection_secret(kept).refresh_token == "old-refresh"
 
-    # A row that needs reconnect is not refreshed again.
     resolve_connection(integration, user, db_session)
     assert len(token_endpoint.requests) == 1
 
@@ -438,7 +434,6 @@ def test_expired_token_after_a_temporary_refresh_error_is_not_used(
     assert isinstance(result, ConnectionProblem)
     assert result.code is ConnectionState.NEEDS_RECONNECT
     db_session.refresh(connection)
-    # The row stays connected, so the next call tries the refresh again.
     assert connection.status is IntegrationConnectionStatus.CONNECTED
     resolve_connection(integration, user, db_session)
     assert len(token_endpoint.requests) == 2

@@ -99,19 +99,15 @@ export default function ConnectorRow({
   const locale = useLocale();
   const format = useFormatter();
   const attempt = row.latest_index_attempt;
-  // Only an operator opens the connector page or pauses the pair, so the actions stay in place but disabled.
   const canOperate = can(row, "operate");
   const tag = connectorRowStatusTag(
     row.cc_pair_status,
     row.status,
     attempt?.status
   );
-  // Open errors only, so the badge clears once Retry or Resolve closes them.
   const warnings = row.open_error_count;
-  // The latest run's processed documents. A deleting pair is losing its documents, so its count says nothing.
   const recentlyProcessed =
     row.status === "deleting" ? 0 : (attempt?.total_docs_indexed ?? 0);
-  // A paused, scheduled or deleting row has no run in flight, so its stages stay hidden.
   const idle =
     row.status === "paused" ||
     row.status === "scheduled" ||
@@ -139,7 +135,6 @@ export default function ConnectorRow({
   const canPause =
     canOperate && row.cc_pair_status !== ConnectorCredentialPairStatus.DELETING;
 
-  // What the status line adds: the live rate, the place in line, or when it last ran.
   function detail(): string {
     switch (row.status) {
       case "indexing": {
@@ -153,7 +148,6 @@ export default function ConnectorRow({
         if (row.queue_position !== null) {
           return t("detail.queued", { position: row.queue_position });
         }
-        // A canceled or interrupted run reads like a finished one until the next run queues.
         if (attempt === null || attempt.time_finished === null) {
           return tRuns("detail.queued");
         }
@@ -208,9 +202,6 @@ export default function ConnectorRow({
     </Section>
   );
 
-  // The whole line is one real link, not Divider's footer button, so it opens
-  // in a new tab too. The chevron's 10 px end inset centers it under the
-  // expand button; 6 px above and below make the line 36 px tall.
   const viewAllRuns = (
     <NavLink href={`${connectorHref}?tab=indexing`} className="group block">
       <Section flexDirection="row" alignItems="center" gap={0} height="fit">
@@ -229,7 +220,6 @@ export default function ConnectorRow({
     </NavLink>
   );
 
-  // The stage details popover spans the row, so the row is its anchor. The run list sits flush against the card's edges.
   return (
     <Section
       alignItems="stretch"
@@ -247,7 +237,6 @@ export default function ConnectorRow({
             data-testid={`indexing-connector-${row.cc_pair_id}`}
           >
             <Section alignItems="stretch" gap={0} height="fit">
-              {/* Expanded, the run filters close the bottom of this region, 4 px under the line. */}
               <Section
                 alignItems="stretch"
                 width="auto"
@@ -258,7 +247,6 @@ export default function ConnectorRow({
                   variant="row"
                   a={
                     <>
-                      {/* The link spans the column so the clamped title truncates at its edge. */}
                       {canOperate ? (
                         <NavLink
                           href={connectorHref}
@@ -279,7 +267,6 @@ export default function ConnectorRow({
                           font="main-ui-action"
                         />
                       )}
-                      {/* Below 640 px A shares its line with D, so it is the name alone and the wrapped row stays two lines tall. */}
                       <Section
                         alignItems="start"
                         height="fit"
@@ -317,7 +304,6 @@ export default function ConnectorRow({
                   }
                   c={
                     <>
-                      {/* Each count keeps one line in the narrow column, cut at its end. */}
                       {row.docs_indexed > 0 && (
                         <Section
                           flexDirection="row"

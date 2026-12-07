@@ -1,7 +1,3 @@
-/*
- * State lives in a hook, not the provider: ChatSurface both hosts the provider and calls
- * `resolveToolOptions()` at send time, and a component can't read a context it provides.
- */
 import {
   createContext,
   useCallback,
@@ -49,16 +45,12 @@ export interface ComposerTools {
   deepResearchEnabled: boolean;
   toggleDeepResearch: () => void;
   actionTools: ToolSnapshot[];
-  // A row in actionTools whose backend integration isn't configured right now (e.g. no image
-  // provider set up) — still assigned to the agent, but not usable until an admin configures it.
   unavailableToolIds: number[];
   preferredToolId: number | null;
   togglePreferredTool: (toolId: number) => void;
   disabledToolIds: number[];
   toggleToolEnabled: (toolId: number) => void;
   modelOptions: ModelOption[];
-  // The user's pick if there is one, else the agent's default. For display only — the send path
-  // reads the pick alone.
   effectiveModel: ModelOption | null;
   selectModel: (model: ModelOption) => void;
   sourceToolId: number | null;
@@ -68,26 +60,17 @@ export interface ComposerTools {
   toggleSource: (source: DocumentSource) => void;
   enableAllSources: () => void;
   disableAllSources: () => void;
-  // Report the agent a send used, once that send is known to have created the session.
   notePendingSend: (agentForSend: MinimalAgent | null) => void;
-  // False while a saved switch-off needs the plugin list to build the allow-list. A send then
-  // waits, because an allow-list without the plugins would turn every plugin off.
   toolOptionsReady: boolean;
   toolOptionsFailed: boolean;
   retryToolOptions: () => void;
-  // Read at send time, never during render.
   resolveToolOptions: () => ChatToolOptions;
 }
 
 interface ComposerToolsInputs {
   chatSessionId: string | null;
   agent: MinimalAgent | null;
-  /*
-   * Deep research is unsupported in projects (web hides it too — ENG-3818). Only the project
-   * landing composer is detectable: a chat opened from a project has no project id on the wire.
-   */
   isProjectWorkflow: boolean;
-  // Crossing this boundary releases a preferred tool.
   projectId: number | null;
 }
 
@@ -135,7 +118,6 @@ export function useComposerToolsState({
     setToolDisabled,
   } = useAgentPreferences();
 
-  // The plugins of each OpenAPI or MCP tool, and every plugin the user can see.
   const pluginIdsByTool = useMemo(
     () =>
       new Map(
@@ -148,13 +130,6 @@ export function useComposerToolsState({
     [pluginIdsByTool],
   );
 
-  /*
-   * `agent` goes null for a beat after a send, before the new session reaches the sessions list.
-   * Hold the last one, or the menu vanishes and the send re-allows tools the user switched off.
-   * The hold adopts a pending send's agent so switching agents mid-create can't rewrite what the
-   * finished session runs on. Set during render, not an effect, so it's right on the first render
-   * that loses the agent; compared by id so a caller that rebuilds the agent object can't loop.
-   */
   const [pendingSend, setPendingSend] = useState<{
     agent: MinimalAgent | null;
   } | null>(null);
@@ -179,11 +154,9 @@ export function useComposerToolsState({
   const effectiveAgent =
     agent ?? (held.sessionId === chatSessionId ? held.agent : null);
   const effectiveAgentId = effectiveAgent?.id;
-  // Every plugin of the agent; the tool list stands in until it loads.
   const knownPluginIds =
     useAgentPluginIds(effectiveAgentId ?? null) ?? toolPluginIds;
 
-  // With no agent resolved yet, don't withdraw a control the user just used.
   const canSearch = effectiveAgent
     ? hasSearchToolsAvailable(effectiveAgent.tools)
     : deepResearchEnabled;
@@ -195,9 +168,6 @@ export function useComposerToolsState({
     [effectiveAgent],
   );
 
-  // The search tool's own availability is governed by connector state, not this generic check —
-  // matching web, which never marks it unavailable here. Before the fetch resolves, treat every
-  // tool as available rather than flashing them all as unavailable.
   const unavailableToolIds = useMemo(() => {
     if (!availableToolsLoaded) return NO_IDS;
     const availableIds = new Set(globallyAvailableTools.map((t) => t.id));
@@ -214,10 +184,6 @@ export function useComposerToolsState({
     [effectiveAgentId, disabledPluginIdsFor],
   );
 
-  /*
-   * Built-in tools switched off, and each OpenAPI or MCP tool whose plugins are all off. A saved
-   * id of a tool with plugins is from before plugins, so its plugins decide.
-   */
   const disabledToolIds = useMemo(() => {
     if (effectiveAgentId == null || !effectiveAgent) return NO_IDS;
     const builtIn = disabledToolIdsFor(effectiveAgentId).filter(
@@ -250,7 +216,6 @@ export function useComposerToolsState({
     useLlmProviders(effectiveAgentId ?? null, selectedModel?.modelVersion);
   const effectiveModel = selectedModel ?? defaultModel;
 
-  // Inert in a project: a connector-type filter would exclude the project's own files.
   const sourcesManaged = !isProjectWorkflow;
 
   const searchTool = useMemo(
@@ -261,7 +226,6 @@ export function useComposerToolsState({
 
   const { sources: connectorSources } = useConnectorSources();
 
-  // No declared `knowledge_sources` means "everything accessible", not "nothing".
   const agentSourceScope = useMemo(() => {
     if (!effectiveAgent || !sourcesManaged) return NO_SOURCES;
     if (effectiveAgent.id === DEFAULT_AGENT_ID) return connectorSources;
@@ -296,13 +260,10 @@ export function useComposerToolsState({
     (toolId: number, disabled: boolean): Promise<void> => {
       const currentAgentId = effectiveAgentId;
       if (currentAgentId == null) return Promise.resolve();
-      // A tool that is not built in is switched through its plugins, which
-      // the tool list gives. Until that list loads, the switch waits.
       const tool = effectiveAgent?.tools.find((t) => t.id === toolId);
       if (!availableToolsLoaded && !tool?.in_code_tool_id) {
         return Promise.resolve();
       }
-      // The backend fails the turn when the preferred tool isn't among the constructed ones.
       if (disabled && preferredToolId === toolId) clearPreferredTool();
       return setToolDisabled(
         currentAgentId,
@@ -322,28 +283,11 @@ export function useComposerToolsState({
     ],
   );
 
-  /*
-   * Search follows the sources: with all of them off it could only come back empty.
-   *
-   * Single writer. Mobile's preference writes settle after an await, so a handler and this effect
-   * would both act on the same stale "still enabled" and cancel out. Releasing the flag on settle
-   * lets the resulting cache update — or rollback — re-run the effect, so a failed write retries.
-   *
-   * Held per agent, not as a bare flag: preferences are per agent, so a write for one can't
-   * confuse a reconcile for another. Blocking on it would, because clearing a ref re-renders
-   * nothing — the agent switched into would sit unreconciled until an unrelated render.
-   */
   const preferenceWriteAgentId = useRef<number | null>(null);
-  /*
-   * The first reconcile of an (agent, catalogue) pair runs backwards: a switched-off search is a
-   * deliberate, server-persisted choice, while the sources it meets are only the picker's
-   * "everything" default — so it clears them instead. Afterwards, sources drive.
-   */
   const adopted = useRef<string | null>(null);
   useEffect(() => {
     if (sourceToolId == null || !sourcesInitialized) return;
     if (effectiveAgentId == null) return;
-    // Before the record loads, "nothing disabled" is a default, not an observation.
     if (!preferencesLoaded) return;
     if (preferenceWriteAgentId.current === effectiveAgentId) return;
 
@@ -362,7 +306,6 @@ export function useComposerToolsState({
     const writingAgentId = effectiveAgentId;
     preferenceWriteAgentId.current = writingAgentId;
     void applyToolDisabled(sourceToolId, !wanted).finally(() => {
-      // Only if a later write for another agent hasn't taken the slot.
       if (preferenceWriteAgentId.current === writingAgentId) {
         preferenceWriteAgentId.current = null;
       }
@@ -379,7 +322,6 @@ export function useComposerToolsState({
     sourceToolId,
   ]);
 
-  // Restored when search returns, so the round trip doesn't widen a partial pick to everything.
   const sourcesBeforeSearchOff = useRef<DocumentSource[]>(NO_SOURCES);
 
   const toggleToolEnabled = useCallback(
@@ -387,10 +329,6 @@ export function useComposerToolsState({
       const wasDisabled = disabledToolIds.includes(toolId);
       const write = applyToolDisabled(toolId, !wasDisabled);
       if (toolId !== sourceToolId) return;
-      /*
-       * The effect sees the sources cleared below before it sees this write, so without the flag
-       * it would issue the opposite one.
-       */
       const writingAgentId = effectiveAgentId ?? null;
       preferenceWriteAgentId.current = writingAgentId;
       void write.finally(() => {
@@ -399,10 +337,6 @@ export function useComposerToolsState({
         }
       });
       if (wasDisabled) {
-        /*
-         * The park outlives the agent it was made under: restoring a source this one can't reach
-         * would leave search on with nothing enabled.
-         */
         const previous = sourcesBeforeSearchOff.current.filter((source) =>
           sourceOptions.includes(source),
         );
@@ -427,7 +361,6 @@ export function useComposerToolsState({
     ],
   );
 
-  // Picking a source is a statement about search, so it pins search for the next turn.
   const toggleSource = useCallback(
     (source: DocumentSource) => {
       const wasEnabled = isSourceEnabled(source);
@@ -481,10 +414,6 @@ export function useComposerToolsState({
       actionTools,
       unavailableToolIds,
       preferredToolId,
-      /*
-       * Unwrapped: the effect already keeps "search on" and "some source on" equivalent. Web
-       * re-enables every source here instead, which discards a partial selection.
-       */
       togglePreferredTool,
       disabledToolIds,
       toggleToolEnabled,
@@ -505,13 +434,7 @@ export function useComposerToolsState({
           (disabledToolIds.length === 0 && disabledPluginIds.length === 0)),
       toolOptionsFailed: preferencesFailed,
       retryToolOptions: reloadPreferences,
-      // Gated on `showDeepResearch` so a control the admin has since hidden can't send true.
       resolveToolOptions: () => {
-        /*
-         * The FULL tool list, not the displayed rows: omitting the ones the menu hides (File
-         * Reader) strips them server-side as soon as any tool is off. Every known plugin too, for
-         * the same reason.
-         */
         const allowed = effectiveAgent
           ? computeAllowedEntries(
               effectiveAgent.tools,
@@ -520,7 +443,6 @@ export function useComposerToolsState({
               knownPluginIds,
             )
           : null;
-        // A preferred id that's filtered out, or belongs to another agent, fails the turn mid-stream.
         const preferenceIsSendable =
           preferredToolId != null &&
           !unavailableToolIds.includes(preferredToolId) &&
@@ -535,16 +457,9 @@ export function useComposerToolsState({
             preferenceIsSendable && !(showDeepResearch && deepResearchEnabled)
               ? preferredToolId
               : null,
-          /*
-           * Only the sources still on the menu: a stale pick from a wider agent would narrow the
-           * search to something this one can't reach.
-           */
           internalSearchFilters: buildInternalSearchFilters(
             sourceOptions.filter(isSourceEnabled),
           ),
-          // Only an explicit pick is sent. Sending the resolved default instead would pin the
-          // conversation to whatever this client happened to read, rather than letting the
-          // backend apply its own.
           llmOverride: selectedModel ? toLlmOverride(selectedModel) : null,
         };
       },

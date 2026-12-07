@@ -47,14 +47,11 @@ class DecideTest(unittest.TestCase):
         self.assertEqual(decision.to_cancel, [100])
 
     def test_suite_id_decides_when_run_ids_disagree(self) -> None:
-        # Required checks read the newest suite, so the suite id decides.
         low_suite, high_suite = run(101, 500), run(100, 501)
         self.assertEqual(decide(high_suite, [low_suite, high_suite]).to_cancel, [101])
         self.assertEqual(decide(low_suite, [low_suite, high_suite]).superseded_by, 100)
 
     def test_rerun_of_an_older_run_cancels_itself(self) -> None:
-        # A rerun keeps its suite id, so it still does not count once a newer
-        # suite exists, even a finished one.
         rerun, newest = run(100, 500), run(101, 501, status="completed")
         decision = decide(rerun, [rerun, newest])
         self.assertEqual(decision.superseded_by, 101)

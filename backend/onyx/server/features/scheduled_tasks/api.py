@@ -56,11 +56,9 @@ from onyx.server.features.scheduled_tasks.models import TaskIntegrationView
 from onyx.tools.models import IntegrationLinkConfiguration
 from onyx.utils.datetime import datetime_to_utc
 
-# Default and max page sizes for the runs listing endpoint.
 RUNS_DEFAULT_PAGE_SIZE = 50
 RUNS_MAX_PAGE_SIZE = 100
 
-# Max run IDs accepted by one bulk mark-viewed request.
 RUNS_VIEWED_MAX_ENTRIES = 1000
 
 
@@ -87,13 +85,9 @@ def _dispatch_editor_payload(data: Any) -> Any:
     mode = data.get("editor_mode")
     raw = data.get("editor_payload")
     if not isinstance(raw, dict):
-        # ``editor_mode`` validation (Literal) catches invalid modes; ``None``
-        # / non-dict payloads fall through to the field-level required check.
         return data
     model_cls = EDITOR_PAYLOAD_MODELS.get(mode) if isinstance(mode, str) else None
     if model_cls is None:
-        # Let the ``editor_mode`` Literal validator produce the canonical
-        # error message; leave the raw payload in place.
         return data
     data["editor_payload"] = model_cls.model_validate(raw)
     return data
@@ -106,11 +100,9 @@ class ScheduledTaskCreate(_Forbid):
     prompt: TaskPrompt
     editor_mode: EditorMode
     editor_payload: EditorPayload
-    # The time zone of the schedule's local times.
     timezone: TimezoneName = "UTC"
     status: RequestedTaskStatus = ScheduledTaskStatus.ACTIVE
     run_immediately: bool = False
-    # None: each integration of the new-task catalog, with inherited actions.
     integrations: list[IntegrationLinkConfiguration] | None = None
 
     _dispatch = model_validator(mode="before")(_dispatch_editor_payload)
@@ -220,7 +212,6 @@ def get_unviewed_task_count(
     return UnviewedTaskCountResponse(count=len(unviewed))
 
 
-# Declared before ``/{task_id}`` so the literal path wins.
 @router.get("/action-policies")
 def list_new_task_action_policies(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
@@ -356,7 +347,6 @@ def list_task_runs(
         limit=limit,
         unviewed_only=unviewed,
     )
-    # A full page may be the last one; the client stops at an empty page.
     return RunListResponse(
         items=[RunSummary.from_model(run) for run in runs],
         next_cursor=_encode_cursor(runs[-1]) if len(runs) == limit else None,

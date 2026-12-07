@@ -90,7 +90,6 @@ def test_complete_search_turn_stops_at_planned_rounds(
                     "content": "<system-reminder>\nCite retrieved documents.\n</system-reminder>",
                 }
             )
-    # A new user message begins a fresh search sequence in a multi-turn session.
     messages.append({"role": "user", "content": question})
     restarted = client.post(
         "/v1/chat/completions",
@@ -363,7 +362,6 @@ def test_manifest_rejects_unmodeled_overrides(
 
 
 def test_setup_failures_are_failed_turns() -> None:
-    # Keep Locust's gevent patching out of the FastAPI test process.
     subprocess.run(
         [
             sys.executable,
@@ -404,7 +402,6 @@ assert not result["passed"]
 
 
 def test_stream_counts_are_added_when_the_turn_finishes() -> None:
-    # Keep Locust's gevent patching out of the FastAPI test process.
     subprocess.run(
         [
             sys.executable,
@@ -455,7 +452,6 @@ def test_prompt_tokenization_runs_off_loop_once(context_limit: str) -> None:
     prompt_counts = []
 
     def count(text: str) -> int:
-        # A worker thread has no running event loop.
         with pytest.raises(RuntimeError, match="no running event loop"):
             asyncio.get_running_loop()
         if text.startswith('{"messages":'):

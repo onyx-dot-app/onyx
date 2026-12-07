@@ -97,8 +97,6 @@ MAX_PERMISSION_PAGES = 10_000
 MAX_CACHED_FOLDER_PERMISSIONS = 1_000
 MAX_REINDEX_FOLDER_DEPTH = 500
 PERSONAL_SITE_SEGMENT = "personal"
-# A count bounds each all-users probe call. At ~0.3 s per drive lookup this
-# keeps a call near one minute, so checkpoints and stop signals stay timely.
 MAX_USERS_PROBED_PER_CHECKPOINT = 200
 
 
@@ -285,7 +283,6 @@ class OneDriveConnector(
         treat_organization_link_as_public: bool = False,
         authority_host: str = DEFAULT_AUTHORITY_HOST,
         graph_api_host: str = DEFAULT_GRAPH_API_HOST,
-        # Read by the limiter factory from the stored config, not here.
         ru_per_minute: int | None = None,  # noqa: ARG002
     ) -> None:
         normalized_users = normalize_configured_users(users)
@@ -889,7 +886,6 @@ class OneDriveConnector(
             raise _ReindexTargetError(
                 f"The owner of the OneDrive at `{site_path}` is not an indexed user."
             )
-        # The crawl reads only each user's default drive.
         if owner.id not in cache.default_drives:
             cache.default_drives[owner.id] = self.ops.get_default_drive(
                 user_id=owner.id
@@ -942,7 +938,6 @@ class OneDriveConnector(
     ) -> Generator[HierarchyNode, None, None]:
         user, drive = owned.user, owned.drive
         root_id = drive_root_id(drive.id)
-        # Walk up to the drive root or to a folder this call already emitted.
         folders: list[DriveDeltaItem] = []
         current = item
         while True:
@@ -970,7 +965,6 @@ class OneDriveConnector(
             yield user_root_node(
                 user, drive, _root_access(user) if include_permissions else None
             )
-        # Top-down, so each folder's access is cached before its children use it.
         for folder in reversed(folders):
             access = (
                 self._item_access(user, drive, folder) if include_permissions else None

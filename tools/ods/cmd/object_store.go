@@ -19,9 +19,6 @@ const (
 	minioContainerPort = 9000
 )
 
-// minioEnv starts MinIO although the dev stack keeps it at zero replicas, on
-// a free host port because a compose .env from an earlier ods may pin it to
-// the object store's port.
 var minioEnv = []string{"MINIO_REPLICAS=1", "MINIO_API_HOST_PORT=0"}
 
 // NewObjectStoreCommand creates the parent "object-store" command.
@@ -145,8 +142,6 @@ func runObjectStoreMigrate(keepMinio bool) error {
 	return nil
 }
 
-// runningPort is the host port of a project's infra service, or an error
-// naming what to start: the copy needs Postgres and the object store.
 func runningPort(proj string, svc docker.ServiceSpec) (int, error) {
 	port, err := docker.GetHostPort(docker.ContainerName(proj, svc.Name), svc.Ports[0].ContainerPort)
 	if err != nil {

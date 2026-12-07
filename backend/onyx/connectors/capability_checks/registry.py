@@ -3,10 +3,6 @@ from onyx.connectors.asana.capability_checks import build_asana_indexing_checks
 from onyx.connectors.azure_datalake.capability_checks import (
     build_azure_datalake_indexing_checks,
 )
-
-# Re-exported: existing callers resolve applicability through the registry; the
-# function lives in ``applicability`` so hot-path modules can import it without
-# this module's eager per-connector check imports.
 from onyx.connectors.capability_checks.applicability import (
     get_applicable_capabilities as get_applicable_capabilities,
 )

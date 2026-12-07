@@ -33,8 +33,6 @@ def get_tenant_users(tenant_id: str) -> dict:
         print(f"Querying users for tenant: {tenant_id}", file=sys.stderr)
 
         with get_session_with_tenant(tenant_id=tenant_id) as db_session:
-            # Query users from the tenant schema
-            # Select only the email column
             user_email_column = User.__table__.c.email
             stmt = select(user_email_column).order_by(user_email_column)
             result = db_session.execute(stmt)
@@ -45,7 +43,6 @@ def get_tenant_users(tenant_id: str) -> dict:
     except Exception as e:
         error_msg = str(e)
         print(f"Error fetching users: {error_msg}", file=sys.stderr)
-        # Check if it's a schema not found error
         if "does not exist" in error_msg:
             return {
                 "status": "not_found",

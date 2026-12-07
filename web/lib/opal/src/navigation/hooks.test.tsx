@@ -36,16 +36,13 @@ test.each([
   ["/admin/agents", true],
   ["/app/agents#pinned", true],
   ["/app/%2F%2Fevil.example", true],
-  // Another origin, also when a tab, a newline or a backslash hides the host.
   ["//evil.example/app", false],
   ["/\t/evil.example/app", false],
   ["/\n/evil.example/app", false],
   ["/\\evil.example/app", false],
   ["https://evil.example/app", false],
-  // A host, even the check's own stand-in origin.
   ["//app.invalid/app", false],
   ["javascript:alert(1)", false],
-  // Not canonical: the parser would rewrite it, so it is not the URL that runs.
   ["app/agents", false],
   ["/app/a\tb", false],
   ["/app?q=a b", false],

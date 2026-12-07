@@ -1,10 +1,5 @@
 import type { IconProps } from "@opal/types";
 
-// Nebius Token Factory mark — the brand "N" glyph on the brand's lime tile
-// (its official light lockup, matching the admin mocks). The lime tile keeps
-// the mark legible on both light and dark provider-card backgrounds; colors are
-// inlined (like the other brand logos) rather than a Tailwind text-color class,
-// so the mark renders identically regardless of theme.
 const SvgNebius = ({ size, className, ...props }: IconProps) => (
   <svg
     width={size}

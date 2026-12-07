@@ -10,9 +10,6 @@ import SvgNoResult from "@opal/illustrations/no-result";
 import SvgEmpty from "@opal/illustrations/empty";
 import type { UseSearchableGridReturn } from "@opal/hooks";
 
-// Stands in for the subject while the translated sentence is built, so a
-// markdown subject can be put back in without the sentence's own text being
-// read as markdown.
 const SUBJECT = "\u0000";
 
 /**
@@ -31,10 +28,6 @@ function titleWithSubject(
       .join(item.raw)
   );
 }
-
-// ---------------------------------------------------------------------------
-// NoResults
-// ---------------------------------------------------------------------------
 
 export interface NoResultsProps {
   /** What the list holds, as a plural noun ("agents"): "No agents found". */
@@ -69,10 +62,6 @@ export function NoResults({ item, fillPage = true }: NoResultsProps) {
   return fillPage ? <PageCenter>{content}</PageCenter> : content;
 }
 
-// ---------------------------------------------------------------------------
-// NoItems
-// ---------------------------------------------------------------------------
-
 export interface NoItemsProps {
   /** What the list holds, as a plural noun ("agents"): "No agents". */
   item?: string | RichStr;
@@ -103,10 +92,6 @@ export function NoItems({ item, description, fillPage = true }: NoItemsProps) {
   );
   return fillPage ? <PageCenter>{content}</PageCenter> : content;
 }
-
-// ---------------------------------------------------------------------------
-// GridSearchInput
-// ---------------------------------------------------------------------------
 
 export interface GridSearchInputProps {
   /** From `useSearchableGrid`, which owns the keyboard behavior. */
@@ -152,10 +137,6 @@ export function GridSearchInput({
     />
   );
 }
-
-// ---------------------------------------------------------------------------
-// SearchableListBody
-// ---------------------------------------------------------------------------
 
 export interface SearchableListBodyProps {
   /** The search field's text, as typed. */

@@ -32,7 +32,6 @@ _FINAL_REPORT = "The zebra-linkage policy is documented."
 def _script_deep_research(mock_llm: MockLLMScript) -> None:
     mock_llm.conversation(
         "clarification",
-        # Config can turn clarification off.
         Reply(
             tool_calls=[ToolCall(id="call_dr_plan", name=GENERATE_PLAN_TOOL_NAME)],
             required=False,
@@ -46,7 +45,6 @@ def _script_deep_research(mock_llm: MockLLMScript) -> None:
     )
     mock_llm.conversation(
         "orchestrator",
-        # The non-research call comes first so the research call is not at index 0.
         Reply(
             tool_calls=[
                 ToolCall(
@@ -112,7 +110,6 @@ def _script_deep_research(mock_llm: MockLLMScript) -> None:
 def test_research_child_tool_calls_attach_to_research_call(
     admin_user: DATestUser, mock_llm: MockLLMScript
 ) -> None:
-    # SearchTool is only exposed when at least one non-default connector exists.
     CCPairManager.create_from_scratch(
         source=DocumentSource.INGESTION_API,
         user_performing_action=admin_user,
@@ -130,7 +127,6 @@ def test_research_child_tool_calls_attach_to_research_call(
     assert response.error is None, f"Unexpected stream error: {response.error}"
     assert response.full_message == _FINAL_REPORT
 
-    # Unavailable calls retain their identity and return a failure to the model.
     _, orchestrator_followup = mock_llm.requests_in("orchestrator")
     replayed_calls = [
         call.id

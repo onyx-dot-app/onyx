@@ -52,7 +52,6 @@ def _persistence() -> ChatResponsePersistence:
 def _response(
     retrieved: int, persistence_status: PersistenceStatus = PersistenceStatus.SAVED
 ) -> ChatResponseOutcome:
-    # Detached snapshot: only the fields the event reads.
     snapshot = ChatResponseSnapshot.model_construct(
         tool_calls=[
             SimpleNamespace(tool_name="run_search"),

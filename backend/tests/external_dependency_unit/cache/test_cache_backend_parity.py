@@ -95,7 +95,6 @@ class TestCompareAndSetParity:
         cache.set(k, b"old", ex=60)
         assert not cache.replace_if_value(k, b"other", b"new")
         assert cache.get(k) == b"old"
-        # ex=None stores the new value without a TTL.
         assert cache.replace_if_value(k, b"old", b"new")
         assert cache.get(k) == b"new"
         assert cache.ttl(k) == TTL_NO_EXPIRY

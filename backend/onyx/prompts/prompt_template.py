@@ -49,7 +49,6 @@ class PromptTemplate:
         """Apply global replacements such as {{CURRENT_DATETIME}}."""
         if not text:
             return text
-        # Ensure datetime placeholders match shared prompt formatting
         return replace_current_datetime_tag(
             text,
             full_sentence=True,

@@ -22,7 +22,6 @@ from onyx.utils.url import (
     validate_outbound_http_url,
 )
 
-# Mirror the MCP SDK defaults (see mcp.shared._httpx_utils.create_mcp_http_client).
 _MCP_DEFAULT_TIMEOUT = 30.0
 _MCP_DEFAULT_SSE_READ_TIMEOUT = 300.0
 
@@ -65,8 +64,6 @@ class _OAuthChallengeTransport(httpx.AsyncBaseTransport):
                     },
                     request=request,
                 )
-            # The SDK retries the original request after storing the token. The
-            # OAuth connection is complete; no MCP request is needed here.
             return httpx.Response(status_code=204, request=request)
 
         return await self._delegate.handle_async_request(request)

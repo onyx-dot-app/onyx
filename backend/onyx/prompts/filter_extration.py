@@ -1,14 +1,5 @@
-# The following prompts are used for extracting filters to apply along with the query in the
-# document index. For example, a filter for dates or a filter by source type such as GitHub
-# or Slack
 SOURCES_KEY = "sources"
 
-# Used in source_filter.py: decide which connected source(s) an internal search
-# cycle should cover, given the conversation, the prior cycles this turn, and the
-# queries being run this cycle. Filled with: {conversation_history},
-# {current_cycle_queries}, {previous_cycles}, {valid_sources}, {last_user_query},
-# {searched_sources}.
-# Output is a bracketed comma-separated list of sources.
 SOURCE_SCOPE_DECISION_PROMPT = """
 You scope an internal search to its relevant sources. When the conversation EXPLICITLY \
 names source(s) to search, scope to them; when it names none, return [] (search every \

@@ -58,17 +58,13 @@ from onyx.utils.pydantic_util import as_base
 MAX_STUB_CHARS = 16_000
 MAX_TOOL_DESCRIPTION_CHARS = 2_000
 MAX_ARGUMENT_DESCRIPTION_CHARS = 400
-# Schema keywords whose values are data, not schemas; the search skips them.
 _SCHEMA_DATA_KEYWORDS = frozenset({"enum", "const", "default", "examples", "example"})
-# Schema keywords whose values map arbitrary keys to schemas.
 _SCHEMA_MAP_KEYWORDS = frozenset(
     {"properties", "patternProperties", "$defs", "definitions", "dependentSchemas"}
 )
 MAX_REF_EXPANSIONS_PER_PATH = 2
 MAX_REF_EXPANSIONS_TOTAL = 32
 MAX_SCHEMA_DEPTH = 8
-# JSON bytes of the arguments of one tool call; the host keeps them for the
-# call's life.
 MAX_TOOL_ARGUMENT_BYTES = 256 * 1024
 
 ANY = "Any"
@@ -80,9 +76,6 @@ _STUB_HEADER = (
     f"{YIELD_CONTROL_STUB}"
 )
 
-# The stub of the `tools` module: a class, so the type checker checks
-# `tools.f(...)` against the method `f`, and the model reads the functions as
-# members of `tools`.
 _TOOLS_CLASS = (
     f"class {TOOLS_NAMESPACE}:\n"
     f'    """The tool functions. Call each one as `await {TOOLS_NAMESPACE}.<name>(...)`."""'
@@ -90,8 +83,6 @@ _TOOLS_CLASS = (
 
 _DECLARED_TYPE = re.compile(r"^class (\w+)", re.MULTILINE)
 _NAME = re.compile(r"\w+")
-# Argument and field names can be soft keywords such as `type`; only hard
-# keywords are invalid there.
 _KEYWORDS: frozenset[str] = frozenset(keyword.kwlist)
 # Names a tool function must not take: Python keywords, and the builtins and
 # typing names that annotations use; in the `class tools` body a method of such
@@ -119,18 +110,12 @@ class ToolFunction(BaseModel):
     function_name: str
     tool: Tool
     result: CodeModeResultSpec
-    # Python keyword name -> tool argument name.
     argument_names: Mapping[str, str]
-    # Python names of the arguments that the schema requires, and of those that
-    # accept null.
     required_arguments: frozenset[str]
     nullable_arguments: frozenset[str]
     description: str
-    # The argument schema that the stub was rendered from, kept as is.
     parameters: SkipValidation[dict[str, JsonValue]]
-    # The function as a method of the `tools` class.
     stub: str
-    # Declarations of the types that the stub names.
     declarations: tuple[str, ...]
 
     @property
@@ -152,18 +137,11 @@ class ToolFunction(BaseModel):
 class ToolStubs(BaseModel):
     model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
 
-    # Function name -> function, in tool order (onyx/tools/ordering.py).
     functions: Mapping[str, ToolFunction]
-    # The name that programs call each function's tool by, by its tool name.
     called_names: Mapping[str, str]
     shape: CodeModeShape
-    # The imports, store()/load(), yield_control() and the shape's search
-    # (with deferred functions) and describe functions of every stub module.
     header: str
-    # The stub module that the run tool's description lists: no deferred
-    # functions.
     listed_text: str
-    # The search over the deferred functions; None when there are none.
     tool_index: ToolIndex | None
 
     def program_text(self, code: str) -> str:
@@ -175,7 +153,6 @@ class ToolStubs(BaseModel):
         program does not name. Every function stays callable; one that the
         code reaches without its name runs without types.
         """
-        # Python reads identifiers in NFKC form.
         names = set(_NAME.findall(unicodedata.normalize("NFKC", code)))
         return _module(
             f"{self.header}\n\n\n{PRELUDE_STUBS}",
@@ -254,8 +231,6 @@ def python_identifier(
     name: str, *, fallback: str, reserved: frozenset[str], suffix: str
 ) -> str:
     """Map a name to a Python identifier; `suffix` is appended to reserved names."""
-    # Python reads identifiers in NFKC form, so a program's keyword names arrive
-    # normalized; keep only characters that are valid in that form.
     normalized = unicodedata.normalize("NFKC", name.strip())
     identifier = (
         "".join(char if f"_{char}".isidentifier() else "_" for char in normalized)
@@ -335,7 +310,6 @@ def _union(types: Sequence[str]) -> str:
                 unique.append(part)
     if ANY in unique:
         return ANY
-    # None last reads naturally: `str | None`.
     unique.sort(key=lambda part: part == "None")
     return " | ".join(unique)
 
@@ -428,7 +402,6 @@ def schema_type(
 
     all_of = schema.get("allOf")
     if isinstance(all_of, list) and all_of:
-        # Intersections have no Python spelling; one member renders exactly.
         return union([render(all_of[0])]) if len(all_of) == 1 else typed(ANY)
 
     kind = schema.get("type")
@@ -554,8 +527,6 @@ def _parameters(
     properties = parameters.get("properties")
     if not isinstance(properties, dict):
         return [], {}, extra
-    # Without `required` (as in OpenAPI-derived schemas), every argument is
-    # optional.
     required = _required_names(parameters)
     names = unique_identifiers(properties, str, argument_name)
     result: list[StubParameter] = []
@@ -574,12 +545,10 @@ def _parameters(
                 python_name=python_name,
                 annotation=rendered.annotation if typed else ANY,
                 required=original in required,
-                # Strict schemas list optional arguments as required and nullable.
                 nullable=rendered.nullable,
                 description=_clip(description, MAX_ARGUMENT_DESCRIPTION_CHARS),
             )
         )
-    # Arguments without a default first, each group in name order.
     result.sort(key=lambda parameter: (parameter.has_default, parameter.python_name))
     return result, names, extra
 
@@ -624,8 +593,6 @@ def _render_function(
         doc_lines.extend(f"    {p.python_name}: {p.description}" for p in documented)
     if returns:
         doc_lines.extend(["", "Returns:", f"    {returns}"])
-    # Escaped once here, so no part can end the docstring; each line of a
-    # multi-line part is indented too.
     body = "\n".join(
         f"        {line}" if line else ""
         for part in doc_lines
@@ -708,7 +675,6 @@ def _type_name(function_name: str, taken: set[str]) -> str:
     """A unique result type name for a function, such as `ListTicketsResult`."""
     base = "".join(part[:1].upper() + part[1:] for part in function_name.split("_"))
     if not base.isidentifier():
-        # Parts after leading underscores can start with a digit.
         base = f"Tool{base}"
     candidate = f"{base}Result"
     number = 2
@@ -729,8 +695,6 @@ def _schema_result_type(
         schema.get("type", "object") != "object"
         or not isinstance(properties, dict)
         or not properties
-        # Python reads a field name in NFKC form, so a name that NFKC changes
-        # would not match its JSON key.
         or any(
             not name.isidentifier()
             or unicodedata.normalize("NFKC", name) != name
@@ -813,8 +777,6 @@ def tool_function(
 
 def _searchable(function: ToolFunction) -> SearchableFunction:
     namespace = function.tool.code_mode_function_name.namespace or ""
-    # Property names and descriptions at every depth of the argument schema,
-    # outer ones first; each distinct text once, within a fixed size.
     parameter_texts: dict[str, None] = {}
     parameter_chars = 0
     pending: deque[JsonValue] = deque([function.parameters])
@@ -837,7 +799,6 @@ def _searchable(function: ToolFunction) -> SearchableFunction:
         for key, value in node.items():
             if key in _SCHEMA_DATA_KEYWORDS:
                 continue
-            # The values of a schema map are schemas, whatever their keys.
             children = (
                 value.values()
                 if key in _SCHEMA_MAP_KEYWORDS and isinstance(value, dict)
@@ -850,7 +811,6 @@ def _searchable(function: ToolFunction) -> SearchableFunction:
         name=function.function_name,
         description=function.description,
         stub=function.full_stub,
-        # The name counts twice, so a match on it ranks above a match in prose.
         text=f"{function.function_name} {function.function_name} {namespace} "
         f"{function.description}",
         parameter_text=_clip(" ".join(parameter_texts), MAX_TOOL_DESCRIPTION_CHARS),
@@ -892,8 +852,6 @@ def build_tool_stubs(shape: CodeModeShape, tools: Sequence[Tool]) -> ToolStubs:
         tool.name: f"{TOOLS_NAMESPACE}.{name}" for name, tool in named.items()
     }
     functions: dict[str, ToolFunction] = {}
-    # The description lists the functions in tool order; the name order above
-    # only gives repeated names their suffixes.
     for name, tool in sorted(named.items(), key=lambda item: tool_order(item[1])):
         schema = tool.code_mode_result.output_schema
         functions[name] = tool_function(
@@ -944,7 +902,6 @@ def tool_arguments(function: ToolFunction, kwargs: Mapping[str, object]) -> Json
     }
     for key in function.required_arguments & nullable:
         arguments.setdefault(function.argument_names.get(key, key), None)
-    # One copy for all arguments: they can share one large value.
     return json_value(
         arguments,
         f"The argument dict of {TOOLS_NAMESPACE}.{function.function_name}()",
@@ -978,7 +935,6 @@ def program_value(function: ToolFunction, result: ToolResult) -> object:
         except ValueError:
             value, parsed = text, False
     if result.is_error:
-        # A `{"error": text}` object raises its text.
         error = value.get("error") if isinstance(value, dict) else None
         raise RuntimeError(
             (error if isinstance(error, str) else result.content)

@@ -1,8 +1,5 @@
-# Plans the module against a mocked provider, so these run without an Azure
-# subscription or credentials. Run with `terraform test` from the module directory.
 
 mock_provider "azurerm" {
-  # Key Vault access policies validate these as UUIDs.
   override_data {
     target = data.azurerm_client_config.current
     values = {
@@ -168,8 +165,6 @@ run "rejects_premium_with_replication_it_cannot_have" {
 run "rejects_cool_tiering_on_premium" {
   command = plan
 
-  # Premium block blob accounts have no Cool tier, so the rule Azure would
-  # receive is one it rejects.
   variables {
     account_tier             = "Premium"
     account_replication_type = "ZRS"

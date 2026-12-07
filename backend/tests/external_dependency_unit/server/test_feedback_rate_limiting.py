@@ -33,7 +33,6 @@ def _build_app() -> FastAPI:
 
     app = FastAPI(lifespan=lifespan)
 
-    # The real dependency list used by the feedback endpoints
     @app.post("/feedback", dependencies=get_feedback_rate_limiters())
     def feedback() -> dict[str, str]:
         return {"status": "ok"}
@@ -66,7 +65,6 @@ def test_feedback_rate_limit_separate_users_have_separate_buckets() -> None:
             assert client.post("/feedback").status_code == 200
         assert client.post("/feedback").status_code == 429
 
-        # A different user is not affected by the first user's flood
         app.dependency_overrides[current_chat_accessible_user] = lambda: second_user
         assert client.post("/feedback").status_code == 200
 
@@ -87,7 +85,6 @@ def test_feedback_rate_limit_same_user_cannot_reset_via_new_session() -> None:
                 == 200
             )
 
-        # Fresh cookie value, same user -> still over the limit
         assert (
             client.post(
                 "/feedback", cookies={"fastapiusersauth": str(uuid.uuid4())}

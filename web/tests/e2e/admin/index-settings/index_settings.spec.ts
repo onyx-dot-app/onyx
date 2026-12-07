@@ -60,10 +60,6 @@ interface TestDefaultVision {
   model_name: string;
 }
 
-// ---------------------------------------------------------------------------
-// API helpers
-// ---------------------------------------------------------------------------
-
 async function getConfiguredProviders(
   page: Page
 ): Promise<{ provider_type: string }[]> {
@@ -81,7 +77,6 @@ async function disconnectProvider(
   const response = await page.request.delete(
     `/api/admin/embedding/embedding-provider/${providerType}`
   );
-  // 404 is acceptable — provider may already be gone
   expect(response.status()).not.toBe(500);
 }
 
@@ -115,12 +110,6 @@ function modelDisplayName(model: TestModelConfiguration): string {
   return model.custom_display_name || model.display_name || model.name;
 }
 
-// ---------------------------------------------------------------------------
-// Helpers shared across both describe blocks
-// ---------------------------------------------------------------------------
-
-// Legacy self-hosted models are not rendered unless current, so the first
-// "Select Model" is always one of the selectable models.
 async function stageNonCurrentSelfHostedModel(page: Page): Promise<void> {
   await expandModelPicker(page);
   await page.getByRole("tab", { name: /self.hosted/i }).click();
@@ -130,10 +119,6 @@ async function stageNonCurrentSelfHostedModel(page: Page): Promise<void> {
   await expect(selectButton).toBeVisible({ timeout: 10000 });
   await selectButton.click();
 }
-
-// ---------------------------------------------------------------------------
-// Page helpers
-// ---------------------------------------------------------------------------
 
 async function navigateToIndexSettings(page: Page): Promise<void> {
   await page.goto(INDEX_SETTINGS_URL);
@@ -159,11 +144,8 @@ async function openConnectModal(
   page: Page,
   providerName: string
 ): Promise<void> {
-  // "View All Models" defaults to Self-hosted when the current model has no
-  // cloud provider — switch to Cloud-based tab explicitly first.
   await switchToCloudTab(page);
 
-  // Click the first Connect button visible — the dialog title confirms the provider
   const connectButton = page.getByRole("button", { name: "Connect" }).first();
   await expect(connectButton).toBeVisible({ timeout: 10000 });
   await connectButton.click();
@@ -173,10 +155,6 @@ async function openConnectModal(
     })
   ).toBeVisible({ timeout: 10000 });
 }
-
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
 
 test.describe("Index Settings Page @exclusive", () => {
   test.beforeEach(async ({ page }) => {
@@ -188,18 +166,14 @@ test.describe("Index Settings Page @exclusive", () => {
     await navigateToIndexSettings(page);
     await expandModelPicker(page);
 
-    // Cloud-based and Self-hosted tabs
     await expect(page.getByRole("tab", { name: /cloud.based/i })).toBeVisible();
     await expect(page.getByRole("tab", { name: /self.hosted/i })).toBeVisible();
   });
 
   test("can connect and disconnect an embedding provider", async ({ page }) => {
-    // Mock the test-embedding endpoint so no real API key is needed
     await page.route(TEST_EMBEDDING_API, async (route) => {
       await route.fulfill({ status: 200, body: JSON.stringify({}) });
     });
-    // Mock the provider list (GET) to return empty so all cards show "Connect",
-    // and mock PUT so the provider is "saved" without hitting the backend
     await page.route(EMBEDDING_PROVIDER_API, async (route) => {
       if (route.request().method() === "PUT") {
         await route.fulfill({
@@ -216,11 +190,9 @@ test.describe("Index Settings Page @exclusive", () => {
     await navigateToIndexSettings(page);
     await expandModelPicker(page);
 
-    // Open the Cohere connect modal (first provider in the cloud list)
     await openConnectModal(page, "Cohere");
     const modal = page.getByRole("dialog", { name: /set up cohere/i });
 
-    // Fill in a placeholder API key
     await modal.getByLabel(/api key/i).fill("co-placeholder-key");
     const connectButton = modal.getByRole("button", { name: /connect/i });
     await expect(connectButton).toBeEnabled({ timeout: 5000 });
@@ -274,7 +246,6 @@ test.describe("Index Settings Page @exclusive", () => {
   });
 
   test("edit modal pre-fills existing provider fields", async ({ page }) => {
-    // Seed a connected provider via the API
     await page.route(TEST_EMBEDDING_API, async (route) => {
       await route.fulfill({ status: 200, body: JSON.stringify({}) });
     });
@@ -293,17 +264,13 @@ test.describe("Index Settings Page @exclusive", () => {
         },
       }
     );
-    // Skip if we can't seed (e.g. no test key access)
     test.skip(!seedResponse.ok(), "Could not seed embedding provider");
 
     try {
       await navigateToIndexSettings(page);
       await expandModelPicker(page);
-      // "View All Models" defaults to Self-hosted — switch to Cloud-based where
-      // the edit button appears for configured providers.
       await switchToCloudTab(page);
 
-      // Edit button should be visible for the connected provider
       const editButton = page.getByRole("button", {
         name: /edit credentials/i,
       });
@@ -313,15 +280,11 @@ test.describe("Index Settings Page @exclusive", () => {
       const modal = page.getByRole("dialog", { name: /manage openai/i });
       await expect(modal).toBeVisible({ timeout: 10000 });
 
-      // The stored API key shows as a masked tag; the input itself stays
-      // empty until the user types a replacement.
       const apiKeyInput = modal.getByLabel(/api key/i);
       await expect(apiKeyInput).toHaveValue("");
       await expect(
         modal
           .locator(".opal-input")
-          // `has` searches inside each match, so it takes a locator that is
-          // not rooted at the dialog.
           .filter({ has: page.getByLabel(/api key/i) })
       ).toContainText(/\*{2,}|•|\.\.\./);
 
@@ -336,19 +299,14 @@ test.describe("Index Settings Page @exclusive", () => {
     await navigateToIndexSettings(page);
     await expandModelPicker(page);
 
-    // Switch to Self-hosted tab where models are always available (no connect required)
     await page.getByRole("tab", { name: /self.hosted/i }).click();
 
-    // Click "Select Model" on the first available self-hosted model
     const selectButton = page
       .getByRole("button", { name: "Select Model" })
       .first();
     await expect(selectButton).toBeVisible({ timeout: 10000 });
     await selectButton.click();
 
-    // The Apply button should now be enabled in the banner.
-    // Default switchoverType is SWITCHOVER_NONE before our auto-advance fix runs,
-    // so we accept either label here since this test only cares that Apply appears.
     const applyButton = page
       .getByRole("button", { name: "Apply & Re-index" })
       .or(page.getByRole("button", { name: "Apply without Re-index" }));
@@ -363,7 +321,6 @@ test.describe("Index Settings Page @exclusive", () => {
     await navigateToIndexSettings(page);
 
     if (settings.model_name) {
-      // The current model name should appear somewhere on the page
       await expect(
         page.getByText(settings.model_name, { exact: false })
       ).toBeVisible({ timeout: 10000 });
@@ -387,8 +344,6 @@ test.describe("Index Settings: contextual LLM updates @exclusive", () => {
     const models = getVisibleLlmModels(llmProviderResponse);
     test.skip(models.length === 0, "A visible LLM model is required");
 
-    // Enough rows to overflow the listbox, with the selection at the end,
-    // so an open that fails to centre leaves it out of view.
     const baseModel = models[0]!;
     const longTail: TestModelConfiguration[] = Array.from(
       { length: 40 },
@@ -611,10 +566,6 @@ test.describe("Index Settings: contextual LLM updates @exclusive", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Image processing (staged in the same form; may apply without a re-index)
-// ---------------------------------------------------------------------------
-
 interface ImageProcessingMocks {
   visionModel: TestModelConfiguration;
   /** A second contextual model, for the forward-only case. */
@@ -780,22 +731,18 @@ test.describe("Index Settings: image processing @exclusive", () => {
       modelDisplayName(mocks!.visionModel)
     );
 
-    // Image processing is the only diff: the fourth option is offered and
-    // stands in as the default.
     await indexSettings.expectStrategy(/do not re-index/i);
     await expect(indexSettings.applyWithoutReindexButton).toBeEnabled();
     await expect(indexSettings.applyReindexButton).not.toBeVisible();
 
     await indexSettings.applyWithoutReindexButton.click();
     await expect.poll(() => mocks!.calls.length).toBe(2);
-    // The model lands first, then the toggle.
     expect(mocks!.calls).toEqual(["vision", "settings"]);
     expect(mocks!.visionBodies[0]?.model_name).toBe(mocks!.visionModel.name);
     expect(mocks!.settingsBodies[0]).toMatchObject({
       image_extraction_and_analysis_enabled: true,
     });
 
-    // The form rebased onto the saved settings: clean banner, switch still on.
     await expect(indexSettings.applyWithoutReindexButton).not.toBeVisible();
     await expect(indexSettings.imageProcessingSwitch).toHaveAttribute(
       "aria-checked",
@@ -814,7 +761,6 @@ test.describe("Index Settings: image processing @exclusive", () => {
     await indexSettings.imageProcessingSwitch.click();
 
     await expect(indexSettings.noModelSelectedWarning).toBeVisible();
-    // A setting warning, not an indexing prompt: the banner keeps its copy.
     await indexSettings.expectBannerTitle(
       "Changes apply to newly indexed content only."
     );
@@ -842,7 +788,6 @@ test.describe("Index Settings: image processing @exclusive", () => {
     );
     await stageNonCurrentSelfHostedModel(page);
 
-    // Another section is in the diff: only the three re-index strategies.
     await indexSettings.expectStrategyOptionAbsent("Do Not Re-index");
     await indexSettings.expectStrategy(/re-index all connectors/i);
     await expect(indexSettings.applyWithoutReindexButton).not.toBeVisible();
@@ -889,7 +834,6 @@ test.describe("Index Settings: image processing @exclusive", () => {
     await indexSettings.expectStrategy(/do not re-index/i);
     await indexSettings.applyWithoutReindexButton.click();
     await expect.poll(() => mocks!.calls.length).toBe(1);
-    // Off keeps the model: only the toggle is written.
     expect(mocks!.calls).toEqual(["settings"]);
     expect(mocks!.settingsBodies[0]).toMatchObject({
       image_extraction_and_analysis_enabled: false,
@@ -952,10 +896,6 @@ test.describe("Index Settings: image processing @exclusive", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Switchover strategy tests
-// ---------------------------------------------------------------------------
-
 test.describe("Index Settings: switchover strategies @exclusive", () => {
   test.beforeEach(async ({ page }) => {
     await page.context().clearCookies();
@@ -973,7 +913,6 @@ test.describe("Index Settings: switchover strategies @exclusive", () => {
     await expect(applyButton).toBeVisible({ timeout: 5000 });
     await expect(applyButton).toBeEnabled();
 
-    // Dropdown should show the REINDEX option as selected
     await expect(new IndexSettingsPage(page).strategySelect).toHaveValue(
       /re-index all connectors/i
     );
@@ -989,7 +928,6 @@ test.describe("Index Settings: switchover strategies @exclusive", () => {
 
     await page.getByRole("button", { name: "Revert" }).click();
 
-    // Banner actions should be gone once the form is clean
     await expect(
       page.getByRole("button", { name: "Apply & Re-index" })
     ).not.toBeVisible({ timeout: 5000 });
@@ -1012,7 +950,6 @@ test.describe("Index Settings: switchover strategies @exclusive", () => {
     test(`apply with "${label}" sends switchover_type="${switchoverType}"`, async ({
       page,
     }) => {
-      // Capture the request body before fulfilling so we can assert on it
       const bodyPromise = new Promise<Record<string, unknown>>((resolve) => {
         void page.route(SET_NEW_SETTINGS_API, async (route) => {
           resolve(
@@ -1028,7 +965,6 @@ test.describe("Index Settings: switchover strategies @exclusive", () => {
       await navigateToIndexSettings(page);
       await stageNonCurrentSelfHostedModel(page);
 
-      // Open the strategy dropdown and pick the target option
       await new IndexSettingsPage(page).strategySelect.click();
       await page.getByRole("option", { name: label }).click();
 
@@ -1054,7 +990,6 @@ test.describe("Index Settings: switchover strategies @exclusive", () => {
       page.getByText(/Select a Contextual Retrieval LLM/i)
     ).toBeVisible({ timeout: 5000 });
 
-    // Apply & Re-index renders only when dirty, so its presence proves the change staged.
     const applyButton = page.getByRole("button", { name: "Apply & Re-index" });
     await expect(applyButton).toBeVisible({ timeout: 5000 });
     await expect(applyButton).toBeDisabled();
@@ -1110,7 +1045,6 @@ test.describe("Index Settings: vector quantization @exclusive", () => {
   test("a quantization change re-indexes with the chosen level", async ({
     page,
   }) => {
-    // Start from a known level so picking 1-bit is always a change.
     const current = (await getCurrentSearchSettings(
       page
     )) as TestSearchSettings;
@@ -1145,12 +1079,8 @@ test.describe("Index Settings: vector quantization @exclusive", () => {
     await indexSettings.goto();
     await indexSettings.selectVectorQuantization("1-bit");
 
-    // Only quantization changed, so the banner says the index is rebuilt from
-    // the stored vectors rather than fully re-indexed.
     await indexSettings.expectQuantizationRebuildBanner();
 
-    // Quantization is part of the index mapping, so only the re-index
-    // strategies are offered.
     await indexSettings.expectStrategy(/re-index all connectors/i);
     await indexSettings.expectStrategyOptionAbsent("Do Not Re-index");
 
@@ -1215,8 +1145,6 @@ test.describe("Index Settings: vector quantization @exclusive", () => {
 interface EmptyRegistryProviderCase {
   providerType: string;
   displayName: string;
-  // Fills the credential fields unique to this provider via the page object
-  // (the shared model-spec fields are filled by the test body).
   fillCredentials: (indexSettings: IndexSettingsPage) => Promise<void>;
   reducedDimension?: number;
 }
@@ -1271,7 +1199,6 @@ test.describe("Index Settings: empty-registry providers @exclusive", () => {
     test(`connecting ${displayName} stages its model and applies with provider_type="${providerType}"`, async ({
       page,
     }) => {
-      // Stub the credential test + save so no real endpoint/key is needed.
       await page.route(TEST_EMBEDDING_API, async (route) => {
         await route.fulfill({ status: 200, body: JSON.stringify({}) });
       });
@@ -1289,7 +1216,6 @@ test.describe("Index Settings: empty-registry providers @exclusive", () => {
         }
       });
 
-      // Capture the search-settings request body — this is what the bug broke.
       const bodyPromise = new Promise<Record<string, unknown>>((resolve) => {
         void page.route(SET_NEW_SETTINGS_API, async (route) => {
           resolve(
@@ -1307,8 +1233,6 @@ test.describe("Index Settings: empty-registry providers @exclusive", () => {
       await indexSettings.expandModelPicker();
       await indexSettings.switchToCloudTab();
 
-      // Empty-registry providers render an "Add Configuration" card instead of
-      // model cards. Open it, fill the credentials + model spec, and connect.
       await indexSettings.openProviderSetup(displayName);
       await fillCredentials(indexSettings);
       await indexSettings.fillModelSpec({
@@ -1324,9 +1248,6 @@ test.describe("Index Settings: empty-registry providers @exclusive", () => {
       const body = await bodyPromise;
       expect(body.model_name).toBe("my-embed-model");
       expect(Number(body.model_dim)).toBe(1024);
-      // The core regression: the model is bound to its cloud provider, NOT
-      // sent as provider_type=null (which the backend treats as self-hosted
-      // and would ignore the credentials we just saved).
       expect(body.provider_type).toBe(providerType);
       expect(body.reduced_dimension).toBe(reducedDimension ?? null);
     });

@@ -31,11 +31,7 @@ class FormState(BaseModel, Generic[ConfigT]):
 
     config_class: type[ConfigT]
     values: dict[str, Any]
-    # Field name to error message, for fields whose value is invalid. Messages
-    # never echo the input value.
     errors: dict[str, str]
-    # Keys that are not fields of ``config_class``. Kept apart from ``errors``:
-    # stored configs written before a field was removed still carry its key.
     unknown: frozenset[str]
     provided: frozenset[str]
 
@@ -90,7 +86,6 @@ def validate_form_state(
         except ValidationError as e:
             errors[name] = _error_message(e)
             continue
-        # validate_assignment stores the validated value on the instance.
         values[name] = scratch.__dict__[name]
     return FormState(
         config_class=config_class,

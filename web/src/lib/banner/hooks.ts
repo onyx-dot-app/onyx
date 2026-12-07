@@ -38,13 +38,8 @@ import { buildBannerQueue, type BannerQueueItem } from "@/lib/banner/queue";
 
 export type { BannerQueueItem } from "@/lib/banner/queue";
 
-// A single max-size page always holds every active banner-worthy notification
-// (only a handful are ever live per user at once).
 const BANNER_NOTIFICATIONS_PAGE_SIZE = 50;
 
-// Focus revalidation so a freshly published announcement reaches other open
-// sessions without a reload, plus a slow poll so an idle admin tab still
-// learns about a newly failing connector (the dedupe window caps the rate).
 const BANNER_SWR_OPTIONS = {
   revalidateOnFocus: true,
   dedupingInterval: 30000,
@@ -73,29 +68,21 @@ export interface UseBannerQueueResult {
   hasMultiple: boolean;
   goToNext: () => void;
   goToPrevious: () => void;
-  // Dismisses the current slot's representative, or the given ids (the card
-  // passes every collapsed id when it rendered aggregate copy).
   dismissCurrent: (ids?: number[]) => Promise<void>;
 }
 
 export function useBannerQueue(): UseBannerQueueResult {
   const pathname = usePathname();
-  // Unauthenticated /auth/* routes 403 on the notifications feed, so gate every
-  // banner fetch (see isAuthPath's doc comment).
   const disabled = isAuthPath(pathname);
 
-  // One severity-filtered fetch covers every banner-worthy notification type.
   const bannerWorthy = useSWR<NotificationsResponse>(
     disabled ? null : BANNER_NOTIFICATIONS_KEY,
     errorHandlingFetcher,
     BANNER_SWR_OPTIONS
   );
-  // The global trial-ending alert arrives via the settings payload (see the
-  // file header), not the per-user notifications feed.
   const settings = useSettings();
 
   const [index, setIndex] = useState(0);
-  // IDs hidden optimistically while a server dismissal is in flight.
   const [pendingDismissals, setPendingDismissals] = useState<Set<number>>(
     new Set()
   );
@@ -129,11 +116,6 @@ export function useBannerQueue(): UseBannerQueueResult {
     );
   }, [notifications, pendingDismissals]);
 
-  // Clamp during render, not in an effect. Dismissing a non-first banner
-  // shrinks the queue on the same commit, and an effect-based clamp would leave
-  // `current` undefined for one frame, flashing the whole card out and back in.
-  // The paging setters already wrap with the same modulo, so a stale index is
-  // always resolved to a valid slot here.
   const safeIndex = queue.length === 0 ? 0 : index % queue.length;
   const current = queue[safeIndex] ?? null;
 
@@ -157,9 +139,6 @@ export function useBannerQueue(): UseBannerQueueResult {
         targets.forEach((id) => next.add(id));
         return next;
       });
-      // A global product-gating alert can't be dismissed per-user server-side,
-      // so record the dismissal in a cookie and treat the server call as
-      // best-effort.
       if (global) {
         for (const id of targets) {
           Cookies.set(`${DISMISSED_NOTIFICATION_COOKIE_PREFIX}${id}`, "true", {

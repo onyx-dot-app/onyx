@@ -47,7 +47,7 @@ def test_list_connector_files_batched_lookup(db_session: Session) -> None:
     for file_id, file_size in [
         (sized_id_a, 123),
         (sized_id_b, 45678),
-        (legacy_id, None),  # pre-migration row: no persisted size
+        (legacy_id, None),
     ]:
         upsert_filerecord(
             file_id=file_id,
@@ -118,8 +118,6 @@ def test_list_connector_files_batched_lookup(db_session: Session) -> None:
         ]
         assert [f.file_size for f in response.files] == [123, 45678, None, None]
 
-        # Seeded records carry their creation timestamp; the missing record
-        # falls back to bare file info.
         for seeded in response.files[:3]:
             assert seeded.upload_date is not None
         assert response.files[3].upload_date is None
@@ -279,8 +277,6 @@ def test_list_connector_files_backfills_legacy_sizes(
         )
         assert response.files[0].file_size == 777
 
-        # The discovered size is persisted, so the next listing needs no
-        # object-store lookup.
         db_session.expire_all()
         record = db_session.scalars(
             select(FileRecord).where(FileRecord.file_id == legacy_id)
@@ -379,7 +375,6 @@ def test_list_connector_files_marks_missing_blobs_terminally(
         ).one()
         assert record.file_size == FILE_SIZE_MISSING_SENTINEL
 
-        # Second listing: sentinel short-circuits — no new lookup.
         second = list_connector_files(
             connector_id=connector.id,
             user=admin_user,
@@ -480,7 +475,6 @@ def test_list_connector_files_paginates(
         assert [f.file_name for f in first.files] == file_names[:2]
         assert [f.file_size for f in first.files] == [1, 2]
         assert first.total_items == 5
-        # Only the page's files were resolved.
         assert looked_up == [file_ids[:2]]
 
         middle = list_connector_files(
@@ -494,7 +488,6 @@ def test_list_connector_files_paginates(
         assert [f.file_name for f in middle.files] == file_names[2:4]
         assert middle.total_items == 5
 
-        # The last page is short, and a page past the end is empty.
         last = list_connector_files(
             connector_id=connector.id,
             page_num=2,
@@ -513,7 +506,6 @@ def test_list_connector_files_paginates(
         assert past_end.files == []
         assert past_end.total_items == 5
 
-        # No page_size: the whole list, as unpaginated callers expect.
         every = list_connector_files(
             connector_id=connector.id,
             user=admin_user,

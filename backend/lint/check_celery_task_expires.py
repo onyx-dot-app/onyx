@@ -122,7 +122,6 @@ def _literal_keys(node: ast.Dict) -> dict[str, ast.expr]:
 
 def find_missing_expires(source: str) -> dict[int, str]:
     """One-based line number of each enqueue without an expiry, with its fix."""
-    # Comments only, so marker text in a string does not exempt a send.
     comments = {
         token.start[0]: token.string
         for token in tokenize.generate_tokens(io.StringIO(source).readline)

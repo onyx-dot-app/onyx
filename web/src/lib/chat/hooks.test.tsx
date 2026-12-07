@@ -153,7 +153,6 @@ describe("useToolRequests", () => {
     const { result, rerender } = renderHook(() => useToolRequests(packets));
     expect(result.current.records).toEqual([]);
 
-    // Streams append to the array they already passed.
     packets.push(resolved("first", 1));
     rerender();
 
@@ -358,7 +357,6 @@ describe("useChatSessionQueue", () => {
         expect.any(String)
       )
     );
-    // Only the status is read; an incognito chat has no pending list.
     expect(
       fetchMock.mock.calls.every(([input]) => String(input).endsWith("/status"))
     ).toBe(true);
@@ -372,7 +370,6 @@ describe("useChatSessionStatus", () => {
     jest.restoreAllMocks();
   });
 
-  // Moves the clock past one poll and lets the reads it starts settle.
   async function passPoll(): Promise<void> {
     await act(async () => {
       await jest.advanceTimersByTimeAsync(2500);
@@ -443,7 +440,6 @@ describe("useChatSessionStatus", () => {
     );
   }
 
-  // Each hook gets its own SWR cache, so each reads the status itself.
   function fresh({ children }: { children: React.ReactNode }) {
     return (
       <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
@@ -596,9 +592,7 @@ describe("useSendChatMessageFromURL", () => {
   test("only the embedding extension, not a frame inside the page, can send a prompt", async () => {
     mockSearchParams = new URLSearchParams();
     global.fetch = jest.fn(async () => new Response("[]", { status: 200 }));
-    // The extension embeds the page: its window is the page's parent
     const extension = document.createElement("iframe");
-    // An HTML file preview is a frame inside the page
     const preview = document.createElement("iframe");
     document.body.append(extension, preview);
     const parent = Object.getOwnPropertyDescriptor(window, "parent");
@@ -700,7 +694,6 @@ describe("usePublishedFiles", () => {
     const first = result.current;
     expect(first.map((file) => file.file_id)).toEqual(["file-1"]);
 
-    // A streamed answer delta replaces the packet array.
     setAnswer([
       publishEnd,
       {
@@ -782,14 +775,12 @@ describe("useJumpToLatestReason", () => {
 
     act(() => setReply([delta("Hello"), delta(" world")]));
     rerender({ visible: true });
-    // Still streaming: the plain button stays.
     expect(result.current).toBeNull();
 
     act(() => useChatSessionStore.getState().updateChatState(SESSION, "input"));
     rerender({ visible: true });
     expect(result.current).toBe("newAnswer");
 
-    // Back at the end, then away again: nothing new since.
     rerender({ visible: false });
     rerender({ visible: true });
     expect(result.current).toBeNull();
@@ -845,7 +836,6 @@ describe("useJumpToLatestReason", () => {
     useChatSessionStore.getState().updateChatState(SESSION, "input");
     const { result, rerender } = renderHook(() => useJumpToLatestReason(true));
 
-    // An opened chat's history arrives, or its settled run is fetched again.
     act(() => setReply([delta("Hello"), delta(" world")]));
     rerender();
     expect(result.current).toBeNull();

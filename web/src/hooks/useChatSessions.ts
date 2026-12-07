@@ -95,7 +95,6 @@ const pendingSessionsStore = {
   },
 };
 
-// Stable empty array for SSR
 const EMPTY_SESSIONS: ChatSession[] = [];
 
 function usePendingSessions(): ChatSession[] {
@@ -106,10 +105,6 @@ function usePendingSessions(): ChatSession[] {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Helper hooks
-// ---------------------------------------------------------------------------
-
 function useFindAgentForCurrentChatSession(
   currentChatSession: ChatSession | null
 ): MinimalAgent | null {
@@ -118,18 +113,11 @@ function useFindAgentForCurrentChatSession(
 
   let agentIdToFind: number;
 
-  // This could be an alreaady existing chat session.
   if (currentChatSession) {
     agentIdToFind = currentChatSession.persona_id;
-  }
-
-  // This could be a new chat-session. Therefore, `currentChatSession` is false, but there could still be some agent.
-  else if (appPosition.isNewSession()) {
+  } else if (appPosition.isNewSession()) {
     agentIdToFind = DEFAULT_AGENT_ID;
-  }
-
-  // Or this could be a new chat-session with an agent.
-  else {
+  } else {
     const agentId = appPosition.agent();
     if (agentId !== null) agentIdToFind = agentId;
   }
@@ -137,24 +125,17 @@ function useFindAgentForCurrentChatSession(
   return agents.find((agent) => agent.id === agentIdToFind) ?? null;
 }
 
-// ---------------------------------------------------------------------------
-// Main hook
-// ---------------------------------------------------------------------------
-
 export default function useChatSessions(): UseChatSessionsOutput {
   const getKey = (
     pageIndex: number,
     previousPageData: ChatSessionsResponse | null
   ): string | null => {
-    // No more pages
     if (previousPageData && !previousPageData.has_more) return null;
 
-    // First page — no cursor
     if (pageIndex === 0) {
       return `${SWR_KEYS.chatSessions}?page_size=${PAGE_SIZE}`;
     }
 
-    // Subsequent pages — cursor from the last session of the previous page
     const lastSession =
       previousPageData!.sessions[previousPageData!.sessions.length - 1];
     if (!lastSession) return null;
@@ -182,13 +163,11 @@ export default function useChatSessions(): UseChatSessionsOutput {
   const activeProject = useActiveProject();
   const pendingSessions = usePendingSessions();
 
-  // Flatten all pages into a single session list
   const allFetchedSessions = useMemo(
     () => (data ? data.flatMap((page) => page.sessions) : []),
     [data]
   );
 
-  // hasMore: check the last loaded page
   const hasMore = useMemo(() => {
     if (!data || data.length === 0) return false;
     const lastPage = data[data.length - 1];
@@ -206,7 +185,6 @@ export default function useChatSessions(): UseChatSessionsOutput {
     try {
       await setSize((s) => s + 1);
 
-      // Enforce minimum loading duration to avoid skeleton flash
       const elapsed = Date.now() - loadStart;
       if (elapsed < MIN_LOADING_DURATION_MS) {
         await new Promise((r) =>
@@ -220,8 +198,6 @@ export default function useChatSessions(): UseChatSessionsOutput {
     }
   }, [isLoadingMore, hasMore, setSize]);
 
-  // Clean up pending sessions that now appear in fetched data
-  // (they now have messages and the server returns them)
   useEffect(() => {
     const fetchedIds = new Set(allFetchedSessions.map((s) => s.id));
     pendingSessions.forEach((pending) => {
@@ -231,26 +207,18 @@ export default function useChatSessions(): UseChatSessionsOutput {
     });
   }, [allFetchedSessions, pendingSessions]);
 
-  // Merge fetched sessions with pending sessions.
-  // This ensures pending sessions persist across SWR revalidations.
   const chatSessions = useMemo(() => {
     const fetchedIds = new Set(allFetchedSessions.map((s) => s.id));
 
-    // Get pending sessions that are not yet in fetched data
     const remainingPending = pendingSessions.filter(
       (pending) => !fetchedIds.has(pending.id)
     );
 
-    // Pending sessions go first (most recent), then fetched sessions
     return [...remainingPending, ...allFetchedSessions];
   }, [allFetchedSessions, pendingSessions]);
 
   const currentChatSessionId = appPosition.chat();
 
-  // `chatSessions` is the Recents feed, which excludes project chats on purpose
-  // (`only_non_project_chats` defaults to true on the server). Fall back to the
-  // owning project's session list so a project chat still resolves — otherwise
-  // the header actions, document title, and agent lookup all see `null`.
   const currentChatSession = useMemo(() => {
     if (!currentChatSessionId) return null;
     return (
@@ -267,20 +235,16 @@ export default function useChatSessions(): UseChatSessionsOutput {
   const agentForCurrentChatSession =
     useFindAgentForCurrentChatSession(currentChatSession);
 
-  // Add a pending chat session that will persist across SWR revalidations.
-  // The session will be automatically removed once it appears in the server response.
   const addPendingChatSession = useCallback(
     ({ chatSessionId, personaId, projectId }: PendingChatSessionParams) => {
-      // Don't add sessions that belong to a project
       if (projectId != null) return;
 
-      // Don't add if already in pending store (duplicates are also filtered during merge)
       if (pendingSessionsStore.has(chatSessionId)) return;
 
       const now = new Date().toISOString();
       pendingSessionsStore.add({
         id: chatSessionId,
-        name: "", // Empty name will display as "New Chat" via UNNAMED_CHAT constant
+        name: "",
         persona_id: personaId,
         time_created: now,
         time_updated: now,
@@ -297,10 +261,8 @@ export default function useChatSessions(): UseChatSessionsOutput {
   const removeSession = useCallback(
     (sessionId: string) => {
       pendingSessionsStore.remove(sessionId);
-      // A deleted chat has nothing left to view.
       useChatSessionStore.getState().suppressRunMarkers(sessionId);
       useUnseenRuns.getState().markSeen(sessionId);
-      // Optimistically remove from all loaded pages
       mutate(
         (pages) =>
           pages?.map((page) => ({

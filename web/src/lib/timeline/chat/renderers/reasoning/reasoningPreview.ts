@@ -1,13 +1,9 @@
 import { type Packet, PacketType } from "@/app/app/services/streamingModels";
 
-// A closed line of only bold text, or a closed heading. An open last line
-// can still grow into a sentence, so it is not a title yet.
 const SECTION_TITLE = /(?:\*\*([^*\n]+)\*\*[ \t]*\n|#{1,6}[ \t]+([^\n]+)\n)/y;
 
 const CODE_FENCE = /^ {0,3}(`{3,}|~{3,})([^\n]*)/gm;
 
-// Code blocks as [start, end) ranges. A block closes only on a bare fence
-// of its own character that is at least as long as its opening one.
 function codeBlocks(text: string): [number, number][] {
   const blocks: [number, number][] = [];
   let open: { fence: string; start: number } | null = null;

@@ -17,8 +17,6 @@ import (
 	"github.com/onyx-dot-app/onyx/microvm/internal/jailer"
 )
 
-// fakeProcEntry writes /proc/<pid>/ files of a Firecracker in our layout.
-// unreadable makes comm a directory, so reading it fails with EISDIR.
 func fakeProcEntry(t *testing.T, l *Launcher, pid int, id string, uid uint32, unreadable bool) {
 	t.Helper()
 	dir := filepath.Join(l.ProcFS, strconv.Itoa(pid))
@@ -47,7 +45,6 @@ func fakeProcEntry(t *testing.T, l *Launcher, pid int, id string, uid uint32, un
 func TestScanFailsOnAnUnreadableProcess(t *testing.T) {
 	l := &Launcher{ProcFS: t.TempDir(), Cmd: jailer.Command{Slice: "fcvms.slice", Layout: jailer.Layout{ChrootBase: t.TempDir()}}}
 	fakeProcEntry(t, l, 4242, testID, 1000007, false)
-	// A process that exited during the scan: its directory is empty.
 	if err := os.Mkdir(filepath.Join(l.ProcFS, "4343"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +98,6 @@ func TestRemoveKillsOnlyAfterACheckThatWorked(t *testing.T) {
 		t.Fatalf("scope stopped after a failed check: %v", h.systemctlCalls(t))
 	}
 
-	// The process is gone from /proc: only the scope and files go.
 	if err := os.RemoveAll(filepath.Join(h.l.ProcFS, strconv.Itoa(pid))); err != nil {
 		t.Fatal(err)
 	}
@@ -135,10 +131,7 @@ func TestScanInPrivateCgroupNamespace(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(l.ProcFS, "4242", "stat"), []byte(stat), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	// The host form, as seen from a private namespace, is a cgroup inside the pod.
 	fakeProcEntry(t, l, 4343, "22222222-2222-4222-8222-222222222222", 1000008, false)
-	// The same VM ID and pod view, but the host scope does not list the PID:
-	// Scan reaches the cgroup.procs check and skips it.
 	fakeProcEntry(t, l, 4444, testID, 1000009, false)
 	if err := os.WriteFile(filepath.Join(l.ProcFS, "4444", "cgroup"), []byte(podView), 0o644); err != nil {
 		t.Fatal(err)
@@ -163,7 +156,6 @@ func TestScanInPrivateCgroupNamespace(t *testing.T) {
 	if err := l.verify(testID, 4444, 0); !errors.Is(err, agent.ErrGone) {
 		t.Fatalf("verify of a PID the host scope does not list: %v", err)
 	}
-	// Without the host scope the VM counts as gone, never as a match.
 	if err := os.WriteFile(filepath.Join(scope, "cgroup.procs"), nil, 0o644); err != nil {
 		t.Fatal(err)
 	}

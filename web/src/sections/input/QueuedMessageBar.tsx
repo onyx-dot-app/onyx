@@ -49,8 +49,6 @@ function QueuedMessageBar({
       )}
     >
       {!isEmpty && (
-        // Rows are not focusable: the composer's arrow keys move the highlight,
-        // and Tab reaches each row's buttons.
         <div role="list" className="flex flex-col gap-1 pb-1.5">
           {messages.map((item, index) => {
             const isHighlighted = highlightedId === item.id;

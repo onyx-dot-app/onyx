@@ -7,13 +7,6 @@ import (
 	"strconv"
 )
 
-// Onyx calls this resource an "agent", but only the list and display-priority
-// routes are served under /admin/agents. Create, read, update, delete and
-// listed still live under /persona, and the JSON keeps the older spelling in
-// "personas" and "builtin_persona". Do not rewrite those paths or tags to match
-// the Go names: the /admin/agents prefix has no equivalent for them, so the
-// calls would 404 against every released Onyx.
-
 // StarterMessage is one suggested opening prompt shown on an agent's card.
 type StarterMessage struct {
 	Name    string `json:"name"`
@@ -187,7 +180,6 @@ func (c *Client) LookupAgent(ctx context.Context, id int64) (*Agent, bool, error
 	return nil, false, err
 }
 
-// agentIsListed reports whether the agent listing still holds the id.
 func (c *Client) agentIsListed(ctx context.Context, id int64) (bool, error) {
 	var agents []Agent
 	if err := c.doJSON(ctx, http.MethodGet, "/admin/persona", nil, &agents); err != nil {

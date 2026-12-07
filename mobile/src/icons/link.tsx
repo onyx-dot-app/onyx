@@ -2,8 +2,6 @@ import Svg, { Path } from "react-native-svg";
 
 import type { IconProps } from "@/icons/types";
 
-// The path is a horizontal chain-link; web rotates the whole element 315° to read diagonal.
-// `style` is pulled out so a caller-supplied style merges after the rotation rather than clobbering it.
 const SvgLink = ({ size = 16, style, ...props }: IconProps) => (
   <Svg
     width={size}

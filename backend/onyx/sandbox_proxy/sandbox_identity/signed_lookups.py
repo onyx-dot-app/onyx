@@ -23,7 +23,6 @@ from onyx.sandbox_proxy.sandbox_identity.signed import (
     SandboxPlacementLookup,
 )
 
-# Bounds how long a rotated or expired key keeps verifying.
 _SIGNING_KEY_CACHE_TTL_SECONDS = 30.0
 # Unknown key ids are cached too, so forged `kid`s cannot drive cache load; the
 # cap keeps that memo bounded.
@@ -97,7 +96,6 @@ class CacheReplayGuard(ReplayGuard):
         self._clock = clock
 
     def first_use(self, claims: SandboxClaims) -> bool:
-        # Keep the marker until the token can no longer pass the expiry check.
         ttl = max(1, int(claims.expires_at + CLOCK_SKEW_SECONDS - self._clock()) + 1)
         return self._cache_factory(claims.tenant_id).set_if_absent(
             f"{_REPLAY_KEY_PREFIX}:{claims.node_id}:{claims.jti}", "1", ex=ttl

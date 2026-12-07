@@ -12,10 +12,6 @@ import type { IconFunctionComponent } from "@opal/types";
 import { iconWrapper } from "@opal/components/buttons/icon-wrapper";
 import { resolveTriggerInteraction } from "@opal/components/buttons/trigger-interaction";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 type ButtonContentProps =
   | {
       icon?: IconFunctionComponent;
@@ -30,7 +26,6 @@ type ButtonContentProps =
       responsiveHideText?: boolean;
     };
 
-// `download` saves the link's target as a file, so it needs `href`.
 type ButtonLinkProps =
   | { href: string; download?: string | true }
   | { href?: string; download?: never };
@@ -57,10 +52,6 @@ type ButtonProps = DistributiveOmit<InteractiveStatelessProps, "children"> &
     disabled?: boolean;
   };
 
-// ---------------------------------------------------------------------------
-// Button
-// ---------------------------------------------------------------------------
-
 function Button({
   icon: Icon,
   children,
@@ -77,10 +68,6 @@ function Button({
   ...interactiveProps
 }: ButtonProps) {
   const isLarge = size === "lg";
-  // Only a popup trigger takes the open look: Popover, Dropdown and Dialog
-  // triggers set `aria-haspopup`, a Collapsible or disclosure toggle sets
-  // `data-state` but opens no popup. An open secondary trigger keeps its rest
-  // fill; the stateless styles give it an outline instead of the hover look.
   const popup = interactiveProps["aria-haspopup"];
   const isPopupTrigger =
     popup !== undefined && popup !== false && popup !== "false";

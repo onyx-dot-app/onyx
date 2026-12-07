@@ -5,7 +5,6 @@ import { KNOWN_SOURCES } from "@/chat/sources";
 import { ConnectorSourceIcon } from "@/components/chat/ConnectorSourceIcon";
 
 describe("ConnectorSourceIcon", () => {
-  // The logos are machine-translated web SVGs; an element react-native-svg lacks only fails here.
   it.each(KNOWN_SOURCES)("renders the %s mark", (source) => {
     expect(
       render(<ConnectorSourceIcon source={source} />).toJSON(),

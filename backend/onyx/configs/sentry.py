@@ -14,8 +14,6 @@ if TYPE_CHECKING:
 logger = setup_logger()
 
 _instance_id_resolved = False
-# Set by `init_sentry`. This module ships in the model server image, which has
-# no KV store, so the entry point passes the lookup in.
 _instance_id_resolver: Callable[[], str] | None = None
 
 
@@ -49,10 +47,8 @@ def _add_instance_tags(
 
         sentry_sdk.set_tag("instance_id", instance_id)
 
-        # Also set on this event since set_tag won't retroactively apply
         event.setdefault("tags", {})["instance_id"] = instance_id
 
-        # Only mark resolved after success — if DB wasn't ready, retry next event
         _instance_id_resolved = True
     except Exception:
         logger.debug("Failed to resolve instance_id for Sentry tagging")
@@ -60,9 +56,6 @@ def _add_instance_tags(
     return event
 
 
-# Provider API keys ride in litellm's outbound request `headers` dict, which
-# Sentry can capture. Its default denylist only has the underscore `x_api_key`,
-# so the real hyphenated header names slip through — add them here.
 _EXTRA_CREDENTIAL_DENYLIST = [
     "x-api-key",
     "api-key",
@@ -112,9 +105,6 @@ def init_sentry(
         traces_sample_rate=traces_sample_rate,
         release=__version__,
         before_send=_add_instance_tags,
-        # Never capture stack-frame locals: litellm holds the provider key in
-        # the outbound request `headers` dict Sentry would otherwise store.
-        # Also scrub nested credential keys (incl. the hyphenated x-api-key).
         include_local_variables=False,
         send_default_pii=False,
         event_scrubber=build_event_scrubber(),

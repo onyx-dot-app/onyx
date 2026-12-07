@@ -19,13 +19,13 @@ class TestHowPruningReadsAZoomError:
     @pytest.mark.parametrize(
         ("error", "session_absent", "user_gone", "too_old"),
         [
-            (http_error(404, 1001), True, True, False),  # no such user
-            (http_error(404), True, False, False),  # no code, such as from a proxy
-            (http_error(404, 3301), True, False, False),  # never recorded
-            (http_error(400, 3001), True, False, False),  # session was deleted
-            (http_error(400, 12702), False, False, True),  # Zoom will not say
-            (http_error(400, 200), False, False, False),  # the plan does not allow it
-            (http_error(400, 300), False, False, False),  # some other bad request
+            (http_error(404, 1001), True, True, False),
+            (http_error(404), True, False, False),
+            (http_error(404, 3301), True, False, False),
+            (http_error(400, 3001), True, False, False),
+            (http_error(400, 12702), False, False, True),
+            (http_error(400, 200), False, False, False),
+            (http_error(400, 300), False, False, False),
             (http_error(429), False, False, False),
             (http_error(500), False, False, False),
         ],

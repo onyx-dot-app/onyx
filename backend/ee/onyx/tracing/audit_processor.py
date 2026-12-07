@@ -44,7 +44,6 @@ class GatewayAuditTracingProcessor(TracingProcessor):
         pass
 
     def on_span_end(self, span: Span[Any]) -> None:
-        # Never raise into the LLM path.
         try:
             data = span.span_data
             if not isinstance(data, GenerationSpanData):

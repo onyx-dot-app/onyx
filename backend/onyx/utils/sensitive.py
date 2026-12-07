@@ -89,7 +89,6 @@ class SensitiveValue(Generic[T]):
         self._encrypted_bytes = encrypted_bytes
         self._decrypt_fn = decrypt_fn
         self._is_json = is_json
-        # Cache for decrypted value to avoid repeated decryption
         self._decrypted_value: T | None = None
 
     def _decrypt(self) -> T:
@@ -100,7 +99,6 @@ class SensitiveValue(Generic[T]):
                 self._decrypted_value = json.loads(decrypted_str)
             else:
                 self._decrypted_value = decrypted_str  # ty: ignore[invalid-assignment]
-        # The return type should always match T based on is_json flag
         return self._decrypted_value  # ty: ignore[invalid-return-type]
 
     def get_value(
@@ -127,13 +125,9 @@ class SensitiveValue(Generic[T]):
             # desync the cache from the encrypted bytes and the DB.
             return value
 
-        # Apply masking
         if mask_fn is not None:
             return mask_fn(value)
 
-        # Use default masking based on type
-        # Type narrowing doesn't work well here due to the generic T,
-        # but at runtime the types will match
         if isinstance(value, dict):
             return mask_credential_dict(value)  # ty: ignore[invalid-return-type]
         elif isinstance(value, str):
@@ -169,9 +163,6 @@ class SensitiveValue(Generic[T]):
 
     def __eq__(self, other: Any) -> bool:
         """Compare SensitiveValues by their decrypted content."""
-        # NOTE: if you attempt to compare a string/dict to a SensitiveValue,
-        # this comparison will return NotImplemented, which then evaluates to False.
-        # This is the convention and required for SQLAlchemy's attribute tracking.
         if not isinstance(other, SensitiveValue):
             return NotImplemented
         return self._decrypt() == other._decrypt()
@@ -183,7 +174,6 @@ class SensitiveValue(Generic[T]):
             return hash(json.dumps(value, sort_keys=True))
         return hash(value)
 
-    # Prevent JSON serialization
     def __json__(self) -> Any:
         """Prevent JSON serialization."""
         raise SensitiveAccessError(

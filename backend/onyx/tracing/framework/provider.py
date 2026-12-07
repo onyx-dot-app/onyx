@@ -324,7 +324,6 @@ class DefaultTraceProvider(TraceProvider):
             trace_id = parent.trace_id
             inherited_content_mode = parent.content_mode
         else:
-            # This should never happen, but type-checking needs it
             raise ValueError(f"Invalid parent type: {type(parent)}")
 
         resolved_content_mode = content_mode or inherited_content_mode

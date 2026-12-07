@@ -211,8 +211,6 @@ def _lock_token_grant(
     )
     if grant is None:
         return None
-    # Reread after acquiring the grant lock: a concurrent rotation may have
-    # consumed the token while this transaction waited for that lock.
     token = session.get(OAuthProviderToken, parsed.token_hash, populate_existing=True)
     if token is None:
         return None
@@ -485,7 +483,6 @@ def get_oauth_provider_token_owner(
 def delete_expired_oauth_provider_grants__no_commit(
     session: Session, *, now: datetime
 ) -> int:
-    # Token rows cascade with their grant.
     result = session.execute(
         delete(OAuthProviderGrant).where(OAuthProviderGrant.expires_at <= now)
     )

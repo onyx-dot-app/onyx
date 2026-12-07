@@ -25,15 +25,12 @@ class CostOverrideRates(BaseModel):
 _CACHE_TTL_SECONDS = 60.0
 _MAX_CACHED_TENANTS = 10_000
 _cache_lock = threading.Lock()
-# Keyed by model configuration id.
 _OverrideKey = int
-# Process-local tenant snapshots; TTL bounds cross-worker staleness.
 _cache: TTLCache[str, dict[_OverrideKey, CostOverrideRates]] = TTLCache(
     maxsize=_MAX_CACHED_TENANTS,
     ttl=_CACHE_TTL_SECONDS,
     timer=time.monotonic,
 )
-# Preserve the last valid snapshot when a refresh fails after TTL expiry.
 _last_known_cache: LRUCache[str, dict[_OverrideKey, CostOverrideRates]] = LRUCache(
     maxsize=_MAX_CACHED_TENANTS
 )

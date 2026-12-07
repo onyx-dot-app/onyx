@@ -18,7 +18,7 @@ describe("messageProcessor", () => {
     state = processPackets(state, [
       makeCitationPacket(1, "d1"),
       makeCitationPacket(2, "d2"),
-      makeCitationPacket(1, "d1"), // repeat — deduped
+      makeCitationPacket(1, "d1"),
     ]);
     expect(state.citationMap).toEqual({ 1: "d1", 2: "d2" });
     expect(state.citations).toEqual([
@@ -110,7 +110,6 @@ describe("messageProcessor", () => {
     expect(waiting.potentialDisplayGroups).toEqual([]);
     expect(waiting.stopPacketSeen).toBe(false);
 
-    // The continuation replays the question, resolves it, and answers.
     const answered = processPackets(createInitialState(1), [
       question,
       {
@@ -155,7 +154,7 @@ describe("messageProcessor", () => {
     let state = createInitialState(1);
     const packets = [makeCitationPacket(1, "d1")];
     state = processPackets(state, packets);
-    state = processPackets(state, packets); // same array, no growth
+    state = processPackets(state, packets);
     expect(state.citations).toHaveLength(1);
     expect(state.nextPacketIndex).toBe(1);
   });
@@ -168,7 +167,7 @@ describe("messageProcessor", () => {
     ]);
     expect(state.citations).toHaveLength(2);
 
-    state = processPackets(state, [makeCitationPacket(3, "d3")]); // shorter array
+    state = processPackets(state, [makeCitationPacket(3, "d3")]);
     expect(state.citations).toEqual([{ citation_num: 3, document_id: "d3" }]);
     expect(state.citationMap).toEqual({ 3: "d3" });
   });

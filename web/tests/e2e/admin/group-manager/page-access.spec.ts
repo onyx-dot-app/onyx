@@ -51,8 +51,6 @@ const FORBIDDEN_PAGES = [
   ADMIN_ROUTES.WEB_SEARCH.path,
 ];
 
-// seeding a whole scoped world plus several re-logins puts these well past the
-// default budget; the work is real, not a hang
 test.describe.configure({ timeout: 240_000 });
 
 test.describe("scoped manager admin surface", () => {
@@ -74,7 +72,6 @@ test.describe("scoped manager admin surface", () => {
       return Array.from(found);
     });
 
-    // over-exposure is the security half: nothing outside the bundle may appear
     expect(hrefs.sort()).toEqual(
       hrefs.filter((h) => ALLOWED_PAGES.includes(h)).sort()
     );
@@ -82,7 +79,6 @@ test.describe("scoped manager admin surface", () => {
     for (const path of ALWAYS_PAGES) {
       expect(hrefs, `${path} missing from the sidebar`).toContain(path);
     }
-    // the rest only when their feature flag is on
     if (await managerClient.isVectorDbEnabled()) {
       for (const path of VECTOR_DB_PAGES) {
         expect(hrefs, `${path} missing with vector db enabled`).toContain(path);
@@ -101,15 +97,11 @@ test.describe("scoped manager admin surface", () => {
 
     for (const path of reachable) {
       await page.goto(path);
-      // still on the page (not bounced to /chat or an access-denied route) and past
-      // the loading state — a denied sub-fetch shows up as a permanent spinner
       await expect(page).toHaveURL(new RegExp(`${path}(\\?.*)?$`));
-      // The page's own title, not a nav label of the same name.
       await expect(page.getByLabel("admin-page-title")).toContainText(
         PAGE_HEADINGS[path]!,
         { timeout: 30000 }
       );
-      // a denied sub-fetch leaves the page on its loader rather than erroring
       await expect(page.getByText("Loading …")).toHaveCount(0);
       await expect(
         page.getByText(/access denied|not authorized|403/i)

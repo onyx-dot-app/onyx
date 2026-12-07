@@ -21,8 +21,6 @@ from onyx.configs.constants import (
 
 
 def test_check_for_port_scheduled_in_beat() -> None:
-    # check_for_port is the only producer of PortAttempts; if it falls out of the
-    # beat schedule the whole flow stops with zero other test failures.
     scheduled = {t["task"] for t in beat_task_templates}
     if DISABLE_VECTOR_DB:
         # Vector-DB-gated: must be filtered out of minimal-mode deployments.
@@ -32,9 +30,6 @@ def test_check_for_port_scheduled_in_beat() -> None:
 
 
 def test_docprocessing_worker_consumes_port_queue() -> None:
-    # run_port_attempt is sent to the port queue. If another worker consumed that
-    # queue, it would reject the task as unknown, because only docprocessing
-    # registers it.
     assert OnyxCeleryQueues.PORT in CELERY_WORKER_QUEUES[OnyxCeleryWorker.DOCPROCESSING]
 
 

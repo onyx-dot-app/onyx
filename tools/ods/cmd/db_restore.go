@@ -73,7 +73,6 @@ Examples:
 	return cmd
 }
 
-// completeSnapshotFiles provides tab completion for snapshot files.
 func completeSnapshotFiles(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
 	if len(args) != 0 {
 		return nil, cobra.ShellCompDirectiveNoFileComp
@@ -81,7 +80,6 @@ func completeSnapshotFiles(cmd *cobra.Command, args []string, toComplete string)
 
 	var completions []string
 
-	// List files from snapshots directory.
 	snapshotsDir := paths.SnapshotsDir()
 	entries, err := os.ReadDir(snapshotsDir)
 	if err == nil {
@@ -90,7 +88,6 @@ func completeSnapshotFiles(cmd *cobra.Command, args []string, toComplete string)
 				continue
 			}
 			name := entry.Name()
-			// Only suggest .dump and .sql files.
 			if strings.HasSuffix(name, ".dump") || strings.HasSuffix(name, ".sql") {
 				if strings.HasPrefix(name, toComplete) {
 					completions = append(completions, name)
@@ -99,7 +96,6 @@ func completeSnapshotFiles(cmd *cobra.Command, args []string, toComplete string)
 		}
 	}
 
-	// Also allow file path completion.
 	return completions, cobra.ShellCompDirectiveDefault
 }
 
@@ -107,7 +103,6 @@ func runDBRestoreSeeded(opts *DBRestoreOptions) error {
 	if _, _, _, err := resolveDBContainerTarget(); err != nil {
 		return err
 	}
-	// Download seeded snapshot to snapshots directory.
 	destPath := filepath.Join(paths.SnapshotsDir(), "seeded.dump")
 
 	log.Infof("Downloading seeded snapshot from %s...", seededSnapshotURL)
@@ -115,7 +110,6 @@ func runDBRestoreSeeded(opts *DBRestoreOptions) error {
 		return fatalErrorf("Failed to download seeded snapshot: %w", err)
 	}
 
-	// Verify download is non-empty.
 	info, err := os.Stat(destPath)
 	if err != nil {
 		return fatalErrorf("Failed to stat downloaded snapshot: %w", err)
@@ -126,20 +120,16 @@ func runDBRestoreSeeded(opts *DBRestoreOptions) error {
 
 	log.Infof("Downloaded seeded snapshot to: %s (%d bytes)", destPath, info.Size())
 
-	// Restore the downloaded snapshot.
 	return runDBRestore(destPath, opts)
 }
 
 func runDBRestore(input string, opts *DBRestoreOptions) error {
-	// Resolve input path.
 	inputPath := resolveInputPath(input)
 
-	// Check if file exists.
 	if _, err := os.Stat(inputPath); os.IsNotExist(err) {
 		return fatalErrorf("Input file not found: %s", inputPath)
 	}
 
-	// Find PostgreSQL container.
 	target, container, config, err := resolveDBContainerTarget()
 	if err != nil {
 		return err
@@ -151,7 +141,6 @@ func runDBRestore(input string, opts *DBRestoreOptions) error {
 	}
 	defer release()
 
-	// Confirmation prompt
 	if !opts.Yes {
 		msg := fmt.Sprintf("This will restore '%s' to database '%s' on project '%s', container '%s'. Existing data may be overwritten. Continue? (yes/no): ",
 			filepath.Base(inputPath), config.Database, target.Project, container)
@@ -161,12 +150,10 @@ func runDBRestore(input string, opts *DBRestoreOptions) error {
 		}
 	}
 
-	// Detect format from extension.
 	isCustomFormat := strings.HasSuffix(strings.ToLower(inputPath), ".dump")
 
 	log.Infof("Restoring database '%s' from: %s", config.Database, inputPath)
 
-	// Copy file to container.
 	containerTmpFile := "/tmp/onyx_restore_tmp"
 	defer func() { _ = docker.Exec(container, "rm", "-f", containerTmpFile) }()
 	if err := docker.CopyToContainer(container, inputPath, containerTmpFile); err != nil {
@@ -176,7 +163,6 @@ func runDBRestore(input string, opts *DBRestoreOptions) error {
 	env := config.Env()
 
 	if isCustomFormat {
-		// Use pg_restore for custom format.
 		args := config.PgRestoreArgs()
 		if opts.Clean {
 			args = append(args, "--clean", "--if-exists")
@@ -188,7 +174,6 @@ func runDBRestore(input string, opts *DBRestoreOptions) error {
 			return fatalErrorf("Failed to run pg_restore: %w", err)
 		}
 	} else {
-		// Use psql for SQL format.
 		args := config.PsqlArgs()
 		args = append(args, "-v", "ON_ERROR_STOP=1", "-f", containerTmpFile)
 
@@ -202,25 +187,20 @@ func runDBRestore(input string, opts *DBRestoreOptions) error {
 	return nil
 }
 
-// resolveInputPath resolves the input file path.
 func resolveInputPath(input string) string {
-	// If it's an absolute path or contains directory separator, use as-is.
 	if filepath.IsAbs(input) || strings.Contains(input, string(filepath.Separator)) {
 		return input
 	}
 
-	// Check if file exists in snapshots directory.
 	snapshotPath := filepath.Join(paths.SnapshotsDir(), input)
 	if _, err := os.Stat(snapshotPath); err == nil {
 		return snapshotPath
 	}
 
-	// Check if file exists in current directory.
 	if _, err := os.Stat(input); err == nil {
 		absPath, _ := filepath.Abs(input)
 		return absPath
 	}
 
-	// Default to snapshots directory.
 	return snapshotPath
 }

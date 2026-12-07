@@ -59,11 +59,6 @@ SUMMARY_MAX_CHARS = 120
 ERROR_DETAIL_MAX_CHARS = 1000
 
 
-# ---------------------------------------------------------------------------
-# Task CRUD
-# ---------------------------------------------------------------------------
-
-
 def create_scheduled_task(
     *,
     db_session: Session,
@@ -134,8 +129,6 @@ def get_scheduled_task(
         ScheduledTask.deleted.is_(False),
     )
     if lock:
-        # Refresh a task that the session already holds, so the caller reads
-        # the row that it locked.
         query = query.with_for_update().execution_options(populate_existing=True)
     task = db_session.scalar(query)
     if task is None:
@@ -232,8 +225,6 @@ def update_scheduled_task(
             db_session, task.user, task.id, integrations
         )
         db_session.flush()
-        # A change of the integrations changes the task too, so an approval
-        # of the task from before the change no longer applies.
         if _stored_links(db_session, task.id) != before:
             task.updated_at = func.now()
     db_session.flush()
@@ -291,11 +282,6 @@ def pause_scheduled_task__no_commit(db_session: Session, task_id: UUID) -> None:
     )
 
 
-# ---------------------------------------------------------------------------
-# Dispatcher: claim, advance, insert run
-# ---------------------------------------------------------------------------
-
-
 def claim_due_scheduled_tasks(
     *,
     db_session: Session,
@@ -331,7 +317,6 @@ def claim_due_scheduled_tasks(
         return []
     stmt = (
         select(ScheduledTask)
-        # The dispatcher gates each task on its owner's Craft access.
         .options(selectinload(ScheduledTask.user))
         .where(
             ScheduledTask.status == ScheduledTaskStatus.ACTIVE,
@@ -369,11 +354,6 @@ def advance_next_run_at(
         task.status = ScheduledTaskStatus.COMPLETED
     db_session.flush()
     return next_run_at
-
-
-# ---------------------------------------------------------------------------
-# Run CRUD
-# ---------------------------------------------------------------------------
 
 
 def has_in_flight_run_for_task(
@@ -418,8 +398,6 @@ def insert_run(
         trigger_source=trigger_source,
         skip_reason=skip_reason,
         started_at=started_at,
-        # Skipped rows are terminal on insert — populate finished_at so the
-        # UI doesn't have to special-case them.
         finished_at=(started_at if status == ScheduledTaskRunStatus.SKIPPED else None),
     )
     db_session.add(run)
@@ -551,7 +529,6 @@ def list_runs_for_task(
             this user. (We do this check rather than returning [] so the UI
             can distinguish "no runs yet" from "wrong user / deleted task".)
     """
-    # Ownership check up front — raises NOT_FOUND if invalid.
     get_scheduled_task(db_session=db_session, task_id=task_id, user_id=user_id)
 
     conditions = [ScheduledTaskRun.task_id == task_id]
@@ -635,7 +612,6 @@ def mark_runs_viewed(
     get_scheduled_task(db_session=db_session, task_id=task_id, user_id=user_id)
     if not revisions:
         return []
-    # Lock before validating so the complete request succeeds or fails together.
     rows = db_session.execute(
         select(ScheduledTaskRun.id, ScheduledTaskRun.version)
         .where(
@@ -762,7 +738,6 @@ def get_run_response(db_session: Session, chat_session_id: UUID) -> ChatMessage 
         )
         .order_by(ChatMessage.id)
         .limit(1)
-        # The response changes in other sessions; never decide on a stale copy.
         .execution_options(populate_existing=True)
     )
 
@@ -800,7 +775,6 @@ def notify_run_owner__no_commit(
                     "chat_session_id": (
                         str(run.chat_session_id) if run.chat_session_id else None
                     ),
-                    # A run that failed before its chat opens its task.
                     "link": (
                         f"/app?chatId={run.chat_session_id}&scheduledTask={task.id}"
                         if run.chat_session_id
@@ -809,8 +783,6 @@ def notify_run_owner__no_commit(
                 },
                 autocommit=False,
             )
-            # The notification of an earlier approval wait of the same run
-            # was dismissed when that wait ended; show it again.
             if notification.dismissed:
                 notification.dismissed = False
                 notification.last_shown = func.now()
@@ -829,8 +801,6 @@ def sync_chat_run__no_commit(
     owner when it fails or waits for approval. The response is the source of
     truth; this converges whenever and however often it runs. Returns the new
     status, or None when nothing changed."""
-    # Lock and refresh the run first: the executor or another tick may have
-    # moved it since the caller read it.
     run = get_run(db_session=db_session, run_id=run.id, for_update=True)
     if (
         run.chat_session_id is None
@@ -840,7 +810,6 @@ def sync_chat_run__no_commit(
     ):
         return None
     failure = response.response_failure
-    # A turn stopped at the chat deadline is a failed run, not a user Stop.
     timed_out = failure is not None and failure.kind is RunFailureKind.DEADLINE
     status = (
         ScheduledTaskRunStatus.FAILED

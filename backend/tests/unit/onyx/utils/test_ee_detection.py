@@ -19,7 +19,6 @@ from onyx.utils.variable_functionality import (
 
 
 def test_ee_is_available_when_the_package_is_real() -> None:
-    # Mocked, so this also runs on the MIT-only mirror, which has no `ee.onyx`.
     with patch(
         "onyx.utils.variable_functionality.importlib.util.find_spec",
         return_value=ModuleSpec("ee.onyx", loader=None, origin="ee/onyx/__init__.py"),
@@ -38,9 +37,7 @@ def test_ee_is_unavailable_with_no_ee_package() -> None:
 @pytest.mark.parametrize(
     "spec",
     [
-        # The MIT-only mirror: a bare `ee` package with no `onyx` inside.
         None,
-        # A leftover `ee/onyx` directory with no `__init__.py`.
         ModuleSpec("ee.onyx", loader=None, origin=None),
     ],
 )

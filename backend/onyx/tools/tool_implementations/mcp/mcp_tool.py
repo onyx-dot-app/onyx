@@ -70,14 +70,6 @@ _AUTH_ERROR_INDICATORS = (
     "please reconnect to the server",
 )
 
-# TODO: for now we're fitting MCP tool responses into the CustomToolCallSummary class
-# In the future we may want custom handling for MCP tool responses
-# class MCPToolCallSummary(BaseModel):
-#     tool_name: str
-#     server_url: str
-#     tool_result: Any
-#     server_name: str
-
 
 def _reject_non_finite_number(constant: str) -> float:
     raise ValueError(f"Non-finite JSON number: {constant}")
@@ -95,10 +87,6 @@ def _tool_result_value(text: str) -> JsonValue:
 
 
 def _normalize_parameters_schema(schema: dict[str, Any] | None) -> dict[str, Any]:
-    # Azure OpenAI rejects object schemas that omit `properties` with
-    # "object schema missing properties". MCP servers (e.g. AWS Knowledge MCP's
-    # aws___list_regions) may legally return `{"type": "object"}` with no
-    # properties for zero-arg tools, so seed `properties: {}` ourselves.
     if not schema:
         return {"type": "object", "properties": {}}
     if schema.get("type", "object") == "object" and "properties" not in schema:
@@ -233,8 +221,6 @@ class MCPTool(Tool):
             user_can_connect=self._credentials.connection_user_id is not None
             and card_can_connect(self._credentials.auth_method),
         )
-        # A run that takes the answer without a park keeps this tool, so its
-        # next call reads the user's new sign-in.
         self._awaits_reconnect = outcome is not failure
         return outcome
 
@@ -260,8 +246,6 @@ class MCPTool(Tool):
                     self._name,
                     denylisted,
                 )
-            # The OAuth provider sends the stored token, which can be newer
-            # than the construction credential.
             if (
                 self._oauth_server is not None
                 or self._awaits_reconnect
@@ -284,7 +268,6 @@ class MCPTool(Tool):
                         f"{self._integration_name} cannot run: {resolved.reason}",
                         is_auth_error=True,
                     )
-                    # A sign-in that is not set up needs an admin, not the user.
                     if resolved.code is ConnectionState.NOT_SET_UP:
                         return failure
                     return self._sign_in_failed(failure, invocation, context)
@@ -309,7 +292,6 @@ class MCPTool(Tool):
             )
 
             if tool_result.isError:
-                # A server-reported tool failure does not reject its credentials.
                 message = _tool_result_value(process_mcp_result(tool_result))
                 logger.info("MCP tool '%s' reported an error", self._name)
                 return self._error_result(message)
@@ -342,8 +324,6 @@ class MCPTool(Tool):
                 if isinstance(e, MCPReauthenticationRequired)
                 else None
             )
-            # Only a sign-in that is now marked rejected can be fixed by the
-            # user's reconnect, so only that failure waits for one.
             rejected = False
             if credentials is not None and (
                 has_unauthorized_response(e) or rejected_token_fingerprint is not None
@@ -358,8 +338,6 @@ class MCPTool(Tool):
             error_str = str(e).lower()
             logger.error("Failed to execute MCP tool '%s': %s", self._name, e)
 
-            # The text check is only for errors without a status: an HTTP
-            # error's text holds its URL, which can contain "authentication".
             is_auth_error = (
                 has_auth_rejection_response(e)
                 or isinstance(e, MCPReauthenticationRequired)

@@ -100,9 +100,6 @@ def bind_authorization_request(
     remaining_ttl = shared.ttl(pending_key)
     if remaining_ttl <= 0:
         return None
-    # The pending request exists before sign-in, so it lives in the shared cache.
-    # The first tenant to open its consent page claims it; everything that holds
-    # user data stays in that tenant's cache.
     if (
         not shared.set_if_absent(claim_key, tenant_id, ex=remaining_ttl)
         and shared.get(claim_key) != tenant_id.encode()
@@ -155,7 +152,6 @@ def consume_authorization_request(
     ):
         return None
     shared = get_shared_cache_backend()
-    # getdel on the shared request lets exactly one decision win.
     pending = _loads_model(
         shared.getdel(pending_key), PendingOAuthProviderAuthorization
     )

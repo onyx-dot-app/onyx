@@ -42,7 +42,6 @@ _NUM_DOCS = 12
 _CHUNKS_PER_DOC = 3
 _NUM_HITS = 10
 _WORDS = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot"]
-# The unpatched method, for a spy that wraps it.
 _SEARCH_FOR_CHUNK_KEYS = OpenSearchIndexClient.search_for_chunk_keys
 
 
@@ -187,8 +186,6 @@ def test_hybrid_retrieval_by_chunk_keys_matches_single_request(
         _spy_on_searches() as search_spy,
     ):
         chunk_keys_results = _hybrid_retrieval(document_index, query_embedding)
-    # The hybrid query reads no stored fields; the second request fetches and
-    # highlights only the top hits.
     hybrid_body, fetch_body = (
         search_call.kwargs["body"] for search_call in search_spy.call_args_list
     )
@@ -231,7 +228,6 @@ def test_hybrid_retrieval_by_chunk_keys_matches_single_request(
         )
         for chunk in single_request_results
     ]
-    # The query words occur in the chunks, so the comparison covers highlights.
     assert any(chunk.match_highlights for chunk in chunk_keys_results) is not (
         highlights_disabled
     )
@@ -307,8 +303,6 @@ def test_source_fetch_drops_document_made_private_after_hybrid_search(
         results = _hybrid_retrieval(document_index, query_embedding)
 
     (private_hit,) = made_private
-    # Access is set per document, so every chunk of that document is now
-    # private. The other hits keep their hybrid order.
     expected_keys = [
         (hit.document_id, hit.chunk_index)
         for hit in all_hits
@@ -356,7 +350,6 @@ def test_source_fetch_is_split_into_batches(
             _spy_on_searches() as search_spy,
         ):
             batched_results = _hybrid_retrieval(document_index, query_embedding)
-    # One hybrid request, then ceil(10 / 3) fetches.
     assert search_spy.call_count == 1 + 4
     assert [
         (chunk.document_id, chunk.chunk_id, chunk.score) for chunk in batched_results

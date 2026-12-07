@@ -25,7 +25,6 @@ textarea,
   -webkit-user-select: text;
 }
 
-/* WebView2 adds its own reveal and clear buttons; password fields have their own toggle. */
 input::-ms-reveal,
 input::-ms-clear {
   display: none;
@@ -36,7 +35,6 @@ input::-ms-clear {
   -webkit-app-region: drag;
 }
 
-/* A drag region swallows clicks on everything inside it; controls stay clickable. */
 .drag-region button {
   -webkit-app-region: no-drag;
 }

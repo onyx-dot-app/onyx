@@ -90,9 +90,7 @@ from tests.external_dependency_unit.integration_helpers import (
 )
 from tests.unit.onyx.tools.code_mode.fakes import FakeMCPTool
 
-# A status request without pass-through headers.
 _NO_HEADERS = Request({"type": "http", "headers": []})
-# Two models of one turn; the patched model factory serves both.
 _TWO_MODELS = [LLMOverride(model_version="a"), LLMOverride(model_version="b")]
 
 
@@ -146,7 +144,6 @@ class ApprovalTurns:
         self.chat_session_id = chat_session_id
         self.sent: list[str] = []
         self.tool = _gated(integration_id, self.sent)
-        # The tool limits and search filters that each turn built its tools with.
         self.tool_limits: list[tuple[ToolOptions | None, BaseFilters | None]] = []
 
     def start(
@@ -302,8 +299,6 @@ def test_the_chat_stays_processing_after_a_turn_that_does_not_park(
         assert turns.decide(second).continuation is None
         holding.set()
         script.release.set()
-        # The second continuation's preparation waits here, after the first
-        # continuation's turn released the chat.
         _wait_until(started.is_set, "the second response's continuation starts")
         assert is_chat_session_processing(turns.chat_session_id, get_cache_backend())
         assert turns.status().is_processing
@@ -506,7 +501,6 @@ def test_two_decided_roots_are_not_agents(
     """Two parked roots whose requests are decided wait to continue as
     roots; the status does not report them as active agents."""
     first, second = _park_both(turns, monkeypatch, Script(turns.tool))
-    # The roots stay parked: no decision continues them.
     monkeypatch.setattr(
         "onyx.server.query_and_chat.chat_backend.dispatch_pending_chat_messages",
         MagicMock(),

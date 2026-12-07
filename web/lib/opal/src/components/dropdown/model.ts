@@ -18,9 +18,6 @@ export function normalizeItems(
 ): RowGroup[] {
   const groups: RowGroup[] = [];
   let looseRun: RowGroup | null = null;
-  // A titled group is keyed by its title and its rank among same-titled
-  // groups, so its fold state survives groups arriving or leaving elsewhere
-  // in the list. Only titled groups fold; a loose run's key is its position.
   const titleCounts = new Map<string, number>();
   for (const entry of items) {
     if (entry.kind === "group") {

@@ -48,10 +48,8 @@ import {
   SEARCH_MAX_LENGTH,
 } from "@/views/admin/connectors/shared/search";
 
-// The errors and sync-errors routes' largest page.
 const PAGE_SIZE = 100;
 const CLAMPED_LINES = 5;
-// Hidden until the row is hovered or focused. Touch screens always show it.
 const ON_ROW_HOVER =
   "opacity-0 no-hover:opacity-100 group-hover/row:opacity-100 group-focus-within/row:opacity-100";
 
@@ -188,7 +186,6 @@ function FailedDocActions({
 }: FailedDocActionsProps) {
   const t = useTranslations("admin.connector.activity");
   const navigation = useNavigation();
-  // Only a document can be re-fetched. An entity-level error has nothing to target.
   const canRetryDoc = canRetry && error.document_id !== null;
   const retry = canRetryDoc && (
     <RowIconButton
@@ -227,7 +224,6 @@ function FailedDocActions({
     case "withoutRetry":
       return (
         <Section width="fit" height="fit" gap={1} padding={0.5}>
-          {/* A button only for its tooltip and accessible name. Retry Doc, on a row with a document, is its one action. */}
           <RowIconButton
             icon={SvgCheckSquare}
             label={
@@ -242,7 +238,6 @@ function FailedDocActions({
         </Section>
       );
     case "closed": {
-      // The closing run is gone (deleted attempts null it), never recorded on legacy rows, or not sent by an API without provenance.
       const closingRun = error.resolved_by_index_attempt_id ?? null;
       if (closingRun === null) return null;
       return (
@@ -277,7 +272,6 @@ function FailedDocIdentity({ error, icon: Icon }: FailedDocIdentityProps) {
     );
   }
   const title = error.document_name;
-  // Each part stretches its text to its own width, so the text clips there with the full part on hover.
   return (
     <Section
       flexDirection="row"
@@ -314,7 +308,6 @@ function FailedDocIdentity({ error, icon: Icon }: FailedDocIdentityProps) {
         height="fit"
         className="max-w-30"
       >
-        {/* The leading space collapses on screen but keeps the copied text whole. */}
         <Text
           maxLines={1}
           overflowTooltip
@@ -373,7 +366,6 @@ function FailedDocRow({
         </Text>
         <FailedDocIdentity error={error} icon={icon} />
       </Section>
-      {/* The toggle follows the clamped text, so "More" sits right after the ellipsis. */}
       <Section
         flexDirection="row"
         justifyContent="start"
@@ -466,7 +458,6 @@ function FailedDocsBody({
   resolving,
 }: FailedDocsPopoverContentProps) {
   const t = useTranslations("admin.connector.activity");
-  // Serves a panel rendered without a card, which passes no `onResolveWithoutRetry`.
   const fallback = useResolveRunErrors();
   const { icon, route } = KINDS[kind];
   const resolveWithoutRetry =
@@ -497,7 +488,6 @@ function FailedDocsBody({
   const items: FailedItem[] = pages.items.map((error) =>
     isSyncError(error) ? syncItem(error) : error
   );
-  // Both routes order by state, so the resolved groups start at the first row that is not open.
   const firstResolved = items.findIndex((item) => errorGroup(item) !== "open");
   const busy = resolving || fallback.resolving;
 
@@ -528,7 +518,6 @@ function FailedDocsBody({
             onSearch={setQ}
           />
         </Section>
-        {/* Retry All Docs takes every open document of the run, not the loaded or searched rows, so only the run's count decides it. */}
         {canRetryAll && (
           <Section width="fit" height="fit" padding={1}>
             <Button

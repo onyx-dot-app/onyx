@@ -27,10 +27,6 @@ import {
 import { useState } from "react";
 import { useOpalStrings } from "@opal/strings";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 interface MessageCardBaseProps {
   /** Visual variant controlling background, border, and icon. @default "default" */
   variant?: StatusColor;
@@ -108,10 +104,6 @@ type MessageCardProps = MessageCardBaseProps &
       }
   );
 
-// ---------------------------------------------------------------------------
-// Variant config
-// ---------------------------------------------------------------------------
-
 const VARIANT_CONFIG: Record<
   StatusColor,
   { icon: IconFunctionComponent; iconClass: string; color: CardColor }
@@ -152,10 +144,6 @@ const VARIANT_CONFIG: Record<
     color: "status-error-00",
   },
 };
-
-// ---------------------------------------------------------------------------
-// MessageCard
-// ---------------------------------------------------------------------------
 
 /**
  * A styled card for displaying messages, alerts, or status notifications.
@@ -211,10 +199,7 @@ function MessageCard({
   const { icon: DefaultIcon, iconClass, color } = VARIANT_CONFIG[variant];
   const Icon = iconOverride ?? DefaultIcon;
   const strings = useOpalStrings();
-  // Falsey content (`condition && <X />`) counts as absent, as it always has.
   const expanded = Boolean(bottomChildren);
-  // The last section shown, kept so it can animate out after the caller
-  // drops it.
   const [shownBottom, setShownBottom] = useState(bottomChildren);
   if (expanded && bottomChildren !== shownBottom) {
     setShownBottom(bottomChildren);
@@ -233,10 +218,6 @@ function MessageCard({
     rightChildren
   );
 
-  // Built on Card: the root owns color, border, and padding, so
-  // this component keeps only its message layout. The wrapper preserves the
-  // stretch behavior the old root class carried, since Card takes no
-  // className.
   return (
     <div className="opal-message-card" ref={ref} data-variant={variant}>
       <Card
@@ -262,8 +243,6 @@ function MessageCard({
             />
           </div>
 
-          {/* Fold animates only a change, so a card that mounts with the
-              section does not play the opening on page load. */}
           <Fold open={expanded}>
             <div className="opal-message-card-bottom-content">
               <Divider paddingParallel={3} paddingPerpendicular={0} />

@@ -24,10 +24,6 @@ from onyx.db.models import UserFile
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.conftest import create_test_user
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
 _IMPL_MODULE = "onyx.background.celery.tasks.user_file_processing.tasks"
 
 
@@ -97,11 +93,6 @@ def _cleanup_user_files(db_session: Session) -> Generator[list[UserFile], None, 
     db_session.commit()
 
 
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
-
-
 class TestRecoverProcessingFiles:
     """Files in PROCESSING status are re-processed via the processing drain loop."""
 
@@ -155,7 +146,6 @@ class TestRecoverDeletingFiles:
     ) -> None:
         user = create_test_user(db_session, "recovery_del")
         uf = _create_user_file(db_session, user.id, status=UserFileStatus.DELETING)
-        # Row is deleted by _fake_delete_impl, so no cleanup needed.
 
         mock_impl = MagicMock(side_effect=_fake_delete_impl)
         with patch(f"{_IMPL_MODULE}.delete_user_file_impl", mock_impl):

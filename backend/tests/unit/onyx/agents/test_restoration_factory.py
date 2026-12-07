@@ -279,7 +279,6 @@ def test_restore_drops_an_old_preferred_tool_id_that_no_tool_offers() -> None:
     original, original_agent = feature("chat", llm, AgentState())
     state = original.capture_state().model_dump(mode="json")
     del state["preferred_tool"]
-    # An MCP tool id from a run saved before tool options; MCP tools have no id now.
     state["preferred_tool_id"] = 999
     checkpoint = ExecutionCheckpoint(
         agent_state=original_agent.state,
@@ -399,7 +398,6 @@ def _suspended(agent: Agent, state: dict[str, JsonValue]) -> ExecutionCheckpoint
             agent_id=agent.id,
             status=RunStatus.SUSPENDED,
             steps=[],
-            # The suspended step declared the agent's tools.
             progress=RunProgress(
                 step_limit=3,
                 tools=[tool.definition for tool in agent.tools],
@@ -422,13 +420,11 @@ _AGENT_TOOLS = [
 @pytest.mark.parametrize(
     ("saved_code_mode", "offered", "preferred"),
     [
-        # Code mode names the preferred tool as a function of its programs.
         (
             True,
             [EXECUTE_CODE_TOOL_NAME, WAIT_TOOL_NAME, *_AGENT_TOOLS],
             _CODE_MODE_ECHO,
         ),
-        # The echo tool ranks as an integration, after the agent tools.
         (False, [*_AGENT_TOOLS, EchoTool().name], EchoTool().name),
     ],
 )
@@ -437,7 +433,6 @@ def test_restored_chat_keeps_the_saved_code_mode(
     offered: list[str],
     preferred: str,
 ) -> None:
-    # Restoration reads only the saved state, never the deployment setting.
     llm = ScriptedLLM([Delta(content="done")])
     original = _chat_feature(
         llm,
@@ -546,7 +541,6 @@ def test_a_program_parked_under_one_family_ends_truthfully_under_the_other(
     assert state.status == RunStatus.SUSPENDED, state.failure
     assert run.wait_for_idle(10)
     captured = run.capture().model_dump(mode="json")
-    # A chat run's id is its response's message id.
     checkpoint = ExecutionCheckpoint.model_validate(
         {**captured, "run_state": {**captured["run_state"], "run_id": "7"}}
     )
@@ -599,7 +593,6 @@ def _user_skills(monkeypatch: pytest.MonkeyPatch) -> User:
 
 
 def test_restored_chat_offers_the_skill_tools_once(_user_skills: User) -> None:
-    # Restoration receives the turn's configured tools, skill tools included.
     llm = ScriptedLLM([Delta(content="done")])
     original = _chat_feature(
         llm,
@@ -652,7 +645,6 @@ def test_code_mode_offers_the_skill_tools_as_program_functions(
 
     names, _, request = _offered(llm)
     assert names == ["execute_code", "wait"]
-    # The catalog names the functions that programs call
     assert "- triage: Sort." in request
     assert "`tools.skills_read`" in request
     assert "`tools.skills_list`" in request

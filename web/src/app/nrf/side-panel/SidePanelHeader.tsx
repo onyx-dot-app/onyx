@@ -10,7 +10,6 @@ import { useSettings } from "@/lib/settings/hooks";
 interface SidePanelHeaderProps {
   onNewChat: () => void;
   chatSessionId?: string | null;
-  // The chat's activity toggle, before the header's buttons
   activity?: ReactNode;
 }
 

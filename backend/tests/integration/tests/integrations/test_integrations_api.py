@@ -87,19 +87,14 @@ def test_create_each_shape(admin_user: DATestUser) -> None:
             "upstream_url_patterns": ["https://api.custom.example.com/*"],
         },
     }
-    # A URL-pattern app can no longer be added.
     assert IntegrationManager.create_raw(custom_body, admin_user).status_code == 422
     presets = {preset.id: preset for preset in IntegrationManager.presets(admin_user)}
-    # An external app does not need Craft: chat runs it.
     github = presets["GITHUB"]
-    # The setup panel shows the redirect URI the sign-in sends.
     assert github.callback_url is not None
     assert github.callback_url.endswith("/craft/v1/apps/oauth/callback")
     assert github.scopes == ["repo", "read:org", "read:user"]
     assert github.setup_steps
 
-    # Onyx loads the actions of a server with no sign-in before it saves
-    # anything, so an unreachable server is refused.
     mcp_name = f"mcp-{uuid4().hex[:8]}"
     response = IntegrationManager.create_raw(
         {
@@ -119,7 +114,6 @@ def test_create_each_shape(admin_user: DATestUser) -> None:
     }
 
 
-# Each admin route, with "{id}" for an integration that exists.
 _ADMIN_ROUTES = [
     ("GET", ""),
     ("GET", "/presets"),
@@ -371,9 +365,7 @@ TOOL_SNAPSHOT_KEYS = {
     "agent_creation_selectable",
     "default_enabled",
     "default_action_policy",
-    # Added for chat integration toggles; new fields keep old callers working.
     "integration_id",
-    # The integration id as text, for the released mobile app.
     "plugin_ids",
 }
 
@@ -515,7 +507,6 @@ def _enabled_for(user: DATestUser, integration_id: int) -> bool | None:
 def test_integration_switch_and_install_setting(
     admin_user: DATestUser, basic_user: DATestUser, created: list[int]
 ) -> None:
-    # Per-user sign-in needs no organization setup before the install setting.
     detail = IntegrationManager.create(
         _openapi_body(auth_mode="individual"), admin_user
     )
@@ -532,7 +523,6 @@ def test_integration_switch_and_install_setting(
     )
     assert agent_ids.status_code == 200, agent_ids.text
     assert detail.id in agent_ids.json()
-    # The released mobile app reads the same ids as text.
     mobile_ids = client.get(
         f"{API_SERVER_URL}/plugins/agents/0", headers=basic_user.headers
     )
@@ -560,7 +550,6 @@ def test_owner_shares_and_publishes_a_private_integration(
     access_url = f"{API_SERVER_URL}/integrations/{detail.id}/access"
     policy_url = f"{API_SERVER_URL}/admin/integrations/{detail.id}/installation-policy"
     available = {"installation_policy": "AVAILABLE"}
-    # The share routes need Manage actions.
     assert client.get(access_url, headers=basic_user.headers).status_code == 403
     assert (
         client.put(

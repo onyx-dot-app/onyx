@@ -31,8 +31,6 @@ func (s *Service) Dial(stream pb.HostAgent_DialServer) error {
 		return err
 	}
 	port := first.GetGuestPort()
-	// The daemon port is never allowed: a raw stream there could call SetKey
-	// before the agent does at Create.
 	if port == s.daemonPort() {
 		return toStatus(apierr.New(pb.ErrorReason_PORT_NOT_ALLOWED, "guest port %d is the guest daemon; use the pass-through", port))
 	}
@@ -56,7 +54,6 @@ func (s *Service) Dial(stream pb.HostAgent_DialServer) error {
 		return toStatus(apierr.New(pb.ErrorReason_GUEST_UNREACHABLE, "guest port %d: %v", port, err))
 	}
 	defer func() { _ = conn.Close() }()
-	// Closing the connection when the call ends stops both copy loops.
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer stop()
 
@@ -71,8 +68,6 @@ func (s *Service) Dial(stream pb.HostAgent_DialServer) error {
 		return err
 	case err := <-upErr:
 		if err == nil {
-			// The client is done sending. Keep reading the guest reply: a
-			// vsock half-close would drop it.
 			return <-downErr
 		}
 		_ = conn.Close()
@@ -81,8 +76,6 @@ func (s *Service) Dial(stream pb.HostAgent_DialServer) error {
 	}
 }
 
-// upload copies the client frames to the guest. It returns nil when the
-// client ends its send side.
 func (s *Service) upload(stream pb.HostAgent_DialServer, conn net.Conn, first []byte) error {
 	data := first
 	for {
@@ -102,7 +95,6 @@ func (s *Service) upload(stream pb.HostAgent_DialServer, conn net.Conn, first []
 	}
 }
 
-// download copies the guest bytes to the client until the guest closes.
 func download(ctx context.Context, stream pb.HostAgent_DialServer, conn net.Conn) error {
 	buf := make([]byte, dialChunk)
 	for {

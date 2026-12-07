@@ -113,12 +113,9 @@ func (r *embeddingProviderResource) Configure(_ context.Context, req resource.Co
 	r.client = clientFromResourceConfigure(req, resp)
 }
 
-// upsertFromPlan builds the full-replace body from the plan only — a
-// GET-derived (masked) api_key written back would corrupt the stored key.
 func upsertFromPlan(plan embeddingProviderResourceModel, apiKey types.String) client.CloudEmbeddingProvider {
 	var keyChanged *bool
 	if !apiKey.IsNull() {
-		// The configured key is always the real one, never a mask echo.
 		changed := true
 		keyChanged = &changed
 	}
@@ -174,8 +171,6 @@ func (r *embeddingProviderResource) Read(ctx context.Context, req resource.ReadR
 	state.APIURL = types.StringPointerValue(remote.APIURL)
 	state.APIVersion = types.StringPointerValue(remote.APIVersion)
 	state.DeploymentName = types.StringPointerValue(remote.DeploymentName)
-	// state.APIKey is carried forward: the response value is masked and must
-	// never reach state (or, worse, a later upsert body).
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }
 
@@ -193,7 +188,6 @@ func (r *embeddingProviderResource) Update(ctx context.Context, req resource.Upd
 	}
 
 	if apiKey.IsNull() && state.APIKey.IsNull() {
-		// The upsert below overwrites the stored key with null; warn first.
 		resp.Diagnostics.AddWarning(
 			"Stored embedding API key may be cleared",
 			"onyx_embedding_provider has no api_key or api_key_wo in configuration, and the Onyx API "+
@@ -234,7 +228,6 @@ func (r *embeddingProviderResource) Delete(ctx context.Context, req resource.Del
 }
 
 func (r *embeddingProviderResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	// The import id is the provider_type; it lands in both id and provider_type.
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), req.ID)...)
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("provider_type"), req.ID)...)
 }

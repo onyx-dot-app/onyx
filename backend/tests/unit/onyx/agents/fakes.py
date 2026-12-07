@@ -213,7 +213,6 @@ def direct_message_coordinator(
     return coordinator
 
 
-# A model name of each tool family (LLMConfig.tool_family).
 TEST_MODEL_NAMES: Mapping[ToolFamily, str] = {
     ToolFamily.OPENAI: "test-model",
     ToolFamily.CLAUDE: "claude-test-model",
@@ -224,7 +223,6 @@ class ScriptedLLM(LitellmLLM):
     def __init__(
         self,
         steps: list[Delta],
-        # A real model's window; a test of context limits sets its own.
         max_input_tokens: int = 200_000,
         family: ToolFamily = ToolFamily.OPENAI,
     ) -> None:

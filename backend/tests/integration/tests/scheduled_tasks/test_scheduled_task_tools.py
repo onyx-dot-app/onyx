@@ -243,8 +243,6 @@ def test_cron_create_waits_for_approval_and_uses_the_chat_timezone(
                 offers=CLAUDE_TOOLS, does_not_offer=OPENAI_TOOLS
             ),
         ),
-        # The resumed response asks for a second task: its restored root
-        # gates the call too.
         Reply(
             tool_calls=[
                 ToolCall(
@@ -282,14 +280,12 @@ def test_cron_create_waits_for_approval_and_uses_the_chat_timezone(
         assert card.timezone == LA
         assert card.schedule.endswith("at 9:00 AM")
         assert len(card.next_runs) == 3
-        # 9:00 in Los Angeles: 16:00 or 17:00 UTC, on weekdays.
         for run in card.next_runs:
             fire = run.astimezone(UTC)
             assert fire.hour in (16, 17) and fire.weekday() < 5
         assert card.integrations is not None
         [integration] = [row for row in card.integrations if row.id == task_integration]
         assert not integration.needs_sign_in
-        # Each integration of the card has no counts of its actions.
         rows = asked.arguments["integrations"]
         assert isinstance(rows, list) and rows
         assert all(
@@ -298,19 +294,14 @@ def test_cron_create_waits_for_approval_and_uses_the_chat_timezone(
             for row in rows
         )
         assert card.skills is not None
-        # The task waits for the approval, and a reload offers no approval
-        # for the chat either.
         assert {task["id"] for task in _tasks(http)} == before
         [reloaded] = _approvals(_saved(http, session.id))
         assert not reloaded.can_approve_for_chat
 
         continued = _decide(http, session.id, asked.approval_id, "approve_session")
-        # The approval created the task: the cleanup deletes it also when a
-        # check below fails.
         created = json.loads(_result(mock_llm, nonce, "create-1"))["task"]
         _task_ids.append(UUID(created["id"]))
         assert _stops(continued) == [AWAITING_USER]
-        # The resumed stream also shows the first card.
         [again] = [
             card
             for card in _approvals(continued)
@@ -319,8 +310,6 @@ def test_cron_create_waits_for_approval_and_uses_the_chat_timezone(
         assert (again.tool_call_id, again.can_approve_for_chat) == ("create-2", False)
         rejected = _decide(http, session.id, again.approval_id, "reject")
         assert _stops(rejected)[-1] == "finished"
-        # The date in the instructions is on the chat's clock, also after the
-        # response resumes.
         for request in mock_llm.requests_in(nonce):
             assert f"({LA})" in request.prompt_text
         assert {task["id"] for task in _tasks(http)} == before | {created["id"]}
@@ -382,8 +371,6 @@ def test_cron_list_and_delete(
         ]
         assert listed["schedule"] == "0 9 * * *"
         assert listed["display_schedule"] == task["human_readable_schedule"]
-        # Users see the fire time, 9:00, not the dispatch time after the task's
-        # offset.
         fire = datetime.fromisoformat(listed["next_run_time"]).astimezone(ZoneInfo(LA))
         assert (fire.hour, fire.minute, fire.second) == (9, 0, 0)
         assert json.loads(_result(mock_llm, nonce, "delete"))["id"] == task["id"]
@@ -550,8 +537,6 @@ def test_automations_update_peek_and_run_now(
         assert (updated["title"], updated["is_enabled"]) == ("Weekly report", False)
         [peeked] = json.loads(_result(mock_llm, nonce, "peek"))["automations"]
         assert (peeked["id"], peeked["schedule_status"]) == (task["id"], "paused")
-        # A paused task still gives when its next fire would run: 9:00 in
-        # Los Angeles, as the task API gives it.
         api_next = _task(http, task["id"])["next_run_at"]
         assert api_next is not None
         fire = datetime.fromisoformat(api_next).astimezone(ZoneInfo(LA))
@@ -565,13 +550,10 @@ def test_automations_update_peek_and_run_now(
         assert (detail["name"], detail["status"]) == ("Weekly report", "PAUSED")
         runs = http.get(f"/scheduled-tasks/{task['id']}/runs").json()["items"]
         assert [run["trigger_source"] for run in runs] == ["MANUAL_RUN_NOW"]
-        # The run's chat reaches the model with no scheduled task tools.
         mock_llm.wait_for_requests(
             run_nonce, 1, timeout=90, failure_message="the run never reached the model"
         )
         assert [request.error for request in mock_llm.requests_in(run_nonce)] == [None]
-        # A follow-up of the user in the run's chat, once the run ends, gets
-        # none either.
         [run] = Retrying(
             retry=retry_if_result(
                 lambda runs: [run["status"] for run in runs] != ["SUCCEEDED"]
@@ -650,8 +632,6 @@ def test_a_one_time_task_whose_time_passed_before_the_approval_is_not_created(
     """The card of a one-time task shows its time. When that time has passed
     at the approval, the call creates nothing and tells the model to ask for a
     new time: the task does not move to the next match of its cron."""
-    # The card's rule is set to one run, one hour ago: the card was made
-    # before that time.
     due = datetime.now(tz=UTC) - timedelta(hours=1)
     nonce = uuid4().hex
     mock_llm.conversation(
@@ -1013,7 +993,6 @@ def test_an_update_that_turns_a_paused_task_on_waits_for_approval(
             f"Run {task['name']}.",
         )
 
-        # A prompt-only update of the paused task does not ask.
         session = ChatSessionManager.create(user_performing_action=admin_user)
         packets = _send(http, session.id, f"Change the prompt. {paused_nonce}")
         assert (_stops(packets), _approvals(packets)) == (["finished"], [])
@@ -1032,7 +1011,6 @@ def test_an_update_that_turns_a_paused_task_on_waits_for_approval(
             "Write the new report.",
         )
 
-        # is_enabled true on the active task does not ask.
         session = ChatSessionManager.create(user_performing_action=admin_user)
         packets = _send(http, session.id, f"Turn it on. {active_nonce}")
         assert (_stops(packets), _approvals(packets)) == (["finished"], [])
@@ -1241,7 +1219,6 @@ def test_a_queued_turn_uses_the_time_zone_of_the_turn_before_it(
         )
         assert f"({LA})" in queued_request.prompt_text
 
-        # The decision continues the response once its turn has parked.
         Retrying(
             retry=retry_if_result(bool),
             stop=stop_before_delay(60),
@@ -1302,8 +1279,6 @@ def test_an_update_that_asks_nothing_uses_no_earlier_approval(
         assert _approvals(packets) == []
         changed = _task(http, task["id"])
         assert changed["rrule"].endswith("\nRRULE:FREQ=HOURLY;INTERVAL=5")
-        # The first run is five hours after the update, not on the grid of
-        # the earlier approval.
         first_run = datetime.fromisoformat(changed["next_run_at"])
         assert started + timedelta(hours=5) <= first_run
         assert first_run <= started + timedelta(hours=5, minutes=2)
@@ -1516,7 +1491,6 @@ def test_a_resume_after_a_change_while_its_card_was_made_keeps_the_task_paused(
         [asked] = _approvals(_send(http, session.id, f"Resume it. {nonce}"))
         card = ScheduledTaskResumeApproval.model_validate(asked.arguments)
         with get_session_with_current_tenant() as db_session:
-            # A new prompt saved between the card and its approval request.
             db_session.execute(
                 update(ScheduledTask)
                 .where(ScheduledTask.id == UUID(task["id"]))

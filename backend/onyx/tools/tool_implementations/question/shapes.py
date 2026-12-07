@@ -29,14 +29,12 @@ MULTI_SELECT_DESCRIPTION = (
 
 
 class QuestionOptionArgument(ToolQuestionOption):
-    # Keys that the model adds, such as `preview`, are ignored.
     model_config = ConfigDict(extra="ignore")
 
 
 def _unique_labels(
     options: list[QuestionOptionArgument],
 ) -> list[QuestionOptionArgument]:
-    # An answer names its options by label.
     if len({option.label for option in options}) < len(options):
         raise ValueError("Give each option a different label.")
     return options
@@ -155,7 +153,6 @@ class QuestionShape(NamedTuple):
 
     name: str
     arguments: type[ToolArguments[list[ToolQuestion]]]
-    # The tool description, with the shape's limits.
     description: str
 
 
@@ -179,8 +176,6 @@ QUESTION_SHAPES: Mapping[ToolFamily, QuestionShape] = {
         ),
     ),
 }
-# The shapes by tool name: a chat's history can hold calls of every shape,
-# and a saved call carries only its name.
 QUESTION_SHAPES_BY_NAME: Mapping[str, QuestionShape] = {
     shape.name: shape for shape in QUESTION_SHAPES.values()
 }

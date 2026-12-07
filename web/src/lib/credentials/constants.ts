@@ -28,10 +28,6 @@ function defineCredentialSpec<
   return { ...spec, methods: spec.methods as TMethods };
 }
 
-// ---------------------------------------------------------------------------
-// Field builders
-// ---------------------------------------------------------------------------
-
 function textField<
   const TKind extends CredentialTextKind,
   const TOptions extends CredentialFieldOptions = {},
@@ -96,10 +92,6 @@ function file<const TOptions extends CredentialFieldOptions = {}>(
   );
 }
 
-// ---------------------------------------------------------------------------
-// Family factories
-// ---------------------------------------------------------------------------
-
 type MicrosoftAppFields<TPrefix extends string> = {
   [K in `${TPrefix}_client_id` | `${TPrefix}_directory_id`]: ReturnType<
     typeof text
@@ -149,7 +141,6 @@ function microsoftAppSpec<const TPrefix extends string>(
     [key("private_key")]: file(
       options.privateKeyDisplayName,
       options.fileType,
-      // Every Microsoft source takes the same .pfx certificate.
       { hint: { key: "pfxFile" } }
     ),
   } as MicrosoftAppFields<TPrefix>;
@@ -231,7 +222,6 @@ const GOOGLE_ACCOUNT_SPEC = defineCredentialSpec({
   },
   methods: [
     {
-      // The stored value for an uploaded key.
       value: "uploaded",
       label: "serviceAccount",
       fields: ["google_primary_admin", "google_service_account_key"],
@@ -316,7 +306,6 @@ export const CREDENTIAL_SPECS = {
       confluence_username: email("accountEmail"),
       confluence_access_token: secret("apiToken"),
     },
-    // Data Center signs in with a personal access token alone.
     formVariants: [
       {
         when: { is_cloud: false },
@@ -450,7 +439,6 @@ export const CREDENTIAL_SPECS = {
     brandName: "Asana",
     fields: { asana_api_token_secret: secret("apiToken") },
   }),
-  // The same PFX rules apply to every Microsoft app registration.
   teams: microsoftAppSpec("teams", {
     brandName: "Microsoft Teams",
     fileType: FileTypeCategory.SHAREPOINT_PFX_FILE,
@@ -599,8 +587,8 @@ export const CREDENTIAL_SPECS = {
   google_sites: null,
   file: null,
   user_file: null,
-  chat_artifact: null, // Files published in chat - no credential
-  craft_file: null, // User Library - managed through dedicated UI
+  chat_artifact: null,
+  craft_file: null,
   wikipedia: null,
   mediawiki: null,
   web: null,

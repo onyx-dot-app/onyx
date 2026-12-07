@@ -30,7 +30,7 @@ def test_stream_chat_message_objects_without_web_search(
     test_user: User = create_test_user(db_session, email_prefix="test_web_search")
 
     test_persona = upsert_persona(
-        user=None,  # System persona
+        user=None,
         name=f"Test Persona {uuid.uuid4()}",
         description="Test persona with no tools for web search test",
         starter_messages=None,
@@ -39,7 +39,7 @@ def test_stream_chat_message_objects_without_web_search(
         datetime_aware=None,
         is_public=True,
         db_session=db_session,
-        tool_ids=[],  # Explicitly no tools
+        tool_ids=[],
         document_set_ids=None,
         is_listed=True,
         default_model_configuration_id=None,
@@ -63,7 +63,6 @@ def test_stream_chat_message_objects_without_web_search(
     with patch("onyx.chat.process_message.get_llm_for_persona", return_value=llm):
         raw = list(response_generator)
     tools = llm.requests[0]["tools"]
-    # The user's memory tool keeps code mode in effect.
     assert ("execute_code" in {tool["function"]["name"] for tool in tools}) == code_mode
     assert "web_search" not in json.dumps(tools)
     assert final_answer(raw)

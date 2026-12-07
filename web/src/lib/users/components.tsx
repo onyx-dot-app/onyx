@@ -9,7 +9,6 @@ import { useSettings } from "@/lib/settings/hooks";
 import { WORK_ROLE_OPTIONS, WORK_ROLE_VALUES } from "@/lib/users/workRoles";
 import useUserPersonalization from "@/hooks/useUserPersonalization";
 
-// Select value for "Other". It is never stored: the free-text role is.
 const OTHER_WORK_ROLE = "__other__";
 
 interface BlurSaveTextFieldProps {
@@ -71,16 +70,13 @@ export function ProfileFields({ onFullNameChange }: ProfileFieldsProps) {
   const savedName = user?.personalization?.name ?? "";
   const savedPreferredName = user?.personalization?.preferred_name ?? "";
   const savedRole = user?.personalization?.role ?? "";
-  // "Other" picked before any text is typed.
   const [otherRolePicked, setOtherRolePicked] = useState(false);
-  // A stored role outside the option list shows as "Other" with its text.
   const isOtherRole =
     otherRolePicked || (savedRole !== "" && !WORK_ROLE_VALUES.has(savedRole));
 
   function handleWorkRoleChange(value: string) {
     if (value === OTHER_WORK_ROLE) {
       setOtherRolePicked(true);
-      // The free-text field saves the role on blur.
       updatePersonalizationField("role", "");
       return;
     }

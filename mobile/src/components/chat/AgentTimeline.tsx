@@ -1,8 +1,3 @@
-// Port of web `timeline/AgentTimeline.tsx`. Divergences: web's `headerIsInteractive` is gone, since
-// it only drove a hover class and each header owns its own press target here; `useTimelineStepState`
-// goes uncalled, because its only web consumers are that flag and the memory tag, which lands with
-// the memory renderer; `streamingStartTime` is a prop, since mobile stamps it per assistant node
-// rather than once per session; and the expanded body has no entrance animation.
 import { memo, useMemo } from "react";
 import { View } from "react-native";
 
@@ -47,22 +42,15 @@ export interface AgentTimelineProps {
   chatState: FullChatState;
   stopPacketSeen?: boolean;
   stopReason?: StopReason;
-  // Gates the trailing connector and the Done step.
   finalAnswerComing?: boolean;
   hasDisplayContent?: boolean;
   collapsible?: boolean;
   buttonTitle?: string;
-  // Backend duration for a hydrated (already finished) turn.
   processingDurationSeconds?: number;
   generatedImageCount?: number;
-  // Backend `pre_answer_processing_seconds`; freezes the live timer once present.
   toolProcessingDuration?: number;
-  // Epoch ms this node's stream started. Absent on history, where the timer falls back to the
-  // backend duration.
   streamingStartTime?: number;
-  // A code mode program works between tool calls; it has no step.
   codeModeWorking?: boolean;
-  // A tool call waits for the user's decision or answers.
   awaitingUser?: AwaitingUser | null;
 }
 
@@ -179,7 +167,6 @@ export const AgentTimeline = memo(function AgentTimeline({
     [parallelActiveStep],
   );
 
-  // A cancelled run only counts the steps that actually produced something.
   const stoppedStepsCount = useMemo(() => {
     if (!stopPacketSeen || !userStopped) return totalSteps;
     let count = 0;
@@ -269,7 +256,6 @@ export const AgentTimeline = memo(function AgentTimeline({
     return <TimelineContainer agent={chatState.agent} />;
   }
 
-  // Expanded, a parallel turn reads as a sequential run, so it drops back to the normal header.
   const showParallelHeader = showParallelTabs && lastTurnGroup !== undefined;
   const isStreamingState =
     uiState === TimelineUIState.STREAMING_PARALLEL ||

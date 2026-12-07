@@ -17,7 +17,6 @@ export function checkUserOwnsAgent(
   if (agent.user_permission != null) {
     return agent.user_permission === "OWNER";
   }
-  // Fallback for payloads predating user_permission
   return agent.owner?.id === user.id;
 }
 
@@ -36,7 +35,6 @@ export function checkUserCanEditAgent(
       agent.user_permission === "OWNER" || agent.user_permission === "EDITOR"
     );
   }
-  // Fallback for payloads predating user_permission: only ownership is knowable
   return agent.owner?.id === user.id;
 }
 

@@ -7,7 +7,6 @@ from onyx.connectors.field_policy import FieldClass, FieldPolicy, ScopeOpaque
 # Empty base_id or table_name_or_id indexes every base, and airtable_url
 # overrides both, so the direction of a change cannot be derived.
 _TABLE_SELECTION = FieldPolicy(FieldClass.SCOPE, scope=ScopeOpaque())
-# Only used to build record links.
 _LINK = FieldPolicy(FieldClass.BEHAVIOR)
 
 

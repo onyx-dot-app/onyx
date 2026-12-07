@@ -25,8 +25,6 @@ import type { ReindexProgress } from "@/lib/searchSettings/types";
 
 interface ReindexProgressBannerProps {
   secondaryModelName?: string;
-  // Omitted when the reindex can't be reverted (INSTANT backfill: the new model is
-  // already live) — the banner then shows progress only, no Cancel button.
   onCancel?: () => void;
 }
 
@@ -40,7 +38,6 @@ const ZERO: ReindexProgress = {
   reembeds: true,
 };
 
-// Stable identity so the spinner doesn't remount (and restart at 0°) each poll.
 const SpinningLoader: IconFunctionComponent = (props) => (
   <SvgLoader {...props} className={cn(props.className, "animate-spin")} />
 );
@@ -55,9 +52,6 @@ export default function ReindexProgressBanner({
   const { total, waiting, in_progress, completed, failed, paused, reembeds } =
     data ?? ZERO;
 
-  // A copy-only port (e.g. a quantization change) rebuilds from the stored
-  // vectors, so the slow re-embedding wording does not apply.
-  // Only an explicit false means a copy; an unknown flag keeps the re-index text.
   const title: string =
     reembeds === false
       ? t("progressBanner.copyTitle")
@@ -132,8 +126,6 @@ export default function ReindexProgressBanner({
                   )}
                 </div>
               </div>
-              {/* SUCCESS only: FAILED isn't settled — the port retries it — so a
-                  failed unit stays out of the bar until it succeeds (red tag shows it). */}
               <ProgressBar
                 value={completed}
                 max={total}

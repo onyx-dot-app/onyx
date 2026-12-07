@@ -14,7 +14,6 @@ FENCED_PACKAGE_FILES: list[str | None] = [
     ee.onyx.external_permissions.__file__,
 ]
 
-# These read stored group ids, so they build the stored form to compare with.
 ALLOWED_READERS: set[str] = {
     "external_permissions/azure_datalake/group_sync.py",
     "external_permissions/github/doc_sync.py",

@@ -56,7 +56,6 @@ test("stops when cancelled", async () => {
 
 test("a page that fails to load stops and reports messages missing", async () => {
   chatWithOlderPages(5);
-  // Like `loadOlderChatMessages` on a failed request.
   mockLoad.mockImplementation(async () => {
     useChatSessionStore.getState().updateSessionData(SESSION, {
       hasOlderMessages: false,

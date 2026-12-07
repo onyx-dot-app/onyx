@@ -4,7 +4,6 @@ import { Text as RNText } from "react-native";
 
 import { cn } from "@/lib/utils";
 
-// Literal strings so NativeWind's class scanner picks them up.
 const FONT_CONFIG: Record<TextFont, string> = {
   "heading-hero": "font-heading-hero",
   "heading-headline": "font-heading-headline",
@@ -56,9 +55,7 @@ const COLOR_CONFIG: Record<TextColor, string | null> = {
 interface TextProps extends React.ComponentProps<typeof RNText> {
   font?: TextFont;
   color?: TextColor;
-  // Clip to one line without an ellipsis.
   nowrap?: boolean;
-  // Truncate to N lines with a tail ellipsis.
   maxLines?: number;
 }
 
@@ -71,7 +68,6 @@ function Text({
   numberOfLines,
   ...props
 }: TextProps) {
-  // maxLines<=0 means "no limit"; fall back to caller's numberOfLines when unset.
   const clamped = maxLines != null && maxLines > 0;
   const clampLines = clamped ? maxLines : nowrap ? 1 : numberOfLines;
   const ellipsizeMode = clamped ? "tail" : nowrap ? "clip" : undefined;
@@ -79,7 +75,6 @@ function Text({
     <RNText
       numberOfLines={clampLines}
       ellipsizeMode={ellipsizeMode}
-      // `px-2` = 2px: mobile's spacing scale is pixel-valued, not web Tailwind's 8px.
       className={cn("px-2", FONT_CONFIG[font], COLOR_CONFIG[color], className)}
       {...props}
     />

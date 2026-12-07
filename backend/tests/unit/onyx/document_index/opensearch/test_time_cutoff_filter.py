@@ -114,7 +114,6 @@ def test_updated_in_past_window_uses_overlap_not_strict_last_updated() -> None:
     assert _range_bounds(updated, LAST_UPDATED_FIELD_NAME) == {
         "gte": int(start.timestamp())
     }
-    # No upper bound on last_updated -> a later stored edit does not exclude.
     assert "lte" not in _range_bounds(updated, LAST_UPDATED_FIELD_NAME)
 
     created = _clause_for_field(clauses, CREATED_AT_FIELD_NAME)
@@ -123,7 +122,6 @@ def test_updated_in_past_window_uses_overlap_not_strict_last_updated() -> None:
         "lte": int(end.timestamp())
     }
 
-    # The scenario doc (created 8mo, latest edit 2mo) satisfies both clauses.
     created_8mo = int((datetime.now(timezone.utc) - timedelta(days=8 * 30)).timestamp())
     updated_2mo = int((datetime.now(timezone.utc) - timedelta(days=2 * 30)).timestamp())
     assert updated_2mo >= _range_bounds(updated, LAST_UPDATED_FIELD_NAME)["gte"]
@@ -176,7 +174,6 @@ def test_active_in_window_splits_across_fields() -> None:
     assert _range_bounds(created, CREATED_AT_FIELD_NAME) == {
         "lte": int(end.timestamp())
     }
-    # created_at-less docs are always kept, regardless of the other clause.
     assert _includes_undated(created)
 
 
@@ -187,9 +184,7 @@ def test_naive_bounds_are_treated_as_utc() -> None:
     time_range = TimeRange(start=datetime(2024, 1, 1), end=datetime(2024, 3, 31))
     assert time_range.start is not None and time_range.start.tzinfo == timezone.utc
     assert time_range.end is not None and time_range.end.tzinfo == timezone.utc
-    # Comparable against aware datetimes (this raised TypeError when naive).
     assert time_range.start < datetime.now(timezone.utc)
-    # Aware bounds pass through untouched.
     aware = datetime(2024, 1, 1, tzinfo=timezone.utc)
     assert TimeRange(start=aware).start == aware
 

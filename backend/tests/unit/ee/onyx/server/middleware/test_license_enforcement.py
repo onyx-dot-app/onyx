@@ -16,7 +16,6 @@ from ee.onyx.server.middleware.license_enforcement import _is_path_allowed
 from onyx.server.middleware import api_prefix
 from onyx.server.settings.models import ApplicationStatus
 
-# Paths that should be blocked (core functionality requiring license)
 BLOCKED_PATHS = [
     "/chat",
     "/search",
@@ -33,9 +32,6 @@ class TestPathAllowlist:
     as the source of truth to ensure tests stay in sync with production code.
     """
 
-    # Sorted so the parametrization order is deterministic across pytest-xdist
-    # workers; iterating the frozenset directly varies with per-process hash
-    # randomization, which makes xdist abort on a collection mismatch.
     @pytest.mark.parametrize("path", sorted(LICENSE_ENFORCEMENT_ALLOWED_PREFIXES))
     def test_allowed_paths_are_allowed(self, path: str) -> None:
         """All paths in LICENSE_ENFORCEMENT_ALLOWED_PREFIXES should be allowed."""
@@ -166,9 +162,9 @@ class TestLicenseEnforcementMiddleware:
         """No license allows community features (non-EE paths)."""
         mock_get_tenant.return_value = "default"
         mock_get_metadata.return_value = None
-        mock_refresh.return_value = None  # Still no license after DB check
+        mock_refresh.return_value = None
 
-        path = "/api/chat"  # Community path
+        path = "/api/chat"
 
         response = await client.get(path)
         assert response.status_code == 200
@@ -191,7 +187,7 @@ class TestLicenseEnforcementMiddleware:
         path = "/api/chat"
 
         response = await client.get(path)
-        assert response.status_code == 200  # Fail open
+        assert response.status_code == 200
 
     @pytest.mark.asyncio
     @patch("ee.onyx.server.middleware.license_enforcement.get_current_tenant_id")
@@ -207,7 +203,7 @@ class TestLicenseEnforcementMiddleware:
         mock_metadata = MagicMock()
         mock_metadata.status = ApplicationStatus.ACTIVE
         mock_metadata.used_seats = 15
-        mock_metadata.seats = 10  # Over limit
+        mock_metadata.seats = 10
         mock_metadata.expires_at = datetime.now(timezone.utc) + timedelta(days=30)
         mock_get_metadata.return_value = mock_metadata
 

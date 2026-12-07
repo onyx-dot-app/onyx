@@ -38,7 +38,6 @@ func TestRegistrationAndNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// A second set registers on its own registry.
 	if _, err := New(Source{}); err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +74,6 @@ func TestRegistrationAndNames(t *testing.T) {
 			t.Errorf("%s is not registered", n)
 		}
 	}
-	// Every name is lint-clean for Prometheus.
 	probs, err := testutil.GatherAndLint(m.Registry())
 	if err != nil {
 		t.Fatal(err)
@@ -94,7 +92,6 @@ func TestStateCollectorReadsAtScrape(t *testing.T) {
 		{State: pb.VMState_VM_STATE_STARTING, MemMiB: 1024, VCPUs: 2},
 		{State: pb.VMState_VM_STATE_EXITED, MemMiB: 4096, VCPUs: 8},
 	}
-	// The slice had 3 OOM kills before the agent started, and 2 since.
 	kills := uint64(3)
 	m, err := New(Source{
 		VMs: func() []agent.VM { return vms }, Stats: fakeStats{diskErr: errors.New("statfs"), oomKills: &kills},
@@ -143,13 +140,11 @@ craft_fc_host_agent_max_vms 60
 		"craft_fc_host_agent_node_memory_available_bytes", "craft_fc_host_agent_node_stats_errors",
 		"craft_fc_host_agent_relay_open_connections", "craft_fc_host_agent_dial_open_streams",
 		"craft_fc_host_agent_vm_slice_oom_kills_total",
-		// No disk free gauge: the read failed.
 		"craft_fc_host_agent_node_disk_free_bytes",
 	}
 	if err := testutil.GatherAndCompare(m.Registry(), strings.NewReader(want), names...); err != nil {
 		t.Error(err)
 	}
-	// The table is read again at the next scrape.
 	vms = vms[:1]
 	if err := testutil.GatherAndCompare(m.Registry(), strings.NewReader(`
 # HELP craft_fc_host_agent_vms VMs in the agent's table by state (starting, running, exited).
@@ -309,7 +304,6 @@ func TestTransferHistogramOnlyForTransfers(t *testing.T) {
 	if got := testutil.CollectAndCount(m.transferSeconds); got != 3 {
 		t.Fatalf("%d transfer histograms, want 3 (no Create)", got)
 	}
-	// rpc_duration_seconds keeps its buckets and every method.
 	if got := testutil.CollectAndCount(m.rpcSeconds); got != 4 {
 		t.Fatalf("%d rpc histograms", got)
 	}
@@ -365,17 +359,14 @@ craft_fc_host_agent_node_stats_errors{stat="vm_memory"} ` + failed + `
 `
 	}
 	names := []string{"craft_fc_host_agent_vm_memory_private_bytes", "craft_fc_host_agent_node_stats_errors"}
-	// 10 + 11 + 12 MiB.
 	if err := testutil.GatherAndCompare(m.Registry(), strings.NewReader(want("3.4603008e+07", "0")), names...); err != nil {
 		t.Error(err)
 	}
-	// A VM that exits during the scrape is skipped (open or read).
 	read[10] = fs.ErrNotExist
 	read[12] = fmt.Errorf("read: %w", syscall.ESRCH)
 	if err := testutil.GatherAndCompare(m.Registry(), strings.NewReader(want("1.1534336e+07", "0")), names...); err != nil {
 		t.Error(err)
 	}
-	// Another error is flagged and the partial sum is not reported.
 	read[11] = errors.New("permission denied")
 	if err := testutil.GatherAndCompare(m.Registry(), strings.NewReader(`
 # HELP craft_fc_host_agent_node_stats_errors 1 if the last scrape could not read node memory, disk, the private memory of a VM, or the VM slice OOM kills.
@@ -393,7 +384,7 @@ func TestOOMCountAcrossSliceRecreation(t *testing.T) {
 	c := newStateCollector(Source{Stats: fakeStats{oomKills: &raw}})
 	for i, step := range []struct{ raw, want uint64 }{
 		{7, 0}, {9, 2}, {9, 2},
-		{1, 3}, // the slice was made again and had one kill
+		{1, 3},
 		{4, 6},
 	} {
 		raw = step.raw
@@ -401,7 +392,6 @@ func TestOOMCountAcrossSliceRecreation(t *testing.T) {
 			t.Fatalf("step %d: raw %d counted %d (%v), want %d", i, step.raw, got, err, step.want)
 		}
 	}
-	// No read at start: the first read is the baseline.
 	c = newStateCollector(Source{})
 	raw = 5
 	c.src.Stats = fakeStats{oomKills: &raw}
@@ -410,8 +400,6 @@ func TestOOMCountAcrossSliceRecreation(t *testing.T) {
 	}
 }
 
-// heldOOMStats returns 7 at the baseline read and holds every later read
-// until release closes.
 type heldOOMStats struct {
 	fakeStats
 	calls   atomic.Int32

@@ -91,10 +91,6 @@ def test_access_matrix(
     assert_response(resp, method, path, user_kind, expected)
 
 
-# PUT /manage/admin/user-group/{id}/permissions is admin-only (not
-# MANAGE_USER_GROUPS) to prevent privilege escalation: a group manager
-# could otherwise grant their own group any toggleable permission. Gated
-# on FULL_ADMIN_PANEL_ACCESS, so MANAGE_USER_GROUPS holders are denied here.
 _SET_PERMISSIONS_USER_KINDS: list[tuple[str, str]] = [
     ("admin", "allowed"),
     ("holder", "denied"),
@@ -122,12 +118,6 @@ def test_set_permissions_requires_full_admin(
     assert_response(resp, method, path, user_kind, expected)
 
 
-# ---------------------------------------------------------------------------
-# Sharing resources into a group. MANAGE_USER_GROUPS implies only the reads, while the
-# resource-side gates ask for MANAGE_AGENTS / MANAGE_DOCUMENT_SETS / MANAGE_CONNECTORS.
-# ---------------------------------------------------------------------------
-
-
 @pytest.fixture
 def target_group(permission_admin_user: DATestUser) -> DATestUserGroup:
     """A group ``holder_user`` administers but does not belong to — global authority,
@@ -136,7 +126,6 @@ def target_group(permission_admin_user: DATestUser) -> DATestUserGroup:
         name=f"share-target-{uuid4()}",
         user_performing_action=permission_admin_user,
     )
-    # create returns mid-sync, and the membership endpoints refuse a syncing group
     UserGroupManager.wait_for_sync(
         user_performing_action=permission_admin_user,
         user_groups_to_check=[group],
@@ -156,7 +145,6 @@ def test_global_holder_shares_agent_it_does_not_own(
     holder_user: DATestUser,
     target_group: DATestUserGroup,
 ) -> None:
-    # Was refused as if scoped: editable-only lookup plus a MANAGE_AGENTS share gate.
     agent = PersonaManager.create(
         user_performing_action=permission_admin_user, is_public=False
     )
@@ -199,8 +187,6 @@ def test_global_holder_sees_private_connector_in_picker(
     holder_user: DATestUser,
     target_group: DATestUserGroup,
 ) -> None:
-    # The cc_pair filter bypassed only for MANAGE_CONNECTORS, so private pairs the
-    # holder isn't a member of vanished from the picker.
     cc_pair = CCPairManager.create_from_scratch(
         user_performing_action=permission_admin_user,
         access_type=AccessType.PRIVATE,
@@ -222,8 +208,6 @@ def test_global_holder_shares_document_set(
     holder_user: DATestUser,
     target_group: DATestUserGroup,
 ) -> None:
-    # PUBLIC so check_if_cc_pairs_are_owned_by_groups passes without first attaching
-    # the connector to the group.
     cc_pair = CCPairManager.create_from_scratch(
         user_performing_action=permission_admin_user,
         access_type=AccessType.PUBLIC,
@@ -247,11 +231,6 @@ def test_global_holder_shares_document_set(
     assert resp.status_code == 200, resp.text
     snapshot = _group_snapshot(target_group.id, permission_admin_user)
     assert doc_set.id in {document_set.id for document_set in snapshot.document_sets}
-
-
-# ---------------------------------------------------------------------------
-# Privilege amplification. The seeded "Admin" group grants FULL_ADMIN_PANEL_ACCESS.
-# ---------------------------------------------------------------------------
 
 
 def _effective_permissions(user: DATestUser) -> list[str]:
@@ -278,11 +257,9 @@ def test_holder_cannot_add_self_to_admin_group(
     )
     assert resp.status_code == 403, resp.text
 
-    # 403 alone isn't enough — prove the grant never landed
     assert Permission.FULL_ADMIN_PANEL_ACCESS.value not in _effective_permissions(
         holder_user
     )
-    # ...and that this probe can see the grant when it really is there
     assert Permission.FULL_ADMIN_PANEL_ACCESS.value in _effective_permissions(
         permission_admin_user
     )
@@ -355,7 +332,6 @@ def test_holder_cannot_touch_the_basic_group(
     )
     assert patched.status_code == 403, patched.text
 
-    # holder is already in Basic, so this is add-users' no-op path: still gated, not 200
     added = call_endpoint(
         "POST",
         f"/manage/admin/user-group/{basic.id}/add-users",

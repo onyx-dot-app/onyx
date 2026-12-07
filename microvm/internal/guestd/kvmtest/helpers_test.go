@@ -34,7 +34,7 @@ import (
 const (
 	daemonPort = 52
 	vmMemMiB   = 2048
-	scratchGiB = 2 // the image is 1 GiB: Init grows it
+	scratchGiB = 2
 )
 
 type env struct {
@@ -64,14 +64,11 @@ func loadEnv(t *testing.T) env {
 	return env{
 		FCBin: get("KVM_FC_BIN", "/opt/craft-fc/firecracker"), ImgDir: get("KVM_IMG_DIR", "/opt/craft-fc-test/img"),
 		WorkDir: get("KVM_WORK_DIR", "/var/lib/guestd-kvm"), VMs: n, RestoreGap: gap,
-		// The Craft root drive (deployment/craft-fc/rootfs).
 		BootArgs:     get("KVM_BOOT_ARGS", "console=ttyS0 reboot=k panic=1 pci=off init=/sbin/craft-init"),
 		TemplateArgs: get("KVM_TEMPLATE_ARGS", "craft.scratch=defer"),
 	}
 }
 
-// vm is one Firecracker process. Paths in its config are relative to dir,
-// so a snapshot taken in one dir restores in another.
 type vm struct {
 	dir  string
 	cmd  *exec.Cmd
@@ -95,9 +92,6 @@ func (v *vm) console() string {
 	return string(raw)
 }
 
-// prepareDir links the kernel, the root disk and the managed disk (if the
-// image dir has managed-empty.ext4), and makes a scratch disk of scratchGiB
-// from the empty 1 GiB image.
 func prepareDir(t *testing.T, e env, name string) string {
 	t.Helper()
 	dir := filepath.Join(e.WorkDir, name)
@@ -141,8 +135,6 @@ func startFC(t *testing.T, e env, dir string, args ...string) *vm {
 	return v
 }
 
-// bootVM cold boots a VM from a config file. Drive order: rootfs (vda),
-// scratch (vdb), managed (vdc, read-only).
 func bootVM(t *testing.T, e env, name, extraArgs string) *vm {
 	t.Helper()
 	dir := prepareDir(t, e, name)
@@ -166,9 +158,7 @@ func bootVM(t *testing.T, e env, name, extraArgs string) *vm {
 	return startFC(t, e, dir, "--config-file", "config.json")
 }
 
-// fcAPI calls the Firecracker API of a VM.
 func fcAPI(ctx context.Context, dir, method, path string, body any) error {
-	// Firecracker allows few API connections: no keep-alive.
 	hc := &http.Client{Transport: &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		var d net.Dialer
 		return d.DialContext(ctx, "unix", filepath.Join(dir, "api.sock"))
@@ -195,7 +185,6 @@ func fcAPI(ctx context.Context, dir, method, path string, body any) error {
 	return nil
 }
 
-// waitAPI waits for the Firecracker API socket.
 func waitAPI(ctx context.Context, dir string) error {
 	for {
 		if err := fcAPI(ctx, dir, http.MethodGet, "/", nil); err == nil {
@@ -209,7 +198,6 @@ func waitAPI(ctx context.Context, dir string) error {
 	}
 }
 
-// dialVsock opens a host-initiated vsock stream ("CONNECT <port>").
 func dialVsock(ctx context.Context, uds string, port uint32) (net.Conn, error) {
 	var d net.Dialer
 	c, err := d.DialContext(ctx, "unix", uds)
@@ -223,7 +211,6 @@ func dialVsock(ctx context.Context, uds string, port uint32) (net.Conn, error) {
 		_ = c.Close()
 		return nil, err
 	}
-	// Read the ack one byte at a time so no gRPC bytes are buffered away.
 	var line []byte
 	b := make([]byte, 1)
 	for {
@@ -252,7 +239,6 @@ func newConn(v *vm) (*grpc.ClientConn, error) {
 		grpc.WithTransportCredentials(insecure.NewCredentials()))
 }
 
-// client opens a gRPC connection to the guest daemon of v.
 func client(t *testing.T, v *vm) (pb.SandboxdClient, *grpc.ClientConn) {
 	t.Helper()
 	conn, err := newConn(v)
@@ -263,7 +249,6 @@ func client(t *testing.T, v *vm) (pb.SandboxdClient, *grpc.ClientConn) {
 	return pb.NewSandboxdClient(conn), conn
 }
 
-// waitHealth calls Health on fresh connections until it answers.
 func waitHealth(ctx context.Context, v *vm) (*pb.HealthResponse, error) {
 	for {
 		conn, err := newConn(v)
@@ -302,7 +287,6 @@ func initRequest(sandboxID string) *pb.InitRequest {
 	}
 }
 
-// keyInit sets the key, as the node agent does at Create, then runs Init.
 func keyInit(ctx context.Context, c pb.SandboxdClient, key string, r *pb.InitRequest) (*pb.InitResponse, error) {
 	if _, err := c.SetKey(ctx, &pb.SetKeyRequest{Key: key}); err != nil {
 		return nil, err

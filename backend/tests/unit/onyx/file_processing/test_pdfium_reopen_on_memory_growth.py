@@ -47,7 +47,5 @@ def test_growth_past_the_budget_reopens_before_every_page() -> None:
     grown = 100 * MIB + PDFIUM_REOPEN_RSS_GROWTH_BYTES + 1
     text, opens = _extract_with_rss(100 * MIB, grown)
 
-    # The baseline stays at the first open, so both pages reopen. A baseline
-    # that reset after the first reopen would open only twice.
     assert opens == 3
     assert "Page one content" in text and "Page two content" in text

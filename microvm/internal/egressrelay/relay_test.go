@@ -137,7 +137,6 @@ func TestClientCloseClosesUpstream(t *testing.T) {
 	addr := startRelay(t, r)
 	c := dial(t, addr)
 	roundTrip(t, c, []byte("x"))
-	// A half-close from the client ends the whole pair (vsock has no half-close).
 	_ = c.(*net.TCPConn).CloseWrite()
 	u.waitEnded(t, 1)
 	waitLive(t, r, 0)
@@ -181,7 +180,6 @@ func TestResetClosesLiveConnections(t *testing.T) {
 	}
 	u.waitEnded(t, 3)
 	waitLive(t, r, 0)
-	// New connections still work.
 	roundTrip(t, dial(t, addr), []byte("after reset"))
 }
 
@@ -192,8 +190,6 @@ func TestConnectionCap(t *testing.T) {
 	c1, c2 := dial(t, addr), dial(t, addr)
 	roundTrip(t, c1, []byte("1"))
 	roundTrip(t, c2, []byte("2"))
-	// The relay resets a client above the cap at once. The RST can arrive
-	// before connect returns, so the dial itself may fail.
 	if c3, err := net.Dial("tcp", addr); err == nil {
 		defer func() { _ = c3.Close() }()
 		_ = c3.SetReadDeadline(time.Now().Add(5 * time.Second))
@@ -219,7 +215,6 @@ func TestUpstreamDownClosesClient(t *testing.T) {
 	}
 }
 
-// flakyListener fails Accept a few times with a transient error.
 type flakyListener struct {
 	net.Listener
 	mu    sync.Mutex

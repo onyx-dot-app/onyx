@@ -69,8 +69,6 @@ def _integration_tools(
         db_session,
         integration=integration,
         actions=actions,
-        # An MCP server has no actions until someone signs in. Its default
-        # policy then decides whether the user is asked to connect.
         action_keys=[action.key for action in actions] or [DEFAULT_ACTION_KEY],
         user_id=acting_user.id if acting_user else None,
         link_settings=link_settings,
@@ -105,8 +103,6 @@ def _integration_tools(
             or (isinstance(config, ApiConfig) and not config.shape.has_chat_tools)
         ):
             return []
-        # An MCP server or a preset, OpenAPI or GraphQL app: one tool that
-        # asks the user to connect.
         return [
             AppConnectTool(
                 integration_id=integration.id,
@@ -118,7 +114,6 @@ def _integration_tools(
         ]
 
     def approval_for(action_key: str) -> ToolApprovalScope | None:
-        # Ask is left only in an interactive run.
         if policies.get(action_key) is EffectivePolicy.ASK:
             return ToolApprovalScope(
                 integration_id=integration.id, action_id=action_key
@@ -216,7 +211,6 @@ def build_integration_chat_tools(
                 config=config,
             )
         except Exception:
-            # One broken integration does not stop the turn.
             logger.exception(
                 "Could not build the chat tools of integration %s", integration_id
             )

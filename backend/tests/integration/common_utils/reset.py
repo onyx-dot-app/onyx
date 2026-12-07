@@ -51,7 +51,6 @@ def _run_migrations(
     revision: str = "head",
     schema: str = "public",
 ) -> None:
-    # hide info logs emitted during migration
     alembic_logger = logging.getLogger("alembic")
     level = alembic_logger.level
     alembic_logger.setLevel(logging.CRITICAL)
@@ -63,10 +62,8 @@ def _run_migrations(
         alembic_cfg.cmd_opts = SimpleNamespace()  # ty: ignore[invalid-assignment]
         alembic_cfg.cmd_opts.x = [f"schema={schema}"]  # ty: ignore[invalid-assignment]
 
-        # env.py ignores sqlalchemy.url and reads this attribute instead.
         alembic_cfg.attributes[ALEMBIC_TARGET_URL_ATTRIBUTE] = database_url
 
-        # Run the migration
         if direction == "upgrade":
             command.upgrade(alembic_cfg, revision)
         elif direction == "downgrade":
@@ -99,10 +96,9 @@ def downgrade_postgres(
             port=POSTGRES_PORT,
             application_name="downgrade_postgres",
         )
-        conn.autocommit = True  # Need autocommit for dropping schema
+        conn.autocommit = True
         cur = conn.cursor()
 
-        # Close any existing connections to the schema before dropping
         cur.execute(f"""
             SELECT pg_terminate_backend(pg_stat_activity.pid)
             FROM pg_stat_activity
@@ -111,11 +107,9 @@ def downgrade_postgres(
             AND pid <> pg_backend_pid();
         """)
 
-        # Drop and recreate the public schema - this removes ALL objects
         cur.execute(f"DROP SCHEMA {schema} CASCADE;")
         cur.execute(f"CREATE SCHEMA {schema};")
 
-        # Restore default privileges
         cur.execute(f"GRANT ALL ON SCHEMA {schema} TO postgres;")
         cur.execute(f"GRANT ALL ON SCHEMA {schema} TO public;")
 
@@ -124,7 +118,6 @@ def downgrade_postgres(
 
         return
 
-    # Downgrade to base
     conn_str = build_connection_string(
         db=database,
         user=POSTGRES_USER,
@@ -164,7 +157,6 @@ def drop_multitenant_postgres(
     database: str = "postgres",
 ) -> None:
     """Reset the Postgres database."""
-    # this seems to hang due to locking issues, so run with a timeout with a few retries
     NUM_TRIES = 10
     TIMEOUT = 40
     success = False
@@ -214,7 +206,6 @@ def drop_multitenant_postgres_task(dbname: str) -> None:
     cur = conn.cursor()
 
     logger.info("Selecting tenant schemas.")
-    # Get all tenant schemas
     cur.execute("""
         SELECT schema_name
         FROM information_schema.schemata
@@ -222,10 +213,8 @@ def drop_multitenant_postgres_task(dbname: str) -> None:
         """)
     tenant_schemas = cur.fetchall()
 
-    # Drop all tenant schemas
     logger.info("Dropping all tenant schemas.")
     for schema in tenant_schemas:
-        # Close any existing connections to the schema before dropping
         cur.execute("""
             SELECT pg_terminate_backend(pg_stat_activity.pid)
             FROM pg_stat_activity
@@ -237,7 +226,6 @@ def drop_multitenant_postgres_task(dbname: str) -> None:
         schema_name = schema[0]
         cur.execute(f'DROP SCHEMA "{schema_name}" CASCADE')
 
-    # Drop tables in the public schema
     logger.info("Selecting public schema tables.")
     cur.execute("""
         SELECT tablename FROM pg_tables
@@ -281,8 +269,6 @@ def _admin_connection() -> psycopg2.extensions.connection:
 
 def _ensure_reset_template(database: str) -> str:
     head = ScriptDirectory.from_config(alembic_config()).get_current_head()
-    # Postgres caps names at 63 bytes. Databases that share this prefix can
-    # share a template: every template holds the same migrated schema.
     short_name = database.encode()[:30].decode(errors="ignore")
     prefix = f"{short_name}_reset_"
     template = f"{prefix}{head}"
@@ -319,7 +305,6 @@ def _ensure_reset_template(database: str) -> str:
 
 def restore_postgres_from_template() -> None:
     """Replace POSTGRES_DB with a copy of a database migrated to head."""
-    # FORCE kills open app connections; the engines reconnect through pre-ping.
     database = _target_database()
     template = _ensure_reset_template(database)
 
@@ -346,16 +331,12 @@ def reset_postgres() -> None:
     with get_session_with_current_tenant() as db_session:
         setup_postgres(db_session)
         _seed_dev_license_if_set(db_session)
-        # Promote the FUTURE search-settings row (danswer_chunk_<model>) to
-        # PRESENT so secondary_search_settings is None and the api_server
-        # doesn't have to perform the swap mid-request.
         check_and_perform_index_swap(db_session)
 
 
 def _reset_postgres_schema_private() -> None:
     database = _target_database()
     config_name = "schema_private"
-    # this seems to hang due to locking issues, so run with a timeout with a few retries
     NUM_TRIES = 10
     TIMEOUT = 40
     success = False

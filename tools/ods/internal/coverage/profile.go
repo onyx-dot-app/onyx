@@ -54,8 +54,6 @@ func (p Profile) Total() float64 {
 	return float64(covered) / float64(total) * 100
 }
 
-// block identifies one coverage block. The same block can appear more than once
-// in a profile, so blocks are merged by this key before counting.
 type block struct {
 	pkg  string
 	span string
@@ -156,8 +154,6 @@ func parseProfileLine(line, modulePath string) (block, int, int, error) {
 	}, numStmts, count, nil
 }
 
-// relativePackage converts a full import path into a path relative to the
-// module root. Paths outside the module are returned unchanged.
 func relativePackage(importPath, modulePath string) string {
 	if modulePath == "" || importPath == modulePath {
 		if importPath == modulePath {

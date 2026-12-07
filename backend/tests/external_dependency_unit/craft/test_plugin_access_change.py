@@ -91,7 +91,6 @@ def _group_row(
     [
         ("admin", False, None),
         ("admin", True, None),
-        # Group settings need organization-wide MANAGE_PLUGINS.
         ("manager", True, OnyxErrorCode.INSUFFICIENT_PERMISSIONS),
         ("manager", False, OnyxErrorCode.INSUFFICIENT_PERMISSIONS),
         ("manager_shared_outside", False, OnyxErrorCode.INSUFFICIENT_PERMISSIONS),

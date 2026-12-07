@@ -10,7 +10,6 @@ import (
 	"testing"
 )
 
-// createTestPNG creates a solid-color PNG file at the given path.
 func createTestPNG(t *testing.T, path string, width, height int, c color.Color) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
@@ -32,7 +31,6 @@ func createTestPNG(t *testing.T, path string, width, height int, c color.Color) 
 	}
 }
 
-// createTestPNGWithBlock creates a PNG with a colored block at the specified position.
 func createTestPNGWithBlock(t *testing.T, path string, width, height int, bg, block color.Color, bx, by, bw, bh int) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
@@ -94,9 +92,7 @@ func TestCompare_DifferentImages(t *testing.T) {
 	white := color.RGBA{R: 255, G: 255, B: 255, A: 255}
 	red := color.RGBA{R: 255, G: 0, B: 0, A: 255}
 
-	// Baseline: all white
 	createTestPNG(t, baselinePath, 100, 100, white)
-	// Current: white with a 10x10 red block (100 pixels different)
 	createTestPNGWithBlock(t, currentPath, 100, 100, white, red, 0, 0, 10, 10)
 
 	result, err := Compare(baselinePath, currentPath, 0.2)
@@ -123,14 +119,12 @@ func TestCompare_SubtleDifferenceBelowThreshold(t *testing.T) {
 	baselinePath := filepath.Join(dir, "baseline.png")
 	currentPath := filepath.Join(dir, "current.png")
 
-	// Two very similar colors -- difference of 10 on one channel
 	c1 := color.RGBA{R: 200, G: 200, B: 200, A: 255}
 	c2 := color.RGBA{R: 210, G: 200, B: 200, A: 255}
 
 	createTestPNG(t, baselinePath, 10, 10, c1)
 	createTestPNG(t, currentPath, 10, 10, c2)
 
-	// Threshold 0.2 = 51 pixel value difference. 10 < 51, so should be unchanged.
 	result, err := Compare(baselinePath, currentPath, 0.2)
 	if err != nil {
 		t.Fatalf("Compare failed: %v", err)
@@ -151,18 +145,17 @@ func TestCompare_DifferentSizes(t *testing.T) {
 
 	white := color.RGBA{R: 255, G: 255, B: 255, A: 255}
 	createTestPNG(t, baselinePath, 100, 100, white)
-	createTestPNG(t, currentPath, 100, 120, white) // Taller
+	createTestPNG(t, currentPath, 100, 120, white)
 
 	result, err := Compare(baselinePath, currentPath, 0.2)
 	if err != nil {
 		t.Fatalf("Compare failed: %v", err)
 	}
 
-	// The extra 20 rows (2000 pixels) should be "different" (white vs transparent/zero)
 	if result.Status != StatusChanged {
 		t.Errorf("expected StatusChanged for different sizes, got %s", result.Status)
 	}
-	if result.TotalPixels != 12000 { // 100*120
+	if result.TotalPixels != 12000 {
 		t.Errorf("expected 12000 total pixels, got %d", result.TotalPixels)
 	}
 }

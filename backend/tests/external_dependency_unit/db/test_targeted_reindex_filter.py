@@ -68,7 +68,6 @@ def cc_pair(
         cleanup_cc_pair(db_session, pair)
 
 
-# A finished attempt always has the window docfetching set.
 _POLL_RANGE_START = datetime(2026, 1, 1, tzinfo=timezone.utc)
 _POLL_RANGE_END = datetime(2026, 1, 2, tzinfo=timezone.utc)
 
@@ -243,7 +242,6 @@ def test_fence_blocks_second_full_run_but_ignores_targeted(
         targeted_reindex_job_id=job.id,
     )
 
-    # A second full run gets blocked by the in-progress full run.
     blocked = IndexingCoordination.try_create_index_attempt(
         db_session=db_session,
         cc_pair_id=cc_pair.id,

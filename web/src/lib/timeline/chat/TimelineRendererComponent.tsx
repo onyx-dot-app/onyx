@@ -27,7 +27,6 @@ export interface TimelineRendererResult extends RendererResult {
   timelineLayout: "timeline" | "content";
 }
 
-// All renderers return an array of results
 export type TimelineRendererOutput = TimelineRendererResult[];
 
 export interface TimelineRendererComponentProps {
@@ -55,8 +54,6 @@ export interface TimelineRendererComponentProps {
   children: (result: TimelineRendererOutput) => JSX.Element;
 }
 
-// Custom comparison function to prevent unnecessary re-renders
-// Only re-render if meaningful changes occur
 function arePropsEqual(
   prev: TimelineRendererComponentProps,
   next: TimelineRendererComponentProps
@@ -112,7 +109,6 @@ export const TimelineRendererComponent = React.memo(
       ]);
     }
 
-    // Helper to add timeline context to a result
     const enhanceResult = (result: RendererResult): TimelineRendererResult => ({
       ...result,
       isExpanded,

@@ -11,7 +11,6 @@ import {
 } from "@/state/ComposerToolsProvider";
 import { makeComposerTools } from "@/state/__tests__/fixtures";
 
-// These reach MMKV, which jest can't load; the suite only needs the context the provider supplies.
 jest.mock("@/state/storage");
 jest.mock("@/api/settings", () => ({ useWorkspaceSettings: jest.fn() }));
 jest.mock("@/hooks/useAgentPreferences", () => ({
@@ -48,7 +47,6 @@ function renderSelector(overrides: Partial<ComposerTools> = {}) {
     ...overrides,
   });
   render(
-    // The popover renders through the portal host that app/_layout.tsx mounts at the root.
     <ComposerToolsProvider value={value}>
       <ModelSelector />
       <PortalHost />
@@ -79,13 +77,7 @@ describe("ModelSelector", () => {
   });
 });
 
-/*
- * Exercised directly instead of through the trigger. The panel only mounts once the primitive
- * has measured the trigger, and the test renderer reports no layout for it to measure.
- */
 describe("ModelList", () => {
-  // The Popover root is here because each row dismisses the panel on press. It renders its
-  // children whether or not the panel is open, so the list is still reachable.
   function renderList(options: ModelOption[] = [luna, claude]) {
     const onSelect = jest.fn();
     render(

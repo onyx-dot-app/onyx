@@ -11,7 +11,6 @@ jest.mock("next/navigation", () => ({
   ).nextNavigationMock,
   usePathname: () => "/app/settings/account",
 }));
-// Keep SWRConfig for the test providers; only the hook is stubbed.
 jest.mock("swr", () => ({
   ...jest.requireActual("swr"),
   __esModule: true,
@@ -40,8 +39,6 @@ const mockUseLanguageModels = useLanguageModels as jest.MockedFunction<
 >;
 const mockUseSettings = useSettings as jest.MockedFunction<typeof useSettings>;
 
-// The user provider mock has no permissions, so nothing else opens the tab:
-// no tokens, no OAuth provider, no federated connectors, no visible model.
 describe("settings sidebar, 3rd Party Access tab", () => {
   beforeEach(() => {
     jest.clearAllMocks();

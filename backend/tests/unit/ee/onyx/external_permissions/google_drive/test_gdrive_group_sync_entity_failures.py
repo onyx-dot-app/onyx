@@ -118,7 +118,6 @@ def test_failing_google_group_is_skipped_whole_and_reported() -> None:
     }
     assert "bad@a.com" not in groups
     assert groups["good@a.com"] == {"alice@a.com"}
-    # The drive grants the failed group too, but only the readable members land.
     assert groups[_DRIVE_ID] == {"alice@a.com", "carol@a.com"}
 
 

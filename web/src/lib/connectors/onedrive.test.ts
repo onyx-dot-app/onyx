@@ -101,7 +101,6 @@ describe("OneDrive connector metadata", () => {
       throw new Error("SharePoint sites field is required");
     }
 
-    // The config holds the message key; the message links the OneDrive docs.
     expect(sitesField.description).toBe(
       "connectors.sharepoint.fields.sites.description"
     );

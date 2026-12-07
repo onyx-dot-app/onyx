@@ -14,8 +14,6 @@ _SCRIPT: Path = (
     / "onyx/server/features/sandbox/image/firewall-init.sh"
 )
 
-# This command substitute stores installed rules. A dropped rule therefore
-# fails the script's real verification, rather than a mocked verification.
 _COMMAND: str = r"""
 import json
 import os

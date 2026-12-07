@@ -52,7 +52,6 @@ def test_timeout_is_enforced_and_child_reaped() -> None:
     started = time.monotonic()
     with pytest.raises(IsolatedProcessTimeout):
         run_in_isolated_process(time.sleep, 30, timeout=1)
-    # returns near the timeout, not after the full 30s sleep
     assert time.monotonic() - started < 15
 
 

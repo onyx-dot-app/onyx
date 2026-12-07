@@ -39,8 +39,6 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# Fields requested from content/list. Includes `template`/`properties` so the body is
-# returned inline (no per-item content/get / N+1).
 _CONTENT_FIELDS = (
     "items(id,uid,type,customContentType,canonicalUrl,link,url,title,slug,status,"
     "updatedAt,publicationDate,metadata,instance,authorId,authorDetails(email),"
@@ -52,9 +50,6 @@ _CONTENT_FIELDS = (
 _SLIM_FIELDS = "items(id,uid,status),cursor,more"
 _SLIM_PAGE_SIZE = 100
 
-# Only published content is ingested. The API-side `status` filter in
-# `_list_body` is not trusted on its own — enforce LIVE per item too, on both
-# the indexing and the pruning path (so content leaving LIVE gets pruned).
 _LIVE_STATUS = "LIVE"
 
 
@@ -63,7 +58,6 @@ def _is_live(content: dict[str, Any]) -> bool:
 
 
 def _epoch_to_dt(epoch: float) -> datetime | None:
-    # Values too large to be plausible seconds (>1e11 ≈ year 5138) are milliseconds.
     if epoch > 1e11:
         epoch /= 1000.0
     try:
@@ -73,9 +67,6 @@ def _epoch_to_dt(epoch: float) -> datetime | None:
 
 
 def _parse_dt(value: Any) -> datetime | None:
-    # LumApps returns ISO-8601 timestamps in practice, but tolerate numeric epochs
-    # (seconds or milliseconds) as well: an unparseable value would silently disable
-    # the incremental early-break and force a full re-scan on every run.
     if isinstance(value, bool):
         return None
     if isinstance(value, (int, float)):
@@ -121,20 +112,16 @@ class LumAppsConnector(CheckpointedConnector[LumAppsCheckpoint], SlimConnector):
         self.instance_ids = instance_ids or None
         self.custom_content_types = custom_content_types or None
         self.lang = lang or "en"
-        self.batch_size = min(batch_size, 100)  # LumApps maxResults cap
+        self.batch_size = min(batch_size, 100)
 
         self._client: OnyxLumApps | None = None
         self._application_id: str | None = None
         self._api_key: str | None = None
         self._service_user: str | None = None
 
-        # Lazy metadata-label resolution caches (kept on the instance, NOT the checkpoint).
-        self._label_map: dict[
-            str, tuple[str, str]
-        ] = {}  # value id -> (family_key, label)
-        self._family_name_cache: dict[str, str] = {}  # family id -> family name
+        self._label_map: dict[str, tuple[str, str]] = {}
+        self._family_name_cache: dict[str, str] = {}
 
-    # ---------------------------------------------------------------- credentials
     def load_credentials(self, credentials: dict[str, Any]) -> dict[str, Any] | None:
         self._application_id = credentials["lumapps_application_id"]
         self._api_key = credentials["lumapps_api_key"]
@@ -145,9 +132,6 @@ class LumAppsConnector(CheckpointedConnector[LumAppsCheckpoint], SlimConnector):
     def _get_client(self) -> OnyxLumApps:
         if self._client is not None:
             return self._client
-        # The client exchanges the application id + API key via HTTP Basic when
-        # minting tokens; over plain http those credentials would travel in
-        # cleartext. LumApps is SaaS-only, so https is always available.
         if not self.base_url.lower().startswith("https://"):
             raise ConnectorValidationError(
                 "LumApps base URL must use https:// (credentials are sent with "
@@ -179,14 +163,12 @@ class LumAppsConnector(CheckpointedConnector[LumAppsCheckpoint], SlimConnector):
                 )
             raise ConnectorValidationError(str(e))
 
-    # ----------------------------------------------------------------- checkpoint
     def build_dummy_checkpoint(self) -> LumAppsCheckpoint:
         return LumAppsCheckpoint(has_more=True, cursor=None)
 
     def validate_checkpoint_json(self, checkpoint_json: str) -> LumAppsCheckpoint:
         return LumAppsCheckpoint.model_validate_json(checkpoint_json)
 
-    # ---------------------------------------------------------------- list helper
     def _list_body(
         self,
         cursor: str | None = None,
@@ -208,7 +190,6 @@ class LumAppsConnector(CheckpointedConnector[LumAppsCheckpoint], SlimConnector):
             body["cursor"] = cursor
         return body
 
-    # --------------------------------------------------------------- label resolve
     def _family_name(self, family_id: str, client: OnyxLumApps) -> str:
         if family_id in self._family_name_cache:
             return self._family_name_cache[family_id]
@@ -241,8 +222,6 @@ class LumAppsConnector(CheckpointedConnector[LumAppsCheckpoint], SlimConnector):
             value_label = pick_lang(meta.get("name"), self.lang)
             family_id = str(meta.get("familyKey") or meta.get("parent") or "")
             family_name = self._family_name(family_id, client) if family_id else ""
-            # Non-Latin family names slugify to nothing; fall back to the stable
-            # family id so distinct families never collapse into one key.
             fallback_key = f"metadata_{family_id}" if family_id else "metadata"
             self._label_map[metadata_id] = (
                 slugify_family_key(family_name, fallback=fallback_key),
@@ -250,7 +229,6 @@ class LumAppsConnector(CheckpointedConnector[LumAppsCheckpoint], SlimConnector):
             )
         return resolve_metadata_labels(metadata_ids, self._label_map)
 
-    # ---------------------------------------------------------------- to-document
     def _content_to_document(
         self, content: dict[str, Any], client: OnyxLumApps
     ) -> Document:
@@ -290,7 +268,6 @@ class LumAppsConnector(CheckpointedConnector[LumAppsCheckpoint], SlimConnector):
             metadata=metadata,
         )
 
-    # --------------------------------------------------------------- checkpointed
     def load_from_checkpoint(
         self,
         start: SecondsSinceUnixEpoch,
@@ -307,12 +284,8 @@ class LumAppsConnector(CheckpointedConnector[LumAppsCheckpoint], SlimConnector):
 
         for content in items:
             updated_at = _parse_dt(content.get("updatedAt"))
-            # content/list is sorted by -updatedAt, so once we cross below the poll
-            # window start there is nothing newer left → stop (incremental early-break).
             if updated_at is not None and updated_at < start_dt:
                 return LumAppsCheckpoint(has_more=False, cursor=None)
-            # skip anything updated after the window end (newest-first ordering puts
-            # these at the top; a failed-attempt retry can use an earlier end).
             if updated_at is not None and updated_at > end_dt:
                 continue
             if not _is_live(content):
@@ -337,17 +310,12 @@ class LumAppsConnector(CheckpointedConnector[LumAppsCheckpoint], SlimConnector):
             return LumAppsCheckpoint(has_more=True, cursor=next_cursor)
         return LumAppsCheckpoint(has_more=False, cursor=None)
 
-    # ----------------------------------------------------------------------- slim
     def retrieve_all_slim_docs(
         self,
         start: SecondsSinceUnixEpoch | None = None,  # noqa: ARG002 (full-state enum)
         end: SecondsSinceUnixEpoch | None = None,  # noqa: ARG002
         callback: IndexingHeartbeatInterface | None = None,
     ) -> GenerateSlimDocumentOutput:
-        # Enumerate the SAME scope that indexing covers (LIVE content for the configured
-        # instances/content-types) so pruning never deletes validly-indexed docs.
-        # The client raises on any non-200, so a partial enumeration aborts (never a
-        # truncated set) — required for safe pruning.
         client = self._get_client()
         cursor: str | None = None
         while True:

@@ -63,7 +63,6 @@ type CraftFCPins struct {
 }
 
 var (
-	// kernel6.18-<v>, microvm-kernel6.18-<v> or microvm-kernel-<v>.
 	kernelTagRe   = regexp.MustCompile(`^(microvm-kernel|kernel)(\d+\.\d+)?-((\d+)\.(\d+)\.\d+-[0-9.]+\.amzn2023)$`)
 	fcVersionRe   = regexp.MustCompile(`^v?(\d+\.\d+\.\d+)$`)
 	alasTitleRe   = regexp.MustCompile(`^(ALAS2023-\d+-\d+) \(([a-z]+)\): (.+)$`)
@@ -90,7 +89,6 @@ func ReadCraftFCPins(path string) (CraftFCPins, error) {
 		}
 	}
 	m := kernelTagRe.FindStringSubmatch(args["KERNEL_TAG"])
-	// The package tag always names its series; only microvm-kernel may omit it.
 	if m == nil || (m[2] == "" && m[1] == "kernel") || (m[2] != "" && m[2] != m[4]+"."+m[5]) {
 		return CraftFCPins{}, fmt.Errorf("%s: KERNEL_TAG %q is not a kernel<series>-<version>.amzn2023 or microvm-kernel-<version>.amzn2023 tag", path, args["KERNEL_TAG"])
 	}
@@ -174,8 +172,6 @@ type alasFeed struct {
 	} `xml:"channel>item"`
 }
 
-// kernelFindings reports each AL2023 advisory for the kernel package whose
-// fixed version is newer than the pin.
 func kernelFindings(client *http.Client, feedURL string, pins CraftFCPins) ([]Finding, error) {
 	body, _, err := httpGet(client, feedURL, nil)
 	if err != nil {
@@ -206,9 +202,6 @@ func kernelFindings(client *http.Client, feedURL string, pins CraftFCPins) ([]Fi
 		if compareNumeric(fixed[1], pins.KernelVersion) <= 0 {
 			continue
 		}
-		// The CVEs go in the title, not in Aliases: an advisory bundles
-		// independent CVEs, and an allowlist entry for one alias would
-		// suppress them all.
 		findings = append(findings, Finding{
 			ID:        m[1],
 			Ecosystem: EcosystemCraftFC,
@@ -226,7 +219,6 @@ func kernelFindings(client *http.Client, feedURL string, pins CraftFCPins) ([]Fi
 	return findings, nil
 }
 
-// alasSeverity maps an Amazon Linux severity to a Severity.
 func alasSeverity(s string) Severity {
 	switch s {
 	case "critical":
@@ -257,8 +249,6 @@ type ghAdvisory struct {
 	} `json:"vulnerabilities"`
 }
 
-// firecrackerFindings reports each Firecracker repository advisory whose
-// vulnerable range holds the pinned version.
 func firecrackerFindings(client *http.Client, url string, pins CraftFCPins) ([]Finding, error) {
 	headers := map[string]string{"Accept": "application/vnd.github+json"}
 	if token := firstNonEmpty(os.Getenv("GH_TOKEN"), os.Getenv("GITHUB_TOKEN")); token != "" {
@@ -336,7 +326,6 @@ func versionInRange(version, rng string) bool {
 		op, v := m[1], m[2]
 		switch op {
 		case ">=", ">":
-			// A lower bound with no upper bound before it matches everything above it.
 			if haveLower && aboveLower() {
 				return true
 			}
@@ -356,9 +345,6 @@ func versionInRange(version, rng string) bool {
 	return haveLower && aboveLower()
 }
 
-// compareNumeric compares the numeric fields of two versions, split on "."
-// and "-". A non-numeric field ends the comparison, so 6.18.25-57.115.amzn2023
-// compares as 6.18.25-57.115.
 func compareNumeric(a, b string) int {
 	fa, fb := numericFields(a), numericFields(b)
 	for i := 0; i < len(fa) || i < len(fb); i++ {

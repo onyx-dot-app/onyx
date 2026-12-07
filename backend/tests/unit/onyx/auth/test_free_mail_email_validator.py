@@ -86,7 +86,6 @@ class TestCuratedList:
         """The first sign-up after a restart is answered from the curated list."""
         assert blocklist.contains_email_domain("Someone@GMail.com") is True
         assert blocklist.contains_email_domain("someone@example.com") is False
-        # Join the refresh the first check started
         blocklist.refresh_now()
 
 

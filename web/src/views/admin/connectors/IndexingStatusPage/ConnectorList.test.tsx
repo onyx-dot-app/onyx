@@ -59,7 +59,6 @@ function row(
   } as IndexingConnectorRow;
 }
 
-// Ranked by the API, so two sources interleave on the page.
 const SALES = row(1, "Sales inbox", ValidSources.Gmail, {
   status: "failed",
   open_error_count: 4,
@@ -82,7 +81,6 @@ const PAGE = {
   items: [SALES, ENGINEERING, SUPPORT],
   total_items: 3,
   status_counts: STATUS_COUNTS,
-  // Confluence matches on another page only, so this page draws no Confluence group.
   source_counts: { gmail: 3, google_drive: 5, confluence: 2 },
   federated_connectors: [],
 } as unknown as IndexingConnectorsResponse;
@@ -155,14 +153,12 @@ describe("ConnectorList", () => {
     renderList();
     await loaded();
 
-    // Rows tag at 20, so the size-24 tags are the toolbar's pills.
     const pills = Array.from(
       document.querySelectorAll<HTMLElement>('.opal-badge[data-size="6"]')
     );
     const counts = pills.map((pill) =>
       Number((pill.textContent ?? "").replace(/[^\d]/g, ""))
     );
-    // running (indexing + syncing), failed, (deleting has none), scheduled, indexed, paused
     expect(counts).toEqual([9, 1, 3, 5, 4]);
   });
 

@@ -44,9 +44,6 @@ logger = setup_logger()
 
 router = APIRouter(prefix="/auth/sso")
 
-# A whole office shares one public address, so this has to clear a company
-# signing in on a Monday morning while still bounding a script walking an
-# address list. It bounds the rate of enumeration, not the possibility.
 _PER_IP_PER_HOUR = 300
 _BUCKET_SECONDS = 3600
 _REDIS_KEY_PREFIX = "sso_discovery_rate:"
@@ -61,9 +58,6 @@ class SSODiscoveryResponse(BaseModel):
 
 
 async def _enforce_discovery_rate_limit(request: Request) -> None:
-    # Single-tenant has one workspace to enumerate and runs without Redis on
-    # Onyx-lite, so the bound applies only on cloud, where it is the sole limit
-    # on address enumeration.
     if not MULTI_TENANT:
         return
 

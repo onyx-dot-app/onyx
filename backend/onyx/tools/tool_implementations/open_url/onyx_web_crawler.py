@@ -55,18 +55,12 @@ DEFAULT_MAX_WORKERS = 5
 _CLOUDFLARE_HEADER_NAMES = ("cf-ray", "cf-mitigated")
 
 
-# Failure-reason strings surfaced to the LLM. Centralized so we don't drift
-# wording across call sites and so the LLM sees consistent text to reason
-# over (e.g. "don't bother retrying this URL").
 class FailureReason:
     CLOUDFLARE_CHALLENGE = (
         "blocked by a Cloudflare bot challenge that the built-in crawler "
         "cannot solve — try a different URL or configure Firecrawl as the "
         "web content provider"
     )
-    # Generic 403 with no Cloudflare evidence. Kept distinct from
-    # CLOUDFLARE_CHALLENGE so we don't tell the LLM to "configure Firecrawl"
-    # for what's actually an auth wall, expired presigned URL, private repo, etc.
     HTTP_403_BLOCKED = (
         "upstream returned HTTP 403 — the URL likely requires authentication "
         "or is otherwise restricted from the built-in crawler"
@@ -204,20 +198,15 @@ class OnyxWebCrawler(WebContentProvider):
         self._max_pdf_size_bytes = max_pdf_size_bytes
         self._max_html_size_bytes = max_html_size_bytes
         self._playwright_fallback_enabled = playwright_fallback_enabled
-        # Per-read timeouts alone let a slow-drip server hold the worker.
         self._body_deadline_seconds = (
             body_deadline_seconds
             if body_deadline_seconds is not None
             else OPEN_URL_BODY_DEADLINE_SECONDS
         )
-        # Per-type caps are applied after sniffing; the read itself is always
-        # bounded by the larger of them.
         self._max_body_bytes = max(
             max_pdf_size_bytes or DEFAULT_MAX_PDF_SIZE_BYTES,
             max_html_size_bytes or DEFAULT_MAX_HTML_SIZE_BYTES,
         )
-        # None => resolve from the admin SSRF Protection setting per fetch (see
-        # _should_validate_ssrf); a non-None caller value pins it.
         self._validate_ssrf_override = validate_ssrf
         self._headers = {
             "User-Agent": user_agent,
@@ -295,15 +284,6 @@ class OnyxWebCrawler(WebContentProvider):
 
     def _handle_response(self, url: str, response: requests.Response) -> WebContent:
         if response.status_code >= 400:
-            # Decide separately:
-            #   - whether to attempt the Playwright fallback (broad, any 403
-            #     is cheap insurance — some sites serve JS interstitials
-            #     without CF-specific headers)
-            #   - what failure reason to surface when nothing works (strict;
-            #     only claim "Cloudflare" when we have actual CF evidence,
-            #     either headers or a CF body returned by the render. A bare
-            #     403 from e.g. a private GitHub repo or expired presigned
-            #     S3 URL gets the generic-403 reason instead).
             has_cf_signals = _has_cloudflare_signals(response)
             try_fallback = (
                 self._playwright_fallback_enabled
@@ -432,10 +412,6 @@ class OnyxWebCrawler(WebContentProvider):
             )
             return None
 
-        # If the render came back as a CF challenge interstitial, surface
-        # that as a definitive CF failure (parsing it would just leak
-        # "Just a moment..." text to the LLM). This is the one case where
-        # Playwright actually adds information vs. the original 4xx.
         if looks_like_cloudflare_challenge(rendered.html):
             logger.info(
                 "Playwright fallback rendered the Cloudflare challenge page "

@@ -22,7 +22,6 @@ import (
 	"github.com/onyx-dot-app/onyx/microvm/internal/server"
 )
 
-// obsFlags are the metrics, audit and guest log flags.
 type obsFlags struct {
 	metricsListen string
 	metricsToken  string
@@ -58,8 +57,6 @@ func (o obsFlags) check() error {
 	return nil
 }
 
-// observability holds the metrics, the audit interceptor and the guest log
-// shipper.
 type observability struct {
 	f        obsFlags
 	log      *slog.Logger
@@ -69,8 +66,6 @@ type observability struct {
 	dials    func() int
 }
 
-// newObservability wires the metrics into the Manager and the relay. Call it
-// after setupEgress and before Recover, so it sees every VM.
 func newObservability(f obsFlags, m *agent.Manager, lay jailer.Layout, stats agent.HostStats, log *slog.Logger) (*observability, error) {
 	if err := f.check(); err != nil {
 		return nil, err
@@ -110,8 +105,6 @@ func newObservability(f obsFlags, m *agent.Manager, lay jailer.Layout, stats age
 
 func (o *observability) serverOptions() []grpc.ServerOption { return o.observer.ServerOptions() }
 
-// start starts the guest log shipper and the metrics listener. Call it after
-// Recover and before the API serves.
 func (o *observability) start(ctx context.Context, svc *server.Service) error {
 	o.dials = svc.OpenDials
 	if svc.Saves != nil {

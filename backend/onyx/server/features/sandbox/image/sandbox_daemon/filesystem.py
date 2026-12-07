@@ -136,8 +136,6 @@ def list_session_directory(session_id: UUID, path: str) -> FilesystemListRespons
             and is_managed_user_library
             and not _USER_LIBRARY_LINK_TARGET.exists()
         ):
-            # Keep restored-session placeholders visible as folders while
-            # hydration recreates the managed user library target.
             is_directory = True
 
         entry_path = f"{base_path}/{name}".lstrip("/")

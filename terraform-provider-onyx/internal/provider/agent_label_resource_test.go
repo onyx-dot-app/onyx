@@ -32,7 +32,6 @@ resource "onyx_agent_label" "test" {
 				ImportStateVerify: true,
 			},
 			{
-				// A rename keeps the id.
 				Config: `
 resource "onyx_agent_label" "test" {
   name = "tf-acc-label-renamed"
@@ -56,7 +55,6 @@ resource "onyx_agent_label" "test" {
 	})
 }
 
-// testAccCaptureAttr copies one attribute of a resource in state into dst.
 func testAccCaptureAttr(name, key string, dst *string) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		rs, ok := s.RootModule().Resources[name]

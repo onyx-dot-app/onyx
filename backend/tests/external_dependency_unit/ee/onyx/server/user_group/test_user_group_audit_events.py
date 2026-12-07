@@ -42,7 +42,6 @@ def admin(db_session: Session) -> User:
 
 
 def _make_group(db_session: Session, *members: User) -> UserGroup:
-    # is_up_to_date=True: the rename/delete guards refuse a group mid-sync.
     group = UserGroup(name=f"audit-test-{uuid4().hex[:12]}", is_up_to_date=True)
     db_session.add(group)
     db_session.flush()
@@ -66,7 +65,6 @@ def _one_call(emit: MagicMock, action: AuditAction) -> dict:
 def test_permission_change_reports_the_diff(db_session: Session, admin: User) -> None:
     group = _make_group(db_session)
 
-    # Start from a known state so the second save is a genuine add-and-remove.
     set_user_group_permissions(
         group.id,
         BulkSetPermissionsRequest(
@@ -92,12 +90,9 @@ def test_permission_change_reports_the_diff(db_session: Session, admin: User) ->
     assert event["extra"]["group_name"] == group.name
     assert event["extra"]["added"] == ["manage:llms"]
     assert event["extra"]["removed"] == ["read:query_history"]
-    # Unchanged and non-toggleable grants sit on both sides and cancel.
     assert "manage:connectors" not in event["extra"]["added"]
     assert "basic" not in event["extra"]["added"] + event["extra"]["removed"]
 
-    # Re-saving the same state still emits (it is a deliberate admin action) but
-    # reports no delta, so an alert keyed on `added` stays quiet.
     with patch(_EMIT) as emit:
         set_user_group_permissions(
             group.id,

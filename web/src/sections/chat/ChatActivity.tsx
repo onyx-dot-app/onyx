@@ -1,7 +1,5 @@
 "use client";
 
-// Adapted from T3 Code (MIT, github.com/pingdotgg/t3code).
-
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useFormatter, useTranslations } from "next-intl";
@@ -91,7 +89,6 @@ function isFinished(agent: ChatSubagent): boolean {
   return finishedState(agent) !== null;
 }
 
-// A row's run counts as new when it started this long before the card mounted
 const NEW_RUN_WINDOW_MS = 10_000;
 
 interface AgentRowProps {
@@ -133,13 +130,9 @@ function AgentRow({ agent, onStop }: AgentRowProps) {
             {t(`status.${finished}`)}
           </Text>
         ) : (
-          // The Stop sits over the time, so it stays in the tab order while
-          // hidden; on a touch screen it shows in place of the time
           <div className="relative min-w-6">
             <Hoverable.Item group="chatActivityAgent" variant="appear-on-rest">
               <div className="text-end no-hover:invisible">
-                {/* Plain text: a button label animates its changes, so each
-                    tick would flash */}
                 {startedAt !== undefined && (
                   <Text
                     as="p"
@@ -166,7 +159,6 @@ function AgentRow({ agent, onStop }: AgentRowProps) {
                   tooltip={t("stopTooltip")}
                   aria-label={t("stop", { name })}
                   onClick={(event) => {
-                    // The row opens the agent
                     event.stopPropagation();
                     void onStop(agent.id);
                   }}
@@ -187,8 +179,6 @@ function AgentRow({ agent, onStop }: AgentRowProps) {
 
 interface ChatActivityProps {
   sessionId: string;
-  // Lists the published files, each of which opens in the chat's output
-  // panel; a page without that panel, such as the extension's, leaves them out
   showFiles?: boolean;
 }
 
@@ -213,8 +203,6 @@ export default function ChatActivity({
   const format = useFormatter();
   const [open, setOpen] = useState(false);
   const tree = useCurrentMessageTree();
-  // Requests that this client already decided or answered leave at once, as
-  // their cards do, before the server's resolution arrives
   const localStatuses = useToolRequestUi((state) => state.localStatuses);
   const localAnswers = useToolRequestUi((state) => state.localAnswers);
   const waiting = useMemo(
@@ -232,17 +220,12 @@ export default function ChatActivity({
   const publishedFiles = usePublishedFiles("current");
   const files = showFiles ? publishedFiles : NO_FILES;
   const sharingALabel = useMemo(() => filesSharingALabel(files), [files]);
-  // Finished agents fold under one row, as their own list
   const [showFinished, setShowFinished] = useState(false);
   const finishedAgents = agents.filter(isFinished);
   const liveAgents = agents.filter((agent) => !isFinished(agent));
   const agentRow = (agent: ChatSubagent) => (
     <AgentRow key={agent.id} agent={agent} onStop={stopAgent} />
   );
-  // Agents that start while the chat shows open the card, once per run of
-  // agents. In the first list, only runs that started just before the card
-  // mounted count as new: a new chat's reply can start agents before that
-  // list arrives, while a chat opened later has older runs.
   const [mountedAt] = useState(() => Date.now());
   const liveCount = loaded ? liveAgents.length : null;
   const newAtLoad =
@@ -261,7 +244,6 @@ export default function ChatActivity({
     previousLiveCount.current = liveCount;
   }, [liveCount, newAtLoad]);
   const activitySlot = useContext(AppWorkspaceElementsContext)?.activitySlot;
-  // Beside a closed output panel, the chat makes room for the card
   const docked = !useRightPanelShown();
 
   if (waiting.length === 0 && agents.length === 0 && files.length === 0)
@@ -287,8 +269,6 @@ export default function ChatActivity({
             id="chat-activity"
             role="region"
             aria-label={t("trigger.label")}
-            // Docked, it marks the workspace so the chat's content and
-            // footer make room for it (`AppChrome`)
             data-activity-docked={docked ? "" : undefined}
             className="absolute end-3 top-14 z-30 max-h-[calc(100%-4.25rem)] w-80 max-w-[calc(100%-1.5rem)] overflow-y-auto rounded-12 border border-border-01 bg-background-neutral-00 p-2 shadow-box"
           >

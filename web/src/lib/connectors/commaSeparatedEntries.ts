@@ -9,8 +9,6 @@ function splitEntries(entries: string[], separator: RegExp): string[] {
       .split(separator)
       .map((part) => part.trim())
       .filter(Boolean);
-    // An entry of only commas stays, so it fails like a blank entry instead
-    // of leaving an empty list, which can mean "everything".
     return parts.length ? parts : [entry];
   });
 }

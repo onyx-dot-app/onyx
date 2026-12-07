@@ -16,7 +16,6 @@ test("a message after a failed answer continues the conversation", async ({
   const question = `Summarize the plan. ${nonce}`;
   await addMockLlmConversation({
     name: nonce,
-    // The second turn matches only if its history keeps the first question.
     conditions: { prompt_contains: [nonce] },
     replies: [
       { text: PARTIAL_ANSWER, error_after_text: "Provider failed" },
@@ -34,7 +33,6 @@ test("a message after a failed answer continues the conversation", async ({
   await chatPage.inputBar.send();
   await chatPage.expectAnswerParagraph(RECOVERED_ANSWER);
   await chatPage.expectLatestReplyComplete();
-  // Rows: question, failed answer, follow-up, new answer.
   await chatPage.expectFailedAnswer(1, PARTIAL_ANSWER, false);
   await chatPage.expectRowText(2, FOLLOW_UP);
   await chatPage.expectRowText(3, RECOVERED_ANSWER);

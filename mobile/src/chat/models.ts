@@ -1,13 +1,4 @@
-/*
- * The `GET /llm/persona/{id}/providers` contract and the logic for turning it into picker rows,
- * mirroring the part of web/src/lib/languageModels/options.ts that mobile needs.
- *
- * These types cover only the fields the picker and the send path read. The endpoint returns more
- * per model — reasoning efforts, token limits, temperature defaults — that mobile has no UI for.
- */
 export interface ModelConfiguration {
-  // Null for a model the admin never saved a configuration row for. Such a model can still be
-  // sent, just by name rather than by the preferred id.
   id: number | null;
   name: string;
   is_visible: boolean;
@@ -25,8 +16,6 @@ export interface LlmProvider {
   model_configurations: ModelConfiguration[];
 }
 
-// The backend names the default by provider + model name, never by model_configuration_id, so
-// resolving it back to an option means matching both.
 export interface DefaultModel {
   provider_id: number;
   model_name: string;
@@ -38,8 +27,6 @@ export interface LlmProvidersResponse {
 }
 
 export interface ModelOption {
-  // Preferred key for the send body; the backend treats it as authoritative because provider
-  // display names aren't unique.
   modelConfigurationId: number | null;
   modelProvider: string;
   modelVersion: string;
@@ -62,11 +49,6 @@ function effectiveDisplayName(model: ModelConfiguration): string {
   return model.custom_display_name || model.display_name || model.name;
 }
 
-/*
- * The endpoint does not pre-filter on `is_visible`, so the client has to. `currentModelName` is
- * kept whatever its visibility, or a model the admin has since hidden would vanish from the
- * picker while still being the one in use, leaving nothing selected.
- */
 export function buildModelOptions(
   providers: LlmProvider[],
   currentModelName?: string,

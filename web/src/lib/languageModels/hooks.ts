@@ -26,10 +26,6 @@ import type {
   ModelPaging,
 } from "@/lib/languageModels/types";
 
-// ---------------------------------------------------------------------------
-// Display names
-// ---------------------------------------------------------------------------
-
 type ModelDisplayNameLabels = Record<ModelDisplayNameCode, string>;
 
 type DisplayNameFields = Pick<
@@ -70,12 +66,6 @@ export function useModelDisplayName(): (model: DisplayNameFields) => string {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Raw API shapes — local to this module, never exposed to consumers.
-// The enrichment step below populates `effectiveDisplayName` before anything
-// leaves this file, so consumers always receive the full `ModelConfiguration`.
-// ---------------------------------------------------------------------------
-
 type RawModelConfiguration = Omit<ModelConfiguration, "effectiveDisplayName">;
 
 type RawLLMProviderDescriptor = Omit<
@@ -113,10 +103,6 @@ type PageableProvider = {
   model_configurations: RawModelConfiguration[];
   next_model_configuration_offset?: number | null;
 };
-
-// ---------------------------------------------------------------------------
-// Model paging helpers
-// ---------------------------------------------------------------------------
 
 /** True while the listing holds only part of the provider's models. */
 function hasUnloadedModels(provider: PageableProvider): boolean {
@@ -278,11 +264,6 @@ function useModelPaging<P extends PageableProvider>(
   );
 }
 
-// ---------------------------------------------------------------------------
-// Enrichment, private helpers
-// ---------------------------------------------------------------------------
-
-// Only the decision endpoint sends display_name_code, so only it passes labels.
 function enrichModelConfiguration(
   mc: RawModelConfiguration,
   labels?: ModelDisplayNameLabels
@@ -314,8 +295,6 @@ function enrichViews(
   }));
 }
 
-// ---------------------------------------------------------------------------
-
 /**
  * The user-scoped provider request behind the public list hooks. Private:
  * callers pick a named hook below so the list they get is in the name.
@@ -331,7 +310,6 @@ function enrichViews(
  * that also carries the global defaults. Those are exposed as returned.
  */
 function useLanguageModelsRequest(agentId?: number) {
-  // No chat on /auth/* routes, where an unauthenticated caller would 403.
   const onAuthPath = isAuthPath(usePathname());
   const url = onAuthPath
     ? null
@@ -339,11 +317,6 @@ function useLanguageModelsRequest(agentId?: number) {
       ? SWR_KEYS.llmProvidersForAgent(agentId)
       : SWR_KEYS.llmProviders;
 
-  // `revalidateIfStale` is intentionally left at its default (true), unlike
-  // `useAdminLanguageModels` below. Admin edits call `refreshLlmProviderCaches`,
-  // but agent-scoped keys are orphaned when that runs, so `mutate` on them
-  // is a no-op. Mount-time revalidation picks up the edits on next nav.
-  // `dedupingInterval: 60000` keeps this off the hot path.
   const {
     data: raw,
     error,
@@ -425,9 +398,6 @@ export function useVisionLanguageModels() {
  */
 export function useLanguageModelsForCurrentAgent() {
   const activeAgent = useActiveAgent();
-  // Scoped to the Assistant too. The endpoint answers "which providers may this
-  // user use with this agent", and the Assistant can carry restrictions like
-  // any other, so the unscoped list would over-report them.
   return useLanguageModelsRequest(activeAgent?.id);
 }
 
@@ -640,9 +610,6 @@ export function useLlmDefaults(): LlmDefaults {
       if (!llmProviders || !raw) return null;
       const provider = llmProviders.find((p) => p.id === raw.provider_id);
       if (!provider) return null;
-      // No name check: well-known providers are routinely saved with a null
-      // name, and dropping those defaults left the admin pickers showing
-      // nothing for a model that was in fact configured.
       return {
         providerId: provider.id,
         modelName: raw.model_name,

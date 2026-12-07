@@ -27,12 +27,10 @@ test.describe("ToolsPopover Tool Toggles", () => {
 
     const apiClient = new OnyxApiClient(page.request);
 
-    // Create a file connector so internal search tool is available
     ccPairId = await apiClient.createFileConnector(
       `actions-popover-test-${Date.now()}`
     );
 
-    // Create providers for web search and image generation (best-effort)
     try {
       webSearchProviderId = await apiClient.createWebSearchProvider(
         "exa",
@@ -50,7 +48,6 @@ test.describe("ToolsPopover Tool Toggles", () => {
       console.warn(`Failed to create image gen config: ${error}`);
     }
 
-    // Ensure all tools are enabled on the default agent
     const toolsResp = await page.request.get("/api/tool");
     const allTools = await toolsResp.json();
     const toolIdsByCodeId: Record<string, number> = {};
@@ -107,8 +104,6 @@ test.describe("ToolsPopover Tool Toggles", () => {
     await loginAs(page, "admin");
     await page.goto("/app");
     await page.waitForLoadState("networkidle");
-    // Tool configurations belong to a chat and live in session storage, so a
-    // chat left behind by an earlier test would otherwise be read by this one.
     await page.evaluate(() => sessionStorage.clear());
   });
 
@@ -122,7 +117,6 @@ test.describe("ToolsPopover Tool Toggles", () => {
       timeout: 10000,
     });
 
-    // Soft-check other tools (depend on provider setup success)
     const webVisible = await toolOption(page, TOOL_NAMES.webSearch)
       .isVisible()
       .catch(() => false);
@@ -133,7 +127,6 @@ test.describe("ToolsPopover Tool Toggles", () => {
   });
 
   test("a chat keeps a source selection across a reload", async ({ page }) => {
-    // Sources belong to a chat. A composer with no chat yet keeps nothing.
     await sendMessage(page, "hello");
     await page.waitForURL(/chatId=/, { timeout: 30000 });
 
@@ -143,7 +136,6 @@ test.describe("ToolsPopover Tool Toggles", () => {
     });
     await openSourceManagement(page);
 
-    // Find the first source switch
     const switches = page.locator('[role="switch"]');
     await expect(switches.first()).toBeVisible({ timeout: 5000 });
 
@@ -152,7 +144,6 @@ test.describe("ToolsPopover Tool Toggles", () => {
     const sourceName = ariaLabel?.replace("Toggle ", "") || "";
     expect(sourceName).toBeTruthy();
 
-    // Ensure it's enabled, then disable it
     if ((await firstSwitch.getAttribute("aria-checked")) === "false") {
       await firstSwitch.click();
       await expect(firstSwitch).toHaveAttribute("aria-checked", "true");
@@ -201,8 +192,6 @@ test.describe("ToolsPopover Tool Toggles", () => {
     await page.locator('button[aria-label="Back"]').click();
     await expect(toolOption(page, TOOL_NAMES.internalSearch)).toBeVisible();
 
-    // The tool state and the source selection are separate axes: switching
-    // the tool off neither clears the sources nor parks them for later.
     await toggleToolDisabled(toolOption(page, TOOL_NAMES.internalSearch));
     await openSourceManagement(page);
     expect(await countEnabledSources(page)).toBe(enabledBefore);
@@ -213,8 +202,6 @@ test.describe("ToolsPopover Tool Toggles", () => {
     expect(await countEnabledSources(page)).toBe(enabledBefore);
   });
 
-  // Internal search: the connector from `beforeAll` guarantees it is offered.
-  // The other tools depend on best-effort provider setup.
   const CONFIGURED_TOOL = TOOL_NAMES.internalSearch;
 
   /** The slash button reads "Disable" while the tool is on, "Enable" once off. */
@@ -238,7 +225,6 @@ test.describe("ToolsPopover Tool Toggles", () => {
     await toggleToolDisabled(toolOption(page, CONFIGURED_TOOL));
     await expectToolDisabled(page, true);
 
-    // Nothing was chosen for a chat, because there is no chat yet.
     await page.reload();
     await page.waitForLoadState("networkidle");
     await expectToolDisabled(page, false);

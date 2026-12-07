@@ -27,7 +27,6 @@ jest.mock("@/lib/connectors/checks/svc", () => ({
   fetchDraftCheckPlan: jest.fn(),
   cancelDraftCheckRun: jest.fn(async () => undefined),
 }));
-// A run fetch returns what the latest start request returned.
 jest.mock("@/lib/fetcher", () => ({
   ...jest.requireActual("@/lib/fetcher"),
   errorHandlingFetchWith: jest.fn(async () => {
@@ -40,8 +39,6 @@ jest.mock("@/lib/fetcher", () => ({
     );
   }),
 }));
-// No credential-bound fields: the credential alone binds a result. Every form
-// value is part of what a run checks.
 jest.mock("@/lib/connectors/connectors", () => ({
   useConnectorConfiguration: () => ({ values: [], advanced_values: [] }),
 }));
@@ -187,14 +184,11 @@ it("unlocks the form once the binding checks pass, before Create can run", async
 
   act(() => result.current.checks.begin());
 
-  // The content check still waits for its field, so Create stays locked.
   await waitFor(() => expect(result.current.checks.formUnlocked).toBe(true));
   expect(result.current.checks.createReady).toBe(false);
 });
 
 it("gates the form on the binding checks the run found, not the plan's", async () => {
-  // Planned with an empty form, the plain sign-in check applies. The run's
-  // form picks the scoped sign-in instead, and that check failed.
   startMock.mockResolvedValue(
     run([
       check({ ...BINDING, state: "not_applicable" }),
@@ -528,7 +522,6 @@ it("shows a run that finished while the tab slept past the client deadline", asy
 
 it("fails to run when a poll does not settle in time", async () => {
   startMock.mockResolvedValue(run([BINDING, CONTENT], "running"));
-  // Stands in for the poll timeout, so the test can end the request.
   const timeout = new AbortController();
   const timeoutSpy = jest
     .spyOn(AbortSignal, "timeout")

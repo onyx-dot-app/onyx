@@ -364,7 +364,6 @@ test("a reload replays the current stream into the rows it names, from its start
   jest
     .mocked(processRawChatHistory)
     .mockImplementation(() => new Map([[42, { ...answer }]]));
-  // A cursor of the stream that paused the answer does not apply to this one.
   const store = useChatSessionStore.getState();
   store.createSession("session");
   store.updateSessionData("session", {
@@ -384,7 +383,6 @@ test("a reload replays the current stream into the rows it names, from its start
       ],
     ]),
   });
-  // A continuation stream ID is not a message ID.
   serveSession({
     ...backendSession(true),
     current_stream: { stream_id: 900, response_ids: [42] },
@@ -448,7 +446,6 @@ test("a reload keeps the Sources on the answer they showed", async () => {
   const store = useChatSessionStore.getState();
   store.createSession("session", { incognito: false });
   store.setCurrentSession("session");
-  // An answer from this tab keeps its temporary node ID
   store.updateSessionData("session", {
     messageTree: new Map([[-5, { ...answer(-5, null), messageId: 1 }]]),
   });
@@ -459,7 +456,6 @@ test("a reload keeps the Sources on the answer they showed", async () => {
   });
   serveSession(backendSession(false));
 
-  // Each reload starts with an empty store
   for (const _reload of [1, 2]) {
     useChatSessionStore.setState({
       sessions: new Map(),
@@ -633,8 +629,6 @@ test.each([
       ],
       packetCount: 1,
     });
-    // Reads look for a parked answer and for approval changes; local content
-    // that holds no approval request stays.
     expect(fetchSettledChatSession).toHaveBeenCalled();
   }
 );
@@ -875,7 +869,6 @@ test("Stop targets a reloaded multi-model stream without replay", async () => {
     );
   serveSession({
     ...backendSession(true),
-    // Rows that this load does not have, so nothing can replay.
     current_stream: { stream_id: question.nodeId, response_ids: [44, 45] },
   });
   jest.mocked(waitForChatResponseEnd).mockReturnValue(idle.promise);

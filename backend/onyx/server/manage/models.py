@@ -52,10 +52,7 @@ class BulkInviteResponse(BaseModel):
 
 
 class UserPermissionsResponse(BaseModel):
-    # The user's global effective permissions (implication-expanded).
     permissions: list[str]
-    # Whether the user manages any group, plus the ids of those groups — lets the
-    # frontend reveal manager nav. Not a security boundary (backend GATE 2 enforces).
     is_manager: bool
     managed_group_ids: list[int]
 
@@ -65,8 +62,6 @@ class VersionResponse(BaseModel):
 
 
 class SSOProviderOption(BaseModel):
-    # No sensitive config. Allowed domains stay server-side so the public login
-    # page does not enumerate the participating companies' domains.
     name: str
     display_name: str
     provider_type: SSOProviderType
@@ -77,10 +72,7 @@ class SSOProviderOption(BaseModel):
 
 
 class AuthConfigResponse(BaseModel):
-    # Cloud (multi-tenant) signup provisions a tenant and offers Google login.
     multi_tenant: bool
-    # specifies whether the current auth setup requires
-    # users to have verified emails
     requires_verification: bool
     anonymous_user_enabled: bool | None = None
     password_min_length: int
@@ -89,20 +81,11 @@ class AuthConfigResponse(BaseModel):
     password_require_lowercase: bool = False
     password_require_digit: bool = False
     password_require_special_char: bool = False
-    # whether there are any users in the system
     has_users: bool = True
     oauth_enabled: bool = False
-    # Kill switch (single-tenant). UI hint only, the backend guards enforce.
     password_auth_enabled: bool = True
-    # "Get a link by email" is on, an email sender is configured, and the
-    # admin has not made SSO the only way in, so the sign-in page can offer it.
     magic_link_enabled: bool = False
-    # Enabled DB-backed SSO providers, one login button each. Empty on cloud and
-    # on instances with no provider rows, so the page falls back to the built-in
-    # password (and Google when oauth_enabled) login.
     sso_providers: list[SSOProviderOption] = []
-    # The session cookie's name (AUTH_COOKIE_NAME). Native apps sign in with a
-    # bearer token and hand it to their embedded web UI under this name.
     auth_cookie_name: str = FASTAPI_USERS_AUTH_COOKIE_NAME
     # Workspace UI language for signed-out pages, which cannot read GET /settings
     # unless anonymous access is on. None on cloud, which has no tenant yet.
@@ -110,19 +93,12 @@ class AuthConfigResponse(BaseModel):
 
 
 class UserSpecificAssistantPreference(BaseModel):
-    # The built-in tools and the integrations that the user turned off for
-    # the agent. None on a write keeps the saved list.
     disabled_tool_ids: list[int] | None = None
     disabled_integration_ids: list[int] | None = None
-    # The integration ids as text, for the released mobile app. A write
-    # reads it when disabled_integration_ids is not sent and each value is
-    # an integration id.
     disabled_plugin_ids: list[str] | None = None
 
     @model_validator(mode="after")
     def _one_list_of_integrations(self) -> "UserSpecificAssistantPreference":
-        # A plugin id from before the upgrade (a UUID) maps to no integration.
-        # Then the write keeps the saved list rather than replace it in part.
         if (
             self.disabled_integration_ids is None
             and self.disabled_plugin_ids is not None
@@ -146,12 +122,9 @@ class UserPreferences(BaseModel):
     hidden_assistants: list[int] = []
     visible_assistants: list[int] = []
     default_model: str | None = None
-    # Always a list. A user with no pins has an empty one; there is no
-    # meaningful null here, and the frontend used to branch on it.
     pinned_assistants: list[int] = []
     shortcut_enabled: bool | None = None
 
-    # These will default to workspace settings on the frontend if not set
     auto_scroll: bool | None = None
     temperature_override_enabled: bool | None = None
     temperature_default: float | None = None
@@ -166,16 +139,13 @@ class UserPreferences(BaseModel):
     popup_dismissal: PopupDismissal
     dynamic_conversations: bool
 
-    # Input preferences
     paste_as_tile: bool | None = None
     interrupt_on_send: bool
 
-    # Voice preferences
     voice_auto_send: bool | None = None
     voice_auto_playback: bool | None = None
     voice_playback_speed: float | None = None
 
-    # controls which tools are enabled for the user for a specific assistant
     assistant_specific_configs: UserSpecificAssistantPreferences | None = None
 
     @classmethod
@@ -223,9 +193,7 @@ class MemoryItem(BaseModel):
 
 
 class UserPersonalization(BaseModel):
-    # Full name.
     name: str = ""
-    # The name Onyx calls the user; empty means it uses the full name.
     preferred_name: str = ""
     role: str = ""
     use_memories: bool = True
@@ -268,18 +236,13 @@ class UserInfo(BaseModel):
     token_expires_at: datetime | None = None
     is_cloud_superuser: bool = False
     team_name: str | None = None
-    # The workspace of this request. Set only on multi-tenant deployments.
     tenant_id: str | None = None
-    # Build the photo URL from this; None means the user has no photo.
     profile_image_file_id: str | None = None
     is_anonymous_user: bool | None = None
     password_configured: bool | None = None
     tenant_info: TenantInfo | None = None
     effective_permissions: list[str] = Field(default_factory=list)
-    # True if the user manages any group — lets the client reveal manager nav.
-    # Not a security boundary (backend GATE 2 enforces scope).
     is_group_manager: bool = False
-    # effective tokens plus the scoped bundle for a manager; drives admin-nav reveal
     admin_capabilities: list[str] = Field(default_factory=list)
 
     @classmethod
@@ -383,7 +346,6 @@ class ThemePreferenceRequest(BaseModel):
 
 
 class LanguageRequest(BaseModel):
-    # None clears the preference so the user follows the workspace default.
     language: SupportedLanguage | None
 
 
@@ -426,7 +388,6 @@ class PersonalizationUpdateRequest(BaseModel):
     `UserPreferences` columns."""
 
     name: str | None = Field(default=None, serialization_alias="personal_name")
-    # An empty string clears the preferred name.
     preferred_name: str | None = Field(
         default=None, max_length=MAX_PREFERRED_NAME_LENGTH
     )
@@ -468,7 +429,6 @@ class SlackBotTokens(BaseModel):
     model_config = ConfigDict(frozen=True)
 
 
-# TODO No longer in use, remove later
 class SlackBotResponseType(str, Enum):
     QUOTES = "quotes"
     CITATIONS = "citations"
@@ -476,13 +436,8 @@ class SlackBotResponseType(str, Enum):
 
 class SlackChannelConfigCreationRequest(BaseModel):
     slack_bot_id: int
-    # currently, a persona is created for each Slack channel config
-    # in the future, `document_sets` will probably be replaced
-    # by an optional `PersonaSnapshot` object. Keeping it like this
-    # for now for simplicity / speed of development
     document_sets: list[int] | None = None
 
-    # NOTE: only one of `document_sets` / `persona_id` should be set
     persona_id: int | None = None
 
     channel_name: str
@@ -491,13 +446,10 @@ class SlackChannelConfigCreationRequest(BaseModel):
     is_ephemeral: bool = False
     show_continue_in_web_ui: bool = False
     enable_auto_filters: bool = False
-    # If no team members, assume respond in the channel to everyone
     respond_member_group_list: list[str] = Field(default_factory=list)
     answer_filters: list[AllowedAnswerFilters] = Field(default_factory=list)
-    # list of user emails
     follow_up_tags: list[str] | None = None
     response_type: SlackBotResponseType
-    # XXX this is going away soon
     standard_answer_categories: list[int] = Field(default_factory=list)
     disabled: bool = False
 
@@ -525,7 +477,6 @@ class SlackChannelConfig(BaseModel):
     id: int
     persona: PersonaSnapshot | None
     channel_config: ChannelConfig
-    # XXX this is going away soon
     standard_answer_categories: list["StandardAnswerCategory"]
     enable_auto_filters: bool
     is_default: bool
@@ -545,7 +496,6 @@ class SlackChannelConfig(BaseModel):
                 else None
             ),
             channel_config=slack_channel_config_model.channel_config,
-            # XXX this is going away soon
             standard_answer_categories=[
                 StandardAnswerCategory.from_model(standard_answer_category_model)
                 for standard_answer_category_model in slack_channel_config_model.standard_answer_categories
@@ -691,7 +641,6 @@ class StandardAnswerCreationRequest(BaseModel):
     @model_validator(mode="after")
     def validate_keyword_if_regex(self) -> Any:
         if not self.match_regex:
-            # no validation for keywords
             return self
 
         try:
@@ -744,7 +693,6 @@ class CCPairIdsBackfillStatus(BaseModel):
     index_name: str
     started: bool
     completed: bool
-    # None when the stored progress has no snapshot (stored before it existed).
     total_cc_pairs: int | None
     pending_cc_pairs: int | None
     total_documents: int | None
@@ -754,7 +702,6 @@ class CCPairIdsBackfillStatus(BaseModel):
     access_mode: CCPairAccessMode
     filter_enabled: bool
     enforce_requested: bool
-    # False in multi-tenant deployments, where operators own the mode.
     mode_editable: bool
 
 
@@ -767,8 +714,6 @@ class VectorQuantizationLevelSupport(BaseModel):
 
     vector_quantization: VectorQuantization
     supported: bool
-    # "major.minor" of the oldest OpenSearch that can index this level, or None
-    # when any version can.
     min_opensearch_version: str | None
 
 

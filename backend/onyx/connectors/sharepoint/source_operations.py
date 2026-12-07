@@ -134,8 +134,6 @@ DRIVE_EXPAND_FIELDS = [f"{DRIVE_LIST_PROPERTY}($select=id)"]
 SITE_PAGE_TYPE = "microsoft.graph.sitePage"
 CANVAS_EXPAND_PARAMS = {"$expand": "canvasLayout"}
 
-# The SDK's ClientContext caches its first token and never calls back for a
-# new one, so the context is rebuilt well inside the token's 60-75 minute life.
 REST_CTX_MAX_AGE_S = 30 * 60
 
 
@@ -181,8 +179,6 @@ def _read_site_listing(sites: SitesWithRoot, max_pages: int | None) -> SiteUrlLi
 class SharepointSourceOperations(SourceOperations):
     source = DocumentSource.SHAREPOINT
     sdk_modules = ("msal", "requests", "office365")
-    # The hosts bind the credential to a cloud, and the configured sites name
-    # the tenant the REST token is minted for.
     config_keys = frozenset(
         {CONFIG_AUTHORITY_HOST, CONFIG_GRAPH_API_HOST, CONFIG_SITES}
     )
@@ -191,7 +187,6 @@ class SharepointSourceOperations(SourceOperations):
     _graph_gateway: MicrosoftGraphGateway | None = None
     _sdk_client: GraphClient | None = None
     _tenant_domain_cache: str | None = None
-    # Paces every Graph and REST call. None: the calls are not limited.
     request_pacer: MicrosoftRequestPacer | None = None
 
     def _config(self, key: str, default: str) -> str:
@@ -217,7 +212,6 @@ class SharepointSourceOperations(SourceOperations):
         )
 
     def _gateway(self) -> MicrosoftGraphGateway:
-        # Read once: another thread's REST rebuild may reset the attribute.
         gateway: MicrosoftGraphGateway | None = self._graph_gateway
         if gateway is not None:
             return gateway
@@ -303,12 +297,9 @@ class SharepointSourceOperations(SourceOperations):
         changes site or ages out. A rebuild also rebuilds the MSAL app, so its
         empty token cache guarantees a fresh token from Azure AD."""
         suffix: str = self._env().sharepoint_domain_suffix
-        # Re-checked here because group sync and discovered sites reach this
-        # without validation.
         validate_site_url_host(site_url, suffix, self._tenant_domain())
 
         local: threading.local = self._rest_contexts()
-        # The context, its site URL, and when it was built.
         cached: tuple[ClientContext, str, float] | None = vars(local).get("entry")
         if cached is not None:
             context, cached_url, created_at = cached
@@ -586,7 +577,6 @@ class SharepointSourceOperations(SourceOperations):
         params: dict[str, str] | None = None
         url: str
         if next_link is not None:
-            # A next link already holds the query.
             url = next_link
         else:
             url = (
@@ -652,14 +642,11 @@ class SharepointSourceOperations(SourceOperations):
                         )
                     )
                 except requests.RequestException as error:
-                    # A throttle is not a refused link: /content redirects
-                    # to the same download host.
                     if (
                         error.response is not None
                         and error.response.status_code in THROTTLE_STATUSES
                     ):
                         raise
-                    # The link's query carries a download credential.
                     logger.warning(
                         "Download link of '%s' refused (%s). Reading through Graph.",
                         item.name,

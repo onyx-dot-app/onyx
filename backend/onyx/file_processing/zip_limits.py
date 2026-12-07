@@ -8,7 +8,6 @@ MAX_ZIP_COMPRESSION_RATIO = 200
 _ZIP_RATIO_CHECK_MIN_BYTES = 1024 * 1024
 # zipfile decompresses BZIP2/LZMA input without an output bound, so read(n) cannot cap memory.
 _ALLOWED_ZIP_COMPRESSION_TYPES = frozenset({zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED})
-# ZipFile reads up to 64 KiB of comment and the ZIP64 records to find the directory.
 _END_RECORD_READ_BYTES = 2 * (64 * 1024 + 22) + 128
 
 

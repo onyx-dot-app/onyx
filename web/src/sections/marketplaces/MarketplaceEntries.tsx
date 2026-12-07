@@ -59,7 +59,6 @@ export default function MarketplaceEntries({
       count: entries.filter((entry) => entry.status === value).length,
     })).filter(({ count }) => count > 0),
   ];
-  // A sync can clear the chosen status; the table then shows All.
   const status = filters.some(({ value }) => value === chosenStatus)
     ? chosenStatus
     : "all";
@@ -73,7 +72,6 @@ export default function MarketplaceEntries({
       id: "entry",
       title: t("entries.column"),
       weight: 75,
-      // The search matches the name, the path and the reason.
       value: (entry) => `${entry.key} ${entry.path ?? ""} ${detail(entry)}`,
       cell: (_value: TableCellValue, entry: MarketplaceEntry) => (
         <Content

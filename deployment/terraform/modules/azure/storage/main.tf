@@ -1,11 +1,6 @@
 locals {
-  # With no allowlist the account stays reachable from any network and access
-  # is gated on Entra ID alone, which is how the AWS s3 module behaves when no
-  # bucket policy is set. Supplying either list flips the account to deny-first.
   restrict_network = length(var.allowed_subnet_ids) > 0 || length(var.allowed_source_ips) > 0
 
-  # A management policy with no rules is rejected, so only create one when at
-  # least one rule applies.
   has_lifecycle_rules = var.enable_versioning || var.expiration_days > 0 || var.transition_to_cool
 
   # Key Vault names are global, 3-24 characters, and must start with a letter.
@@ -13,10 +8,6 @@ locals {
   key_vault_name = coalesce(var.key_vault_name, "kv-${substr(var.storage_account_name, 0, 13)}${substr(sha1(var.storage_account_name), 0, 8)}")
 }
 
-# A key owned by this account alone. Azure storage encryption with a customer
-# key needs purge protection on the vault, and reaches the key through a
-# user-assigned identity. Access policies, not RBAC, so the key can be created
-# in the same apply without waiting on role propagation.
 data "azurerm_client_config" "current" {
   count = var.create_customer_managed_key ? 1 : 0
 }
@@ -44,7 +35,6 @@ resource "azurerm_key_vault" "cmk" {
 
   tags = var.tags
 
-  # Whoever runs Terraform manages the key.
   access_policy {
     tenant_id = data.azurerm_client_config.current[0].tenant_id
     object_id = data.azurerm_client_config.current[0].object_id
@@ -54,7 +44,6 @@ resource "azurerm_key_vault" "cmk" {
     ]
   }
 
-  # The storage account wraps and unwraps its data key, nothing else.
   access_policy {
     tenant_id       = azurerm_user_assigned_identity.cmk[0].tenant_id
     object_id       = azurerm_user_assigned_identity.cmk[0].principal_id
@@ -71,8 +60,6 @@ resource "azurerm_key_vault_key" "cmk" {
   key_size     = 3072
   key_opts     = ["unwrapKey", "wrapKey"]
 
-  # No expire_after: an expired key would lock the account out if a rotation
-  # failed. The account follows the versionless ID to each new version.
   rotation_policy {
     automatic {
       time_after_creation = var.key_rotation_period
@@ -87,8 +74,6 @@ resource "azurerm_storage_account" "this" {
   resource_group_name = var.resource_group_name
   location            = var.location
 
-  # Premium block blob is its own account kind. Leaving this at StorageV2 makes
-  # Azure reject the account outright when the caller asks for Premium.
   account_kind             = var.account_tier == "Premium" ? "BlockBlobStorage" : "StorageV2"
   account_tier             = var.account_tier
   account_replication_type = var.account_replication_type
@@ -98,7 +83,6 @@ resource "azurerm_storage_account" "this" {
   public_network_access_enabled = var.public_network_access_enabled
   shared_access_key_enabled     = var.shared_access_key_enabled
 
-  # The pair of settings that keep blobs from ever being served anonymously.
   allow_nested_items_to_be_public = false
   default_to_oauth_authentication = true
 

@@ -31,7 +31,6 @@ def test_mcp_json_tool_result_reaches_llm_encoded_once(
 ) -> None:
     """A tool result that the MCP server sends as JSON text reaches the LLM as
     JSON inside `tool_result`, not as an escaped string."""
-    # The tool runs without asking, so the call does not wait for approval.
     set_admin_policies(
         connected_mcp_server.integration_id,
         {"get_ticket": IntegrationActionPolicyValue.ALLOW},

@@ -28,7 +28,6 @@ function TTSButton({ text, voice, speed }: TTSButtonProps) {
 
   const handleClick = useCallback(async () => {
     if (isGlobalTTSActive) {
-      // Stop auto-playback voice mode stream from the toolbar button.
       stopTTS({ manual: true });
       stop();
     } else if (isPlaying) {
@@ -37,7 +36,6 @@ function TTSButton({ text, voice, speed }: TTSButtonProps) {
       stop();
     } else {
       try {
-        // Ensure no voice-mode stream is active before starting manual playback.
         stopTTS();
         await play(text, voice, speed);
       } catch (err) {
@@ -59,7 +57,6 @@ function TTSButton({ text, voice, speed }: TTSButtonProps) {
     t,
   ]);
 
-  // Surface streaming voice playback errors to the user via toast
   useEffect(() => {
     if (error) {
       toast.error(error);

@@ -35,18 +35,15 @@ export default function useDeepResearchToggle({
   const { incognitoEnabled } = useIncognito();
   const previousChatSessionId = useRef<string | null>(chatSessionId);
 
-  // Reset when switching chat sessions, but preserve when going from null to a new session
   useEffect(() => {
     const previousId = previousChatSessionId.current;
     previousChatSessionId.current = chatSessionId;
 
-    // Only reset if we're switching between actual sessions (not from null to a new session)
     if (previousId !== null && previousId !== chatSessionId) {
       setDeepResearchEnabled(false);
     }
   }, [chatSessionId]);
 
-  // Reset when switching assistants
   useEffect(() => {
     setDeepResearchEnabled(false);
   }, [agentId]);
@@ -62,7 +59,6 @@ export default function useDeepResearchToggle({
   }, [deepResearchEnabled, toolConfiguration]);
 
   return {
-    // Incognito chats run no child agents, so incognito masks the selection.
     deepResearchEnabled: deepResearchEnabled && !incognitoEnabled,
     toggleDeepResearch,
   };

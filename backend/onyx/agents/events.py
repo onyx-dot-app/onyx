@@ -65,7 +65,6 @@ class _MessageEvent(_AgentEvent):
 class MessageStartEvent(_MessageEvent):
     type: Literal[AgentEventType.MESSAGE_START] = AgentEventType.MESSAGE_START
     metadata: SerializeAsAny[BaseModel] | None = None
-    # Accepted inputs precede this assistant message in conversation order.
     input_messages: list[UserMessage] = Field(default_factory=list)
 
 
@@ -102,8 +101,6 @@ class InputRequiredEvent(_MessageEvent):
     type: Literal[AgentEventType.INPUT_REQUIRED] = AgentEventType.INPUT_REQUIRED
     tool_call: ToolCall
     request: PendingToolInput
-    # The call that `tool_call` makes for the model, such as a program's, when
-    # that call awaits the input.
     nested_call: ToolCall | None = None
 
 

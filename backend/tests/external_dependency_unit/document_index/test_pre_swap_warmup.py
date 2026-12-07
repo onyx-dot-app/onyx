@@ -33,7 +33,6 @@ from tests.external_dependency_unit.document_index.conftest import (
 )
 
 _NUM_DOCS = 20
-# Never a real search settings id, so the test owns the cache key.
 _SEARCH_SETTINGS_ID = 900_000_000 + random.randint(0, 99_999)
 
 

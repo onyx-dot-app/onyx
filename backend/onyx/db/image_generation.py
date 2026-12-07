@@ -21,7 +21,6 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# Default image generation config constants
 DEFAULT_IMAGE_PROVIDER_ID = "openai_gpt_image_2_5_flare"
 DEFAULT_IMAGE_MODEL_NAME = "gpt-image-2.5-flare"
 DEFAULT_IMAGE_PROVIDER = "openai"
@@ -196,8 +195,6 @@ def set_default_image_generation_config(
     Raises:
         ValueError: If config not found
     """
-    # Locked, so a concurrent update_config commits first and its new model is
-    # read here, not the model it deletes.
     new_default = db_session.get(
         ImageGenerationConfig, image_provider_id, with_for_update=True
     )
@@ -265,14 +262,12 @@ def create_default_image_gen_config_from_api_key(
         The created ImageGenerationConfig, or None if:
         - image_generation_config table already has records
     """
-    # Check if any image generation configs already exist (optimization to avoid work)
     existing_configs = get_all_image_generation_configs(db_session)
     if existing_configs:
         logger.info("Image generation config already exists, skipping default creation")
         return None
 
     try:
-        # Create new LLM provider for image generation
         new_provider = LLMProvider(
             name=f"Image Gen - {image_provider_id}",
             provider=provider,
@@ -285,7 +280,6 @@ def create_default_image_gen_config_from_api_key(
         db_session.add(new_provider)
         db_session.flush()
 
-        # Create model configuration
         max_input_tokens = get_max_input_tokens(
             model_name=model_name,
             model_provider=provider,
@@ -300,7 +294,6 @@ def create_default_image_gen_config_from_api_key(
         db_session.add(model_config)
         db_session.flush()
 
-        # Create image generation config
         config = create_image_generation_config__no_commit(
             db_session=db_session,
             image_provider_id=image_provider_id,

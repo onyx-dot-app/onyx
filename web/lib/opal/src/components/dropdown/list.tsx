@@ -147,15 +147,8 @@ export const DropdownList = forwardRef<HTMLDivElement, DropdownListProps>(
     ref
   ) => {
     const strings = useOpalStrings();
-    // Inside a modal the list portals into the dialog. From the body, the
-    // dialog's focus trap would pull focus back from a pressed row and select
-    // the trigger's text.
     const modalPortal = useContext(ModalPortalContext);
-    // Disabling closes the list even when a parent holds `open`; it then
-    // plays its exit like any close, rather than vanishing mid-animation.
     const isOpen = isOpenProp && !disabled;
-    // The list stays mounted one exit animation longer than `isOpen`, so it
-    // can animate out without living in the tree while closed.
     const presence = usePresence(isOpen);
 
     // The search field takes focus when the list opens, so typing starts at
@@ -163,35 +156,21 @@ export const DropdownList = forwardRef<HTMLDivElement, DropdownListProps>(
     // and focus must follow every open, not only the first mount.
     const searchRef = useRef<HTMLInputElement>(null);
     const hasSearch = searchField !== undefined;
-    // What had focus when the pointer pressed in the list; the release
-    // gives focus back to it.
     const focusBeforePressRef = useRef<HTMLElement | null>(null);
     useEffect(() => {
-      // preventScroll: the field can be anywhere before floating-ui places
-      // the list, and a focus scroll would move the page behind the portal.
       if (isOpen && hasSearch)
         searchRef.current?.focus({ preventScroll: true });
     }, [isOpen, hasSearch, viewKey]);
 
     const listRef = useRef<HTMLDivElement | null>(null);
 
-    // A view change swaps the whole card. The old card, re-rendered from
-    // the props of the previous commit (inert, under its own ids), is kept
-    // one animation longer and slides out; the new card slides in from the
-    // other side. Each card keeps its own height throughout.
     const [exiting, setExiting] = useState<{
       key: string;
       props: CardProps;
       width: number | null;
       direction: "forward" | "back";
     } | null>(null);
-    // The live card arrived by a view change, from this side. Kept for the
-    // card's whole life: it also holds off the box's own entrance on the
-    // rows, which would otherwise replay the moment the attribute left.
     const [enter, setEnter] = useState<"forward" | "back" | null>(null);
-    // The card and its place as the list closed. The view resets and the
-    // trigger may hide underneath the exit, so the list keeps showing this
-    // snapshot, where it was, until it unmounts.
     const [frozen, setFrozen] = useState<{
       key: string;
       props: CardProps;
@@ -207,8 +186,6 @@ export const DropdownList = forwardRef<HTMLDivElement, DropdownListProps>(
     const lastViewKeyRef = useRef(viewKey);
     useLayoutEffect(() => {
       if (!isOpen) {
-        // Closing resets the view underneath the exit: no swap to show,
-        // and the next session's first card arrives with the box.
         lastViewKeyRef.current = viewKey;
         setExiting(null);
         setEnter(null);
@@ -219,8 +196,6 @@ export const DropdownList = forwardRef<HTMLDivElement, DropdownListProps>(
       if (lastViewKeyRef.current === viewKey) return;
       lastViewKeyRef.current = viewKey;
       setEnter(viewDirection);
-      // Reduced motion swaps at once: no old card to animate away, and no
-      // exit animation whose end would clear it.
       const last = lastCardRef.current;
       if (last && last.key !== viewKey && !prefersReducedMotion()) {
         setExiting({ ...last, direction: viewDirection });
@@ -239,11 +214,6 @@ export const DropdownList = forwardRef<HTMLDivElement, DropdownListProps>(
       );
     }, [highlightedIndex, isOpen, keyboardNav]);
 
-    // Opening shows the selection: the (first) selected row is centred in
-    // view, so a long list opens around the current value. Waits for
-    // floating-ui to size the box: before that the rows lay out single-line
-    // at the wrong width, the centre is computed on those heights, and the
-    // selection lands below the fold once the descriptions wrap.
     useEffect(() => {
       if (!isOpen || !isPositioned) return;
       const selected = liveCard(listRef.current)?.querySelector(
@@ -270,7 +240,6 @@ export const DropdownList = forwardRef<HTMLDivElement, DropdownListProps>(
       onReachEnd,
       searchField,
     };
-    // What this commit shows, for the next view change to animate away.
     useLayoutEffect(() => {
       if (!isOpen) return;
       lastCardRef.current = {
@@ -294,25 +263,14 @@ export const DropdownList = forwardRef<HTMLDivElement, DropdownListProps>(
             if (typeof ref === "function") ref(node);
             else if (ref) ref.current = node;
           }}
-          // The root: positioned, animated and dismissed as one. The listbox
-          // or menu role is on the scroller inside the card, so the search
-          // field is not a child of the composite.
           role="presentation"
-          // Closed while exiting: invisible to AT and to the pointer.
           aria-hidden={presence.state === "closed" || undefined}
           data-state={presence.state}
-          // Highlighting is modal: while the keyboard drives it, rows and
-          // titles ignore the pointer so no hover paints beside the keyboard
-          // stop. The first pointer movement hands control back.
           data-keyboard-nav={keyboardNav || undefined}
           onMouseMove={onMouseMove}
           className="opal-dropdown"
           style={frozen?.styles ?? floatingStyles}
           onAnimationEnd={presence.onAnimationEnd}
-          // A press keeps its default, so text in the list can be selected.
-          // Focus then goes back where it was (the trigger or the search
-          // field), so a pick never blurs it, unless the press selected text
-          // or went to a control that needs focus.
           onMouseDown={() => {
             const active = document.activeElement;
             focusBeforePressRef.current =
@@ -334,14 +292,9 @@ export const DropdownList = forwardRef<HTMLDivElement, DropdownListProps>(
               const edge = e.shiftKey ? controls[0] : controls.at(-1);
               if (e.target === edge) onTabOut(e);
             }
-            // Keys typed into the list (its search field, a control in a
-            // custom row) are the list's. React bubbles them through the
-            // portal to the trigger's ancestors, where a row's drag handle or
-            // link would otherwise claim Space and Enter.
             e.stopPropagation();
           }}
           onWheel={(e) => {
-            // Scroll here, not in whatever sits behind the portal.
             e.stopPropagation();
           }}
           onTouchMove={(e) => {
@@ -349,9 +302,6 @@ export const DropdownList = forwardRef<HTMLDivElement, DropdownListProps>(
           }}
         >
           <div className="opal-dropdown-stage">
-            {/* Keyed by view, so a change mounts a new card and plays its
-              entrance. The first card of a session does not slide: the
-              root's own entrance covers it. */}
             <Card
               key={frozen?.key ?? viewKey}
               live
@@ -360,14 +310,11 @@ export const DropdownList = forwardRef<HTMLDivElement, DropdownListProps>(
               {...(frozen?.props ?? cardProps)}
             />
             {exiting && (
-              // The card that just left, rendered after the live one so an
-              // id lookup or a query finds the live card first.
               <Card
                 key={`exit-${exiting.key}`}
                 live={false}
                 data-exit={exiting.direction}
                 data-pin={anchoredEdge}
-                // Its own width, should the new view ask for another.
                 style={
                   exiting.width === null ? undefined : { width: exiting.width }
                 }
@@ -386,10 +333,6 @@ export const DropdownList = forwardRef<HTMLDivElement, DropdownListProps>(
 );
 
 DropdownList.displayName = "DropdownList";
-
-// ---------------------------------------------------------------------------
-// Card
-// ---------------------------------------------------------------------------
 
 /** The first card in the root: the one on show, before any that is leaving. */
 function liveCard(root: HTMLElement | null): HTMLElement | null {
@@ -415,7 +358,6 @@ export function scrollWithinList(
   const viewTop: number =
     scroller.getBoundingClientRect().top + scroller.clientTop;
   const viewBottom: number = viewTop + scroller.clientHeight;
-  // The row's top in the scroller's content coordinates.
   const rowTop: number = rowRect.top - viewTop + scroller.scrollTop;
   if (block === "center") {
     scroller.scrollTop = rowTop - (scroller.clientHeight - rowRect.height) / 2;
@@ -501,7 +443,6 @@ function Card({
 }: CardElementProps) {
   const strings = useOpalStrings();
   const hasSearch = searchField !== undefined;
-  // The list owns the field's text and keys; the rest is the caller's.
   const {
     value = "",
     placeholder = "",
@@ -524,7 +465,6 @@ function Card({
       inert={!live || undefined}
       aria-hidden={!live || undefined}
       onAnimationEnd={(e) => {
-        // The card's own exit, not a child's animation bubbling up.
         if (e.target === e.currentTarget) onExit?.();
       }}
     >
@@ -554,26 +494,15 @@ function Card({
       )}
       <ShadowDiv
         shadowHeight={3}
-        // Rows fade out at the edges: a painted shadow sat on top of them
-        // and read as a smudge on the light surface. With a search field
-        // the top is different: the field casts a shadow on rows scrolled
-        // under it.
         variant={hasSearch ? { top: "shadow", bottom: "mask" } : "mask"}
-        // The rise-and-settle runs on this non-scrolling wrapper: a
-        // transform on the scroller itself makes Chromium repaint it at
-        // scroll offset 0 for a frame when compositing switches.
         containerClassName="opal-dropdown-content"
         className={cn("opal-dropdown-scroll", !maxHeight && "max-h-60")}
-        // The composite: what the trigger controls and the rows belong to.
         id={`${listId}-listbox`}
         role={mode === "picker" ? "listbox" : "menu"}
         aria-label={label}
         tabIndex={-1}
-        // The search field brings its own 4px below; the rows start right
-        // under that, with no inset of their own.
         data-under-search={hasSearch || undefined}
         style={{
-          // Scroll independently of whatever sits behind the portal.
           overscrollBehavior: "contain",
           maxHeight: maxHeight || undefined,
         }}
@@ -584,8 +513,6 @@ function Card({
         }}
       >
         {totalRows === 0 && !create ? (
-          // An empty SET gets the icon'd empty state; a filter that
-          // matched nothing keeps the lightweight text row.
           emptySet ? (
             <div className="opal-dropdown-empty-set">
               <Text as="p" color="text-03" font="secondary-body">
@@ -615,10 +542,6 @@ function Card({
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Rows
-// ---------------------------------------------------------------------------
 
 interface RowsProps {
   listId: string;
@@ -681,14 +604,9 @@ function Rows({
         />
       )}
 
-      {/* A line separates consecutive groups; it carries the group's title
-          when it has one. A titled first group keeps its title line. */}
       {groups.map((group, groupIndex) => {
         const isFoldable = group.foldable && group.title !== undefined;
-        // The title claims its stop before the rows claim theirs.
         const headerIndex = isFoldable ? index++ : -1;
-        // A folded group's rows stay mounted for the fold animation but
-        // hold no keyboard stop: no index, no highlight.
         const rows = group.rows.map((row) => {
           const rowIndex = group.folded ? -1 : index++;
           return (
@@ -710,10 +628,6 @@ function Rows({
             />
           );
         });
-        // A foldable group's title is its fold control and a keyboard stop
-        // of its own; its rows are its children, withheld while folded. The
-        // group names itself by the title; the header is the stop, with the
-        // id aria-activedescendant points at and its folded state.
         if (isFoldable && group.title !== undefined) {
           return (
             <div
@@ -727,13 +641,9 @@ function Rows({
                 foldable
                 open={!group.folded}
                 onOpenChange={() => onToggleGroup(group)}
-                // Only the keyboard stop reads as hover; an open title stays
-                // at rest, unlike a standalone foldable Divider.
                 interaction={
                   headerIndex === highlightedIndex ? "hover" : "rest"
                 }
-                // In a picker the title is a button, not an option: it is
-                // never picked, and the rows stay the only options.
                 headerProps={{
                   id: groupElementId(listId, group.key),
                   "data-index": headerIndex,

@@ -14,7 +14,6 @@ def _render(tokens: list[Token]) -> str:
         elif tok.type in ("softbreak", "hardbreak"):
             out.append(" ")
         elif tok.type.endswith("_close") and tok.block:
-            # Block boundary (paragraph, heading, list item, ...) -> a space.
             out.append(" ")
     return "".join(out)
 

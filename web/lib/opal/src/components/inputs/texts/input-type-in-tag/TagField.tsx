@@ -1,7 +1,6 @@
 "use client";
 
 import "@opal/components/inputs/shared.css";
-// The inner field reuses InputTypeIn's .opal-input-field styling.
 import "@opal/components/inputs/texts/input-type-in/styles.css";
 import "@opal/components/inputs/texts/input-type-in-tag/styles.css";
 import { useCallback, useEffect, useRef } from "react";
@@ -17,10 +16,6 @@ import {
   InputTooltip,
   useInputDisabled,
 } from "@opal/components/inputs/disabled";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
 
 interface TagItem {
   id: string;
@@ -135,10 +130,6 @@ interface TagFieldProps extends TagFieldBaseProps {
   triggerRef?: React.RefObject<HTMLDivElement | null>;
 }
 
-// ---------------------------------------------------------------------------
-// TagField
-// ---------------------------------------------------------------------------
-
 /**
  * The chips-in-input chrome (Figma `Input/Tags`) that `InputTypeInTag` and
  * `InputMultiSelect` share: `Tag`s inline with a text input on the
@@ -217,7 +208,6 @@ function TagField({
     tagsElement.scrollTop = tagsElement.scrollHeight;
   }, [tags.length]);
 
-  // The chips' remove buttons, in order.
   function removeButtons(): HTMLButtonElement[] {
     return Array.from(
       ownRootRef.current?.querySelectorAll<HTMLButtonElement>(
@@ -226,16 +216,12 @@ function TagField({
     );
   }
 
-  // Backspace with nothing to delete in the field arms the last chip: its
-  // remove button takes focus, so the next Backspace removes it.
   function armLastTag(event: React.KeyboardEvent<HTMLElement>) {
     if (event.key !== "Backspace" || tags.length === 0) return;
     event.preventDefault();
     removeButtons().at(-1)?.focus();
   }
 
-  // The button trigger has no text: Backspace or ArrowLeft arms the last
-  // chip directly.
   function handleTriggerKeyDown(event: React.KeyboardEvent<HTMLElement>) {
     onInputKeyDown?.(event);
     if (event.defaultPrevented) return;
@@ -248,15 +234,12 @@ function TagField({
   }
 
   function handleInputKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
-    // During IME composition, Enter confirms the candidate and Backspace
-    // edits the composition. Neither may add or arm tags.
     if (event.nativeEvent.isComposing) return;
 
     onInputKeyDown?.(event);
     if (event.defaultPrevented) return;
 
     if (event.key === "Enter") {
-      // Never submit an enclosing form.
       event.preventDefault();
       event.stopPropagation();
       const trimmed = value.trim();
@@ -264,7 +247,6 @@ function TagField({
       return;
     }
     if (value === "") armLastTag(event);
-    // ArrowLeft with the caret at the start walks back onto the chips.
     if (
       event.key === "ArrowLeft" &&
       tags.length > 0 &&
@@ -276,16 +258,8 @@ function TagField({
     }
   }
 
-  // Backspace/Delete on an armed remove button deletes its tag. Enter and
-  // Space already work as native button activation.
-  // Removing from the keyboard then arms the chip before the removed one,
-  // so holding Backspace clears chips one by one; with none left, focus
-  // returns to the field.
   function handleRootKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
     const target = event.target as HTMLElement;
-    // Escape on a control in the field (a chip, the clear button, a
-    // chevron) returns focus to the field, even when a tooltip or popover
-    // consumed the key to close itself.
     if (
       event.key === "Escape" &&
       target !== inputRef.current &&
@@ -297,8 +271,6 @@ function TagField({
     if (!target.hasAttribute(TAG_REMOVE_ATTR)) return;
     const buttons = removeButtons();
     const index = buttons.indexOf(target as HTMLButtonElement);
-    // The arrows walk the chips; Right off the last one returns to the
-    // field. Tab is free to leave the field, since chips are not stops.
     if (event.key === "ArrowLeft") {
       event.preventDefault();
       buttons[index - 1]?.focus();
@@ -332,7 +304,6 @@ function TagField({
         data-read-only={readOnly || undefined}
         onKeyDown={handleRootKeyDown}
         onClick={focusField}
-        // Anywhere on the field but its buttons (a tag's ×, the clear button).
         onDoubleClick={(event) => {
           if (disabled || !onInputDoubleClick) return;
           if ((event.target as Element).closest("button")) return;
@@ -376,8 +347,6 @@ function TagField({
                 className="opal-input-type-in-tag-trigger"
                 aria-label={placeholder}
                 {...inputAriaProps}
-                // Named here as well as in the spread: the combobox role
-                // requires them, and the caller's spread is opaque to lint.
                 aria-expanded={inputAriaProps?.["aria-expanded"] ?? false}
                 aria-controls={inputAriaProps?.["aria-controls"]}
                 aria-disabled={disabled || undefined}
@@ -392,11 +361,9 @@ function TagField({
                 )}
               </div>
             ) : (
-              /* raw-ok: nesting InputTypeIn double-pads the composite chrome, so the inner field reuses InputTypeIn's .opal-input-field styling directly */
               <input
                 ref={inputRef}
                 type="text"
-                // dir="auto": typed text decides the direction, as in InputTypeIn.
                 dir="auto"
                 className="opal-input-field opal-input-type-in-tag-field"
                 disabled={disabled}
@@ -413,8 +380,6 @@ function TagField({
           </div>
         </InputTitleLine>
         {children}
-        {/* The clear action is the field's last control, but for a
-      trailingAction. */}
         {onClear !== undefined && !disabled && (
           <Button
             prominence="tertiary"

@@ -35,7 +35,6 @@ const saved: PluginUploadResult = {
   unchanged: false,
 };
 
-// Saves the upload from one button.
 jest.mock("@/sections/plugins/UploadPluginForm", () => ({
   __esModule: true,
   UploadPluginForm: ({

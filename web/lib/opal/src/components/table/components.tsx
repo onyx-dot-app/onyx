@@ -41,20 +41,12 @@ import type {
 } from "@opal/components/table/types";
 import type { TableSize } from "@opal/components/table/TableSizeContext";
 
-// ---------------------------------------------------------------------------
-// SelectionBehavior
-// ---------------------------------------------------------------------------
-
 type SelectionBehavior = "no-select" | "single-select" | "multi-select";
 
 export type DataTableProps<TData> = BaseDataTableProps<TData> & {
   /** Row selection behavior. @default "no-select" */
   selectionBehavior?: SelectionBehavior;
 };
-
-// ---------------------------------------------------------------------------
-// Internal: resolve size-dependent widths and build TanStack columns
-// ---------------------------------------------------------------------------
 
 interface ProcessedColumns<TData> {
   tanstackColumns: ColumnDef<TData, any>[];
@@ -81,7 +73,6 @@ function processColumns<TData>(
     const resolvedWidth =
       typeof col.width === "function" ? col.width(size) : col.width;
 
-    // Clone def to avoid mutating the caller's column definitions
     const clonedDef: ColumnDef<TData, any> = {
       ...col.def,
       id: col.id,
@@ -89,7 +80,6 @@ function processColumns<TData>(
         "fixed" in resolvedWidth ? resolvedWidth.fixed : resolvedWidth.weight,
     };
 
-    // First data column is never hideable
     if (col.kind === "data" && !firstDataColumnSeen) {
       firstDataColumnSeen = true;
       clonedDef.enableHiding = false;
@@ -117,10 +107,6 @@ function processColumns<TData>(
     columnKindMap,
   };
 }
-
-// ---------------------------------------------------------------------------
-// DataTable component
-// ---------------------------------------------------------------------------
 
 /**
  * Config-driven table. Columns are plain literals told apart by `kind`, like
@@ -177,22 +163,16 @@ export function Table<TData>(props: DataTableProps<TData>) {
       ? Infinity
       : (pageSize ?? (footerConfig ? 10 : items.length));
 
-  // Whether the qualifier column should exist in the DOM.
-  // Derived from the column definitions: if a qualifier column exists with
-  // content !== "checkbox", always show it. If content === "checkbox" (or no
-  // qualifier column defined), show only for multi-select (checkboxes).
   const qualifierColDef = columns.find((c) => c.kind === "qualifier");
   const hasQualifierColumn =
     (qualifierColDef != null &&
       (qualifierColDef.content ?? "checkbox") !== "checkbox") ||
     selectionBehavior === "multi-select";
 
-  // 1. Process columns (memoized on columns + size)
   const { tanstackColumns, widthConfig, qualifierColumn, columnKindMap } =
     useMemo(() => {
       const processed = processColumns(columns, size);
       if (!hasQualifierColumn) {
-        // Remove qualifier from TanStack columns and width config entirely
         return {
           ...processed,
           tanstackColumns: processed.tanstackColumns.filter(
@@ -212,7 +192,6 @@ export function Table<TData>(props: DataTableProps<TData>) {
       return processed;
     }, [columns, size, hasQualifierColumn]);
 
-  // 2. Call useDataTable
   const {
     table,
     currentPage,
@@ -240,7 +219,6 @@ export function Table<TData>(props: DataTableProps<TData>) {
     values,
     initialViewSelected,
     getRowId,
-    // From the column definition: a hidden qualifier still limits selection.
     enableRowSelection:
       qualifierColDef?.kind === "qualifier"
         ? (qualifierColDef.canSelect ?? true)
@@ -257,13 +235,11 @@ export function Table<TData>(props: DataTableProps<TData>) {
       : undefined,
   });
 
-  // 3. Call useColumnWidths
   const { containerRef, columnWidths, createResizeHandler } = useColumnWidths({
     headers: table.getHeaderGroups()[0]?.headers ?? [],
     ...widthConfig,
   });
 
-  // 4. Call useDraggableRows (conditional — disabled in server-side mode)
   useEffect(() => {
     if (process.env.NODE_ENV !== "production" && serverSide && draggable) {
       console.warn(
@@ -273,8 +249,6 @@ export function Table<TData>(props: DataTableProps<TData>) {
     }
   }, [!!serverSide, !!draggable]);
   const effectiveDraggable = serverSide ? undefined : draggable;
-  // Drag indexes come from the rows the query leaves visible, so hidden rows
-  // keep their positions.
   const filteredRows = table.getFilteredRowModel().rows;
   const draggableData = useMemo(
     () => filteredRows.map((row) => row.original),
@@ -291,22 +265,13 @@ export function Table<TData>(props: DataTableProps<TData>) {
 
   const isSelectable = selectionBehavior !== "no-select";
   const isMultiSelect = selectionBehavior === "multi-select";
-  // Checkboxes appear for any selectable table
   const showQualifierCheckbox = isSelectable;
-
-  // ---------------------------------------------------------------------------
-  // Render
-  // ---------------------------------------------------------------------------
 
   const isServerLoading = !!serverSide?.isLoading;
 
-  // Paging brings the footer, so the page controls are never missing.
   const showFooter = footerConfig !== undefined || totalPages > 1;
 
   function renderFooter(config: DataTableFooterConfig) {
-    // Mode derived from selectionBehavior — single/multi-select use selection
-    // footer, no-select uses summary footer.
-    // A page that shows the selected count itself gets the summary footer.
     if (isSelectable && config.selectionSummary !== false) {
       return (
         <Footer
@@ -339,7 +304,6 @@ export function Table<TData>(props: DataTableProps<TData>) {
       );
     }
 
-    // Summary mode (no-select only)
     const rangeStart =
       totalItems === 0
         ? 0
@@ -413,7 +377,6 @@ export function Table<TData>(props: DataTableProps<TData>) {
                     {headerGroup.headers.map((header, headerIndex) => {
                       const colDef = columnKindMap.get(header.id);
 
-                      // Qualifier header — select-all checkbox only for multi-select
                       if (colDef?.kind === "qualifier") {
                         return (
                           <QualifierContainer key={header.id} type="head">
@@ -431,7 +394,6 @@ export function Table<TData>(props: DataTableProps<TData>) {
                                   !isAllRowsSelected && selectedCount > 0
                                 }
                                 onCheckedChange={(checked) => {
-                                  // Indeterminate → clear all; otherwise toggle normally
                                   if (!isAllRowsSelected && selectedCount > 0) {
                                     toggleAllRowsSelected(false);
                                   } else {
@@ -444,7 +406,6 @@ export function Table<TData>(props: DataTableProps<TData>) {
                         );
                       }
 
-                      // Actions header
                       if (colDef?.kind === "actions") {
                         const actionsDef = colDef as OnyxActionsColumn<TData>;
                         return (
@@ -468,7 +429,6 @@ export function Table<TData>(props: DataTableProps<TData>) {
                         );
                       }
 
-                      // Data / Display header
                       const canSort = header.column.getCanSort();
                       const sortDir = header.column.getIsSorted();
                       const nextHeader = headerGroup.headers[headerIndex + 1];
@@ -583,13 +543,10 @@ export function Table<TData>(props: DataTableProps<TData>) {
                       ) {
                         return;
                       }
-                      // A row that opts out of `onRowClick` still selects
-                      // in a selectable table.
                       if (rowClick) {
                         rowClick(row.original);
                       } else if (isSelectable && row.getCanSelect()) {
                         if (!isMultiSelect) {
-                          // single-select: clear all, then select this row
                           table.toggleAllRowsSelected(false);
                         }
                         row.toggleSelected();
@@ -599,7 +556,6 @@ export function Table<TData>(props: DataTableProps<TData>) {
                     {row.getVisibleCells().map((cell) => {
                       const cellColDef = columnKindMap.get(cell.column.id);
 
-                      // Qualifier cell
                       if (cellColDef?.kind === "qualifier") {
                         const qDef = cellColDef as OnyxQualifierColumn<TData>;
 
@@ -639,7 +595,6 @@ export function Table<TData>(props: DataTableProps<TData>) {
                         );
                       }
 
-                      // Actions cell
                       if (cellColDef?.kind === "actions") {
                         return (
                           <ActionsContainer
@@ -655,7 +610,6 @@ export function Table<TData>(props: DataTableProps<TData>) {
                         );
                       }
 
-                      // Data / Display cell
                       return (
                         <TableCell
                           key={cell.id}

@@ -10,16 +10,13 @@ import (
 )
 
 func TestReleaseClassify_defaultsShaToHEAD(t *testing.T) {
-	// Precondition: v4.4.2 is the only stable tag, so it is the latest.
 	repo := gittest.SetupReleaseBranchRepo(t)
 	cmd := NewReleaseClassifyCommand()
 	cmd.SetArgs([]string{"--ref", "v4.4.2"})
 
-	// Under test.
 	var err error
 	out := composeCapture(t, &os.Stdout, func() { err = cmd.Execute() })
 
-	// Postcondition.
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -41,17 +38,14 @@ func TestReleaseClassify_failsOutsideARepository(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			// Precondition.
 			gitrelChdirOutsideRepo(t)
 			cmd := NewReleaseClassifyCommand()
 			cmd.SetArgs(c.args)
 			cmd.SetErr(io.Discard)
 
-			// Under test.
 			var err error
 			out := composeCapture(t, &os.Stdout, func() { err = cmd.Execute() })
 
-			// Postcondition.
 			if err == nil || !strings.HasPrefix(err.Error(), c.wantErr) {
 				t.Fatalf("expected an error starting with %q, got %v", c.wantErr, err)
 			}

@@ -187,7 +187,6 @@ export default function LimitRow({
     (option) => option.value === String(limit.modelConfigurationId)
   );
   const saved = limit.saved;
-  // Saved usage and reset time hold only for the saved period and model.
   const savedPeriodMatches =
     saved !== null &&
     saved.period === limit.period &&

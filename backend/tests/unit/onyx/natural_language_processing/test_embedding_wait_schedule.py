@@ -63,5 +63,4 @@ def test_cloud_backs_off_exponentially_for_one_minute(clock: _FakeClock) -> None
 
     for attempt, wait in enumerate(waits[:5]):
         assert 2**attempt <= wait <= 2**attempt * 1.1
-    # The last wait is cut short so the total stops at the time limit.
     assert sum(waits) == pytest.approx(60.0)

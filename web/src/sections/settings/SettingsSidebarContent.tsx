@@ -59,9 +59,6 @@ export default function SettingsSidebarContent() {
     errorHandlingFetcher
   );
 
-  // The 3rd Party Access tab shows when any of its sections has something to show.
-  // On the playground the gateway section shows the playground notice, so the
-  // tab shows whatever the tier and the model list say.
   const showThirdPartyAccessTab =
     canCreatePAT ||
     (pats?.length ?? 0) > 0 ||

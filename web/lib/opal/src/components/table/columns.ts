@@ -20,10 +20,6 @@ import type {
 } from "@opal/components/table/types";
 import type { TableSize } from "@opal/components/table/TableSizeContext";
 
-// ---------------------------------------------------------------------------
-// Resolve a `TableColumn` literal into the TanStack-backed internal column
-// ---------------------------------------------------------------------------
-
 function resolveQualifier<TData>(
   col: TableQualifierColumn<TData>
 ): OnyxQualifierColumn<TData> {
@@ -32,7 +28,6 @@ function resolveQualifier<TData>(
     enableResizing: false,
     enableSorting: false,
     enableHiding: false,
-    // Table renders the qualifier cell from this column's config.
     cell: () => null,
   });
 
@@ -72,9 +67,6 @@ function resolveData<TData>(
     enableHiding: hideable,
   };
 
-  // The two arms differ only in where the value comes from; the cell
-  // renderer is handed whatever the accessor produced: a field's value or
-  // a `value` column's result.
   type CellValue = TData[keyof TData] | TableCellValue;
   const cell = col.cell as
     | ((value: CellValue, row: TData) => ReactNode)
@@ -98,8 +90,6 @@ function resolveData<TData>(
     def = helper.accessor((row: TData) => row[col.field], {
       ...options,
       id,
-      // Left out, TanStack renders the value as text; an explicit
-      // undefined would override that default and draw nothing.
       ...(renderCell && { cell: renderCell }),
     }) as ColumnDef<TData, any>;
   }
@@ -136,8 +126,6 @@ function resolveDisplay<TData>(
   };
 }
 
-// Icon button sizes: "md" button = 28px, "sm" button = 24px.
-// px-1 on .tbl-actions = 4px each side = 8px total.
 const ACTION_BUTTON_MD = 28;
 const ACTION_BUTTON_SM = 24;
 const ACTIONS_PADDING = 8;
@@ -151,7 +139,6 @@ function resolveActions<TData>(
     enableHiding: false,
     enableSorting: false,
     enableResizing: false,
-    // Table renders the header's popovers from this column's config.
     header: () => null,
     cell: cell
       ? (info: CellContext<TData, unknown>) => cell(info.row.original)

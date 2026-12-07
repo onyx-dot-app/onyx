@@ -23,8 +23,6 @@ import {
   normalizeSourceSelection,
 } from "@/lib/searchFilters/utils";
 
-// Mutable so a test can move the composer between chats; the hook re-keys
-// from what useAppPosition reports on each render.
 let mockChatId: string | null = "abc";
 
 jest.mock("next-intl", () => ({ useTranslations: () => (key: string) => key }));
@@ -53,10 +51,8 @@ const SIGNED_IN: Pick<User, "id" | "email" | "is_anonymous_user"> = {
 };
 let mockUser: Pick<User, "id" | "email" | "is_anonymous_user"> | null =
   SIGNED_IN;
-// The agent's integrations and the integrations the user turned off for it.
 let mockIntegrationIds: number[] | null = [];
 let mockDisabledIntegrationIds: number[] | null = [];
-// The agents whose integrations and preferences the composer read.
 let mockReadAgentIds: (number | undefined)[] = [];
 const mockSetIntegrationsDisabled = jest.fn(() => Promise.resolve());
 jest.mock("@/lib/integrations/hooks", () => ({
@@ -94,8 +90,6 @@ beforeEach(() => {
   echoSaves();
 });
 
-// A composer that closes sends its due save, so each test's saves finish
-// against its own fetch mock.
 afterEach(async () => {
   cleanup();
   await act(async () => {
@@ -391,7 +385,6 @@ describe("useToolConfiguration: an existing chat", () => {
     });
 
     expect(result.current.preferredToolId).toBe(1);
-    // Settle the save, so its updates land inside act
     await act(async () => {});
   });
 
@@ -409,7 +402,6 @@ describe("useToolConfiguration: an existing chat", () => {
     act(() => result.current.toggleToolState(2, "disabled"));
 
     expect(result.current.filters.selectedSources).toEqual(["notion"]);
-    // Settle the save, so its updates land inside act
     await act(async () => {});
   });
 });
@@ -586,7 +578,6 @@ test("a tool change saves only the tools, so the saved filters stay as they are"
     },
   };
   openSavedChats({ abc: saved });
-  // The server merges the fields a save sets into what it keeps.
   const fetchSpy = echoSaves((sent) => ({ ...saved, ...sent }));
   const { result } = renderHook(() => useToolConfiguration());
   expect(result.current.ready).toBe(true);
@@ -776,7 +767,6 @@ test("a source change is saved at once, so a reload right after keeps it", async
   await act(async () => {
     await Promise.resolve();
   });
-  // Sent without waiting, and kept alive across a page unload.
   expect(patchesOf(fetchSpy)).toHaveLength(1);
   const [, init] = patchesOf(fetchSpy)[0]!;
   expect(init.keepalive).toBe(true);
@@ -842,7 +832,6 @@ test("a chat load that started before a save finished keeps the saved choice", a
   openSavedChats();
   echoSaves();
   const store = useChatSessionStore.getState();
-  // A chat load reads the selection before the save below is confirmed.
   const loadStartedAt = store.sessions.get("abc")?.toolOptionsVersion ?? 0;
   const { result } = renderHook(() => useToolConfiguration());
   act(() => result.current.toggleToolState(2, "disabled"));
@@ -861,7 +850,6 @@ test("a chat load that started before a save finished keeps the saved choice", a
 
 test("a chat that stores no selection keeps the tab's choice when it loads again", async () => {
   openSavedChats({ abc: null }, true);
-  // The server keeps nothing for a content-free chat and answers null.
   echoSaves(() => null);
   const { result } = renderHook(() => useToolConfiguration());
   act(() => result.current.toggleToolState(2, "disabled"));
@@ -1048,7 +1036,6 @@ describe("useToolConfiguration: integrations of the agent", () => {
     const { result } = renderHook(() => useToolConfiguration(7));
     expect(result.current.optionsLoaded).toBe(true);
     expect(mockReadAgentIds).toContain(7);
-    // Turning off a built-in tool makes an allow-list.
     act(() => result.current.setToolState(2, () => "disabled"));
     expect(result.current.allowed).toContainEqual({
       type: "integration",

@@ -20,7 +20,6 @@ export class AdminChromePage {
   constructor(page: Page) {
     this.page = page;
     this.sidebar = page.locator(".opal-sidebar-root__overlay");
-    // Scoped to the main column, so it never matches the sidebar's own control.
     this.openSidebarButton = page
       .locator("[data-main-container]")
       .getByLabel("Open Sidebar");

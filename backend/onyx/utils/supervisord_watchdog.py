@@ -9,8 +9,8 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-MAX_AGE_SECONDS = 900  # how old the heartbeat can be
-CHECK_INTERVAL = 60  # how often to check
+MAX_AGE_SECONDS = 900
+CHECK_INTERVAL = 60
 MAX_LOOKUP_FAILURES = 5
 
 
@@ -34,7 +34,6 @@ def main(key: str, program: str, conf: str) -> None:
 
             now = time.monotonic()
 
-            # check for the key ... handle any exception gracefully
             try:
                 heartbeat = cache.exists(key)
             except Exception:
@@ -43,14 +42,12 @@ def main(key: str, program: str, conf: str) -> None:
                 )
                 continue
 
-            # happy path ... just continue
             if heartbeat:
                 logger.debug("Key lookup succeeded: key=%s", key)
                 last_heartbeat = time.monotonic()
                 num_lookup_failures = 0
                 continue
 
-            # if we haven't exceeded the max lookup failures, continue
             num_lookup_failures += 1
             if num_lookup_failures <= MAX_LOOKUP_FAILURES:
                 logger.warning(
@@ -61,7 +58,6 @@ def main(key: str, program: str, conf: str) -> None:
                 )
                 continue
 
-            # if we haven't exceeded the max missing key timeout threshold, continue
             elapsed = now - last_heartbeat
             if elapsed <= MAX_AGE_SECONDS:
                 logger.warning(
@@ -74,7 +70,6 @@ def main(key: str, program: str, conf: str) -> None:
                 )
                 continue
 
-            # all conditions have been exceeded ... restart the process
             logger.warning(
                 "Key lookup failure thresholds exceeded - restarting %s: key=%s lookup_failures=%s max_lookup_failures=%s elapsed=%s elapsed_threshold=%s",
                 program,
@@ -87,8 +82,6 @@ def main(key: str, program: str, conf: str) -> None:
 
             subprocess.call(["supervisorctl", "-c", conf, "restart", program])
 
-            # reset state so that we properly delay until the next restart
-            # instead of continually restarting
             num_lookup_failures = 0
             last_heartbeat = time.monotonic()
     except KeyboardInterrupt:

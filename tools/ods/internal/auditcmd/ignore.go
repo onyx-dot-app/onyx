@@ -19,13 +19,8 @@ type AuditIgnoreOptions struct {
 	IgnoreURL string
 }
 
-// editUI holds the interactive parts of the allowlist editor. Commands pass
-// terminalEditUI; tests pass fakes because the real editor needs a terminal.
 type editUI struct {
-	// edit opens the row editor and reports the edited rows and whether the
-	// user saved.
-	edit func(title string, cols []tui.Column, rows []map[string]string) ([]map[string]string, bool, error)
-	// confirm asks a yes/no question and reports the answer.
+	edit    func(title string, cols []tui.Column, rows []map[string]string) ([]map[string]string, bool, error)
 	confirm func(prompt string) bool
 }
 
@@ -33,8 +28,6 @@ func terminalEditUI() editUI {
 	return editUI{edit: tui.EditRows, confirm: prompt.Confirm}
 }
 
-// newAuditIgnoreCommand creates the `ods audit ignore` command group. Running it
-// bare opens the allowlist editor, the same as `ods audit ignore edit`.
 func newAuditIgnoreCommand(ui editUI) *cobra.Command {
 	opts := &AuditIgnoreOptions{}
 
@@ -52,7 +45,6 @@ on disk instead.`,
 		},
 	}
 
-	// A persistent flag so both the bare command and its subcommands share it.
 	cmd.PersistentFlags().StringVar(&opts.IgnoreURL, "ignore-url", audit.DefaultIgnoreURL, "S3 URL or local path of the advisory allowlist")
 
 	cmd.AddCommand(newAuditIgnoreEditCommand(opts, ui))
@@ -61,8 +53,6 @@ on disk instead.`,
 	return cmd
 }
 
-// newAuditIgnoreEditCommand creates the `ods audit ignore edit` subcommand. It
-// shares the parent's --ignore-url via the passed options.
 func newAuditIgnoreEditCommand(opts *AuditIgnoreOptions, ui editUI) *cobra.Command {
 	return &cobra.Command{
 		Use:   "edit",
@@ -79,9 +69,6 @@ confirmation prompt.`,
 	}
 }
 
-// runAuditEdit fetches the allowlist at url, lets the user edit it in ui, and
-// saves the result after confirmation. Without a usable editor it prints the
-// allowlist instead.
 func runAuditEdit(url string, out io.Writer, ui editUI) error {
 	orig, err := audit.LoadIgnoresForEdit(url)
 	if err != nil {
@@ -97,8 +84,6 @@ func runAuditEdit(url string, out io.Writer, ui editUI) error {
 
 	editedRows, saved, err := ui.edit("Audit allowlist — "+url, cols, rows)
 	if err != nil {
-		// No usable terminal (e.g. piped input): show a read-only dump instead of
-		// crashing, and leave the allowlist untouched.
 		log.Debugf("TUI editor unavailable: %v", err)
 		printIgnores(out, orig)
 		log.Warnf("An interactive terminal is required to edit; edit %s manually.", url)
@@ -145,8 +130,6 @@ func runAuditEdit(url string, out io.Writer, ui editUI) error {
 	return nil
 }
 
-// ignoreColumns is the table/form schema for an IgnoreEntry. defaultAddedBy
-// prefills the "Added By" field of newly added entries.
 func ignoreColumns(defaultAddedBy string) []tui.Column {
 	return []tui.Column{
 		{Key: "id", Title: "ID", Required: true},
@@ -218,7 +201,6 @@ func formatEntry(e audit.IgnoreEntry) string {
 	return strings.Join(parts, "  ")
 }
 
-// gitUserEmail returns the configured git user email, or "" if unavailable.
 func gitUserEmail() string {
 	out, err := exec.Command("git", "config", "user.email").Output()
 	if err != nil {

@@ -107,8 +107,6 @@ function isFailurePacket(packet: Packet, interrupted: boolean): boolean {
       return obj.error !== null;
     case PacketType.POSTGRES_TOOL_DOCUMENTS:
       return obj.error != null;
-    // Auth, unreachable, blocked and HTTP errors of an external tool, and a
-    // call rejected without details.
     case PacketType.CUSTOM_TOOL_DELTA:
       return isFailedCustomToolDelta(obj);
     default:
@@ -158,14 +156,11 @@ function sendsInterrupt(packets: Packet[]): boolean {
 
 function chatStepStatus(packets: Packet[]): TimelineEntryStatus {
   const interrupted = sendsInterrupt(packets);
-  // A step that groups calls fails when every call failed, and ends when
-  // every call ended.
   const calls = packetsByCall(packets);
   if (calls.length === 0) return "streaming";
   const failed = calls.every((call) =>
     call.some((packet) => isFailurePacket(packet, interrupted))
   );
-  // A page fetch that ended without opening any of its URLs failed too.
   if (failed || constructCurrentFetchState(packets).failed) return "error";
   return calls.every((call) => call.some(isGroupEndPacket))
     ? "done"
@@ -184,8 +179,6 @@ export function runStatus(
 ): TimelineEntryStatus {
   const status = chatStepStatus(packets);
   if (!stopPacketSeen) return status;
-  // The end of the stream closes each open step with a synthetic end, which
-  // is not the step finishing.
   const closedByStop =
     status === "done" &&
     packets.some(
@@ -228,8 +221,6 @@ export interface CodeModeTimeline {
   codeModeWorking: boolean;
 }
 
-// Steps built for nested calls, reused while the call object, key and
-// position are unchanged, so memoized step renderers skip them.
 const callSteps = new WeakMap<NestedCall, TransformedStep>();
 
 function callStep(
@@ -277,16 +268,12 @@ export function expandCodeModeSteps(
   steps: TransformedStep[]
 ): CodeModeTimeline {
   const out: TransformedStep[] = [];
-  // Where each call's step sits in `out`, the turn index it got first, its
-  // cell, and the report it shows.
   const slotByKey = new Map<
     string,
     { index: number; turnIndex: number; cellKey: string; call: NestedCall }
   >();
   const directTurns = new Map<number, number>();
-  // The key of each cell's first step; the keys of its calls derive from it.
   const cellKeys = new Map<number, string>();
-  // Cell keys of observations whose program is running.
   const runningCells = new Set<string>();
   const cellsWithCalls = new Set<string>();
   let nextTurn = 0;
@@ -314,7 +301,6 @@ export function expandCodeModeSteps(
     }
 
     if (step.nestedCalls.length > 0) cellsWithCalls.add(cellKey);
-    // Without a call, nothing else shows that the program failed.
     if (program.failed && !cellsWithCalls.has(cellKey)) {
       const turn = nextTurn++;
       out.push(turn === step.turnIndex ? step : { ...step, turnIndex: turn });

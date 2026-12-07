@@ -225,7 +225,6 @@ def _import_skill_bundles(
             created.append(skill)
         db_session.commit()
     except Exception:
-        # Nothing references the stored blobs once the import fails.
         for file_id in bundle_file_ids:
             delete_bundle_blob(file_store, file_id)
         raise
@@ -319,7 +318,6 @@ def _replace_skill_bundle_from_editor(
         f"{name}.zip",
         file_store,
         expected_name=name,
-        # update_custom_bundle_files applied the limits that fit each edit.
         upload_limits=False,
     ) as ingested:
         version = replace_skill_bundle(
@@ -613,7 +611,6 @@ def _bound_upload_target(
     if plugin is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Plugin not found.")
     refuse_if_synced(plugin)
-    # Save as new and ownership transfer rename the plugin, not its plugin.json.
     version_id = plugin.current_version_id
     manifest = (
         get_versions_manifests([version_id], db_session).get(version_id)
@@ -741,8 +738,6 @@ def save_plugin_upload(
     file_store = get_default_file_store()
     added = True
     with stored_plugin_bundle(plugin_bundle, file_store) as content:
-        # Two uploads of one new name at the same time make one plugin with
-        # two versions: the second one finds the first under the lock.
         lock_user_skill_preferences(user.id, db_session)
         target = _upload_target(
             plugin_bundle, save_as_new, plugin_id, new_name, user, db_session
@@ -1175,7 +1170,6 @@ def replace_current_user_skill_bundle(
         expected_name=_skill_name(skill, db_session),
         public_name=skill.name,
     ) as ingested:
-        # An upload always adds a version, also for the same zip.
         replace_skill_bundle(
             skill=skill,
             ingested=ingested,
@@ -1324,7 +1318,6 @@ def patch_current_user_skill(
         raise
 
     if file_store is not None and new_bundle_file_id is not None and not files_changed:
-        # Nothing references the bundle of an unchanged save.
         delete_bundle_blob(file_store, new_bundle_file_id)
 
     db_session.expire(skill)
@@ -1421,7 +1414,6 @@ def transfer_current_user_skill_ownership(
             OnyxErrorCode.INVALID_INPUT,
             "This user already owns the skill.",
         )
-    # The previous owner keeps an EDITOR share, which Sharing off forbids.
     if not has_global_permission(user, Permission.MANAGE_PLUGINS):
         check_sharing_allowed()
 

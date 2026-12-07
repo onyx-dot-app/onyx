@@ -25,8 +25,6 @@ from onyx.connectors.models import (
 
 _ITERATION_LIMIT = 100_000
 
-# Hierarchy IDs and names are source URLs and titles. CI logs are public, so
-# failure messages name them only when a developer opts in locally.
 _SHOW_HIERARCHY_IDS_ENV = "DAILY_TEST_SHOW_HIERARCHY_IDS"
 
 
@@ -125,8 +123,6 @@ def load_all_from_connector(
     ):
         raise ValueError("Connector does not support permission syncing")
 
-    # Tabular files need a staging callback to produce file-backed sections;
-    # docfetching installs one in production, so mirror that here.
     set_test_staging_callback(connector)
 
     checkpoint = connector.build_dummy_checkpoint()

@@ -42,8 +42,6 @@ def _fresh_lock(monkeypatch: pytest.MonkeyPatch) -> None:
         "_ASYNC_EXPORT_LOCK",
         _ExpiringLock(ttl_seconds=LOG_EXPORT_COLLECTION_DEADLINE.total_seconds()),
     )
-    # Token numbering restarts with each fresh lock, so a pair leaked by an
-    # earlier test could otherwise release this test's hold.
     monkeypatch.setattr(log_export_api, "_ACTIVE_EXPORT", None)
 
 
@@ -62,17 +60,11 @@ def _admin_user() -> MagicMock:
 
 
 def test_fanout_failure_degrades_to_api_server_only() -> None:
-    # Precondition.
-    # A broker is configured but unreachable.
     with patch(f"{_API_MODULE}.client_app") as celery_client:
         celery_client.send_task.side_effect = OSError("broker down")
 
-        # Under test.
         response = start_log_export(user=_admin_user())
 
-    # Postcondition.
-    # The manifest awaits only the api_server, whose inline receipt already
-    # exists, so the export is ready without any deadline wait.
     snapshot = read_export_snapshot(response.export_id)
     assert snapshot is not None
     assert snapshot.manifest.worker_names == [API_SERVER_WORKER_NAME]
@@ -81,17 +73,10 @@ def test_fanout_failure_degrades_to_api_server_only() -> None:
 
 
 def test_lite_deployment_skips_fanout(monkeypatch: pytest.MonkeyPatch) -> None:
-    # Precondition.
-    # Redis is absent by design (the onyx-lite overlay), so there is no celery
-    # broker and there are no workers.
     monkeypatch.setattr(log_export_api, "CACHE_BACKEND", CacheBackendType.POSTGRES)
     with patch(f"{_API_MODULE}.client_app") as celery_client:
-        # Under test.
         response = start_log_export(user=_admin_user())
 
-    # Postcondition.
-    # The broker is never touched, and the manifest awaits only the api_server,
-    # whose inline receipt already exists.
     celery_client.send_task.assert_not_called()
     snapshot = read_export_snapshot(response.export_id)
     assert snapshot is not None
@@ -101,34 +86,24 @@ def test_lite_deployment_skips_fanout(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_failed_start_releases_lock() -> None:
-    # Precondition.
     with (
         patch(f"{_API_MODULE}.client_app"),
         patch(f"{_API_MODULE}.save_manifest", side_effect=OSError("store down")),
     ):
-        # Under test.
         with pytest.raises(OSError):
             start_log_export(user=_admin_user())
 
-    # Postcondition.
-    # A retry is not rate-limited by the failed attempt.
     assert not log_export_api._ASYNC_EXPORT_LOCK.held()
 
 
 def test_ready_status_poll_frees_the_export_slot() -> None:
-    # Precondition.
-    # A degraded start awaiting only the api_server, whose inline receipt
-    # already exists, so the first status poll observes ready.
     with patch(f"{_API_MODULE}.client_app") as celery_client:
         celery_client.send_task.side_effect = OSError("no broker")
         response = start_log_export(user=_admin_user())
     assert log_export_api._ASYNC_EXPORT_LOCK.held()
 
-    # Under test.
     status = get_log_export_status(response.export_id)
 
-    # Postcondition.
-    # The slot is free and a new export can start at once.
     assert status.state is LogExportState.READY
     assert not log_export_api._ASYNC_EXPORT_LOCK.held()
     with patch(f"{_API_MODULE}.client_app"):
@@ -136,11 +111,9 @@ def test_ready_status_poll_frees_the_export_slot() -> None:
 
 
 def test_successful_start_holds_lock_for_collection_window() -> None:
-    # Precondition.
     with patch(f"{_API_MODULE}.client_app"):
         start_log_export(user=_admin_user())
 
-        # Under test and postcondition.
         with pytest.raises(OnyxError) as exc_info:
             start_log_export(user=_admin_user())
         assert exc_info.value.error_code == OnyxErrorCode.RATE_LIMITED

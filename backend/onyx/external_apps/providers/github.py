@@ -125,7 +125,6 @@ _ENDPOINTS: list[EndpointSpec] = [
         description="List branches and read a branch or git ref (its SHA).",
         matches=(
             RestRoute(method="GET", path="/repos/{owner}/{repo}/branches"),
-            # Branch/ref names contain slashes, so the tail is a multi-segment wildcard.
             RestRoute(method="GET", path="/repos/{owner}/{repo}/branches/{branch...}"),
             RestRoute(method="GET", path="/repos/{owner}/{repo}/git/ref/{ref...}"),
             RestRoute(method="GET", path="/repos/{owner}/{repo}/git/refs"),
@@ -278,10 +277,6 @@ class GitHubProvider(OAuthExternalAppProvider, OnyxManagedExtApp):
     def classify_token_response(
         self, response: requests.Response, body: dict[str, Any]
     ) -> str | None:
-        # GitHub returns HTTP 200 with an `{"error": "..."}` body on failure
-        # (e.g. `bad_verification_code`, `bad_refresh_token`), so the generic
-        # non-2xx check wouldn't catch it. Surface the machine-readable code so
-        # terminal-vs-transient classification can match it.
         if isinstance(body, dict) and body.get("error"):
             return str(body["error"])
         return token_response_error(response, body)

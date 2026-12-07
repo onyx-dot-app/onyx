@@ -76,7 +76,6 @@ def test_turn_deadline_closes_open_cells_and_reports_its_own_stop_reason(
     user = make_test_user("code_mode_deadline")
     session = create_chat_session(db_session, user)
     program = "import asyncio\nprint('started')\nawait asyncio.sleep(600)\n"
-    # The model waits on the cell, then never answers.
     llm = ChatLLM(
         [
             tool_step(
@@ -127,7 +126,6 @@ def test_closing_searches_get_their_own_citations_and_reach_later_turns(
         "await tools.web_search(queries=['latch'])\n"
     )
     latch_started, latch_release = threading.Event(), threading.Event()
-    # The answer starts after the second search ended, so only the closing reports it.
     llm = ChatLLM(
         [
             tool_step("execute_code", "start", {"code": program}),
@@ -141,7 +139,6 @@ def test_closing_searches_get_their_own_citations_and_reach_later_turns(
         search = web.search
 
         def latched(query: str) -> Sequence[WebSearchResult]:
-            # The third search runs until the response ends.
             if query == "latch":
                 latch_started.set()
                 latch_release.wait(30)

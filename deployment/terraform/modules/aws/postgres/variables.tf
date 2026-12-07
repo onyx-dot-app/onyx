@@ -12,7 +12,7 @@ variable "db_name" {
 variable "instance_type" {
   type        = string
   description = "Instance type"
-  default     = "db.t4g.large" # 2 vCPU and 8 GB of memory
+  default     = "db.t4g.large"
 }
 
 variable "max_storage_gb" {
@@ -21,7 +21,6 @@ variable "max_storage_gb" {
   default     = null
 
   validation {
-    # RDS requires the ceiling to be at least 10% above allocated storage.
     condition     = var.max_storage_gb == null || coalesce(var.max_storage_gb, 0) == 0 || coalesce(var.max_storage_gb, 0) >= ceil(1.1 * var.storage_gb)
     error_message = "max_storage_gb must be at least 10% greater than storage_gb (RDS requirement), or null/0 to disable autoscaling."
   }
@@ -116,7 +115,6 @@ variable "backup_window" {
   }
 }
 
-# CloudWatch CPU alarm configuration
 variable "cpu_alarm_threshold" {
   type        = number
   description = "CPU utilization percentage threshold for the CloudWatch alarm"
@@ -153,7 +151,7 @@ variable "cpu_alarm_period" {
 variable "memory_alarm_threshold" {
   type        = number
   description = "Freeable memory threshold in bytes. Alarm fires when memory drops below this value."
-  default     = 256000000 # 256 MB
+  default     = 256000000
 
   validation {
     condition     = var.memory_alarm_threshold > 0
@@ -244,9 +242,6 @@ variable "connections_alarm_threshold" {
   }
 }
 
-# --- Multi-AZ / tenant-shard support -----------------------------------------
-# Added for the multi-tenant shards, which need a standby, a shared parameter
-# group, and the ability to sit inside networking that already exists.
 
 variable "multi_az" {
   type        = bool
@@ -284,8 +279,6 @@ variable "maintenance_window" {
   default     = null
 }
 
-# When true, RDS generates and rotates the master password in Secrets Manager and
-# any value passed to var.password is ignored.
 variable "manage_master_user_password" {
   type        = bool
   description = "Let RDS generate and rotate the master password in Secrets Manager. Mutually exclusive with `password`."

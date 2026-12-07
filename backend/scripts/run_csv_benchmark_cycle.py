@@ -35,17 +35,15 @@ import requests
 from scripts.benchmark_api import REQUEST_TIMEOUT_S, login
 
 INDEXING_POLL_INTERVAL_S = 10
-INDEXING_TIMEOUT_S = 60 * 60  # 1 hour
+INDEXING_TIMEOUT_S = 60 * 60
 
 DELETION_POLL_INTERVAL_S = 5
-DELETION_TIMEOUT_S = 30 * 60  # 30 min
+DELETION_TIMEOUT_S = 30 * 60
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 BENCHMARK_TIMEOUT_S = 60 * 60
 MAX_BENCHMARK_ATTEMPTS = 3
 
-# Indexing finished, from the caller's point of view. A partial run still
-# yields a scoreable index, so it does not hold the cycle for an hour.
 TERMINAL_INDEX_STATUSES = {"success", "completed_with_errors"}
 
 
@@ -333,7 +331,6 @@ def cleanup(
     try:
         trigger_deletion(base_url, headers, connector_id, credential_id)
         wait_for_deletion(base_url, headers, cc_pair_id)
-        # Deleting the pair leaves the credential, so remove it explicitly.
         delete_credential(base_url, headers, credential_id)
     except Exception as e:
         print(f"Cleanup failed for cc_pair {cc_pair_id}: {e!r}", file=sys.stderr)

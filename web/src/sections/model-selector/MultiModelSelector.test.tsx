@@ -21,7 +21,6 @@ import { toggleModelPicker } from "@/lib/shortcuts/utils";
 import type { LLMProviderDescriptor } from "@/lib/languageModels/types";
 import { makeProvider } from "@tests/setup/llmProviderTestUtils";
 
-// Stable across renders, so memoized option lists don't churn.
 const mockT = (key: string, values?: Record<string, unknown>) =>
   values?.model ? `${key}:${values.model}` : key;
 jest.mock("next-intl", () => ({ useTranslations: () => mockT }));
@@ -33,7 +32,6 @@ const DEFAULT_SETTINGS = {
   model_routing_enabled: false,
   hide_provider_grouping: false,
 };
-// Reset per test so a case can flip a workspace flag.
 let mockSettings = { ...DEFAULT_SETTINGS };
 jest.mock("@/lib/settings/hooks", () => ({
   useSettings: () => mockSettings,
@@ -52,13 +50,10 @@ const mockProviderNames = (entry: {
 jest.mock("@/lib/languageModels/useProviderNames", () => ({
   useProviderNames: () => mockProviderNames,
 }));
-// Reset per test; a user with the temperature override shows the slider.
 let mockUser: { preferences: Record<string, unknown> } | null = null;
 jest.mock("@/providers/UserProvider", () => ({
   useUser: () => ({ user: mockUser }),
 }));
-// The real module pulls in provider modals through a circular import. The
-// empty icon also leaves the pill's x as its only svg.
 jest.mock("@/lib/languageModels/utils", () => ({
   getModelIcon: () =>
     function MockModelIcon() {
@@ -75,7 +70,6 @@ interface ModelFixture {
 }
 
 const PROVIDER = { id: 1, name: "Provider", provider: "openai" };
-// A second provider makes the list render collapsible provider groups.
 const OTHER_PROVIDER = { id: 2, name: "Provider Two", provider: "anthropic" };
 
 const MODELS: Record<string, ModelFixture> = {
@@ -182,18 +176,12 @@ function renderPicker(names: string[], callbacks?: Callbacks) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Layout and popper position
-// ---------------------------------------------------------------------------
-
 const ROW = "row";
 const ADD = "add";
 const ADD_LABEL = "multiModel.addModelButton.label";
 /** Opal Popover.Content's default sideOffset. */
 const SIDE_OFFSET = 4;
 
-// Every element the popover can measure has its own rect, so a position names
-// its anchor. Keys are ROW, ADD or a pill's display name.
 function defaultRects(): Map<string, DOMRect> {
   return new Map([
     [ROW, new DOMRect(300, 700, 600, 40)],
@@ -239,7 +227,6 @@ function mockLayout() {
       const key = rectKey(this);
       return (key && mockRects.get(key)) || new DOMRect(0, 0, 0, 0);
     });
-  // jsdom reports a 0x0 viewport, which would clamp every position.
   Object.defineProperty(document.documentElement, "clientWidth", {
     configurable: true,
     value: 1280,
@@ -308,10 +295,6 @@ function holdExitAnimation(): HTMLElement {
 async function expectClosed() {
   await waitFor(() => expect(popperWrapper()).toBeNull());
 }
-
-// ---------------------------------------------------------------------------
-// Row, pill and pane queries
-// ---------------------------------------------------------------------------
 
 type User = ReturnType<typeof setupUser>;
 
@@ -479,14 +462,9 @@ describe("MultiModelSelector", () => {
 
   afterEach(() => {
     jest.restoreAllMocks();
-    // Drop the own properties so the prototype getters apply again.
     Reflect.deleteProperty(document.documentElement, "clientWidth");
     Reflect.deleteProperty(document.documentElement, "clientHeight");
   });
-
-  // -------------------------------------------------------------------------
-  // Anchoring
-  // -------------------------------------------------------------------------
 
   describe("anchoring", () => {
     test("+ opens the add list on + and the rect stays when + moves", async () => {
@@ -588,10 +566,6 @@ describe("MultiModelSelector", () => {
     });
   });
 
-  // -------------------------------------------------------------------------
-  // Add list
-  // -------------------------------------------------------------------------
-
   describe("add list", () => {
     test("adds once and closes", async () => {
       const user = setupUser();
@@ -669,8 +643,6 @@ describe("MultiModelSelector", () => {
       expect(searchInput()).toHaveValue("Model");
     });
 
-    // One session temperature is validated against the active model on save,
-    // so another model's pane takes the active model's cap.
     test("an unselected model's pane takes the active model's temperature cap", async () => {
       mockUser = { preferences: { temperature_override_enabled: true } };
       const user = setupUser();
@@ -739,10 +711,6 @@ describe("MultiModelSelector", () => {
       expect(pillNames()).toEqual(["Model C", "Model A"]);
     });
   });
-
-  // -------------------------------------------------------------------------
-  // Switch list
-  // -------------------------------------------------------------------------
 
   describe("switch list", () => {
     test("checks the pill's model, disables the other selected rows, enables the rest, no callbacks", async () => {
@@ -831,10 +799,6 @@ describe("MultiModelSelector", () => {
       await expectClosed();
     });
   });
-
-  // -------------------------------------------------------------------------
-  // Closing and switching menus
-  // -------------------------------------------------------------------------
 
   describe("closing and switching", () => {
     test.each([
@@ -1007,10 +971,6 @@ describe("MultiModelSelector", () => {
     });
   });
 
-  // -------------------------------------------------------------------------
-  // Workspace flags
-  // -------------------------------------------------------------------------
-
   describe("flags", () => {
     test("multi-model off: no +, no x, pick replaces index 0 and closes", async () => {
       mockSettings = { ...DEFAULT_SETTINGS, multi_model_chat_enabled: false };
@@ -1086,10 +1046,6 @@ describe("MultiModelSelector", () => {
       await expectClosed();
     });
   });
-
-  // -------------------------------------------------------------------------
-  // Keyboard
-  // -------------------------------------------------------------------------
 
   describe("keyboard", () => {
     test("Enter on +, a pill and a row", async () => {

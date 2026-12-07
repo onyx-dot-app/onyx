@@ -51,7 +51,6 @@ class TestGetStripePublishableKey:
 
         with patch("httpx.AsyncClient") as mock_client:
             result = await get_stripe_publishable_key()
-            # Should not call S3
             mock_client.assert_not_called()
 
         assert result.publishable_key == "pk_test_override123"
@@ -141,17 +140,14 @@ class TestGetStripePublishableKey:
         """Should cache the key and return it on subsequent calls."""
         from ee.onyx.server.tenants.billing_api import get_stripe_publishable_key
 
-        # First call
         result1 = await get_stripe_publishable_key()
         assert result1.publishable_key == "pk_test_cached"
 
-        # Second call - should use cache even if we change the override
         with patch(
             "ee.onyx.server.tenants.billing_api.STRIPE_PUBLISHABLE_KEY_OVERRIDE",
             "pk_test_different",
         ):
             result2 = await get_stripe_publishable_key()
-            # Should still return cached value
             assert result2.publishable_key == "pk_test_cached"
 
 

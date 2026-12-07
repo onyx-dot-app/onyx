@@ -20,10 +20,6 @@ from onyx.context.search.models import SearchDoc
 from onyx.deep_research.models import ResearchAgentCallResult
 from onyx.llm.models import ToolResultMessage
 
-# ============================================================================
-# Helper Functions
-# ============================================================================
-
 
 def create_test_search_doc(
     document_id: str = "test-doc-1",
@@ -55,11 +51,6 @@ def create_test_search_doc(
     )
 
 
-# ============================================================================
-# Basic Functionality Tests
-# ============================================================================
-
-
 class TestCollapseCitationsBasic:
     """Basic functionality tests for collapse_citations."""
 
@@ -84,7 +75,6 @@ class TestCollapseCitationsBasic:
 
         text, mapping = collapse_citations("See [50] and [60].", {}, new_mapping)
 
-        # Should start from 1 when existing mapping is empty
         assert text == "See [1] and [2]."
         assert set(mapping.keys()) == {1, 2}
         assert mapping[1].document_id == "doc_50"
@@ -147,7 +137,6 @@ class TestCollapseCitationsWithExisting:
         doc = create_test_search_doc(document_id="shared_doc")
         existing_mapping: CitationMapping = {1: doc}
 
-        # Same document referenced with a different citation number
         new_doc = create_test_search_doc(document_id="shared_doc")
         new_mapping: CitationMapping = {50: new_doc}
 
@@ -165,7 +154,6 @@ class TestCollapseCitationsWithExisting:
         existing_doc2 = create_test_search_doc(document_id="doc_b")
         existing_mapping: CitationMapping = {1: existing_doc1, 2: existing_doc2}
 
-        # 30 refers to existing doc_a, 31 is new, 32 refers to existing doc_b
         new_doc_a = create_test_search_doc(document_id="doc_a")
         new_doc_c = create_test_search_doc(document_id="doc_c")
         new_doc_b = create_test_search_doc(document_id="doc_b")
@@ -175,9 +163,6 @@ class TestCollapseCitationsWithExisting:
             "Refs: [30], [31], [32].", existing_mapping, new_mapping
         )
 
-        # [30] -> [1] (doc_a exists as 1)
-        # [31] -> [3] (doc_c is new, next available)
-        # [32] -> [2] (doc_b exists as 2)
         assert text == "Refs: [1], [3], [2]."
         assert len(mapping) == 3
         assert mapping[1].document_id == "doc_a"
@@ -196,11 +181,9 @@ class TestCollapseCitationsWithExisting:
 
         text, mapping = collapse_citations("[100]", existing_mapping, new_mapping)
 
-        # Existing mapping should be preserved with its original key
         assert 5 in mapping
         assert mapping[5].document_id == "existing"
         assert mapping[5].link == "https://existing.com"
-        # New citation should get next available number (6)
         assert 6 in mapping
         assert mapping[6].document_id == "new_doc"
 
@@ -245,7 +228,6 @@ class TestCollapseCitationsMultipleCitations:
     def test_same_doc_different_old_numbers(self) -> None:
         """Test same document appearing with different citation numbers."""
         doc = create_test_search_doc(document_id="same_doc")
-        # Same document with two different citation numbers
         new_mapping: CitationMapping = {
             50: doc,
             60: create_test_search_doc(document_id="same_doc"),
@@ -253,7 +235,6 @@ class TestCollapseCitationsMultipleCitations:
 
         text, mapping = collapse_citations("[50] and [60]", {}, new_mapping)
 
-        # Both should map to the same new number
         assert text == "[1] and [1]"
         assert len(mapping) == 1
         assert mapping[1].document_id == "same_doc"
@@ -301,7 +282,6 @@ class TestCollapseCitationsEdgeCases:
         doc = create_test_search_doc(document_id="doc_25")
         new_mapping: CitationMapping = {25: doc}
 
-        # [99] is not in the mapping, should remain unchanged
         text, mapping = collapse_citations("[25] and [99]", {}, new_mapping)
 
         assert text == "[1] and [99]"
@@ -319,7 +299,6 @@ class TestCollapseCitationsEdgeCases:
 
         text, mapping = collapse_citations("[99]", existing_mapping, new_mapping)
 
-        # Next available should be max(5, 10) + 1 = 11
         assert text == "[11]"
         assert 5 in mapping
         assert 10 in mapping
@@ -383,15 +362,10 @@ class TestCollapseCitationsOrdering:
         doc1 = create_test_search_doc(document_id="doc_a")
         doc2 = create_test_search_doc(document_id="doc_b")
         doc3 = create_test_search_doc(document_id="doc_c")
-        # Note: dict order is preserved in Python 3.7+
         new_mapping: CitationMapping = {300: doc1, 100: doc2, 200: doc3}
 
         text, mapping = collapse_citations("[300] [100] [200]", {}, new_mapping)
 
-        # The mapping iteration order determines assignment:
-        # 300 -> 1 (first in new_mapping)
-        # 100 -> 2 (second in new_mapping)
-        # 200 -> 3 (third in new_mapping)
         assert mapping[1].document_id == "doc_a"
         assert mapping[2].document_id == "doc_b"
         assert mapping[3].document_id == "doc_c"
@@ -411,7 +385,6 @@ class TestCollapseCitationsOrdering:
         text, mapping = collapse_citations("[99]", existing_mapping, new_mapping)
 
         assert text == "[4]"
-        # All existing plus the new one
         assert len(mapping) == 4
         assert mapping[1].document_id == "doc_1"
         assert mapping[2].document_id == "doc_2"
@@ -424,20 +397,17 @@ class TestCollapseCitationsComplexScenarios:
 
     def test_research_agent_scenario(self) -> None:
         """Test a realistic research agent scenario with multiple tool calls."""
-        # First search returned citations 1-5
         existing_mapping: CitationMapping = {
             1: create_test_search_doc(document_id="wiki_python"),
             2: create_test_search_doc(document_id="docs_typing"),
             3: create_test_search_doc(document_id="blog_best_practices"),
         }
 
-        # Second search returned citations starting at 100 (to avoid conflicts)
-        # Some docs are the same as before
         new_mapping: CitationMapping = {
-            100: create_test_search_doc(document_id="wiki_python"),  # Same as 1
-            101: create_test_search_doc(document_id="new_tutorial"),  # New
-            102: create_test_search_doc(document_id="docs_typing"),  # Same as 2
-            103: create_test_search_doc(document_id="another_new"),  # New
+            100: create_test_search_doc(document_id="wiki_python"),
+            101: create_test_search_doc(document_id="new_tutorial"),
+            102: create_test_search_doc(document_id="docs_typing"),
+            103: create_test_search_doc(document_id="another_new"),
         }
 
         text, mapping = collapse_citations(
@@ -446,10 +416,6 @@ class TestCollapseCitationsComplexScenarios:
             new_mapping,
         )
 
-        # [100] -> [1] (wiki_python exists as 1)
-        # [101] -> [4] (new_tutorial is new, next after 3)
-        # [102] -> [2] (docs_typing exists as 2)
-        # [103] -> [5] (another_new is new)
         assert text == "According to [1] and [4], also see [2] and [5]."
         assert len(mapping) == 5
         assert mapping[1].document_id == "wiki_python"
@@ -460,7 +426,6 @@ class TestCollapseCitationsComplexScenarios:
 
     def test_long_text_with_many_citations(self) -> None:
         """Test processing longer text with many citations."""
-        # Create docs for citations 50-55
         new_mapping: CitationMapping = {
             i: create_test_search_doc(document_id=f"doc_{i}") for i in range(50, 56)
         }
@@ -479,14 +444,12 @@ class TestCollapseCitationsComplexScenarios:
 
         result_text, mapping = collapse_citations(text, {}, new_mapping)
 
-        # All 50-55 should be collapsed to 1-6
         assert "[1]" in result_text
         assert "[2]" in result_text
         assert "[3]" in result_text
         assert "[4]" in result_text
         assert "[5]" in result_text
         assert "[6]" in result_text
-        # Original numbers should not appear
         assert "[50]" not in result_text
         assert "[51]" not in result_text
         assert len(mapping) == 6

@@ -104,14 +104,10 @@ def _company_setting(skill_id: UUID) -> str | None:
         return policy.value if policy is not None else None
 
 
-# --- Group install settings ------------------------------------------------
-
-
 def test_bulk_share_keeps_group_install_setting(admin_user: DATestUser) -> None:
     skill = SkillManager.create_custom(admin_user, name=unique_name("keep-setting"))
     setting_group = _group(admin_user)
     share_group = _group(admin_user)
-    # A row that holds only a group install setting.
     _set_group_install_setting(
         skill.id, setting_group.id, None, PluginInstallationPolicy.DEFAULT
     )
@@ -146,7 +142,6 @@ def test_share_keeps_group_install_setting_of_removed_share(
         PluginInstallationPolicy.DEFAULT,
     )
 
-    # A level change keeps the setting.
     share_skill(
         admin_user,
         skill.id,
@@ -156,12 +151,8 @@ def test_share_keeps_group_install_setting_of_removed_share(
         group.id: (SkillSharePermission.VIEWER, PluginInstallationPolicy.DEFAULT)
     }
 
-    # Removing the share keeps the setting, with no access.
     share_skill(admin_user, skill.id, {"group_shares": []}).raise_for_status()
     assert _group_rows(skill.id) == {group.id: (None, PluginInstallationPolicy.DEFAULT)}
-
-
-# --- Group managers ----------------------------------------------------------
 
 
 @pytest.fixture
@@ -198,7 +189,6 @@ def test_group_manager_is_refused_outside_their_groups(
     for skill in skills:
         assert set(_group_rows(skill.id)) == {managed.id}
 
-    # Inside their groups, the change goes through.
     inside = {"group_shares": [{"group_id": managed.id, "permission": "EDITOR"}]}
     share_skill(manager, skills[0].id, inside).raise_for_status()
     assert _group_rows(skills[0].id) == {
@@ -242,9 +232,6 @@ def test_group_manager_is_refused_install_settings(
     assert _company_setting(skill.id) is None
 
 
-# --- Shares and the company install setting --------------------------------
-
-
 def test_share_on_a_skill_writes_the_grant_on_its_plugin(
     admin_user: DATestUser, basic_user: DATestUser
 ) -> None:
@@ -278,7 +265,6 @@ def test_admin_changes_the_company_install_setting(admin_user: DATestUser) -> No
     single = SkillManager.create_custom(admin_user, name=unique_name("company"))
     bulk = SkillManager.create_custom(admin_user, name=unique_name("company-bulk"))
 
-    # A value sets it.
     share_skill(
         admin_user, single.id, {"installation_policy": "REQUIRED"}
     ).raise_for_status()
@@ -287,14 +273,12 @@ def test_admin_changes_the_company_install_setting(admin_user: DATestUser) -> No
     assert _company_setting(single.id) == "REQUIRED"
     assert _company_setting(bulk.id) == "DEFAULT"
 
-    # A missing setting changes nothing.
     share_skill(admin_user, single.id, {"user_shares": []}).raise_for_status()
     result = _bulk_share(admin_user, [bulk.id], {"user_shares": []})
     assert result.failed == []
     assert _company_setting(single.id) == "REQUIRED"
     assert _company_setting(bulk.id) == "DEFAULT"
 
-    # An explicit null takes the marketplace default.
     share_skill(admin_user, single.id, {"installation_policy": None}).raise_for_status()
     result = _bulk_share(admin_user, [bulk.id], {"installation_policy": None})
     assert result.failed == []

@@ -75,17 +75,11 @@ logger = setup_logger()
 CURSOR_LOG_FREQUENCY = 50
 
 _MAX_NUM_RATE_LIMIT_RETRIES = 5
-# Profiles the connector keeps for the user fields of the metadata. The cache
-# starts over when it is full.
 _MAX_CACHED_USERS = 10_000
 
 ONE_DAY = timedelta(days=1)
 SLIM_BATCH_SIZE = 100
 
-# Prose document extensions eligible for document indexing. Intentionally
-# limited to human-readable docs — source code as well as data/config/log
-# formats (.json, .csv, .tsv, .xml, .yml, .yaml, .sql, .log, .conf) are
-# excluded, as they are rarely useful to search as documents.
 GITHUB_INDEXABLE_FILE_EXTENSIONS = {
     ".md",
     ".mdx",
@@ -93,8 +87,6 @@ GITHUB_INDEXABLE_FILE_EXTENSIONS = {
     ".rst",
     ".txt",
 }
-# Common documentation files that conventionally have no extension. Matched
-# case-insensitively against the file's basename (stem before any extension).
 GITHUB_INDEXABLE_FILENAMES = {
     "readme",
     "license",
@@ -110,7 +102,6 @@ GITHUB_INDEXABLE_FILENAMES = {
     "security",
     "support",
 }
-# Path segments whose presence anywhere in a file's path excludes it.
 GITHUB_PATH_DENYLIST = {
     ".git",
     "node_modules",
@@ -120,9 +111,7 @@ GITHUB_PATH_DENYLIST = {
     ".venv",
     "__pycache__",
 }
-# Skip files larger than this (checked against the git tree size before fetching).
 GITHUB_MAX_FILE_SIZE_BYTES = 1_000_000
-# Number of files emitted per checkpoint batch in the FILES stage.
 FILE_BATCH_SIZE = 100
 
 _GITHUB_EMPTY_REPOSITORY_TREE_STATUS = 409
@@ -148,17 +137,14 @@ def is_indexable_path(path: str, size: int | None) -> bool:
     if extension.lower() in GITHUB_INDEXABLE_FILE_EXTENSIONS:
         return True
 
-    # Extensionless docs like README / LICENSE (basename has no extension).
     if not extension and basename.lower() in GITHUB_INDEXABLE_FILENAMES:
         return True
 
     return False
 
 
-# A document id: an http(s) URL. The host ends at the first '/', '?' or '#'.
 _DOC_ID_URL_RE = re.compile(r"https?://[^/?#]+(?P<path>/.*)")
 
-# GitHub owner and repository names use only these characters.
 _GITHUB_NAME_RE = re.compile(r"[A-Za-z0-9._-]+")
 
 
@@ -197,8 +183,6 @@ def parse_github_document_id(doc_id: str) -> ParsedGitHubDocId | None:
     """
     if any(ord(char) < 0x20 or ord(char) == 0x7F for char in doc_id):
         return None
-    # Not urlparse: the crawl writes file paths unescaped, so '?' and '#'
-    # belong to the path, not to a query or fragment.
     match = _DOC_ID_URL_RE.fullmatch(doc_id)
     if match is None:
         return None
@@ -209,7 +193,6 @@ def parse_github_document_id(doc_id: str) -> ParsedGitHubDocId | None:
     if not _is_github_name(owner) or not _is_github_name(repo):
         return None
     if kind_segment == GitHubDocKind.FILE.value:
-        # A branch and at least one path segment follow /blob/.
         if len(segments) < 5 or not is_safe_repo_path("/".join(segments[3:])):
             return None
         return ParsedGitHubDocId(owner=owner, repo=repo, kind=GitHubDocKind.FILE)
@@ -249,21 +232,6 @@ def _reindex_failure(
     )
 
 
-# Cases
-# X (from start) standard run, no fallback to cursor-based pagination
-# X (from start) standard run errors, fallback to cursor-based pagination
-#  X error in the middle of a page
-#  X no errors: run to completion
-# X (from checkpoint) standard run, no fallback to cursor-based pagination
-# X (from checkpoint) continue from cursor-based pagination
-#  - retrying
-#  - no retrying
-
-# things to check:
-# checkpoint state on return
-# checkpoint progress (no infinite loop)
-
-
 class DocMetadata(BaseModel):
     repo: str
 
@@ -273,8 +241,6 @@ _T = TypeVar("_T")
 
 
 def _paginate_until_error(
-    # Iterates by cursor from a cursor URL (None: the first page), skipping
-    # the given number of items.
     iter_by_cursor: Callable[[str | None, int], Iterator[GitHubCursorItem[_ItemT]]],
     cursor_url: str | None,
     prev_num_objs: int,
@@ -284,10 +250,6 @@ def _paginate_until_error(
     num_objs = prev_num_objs
     skip = 0
     if not cursor_url and retrying:
-        # if we are retrying, we want to skip the objects retrieved
-        # over previous calls. Unfortunately, this WILL retrieve all
-        # pages before the one we are resuming from, so we really
-        # don't want this case to be hit often
         logger.warning(
             "Retrying from a previous cursor-based pagination call. "
             "This will retrieve all pages before the one we are resuming from, "
@@ -296,16 +258,12 @@ def _paginate_until_error(
         skip = prev_num_objs
         num_objs = 0
 
-    # Before the first page arrives, the first page is the next page to read.
     has_next_page = True
     try:
-        # this for loop handles cursor-based pagination
         for cursor_item in iter_by_cursor(cursor_url, skip):
             num_objs += 1
             has_next_page = cursor_item.next_url is not None
             yield cursor_item.item
-            # used to store the current cursor url in the checkpoint. This value
-            # is updated during iteration.
             cursor_url_callback(cursor_item.next_url, num_objs)
 
             if num_objs % CURSOR_LOG_FREQUENCY == 0:
@@ -331,7 +289,6 @@ def _paginate_until_error(
             )
             return
 
-        # for no cursor url or if we reach this point after a retry, raise the error
         raise
 
 
@@ -363,8 +320,6 @@ def _get_batch_rate_limited(
         )
     try:
         if cursor_url:
-            # when this is set, we are resuming from an earlier
-            # cursor-based pagination call.
             yield from _paginate_until_error(
                 iter_by_cursor, cursor_url, prev_num_objs, cursor_url_callback
             )
@@ -388,10 +343,6 @@ def _get_batch_rate_limited(
         )
     except GitHubApiError as e:
         if e.status_code == 404:
-            # 404 on the listing endpoint means the collection is unavailable
-            # for this repo (e.g. pull requests or issues are disabled on a
-            # mirror). Treat it as empty so the connector skips the stage
-            # instead of crashing.
             logger.warning(
                 "Got 404 listing objects (page %s); treating as empty. "
                 "The pull requests or issues feature is likely disabled for this repo.",
@@ -400,12 +351,6 @@ def _get_batch_rate_limited(
             return
         if not is_cursor_pagination_required(e):
             raise
-        # Fallback to a cursor-based pagination strategy
-        # This can happen for "large datasets," but there's no documentation
-        # On the error on the web as far as we can tell.
-        # Error message:
-        # "Pagination with the page parameter is not supported for large datasets,
-        # please use cursor based pagination (after/before)"
         yield from _paginate_until_error(
             iter_by_cursor, cursor_url, prev_num_objs, cursor_url_callback
         )
@@ -439,7 +384,6 @@ def _convert_pr_to_document(
     lookup_user: UserLookup,
 ) -> Document:
     repo_full_name = pull_request.base_repo_full_name or ""
-    # Split full_name (e.g., "owner/repo") into owner and repo
     parts = repo_full_name.split("/", 1)
     owner_name = parts[0] if parts else ""
     repo_name = parts[1] if len(parts) > 1 else repo_full_name
@@ -466,7 +410,6 @@ def _convert_pr_to_document(
         # due to local time discrepancies with UTC
         doc_updated_at=_utc(pull_request.updated_at),
         doc_created_at=_utc(pull_request.created_at),
-        # this metadata is used in perm sync
         doc_metadata=doc_metadata,
         metadata={
             k: [str(vi) for vi in v] if isinstance(v, list) else str(v)
@@ -509,7 +452,6 @@ def _convert_issue_to_document(
     lookup_user: UserLookup,
 ) -> Document:
     repo_full_name = issue.repo_full_name
-    # Split full_name (e.g., "owner/repo") into owner and repo
     parts = repo_full_name.split("/", 1)
     owner_name = parts[0] if parts else ""
     repo_name = parts[1] if len(parts) > 1 else repo_full_name
@@ -532,7 +474,6 @@ def _convert_issue_to_document(
         # updated_at is UTC time but is timezone unaware
         doc_updated_at=issue.updated_at.replace(tzinfo=timezone.utc),
         doc_created_at=_utc(issue.created_at),
-        # this metadata is used in perm sync
         doc_metadata=doc_metadata,
         metadata={
             k: [str(vi) for vi in v] if isinstance(v, list) else str(v)
@@ -603,8 +544,6 @@ def _convert_file_to_document(
         source=DocumentSource.GITHUB,
         external_access=repo_external_access,
         semantic_identifier=path,
-        # No per-file date: repo.pushed_at moves on any push to any branch and
-        # would re-embed every file. The content hash decides instead.
         doc_updated_at=None,
         doc_metadata=doc_metadata,
         metadata={
@@ -631,14 +570,9 @@ class GithubConnectorCheckpoint(ConnectorCheckpoint):
     cached_repo_ids: list[int] | None = None
     cached_repo: SerializedRepository | None = None
 
-    # Resolved + filtered file paths for the current repo's FILES stage.
-    # Populated once when the stage begins, then paginated via curr_page.
     file_paths: list[str] | None = None
-    # Branch file_paths was listed from; a resumed checkpoint whose branch no
-    # longer matches (connector edited, default branch changed) is re-listed.
     file_paths_branch: str | None = None
 
-    # Used for the fallback cursor-based pagination strategy
     num_retrieved: int
     cursor_url: str | None = None
 
@@ -658,8 +592,6 @@ def make_cursor_url_callback(
     checkpoint: GithubConnectorCheckpoint,
 ) -> Callable[[str | None, int], None]:
     def cursor_url_callback(cursor_url: str | None, num_objs: int) -> None:
-        # we want to maintain the old cursor url so code after retrieval
-        # can determine that we are using the fallback cursor-based pagination strategy
         if cursor_url:
             checkpoint.cursor_url = cursor_url
         checkpoint.num_retrieved = num_objs
@@ -684,8 +616,6 @@ class GithubConnector(
         branch: str | None = None,
     ) -> None:
         self.repo_owner = repo_owner.strip()
-        # None means every repository of the owner, also for a list of only
-        # commas.
         self.repositories = (
             (repositories or "").strip()
             if parse_repository_names(repositories)
@@ -695,11 +625,8 @@ class GithubConnector(
         self.include_prs = include_prs
         self.include_issues = include_issues
         self.include_files = include_files
-        # Branch to index files from; None means each repo's default branch.
         self.branch = (branch or "").strip() or None
         self._source_operations: GitHubSourceOperations | None = None
-        # Profiles read for the user fields of the metadata, by login. None
-        # marks a profile that could not be read.
         self._user_cache: dict[str, GitHubUser | None] = {}
 
     @property
@@ -783,7 +710,6 @@ class GithubConnector(
             )
 
         try:
-            # Try to get organization first
             try:
                 self.source_operations.get_organization(login=self.repo_owner)
                 return self.source_operations.list_organization_repositories(
@@ -792,7 +718,6 @@ class GithubConnector(
             except GitHubRateLimitError:
                 raise
             except GitHubApiError:
-                # If not an org, try as a user
                 return self.source_operations.list_user_repositories(
                     login=self.repo_owner
                 )
@@ -988,8 +913,6 @@ class GithubConnector(
         html_url = f"{repo.html_url}/blob/{branch}/{path}"
         try:
             raw = self._fetch_file_content(repo, path, verify_location=reindex)
-            # The crawl filters on the tree size; a fetch by id has only the
-            # content to check.
             if not is_indexable_path(path, len(raw)):
                 return ConnectorFailure(
                     failed_document=DocumentFailure(
@@ -1044,9 +967,6 @@ class GithubConnector(
             checkpoint.file_paths is not None and checkpoint.file_paths_branch != branch
         )
         if branch_changed:
-            # The cached listing came from a different branch (resumed
-            # checkpoint after a connector edit or default-branch change) —
-            # discard it so paths and content come from the same branch.
             checkpoint.file_paths = None
             checkpoint.file_paths_branch = None
             checkpoint.curr_page = 0
@@ -1063,7 +983,6 @@ class GithubConnector(
                 and pushed_at is not None
                 and pushed_at < start
             ):
-                # Nothing changed in this repo since the last poll — skip.
                 logger.info("Skipping files for repo %s (pushed_at < start)", repo.name)
                 checkpoint.file_paths = []
                 checkpoint.file_paths_branch = branch
@@ -1075,8 +994,6 @@ class GithubConnector(
                 logger.info(
                     "Found %s indexable files for repo: %s", len(paths), repo.name
                 )
-                # Surface truncation as a failure so the incomplete index is
-                # visible in the connector UI, not just buried in logs.
                 if truncated and not is_slim:
                     yield ConnectorFailure(
                         failed_entity=EntityFailure(
@@ -1107,7 +1024,6 @@ class GithubConnector(
                 continue
             yield self._file_to_document(repo, path, branch, repo_external_access)
 
-        # True if more file batches remain for this repo.
         return (page + 1) * FILE_BATCH_SIZE < len(file_paths)
 
     def _fetch_from_github(
@@ -1122,7 +1038,6 @@ class GithubConnector(
 
         checkpoint = copy.deepcopy(checkpoint)
 
-        # First run of the connector, fetch all repos and store in checkpoint
         if checkpoint.cached_repo_ids is None:
             repos = self.fetch_configured_repos()
             if not repos:
@@ -1137,13 +1052,11 @@ class GithubConnector(
             )
             checkpoint.stage = GithubConnectorStage.PRS
             checkpoint.curr_page = 0
-            # save checkpoint with repo ids retrieved
             return checkpoint
 
         if checkpoint.cached_repo is None:
             raise ValueError("No repo saved in checkpoint")
 
-        # Deserialize the repository from the checkpoint
         repo = GitHubRepository.from_raw(checkpoint.cached_repo.raw_data)
 
         cursor_url_callback = make_cursor_url_callback(checkpoint)
@@ -1162,10 +1075,9 @@ class GithubConnector(
                 checkpoint.num_retrieved,
                 cursor_url_callback,
                 source_operations,
-                # Slim documents need no detail.
                 detail=None if is_slim else self._detailed_pull_request,
             )
-            checkpoint.curr_page += 1  # NOTE: not used for cursor-based fallback
+            checkpoint.curr_page += 1
             done_with_prs = False
             num_prs = 0
             pr = None
@@ -1183,7 +1095,6 @@ class GithubConnector(
                         doc_created_at=_utc(pr.created_at),
                     )
                 else:
-                    # we iterate backwards in time, so at this point we stop processing prs
                     if (
                         start is not None
                         and pr.updated_at
@@ -1191,7 +1102,6 @@ class GithubConnector(
                     ):
                         done_with_prs = True
                         break
-                    # Skip PRs updated after the end date
                     if (
                         end is not None
                         and pr.updated_at
@@ -1216,30 +1126,17 @@ class GithubConnector(
                         )
                         continue
 
-            # If we reach this point with a cursor url in the checkpoint, we were using
-            # the fallback cursor-based pagination strategy. That strategy tries to get all
-            # PRs, so having curosr_url set means we are done with prs. However, we need to
-            # return AFTER the checkpoint reset to avoid infinite loops.
-
-            # if we found any PRs on the page and there are more PRs to get, return the checkpoint.
-            # In offset mode, while indexing without time constraints, the pr batch
-            # will be empty when we're done.
             used_cursor = checkpoint.cursor_url is not None
             logger.info("Fetched %s PRs for repo: %s", num_prs, repo.name)
             if num_prs > 0 and not done_with_prs and not used_cursor:
                 return checkpoint
 
-            # if we went past the start date during the loop or there are no more
-            # prs to get, we move on to issues
             checkpoint.stage = GithubConnectorStage.ISSUES
             checkpoint.reset()
 
             if used_cursor:
-                # save the checkpoint after changing stage; next run will continue from issues
                 return checkpoint
 
-        # Advance into ISSUES only from PRS — never regress a later stage
-        # (e.g. a resumed FILES checkpoint) back to ISSUES.
         if checkpoint.stage == GithubConnectorStage.PRS:
             checkpoint.stage = GithubConnectorStage.ISSUES
 
@@ -1256,8 +1153,6 @@ class GithubConnector(
                     checkpoint.num_retrieved,
                     cursor_url_callback,
                     source_operations,
-                    # Slim documents need no detail, and pull requests are
-                    # handled separately.
                     detail=(
                         None
                         if is_slim
@@ -1276,7 +1171,6 @@ class GithubConnector(
             for issue in issue_batch:
                 num_issues += 1
                 if issue.is_pull_request:
-                    # PRs are handled separately
                     continue
 
                 if is_slim:
@@ -1290,14 +1184,12 @@ class GithubConnector(
                         doc_created_at=_utc(issue.created_at),
                     )
                 else:
-                    # we iterate backwards in time, so at this point we stop processing issues
                     if (
                         start is not None
                         and issue.updated_at.replace(tzinfo=timezone.utc) < start
                     ):
                         done_with_issues = True
                         break
-                    # Skip issues updated after the end date
                     if (
                         end is not None
                         and issue.updated_at.replace(tzinfo=timezone.utc) > end
@@ -1323,19 +1215,12 @@ class GithubConnector(
                         continue
 
             logger.info("Fetched %s issues for repo: %s", num_issues, repo.name)
-            # if we found any issues on the page, and we're not done, return the checkpoint.
-            # don't return if we're using cursor-based pagination to avoid infinite loops
             if num_issues > 0 and not done_with_issues and not checkpoint.cursor_url:
                 return checkpoint
 
-            # if we went past the start date during the loop or there are no more
-            # issues to get, we move on to indexing files
             checkpoint.stage = GithubConnectorStage.FILES
             checkpoint.reset()
 
-        # Advance into FILES from PRS/ISSUES, but never regress a resumed FILES
-        # checkpoint (mid file-pagination) — that would null out file_paths and
-        # re-index from page 0.
         if checkpoint.stage in (
             GithubConnectorStage.PRS,
             GithubConnectorStage.ISSUES,
@@ -1346,11 +1231,8 @@ class GithubConnector(
             has_more_file_batches = yield from self._fetch_repo_files(
                 repo, checkpoint, start, is_slim, repo_external_access
             )
-            # More file batches remain for this repo — checkpoint and resume.
             if has_more_file_batches:
                 return checkpoint
-
-        # files complete (or disabled) -> fall through to next repo
 
         checkpoint.has_more = len(checkpoint.cached_repo_ids) > 0
         if checkpoint.cached_repo_ids:
@@ -1385,9 +1267,6 @@ class GithubConnector(
         # add a day for timezone safety
         end_datetime = datetime.fromtimestamp(end, tz=timezone.utc) + ONE_DAY
 
-        # Move start time back by 3 hours, since some Issues/PRs are getting dropped
-        # Could be due to delayed processing on GitHub side
-        # The non-updated issues since last poll will be shortcut-ed and not embedded
         adjusted_start_datetime = start_datetime - timedelta(hours=3)
 
         epoch = datetime.fromtimestamp(0, tz=timezone.utc)
@@ -1601,8 +1480,6 @@ class GithubConnector(
             )
 
         if document.id != doc_id:
-            # The repository was renamed or transferred; the crawl writes the
-            # new URL as a new document.
             return _reindex_failure(
                 doc_id, f"GitHub now serves '{doc_id}' at '{document.id}'."
             )
@@ -1614,7 +1491,6 @@ class GithubConnector(
         errors: list[ConnectorFailure],
         include_permissions: bool = False,
     ) -> Generator[Document | ConnectorFailure | HierarchyNode, None, None]:
-        # Targets by repository, so that each repository is read once.
         targets_by_repo: dict[str, list[tuple[str, ParsedGitHubDocId]]] = {}
         for failure in errors:
             if failure.failed_document is None:
@@ -1713,14 +1589,12 @@ class GithubConnector(
         try:
             if self.repositories:
                 if "," in self.repositories:
-                    # Multiple repositories specified
                     repo_names = [name.strip() for name in self.repositories.split(",")]
                     if not repo_names:
                         raise ConnectorValidationError(
                             "Invalid connector settings: No valid repository names provided."
                         )
 
-                    # Validate at least one repository exists and is accessible
                     valid_repos = False
                     validation_errors = []
 
@@ -1741,7 +1615,6 @@ class GithubConnector(
                                 repo_full_name=test_repo.full_name
                             )
                             valid_repos = True
-                            # If at least one repo is valid, we can proceed
                             break
                         except GitHubRateLimitError:
                             raise
@@ -1777,7 +1650,6 @@ class GithubConnector(
                                 )
                             raise
             else:
-                # Try to get organization first
                 try:
                     source_operations.get_organization(login=self.repo_owner)
                     if not source_operations.list_organization_repositories(
@@ -1789,7 +1661,6 @@ class GithubConnector(
                 except GitHubRateLimitError:
                     raise
                 except GitHubApiError as e:
-                    # Check for missing SSO
                     MISSING_SSO_ERROR_MESSAGE = "You must grant your Personal Access token access to this organization".lower()
                     if MISSING_SSO_ERROR_MESSAGE in str(e).lower():
                         SSO_GUIDE_LINK = (
@@ -1802,7 +1673,6 @@ class GithubConnector(
                             f"`{self.repo_owner}` organization. Please follow the guide to "
                             f"authorize your token: {SSO_GUIDE_LINK}"
                         )
-                    # If not an org, try as a user; check that it has any repos
                     if not source_operations.list_user_repositories(
                         login=self.repo_owner, limit=1
                     ):
@@ -1844,8 +1714,6 @@ class GithubConnector(
                 )
 
         except ValidationError:
-            # Let typed validation errors propagate so the API can surface the
-            # real reason instead of collapsing them into a generic 500.
             raise
 
         except Exception as exc:
@@ -1867,7 +1735,6 @@ class GithubConnector(
 if __name__ == "__main__":
     import os
 
-    # Initialize the connector
     connector = GithubConnector(
         repo_owner=os.environ["REPO_OWNER"],
         repositories=os.environ.get("REPOSITORIES"),
@@ -1878,20 +1745,16 @@ if __name__ == "__main__":
 
     get_external_access_permission(connector.fetch_configured_repos().pop())
 
-    # Create a time range from epoch to now
     end_time = datetime.now(timezone.utc)
     start_time = datetime.fromtimestamp(0, tz=timezone.utc)
     time_range = (start_time, end_time)
 
-    # Initialize the runner with a batch size of 10
     runner: ConnectorRunner[GithubConnectorCheckpoint] = ConnectorRunner(
         connector, batch_size=10, include_permissions=False, time_range=time_range
     )
 
-    # Get initial checkpoint
     checkpoint = connector.build_dummy_checkpoint()
 
-    # Run the connector
     while checkpoint.has_more:
         for doc_batch, _hierarchy_node_batch, failure, next_checkpoint in runner.run(
             checkpoint

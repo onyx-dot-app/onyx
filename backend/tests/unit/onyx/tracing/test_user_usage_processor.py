@@ -117,7 +117,7 @@ def test_records_usage_when_user_id_set(
     assert usage.model == "gpt-6-sol"
     assert usage.provider == "openai"
     assert usage.flow == "chat_response"
-    assert usage.cost_cents == pytest.approx(3.0)  # 1.0 input + 2.0 output
+    assert usage.cost_cents == pytest.approx(3.0)
     window_start = usage.window_start
     assert (
         window_start.hour
@@ -432,7 +432,6 @@ def test_passes_cache_inclusive_usage_to_shared_pricing(
             p.on_span_end(
                 _generation_span(
                     usage={
-                        # input_tokens is the cache-inclusive prompt total.
                         "input_tokens": 3000,
                         "output_tokens": 500,
                         "cache_read_input_tokens": 2000,
@@ -503,7 +502,5 @@ def test_routed_model_prices_the_call_but_keeps_router_as_ledger_key(
     finally:
         CURRENT_USER_ID_CONTEXTVAR.reset(token)
 
-    # The router's configuration keys its override; the served model prices
-    # from the catalog.
     assert priced == [("openrouter/auto", "deepseek/deepseek-v4-flash", 7)]
     assert recorded_calls[0]["usage"].model == "openrouter/auto"

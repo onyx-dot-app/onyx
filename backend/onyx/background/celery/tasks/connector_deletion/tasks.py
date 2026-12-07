@@ -104,7 +104,6 @@ def revoke_tasks_blocking_deletion(
                 search_settings_id=search_settings.id,
                 limit=1,
                 db_session=db_session,
-                # an active backfill also writes the pair's documents
                 ignore_backfill=False,
             )
             if (
@@ -168,15 +167,12 @@ def check_for_connector_deletion_task(self: Task, *, tenant_id: str) -> bool | N
         timeout=CELERY_GENERIC_BEAT_LOCK_TIMEOUT,
     )
 
-    # Prevent this task from overlapping with itself
     if not lock_beat.acquire(blocking=False):
         return None
 
     try:
-        # we want to run this less frequently than the overall task
         lock_beat.reacquire()
         if not r.exists(OnyxRedisSignals.BLOCK_VALIDATE_CONNECTOR_DELETION_FENCES):
-            # clear fences that don't have associated celery tasks in progress
             try:
                 r_celery = celery_get_broker_client(self.app)
                 validate_connector_deletion_fences(
@@ -189,7 +185,6 @@ def check_for_connector_deletion_task(self: Task, *, tenant_id: str) -> bool | N
 
             r.set(OnyxRedisSignals.BLOCK_VALIDATE_CONNECTOR_DELETION_FENCES, 1, ex=300)
 
-        # collect cc_pair_ids and the ones in DELETING status
         cc_pair_ids: list[int] = []
         deleting_cc_pair_ids: set[int] = set()
         with get_session_with_current_tenant() as db_session:
@@ -199,14 +194,9 @@ def check_for_connector_deletion_task(self: Task, *, tenant_id: str) -> bool | N
                 if cc_pair.status == ConnectorCredentialPairStatus.DELETING:
                     deleting_cc_pair_ids.add(cc_pair.id)
 
-        # Tenant-work-gating hook: mark only when at least one cc_pair is in
-        # DELETING status. Marking on bare cc_pair existence would keep
-        # nearly every tenant in the active set since most have cc_pairs
-        # but almost none are actively being deleted on any given cycle.
         if deleting_cc_pair_ids:
             maybe_mark_tenant_active(tenant_id, caller="connector_deletion")
 
-        # try running cleanup on the cc_pair_ids
         for cc_pair_id in cc_pair_ids:
             with get_session_with_current_tenant() as db_session:
                 redis_connector = RedisConnector(tenant_id, cc_pair_id)
@@ -224,7 +214,6 @@ def check_for_connector_deletion_task(self: Task, *, tenant_id: str) -> bool | N
                     # Keyed on the timeout, not the fence: a pause sets the
                     # fence too, and must not skip the revoke and the wait.
                     if not redis_connector.stop.timeout_set:
-                        # one time revoke of celery tasks
                         task_logger.info("Revoking any tasks blocking deletion.")
                         revoke_tasks_blocking_deletion(
                             redis_connector, db_session, self.app
@@ -234,7 +223,6 @@ def check_for_connector_deletion_task(self: Task, *, tenant_id: str) -> bool | N
                     else:
                         # stop signal already set
                         if redis_connector.stop.timed_out:
-                            # waiting too long, just reset blocking fences
                             task_logger.info(
                                 "Timed out waiting for tasks blocking deletion. Resetting blocking fences."
                             )
@@ -253,7 +241,6 @@ def check_for_connector_deletion_task(self: Task, *, tenant_id: str) -> bool | N
                                 reason="Canceled: the connector is being deleted",
                             )
                         else:
-                            # just wait
                             pass
                 else:
                     # Deletion no longer waits on other tasks, so clear the stop
@@ -309,7 +296,6 @@ def try_generate_document_cc_pair_cleanup_tasks(
 
     redis_connector = RedisConnector(tenant_id, cc_pair_id)
 
-    # don't generate sync tasks if tasks are still pending
     if redis_connector.delete.fenced:
         return None
 
@@ -324,8 +310,6 @@ def try_generate_document_cc_pair_cleanup_tasks(
         return None
 
     if cc_pair.status != ConnectorCredentialPairStatus.DELETING:
-        # there should be no in-progress sync records if this is up to date
-        # clean it up just in case things got into a bad state
         cleanup_sync_records(
             db_session=db_session,
             entity_id=cc_pair_id,
@@ -333,7 +317,6 @@ def try_generate_document_cc_pair_cleanup_tasks(
         )
         return None
 
-    # set a basic fence to start
     redis_connector.delete.set_active()
     fence_payload = RedisConnectorDeletePayload(
         num_docs_queued=None,
@@ -343,7 +326,6 @@ def try_generate_document_cc_pair_cleanup_tasks(
     redis_connector.delete.set_fence(fence_payload)
 
     try:
-        # do not proceed if connector indexing or connector pruning are running
         search_settings_list = get_all_search_settings(db_session)
         for search_settings in search_settings_list:
             recent_index_attempts = get_recent_attempts_for_cc_pair(
@@ -351,7 +333,6 @@ def try_generate_document_cc_pair_cleanup_tasks(
                 search_settings_id=search_settings.id,
                 limit=1,
                 db_session=db_session,
-                # an active backfill also writes the pair's documents
                 ignore_backfill=False,
             )
             if (
@@ -365,11 +346,6 @@ def try_generate_document_cc_pair_cleanup_tasks(
                     f"search_settings={search_settings.id}"
                 )
 
-            # A running port could re-add docs we're deleting (create-only write).
-            # request_port_cancel asks it to stop but leaves it active, so
-            # get_active_port_attempt keeps returning it until the port acks terminal
-            # after its last write — making cleanup the last writer. A dead port is
-            # failed by the stall watchdog.
             active_port = get_active_port_attempt(
                 db_session, cc_pair_id, search_settings.id
             )
@@ -394,10 +370,8 @@ def try_generate_document_cc_pair_cleanup_tasks(
                 f"Connector deletion - Delayed (permissions in progress): cc_pair={cc_pair_id}"
             )
 
-        # add tasks to celery and build up the task set to monitor in redis
         redis_connector.delete.taskset_clear()
 
-        # Queue the first batch. The monitor queues the rest as each one drains.
         docs_remaining = count_documents_by_cc_pair_ids(db_session, [cc_pair_id]).get(
             cc_pair_id, 0
         )
@@ -430,17 +404,10 @@ def try_generate_document_cc_pair_cleanup_tasks(
         redis_connector.delete.set_fence(None)
         return None
     else:
-        # Currently we are allowing the sync to proceed with 0 tasks.
-        # It's possible for sets/groups to be generated initially with no entries
-        # and they still need to be marked as up to date.
-        # if docs_queued == 0:
-        #     return 0
-
         task_logger.info(
             f"RedisConnectorDeletion.generate_tasks finished. cc_pair={cc_pair_id} docs_queued={docs_queued}"
         )
 
-        # set this only after all tasks have been added
         fence_payload.num_docs_queued = docs_queued
         fence_payload.docs_remaining = docs_remaining
         redis_connector.delete.set_fence(fence_payload)
@@ -474,11 +441,8 @@ def monitor_connector_deletion_taskset(
         return
 
     if fence_data.num_docs_queued is None:
-        # the fence is setting up but isn't ready yet
         return
 
-    # Check if the taskset still exists in Redis without reading its size.
-    # redis.exists() is O(1) and very cheap, whereas scard() on 150k+ items OOMKills.
     if r.exists(redis_connector.delete.taskset_key):
         with get_session_with_current_tenant() as db_session:
             update_sync_record_status(
@@ -506,7 +470,6 @@ def monitor_connector_deletion_taskset(
         docs_remaining = count_documents_by_cc_pair_ids(db_session, [cc_pair_id]).get(
             cc_pair_id, 0
         )
-        # a fence written before batching existed carries no baseline
         made_progress = (
             fence_data.docs_remaining is None
             or docs_remaining < fence_data.docs_remaining
@@ -532,8 +495,6 @@ def monitor_connector_deletion_taskset(
 
         try:
             if docs_remaining:
-                # The batch drained but the linked count did not fall: every task
-                # failed, or docs were added mid-deletion past the indexing gates.
                 task_logger.warning(
                     "Connector deletion - the last batch did not lower the linked document count. "
                     "Clearing the current deletion attempt and allowing deletion to restart: "
@@ -542,21 +503,16 @@ def monitor_connector_deletion_taskset(
                     f"docs_remaining={docs_remaining}"
                 )
 
-                # We don't want to waive off why we get into this state, but resetting
-                # our attempt and letting the deletion restart is a good way to recover
                 redis_connector.delete.reset()
                 raise RuntimeError(
                     "Connector deletion - the last batch did not lower the linked document count"
                 )
 
-            # clean up the rest of the related Postgres entities
-            # index attempts
             delete_index_attempts(
                 db_session=db_session,
                 cc_pair_id=cc_pair_id,
             )
 
-            # permission sync attempts
             delete_doc_permission_sync_attempts__no_commit(
                 db_session=db_session,
                 cc_pair_id=cc_pair_id,
@@ -566,14 +522,12 @@ def monitor_connector_deletion_taskset(
                 cc_pair_id=cc_pair_id,
             )
 
-            # document sets
             delete_document_set_cc_pair_relationship__no_commit(
                 db_session=db_session,
                 connector_id=cc_pair.connector_id,
                 credential_id=cc_pair.credential_id,
             )
 
-            # user groups
             cleanup_user_groups = fetch_versioned_implementation_with_fallback(
                 "onyx.db.user_group",
                 "delete_user_group_cc_pair_relationship__no_commit",
@@ -584,44 +538,33 @@ def monitor_connector_deletion_taskset(
                 db_session=db_session,
             )
 
-            # best-effort bounded orphan tag cleanup; a full drain would balloon
-            # this transaction, remaining orphans are swept by the pruning monitor
             delete_orphan_tags__no_commit(db_session)
 
-            # Store IDs before potentially expiring cc_pair
             connector_id_to_delete = cc_pair.connector_id
             credential_id_to_delete = cc_pair.credential_id
             source = cc_pair.connector.source
 
-            # Explicitly delete document by connector credential pair records before deleting the connector
-            # This is needed because connector_id is a primary key in that table and cascading deletes won't work
             delete_all_documents_by_connector_credential_pair__no_commit(
                 db_session=db_session,
                 connector_id=connector_id_to_delete,
                 credential_id=credential_id_to_delete,
             )
 
-            # Flush to ensure document deletion happens before connector deletion
             db_session.flush()
 
-            # Expire the cc_pair to ensure SQLAlchemy doesn't try to manage its state
-            # related to the deleted DocumentByConnectorCredentialPair during commit
             db_session.expire(cc_pair)
 
-            # finally, delete the cc-pair
             delete_connector_credential_pair__no_commit(
                 db_session=db_session,
                 connector_id=connector_id_to_delete,
                 credential_id=credential_id_to_delete,
             )
-            # Join rows cascade off the cc_pair; drop nodes no other connector still owns.
             db_session.flush()
             deleted_raw_ids, reparented_nodes = cleanup_unowned_hierarchy_nodes(
                 db_session=db_session,
                 source=source,
                 commit=False,
             )
-            # if there are no credentials left, delete the connector
             released_file_ids: list[str] = []
             connector = fetch_connector_by_id(
                 db_session=db_session,
@@ -635,7 +578,6 @@ def monitor_connector_deletion_taskset(
                 task_logger.info(
                     "Connector deletion - Found no credentials left for connector, deleting connector"
                 )
-                # A File connector owns its uploads; they go with its row.
                 released_file_ids = connector.connector_specific_config.get(
                     "file_locations", []
                 )
@@ -646,7 +588,6 @@ def monitor_connector_deletion_taskset(
                 context="connector deletion",
             )
 
-            # The pair's doc permission sync checkpoint is a file, not a row
             fetch_versioned_implementation_with_fallback(
                 "onyx.background.celery.tasks.doc_permission_syncing.checkpointer",
                 "delete_doc_sync_checkpoint",
@@ -727,8 +668,6 @@ def validate_connector_deletion_fences(
     r_celery: Redis,
     lock_beat: RedisLock,
 ) -> None:
-    # building lookup table can be expensive, so we won't bother
-    # validating until the queue is small
     CONNECTION_DELETION_VALIDATION_MAX_QUEUE_LEN = 1024
 
     queue_len = celery_get_queue_length(OnyxCeleryQueues.CONNECTOR_DELETION, r_celery)
@@ -739,7 +678,6 @@ def validate_connector_deletion_fences(
         OnyxCeleryQueues.CONNECTOR_DELETION, r_celery
     )
 
-    # validate all existing connector deletion jobs
     lock_beat.reacquire()
     keys = cast(set[Any], r_replica.smembers(OnyxRedisConstants.ACTIVE_FENCES))
     for key in keys:
@@ -792,7 +730,6 @@ def validate_connector_deletion_fence(
     queued_tasks: the celery queue of lightweight permission sync tasks
     reserved_tasks: prefetched tasks for sync task generator
     """
-    # if the fence doesn't exist, there's nothing to do
     fence_key = key_bytes.decode("utf-8")
     cc_pair_id_str = RedisConnector.get_id_from_fence_key(fence_key)
     if cc_pair_id_str is None:
@@ -802,16 +739,11 @@ def validate_connector_deletion_fence(
         return
 
     cc_pair_id = int(cc_pair_id_str)
-    # parse out metadata and initialize the helper class with it
     redis_connector = RedisConnector(tenant_id, int(cc_pair_id))
 
-    # check to see if the fence/payload exists
     if not redis_connector.delete.fenced:
         return
 
-    # in the cloud, the payload format may have changed ...
-    # it's a little sloppy, but just reset the fence for now if that happens
-    # TODO: add intentional cleanup/abort logic
     try:
         payload = redis_connector.delete.payload
     except ValidationError:
@@ -828,22 +760,12 @@ def validate_connector_deletion_fence(
     if not payload:
         return
 
-    # OK, there's actually something for us to validate
-
-    # look up every task in the current taskset in the celery queue
-    # every entry in the taskset should have an associated entry in the celery task queue
-    # because we get the celery tasks first, the entries in our own permissions taskset
-    # should be roughly a subset of the tasks in celery
-
-    # this check isn't very exact, but should be sufficient over a period of time
-    # A single successful check over some number of attempts is sufficient.
-
     # TODO: if the number of tasks in celery is much lower than than the taskset length
     # we might be able to shortcut the lookup since by definition some of the tasks
     # must not exist in celery.
 
     tasks_scanned = 0
-    tasks_not_in_celery = 0  # a non-zero number after completing our check is bad
+    tasks_not_in_celery = 0
 
     for member in r.sscan_iter(redis_connector.delete.taskset_key):
         tasks_scanned += 1
@@ -858,14 +780,9 @@ def validate_connector_deletion_fence(
         f"validate_connector_deletion_fence task check: tasks_scanned={tasks_scanned} tasks_not_in_celery={tasks_not_in_celery}"
     )
 
-    # we're active if there are still tasks to run and those tasks all exist in celery
     if tasks_scanned > 0 and tasks_not_in_celery == 0:
         redis_connector.delete.set_active()
         return
-
-    # we may want to enable this check if using the active task list somehow isn't good enough
-    # if redis_connector_index.generator_locked():
-    #     logger.info(f"{payload.celery_task_id} is currently executing.")
 
     # if we get here, we didn't find any direct indication that the associated celery tasks exist,
     # but they still might be there due to gaps in our ability to check states during transitions

@@ -1,4 +1,3 @@
-// Ported from T3 Code apps/server/src/preview/SessionControl.ts (MIT, see LICENSE-T3).
 
 export type ControlReason = "interrupted" | "closed" | "humanControl";
 

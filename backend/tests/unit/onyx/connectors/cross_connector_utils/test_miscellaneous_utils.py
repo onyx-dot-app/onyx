@@ -31,8 +31,6 @@ def test_time_str_to_utc() -> None:
 
 
 def test_time_str_to_utc_recovers_from_concatenated_headers() -> None:
-    # TZ is dropped during recovery, so the expected result is UTC rather
-    # than the original offset.
     assert time_str_to_utc(
         'Sat, 3 Nov 2007 14:33:28 -0200To: "jason" <jason@example.net>'
     ) == datetime.datetime(2007, 11, 3, 14, 33, 28, tzinfo=datetime.timezone.utc)

@@ -799,8 +799,8 @@ def test_client_captures_nested_deployment_settings_after_merging() -> None:
     [
         (True, True, False, True),
         (True, True, True, False),
-        (True, False, False, False),  # the tenant's own key is not limited
-        (False, True, False, False),  # cloud is unchanged
+        (True, False, False, False),
+        (False, True, False, False),
     ],
 )
 def test_playground_refuses_models_its_price_rule_does_not_offer(

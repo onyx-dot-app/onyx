@@ -99,8 +99,6 @@ _CONNECTORS_MAX_PAGE_SIZE = 100
 _RUNS_MAX_PAGE_SIZE = 50
 _SEARCH_MAX_LENGTH = 200
 
-# The list's sort rank per bucket. Running pairs share the top rank, and open
-# errors take rank 3 unless the pair runs or failed.
 _STATUS_RANK: dict[IndexingConnectorStatus, int] = {
     IndexingConnectorStatus.INDEXING: 1,
     IndexingConnectorStatus.SYNCING: 1,
@@ -111,7 +109,6 @@ _STATUS_RANK: dict[IndexingConnectorStatus, int] = {
     IndexingConnectorStatus.PAUSED: 7,
 }
 _OPEN_ERRORS_RANK: int = 3
-# Kinds whose open runs add to a row's open errors. Index attempts add theirs as error rows.
 _OPEN_ERROR_RUN_KINDS: list[CCPairRunKind] = [
     CCPairRunKind.PRUNING,
     CCPairRunKind.CHECKS,
@@ -143,10 +140,8 @@ def _readable_cc_pairs(
             defer_connector_config=True,
             eager_load_creator=True,
         ):
-            # The ingestion API's pair, which the status page never lists.
             if cc_pair.id == DEFAULT_CC_PAIR_ID:
                 continue
-            # A pair mid-deletion can have lost its connector or credential.
             if cc_pair.connector is None or cc_pair.credential is None:
                 continue
             pairs[cc_pair.id] = cc_pair
@@ -220,7 +215,6 @@ def get_indexing_overview(
     db_session: Session = Depends(get_session),
 ) -> IndexingOverviewResponse:
     """The overview card's figures and throughput over the readable pairs."""
-    # All time over every readable pair would load every attempt kept.
     if window == CCPairThroughputWindow.ALL:
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT, "The overview has no all-time window."
@@ -264,7 +258,6 @@ def _connector_status(
     if latest is None:
         return IndexingConnectorStatus.SCHEDULED
     match latest.status:
-        # A canceled or interrupted run never completed, and the pair runs again.
         case (
             IndexingStatus.NOT_STARTED
             | IndexingStatus.CANCELED
@@ -370,11 +363,9 @@ def get_indexing_connectors(
         for cc_pair in searched
         if status is None or statuses[cc_pair.id] in status
     ]
-    # Over every matching pair, not the page, since the open-errors rank sorts across pages.
     open_error_counts = _open_error_counts(db_session, latest, filtered)
     matching = sorted(
         filtered,
-        # The id breaks name ties, so a page boundary splits same-named pairs the same way every request.
         key=lambda cc_pair: (
             _rank(statuses[cc_pair.id], open_error_counts[cc_pair.id][1]),
             cc_pair.name.lower(),
@@ -451,7 +442,6 @@ def get_indexing_connectors(
         total_items=len(matching),
         status_counts=status_counts,
         source_counts=dict(source_counts),
-        # A federated connector has no group to scope by, so only admins see it.
         federated_connectors=(
             _federated_rows(db_session, query)
             if is_connectors_admin and page_num == 0 and status is None
@@ -489,7 +479,6 @@ def _pair_of_run(
         case CCPairRunKind.PRUNING:
             cc_pair_id = page.prune_runs[run_id].entity_id
         case CCPairRunKind.CHECKS:
-            # A check run is keyed by credential and connector, which name one pair.
             check_run = page.check_runs[run_id]
             cc_pair_id = next(
                 (
@@ -520,7 +509,6 @@ def _pair_of_run(
             default=None,
         )
     )
-    # The filter scopes every kind to the readable pairs or their shared sources.
     if sibling is None:
         raise ValueError(f"{kind.value} run {run_id} names no readable pair")
     return sibling
@@ -647,9 +635,6 @@ def get_indexing_runs(
     pairs = _readable_cc_pairs(db_session, user, cc_pair_ids)
     wanted = [kind for kind in CCPairRunKind if kinds is None or kind in kinds]
     groups = None if status_groups is None else set(status_groups)
-    # A source with one group sync for all its pairs logs it against whichever
-    # pair ran it. A reader of any pair of that source sees it on their pair's
-    # page, so the feed includes it too and names a pair they can read.
     readable_sources = {cc_pair.connector.source for cc_pair in pairs.values()}
     shared_sources = _shared_group_sync_sources() & readable_sources
     run_filter = CCPairRunFilter(

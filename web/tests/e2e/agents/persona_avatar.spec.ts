@@ -75,7 +75,6 @@ test.describe("Persona avatar", () => {
   test("returns 404 when a persona has no avatar configured", async ({
     page,
   }) => {
-    // The default assistant (id=0) ships without an uploaded_image_id.
     const resp = await page.request.get("/api/persona/0/avatar");
     expect(resp.status()).toBe(404);
   });
@@ -92,7 +91,6 @@ test.describe("Persona avatar", () => {
     const bytes = await avatarResp.body();
     expect(bytes.toString("base64")).toBe(CHECKERED_PNG.toString("base64"));
 
-    // Re-auth as admin so afterAll cleanup uses the owner's session.
     await page.context().clearCookies();
     await loginAs(page, "admin");
   });
@@ -107,8 +105,6 @@ test.describe("Persona avatar", () => {
       .first();
     await expect(avatarImg).toBeVisible({ timeout: 10000 });
 
-    // Capture the rendered avatar so we catch regressions in how the bytes
-    // are decoded, cropped, and framed by the AgentAvatar component.
     const avatarContainer = avatarImg.locator("..");
     await expectElementScreenshot(avatarContainer, {
       name: "persona-avatar-chat",

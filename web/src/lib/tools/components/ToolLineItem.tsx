@@ -28,7 +28,6 @@ import { Permission } from "@/lib/types";
 import EnabledCount from "@/lib/tools/components/EnabledCount";
 import { useUser } from "@/providers/UserProvider";
 
-// Names the hover group that swaps the source count for the disable button.
 const HOVER_GROUP = "ToolLineItem";
 
 /** A button the row can offer on its right. At most one of each renders. */
@@ -95,19 +94,14 @@ export default function ToolLineItem({ tool }: ToolLineItemProps) {
   );
 
   const isPreferred = toolConfiguration.preferredToolId === tool.id;
-  // Switched off for this chat. The row stays interactive: pressing it turns
-  // the tool back on and pins it in one gesture.
   const isDisabled = toolConfiguration.disabledToolIds.includes(tool.id);
 
   const isSearchTool = tool.in_code_tool_id === SEARCH_TOOL_ID;
   const inProject = currentProjectId != null;
-  // Inside a project the row searches that project's files, so it neither
-  // owns the connector sources nor offers a way into them.
   const ownsSources = isSearchTool && !inProject;
   const needsConnectors = ownsSources && ccPairs.length === 0;
 
   const isConfigured = availableTools.some(({ id }) => id === tool.id);
-  // Search is advertised even when unconfigured, so an admin can go set it up.
   const isUnavailable = !isConfigured && !isSearchTool;
 
   const canManageActions = hasPermission(
@@ -119,8 +113,6 @@ export default function ToolLineItem({ tool }: ToolLineItemProps) {
       ? getAdminConfigureInfo(tool, configureTooltips)
       : null;
 
-  // A tool defined through the UI or served by MCP is named by whoever
-  // created it, so its own name is all there is to show.
   const label =
     inProject && isSearchTool
       ? t("actionLineItem.projectSearch.label")
@@ -128,7 +120,6 @@ export default function ToolLineItem({ tool }: ToolLineItemProps) {
         tool.display_name ??
         tool.name);
 
-  // Only worth saying when the pin is narrowed to some of the sources.
   const sourcesNarrowed =
     ownsSources &&
     !needsConnectors &&
@@ -147,14 +138,10 @@ export default function ToolLineItem({ tool }: ToolLineItemProps) {
     }
     if (isDisabled) toggleEnabled(tool.id);
     togglePreferred(tool.id);
-    // Pinning search is when its sources matter, so drill in rather than
-    // dismissing. Releasing it just closes.
     if (ownsSources && !isPreferred) openSources();
     else close();
   }
 
-  // Declared once because it renders both bare and hover-revealed, depending
-  // on whether the action is already switched off.
   const toggleLabel = isDisabled
     ? t("actionLineItem.enable.label")
     : t("actionLineItem.disable.label");
@@ -169,8 +156,6 @@ export default function ToolLineItem({ tool }: ToolLineItemProps) {
     />
   );
 
-  // At most two: the enable/disable toggle and one of configure /
-  // select-sources. Declared in the order they render.
   const rightActions: ToolAction[] = [];
   if (!isUnavailable && !needsConnectors) {
     rightActions.push({
@@ -178,8 +163,6 @@ export default function ToolLineItem({ tool }: ToolLineItemProps) {
       count: sourcesNarrowed ? sourceCounts : null,
     });
   }
-  // Exclusive by construction: an admin link needs a tool that is not search,
-  // and sources belong to search. The `else` states what was only implied.
   if (adminConfigure) {
     rightActions.push({ kind: "configure", ...adminConfigure });
   } else if (ownsSources) {
@@ -189,8 +172,6 @@ export default function ToolLineItem({ tool }: ToolLineItemProps) {
   function renderRightAction(action: ToolAction) {
     switch (action.kind) {
       case "toggle":
-        // The count takes the slot and reveals the toggle on hover. Without
-        // it the toggle is bare once switched off, hover-revealed otherwise.
         if (action.count) {
           return (
             <Hoverable.Item

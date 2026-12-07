@@ -60,41 +60,18 @@ from onyx.utils.threadpool_concurrency import start_thread_future
 
 logger = setup_logger()
 
-# Sizes are in characters, which cost nothing to measure. They do not bound
-# tokens: text such as CJK takes about one token for each character.
 RESULT_MAX_CHARS = 50_000
-# All results of one step; a result that arrives after the budget is used up
-# spills even when it is under the limit of one result.
 STEP_MAX_CHARS = 200_000
 PREVIEW_HEAD_CHARS = 2_000
 PREVIEW_TAIL_CHARS = 1_000
-# A result without a full value spills only when its preview leaves out more
-# than this.
 SPILL_MIN_DROPPED_CHARS = PREVIEW_HEAD_CHARS + PREVIEW_TAIL_CHARS
-# The most that one file holds; the rest is cut on a character boundary.
 SPILL_MAX_BYTES = 64 << 20
-# The most that all files under TOOL_RESULTS_ROOT hold, for every chat of the
-# VM (its /tmp is memory): after each write, the oldest files go until the
-# rest fit.
 TOOL_RESULTS_MAX_BYTES = 512 << 20
-# The most entries that the eviction lists: the guest daemon's maximum.
 LIST_MAX_ENTRIES = 100_000
-# How long a result waits for its write; then the model gets the failure view.
-# A spill holds up to SPILL_MAX_BYTES of encoded bytes in memory until its
-# write ends, up to this long after a Stop or a timed-out wait.
 SPILL_WRITE_TIMEOUT_SECONDS = 30.0
-# A page's title or URL in the list of spilled pages keeps at most this much.
 PAGE_LIST_FIELD_MAX_CHARS = 300
-# Characters that the write encodes at a time.
 _ENCODE_CHARS = 1 << 20
-# The modification time of a listed file that has none: it goes last.
 _UNKNOWN_AGE = datetime.max.replace(tzinfo=timezone.utc)
-# Tools whose content the limits of one result and one step do not cut: they
-# cut it themselves (the code mode cells, exec), page through it (read_file,
-# the skill read tools, and the library tools and the artifact tool, whose results
-# page within ARTIFACT_RESULT_MAX_CHARS or, as a manage result, are short, so a
-# spill would only be read back), or the model cites it whole. A full value
-# still spills.
 _OWN_LIMITS = frozenset(
     {
         *CODE_MODE_TOOL_NAMES,
@@ -121,9 +98,7 @@ FULL_VALUE_NOTE = "The output above is cut. The file holds all of it."
 
 class _Saved(NamedTuple):
     path: str
-    # The bytes in the file.
     size: int
-    # SPILL_MAX_BYTES cut the data; the file holds its start.
     cut: bool
 
 
@@ -155,7 +130,6 @@ def _evict(sandbox: HarnessSandbox, ref: HarnessSandboxRef, written: str) -> Non
     def oldest(listing: FileListing) -> list[str]:
         limit = TOOL_RESULTS_MAX_BYTES
         if listing.truncated:
-            # Files past the listing hold bytes too.
             logger.warning("tool_result_spill_listing_truncated path=%s", written)
             limit //= 2
         files = [entry for entry in listing.entries if entry.type is FileType.REGULAR]
@@ -186,8 +160,6 @@ def _save(
     signal = current_cancellation()
     if signal is not None:
         signal.check()
-    # Call IDs are unique only within one conversation, so the step's
-    # message ID leads.
     name = _UNSAFE_NAME_CHARACTERS.sub(
         "_",
         f"{context.message_id}_{context.calls[0].id}"
@@ -210,11 +182,9 @@ def _save(
         try:
             _evict(sandbox, ref, path)
         except Exception:
-            # The next write tries again; the files go when the VM stops.
             logger.exception("tool_result_spill_evict_failed path=%s", path)
 
     start_thread_future(write_then_evict, name="tool-result-spill")
-    # After a Stop or a timeout, the write ends at its own timeout.
     wait_for_future(written, SPILL_WRITE_TIMEOUT_SECONDS, signal)
     return _Saved(path=path, size=sum(map(len, parts)), cut=cut)
 
@@ -231,7 +201,6 @@ def _envelope(
     )
     return (
         f'<persisted-output path="{saved.path}" bytes={saved.size}>\n'
-        # JSON reads `\/` as `/`.
         + _CLOSING_TAG.sub(r"<\\/\1", body)
         + (f"\nOnly the first {saved.size:,} bytes are saved." if saved.cut else "")
         + f"\nRead the file with {exec_call} (grep, sed, head, tail). It "
@@ -318,9 +287,6 @@ def spill_large_result(
             code_mode_run_name=code_mode_run_name,
         )
         spilled = SpilledOutput(head=head, tail=tail)
-    # A custom or MCP tool's output in the details becomes the preview, so the
-    # saved history does not hold the text that the model did not get. Python
-    # details keep their own bounded output.
     details = result.details
     if isinstance(details, CustomToolCallSummary) and details.copies_output:
         details = details.model_copy(
@@ -331,8 +297,6 @@ def spill_large_result(
             }
         )
     elif details is None and spilled is not None:
-        # The card of a result without details shows its content; it shows
-        # the preview without the model's instructions instead.
         details = CustomToolCallSummary(
             tool_name=context.calls[0].name,
             response_type="text",
@@ -365,7 +329,6 @@ def _spill_full_text(
     details = result.details
     head, tail = _head_and_tail(full)
     if isinstance(details, CodeModeExecutionResult) and details.closing is None:
-        # The output, the result and the error are all in `full`.
         details = details.model_copy(
             update={
                 "stdout": "",
@@ -406,7 +369,6 @@ def _spill_pages(
     so the model can cite a page that it reads from the file."""
     result = context.result
     try:
-        # One encoded copy: the call keeps far less than SPILL_MAX_BYTES.
         saved = _save(
             turn, context, [to_json(page) + b"\n" for page in pages.results], False
         )

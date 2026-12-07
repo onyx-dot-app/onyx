@@ -7,8 +7,6 @@ import (
 	"github.com/onyx-dot-app/onyx/cli/internal/deploy/release"
 )
 
-// printPlan renders --dry-run: what an install would do, with no side
-// effects (mirrors install.sh's dry-run summary).
 func (in *installer) printPlan(defaultTag string) {
 	in.infof("Dry run mode — showing what would happen:")
 	in.plainf("  • Install root: %s (%s)", in.root.Dir, in.root.Source)

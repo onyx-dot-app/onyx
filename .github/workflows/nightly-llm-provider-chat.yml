@@ -5,7 +5,6 @@ concurrency:
 
 on:
   schedule:
-    # Runs daily at 10:30 UTC (2:30 AM PST / 3:30 AM PDT)
     - cron: "30 10 * * *"
   workflow_dispatch:
 
@@ -32,8 +31,6 @@ jobs:
       gemini_models: ${{ vars.NIGHTLY_LLM_GEMINI_MODELS }}
       strict: true
 
-  # Posts only when the result changes: the first failure, and the first
-  # success after a failure.
   notify-slack-on-state-change:
     needs: [provider-chat-test]
     if: "!cancelled() && github.event_name == 'schedule'"

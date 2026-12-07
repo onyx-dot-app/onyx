@@ -71,7 +71,6 @@ export default function WindowedRow({
   const mounted =
     !scrollContainer || !dynamicConversations || pinned || nearViewport;
 
-  // An unmount keeps the record, so the row's next mount starts mounted.
   useEffect(() => {
     if (mounted) mountedRows(heightCache).add(id);
     else mountedRows(heightCache).delete(id);
@@ -95,8 +94,6 @@ export default function WindowedRow({
 
     const nativeAnchoring = CSS.supports("overflow-anchor", "auto");
     let previousHeight = row.offsetHeight;
-    // Resize callbacks run after layout and before paint, so the correction
-    // is never painted.
     const observer = new ResizeObserver(() => {
       const height = row.offsetHeight;
       const delta = height - previousHeight;
@@ -134,7 +131,6 @@ export default function WindowedRow({
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) {
           hasFocusRef.current = false;
-          // The row may have left the margin while it held focus.
           if (!isIntersectingRef.current) setNearViewport(false);
         }
       }}

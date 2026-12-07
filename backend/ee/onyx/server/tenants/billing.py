@@ -25,9 +25,6 @@ stripe.api_key = STRIPE_SECRET_KEY
 
 logger = setup_logger()
 
-# Control-plane calls run while the caller holds the tenant seat advisory
-# lock and/or an open transaction; an unbounded hang here parks the session
-# until the DB's idle-in-transaction reaper kills it (10min in prod).
 _CONTROL_PLANE_TIMEOUT_S = 30
 
 
@@ -68,9 +65,6 @@ def fetch_stripe_checkout_session(
     data = response.json()
     if data.get("error"):
         raise Exception(data["error"])
-    # Both control-plane success branches (new checkout, payment-update portal)
-    # always include a url; a missing one is a contract violation, not a valid
-    # state to forward silently to the client.
     url = data.get("url")
     if not url:
         raise Exception("Control plane returned no checkout URL")
@@ -113,7 +107,6 @@ def fetch_billing_information(
 
     response_data = response.json()
 
-    # Check if the response indicates no subscription
     if (
         isinstance(response_data, dict)
         and "subscribed" in response_data
@@ -121,7 +114,6 @@ def fetch_billing_information(
     ):
         return SubscriptionStatusResponse(**response_data)
 
-    # Otherwise, parse as BillingInformation
     return BillingInformation(**response_data)
 
 
@@ -162,7 +154,6 @@ def register_tenant_users(
     subscription = stripe.Subscription.retrieve(stripe_subscription_id)
     subscription_item = subscription["items"]["data"][0]
 
-    # Use existing price to preserve the customer's current plan
     current_price_id = subscription_item.price.id
 
     items = [
@@ -261,8 +252,6 @@ def enforce_cloud_seat_limit(
     if is_tenant_on_trial_fn(tenant):
         return
 
-    # Local import avoids circular import with user_mapping (which calls
-    # back into this module from add_users_to_tenant).
     from ee.onyx.db.user_tenant_mapping import get_tenant_count
 
     if db_session is not None:

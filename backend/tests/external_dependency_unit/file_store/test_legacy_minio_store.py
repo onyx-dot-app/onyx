@@ -46,7 +46,6 @@ def test_the_object_store_wins_over_the_legacy_store(
 ) -> None:
     old_release, new_release = stores
     file_id = save(new_release, b"new")
-    # The dual write put "new" in both stores, so only MinIO moves on.
     save(old_release, b"stale", file_id)
 
     assert new_release.read_file(file_id).read() == b"new"
@@ -98,7 +97,6 @@ def test_a_failed_record_write_removes_the_object_from_both_stores(
     file_id = str(uuid.uuid4())
     key = new_release._get_s3_key(file_id)
 
-    # Postgres rejects NUL characters in text, so the record write fails.
     with pytest.raises(ValueError, match="NUL"):
         new_release.save_file(
             content=BytesIO(b"never recorded"),
@@ -121,7 +119,6 @@ def test_delete_removes_the_legacy_object_first(
     source, target = old_release._get_s3_client(), new_release._get_s3_client()
     outage = ClientError({"Error": {"Code": "500"}}, "DeleteObject")
 
-    # A later copy of MinIO then finds no legacy object to bring back.
     with patch.object(target, "delete_object", side_effect=outage):
         with pytest.raises(ClientError):
             new_release.delete_file(file_id)
@@ -170,7 +167,6 @@ def test_a_delete_minio_rejects_still_removes_the_file(
     assert not new_release.has_file(
         file_id, FileOrigin.OTHER, "application/octet-stream"
     )
-    # The legacy object stays, and no marker asks for it to be deleted later.
     assert object_exists(source, key)
     assert not object_exists(target, LEGACY_OUT_OF_SYNC_PREFIX + key)
 
@@ -203,7 +199,6 @@ def test_a_retired_store_stops_dual_writes_without_a_restart(
 
     key = new_release.read_file_record(file_id).object_key
     assert not object_exists(old_release._get_s3_client(), key)
-    # Reads still fall back while MinIO answers.
     assert new_release.read_file(late).read() == b"written by an older release"
 
 
@@ -220,7 +215,6 @@ def test_a_miss_reads_as_missing_only_once_minio_is_retired(
     down = EndpointConnectionError(endpoint_url="http://minio:9000")
 
     with patch.object(legacy, "get_object", side_effect=down):
-        # During the move a MinIO outage is an outage, not a missing file.
         with pytest.raises(EndpointConnectionError):
             new_release.read_file(file_id)
         new_release._get_s3_client().put_object(

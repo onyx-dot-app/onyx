@@ -13,10 +13,6 @@ import {
 import { arrayMove, sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { restrictToVerticalAxis } from "@dnd-kit/modifiers";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 interface UseDraggableRowsOptions<TData> {
   /** Current display-order data. */
   data: TData[];
@@ -52,10 +48,6 @@ interface DraggableRowsReturn {
   /** Ref that is `true` briefly after a drag ends, used to suppress the trailing click. */
   wasDraggingRef: React.RefObject<boolean>;
 }
-
-// ---------------------------------------------------------------------------
-// Hook
-// ---------------------------------------------------------------------------
 
 /**
  * Manages drag-and-drop row reordering using @dnd-kit, providing sensor

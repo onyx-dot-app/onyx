@@ -123,7 +123,6 @@ describe("grouping engine", () => {
   });
 
   it("stop closes an open group in the SAME turn (only the stop loop can close it)", () => {
-    // No later turn fires the turn-transition path, so only the stop loop can close this group.
     const state = run([messageStart(0), stopAt(0)]);
     expect(state.groupKeysWithSectionEnd.has("0-0")).toBe(true);
     expect(hasSectionEnd(state, "0-0")).toBe(true);
@@ -215,8 +214,6 @@ describe("grouping engine", () => {
   });
 
   it("filters out a categorized tool group that has no content packet", () => {
-    // "0-0" enters toolGroupKeys (queries_delta is a tool packet) but has no *_START content, so
-    // hasContentPackets drops it — this exercises the content filter, not key categorization.
     const state = run([searchQueriesDelta(0), searchStart(1)]);
     expect(state.toolGroupKeys.has("0-0")).toBe(true);
     expect(state.toolGroups.map(keyOf)).toEqual(["1-0"]);
@@ -329,8 +326,6 @@ describe("grouping engine", () => {
         cell,
       ),
     ];
-    // The closing record follows the step's section end in both. Live, it
-    // also follows the streamed answer; replay sends it before the answer.
     const orders: [string, Packet[]][] = [
       ["live", [...runningObservation, messageStart(1), ...closingRecord]],
       [

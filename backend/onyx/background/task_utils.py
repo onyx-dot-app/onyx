@@ -38,10 +38,6 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# ------------------------------------------------------------------
-# Query-history report helpers (pre-existing, used by all modes)
-# ------------------------------------------------------------------
-
 
 def construct_query_history_report_name(
     task_id: str,
@@ -51,16 +47,6 @@ def construct_query_history_report_name(
 
 def extract_task_id_from_query_history_report_name(name: str) -> str:
     return name.removeprefix(f"{QUERY_REPORT_NAME_PREFIX}-").removesuffix(".csv")
-
-
-# ------------------------------------------------------------------
-# Atomic claim-and-mark helpers
-# ------------------------------------------------------------------
-# Each function runs inside a single short-lived session/transaction:
-#   1. SELECT ... FOR UPDATE SKIP LOCKED  (locks one eligible row)
-#   2. UPDATE the row so it is no longer eligible
-#   3. COMMIT  (releases the row lock)
-# After the commit, no other drain loop can claim the same row.
 
 
 def _claim_next_processing_file(db_session: Session) -> UUID | None:
@@ -104,11 +90,6 @@ def _claim_next_sync_file(
     file_id = lock_next_sync_user_file_id(db_session, exclude_ids)
     db_session.commit()
     return file_id
-
-
-# ------------------------------------------------------------------
-# Drain loops — process *all* pending work of each type
-# ------------------------------------------------------------------
 
 
 def drain_processing_loop(tenant_id: str) -> None:
@@ -166,8 +147,6 @@ def drain_delete_loop(tenant_id: str) -> None:
     try:
         with get_session_with_current_tenant() as session:
             sweep_stale_incognito_user_files(session)
-            # Always: the sweep also restarts the orphan clock on sessions it
-            # found live, which is lost if only a queued file triggers this.
             session.commit()
             sweep_incognito_generated_files(session)
     except Exception:
@@ -196,11 +175,6 @@ def drain_project_sync_loop(tenant_id: str) -> None:
         except Exception:
             logger.exception("Failed to sync user file %s", file_id)
             failed.add(file_id)
-
-
-# ------------------------------------------------------------------
-# Delete enqueue: the one path request handlers use
-# ------------------------------------------------------------------
 
 
 def send_user_file_delete_task(app: Celery, user_file_id: UUID, tenant_id: str) -> None:

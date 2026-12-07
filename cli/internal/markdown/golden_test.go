@@ -8,9 +8,6 @@ import (
 	"testing"
 )
 
-// Goldens store ANSI-stripped output so they stay stable across color-palette
-// tweaks and diff readably; SGR-level assertions live in render_test.go.
-// Regenerate with: go test ./internal/markdown -update
 var update = flag.Bool("update", false, "rewrite golden files")
 
 func TestGolden(t *testing.T) {

@@ -16,14 +16,9 @@ import (
 	"github.com/onyx-dot-app/onyx/terraform-provider-onyx/internal/client"
 )
 
-// The URL never has to answer: creating a server is a database write and a
-// structural URL check, with no call to the server itself. It does have to look
-// external, because Onyx refuses loopback whatever the SSRF setting.
 const mcpServerURL = "https://mcp.example.com/mcp"
 
 func TestAccMCPServerResource(t *testing.T) {
-	// Onyx does not require server names to be unique, so this is for legible
-	// assertions and tidy leftovers rather than to avoid a collision.
 	name := acctest.RandomWithPrefix("tf-acc-mcp")
 
 	resource.Test(t, resource.TestCase{
@@ -63,9 +58,6 @@ resource "onyx_mcp_server" "test" {
 				),
 			},
 			{
-				// Rename, drop the description, and turn both flags around.
-				// Dropping the description is the real test: Onyx preserves the
-				// stored one unless an empty string is sent.
 				Config: fmt.Sprintf(`
 resource "onyx_mcp_server" "test" {
   name               = "%s-renamed"
@@ -121,13 +113,10 @@ resource "onyx_mcp_server" "token" {
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("onyx_mcp_server.token", "auth_type", "API_TOKEN"),
 					resource.TestCheckResourceAttr("onyx_mcp_server.token", "api_token", "token-one"),
-					// Onyx writes the header template itself for a shared token.
 					resource.TestCheckResourceAttr("onyx_mcp_server.token", "auth_template_headers.Authorization", "Bearer {api_key}"),
 				),
 			},
 			{
-				// The token is untouched here. The apply has to leave the stored
-				// one alone, and the plan that follows has to come out empty.
 				Config: config("second", "token-one"),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("onyx_mcp_server.token", "description", "second"),
@@ -226,18 +215,11 @@ resource "onyx_mcp_server" "per_user" {
 `, name, mcpServerURL),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("onyx_mcp_server.per_user", "auth_performer", "PER_USER"),
-					// The template survives the round trip as written, rather
-					// than being replaced by the shared-token one Onyx writes
-					// for an ADMIN performer.
 					resource.TestCheckResourceAttr("onyx_mcp_server.per_user", "auth_template_headers.X-Api-Key", "{api_key}"),
 					resource.TestCheckResourceAttr("onyx_mcp_server.per_user", "admin_credentials.api_key", "the-admins-own-key"),
 				),
 			},
 			{
-				// Onyx keeps a stored header template whenever a request omits
-				// one, so switching to a shared token does not restore the
-				// default Authorization header. Pinned here because it is
-				// surprising, not because it is wanted.
 				Config: fmt.Sprintf(`
 resource "onyx_mcp_server" "per_user" {
   name           = %q
@@ -254,10 +236,9 @@ resource "onyx_mcp_server" "per_user" {
 				),
 			},
 			{
-				ResourceName:      "onyx_mcp_server.per_user",
-				ImportState:       true,
-				ImportStateVerify: true,
-				// Onyx returns these masked, so an imported server carries none.
+				ResourceName:            "onyx_mcp_server.per_user",
+				ImportState:             true,
+				ImportStateVerify:       true,
 				ImportStateVerifyIgnore: []string{"admin_credentials", "api_token"},
 			},
 		},
@@ -269,8 +250,6 @@ resource "onyx_mcp_server" "per_user" {
 // would come back on the next read and disagree with the plan.
 func TestAccMCPServerResourceClearsAnEmptiedUserList(t *testing.T) {
 	name := acctest.RandomWithPrefix("tf-acc-mcp-acl")
-	// The step configurations are built before resource.Test runs PreCheck, so
-	// the credentials have to be resolved here or the lookup below has none.
 	testAccPreCheck(t)
 	userID := testAccCurrentUserID(t)
 
@@ -306,8 +285,6 @@ resource "onyx_mcp_server" "acl" {
 	})
 }
 
-// testAccCurrentUserID returns the id of the user the acceptance suite
-// authenticates as, which is a real user row usable in an access list.
 func testAccCurrentUserID(t *testing.T) string {
 	t.Helper()
 	base := strings.TrimRight(testAccServerURL(), "/")
@@ -325,8 +302,6 @@ func testAccCurrentUserID(t *testing.T) string {
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode >= 300 {
-		// Reported plainly: an expired or group-less key answers here, and
-		// "the current user has no id" would send the reader the wrong way.
 		t.Fatalf("reading the current user failed with HTTP %d", resp.StatusCode)
 	}
 	var body struct {
@@ -456,9 +431,6 @@ resource "onyx_mcp_server" "per_user" {
 	})
 }
 
-// testAccCheckMCPServerHasStoredCredentials proves the server still holds a
-// token. The value reads back masked, so its presence is all that can be
-// checked from outside — but a token dropped by an update would show up here.
 func testAccCheckMCPServerHasStoredCredentials(t *testing.T, name string) resource.TestCheckFunc {
 	return func(state *terraform.State) error {
 		rs, ok := state.RootModule().Resources[name]

@@ -57,8 +57,6 @@ func PrepareEnvFiles(root string) (created, localized []string, err error) {
 	return created, localized, nil
 }
 
-// fillTemplate blanks the <REPLACE THIS> placeholders, points SAML_CONF_DIR
-// at this checkout, and turns tracing off, so the file loads without edits.
 func fillTemplate(template, root string) string {
 	var out []string
 	for _, line := range strings.Split(template, "\n") {
@@ -76,8 +74,6 @@ func fillTemplate(template, root string) string {
 	return strings.Join(out, "\n")
 }
 
-// localizeSymlink replaces a symlink at path with a regular file holding the
-// target's content. A dangling symlink is removed.
 func localizeSymlink(path string) (bool, error) {
 	info, err := os.Lstat(path)
 	if errors.Is(err, fs.ErrNotExist) {

@@ -151,8 +151,6 @@ from tests.unit.onyx.agents.fakes import (
     FakeRunStore,
 )
 
-# The ID of the request of the `ask` tool's calls. In chat only the question
-# tool requests a result, so its waiting row keeps a resumed call waiting.
 ANSWER_ID = "6d0c9c8e-3b0a-4d6e-9a43-5a1f0f6b2a11"
 
 
@@ -495,7 +493,6 @@ def poll_run_owners(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, No
             with lock:
                 current = list(stores)
             for owned in current:
-                # A turn never closes its coordinator; a closed one ends the test's turn.
                 coordinator = owned._coordinator
                 if coordinator is not None:
                     try:
@@ -550,8 +547,6 @@ def test_transfer_preserves_result_budget_and_callback_boundary(
         ).save_response(project_response(snapshot, tool_ids={}))
 
     owner = store(branch)
-    # The test hands the waiting run off itself, so the owner's polls do not
-    # park it.
     monkeypatch.setattr(owner, "may_park", lambda _run: False)
     remote = store(
         branch,
@@ -934,7 +929,6 @@ def test_competing_resume_claims_and_stale_writer(
             release_checkpoint_claim__no_commit(session, branch[1], winners[0])
             session.commit()
     finally:
-        # The test leaves a published checkpoint, not a live remote worker.
         coordinator.close(timeout=1)
 
 
@@ -1304,8 +1298,6 @@ def test_root_start_failure_releases_reserved_response_for_retry(
 def test_resumed_child_keeps_its_original_response_tree(
     branch: tuple[UUID, int], db_session: Session, user_message: UserMessage
 ) -> None:
-    # Neither store polls: a polled store resumes a parked run once no approval
-    # request of it waits, and this child waits for an answer.
     owner = unpolled_store(branch)
     first, second = AgentCoordinator(), AgentCoordinator()
     child_ids: list[str] = []
@@ -1537,7 +1529,6 @@ def test_background_agent_tools_work_from_later_turn_and_preserve_branch_access(
             else:
                 release_child.set()
             first_coordinator.completion(direct_child.run_id).result(timeout=10)
-        # Agents from the earlier turn are listed on request, and keep their paths.
         later_calls = [
             ToolCall(
                 id="list", name="list_agents", arguments={"include_finished": True}
@@ -1591,7 +1582,6 @@ def test_background_agent_tools_work_from_later_turn_and_preserve_branch_access(
             prompt="Help",
             create_subagent=create_leaf,
         )
-        # The root comes first; the cap keeps each listed agent's parent.
         with patch("onyx.db.chat_subagents.MAX_DISCOVERED_AGENTS", 2):
             limited = later_owner.list_agents()
             assert {info.parent_id for info in limited} <= {
@@ -1644,7 +1634,6 @@ def test_background_agent_tools_work_from_later_turn_and_preserve_branch_access(
         ]
         assert later_owner.delegated_runs(later_agent.id) == {}
         if action == "cancel":
-            # An interrupted run reports no result.
             assert received == []
         else:
             assert len(received) == 1
@@ -1663,7 +1652,6 @@ def test_background_agent_tools_work_from_later_turn_and_preserve_branch_access(
             message for step in restored.steps for message in step.input_messages
         ] == received
         if not cancel_child:
-            # Each step holds the citation numbers new to the run.
             sources = {
                 number: document
                 for step in later.snapshot().steps
@@ -1671,7 +1659,6 @@ def test_background_agent_tools_work_from_later_turn_and_preserve_branch_access(
                 for number, document in step.message.metadata.sources.items()
             }
             assert sources[1].document_id == "child-source"
-            # A child's cited documents can be attached to its root response.
             db_session.execute(
                 update(ChatMessage__SearchDoc)
                 .where(ChatMessage__SearchDoc.chat_message_id == int(child.run_id))
@@ -2004,7 +1991,6 @@ def test_message_from_an_earlier_turn_continues_the_recipients_latest_run(
         c_ids.append(agents["/root/c"].id)
         first_coordinator.completion(c_first).result(timeout=10)
 
-        # Turn 2: the root messages C, which runs under the turn-2 root.
         later_question, later_response = add_turn(
             db_session, branch[0], branch[1], "Continue C"
         )
@@ -2055,7 +2041,6 @@ def test_message_from_an_earlier_turn_continues_the_recipients_latest_run(
         c_second = dispatch_next_c_run(later_owner, c_first)
         later_coordinator.completion(c_second).result(timeout=10)
 
-        # X, still running from turn 1, now messages C.
         send_from_x.set()
         first_coordinator.completion(x_run).result(timeout=10)
         c_third = dispatch_next_c_run(first_owner, c_second)
@@ -2126,7 +2111,6 @@ def test_queued_reservation_failure_is_durable_and_explicit_send_recovers(
             saved = session.get(ChatMessage, int(run.id))
             assert saved is not None and saved.response_status == RunStatus.RUNNING
         assert owner.cache.exists(run_store._owner_key(int(run.id)))
-        # Simulate an exited process after its durable reservation, before Run registration.
         owner._leases.pop(int(run.id)).released = True
         owner.cache.delete(run_store._owner_key(int(run.id)))
         assert observer.read_run_status(run.id, str(branch[0])) == RunStatus.ERROR
@@ -2189,7 +2173,6 @@ def test_queued_reservation_failure_is_durable_and_explicit_send_recovers(
         assert pending_agent_messages(db_session, child.id) == 0
         assert not owner.cache.exists(run_store._owner_key(int(info.latest_run_id)))
         assert all("failed queued task" not in messages for messages in model_inputs)
-        # A fresh explicit send may restart after failure; it keeps the failed question in history.
         owner.submit_message(
             request.model_copy(update={"message": UserMessage(content="retry task")})
         )
@@ -2296,7 +2279,6 @@ def test_input_acceptance_failure_preserves_committed_history(
                 )
             )
         )
-        # Acceptance consumes the pending row in the transaction that saves the step.
         assert len(pending) == int(not commit_before_error)
         if commit_before_error:
             item = db_session.get(ChatResponseItem, f"{run.id}:1")
@@ -2433,7 +2415,6 @@ def test_follow_ups_answer_unread_results_under_a_hidden_question(
             ).latest_run_id
             == child.id
         )
-        # An idle child with an unread result answers it in a follow-up run.
         result_id = f"{AGENT_RESULT_MESSAGE_PREFIX}{leaf.latest_run_id}"
         db_session.add(
             ChatInput(
@@ -2508,7 +2489,6 @@ def test_chat_parent_works_while_its_child_runs_and_reads_the_result(
 
     class WorkTool(EchoTool):
         def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:  # noqa: ARG002
-            # The parent keeps working while its child runs, then lets it finish.
             assert child_entered.wait(10)
             release_child.set()
             info = child_info(owner, str(branch[0]))
@@ -2558,13 +2538,10 @@ def test_chat_parent_works_while_its_child_runs_and_reads_the_result(
         )
         assert run.result(timeout=15).output.text == "Parent answer"
         assert run.wait_for_idle(timeout=10)
-        # Agent tools stay direct tools; in code mode the work tool is a function.
         offered = {tool.name for tool in parent_requests[0].tools or []}
         assert {"spawn_agent", "send_message"} <= offered
         assert ("execute_code" in offered) is code_mode
         assert ("echo" in offered) is not code_mode
-        # The child's answer reaches the parent after its work, as a new input
-        # right after the work's result.
         last = parent_requests[-1].messages
         [answer_index] = [
             index
@@ -2577,7 +2554,6 @@ def test_chat_parent_works_while_its_child_runs_and_reads_the_result(
         assert not any(
             "Child answer" in message.text for message in parent_requests[1].messages
         )
-        # The saved steps rebuild the same order.
         rebuilt = messages_from_steps(run.snapshot().steps)
         [rebuilt_index] = [
             index
@@ -2587,7 +2563,6 @@ def test_chat_parent_works_while_its_child_runs_and_reads_the_result(
         rebuilt_previous = rebuilt[rebuilt_index - 1]
         assert isinstance(rebuilt_previous, ToolResultMessage)
         assert rebuilt_previous.tool_call_id == "work"
-        # The child sees its instruction, not the parent's conversation.
         assert len(child_requests) == 1
         assert all(
             message.text != user_message.text for message in child_requests[0].messages
@@ -2702,7 +2677,6 @@ def test_interrupt_stops_one_run_without_a_result_or_follow_up(
         for call_id in ("root", "self"):
             rejected = child.steps[0].tools[call_id].result
             assert rejected is not None and rejected.is_error
-        # The interrupt does not reach the agents below the child.
         assert not coordinator.run(leaf_run_id).status.is_terminal
         release_leaf.set()
         assert (
@@ -2710,7 +2684,6 @@ def test_interrupt_stops_one_run_without_a_result_or_follow_up(
             == RunStatus.COMPLETE
         )
         monkeypatch.setattr("onyx.chat.run_store.INPUT_POLL_SECONDS", 0)
-        # One inbox scan after the leaf finishes wakes neither the child nor the root.
         with patch("onyx.db.chat_inputs.pending_inputs", wraps=pending_inputs) as scan:
             owner.poll_control()
         scan.assert_called_once()
@@ -2724,7 +2697,6 @@ def test_interrupt_stops_one_run_without_a_result_or_follow_up(
                 )
             )
         }
-        # The interrupted run reports nothing; the leaf's result waits for its paused spawner.
         assert results == {int(leaf_run_id): UUID(agents["/root/research"].id)}
         assert assistant_count(db_session, UUID(agents["/root/research"].id)) == 1
         assert assistant_count(db_session, branch[0]) == 1
@@ -2785,7 +2757,6 @@ def test_agent_message_to_the_root_waits_for_its_next_run(
         assert first.wait_for_idle(timeout=10)
         assert sent.wait(10)
         monkeypatch.setattr("onyx.chat.run_store.INPUT_POLL_SECONDS", 0)
-        # One inbox scan leaves the message in the root's inbox and starts no root response.
         with patch("onyx.db.chat_inputs.pending_inputs", wraps=pending_inputs) as scan:
             owner.poll_control()
         scan.assert_called_once()
@@ -2852,7 +2823,6 @@ def test_message_poll_retries_after_database_failure(
     owner = unpolled_store(branch)
     coordinator = AgentCoordinator()
     owner.bind(coordinator, build_agent=never_restore("Unexpected restoration"))
-    # A chat without inbox rows has no child input to poll.
     with patch("onyx.db.chat_inputs.pending_inputs") as read:
         owner.poll_control()
         read.assert_not_called()
@@ -2943,7 +2913,6 @@ def test_message_submitted_during_empty_poll_starts_after_parent_releases(
 
     try:
         assert child_finished.wait(10)
-        # The inbox is still empty, so the scan passes its inbox check only here.
         with (
             patch("onyx.db.chat_inputs.has_chat_inputs", return_value=True),
             patch("onyx.db.chat_inputs.pending_inputs", side_effect=read_then_wait),
@@ -3060,7 +3029,6 @@ def test_results_follow_up_restores_through_the_spawner_after_another_sender(
     def research_reply(
         request: GenerationRequest, _signal: CancellationSignal
     ) -> AssistantMessage:
-        # A waits for each child's result instead of starting another child.
         if received(request, "C evidence"):
             return text("A used evidence")
         if received(request, "Use C"):
@@ -3108,11 +3076,9 @@ def test_results_follow_up_restores_through_the_spawner_after_another_sender(
                 break
             threading.Event().wait(0.02)
         assert coordinator.run(message_run_id).wait_for_idle(timeout=10)
-        # The queued run answered under B's invocation, not its spawner's.
         sender_run_id = coordinator.completion(message_run_id).result(0).parent_run_id
         assert sender_run_id is not None
         assert coordinator.completion(sender_run_id).result(10).agent_id == worker.id
-        # A late unread result for A wakes it while its sender B is idle.
         db_session.add(
             ChatInput(
                 recipient_session_id=UUID(research.id),
@@ -3266,7 +3232,6 @@ def test_spawn_takes_the_chat_lock_before_its_parent_response(
             ) as sending,
             patch.object(run_store, "lock_agent", side_effect=signal_lock),
         ):
-            # The user's send holds the chat lock while the spawn starts.
             lock_agent(sending, str(branch[0]))
             run = root.start(messages=[user_message], max_steps=3, coordinator=view)
             assert spawn_locking.wait(10)
@@ -3303,7 +3268,6 @@ def test_a_stopped_parent_cannot_start_an_agent(
         answer="Started",
     )
     view = owner.bind(coordinator, build_agent=never_restore("No restore expected"))
-    # The Stop arrives before the parent's control poll cancels it.
     run_store.request_response_stop(owner.cache, branch[1], "user")
     try:
         run = root.start(messages=[user_message], max_steps=3, coordinator=view)
@@ -3338,7 +3302,6 @@ def test_a_stopped_sender_cannot_queue_agent_work(
         )
         spawned.append(child)
         coordinator.completion(child.run_id).result(timeout=10)
-        # Stop subagents dropped pending work before this send reached the inbox.
         run_store.request_response_stop(owner.cache, branch[1], "user")
         try:
             invocation.agents.send_message(
@@ -3466,7 +3429,6 @@ def test_runs_that_agents_start_check_the_token_rate_limit(
         spawned = run.snapshot().steps[0].tools["worker"].result
         assert spawned is not None and spawned.is_error
         assert "Usage budget reached" in spawned.text
-        # The root turn checked its limits when it was sent.
         assert checks == 1
         db_session.expire_all()
         assert (

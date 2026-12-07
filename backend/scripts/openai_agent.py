@@ -19,7 +19,6 @@ import urllib.request
 from typing import Any
 
 OPENAI_RESPONSES_URL = "https://api.openai.com/v1/responses"
-# Built-in web search tool on the Responses API.
 WEB_SEARCH_TOOL = {"type": "web_search"}
 
 
@@ -90,8 +89,6 @@ def call_responses_api(
             raise TimeoutError(
                 f"Response {response_id} still {status} after {timeout}s"
             )
-        # Bound the sleep and the poll request by the remaining budget so the
-        # call can't overshoot the caller's timeout.
         time.sleep(min(poll_interval, remaining))
         remaining = deadline - time.monotonic()
         if remaining <= 0:

@@ -68,7 +68,6 @@ HUBSPOT_BASE_URL = "https://app.hubspot.com"
 
 AVAILABLE_OBJECT_TYPES = {object_type.value for object_type in HubSpotObjectType}
 
-# HubSpot Search API rejects cursors beyond this offset.
 HUBSPOT_SEARCH_LIMIT = 10_000
 _SEARCH_PAGES = HUBSPOT_SEARCH_LIMIT // HUBSPOT_PAGE_SIZE + 1
 # Ten million records, far past any portal, so a stuck cursor cannot spin.
@@ -116,7 +115,6 @@ INDEXED_PROPERTIES: dict[HubSpotObjectType, list[str]] = {
         "lastmodifieddate",
     ],
 }
-# Properties read for a record folded into another record's document.
 ASSOC_PROPERTIES: dict[str, list[str]] = {
     HubSpotObjectType.CONTACTS.value: [
         "firstname",
@@ -141,7 +139,6 @@ ASSOC_PROPERTIES: dict[str, list[str]] = {
         "hubspot_owner_id",
     ],
 }
-# The types each document folds in as sections, in section order.
 ASSOCIATED_TYPES: dict[HubSpotObjectType, list[HubSpotObjectType]] = {
     HubSpotObjectType.TICKETS: [
         HubSpotObjectType.CONTACTS,
@@ -164,7 +161,6 @@ ASSOCIATED_TYPES: dict[HubSpotObjectType, list[HubSpotObjectType]] = {
         HubSpotObjectType.TICKETS,
     ],
 }
-# The cheapest property to request. Every record carries it.
 HS_OBJECT_ID_PROPERTY = "hs_object_id"
 _SLIM_BATCH_SIZE = 1000
 _SLIM_DOC_SYNC_LABEL = "hubspot_slim_doc_sync"
@@ -425,7 +421,6 @@ class HubSpotConnector(
     CredentialsConnector,
     Resolver,
 ):
-    # The slim listings filter on the same modified date as poll_source.
     slim_listing_honors_indexing_start = True
 
     def __init__(
@@ -437,13 +432,11 @@ class HubSpotConnector(
         self._ops: HubSpotSourceOperations | None = None
         self._portal_id: str | None = None
 
-        # Set object types to fetch, default to all available types
         if object_types is None:
             self.object_types = AVAILABLE_OBJECT_TYPES.copy()
         else:
             object_types_set = set(object_types)
 
-            # Validate provided object types
             invalid_types = object_types_set - AVAILABLE_OBJECT_TYPES
             if invalid_types:
                 raise ValueError(
@@ -630,14 +623,12 @@ class HubSpotConnector(
                 raise RuntimeError(message)
             logger.error(message)
 
-        # Hit the cap, so continue from the last seen modified timestamp.
         last_ts_ms: str | None = results[-1].properties.get(modified_date_prop)
         if last_ts_ms is None:
             incomplete("the last modified timestamp is unavailable")
             return
 
         try:
-            # Search API returns ISO 8601 strings; filter values use ms epoch.
             next_start: datetime = datetime.fromisoformat(last_ts_ms)
         except ValueError:
             try:
@@ -721,7 +712,6 @@ class HubSpotConnector(
             linked_ids: dict[str, list[str]] = {}
             unlisted: list[str] = []
             for record in records:
-                # Notes never come back inline.
                 inline: list[str] | None = (
                     None
                     if to_variant == NOTES_OBJECT_TYPE
@@ -737,7 +727,6 @@ class HubSpotConnector(
                 linked_ids.update(
                     self._association_ids(object_type, unlisted, to_variant)
                 )
-            # A record linked to several records in the batch is read once.
             to_read: list[str] = list(
                 dict.fromkeys(i for ids in linked_ids.values() for i in ids)
             )
@@ -880,8 +869,6 @@ class HubSpotConnector(
     def poll_source(
         self, start: SecondsSinceUnixEpoch, end: SecondsSinceUnixEpoch
     ) -> GenerateDocumentsOutput:
-        # Epoch 0 means no prior successful sync, so list everything with inline
-        # associations instead of searching.
         if start == 0:
             return self._process()
         return self._process(_utc(start), _utc(end))
@@ -893,13 +880,10 @@ class HubSpotConnector(
         end: datetime | None,
     ) -> Generator[str, None, None]:
         if start is None:
-            # Pruning and doc sync pass a start at most, so this is the full listing.
             records: Iterator[HubSpotRecord] = self._list_all_records(
                 object_type, [HS_OBJECT_ID_PROPERTY]
             )
         else:
-            # The search walk reads the modified date to pass the 10,000-result cap.
-            # A partial listing would revoke access or prune live records.
             modified_date_property: str = HUBSPOT_OBJECT_SPECS[
                 object_type
             ].modified_date_property
@@ -933,8 +917,6 @@ class HubSpotConnector(
         for object_type in self._configured_object_types():
             record_ids: Iterator[str] = self._iter_record_ids(object_type, start, end)
             for chunk in batch_generator(record_ids, PERMITTED_USERS_BATCH_SIZE):
-                # Every chunk is a remote call, so the sync lock is refreshed here
-                # and not only once per yielded batch of _SLIM_BATCH_SIZE.
                 if callback:
                     if callback.should_stop():
                         raise RuntimeError(
@@ -977,7 +959,6 @@ class HubSpotConnector(
     ) -> Generator[Document | ConnectorFailure | HierarchyNode, None, None]:
         """Re-reads each failed record by id with the batch-read API. The crawl
         yields no entity failures, so entity targets are skipped."""
-        # Object type to record id to the input document id.
         targets: dict[HubSpotObjectType, dict[str, str]] = {}
         for error in errors:
             if error.failed_document is None:
@@ -1006,8 +987,6 @@ class HubSpotConnector(
         if not targets:
             return
 
-        # Record URLs and the permission reader both need the portal id. Read
-        # it once here, so a failure fails each target and not only the first.
         try:
             _ = self.portal_id
         except Exception as e:
@@ -1058,9 +1037,6 @@ class HubSpotConnector(
                 )
             return
 
-        # The batch read leaves out ids that are deleted or unreadable. A merged
-        # record comes back under its new id, which the crawl indexes on its own.
-        # The crawl lists no archived records, so none is indexed here either.
         found: dict[str, HubSpotRecord] = {
             record.id: record
             for record in records
@@ -1099,8 +1075,6 @@ class HubSpotConnector(
                 )
                 continue
             try:
-                # Strict, so a link read error fails the target instead of
-                # resolving it with missing sections.
                 document: Document = self._build_document(
                     object_type, record, self._links(object_type, [record], strict=True)
                 )
@@ -1130,7 +1104,6 @@ if __name__ == "__main__":
     connector.load_credentials(
         {"hubspot_access_token": os.environ["HUBSPOT_ACCESS_TOKEN"]}
     )
-    # Run the first example
     document_batches = connector.load_from_state()
     first_batch = next(document_batches)
     for doc in first_batch:

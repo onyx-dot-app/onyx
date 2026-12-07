@@ -24,7 +24,6 @@ func TestMetricsLeaseMovesOffForeignListener(t *testing.T) {
 	}
 	port := state.Ports[requests[0].Name]
 
-	// Nothing else holds the port: the running worker keeps it.
 	if err := stack.leasePorts(state, append([]PortRequest(nil), requests...)); err != nil {
 		t.Fatal(err)
 	}
@@ -32,8 +31,6 @@ func TestMetricsLeaseMovesOffForeignListener(t *testing.T) {
 		t.Fatalf("free metrics port moved from %d to %d", port, got)
 	}
 
-	// A foreign process took the port while the worker runs: the lease
-	// moves so the next start restores a metrics endpoint.
 	listener, err := net.Listen("tcp", fmt.Sprintf(":%d", port))
 	if err != nil {
 		t.Fatal(err)

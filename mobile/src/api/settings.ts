@@ -6,10 +6,8 @@ import { useSession } from "@/state/session";
 
 export interface WorkspaceSettings {
   disable_default_assistant: boolean;
-  // null = no cap
   user_file_max_upload_size_mb: number | null;
   deep_research_enabled: boolean;
-  // false when the deployment sets DISABLE_VECTOR_DB — nothing indexed, so no sources to pick from.
   vector_db_enabled: boolean;
 }
 
@@ -24,7 +22,6 @@ export function useWorkspaceSettings() {
   const serverUrl = useSession((state) => state.serverUrl);
   const query = useQuery({
     queryKey: QUERY_KEYS.workspaceSettings(serverUrl),
-    // No serverUrl → `getBaseUrl()` throws, so stay idle until connected.
     enabled: serverUrl !== null,
     queryFn: ({ signal }) =>
       apiFetch<WorkspaceSettingsResponse>("/settings", { signal }),

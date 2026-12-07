@@ -70,7 +70,6 @@ def run_scheduled_task_logic(run_id: UUID) -> None:
 def _start_run(run_id: UUID) -> tuple[User, UUID, str] | None:
     """Move a QUEUED run to RUNNING in a new hidden chat. None: nothing to run."""
     with get_session_with_current_tenant() as db_session:
-        # Celery can deliver a message twice; the lock makes one delivery win.
         run = get_run(db_session=db_session, run_id=run_id, for_update=True)
         if run.status != ScheduledTaskRunStatus.QUEUED:
             return None
@@ -86,11 +85,7 @@ def _start_run(run_id: UUID) -> tuple[User, UUID, str] | None:
             db_session.commit()
             return None
         user = task.user
-        # The checks of a chat send: an owner who can no longer chat, or who
-        # is over budget, fails the run before its chat exists.
         if not user.is_active or not has_global_permission(user, Permission.WRITE_CHAT):
-            # Every later fire would fail the same way, so the task pauses
-            # and the owner gets one notification.
             mark_run_status(
                 db_session=db_session,
                 run_id=run_id,
@@ -105,7 +100,6 @@ def _start_run(run_id: UUID) -> tuple[User, UUID, str] | None:
             db_session.commit()
             return None
         check_token_rate_limits(user)
-        # The chat and the RUNNING status commit together, under the run lock.
         chat_session = create_chat_session__no_commit(
             db_session,
             description=task.name,

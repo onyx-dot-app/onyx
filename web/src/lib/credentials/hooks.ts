@@ -182,8 +182,6 @@ export function useCredentialSetup(sourceType: ValidSources): CredentialSetup {
   const methods = getCredentialCreationMethods(oauthDetails);
   const spec = getCredentialSpec(sourceType);
 
-  // Two gates used to be kept apart and could disagree: the source list and
-  // the source's own metadata flag. A source has to pass both.
   const canAuthorize =
     EE_ENABLED &&
     (NEXT_PUBLIC_CLOUD_ENABLED || NEXT_PUBLIC_TEST_ENV) &&
@@ -200,15 +198,12 @@ export function useCredentialSetup(sourceType: ValidSources): CredentialSetup {
 
   function refresh() {
     refreshSourceCredentials(sourceType);
-    // The Gmail and Drive setups read the all-source list; keep it in step.
     mutate(SWR_KEYS.adminCredentials);
   }
 
   async function open(
     method: CredentialCreationMethod
   ): Promise<string | null> {
-    // A source that asks for nothing extra has no form to show: the whole
-    // flow is the trip to the provider.
     if (method === CredentialCreationMethod.OAuth && oauthDetails) {
       if (shouldRedirectToOAuth(oauthDetails)) {
         try {
@@ -219,7 +214,6 @@ export function useCredentialSetup(sourceType: ValidSources): CredentialSetup {
         return null;
       }
     } else if (method === CredentialCreationMethod.OAuth) {
-      // The details have not landed, so there is nothing to build a form from.
       return null;
     }
     setOpenMethod(method);
@@ -232,10 +226,8 @@ export function useCredentialSetup(sourceType: ValidSources): CredentialSetup {
   ): Promise<string | null> {
     let response: Response;
     try {
-      // Only the owner may delete a credential.
       response = await deleteCredential(credential.id);
     } catch (error) {
-      // The request never landed, so nothing changed and nothing refreshes.
       return errorMessage(error) || failureMessage;
     }
     refresh();
@@ -254,8 +246,6 @@ export function useCredentialSetup(sourceType: ValidSources): CredentialSetup {
     credentialId: number,
     update: Pick<CredentialSharing, "admin_public" | "groups" | "name">
   ): Promise<SimilarCredential> {
-    // The sharing route also renames: it allows group managers, and checks
-    // that the user may edit the account.
     const response = await updateCredentialSharing(credentialId, update);
     if (!response.ok) throw new Error(await response.text());
     const saved: SimilarCredential = await response.json();
@@ -362,7 +352,6 @@ export function useCredentialCheckReports(
     }
   );
 
-  // Stable per load, so a consumer can memoize on it.
   const reportFor = useCallback(
     (credentialId: number, connectorId: number | null = null) =>
       data?.find(

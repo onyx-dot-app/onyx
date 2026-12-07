@@ -22,9 +22,6 @@ CONTENT_UNAVAILABLE_NOTICE = (
 )
 
 
-# Note this uses a string pattern replacement so the user can also include it in their custom prompts. Keeps the replacement logic simple
-# This is editable by the user in the admin UI.
-# The first line is intended to help guide the general feel/behavior of the system.
 DEFAULT_SYSTEM_PROMPT = f"""
 You are an expert assistant who is truthful, nuanced, insightful, and efficient. \
 Your goal is to deeply understand the user's intent, think step-by-step through complex problems, provide clear and accurate answers, and proactively anticipate helpful follow-up information. \
@@ -51,11 +48,6 @@ COMPANY_DESCRIPTION_BLOCK = """
 Organization description: {company_description}
 """
 
-# This is added to the system prompt prior to the tools section and is applied only if search tools have been run
-# Added to the system prompt alongside the citation guidance, so it applies only
-# to turns that ran a search. Complements ANSWER_COMPLETENESS_REMINDER: that one
-# asks for every part of the question and the exact values; this one covers how
-# the answer is laid out and which passage it is drawn from.
 ANSWER_COVERAGE_GUIDANCE = """
 
 When the answer has several components, lay them out as a list rather than compressing them into one sentence. Include the secondary elements the question asks for, not only its main point. Check that the passage you rely on matches the full context of the question - a near-miss document will not contain the details it asks for.
@@ -69,8 +61,6 @@ DO NOT provide any links following the citations. Cite inline as opposed to leav
 """
 
 
-# Pushes answers to cover every part of the question with the exact values the
-# sources state. Validated on EnterpriseRAG-Bench (500 questions, paired runs).
 ANSWER_COMPLETENESS_REMINDER = """
 Address every part of the question explicitly. When the source documents state specific values, limits, dates, names, commands, or steps relevant to the question, include them exactly rather than summarizing them away. Before finishing, check the question for sub-parts you have not answered. If the documents do not contain the requested information, say so directly rather than answering with adjacent information that does not address the question.
 """.strip()
@@ -80,7 +70,6 @@ You are on your last cycle and no longer have any tool calls available. You must
 """.strip()
 
 
-# Reminder message that replaces the usual reminder if web_search was the last tool call
 OPEN_URL_REMINDER = """
 Remember that after using {web_search}, you are encouraged to open some pages to get more context unless the query is completely answered by the snippets.
 Open the pages that look the most promising and high quality by calling the {open_url} tool with an array of URLs. Open as many as you want.
@@ -94,14 +83,11 @@ Do not link or embed the generated image(s). Continue the task if needed; otherw
 """.strip()
 
 
-# Wrapped in <system-reminder> tags by prepare_model_messages when
-# the per-request image cap drops images from the outgoing request.
 IMAGE_DROP_REMINDER = """
 {dropped_count} earlier image(s) attached to this conversation were omitted to fit the model's per-request image limit.
 """.strip()
 
 
-# This is just for Slack context today
 ADDITIONAL_CONTEXT_PROMPT = """
 Here is some additional context which may be relevant to the user query:
 
@@ -127,15 +113,11 @@ TOOL_CALL_RESPONSE_CROSS_MESSAGE = """
 This tool call completed but the results are no longer accessible.
 """.strip()
 
-# Replayed in place of an image when the current model does not accept image
-# input (e.g. after a mid-session model switch).
 NON_VISION_IMAGE_MARKER = (
     "[attached image — file_id: {file_id} — not shown: the current model does "
     "not support image input]"
 )
 
-# This is used to add the current date and time to the prompt in the case where the Agent should be aware of the current
-# date and time but the replacement pattern is not present in the prompt.
 ADDITIONAL_INFO = "\n\nAdditional Information:\n\t- {datetime_info}."
 
 
@@ -161,8 +143,6 @@ SUBAGENT_INSTRUCTIONS = """You are an agent in a team of agents. Your parent age
 You can start your own agents with the same tools. Their results arrive as messages before you give your final answer."""
 
 
-# The root agent's block; `{wait_line}` is the agent shape's
-# (AgentShape.wait_line).
 ROOT_AGENT_INSTRUCTIONS = """Agents you start run in the background. When one finishes, you get an agent notification with its answer. It is not a message from the user.
 Keep doing useful work that doesn't overlap with your agents' tasks, and use their results when they arrive. Don't redo an agent's task yourself.
 Don't predict or invent the results of agents that are still running.

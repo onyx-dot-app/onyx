@@ -40,7 +40,6 @@ hubs = ["checks"]
 
 
 def _backend(tmp_path: Path, config: str) -> list[Contract]:
-    # onyx/chat has no __init__.py, like much of the real tree.
     for path in (
         "onyx/__init__.py",
         "onyx/chat/tier.py",
@@ -141,14 +140,12 @@ def test_exception_that_matches_nothing_is_reported(tmp_path: Path) -> None:
             "from onyx.connectors.jira.utils import x",
             [],
         ),
-        # A module in the container is not a sibling.
         (
             "onyx/connectors/jira/connector.py",
             "from onyx.connectors.factory import x",
             [],
         ),
         ("onyx/connectors/factory.py", "import onyx.connectors.slack.connector", []),
-        # A hub may import a sibling, and a sibling may import a hub.
         (
             "onyx/connectors/checks/registry.py",
             "import onyx.connectors.jira.connector",
@@ -159,7 +156,6 @@ def test_exception_that_matches_nothing_is_reported(tmp_path: Path) -> None:
             "from onyx.connectors.checks.registry import x",
             [],
         ),
-        # A shared sibling is held to the same rule.
         (
             "onyx/connectors/common/utils.py",
             "import onyx.connectors.jira.connector",
@@ -183,7 +179,6 @@ def test_independence(
         ('reason = "Community code runs without ee."', 'reason = ""'),
         ('instead = "Use fetch_versioned_implementation."', ""),
         ('allowed = ["ee.onyx.allowed"]', 'alowed = ["ee.onyx.allowed"]'),
-        # A missing module under a package that exists.
         ('forbidden = ["ee"]', 'forbidden = ["ee.onyx.renamed"]'),
         ('allowed = ["ee.onyx.allowed"]', 'allowed = ["ee.onyx.tier.missing"]'),
     ],

@@ -72,7 +72,6 @@ def test_doc_sync_yields_the_walk_and_hides_what_it_no_longer_lists() -> None:
     assert rows[1] == DocExternalAccess(
         doc_id="outlook:user-1:conv-1", external_access=OWNER
     )
-    # A document the walk no longer lists loses every reader.
     assert rows[2] == DocExternalAccess(
         doc_id="outlook:user-1:conv-gone", external_access=ExternalAccess.empty()
     )

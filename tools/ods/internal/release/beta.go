@@ -28,7 +28,7 @@ func ComputeBetaTag(ref, overrideVersion string) (tag, sha string, err error) {
 		return "", "", fmt.Errorf("this is a shallow clone, so beta tag computation cannot check branch ancestry")
 	}
 
-	var minor string // "X.Y"
+	var minor string
 	if overrideVersion != "" {
 		matches := bareSemverRe.FindStringSubmatch(overrideVersion)
 		if matches == nil {
@@ -45,8 +45,6 @@ func ComputeBetaTag(ref, overrideVersion string) (tag, sha string, err error) {
 	}
 
 	branch := fmt.Sprintf("release/v%s", minor)
-	// Fetch so the tip default and the ancestry check run against the branch's
-	// current state; a missing branch fails here.
 	if err := git.RunCommand("fetch", "--quiet", "origin", BranchRefspec(branch)); err != nil {
 		return "", "", fmt.Errorf("failed to fetch %s (beta tags are cut on their release branch): %w", branch, err)
 	}
@@ -67,11 +65,6 @@ func ComputeBetaTag(ref, overrideVersion string) (tag, sha string, err error) {
 		return "", "", fmt.Errorf("commit %.10s is not on origin/%s; beta tags are cut on their release branch", sha, branch)
 	}
 
-	// The base derives from the minor's stable tags, and a beta of an
-	// already-released base is itself a new tag: origin would accept the push
-	// and only CI's check would reject it. Unlike a counter collision there is
-	// no push backstop, so a failed fetch is an error, not a stale-tags
-	// fallback.
 	if err := FetchTags(fmt.Sprintf("v%s.*", minor)); err != nil {
 		return "", "", fmt.Errorf("failed to fetch v%s.* tags: %w", minor, err)
 	}
@@ -79,8 +72,6 @@ func ComputeBetaTag(ref, overrideVersion string) (tag, sha string, err error) {
 	var base string
 	if overrideVersion != "" {
 		base = "v" + overrideVersion
-		// A beta precedes its stable release; a beta cut after the stable tag
-		// shipped would also move the "beta" Docker tag backwards.
 		if tagExists(base) {
 			return "", "", fmt.Errorf("%s has already been released; a beta must precede its stable tag", base)
 		}
@@ -97,9 +88,6 @@ func ComputeBetaTag(ref, overrideVersion string) (tag, sha string, err error) {
 		return "", "", err
 	}
 
-	// The check also requires the predecessor beta to be an ancestor; catching
-	// that here keeps a doomed tag from being pushed (e.g. --ref pointing
-	// below the previous beta).
 	counter, err := strconv.Atoi(betaTagRe.FindStringSubmatch(tag)[3])
 	if err != nil {
 		return "", "", fmt.Errorf("failed to parse the counter of %s: %w", tag, err)
@@ -149,8 +137,6 @@ func ComputeNewBetaBranch(ref string) (branch, tag, sha string, err error) {
 	}
 	log.Infof("Newest release branch on origin: release/%s -> new branch %s", versions[0], branch)
 
-	// Cut points come from main, so the tip default and the ancestry check must
-	// run against its current state.
 	if err := git.RunCommand("fetch", "--quiet", "--force", "origin", "+refs/heads/main:refs/remotes/origin/main"); err != nil {
 		return "", "", "", fmt.Errorf("failed to fetch origin/main: %w", err)
 	}
@@ -169,9 +155,6 @@ func ComputeNewBetaBranch(ref string) (branch, tag, sha string, err error) {
 		return "", "", "", fmt.Errorf("commit %.10s is not on origin/main; release branches are cut from main", sha)
 	}
 
-	// A beta of an already-released base is itself a new tag: origin would
-	// accept the push and only CI's check would reject it, so a failed fetch is
-	// an error rather than a stale-tags fallback.
 	base := version.String() + ".0"
 	if err := FetchTags(base + "*"); err != nil {
 		return "", "", "", fmt.Errorf("failed to fetch %s* tags: %w", base, err)
@@ -183,9 +166,6 @@ func ComputeNewBetaBranch(ref string) (branch, tag, sha string, err error) {
 	if err != nil {
 		return "", "", "", err
 	}
-	// A fresh branch has no predecessor beta to anchor to, so betas of the base
-	// without the branch mean an earlier cut half-succeeded or the branch was
-	// deleted; both need a human.
 	if tag != base+"-beta.0" {
 		return "", "", "", fmt.Errorf("betas of %s already exist but %s does not, so the next tag would be %s with no branch to anchor it; resolve the branch state first", base, branch, tag)
 	}

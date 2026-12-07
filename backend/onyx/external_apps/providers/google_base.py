@@ -12,17 +12,10 @@ from onyx.external_apps.providers.base import (
     OrgCredentialField,
 )
 
-# Google's OAuth 2.0 endpoints are shared across all Google APIs.
 _AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 _TOKEN_URL = "https://oauth2.googleapis.com/token"
 
-# Google's restricted scopes (all of Gmail bar `gmail.send`/`gmail.labels`, all
-# of Drive bar `drive.file`) put the OAuth client under an annual third-party
-# security assessment. Cloud runs Onyx's verified client, so each provider picks
-# a restricted-free scope there and marks the actions it can't cover
-# `requires_self_hosted_scope`.
 
-# Every Google provider authenticates with the same Cloud Console OAuth client.
 _CLIENT_CREDENTIAL_FIELDS = [
     OrgCredentialField(
         key="client_id",
@@ -88,8 +81,6 @@ class GoogleOAuthProvider(OAuthExternalAppProvider, abstract=True):
                 token_url=_TOKEN_URL,
                 scope=scope,
                 scope_param="scope",
-                # access_type=offline issues a refresh_token; prompt=consent
-                # forces fresh consent so Google reissues it on re-auth.
                 extra_authorize_params={
                     "access_type": "offline",
                     "prompt": "consent",

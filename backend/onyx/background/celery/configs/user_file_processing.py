@@ -15,13 +15,12 @@ redis_backend_use_ssl = shared_config.redis_backend_use_ssl
 
 result_backend = shared_config.result_backend
 result_backend_transport_options = shared_config.result_backend_transport_options
-result_expires = shared_config.result_expires  # 86400 seconds is the default
+result_expires = shared_config.result_expires
 
 task_default_priority = shared_config.task_default_priority
 task_acks_late = shared_config.task_acks_late
 task_queues = shared_config.worker_task_queues(OnyxCeleryWorker.USER_FILE_PROCESSING)
 
-# User file processing worker configuration
 worker_concurrency = CELERY_WORKER_USER_FILE_PROCESSING_CONCURRENCY
 worker_pool = "threads"
 worker_prefetch_multiplier = 1

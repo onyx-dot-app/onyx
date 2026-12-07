@@ -16,9 +16,6 @@ import (
 
 const testImageRef = "registry.example.test/onyx/backend:v1.2.3"
 
-// fakeDockerWithImage installs a docker that reports ref as present locally and
-// "saves" an image holding no packages, so the scan needs no vulnerability
-// lookups. It returns the docker args log.
 func fakeDockerWithImage(t *testing.T, bin string) func() [][]string {
 	t.Helper()
 	layer, err := crane.Layer(map[string][]byte{"etc/motd": []byte("hello")})

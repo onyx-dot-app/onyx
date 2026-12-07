@@ -32,7 +32,6 @@ def generate_data_plane_token(secret: str) -> str:
 
 
 def main() -> None:
-    # Get required environment variables
     data_plane_secret = os.environ.get("DATA_PLANE_SECRET", "")
     control_plane_url = os.environ.get(
         "CONTROL_PLANE_API_BASE_URL", "http://localhost:8082"
@@ -49,7 +48,6 @@ def main() -> None:
         print("ERROR: DATA_PLANE_SECRET is not set!")
         sys.exit(1)
 
-    # Generate token
     try:
         token = generate_data_plane_token(data_plane_secret)
         print(f"Generated JWT token (first 50 chars): {token[:50]}...")
@@ -57,7 +55,6 @@ def main() -> None:
         print(f"ERROR generating token: {e}")
         sys.exit(1)
 
-    # Make request to usage-limit-overrides endpoint
     url = f"{control_plane_url}/usage-limit-overrides"
     headers = {
         "Authorization": f"Bearer {token}",
@@ -86,7 +83,7 @@ def main() -> None:
             print(response.text)
         print("-" * 40)
         print("all tenant ids overridden:")
-        for tenant_dct in data:  # should be a list of json
+        for tenant_dct in data:
             print(tenant_dct["tenant_id"])
 
         if response.status_code != 200:

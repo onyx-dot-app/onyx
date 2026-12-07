@@ -22,7 +22,7 @@ from onyx.redis.tenant_redis_client import TenantRedisClient
 class RedisDocumentSet(RedisObjectHelper):
     PREFIX = "documentset"
     FENCE_PREFIX = PREFIX + "_fence"
-    FENCE_TTL = 7 * 24 * 60 * 60  # 7 days - defensive TTL to prevent memory leaks
+    FENCE_TTL = 7 * 24 * 60 * 60
     TASKSET_PREFIX = PREFIX + "_taskset"
     TASKSET_TTL = FENCE_TTL
 
@@ -77,19 +77,11 @@ class RedisDocumentSet(RedisObjectHelper):
                 lock.reacquire()
                 last_lock_time = current_time
 
-            # celery's default task id format is "dd32ded3-00aa-4884-8b21-42f8332e7fac"
-            # the key for the result is "celery-task-meta-dd32ded3-00aa-4884-8b21-42f8332e7fac"
-            # we prefix the task id so it's easier to keep track of who created the task
-            # aka "documentset_1_6dd32ded3-00aa-4884-8b21-42f8332e7fac"
             custom_task_id = f"{self.task_id_prefix}_{uuid4()}"
 
-            # add to the set BEFORE creating the task.
             redis_client.sadd(self.taskset_key, custom_task_id)
             redis_client.expire(self.taskset_key, self.TASKSET_TTL)
 
-            # No expires=: on_task_revoked removes an expired task from the
-            # taskset, so the set would be marked synced with this document
-            # not synced. The fence allows one task per document at a time.
             celery_app.send_task(  # celery-expires: allow (an expired task would count as synced)
                 OnyxCeleryTask.DOCUMENT_INDEX_METADATA_SYNC_TASK,
                 kwargs={"document_id": doc_id, "tenant_id": tenant_id},

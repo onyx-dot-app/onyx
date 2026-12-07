@@ -134,7 +134,6 @@ from shared_configs.contextvars import INDEX_ATTEMPT_INFO_CONTEXTVAR
 
 logger = setup_logger(propagate=False)
 
-# How often a running FUTURE attempt re-checks whether the reindex finalizes.
 _FINALIZING_RECHECK_INTERVAL_S = 60
 
 INDEXING_TRACER_NUM_PRINT_ENTRIES = 5
@@ -177,8 +176,6 @@ def _get_incremental_window_start(
     search_settings: SearchSettings,
     earliest_index_time: float,
 ) -> datetime:
-    # A port-flow FUTURE's resume cursor comes from its synthetic seed
-    # (get_last_successful_... keeps ignore_synthetic_seed=False by default).
     last_successful_index_poll_range_end = (
         earliest_index_time
         if index_attempt.from_beginning
@@ -194,7 +191,6 @@ def _get_incremental_window_start(
         return datetime.fromtimestamp(
             last_successful_index_poll_range_end, tz=timezone.utc
         ) - timedelta(minutes=POLL_CONNECTOR_OFFSET)
-    # don't go into "negative" time if we've never indexed before
     return datetime.fromtimestamp(0, tz=timezone.utc)
 
 
@@ -222,9 +218,6 @@ def _get_connector_runner(
 
     task = attempt.connector_credential_pair.connector.input_type
 
-    # Plain values for the closure: it runs inside exception handlers, where
-    # lazy ORM attribute loads can raise (e.g. ``PendingRollbackError``) and
-    # replace the exception being handled.
     credential_id = attempt.connector_credential_pair.credential.id
     connector_id = attempt.connector_credential_pair.connector.id
     source = attempt.connector_credential_pair.connector.source
@@ -233,10 +226,6 @@ def _get_connector_runner(
     is_backfill = attempt.is_backfill
 
     def _record_outcome(error: Exception | None, perm_sync_validated: bool) -> None:
-        # Best-effort scribe for the validation outcome below; never raises.
-        # INTEGRATION_TESTS_MODE skips the validation itself, so there is no
-        # outcome to record. The pair's report describes its saved config, so
-        # a run with an override records nothing.
         if INTEGRATION_TESTS_MODE or has_config_override:
             return
         record_blocking_validation_outcome(
@@ -270,7 +259,6 @@ def _get_connector_runner(
                     index_attempt_id=attempt.id,
                 )
 
-            # Validate the connector settings.
             if not INTEGRATION_TESTS_MODE:
                 runnable_connector.validate_connector_settings()
 
@@ -291,21 +279,11 @@ def _get_connector_runner(
         _record_outcome(e, perm_sync_validated=False)
         raise e
     except ConnectorStopSignal:
-        # The attempt stopped while it waited for the source's API budget. The
-        # connector is fine, so the pair stays active.
         raise
     except Exception as e:
         logger.exception("Unable to instantiate connector. Pausing until fixed.")
         _record_outcome(e, perm_sync_validated=False)
-        # since we failed to even instantiate the connector, we pause the CCPair since
-        # it will never succeed
 
-        # Sometimes there are cases where the connector will
-        # intermittently fail to initialize in which case we should pass in
-        # leave_connector_active=True to allow it to continue.
-        # For example, if there is nightly maintenance on a Confluence Server instance,
-        # the connector will fail to initialize every night.
-        # A backfill may run a partial config, so its failure never pauses the pair.
         if not leave_connector_active and not is_backfill:
             cc_pair = get_connector_credential_pair_from_id(
                 db_session=db_session,
@@ -330,9 +308,6 @@ def _get_connector_runner(
 
 _TimedYield = TypeVar("_TimedYield")
 
-# Connectors can produce hundreds of batches per run; flushing the
-# CONNECTOR_FETCH buffer every N events keeps the DB-write rate bounded
-# while still surfacing per-run aggregates with low latency.
 _CONNECTOR_FETCH_FLUSH_EVERY = 8
 
 
@@ -391,8 +366,6 @@ def _timed_connector_runs(
             except StopIteration:
                 return
             except Exception:
-                # Record the partial duration of the failing fetch so the
-                # terminal error iteration isn't lost from the metric.
                 failed_ms: int = carried_ms + max(
                     0, int((time.monotonic() - fetch_start) * 1000)
                 )
@@ -567,7 +540,6 @@ def _check_connector_and_attempt_status(
         raise RuntimeError(f"Index attempt {index_attempt_id} has no celery task id")
 
 
-# TODO: delete from here if ends up unused
 def _check_failure_threshold(
     total_failures: int,
     document_count: int,
@@ -580,7 +552,6 @@ def _check_failure_threshold(
     1. We have more than 3 failures AND
     2. Failures account for more than 10% of processed documents
     """
-    # Persistent indexing: never abort on failure volume.
     if PERSISTENT_INDEXING:
         return
 
@@ -634,8 +605,6 @@ def run_docfetching_entrypoint(
     if is_ee:
         global_version.set_ee()
 
-    # set the indexing attempt ID so that all log messages from this process
-    # will have it added as a prefix
     token = INDEX_ATTEMPT_INFO_CONTEXTVAR.set(
         (connector_credential_pair_id, index_attempt_id)
     )
@@ -710,14 +679,11 @@ def connector_document_extraction(
         tenant_id,
     )
 
-    # Initialize memory tracer. NOTE: won't actually do anything if
-    # `INDEXING_TRACER_INTERVAL` is 0.
     memory_tracer = MemoryTracer(interval=INDEXING_TRACER_INTERVAL)
     memory_tracer.start()
 
     index_attempt = None
-    last_batch_num = 0  # used to continue from checkpointing
-    # comes from _run_indexing
+    last_batch_num = 0
     with get_session_with_current_tenant() as db_session:
         index_attempt = get_index_attempt(
             db_session,
@@ -731,17 +697,11 @@ def connector_document_extraction(
         if index_attempt.search_settings is None:
             raise ValueError("Search settings must be set for indexing")
 
-        # Read once: the batch tasks get it so they need no lookup per batch.
         is_backfill = index_attempt.is_backfill
         batch_storage = get_document_batch_storage(
             cc_pair_id, index_attempt_id, is_backfill=is_backfill
         )
 
-        # Clear the indexing trigger this attempt serves, to prevent duplicate
-        # indexing attempts. A backfill serves none, a FUTURE attempt serves none
-        # (the trigger is for the current index), and a REINDEX trigger is served
-        # only by a run from the beginning: a full run held back during a reindex
-        # keeps its trigger until that run.
         trigger = index_attempt.connector_credential_pair.indexing_trigger
         serves_trigger = trigger == IndexingMode.UPDATE or (
             trigger == IndexingMode.REINDEX and index_attempt.from_beginning
@@ -778,8 +738,6 @@ def connector_document_extraction(
             has_successful_attempt=has_successful_attempt,
             search_settings=index_attempt.search_settings,
         )
-        # A FUTURE attempt that started before the last port finished re-checks
-        # while it runs, so its later batches get the finalizing boost too.
         recheck_finalizing = (
             not is_primary and docprocessing_priority != OnyxCeleryPriority.HIGH
         )
@@ -793,10 +751,6 @@ def connector_document_extraction(
         should_fetch_permissions_during_indexing = (
             index_attempt.connector_credential_pair.access_type.is_perm_synced()
             and source_should_fetch_permissions_during_indexing(db_connector.source)
-            # if we've already successfully indexed, let the doc_sync job take care
-            # of doc-level permissions. Zoom skips both halves: with no doc_sync to
-            # fall back on, anything indexing misses -- including a document the
-            # secondary crawl creates before the primary sees it -- is missed for good.
             and (
                 db_connector.source == DocumentSource.ZOOM
                 or source_fetches_permissions_on_every_index(db_connector.source)
@@ -804,8 +758,6 @@ def connector_document_extraction(
             )
         )
 
-        # A backfill resumes nothing. The query skips backfills, so a normal
-        # attempt never resumes a backfill's window or checkpoint either.
         most_recent_attempt = (
             None
             if index_attempt.is_backfill
@@ -822,8 +774,6 @@ def connector_document_extraction(
             )
         )
 
-        # The hash of the config this run uses. It replaces the hash stamped at
-        # creation, because the config can change before the attempt starts.
         connector_config_hash = compute_connector_config_hash(
             _get_run_config(index_attempt)
         )
@@ -838,7 +788,6 @@ def connector_document_extraction(
             )
 
         if index_attempt.is_backfill:
-            # exactly the requested window, outside the incremental cursor
             window_start, window_end = _get_backfill_window(index_attempt)
         else:
             window_start = _get_incremental_window_start(
@@ -847,10 +796,6 @@ def connector_document_extraction(
                 index_attempt.search_settings,
                 earliest_index_time,
             )
-            # if the last attempt didn't complete cleanly, reuse the same window. This
-            # is necessary to ensure correctness with checkpointing. If we don't do this,
-            # things like new slack channels could be missed (since existing slack
-            # channels are cached as part of the checkpoint).
             if (
                 most_recent_attempt
                 and most_recent_attempt.poll_range_end
@@ -861,15 +806,11 @@ def connector_document_extraction(
             else:
                 window_end = datetime.now(tz=timezone.utc)
 
-        # set time range in db
         index_attempt.poll_range_start = window_start
         index_attempt.poll_range_end = window_end
         index_attempt.connector_config_hash = connector_config_hash
         db_session.commit()
 
-        # TODO: maybe memory tracer here
-
-        # Set up connector runner
         try:
             connector_runner = _get_connector_runner(
                 db_session=db_session,
@@ -882,8 +823,6 @@ def connector_document_extraction(
                 should_stop=callback.should_stop if callback is not None else None,
             )
         except ConnectorStopSignal as e:
-            # A stop while validation waits for the source's API budget cancels
-            # the attempt, as a stop during extraction does.
             logger.info(
                 "Marking attempt %s as canceled due to a stop signal during validation.",
                 index_attempt_id,
@@ -892,23 +831,8 @@ def connector_document_extraction(
             memory_tracer.stop()
             return
 
-        # don't use a checkpoint if we're explicitly indexing from
-        # the beginning in order to avoid weird interactions between
-        # checkpointing / failure handling
-        # OR
-        # if the last attempt was successful
-        # OR
-        # if the connector config changed since the last attempt
-        # OR
-        # if this is a backfill, which never resumes. Its batch storage is
-        # separate, so the cleanup leaves normal attempts' batches alone.
-        # With the conversion stage, docfetching only lists: it stores stub
-        # batches and the docconversion worker fetches the documents.
         lister_mode = connector_uses_conversion_stage(connector_runner.connector)
         lister_task_id = index_attempt.celery_task_id
-        # The lister drops a listed document when the index has that version.
-        # A run from the beginning and a run for a new index need every
-        # document, so they drop none.
         skip_unchanged_stubs = lister_mode and is_primary and not from_beginning
         stub_storage = get_stub_batch_storage(
             cc_pair_id, index_attempt_id, is_backfill=is_backfill
@@ -950,7 +874,6 @@ def connector_document_extraction(
                     uses_conversion_stage=lister_mode,
                 )
 
-                # checkpoint resumption OR the connector already finished.
                 if (
                     isinstance(connector_runner.connector, CheckpointedConnector)
                     and resuming_from_checkpoint
@@ -970,8 +893,6 @@ def connector_document_extraction(
                         docprocessing_priority,
                     )
                     if lister_mode:
-                        # The stub batches that the last attempt listed and
-                        # did not convert get this attempt's next numbers.
                         stub_batches_taken_over = stub_storage.renumber_old_batches(
                             last_batch_num
                         )
@@ -980,8 +901,6 @@ def connector_document_extraction(
                         "Cleaning up all batches for index attempt %s before starting new run",
                         index_attempt_id,
                     )
-                    # for non-checkpointed connectors, throw out batches from previous unsuccessful attempts
-                    # because we'll be getting those documents again anyways.
                     batch_storage.cleanup_all_batches()
 
         # Reap STAGING orphans from prior attempts on this cc_pair before
@@ -1000,7 +919,6 @@ def connector_document_extraction(
                 db_session=db_session,
             )
 
-        # Save initial checkpoint
         save_checkpoint(
             db_session=db_session,
             index_attempt_id=index_attempt_id,
@@ -1023,11 +941,10 @@ def connector_document_extraction(
             task_id=lister_task_id,
         )
 
-    batch_num = last_batch_num  # starts at 0 if no last batch
+    batch_num = last_batch_num
     total_doc_batches_queued = 0
     total_failures = 0
     document_count = 0
-    # The listing pauses while conversion is far behind it.
     backpressure = (
         ListingBackpressure(index_attempt_id, db_connector.source)
         if lister_mode
@@ -1044,14 +961,10 @@ def connector_document_extraction(
             )
 
     try:
-        # Ensure the SOURCE-type root hierarchy node exists before processing.
-        # This is the root of the hierarchy tree for this source - all other
-        # hierarchy nodes should ultimately have this as an ancestor.
         redis_client = get_redis_client(tenant_id=tenant_id)
         with get_session_with_current_tenant() as db_session:
             ensure_source_node_exists(redis_client, db_session, db_connector.source)
 
-        # Main extraction loop
         while checkpoint.has_more:
             logger.debug(
                 "Running '%s' connector with checkpoint: %s",
@@ -1072,14 +985,9 @@ def connector_document_extraction(
                 index_attempt_id,
                 lister_mode,
             ):
-                # Check if connector is disabled mid run and stop if so unless it's the secondary
-                # index being built. We want to populate it even for paused connectors
-                # Often paused connectors are sources that aren't updated frequently but the
-                # contents still need to be initially pulled.
                 if callback and callback.should_stop():
                     raise ConnectorStopSignal("Connector stop signal detected")
 
-                # will exception if the connector/index attempt is marked as paused/failed
                 with get_session_with_current_tenant() as db_session_tmp:
                     _check_connector_and_attempt_status(
                         db_session_tmp,
@@ -1102,7 +1010,6 @@ def connector_document_extraction(
                             docprocessing_priority = OnyxCeleryPriority.HIGH
                             recheck_finalizing = False
 
-                # save record of any failures at the connector level
                 if failure is not None:
                     if failure.exception is not None:
                         with sentry_sdk.new_scope() as scope:
@@ -1137,11 +1044,9 @@ def connector_document_extraction(
                         total_failures, document_count, batch_num, failure
                     )
 
-                # Save checkpoint if provided
                 if next_checkpoint:
                     checkpoint = next_checkpoint
 
-                # Process hierarchy nodes batch - upsert to Postgres and cache in Redis
                 if hierarchy_node_batch:
                     with time_stage(
                         IndexAttemptStage.HIERARCHY_UPSERT, index_attempt_id
@@ -1161,8 +1066,6 @@ def connector_document_extraction(
 
                 if stub_batch:
                     listed_count = len(stub_batch)
-                    # The failure ratio counts every listed document, also
-                    # the ones dropped as unchanged.
                     document_count += listed_count
                     if skip_unchanged_stubs:
                         stub_batch = drop_unchanged_stubs(
@@ -1207,16 +1110,11 @@ def connector_document_extraction(
                     )
                     continue
 
-                # below is all document processing task, so if no batch we can just continue
                 if not document_batch:
                     continue
 
-                # Clean documents and create batch
                 doc_batch_cleaned = strip_null_characters(document_batch)
 
-                # Resolve parent_hierarchy_raw_node_id to parent_hierarchy_node_id
-                # using the Redis cache (just populated from hierarchy nodes
-                # batch). A parent not stored yet gets a STUB node.
                 set_document_parent_node_ids(
                     redis_client,
                     doc_batch_cleaned,
@@ -1249,14 +1147,9 @@ def connector_document_extraction(
                 logger.debug("Indexing batch of documents: %s", batch_description)
                 memory_tracer.increment_and_maybe_trace()
 
-                # Store and queue docprocessing
                 with time_stage(IndexAttemptStage.DOC_BATCH_STORE, index_attempt_id):
                     batch_storage.store_batch(batch_num, doc_batch_cleaned)
 
-                # Create processing task data. ``enqueue_time_ms`` is captured
-                # right before send so QUEUE_WAIT measures the broker latency
-                # and any docprocessing scheduling delay (not our own bookkeeping).
-                # Queue document processing task
                 with time_stage(IndexAttemptStage.DOC_BATCH_ENQUEUE, index_attempt_id):
                     send_docprocessing_batch(
                         app,
@@ -1266,7 +1159,6 @@ def connector_document_extraction(
                         batch_num=batch_num,
                         priority=docprocessing_priority,
                         is_backfill=is_backfill,
-                        # See send_docprocessing_batch: no resend path.
                         expires=None,
                     )
 
@@ -1281,15 +1173,10 @@ def connector_document_extraction(
                     index_attempt_id,
                 )
 
-            # Check checkpoint size periodically
             CHECKPOINT_SIZE_CHECK_INTERVAL = 100
             if batch_num % CHECKPOINT_SIZE_CHECK_INTERVAL == 0:
                 check_checkpoint_size(checkpoint)
 
-            # Save latest checkpoint
-            # NOTE: checkpointing is used to track which batches have
-            # been sent to the filestore, NOT which batches have been fully indexed
-            # as it used to be.
             with get_session_with_current_tenant() as db_session:
                 save_checkpoint(
                     db_session=db_session,
@@ -1335,13 +1222,7 @@ def connector_document_extraction(
             "Document extraction failed: attempt=%s error=%s", index_attempt_id, str(e)
         )
 
-        # Do NOT clean up batches on failure; future runs will use those batches
-        # while docfetching will continue from the saved checkpoint if one exists
-
         if isinstance(e, ConnectorValidationError):
-            # On validation errors during indexing, we want to cancel the indexing attempt
-            # and mark the CCPair as invalid. This prevents the connector from being
-            # used in the future until the credentials are updated.
             with get_session_with_current_tenant() as db_session_temp:
                 logger.exception(
                     "Marking attempt %s as canceled due to validation error.",
@@ -1353,11 +1234,8 @@ def connector_document_extraction(
                     reason=f"{CONNECTOR_VALIDATION_ERROR_MESSAGE_PREFIX}{str(e)}",
                 )
 
-                # A backfill may run a partial config, so its failure never
-                # marks the pair invalid.
                 if is_primary and not is_backfill:
                     if not index_attempt:
-                        # should always be set by now
                         raise RuntimeError("Should never happen.")
 
                     VALIDATION_ERROR_THRESHOLD = 5
@@ -1418,8 +1296,6 @@ def connector_document_extraction(
                 )
 
         else:
-            # Even under PERSISTENT_INDEXING an unattributed raise fails the attempt:
-            # COMPLETED_WITH_ERRORS would advance past missed source data.
             mark_attempt_failed_unless_terminal(index_attempt_id, e)
             raise e
 
@@ -1515,7 +1391,6 @@ def _dispatch_stub_batches(
     is_backfill: bool,
     task_id: str | None,
 ) -> None:
-    # Imported here: run_docconversion imports this module.
     from onyx.background.indexing.run_docconversion import dispatch_stub_batches
 
     dispatch_stub_batches(
@@ -1585,11 +1460,9 @@ def send_docprocessing_batch(
         "index_attempt_id": index_attempt_id,
         "cc_pair_id": cc_pair_id,
         "tenant_id": tenant_id,
-        "batch_num": batch_num,  # 0-indexed
+        "batch_num": batch_num,
         "enqueue_time_ms": int(time.time() * 1000),
     }
-    # Sent only when set, so a worker from before backfills still accepts
-    # normal batches during a rolling upgrade.
     if is_backfill:
         processing_batch_data["is_backfill"] = True
     try:
@@ -1602,10 +1475,6 @@ def send_docprocessing_batch(
             index_attempt_id,
             exc_info=True,
         )
-    # Docfetching sends no expiry: the task carries a fetched batch, and a big
-    # run can wait hours for a docprocessing worker. An expired task would
-    # leave its batch unprocessed. Docconversion sends an expiry, because its
-    # stalled-chain check sends a dropped batch again.
     app.send_task(
         OnyxCeleryTask.DOCPROCESSING_TASK,
         kwargs=processing_batch_data,
@@ -1634,7 +1503,6 @@ def cache_and_upsert_hierarchy_nodes(
             is_connector_public=is_connector_public,
         )
 
-        # Cache in Redis for fast ancestor resolution during doc processing
         redis_client = get_redis_client()
         cache_entries = [
             HierarchyNodeCacheEntry.from_db_model(node) for node in upserted_nodes
@@ -1676,9 +1544,6 @@ def reissue_old_batches(
         if (path_info := batch_storage.extract_path_info(batch_name)) is not None
     } - {index_attempt.id}
     moved_batches = batch_storage.update_old_batches_to_new_index_attempt(old_batches)
-    # The moved batches reference the files (raw files, sheet CSVs) their
-    # attempts staged. Retag those files to this attempt, so the start-of-run
-    # sweep keeps them and this attempt's end cleanup reaps them.
     retag_staged_files_to_attempt__no_commit(
         db_session,
         cc_pair_id=cc_pair_id,
@@ -1702,9 +1567,6 @@ def reissue_old_batches(
         [old_completed_batches + len(moved_batch_nums)]
         + [batch_num + 1 for batch_num in moved_batch_nums]
     )
-    # Completion needs completed_batches to reach the final batch number, so
-    # the batch numbers this attempt never processes count as completed. Set
-    # before the tasks go out, so their increments are not overwritten.
     index_attempt.completed_batches = next_batch_num - len(moved_batch_nums)
     db_session.commit()
 
@@ -1732,10 +1594,7 @@ def reissue_old_batches(
                 "index_attempt_id": index_attempt.id,
                 "cc_pair_id": cc_pair_id,
                 "tenant_id": tenant_id,
-                "batch_num": batch_num,  # use same batch num as previously
-                # Use current time (not the original send time) so QUEUE_WAIT
-                # measures wait time for *this* reissue, not stale latency from
-                # the prior attempt.
+                "batch_num": batch_num,
                 "enqueue_time_ms": int(time.time() * 1000),
             },
             queue=OnyxCeleryQueues.DOCPROCESSING,

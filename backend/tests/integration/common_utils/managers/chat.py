@@ -147,21 +147,6 @@ class ChatSessionManager:
         if not chat_session:
             return streamed_response
 
-        # TODO: ideally we would get the research answer purpose from the chat history
-        # but atm the field needed would not be used outside of testing, so we're not adding it.
-        # chat_history = ChatSessionManager.get_chat_history(
-        #     chat_session=chat_session,
-        #     user_performing_action=user_performing_action,
-        # )
-
-        # for message_obj in chat_history:
-        #     if message_obj.message_type == MessageType.ASSISTANT:
-        #         streamed_response.research_answer_purpose = (
-        #             message_obj.research_answer_purpose
-        #         )
-        #         streamed_response.assistant_message_id = message_obj.id
-        #         break
-
         return streamed_response
 
     @staticmethod
@@ -301,7 +286,6 @@ class ChatSessionManager:
                         tool_name=ToolName.IMAGE_GENERATION,
                     )
                 elif packet_type_str == StreamingType.CHAT_HEARTBEAT.value:
-                    # Track heartbeat packets for debugging/testing
                     heartbeat_packets.append(data)
                 elif packet_type_str == StreamingType.IMAGE_GENERATION_FINAL.value:
                     from tests.integration.common_utils.test_models import (
@@ -318,10 +302,8 @@ class ChatSessionManager:
                     docs = []
                     for doc in data_obj.get("documents", []):
                         if "db_doc_id" in doc:
-                            # Already a SavedSearchDoc format
                             docs.append(SavedSearchDoc(**doc))
                         else:
-                            # SearchDoc format - Convert to SavedSearchDoc
                             search_doc = SearchDoc(**doc)
                             docs.append(
                                 SavedSearchDoc.from_search_doc(search_doc, db_doc_id=0)
@@ -337,12 +319,11 @@ class ChatSessionManager:
                             ),
                         )
                     )
-        # If there's an error, assistant_message_id might not be present
         if not assistant_message_id and not error:
             raise ValueError("Assistant message id not found")
         return StreamedResponse(
             full_message=full_message,
-            assistant_message_id=assistant_message_id or -1,  # Use -1 for error cases
+            assistant_message_id=assistant_message_id or -1,
             mentions=mentions,
             top_documents=top_documents,
             used_tools=list(ind_to_tool_use.values()),
@@ -428,8 +409,6 @@ class ChatSessionManager:
 
         Returns True if deletion was successful, False otherwise.
         """
-        # Since there's no direct API for soft delete, we'll use a query parameter approach
-        # or make a direct call with hard_delete=False parameter via a new endpoint
         response = client.delete(
             f"{API_SERVER_URL}/chat/delete-chat-session/{chat_session.id}?hard_delete=false",
             headers=user_performing_action.headers,
@@ -466,7 +445,6 @@ class ChatSessionManager:
             f"{API_SERVER_URL}/chat/get-chat-session/{chat_session.id}",
             headers=user_performing_action.headers,
         )
-        # Chat session should return 404 if it doesn't exist or is deleted
         return response.status_code == 404
 
     @staticmethod
@@ -479,14 +457,12 @@ class ChatSessionManager:
 
         Returns True if the chat session is soft deleted, False otherwise.
         """
-        # Try to get the chat session with include_deleted=true
         response = client.get(
             f"{API_SERVER_URL}/chat/get-chat-session/{chat_session.id}?include_deleted=true",
             headers=user_performing_action.headers,
         )
 
         if response.status_code == 200:
-            # Chat exists, check if it's marked as deleted
             chat_data = response.json()
             return chat_data.get("deleted", False) is True
         return False
@@ -501,11 +477,9 @@ class ChatSessionManager:
 
         Returns True if the chat session is hard deleted, False otherwise.
         """
-        # Try to get the chat session with include_deleted=true
         response = client.get(
             f"{API_SERVER_URL}/chat/get-chat-session/{chat_session.id}?include_deleted=true",
             headers=user_performing_action.headers,
         )
 
-        # For hard delete, even with include_deleted=true, the record should not exist
         return response.status_code != 200

@@ -23,7 +23,6 @@ func TestCancellingAResumeOfAKnownStreamStopsItOnce(t *testing.T) {
 			stopped <- r.URL.Query().Get("stream_id")
 			return
 		}
-		// The connection stalls before the first cursor.
 		w.WriteHeader(http.StatusOK)
 		w.(http.Flusher).Flush()
 		close(requested)

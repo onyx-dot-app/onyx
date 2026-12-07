@@ -34,8 +34,7 @@ type drainState struct {
 	taints   []string
 	watchErr string
 	since    time.Time
-	// path keeps the manual flag across agent restarts. Empty: memory only.
-	path string
+	path     string
 }
 
 type drainFile struct {
@@ -154,8 +153,6 @@ func (m *Manager) drainStatusLocked() DrainStatus {
 	}
 	if m.drain.draining() {
 		s.State, s.Since = pb.DrainState_DRAIN_STATE_DRAINED, m.drain.since
-		// Kept processes in doubt, build VMs, and a scan that never worked
-		// (their processes are unknown) also hold the drain.
 		if m.liveVMsLocked() > 0 || len(m.doubt) > 0 || len(m.building) > 0 || m.needScan {
 			s.State = pb.DrainState_DRAIN_STATE_DRAINING
 		}
@@ -163,9 +160,6 @@ func (m *Manager) drainStatusLocked() DrainStatus {
 	return s
 }
 
-// rescanForDrain scans the processes again while a draining node keeps
-// processes in doubt or has no scan that worked, so a doubt whose process
-// exited stops holding the drain.
 func (m *Manager) rescanForDrain() {
 	m.mu.Lock()
 	need := m.drain.draining() && (len(m.doubt) > 0 || m.needScan)
@@ -180,7 +174,6 @@ func (m *Manager) rescanForDrain() {
 	}
 }
 
-// drainErrLocked refuses a new VM on a draining node.
 func (m *Manager) drainErrLocked() error {
 	if !m.drain.draining() {
 		return nil
@@ -200,7 +193,6 @@ func (m *Manager) drainErrLocked() error {
 	return e
 }
 
-// liveVMsLocked counts the VMs that are starting or running.
 func (m *Manager) liveVMsLocked() int {
 	n := 0
 	for _, e := range m.vms {

@@ -1,6 +1,4 @@
-// Guards the /api/me contract: unresolved reads as loading and failed auth fetches self-heal.
 import { act, render, screen, waitFor } from "@tests/setup/test-utils";
-// Relative import: jest's moduleNameMapper swaps the @/ path for the global stub.
 import { UserProvider, useUser } from "./UserProvider";
 import { FetchError } from "@/lib/fetcher";
 import { useCurrentUser } from "@/lib/users/hooks";
@@ -54,7 +52,6 @@ function Probe() {
   return <span>{user ? user.email : "signed-out"}</span>;
 }
 
-// Factory: an identical element reference would let React skip the re-render.
 function probeTree() {
   return (
     <UserProvider>
@@ -135,7 +132,6 @@ describe("UserProvider /api/me retry", () => {
     rerender(probeTree());
     act(() => jest.advanceTimersByTime(120_000));
     expect(mutateUser).toHaveBeenCalledTimes(3);
-    // Budget spent: unavailable, never a false signed-out claim.
     expect(screen.getByText("unavailable")).toBeInTheDocument();
   });
 
@@ -236,7 +232,6 @@ function PreferencesProbe() {
 }
 
 describe("UserProvider updatePreferences", () => {
-  // What GET /api/me returns once the queued responses run out.
   let serverPreferences: Partial<User["preferences"]>;
   let meResponses: Array<Promise<Response>>;
   let patchResponses: Map<string, Deferred<Response>>;
@@ -253,7 +248,6 @@ describe("UserProvider updatePreferences", () => {
 
   beforeEach(() => {
     mockToastError.mockClear();
-    // Failed saves log the error.
     jest.spyOn(console, "error").mockImplementation(() => undefined);
     mockedUseCurrentUser.mockImplementation(
       jest.requireActual<typeof import("@/lib/users/hooks")>(
@@ -337,7 +331,6 @@ describe("UserProvider updatePreferences", () => {
 
     click("enable shortcuts");
     click("enable auto-scroll");
-    // The first save lands; the second fails.
     serverPreferences = { auto_scroll: false, shortcut_enabled: true };
     await act(async () =>
       patchResponse("/api/shortcut-enabled?shortcut_enabled=true").resolve(
@@ -377,7 +370,6 @@ describe("UserProvider updatePreferences", () => {
 
     click("refresh");
     click("enable auto-scroll");
-    // It differs from the cached user, so applying it would re-render.
     await act(async () =>
       staleMe.resolve(
         meResponse({ auto_scroll: false, shortcut_enabled: true })

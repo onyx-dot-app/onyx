@@ -39,7 +39,6 @@ def engine(suffix: str) -> Generator[Engine, None, None]:
             db_api=SYNC_DB_API,
         )
     )
-    # The test replaces the deployment's defaults; put them back afterwards.
     with engine.connect() as conn:
         saved_roles = (
             conn.execute(text("SELECT role, model_configuration_id FROM model_role"))

@@ -8,7 +8,6 @@ from onyx.chat.models import AgentResultState, AgentWait
 from onyx.db.chat_inputs import agent_queue_paused, can_start_input, wakes_for_results
 
 _TARGETED = 7
-# Stop and failure hold the queue; only interrupts and untargeted sends start.
 _STARTS_AFTER_PAUSE = {
     (MessageDelivery.INTERRUPT, None),
     (MessageDelivery.INTERRUPT, _TARGETED),
@@ -36,7 +35,6 @@ def test_can_start_input(
     elif paused or status == RunStatus.ERROR:
         expected = (delivery, target) in _STARTS_AFTER_PAUSE
     else:
-        # A finished, limited, or cancelled run leaves an unpaused queue open.
         expected = True
     assert can_start_input(delivery, target, status, queue_paused=paused) is expected
 
@@ -46,7 +44,6 @@ def test_can_start_input(
     [
         (RunStatus.COMPLETE, [RunStatus.COMPLETE], True),
         (RunStatus.LIMIT, [RunStatus.RUNNING, RunStatus.ERROR], True),
-        # A failure keeps finished results from waking the recipient.
         (RunStatus.ERROR, [RunStatus.COMPLETE], False),
         (RunStatus.RUNNING, [RunStatus.COMPLETE], False),
         (None, [RunStatus.COMPLETE], False),
@@ -124,33 +121,25 @@ _DONE, _RUNNING = RunStatus.COMPLETE, RunStatus.RUNNING
 @pytest.mark.parametrize(
     ("results", "waits", "expected"),
     [
-        # A wait holds a finished result while one of its agents runs.
         ([_result(_ALPHA, _DONE), _result(_BETA, _RUNNING)], [_wait(None)], False),
-        # A result that no wait holds wakes the root at once.
         ([_result(_ALPHA, _DONE), _result(_BETA, _RUNNING)], [_wait({_BETA})], True),
-        # Runs of a later root response are not held.
         (
             [_result(_ALPHA, _DONE, root=11), _result(_BETA, _RUNNING)],
             [_wait(None)],
             True,
         ),
-        # When none of its runs is active, a failure counts as finished.
         (
             [_result(_ALPHA, _DONE), _result(_BETA, RunStatus.ERROR)],
             [_wait(None)],
             True,
         ),
-        # An interrupted run left no result, so it holds nothing back.
         ([_result(_ALPHA, _DONE)], [_wait({_ALPHA, _BETA})], True),
-        # A queued message to a held agent will start a run.
         ([_result(_ALPHA, _DONE)], [_wait(None, queued=True)], False),
-        # A result wakes the root only when every wait that holds it is released.
         (
             [_result(_ALPHA, _DONE), _result(_BETA, _RUNNING)],
             [_wait({_ALPHA}), _wait(None)],
             False,
         ),
-        # Stopped runs wake nobody, with or without a wait.
         ([_result(_ALPHA, RunStatus.CANCELLED, stopped=True)], [_wait(None)], False),
     ],
     ids=[
@@ -173,7 +162,6 @@ def test_a_wait_holds_its_results_until_its_agents_finish(
         )
         is expected
     )
-    # A Stop pauses the queue, so nothing wakes during a wait either.
     assert not wakes_for_results(
         RunStatus.COMPLETE, results, queue_paused=True, waits=lambda: waits
     )

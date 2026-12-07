@@ -16,7 +16,6 @@ import (
 // runtime so suppressions can be added/removed without a code change.
 const DefaultIgnoreURL = "s3://onyx-internal-tools/audit/ignores.json"
 
-// expiresLayout is the date format for IgnoreEntry.Expires (inclusive last day).
 const expiresLayout = "2006-01-02"
 
 // IgnoreEntry is a single suppressed advisory in the allowlist.
@@ -62,9 +61,6 @@ func FetchIgnores(url string) ([]IgnoreEntry, error) {
 	return readIgnoresFile(tmpPath)
 }
 
-// readIgnoresFile reads and parses an allowlist from a local file. A missing
-// file returns an os.ErrNotExist error; callers that want to bootstrap an empty
-// allowlist (e.g. the editor) should use LoadIgnoresForEdit.
 func readIgnoresFile(path string) ([]IgnoreEntry, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -77,8 +73,6 @@ func readIgnoresFile(path string) ([]IgnoreEntry, error) {
 	return f.Ignores, nil
 }
 
-// applyIgnores splits findings into kept and suppressed based on the allowlist,
-// evaluating expiry against now.
 func applyIgnores(findings []Finding, ignores []IgnoreEntry, now time.Time) (kept, suppressed []Finding) {
 	for _, f := range findings {
 		if entry := matchIgnore(f, ignores, now); entry != nil {
@@ -91,9 +85,6 @@ func applyIgnores(findings []Finding, ignores []IgnoreEntry, now time.Time) (kep
 	return kept, suppressed
 }
 
-// matchIgnore returns the allowlist entry that suppresses f, or nil. An entry
-// matches when its id equals the finding id or one of its aliases (and, if set,
-// its ecosystem matches). Expired entries never match.
 func matchIgnore(f Finding, ignores []IgnoreEntry, now time.Time) *IgnoreEntry {
 	for i := range ignores {
 		entry := &ignores[i]
@@ -114,19 +105,15 @@ func matchIgnore(f Finding, ignores []IgnoreEntry, now time.Time) *IgnoreEntry {
 	return nil
 }
 
-// entryExpired reports whether the entry's inclusive expiry date has passed.
 func entryExpired(entry *IgnoreEntry, now time.Time) bool {
 	if entry.Expires == "" {
 		return false
 	}
 	exp, err := time.Parse(expiresLayout, entry.Expires)
 	if err != nil {
-		// A malformed date is treated as non-expiring; the entry still suppresses.
 		log.Warnf("Allowlist entry for %s has invalid expires %q: %v", entry.ID, entry.Expires, err)
 		return false
 	}
-	// Valid through the end of the Expires day; expired once now reaches the
-	// following day.
 	return !now.Before(exp.AddDate(0, 0, 1))
 }
 

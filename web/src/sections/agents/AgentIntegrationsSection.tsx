@@ -321,8 +321,6 @@ export default function AgentIntegrationsSection({
     ]);
   }
 
-  // An agent gives no access: a person the agent is shared with uses the
-  // integration only with access of their own.
   function sharedWider(integrationId: number): boolean {
     if (sharingStatus === "PRIVATE" || members.data === undefined) return false;
     const member = members.data.find((entry) => entry.id === integrationId);

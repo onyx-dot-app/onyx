@@ -53,12 +53,8 @@ from tests.external_dependency_unit.db.shard_test_utils import (
     schema_exists,
 )
 
-# SECOND_SHARD is per-suite; DEFAULT_SHARD is shared.
 SECOND_SHARD = "shard-test-b"
 
-# Standalone probe table. `schema=None` so `schema_translate_map` rewrites it to
-# whichever tenant schema the session is bound to — the same mechanism the real
-# per-tenant models rely on, without pulling in their dependencies.
 _probe_metadata = MetaData()
 SHARD_PROBE = Table(
     "shard_probe",
@@ -104,7 +100,6 @@ def two_shards(
     monkeypatch.setattr(shard_registry, "ONYX_DB_SHARDS_JSON", shards_json)
     monkeypatch.setattr(shard_registry, "ONYX_DB_DEFAULT_SHARD", DEFAULT_SHARD)
     monkeypatch.setattr(shard_registry, "ONYX_DB_CATALOG_SHARD", DEFAULT_SHARD)
-    # Routing short-circuits to the default shard outside multi-tenant mode.
     monkeypatch.setattr(shard_routing, "MULTI_TENANT", True)
     monkeypatch.setattr(shard_routing, "ONYX_DB_SHARD_OVERRIDES_JSON", "")
 
@@ -116,8 +111,6 @@ def two_shards(
     tenant_a = f"tenant_{uuid4()}"
     tenant_b = f"tenant_{uuid4()}"
 
-    # `tenant_shard` normally arrives via the `schema_private` Alembic tree, which this
-    # lane does not run. Only that table, so unrelated models can't break this suite.
     catalog_engine = get_catalog_engine()
     PublicBase.metadata.create_all(
         catalog_engine,
@@ -125,7 +118,6 @@ def two_shards(
         checkfirst=True,
     )
 
-    # Tenant A on the default shard, tenant B on the second one.
     for tenant_id, engine in (
         (tenant_a, get_engine_for_tenant(tenant_a)),
         (tenant_b, shard_registry.get_engine_for_shard(SECOND_SHARD)),
@@ -204,7 +196,6 @@ def test_tenant_data_is_isolated_across_shards(two_shards: dict[str, Any]) -> No
     ):
         with get_session_with_tenant(tenant_id=two_shards[tenant_key]) as session:
             markers = session.execute(select(SHARD_PROBE.c.marker)).scalars().all()
-        # Reading only its own marker proves both the schema and the database are right.
         assert markers == [expected]
 
 
@@ -235,7 +226,6 @@ def test_flipping_the_map_reroutes_after_invalidation(
 
     _set_tenant_shard(tenant_a, SECOND_SHARD)
 
-    # Still cached from the assertion above.
     assert get_shard_for_tenant(tenant_a) == DEFAULT_SHARD
 
     invalidate_shard_cache(tenant_a)
@@ -303,7 +293,6 @@ def test_pool_budget_is_per_shard_not_split(two_shards: dict[str, Any]) -> None:
     assert shard_registry.pool_budget_for_shard(DEFAULT_SHARD, 20, 10) == (20, 10)
     assert shard_registry.pool_budget_for_shard(SECOND_SHARD, 20, 10) == (20, 10)
 
-    # An explicit zero-overflow budget (celery beat) stays 0 on every shard.
     assert shard_registry.pool_budget_for_shard(SECOND_SHARD, 20, 0) == (20, 0)
 
 
@@ -329,7 +318,6 @@ def test_shard_pool_settings_are_rejected_at_config_parse(
             with pytest.raises(ValueError, match=setting):
                 importlib.reload(app_configs)
 
-    # Restore the module other tests imported from.
     importlib.reload(app_configs)
 
 
@@ -370,17 +358,14 @@ def test_shard_engines_are_actually_built_with_their_own_pool(
     default_pool = cast(QueuePool, SqlEngine.get_engine().pool)
     shard_pool = cast(QueuePool, shard_registry.get_engine_for_shard(SECOND_SHARD).pool)
 
-    # Two shards configured: the old behaviour would have halved both to 3 and 1.
     assert default_pool.size() == 7
     assert shard_pool.size() == 7
 
-    # Same for the async engines, which size themselves independently.
     async_shard_pool = cast(
         QueuePool, get_async_engine_for_shard(SECOND_SHARD).sync_engine.pool
     )
     assert async_shard_pool.size() == POSTGRES_API_SERVER_POOL_SIZE
 
-    # Restore what the fixture built, so its teardown still has an engine.
     SqlEngine.reset_engine()
     abandon_async_engines()
     shard_registry.ShardRegistry.reset()
@@ -395,7 +380,6 @@ def test_extra_shards_can_be_given_a_smaller_pool(
     monkeypatch.setattr(shard_registry, "ONYX_DB_SHARD_POOL_SIZE", 4)
     monkeypatch.setattr(shard_registry, "ONYX_DB_SHARD_POOL_OVERFLOW", 2)
 
-    # The default shard is deliberately unaffected by the override.
     assert shard_registry.pool_budget_for_shard(DEFAULT_SHARD, 20, 10) == (20, 10)
     assert shard_registry.pool_budget_for_shard(SECOND_SHARD, 20, 10) == (4, 2)
 
@@ -416,7 +400,6 @@ def test_version_bump_invalidates_without_a_local_invalidate_call(
     tenant_a = two_shards["tenant_a"]
     _poll_immediately(monkeypatch)
 
-    # Prime the cache with the pre-flip answer.
     assert get_shard_for_tenant(tenant_a) == DEFAULT_SHARD
 
     _set_tenant_shard(tenant_a, SECOND_SHARD)
@@ -434,11 +417,8 @@ def test_poll_is_throttled_between_intervals(
 ) -> None:
     """Without the interval elapsing, a bump must not cost a Redis read per call."""
     reset_shard_map_version_poller()
-    # First poll establishes the baseline and reports no change.
     assert poll_shard_map_version() is False
     bump_shard_map_version()
-    # The default interval has not elapsed, so the bump is not visible yet. This is
-    # the behavior `shard_map_propagation_seconds` exists to account for.
     assert poll_shard_map_version() is False
 
 
@@ -455,7 +435,6 @@ def test_redis_failure_leaves_cached_routing_intact(
 
     monkeypatch.setattr(shard_version._VersionPoller, "_read_version", _explode)
 
-    # No raise, no invalidation — and routing still resolves.
     assert poll_shard_map_version() is False
     assert get_shard_for_tenant(tenant_b) == SECOND_SHARD
 
@@ -527,7 +506,6 @@ def test_alembic_url_targets_the_tenants_shard(two_shards: dict[str, Any]) -> No
 
     assert url_a.endswith(f"/{POSTGRES_DB}")
     assert url_b.endswith(f"/{two_shards['second_db']}")
-    # Byte-identical to the historical call for the default shard.
     assert url_a == build_connection_string()
 
 
@@ -557,7 +535,6 @@ def test_catalog_failure_raises_instead_of_routing_to_default(
         with pytest.raises(shard_routing.ShardLookupError):
             get_shard_for_tenant(tenant_b)
     finally:
-        # Restore before fixture teardown, which itself resolves shards.
         failing["on"] = False
 
 
@@ -585,7 +562,6 @@ def test_catalog_failure_does_not_poison_the_cache(
     with pytest.raises(shard_routing.ShardLookupError):
         get_shard_for_tenant(tenant_b)
 
-    # Catalog recovers; no invalidation call in between.
     failing["on"] = False
     assert get_shard_for_tenant(tenant_b) == SECOND_SHARD
 
@@ -627,7 +603,6 @@ def test_stale_lookup_cannot_repopulate_cache_after_invalidation(
     invalidate_shard_cache()
 
     generation = shard_routing._ShardCache.generation()
-    # Simulate a flip landing while a lookup was in flight.
     invalidate_shard_cache()
     shard_routing._ShardCache.put(tenant_b, DEFAULT_SHARD, generation)
 
@@ -730,9 +705,6 @@ def test_run_alembic_migrations_targets_the_tenants_shard(
     def _capture(url: Any, *_: Any, **__: Any) -> Any:
         raise _CapturedAlembicURL(str(url))
 
-    # env.py does `from sqlalchemy.ext.asyncio import create_async_engine` at import
-    # time, and alembic re-executes env.py per run, so patching the source module
-    # attribute is picked up by the real code path.
     monkeypatch.setattr(sa_asyncio, "create_async_engine", _capture)
 
     for tenant_key, expected_db in (

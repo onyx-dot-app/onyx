@@ -147,7 +147,6 @@ export default function SandboxStatusPage() {
   return (
     <SettingsLayouts.Root
       loading={!data && !error}
-      // A failed background read keeps the last status on the page.
       error={error && !data ? t("page.loadFailed") : false}
     >
       <SettingsLayouts.Header

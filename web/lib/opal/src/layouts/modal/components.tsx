@@ -6,10 +6,6 @@ import type { ContentColor } from "@opal/layouts/content/components";
 import { Button, Modal, Text } from "@opal/components";
 import { useModalClose } from "@opal/components/modal/context";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 interface ConfirmationModalProps {
   icon: IconFunctionComponent;
   /** Colour mode of the header icon and title, as on `Content`. */
@@ -36,10 +32,6 @@ interface ConfirmationModalProps {
   twoTone?: boolean;
 }
 
-// ---------------------------------------------------------------------------
-// ConfirmationModalLayout
-// ---------------------------------------------------------------------------
-
 /**
  * Prebuilt small confirm dialog on `Modal`: icon header, body, Cancel plus
  * a caller-supplied submit action. Renders open, so mount it inside the
@@ -59,15 +51,10 @@ function ConfirmationModalLayout(props: ConfirmationModalProps) {
     twoTone = true,
   } = props;
   const ownerClose = useModalClose();
-  // `onClose={undefined}` (e.g. while busy) means "not closable", so only an
-  // omitted prop falls back to the owner.
   const close = "onClose" in props ? externalOnClose : ownerClose;
   const closingRef = React.useRef(false);
   const canClose = close !== undefined;
 
-  // The header X sits inside DialogPrimitive.Close AND carries onClick, so
-  // one click reaches here twice (directly and via onOpenChange). Dedupe
-  // within that event only, so a close the caller declined can be retried.
   const onClose = () => {
     if (!close || closingRef.current) return;
     closingRef.current = true;

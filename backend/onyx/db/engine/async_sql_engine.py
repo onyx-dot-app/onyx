@@ -38,15 +38,11 @@ from onyx.error_handling.exceptions import OnyxError
 from shared_configs.configs import MULTI_TENANT, POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from shared_configs.contextvars import get_current_tenant_id
 
-# One async engine per shard, created lazily. With no sharding configured this holds
-# exactly one entry and behaves as the previous process-global singleton did.
 _ASYNC_ENGINES: dict[str, AsyncEngine] = {}
 _ASYNC_ENGINES_LOCK = threading.Lock()
 
 
 def _snapshot_async_engines() -> list[tuple[str, AsyncEngine]]:
-    # Under the engines lock: a consistent snapshot without relying on the
-    # GIL making dict iteration atomic.
     with _ASYNC_ENGINES_LOCK:
         return list(_ASYNC_ENGINES.items())
 
@@ -75,10 +71,6 @@ def _build_async_engine(spec: ShardSpec) -> AsyncEngine:
 
     connect_args["ssl"] = create_pg_ssl_context()
 
-    # Disable asyncpg's named prepared-statement cache. Cache-vs-server
-    # desync produces intermittent `MissingGreenlet` /
-    # `prepared statement does not exist` errors under poolers and on
-    # cold async connects.
     connect_args["statement_cache_size"] = 0
 
     engine_kwargs = {
@@ -100,9 +92,6 @@ def _build_async_engine(spec: ShardSpec) -> AsyncEngine:
     engine = create_async_engine(connection_string, **engine_kwargs)
 
     if USE_IAM_AUTH:
-        # Bound to this shard's coordinates: an RDS IAM token is only valid for the
-        # host/port/user it was minted for, so the global POSTGRES_* values would be
-        # rejected for a shard on a different instance.
         event.listen(
             engine.sync_engine,
             "do_connect",
@@ -118,8 +107,6 @@ def get_async_engine_for_shard(shard_name: str) -> AsyncEngine:
         return engine
 
     with _ASYNC_ENGINES_LOCK:
-        # Re-check: another coroutine may have built it while we waited. The lock has
-        # to span build-and-store as a unit — see ShardRegistry.get_engine.
         engine = _ASYNC_ENGINES.get(shard_name)
         if engine is not None:
             return engine
@@ -197,20 +184,13 @@ async def get_async_session(
     if not is_valid_schema_name(tenant_id):
         raise OnyxError(OnyxErrorCode.BAD_REQUEST, "Invalid tenant ID")
 
-    # Routes to the tenant's shard, not just its schema. With one shard configured
-    # this is the same engine the process has always used.
     engine = await get_async_engine_for_tenant(tenant_id)
 
-    # no need to use the schema translation map for self-hosted + default schema
     if not MULTI_TENANT and tenant_id == POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE:
         async with AsyncSession(bind=engine, expire_on_commit=False) as session:
             yield session
         return
 
-    # Apply the schema translation through an engine view, not a dedicated
-    # Connection: a connection-bound session pins one pooled connection for the
-    # dependency's whole lifetime, which on streaming endpoints is the entire
-    # response.
     schema_translate_map = {None: tenant_id}
     tenant_engine = engine.execution_options(schema_translate_map=schema_translate_map)
     async with AsyncSession(

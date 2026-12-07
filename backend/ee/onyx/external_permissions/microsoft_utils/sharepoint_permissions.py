@@ -202,7 +202,6 @@ def _get_groups_and_members_recursively(
                 group_queue.extend(group_info)
         if group.principal_type == SharepointPrincipalType.ENTRA_GROUP:
             try:
-                # if the site is public, we have default groups assigned to it, so we return early
                 if is_public_login_name(group.login_name):
                     found_public_group = True
                     if not is_group_sync:
@@ -210,16 +209,12 @@ def _get_groups_and_members_recursively(
                             groups_to_emails={}, found_public_group=True
                         )
                     else:
-                        # we don't want to sync public groups, so we skip them
                         continue
                 group_info, user_emails = _get_azuread_groups(reader, group.login_name)
                 visited_group_name_to_emails[group.name].update(user_emails)
                 if group_info:
                     group_queue.extend(group_info)
             except MicrosoftGraphError as e:
-                # If the group is not found, we skip it. There is a chance that group is still referenced
-                # in sharepoint but it is removed from Azure AD. There is no actual documentation on this, but based on
-                # our testing we have seen this happen.
                 if e.status == 404:
                     logger.warning("Group %s not found", group.login_name)
                     continue
@@ -468,7 +463,6 @@ def get_entra_external_groups(
         )
         for group_id in group_ids
     }
-    # Entra groups never read the site, so no site URL is needed.
     groups_and_members = _get_groups_and_members_recursively(
         reader, "", groups, is_group_sync=True
     )

@@ -32,16 +32,9 @@ const { values } = parseArgs({
   options: { output: { type: "string" } },
 });
 
-// `bun run` sets the cwd to web/. File keys are relative to it.
 const root = process.cwd();
 const configFile = resolve(root, "tsconfig.types.json");
 
-// These files are type-checked but not measured.
-// - .next/dev/types exists only after `next dev`, so counting it would change
-//   the rows between machines.
-// - lib/ holds workspace packages that tsconfig.types.json excludes. Only the
-//   files web/ imports are in the program, so the rows would move with imports.
-// - Tests and their helpers are not gated.
 const UNMEASURED =
   /^(node_modules|\.next|lib)\/|(^|\/)(tests|__tests__)\/|\.(test|spec)\.[cm]?[jt]sx?$/;
 
@@ -79,7 +72,6 @@ try {
   await api.close();
 }
 
-// The same diagnostics as `tsc --noEmit`.
 async function collectErrors(program: Program): Promise<Diagnostic[]> {
   const groups = await Promise.all([
     program.getConfigFileParsingDiagnostics(),
@@ -163,14 +155,11 @@ async function countFile(
     ) {
       nodes.push(node);
     } else if (isAsExpression(node) || isTypeAssertion(node)) {
-      // A cast overrides the checker, so it counts as uncovered. `as const`
-      // only narrows literals and `as unknown` only widens, so they are safe.
       let type = node.type;
       while (isParenthesizedTypeNode(type)) type = type.type;
       const target = type.getText(sourceFile);
       if (target !== "const" && target !== "unknown") casts++;
     } else if (isNonNullExpression(node)) {
-      // `x!` removes null and undefined without a check, so it is a cast too.
       casts++;
     }
     node.forEachChild(visit);
@@ -182,8 +171,6 @@ async function countFile(
   const types =
     nodes.length === 0 ? [] : await checker.getTypeAtLocation(nodes);
   for (const type of types) {
-    // Unresolved names, type reference names and JSX tag names get the error
-    // type. It is not an `any` the code wrote, so it does not count.
     if (type === undefined || type.isErrorType()) continue;
     total++;
     if ((type.flags & TypeFlags.Any) === 0) correct++;

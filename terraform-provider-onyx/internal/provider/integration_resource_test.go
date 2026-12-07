@@ -26,9 +26,6 @@ const integrationOpenAPIDocument = `{
     "responses": {"200": {"description": "OK"}}}}}
 }`
 
-// testAccIntegrationMCPServer gives a reachable MCP server that takes
-// "Bearer <key>", when the environment names one. Without it, the tests use an
-// unreachable server and do not check the loaded actions.
 func testAccIntegrationMCPServer() (url, apiKey string) {
 	url = os.Getenv("ONYX_TF_ACC_MCP_SERVER_URL")
 	if url == "" {
@@ -37,7 +34,6 @@ func testAccIntegrationMCPServer() (url, apiKey string) {
 	return url, os.Getenv("ONYX_TF_ACC_MCP_API_KEY")
 }
 
-// Onyx masks a header value with no placeholder on reads.
 const integrationLiteralHeader = "literal-team-header-value"
 
 func testAccIntegrationMCPConfig(name, description, policy string, enabled bool, version int) string {
@@ -106,11 +102,9 @@ resource "onyx_integration" "test" {
 				),
 			},
 			{
-				ResourceName:      "onyx_integration.test",
-				ImportState:       true,
-				ImportStateVerify: true,
-				// Write-only values and their counter never come back from Onyx,
-				// and an import has no known value to match the header mask.
+				ResourceName:            "onyx_integration.test",
+				ImportState:             true,
+				ImportStateVerify:       true,
 				ImportStateVerifyIgnore: []string{"organization_credentials_wo_version", "header_template.X-Team"},
 			},
 			{

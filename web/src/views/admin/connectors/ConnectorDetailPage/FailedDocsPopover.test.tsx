@@ -55,7 +55,6 @@ function errorRow(
   };
 }
 
-// Open: two documents (one titled) and one whole mailbox.
 const OPEN_TITLED = errorRow(1, 1, {
   document_id: "doc-a",
   document_name: "Q3 renewal",
@@ -70,7 +69,6 @@ const OPEN_ENTITY = errorRow(3, 3, {
   entity_id: "mailbox-1",
   failure_message: "Mailbox unavailable.",
 });
-// Resolved without retry: is_resolved stays false.
 const WITHOUT_RETRY_NEW = errorRow(4, 4, {
   document_id: "doc-c",
   failure_message: "Rate limited on doc-c.",
@@ -98,7 +96,6 @@ const RETRIED = errorRow(6, 6, {
   resolved_reason: "retry",
   resolved_at: minutesAgo(1),
 });
-// Resolved with no reason recorded.
 const LEGACY = errorRow(8, 0.5, {
   document_id: "doc-g",
   failure_message: "Legacy failure on doc-g.",
@@ -288,8 +285,6 @@ const precedes = (a: Node, b: Node) =>
 
 const divider = () => within(panel()).getAllByText("Resolved Errors")[0]!;
 
-// ── AC-1: width ───────────────────────────────────────────────────────────
-
 describe("AC-1: failed documents panel size", () => {
   it("AC-1: the panel is 640 wide", async () => {
     installErrorsRoute(ALL_ROWS);
@@ -303,8 +298,6 @@ describe("AC-1: failed documents panel size", () => {
     );
   });
 });
-
-// ── AC-3: header ──────────────────────────────────────────────────────────
 
 describe("AC-3: search and Retry All Docs", () => {
   it("AC-3: a search narrows the rows and Retry All Docs stays and retries every open failed document of the run", async () => {
@@ -328,7 +321,6 @@ describe("AC-3: search and Retry All Docs", () => {
     );
     expect(onResolve).toHaveBeenCalledTimes(1);
     const [errorIds] = onResolve.mock.calls[0] as [number[] | null];
-    // Every open document of the run, not only the ones the search shows.
     if (errorIds !== null) {
       expect(errorIds).toEqual(
         expect.arrayContaining([OPEN_TITLED.id, OPEN_UNTITLED.id])
@@ -337,8 +329,6 @@ describe("AC-3: search and Retry All Docs", () => {
     }
   });
 });
-
-// ── AC-4: row actions ─────────────────────────────────────────────────────
 
 describe("AC-4: row actions", () => {
   it("AC-4: an open document row offers Resolve without Retry and Retry Doc; Retry Doc retries that document", async () => {
@@ -449,8 +439,6 @@ describe("AC-4: what the card allows", () => {
   });
 });
 
-// ── AC-5: resolved groups ─────────────────────────────────────────────────
-
 describe("AC-5: resolved groups", () => {
   it("AC-5: open errors, the Resolved Errors divider, resolved without retry, then resolved by a later run or a retry, newest first in each", async () => {
     installErrorsRoute(ALL_ROWS);
@@ -473,12 +461,10 @@ describe("AC-5: resolved groups", () => {
     }
     expect(precedes(message(OPEN_ENTITY), divider())).toBe(true);
     expect(precedes(divider(), message(WITHOUT_RETRY_NEW))).toBe(true);
-    // A legacy row without a reason still reads as resolved.
     expect(precedes(divider(), message(LEGACY))).toBe(true);
   });
 
   it("AC-5: pages in the server's state order, so the divider sits once before the first resolved row across pages", async () => {
-    // 101 open rows fill page one and spill onto page two, behind newer resolved rows.
     const openRows = Array.from({ length: 101 }, (_, index) =>
       errorRow(1000 + index, 10 + index, {
         document_id: `doc-open-${index}`,
@@ -494,7 +480,6 @@ describe("AC-5: resolved groups", () => {
     for (const request of route.gets("/errors")) {
       expect(request.url.searchParams.get("order")).toBe("state");
     }
-    // Page one holds open rows only, so nothing resolved and no divider yet.
     expect(within(panel()).queryByText("Resolved Errors")).toBeNull();
     for (const row of resolvedRows) {
       expect(within(panel()).queryByText(row.failure_message)).toBeNull();
@@ -509,7 +494,6 @@ describe("AC-5: resolved groups", () => {
     expect(within(panel()).getAllByText("Resolved Errors")).toHaveLength(1);
     const message = (row: IndexAttemptError) =>
       within(panel()).getByText(row.failure_message);
-    // The server's order: open newest first, without retry, then closed newest first.
     const order = [...openRows, WITHOUT_RETRY_NEW, LEGACY, LATER_RUN];
     for (let i = 0; i + 1 < order.length; i++) {
       expect(precedes(message(order[i]!), message(order[i + 1]!))).toBe(true);
@@ -556,8 +540,6 @@ describe("AC-5: resolved groups", () => {
   });
 });
 
-// ── AC-6: identity ────────────────────────────────────────────────────────
-
 describe("AC-6: row identity", () => {
   it("AC-6: a titled document reads '{title} ({id})' with an open-document link; an untitled one shows its id only", async () => {
     installErrorsRoute(ALL_ROWS);
@@ -575,8 +557,6 @@ describe("AC-6: row identity", () => {
     expect(untitled.textContent).not.toContain("(doc-b)");
   });
 });
-
-// ── AC-1: chips stay selected ─────────────────────────────────────────────
 
 describe("AC-1: the chip that opened a panel shows selected", () => {
   const PAIR: ActivityScope = {
@@ -624,8 +604,6 @@ describe("AC-1: the chip that opened a panel shows selected", () => {
     expect(traceChip).toHaveAttribute("aria-pressed", "true");
   });
 });
-
-// ── AC-2: the stack trace follows the content width while open ────────────
 
 describe("AC-2: a stack trace opened below moves beside on a resize", () => {
   const PAIR: ActivityScope = {
@@ -684,7 +662,6 @@ describe("AC-2: a stack trace opened below moves beside on a resize", () => {
     window.innerWidth = 1280;
     act(() => observers.forEach((notify) => notify()));
 
-    // The beside anchor is a zero-width line at the side panel's left edge.
     await waitFor(() => {
       const line = Array.from(
         container.querySelectorAll<HTMLElement>("span[aria-hidden]")
@@ -704,7 +681,6 @@ describe("AC-2: a stack trace opened below moves beside on a resize", () => {
     const traceChip = await screen.findByRole("button", {
       name: englishMessages.admin.connector.activity.tags.stackTrace,
     });
-    // The chip's text line, wherever the card renders it.
     let chipTop = 100;
     const measureChip = (chip: HTMLElement) =>
       jest
@@ -722,7 +698,6 @@ describe("AC-2: a stack trace opened below moves beside on a resize", () => {
       ).find((span) => span.style.width === "0px")?.style.top;
     await waitFor(() => expect(anchorTop()).toBe("100px"));
 
-    // A longer message wraps and pushes the chip down the card.
     chipTop = 140;
     measureChip(
       screen.getByRole("button", {
@@ -736,8 +711,6 @@ describe("AC-2: a stack trace opened below moves beside on a resize", () => {
   });
 });
 
-// ── AC-5: the list once nothing is open ───────────────────────────────────
-
 describe("AC-5: the list once its last open error is resolved", () => {
   const PAIR: ActivityScope = {
     ccPairId: SALES_DRIVE.id,
@@ -750,7 +723,6 @@ describe("AC-5: the list once its last open error is resolved", () => {
     window.sessionStorage.clear();
   });
 
-  // A failed run stays under Failures; a run that completed with errors leaves the open feed with its last open error.
   it.each(["failed", "completed_with_errors"] as const)(
     "AC-5: resolving the only open error of a %s run keeps the panel open with the row under Resolved Errors",
     async (status) => {
@@ -765,7 +737,6 @@ describe("AC-5: the list once its last open error is resolved", () => {
       const feedFetch = global.fetch;
       const route = installErrorsRoute([OPEN_UNTITLED]);
       const errorsFetch = global.fetch;
-      // One backend: the resolve also clears the run's open counts in the feed.
       global.fetch = jest.fn(
         async (input: RequestInfo | URL, init?: RequestInit) => {
           const path = new URL(String(input), "http://localhost").pathname;
@@ -798,7 +769,6 @@ describe("AC-5: the list once its last open error is resolved", () => {
           route.posts(`/cc-pair/${CC_PAIR_ID}/errors/resolve`)
         ).toHaveLength(1)
       );
-      // The feed has reread the run with no open errors.
       await waitFor(() =>
         expect(feed.calls("GET", "/runs").length).toBeGreaterThan(feedReads)
       );
@@ -815,14 +785,12 @@ describe("AC-5: the list once its last open error is resolved", () => {
         screen.getByRole("button", { name: /\d+ items? failed/ })
       ).toHaveAttribute("aria-pressed", "true");
 
-      // Nothing of the run is open, so the bulk retry leaves.
       await waitFor(() =>
         expect(
           within(panel()).queryByRole("button", { name: "Retry All Docs" })
         ).toBeNull()
       );
 
-      // Closing the panel lets the next read drop a run with nothing open.
       await user.keyboard("{Escape}");
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
       await waitFor(() =>
@@ -843,7 +811,6 @@ describe("AC-5: the list once its last open error is resolved", () => {
     const feedFetch = global.fetch;
     const route = installErrorsRoute([OPEN_UNTITLED]);
     const errorsFetch = global.fetch;
-    // The resolve closes the run, so the next read lists it under Resolved.
     global.fetch = jest.fn(
       async (input: RequestInfo | URL, init?: RequestInit) => {
         const path = new URL(String(input), "http://localhost").pathname;
@@ -906,7 +873,6 @@ describe("AC-5: the list once its last open error is resolved", () => {
     const feedFetch = global.fetch;
     const route = installErrorsRoute([OPEN_TITLED, OPEN_UNTITLED]);
     const errorsFetch = global.fetch;
-    // The run fails between reads, so the next read lists it under Failures with one document still open.
     global.fetch = jest.fn(
       async (input: RequestInfo | URL, init?: RequestInit) => {
         const path = new URL(String(input), "http://localhost").pathname;
@@ -951,7 +917,6 @@ describe("AC-5: the list once its last open error is resolved", () => {
     ).toBeInTheDocument();
   });
   it("AC-5: a run that newer failures push past the loaded page keeps its open counts and Retry All Docs", async () => {
-    // The open card is the last of a full first page of failures.
     const RUN = indexRun({
       id: ATTEMPT_ID,
       status: "failed",
@@ -976,7 +941,6 @@ describe("AC-5: the list once its last open error is resolved", () => {
     const feedFetch = global.fetch;
     const route = installErrorsRoute([OPEN_TITLED, OPEN_UNTITLED]);
     const errorsFetch = global.fetch;
-    // A newer run fails between reads, so the next read lists the open card on page two with one document still open.
     global.fetch = jest.fn(
       async (input: RequestInfo | URL, init?: RequestInit) => {
         const path = new URL(String(input), "http://localhost").pathname;
@@ -1030,8 +994,6 @@ describe("AC-5: the list once its last open error is resolved", () => {
     ).toBeInTheDocument();
   });
 });
-
-// ── Failed users and groups ───────────────────────────────────────────────
 
 const SYNC_ATTEMPT_ID = 702;
 
@@ -1183,7 +1145,6 @@ describe("Failed users and groups", () => {
     expect(
       within(panel()).queryByText(FAILED_SALES.failure_message)
     ).toBeNull();
-    // The server narrows to the chip's kind and orders by state, as /errors does.
     for (const params of route.listReads) {
       expect(params.get("entity_kind")).toBe("user");
       expect(params.get("order")).toBe("state");
@@ -1231,7 +1192,6 @@ describe("Failed users and groups", () => {
         )
       ).toBe(true)
     );
-    // A user or group never retries, so its closed row reads Resolved.
     const resolved = rowOf(FAILED_BOB, SYNC_ROWS);
     expect(
       within(resolved).getByRole("button", { name: "Resolved" })
@@ -1245,7 +1205,6 @@ describe("Failed users and groups", () => {
   });
 
   it("pages a long users list from the server and searches it there", async () => {
-    // 101 open users fill page one and spill onto page two, ahead of an older resolved one.
     const users = Array.from({ length: 101 }, (_, index) =>
       syncErrorRow(100 + index, 10 + index, "user", {
         entity_id: `acct-${index}`,

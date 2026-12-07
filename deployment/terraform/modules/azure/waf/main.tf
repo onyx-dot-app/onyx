@@ -8,8 +8,6 @@ locals {
     var.enable_bot_protection ? [{ type = "Microsoft_BotManagerRuleSet", version = var.bot_manager_rule_set_version }] : [],
   )
 
-  # The overrides arrive as a flat list but the provider nests them by rule set
-  # and then by rule group, so regroup them once here.
   overrides_by_set = {
     for set_type in distinct([for o in var.managed_rule_overrides : o.rule_set_type]) :
     set_type => {
@@ -59,7 +57,6 @@ resource "azurerm_web_application_firewall_policy" "this" {
     }
   }
 
-  # Anything not on the allowlist is refused before the managed rules run.
   dynamic "custom_rules" {
     for_each = local.ip_allowlist_enabled ? [1] : []
     content {
@@ -97,8 +94,6 @@ resource "azurerm_web_application_firewall_policy" "this" {
     }
   }
 
-  # Match conditions on a rule are combined with AND, so the negated exempt
-  # list is what keeps the limit from applying to those addresses.
   custom_rules {
     name                 = "ApiRateLimit"
     priority             = 20

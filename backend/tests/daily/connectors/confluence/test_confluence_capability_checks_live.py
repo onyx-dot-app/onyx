@@ -129,8 +129,6 @@ def test_indexing_checks_pass_on_the_test_space(
         if comments_passed
         else CapabilityVerdict.PASSED_WITH_WARNINGS
     )
-    # The discovery check lists the test space as an option for the space field,
-    # unless the listing stopped at the option cap before reaching it.
     listings: list[OptionsFinding] = [
         finding
         for finding in by_id["confluence_space_listing"].findings
@@ -160,7 +158,6 @@ def _scoped_auth_result(token: str) -> CapabilityCheckStatus:
             connector_specific_config=config,
         ),
     )
-    # Only the sign-in check, so each call makes one request.
     scoped_auth = [
         check
         for check in build_confluence_indexing_checks()
@@ -171,15 +168,12 @@ def _scoped_auth_result(token: str) -> CapabilityCheckStatus:
 
 
 def test_scoped_sign_in_fails_for_a_bad_token() -> None:
-    # The scoped probe signs in through the api.atlassian.com gateway, as the
-    # client does, so a bad token fails the sign-in check itself.
     assert _scoped_auth_result("not-a-real-token") == CapabilityCheckStatus.FAILED
 
 
 def test_scoped_mode_accepts_a_classic_token(
     test_secrets: dict[TestSecret, str],
 ) -> None:
-    # The gateway accepts classic API tokens too, so this setup works.
     token = test_secrets[TestSecret.CONFLUENCE_ACCESS_TOKEN].strip()
     assert _scoped_auth_result(token) == CapabilityCheckStatus.PASSED
 
@@ -203,8 +197,6 @@ def test_perm_sync_checks_pass_on_the_test_space(
         context,
     )
 
-    # The batch read is warning-only: CONFCLOUD-77618 fails it when the space
-    # has draft, outdated or trashed parent pages.
     failures = {
         result.check_id: result.message
         for result in results

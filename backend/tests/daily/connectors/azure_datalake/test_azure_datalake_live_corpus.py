@@ -50,8 +50,6 @@ ACCOUNT = "onyxadlstest"
 INDEX_CONTAINER = "adls-index-fixture"
 PERM_CONTAINER = "adls-perm-fixture"
 ID_PREFIX = f"azure_datalake:{ACCOUNT}:{INDEX_CONTAINER}"
-# Images are off, so `images/square.png` is not indexed; the over-size and
-# unsupported files under `filters/` never are.
 EXPECTED_PATHS = {
     "data/table.csv",
     "docs/guide.md",
@@ -219,6 +217,5 @@ def test_an_app_without_a_role_fails_the_path_prefix_check(
     results = _run_checks(_no_role_credentials(test_secrets))
 
     statuses = {result.check_id: result.status for result in results}
-    # With a path prefix, a closed root leaves the decision to the prefix.
     assert statuses[CONTAINER_CHECK_ID] is CapabilityCheckStatus.PASSED
     assert statuses[PATH_PREFIX_CHECK_ID] is CapabilityCheckStatus.FAILED

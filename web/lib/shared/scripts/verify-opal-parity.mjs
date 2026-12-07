@@ -1,21 +1,3 @@
-// Token parity gate — the no-regression guarantee for the Opal -> Shared token move.
-//
-// It proves that every design-token CSS variable resolves to the IDENTICAL concrete
-// value (in BOTH light and dark) before and after the migration:
-//
-//   baseline  = Opal's token CSS on the PR BASE BRANCH (default origin/main), where
-//               the pre-migration colors/sizes/z-index/typography.css still exist
-//   new       = shared/dist/tokens.css  ∪  Opal's remaining src/styles/*.css
-//
-// The baseline is read from the base branch (NOT HEAD): on this PR, HEAD is already
-// the migration commit (colors.css deleted), so reading HEAD would make the gate
-// silently skip. Override the ref with PARITY_BASELINE_REF if needed.
-//
-// Asserts: same variable-name set, same resolved light value, same resolved dark
-// value, and that no variable is defined in BOTH shared and opal (no duplication).
-//
-// Run:  node scripts/verify-opal-parity.mjs   (exits non-zero on any mismatch)
-
 import { execFileSync } from "node:child_process";
 import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -23,14 +5,12 @@ import { dirname, join } from "node:path";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sharedRoot = join(here, "..");
-const repoRoot = join(sharedRoot, "..", "..", ".."); // web/lib/shared -> repo root
+const repoRoot = join(sharedRoot, "..", "..", "..");
 const OPAL_STYLES = "web/lib/opal/src/styles";
-// The git ref holding the pre-migration baseline (the PR's base branch).
 const BASELINE_REF = process.env.PARITY_BASELINE_REF || "origin/main";
 
 const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, "");
 
-// Parse a CSS string into { root: Map<name,rawValue>, dark: Map<name,rawValue> }.
 function parse(css) {
   const text = stripComments(css);
   const root = new Map();
@@ -50,7 +30,6 @@ function parse(css) {
 
 const norm = (v) => String(v).toLowerCase().replace(/\s+/g, " ").trim();
 
-// Resolve var() chains to a concrete value. `mode` is "light" or "dark".
 function makeResolver(root, dark, mode) {
   const cache = new Map();
   const stack = new Set();
@@ -77,7 +56,6 @@ function makeResolver(root, dark, mode) {
 }
 
 function gitShow(path) {
-  // Argument array (no shell) — `path` and the ref come only from constants/env.
   return execFileSync("git", ["show", `${BASELINE_REF}:${path}`], {
     cwd: repoRoot,
     encoding: "utf8",
@@ -138,7 +116,6 @@ try {
 }
 const base = parse(baseCss);
 
-// ---- new ----
 const sharedTokens = join(sharedRoot, "dist", "tokens.css");
 if (!existsSync(sharedTokens)) {
   console.error(
@@ -148,7 +125,6 @@ if (!existsSync(sharedTokens)) {
 }
 const sharedParsed = parse(readFileSync(sharedTokens, "utf8"));
 
-// Opal's remaining token-bearing styles (post-trim). Read whatever still exists.
 const opalRemainingFiles = ["sizes.css", "z-index.css", "typography.css"];
 let opalRoot = new Map();
 let opalDark = new Map();
@@ -163,11 +139,9 @@ for (const f of opalRemainingFiles) {
 // Duplicate detection: a name must not be defined by BOTH shared and opal.
 const duplicates = [...sharedParsed.root.keys()].filter((k) => opalRoot.has(k));
 
-// Merge into the "new" universe.
 const newRoot = new Map([...opalRoot, ...sharedParsed.root]);
 const newDark = new Map([...opalDark, ...sharedParsed.dark]);
 
-// ---- compare ----
 const errors = [];
 
 const baseRootNames = new Set(base.root.keys());
@@ -189,7 +163,6 @@ for (const d of duplicates)
     `DUPLICATE: --${d} defined in BOTH shared/dist/tokens.css and opal src/styles`
   );
 
-// Resolved-value comparison (light + dark) over the union of all root names.
 const baseLight = makeResolver(base.root, base.dark, "light");
 const baseDark = makeResolver(base.root, base.dark, "dark");
 const newLight = makeResolver(newRoot, newDark, "light");
@@ -207,8 +180,6 @@ for (const n of baseRootNames) {
     errors.push(`DARK  mismatch --${n}: base "${bd}" != new "${nd}"`);
 }
 
-// ---- typography preset parity: @utility font-* blocks ----
-// Parse `@utility font-NAME { prop: value; ... }` into { name: { prop: value } }.
 function parseUtilities(css) {
   const text = stripComments(css);
   const out = {};
@@ -254,7 +225,6 @@ if (!existsSync(genTypoPath)) {
   }
 }
 
-// ---- report ----
 if (errors.length) {
   console.error(`\n❌ Token parity FAILED: ${errors.length} issue(s):\n`);
   for (const e of errors.slice(0, 100)) console.error("  - " + e);

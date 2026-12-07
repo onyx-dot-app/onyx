@@ -134,20 +134,16 @@ function Main({ ccPairId }: { ccPairId: number }) {
   const [pickedTab, setPickedTab] = useState<ConnectorTab>(() =>
     parseTab(searchParams.get("tab"))
   );
-  // A new object per click, so the same hint opens its run again.
   const [openRun, setOpenRun] = useState<RunRef | null>(() =>
     parseRunParams(searchParams)
   );
-  // Only the pair's id keys the admin's choice and the default count.
   const activityPanel = useActivityPanelOpen({
     ccPairId,
     canResolve: false,
     canResolveRuns: false,
   });
   const panelRef = useRef<HTMLDivElement>(null);
-  // Counts View Errors clicks with no index run to focus, each of which resets the panel's filters and scrolls it into view.
   const [errorsRequest, setErrorsRequest] = useState(0);
-  // Stacked under the column, the panel is out of view, so it scrolls there.
   useEffect(() => {
     if (errorsRequest > 0) {
       panelRef.current?.scrollIntoView({
@@ -166,7 +162,6 @@ function Main({ ccPairId }: { ccPairId: number }) {
     errorHandlingFetcher,
     { refreshInterval: CC_PAIR_STATUS_POLL_MS }
   );
-  // The status card reads the same feed, so this shares its request.
   const { data: groupSyncRuns } = useLatestCCPairRun(
     ccPairId,
     "group_sync",
@@ -181,23 +176,17 @@ function Main({ ccPairId }: { ccPairId: number }) {
   } = useStatusChange(ccPair || null);
 
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
-  // A Manage menu action in flight: the Manage button spins meanwhile.
   const [busy, setBusy] = useState(false);
   const deleteConnectorModal = useCreateModal();
-  // Counts the status card's asks to open the checks card.
   const [checksExpandRequest, setChecksExpandRequest] = useState(0);
-  // One window drives the Indexing tab's chart and run list.
   const [timeWindow, setTimeWindow] = useState<PickedWindow>(() =>
     pickWindow(DEFAULT_PAIR_WINDOW)
   );
-  // A picked span of the chart brushes it and narrows the runs and activity to it.
   const [sliceRange, setSliceRange] = useState<SliceRange | null>(null);
   function showTab(next: ConnectorTab) {
     setPickedTab(next);
-    // The span's only clear control is the chart's picker, which leaves with the Indexing tab.
     if (next !== "indexing") setSliceRange(null);
   }
-  // A same-page link, such as a resolved error's later run, or Back changes the address without remounting the page.
   const linkedTab = searchParams.get("tab");
   const linkedRun = parseRunParams(searchParams);
   const linkedRunId = linkedRun?.id ?? null;
@@ -208,24 +197,20 @@ function Main({ ccPairId }: { ccPairId: number }) {
       setOpenRun(null);
       return;
     }
-    // The address also echoes the page's own picks, which already hold this run.
     setOpenRun((current) =>
       current?.id === linkedRunId && current.kind === linkedRunKind
         ? current
         : { id: linkedRunId, kind: linkedRunKind }
     );
   }, [linkedTab, linkedRunId, linkedRunKind]);
-  // A failure line or the Indexing card's View Errors focuses a card in the panel, so the panel shows.
   const activityLinks = useActivityChartLinks({
     onFocusAttempt: () => activityPanel.setOpen(true),
   });
   const clearRange = () => setSliceRange(null);
-  // The span belongs to the old chart, so a new window drops it.
   const changeWindow = (picked: PickerWindow) => {
     setTimeWindow(pickWindow(picked));
     setSliceRange(null);
   };
-  // A shallow replace keeps the tab across a reload without a router navigation, which would refetch the page's data.
   const selectTab = (next: ConnectorTab, run: RunRef | null = null) => {
     showTab(next);
     setOpenRun(run);
@@ -240,7 +225,6 @@ function Main({ ccPairId }: { ccPairId: number }) {
   };
   const showRun = (id: number, kind: CCPairRunKind) =>
     selectTab("indexing", { id, kind });
-  // A chart span can exclude the clicked errors, so focusing them drops it. Only an index run's card can take the focus.
   const focusErrors = (attemptId: number | null) => {
     setSliceRange(null);
     if (attemptId !== null) {
@@ -336,8 +320,6 @@ function Main({ ccPairId }: { ccPairId: number }) {
     if (isLoadingCCPair) return;
     if (ccPair && !ccPairError) setHasLoadedOnce(true);
 
-    // Redirect only when the cc-pair is genuinely gone, a real 404 (deleted)
-    // or DELETING state, never on a transient poll error.
     if (
       (hasLoadedOnce && ccPairError?.status === 404) ||
       (ccPair?.status === ConnectorCredentialPairStatus.DELETING &&
@@ -415,21 +397,16 @@ function Main({ ccPairId }: { ccPairId: number }) {
     navigation.go(`/admin/connectors/${source}/edit/${ccPair.id}`);
   const onEdit = canOpenEditForm ? openEditForm : null;
   const canManageInlineFiles = source === "file" && can(ccPair, "edit");
-  // A credential-less source's pair holds a placeholder credential with no account or checks.
   const takesCredential = getCredentialSpec(source) !== null;
 
-  // Unlike `paused`, this excludes INVALID, whose menu still offers the re-index rows, disabled with a reason, once it has indexed.
   const strictlyPaused = ccPair.status === ConnectorCredentialPairStatus.PAUSED;
   const held = ccPair.indexing_hold;
   const runStarted = hasStartedARun(
     ccPair,
     (groupSyncRuns?.total_items ?? 0) > 0
   );
-  // A disabled Indexing tab shows Configurations but keeps the pick, so the poll that enables it opens the tab the URL asked for.
   const tab = runStarted ? pickedTab : "configurations";
-  // While held, the menu offers Start Indexing in place of the re-index rows; a check run in flight releases the hold itself.
   const canStartIndexing = held !== null && held.reason !== "checks_running";
-  // The reason a row is disabled is its tooltip.
   const reIndexBlocked = ccPair.indexing
     ? t("manageMenu.reIndex.tooltip.indexing")
     : ccPair.status === ConnectorCredentialPairStatus.INVALID
@@ -448,7 +425,6 @@ function Main({ ccPairId }: { ccPairId: number }) {
         },
       ]
     : [];
-  // The first index is already on its way, so there is nothing to update or re-index before it starts.
   const reIndexable = held === null && hasIndexed(ccPair);
   const reIndexItems = (full: boolean): DropdownMenuItem[] =>
     reIndexable
@@ -469,12 +445,10 @@ function Main({ ccPairId }: { ccPairId: number }) {
           },
         ]
       : [];
-  // The route refuses a second sync while one is queued or running.
   const syncOpen =
     ccPair.permission_syncing ||
     ccPair.last_permission_sync_attempt_status ===
       PermissionSyncStatusEnum.NOT_STARTED;
-  // Only a source with document permission sync gets the row, and a deleting pair's sync is refused.
   const syncItems: DropdownMenuItem[] =
     isPermSynced(ccPair.access_type) &&
     ccPair.supports_doc_permission_sync &&
@@ -519,7 +493,6 @@ function Main({ ccPairId }: { ccPairId: number }) {
             ),
         },
       ];
-  // An untitled group, so the list draws its divider above the danger row.
   const dangerItems: DropdownMenuItem[] =
     !isDeleting && can(ccPair, "delete")
       ? [
@@ -596,7 +569,6 @@ function Main({ ccPairId }: { ccPairId: number }) {
                       {t("manageMenu.trigger.label")}
                     </Button>
                   </Dropdown.Trigger>
-                  {/* The mock sizes the menu to its rows. */}
                   <Dropdown.Data
                     label={t("manageMenu.trigger.label")}
                     items={manageItems}
@@ -676,7 +648,6 @@ function Main({ ccPairId }: { ccPairId: number }) {
           onValueChange={selectTab}
           indexingDisabled={!runStarted}
         >
-          {/* Kept mounted so an inline edit survives a look at the Indexing tab. */}
           <Tabs.Content value="configurations" keepMounted>
             <Section alignItems="stretch" gap={6} height="fit">
               {takesCredential && (
@@ -774,7 +745,6 @@ function BackToConnectors() {
   );
   if (topBar !== null) return createPortal(link, topBar);
   return (
-    // Section's padding is inline, so the narrow gutter comes off the margin: 16 px, then 8 below 816 px of page.
     <Section
       alignItems="start"
       width="auto"

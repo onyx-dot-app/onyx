@@ -93,7 +93,6 @@ def detect_pkce_support(authorization_url: str, token_url: str) -> PKCESupport:
                     if response.status_code != 200:
                         continue
                     body = bytearray()
-                    # One-byte reads let the deadline stop a trickling response.
                     for chunk in response.iter_content(chunk_size=1):
                         if time.monotonic() >= deadline:
                             return "unknown"

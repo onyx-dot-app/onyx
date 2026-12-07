@@ -207,7 +207,6 @@ class ApprovalChat(BaseModel):
         )
 
     def rows(self, db_session: Session) -> list[ApprovalRequest]:
-        # Refreshes only these rows: runs read the chat's user on their threads.
         return list(
             db_session.scalars(
                 select(ApprovalRequest)
@@ -281,7 +280,6 @@ def chat(
         name=f"approvals_{uuid4().hex[:8]}",
         tools=[ACTION],
     )
-    # The default agent uses each plugin the user runs.
     give_access(
         db_session, [integration], installation_policy=PluginInstallationPolicy.DEFAULT
     )
@@ -570,7 +568,6 @@ def test_a_waiting_direct_call_hands_off_and_another_process_resumes_it(
     )
 
     _hand_off(owned)
-    # The card shows the call's own arguments, so the request keeps no copy.
     progress = owned.run.snapshot().progress
     assert progress is not None
     assert [request.display_arguments for request in progress.input_requests] == [None]
@@ -607,7 +604,6 @@ def test_a_waiting_direct_call_hands_off_and_another_process_resumes_it(
     )
     assert completed.returncode == 0, completed.stdout + completed.stderr
 
-    # This process ran nothing; the other one ran the approved call.
     assert sent == []
     db_session.expire_all()
     response = db_session.get(ChatMessage, chat.response_id)
@@ -648,7 +644,6 @@ def test_a_session_grant_decides_every_request_and_the_run_resumes_once(
         gated=[tool],
     )
     assert resumed is not None
-    # Another pod that also tries finds the run claimed.
     assert (
         _resume(
             chat,
@@ -691,7 +686,6 @@ def test_a_decision_and_a_stop_of_the_live_turn_keep_the_first(
 
     if first == "decision":
         chat.decide(db_session, row.id, ApprovalChoice.APPROVE_ONCE)
-    # Saves the rejection, gives it to the run, and cancels the run.
     owned.owner.reject_waiting_inputs()
     assert owned.run.wait_for_idle(10)
     assert owned.run.status == RunStatus.CANCELLED
@@ -833,7 +827,6 @@ def test_a_typed_answer_waits_for_the_responses_approval_requests(
         QuestionOutcome.ANSWERED,
         QuestionAnsweredVia.CARD,
     )
-    # The approval request still waits, so the response stays parked.
     assert _resumable(db_session, chat) == []
 
 
@@ -992,10 +985,6 @@ def _foreground_agent(
     )
 
 
-# These reads use their own sessions: expiring the test's session would
-# reload the chat's user while runs read it on their threads.
-
-
 def _status(response_id: int) -> RunStatus | None:
     with get_session_with_tenant(
         tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
@@ -1132,7 +1121,6 @@ def test_a_stop_rejects_the_requests_of_a_foreground_agent_that_parked(
         assert row.decided_via == ApprovalDecidedVia.USER
     finally:
         release.set()
-    # The cancelled root ends once its other call returns.
     until(lambda: _poll(owned) and not owned.owner.has_owned_work)
 
 
@@ -1161,7 +1149,6 @@ def _poll(owned: OwnedRun) -> bool:
     return True
 
 
-# Programs of these limits can park: the dump fits within the memory share.
 PARKING_LIMITS = LIMITS.model_copy(update={"max_memory_bytes": 128 * 1024 * 1024})
 
 
@@ -1471,7 +1458,6 @@ def test_a_park_refused_for_its_size_ends_the_request_and_does_not_block_sends(
     """A program too large to pause ends its call's request: the request's
     row ends, its card resolves, the program continues without the call, and
     no response waits for the user."""
-    # Any growth of the worker is over this share, so the dump is refused.
     monkeypatch.setattr(sandbox, "MAX_DUMP_MEMORY_SHARE", -1)
     sent: list[str] = []
     tool = _gated_function(chat, sent)
@@ -1573,7 +1559,6 @@ def test_a_park_that_fails_for_a_moment_keeps_the_run_and_its_dump_goes(
     it. A storage error that every attempt gets ends the run instead of
     retrying each second. The configured file store tells the two apart."""
     if file_store is not None:
-        # Only the park's error check reads this store; dumps use the default.
         store: FileStore
         if file_store == "s3":
             store = S3BackedFileStore(bucket_name="parks")
@@ -1605,11 +1590,9 @@ def test_a_park_that_fails_for_a_moment_keeps_the_run_and_its_dump_goes(
             assert owned.run.wait_until_settled(10).status == RunStatus.CANCELLED
             assert saved_before_publish == [1]
             return
-        # The run waits, owned and not cancelled, without the saved dump.
         assert owned.run.status == RunStatus.SUSPENDED
         assert not owned.run.cancellation_signal.cancelled
         until(lambda: _poll(owned) and _parked(chat.response_id))
-    # Each attempt saved one dump; the first one's is gone.
     assert saved_before_publish == [1, 1]
     assert len(dumps()) == 1
 

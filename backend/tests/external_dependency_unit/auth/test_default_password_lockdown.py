@@ -137,7 +137,6 @@ def _create_provider(client: TestClient, provider_names: list[str]) -> None:
 
 
 def _create_first_provider(client: TestClient, provider_names: list[str]) -> None:
-    # A shared dev database can already hold providers, so the create sees none.
     with patch("onyx.server.manage.sso.api.fetch_sso_providers", return_value=[]):
         _create_provider(client, provider_names)
 
@@ -175,7 +174,6 @@ def test_admin_choice_before_first_sso_login_wins(
 def test_later_provider_does_not_arm(
     client: TestClient, provider_names: list[str]
 ) -> None:
-    # A second enabled provider needs a Business license, which CI does not have.
     with patch(
         "onyx.server.manage.sso.api._require_business_tier_for_additional_enabled_provider"
     ):

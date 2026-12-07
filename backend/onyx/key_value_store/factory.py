@@ -5,8 +5,6 @@ from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 
 
 def get_kv_store() -> KeyValueStore:
-    # In the Multi Tenant case, the tenant context is picked up automatically, it does not need to be passed in
-    # It's read from the global thread level variable
     return PgRedisKVStore()
 
 

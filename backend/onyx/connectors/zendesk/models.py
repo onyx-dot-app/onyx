@@ -17,8 +17,6 @@ class ZendeskUser(BaseModel):
     role: str | None = None
     custom_role_id: int | None = None
     suspended: bool = False
-    # Set on agents without a custom role: null (all tickets), "groups",
-    # "organization", "assigned" or "requested".
     ticket_restriction: str | None = None
     tags: list[str] = []
 
@@ -38,13 +36,11 @@ class ZendeskUser(BaseModel):
 
 class ZendeskGroup(BaseModel):
     id: int
-    # Private groups exist only on Enterprise plans.
     is_public: bool = True
 
 
 class ZendeskOrganization(BaseModel):
     id: int
-    # Whether the organization's end users can read each other's tickets.
     shared_tickets: bool = False
     tags: list[str] = []
 
@@ -61,9 +57,7 @@ class ZendeskTicketAccess(StrEnum):
 
 class ZendeskCustomRole(BaseModel):
     id: int
-    # A ZendeskTicketAccess value; unknown values grant nothing.
     ticket_access: str | None = None
-    # "full" makes the role a Guide manager, who reads every article.
     forum_access: str | None = None
 
 
@@ -76,7 +70,6 @@ class ZendeskMembership(BaseModel):
 
 class ZendeskUserSegment(BaseModel):
     id: int
-    # "signed_in_users" or "staff".
     user_type: str
     tags: list[str] = []
     or_tags: list[str] = []

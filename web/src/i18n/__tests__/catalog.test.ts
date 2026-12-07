@@ -84,9 +84,6 @@ function sortedArguments(message: string): string[] {
   return Array.from(collectArguments(parse(message), new Set<string>())).sort();
 }
 
-// Canonical structure: argument kinds, select branches with exact keys
-// and contents, tag names with contents. Siblings compare unordered
-// (word order is translation freedom), plural branches merge (CLDR).
 function canonicalShape(elements: MessageFormatElement[]): string {
   const parts: string[] = [];
   for (const element of elements) {
@@ -136,9 +133,6 @@ function canonicalShape(elements: MessageFormatElement[]): string {
 
 const flatEnglish = flatten(en as MessageTree);
 
-// Plural branches that the locale never selects (its CLDR rules have no such
-// category) but whose text differs from `other`, so the reader never sees it.
-// Use an exact branch such as `=1` for text meant for one specific count.
 function unusedPluralBranches(
   elements: MessageFormatElement[],
   categories: ReadonlySet<string>
@@ -181,7 +175,6 @@ describe("i18n message catalogs", () => {
     test(`${locale}: every message is valid ICU with the same placeholders as English`, () => {
       for (const [key, message] of Object.entries(flatten(catalog))) {
         const englishMessage = flatEnglish[key];
-        // Key parity is compile-time checked (messages/keyParity.ts).
         if (englishMessage === undefined) continue;
 
         expect(() => parse(message)).not.toThrow();

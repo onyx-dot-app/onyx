@@ -17,10 +17,6 @@ import {
   useInputDisabled,
 } from "@opal/components/inputs/disabled";
 
-// ---------------------------------------------------------------------------
-// Types and segment helpers
-// ---------------------------------------------------------------------------
-
 interface TimeValue {
   hours: number;
   minutes: number;
@@ -56,7 +52,6 @@ function isValidTime(time: TimeValue): boolean {
   );
 }
 
-// Out-of-range controlled values render empty instead of an impossible time.
 function toSegments(time: TimeValue | null): TimeSegments {
   if (!time || !isValidTime(time)) return EMPTY_SEGMENTS;
   return {
@@ -71,7 +66,6 @@ function parseSegments(
   showSeconds: boolean
 ): TimeValue | null {
   const { hours, minutes } = segments;
-  // Hidden seconds parse as zero so HH:MM commits still produce a value.
   const seconds = showSeconds ? segments.seconds : "00";
   if (!hours || !minutes || !seconds) return null;
   const time = {
@@ -82,8 +76,6 @@ function parseSegments(
   return isValidTime(time) ? time : null;
 }
 
-// Equality at the editable granularity: with seconds hidden they are not
-// compared, so an editless tab-through never fires a zeroing onChange.
 function sameCommitted(
   a: TimeValue,
   b: TimeValue,
@@ -95,10 +87,6 @@ function sameCommitted(
     (!showSeconds || a.seconds === b.seconds)
   );
 }
-
-// ---------------------------------------------------------------------------
-// InputTime
-// ---------------------------------------------------------------------------
 
 interface InputTimeProps {
   /** Selected time (24-hour), or null when empty. */
@@ -176,10 +164,6 @@ function InputTime({
     : null;
   React.useEffect(() => {
     setSegments(toSegments(value));
-    // Key on the field triple, not object identity, so parent re-renders
-    // that recreate an equal value don't clobber in-progress typing. The
-    // string form keeps distinct triples distinct (a second count would
-    // collapse 01:00:00 and 00:60:00).
   }, [valueKey]);
 
   function commit(next: TimeSegments) {
@@ -198,7 +182,6 @@ function InputTime({
   const handleSegmentChange = makeSegmentChangeHandler(setSegments);
   const handleSegmentKeyDown = makeSegmentKeyDownHandler(segments, commit);
 
-  // Commit when focus leaves the whole field, not on intra-field tabbing.
   const separator = <SegmentSeparator>:</SegmentSeparator>;
 
   return (
@@ -217,14 +200,11 @@ function InputTime({
             {segmentParts.map((part, i) => (
               <React.Fragment key={part}>
                 {i > 0 && separator}
-                {/* raw-ok: segmented numeric fields have no Opal input primitive. The field chrome is the surrounding .opal-input. */}
                 <input
                   {...SEGMENT_INPUT_PROPS}
                   disabled={disabled}
                   ref={segmentRefs[part]}
                   id={part === "hours" ? id : undefined}
-                  // With an id, the field's <label> names the hours segment; an
-                  // aria-label would override that name.
                   aria-label={
                     part === "hours" && id !== undefined
                       ? undefined
@@ -260,7 +240,6 @@ function InputTime({
             <div
               role="presentation"
               className="opal-input-segmented-actions"
-              // Escape on an action returns focus to the field's first segment.
               onKeyDown={(event) => {
                 if (event.key === "Escape") hoursRef.current?.focus();
               }}

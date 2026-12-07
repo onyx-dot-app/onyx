@@ -56,8 +56,6 @@ def teams_doc_sync(
         teams_connector.skip_threads_in_perm_sync()
 
     def existing_ids_this_walk_covers() -> list[str]:
-        # The sync empties the access of a document the walk did not list, so
-        # the threads it leaves alone are not offered to it.
         return [
             row.id for row in rows if lists_threads or not is_thread_document_id(row.id)
         ]

@@ -112,12 +112,9 @@ def resolve_form_credential(
 
     try:
         if credential_json is not None:
-            # A certificate comes as base64 text, not an upload: check it as
-            # the upload is checked.
             validate_pkcs12_credential_value(source, credential_json)
             validate_google_service_account_key(source, credential_json)
             if credential is None:
-                # A new draft, or a lost draft made again.
                 return create_draft_credential(
                     source, credential_json, user, db_session
                 )

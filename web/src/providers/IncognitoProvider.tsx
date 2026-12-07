@@ -20,9 +20,6 @@ interface IncognitoAvailabilityResponse {
   available: boolean;
 }
 
-// Shared incognito state so the toggle, submit path, and warning stay in
-// sync. Locks once the chat has a message, since the mode pins at creation.
-// Availability only gates the toggle. The server enforces it on creation.
 interface IncognitoContextValue {
   incognitoAvailable: boolean;
   incognitoEnabled: boolean;
@@ -31,11 +28,7 @@ interface IncognitoContextValue {
   // while the UI shows incognito.
   incognitoEnabledRef: React.RefObject<boolean>;
   incognitoLocked: boolean;
-  // Minted when incognito is switched on and sent with every upload, so a file
-  // names its session before the first message creates it.
   incognitoSessionId: string | null;
-  // Always-current mirror of incognitoSessionId. A send that created a private
-  // chat checks it, so a chat of a replaced private session never opens.
   incognitoSessionIdRef: React.RefObject<string | null>;
   toggleIncognito: () => void;
   setIncognitoSessionId: (sessionId: string | null) => void;
@@ -63,17 +56,12 @@ export function IncognitoProvider({ children }: IncognitoProviderProps) {
       SWR_KEYS.incognitoAvailability,
       errorHandlingFetcher,
       {
-        // Hiding the toggle is the safe fallback, but a persistent failure
-        // otherwise looks identical to the admin turning incognito off.
         onError: (error) =>
           console.error("Failed to load incognito availability:", error),
       }
     );
   const incognitoAvailable = availability?.available ?? false;
 
-  // The provider mounts once for the whole app, so route changes never
-  // remount the hook. Revalidating per navigation picks up admin changes to
-  // the availability setting or group flags without a hard refresh.
   const pathname = usePathname();
   useEffect(() => {
     void revalidateAvailability();
@@ -108,8 +96,6 @@ export function IncognitoProvider({ children }: IncognitoProviderProps) {
     [incognitoSessionId, setIncognitoSessionId]
   );
 
-  // Memoized so consumers keying callbacks on the context object do not
-  // rebuild them on every provider render.
   const value = useMemo(
     () => ({
       incognitoAvailable,
@@ -149,8 +135,6 @@ export function useIncognito(): IncognitoContextValue {
   return ctx;
 }
 
-// For components that also render outside the provider (e.g. shared chats),
-// where incognito can never be active.
 export function useIncognitoOptional(): IncognitoContextValue | null {
   return useContext(IncognitoContext);
 }

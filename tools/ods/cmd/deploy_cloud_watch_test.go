@@ -26,17 +26,14 @@ func TestWatchCloudRelease(t *testing.T) {
 	dispatched := deployGHReply{stdout: `{"jobs":[{"name":"build","conclusion":"failure"},{"name":"dispatch-cloud-deployment","conclusion":"success"}]}`}
 
 	cases := []struct {
-		name        string
-		replies     map[string][]deployGHReply
-		wantErr     string
-		wantStdout  string
-		wantLogs    []string
-		wantPRPolls int
-		// pollsUntilTimeout means the PR poll count depends on timing, so only
-		// at least one poll is required.
+		name              string
+		replies           map[string][]deployGHReply
+		wantErr           string
+		wantStdout        string
+		wantLogs          []string
+		wantPRPolls       int
 		pollsUntilTimeout bool
-		// clearRepoEnv makes the watcher resolve the infra repo through gh.
-		clearRepoEnv bool
+		clearRepoEnv      bool
 	}{
 		{
 			name: "build succeeds and the bump PR opens after a poll",
@@ -191,9 +188,6 @@ func TestWatchCloudRelease(t *testing.T) {
 	}
 }
 
-// deployAssertBumpPRPolls checks the watcher looked up the tag's bump branch in
-// the infra repo, and did so wantPolls times. With untilTimeout it only
-// requires at least one poll.
 func deployAssertBumpPRPolls(t *testing.T, calls []string, wantPolls int, untilTimeout bool) {
 	t.Helper()
 	want := "pr list -R example-org/infra-repo --head bump-version/" + deployCloudTag + " --state all --json number,state,url"

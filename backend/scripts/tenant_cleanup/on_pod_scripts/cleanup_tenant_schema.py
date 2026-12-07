@@ -33,10 +33,6 @@ def drop_data_plane_schema(tenant_id: str) -> dict[str, str]:
     SqlEngine.init_engine(pool_size=5, max_overflow=2)
 
     try:
-        # Swept rather than resolved through the catalog: the mapping is deleted below,
-        # so trusting a stale row would strand the schema on a shard nothing can reach
-        # afterwards. A tenant mid-migration also exists on two shards at once.
-        # Equivalent to a single lookup when one shard is configured.
         dropped_from: list[str] = []
         for shard_name in sorted(get_shard_specs()):
             with get_engine_for_shard(shard_name).connect() as connection:
@@ -55,7 +51,6 @@ def drop_data_plane_schema(tenant_id: str) -> dict[str, str]:
                     ):
                         continue
 
-                    # CASCADE to remove all objects within it
                     connection.execute(
                         text(f'DROP SCHEMA IF EXISTS "{tenant_id}" CASCADE')
                     )
@@ -65,12 +60,7 @@ def drop_data_plane_schema(tenant_id: str) -> dict[str, str]:
                         file=sys.stderr,
                     )
 
-        # Runs even when no schema was found, so a retry after a partially completed
-        # cleanup converges instead of repeating `not_found` forever.
         with get_session_with_shared_schema() as session:
-            # Schema-qualified on purpose: schema_translate_map only rewrites SQLAlchemy
-            # Table constructs, not raw text(), so an unqualified name resolves against
-            # whatever search_path the pooled backend happens to carry.
             delete_mapping_query = text("""
                 DELETE FROM public.user_tenant_mapping
                 WHERE tenant_id = :tenant_id
@@ -105,9 +95,7 @@ if __name__ == "__main__":
 
     result = drop_data_plane_schema(tenant_id)
 
-    # Output result as JSON to stdout for easy parsing
     print(json.dumps(result))
 
-    # Exit with error code if failed
     if result["status"] == "error":
         sys.exit(1)

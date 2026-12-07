@@ -13,7 +13,6 @@ from onyx.configs.constants import PASSWORD_SPECIAL_CHARS
 from onyx.server.security.models import SecuritySettings
 from onyx.server.security.store import _build_env_defaults
 
-# Generated passwords are random, so each policy is checked over many samples.
 _SAMPLES = 200
 _ALL_REQUIRED = {
     "password_require_uppercase": True,

@@ -31,10 +31,8 @@ import { isSupportedLocale, type Locale } from "@/i18n/config";
 
 const EMPTY_PERMISSIONS: string[] = [];
 
-// Auth failures skip SWR's retry but are usually transient refresh races. SWR's backoff owns the rest.
 const ME_RETRY_DELAYS_MS = [2_000, 5_000, 15_000];
 
-// Ceiling on reporting loading for a failing /api/me, so the account menu always comes back.
 const ME_LOADING_DEADLINE_MS = 30_000;
 
 /** The voice settings endpoint names its fields without the `voice_` prefix. */
@@ -57,10 +55,7 @@ export interface UserContextType {
   isAdmin: boolean;
   hasAdminAccess: boolean;
   permissions: string[];
-  // Coarse admin-reach set: effective tokens plus the scoped manager bundle. Feeds
-  // nav/page gates so a group manager is included; org-wide checks still use isAdmin.
   adminCapabilities: string[];
-  // True only while /api/me is in flight. `user === null` won't do: it also means signed out.
   isUserLoading: boolean;
   refreshUser: () => Promise<void>;
   isCloudSuperuser: boolean;
@@ -80,7 +75,6 @@ export interface UserContextType {
   updateUserPersonalization: (
     patch: Partial<UserPersonalization>
   ) => Promise<void>;
-  // null clears the preference so the user follows the workspace default.
   updateUserLanguage: (language: Locale | null) => Promise<void>;
 }
 
@@ -88,7 +82,6 @@ const UserContext = createContext<UserContextType | undefined>(undefined);
 
 export function UserProvider({ children }: { children: React.ReactNode }) {
   const { user: fetchedUser, mutateUser, userError } = useCurrentUser();
-  // undefined = in flight. An error counts as resolved, so a failed load fails closed.
   const isUserLoading = fetchedUser === undefined && userError === undefined;
   const { authTypeMetadata, isLoading: authTypeMetadataLoading } =
     useAuthTypeMetadata();
@@ -96,9 +89,6 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
   const posthog = usePostHog();
   const t = useTranslations("settings");
 
-  // For auto_scroll and temperature_override_enabled:
-  // - If user has a preference set, use that
-  // - Otherwise, use the workspace setting if available
   const wsAutoScroll = updatedSettingsData.auto_scroll;
   const wsTemperatureOverride =
     updatedSettingsData.temperature_override_enabled;
@@ -134,7 +124,6 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
     }
     meFirstErrorAtRef.current ??= Date.now();
     if (!isAuthStatusError(userError)) {
-      // SWR's backoff owns non-auth retries. Bound only how long we report loading.
       const remaining =
         ME_LOADING_DEADLINE_MS - (Date.now() - meFirstErrorAtRef.current);
       if (remaining <= 0) {
@@ -147,7 +136,6 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
       );
       return () => clearTimeout(deadlineId);
     }
-    // Fresh error identity per failure advances the schedule. The count moves in the timer, so StrictMode is safe.
     const attempt = meRetryCountRef.current;
     const delay = ME_RETRY_DELAYS_MS[attempt];
     if (delay === undefined) {
@@ -184,43 +172,30 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
     }
   }, [posthog, fetchedUser]);
 
-  // Use the custom token refresh hook — on refresh failure, revalidate via SWR
   const onRefreshFail = useCallback(async () => {
     await mutateUser();
   }, [mutateUser]);
   useTokenRefresh(user, authTypeMetadataLoading, onRefreshFail);
 
-  // Sync user's theme preference from DB to next-themes on load
   const { setTheme, theme } = useTheme();
   const hasSyncedThemeRef = useRef(false);
 
   useEffect(() => {
-    // Only sync once per session
     if (hasSyncedThemeRef.current) return;
 
-    // Wait for next-themes to initialize
     if (!theme) return;
 
-    // Wait for user data to load
     if (!user?.id) return;
 
-    // Only sync if user has a saved preference
     const savedTheme = user?.preferences?.theme_preference;
     if (!savedTheme) return;
 
-    // Sync DB theme to localStorage
     setTheme(savedTheme);
     hasSyncedThemeRef.current = true;
   }, [user?.id, user?.preferences?.theme_preference, theme, setTheme]);
 
-  // The backend owns NEXT_LOCALE (set on PATCH /user/language, reconciled on
-  // GET /me). This effect is the one place the UI catches up: whenever
-  // <html lang> lags the effective language, re-fetch /me so the cookie and
-  // the cached user are current, then re-render the server layout.
   const navigation = useNavigation();
 
-  // A user without a stored language follows the workspace default, which is
-  // unknown until settings load.
   const workspaceLanguage: Locale | undefined = updatedSettingsData.isLoading
     ? undefined
     : updatedSettingsData.default_language;
@@ -233,7 +208,6 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
     mutateUser()
       .then(() => navigation.refresh())
       .catch((error: unknown) => {
-        // The next successful /me resolves the drift.
         console.error("Error reconciling the UI language:", error);
       });
   }, [user?.id, effectiveLanguage, navigation, mutateUser]);
@@ -249,9 +223,6 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
         current
           ? { ...current, preferences: { ...current.preferences, ...patch } }
           : null;
-      // The patch builds on the displayed user, so overlapping saves keep
-      // each other's changes. The displayed user stays as the cache on
-      // success; a failure shows the server's state.
       try {
         await mutateUser(
           async () => {
@@ -295,7 +266,6 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
           return undefined;
         },
         {
-          // Built on the displayed user, like updatePreferences.
           optimisticData: (_committed, displayed) =>
             displayed?.personalization
               ? {
@@ -304,8 +274,6 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
                 }
               : (displayed ?? null),
           rollbackOnError: false,
-          // The refetch, also after a failure, returns the server's state,
-          // including the ids of new memories.
           populateCache: false,
           revalidate: true,
         }
@@ -326,8 +294,6 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
           if (!response.ok) {
             throw new Error("Failed to update language preference");
           }
-          // Applied after the PATCH so the reconcile effect never sees a
-          // value the server does not hold yet.
           return current
             ? { ...current, preferences: { ...current.preferences, language } }
             : current;

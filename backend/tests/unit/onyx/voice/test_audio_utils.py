@@ -26,7 +26,6 @@ def test_resample_pcm16_downsamples() -> None:
     result = resample_pcm16(data, 24000, 16000)
     output_samples = struct.unpack(f"<{len(result) // 2}h", result)
 
-    # Output sample n reads input position 1.5n, interpolated linearly.
     assert output_samples == (1000, 2500, 4000, 5500)
 
 
@@ -84,7 +83,6 @@ def test_streaming_resampler_matches_single_buffer(
 
     resampler = Pcm16Resampler(input_sample_rate, target_sample_rate)
     streamed = b""
-    # 17 samples per chunk, so no chunk aligns with an output sample.
     for offset in range(0, len(data), 34):
         streamed += resampler.resample(data[offset : offset + 34])
     streamed += resampler.flush()

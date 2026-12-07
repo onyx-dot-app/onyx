@@ -22,7 +22,6 @@ def test_preserves_inline_hash_text() -> None:
 
 
 def test_preserves_intraword_underscores_and_lone_asterisks() -> None:
-    # Only paired emphasis is stripped; literal delimiters in normal text survive.
     assert strip_markdown_for_tts("call user_id and file_name_here") == (
         "call user_id and file_name_here"
     )
@@ -54,7 +53,6 @@ def test_collapses_whitespace_and_trims() -> None:
 
 
 def test_drops_fenced_code_blocks() -> None:
-    # Reading a code block aloud is noise; keep the surrounding prose only.
     assert strip_markdown_for_tts("Run this:\n```python\nprint(1)\n```\nDone.") == (
         "Run this: Done."
     )

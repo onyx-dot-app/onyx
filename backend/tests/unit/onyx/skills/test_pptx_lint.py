@@ -12,7 +12,6 @@ import sys
 from pathlib import Path
 from types import ModuleType
 
-# lint.py reads decks with power-pptx, a python-pptx fork with the same API.
 import power_pptx as pptx
 import pytest
 from power_pptx.dml.color import RGBColor
@@ -74,8 +73,6 @@ def _add_textbox(
     box = slide.shapes.add_textbox(
         Inches(left), Inches(top), Inches(width), Inches(height)
     )
-    # python-pptx textboxes default to no-wrap + shape-grows-to-fit; model the
-    # common fixed-box wrapped layout instead.
     box.text_frame.word_wrap = True
     box.text_frame.auto_size = MSO_AUTO_SIZE.NONE
     para = box.text_frame.paragraphs[0]
@@ -111,7 +108,6 @@ def test_clean_deck_has_no_findings() -> None:
 def test_off_slide_shape_is_error() -> None:
     prs = _new_deck()
     slide = _add_blank_slide(prs)
-    # 2 of 3 inches hang off the left edge.
     shape = _add_textbox(slide, -2.0, 2.0, 3.0, 1.0, "Off slide text")
     findings = _findings_by_check(prs, "BOUNDS")
     assert len(findings) == 1
@@ -151,7 +147,6 @@ def test_dense_profile_relaxes_margin_warning() -> None:
 def test_margin_finding_reports_profile_nominal_limit() -> None:
     prs = _new_deck()
     slide = _add_blank_slide(prs)
-    # 0.1" from the left: inside both the standard (0.5") and dense (0.25") margins.
     _add_textbox(slide, 0.1, 2.0, 4.0, 1.0, "Edge-hugging label")
     standard = [f for f in lint.lint_presentation(prs)[0] if f.check == "MARGIN"]
     dense = [
@@ -172,7 +167,6 @@ def test_unknown_profile_raises_value_error() -> None:
 def test_full_bleed_shape_exempt_from_margins_and_bounds() -> None:
     prs = _new_deck()
     slide = _add_blank_slide(prs)
-    # Full-slide background with slight bleed — a standard design pattern.
     shape = slide.shapes.add_shape(
         1, Inches(-0.05), Inches(-0.05), Inches(13.45), Inches(7.6)
     )
@@ -206,7 +200,6 @@ def test_short_text_in_roomy_box_does_not_overflow() -> None:
 
 
 def _body_placeholder_slide(prs: Deck, bullets: int) -> SlidePlaceholder:
-    # "Title and Content": the body text size comes from the slide master.
     slide = prs.slides.add_slide(prs.slide_layouts[1])
     body = slide.placeholders[1]
     body.text_frame.auto_size = MSO_AUTO_SIZE.NONE
@@ -235,7 +228,6 @@ def test_placeholder_with_inherited_size_that_fits_is_clean() -> None:
 def _shrink_to_fit_placeholder_slide(
     prs: Deck,
 ) -> SlidePlaceholder:
-    # The layout sets shrink-to-fit; the slide placeholder inherits it.
     layout_body = prs.slide_layouts[1].placeholders[1]
     assert isinstance(layout_body, LayoutPlaceholder)
     layout_body.text_frame.auto_size = MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE
@@ -248,8 +240,6 @@ def _shrink_to_fit_placeholder_slide(
 
 
 def test_shrink_to_fit_without_a_stored_scale_overflows() -> None:
-    # PowerPoint opens the frame at its stored scale (100% here) and shrinks it
-    # only after the text is edited.
     prs = _new_deck()
     body = _shrink_to_fit_placeholder_slide(prs)
     findings = _findings_by_check(prs, "OVERFLOW")
@@ -282,8 +272,6 @@ def test_box_shorter_than_one_line_of_its_text_is_reported() -> None:
 def test_no_wrap_text_that_is_too_wide_and_too_tall_is_error() -> None:
     prs = _new_deck()
     slide = _add_blank_slide(prs)
-    # The lines are further out in width than in height, so the finding
-    # reports width; the height overflow alone needs an ERROR.
     line = "This line is much wider than its narrow box"
     box = _add_textbox(slide, 2.0, 2.0, 2.0, 1.0, line, size_pt=36)
     box.text_frame.word_wrap = False
@@ -316,7 +304,6 @@ def test_overflow_measurement_failure_is_reported(
 def test_missing_power_pptx_prints_install_command(tmp_path: Path) -> None:
     deck = tmp_path / "deck.pptx"
     _new_deck().save(str(deck))
-    # Hide power-pptx, as in a sandbox started from an older image.
     run_without_power_pptx = (
         "import runpy, sys; sys.modules['power_pptx'] = None; "
         f"sys.argv = ['lint.py', {str(deck)!r}]; "
@@ -384,7 +371,6 @@ def test_contained_text_frames_are_allowed() -> None:
 def test_text_spilling_past_container_card_is_warned() -> None:
     prs = _new_deck()
     slide = _add_blank_slide(prs)
-    # Card (no text) with a text box centered on it but spilling out the right.
     slide.shapes.add_shape(1, Inches(2.0), Inches(2.0), Inches(3.0), Inches(2.0))
     text = _add_textbox(slide, 2.2, 2.5, 4.0, 1.0, "Spills past the card edge")
     findings = _findings_by_check(prs, "OVERLAP")
@@ -418,7 +404,6 @@ def test_low_contrast_text_is_error() -> None:
 
 
 def test_text_over_a_group_skips_contrast() -> None:
-    # The group's children paint the backdrop, so the contrast is unknown.
     prs = _new_deck()
     slide = _add_blank_slide(prs)
     slide.background.fill.solid()

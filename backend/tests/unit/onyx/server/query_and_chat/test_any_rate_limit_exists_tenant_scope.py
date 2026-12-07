@@ -44,14 +44,12 @@ def test_any_rate_limit_exists_is_tenant_scoped_and_cached() -> None:
     ) as mock_get_session:
         with _tenant("tenant_a"):
             assert token_limit.any_rate_limit_exists() is True
-            # second call for the same tenant is served from cache
             assert token_limit.any_rate_limit_exists() is True
 
         # a different tenant must not inherit tenant_a's cached answer
         with _tenant("tenant_b"):
             assert token_limit.any_rate_limit_exists() is False
 
-    # one DB check per tenant (2), not 3 — tenant_a's second call hit the cache
     assert mock_get_session.call_count == 2
 
 
@@ -68,12 +66,10 @@ def test_invalidate_clears_only_current_tenant() -> None:
             assert token_limit.any_rate_limit_exists() is True
         with _tenant("tenant_b"):
             assert token_limit.any_rate_limit_exists() is False
-            token_limit.invalidate_any_rate_limit_exists_cache()  # clears tenant_b only
-        # tenant_a stays cached; tenant_b was invalidated so it re-checks
+            token_limit.invalidate_any_rate_limit_exists_cache()
         with _tenant("tenant_a"):
             assert token_limit.any_rate_limit_exists() is True
         with _tenant("tenant_b"):
             assert token_limit.any_rate_limit_exists() is False
 
-    # tenant_a checked once, tenant_b checked twice (invalidated) => 3
     assert mock_get_session.call_count == 3

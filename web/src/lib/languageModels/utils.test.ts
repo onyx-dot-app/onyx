@@ -33,8 +33,6 @@ function makeProvider(
 
 describe("findProviderOwningModelConfig", () => {
   it("picks the owning provider when two providers share a display name", () => {
-    // `llm_provider.name` has no unique constraint. A name lookup returns the
-    // first match, which here does not own the model.
     const providers = [
       makeProvider(43, "Daily", "azure", [
         makeModelConfiguration(295, "mistral-large-3"),
@@ -62,8 +60,6 @@ describe("findProviderOwningModelConfig", () => {
   });
 
   it("distinguishes nameless providers of the same type", () => {
-    // Well-known providers are frequently saved with a null name, so matching on
-    // provider type plus a null name matched every one of them.
     const providers = [
       makeProvider(1, null, "openai", [
         makeModelConfiguration(11, "gpt-6-sol"),
@@ -101,8 +97,6 @@ describe("findProviderOwningModelConfig", () => {
 
 describe("findProviderOwningModelConfig with nameless providers", () => {
   it("still resolves when the owning provider has no display name", () => {
-    // Well-known providers are frequently saved with a null name, so any
-    // resolution path that requires one drops a valid configured default.
     const providers = [
       makeProvider(1, "Named", "openai", [
         makeModelConfiguration(11, "gpt-6-sol"),

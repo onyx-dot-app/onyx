@@ -24,14 +24,10 @@ import { AgentButton } from "@/lib/agents/components";
 import { useAgents, useActiveAgent, usePinnedAgents } from "@/lib/agents/hooks";
 import { useAppPosition } from "@/lib/navigation/hooks";
 
-// Visible-agents = pinned-agents + current-agent (if current-agent not in pinned-agents)
-// OR Visible-agents = pinned-agents (if current-agent in pinned-agents)
 function buildVisibleAgents(
   pinnedAgents: MinimalAgent[],
   activeAgent: MinimalAgent | undefined
 ): [MinimalAgent[], boolean] {
-  /* NOTE: The unified agent (id = 0) is not visible in the sidebar,
-  so we filter it out. */
   if (!activeAgent)
     return [pinnedAgents.filter((agent) => agent.id !== 0), false];
   const currentAgentIsPinned = pinnedAgents.some(
@@ -89,9 +85,6 @@ export default function AgentsSidebarContent({
 
       if (activeIndex === -1 || overIndex === -1) return;
 
-      // `visibleAgents` ends with the current agent while it is unpinned.
-      // Dragging that agent pins it; dragging a pinned one only reorders the
-      // pins.
       const reordered = arrayMove(visibleAgents, activeIndex, overIndex);
       const unpinnedCurrentId =
         activeAgent && !currentAgentIsPinned ? activeAgent.id : null;
@@ -100,7 +93,6 @@ export default function AgentsSidebarContent({
           ? reordered
           : reordered.filter((agent) => agent.id !== unpinnedCurrentId);
 
-      // A failed save reverts the order; say so rather than fail silently.
       updatePinnedAgents(newPinnedAgents).catch(() =>
         toast.error(tAgents("card.pinFailed.message"))
       );

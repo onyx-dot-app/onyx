@@ -18,8 +18,6 @@ def pin_search_path_per_transaction(connection: Connection, schema_name: str) ->
     quoted_schema_name = connection.dialect.identifier_preparer.quote(schema_name)
     set_search_path = f"SET LOCAL search_path TO {quoted_schema_name}"
 
-    # Runs before the DBAPI begins, so the SET is the transaction's first
-    # statement; SQLAlchemy does not autobegin again inside this hook.
     def _on_begin(conn: Connection) -> None:
         conn.exec_driver_sql(set_search_path)
 

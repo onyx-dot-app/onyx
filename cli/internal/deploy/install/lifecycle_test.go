@@ -31,7 +31,7 @@ func TestStopNothingInstalled(t *testing.T) {
 
 func TestStopAutoDetectsOverlays(t *testing.T) {
 	runner := &fakeRunner{handler: healthyDockerHandler}
-	root := installFixture(t, runner, "v4.0.0") // lite install: overlay on disk
+	root := installFixture(t, runner, "v4.0.0")
 
 	stopRunner := &fakeRunner{handler: healthyDockerHandler}
 	deps := testDeps(t, stopRunner, notFoundServer(t))
@@ -120,7 +120,6 @@ func TestUninstallRefusesBroadRootWithMarkers(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 	runner := &fakeRunner{handler: healthyDockerHandler}
-	// A real deployment, but installed straight into the home directory.
 	if err := os.MkdirAll(filepath.Join(home, "deployment"), 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +170,6 @@ func TestUninstallKeepsFilesWhenTeardownFails(t *testing.T) {
 		t.Fatal("deployment files were deleted despite the failed teardown")
 	}
 
-	// --force means "delete it regardless".
 	deps2 := testDeps(t, &fakeRunner{handler: failDown}, notFoundServer(t))
 	if err := RunUninstall(context.Background(), deps2, Options{Dir: root, Force: true}); err != nil {
 		t.Fatalf("--force must delete anyway: %v\noutput:\n%s", err, outBuf(deps2).String())
@@ -185,7 +183,6 @@ func TestUninstallTypedDeleteConfirmation(t *testing.T) {
 	runner := &fakeRunner{handler: healthyDockerHandler}
 	root := installFixture(t, runner, "v4.0.0")
 
-	// Wrong confirmation text: cancelled, nothing removed.
 	ios := &iostreams.IOStreams{
 		In:          strings.NewReader("delete\n"),
 		Out:         &bytes.Buffer{},
@@ -202,7 +199,6 @@ func TestUninstallTypedDeleteConfirmation(t *testing.T) {
 		t.Fatal("cancelled uninstall deleted data")
 	}
 
-	// Exact DELETE: proceeds.
 	ios2 := &iostreams.IOStreams{
 		In:          strings.NewReader("DELETE\n"),
 		Out:         &bytes.Buffer{},
@@ -258,8 +254,6 @@ func TestStatusHealthyAndDrift(t *testing.T) {
 		t.Errorf("false drift warning:\n%s", out)
 	}
 
-	// Running tag differs from .env/manifest: drift is flagged, exit degraded
-	// only if unhealthy — here still healthy, so err stays nil.
 	driftRunner := &fakeRunner{handler: func(c dockercmd.Command) (dockercmd.Result, error) {
 		if strings.Contains(argv(c), "ps -a") {
 			return dockercmd.Result{Stdout: strings.ReplaceAll(psOut, "v4.2.0", "v4.0.0")}, nil
@@ -327,8 +321,6 @@ func TestStatusColorsUnhealthyContainers(t *testing.T) {
 	deps.IOS.IsStdoutTTY = true
 	in := newInstaller(deps, Options{})
 
-	// The verdict and the state carry the color; the elapsed time stays out
-	// of the way.
 	up := "Up 2 hours (healthy)"
 	cases := map[string]string{
 		up:                                in.paint.Dim("Up 2 hours ") + in.paint.Ok("(healthy)"),
@@ -336,9 +328,8 @@ func TestStatusColorsUnhealthyContainers(t *testing.T) {
 		"Up 3 seconds (unhealthy)":        in.paint.Dim("Up 3 seconds ") + in.paint.Err("(unhealthy)"),
 		"Exited (137) 1 minute ago":       in.paint.Err("Exited (137)") + in.paint.Dim(" 1 minute ago"),
 		"Up 3 seconds (health: starting)": in.paint.Dim("Up 3 seconds ") + in.paint.Warn("(health: starting)"),
-		// A container that keeps restarting is crash-looping, not starting.
-		"Restarting (1) 2 seconds ago": in.paint.Err("Restarting (1)") + in.paint.Dim(" 2 seconds ago"),
-		"Created":                      in.paint.Warn("Created"),
+		"Restarting (1) 2 seconds ago":    in.paint.Err("Restarting (1)") + in.paint.Dim(" 2 seconds ago"),
+		"Created":                         in.paint.Warn("Created"),
 	}
 	for status, want := range cases {
 		if got := in.paintStatus(status); got != want {
@@ -365,8 +356,6 @@ func TestStatusColorsUnhealthyContainers(t *testing.T) {
 		}
 	}
 
-	// Redirected output carries no escapes, so `deploy status > file` and the
-	// tests below keep reading plain text.
 	plain := newInstaller(testDeps(t, &fakeRunner{}, notFoundServer(t)), Options{})
 	if got := plain.paintStatus("Up 3 seconds (unhealthy)"); got != "Up 3 seconds (unhealthy)" {
 		t.Errorf("non-terminal status should stay plain, got %q", got)
@@ -404,9 +393,6 @@ func TestStatusExplainsCrashLoop(t *testing.T) {
 		"18 restarts",
 		"api_server has restarted 18 times (exit 255)",
 		"crash-looping",
-		// The hint names the compose service, which is what logs takes, not
-		// the container that happens to run it — and repeats the --dir this
-		// run was given, so it works verbatim.
 		"onyx-cli deploy logs --dir " + strconv.Quote(root) + " api_server\n",
 	} {
 		if !strings.Contains(out, want) {
@@ -414,8 +400,6 @@ func TestStatusExplainsCrashLoop(t *testing.T) {
 		}
 	}
 
-	// Only containers in trouble are inspected: a healthy one has nothing to
-	// explain and shouldn't cost a round-trip.
 	for _, c := range statusRunner.calls {
 		if strings.Contains(argv(c), "inspect") && strings.Contains(argv(c), "nginx") {
 			t.Errorf("healthy container inspected: %s", argv(c))
@@ -461,7 +445,6 @@ func TestStatusExplainsEveryContainerItCounted(t *testing.T) {
 			t.Errorf("output missing %q:\n%s", want, out)
 		}
 	}
-	// The healthy service is neither counted nor explained.
 	if strings.Contains(out, "api_server is") || strings.Contains(out, "logs api_server") {
 		t.Errorf("healthy service dragged into the failure report:\n%s", out)
 	}
@@ -620,15 +603,12 @@ func TestStatusReportsServicesStillStarting(t *testing.T) {
 	out := outBuf(deps).String()
 	for _, want := range []string{
 		"1 of 2 services are still starting",
-		// Nothing to explain yet, so the hint follows the logs instead.
 		"Follow along: onyx-cli deploy logs -f --dir " + strconv.Quote(root) + " api_server\n",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output missing %q:\n%s", want, out)
 		}
 	}
-	// A probe that fails during the start period is the container starting, not
-	// a health check that keeps failing.
 	if strings.Contains(out, "health check") {
 		t.Errorf("start-period probes reported as a failing health check:\n%s", out)
 	}
@@ -665,7 +645,7 @@ func TestFailureHintHighlightsTheCommand(t *testing.T) {
 // deployment directory and remembering which overlays it was installed with.
 func TestLogsRunsAgainstTheDetectedOverlays(t *testing.T) {
 	runner := &fakeRunner{handler: healthyDockerHandler}
-	root := installFixture(t, runner, "v4.0.0") // lite install: overlay on disk
+	root := installFixture(t, runner, "v4.0.0")
 
 	logRunner := &fakeRunner{handler: healthyDockerHandler}
 	deps := testDeps(t, logRunner, notFoundServer(t))
@@ -726,7 +706,6 @@ func TestStatusFindsTheSandboxOverlayWithoutAManifest(t *testing.T) {
 		t.Fatal(err)
 	}
 	deps := testDeps(t, &fakeRunner{handler: healthyDockerHandler}, notFoundServer(t))
-	// No container runs here, so status exits non-zero; only the JSON matters.
 	_ = RunStatus(context.Background(), deps, Options{Dir: root}, true)
 	if out := outBuf(deps).String(); !strings.Contains(out, `"include_sandbox": true`) {
 		t.Errorf("JSON misses the sandbox overlay:\n%s", out)

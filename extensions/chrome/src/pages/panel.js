@@ -47,7 +47,6 @@ import {
     loadingScreen.style.opacity = "1";
     iframe.style.opacity = "0";
 
-    // Check for pending input first (from selection icon click)
     const hasPendingInput = await checkPendingInput();
     if (!hasPendingInput) {
       loadOnyxDomain();

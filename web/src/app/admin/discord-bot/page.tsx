@@ -29,9 +29,6 @@ function DiscordBotContent() {
   const [registrationKey, setRegistrationKey] = useState<string | null>(null);
   const [isCreating, setIsCreating] = useState(false);
 
-  // Bot is available if:
-  // - Managed externally (Cloud/env) - assume it's configured
-  // - Self-hosted and explicitly configured via UI
   const isBotAvailable = isManaged || botConfig?.configured === true;
 
   const handleCreateGuild = async () => {

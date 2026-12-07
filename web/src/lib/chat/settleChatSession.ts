@@ -42,8 +42,6 @@ interface SettleChatSessionOptions {
   preparationError?: SessionError;
 }
 
-// Tools whose calls can change the chat's published files without file
-// packets. An artifact list or read reloads the list too.
 const PUBLISHED_FILE_TOOL_NAMES = new Set([
   "library_manage_library",
   "artifact",
@@ -74,12 +72,9 @@ export function preserveFailedMessages(
     const savedNode =
       node.messageId === undefined ? undefined : saved.get(node.messageId);
     if (!savedNode) {
-      // Keep the current rejected turn for retry; older rejected attempts are local only.
       if (node.nodeId === latest?.nodeId) return local;
       continue;
     }
-    // A reserved row can contain fallback text without a saved execution
-    // outcome. A parked answer's saved packets hold its waiting requests.
     const hasSavedAnswer =
       savedNode.type === "assistant" &&
       (savedNode.responseStatus === undefined
@@ -102,7 +97,6 @@ export function preserveFailedMessages(
       errorDetails: node.errorDetails,
       packets: node.packets,
       packetCount: node.packetCount,
-      // A finished run waits for nothing, so its local stop is real.
       streamLost: node.streamLost && savedNode.responseStatus === "running",
     });
   }
@@ -141,7 +135,6 @@ export function prepareSavedChat(
     else
       messageTree.set(node.nodeId, {
         ...node,
-        // Replay rebuilds a row this client marked failed when its stream dropped.
         ...(node.streamLost && {
           type: "assistant",
           errorMessage: undefined,
@@ -223,8 +216,6 @@ function savedAnswers(
   return copies;
 }
 
-// One refresh per session owner, so its overlapping status checks share it.
-// A newer owner, such as a continuation's reader, starts its own.
 const refreshingSessions = new Map<
   string,
   {
@@ -253,8 +244,6 @@ export function refreshChatSession(
   const existing = refreshingSessions.get(sessionId);
   if (existing?.controller === controller && existing.reader === reader)
     return existing.refresh;
-  // A send or a reader, such as a continuation, that starts during the
-  // fetch owns the session.
   const ownsRefresh = () => {
     const current = useChatSessionStore.getState().sessions.get(sessionId);
     return (
@@ -276,9 +265,6 @@ export function refreshChatSession(
           (message) => message.type === "assistant" || message.type === "error"
         );
         const copies = savedAnswers(saved, answers);
-        // The latest page holds every reply with a waiting card, so a loaded
-        // older reply outside it that still shows one was resolved
-        // elsewhere: it is read again from the page that ends at it.
         const stale = new Set(
           readWaitingToolRequests(current.messageTree)
             .map(({ response }) => response)
@@ -383,7 +369,6 @@ export async function settleChatSession({
       try {
         stream = await sendAcknowledged;
       } catch (error) {
-        // Explicit recovery checks server state after the original send failed.
         if (mode !== "recovery") throw error;
       }
       if (!ownsSettlement()) return;
@@ -393,7 +378,6 @@ export async function settleChatSession({
       sendError = await readerFinished;
       if (!ownsSettlement()) return;
     }
-    // Keep the rejected send visible without marking the followed run failed.
     const handoffError: SessionError | undefined = sendError
       ? { ...sendError, affectsRunStatus: false }
       : undefined;
@@ -404,9 +388,6 @@ export async function settleChatSession({
           .setUncaughtError(sessionId, handoffError);
       }
     };
-    // A reader that lost a running stream reattaches: from its saved cursor,
-    // or from the start into reset rows. The received rows stay on screen
-    // until the replay delivers its first batch.
     const local = useChatSessionStore.getState().sessions.get(sessionId);
     if (
       stream &&
@@ -458,9 +439,6 @@ export async function settleChatSession({
     }
     let next = await waitForChatResponseEnd(sessionId, stream?.stream_id);
     if (!ownsSettlement()) return;
-    // Incognito keeps output locally, so it replays no history. It follows a
-    // later stream of its own answers, such as an approved answer's
-    // continuation, and waits through other turns. A Stop waits through it.
     while (next && session?.incognito) {
       const local = useChatSessionStore.getState().sessions.get(sessionId);
       if (
@@ -480,7 +458,6 @@ export async function settleChatSession({
       await refreshChatSession(sessionId, errorMessage);
       return;
     }
-    // The saved history brings the chat's published files with it.
     let historyLoaded = false;
     if (refreshHistory || mode === "recovery") {
       const chatLoad = startChatLoad(
@@ -501,7 +478,6 @@ export async function settleChatSession({
       const store = useChatSessionStore.getState();
       const current = store.sessions.get(sessionId);
       if (!current) return;
-      // Incognito history can contain only usage metadata. Live content stays local.
       if (settled && !settled.incognito) {
         const merged = mergeSavedHistory(settled, current);
         const latestType = getLatestMessageChain(merged.messageTree).at(
@@ -545,8 +521,6 @@ export async function settleChatSession({
         const messageTree = new Map(latest.messageTree);
         let closed = false;
         for (const response of candidates) {
-          // The saved copy decides: a replay that failed can have emptied
-          // the local answer.
           const copy = saved.get(response.nodeId);
           if (
             copy &&
@@ -632,9 +606,6 @@ export async function settleChatSession({
 // Streams this browser reads: a send's own stream or a replay. A stream has
 // one reader even if a send, navigation, refresh and decisions overlap.
 const streamReaders = new Set<number>();
-// The newest stream of each answer, by message ID. A newer stream, such as
-// a continuation, takes the answer over; an older reader never writes it
-// again, even after the newer reader ends.
 const answerWriters = new Map<number, number>();
 
 /** Claims the stream and its answers for one reader; false when another
@@ -685,7 +656,6 @@ export function followChatStream(
     session.messageTree,
     stream
   );
-  // A new reader promise ends the ownership of a settlement that still runs.
   store.updateSessionData(sessionId, {
     chatState: "streaming",
     sendAcknowledged: Promise.resolve(stream),
@@ -731,7 +701,6 @@ export async function followChatSession({
   if (!responses || !claimStreamReader(stream)) {
     return;
   }
-  // Each answer of a multi-model turn has its model index in the packets.
   const multiModel = responses.length > 1;
   let resolveReaderFinished: () => void = () => {};
   const readerFinished = new Promise<void>((resolve) => {
@@ -746,7 +715,6 @@ export async function followChatSession({
   ]);
   let restoring = true;
   let pendingRestore: Message[] | undefined;
-  // Keep replay attached across navigation without changing the selected chat.
   const ownsStream = () => {
     const session = useChatSessionStore.getState().sessions.get(sessionId);
     return (
@@ -755,8 +723,6 @@ export async function followChatSession({
       session.chatState !== "input"
     );
   };
-  // Writes only the answers that this stream still writes into the current
-  // tree, so a newer stream's rows and other changes stay.
   const publishResponses = (nodes: Message[]) => {
     const store = useChatSessionStore.getState();
     const tree = store.sessions.get(sessionId)?.messageTree;
@@ -768,11 +734,8 @@ export async function followChatSession({
     store.updateSessionMessageTree(sessionId, updated);
   };
   const abortController = new AbortController();
-  // Only a 404 means the stream has no buffer; a new stream can follow it.
   let streamUnavailable = false;
   let streamUnread = false;
-  // Unread until a batch with content lands; a stream can send its first
-  // cursor before its buffered packets.
   let contentSeen = false;
   let contentRead = false;
   try {
@@ -798,7 +761,6 @@ export async function followChatSession({
           });
           restoring = !rawPacket.replay_complete;
         }
-        // Store content and cursor together, only after a complete batch.
         const replay = { streamId, cursor: rawPacket.next_cursor };
         const nodes: Message[] = responses.map((response, index) => ({
           ...response,
@@ -824,7 +786,6 @@ export async function followChatSession({
             ? responses[errorModelIndex]
             : undefined;
         if (node) {
-          // Keep the error on its reserved row through readiness retries.
           node.type = "error";
           node.errorMessage = rawPacket.error;
           if (!("message_id" in rawPacket)) {
@@ -840,8 +801,6 @@ export async function followChatSession({
         continue;
       }
       const packet = rawPacket;
-      // Heartbeats are liveness ticks for the ownership check above, and the
-      // replay end marks a position. Neither is run state, so never render them.
       if (
         packet.obj.type === "chat_heartbeat" ||
         packet.obj.type === "replay_end"

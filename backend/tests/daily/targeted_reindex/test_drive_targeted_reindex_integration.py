@@ -115,9 +115,6 @@ def test_targeted_reindex_resolves_real_drive_doc(
         assert len(job.resolved_summary) == 1
         assert job.resolved_summary[0]["id"] == err.id
 
-        # Document row exists, signaling the pipeline reached the upsert
-        # stage. We don't assert on chunks directly — that's covered by
-        # the indexing pipeline's own tests.
         doc_row = (
             db_session.query(DBDocument).filter(DBDocument.id == target_link).first()
         )
@@ -170,7 +167,6 @@ def test_targeted_reindex_marks_still_failing_for_nonexistent_doc(
         assert job.still_failing_count == 1
         assert job.resolved_summary == []
 
-        # No DB document row should have been written for the bogus link.
         doc_row = (
             db_session.query(DBDocument).filter(DBDocument.id == bogus_link).first()
         )
@@ -227,7 +223,6 @@ def test_targeted_reindex_mixed_real_and_fake(
         assert job.status == IndexingStatus.SUCCESS
         assert job.resolved_count == 1
         assert job.still_failing_count == 1
-        # Only the real doc made it to summary.
         assert len(job.resolved_summary) == 1
         assert job.resolved_summary[0]["id"] == real_err.id
     finally:

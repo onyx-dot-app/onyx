@@ -91,7 +91,6 @@ def test_a_missing_container_names_the_container() -> None:
 
 
 def test_an_account_key_signs_requests_itself() -> None:
-    # The sign-in check runs before a container is chosen.
     gateway = _gateway(
         {
             "authentication_method": "account_key",
@@ -294,6 +293,5 @@ def test_read_file_reads_stored_bytes_up_to_the_limit(
         downloader.readall.return_value = b"raw"
         result = gateway.read_file(path="docs/a.txt.gz", max_bytes=10)
 
-    # A gzip-encoded file is not expanded in memory before the size check.
     file_client.download_file.assert_called_once_with(decompress=False)
     assert result.content == expected

@@ -151,11 +151,11 @@ def test_malformed_token_response_raises_client_error() -> None:
     client._session = session
     token_resp = MagicMock()
     token_resp.status_code = 200
-    token_resp.json.return_value = {}  # missing access_token
+    token_resp.json.return_value = {}
     session.post.return_value = token_resp
 
     with pytest.raises(LumAppsClientError):
-        client.list_content({})  # triggers token mint via _bearer()
+        client.list_content({})
 
 
 def test_401_after_transient_retry_still_remints(
@@ -172,8 +172,8 @@ def test_401_after_transient_retry_still_remints(
     mint_mock = MagicMock(side_effect=_mint)
     monkeypatch.setattr(client, "_mint_token", mint_mock)
     session.request.side_effect = [
-        _response(503),  # transient retry
-        _response(401),  # token rejected AFTER the retry
+        _response(503),
+        _response(401),
         _response(200, {"items": [], "more": False}),
     ]
 
@@ -190,5 +190,4 @@ def test_no_backoff_sleep_on_final_attempt(monkeypatch: pytest.MonkeyPatch) -> N
 
     with pytest.raises(LumAppsClientError):
         client.list_content({})
-    # 5 attempts, but only 4 backoff sleeps (none after the final attempt).
     assert sleep_mock.call_count == 4

@@ -212,7 +212,6 @@ def test_oidc_callback_rejects_csrf_mismatch_in_pkce_path() -> None:
     authorize_response = client.get("/auth/oidc/authorize")
     state = _extract_state_from_authorize_response(authorize_response)
 
-    # Keep PKCE verifier cookie intact, but invalidate CSRF match against state JWT.
     client.cookies.set("fastapiusersoauthcsrf", "wrong-csrf-token")
 
     response = client.get(
@@ -390,6 +389,4 @@ def test_oidc_callback_non_pkce_rejects_csrf_mismatch() -> None:
     assert response.status_code == 400
     assert response.json()["error_code"] == "VALIDATION_ERROR"
     assert response.json()["detail"] == "OAUTH_INVALID_STATE"
-    # NOTE: In the non-PKCE path, oauth2_authorize_callback exchanges the code
-    # before route-body CSRF validation runs. This is a known ordering trade-off.
     assert oauth_client.access_token_calls

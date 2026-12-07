@@ -32,13 +32,11 @@ export function initialChoices(plan: EditPlan): EditPlanChoices {
   };
 }
 
-// A full re-index then prune covers both a re-index and a prune.
 const COVERED_BY: Record<ExtraStep, EditStepKind[]> = {
   full_reindex: ["full_reindex", "full_reindex_then_prune"],
   prune: ["prune", "full_reindex_then_prune"],
 };
 
-// Mirrors `normalize_steps` in `onyx/connectors/edit_plan/planner.py`.
 const STEP_ORDER: EditStepKind[] = [
   "access_groups",
   "access_type",
@@ -84,7 +82,6 @@ export function normalizeSteps(steps: EditStep[]): EditStep[] {
   for (const step of steps) {
     byKind.set(step.kind, [...(byKind.get(step.kind) ?? []), step]);
   }
-  // A re-index and a prune merge only when both are required or both are not.
   const reindex = byKind.get("full_reindex");
   const prune = byKind.get("prune");
   if (

@@ -87,7 +87,6 @@ def test_raw_seed_walks_up_to_the_source_root(
         node_ids=set(),
     )
 
-    # The sibling d and the other source's node are not ancestors.
     assert result == {tree[n] for n in ("source", "root", "a", "b", "c")}
 
 
@@ -122,8 +121,6 @@ def test_no_seeds_is_empty(db_session: Session) -> None:
 def test_document_seed_selects_the_node_of_that_document(
     db_session: Session, tree: dict[str, int]
 ) -> None:
-    # A node that is also a document (e.g. a Confluence page) is live when its
-    # document is kept, even if no listing yielded the node.
     document_id = f"ancestors_doc_{uuid4().hex[:8]}"
     db_session.add(Document(id=document_id, semantic_id="page"))
     db_session.flush()

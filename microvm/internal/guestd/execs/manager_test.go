@@ -110,7 +110,6 @@ func TestOutputBudget(t *testing.T) {
 	}
 	t.Cleanup(m.Shutdown)
 	env := []string{"PATH=/usr/bin:/bin"}
-	// 64 KiB of stdout each.
 	burst := []string{"sh", "-c", "head -c 65536 /dev/zero"}
 	var ended []*Execution
 	for range 3 {
@@ -124,7 +123,6 @@ func TestOutputBudget(t *testing.T) {
 	if got := m.used.Load(); got < 3*(64<<10) || got > 256<<10 {
 		t.Fatalf("used %d after three ended records", got)
 	}
-	// A running command that keeps writing pushes the total over the budget.
 	stdin := Spec{Argv: []string{"sh", "-c", "head -c 65536 /dev/zero; head -c 65536 /dev/zero >&2; cat >/dev/null"}, Env: env, Stdin: true}
 	run, err := m.Start(stdin)
 	if err != nil {
@@ -140,7 +138,6 @@ func TestOutputBudget(t *testing.T) {
 	if got := m.used.Load(); got > 256<<10 {
 		t.Fatalf("used %d is over the budget", got)
 	}
-	// The oldest ended record lost its output first; the newest kept it.
 	if data, gapTo, _ := ended[0].Read(Stdout, 0, 1<<20); len(data) != 0 || gapTo != 64<<10 {
 		t.Fatalf("oldest ended record kept %d bytes (gap to %d)", len(data), gapTo)
 	}
@@ -212,7 +209,6 @@ func TestTrackedCapEvictsLeastRecentlyUsedEnded(t *testing.T) {
 	a, b := start("true"), start("true")
 	<-a.Done()
 	<-b.Done()
-	// a is older, but a Get makes it the most recently used.
 	time.Sleep(time.Millisecond)
 	if _, err := m.Get(a.ID); err != nil {
 		t.Fatal(err)
@@ -226,7 +222,7 @@ func TestTrackedCapEvictsLeastRecentlyUsedEnded(t *testing.T) {
 			t.Fatalf("%s dropped: %v", e.Argv, err)
 		}
 	}
-	d := start("sleep", "30") // drops a, the last ended record
+	d := start("sleep", "30")
 	if _, err := m.Get(a.ID); err == nil {
 		t.Fatal("a kept over the cap")
 	}
@@ -247,8 +243,6 @@ func TestSignalProcessGroup(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(m.Shutdown)
-	// The shell handles SIGINT; its foreground child does not and dies of it
-	// (before or after it execs sleep).
 	e, err := m.Start(Spec{Argv: []string{"sh", "-c", `trap 'echo shell-int' INT; sh -c 'echo child-up; exec sleep 30'; echo "child-rc $?"`},
 		Env: []string{"PATH=/usr/bin:/bin"}})
 	if err != nil {

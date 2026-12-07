@@ -9,9 +9,7 @@ class TaskActionView(BaseModel):
     key: str
     display_name: str
     description: str | None
-    # What a run does with Inherit.
     integration_policy: EffectivePolicy
-    # A task Allow keeps the integration policy.
     locked: bool
 
 
@@ -22,10 +20,7 @@ class TaskIntegrationView(BaseModel):
     app_type: ExternalAppType | None
     status: IntegrationStatus
     actions: list[TaskActionView]
-    # The task uses the integration.
     enabled: bool
-    # The stored settings of the task for the integration; None when not
-    # enabled.
     action_settings: ActionSettings | None
     # False: a run does not use the integration now (an admin turned it off,
     # or Craft cannot run it). The task keeps its settings.

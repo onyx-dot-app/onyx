@@ -37,16 +37,10 @@ function AllTheProviders({ children, swrConfig = {} }: AllProvidersProps) {
   return (
     <SWRConfig
       value={{
-        // Disable deduping in tests to ensure each test gets fresh data
         dedupingInterval: 0,
-        // Use a Map instead of cache to avoid state leaking between tests
         provider: () => new Map(),
-        // Disable error retries in tests for faster failures
         shouldRetryOnError: false,
-        // Merge any custom SWR config passed from tests
         ...swrConfig,
-        // Serve app settings without a request. `useSettings` does not
-        // revalidate cached data, so it never fetches them.
         fallback: {
           [SWR_KEYS.settings]: {
             ...DEFAULT_SETTINGS,
@@ -56,7 +50,6 @@ function AllTheProviders({ children, swrConfig = {} }: AllProvidersProps) {
         },
       }}
     >
-      {/* Tests render the English catalog, matching the app default. */}
       <NextIntlClientProvider
         locale="en"
         messages={englishMessages}
@@ -128,11 +121,9 @@ function customRenderHook<Result, Props>(
   return renderHook(hook, { wrapper: Wrapper, ...options });
 }
 
-// Re-export everything from @testing-library/react
 export * from "@testing-library/react";
 export { userEvent };
 
-// Override render and renderHook with the provider-wrapped versions
 export { customRender as render, customRenderHook as renderHook };
 
 /** Loads the code highlighter for `language` inside act, so the update that
@@ -184,18 +175,14 @@ export function setDocumentVisibility(visible: boolean) {
  */
 export function setupUser(options = {}) {
   const baseUser = userEvent.setup({
-    // Configure for React 18 to reduce act warnings
-    delay: null, // Instant typing - batches state updates better
+    delay: null,
     ...options,
   });
 
-  // Wrap all user-event methods in act() to prevent act warnings. We add this here
-  // to prevent all callsites from needing to import and wrap user events in act()
   return new Proxy(baseUser, {
     get(target, prop) {
       const value = target[prop as keyof typeof target];
 
-      // Only wrap methods (functions), not properties
       if (typeof value === "function") {
         return async (...args: any[]) => {
           const { act } = await import("@testing-library/react");

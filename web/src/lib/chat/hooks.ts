@@ -175,7 +175,6 @@ export function useToolRequests(rawPackets: Packet[]): ResponseToolRequests {
   const approvals = readToolApprovals(rawPackets).entries;
   const questions = readToolQuestions(rawPackets).entries;
   const viewerDecides = useContext(ToolRequestDeciderContext);
-  // Only this response's statuses, so other decisions do not re-render it.
   const localStatuses = useToolRequestUi(
     useShallow((state) =>
       approvals.map((entry) =>
@@ -262,7 +261,6 @@ export function useNudgedCard(requestId: string) {
       behavior: prefersReducedMotion() ? "auto" : "smooth",
       block: "center",
     });
-    // Restart a shake that is still running.
     setShaking(false);
     requestAnimationFrame(() => setShaking(true));
   }, [nudge]);
@@ -291,8 +289,6 @@ export function useShowPendingRequest(): (
     (kind) => {
       const { currentSessionId, sessions } = useChatSessionStore.getState();
       const session = currentSessionId ? sessions.get(currentSessionId) : null;
-      // A background subagent's request does not block input, and a
-      // question that this client answered waits only for its resolution.
       const { localAnswers } = useToolRequestUi.getState();
       const approval =
         kind === "question" || !session
@@ -465,7 +461,6 @@ export function useWaitingQuestionIds(): string[] {
         : "",
     [tree, localAnswers]
   );
-  // A string key keeps the same list while the tree streams.
   return useMemo(() => (ids ? ids.split(" ") : []), [ids]);
 }
 
@@ -507,8 +502,6 @@ export function useJumpToLatestReason(
   }, [tree]);
   const sessionId = useChatSessionStore((state) => state.currentSessionId);
   const running = chatState === "loading" || chatState === "streaming";
-  // The content when the button last appeared or went away, and whether a
-  // run went on since.
   const [seen, setSeen] = useState({
     visible,
     sessionId,
@@ -554,15 +547,12 @@ export function useAnswerWithMessage(): (
         return true;
       } catch (cause) {
         if (isApprovalPendingError(cause)) {
-          // An approval of the same response still waits.
           showPendingRequest("approval");
         } else if (isClosedRequestError(cause)) {
           for (const id of questionRequestIds)
             recordAnswer(id, { kind: "closed" });
           void follow.refused(sessionId);
         } else {
-          // Such as a rejection by the admin's query hook, or text that is
-          // too long.
           toast.error(fetchErrorDetail(cause) ?? t("submitError"));
         }
         return false;
@@ -600,7 +590,6 @@ function statusPollInterval(
 export function useChatSessionStatus(
   sessionId: string | null
 ): SWRResponse<ChatSessionStatus, Error> {
-  // Primitives only: the message tree changes on every streamed frame.
   const { streaming, requestWaits } = useChatSessionStore(
     useShallow((state) => {
       const session = sessionId ? state.sessions.get(sessionId) : undefined;
@@ -615,11 +604,6 @@ export function useChatSessionStatus(
     })
   );
   const key = sessionId ? SWR_KEYS.chatSessionStatus(sessionId) : null;
-  // The current status, for the interval below. SWR restarts its poll timer
-  // each time `refreshInterval` changes, so the interval is a number that
-  // changes only when the rule's answer does, not a new function per render.
-  // It has the fetcher too: SWR sends a key's focus and mutate reloads to one
-  // of its subscribers only.
   const { data: cached } = useSWR<ChatSessionStatus, Error>(
     key,
     errorHandlingFetcher,
@@ -638,7 +622,6 @@ export function useChatSessionStatus(
 export function useChatSessionQueue(enabled: boolean): ChatSessionQueue {
   const t = useTranslations("chat.input.pendingMessages");
   const tReadiness = useTranslations("chat.readiness");
-  // Primitives only: the message tree changes on every streamed frame.
   const {
     sessionId,
     idle,
@@ -662,11 +645,8 @@ export function useChatSessionQueue(enabled: boolean): ChatSessionQueue {
   );
   const pendingKey =
     enabled && sessionId ? SWR_KEYS.pendingChatMessages(sessionId) : null;
-  // An incognito chat has no server queue, but its background agents' requests
-  // still arrive through its status.
   const statusSessionId = enabled || incognito ? sessionId : null;
 
-  // Key-addressed, unlike the mutate useSWR returns, which follows the current key.
   const { mutate } = useSWRConfig();
   const { data: messages, error } = useSWR<PendingChatMessage[], Error>(
     pendingKey,
@@ -675,8 +655,6 @@ export function useChatSessionQueue(enabled: boolean): ChatSessionQueue {
   );
   const { data: status } = useChatSessionStatus(statusSessionId);
 
-  // A reader owns a busy session; an idle one attaches to turns the server
-  // started, whichever status read found them.
   const checkFailed = tReadiness("checkFailed");
   useEffect(() => {
     if (!sessionId || !status || !idle) return;
@@ -722,13 +700,11 @@ export function useChatSessionQueue(enabled: boolean): ChatSessionQueue {
       void mutate(pendingKey);
   }, [sessionId, latestResponseId, pendingKey, mutate]);
 
-  // One request per chat at a time. The composer keeps new input until it ends.
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const busy = busyKey !== null && busyKey === pendingKey;
   const showPendingRequest = useShowPendingRequest();
 
   return useMemo(() => {
-    // Any other 409 means the server already accepted the message.
     function toastPendingFailure(error: unknown, fallback: string) {
       if (isApprovalPendingError(error)) {
         showPendingRequest();
@@ -741,7 +717,6 @@ export function useChatSessionQueue(enabled: boolean): ChatSessionQueue {
       );
     }
 
-    // Writes after an await target the chat that made the request.
     async function request<T>(
       action: (key: string) => Promise<T>
     ): Promise<T | null> {
@@ -755,8 +730,6 @@ export function useChatSessionQueue(enabled: boolean): ChatSessionQueue {
         return await action(key);
       } finally {
         setBusyKey((current) => (current === key ? null : current));
-        // A write can make input startable, and only a fresh status polls for
-        // the turn that takes it.
         void mutate(status);
       }
     }
@@ -772,7 +745,6 @@ export function useChatSessionQueue(enabled: boolean): ChatSessionQueue {
           const session = sessionId
             ? useChatSessionStore.getState().sessions.get(sessionId)
             : undefined;
-          // A turn the server starts reads the chat's saved tools.
           if (sessionId) await flushToolOptions(sessionId);
           try {
             const accepted = await errorHandlingFetchWith<PendingChatMessage>(
@@ -791,7 +763,6 @@ export function useChatSessionQueue(enabled: boolean): ChatSessionQueue {
                 }),
               }
             );
-            // Revalidates after the write, since a turn can consume it at once.
             void mutate<PendingChatMessage[]>(key, (current = []) => [
               ...current,
               accepted,
@@ -922,11 +893,6 @@ export function useSendChatMessageFromURL({
     setQueuedQueryState(query);
   }, []);
 
-  // What the queued query asks for. Names that match nothing available are
-  // dropped later, so a stale or hand-typed link narrows the search rather
-  // than failing it. URLSearchParams already percent-decoded the value;
-  // decoding again would corrupt names and throw on a legitimate literal
-  // like "100%".
   const queuedRequest = useMemo(() => {
     const params = new URLSearchParams(queuedQuery ?? "");
     const namesIn = (param: string): string[] =>
@@ -939,7 +905,6 @@ export function useSendChatMessageFromURL({
       documentSets: namesIn("documentSets"),
       tags: namesIn("tags"),
       skills: namesIn(SEARCH_PARAM_NAMES.SKILLS),
-      // A search sends only the start of a range.
       rangeFrom:
         !isNaN(from.getTime()) && !isNaN(to.getTime())
           ? from.toISOString()
@@ -947,7 +912,6 @@ export function useSendChatMessageFromURL({
     };
   }, [queuedQuery]);
 
-  // Sets and tags are fetched only for a queued query that names them.
   const { documentSets, isLoading: documentSetsLoading } = useDocumentSets(
     queuedRequest.documentSets.length > 0
   );
@@ -959,11 +923,6 @@ export function useSendChatMessageFromURL({
     null
   );
 
-  // Arriving with the parameters already on the URL.
-  //
-  // Guarded because `navigation.go` only drops `send-on-load` a tick after
-  // the query is processed — without this the effect re-runs inside that
-  // window and queues the same prompt twice.
   const sentForRef = useRef<string | null>(null);
   useEffect(() => {
     if (!searchParams?.get(SEARCH_PARAM_NAMES.SEND_ON_LOAD)) return;
@@ -973,7 +932,6 @@ export function useSendChatMessageFromURL({
     setQueuedQuery(query);
   }, [searchParams, setQueuedQuery]);
 
-  // The extension navigating the embedded page without a reload.
   useEffect(() => {
     function onPageChange(event: MessageEvent) {
       // Only the extension that embeds the page may send prompts: a frame
@@ -992,19 +950,13 @@ export function useSendChatMessageFromURL({
     return () => window.removeEventListener("message", onPageChange);
   }, [setQueuedQuery]);
 
-  // Processes the queued query once every dimension it names has settled.
-  // Re-runs as the loading flags flip, so a query that arrived early waits
-  // here instead of resolving names against half-fetched lists.
   useEffect(() => {
     if (queuedQuery === null) return;
     if (window.location.pathname !== queuedPathnameRef.current) {
-      // Not handled, so the same URL can queue it again on a return.
       sentForRef.current = null;
       setQueuedQuery(null);
       return;
     }
-    // Writes are dropped until the composer's configuration binds to its
-    // chat, so processing earlier would scope nothing and persist nothing.
     if (!toolConfiguration.ready) return;
 
     if (
@@ -1049,7 +1001,6 @@ export function useSendChatMessageFromURL({
           : current.timeRange,
     }));
 
-    // Dropped before the replace so a refresh does not resend.
     const params = new URLSearchParams(queuedQuery);
     params.delete(SEARCH_PARAM_NAMES.SEND_ON_LOAD);
     navigation.go(`?${params.toString()}`, { replace: true, scroll: false });
@@ -1076,8 +1027,6 @@ export function useSendChatMessageFromURL({
     setQueuedQuery,
   ]);
 
-  // Submits one render after the filter write above landed, so `onSubmit`'s
-  // closure reads the configuration the query scoped, not the previous one.
   useEffect(() => {
     if (pendingMessage === null) return;
     setPendingMessage(null);
@@ -1089,7 +1038,6 @@ export function useSendChatMessageFromURL({
   }, [pendingMessage, onSubmit, deepResearch]);
 }
 
-// A chat's loads of its file list and its message tree
 export interface PublishedFilesSource {
   sessionId: string;
   loadedPublishedFiles: LoadedPublishedFiles;
@@ -1097,7 +1045,6 @@ export interface PublishedFilesSource {
 }
 
 const NO_PUBLISHED_FILES: PublishedFile[] = [];
-// The files of each message tree, keyed by the loads they came from
 const publishedFilesByTree = new WeakMap<
   MessageTreeState,
   { loaded: LoadedPublishedFiles; files: PublishedFile[] }
@@ -1154,8 +1101,6 @@ export function useChatSubagents(sessionId: string | null): ChatSubagents {
       onErrorRetry: skipRetryOnAuthError,
     }
   );
-  // A cached list from an earlier visit is stale until a read here succeeds;
-  // SWR keeps the cached list after a failed read.
   const [loaded, setLoaded] = useState(false);
   if (!loaded && data !== undefined && !isValidating && error === undefined) {
     setLoaded(true);
@@ -1204,8 +1149,6 @@ export function useOpenArtifactFromUrl(
   const navigation = useNavigation();
   const artifactId = searchParams?.get(SEARCH_PARAM_NAMES.ARTIFACT_ID);
   const version = searchParams?.get(SEARCH_PARAM_NAMES.ARTIFACT_VERSION);
-  // Read as the link that sets them, so only a UUID and a whole version
-  // number reach the request URL.
   const link = artifactId
     ? parseArtifactLink(
         `/app/artifacts/${artifactId}${version ? `/v${version}` : ""}`
@@ -1222,8 +1165,6 @@ export function useOpenArtifactFromUrl(
   const pinVersion = link?.version != null;
   useEffect(() => {
     if (!artifactId || isValidating || !searchParams) return;
-    // A cached response of an earlier visit can name an older version, or a
-    // file that is gone, which SWR keeps when its reload fails
     if (error) {
       toast.error(t("memoizedLink.artifactError.message"));
     } else if (!file || file.chat_id !== loadedChatId) {
@@ -1518,7 +1459,6 @@ export function useSubagentTranscript(
   const followed = stream?.stream_id ?? null;
   const liveResponseId = stream?.response_ids[0] ?? null;
 
-  // The agents list names another stream, or none once the agent ended
   useEffect(() => {
     if (streamId !== followed) void mutate();
   }, [streamId, followed, mutate]);
@@ -1532,7 +1472,6 @@ export function useSubagentTranscript(
     const controller = new AbortController();
     let pending: Packet[] = [];
     let frame: number | null = null;
-    // Packets land once per frame, as the chat's own stream does
     const flush = () => {
       frame = null;
       const batch = pending;
@@ -1547,7 +1486,6 @@ export function useSubagentTranscript(
     void (async () => {
       let cursor = 0;
       let stopped = false;
-      // Until the stream sends its stop, or no longer serves this stream
       while (!stopped && !controller.signal.aborted) {
         // The stream sends a cursor after each batch of packets. A batch
         // lands with its cursor, so a drop before it cannot repeat packets
@@ -1577,7 +1515,6 @@ export function useSubagentTranscript(
           }
         } catch (failure) {
           if (controller.signal.aborted) return;
-          // Gone, or no longer allowed: the history reload shows which
           if (
             failure instanceof FetchError &&
             [401, 403, 404].includes(failure.status)
@@ -1593,7 +1530,6 @@ export function useSubagentTranscript(
       if (controller.signal.aborted) return;
       if (frame !== null) cancelAnimationFrame(frame);
       flush();
-      // The saved response replaces the stream
       void mutate();
     })();
     return () => {
@@ -1604,8 +1540,6 @@ export function useSubagentTranscript(
 
   const messages = useMemo(() => {
     if (!data) return [];
-    // Each message the parent sends starts a reply that no earlier reply
-    // links to as its latest child, so the conversation reads in order
     const chain = [
       ...processRawChatHistory(data.messages, data.packets).values(),
     ].sort((a, b) => (a.messageId ?? 0) - (b.messageId ?? 0));

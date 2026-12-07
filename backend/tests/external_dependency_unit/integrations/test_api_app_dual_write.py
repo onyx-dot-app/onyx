@@ -203,8 +203,6 @@ def test_the_tool_row_copy_reads_with_the_previous_release(
     tool = get_openapi_tool_for_integration(detail.id, db_session)
     assert tool is not None and tool.openapi_schema is not None
 
-    # The previous release's openapi_to_method_specs: every key of a path
-    # item is an operation, and an operation lists all its own parameters.
     definitions = [
         MethodSpec(
             name=operation["operationId"],
@@ -220,7 +218,6 @@ def test_the_tool_row_copy_reads_with_the_previous_release(
     assert [definition.name for definition in definitions] == ["get_city"]
     properties = definitions[0].parameters["properties"]
     assert isinstance(properties, dict) and "city" in properties
-    # The previous release reads servers[].url only, without variables.
     assert tool.openapi_schema["servers"][0]["url"] == "https://weather.example.com/v2"
 
 

@@ -11,7 +11,6 @@ export class ArtifactLinkPage {
 
   constructor(page: Page) {
     this.page = page;
-    // The page header's download; the preview has its own.
     this.download = page
       .getByTestId("artifact-link-header")
       .getByRole("link", { name: "Download" });

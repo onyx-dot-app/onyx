@@ -94,7 +94,6 @@ def test_append_flush_and_cursor_read_roundtrip() -> None:
     assert not read.done
     assert not read.gap
 
-    # Cursor skips already-replayed chunks.
     later = read_stream_chunks(cache, session_id, _STREAM_ID, cursor=1)
     assert later is not None
     assert "".join(later.blocks) == '{"c": 3}\n'
@@ -203,7 +202,6 @@ def test_overflow_marks_truncated_and_stops_writing(
     session_id = uuid4()
     writer = _make_writer(cache, session_id)
 
-    # Incompressible payload exceeds the 64-byte compressed cap.
     writer.append_line(os.urandom(512).hex() + "\n")
     writer.flush()
     writer.append_line('{"after": "overflow"}\n')
@@ -227,13 +225,11 @@ def test_mark_done_switches_ttls_and_sets_done() -> None:
     assert read.done
     assert not read.gap
     assert "".join(read.blocks) == '{"a": 1}\n'
-    # Every key dropped to the post-completion retention TTL.
     assert all(
         ttl == stream_buffer.CHAT_STREAM_BUFFER_DONE_TTL_S
         for ttl in cache.expiries.values()
     )
 
-    # Idempotent; appends after done are ignored.
     writer.mark_done()
     writer.append_line('{"late": true}\n')
     writer.flush()
@@ -285,7 +281,6 @@ def test_missing_chunk_is_a_gap() -> None:
     writer.append_line('{"b": 2}\n')
     writer.flush()
 
-    # Simulate allkeys-lru evicting the first chunk.
     cache.delete(next(k for k in cache.store if k.endswith(":0")))
 
     read = read_stream_chunks(cache, session_id, _STREAM_ID, cursor=0)

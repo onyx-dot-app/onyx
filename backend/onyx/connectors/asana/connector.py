@@ -122,7 +122,6 @@ class AsanaConnector(LoadConnector, PollConnector):
             id=task.id,
             sections=[TextSection(link=task.link, text=task.text)],
             doc_updated_at=task.last_modified,
-            # NOTE: doc_created_at population not yet verified against live data
             doc_created_at=task.created_at,
             source=DocumentSource.ASANA,
             semantic_identifier=task.title,
@@ -151,7 +150,7 @@ if __name__ == "__main__":
     logger.info("Loading all documents from Asana")
     all_docs = connector.load_from_state()
     current = time.time()
-    one_day_ago = current - 24 * 60 * 60  # 1 day
+    one_day_ago = current - 24 * 60 * 60
     logger.info("Polling for documents updated in the last 24 hours")
     latest_docs = connector.poll_source(one_day_ago, current)
     for docs in latest_docs:

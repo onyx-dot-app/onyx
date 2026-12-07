@@ -110,7 +110,6 @@ def test_tools_follow_the_tenant_mode(
 
     set_variant("off")
     assert not availability.sandbox_tools_available()
-    # A resumed run keeps its saved tools; the start check refuses a new VM.
     assert availability.sandbox_tools_configured()
 
     set_variant("container")
@@ -128,7 +127,6 @@ def test_firecracker_refuses_a_new_vm_for_an_off_tenant_but_keeps_running_ones(
     new_sandbox_id: NewSandboxId,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # The switch works also where the fair-use limits are off.
     monkeypatch.setattr(fair_use, "SANDBOX_FAIR_USE_LIMITS_ENABLED", False)
     node = add_node(f"fcm-{uuid4().hex[:6]}")
     sandbox = FirecrackerHarnessSandbox(template="tpl-1", client_factory=client_factory)
@@ -144,7 +142,6 @@ def test_firecracker_refuses_a_new_vm_for_an_off_tenant_but_keeps_running_ones(
     set_variant("off")
     with pytest.raises(SandboxTurnedOffError) as refused:
         sandbox.ensure_running(new)
-    # The sandbox tools turn it into a tool error.
     assert isinstance(refused.value, HarnessSandboxError)
     assert str(new.sandbox_id) not in node.agent.vms
     sandbox.ensure_running(running)
@@ -229,8 +226,6 @@ def test_a_container_tenant_starts_on_the_container_backend(
         assert selector.backend_for(on_ref) is firecracker
         set_variant("container")
         assert selector.backend_for(container_ref) is container
-        # A Firecracker choice from before the switch stays: a start that
-        # passed the mode check may still own it. Placement refuses a new VM.
         assert selector.backend_for(on_ref) is firecracker
     finally:
         for ref in (on_ref, container_ref):

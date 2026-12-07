@@ -119,7 +119,7 @@ def test_fetch_url_pdf_exceeds_size_limit(monkeypatch: pytest.MonkeyPatch) -> No
     response = FakeResponse(
         status_code=200,
         headers={"Content-Type": "application/pdf"},
-        content=b"%PDF-1.4 " + b"x" * 200,  # 209 bytes, exceeds 100 limit
+        content=b"%PDF-1.4 " + b"x" * 200,
     )
 
     monkeypatch.setattr(
@@ -141,7 +141,7 @@ def test_fetch_url_pdf_within_size_limit(monkeypatch: pytest.MonkeyPatch) -> Non
     response = FakeResponse(
         status_code=200,
         headers={"Content-Type": "application/pdf"},
-        content=b"%PDF-1.4 mock",  # Small content
+        content=b"%PDF-1.4 mock",
     )
 
     monkeypatch.setattr(
@@ -164,7 +164,7 @@ def test_fetch_url_pdf_within_size_limit(monkeypatch: pytest.MonkeyPatch) -> Non
 def test_fetch_url_html_exceeds_size_limit(monkeypatch: pytest.MonkeyPatch) -> None:
     """HTML content exceeding max_html_size_bytes should be rejected."""
     crawler = OnyxWebCrawler(max_html_size_bytes=50)
-    html_bytes = b"<html><body>" + b"x" * 100 + b"</body></html>"  # Exceeds 50 limit
+    html_bytes = b"<html><body>" + b"x" * 100 + b"</body></html>"
     response = FakeResponse(
         status_code=200,
         headers={"Content-Type": "text/html"},
@@ -204,11 +204,6 @@ def test_fetch_url_html_within_size_limit(monkeypatch: pytest.MonkeyPatch) -> No
 
     assert "hello world" in result.full_content
     assert result.scrape_successful is True
-
-
-# ---------------------------------------------------------------------------
-# Helpers for parallel / failure-isolation / timeout tests
-# ---------------------------------------------------------------------------
 
 
 def _make_mock_response(
@@ -278,7 +273,6 @@ class TestParallelExecution:
         results = crawler.contents(urls)
         elapsed = time.monotonic() - start
 
-        # Sequential would take ~1.5s; parallel should be well under that
         assert elapsed < per_url_delay * num_urls * 0.7
         assert len(results) == num_urls
         assert all(r.scrape_successful for r in results)
@@ -307,8 +301,6 @@ class TestFailureIsolation:
         good_resp = _make_mock_response()
         bad_resp = _make_mock_response(status_code=500)
 
-        # First and third URLs succeed, second fails. Keyed by URL because the
-        # crawler fetches concurrently, so call order is nondeterministic.
         mock_get.side_effect = _respond_by_url(
             {
                 "http://a.com": good_resp,
@@ -329,7 +321,6 @@ class TestFailureIsolation:
     def test_exception_doesnt_kill_batch(self, mock_get: MagicMock) -> None:
         good_resp = _make_mock_response()
 
-        # Second URL raises an exception. Keyed by URL (concurrent fetch).
         mock_get.side_effect = _respond_by_url(
             {
                 "http://a.com": good_resp,
@@ -407,7 +398,7 @@ def test_should_validate_ssrf_resolves_per_request(
 ) -> None:
     """With no explicit override the crawler reads the admin level on each call,
     so an admin change takes effect on an already-constructed crawler."""
-    crawler = OnyxWebCrawler()  # validate_ssrf=None
+    crawler = OnyxWebCrawler()
 
     _pin_level(monkeypatch, SSRFProtectionLevel.VALIDATE_ALL)
     assert crawler._should_validate_ssrf() is True

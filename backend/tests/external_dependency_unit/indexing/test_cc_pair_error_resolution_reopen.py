@@ -59,7 +59,6 @@ from tests.external_dependency_unit.indexing.test_cc_pair_errors_resolve_route i
     pairs,  # noqa: F401
 )
 
-# The pair feed lists perm sync kinds, which come from EE-only helpers.
 pytestmark = pytest.mark.usefixtures("enable_ee")
 
 _Pairs = tuple[ConnectorCredentialPair, ConnectorCredentialPair]
@@ -117,8 +116,6 @@ def test_a_resolved_running_run_that_then_fails_opens_again(
     _error(db_session, running, "doc-a")
     failed_group = [CCPairRunStatusGroup.FAILED]
     assert _resolve_runs(db_session, admin, pair, running.id) == 1
-    # Minutes apart, as time_finished is the app's clock and resolved_at the
-    # database's, which can disagree by more than the test's own gaps.
     now = datetime.now(timezone.utc)
     _backdate_resolution(db_session, running.id, now - timedelta(minutes=2))
 
@@ -135,7 +132,6 @@ def test_a_resolved_running_run_that_then_fails_opens_again(
     ]
     assert _runs(db_session, admin, pair)[running.id].resolved_at is None
 
-    # Resolved after it failed, the run stays closed.
     assert _resolve_runs(db_session, admin, pair, running.id) == 1
     assert _runs(db_session, admin, pair, failed_group, resolved=False) == {}
     assert _runs(db_session, admin, pair)[running.id].resolved_at is not None
@@ -150,7 +146,6 @@ def test_a_later_error_clears_the_runs_resolved_at_until_it_is_resolved_again(
     running = _attempt(db_session, pair, IndexingStatus.IN_PROGRESS)
     _error(db_session, running, "doc-a")
     assert _resolve_runs(db_session, admin, pair, running.id) == 1
-    # Backdated so the re-resolve's later resolved_at shows.
     first_resolved_at = datetime.now(timezone.utc) - timedelta(minutes=5)
     _backdate_resolution(db_session, running.id, first_resolved_at)
     assert _runs(db_session, admin, pair)[running.id].resolved_at == first_resolved_at
@@ -200,8 +195,6 @@ def test_an_error_whose_writer_began_before_the_resolve_reopens_the_run(
     resolved_at = _runs(db_session, admin, pair)[running.id].resolved_at
     assert resolved_at is not None
 
-    # time_created is the writer's transaction start, so this row is stamped
-    # before the click but committed after the close ran.
     straggler = _error(
         db_session, running, "doc-b", created=resolved_at - timedelta(seconds=1)
     )
@@ -265,7 +258,6 @@ def test_a_retry_closes_every_open_error_of_a_landed_document_as_retry(
     pair, _ = pairs
     attempt = _attempt(db_session, pair, IndexingStatus.COMPLETED_WITH_ERRORS)
     source = _error(db_session, attempt, "doc-a")
-    # Another open row on the document, as an earlier failed Retry files.
     earlier = _error(
         db_session,
         attempt,

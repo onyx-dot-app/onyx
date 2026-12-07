@@ -8,14 +8,9 @@ import { TextEncoder, TextDecoder, format } from "util";
 // @ts-ignore
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-// Polyfill TextEncoder/TextDecoder (required for some libraries)
 global.TextEncoder = TextEncoder as any;
 global.TextDecoder = TextDecoder as any;
 
-// Radix tooltips need a TooltipProvider, which the app mounts once at its
-// root. Every render gets one here, with no open delay, so a hover opens the
-// tooltip inside the act() that wraps it instead of on a later timer. A
-// test's own provider sits inside it and takes precedence.
 jest.mock("@testing-library/react", () => {
   const actual = jest.requireActual<typeof import("@testing-library/react")>(
     "@testing-library/react"
@@ -42,8 +37,6 @@ jest.mock("@testing-library/react", () => {
   return { ...actual, render };
 });
 
-// Every link and navigation goes through `@opal/navigation`, which reads the
-// app router; see mocks/nextNavigation.ts.
 jest.mock("next/navigation", () => ({
   ...jest.requireActual<typeof import("next/navigation")>("next/navigation"),
   ...jest.requireActual<typeof import("@tests/setup/mocks/nextNavigation")>(
@@ -53,10 +46,8 @@ jest.mock("next/navigation", () => ({
 
 // Only set up browser-specific mocks if we're in a jsdom environment
 if (typeof window !== "undefined") {
-  // Request, Response and Headers for jsdom. fetch itself is replaced below.
   require("whatwg-fetch");
 
-  // Mock BroadcastChannel for JSDOM
   global.BroadcastChannel = class BroadcastChannel {
     constructor(public name: string) {}
     postMessage() {}
@@ -68,9 +59,6 @@ if (typeof window !== "undefined") {
     }
   } as any;
 
-  // Mock window.matchMedia for responsive components. jsdom runs no
-  // animations, so motion is reduced: Presence swaps without waiting for
-  // animation events that never fire.
   Object.defineProperty(window, "matchMedia", {
     writable: true,
     value: jest.fn().mockImplementation((query) => ({
@@ -85,7 +73,6 @@ if (typeof window !== "undefined") {
     })),
   });
 
-  // Mock IntersectionObserver
   global.IntersectionObserver = class IntersectionObserver {
     constructor() {}
     disconnect() {}
@@ -96,7 +83,6 @@ if (typeof window !== "undefined") {
     unobserve() {}
   } as any;
 
-  // Mock ResizeObserver
   global.ResizeObserver = class ResizeObserver {
     constructor() {}
     disconnect() {}
@@ -104,22 +90,14 @@ if (typeof window !== "undefined") {
     unobserve() {}
   } as any;
 
-  // Mock window.scrollTo
   global.scrollTo = jest.fn();
 }
 
-// Muted lines are not test output:
-// - Toasts log every message by design (see opal's toast store); tests assert
-//   toasts through the DOM.
-// - Radix's compose-refs updates state during unmount, in React's commit
-//   phase, so React reports that the environment does not support act().
 const MUTED_CONSOLE_MESSAGES = [
   "[Toast]",
   "The current testing environment is not configured to support act",
 ] as const;
 
-// A test fails when it writes to console.error or console.warn. Expected
-// output belongs in the test: spy on the console and assert the call.
 const unexpectedConsoleCalls: string[] = [];
 const consoleMethods = ["log", "info", "warn", "error"] as const;
 const consoleWrappers = new Map<

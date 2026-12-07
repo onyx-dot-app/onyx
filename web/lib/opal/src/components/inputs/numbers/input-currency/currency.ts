@@ -36,8 +36,6 @@ export function getCurrencyParts(
     const parts = format.formatToParts(1);
     const symbolIndex = parts.findIndex((part) => part.type === "currency");
     const integerIndex = parts.findIndex((part) => part.type === "integer");
-    // A zero-decimal currency writes no separator, so read both separators
-    // from a plain number.
     const numberParts = new Intl.NumberFormat(locale).formatToParts(1234567.5);
     const decimal =
       numberParts.find((part) => part.type === "decimal")?.value ??

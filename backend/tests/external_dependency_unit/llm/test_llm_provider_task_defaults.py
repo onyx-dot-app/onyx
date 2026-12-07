@@ -98,7 +98,6 @@ def provider(db_session: Session) -> Generator[LLMProviderView, None, None]:
 
 
 def test_typesafe_credentials_persist_without_chat_models(db_session: Session) -> None:
-    # TypeSafe is a decision provider, so it saves through the decision path.
     saved = upsert_decision_provider(
         DecisionProviderUpsertRequest(
             provider="typesafe",

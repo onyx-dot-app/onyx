@@ -22,7 +22,6 @@ export function useLiveAgent(
   });
 }
 
-// Pick an agent: auto-pin it (rail grows) + open a new-chat landing with it selected.
 export function useSelectAgent() {
   const { ensurePinned } = usePinnedAgents();
 

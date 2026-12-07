@@ -214,7 +214,6 @@ class ImageGenerationConfigManager:
                     raise ValueError(
                         f"ImageGenerationConfig {config.image_provider_id} found but should be deleted"
                     )
-                # Verify the config matches
                 if (
                     fetched_config.model_name == config.model_name
                     and fetched_config.is_default == config.is_default

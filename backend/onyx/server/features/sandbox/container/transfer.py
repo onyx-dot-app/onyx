@@ -27,7 +27,6 @@ from onyx.server.features.sandbox.firecracker.session_saves import (
     SessionTransfer,
 )
 
-# The spool keeps an archive in memory up to this size, then on disk.
 _SPOOL_MEMORY_BYTES = 8 << 20
 
 

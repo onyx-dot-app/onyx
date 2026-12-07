@@ -63,7 +63,6 @@ from .stats import Stats
 LatencyClass = Literal["metadata", "list", "content", "docs_api"]
 
 _LIST_CACHE_ENTRIES = 512
-# Stands in for orderBy when the ignore_order_by fault is on.
 _ARBITRARY_ORDER = "mock-arbitrary-order"
 _DEFAULT_FILE_FIELDS = "kind,id,name,mimeType"
 _DEFAULT_FILE_LIST_FIELDS = (
@@ -83,10 +82,8 @@ _FILE_WEB_VIEW_LINK = "https://drive.google.com/file/d/{}/view?usp=drivesdk"
 
 class ApiRequest(BaseModel):
     method: str
-    # Without the leading slash or the query string.
     path: str
     query: dict[str, str]
-    # Lower-case names.
     headers: dict[str, str]
 
 
@@ -434,8 +431,6 @@ class MockGoogleApi:
             ]
         permissions = self.file_permissions(file)
         resource["permissionIds"] = [p["id"] for p in permissions]
-        # Google lists permissions only to users who can share the item, and
-        # never for shared drive items.
         if corpus.can_share(me, file):
             resource["permissions"] = permissions
         if file.is_content and file.mime_type not in GOOGLE_NATIVE_MIMES:
@@ -525,8 +520,6 @@ class MockGoogleApi:
             member_drives = set(corpus.member_drive_ids(me))
             return lambda f: f in mine or corpus.files[f].drive_id in member_drives
         if corpora == "domain":
-            # Only files shared with the domain: a private file of the user
-            # is not in this corpus.
             return lambda f: any(
                 p.type == "domain" for p in corpus.files[f].permissions
             )
@@ -583,7 +576,6 @@ async def files_list(
     query = req.query
     corpora = query.get("corpora", "user")
     drive_id = query.get("driveId")
-    # Google leaves out shared drive items unless the caller sets both flags.
     include_all = _flag(query, "includeItemsFromAllDrives") and _flag(
         query, "supportsAllDrives"
     )

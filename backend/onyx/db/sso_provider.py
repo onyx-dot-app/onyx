@@ -29,22 +29,14 @@ _PROVIDER_NAME_PATTERN = re.compile(r"^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$")
 
 
 class _ProviderConfig(BaseModel):
-    # Reject unknown keys so a config built for a different provider type (or a
-    # typo) fails loudly on write instead of being stored and mis-read later.
     model_config = ConfigDict(extra="forbid")
 
 
 class _OAuth2ProviderConfig(_ProviderConfig):
     client_id: str
     client_secret: str = Field(json_schema_extra={"secret": True})
-    # Rows migrated from single-provider env config keep the redirect URI the
-    # customer's IdP client already allowlists.
     legacy_callback: bool = False
-    # PKCE for this provider's login flow. The deployment-wide env flag can
-    # still force it on while that flag exists.
     pkce_enabled: bool = False
-    # OAuth scopes requested at login. Empty falls back to the env override,
-    # then the built-in defaults.
     scopes: list[str] = []
 
 
@@ -54,9 +46,6 @@ class GoogleProviderConfig(_OAuth2ProviderConfig):
 
 class OIDCProviderConfig(_OAuth2ProviderConfig):
     openid_config_url: str
-    # Strict opt-in: reject sign-ins when userinfo omits the optional
-    # email_verified claim (some IdPs, e.g. Microsoft Entra ID, omit it).
-    # Any present value other than true is rejected regardless.
     require_verified_email: bool = False
 
 
@@ -68,16 +57,11 @@ class SAMLProviderConfig(_ProviderConfig):
     idp_sso_url: str
     idp_x509_cert: str
     sp_entity_id: str
-    # SP signing material, only needed when the deployment signs AuthnRequests
-    # or decrypts assertions. Held in the encrypted config blob.
     sp_x509_cert: str | None = None
     sp_private_key: str | None = Field(default=None, json_schema_extra={"secret": True})
-    # IdP attribute the email is read from. None falls back to the common keys
-    # (email, mail, the Entra/ADFS claim URIs) the SAML callback already tries.
     email_attribute: str | None = None
 
 
-# provider_type selects the config shape. A new auth method adds a model here.
 _CONFIG_MODEL_BY_TYPE: dict[SSOProviderType, type[_ProviderConfig]] = {
     SSOProviderType.GOOGLE_OAUTH: GoogleProviderConfig,
     SSOProviderType.OIDC: OIDCProviderConfig,
@@ -151,10 +135,6 @@ def sso_login_callback_uri(
     operator must allowlist at the IdP. Rows migrated from single-provider env
     config keep the legacy URI their IdP client already allowlists."""
     if provider.provider_type is SSOProviderType.SAML:
-        # Single issuer-resolved ACS for every SAML row. No /api prefix: the
-        # AuthnRequest advertises this exact URL, nginx routes /auth/saml to
-        # the backend directly, and strict Destination validation compares
-        # against the stripped path.
         return f"{web_domain}/auth/saml/callback"
     if config.get("legacy_callback"):
         if provider.provider_type is SSOProviderType.GOOGLE_OAUTH:
@@ -164,7 +144,6 @@ def sso_login_callback_uri(
     return f"{web_domain}/api/auth/oidc/{provider.name}/callback"
 
 
-# Keep in sync with the router prefixes in oidc_multi.py and saml_multi.py.
 _AUTHORIZE_ROUTER_BY_TYPE: dict[SSOProviderType, str] = {
     SSOProviderType.GOOGLE_OAUTH: "oidc",
     SSOProviderType.OIDC: "oidc",
@@ -315,8 +294,6 @@ def set_sso_provider_enabled(
 
 class SSOProviderLinkCounts(BaseModel):
     linked_users: int
-    # Users whose address came from a rename. They need the renamed-account
-    # claim window to sign in through another provider.
     renamed_users: int
 
 
@@ -388,8 +365,6 @@ def seed_saml_provider_from_conf_dir(db_session: Session) -> None:
         logger.debug("Skipping legacy SAML seed because multi-tenant mode is enabled")
         return
 
-    # This env read exists only to migrate legacy AUTH_TYPE=saml deployments
-    # to a provider row.
     if (os.environ.get("AUTH_TYPE") or "").lower() != "saml":
         logger.debug("Skipping legacy SAML seed because auth type is not saml")
         return

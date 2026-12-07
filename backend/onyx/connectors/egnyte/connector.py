@@ -76,15 +76,9 @@ from onyx.utils.retry_wrapper import request_with_retries
 logger = setup_logger()
 
 _DOCUMENT_ID_PREFIX = "egnyte-"
-# Entries per folder listing page, and the checkpoint unit: one page of one
-# folder per load_from_checkpoint call.
 FOLDER_PAGE_SIZE = 200
-# Each page re-reads the last tenth of the previous one, which absorbs that
-# many deletions between two requests without skipping a live entry.
 _PAGE_OVERLAP = FOLDER_PAGE_SIZE // 10
 _SLIM_BATCH_SIZE = 500
-# Egnyte refuses to list the permissions of these folders. They hold only
-# folders, and only administrators read them.
 _PATHS_WITHOUT_PERMISSIONS = frozenset({"/", "/private"})
 OAUTH_SCOPES = "Egnyte.filesystem Egnyte.permission Egnyte.user Egnyte.group"
 
@@ -185,7 +179,6 @@ def _build_document(
         semantic_identifier=file.name,
         metadata=metadata,
         doc_updated_at=_parse_last_modified(file.last_modified),
-        # Egnyte gives a username, the closest it has to an email.
         primary_owners=(
             [BasicExpertInfo(email=file.uploaded_by)] if file.uploaded_by else None
         ),
@@ -210,15 +203,10 @@ def _reindex_failure(
 
 
 class EgnyteCheckpoint(ConnectorCheckpoint):
-    # Folder paths left to walk, breadth first. None until the walk starts.
     todo: list[str] | None = None
-    # The folder being paged and the offset of its next page.
     current_path: str | None = None
     offset: int = 0
-    # Entry paths of the page before, so the overlap is not yielded twice.
     previous_page_paths: list[str] = Field(default_factory=list)
-    # The current folder's readers with bare group ids, read with its first
-    # page. None outside permission sync runs.
     current_access: ExternalAccess | None = None
 
 
@@ -245,7 +233,7 @@ class EgnyteConnector(
         folder_path: str | None = None,
         batch_size: int = INDEX_BATCH_SIZE,
     ) -> None:
-        self.domain = ""  # will always be set in `load_credentials`
+        self.domain = ""
         self.folder_path = normalize_folder_path(folder_path)
         self.batch_size = batch_size
         self._ops: EgnyteSourceOperations | None = None
@@ -301,7 +289,6 @@ class EgnyteConnector(
         oauth_kwargs = cls.AdditionalOauthKwargs(**additional_kwargs)
         validate_domain(oauth_kwargs.egnyte_domain)
 
-        # Exchange code for token
         url = f"https://{oauth_kwargs.egnyte_domain}.egnyte.com/puboauth/token"
         redirect_uri = get_oauth_callback_uri(base_domain, "egnyte")
 
@@ -315,13 +302,11 @@ class EgnyteConnector(
         }
         headers = {"Content-Type": "application/x-www-form-urlencoded"}
 
-        # validate_domain keeps the host on egnyte.com, a public host.
         response = request_with_retries(
             method="POST",
             url=url,
             data=data,
             headers=headers,
-            # try a lot faster since this is a realtime flow
             backoff=0,
             delay=0.1,
         )
@@ -360,7 +345,6 @@ class EgnyteConnector(
     def _list_page(
         self, path: str, offset: int, with_permissions: bool
     ) -> EgnyteFolderPage:
-        # Every page carries the folder's permissions, so they are read once.
         if with_permissions and lists_permissions(path):
             return self.ops.list_folder_page_with_permissions(
                 folder_path=path, offset=offset, page_size=FOLDER_PAGE_SIZE
@@ -374,7 +358,6 @@ class EgnyteConnector(
     ) -> HierarchyNode:
         return HierarchyNode(
             raw_node_id=folder.folder_id,
-            # The configured folder is the top of this connector's tree.
             raw_parent_id=(
                 None if same_path(folder.path, self.folder_path) else folder.parent_id
             ),
@@ -444,13 +427,9 @@ class EgnyteConnector(
             checkpoint.current_access = None
 
         if include_permissions and self._directory is None:
-            # Outside the per-folder handling: without the directory no folder
-            # can get access, so a failure here ends the run.
             self._directory = load_directory(self.ops)
 
         path = checkpoint.current_path
-        # Also read mid-folder, when a checkpoint saved without permissions
-        # resumes in a permission run.
         reads_access = (
             include_permissions
             and self._directory is not None
@@ -467,7 +446,6 @@ class EgnyteConnector(
             InsufficientPermissionsError,
             EgnyteUnknownGroupError,
         ) as e:
-            # A partial slim walk reads as deletions, so only indexing goes on.
             if slim:
                 raise
             yield ConnectorFailure(
@@ -569,7 +547,6 @@ class EgnyteConnector(
         checkpoint = self.build_dummy_checkpoint()
         batch: list[SlimDocument | HierarchyNode] = []
         while checkpoint.has_more:
-            # A partial walk reads as deletions, so stopping raises.
             if callback is not None and callback.should_stop():
                 raise RuntimeError("Egnyte slim retrieval: stop signal detected")
             step = self._walk_step(
@@ -645,8 +622,6 @@ class EgnyteConnector(
         except EgnyteApiError as e:
             if e.status_code != 404:
                 raise
-            # The retry worker reads a missing result as a new failure, so
-            # the reason is given. Pruning removes the document.
             yield _reindex_failure(target, f"Egnyte file {document_id} was deleted.", e)
             return
         if not _is_under(file.path, self.folder_path):
@@ -684,7 +659,6 @@ class EgnyteConnector(
     ) -> Generator[Document | ConnectorFailure | HierarchyNode, None, None]:
         if include_permissions and self._directory is None:
             self._directory = load_directory(self.ops)
-        # Folders and their nodes are shared by many failed files.
         folders: dict[str, tuple[EgnyteFolder, ExternalAccess | None]] = {}
         yielded_folder_ids: set[str] = set()
         for failure in errors:

@@ -34,7 +34,6 @@ from tests.external_dependency_unit.connectors.google_drive.test_checkpointed_sl
     list_with_resume,
 )
 
-# One large shared drive, so its listing splits into shards.
 _SHARDED_CORPUS = {
     "num_users": 3,
     "num_groups": 1,
@@ -89,10 +88,8 @@ def test_sharded_listing_resumes_to_the_full_corpus(own_mock_drive: MockDrive) -
     assert listing.failures == []
     assert listing.calls > 1
     _assert_full_corpus(listing, expected)
-    # The large drives did split, and the checkpoint held open shards.
     assert _max_shards_of_one_drive(listing) > 1
 
-    # The running count is the count of the stubs, by type.
     final = listing.checkpoints[-1].listing
     assert final is not None
     assert final.is_done
@@ -147,7 +144,6 @@ def test_a_burst_of_429s_cuts_the_pool_limit_and_loses_nothing(
 ) -> None:
     own_mock_drive.set_corpus(_SHARDED_CORPUS)
     expected = own_mock_drive.content_file_ids()
-    # Hold a cut for the rest of the call, so the checkpoint shows it.
     monkeypatch.setattr(threadpool_concurrency, "ADAPTIVE_COOLDOWN_SECONDS", 600.0)
     monkeypatch.setattr(parallel_listing, "CALL_BUDGET_FILES", 300)
     initial_limit = threadpool_concurrency.ADAPTIVE_INITIAL_WORKERS
@@ -158,7 +154,6 @@ def test_a_burst_of_429s_cuts_the_pool_limit_and_loses_nothing(
         assert state is not None and state.concurrency_limit is not None
         seen_limits.append(state.concurrency_limit)
         if listing.calls == 1:
-            # The burst: the project quota allows 10 list calls each 2 s.
             own_mock_drive.patch_config(
                 {
                     "quota": {
@@ -177,8 +172,6 @@ def test_a_burst_of_429s_cuts_the_pool_limit_and_loses_nothing(
 
     assert listing.failures == []
     assert own_mock_drive.stats()["rate_limited"] > 0
-    # The first call saw no pushback. The call in the burst cut the limit, and
-    # the next call started from the cut limit.
     assert seen_limits[0] >= initial_limit
     assert seen_limits[1] < seen_limits[0]
     _assert_full_corpus(listing, expected)
@@ -197,7 +190,6 @@ def test_parallel_listing_adds_few_list_calls(
     _assert_full_corpus(parallel, expected)
     assert _max_shards_of_one_drive(parallel) > 1
 
-    # The same listing with no split: each partition is one serial shard.
     monkeypatch.setattr(parallel_listing, "MIN_FILES_TO_SPLIT", 10**9)
     own_mock_drive.reset_stats()
     serial = list_with_resume(own_mock_drive.build_connector())
@@ -240,7 +232,6 @@ def test_a_failed_call_stops_its_listing_threads(
     time.sleep(1.0)
     assert own_mock_drive.stats()["requests"] == requests_at_failure
     assert error.value is not None
-    # The call failed long before the listing was complete.
     assert own_mock_drive.list_calls() < 200
 
 
@@ -334,12 +325,9 @@ def test_a_shard_splits_again_after_a_bulk_upload_burst(
         "/_mock/corpus/touch", json={"count": 600}
     ).json()["file_ids"]
     burst = own_mock_drive.client.get(f"/_mock/corpus/files/{burst_ids[0]}").json()
-    # Drive gives modifiedTime to the millisecond.
     burst_ms = (
         datetime.fromisoformat(burst["file"]["modified_time"]).timestamp() * 1_000_000
     ) // 1000
-    # Files over more than two seconds after the burst, so a shard past the
-    # burst has a range wide enough to split.
     for _ in range(2):
         time.sleep(2.5)
         own_mock_drive.client.post(
@@ -393,8 +381,6 @@ def test_a_split_on_a_later_page_emits_each_file_once(
     that splits on a later page starts its sub-ranges at that time. The files
     it already kept at that time must not come a second time."""
     own_mock_drive.set_corpus(_SHARDED_CORPUS)
-    # Two bursts. The range after the first burst has files, so a shard in
-    # the first burst has a reason to split.
     for _ in range(2):
         own_mock_drive.client.post(
             "/_mock/corpus/touch", json={"count": 1500}
@@ -417,7 +403,6 @@ def test_a_split_on_a_later_page_emits_each_file_once(
         in_burst = len(times) == 1 and bool(shard.frontier_ids)
         if shard.page_token is None or not in_burst:
             if shard.skip_ids:
-                # A sub-range of a split that this test let through.
                 return try_split(self, shard, files)
             return parallel_listing._SplitRefusal.SHARD_CAP
         result = try_split(self, shard, files)
@@ -444,7 +429,6 @@ def test_a_nested_split_at_the_same_time_emits_each_file_once(
     """A sub-range that starts inside a burst skips the burst files its
     parent kept. If the sub-range splits again on a later page at that same
     time, its first sub-range must skip those files too."""
-    # Narrow sub-ranges, so a sub-range can split again.
     monkeypatch.setattr(parallel_listing, "MIN_SHARD_MS", 1)
     own_mock_drive.set_corpus(_SHARDED_CORPUS)
     for _ in range(2):
@@ -516,11 +500,8 @@ def test_a_new_window_start_lists_every_file_again(
 
     _, checkpoint = one_call(0, connector.build_dummy_checkpoint())
     assert checkpoint.has_more
-    # Stands in for the claims of the old listing: files that it reached by a
-    # path with no exact partition.
     checkpoint.retrieved_drive_file_ids = set(expected)
 
-    # The window start moves by one second: all files are still in the window.
     listed: list[str] = []
     while checkpoint.has_more:
         ids, checkpoint = one_call(1, checkpoint)
@@ -565,7 +546,6 @@ def test_files_shared_by_an_owner_whose_my_drive_fails_are_still_listed(
                     victim.append(shard.partition.key.lower())
                 is_victim = victim[0] == shard.partition.key.lower()
             if is_victim:
-                # Fail after the shared-with-user listings read their pages.
                 deadline = time.monotonic() + 30
                 while time.monotonic() < deadline:
                     with lock:
@@ -633,7 +613,6 @@ def test_shared_files_of_a_drive_that_fails_are_still_listed(
                     victim.append(shard.partition.key)
                 is_victim = victim[0] == shard.partition.key
             if is_victim:
-                # Fail after the shared-with-user listings read their pages.
                 deadline = time.monotonic() + 30
                 while time.monotonic() < deadline:
                     with lock:
@@ -721,7 +700,6 @@ def test_a_sparse_page_does_not_stop_later_splits(
             "shortcut_fraction": 0,
         }
     )
-    # Small bursts first: a page of the oldest files then crosses a gap.
     touched: set[str] = set()
     for count in (6, 6, 150, 150, 150, 150, 150, 150):
         touched.update(
@@ -730,7 +708,6 @@ def test_a_sparse_page_does_not_stop_later_splits(
             ).json()["file_ids"]
         )
         time.sleep(2.0)
-    # A later burst can move a file of an earlier one, so read the times now.
     times = {file_id: _modified_ms(own_mock_drive, file_id) for file_id in touched}
     per_burst: dict[int, int] = {}
     for ms in times.values():
@@ -790,10 +767,8 @@ def test_folder_listing_replaces_the_per_file_ancestor_walk(
     assert listing.failures == []
     _assert_full_corpus(listing, expected)
     node_ids = {node.raw_node_id for node in listing.nodes}
-    # Each node is yielded once, and its parent is a yielded node.
     assert len(node_ids) == len(listing.nodes)
     for node in listing.nodes:
         assert node.raw_parent_id is None or node.raw_parent_id in node_ids
-    # Most nodes come from the folder listings, not from files.get.
     assert len(set(reads)) == len(reads)
     assert len(reads) < len(node_ids) // 2

@@ -113,7 +113,6 @@ export function useChatSkills({
   builtIns: boolean;
 }): ChatSkillEntries {
   const { user } = useUser();
-  // When the last fetch started, from any trigger.
   const lastFetchRef = useRef(0);
   const { data, mutate } = useSWR<ChatSkill[]>(
     user ? SWR_KEYS.chatSkills : null,
@@ -234,9 +233,7 @@ export function useEntryPicker({
   onSelect,
 }: UseEntryPickerOptions): UseEntryPickerResult {
   const [session, setSession] = useState<PickerSession>(INITIAL_PICKER_SESSION);
-  // The latest session, which handlers read before React renders it.
   const sessionRef = useRef(session);
-  // The input and where its last input left the caret.
   const caretRef = useRef<{
     input: HTMLElement;
     node: Node;
@@ -261,8 +258,6 @@ export function useEntryPicker({
   const onInput = useCallback(
     (event: SyntheticEvent<HTMLElement>) => {
       if (!hasEntries) return;
-      // A paste, yank or drop is not typing, so like a caret move it closes
-      // an open picker and keeps an Esc suppression.
       if (
         event.nativeEvent instanceof InputEvent &&
         /^insertFrom(Paste|Yank|Drop)/.test(event.nativeEvent.inputType)
@@ -280,10 +275,6 @@ export function useEntryPicker({
           after: tail.slice(0, tail.search(/\s|$/)),
         };
       } else {
-        // Reading the text around the caret clones the DOM. Without a
-        // session, skip it unless the caret's word can hold the trigger: the
-        // word before the caret in its text node holds it, or the word can
-        // start in an earlier node.
         if (sessionRef.current.triggerIndex === null) {
           const caret = readCaret(input);
           if (!caret) return;
@@ -309,8 +300,6 @@ export function useEntryPicker({
       if (next.open) {
         const caret = readCaret(input);
         caretRef.current = caret && { input, ...caret };
-        // A textarea anchors at itself. A caret on an empty line has an
-        // empty rect, so it anchors at the input too.
         let rect = input.getBoundingClientRect();
         if (caret && !(input instanceof HTMLTextAreaElement)) {
           const range = document.createRange();
@@ -331,7 +320,6 @@ export function useEntryPicker({
     [hasEntries, trigger, filter, entries, commit]
   );
 
-  // Entries can change while open, for example on revalidation.
   useEffect(() => {
     const current = sessionRef.current;
     if (!current.open) return;
@@ -343,10 +331,6 @@ export function useEntryPicker({
     );
   }, [entries, filter, commit]);
 
-  // `selectionchange` follows every caret move, including the one an input
-  // makes, so only a caret that left the place where the last input put it
-  // ends the session. Text controls fire it at the element, so listen in the
-  // capture phase.
   useEffect(() => {
     if (!session.open) return;
     function handleSelectionChange() {
@@ -543,7 +527,6 @@ export function usePluginEnablement(
           toast.error(t("page.toasts.refreshFailed", { name: item.name }));
       });
     } catch (error) {
-      // Deleted elsewhere: the refreshed list drops it.
       if (isNotFoundError(error)) void refreshSkillLists(mutate);
       toast.error(
         describeError(
@@ -694,7 +677,6 @@ export function usePluginBulkSelection({
 }: PluginBulkSelectionOptions): PluginBulkSelection {
   const bulkCopy = useTranslations("skills.bulk");
   const pluginNounCopy = useTranslations("plugins.bulk");
-  // The strings that name the rows say "plugin" or "skill".
   const nounCopy = noun === "plugin" ? pluginNounCopy : bulkCopy;
   const listCopy = useTranslations("skills");
   const { mutate, cache } = useSWRConfig();
@@ -710,7 +692,6 @@ export function usePluginBulkSelection({
   const selectedItems = items
     .filter((item) => selectedIds.has(item.id))
     .map((item) => ({ ...item, enabled: enablement.enabledOf(item) }));
-  // A skill deleted elsewhere leaves the list but may stay in the selection.
   const listedSelectedIds = useMemo(
     () =>
       new Set(
@@ -718,15 +699,12 @@ export function usePluginBulkSelection({
       ),
     [items, selectedIds]
   );
-  // Snapshotted on open: the selection clears when the delete lands, while
-  // the card still fades out.
   const [deleteTargets, setDeleteTargets] = useState<CustomSkill[]>([]);
   const canShareSelected =
     selectedItems.length > 0 && selectedItems.every(canShareSkill);
   // A row toggle still in flight must settle before a bulk action may race it.
   const locked =
     busy || selectedItems.some((item) => enablement.isPending(item.id));
-  // Delete races only a toggle of the skills it deletes, not of the selection.
   const deleteLocked =
     busy || deleteTargets.some((item) => enablement.isPending(item.id));
 
@@ -734,7 +712,6 @@ export function usePluginBulkSelection({
     action: BulkPluginAction,
     sharing?: PluginShareUpdatePayload
   ) {
-    // Delete acts on exactly the skills its confirm listed.
     const targets = action === "delete" ? deleteTargets : selectedItems;
     if (action === "delete" ? deleteLocked : locked) return;
     if (targets.length === 0) return;
@@ -748,12 +725,10 @@ export function usePluginBulkSelection({
           : { action, skill_ids }
       );
       if (action === "delete") {
-        // A row delete may target a skill outside the selection.
         const deleted = new Set(result.succeeded);
         setSelectedIds(
           (current) => new Set([...current].filter((id) => !deleted.has(id)))
         );
-        // Drop the deleted skills now, so a failed refresh does not show them.
         await mutate<SkillsList>(
           SWR_KEYS.userSkills,
           (current) =>
@@ -787,14 +762,12 @@ export function usePluginBulkSelection({
             count: result.succeeded.length,
           })
         );
-      // The report sits at the top of the list, out of view of a row menu.
       if (result.failed.length)
         toast.error(
           nounCopy(action === "delete" ? "deleteFailure" : "partialFailure", {
             count: result.failed.length,
           })
         );
-      // Another action's dialog may have opened while this one ran.
       if (action === "share") setSharingOpen(false);
       if (action === "delete") deleteModal.toggle(false);
       if (!(await refreshSkillListsChecked(mutate, cache)))

@@ -51,7 +51,6 @@ export const CheckboxField: React.FC<CheckboxFieldProps> = ({
         disabled={disabled}
         {...props}
       />
-      {/* Pointer convenience only — the checkbox is keyboard reachable. */}
       <div className="flex flex-col" role="presentation" onClick={handleClick}>
         <label
           id={labelId}

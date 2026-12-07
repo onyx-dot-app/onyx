@@ -16,11 +16,9 @@ def set_kg_config_settings(kg_config_settings: KGConfigSettings) -> None:
 def get_kg_config_settings() -> KGConfigSettings:
     kv_store = get_kv_store()
     try:
-        # refresh cache True until beta is over as we may manually update the config in the db
         stored_config = kv_store.load(KV_KG_CONFIG_KEY, refresh_cache=True)
         return KGConfigSettings.model_validate(stored_config or {})
     except KvKeyNotFoundError:
-        # Default to empty kg config if no config have been set yet
         logger.debug("No kg config found in KV store for key: %s", KV_KG_CONFIG_KEY)
         return KGConfigSettings()
     except Exception as e:
@@ -46,7 +44,7 @@ def enable_kg(enable_req: EnableKGConfigRequest) -> None:
     kg_config_settings.KG_COVERAGE_START = enable_req.coverage_start.strftime(
         "%Y-%m-%d"
     )
-    kg_config_settings.KG_MAX_COVERAGE_DAYS = 10000  # TODO: revisit after public beta
+    kg_config_settings.KG_MAX_COVERAGE_DAYS = 10000
 
     validate_kg_settings(kg_config_settings)
     set_kg_config_settings(kg_config_settings)

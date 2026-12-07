@@ -42,15 +42,10 @@ from shared_configs.contextvars import get_current_tenant_id
 
 _SOURCE = DocumentSource.CONFLUENCE
 _PREFIX = "prune-indexing-start-"
-# Linked to the pair before the prune. The listing yields none of them.
 _SPACE = f"{_PREFIX}space"
-# An unchanged parent page. A document updated after the start lies under it.
 _PARENT_PAGE = f"{_PREFIX}parent-page"
-# Live at the source, but holds no document updated after the start.
 _IDLE_FOLDER = f"{_PREFIX}idle-folder"
-# Deleted at the source. The kept document was in it before.
 _GONE_FOLDER = f"{_PREFIX}gone-folder"
-# The parent of the node that the listing yields.
 _OTHER_SPACE = f"{_PREFIX}other-space"
 _LINKED_PARENTS = {
     _SPACE: None,
@@ -59,11 +54,8 @@ _LINKED_PARENTS = {
     _GONE_FOLDER: _SPACE,
     _OTHER_SPACE: None,
 }
-# Yielded by the listing.
 _NEW_FOLDER = f"{_PREFIX}new-folder"
-# Listed by the dated listing, under _PARENT_PAGE.
 _KEPT_DOC = f"{_PREFIX}kept-doc"
-# Stored naive, as the connector table stores it.
 _INDEXING_START = datetime(2025, 1, 1)
 
 
@@ -149,8 +141,6 @@ def cc_pair(
         credential_id=credential.id,
         commit=True,
     )
-    # The stored parent is out of date: the document moved out of the folder
-    # before the folder was deleted.
     db_session.add(
         Document(
             id=_KEPT_DOC,
@@ -242,12 +232,7 @@ def test_dated_prune_keeps_yielded_nodes_and_ancestors_of_kept_documents(
 ) -> None:
     connector = _run_prune(cc_pair, monkeypatch)
 
-    # The same conversion as the indexing run.
     assert connector.starts == [_INDEXING_START.timestamp()]
-    # _PARENT_PAGE and _SPACE were not yielded, but the kept document lies
-    # under them. _OTHER_SPACE is an ancestor of the yielded node.
-    # _IDLE_FOLDER holds no kept document. _GONE_FOLDER is gone from the
-    # source, although the kept document's stored parent still names it.
     assert _linked_raw_ids(db_session, cc_pair) == {
         _SPACE,
         _PARENT_PAGE,
@@ -265,5 +250,4 @@ def test_full_prune_keeps_only_yielded_nodes(
     connector = _run_prune(cc_pair, monkeypatch)
 
     assert connector.starts == [None]
-    # A full listing yields every live node, so only the yielded one stays.
     assert _linked_raw_ids(db_session, cc_pair) == {_NEW_FOLDER}

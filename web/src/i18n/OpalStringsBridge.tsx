@@ -17,7 +17,6 @@ export default function OpalStringsBridge({
   const t = useTranslations("opal");
   const locale = useLocale();
   const strings = useMemo<OpalStrings>(() => {
-    // Counts such as "1234~1250" are identifiers, so no grouping separators.
     const digits = new Intl.NumberFormat(locale, { useGrouping: false });
     return {
       close: t("common.close"),

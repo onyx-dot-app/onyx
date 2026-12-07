@@ -10,12 +10,8 @@ import SvgSlash from "@/icons/slash";
 interface ActionLineItemProps {
   tool: ToolSnapshot;
   isPreferred: boolean;
-  // Switched off in this user's agent preferences, not unavailable: the row stays tappable.
   isDisabled: boolean;
-  // Assigned to the agent, but its backend integration isn't configured right now — the row is
-  // inert (no toggle) unless it's already preferred, which stays tappable so it can be deselected.
   isUnavailable: boolean;
-  // Non-null on the row that owns the source sub-view (internal search).
   sourceCounts: { enabled: number; total: number } | null;
   onPreferenceToggle: () => void;
   onToggleEnabled: () => void;
@@ -45,7 +41,6 @@ export function ActionLineItem({
     }
     if (isDisabled) onToggleEnabled();
     onPreferenceToggle();
-    // Preferring search is when its sources matter, so drill in instead of dismissing.
     if (hasSources && !isPreferred) onOpenSources();
     else onClose();
   }
@@ -69,12 +64,7 @@ export function ActionLineItem({
       sizePreset="main-ui"
       variant="section"
       disabled={blocked}
-      /*
-       * Not LineItemButton's `selected`: its tint is the sheet surface's own token, so a preferred
-       * row would look identical to an unpreferred one.
-       */
       className={isPreferred ? "bg-background-tint-02" : undefined}
-      // Mobile Text has no strikethrough (web's off-state), so an off/unavailable tool reads muted.
       color={
         isDisabled || (isUnavailable && !isPreferred) ? "muted" : "default"
       }
@@ -87,9 +77,6 @@ export function ActionLineItem({
             </Text>
           ) : null}
 
-          {/* Shown whenever the tool is usable — touch has no hover to reveal it on like web
-              does, so it can't be hidden until tapped. Hidden when unavailable: there's nothing
-              to enable until it's configured. */}
           {!isUnavailable ? (
             <Button
               icon={SvgSlash}

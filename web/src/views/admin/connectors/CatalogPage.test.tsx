@@ -22,8 +22,6 @@ jest.mock("@/lib/playground/hooks", () => ({
     isLoading: false,
   }),
 }));
-// The playground notice renders as Opal markdown. Under Jest, react-markdown's
-// default export loads as a module object, so render the source text as is.
 jest.mock("react-markdown", () => ({
   __esModule: true,
   default: ({ children }: { children?: string }) => children ?? null,
@@ -39,8 +37,6 @@ describe("CatalogPage at the playground's connector cap", () => {
   });
 
   it("keeps a source with a federated setup open", () => {
-    // Its form links to the federated setup, which adds no connector, and
-    // refuses an indexed connector itself.
     render(<CatalogPage />);
     const buttons = screen.getAllByRole("button", { name: "Connect Slack" });
     for (const button of buttons) expect(button).toBeEnabled();

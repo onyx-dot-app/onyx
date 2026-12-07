@@ -30,7 +30,6 @@ def write_chunks_to_vector_db_with_backoff(
     vector DB interface assumes that all chunks for a single document are present. The
     chunks must also be in contiguous batches
     """
-    # first try to write the chunks to the vector db
     try:
         return (
             document_index.index(
@@ -40,8 +39,6 @@ def write_chunks_to_vector_db_with_backoff(
             [],
         )
     except OpenSearchIndexWriteBlockedError as e:
-        # A block rejects every document alike, so a per-doc retry only
-        # repeats the same rejection once per document.
         with sentry_sdk.new_scope() as scope:
             scope.set_tag("stage", "vector_db_write")
             scope.set_tag("tenant_id", tenant_id)
@@ -54,23 +51,12 @@ def write_chunks_to_vector_db_with_backoff(
         )
         return [], _fail_all_documents(make_chunks(), e)
     except Exception as e:
-        # The batch write failing just means we fall back to the per-doc
-        # retry loop below. It's only a real failure if the per-doc retry
-        # also fails — that path already logs/captures to Sentry per doc.
-        # Use warning here so a transient OpenSearch response timeout on
-        # the bulk write doesn't ship an event for every indexing batch.
-        # (urllib3 surfaces this as ReadTimeoutError because it has no
-        # separate write-timeout class; the client has already sent the
-        # bulk request and is waiting on OpenSearch's response, which is
-        # where the 60s read timeout fires when the server is slow to
-        # finish the bulk index.)
         logger.warning(
             "Failed to write chunk batch to vector db. Trying individual docs. Batch error: %s: %s",
             type(e).__name__,
             e,
         )
 
-        # wait a couple seconds just to give the vector db a chance to recover
         time.sleep(2)
 
     insertion_records: list[DocumentInsertionRecord] = []

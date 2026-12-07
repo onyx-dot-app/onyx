@@ -60,21 +60,14 @@ logger = setup_logger()
 TRANSCRIPT_DOCUMENT_ID_PREFIX = "teams-transcript:"
 
 ATTRIBUTED_FORMAT = "text/vtt"
-# The only way to ask for a transcript without speakers: the $format parameter
-# does not accept this type.
 UNATTRIBUTED_FORMAT = "application/vnd.microsoft.graph.transcript+text"
 
-# Graph's inner error codes. Branch on these, the messages change.
 TRANSCRIPT_ACCESS_DISABLED_CODE = "GraphAccessToTranscriptsDisabled"
 SPEAKER_ATTRIBUTION_DISABLED_CODE = "SpeakerAttributionNotAllowed"
-# A missing application access policy has no code of its own, only its text:
-# the first is how a meeting record is refused, the second a transcript's content.
 ACCESS_POLICY_MESSAGES = (
     "application access policy",
     "not allowed to perform operations on the user",
 )
-# Graph names a missing grant in the message, so a 403 without such words is
-# not a permissions problem.
 PERMISSION_MESSAGES = (
     "missing role permissions",
     "insufficient privileges",
@@ -82,9 +75,6 @@ PERMISSION_MESSAGES = (
 )
 
 TRANSCRIPT_PAGE_SIZE = 50
-# Graph walks the listing newest first in slices of about 35 days, about 2
-# seconds each with or without transcripts, and answers 404 past the 13th from
-# now. Six months keeps a walk short, and every walk shares it so pruning agrees.
 TRANSCRIPT_LOOKBACK_S = 183 * 24 * 60 * 60
 
 _BLANK_LINE_RE = re.compile(r"\n[ \t]*\n")
@@ -293,13 +283,8 @@ def transcript_access(
     )
 
 
-# A listing costs about 2 seconds for every month it reaches back, and the
-# connector form waits 10. A refusal answers the same inside a window, so the
-# setup check asks for recent transcripts only.
 _TRANSCRIPT_PROBE_WINDOW_S = 30 * 24 * 60 * 60
 
-# Only a transcript's own read is retried from the errors list, so only its
-# failure says so.
 _RETRY_FROM_ERRORS = (
     " Retry it from the connector's errors list once Microsoft serves it again."
 )
@@ -384,8 +369,6 @@ class TranscriptSource(OrganizerSource):
         access policy all answer on these calls. An empty listing proves the
         listing grant alone, which is enough to run."""
         if self._covers_every_user:
-            # The check probes one user, so a policy that covers a group rather
-            # than the tenant passes here and refuses users at index time.
             logger.warning(
                 "Include Meeting Transcripts has no organizers configured, so it "
                 "reads every enabled user with a Teams license. The application "
@@ -410,9 +393,6 @@ class TranscriptSource(OrganizerSource):
             if unexplained_refusal(e):
                 if transcript is None:
                     raise UnexpectedValidationError(_transcript_refusal(e))
-                # The listing answered, so setup is fine. Indexing records a
-                # refused transcript as a failed document and a refused meeting
-                # as organizer-only.
                 logger.warning(_transcript_refusal(e))
                 return
             if status(e) in (401, 403):
@@ -431,9 +411,6 @@ class TranscriptSource(OrganizerSource):
         A refused listing is one recorded failure for the organizer, since the
         access policy is granted per user, except the tenant-wide setting that
         turns transcript export off, which no other organizer escapes."""
-        # Documents flow page by page. A document read records its own 403 or
-        # 404, so what reaches this handler is a refused listing or an error
-        # too general to blame on the organizer.
         try:
             for transcript in fetch_transcripts(
                 self._session.graph(), organizer.id, start, end
@@ -495,8 +472,6 @@ class TranscriptSource(OrganizerSource):
             meeting.start if meeting and meeting.start else transcript.created
         ).date()
         title = (meeting.subject if meeting else None) or f"Teams meeting on {when}"
-        # The slim walk lists every transcript, so an empty one still needs a
-        # document or its old text would outlive it.
         text = transcript_text(content, attributed) or title
         return Document(
             id=transcript_document_id(organizer.id, transcript.id),
@@ -553,8 +528,6 @@ class TranscriptSource(OrganizerSource):
                 None
             )
             try:
-                # Graph pages the listing, so it stops once every wanted
-                # transcript is found rather than holding the whole lookback.
                 for transcript in fetch_transcripts(
                     graph_client, organizer_id, None, None
                 ):
@@ -563,7 +536,6 @@ class TranscriptSource(OrganizerSource):
                     if len(listed) == len(wanted_ids):
                         break
             except (requests.RequestException, GraphRetriesExhausted) as e:
-                # Transcripts found before the refused page are still read.
                 listing_error = e
             for failure, transcript_id in wanted:
                 transcript = listed.get(transcript_id)
@@ -620,8 +592,6 @@ class TranscriptSource(OrganizerSource):
         except requests.HTTPError as e:
             if transcripts_disabled(e):
                 raise ConnectorValidationError(_TRANSCRIPTS_DISABLED) from e
-            # A refusal with no cause is Microsoft's and passes lost_access, so
-            # the walk fails rather than prune transcripts the app can still read.
             if unexplained_refusal(e) or not listing.lost_access(e):
                 raise
             logger.warning(

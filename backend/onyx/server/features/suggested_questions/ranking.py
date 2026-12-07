@@ -82,7 +82,6 @@ def get_suggestions(
         try:
             record = record_requested(user.id, now)
         except Exception:
-            # The run is queued; only the "preparing" hint is lost.
             logger.warning(
                 "Suggested questions: could not record the request", exc_info=True
             )
@@ -129,7 +128,6 @@ def pick_questions(
     page is open and changes on the next load."""
     # TODO(ENG-4481): rank by use-case fit once the company use case is stored.
     rng = random.Random(seed)  # noqa: S311 - a shuffle, not a secret
-    # A fixed order first: shelf order can change between polls.
     mine = sorted(private, key=lambda q: q.id)
     everyone = sorted(shared, key=lambda q: q.id)
     rng.shuffle(mine)

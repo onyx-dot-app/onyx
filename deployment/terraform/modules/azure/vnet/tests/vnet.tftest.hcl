@@ -1,5 +1,3 @@
-# Plans the module against a mocked provider, so these run without an Azure
-# subscription or credentials. Run with `terraform test` from the module directory.
 
 mock_provider "azurerm" {}
 

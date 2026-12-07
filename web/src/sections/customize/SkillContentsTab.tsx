@@ -100,7 +100,6 @@ export default function SkillContentsTab({
   const versionsCopy = useTranslations("skills.modals.versions");
   const { describeError } = useSkillLimitCopy();
   const format = useFormatter();
-  // Unset: the source while editing, the rendered text otherwise.
   const [chosenMode, setMode] = useState<InstructionsDisplayMode | null>(null);
   const mode = chosenMode ?? (editing ? "raw" : "rendered");
   const [base, setBase] = useState<EditBase | null>(null);
@@ -110,7 +109,6 @@ export default function SkillContentsTab({
   const [preparing, setPreparing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [stale, setStale] = useState(false);
-  // Paths a save uploaded, so a retry can still remove one of them.
   const uploadedPaths = useRef<Set<string>>(new Set());
   // A save that ends after the user left must not navigate back here.
   const mounted = useRef(true);
@@ -180,8 +178,6 @@ export default function SkillContentsTab({
   }
 
   function reload(): void {
-    // Staged files are dropped with the text: they were based on the version
-    // that was refused. A failed load keeps them for another Reload.
     void onSaved().then((loaded) => {
       if (loaded) reset();
       else toast.error(t("reloadFailed"));
@@ -194,7 +190,6 @@ export default function SkillContentsTab({
       return;
     }
     setAdded((current) => [...current, upload]);
-    // A new file replaces a saved one that was marked for removal.
     const paths = new Set(uploadPaths(upload));
     setRemoved(
       (current) => new Set([...current].filter((path) => !paths.has(path)))
@@ -237,7 +232,6 @@ export default function SkillContentsTab({
         };
         setBase(saved);
       }
-      // A staged file that was removed again is not uploaded.
       const uploads = added.filter((upload) =>
         uploadPaths(upload).some((path) => !removed.has(path))
       );
@@ -270,11 +264,8 @@ export default function SkillContentsTab({
       }
       toast.success(skillCopy("editor.toasts.saved", { name: detail.name }));
       if (mounted.current) stopEditing();
-      // The rest of the page shows the saved skill even after the user left.
       await onSaved();
     } catch (error) {
-      // The steps that finished are kept; Save tries only the rest. The page
-      // shows the version and files those steps saved.
       if (versionId !== base.versionId) await onSaved();
       if (isSkillVersionStale(error)) setStale(true);
       else

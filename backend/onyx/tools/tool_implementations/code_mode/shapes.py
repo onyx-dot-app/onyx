@@ -29,7 +29,6 @@ from onyx.tools.tool_implementations.code_mode.tool_search import (
 )
 from onyx.tools.tool_implementations.utils import output_chars_from_tokens
 
-# How long a call waits for the cell before it returns the output so far.
 DEFAULT_EXECUTE_YIELD_MS = 30_000
 MAX_EXECUTE_YIELD_MS = 120_000
 DEFAULT_WAIT_YIELD_MS = 15_000
@@ -144,7 +143,6 @@ class ProgramFunction(NamedTuple):
     """A host function that programs await, as its stub declares it."""
 
     name: str
-    # The stub after `async def <name>`: the signature and the docstring.
     signature: str
 
     @property
@@ -159,7 +157,6 @@ class SearchHost:
     def __init__(self, index: ToolIndex, limit_argument: str) -> None:
         self._index = index
         self._limit_argument = limit_argument
-        # The sandbox binds a program's call to this signature.
         self.__signature__ = inspect.Signature(
             [
                 inspect.Parameter("query", inspect.Parameter.POSITIONAL_OR_KEYWORD),
@@ -189,15 +186,10 @@ class CodeModeShape(NamedTuple):
     run_name: str
     wait_name: str
     run_arguments: type[ToolArguments[RunRequest]]
-    # The run argument that bounds how long a call waits for the program.
     run_yield_argument: str
     wait_arguments: type[ToolArguments[WaitRequest]]
-    # The program function that searches the deferred functions, and the
-    # name of its argument that bounds the number of matches.
     search_name: str
     search_limit_argument: str
-    # The program function that describes one function by name, when the
-    # shape has one.
     describe: ProgramFunction | None
 
     @property
@@ -226,7 +218,6 @@ OPENAI_CODE_MODE = CodeModeShape(
     search_limit_argument="limit",
     describe=None,
 )
-# The shape Claude models are trained on.
 CLAUDE_CODE_MODE = CodeModeShape(
     run_name=EXECUTE_CODE_TOOL_NAME,
     wait_name=POLL_TOOL_NAME,
@@ -249,12 +240,9 @@ CODE_MODE_SHAPES: Mapping[ToolFamily, CodeModeShape] = {
     ToolFamily.CLAUDE: CLAUDE_CODE_MODE,
 }
 
-# The names of each operation across the shapes: a chat's history can hold
-# calls of every shape.
 RUN_TOOL_NAMES = frozenset(shape.run_name for shape in CODE_MODE_SHAPES.values())
 WAIT_TOOL_NAMES = frozenset(shape.wait_name for shape in CODE_MODE_SHAPES.values())
 CODE_MODE_TOOL_NAMES = RUN_TOOL_NAMES | WAIT_TOOL_NAMES
-# Globals that the search and describe functions give programs.
 PROGRAM_SEARCH_NAMES = frozenset(
     {
         TOOL_MATCH_TYPE,

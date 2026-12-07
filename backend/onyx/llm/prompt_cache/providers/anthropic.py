@@ -10,7 +10,6 @@ from onyx.llm.model_request import ChatCompletionMessage, UserMessage
 from onyx.llm.prompt_cache.providers.base import PromptCacheProvider
 from onyx.llm.prompt_cache.utils import prepare_messages_with_cacheable_transform
 
-# The lifetime of an ephemeral cache entry, which each read renews.
 EPHEMERAL_CACHE_LIFETIME_SECONDS = 300
 
 
@@ -70,7 +69,6 @@ def _add_anthropic_cache_control(
         ),
         0,
     )
-    # Prioritize growing history when caller markers leave limited space.
     boundaries = [len(result) - 1, 0]
     if latest_user > 0:
         boundaries.append(latest_user - 1)

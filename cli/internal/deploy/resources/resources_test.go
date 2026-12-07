@@ -9,7 +9,7 @@ import (
 
 func TestDockerInfoMemoryMB(t *testing.T) {
 	cases := map[string]int{
-		"Total Memory: 7.667GiB":                     7851, // 7.667 * 1024
+		"Total Memory: 7.667GiB":                     7851,
 		" Total Memory: 512MiB":                      512,
 		"Kernel Version: 6.1\n Total Memory: 2GiB\n": 2048,
 		"no memory line":                             0,
@@ -76,7 +76,6 @@ func TestDiskAvailableGBOnCwd(t *testing.T) {
 	if got < 0 {
 		t.Skip("disk space unknown in this environment")
 	}
-	// Sanity only: a working checkout has some free space.
 	if got == 0 && !strings.Contains(t.Name(), "full-disk") {
 		t.Logf("0GB free reported — plausible on a nearly full disk")
 	}

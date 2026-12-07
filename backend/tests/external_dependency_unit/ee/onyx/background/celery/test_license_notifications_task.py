@@ -29,8 +29,6 @@ pytestmark = pytest.mark.usefixtures("db_session", "tenant_context")
 def _fake_payload(expires_in_days: int = 25, self_renewing: bool = False) -> MagicMock:
     payload = MagicMock()
     payload.expires_at = datetime.now(timezone.utc) + timedelta(days=expires_in_days)
-    # Explicit: bare MagicMock attributes are truthy, which would read as a
-    # self-renewing trial and suppress the warning ladder.
     payload.ends_with_trial = False
     payload.self_renewing = self_renewing
     return payload

@@ -9,7 +9,6 @@ function basename(uri: string): string {
   return last.length > 0 ? decodeURIComponent(last) : "file";
 }
 
-// No MIME allowlist (web has none); the backend rejects unsupported types.
 export async function pickDocuments(): Promise<NormalizedAsset[]> {
   const result = await DocumentPicker.getDocumentAsync({
     multiple: true,
@@ -24,10 +23,8 @@ export async function pickDocuments(): Promise<NormalizedAsset[]> {
   }));
 }
 
-// quality:1 avoids re-encoding, so the reported size stays stable for the file key.
 export async function pickImages(): Promise<NormalizedAsset[]> {
   const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-  // Distinct from cancel (which returns []) so the caller can surface it.
   if (!permission.granted) {
     throw new Error(
       "Photo library access was denied. Enable it in Settings to add photos.",

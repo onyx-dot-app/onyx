@@ -68,7 +68,6 @@ def test_env_unset_cli_not_passed_falls_back_to_celery_default(
     monkeypatch.delenv("LOG_LEVEL", raising=False)
     _clean_argv(monkeypatch)
 
-    # Celery would pass its own default here when --loglevel is absent.
     app_base.on_setup_logging(
         loglevel=logging.WARNING,
         logfile=None,
@@ -87,7 +86,7 @@ def test_env_set_cli_not_passed_env_wins(
     _clean_argv(monkeypatch)
 
     app_base.on_setup_logging(
-        loglevel=logging.WARNING,  # Celery default; should be ignored
+        loglevel=logging.WARNING,
         logfile=None,
         format="",
         colorize=False,
@@ -104,7 +103,7 @@ def test_env_empty_string_falls_back_to_info(
     _clean_argv(monkeypatch)
 
     app_base.on_setup_logging(
-        loglevel=logging.WARNING,  # Celery default; should be ignored
+        loglevel=logging.WARNING,
         logfile=None,
         format="",
         colorize=False,
@@ -180,11 +179,6 @@ def test_env_loglevel_case_insensitive(
 
     assert logging.getLogger().level == logging.WARNING
     assert app_base.task_logger.level == logging.WARNING
-
-
-# Direct tests of the resolver helper so we can assert on the human-readable
-# source string without fighting on_setup_logging clearing root_logger.handlers
-# (which kills pytest's caplog handler).
 
 
 def test_resolve_unrecognized_env_loglevel_falls_back_to_info(

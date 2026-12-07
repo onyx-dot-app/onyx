@@ -9,8 +9,6 @@ export function normalizeOnyxDomain(domain) {
   return trimmed || DEFAULT_ONYX_DOMAIN;
 }
 
-// Managed storage is populated by enterprise policy (see managed_schema.json).
-// It is read-only and takes precedence over anything the user sets locally.
 async function getManaged(keys) {
   if (!chrome.storage.managed) return {};
   try {
@@ -61,8 +59,6 @@ export function setOnyxDomain(domain, callback) {
   );
 }
 
-// Returns undefined when the user has never chosen, so callers can fall back
-// to their own default.
 export async function getUseOnyxAsDefaultNewTab() {
   const managed = await getManaged(
     CHROME_SPECIFIC_STORAGE_KEYS.USE_ONYX_AS_DEFAULT_NEW_TAB

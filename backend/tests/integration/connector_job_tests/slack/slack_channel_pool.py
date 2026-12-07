@@ -28,18 +28,10 @@ from tests.integration.connector_job_tests.slack.slack_api_utils import (
 
 _POOL_CHANNEL_PREFIX = "onyx-test-pool"
 _LOCK_CHANNEL_NAME = f"{_POOL_CHANNEL_PREFIX}-locks"
-# Longer than the CI step timeout, so a claim only expires after its run is gone.
 _CLAIM_TTL_SECONDS = 30 * 60
-# Time for a concurrent claim to show in the lock channel history.
 _CLAIM_SETTLE_SECONDS = 3.0
-# Upper bound on concurrent runs per workspace. All runs share one Slack app's rate
-# limits, and at about 9 concurrent runs every call got a 429. Other runs wait for a slot.
 _MAX_POOL_SLOTS = 3
-# Each waiting run reads the lock channel once per wait, which counts against the
-# conversations.history rate limit that the running tests also use.
 _ALL_SLOTS_BUSY_WAIT_SECONDS = 30.0
-# A claim is held for one test (usually 1-3 minutes), so this queues a run behind
-# several full turns of the pool.
 _CLAIM_TIMEOUT_SECONDS = 10 * 60
 
 
@@ -86,7 +78,6 @@ def _get_or_create_channel(
     except SlackApiError as e:
         if slack_error_code(e) != SlackApiErrorCode.NAME_TAKEN:
             raise
-    # Another run created the channel after our listing.
     if not (channel := _find_channel(slack_client, name)):
         raise RuntimeError(f"Slack channel '{name}' exists but is not visible")
     return channel
@@ -156,8 +147,6 @@ def _try_claim_slot(
         channel=lock_channel_id, text=claim.model_dump_json()
     )
     posted = PostedClaim(claim=claim, ts=response["ts"])
-    # Until the caller owns the claim, release it on any failure, so it does not
-    # hold one of the few slots until the TTL.
     try:
         time.sleep(_CLAIM_SETTLE_SECONDS)
         winner = _winning_claims(_read_live_claims(slack_client, lock_channel_id)).get(
@@ -177,7 +166,6 @@ def _claim_free_slot(slack_client: WebClient, lock_channel_id: str) -> PostedCla
     deadline = time.monotonic() + _CLAIM_TIMEOUT_SECONDS
     while time.monotonic() < deadline:
         busy_slots = _winning_claims(_read_live_claims(slack_client, lock_channel_id))
-        # Lowest free slot first keeps the pool as small as the peak concurrency.
         for slot in range(_MAX_POOL_SLOTS):
             if slot in busy_slots:
                 continue

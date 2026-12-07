@@ -210,7 +210,6 @@ export function readWaitingToolRequests(
           multiModel,
         });
     }
-    // A stable sort keeps packet order within a turn.
     waiting.push(...found.sort((a, b) => a.turnIndex - b.turnIndex));
   }
   let multiModelQuestion: number | null = null;
@@ -275,7 +274,6 @@ export function decidedStatus(
     : "approved";
 }
 
-// A nudge whose card is not on screen is dropped instead of firing later.
 const NUDGE_TTL_MS = 2000;
 let lastNudgeSeq = 0;
 

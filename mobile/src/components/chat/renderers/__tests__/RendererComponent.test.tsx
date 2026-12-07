@@ -72,7 +72,6 @@ describe("RendererComponent", () => {
     expect(captured).toHaveLength(1);
     expect(captured![0].icon).toBeNull();
     expect(captured![0].status).toBeNull();
-    // No renderer ran, so the markdown stub was never invoked.
     expect(mockMarkdownContent).toBeNull();
   });
 });

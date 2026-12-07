@@ -39,11 +39,6 @@ LABEL_COMPONENT = "onyx.app/component"
 LABEL_COMPONENT_VALUE = "craft-sandbox"
 LABEL_USER_ID = "onyx.app/user-id"
 
-# Egress proxy file paths inside the sandbox container. Matched by
-# ``firewall-init.sh``: ``CA_SRC`` defaults to ``/sandbox-ca/ca.crt`` and
-# ``CA_DST`` to ``/etc/ssl/sandbox/ca-bundle.crt``. The bundle dir lives in the
-# container's writable layer (not a separate volume) since only the init step
-# writes to it and only the agent reads it.
 PROXY_CA_SOURCE_DIR = "/sandbox-ca"
 _PROXY_CA_BUNDLE_DIR = "/etc/ssl/sandbox"
 PROXY_CA_BUNDLE_FILE = f"{_PROXY_CA_BUNDLE_DIR}/ca-bundle.crt"
@@ -103,8 +98,6 @@ def build_sandbox_labels(
     return labels
 
 
-# Sandbox should reach loopback directly; everything else (api server included)
-# goes through the proxy. Node needs the bracketed "[::1]" form to bypass the proxy for IPv6 loopback.
 _NO_PROXY_LIST = "127.0.0.1,localhost,::1,[::1]"
 
 
@@ -123,22 +116,18 @@ def proxy_env_vars(
     """
     proxy_url = f"http://{sandbox_proxy_host}:{SANDBOX_PROXY_PORT}"
     return {
-        # firewall-init.sh contract.
         "SANDBOX_PROXY_HOST": sandbox_proxy_host,
         "SANDBOX_PROXY_PORT": str(SANDBOX_PROXY_PORT),
         "SANDBOX_PROXY_BOOTSTRAP_MODE": "entrypoint",
         "SANDBOX_PROXY_CA_BUNDLE_SRC": f"{PROXY_CA_SOURCE_DIR}/ca.crt",
         "SANDBOX_PROXY_CA_BUNDLE_DST": PROXY_CA_BUNDLE_FILE,
-        # Agent-side proxy + CA wiring.
         "HTTPS_PROXY": proxy_url,
         "HTTP_PROXY": proxy_url,
         "https_proxy": proxy_url,
         "http_proxy": proxy_url,
         "NO_PROXY": _NO_PROXY_LIST,
         "no_proxy": _NO_PROXY_LIST,
-        # Node's built-in fetch ignores HTTPS_PROXY without this.
         "NODE_USE_ENV_PROXY": "1",
-        # SDK-specific CA env vars for libs that bypass /etc/ssl/certs.
         "NODE_EXTRA_CA_CERTS": PROXY_CA_BUNDLE_FILE,
         "REQUESTS_CA_BUNDLE": PROXY_CA_BUNDLE_FILE,
         "SSL_CERT_FILE": PROXY_CA_BUNDLE_FILE,
@@ -169,7 +158,6 @@ class DockerSandboxOps:
                 return
 
             image_tag: str | None = None
-            # Digest refs use ``@sha256:...``; do not parse that colon as a tag.
             if "@" not in self._image:
                 image_name = self._image.rsplit("/", 1)[-1]
                 image_tag = (
@@ -219,8 +207,6 @@ class DockerSandboxOps:
         except NotFound:
             pass
         logger.info("Creating sandbox network: %s.", self._network_name)
-        # Plain bridge (internal=False) — agent needs public internet; host
-        # DOCKER-USER chain handles IMDS blocking.
         self._docker.networks.create(
             self._network_name,
             driver="bridge",

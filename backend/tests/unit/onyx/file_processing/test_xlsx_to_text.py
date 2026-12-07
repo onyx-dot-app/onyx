@@ -29,10 +29,6 @@ def _make_xlsx(sheets: dict[str, list[list[str]]]) -> io.BytesIO:
 
 class TestXlsxToText:
     def test_formula_strings_are_not_indexed(self) -> None:
-        # Workbooks are read with data_only=True: cached calculated values are
-        # extracted instead of formula source. A cell whose formula was never
-        # evaluated by a spreadsheet app has no cached value and is omitted —
-        # the accepted tradeoff for not indexing raw "=SUM(...)" strings.
         wb = openpyxl.Workbook()
         ws = cast(Worksheet, wb.active)
         ws.append(["Total", "=SUM(B2:B10)"])
@@ -71,7 +67,6 @@ class TestXlsxToText:
             }
         )
         result = xlsx_to_text(xlsx)
-        # TEXT_SECTION_SEPARATOR is "\n\n"
         assert "\n\n" in result
         parts = result.split("\n\n")
         assert any("a" in p for p in parts)
@@ -123,7 +118,6 @@ class TestXlsxToText:
         )
         result = xlsx_to_text(xlsx)
         lines = [line for line in result.strip().split("\n") if line.strip()]
-        # 4 empty rows capped to 2, so: header + 2 empty + data = 4 lines
         assert len(lines) == 4
         assert "header" in lines[0]
         assert "data" in lines[-1]
@@ -141,10 +135,7 @@ class TestXlsxToText:
         result = xlsx_to_text(xlsx)
         lines = [line for line in result.strip().split("\n") if line.strip()]
         assert len(lines) == 2
-        # Each row should have 4 fields (a + 2 empty + b), not 5
-        # csv format: a,,,b (3 commas = 4 fields)
         first_line = lines[0].strip()
-        # Count commas to verify column reduction
         assert first_line.count(",") == 3
 
     def test_short_empty_runs_kept(self) -> None:
@@ -161,7 +152,6 @@ class TestXlsxToText:
         )
         result = xlsx_to_text(xlsx)
         lines = [line for line in result.strip().split("\n") if line.strip()]
-        # All 4 rows preserved (2 empty rows <= threshold)
         assert len(lines) == 4
 
     def test_bad_zip_file_returns_empty(self) -> None:
@@ -182,7 +172,6 @@ class TestXlsxToText:
         xlsx = _make_xlsx({"Sheet1": rows})
         result = xlsx_to_text(xlsx)
         lines = [line for line in result.strip().split("\n") if line.strip()]
-        # 10 empty rows capped to 2: row1_data + 2 empty + row2_data = 4
         assert len(lines) == 4
         assert "row1_data" in lines[0]
         assert "row2_data" in lines[-1]
@@ -197,7 +186,6 @@ class TestXlsxToText:
             }
         )
         result = xlsx_to_text(xlsx)
-        # csv.writer escapes quotes by doubling them
         assert '""hello""' in result
 
     def test_each_row_is_separate_line(self) -> None:
@@ -282,7 +270,6 @@ class TestSheetToCsvStreaming:
                 ]
             )
         )
-        # 5 empty rows collapsed to 2
         assert csv_text.split("\n") == ["A,B", ",", ",", "C,D"]
 
     def test_empty_rows_at_or_below_cap_preserved(self) -> None:
@@ -307,7 +294,6 @@ class TestSheetToCsvStreaming:
                 ]
             )
         )
-        # 4 empty cols between A and B collapsed to 2
         assert csv_text.split("\n") == ["A,,,B", "C,,,D"]
 
     def test_completely_empty_stream_returns_empty_string(self) -> None:
@@ -337,8 +323,6 @@ class TestSheetToCsvStreaming:
                 ]
             )
         )
-        # Trailing empties are never emitted (no subsequent non-empty row
-        # to flush them against).
         assert csv_text.split("\n") == ["A", "B"]
 
     def test_leading_empty_rows_capped_at_two(self) -> None:
@@ -354,7 +338,6 @@ class TestSheetToCsvStreaming:
                 ]
             )
         )
-        # 5 leading empty rows collapsed to 2
         assert csv_text.split("\n") == [",", ",", "A,B"]
 
     def test_cell_cap_truncates_and_appends_marker(self) -> None:
@@ -376,8 +359,6 @@ class TestSheetToCsvStreaming:
             )
         lines = csv_text.split("\n")
         assert lines[-1] == "[truncated: sheet exceeded cell limit]"
-        # First two rows (6 cells) trip the cap=5 check after row 2; the
-        # third and fourth rows are never scanned.
         assert "G" not in csv_text
         assert "J" not in csv_text
 
@@ -404,10 +385,8 @@ class TestXlsxSheetExtraction:
         )
         sheets = xlsx_sheet_extraction(xlsx)
         assert len(sheets) == 2
-        # Order preserved from workbook sheet order
         titles = [title for _csv, title in sheets]
         assert titles == ["Revenue", "Expenses"]
-        # Content present in the right tuple
         revenue_csv, _ = sheets[0]
         expenses_csv, _ = sheets[1]
         assert "Month" in revenue_csv
@@ -520,7 +499,6 @@ class TestXlsxSheetExtraction:
         assert len(sheets) == 1
         csv_text, _ = sheets[0]
         lines = csv_text.strip().split("\n")
-        # header + 2 empty (capped) + data = 4 lines
         assert len(lines) == 4
         assert "header" in lines[0]
         assert "data" in lines[-1]

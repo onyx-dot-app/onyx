@@ -94,7 +94,6 @@ def test_slide_edit_that_breaks_the_schema_is_rejected(tmp_path: Path) -> None:
 
     unpacked = tmp_path / "unpacked"
     slide = _unpack(deck, unpacked)
-    # a:t is only valid inside a:r or a:fld, never directly inside a:p.
     _edit(slide, r"<a:p>", "<a:p><a:t>loose text</a:t>")
     result = _pack(unpacked, tmp_path / "out.pptx", deck)
 
@@ -237,7 +236,6 @@ def test_duplicate_that_reuses_a_deleted_slide_name_packs(tmp_path: Path) -> Non
         box = slide.shapes.add_textbox(Inches(1), Inches(1), Inches(6), Inches(1))
         box.text_frame.text = "Quarterly results"
     prs.save(str(deck))
-    # Slide 1 carries a schema error that the original deck already has.
     seeded = tmp_path / "seeded"
     _unpack(deck, seeded)
     _edit(
@@ -250,7 +248,6 @@ def test_duplicate_that_reuses_a_deleted_slide_name_packs(tmp_path: Path) -> Non
     seeded_pack = _run(OFFICE / "pack.py", seeded, original, "--validate", "false")
     assert seeded_pack.returncode == 0, seeded_pack.stdout + seeded_pack.stderr
 
-    # Delete slide 2, then duplicate slide 1: the copy is named slide2.xml.
     unpacked = tmp_path / "unpacked"
     _unpack(original, unpacked)
     _edit(

@@ -15,7 +15,6 @@ test.describe("Account settings profile", () => {
     await account.load();
 
     await account.uploadPhoto(PHOTO);
-    // The account menu shows the new photo without a page load.
     await expect(sidebar.accountAvatarPhoto).toBeVisible();
 
     await account.setPreferredName("Sam");
@@ -23,7 +22,6 @@ test.describe("Account settings profile", () => {
 
     await account.reloadBeforeProfileLoads();
     await expect(account.preferredNameInput).toHaveValue("Sam");
-    // A stored role outside the list shows as "Other" with its text.
     await expect(account.workRoleSelect).toHaveValue("Other");
     await expect(account.otherWorkRoleInput).toHaveValue("Field research");
     await expect(sidebar.accountAvatarPhoto).toBeVisible();
@@ -37,7 +35,6 @@ test.describe("Account settings profile", () => {
     await account.load();
     const uploads = account.recordPhotoUploads();
 
-    // Without a photo the avatar shows the initials; focus shows the pencil.
     await account.focusPhotoButtonWithKeyboard();
     await expect(account.uploadPhotoButton).toBeFocused();
 
@@ -56,7 +53,6 @@ test.describe("Account settings profile", () => {
     await expect(account.avatarPhoto).toBeVisible();
 
     await account.removePhoto();
-    // The avatar button keeps focus while its photo changes.
     await expect(account.uploadPhotoButton).toBeFocused();
     await expect(account.uploadPhotoButtonImage).toHaveCount(0);
     expect(uploads).toHaveLength(1);

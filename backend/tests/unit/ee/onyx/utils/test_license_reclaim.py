@@ -128,7 +128,6 @@ class TestVerifyAndStoreLicense:
         incoming = _make_license_payload()
         other_tenant = _make_license_payload()
         other_tenant.tenant_id = "tenant_other"
-        # Older, so only the tenant compare can stop the write.
         other_tenant.issued_at = incoming.issued_at - timedelta(hours=1)
         mock_get_license.return_value = MagicMock(license_data="stored-license")
         mock_verify.side_effect = lambda blob: (
@@ -258,8 +257,6 @@ class TestReclaimLicenseFromControlPlane:
             },
             timeout=30,
         )
-        # The stored blob is verified first to address the request, then the
-        # incoming one, then the stored one again for the staleness compare.
         assert call("signed-license") in mock_verify.call_args_list
         mock_upsert.assert_called_once_with(db_session, "signed-license", commit=False)
         mock_publish_cache.assert_called_once_with(db_session)

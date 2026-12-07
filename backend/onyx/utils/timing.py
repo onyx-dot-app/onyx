@@ -86,10 +86,6 @@ def log_generator_function_time(func_name: str | None = None) -> Callable[[FG], 
         def wrapped_func(*args: Any, **kwargs: Any) -> Any:
             start_time = time.monotonic()
             try:
-                # `yield from` delegates send/throw/close to the inner generator,
-                # so its own finally (cleanup) runs synchronously when an exception
-                # is thrown in — making this safe to stack under @contextmanager.
-                # The parenthesized form also propagates the generator's return value.
                 return (yield from func(*args, **kwargs))
             finally:
                 elapsed_time_str = f"{time.monotonic() - start_time:.3f}"

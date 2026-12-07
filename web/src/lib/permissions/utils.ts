@@ -3,8 +3,6 @@ import { isAppRoute } from "@opal/navigation";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { Permission } from "@/lib/types";
 
-// Derived from ADMIN_ROUTES — no hardcoded list to maintain.
-// FULL_ADMIN_PANEL_ACCESS is the full-access override token, not a regular permission.
 const ADMIN_ROUTE_PERMISSIONS: Set<string> = new Set(
   Object.values(ADMIN_ROUTES)
     .map((r) => r.requiredPermission)
@@ -36,6 +34,5 @@ export function getFirstPermittedAdminRoute(permissions: string[]): Route {
       if (isAppRoute(route.path)) return route.path;
     }
   }
-  // Fallback — should not be reached if hasAdminAccess is checked first
   return ADMIN_ROUTES.AGENTS.path;
 }

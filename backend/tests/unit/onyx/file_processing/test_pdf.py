@@ -34,9 +34,6 @@ def _load(name: str) -> BytesIO:
     return BytesIO((FIXTURES / name).read_bytes())
 
 
-# ── read_pdf_file ────────────────────────────────────────────────────────
-
-
 class TestReadPdfFile:
     def test_basic_text_extraction(self) -> None:
         text, _, images = read_pdf_file(_load("simple.pdf"))
@@ -61,10 +58,7 @@ class TestReadPdfFile:
     @pytest.mark.parametrize(
         "isolation_failure",
         [
-            # pypdf is more lenient than PDFium and reads some PDFs it rejects.
             PdfiumError("Failed to load document (PDFium: Data format error)."),
-            # A malformed PDF can hard-abort PDFium (SIGABRT); the isolation layer
-            # surfaces that as a crash, not a Python exception.
             IsolatedProcessCrashed(6),
         ],
         ids=["pdfium_error", "native_crash"],
@@ -139,7 +133,7 @@ class TestReadPdfFile:
         assert len(images) == 1
         img_bytes, img_name = images[0]
         assert len(img_bytes) > 0
-        assert img_name  # non-empty name
+        assert img_name
 
     def test_image_callback_streams_instead_of_collecting(self) -> None:
         """With image_callback, images are streamed via callback and not accumulated."""
@@ -151,10 +145,8 @@ class TestReadPdfFile:
         _, _, images = read_pdf_file(
             _load("with_image.pdf"), extract_images=True, image_callback=callback
         )
-        # Callback received the image
         assert len(collected) == 1
         assert len(collected[0][0]) > 0
-        # Returned list is empty when callback is used
         assert images == []
 
     def test_image_callback_failure_keeps_text(
@@ -212,16 +204,11 @@ class TestReadPdfFile:
         assert collected == []
 
 
-# ── count_pdf_embedded_images ────────────────────────────────────────────
-
-
 class TestCountPdfEmbeddedImages:
     def test_returns_count_for_normal_pdf(self) -> None:
         assert count_pdf_embedded_images(_load("with_image.pdf"), cap=10) == 1
 
     def test_short_circuits_above_cap(self) -> None:
-        # with_image.pdf has 1 image. cap=0 means "anything > 0 is over cap" —
-        # function returns on first increment as the over-cap sentinel.
         assert count_pdf_embedded_images(_load("with_image.pdf"), cap=0) == 1
 
     def test_returns_zero_for_pdf_without_images(self) -> None:
@@ -231,16 +218,9 @@ class TestCountPdfEmbeddedImages:
         assert count_pdf_embedded_images(BytesIO(b"not a pdf"), cap=10) == 0
 
     def test_returns_zero_for_password_locked_pdf(self) -> None:
-        # encrypted.pdf has an open password; we can't inspect without it, so
-        # the helper returns 0 — callers rely on the password-protected check
-        # that runs earlier in the upload pipeline.
         assert count_pdf_embedded_images(_load("encrypted.pdf"), cap=10) == 0
 
     def test_inspects_owner_password_only_pdf(self) -> None:
-        # owner_protected.pdf is encrypted but has no open password. It should
-        # decrypt with an empty string and count images normally. The fixture
-        # has zero images, so 0 is a real count (not the "bail on encrypted"
-        # path).
         assert count_pdf_embedded_images(_load("owner_protected.pdf"), cap=10) == 0
 
     def test_preserves_file_position(self) -> None:
@@ -248,9 +228,6 @@ class TestCountPdfEmbeddedImages:
         pdf.seek(42)
         count_pdf_embedded_images(pdf, cap=10)
         assert pdf.tell() == 42
-
-
-# ── embedded-image filtering ─────────────────────────────────────────────
 
 
 class TestPdfImageFiltering:
@@ -272,9 +249,7 @@ class TestPdfImageFiltering:
     @pytest.mark.parametrize(
         "fixture",
         [
-            # 1 content image + 30 one-px-tall scanline strips
             "shredded_strips.pdf",
-            # 1 content image + the /ImageMask stencil it uses as its /Mask
             "stencil_mask.pdf",
             # 1 painted /ImageMask stencil no other image references — real
             # content (e.g. a scanned signature), so it must survive
@@ -282,9 +257,7 @@ class TestPdfImageFiltering:
             # a stencil on page 1 referenced only by an image on page 2 —
             # the mask must be excluded despite the late reference
             "late_mask_reference.pdf",
-            # 1 image referenced by 3 pages plus a nested form (6 references)
             "shared_resources.pdf",
-            # one content-sized and one 4x4 inline (BI/ID/EI) image
             "inline_image.pdf",
         ],
     )
@@ -307,9 +280,6 @@ class TestPdfImageFiltering:
         assert count_pdf_embedded_images(regenerated, cap=500) == 1
 
 
-# ── pdf_to_text ──────────────────────────────────────────────────────────
-
-
 class TestPdfToText:
     def test_returns_text(self) -> None:
         assert "Hello World" in pdf_to_text(_load("simple.pdf"))
@@ -321,9 +291,6 @@ class TestPdfToText:
 
     def test_encrypted_without_password_returns_empty(self) -> None:
         assert pdf_to_text(_load("encrypted.pdf")) == ""
-
-
-# ── is_pdf_protected ─────────────────────────────────────────────────────
 
 
 class TestIsPdfProtected:
@@ -357,8 +324,6 @@ def test_pdfium_text_module_has_light_imports() -> None:
         "'openpyxl', 'chardet') if m in sys.modules]\n"
         "assert not heavy, heavy\n"
     )
-    # The child does not get pytest's sys.path, so run it from the directory
-    # that holds the onyx package.
     backend_dir = Path(pdfium_text.__file__).resolve().parents[2]
     result = subprocess.run(
         [sys.executable, "-c", code],

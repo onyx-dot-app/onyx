@@ -51,8 +51,6 @@ test("group permissions apply immediately when a user is added to the group", as
       Permission.MANAGE_LLMS,
     ]);
 
-    // Intentionally no waitForGroupSync: auth permission recomputation
-    // is expected to complete before add-users returns.
     await adminClient.addUsersToGroup(groupId, [user.id]);
 
     await page.context().clearCookies();
@@ -98,7 +96,6 @@ test("group permissions apply immediately when a user is added to the group", as
     await expect(page.getByRole("link", { name: "Users" })).toHaveCount(0);
 
     await page.goto(ADMIN_ROUTES.USERS.path);
-    // The first page MANAGE_LLMS opens in the sidebar.
     await expect(page).toHaveURL(new RegExp(ADMIN_ROUTES.AI_PROVIDERS.path));
   } finally {
     await page.context().clearCookies();

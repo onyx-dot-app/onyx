@@ -45,7 +45,6 @@ def test_group_counts_are_cut_at_the_cap() -> None:
             DocumentCursor(sort_value=None, document_id="doc-1"),
             DocumentOrder.CREATED_ASC,
         ),
-        # A title that looks like a date stays a title.
         (
             DocumentCursor(sort_value="2026-01-01 notes", document_id="d"),
             DocumentOrder.TITLE_ASC,
@@ -72,8 +71,6 @@ def test_cursor_is_bound_to_its_query() -> None:
 
 
 def test_metadata_cursor_keys_did_not_change() -> None:
-    # The key that the tool gave this query before documents took
-    # content_contains, so cursors issued then still work.
     args = PostgresQueryArgs(table="document", title_contains=["pricing"])
     assert _document_query_key(args, DocumentScope()) == "2c1d6e5f5e15aa27"
     with_content = args.model_copy(update={"content_contains": ["pricing"]})

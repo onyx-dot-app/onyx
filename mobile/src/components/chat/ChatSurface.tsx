@@ -29,8 +29,6 @@ import {
 
 const TRANSITION_MS = 150;
 
-// Persistent overlay mounted in (app)/_layout: morphed in place by route→focus so
-// header/composer never remount; null on non-chat routes (the Stack shows through).
 export function ChatSurface() {
   const pathname = usePathname();
   const focus = deriveFocus(pathname);
@@ -42,8 +40,6 @@ export function ChatSurface() {
   );
 }
 
-// Never remounted across new↔chat↔project — only `focus` changes, so chrome/composer
-// persist and the body cross-fades.
 function ChatSurfaceContent({ focus }: { focus: ChatFocus }) {
   const sessionId = focus.kind === "chat" ? focus.sessionId : null;
   const projectId = focus.kind === "project" ? focus.projectId : null;
@@ -59,19 +55,12 @@ function ChatSurfaceContent({ focus }: { focus: ChatFocus }) {
     ? sessions.find((chatSession) => chatSession.id === sessionId)
     : undefined;
 
-  // Landing: agent from the route param. Existing session: its creation-time persona wins.
   const parsedAgentId = agentIdParam != null ? Number(agentIdParam) : NaN;
-  // Only a non-negative integer id is honored; a bogus deep-link param (Infinity/float/negative)
-  // falls back to the default persona.
   const selectedAgentId =
     Number.isInteger(parsedAgentId) && parsedAgentId >= 0
       ? parsedAgentId
       : null;
-  // Which persona a *new* session would be created with. Deliberately resolved without any session
-  // data: it is only read when `sessionId` is null, i.e. when there is no session to describe. That
-  // is what keeps this off the cycle personaId → controller → hydrated persona → liveAgent.
   const creationAgent = useLiveAgent(selectedAgentId, null);
-  // Project chats create with the default agent; new/chat honors the picked one.
   const personaId = isProject
     ? DEFAULT_AGENT_ID
     : (creationAgent?.id ?? selectedAgentId ?? DEFAULT_AGENT_ID);
@@ -86,27 +75,16 @@ function ChatSurfaceContent({ focus }: { focus: ChatFocus }) {
     conversationPersonaId,
   } = useChatController(sessionId, personaId, projectId);
 
-  // The agent this conversation actually runs on. The sessions list omits project chats, so the
-  // hydrated persona is the fallback authority — without it a project chat can never name its agent.
   const liveAgent = useLiveAgent(
     selectedAgentId,
     session?.persona_id ?? conversationPersonaId,
   );
-  // Pairs with `liveAgent` in ChatEmptyState, so it describes the agent on screen rather than the
-  // one a new session would be created with.
   const isDefaultAgent =
     (liveAgent?.id ?? selectedAgentId ?? DEFAULT_AGENT_ID) === DEFAULT_AGENT_ID;
-  // re-attaches to an in-flight run when opened cold
   useChatSessionController(sessionId);
 
-  // Per-conversation draft, keyed so navigation restores it and it can't leak across the
-  // persistent composer.
   const draft = useComposerDraft(`${sessionId ?? "new"}:${projectId ?? ""}`);
 
-  // null while the agent isn't knowable: until the session's persona is known (from the list or
-  // from hydration), `liveAgent` falls back to the default agent, which would look like an agent
-  // switch and re-gate the toolbar mid-conversation. `persona_id` is nullable, so a session row
-  // alone is not proof of knowledge.
   const conversationPersonaKnown =
     session?.persona_id != null || conversationPersonaId != null;
   const conversationAgent =
@@ -135,8 +113,6 @@ function ChatSurfaceContent({ focus }: { focus: ChatFocus }) {
         : UNNAMED_CHAT
       : undefined;
 
-  // Gate on hasBlockingFiles so a still-uploading file can't be sent; a starter keeps the text
-  // (consumeAttachments), a send clears both.
   const sendWithAttachments = (message?: string) => {
     if (draft.hasBlockingFiles || !composerTools.toolOptionsReady) return;
     const clearDraft =

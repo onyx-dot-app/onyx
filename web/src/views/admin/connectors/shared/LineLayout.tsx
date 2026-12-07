@@ -28,7 +28,6 @@ interface VariantClasses {
   dGap: 1 | 2;
 }
 
-// Row and run lines wrap to A + D over B + C: below 640 px A's basis leaves room only for D. The parts' own 8 px padding is the line gap, which the design widens by 4 px on a run line and narrows by 4 px on a row.
 const VARIANT_CLASSES = {
   row: {
     a: "@max-[38.75rem]:order-1 @max-[38.75rem]:min-w-[17.5rem] @max-[38.75rem]:basis-[calc(100%-4rem)]",
@@ -42,11 +41,9 @@ const VARIANT_CLASSES = {
     dGap: 1,
   },
   run: {
-    // A run line's A splits into time and type, so it has no 280 px floor.
     a: "@max-[38.75rem]:order-1 @max-[38.75rem]:basis-[calc(100%-5.625rem)]",
     b: "@max-[38.75rem]:order-3 @max-[38.75rem]:min-w-[11.75rem] @max-[38.75rem]:mt-1",
     c: "@max-[38.75rem]:order-4 @max-[38.75rem]:min-w-[11.75rem] @max-[38.75rem]:max-w-[17.5rem] @max-[38.75rem]:mt-1",
-    // Run-line actions fill the design's padded 64 px cell, 8 px apart.
     d: "w-16 ps-0.5 pe-1.5 py-1.5 @max-[38.75rem]:order-2 @max-[38.75rem]:min-w-[5.625rem]",
     third: "",
     part: "",
@@ -54,14 +51,11 @@ const VARIANT_CLASSES = {
     cAlign: "end",
     dGap: 2,
   },
-  // A stat card keeps C and its control on line 1 below 640 px and gives B line 2, so its button or picker stays top right. Parts pad 8 across and 4 down, the 188 and 280 px minimums include the margin.
   stat: {
     a: "@max-[38.75rem]:order-1 @max-[38.75rem]:min-w-[11.25rem]",
     b: "@max-[38.75rem]:order-4 @max-[38.75rem]:basis-full @max-[38.75rem]:min-w-[17rem] @max-[38.75rem]:mt-1",
     c: "@max-[38.75rem]:order-2 @max-[38.75rem]:min-w-[11.25rem]",
-    // Sized to its control, which ends 4 px inside the card.
     d: "w-fit pe-1 @max-[38.75rem]:order-3",
-    // A brushed span's picker label can outgrow 208 px, so the third grows instead of overlapping B.
     third: "min-w-fit",
     part: "mx-1",
     padding: 1,
@@ -78,7 +72,6 @@ interface LineParts {
   d: ReactNode;
 }
 
-// A stat line sizes its third to C's picker, so only row and run lines can hand C's width to B.
 export type LineLayoutProps = LineParts &
   (
     | { variant: "stat"; bSpansC?: never }
@@ -89,7 +82,6 @@ export type LineLayoutProps = LineParts &
       }
   );
 
-// The columns stay put and only B's content runs on over C's empty slot: C is the third (a third of the line, at most 208 px) less D's 64 px, and the container is the line.
 const B_SPANS_C_CONTENT =
   "w-[calc(100%_+_min(33.333cqw,13rem)_-_4rem)] @max-[38.75rem]:w-full";
 
@@ -156,7 +148,6 @@ export default function LineLayout({
             b
           )}
         </Section>
-        {/* A fixed third (flex-none would reset the basis) at the design's 208 px; below 640 px it dissolves so C and D wrap as the line's own parts. */}
         <Section
           flexDirection="row"
           justifyContent="end"
@@ -184,7 +175,6 @@ export default function LineLayout({
               {!bSpansC && c}
             </Section>
           )}
-          {/* 64 px holds two 24 px actions with a run line's gap and padding. */}
           <div className={cn("shrink-0", variantClasses.d)}>
             <Section
               flexDirection="row"
@@ -201,7 +191,6 @@ export default function LineLayout({
   );
 }
 
-// A figure that failed to load, so the line keeps its height and does not read as empty.
 export const NO_FIGURE = "—";
 
 export interface LineFigureProps {

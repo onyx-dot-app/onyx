@@ -106,8 +106,6 @@ func (d *connectorsDataSource) Read(ctx context.Context, _ datasource.ReadReques
 		return
 	}
 
-	// The listing has no ORDER BY, so a stable sort keeps index-based
-	// references and plans from churning between reads.
 	sort.Slice(remote, func(i, j int) bool { return remote[i].ID < remote[j].ID })
 
 	summaries := make([]connectorSummaryModel, 0, len(remote))

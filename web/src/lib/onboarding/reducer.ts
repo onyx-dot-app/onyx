@@ -20,7 +20,6 @@ export const initialState: OnboardingState = {
   isLoading: false,
 };
 
-// Steps that ask nothing of the user, so their button is always active.
 function asksNothing(step: OnboardingStep): boolean {
   return (
     step === OnboardingStep.OptionalSetup || step === OnboardingStep.PostStep
@@ -90,8 +89,6 @@ export function onboardingReducer(
       };
 
     case OnboardingActionType.SET_STEPS:
-      // A step outside the new sequence would leave Next and Back with
-      // nowhere to go.
       return action.steps.includes(state.currentStep)
         ? { ...state, steps: action.steps }
         : {
@@ -99,7 +96,6 @@ export function onboardingReducer(
             steps: action.steps,
             currentStep: OnboardingStep.PreStep,
             stepIndex: 0,
-            // The intro asks nothing, so Next starts enabled, as in RESET.
             isButtonActive: true,
           };
 

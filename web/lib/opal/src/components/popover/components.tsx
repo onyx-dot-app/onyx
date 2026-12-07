@@ -120,9 +120,6 @@ function PopoverContent({
   width = "fit",
   align = "center",
   sideOffset = 4,
-  // Defaulted here rather than written before the spread: a spread copies a
-  // key even when its value is `undefined`, so `collisionPadding={maybe}`
-  // would replace this rather than fall back to it.
   collisionPadding = 8,
   padding = 1,
   gap = 0,
@@ -130,9 +127,6 @@ function PopoverContent({
   ...props
 }: PopoverContentProps) {
   return (
-    // The popover portals to the body, above the modal, and runs its own
-    // focus scope. Popups inside it portal to the body too, so they paint
-    // above it.
     <ModalPortalContext.Provider value={null}>
       <AncestorDimsBoundary>
         <PopoverPrimitive.Portal>
@@ -173,10 +167,6 @@ const Popover = Object.assign(PopoverRoot, {
   Close: PopoverClose,
   Menu: PopoverMenu,
 });
-
-// ============================================================================
-// Common Layouts
-// ============================================================================
 
 function SeparatorHelper() {
   return <Divider paddingPerpendicular={0} />;
@@ -222,7 +212,6 @@ interface PopoverMenuProps {
   footer?: React.ReactNode;
   gap?: Spacing;
 
-  // Ref for the scrollable container (useful for programmatic scrolling)
   scrollContainerRef?: React.RefObject<HTMLDivElement | null>;
 }
 function PopoverMenu({
@@ -257,7 +246,6 @@ function PopoverMenu({
             {child === undefined ? (
               <></>
             ) : child === null ? (
-              // Render `null`s as divider lines
               <SeparatorHelper />
             ) : (
               child

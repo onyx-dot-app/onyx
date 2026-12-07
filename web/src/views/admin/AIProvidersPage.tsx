@@ -59,31 +59,15 @@ import { useImageGenerationConfigs } from "@/lib/imageGeneration/hooks";
 
 const route = ADMIN_ROUTES.AI_PROVIDERS;
 
-// ============================================================================
-// Provider grouping (keyed by provider name from the API)
-// ============================================================================
-
-// The "Add Provider" area is split into labeled groups. Provider names must
-// match the backend's WELL_KNOWN_PROVIDER_NAMES (minus any that lack a
-// dedicated modal); order within each group controls display order.
 interface ProviderGroup {
-  // Stable React key, independent of the translated title.
   id: string;
   title: string;
   description?: string;
-  // Emphasized (main-content) header vs. a lighter secondary sub-header.
   emphasis?: boolean;
   providerNames: string[];
-  // Append the custom-provider card to this group.
   includeCustom?: boolean;
-  // The section a card of this group connects; it picks the modal. Voice
-  // cards show the provider's voice product name.
   purpose: LLMProviderPurpose;
 }
-
-// ============================================================================
-// ExistingProviderCard — card for configured (existing) providers
-// ============================================================================
 
 interface ExistingProviderCardProps {
   provider: LLMProviderView;
@@ -103,7 +87,6 @@ function ExistingProviderCard({
   isLastProvider,
 }: ExistingProviderCardProps) {
   const t = useTranslations("admin.languageModels");
-  // The capabilities this provider holds a default model for.
   const defaultCapabilities: Capability[] = [
     ...(isDefaultText ? ["chat" as const] : []),
     ...(isDefaultImage ? ["image" as const] : []),
@@ -114,8 +97,6 @@ function ExistingProviderCard({
   const providerModal = useCreateModal();
   const setIsOpen = providerModal.toggle;
   const deleteModal = useCreateModal();
-  // The listing holds one page of models and the edit modal needs them all,
-  // so a provider with more is loaded whole before the modal opens.
   const isPaged = provider.next_model_configuration_offset != null;
   const { llmProvider: fetchedProvider, error: fullProviderError } =
     useAdminLanguageModel(
@@ -133,15 +114,11 @@ function ExistingProviderCard({
       })
     );
     setIsOpen(false);
-    // Drop the cached failure so the next open fetches again instead of
-    // replaying it.
     void mutate(SWR_KEYS.adminLlmProvider(provider.id), undefined, {
       revalidate: false,
     });
   }, [fullProviderError, provider.id, mutate, t]);
 
-  // Defaults this provider holds: each moves to a chosen model, or, when no
-  // other model can take it over, is cleared with the provider.
   const affectedDefaults = useCurrentDefaults().filter(
     (current) => current.providerId === provider.id
   );
@@ -154,7 +131,6 @@ function ExistingProviderCard({
       choicesComplete(affectedDefaults, defaultCandidates, defaultChoices));
 
   function openDeleteModal() {
-    // Choices from an earlier visit may name models that are gone.
     setDefaultChoices({});
     deleteModal.toggle(true);
   }
@@ -169,12 +145,10 @@ function ExistingProviderCard({
       if (Object.keys(defaultChanges).length > 0) {
         await updateDefaults(defaultChanges);
       }
-      // The defaults are moved or cleared, so nothing holds the delete.
       await deleteLlmProvider(provider.id, true);
       await refreshLlmProviderCaches(mutate);
       deleteModal.toggle(false);
     } catch (e) {
-      // The defaults may have moved before the delete failed.
       void refreshLlmProviderCaches(mutate);
       const message = e instanceof Error ? e.message : t("toasts.unknownError");
       toast.error(t("toasts.providerDeleteFailed", { message }));
@@ -254,11 +228,7 @@ function ExistingProviderCard({
           state="filled"
           padding={2}
           rounding={4}
-          // A name to select the card by. The Edit and Delete buttons inside
-          // are labelled "Edit <name>" / "Delete <name>", so an exact match on
-          // the bare name reaches the card alone.
           aria-label={displayName}
-          // Lets the search field find the first card to focus.
           data-provider-card=""
           onClick={() => setIsOpen(true)}
         >
@@ -292,8 +262,6 @@ function ExistingProviderCard({
                   <Button
                     icon={SvgSettings}
                     prominence="tertiary"
-                    // Does what clicking the card does, so the card is the
-                    // tab stop.
                     tabIndex={-1}
                     aria-label={t("providerCard.editButton.ariaLabel", {
                       provider: displayName,
@@ -307,8 +275,6 @@ function ExistingProviderCard({
               }
             />
             {defaultCapabilities.length > 0 && (
-              // Lines up under the description: the ContentAction padding,
-              // then the content's icon box and gap.
               <div className="ps-2 pb-2">
                 <DefaultCapabilities
                   label={t("providerCard.defaultsFor")}
@@ -322,10 +288,6 @@ function ExistingProviderCard({
     </>
   );
 }
-
-// ============================================================================
-// NewProviderCard — card for the "Add Provider" list
-// ============================================================================
 
 interface NewProviderCardProps {
   providerName: string;
@@ -359,9 +321,6 @@ function NewProviderCard({
       state="empty"
       padding={2}
       rounding={4}
-      // A name to select the card by. It carries the company as well as the
-      // product, because the card reads "GPT" with "OpenAI" underneath and
-      // callers look for the company.
       aria-label={t("newProviderCard.ariaLabel", {
         company: companyName,
         product: productName,
@@ -381,15 +340,12 @@ function NewProviderCard({
           <Button
             rightIcon={SvgArrowExchange}
             prominence="tertiary"
-            // The card is the tab stop; the button only repeats its action.
             tabIndex={-1}
             onClick={(e) => {
               e.stopPropagation();
               setIsOpen(true);
             }}
           >
-            {/* A provider without a brand (OpenAI-compatible) is set up,
-                like the custom card, rather than connected. */}
             {providerEntry.copyKey
               ? t("newCustomProviderCard.setUpButton.label")
               : t("newProviderCard.connectButton.label")}
@@ -402,10 +358,6 @@ function NewProviderCard({
     </SelectCard>
   );
 }
-
-// ============================================================================
-// NewCustomProviderCard — card for adding a custom LLM provider
-// ============================================================================
 
 interface NewCustomProviderCardProps {
   isFirstProvider: boolean;
@@ -460,10 +412,6 @@ function NewCustomProviderCard({
     </>
   );
 }
-
-// ============================================================================
-// AIProvidersPage — connect, edit and remove providers
-// ============================================================================
 
 export default function AIProvidersPage() {
   const t = useTranslations("admin.languageModels");
@@ -561,8 +509,6 @@ export default function AIProvidersPage() {
   });
   const { gridRef } = search;
   const getProviderNames = useProviderNames();
-  // A provider matches on its product, its company, or the name it was saved
-  // under.
   function matchesQuery(
     providerName: string,
     savedName: string | null,
@@ -586,9 +532,6 @@ export default function AIProvidersPage() {
   ).length;
   const isFirstProvider = chatProviderCount === 0;
 
-  // Providers made for an image model with its own key (legacy) are not in
-  // the paged listing. They get a card too, with their image models left out
-  // of the chat model list, as the other cards have.
   const imageOnlyProviders = (imageModelProviders ?? [])
     .filter(
       (provider) =>
@@ -601,7 +544,6 @@ export default function AIProvidersPage() {
       ),
     }));
 
-  // Every connected provider, decision-only ones too, the default first.
   const sortedProviders = [
     ...(existingLlmProviders ?? []),
     ...imageOnlyProviders,
@@ -648,9 +590,7 @@ export default function AIProvidersPage() {
         {!hasResults ? (
           <NoResults item={t("search.item")} />
         ) : (
-          // Arrow keys move between the cards of every section below.
           <Section ref={gridRef} gap={8} alignItems="stretch" height="fit">
-            {/* ── Available Providers, or a notice while none is connected ── */}
             {visibleProviders.length > 0 ? (
               <Section
                 gap={3}
@@ -694,7 +634,6 @@ export default function AIProvidersPage() {
               )
             )}
 
-            {/* ── LLM configuration disablement notice ── */}
             {isConfigurationDisabled && (
               <MessageCard
                 title={t("configurationDisabled.title")}
@@ -702,7 +641,6 @@ export default function AIProvidersPage() {
               />
             )}
 
-            {/* ── Add Provider groups (always visible) ── */}
             <Disabled disabled={isConfigurationDisabled}>
               <Section gap={8} alignItems="stretch" height="fit">
                 {visibleGroups.map((group) => (
@@ -730,7 +668,6 @@ export default function AIProvidersPage() {
                         <NewProviderCard
                           key={name}
                           providerName={name}
-                          // Only a chat provider can become the chat default.
                           isFirstProvider={
                             isFirstProvider && group.purpose === "chat"
                           }

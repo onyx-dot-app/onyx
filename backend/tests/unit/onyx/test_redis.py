@@ -21,8 +21,6 @@ def test_redis_ssl() -> None:
 
     assert REDIS_PASSWORD
 
-    # Construct the path to the CA certificate for the redis ssl test instance
-    # it contains no secret data, so it's OK to have checked in!
     current_dir = os.path.dirname(__file__)
     REDIS_SSL_CA_CERTS = os.path.join(current_dir, "redis_ca.pem")
 

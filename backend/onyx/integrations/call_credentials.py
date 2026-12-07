@@ -47,7 +47,6 @@ from onyx.server.features.mcp.oauth import (
     make_integration_oauth_provider,
 )
 
-# Sign-in methods whose credential is a bearer token.
 _TOKEN_METHODS = frozenset(
     {
         IntegrationAuthMethod.OAUTH2,
@@ -101,8 +100,6 @@ def resolve_call_credentials(
         and secret.access_token
         and not _fills_authorization(integration.header_template)
     ):
-        # The user's token wins over a literal Authorization header, as it
-        # did for the old OpenAPI tools.
         headers = merge_mcp_headers(
             headers, {"Authorization": f"Bearer {secret.access_token}"}
         )
@@ -193,8 +190,6 @@ def mcp_oauth_provider(
     server: MCPServerConnection, credentials: CallCredentials
 ) -> OAuthClientProvider:
     def check_destination(db_session: Session) -> None:
-        # The token was read first: a reconnect to a new endpoint commits
-        # after the endpoint change, so this read sees that change.
         integration = get_integration_by_id(credentials.integration_id, db_session)
         if (
             integration is None
@@ -235,9 +230,6 @@ def mark_credential_rejected(
         credentials.auth_method is IntegrationAuthMethod.CLIENT_CREDENTIALS
     )
     with get_session_with_current_tenant() as db_session:
-        # A client credentials save writes the token in its own open
-        # transaction and then loads the tools; waiting for that row here
-        # would block the save forever. The save replaces the token anyway.
         connection = get_connection_by_id(
             db_session,
             credentials.connection_id,

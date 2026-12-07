@@ -20,9 +20,6 @@ type AuditIgnoreAddOptions struct {
 	Yes       bool
 }
 
-// newAuditIgnoreAddCommand creates the `ods audit ignore add` subcommand: a
-// non-interactive way to append one suppression to the allowlist. It shares the
-// parent's --ignore-url via the passed options.
 func newAuditIgnoreAddCommand(parent *AuditIgnoreOptions) *cobra.Command {
 	opts := &AuditIgnoreAddOptions{}
 
@@ -55,8 +52,6 @@ every deploy.`,
 }
 
 func runAuditIgnoreAdd(id, url string, opts *AuditIgnoreAddOptions, out io.Writer) error {
-	// A reason is mandatory: it's the record of why an advisory was accepted and
-	// the main guardrail against casually burying a real issue.
 	if strings.TrimSpace(opts.Reason) == "" {
 		return failf("A --reason is required to suppress an advisory")
 	}
@@ -87,8 +82,6 @@ func runAuditIgnoreAdd(id, url string, opts *AuditIgnoreAddOptions, out io.Write
 	}
 
 	edited := append(append([]audit.IgnoreEntry{}, orig...), entry)
-	// A colliding id+ecosystem would silently collapse on save; surface it and
-	// point at the editor rather than overwriting the existing reason/expiry.
 	if dups := audit.DuplicateKeys(edited); len(dups) > 0 {
 		return failf("An allowlist entry for %s already exists; update it with `ods audit ignore edit`", strings.Join(dups, ", "))
 	}

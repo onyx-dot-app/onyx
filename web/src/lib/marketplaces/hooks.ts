@@ -94,8 +94,6 @@ export function useMarketplaceAdded(): (
   const refreshPluginLists = useRefreshPluginLists();
   return (marketplace) => {
     toast.success(t("added", { name: marketplace.name }));
-    // useMarketplaces refreshes the plugins only on a change after its first
-    // response, and that response may already show this sync as finished.
     void mutate(SWR_KEYS.marketplaces).then(refreshPluginLists);
   };
 }

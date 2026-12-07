@@ -207,7 +207,6 @@ class TestVerifyInvalidState:
         cache = _MemoryCacheBackend()
         with _patched(cache):
             state = generate_oauth_state(federated_connector_id=1, user_id="u")
-            # Manually clear the cache to simulate expiration
             cache._store.clear()
 
             with pytest.raises(ValueError, match="OAuth state not found"):

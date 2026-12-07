@@ -1,6 +1,5 @@
 import type { IconProps } from "@opal/types";
 
-// Brand colors inlined so the mark renders the same on both themes.
 function SvgTrueFoundry({ size, className, ...props }: IconProps) {
   return (
     <svg

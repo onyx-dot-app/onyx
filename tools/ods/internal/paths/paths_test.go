@@ -6,7 +6,6 @@ import (
 	"testing"
 )
 
-// writeFile creates path with parent directories and dummy content.
 func writeFile(t *testing.T, path string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -18,9 +17,6 @@ func writeFile(t *testing.T, path string) {
 }
 
 func TestResolveInBackend(t *testing.T) {
-	// Precondition.
-	// A repository-shaped tree with files inside and outside the backend
-	// directory.
 	root := t.TempDir()
 	backendDir := filepath.Join(root, "backend")
 	inside := filepath.Join(backendDir, "pkg", "a.py")
@@ -39,8 +35,7 @@ func TestResolveInBackend(t *testing.T) {
 	tests := []struct {
 		name     string
 		selector string
-		// want is the expected resolved path; empty means an error is expected.
-		want string
+		want     string
 	}{
 		{name: "backend-relative", selector: filepath.Join("pkg", "a.py"), want: inside},
 		{name: "repo-root-relative", selector: filepath.Join("backend", "pkg", "a.py"), want: inside},
@@ -53,7 +48,6 @@ func TestResolveInBackend(t *testing.T) {
 		{name: "nonexistent", selector: filepath.Join("nope", "missing.py"), want: ""},
 	}
 
-	// Under test and postcondition.
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got, info, err := ResolveInBackend(tt.selector, backendDir)

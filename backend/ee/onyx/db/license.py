@@ -23,22 +23,19 @@ from shared_configs.contextvars import get_current_tenant_id
 logger = setup_logger()
 
 LICENSE_METADATA_KEY = "license:metadata"
-LICENSE_CACHE_TTL_SECONDS = 86400  # 24 hours
+LICENSE_CACHE_TTL_SECONDS = 86400
 
 # Serializes the row-read-compare-write in publish_license_metadata. The lease
 # must outlive the row re-read, the seat count, and the cache write it guards.
 _LICENSE_CACHE_LOCK_KEY = "license:metadata:write"
 _LICENSE_CACHE_LOCK_TIMEOUT_SEC = 30
 
-# Namespaced + tenant-hashed so unrelated tenants don't block each other
-# and the lock id can't collide with other advisory locks in the codebase.
 _SEAT_LOCK_NAMESPACE = "onyx_seat_lock"
 _LICENSE_STORE_LOCK_NAMESPACE = "onyx_license_store_lock"
 
 
 def advisory_lock_id(namespace: str, tenant_id: str) -> int:
     digest = hashlib.sha256(f"{namespace}:{tenant_id}".encode()).digest()
-    # pg_advisory_xact_lock takes a signed 8-byte int.
     return struct.unpack("q", digest[:8])[0]
 
 
@@ -71,16 +68,11 @@ def acquire_seat_lock(db_session: Session, tenant_id: str | None = None) -> None
 
 
 def acquire_advisory_xact_lock(db_session: Session, lock_id: int) -> None:
-    # Bounded wait: a double-acquisition bug or wedged holder should fail
-    # fast with lock_not_available, not hang until the idle-in-transaction
-    # reaper kills the session (observed as 10-minute invite freezes).
     db_session.execute(text("SET LOCAL lock_timeout = '10s'"))
     db_session.execute(
         text("SELECT pg_advisory_xact_lock(:lock_id)"),
         {"lock_id": lock_id},
     )
-    # Restore the session default so the caller's later row-lock waits
-    # aren't capped by the advisory-acquisition bound.
     db_session.execute(text("SET LOCAL lock_timeout = DEFAULT"))
 
 
@@ -89,11 +81,6 @@ class SeatAvailabilityResult(NamedTuple):
 
     available: bool
     error_message: str | None = None
-
-
-# -----------------------------------------------------------------------------
-# Database CRUD Operations
-# -----------------------------------------------------------------------------
 
 
 def get_license(db_session: Session) -> License | None:
@@ -161,9 +148,6 @@ def delete_license(db_session: Session) -> bool:
     if existing:
         db_session.delete(existing)
         db_session.commit()
-        # Under the cache lock: a store that committed just before this delete
-        # publishes under the same lock and re-reads the row there, so its
-        # entry either lands before this invalidate or is never written.
         try:
             with _license_cache_lock(None, wait=True):
                 invalidate_license_cache()
@@ -173,11 +157,6 @@ def delete_license(db_session: Session) -> bool:
         return True
     db_session.rollback()
     return False
-
-
-# -----------------------------------------------------------------------------
-# Seat Counting
-# -----------------------------------------------------------------------------
 
 
 def user_counts_toward_seats(user: User) -> bool:
@@ -223,11 +202,6 @@ def get_used_seats(tenant_id: str | None = None) -> int:
                 )
             )
             return result.scalar() or 0
-
-
-# -----------------------------------------------------------------------------
-# Redis Cache Operations
-# -----------------------------------------------------------------------------
 
 
 def get_cached_license_metadata(tenant_id: str | None = None) -> LicenseMetadata | None:
@@ -285,12 +259,7 @@ def build_license_metadata(
     )
 
     used_seats = get_used_seats(tenant_id)
-    # Default the grace window to 14 days past expires_at so the license-
-    # enforcement middleware returns GRACE_PERIOD (not GATED_ACCESS) during
-    # that window — matching the banner copy and daily admin emails.
     effective_grace_end = grace_period_end or get_grace_period_end(payload.expires_at)
-    # One clock sample for status and TTL, or a boundary crossing between the
-    # two reads caches the old status for the full default TTL.
     now = datetime.now(timezone.utc)
     status = get_license_status(payload, effective_grace_end, now=now)
     warning_stage = get_expiry_warning_stage(
@@ -366,7 +335,6 @@ def publish_license_metadata(
     contended lock. Without the lock the result is served to the caller but
     never written to the cache.
     """
-    # Deferred import: ee.onyx.utils.license imports this module.
     from ee.onyx.utils.license import verify_license_signature
 
     with _license_cache_lock(tenant_id, wait_for_lock) as lock:
@@ -377,15 +345,10 @@ def publish_license_metadata(
             return None
         payload = verify_license_signature(license_row.license_data)
         if lock is None:
-            # An unserialized write can overwrite a newer entry or resurrect
-            # one a delete just removed, so serve the caller without caching.
             metadata, _ = build_license_metadata(payload, tenant_id=tenant_id)
             return metadata
         metadata = update_license_cache(payload, tenant_id=tenant_id)
         if not lock.owned():
-            # The lease expired mid-publish, so this write raced whatever
-            # took the lock over. A dropped entry rebuilds on the next read.
-            # A wrong one serves entitlements for its whole TTL.
             logger.warning("License cache lease lost mid-publish, dropping entry")
             invalidate_license_cache(tenant_id)
         return metadata
@@ -419,7 +382,6 @@ def _license_cache_lock(
     try:
         yield lock
     finally:
-        # Releasing a lease that already expired raises.
         if lock is not None and lock.owned():
             lock.release()
 
@@ -464,12 +426,10 @@ def get_license_metadata(
     Returns:
         LicenseMetadata if license exists, None otherwise
     """
-    # Try cache first
     cached = get_cached_license_metadata(tenant_id)
     if cached:
         return cached
 
-    # Refresh from database
     return refresh_license_cache(db_session, tenant_id)
 
 
@@ -493,15 +453,12 @@ def check_seat_availability(
     """
     metadata = get_license_metadata(db_session, tenant_id)
 
-    # No license = no enforcement (self-hosted without license)
     if metadata is None:
         return SeatAvailabilityResult(available=True)
 
-    # Calculate current usage directly from DB (not cache) for accuracy
     current_used = get_used_seats(tenant_id)
     total_seats = metadata.seats
 
-    # Use > (not >=) to allow filling to exactly 100% capacity
     would_exceed_limit = current_used + seats_needed > total_seats
     if would_exceed_limit:
         return SeatAvailabilityResult(

@@ -82,12 +82,12 @@ class TestParseScimFilter:
     @pytest.mark.parametrize(
         "filter_string",
         [
-            "userName",  # missing operator and value
-            "userName eq",  # missing value
-            'userName gt "5"',  # unsupported operator
-            'userName ne "test"',  # unsupported operator
-            "userName eq unquoted",  # unquoted value
-            'a eq "x" and b eq "y"',  # compound filter not supported
+            "userName",
+            "userName eq",
+            'userName gt "5"',
+            'userName ne "test"',
+            "userName eq unquoted",
+            'a eq "x" and b eq "y"',
         ],
     )
     def test_malformed_input_raises_value_error(self, filter_string: str) -> None:

@@ -47,13 +47,7 @@ class HostScope(BaseModel):
     """Which of one host's recordings to keep, and as which document type."""
 
     host: Host
-    # Set when the admin listed this host by email or through a Zoom Group.
-    # Holds the ticked checkboxes, meetings and/or webinars: keep every
-    # recording of those kinds.
     session_types: frozenset[ZoomSessionType] = frozenset()
-    # Set when the admin typed a meeting or webinar number this host owns.
-    # Each entry is (the field it was typed into, the number), for example
-    # (MEETING, "111"): keep that number's recordings as meetings.
     sessions: frozenset[tuple[ZoomSessionType, str]] = frozenset()
 
     def merged_with(self, other: "HostScope") -> "HostScope":
@@ -115,15 +109,11 @@ class ProvenRecording(BaseModel):
 
 class RecordingsState(BaseModel):
     source_index: int = 0
-    # Only the active source may read what is inside this. The connector
-    # stores it and hands it back untouched.
     source_cursor: dict[str, Any] | None = None
     pending_work: list[OccurrenceWork] = Field(default_factory=list)
     work_index: int = 0
 
 
-# The client's mounted Retry covers 429 but not 408, so a timed-out request
-# reaches this unretried.
 _RETRY_WORTHY_CLIENT_ERRORS = frozenset({408, 429})
 
 
@@ -154,9 +144,6 @@ def fails_the_whole_run(error: Exception) -> bool:
             response.status_code in _RETRY_WORTHY_CLIENT_ERRORS
             or response.status_code >= 500
         )
-    # HTTPError is the only requests error where a response came back to judge.
-    # Anything else — dropped connection, exhausted Retry, truncated body — means
-    # the exchange broke, which says nothing about this particular session.
     return isinstance(error, requests.RequestException)
 
 

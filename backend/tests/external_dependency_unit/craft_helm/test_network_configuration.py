@@ -39,7 +39,6 @@ def test_without_iptables_network_policy_allows_only_proxy(lockdown: bool) -> No
     assert rules[1]["to"] == [{"ipBlock": {"cidr": "10.0.5.6/32"}}]
     assert all(rule["ports"] == [{"protocol": "TCP", "port": 8080}] for rule in rules)
 
-    # DNS policy selection stays fixed across upgrades in either direction.
     dns_policy = next(
         resource
         for resource in resources
@@ -158,7 +157,6 @@ def test_proxy_egress_allows_dns_and_release_pods_by_selector() -> None:
             }
         ]
     } in rules
-    # No selector rule may open the metadata range.
     assert all("ipBlock" not in peer for rule in rules[1:] for peer in rule["to"])
 
 

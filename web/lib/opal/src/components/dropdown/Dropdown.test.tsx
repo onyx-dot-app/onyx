@@ -12,13 +12,11 @@ import type {
   DropdownView,
 } from "@opal/components";
 
-// Mock createPortal for dropdown rendering
 jest.mock("react-dom", () => ({
   ...jest.requireActual("react-dom"),
   createPortal: (node: React.ReactNode) => node,
 }));
 
-// Mock scrollIntoView which is not available in jsdom
 Element.prototype.scrollIntoView = jest.fn();
 
 const ITEMS: DropdownItem[] = [
@@ -147,7 +145,6 @@ describe("Dropdown picker", () => {
     expect(trigger).toHaveAttribute("aria-autocomplete", "list");
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
 
-    // Focus without a click: a click on a type-in opens it by itself.
     trigger.focus();
     await user.keyboard("{ArrowDown}");
     expect(trigger).toHaveAttribute("aria-expanded", "true");
@@ -166,8 +163,6 @@ describe("Dropdown picker", () => {
     await user.keyboard("{ArrowDown}");
     expect(highlighted()).toEqual(["Apple"]);
 
-    // Banana is disabled: the next stop is the folded Citrus title, which
-    // is a button, not an option.
     await user.keyboard("{ArrowDown}");
     expect(highlighted()).toEqual([]);
     expect(screen.getByRole("button", { name: /Citrus/ })).toHaveAttribute(
@@ -176,13 +171,11 @@ describe("Dropdown picker", () => {
     );
     expect(screen.queryByRole("option", { name: "Lemon" })).toBeNull();
 
-    // Enter on the title unfolds it; its rows join the walk.
     await user.keyboard("{Enter}");
     expect(screen.getByRole("option", { name: "Lemon" })).toBeInTheDocument();
     await user.keyboard("{ArrowDown}");
     expect(highlighted()).toEqual(["Lemon"]);
 
-    // Past the last row the walk wraps to the first.
     await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}");
     expect(highlighted()).toEqual(["Apple"]);
   });
@@ -208,7 +201,6 @@ describe("Dropdown picker", () => {
   test("an open list takes Escape before a dialog's document listener", async () => {
     const user = setupUser();
     render(<Harness />);
-    // A dialog listens for Escape on the document in the capture phase.
     const dialogEscape = jest.fn();
     const onDocumentKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") dialogEscape();
@@ -222,7 +214,6 @@ describe("Dropdown picker", () => {
       await user.keyboard("{Escape}");
       expect(trigger).toHaveAttribute("aria-expanded", "false");
       expect(dialogEscape).not.toHaveBeenCalled();
-      // Closed, the key is the dialog's.
       await user.keyboard("{Escape}");
       expect(dialogEscape).toHaveBeenCalledTimes(1);
     } finally {
@@ -246,11 +237,9 @@ describe("Dropdown picker", () => {
     render(<Harness items={items} />);
     const field = screen.getByRole("combobox", { name: "Fruit" });
     await user.click(field);
-    // An empty field: the caret is at its end.
     await user.keyboard("{ArrowDown}{ArrowRight}");
     expect(onSecondary).toHaveBeenCalledTimes(1);
 
-    // Text behind the caret: ArrowRight is the caret's.
     await user.type(field, "ab");
     (field as HTMLInputElement).setSelectionRange(1, 1);
     await user.keyboard("{ArrowRight}");
@@ -272,11 +261,9 @@ describe("Dropdown picker", () => {
     render(<Harness onSelect={onSelect} />);
     const trigger = screen.getByRole("combobox", { name: "Fruit" });
     await user.click(trigger);
-    // Apple, past disabled Banana to the Citrus title, unfold, Lemon, Lime.
     await user.keyboard("{ArrowDown}{ArrowDown}{Enter}{ArrowDown}{ArrowDown}");
     expect(highlighted()).toEqual(["Lime"]);
 
-    // "li" keeps Lime and drops the rows before it; the highlight follows.
     await user.type(trigger, "li");
     expect(highlighted()).toEqual(["Lime"]);
     await user.keyboard("{Enter}");
@@ -370,7 +357,6 @@ function ButtonPickerHarness() {
   return (
     <Dropdown>
       <Dropdown.Trigger asChild>
-        {/* A combobox takes no name from its content. */}
         <button type="button" aria-label="Fruit">
           Fruit
         </button>
@@ -414,13 +400,11 @@ describe("Dropdown triggers", () => {
   test("a click on another trigger toggles the list rather than reopening it", async () => {
     const user = setupUser();
     render(<TwoTriggersHarness />);
-    // A button that triggers a picker keeps its role, and so its name.
     const left = screen.getByRole("button", { name: "Left" });
     const right = screen.getByRole("button", { name: "Right" });
     await user.click(left);
     expect(left).toHaveAttribute("aria-expanded", "true");
 
-    // Inside, not outside: the second trigger closes the open list.
     await user.click(right);
     expect(right).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByRole("listbox")).toBeNull();
@@ -458,7 +442,6 @@ describe("Dropdown groups", () => {
     const user = setupUser();
     render(<ButtonPickerHarness />);
     await user.click(screen.getByRole("button", { name: "Fruit" }));
-    // Apple, then (Banana is disabled) the folded Citrus title.
     await user.keyboard("{ArrowDown}{ArrowDown}");
     const title = screen.getByRole("button", { name: /Citrus/ });
     expect(title).toHaveAttribute("aria-expanded", "false");
@@ -477,7 +460,6 @@ describe("Dropdown groups", () => {
     render(<Harness />);
     const trigger = screen.getByRole("combobox", { name: "Fruit" });
     await user.type(trigger, "lem");
-    // The Citrus title (open while searching) stays a plain stop.
     await user.keyboard("{ArrowDown}");
     const title = screen.getByRole("button", { name: /Citrus/ });
     expect(title).toHaveAttribute("data-interaction", "hover");
@@ -585,10 +567,6 @@ describe("Dropdown menu", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// Views
-// ---------------------------------------------------------------------------
-
 interface ViewsHarnessProps {
   onRun: (id: string) => void;
   /** The Apps row pushes only when this is set, else it runs `auth`. */
@@ -671,8 +649,6 @@ function ViewsHarness({
       onSelect: () => onRun("rename"),
     },
     {
-      // A row that leads to a page is the caller's: it pushes on Enter and
-      // on ArrowRight, and renders its own chevron.
       kind: "custom",
       id: "skills",
       keywords: ["Skills"],
@@ -732,19 +708,16 @@ describe("Dropdown views", () => {
     render(<ViewsHarness onRun={jest.fn()} />);
     const trigger = screen.getByRole("button", { name: "Actions" });
     await user.click(trigger);
-    // Rename, then Skills.
     await user.keyboard("{ArrowDown}{ArrowDown}");
     expect(menuItem("Skills")).toHaveAttribute("data-interaction", "hover");
 
     await user.keyboard("{ArrowRight}");
-    // The keyboard lands on the view's first row; its search field has focus.
     expect(menuItem("Back")).toHaveAttribute("data-interaction", "hover");
     expect(
       screen.getByRole("searchbox", { name: "Search skills" })
     ).toHaveFocus();
 
     await user.keyboard("{Escape}");
-    // Back at the root, on the row that led in, with focus on the trigger.
     expect(menuItem("Skills")).toHaveAttribute("data-interaction", "hover");
     expect(trigger).toHaveFocus();
     expect(trigger).toHaveAttribute("aria-expanded", "true");
@@ -766,7 +739,6 @@ describe("Dropdown views", () => {
     rerender(<ViewsHarness onRun={onRun} authed />);
     await user.click(trigger);
     await user.click(menuItem("Apps"));
-    // Pushing keeps the list open, with no `keepOpen` needed.
     expect(trigger).toHaveAttribute("aria-expanded", "true");
     expect(menuItem("Slack")).toBeInTheDocument();
   });
@@ -791,7 +763,6 @@ describe("Dropdown views", () => {
     expect(menuItem("Write")).toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: "Review" })).toBeNull();
 
-    // A view underneath another keeps its text until it is back on top.
     await user.click(menuItem("Wrap up"));
     expect(menuItem("Extra")).toBeInTheDocument();
     await user.click(menuItem("Back"));
@@ -801,7 +772,6 @@ describe("Dropdown views", () => {
     expect(menuItem("Write")).toBeInTheDocument();
 
     await user.keyboard("{Escape}");
-    // The root's text survived the view, and its field has focus again.
     const rootSearch = screen.getByRole("searchbox", {
       name: "Search actions",
     });
@@ -915,7 +885,6 @@ describe("scrollWithinList", () => {
   test("center puts the row in the middle of the view", () => {
     const { scroller, row } = listGeometry({ rowTop: 260 });
     scrollWithinList(row, "center");
-    // Content top 210, centred in 200px: 210 - (200 - 40) / 2.
     expect(scroller.scrollTop).toBe(130);
   });
 
@@ -926,31 +895,25 @@ describe("scrollWithinList", () => {
   });
 
   test("nearest keeps a row's scroll margin clear of the bottom edge", () => {
-    // Fully in view, but its margin reaches under the bottom fade.
     const { scroller, row } = listGeometry({ rowTop: 250, margin: 12 });
     scrollWithinList(row, "nearest");
-    // Content top 200: 200 + 40 + 12 - 200.
     expect(scroller.scrollTop).toBe(52);
   });
 
   test("nearest keeps a row's scroll margin clear of the top edge", () => {
     const { scroller, row } = listGeometry({ rowTop: 90, margin: 12 });
     scrollWithinList(row, "nearest");
-    // Content top 40: 40 - 12.
     expect(scroller.scrollTop).toBe(28);
   });
 });
 
 describe("Dropdown scrolling", () => {
-  // Opening around the selection waits for floating-ui to place the list,
-  // which never happens in jsdom; `scrollWithinList`'s own tests cover it.
   test("walking the rows never scrolls outside the list", async () => {
     jest.mocked(Element.prototype.scrollIntoView).mockClear();
     const user = setupUser();
     render(<ButtonPickerHarness />);
     await user.click(screen.getByRole("button", { name: "Fruit" }));
     await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{ArrowUp}");
-    // scrollIntoView scrolls every ancestor of the portal, the page too.
     expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
   });
 });

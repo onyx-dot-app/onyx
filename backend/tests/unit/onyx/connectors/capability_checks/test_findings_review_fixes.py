@@ -128,7 +128,6 @@ def test_a_skipped_discovery_result_is_not_cached(
     cache_draft_result("k1", _result(CapabilityCheckStatus.SKIPPED, discovery=True))
     assert cache.set.call_count == 0
 
-    # A validation skip and a passed listing are still cached.
     cache_draft_result("k2", _result(CapabilityCheckStatus.SKIPPED, discovery=False))
     cache_draft_result("k3", _result(CapabilityCheckStatus.PASSED, discovery=True))
     assert cache.set.call_count == 2

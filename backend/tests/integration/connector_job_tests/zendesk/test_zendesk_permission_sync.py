@@ -51,42 +51,33 @@ pytestmark = [
 ]
 
 FIXTURE_PREFIX = "onyx_ps_"
-# Fixture users of the CI account, by the part of their email after the prefix.
 FIXTURE_USERS = [
-    "agent_all",  # Team lead: reads all tickets, manages the Help Center
-    "agent_groups",  # within-groups: member of the private group
-    "agent_r_groups",  # within-groups: member of the public group
-    "eu_vip",  # tag onyx_ps_vip, member of the sharing organization
-    "eu_vip_no_org",  # tag onyx_ps_vip, no organization
-    "eu_plain",  # no tags
-    "eu_org_peer",  # member of the sharing organization
+    "agent_all",
+    "agent_groups",
+    "agent_r_groups",
+    "eu_vip",
+    "eu_vip_no_org",
+    "eu_plain",
+    "eu_org_peer",
 ]
 
-# Articles by title, tickets by subject, each with the fixture users who can
-# open it in Zendesk.
 EXPECTED_ARTICLE_READERS: dict[str, set[str]] = {
-    # Segment: signed-in users tagged onyx_ps_vip in the organization.
     "onyx_ps_article vip and org": {"agent_all", "eu_vip"},
-    # Segment: staff in the private group.
     "onyx_ps_article staff private": {"agent_all", "agent_groups"},
 }
 EXPECTED_TICKET_READERS: dict[str, set[str]] = {
-    # Private group and the sharing organization, with an internal note: no
-    # end user, though Zendesk shows the requester the public comments.
     "onyx_ps_ticket private group with note": {
         "agent_all",
         "agent_groups",
-        "agent_r_groups",  # follower
+        "agent_r_groups",
     },
-    # Public group, the sharing organization, an end-user CC, no internal note.
     "onyx_ps_ticket public group clean": {
         "agent_all",
         "agent_r_groups",
-        "eu_vip",  # requester
-        "eu_plain",  # CC
-        "eu_org_peer",  # organization shares its tickets
+        "eu_vip",
+        "eu_plain",
+        "eu_org_peer",
     },
-    # Private group, assigned to agent_groups, no internal note.
     "onyx_ps_ticket assigned private": {"agent_all", "agent_groups", "eu_plain"},
 }
 
@@ -98,7 +89,6 @@ class ZendeskSyncEnv(BaseModel):
     users: dict[str, DATestUser]
     articles_pair: DATestCCPair
     tickets_pair: DATestCCPair
-    # Onyx document id by fixture article title or ticket subject.
     doc_ids: dict[str, str]
 
 
@@ -172,7 +162,6 @@ def zendesk_sync_env(
     admin_user: DATestUser | None = None
     pairs: list[DATestCCPair] = []
     try:
-        # The first user created is the Onyx admin.
         admin_user = UserManager.create(email=f"{FIXTURE_PREFIX}onyx_admin@example.com")
         users = {
             name: UserManager.create(email=f"{FIXTURE_PREFIX}{name}@example.com")
@@ -206,8 +195,6 @@ def zendesk_sync_env(
         )
     finally:
         try:
-            # reset_all leaves OpenSearch alone, so deleting the pairs removes
-            # their documents from the index.
             if admin_user is not None:
                 _delete_pairs(admin_user, pairs)
         finally:
@@ -279,7 +266,6 @@ def _index_and_sync(env: ZendeskSyncEnv, cc_pair: DATestCCPair) -> None:
     CCPairManager.wait_for_indexing_completion(
         cc_pair=cc_pair, after=before, user_performing_action=admin
     )
-    # Zendesk is not changed, so any sync that starts after indexing will do.
     _sync(env, cc_pair)
 
 

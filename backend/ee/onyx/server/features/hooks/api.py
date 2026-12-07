@@ -42,10 +42,6 @@ from onyx.utils.url import (
 
 logger = setup_logger()
 
-# ---------------------------------------------------------------------------
-# SSRF protection
-# ---------------------------------------------------------------------------
-
 
 def _check_ssrf_safety(endpoint_url: str) -> OutboundSSRFParams:
     """Raise OnyxError if endpoint_url could be used for SSRF; return the policy
@@ -75,11 +71,6 @@ def _check_ssrf_safety(endpoint_url: str) -> OutboundSSRFParams:
     except (SSRFException, ValueError) as e:
         raise OnyxError(OnyxErrorCode.BAD_GATEWAY, str(e))
     return params
-
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 
 def _hook_to_response(hook: Hook, creator_email: str | None = None) -> HookResponse:
@@ -168,9 +159,6 @@ def _validate_endpoint(
             )
         return HookValidateResponse(status=HookValidateStatus.passed)
     except httpx.TimeoutException as exc:
-        # Any timeout (connect, read, or write) means the configured timeout_seconds
-        # is too low for this endpoint. Report as timeout so the UI directs the user
-        # to increase the timeout setting.
         logger.warning(
             "Hook endpoint validation: timeout for %s",
             endpoint_url,
@@ -191,19 +179,10 @@ def _validate_endpoint(
         )
 
 
-# ---------------------------------------------------------------------------
-# Routers
-# ---------------------------------------------------------------------------
-
 router = APIRouter(
     prefix="/admin/hooks",
     dependencies=[Depends(restrict_in_playground(PlaygroundRestrictedFeature.HOOKS))],
 )
-
-
-# ---------------------------------------------------------------------------
-# Hook endpoints
-# ---------------------------------------------------------------------------
 
 
 @router.get("/specs")
@@ -300,7 +279,6 @@ def update_hook(
     Note: if an active hook's endpoint is currently down, even a timeout_seconds-only
     increase will be rejected. The recovery flow is: deactivate → update → reactivate.
     """
-    # api_key: UNSET = no change, None = clear, value = update
     api_key: str | None | UnsetType
     if "api_key" not in req.model_fields_set:
         api_key = UNSET
@@ -331,9 +309,7 @@ def update_hook(
             )
         )
         effective_timeout: float = (  # ty: ignore[invalid-assignment]
-            req.timeout_seconds
-            if timeout_changing
-            else existing.timeout_seconds  # req.timeout_seconds is non-None when timeout_changing (validated by HookUpdateRequest)
+            req.timeout_seconds if timeout_changing else existing.timeout_seconds
         )
         validation = _validate_endpoint(
             endpoint_url=effective_url,
@@ -390,9 +366,6 @@ def activate_hook(
         timeout_seconds=hook.timeout_seconds,
     )
     if validation.status != HookValidateStatus.passed:
-        # Persist is_reachable=False in a separate session so the request
-        # session has no commits on the failure path and the transaction
-        # boundary stays clean.
         if hook.is_reachable is not False:
             with get_session_with_current_tenant() as side_session:
                 update_hook__no_commit(
@@ -455,11 +428,6 @@ def deactivate_hook(
     )
     db_session.commit()
     return _hook_to_response(hook)
-
-
-# ---------------------------------------------------------------------------
-# Execution log endpoints
-# ---------------------------------------------------------------------------
 
 
 @router.get("/{hook_id}/execution-logs")

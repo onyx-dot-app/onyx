@@ -104,17 +104,12 @@ def _get_active_content_provider(
     provider_model = fetch_active_web_content_provider(db_session)
 
     if provider_model is None:
-        # Default to the built-in crawler if nothing is configured. Always available.
-        # NOTE: the OnyxWebCrawler is not stored in the content provider table,
-        # so we need to return it directly.
-
         return None, OnyxWebCrawler(
             max_pdf_size_bytes=DEFAULT_MAX_PDF_SIZE_BYTES,
             max_html_size_bytes=DEFAULT_MAX_HTML_SIZE_BYTES,
         )
 
     if provider_model.api_key is None:
-        # TODO - this is not a great error, in fact, this key should not be nullable.
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
             "Web content provider requires an API key.",
@@ -193,9 +188,6 @@ def _open_urls(
     urls: list[str],
     db_session: Session,
 ) -> tuple[WebContentProviderType | None, list[LlmOpenUrlResult]]:
-    # SSRF protection is handled inside the content provider (OnyxWebCrawler)
-    # which uses ssrf_safe_get() to validate and fetch atomically,
-    # preventing DNS rebinding attacks
     provider_view, provider = _get_active_content_provider(db_session)
 
     try:
@@ -251,7 +243,6 @@ def execute_web_search(
             full_content_results=[],
         )
 
-    # Fetch contents for unique URLs in the order they appear
     seen: set[str] = set()
     urls_to_fetch: list[str] = []
     for result in search_results:

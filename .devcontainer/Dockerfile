@@ -1,16 +1,10 @@
-# Registry prefix for base images. Defaults to Docker Hub; CI overrides this to the ECR
-# pull-through cache (<account>.dkr.ecr.us-east-2.amazonaws.com/docker-hub) to avoid Docker
-# Hub rate limits.
 ARG BASE_IMAGE_REGISTRY=docker.io
 
-# bun + node binary sources. Pinned via the registry prefix in their own stages because buildx
-# rejects variable expansion directly in `COPY --from=` -- the ARG is only expandable in a FROM.
 FROM ${BASE_IMAGE_REGISTRY}/oven/bun:1@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18 AS bun_source
 FROM ${BASE_IMAGE_REGISTRY}/library/node:24.22.3-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4 AS node_source
 
 FROM ${BASE_IMAGE_REGISTRY}/library/ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db AS integration-tests
 
-# Ubuntu 26.04 moved ARM64 packages from ports to the main archive.
 RUN if [ "$(dpkg --print-architecture)" = arm64 ]; then \
     sed -i 's|ports.ubuntu.com/ubuntu-ports|archive.ubuntu.com/ubuntu|g' /etc/apt/sources.list.d/ubuntu.sources; \
   fi \
@@ -36,15 +30,8 @@ RUN if [ "$(dpkg --print-architecture)" = arm64 ]; then \
   wget \
   && apt-get clean && rm -rf /var/lib/apt/lists/*
 
-# Install uv (Python package manager). Python deps themselves are not
-# baked in — CI runs `uv sync` against the bind-mounted workspace, and
-# daily dev uses their own .venv. The apt block above includes the
-# system libraries `uv sync` needs to compile native extensions
-# (cmake, libxmlsec1-dev, pkg-config, postgresql-client).
 COPY --from=ghcr.io/astral-sh/uv:0.13.8@sha256:5cc1805e2426484abca4ad46ea783bab281fdb225fd82d8ce6d66a81254bac85 /uv /uvx /usr/local/bin/
 
-# The gateway client fixtures install their CLIs with npm. Playwright's web
-# test workers also need Node. Recreate npm's symlinks when copying from Node.
 COPY --from=node_source /usr/local/bin/node /usr/local/bin/node
 COPY --from=node_source /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
@@ -66,18 +53,12 @@ RUN apt-get update \
 # conftest) land their own revisions alongside the baked one.
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
 
-# Install Python 3.13 via uv into a stable, image-level path so venvs
-# created in bind-mounted workspaces survive across `docker run`s.
 ENV UV_PYTHON_INSTALL_DIR=/opt/uv/python
 RUN UV_PYTHON_BIN_DIR=/usr/local/bin uv python install 3.13 \
   && ln -s python3.13 /usr/local/bin/python3 \
   && ln -s python3.13 /usr/local/bin/python \
   && python --version
 
-# Mark /workspace as safe for git regardless of host/container UID mismatch.
-# Daily dev sidesteps "dubious ownership" via init-dev-user.sh (UID remap or
-# rootless-root). One-shot `docker run` uses (e.g. CI) skip postStartCommand
-# entirely, so we set this system-wide.
 RUN git config --system --add safe.directory /workspace
 
 FROM integration-tests AS devcontainer
@@ -111,7 +92,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
   && apt-get install -y --no-install-recommends gh \
   && apt-get clean && rm -rf /var/lib/apt/lists/*
 
-# fd-find installs as fdfind on Debian/Ubuntu — symlink to fd
 RUN ln -sf "$(which fdfind)" /usr/local/bin/fd
 
 # Install prek (https://github.com/j178/prek), the repo's hook runner for
@@ -134,7 +114,6 @@ RUN set -eux; \
   rm -rf /tmp/prek.tar.gz "/tmp/prek-${PREK_TRIPLE}"; \
   prek --version
 
-# Install bun (JavaScript package manager) from the bun_source stage defined at the top.
 COPY --from=bun_source /usr/local/bin/bun /usr/local/bin/bun
 RUN ln -s /usr/local/bin/bun /usr/local/bin/bunx
 
@@ -149,19 +128,6 @@ RUN PW_VERSION=$(npm view "@playwright/mcp@${PLAYWRIGHT_MCP_VERSION}" dependenci
   && npx --yes "playwright@${PW_VERSION}" install chromium \
   && chmod -R 777 /opt/ms-playwright
 
-# Install the Go toolchain. Every Go module in the repo pins `go 1.27.4` in its go.mod.
-# The golangci-lint pre-commit hook builds them against this version — keep it in
-# sync with the hook and with GO_VERSION in .github/workflows/pr-golang-tests.yml.
-#
-# Fetched from go.dev with a pinned per-arch checksum (same shape as the prek install
-# above) rather than copied out of the official golang image: base images here route
-# through the ECR pull-through cache, which only populates on tag-based pulls, so a
-# `golang:...@sha256:...` stage fails to resolve until something has already pulled that
-# exact digest by tag. The sha256 pin is what defeats a compromised mirror or MITM, so
-# nothing is given up by not going through a registry.
-#
-# Module and build caches are not baked in; they live in the dev user's home
-# (see .devcontainer/zshrc).
 ARG GO_VERSION=1.27.4
 RUN set -eux; \
   case "$(dpkg --print-architecture)" in \
@@ -179,7 +145,6 @@ RUN set -eux; \
 ENV PATH=/usr/local/go/bin:$PATH
 RUN go version
 
-# Create non-root dev user with passwordless sudo
 RUN useradd -m -s /bin/zsh dev && \
   echo "dev ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/dev && \
   chmod 0440 /etc/sudoers.d/dev
@@ -191,17 +156,12 @@ RUN mkdir -p /workspace && \
 
 WORKDIR /workspace
 
-# Install Claude Code
 ARG CLAUDE_CODE_VERSION=latest
 RUN BUN_INSTALL=/usr/local bun install -g @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}
 
-# Install opencode CLI for Craft agent functionality. Like Claude Code, it
-# runs under bun (the Node.js install above exists only for Playwright's runner).
 ARG OPENCODE_VERSION=latest
 RUN BUN_INSTALL=/usr/local bun install -g opencode-ai@${OPENCODE_VERSION}
 
-# Configure zsh — source the repo-local zshrc so shell customization
-# doesn't require an image rebuild.
 RUN chsh -s /bin/zsh root && \
   for rc in /root/.zshrc /home/dev/.zshrc; do \
     echo '[ -f /workspace/.devcontainer/zshrc ] && . /workspace/.devcontainer/zshrc' >> "$rc"; \

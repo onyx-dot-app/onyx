@@ -1,7 +1,5 @@
 "use client";
 
-// Adapted from T3 Code (MIT, github.com/pingdotgg/t3code).
-
 import { useLayoutEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
 import { Button, Text } from "@opal/components";
@@ -36,7 +34,6 @@ function FilledSquare(props: IconProps) {
 const MAX_PARENT_TITLE = 32;
 
 interface ParentDividerProps {
-  // The parent chat's title; none while it has none
   parentTitle: string | null;
 }
 
@@ -59,7 +56,6 @@ function ParentDivider({ parentTitle }: ParentDividerProps) {
         >
           {parentTitle
             ? t("parentOf", {
-                // The button does not truncate; this fits a phone's width
                 title:
                   parentTitle.length > MAX_PARENT_TITLE
                     ? `${parentTitle.slice(0, MAX_PARENT_TITLE - 1)}…`
@@ -77,7 +73,6 @@ interface SubagentViewProps {
   sessionId: string;
   agentId: string;
   parentTitle: string | null;
-  // Opens a cited file's preview, as the main chat does
   setPresentingDocument: (document: MinimalOnyxDocument) => void;
 }
 
@@ -106,26 +101,22 @@ export function SubagentView({
   const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
-  // Steps reveal one at a time, so the content grows between message updates
   useLayoutEffect(() => {
     const element = scroller.current;
     if (!element || !content.current) return;
     const observer = new ResizeObserver(() => {
-      // Content that fits has no scroll to say the reader left the end
       if (element.scrollHeight <= element.clientHeight) atEnd.current = true;
       if (atEnd.current) element.scrollTop = element.scrollHeight;
     });
     observer.observe(content.current);
     return () => observer.disconnect();
   }, []);
-  // A failed refresh keeps the transcript it has
   const empty = messages.length === 0 && (failed || !loading);
 
   return (
     <div
       ref={scroller}
       data-testid="subagent-view"
-      // Makes room for a docked activity card, as the chat does (`AppChrome`)
       data-chat-scroll
       className="w-full flex-1 min-h-0 overflow-y-auto overflow-x-hidden default-scrollbar"
       onScroll={(event) => {
@@ -149,7 +140,6 @@ export function SubagentView({
               </Text>
             </Section>
           ) : (
-            // Its spawns name agents below it
             <SubagentPathContext.Provider value={agent?.path ?? "/root"}>
               <Section gap={1} alignItems="stretch" height="auto">
                 {persona &&
@@ -204,16 +194,13 @@ export function SubagentView({
           )}
         </div>
       </div>
-      {/* Room for the bar laid over the view's end */}
       <div aria-hidden className="h-(--app-composer-height)" />
     </div>
   );
 }
 
 interface StatusText {
-  // With its time, where it has one
   text: string;
-  // Without its time, so it does not tick
   announcement: string;
 }
 

@@ -11,7 +11,6 @@ import FloatingFooter from "@/sections/file-preview/FloatingFooter";
 interface ImagePreviewProps {
   src: string;
   fileName: string;
-  // The footer's actions, after the size toggle
   actions: ReactNode;
   // The browser cannot draw the image, as for HEIC or TIFF
   onError: () => void;
@@ -48,9 +47,6 @@ export function ImagePreview({
           alt={fileName}
           className={cn(
             "rounded-08 transition-opacity",
-            // At its own size, the margin scrolls the image's bottom clear of
-            // the footer, as the Word and Markdown previews' bottom padding
-            // does. Section has no bottom-only padding.
             actualSize
               ? "mb-12 max-w-none"
               : "max-h-full max-w-full object-contain",

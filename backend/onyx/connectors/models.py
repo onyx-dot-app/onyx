@@ -22,9 +22,9 @@ from onyx.utils.text_processing import make_url_compatible, shorten
 
 
 class InputType(str, Enum):
-    LOAD_STATE = "load_state"  # e.g. loading a current full state or a save state, such as from a file
-    POLL = "poll"  # e.g. calling an API to get all documents in the last hour
-    EVENT = "event"  # e.g. registered an endpoint as a listener, and processing connector events
+    LOAD_STATE = "load_state"
+    POLL = "poll"
+    EVENT = "event"
     SLIM_RETRIEVAL = "slim_retrieval"
 
 
@@ -85,7 +85,7 @@ class TabularSection(Section):
     at chunk time, so a large sheet never sits on the worker heap."""
 
     type: Literal[SectionType.TABULAR] = SectionType.TABULAR
-    csv_file_id: str  # file store id of the staged CSV
+    csv_file_id: str
     link: str
 
     def __sizeof__(self) -> int:
@@ -183,7 +183,6 @@ class BasicExpertInfo(BaseModel):
         email = cast(str, model_dict.get("Email"))
         display_name = cast(str, model_dict.get("Name"))
 
-        # Check if all fields are None
         if (
             first_name is None
             and last_name is None
@@ -206,7 +205,7 @@ class DocumentBase(BaseModel):
     id: str | None = None
     sections: Sequence[TextSection | ImageSection | TabularSection]
     source: DocumentSource | None = None
-    semantic_identifier: str  # displayed in the UI as the main identifier for the doc
+    semantic_identifier: str
     # TODO(andrei): Ideally we could improve this to where each value is just a
     # list of strings.
     metadata: dict[str, str | list[str]]
@@ -219,49 +218,31 @@ class DocumentBase(BaseModel):
             for key, val in v.items()
         }
 
-    # UTC time
     doc_updated_at: datetime | None = None
-    # UTC source creation time.
     doc_created_at: datetime | None = None
     chunk_count: int | None = None
 
-    # Owner, creator, etc.
     primary_owners: list[BasicExpertInfo] | None = None
-    # Assignee, space owner, etc.
     secondary_owners: list[BasicExpertInfo] | None = None
-    # title is used for search whereas semantic_identifier is used for displaying in the UI
-    # different because Slack message may display as #general but general should not be part
-    # of the search, at least not in the same way as a document title should be for like Confluence
-    # The default title is semantic_identifier though unless otherwise specified
     title: str | None = None
     from_ingestion_api: bool = False
-    # Anything else that may be useful that is specific to this particular connector type that other
-    # parts of the code may need. If you're unsure, this can be left as None
     additional_info: Any = None
 
-    # only filled in EE for connectors w/ permission sync enabled
     external_access: ExternalAccess | None = None
     doc_metadata: dict[str, Any] | None = None
 
-    # Parent hierarchy node raw ID - the folder/space/page containing this document
-    # If None, document's hierarchy position is unknown or connector doesn't support hierarchy
     parent_hierarchy_raw_node_id: str | None = None
 
-    # Resolved database ID of the parent hierarchy node
-    # Set during docfetching after hierarchy nodes are cached
     parent_hierarchy_node_id: int | None = None
 
     file_id: str | None = None
 
-    # The file's type and size as the source reports them, for the admin breakdown.
     source_mime_type: str | None = None
-    # Bounded to what the BigInteger column holds.
     source_size_bytes: int | None = Field(default=None, ge=0, le=2**63 - 1)
 
     def get_title_for_document_index(
         self,
     ) -> str | None:
-        # If title is explicitly empty, return a None here for embedding purposes
         if self.title == "":
             return None
         replace_chars = set(RETURN_SEPARATOR)
@@ -274,7 +255,6 @@ class DocumentBase(BaseModel):
     def get_metadata_str_attributes(self) -> list[str] | None:
         if not self.metadata:
             return None
-        # Combined string for the key/value for easy filtering
         return convert_metadata_dict_to_list_of_strings(self.metadata)
 
     def __sizeof__(self) -> int:
@@ -452,7 +432,6 @@ class IndexingDocument(Document):
         """Get the total character length of the document including processed sections"""
         title_len = len(self.title or self.semantic_identifier)
 
-        # Use processed_sections if available, otherwise fall back to original sections
         if self.processed_sections:
             section_len = sum(
                 len(section.text) if section.text is not None else 0
@@ -472,7 +451,6 @@ class SlimDocument(BaseModel):
     id: str
     external_access: ExternalAccess | None = None
     parent_hierarchy_raw_node_id: str | None = None
-    # UTC source creation time.
     doc_created_at: datetime | None = None
 
 
@@ -505,10 +483,8 @@ class SlimDocumentStub(SlimDocument):
     later step needs to decide if the document changed and to fetch it.
     Pruning and permission sync read only the ``SlimDocument`` fields."""
 
-    # UTC source modification time.
     doc_updated_at: datetime | None = None
     mime_type: str | None = None
-    # None when the source lists no size.
     size_bytes: int | None = None
     listing_payload: SerializeAsAny[ListingPayload] | None = None
 
@@ -522,29 +498,16 @@ class HierarchyNode(BaseModel):
     layer converts this to the DB model when persisting to Postgres.
     """
 
-    # Raw identifier from the source system
-    # e.g., "1h7uWUR2BYZjtMfEXFt43tauj-Gp36DTPtwnsNuA665I" for Google Drive
     raw_node_id: str
 
-    # Raw ID of parent node, or None for SOURCE-level children (direct children of the source root)
     raw_parent_id: str | None = None
 
-    # Human-readable name for display
     display_name: str
 
-    # Link to view this node in the source system
     link: str | None = None
 
-    # What kind of structural node this is (folder, space, page, etc.)
     node_type: HierarchyNodeType
 
-    # If this hierarchy node represents a document (e.g., Confluence page),
-    # The db model stores that doc's document_id. This gets set during docprocessing
-    # after the document row is created. Matching is done by raw_node_id matching document.id.
-    # so, we don't allow connectors to specify this as it would be unused
-    # document_id: str | None = None
-
-    # External access information for the node
     external_access: ExternalAccess | None = None
 
 
@@ -555,7 +518,6 @@ class IndexAttemptMetadata(BaseModel):
     attempt_id: int | None = None
     request_id: str | None = None
 
-    # Work in progress: will likely contain metadata about cc pair / index attempt
     structured_id: str | None = None
 
 
@@ -583,7 +545,6 @@ class ListingCounts(BaseModel):
 
 
 class ConnectorCheckpoint(BaseModel):
-    # TODO: maybe move this to something disk-based to handle extremely large checkpoints?
     has_more: bool
 
     def __str__(self) -> str:
@@ -599,13 +560,7 @@ class ConnectorCheckpoint(BaseModel):
 class DocumentFailure(BaseModel):
     document_id: str
     document_link: str | None = None
-    # Users known to have read access to the document, in the order to try
-    # them. A connector that impersonates users tries them when it fetches
-    # the document again. None: no user is known.
     reader_hints: list[str] | None = None
-    # The connector's own listing or indexing found the document, so it is in
-    # the connector's scope. Only then may a connector read it as users other
-    # than its admin: a retry can name any document id.
     in_connector_scope: bool = False
 
 
@@ -640,8 +595,6 @@ class ConnectorStopSignal(Exception):
 
 
 class OnyxMetadata(BaseModel):
-    # Careful overriding the document_id, may cause visual issues in the UI.
-    # Kept here for API based use cases mostly
     document_id: str | None = None
     source_type: DocumentSource | None = None
     link: str | None = None
@@ -673,7 +626,6 @@ class DocIndexingContext(BaseModel):
     total_chunks: int
 
 
-# A check row's summary is this many characters or fewer.
 MAX_ROW_SUMMARY_LENGTH: int = 40
 
 

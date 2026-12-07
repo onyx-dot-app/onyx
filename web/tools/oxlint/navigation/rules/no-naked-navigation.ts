@@ -4,8 +4,6 @@ const ROUTER_METHODS = new Set(["push", "replace", "back"]);
 
 const HISTORY_METHODS = new Set(["pushState", "replaceState", "back"]);
 
-// `NavLink` goes through @opal/navigation; the SVG elements reference a
-// resource or a fragment of the document, not a page.
 const NOT_NAVIGATING_ELEMENTS = new Set([
   "NavLink",
   "use",
@@ -130,8 +128,6 @@ export const noNakedNavigationRule = defineRule({
       },
       AssignmentExpression(node) {
         const left = node.left as NodeLike;
-        // `window.location = …`, or a write to any of its parts (`href`,
-        // `pathname`, `search`, `hash`).
         const writesLocation =
           isLocation(left) ||
           (left.type === "MemberExpression" && isLocation(left.object));
@@ -153,7 +149,6 @@ export const noNakedNavigationRule = defineRule({
         }
         const objectName = memberName(callee.object);
         if (objectName === null) return;
-        // `router.push`, `this.router.replace`; not an array's push.
         if (ROUTER_METHODS.has(method) && /router$/i.test(objectName)) {
           context.report({
             node,
@@ -162,7 +157,6 @@ export const noNakedNavigationRule = defineRule({
           });
           return;
         }
-        // `history.pushState`, `window.history.back`.
         if (HISTORY_METHODS.has(method) && objectName === "history") {
           context.report({
             node,

@@ -65,7 +65,6 @@ def inference_section_from_chunks(
     )
 
 
-# If it should be a real section, don't use this one
 def inference_section_from_single_chunk(
     chunk: InferenceChunk,
 ) -> InferenceSection:
@@ -188,8 +187,6 @@ def populate_file_ids_on_sections(
         return
 
     for section in sections:
-        # Set on every chunk so the section's chunks stay consistent with
-        # center_chunk regardless of which one downstream code looks at.
         for chunk in (section.center_chunk, *section.chunks):
             file_id = file_id_map.get(chunk.document_id)
             if file_id is not None:

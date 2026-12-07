@@ -16,7 +16,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// newTestCgroups needs root and cgroup v2 at /sys/fs/cgroup.
 func newTestCgroups(t *testing.T) *Cgroups {
 	t.Helper()
 	var st unix.Statfs_t
@@ -34,12 +33,8 @@ func newTestCgroups(t *testing.T) *Cgroups {
 	return cg
 }
 
-// startDetached starts a command whose child leaves the session (setsid),
-// and returns the child's PID.
 func startDetached(t *testing.T, m *Manager, deadline time.Duration) (*Execution, int) {
 	t.Helper()
-	// The child prints its PID after setsid, so it has left the session and
-	// the process group before the test acts on it.
 	return startPID(t, m, "setsid sh -c 'echo $$; exec sleep 100' & sleep 100", deadline)
 }
 
@@ -54,7 +49,6 @@ func startPID(t *testing.T, m *Manager, script string, deadline time.Duration) (
 		_, _, _ = m.Cancel(context.Background(), e.ID)
 	})
 	for {
-		// Take the channel before Read, so output between the two is not missed.
 		ch := e.Changed()
 		data, _, _ := e.Read(Stdout, 0, 64)
 		if strings.HasSuffix(string(data), "\n") {
@@ -72,8 +66,6 @@ func startPID(t *testing.T, m *Manager, script string, deadline time.Duration) (
 	}
 }
 
-// gone reports whether pid exits within 5 s. A zombie counts as gone: the
-// test's PID 1 may not reap a re-parented child.
 func gone(pid int) bool {
 	for range 250 {
 		if syscall.Kill(pid, 0) != nil || zombie(pid) {
@@ -147,7 +139,6 @@ func zombie(pid int) bool {
 	if err != nil {
 		return false
 	}
-	// pid (comm) state ...; comm can hold spaces, so cut at the last ')'.
 	s := string(raw)
 	i := strings.LastIndexByte(s, ')')
 	return i >= 0 && i+2 < len(s) && s[i+2] == 'Z'

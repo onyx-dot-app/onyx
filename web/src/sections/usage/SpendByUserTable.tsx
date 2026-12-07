@@ -216,7 +216,6 @@ export default function SpendByUserTable({
     if (flow !== ALL && !flows.includes(flow)) setFlow(ALL);
   }, [flow, flows]);
 
-  // Filtered manually: Table's built-in global filter matches any column, so numeric queries would match token counts too.
   const rows = useMemo(() => {
     const query = searchTerm.trim().toLowerCase();
     return users.flatMap((user) => {
@@ -235,7 +234,6 @@ export default function SpendByUserTable({
       width="full"
       height="fit"
     >
-      {/* sm:flex-row / sm:items-center have no Section equivalent, kept as a raw div */}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <div className="min-w-0 flex-1 sm:max-w-72">
           <InputTypeIn
@@ -292,8 +290,6 @@ export default function SpendByUserTable({
       </Text>
 
       <Table
-        // Remount on filter change so the Table's internal page index resets;
-        // otherwise a narrower `rows` can leave it stranded past the last page.
         key={`${model}-${flow}-${searchTerm}`}
         items={rows}
         columns={columns}

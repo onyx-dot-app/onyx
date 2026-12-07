@@ -1,4 +1,3 @@
-// Pure so the branching is unit-tested without rendering RN; AuthGate.tsx wires live state in.
 import type { SessionStatus } from "@/state/session";
 
 const AUTH_GROUP = "(auth)";
@@ -13,12 +12,9 @@ export type AuthGateResolution =
 
 export interface AuthGateInput {
   serverUrl: string | null;
-  // `"anon"` = explicit logout: decisive "logged out" with no `/api/me` round-trip (instant, offline).
   status: SessionStatus;
   isAuthed: boolean;
-  // `/api/me` failed with 401/402/403 — a decisive "logged out".
   isAuthError: boolean;
-  // `/api/me` settled in a non-auth failure (backend unreachable); not "still loading".
   isUnreachable: boolean;
   segments: readonly string[];
 }
@@ -51,11 +47,9 @@ export function resolveAuthGate(input: AuthGateInput): AuthGateResolution {
       : { kind: "redirect", to: "/(auth)/login" };
   }
 
-  // Won't self-resolve: error+retry on protected routes instead of an endless splash; auth screens own their errors.
   if (isUnreachable) {
     return inAuthGroup ? { kind: "render" } : { kind: "error" };
   }
 
-  // Still resolving: splash on protected routes, render in the auth group.
   return inAuthGroup ? { kind: "render" } : { kind: "splash" };
 }

@@ -15,10 +15,7 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# Paths, not modules, so reading the list does not import a source's SDK.
-EVENT_SOURCE_MODULES: tuple[str, ...] = (
-    # "onyx.connectors.zoom.events",
-)
+EVENT_SOURCE_MODULES: tuple[str, ...] = ()
 
 _loaded = False
 
@@ -34,8 +31,6 @@ def load_event_sources() -> None:
         try:
             importlib.import_module(module_path)
         except Exception:
-            # Restore the registry, so one broken source neither stops the
-            # others nor serves a half-registered spec.
             for spec in registered_webhook_sources():
                 unregister_webhook_source(spec.slug)
             for spec in before:

@@ -89,7 +89,6 @@ function FederatedRow({ connector }: FederatedRowProps) {
         padding={2}
         height="fit"
       >
-        {/* The name column shrinks before the button, so the clamp has an edge. */}
         <Section alignItems="start" height="fit" className="min-w-0 flex-1">
           <Content
             icon={getSourceMetadata(connector.source).icon}
@@ -150,9 +149,7 @@ export default function ConnectorList({
   const [status, setStatus] = useState<StatusFilter | null>(null);
   const [searchInput, setSearchInput] = useState("");
   const search = useDebouncedValue(searchInput.trim(), SEARCH_DELAY_MS);
-  // A connector's open popover steps the other connectors back.
   const focus = useFocusedRow<number>(onFocusChange);
-  // One row opens at a time, so the page polls one pair's runs.
   const [expandedId, setExpandedId] = useState<number | null>(null);
 
   const { data, error, isLoading } = useSWR<IndexingConnectorsResponse>(
@@ -173,7 +170,6 @@ export default function ConnectorList({
 
   const totalItems = data?.total_items ?? 0;
   const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
-  // Polling can shrink the list under an open page.
   useEffect(() => {
     if (page > totalPages) setPage(totalPages);
   }, [page, totalPages]);
@@ -187,7 +183,6 @@ export default function ConnectorList({
 
   return (
     <Section alignItems="stretch" gap={2} height="fit">
-      {/* Inset at the sides only. The pills wrap onto their own line when the search and filter leave them no room. */}
       <Section
         width="auto"
         flexDirection="row"
@@ -260,7 +255,6 @@ export default function ConnectorList({
           width="fit"
           height="fit"
         >
-          {/* A pill per filter that holds a pair under the search, whatever the status filter. A click filters to it, and again clears it. */}
           {[
             {
               filter: RUNNING,
@@ -320,7 +314,6 @@ export default function ConnectorList({
               foldable
               defaultOpen
               chevronPosition="start"
-              // A folded group keeps its rows mounted, so its expanded row closes to stop polling runs nobody sees.
               onOpenChange={(open) => {
                 if (open) return;
                 setExpandedId((current) =>
@@ -331,7 +324,6 @@ export default function ConnectorList({
               }}
               title={t("sourceGroup", {
                 source: getSourceMetadata(source).displayName,
-                // The API counts every source on the page, so the fallback only satisfies the partial type.
                 count: data?.source_counts[source] ?? rows.length,
               })}
             >

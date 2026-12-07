@@ -121,8 +121,6 @@ function useModalImageModels(
   return enabled ? models : [];
 }
 
-// ─── DisplayNameField ────────────────────────────────────────────────────────
-
 export interface DisplayNameFieldProps {
   disabled?: boolean;
   /** The provider cannot save without a name, so the field reads as
@@ -154,8 +152,6 @@ export function DisplayNameField({
   );
 }
 
-// ─── APIKeyField ─────────────────────────────────────────────────────────────
-
 export interface APIKeyFieldProps {
   /** Formik field name. @default "api_key" */
   name?: string;
@@ -171,7 +167,6 @@ export function APIKeyField({
 }: APIKeyFieldProps) {
   const t = useTranslations("admin.languageModels.modals");
   const { initialValues } = useFormikContext<BaseLLMFormValues>();
-  // On edit, the initial value is the backend's masked stored key.
   const storedValue: unknown = getIn(initialValues, name);
   const existingValue =
     typeof storedValue === "string" && storedValue ? storedValue : undefined;
@@ -200,8 +195,6 @@ export function APIKeyField({
     </InputPadder>
   );
 }
-
-// ─── APIBaseField ───────────────────────────────────────────────────────────
 
 /**
  * Builds the API Base URL `subDescription` for self-hosted and custom
@@ -262,8 +255,6 @@ export function APIBaseField({
   );
 }
 
-// ─── TargetUriField ─────────────────────────────────────────────────────────
-
 export interface TargetUriFieldProps {
   /** Formik field name. @default "target_uri" */
   name?: string;
@@ -285,18 +276,11 @@ export function TargetUriField({
         title={t("setup.targetUriField.title")}
         subDescription={subDescription}
       >
-        <InputTypeInField
-          name={name}
-          placeholder={placeholder}
-          // Both Azure services need the endpoint.
-          aria-required
-        />
+        <InputTypeInField name={name} placeholder={placeholder} aria-required />
       </InputVertical>
     </InputPadder>
   );
 }
-
-// ─── ModalTabs ──────────────────────────────────────────────────────────────
 
 export interface ModalTabsProps {
   value: string;
@@ -322,8 +306,6 @@ export function ModalTabs({ value, onValueChange, children }: ModalTabsProps) {
   );
 }
 
-// ─── ModelsAccessField ──────────────────────────────────────────────────────
-
 /** Prefix used to distinguish group IDs from agent IDs in the combobox. */
 const GROUP_PREFIX = "group:";
 const AGENT_PREFIX = "agent:";
@@ -342,7 +324,6 @@ export function ModelAccessField() {
   const selectedGroupIds = formikProps.values.groups ?? [];
   const selectedAgentIds = formikProps.values.personas ?? [];
 
-  // Build a flat list of combobox options from groups + agents
   const groupOptions =
     businessTier && !userGroupsIsLoading && userGroups
       ? userGroups.map((g) => ({
@@ -358,7 +339,6 @@ export function ModelAccessField() {
     description: t("access.agentOption.description"),
   }));
 
-  // Exclude already-selected items from the dropdown
   const selectedKeys = new Set([
     ...selectedGroupIds.map((id) => `${GROUP_PREFIX}${id}`),
     ...selectedAgentIds.map((id) => `${AGENT_PREFIX}${id}`),
@@ -368,7 +348,6 @@ export function ModelAccessField() {
     (opt) => !selectedKeys.has(opt.value)
   );
 
-  // Resolve selected IDs back to full objects for display
   const groupById = new Map((userGroups ?? []).map((g) => [g.id, g]));
   const agentMap = new Map(agents.map((a) => [a.id, a]));
 
@@ -559,8 +538,6 @@ export function ModelAccessField() {
   );
 }
 
-// ─── RefetchButton ──────────────────────────────────────────────────
-
 /**
  * Manages an AbortController so that clicking the button cancels any
  * in-flight fetch before starting a new one. Also aborts on unmount.
@@ -580,7 +557,6 @@ export function RefetchButton({ onRefetch }: RefetchButtonProps) {
   return (
     <Button
       prominence="tertiary"
-      // The Models header's buttons share one size.
       size="md"
       icon={isFetching ? IconLoader : SvgRefreshCw}
       aria-label={t("models.refetch.label")}
@@ -593,7 +569,6 @@ export function RefetchButton({ onRefetch }: RefetchButtonProps) {
         try {
           await onRefetch(controller.signal);
         } catch (err) {
-          // A fetch the next click or an unmount cancelled is no error.
           if (controller.signal.aborted) return;
           if (err instanceof DOMException && err.name === "AbortError") return;
           toast.error(
@@ -609,10 +584,6 @@ export function RefetchButton({ onRefetch }: RefetchButtonProps) {
     />
   );
 }
-
-// ─── ModelsField ─────────────────────────────────────────────────────
-
-// ─── Model metadata helpers (Nebius TokenFactory picker) ────────────────────
 
 function formatContextSize(tokens: number | null | undefined): string {
   if (!tokens || tokens <= 0) return "";
@@ -729,8 +700,6 @@ function ModelRow({
   onSettingsChange,
 }: ModelRowProps) {
   const t = useTranslations("admin.languageModels.modals");
-  // Keeps the hover-revealed actions visible while the settings popover,
-  // which is portaled outside the row, is open.
   const [settingsOpen, setSettingsOpen] = useState(false);
   const displayName = useModelDisplayName()(model);
   const description = buildModelDescription(model, displayName);
@@ -882,7 +851,6 @@ function useImageModelStaging() {
         "customDisplayName" in update
           ? update.customDisplayName
           : previous?.customDisplayName;
-      // The saved name, as the listing shows it, is no change.
       const customDisplayName =
         rawName === undefined ||
         (rawName ?? model.name) === (model.display_name || model.name)
@@ -1035,7 +1003,6 @@ export function ModelSelectionField({
   const [query, setQuery] = useState("");
   const models = formikProps.values.model_configurations;
   const [layout, setLayout] = useState<ModelListLayout | null>(null);
-  // Models the admin types in stay where they appear; a refetch re-sorts.
   const [typedNames, setTypedNames] = useState<Set<string>>(new Set());
   useEffect(() => {
     if (models.length === 0) return;
@@ -1061,13 +1028,10 @@ export function ModelSelectionField({
     (async (signal: AbortSignal) => {
       const fetched = await onRefetch(signal);
       if (signal.aborted) return;
-      // A functional update, so edits made while the fetch ran survive.
       void formikProps.setValues(withFetchedModels(fetched, purpose));
     });
 
   useEffect(() => {
-    // A chat model tests the connection best; a provider with none tests
-    // with its first selected model (decision or voice).
     const selected = models.filter((model) => model.is_visible);
     const testModel = (
       selected.find((model) => model.supports_chat !== false) ?? selected[0]
@@ -1091,8 +1055,6 @@ export function ModelSelectionField({
     formikProps.setFieldValue("model_configurations", updated);
   }
 
-  // A cleared name is null, as the API sends it, so clearing a new name is
-  // not a change.
   function setCustomDisplayName(modelName: string, value: string | null) {
     const updated = models.map((m) => {
       if (m.name !== modelName) return m;
@@ -1106,7 +1068,6 @@ export function ModelSelectionField({
   const rolesOf = useModelRoles();
   const imageStaging = useImageModelStaging();
   const hasAnyModel = models.length > 0 || imageModels.length > 0;
-  // Image rows show only the image tag.
   const capabilityFilter = useModelCapabilityFilter([
     ...models.map(modelRowCapabilities),
     ...imageModels.map((): Capability[] => ["image"]),
@@ -1120,7 +1081,6 @@ export function ModelSelectionField({
       m.name,
       imageModelTitle(m, imageStaging.changes)
     ) && capabilityFilter.shows(["image"]);
-  // Select All acts only on the rows the search and the filter show.
   const shownTextModels = models.filter(isShown);
   const shownImageModels = imageModels.filter(isImageShown);
   const allSelected =
@@ -1130,7 +1090,6 @@ export function ModelSelectionField({
 
   function handleToggleSelectAll() {
     const nextVisible = !allSelected;
-    // Staging replaces the form values, so it runs before the field update.
     imageStaging.stage(
       shownImageModels.map((model) => ({ model, connect: nextVisible }))
     );
@@ -1143,7 +1102,6 @@ export function ModelSelectionField({
   const { order } = layout ?? sortedLayout(models);
   const byName = new Map(models.map((m) => [m.name, m]));
   const ordered = order.flatMap((name) => byName.get(name) ?? []);
-  // Models added since the last re-sort, e.g. a custom model.
   const known = new Set(order);
   const added = models.filter((m) => !known.has(m.name));
   const shownModels = [...ordered, ...added].filter(isShown);
@@ -1216,8 +1174,6 @@ export function ModelSelectionField({
   );
 }
 
-// ─── ModalWrapper ─────────────────────────────────────────────────────
-
 export interface ModalWrapperProps<
   T extends BaseLLMFormValues = BaseLLMFormValues,
 > {
@@ -1253,7 +1209,6 @@ export function ModalWrapper<T extends BaseLLMFormValues = BaseLLMFormValues>({
     purpose === "chat"
   );
   const confirmModal = useCreateModal();
-  // A save waiting for its defaults to be chosen, with what it touches.
   const [pending, setPending] = useState<{
     values: T;
     helpers: FormikHelpers<T>;
@@ -1283,7 +1238,6 @@ export function ModalWrapper<T extends BaseLLMFormValues = BaseLLMFormValues>({
       .filter(([, change]) => !change.connect)
       .map(([name]) => name)
   );
-  // A model the save connects can take over the image default it frees.
   const connecting = (imageModels ?? []).filter(
     (m) =>
       m.image_provider_id === null &&
@@ -1361,9 +1315,6 @@ export function ModalWrapper<T extends BaseLLMFormValues = BaseLLMFormValues>({
     }
   }
 
-  // Every form starts from the known models, so a new provider waits too.
-  // One modal serves both states: only its body changes, so the modal does
-  // not close and open again when the models arrive.
   const showLoader = knownModelsLoading && !catalogSettled;
 
   return (
@@ -1401,15 +1352,8 @@ export function ModalWrapper<T extends BaseLLMFormValues = BaseLLMFormValues>({
             )}
           </Formik>
         )}
-        {/* Opened from inside the provider modal, the confirmation slides
-            in over it, and Cancel slides back to it. */}
         <confirmModal.Provider>
-          <Modal
-            open
-            // Cancel, the X and Escape return to the provider modal, as
-            // it was.
-            onOpenChange={(open) => !open && closeConfirmation()}
-          >
+          <Modal open onOpenChange={(open) => !open && closeConfirmation()}>
             <Modal.Content width="md">
               <Modal.Header
                 icon={SvgArrowExchange}
@@ -1523,8 +1467,6 @@ function ModalWrapperInner({
     providerName,
     purpose === "chat"
   );
-  // A save needs at least one model checked, counting the staged image
-  // changes.
   const hasChatModel = values.model_configurations.some((m) => m.is_visible);
   const hasImageModel = (imageModels ?? []).some(
     (m) =>
@@ -1532,15 +1474,10 @@ function ModalWrapperInner({
       m.image_provider_id !== null
   );
   const hasModel = hasChatModel || hasImageModel;
-  // Without a chat model there is nothing to test with, so the derived test
-  // model does not block an image-only provider.
   const formValid = hasChatModel
     ? isValid
     : Object.keys(errors).every((key) => key === "test_model_name");
 
-  // When SWR resolves after mount, populate model_configurations if still
-  // empty. test_model_name is then derived automatically by
-  // ModelSelectionField's useEffect.
   useEffect(() => {
     if (
       modelConfigurations &&
@@ -1554,8 +1491,6 @@ function ModalWrapperInner({
   const isTesting = status?.isTesting === true;
   const busy = isTesting || isSubmitting;
 
-  // A provider with thousands of models saves in seconds, not instantly, so
-  // a long-running submit says so instead of looking stuck.
   const [saveIsSlow, setSaveIsSlow] = useState(false);
   useEffect(() => {
     if (!isSubmitting) {

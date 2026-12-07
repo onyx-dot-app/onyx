@@ -17,9 +17,6 @@ pytestmark = [
     pytest.mark.secrets(TestSecret.JIRA_USER_EMAIL, TestSecret.JIRA_API_TOKEN),
 ]
 
-# Expected groups from the danswerai.atlassian.net Jira instance
-# Note: These groups are shared with Confluence since they're both Atlassian products
-# App accounts (bots, integrations) are filtered out
 _EXPECTED_JIRA_GROUPS = [
     ExternalUserGroupSet(
         id="Yuhong Only No Chris Allowed",
@@ -121,7 +118,6 @@ def test_jira_group_sync(
         )
         db_session.add(credential)
         db_session.flush()
-        # Expire the credential so it reloads from DB with SensitiveValue wrapper
         db_session.expire(credential)
 
         cc_pair = ConnectorCredentialPair(

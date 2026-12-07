@@ -7,7 +7,6 @@ import SvgGlobe from "@/icons/globe";
 import SvgLoader from "@/icons/loader";
 import SvgSearch from "@/icons/search";
 
-// Button navigates via expo-router's `router`; stub it so the import resolves under jest.
 jest.mock("expo-router", () => ({ router: { navigate: jest.fn() } }));
 
 function renderTabs(props: {

@@ -56,7 +56,6 @@ describe("Collapsible parts", () => {
 
     await user.click(trigger);
     expect(trigger).toHaveAttribute("aria-expanded", "false");
-    // The body animates closed, then drops its content.
     await waitFor(() =>
       expect(screen.queryByText("Body")).not.toBeInTheDocument()
     );

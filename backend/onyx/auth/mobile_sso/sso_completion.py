@@ -28,8 +28,6 @@ from onyx.utils.url import add_url_params
 
 logger = setup_logger()
 
-# Keys carried (tamper-proof) inside the signed OAuth state token. Private to
-# this module so the spelling lives in exactly one place.
 _STATE_CLIENT_KEY = "client"
 _STATE_APP_REDIRECT_URI_KEY = "app_redirect_uri"
 _STATE_APP_STATE_KEY = "app_state"
@@ -57,7 +55,6 @@ def apply_mobile_state(
     state_data[_STATE_CLIENT_KEY] = _MOBILE_CLIENT_MARKER
     state_data[_STATE_APP_REDIRECT_URI_KEY] = mobile_redirect_uri
     state_data[_STATE_APP_STATE_KEY] = app_state or ""
-    # Non-None and validated above.
     state_data[_STATE_APP_CODE_CHALLENGE_KEY] = cast(str, app_code_challenge)
 
 
@@ -75,8 +72,6 @@ def _validate_mobile_sso_params(
             "Mobile SSO requires a PKCE code challenge",
         )
     if not app_redirect_uri or app_redirect_uri not in MOBILE_ALLOWED_REDIRECT_URIS:
-        # A redirect URI isn't a secret; log it + the allowlist so a misconfig
-        # is diagnosable instead of a silent 400.
         logger.warning(
             "Rejected mobile SSO redirect URI %r; allowed: %s",
             app_redirect_uri,
@@ -108,8 +103,6 @@ async def complete_mobile_sso(
     app_code_challenge = state_data.get(_STATE_APP_CODE_CHALLENGE_KEY)
     app_state = state_data.get(_STATE_APP_STATE_KEY, "")
 
-    # Backstop: these are already enforced at authorize-time (apply_mobile_state),
-    # but re-check so any path that fills the state directly still fails closed.
     _validate_mobile_sso_params(app_redirect_uri, app_code_challenge)
     app_redirect_uri = cast(str, app_redirect_uri)
     app_code_challenge = cast(str, app_code_challenge)

@@ -68,7 +68,6 @@ func TestRequestChecks(t *testing.T) {
 		strings.Contains(err.Error(), "secret") {
 		t.Fatalf("get 403: %v", err)
 	}
-	// A network error does not leak the signature either.
 	_, err = c.Get(ctx, Request{URL: "http://127.0.0.1:1/x?X-Amz-Signature=secret", Method: "GET"}, 1)
 	if !errors.Is(err, ErrFailed) || strings.Contains(err.Error(), "secret") {
 		t.Fatalf("dial error: %v", err)
@@ -124,13 +123,11 @@ func TestGetRanges(t *testing.T) {
 	if ranges != 11 {
 		t.Fatalf("%d range requests, want 11", ranges)
 	}
-	// The object is bigger than expected: Content-Range shows it.
 	body, _ = c.Get(context.Background(), Request{URL: srv.URL, Method: "GET"}, int64(len(data))-1)
 	if _, err := io.ReadAll(body); !errors.Is(err, ErrMismatch) {
 		t.Fatalf("size mismatch: %v", err)
 	}
 	_ = body.Close()
-	// Closing early stops the workers.
 	body, _ = c.Get(context.Background(), Request{URL: srv.URL, Method: "GET"}, int64(len(data)))
 	_, _ = io.ReadFull(body, make([]byte, 10))
 	_ = body.Close()
@@ -170,7 +167,6 @@ func TestRedirectToHTTPIsRefused(t *testing.T) {
 	if plainHits != 0 {
 		t.Fatalf("the http server got %d requests", plainHits)
 	}
-	// With AllowHTTP the redirect is followed.
 	c.AllowHTTP = true
 	body, err = c.Get(ctx, Request{URL: tls.URL + "/o", Method: "GET"}, 3)
 	if err != nil {
@@ -196,8 +192,6 @@ func TestGetRangesStopsOnCancel(t *testing.T) {
 	if _, err := io.ReadFull(body, make([]byte, 10)); err != nil {
 		t.Fatal(err)
 	}
-	// Wait until the parts in flight are done, so only the parts the
-	// dispatcher never started are left when the context ends.
 	rr := body.(*rangeReader)
 	deadline := time.Now().Add(10 * time.Second)
 	for len(rr.parts[1]) == 0 || len(rr.parts[2]) == 0 {

@@ -52,7 +52,6 @@ async def test_on_after_request_verify_binds_address_owner_tenant(
     )
 
     assert seen == [TENANT_ID, TENANT_ID, TENANT_ID]
-    # Single-tenant resolves through the same call, so pin the noop default.
     mock_fetch.assert_called_once_with(
         "onyx.db.user_tenant_mapping",
         "get_tenant_id_for_email",

@@ -40,9 +40,6 @@ def _restore_app_configs() -> Generator[None, None, None]:
     importlib.reload(celery_base)
 
 
-# --- connection wiring ----------------------------------------------------
-
-
 def test_sync_pool_forwards_client_cert() -> None:
     """The sync pool must hand the client cert/key to redis-py — today only the
     CA + cert_reqs are passed."""
@@ -94,7 +91,7 @@ def test_iam_auth_uses_native_async_ssl_kwargs() -> None:
     kwargs: dict = {"host": "h", "port": 6379, "password": "pw"}
     configure_redis_iam_auth(kwargs)
     assert "ssl_context" not in kwargs
-    assert "password" not in kwargs  # IAM drops the password
+    assert "password" not in kwargs
     assert kwargs["ssl"] is True
     assert kwargs["ssl_cert_reqs"] == "required"
     assert kwargs["ssl_check_hostname"] is True
@@ -119,8 +116,6 @@ def test_celery_broker_and_result_urls_include_client_cert(tmp_path: Path) -> No
 
         importlib.reload(app_configs)
         importlib.reload(celery_base)
-        # Paths are percent-encoded in the URL (safe='') so special characters
-        # can't corrupt the query string.
         enc_cert = quote(str(cert), safe="")
         enc_key = quote(str(key), safe="")
         for url in (celery_base.broker_url, celery_base.result_backend):
@@ -156,9 +151,6 @@ def test_celery_urls_parse_disabled_hostname_check_as_bool() -> None:
         )
         connparams = cast(dict, backend.connparams)  # ty: ignore[unresolved-attribute]
         assert connparams["ssl_check_hostname"] is False
-
-
-# --- config validation ----------------------------------------------------
 
 
 def test_certfile_without_keyfile_raises(tmp_path: Path) -> None:

@@ -22,8 +22,6 @@ jest.mock("@/providers/UserProvider", () => ({
 jest.mock("@/hooks/useCloudSubscription", () => ({
   useCloudSubscription: () => false,
 }));
-// The playground notice renders as Opal markdown. Under Jest, react-markdown's
-// default export loads as a module object, so render the source text as is.
 jest.mock("react-markdown", () => ({
   __esModule: true,
   default: ({ children }: { children?: string }) => children ?? null,
@@ -106,10 +104,6 @@ describe("LLMGatewaySection", () => {
     expect(screen.getByText("LLM Gateway is off")).toBeInTheDocument();
     expect(screen.queryByText("Gateway URL")).not.toBeInTheDocument();
   });
-
-  // ---------------------------------------------------------------------
-  // Playground
-  // ---------------------------------------------------------------------
 
   function stubPlayground(settings: Record<string, unknown> = {}) {
     mockUseSettings.mockReturnValue({

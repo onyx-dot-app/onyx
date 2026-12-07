@@ -29,15 +29,8 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/remote/transport"
 )
 
-// defaultRegistry is where a reference carrying the ${BASE_IMAGE_REGISTRY} build
-// arg resolves. The arg always stands in for a registry host, and CI only ever
-// points it at a pull-through cache of Docker Hub.
 const defaultRegistry = "docker.io"
 
-// imageRef matches a fully pinned image reference: an optional registry-arg
-// prefix, then name, tag and digest. Requiring both a tag and a 64-hex digest
-// keeps this off GitHub Actions `uses:` pins, which are 40-hex commit shas, and
-// off prose that spells out the reference format.
 var imageRef = regexp.MustCompile(
 	`(\$\{BASE_IMAGE_REGISTRY\}/)?` +
 		`([a-z0-9][a-z0-9._-]*(?:[/.][a-z0-9._-]+)*)` +
@@ -148,8 +141,6 @@ func Resolve(query string) (string, error) {
 	var lastErr error
 	for attempt := range attempts {
 		if attempt > 0 {
-			// A run resolves enough tags to draw a Docker Hub rate limit, so back
-			// off and retry rather than failing the whole refresh.
 			time.Sleep(time.Duration(5*attempt) * time.Second)
 		}
 		digest, err := crane.Digest(query, crane.WithAuthFromKeychain(authn.DefaultKeychain))
@@ -164,14 +155,10 @@ func Resolve(query string) (string, error) {
 	return "", fmt.Errorf("could not resolve %s: %w", query, lastErr)
 }
 
-// retryable reports whether err is a transient registry failure worth another
-// attempt. A rate limit clears on its own; an unknown manifest or a rejected
-// credential never will, so those fail immediately.
 func retryable(err error) bool {
 	if terr, ok := errors.AsType[*transport.Error](err); ok {
 		return terr.StatusCode == 429 || terr.StatusCode >= 500
 	}
-	// A transport-level failure (DNS, TLS, connection reset) carries no status.
 	return true
 }
 
@@ -241,14 +228,10 @@ func FilterFamily(refs []Ref, family string) []Ref {
 	return kept
 }
 
-// digestOnly matches a well-formed digest, and nothing else.
 var digestOnly = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
 // Rewrite applies the resolved digests to the files the given references live in.
 func Rewrite(root string, refs []Ref, resolved map[string]string) error {
-	// Refuse the whole write unless every replacement is a real digest. A missing
-	// entry would otherwise substitute the empty string and leave `name:tag@` in a
-	// Dockerfile, which is worse than the stale pin this package replaces.
 	for _, ref := range refs {
 		if !digestOnly.MatchString(resolved[ref.Query()]) {
 			return fmt.Errorf("refusing to write %s at %s:%d: resolved digest %q is not valid",

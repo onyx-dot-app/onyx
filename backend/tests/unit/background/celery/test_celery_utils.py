@@ -68,7 +68,7 @@ class TestEnumerationDuration:
         after = PRUNING_ENUMERATION_DURATION.labels(
             connector_type="google_drive"
         )._sum.get()
-        assert after >= before  # duration observed (non-negative)
+        assert after >= before
 
     def test_recorded_on_exception(self) -> None:
         connector = _raising_connector("unexpected error")
@@ -82,7 +82,7 @@ class TestEnumerationDuration:
         after = PRUNING_ENUMERATION_DURATION.labels(
             connector_type="confluence"
         )._sum.get()
-        assert after >= before  # duration observed even on exception
+        assert after >= before
 
 
 class TestRateLimitDetection:
@@ -168,9 +168,6 @@ class TestRateLimitDetection:
 
         after = PRUNING_RATE_LIMIT_ERRORS.labels(connector_type="unknown")._value.get()
         assert after == before + 1
-
-
-# Listing from the indexing start
 
 
 _START = 1_700_000_000.0
@@ -295,24 +292,17 @@ def test_prune_listing_honors_indexing_start(
 @pytest.mark.parametrize(
     "source, expected",
     [
-        # Slim listing filters by last modified, as indexing does. These
-        # listings also yield hierarchy nodes; the prune keeps the ancestors
-        # of the listed documents, so the date filter stays on.
         (DocumentSource.CONFLUENCE, True),
         (DocumentSource.BOX, True),
         (DocumentSource.GOOGLE_DRIVE, True),
         (DocumentSource.JIRA, True),
         (DocumentSource.SHAREPOINT, True),
-        # Slim listing ignores the start, for some document types at least.
         (DocumentSource.NOTION, False),
         (DocumentSource.SLACK, False),
         (DocumentSource.TEAMS, False),
         (DocumentSource.CANVAS, False),
-        # A load connector lists all documents.
         (DocumentSource.WEB, False),
-        # No slim listing: the prune runs the checkpoint as indexing does.
         (DocumentSource.GONG, True),
-        # No connector class.
         (DocumentSource.INGESTION_API, False),
     ],
 )

@@ -104,7 +104,6 @@ def _run(
     def write(
         new_permissions: list[ElementExternalAccess], **_: object
     ) -> perm_tasks.PermissionSyncResult:
-        # The fake crawl yields only documents
         failed = sum(
             cast(DocExternalAccess, element).doc_id in failing_doc_ids
             for element in new_permissions
@@ -189,7 +188,6 @@ def test_stopped_sync_resumes_from_checkpoint(
     db_session.expire_all()
     stopped = db_session.get(DocPermissionSyncAttempt, stopped_attempt_id)
     assert stopped is not None
-    # The task keeps a cancel that came before its own failure
     assert stopped.status == (
         PermissionSyncStatus.CANCELED
         if canceled_mid_crawl
@@ -206,7 +204,6 @@ def test_stopped_sync_resumes_from_checkpoint(
     resumed_attempt_id = _dispatch(cc_pair.id, db_session)
     _run(cc_pair.id, crawl)
 
-    # The next run picks up after the last saved element, not at element 0
     assert crawl.crawled_by_run == [
         list(range(_STOP_AFTER)),
         list(range(_STOP_AFTER, _NUM_ELEMENTS)),
@@ -216,7 +213,6 @@ def test_stopped_sync_resumes_from_checkpoint(
     resumed = db_session.get(DocPermissionSyncAttempt, resumed_attempt_id)
     assert resumed is not None
     assert resumed.status == PermissionSyncStatus.SUCCESS
-    # Changes after the chain's window are left for the next incremental sync
     db_session.refresh(cc_pair)
     assert cc_pair.last_time_perm_sync == _FIRST_WINDOW_END
     assert not checkpointer_module.has_doc_sync_checkpoint(cc_pair.id)
@@ -238,7 +234,6 @@ def test_failed_write_is_retried_on_resume(
     _dispatch(cc_pair.id, db_session)
     _run(cc_pair.id, crawl)
 
-    # The checkpoint stopped before doc-1, so the resume writes it again
     assert crawl.crawled_by_run[1] == list(range(1, _NUM_ELEMENTS))
 
 
@@ -255,11 +250,9 @@ def test_full_refresh_ignores_older_checkpoint(
     with pytest.raises(RuntimeError, match="Stop signal detected"):
         _run(cc_pair.id, crawl)
 
-    # Re-entering a synced access type stamps this to request a full refresh
     cc_pair.perm_sync_pending_since = datetime.now(timezone.utc)
     db_session.commit()
 
-    # A fresh crawl starts at element 0 and stops like the first run
     _dispatch(cc_pair.id, db_session)
     with pytest.raises(RuntimeError, match="Stop signal detected"):
         _run(cc_pair.id, crawl)
@@ -280,7 +273,6 @@ def test_config_change_ignores_older_checkpoint(
     with pytest.raises(RuntimeError, match="Stop signal detected"):
         _run(cc_pair.id, crawl)
 
-    # A new scope makes the old checkpoint's remaining work list wrong
     cc_pair.connector.connector_specific_config = {"shared_drive_urls": "new-drive"}
     db_session.commit()
 

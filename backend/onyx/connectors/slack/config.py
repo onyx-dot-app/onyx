@@ -18,7 +18,6 @@ _INCLUDE_BOT_MESSAGES = "include_bot_messages"
 
 
 class SlackConnectorConfig(ConnectorConfig):
-    # A pattern list in regex mode still widens when a pattern is added.
     channels: Annotated[
         list[str] | None,
         FieldPolicy(
@@ -52,9 +51,6 @@ class SlackConnectorConfig(ConnectorConfig):
 def slack_planning_rule(
     old: SlackConnectorConfig, new: SlackConnectorConfig
 ) -> ConnectorChangeOverride | None:
-    # Bot messages are also part of thread documents with human messages.
-    # Turning them off drops bot-only threads (prune) and changes mixed
-    # threads, which only a from-beginning run rewrites.
     if old.include_bot_messages and not new.include_bot_messages:
         return ConnectorChangeOverride(
             scope_directions={_INCLUDE_BOT_MESSAGES: ScopeDirection.BOTH}

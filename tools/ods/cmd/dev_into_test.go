@@ -5,8 +5,6 @@ import (
 )
 
 func TestDevInto_opensZshInTheWorkspace(t *testing.T) {
-	// Pin what ensureDockerSock and ensureRemoteUser would otherwise detect
-	// and set process-wide.
 	t.Setenv("DOCKER_SOCK", "/var/run/docker.sock")
 	t.Setenv("DEVCONTAINER_REMOTE_USER", "dev")
 	root := t.TempDir()

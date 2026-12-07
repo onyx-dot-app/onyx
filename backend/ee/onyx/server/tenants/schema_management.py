@@ -50,10 +50,7 @@ def run_alembic_migrations(schema_name: str) -> None:
         root_dir = os.path.abspath(os.path.join(current_dir, "..", "..", "..", ".."))
         alembic_ini_path = os.path.join(root_dir, "alembic.ini")
 
-        # Configure Alembic
         alembic_cfg = Config(alembic_ini_path)
-        # Pin the run to the tenant's shard. Uses env.py's dedicated attribute rather
-        # than `sqlalchemy.url`, which env.py ignores by design.
         alembic_cfg.attributes[ALEMBIC_TARGET_URL_ATTRIBUTE] = (
             _tenant_connection_string(schema_name)
         )
@@ -61,19 +58,15 @@ def run_alembic_migrations(schema_name: str) -> None:
             "script_location", os.path.join(root_dir, "alembic")
         )
 
-        # Ensure that logging isn't broken
         alembic_cfg.attributes["configure_logger"] = False
 
-        # Mimic command-line options by adding 'cmd_opts' to the config
         alembic_cfg.cmd_opts = SimpleNamespace()  # ty: ignore[invalid-assignment]
         alembic_cfg.cmd_opts.x = [  # ty: ignore[invalid-assignment]
             f"schemas={schema_name}"
         ]
 
-        # Run migrations programmatically
         command.upgrade(alembic_cfg, "head")
 
-        # Run migrations programmatically
         logger.info(
             "Alembic migrations completed successfully for schema: %s", schema_name
         )
@@ -142,12 +135,10 @@ def get_current_alembic_version(tenant_id: str) -> str:
 
     engine = get_engine_for_tenant(tenant_id)
 
-    # Set the search path to the tenant's schema
     with engine.connect() as connection:
         # db-ops-outside-db: allow sets the schema for alembic
         connection.execute(text(f'SET search_path TO "{tenant_id}"'))
 
-        # Get the current version from the alembic_version table
         context = MigrationContext.configure(connection)
         current_rev = context.get_current_revision()
 

@@ -39,14 +39,10 @@ if TYPE_CHECKING:
 
 logger = setup_logger()
 
-# Salesforce returns HTTP 431 once URI plus headers pass 16,384 bytes, and SOQL
-# travels in the GET query string. Room is left for the base URL and headers.
 SOQL_MAX_URL_ENCODED_LENGTH = 12_000
 SOQL_SELECT_PREFIX = "SELECT "
 SOQL_FIELD_SEPARATOR = ", "
-# parent-to-child subqueries Salesforce accepts in one query
 SOQL_MAX_SUBQUERIES = 20
-# child rows per relationship, kept small to bound the parent document
 SOQL_SUBQUERY_ROW_LIMIT = 10
 _SF_ID_LENGTH = 18
 
@@ -95,9 +91,6 @@ def _make_time_filter_for_sf_type(
 def _make_time_filtered_query(
     queryable_fields: set[str], sf_type: str, time_filter: str
 ) -> str:
-    # SOQL has no parameter binding for table/column identifiers, so the SF
-    # type and field names are validated against a strict regex before being
-    # interpolated. time_filter is built internally from datetime.isoformat().
     validate_sf_identifier(sf_type)
     fields = SOQL_FIELD_SEPARATOR.join(
         validate_sf_identifier(f) for f in queryable_fields
@@ -107,7 +100,6 @@ def _make_time_filtered_query(
 
 
 def _url_encoded_length(text: str) -> int:
-    # requests encodes the q= parameter with quote_plus
     return len(quote_plus(text))
 
 
@@ -143,9 +135,6 @@ def _pack_for_url(
 
 def _object_by_id_suffix(object_id: str, sf_type: str) -> str:
     """FROM/WHERE clause that follows a field list."""
-    # SOQL has no parameter binding for identifiers, so sf_type is regex-validated.
-    # object_id is an SF-issued record ID from an earlier SOQL response, but
-    # we still quote-escape it via format_soql for safety.
     validate_sf_identifier(sf_type)
     return format_soql(
         f" FROM {sf_type} WHERE Id = {{object_id}}",  # noqa: S608
@@ -175,9 +164,6 @@ def get_object_by_id_queries(
 
 
 def _child_window_selection(sortable_fields: set[str]) -> str:
-    # newest children first, Id as tiebreaker, sortable fields only: some objects
-    # sort by nothing, not even Id (MALFORMED_QUERY otherwise). SOQL sorts nulls
-    # first by default and some entities reject DESC NULLS FIRST.
     order_fields: list[str] = []
     for field in (MODIFIED_FIELD, CREATED_FIELD):
         if field in sortable_fields:
@@ -290,7 +276,6 @@ def pinned_child_queries(
             for chunk in chunks
         ]
 
-    # round k holds chunk k of every relationship
     queries: list[str] = []
     for round_chunks in zip_longest(*subqueries_by_relationship.values()):
         subqueries = [subquery for subquery in round_chunks if subquery is not None]
@@ -324,7 +309,6 @@ def _object_type_has_api_data(
             logger.warning(
                 "Salesforce rate limit exceeded for object type check: %s", sf_type
             )
-            # Add additional delay for rate limit errors
             time.sleep(3)
         raise
 
@@ -374,7 +358,6 @@ def _bulk_retrieve_from_salesforce(
         try:
             results = download()
         except SalesforceExpiredSession:
-            # Refresh can rotate persisted credentials; call it only after rejection.
             sf_client.refresh_session()
             results = download()
 
@@ -416,7 +399,6 @@ def fetch_all_csvs_in_parallel(
 
     type_to_query = {}
 
-    # query the available fields for each object type and determine how to filter
     for sf_type, apply_filter in all_types_to_filter.items():
         queryable_fields = queryable_fields_by_type[sf_type]
 
@@ -459,8 +441,6 @@ def fetch_all_csvs_in_parallel(
         len(type_to_query),
     )
 
-    # Run the bulk retrieve in parallel
-    # limit to 4 to help with memory usage
     with ThreadPoolExecutor(max_workers=4) as executor:
         results = executor.map(
             lambda object_type: _bulk_retrieve_from_salesforce(

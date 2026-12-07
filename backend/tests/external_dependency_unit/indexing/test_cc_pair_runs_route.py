@@ -61,11 +61,9 @@ from tests.external_dependency_unit.indexing_helpers import (
     throughput_clock_at,
 )
 
-# The sync kinds come from the EE-only sync_params helpers.
 pytestmark = pytest.mark.usefixtures("enable_ee")
 
 _T0 = datetime(2026, 1, 1, tzinfo=timezone.utc)
-# On a slice boundary of every window, so the 24h window ends exactly here.
 _THROUGHPUT_NOW = datetime(2026, 1, 1, 14, tzinfo=timezone.utc)
 
 
@@ -81,7 +79,6 @@ def _create_cc_pair(
         input_type=InputType.POLL,
         connector_specific_config={},
         refresh_freq=None,
-        # Scheduled to prune, so the feed lists the pruning kind.
         prune_freq=86400,
     )
     db_session.add(connector)
@@ -124,7 +121,6 @@ def _index_attempt(
     )
     db_session.add(attempt)
     db_session.flush()
-    # Fixed times keep the order and the since window off the wall clock.
     attempt.time_created = _T0 + timedelta(minutes=minutes)
     db_session.commit()
     return attempt
@@ -288,7 +284,6 @@ def test_errors_filter_keeps_runs_with_open_or_resolved_doc_errors(
 
     unresolved = _runs(db_session, admin, cc_pair, errors=CCPairRunErrors.UNRESOLVED)
     resolved_only = _runs(db_session, admin, cc_pair, errors=CCPairRunErrors.RESOLVED)
-    # The activity panel's errors group: open errors on runs that did not fail.
     not_failed = _runs(
         db_session,
         admin,
@@ -305,7 +300,6 @@ def test_errors_filter_keeps_runs_with_open_or_resolved_doc_errors(
     assert unresolved.total_items == 2
     assert unresolved.status_counts[CCPairRunStatusGroup.SUCCEEDED] == 2
     assert _order(resolved_only) == [(CCPairRunKind.INDEXING, resolved.id)]
-    # The open count leaves out the resolved error, the total keeps it.
     open_run = next(run for run in unresolved.items if run.kind == "indexing")
     assert open_run.attempt.error_count == 2
     assert open_run.attempt.open_doc_error_count == 1
@@ -373,7 +367,6 @@ def test_lists_a_model_switch_runs_and_marks_them(db_session: Session) -> None:
             db_session, admin, cc_pair, errors=CCPairRunErrors.UNRESOLVED
         )
 
-        # The retired model's run stays out of the feed.
         assert _order(feed) == [
             (CCPairRunKind.INDEXING, new_model.id),
             (CCPairRunKind.INDEXING, current.id),
@@ -478,7 +471,6 @@ def test_a_newer_run_of_the_kind_supersedes_a_failure(db_session: Session) -> No
     new_doc = _doc_sync(db_session, cc_pair, 4, PermissionSyncStatus.FAILED)
     failed = [CCPairRunStatusGroup.FAILED]
 
-    # The activity panel's failures and resolved groups.
     live = _runs(db_session, admin, cc_pair, status_groups=failed, superseded=False)
     closed = _runs(
         db_session,
@@ -522,7 +514,6 @@ def test_a_run_still_in_progress_supersedes_nothing(db_session: Session) -> None
     assert live.status_counts[CCPairRunStatusGroup.FAILED] == 1
     assert _order(superseded) == []
 
-    # Once the newer run finishes, the old failure is stale news.
     newer.status = IndexingStatus.SUCCESS
     db_session.commit()
 
@@ -653,7 +644,6 @@ def test_cancel_ends_a_waiting_attempt_in_place(db_session: Session) -> None:
     db_session.refresh(attempt)
     assert attempt.status == IndexingStatus.CANCELED
     assert attempt.time_started is None
-    # Finished at the cancel, so the run list shows when the admin canceled it.
     assert attempt.time_finished is not None
 
 
@@ -675,7 +665,6 @@ def test_cancel_requests_cancellation_of_a_queued_attempt_and_revokes_its_task(
 
     cancel_index_attempt(index_attempt_id=attempt.id, user=admin, db_session=db_session)
 
-    # The task owns the status, as on a pause: it reads the request when it runs.
     db_session.refresh(attempt)
     assert attempt.status == IndexingStatus.NOT_STARTED
     assert attempt.cancellation_requested is True
@@ -707,11 +696,9 @@ def test_throughput_counts_only_this_pairs_runs_in_the_window(
     other = _create_cc_pair(db_session, AccessType.PUBLIC)
     now = _THROUGHPUT_NOW
     recent = _index_attempt(db_session, cc_pair, 0, IndexingStatus.SUCCESS)
-    # Began before the window and ran 23 of its 24 hours inside it.
     overlapping = _index_attempt(db_session, cc_pair, 0, IndexingStatus.SUCCESS)
     old = _index_attempt(db_session, cc_pair, 0, IndexingStatus.SUCCESS)
     foreign = _index_attempt(db_session, other, 0, IndexingStatus.SUCCESS)
-    # Cleanup touched this one days after it ran, as checkpoint cleanup does.
     cleaned = _index_attempt(db_session, cc_pair, 0, IndexingStatus.SUCCESS)
     for attempt, ran_for, ended in [
         (recent, timedelta(hours=1), now - timedelta(hours=2)),
@@ -724,7 +711,6 @@ def test_throughput_counts_only_this_pairs_runs_in_the_window(
         attempt.time_started = ended - ran_for
         attempt.time_finished = ended
         attempt.total_docs_indexed = 100
-    # The overlapping run predates time_finished, so its heartbeat stands in.
     overlapping.time_finished = None
     overlapping.last_heartbeat_time = now - timedelta(hours=1)
     cleaned.time_updated = now - timedelta(minutes=5)
@@ -739,7 +725,6 @@ def test_throughput_counts_only_this_pairs_runs_in_the_window(
         )
 
     assert sum(response.docs_indexed) == 100 + round(100 * 23 / 24)
-    # The overlapping run is listed, so the status strip covers its slices.
     assert [(run.started, run.ended) for run in response.runs] == [
         (overlapping.time_started, overlapping.last_heartbeat_time),
         (recent.time_started, recent.time_finished),
@@ -776,7 +761,6 @@ def test_all_time_throughput_starts_at_the_pairs_oldest_run(
             db_session=db_session,
         )
 
-    # The oldest run starts in the first slice.
     first = response.slices[0]
     assert first.start <= now - timedelta(days=9, hours=1) < first.end
     assert response.window_end >= now
@@ -786,8 +770,6 @@ def test_all_time_throughput_starts_at_the_pairs_oldest_run(
         recent.time_started,
     ]
 
-    # A pair with no runs spans a day, the shortest all-time span, plus the
-    # spare slice that rounding the end up needs.
     with throughput_clock_at(now):
         empty = get_cc_pair_throughput(
             cc_pair_id=idle.id,

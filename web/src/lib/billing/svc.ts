@@ -110,17 +110,10 @@ export async function endTrial(): Promise<EndTrialResponse> {
 export const resetStripeConnection = () =>
   billingPost<{ success: boolean; message: string }>("/reset-connection");
 
-// Comfortably past the backend's own 30s timeout on its control-plane call.
-// The cache writes behind these handlers have no socket timeout, so an
-// unreachable cache would pin the spinner.
 const LICENSE_REQUEST_TIMEOUT_MS: number = 60_000;
 
-// The downgrade rewrites every restricted connector's documents in one request.
-// Five minutes is the default read timeout of the Docker Compose nginx, the
-// shortest of the bundled proxies. The Helm nginx waits 900 seconds.
 const DOWNGRADE_REQUEST_TIMEOUT_MS: number = 5 * 60_000;
 
-// Self-hosted only actions
 async function selfHostedPost<T>(
   endpoint: string,
   timeoutMs: number = LICENSE_REQUEST_TIMEOUT_MS
@@ -187,7 +180,6 @@ export async function uploadLicense(
     throw new Error("License upload is only available for self-hosted");
   }
 
-  // Create a file from the license key string
   const blob = new Blob([licenseKey], { type: "text/plain" });
   const formData = new FormData();
   formData.append("license_file", blob, "license.txt");

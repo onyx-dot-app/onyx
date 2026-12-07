@@ -111,7 +111,6 @@ func (s *Store) Read(ctx context.Context, sessionID, p string, off, length int64
 			n -= int64(k)
 		}
 		if errors.Is(err, io.EOF) {
-			// The file shrank after Stat.
 			return nil
 		}
 		if err != nil {
@@ -123,9 +122,6 @@ func (s *Store) Read(ctx context.Context, sessionID, p string, off, length int64
 
 var errNotRegular = errors.New("not a regular file")
 
-// openRegular opens rel read-only and returns it only if it is a regular
-// file. O_NONBLOCK keeps the open of a FIFO without a writer from blocking;
-// it has no effect on reads of a regular file.
 func openRegular(root *os.Root, rel string, flags int) (*os.File, fs.FileInfo, error) {
 	f, err := root.OpenFile(rel, os.O_RDONLY|syscall.O_NONBLOCK|flags, 0)
 	if err != nil {
@@ -167,8 +163,6 @@ func (s *Store) checkData(size int64, sum string) (string, error) {
 	return sum, nil
 }
 
-// spool writes exactly size bytes of r to a new temporary file in dir and
-// checks the SHA-256. It returns the temp name and the hex SHA-256.
 func (s *Store) spool(ctx context.Context, root *os.Root, dir string, size int64, want string, mode fs.FileMode, r io.Reader) (string, string, error) {
 	tmp := path.Join(dir, randName(writePrefix))
 	f, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
@@ -267,8 +261,6 @@ func (s *Store) Write(ctx context.Context, sessionID string, spec WriteSpec, r i
 	return infoOf(shown, fi), sum, nil
 }
 
-// openWrite opens the root of a write and the path in it, and the path to
-// report. With no session ID, p is an absolute VM path.
 func (s *Store) openWrite(sessionID, p string, mkParents bool) (*os.Root, string, string, error) {
 	if sessionID == "" {
 		e, err := s.openVMEntry(p, mkParents, true)
@@ -288,7 +280,6 @@ func (s *Store) openWrite(sessionID, p string, mkParents bool) (*os.Root, string
 	return root, rel, rel, nil
 }
 
-// linkNoReplace moves tmp to name unless name exists.
 func linkNoReplace(root *os.Root, tmp, name string) error {
 	if err := root.Link(tmp, name); err != nil {
 		return err
@@ -406,7 +397,6 @@ type ListSpec struct {
 // MaxListEntries caps ListSpec.MaxEntries.
 const MaxListEntries = 100_000
 
-// listScanCap caps the entries List reads from one directory.
 var listScanCap = MaxListEntries
 
 // List returns the entries of a directory (or a tree), directories first
@@ -453,7 +443,6 @@ func (l *lister) dir(ctx context.Context, rel string, depth int) error {
 	}
 	ents, err := readDir(l.t.root, rel, listScanCap)
 	if errors.Is(err, errDirTooBig) {
-		// List the entries read before the cap, marked truncated.
 		l.truncated = true
 	} else if err != nil {
 		return fsErr(err)
@@ -505,7 +494,6 @@ func (l *lister) dir(ctx context.Context, rel string, depth int) error {
 	return nil
 }
 
-// errDirTooBig: a directory has more entries than the scan cap of readDir.
 var errDirTooBig = fmt.Errorf("%w: directory has too many entries", ErrLimit)
 
 // readDir returns the entries of dir: directories first, then by name
@@ -728,8 +716,6 @@ func statPath(root *os.Root, rel string) PathStat {
 	return st
 }
 
-// errPathEscapes is the error that os.Root wraps for a path that leaves the
-// root (absolute link targets included). The os package does not export it.
 var errPathEscapes = func() error {
 	root, err := os.OpenRoot("/")
 	if err != nil {

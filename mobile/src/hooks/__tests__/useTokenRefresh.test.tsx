@@ -13,7 +13,6 @@ import { AppState, type AppStateStatus } from "react-native";
 import { refreshToken } from "@/api/auth/sessionManager";
 import { useTokenRefresh } from "@/hooks/useTokenRefresh";
 
-// Factory mock, not automock: evaluating the real module pulls in MMKV-backed session storage.
 jest.mock("@/api/auth/sessionManager", () => ({
   refreshToken: jest.fn(),
 }));
@@ -24,7 +23,6 @@ const mockRefreshToken = refreshToken as unknown as Mock<
 
 const REFRESH_INTERVAL_MS = 600_000;
 
-// `AppState.currentState` is a plain data property on the RN module, so it's assigned, not spied.
 let emitAppState: (status: AppStateStatus) => void;
 
 beforeEach(() => {
@@ -103,7 +101,6 @@ describe("useTokenRefresh", () => {
 
     act(() => {
       emitAppState("background");
-      // iOS suspends JS timers here, so no interval tick lands during the gap.
       jest.setSystemTime(Date.now() + 60 * 60 * 1000);
       emitAppState("active");
     });
@@ -112,7 +109,7 @@ describe("useTokenRefresh", () => {
   });
 
   it("ignores a foreground bounce within the minimum gap", () => {
-    renderHook(() => useTokenRefresh(true)); // mount attempt consumes the gap
+    renderHook(() => useTokenRefresh(true));
     mockRefreshToken.mockClear();
 
     act(() => {

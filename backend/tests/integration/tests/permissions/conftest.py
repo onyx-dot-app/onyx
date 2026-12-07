@@ -268,9 +268,6 @@ def permission_holder_service_account_factory(
             return cache[permission]
 
         slug = permission.replace(":", "_")
-        # Create SA with no initial group membership; we add it to a
-        # custom group immediately afterwards to avoid a 2-step API flow
-        # of (create with group, then set permissions on that group).
         api_key = APIKeyManager.create(
             group_ids=[],
             user_performing_action=permission_admin_user,

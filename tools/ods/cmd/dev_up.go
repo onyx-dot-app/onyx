@@ -33,7 +33,6 @@ Examples:
 	return cmd
 }
 
-// devcontainerImage reads the image field from .devcontainer/devcontainer.json.
 func devcontainerImage() (string, error) {
 	root, err := paths.GitRoot()
 	if err != nil {
@@ -57,15 +56,12 @@ func devcontainerImage() (string, error) {
 	return cfg.Image, nil
 }
 
-// checkDevcontainerCLI ensures the devcontainer CLI is installed.
 func checkDevcontainerCLI() {
 	if _, err := exec.LookPath("devcontainer"); err != nil {
 		log.Fatal("devcontainer CLI is not installed. Install it with: bun install -g @devcontainers/cli")
 	}
 }
 
-// ensureDockerSock sets the DOCKER_SOCK environment variable if not already set.
-// Used by ensureRemoteUser to detect rootless Docker.
 func ensureDockerSock() {
 	if os.Getenv("DOCKER_SOCK") != "" {
 		return
@@ -77,23 +73,18 @@ func ensureDockerSock() {
 	}
 }
 
-// detectDockerSock returns the path to the Docker socket on the host.
 func detectDockerSock() string {
-	// Prefer explicit DOCKER_HOST (strip unix:// prefix if present).
 	if dh := os.Getenv("DOCKER_HOST"); dh != "" {
 		const prefix = "unix://"
 		if len(dh) > len(prefix) && dh[:len(prefix)] == prefix {
 			return dh[len(prefix):]
 		}
-		// Only bare paths (starting with /) are valid socket paths.
-		// Non-unix schemes (e.g. tcp://) can't be bind-mounted.
 		if len(dh) > 0 && dh[0] == '/' {
 			return dh
 		}
 		log.Warnf("DOCKER_HOST=%q is not a unix socket path; falling back to local socket detection", dh)
 	}
 
-	// Linux rootless Docker: $XDG_RUNTIME_DIR/docker.sock
 	if runtime.GOOS == "linux" {
 		if xdg := os.Getenv("XDG_RUNTIME_DIR"); xdg != "" {
 			sock := filepath.Join(xdg, "docker.sock")
@@ -117,21 +108,13 @@ func detectDockerSock() string {
 	return "/var/run/docker.sock"
 }
 
-// worktreeGitMount returns a --mount flag value that makes a git worktree's
-// .git reference resolve inside the container. In a worktree, .git is a file
-// containing "gitdir: /path/to/main/.git/worktrees/<name>", so we need the
-// main repo's .git directory to exist at the same absolute host path inside
-// the container.
-//
-// Returns ("", false) when the workspace is not a worktree.
 func worktreeGitMount(root string) (string, bool) {
 	dotgit := filepath.Join(root, ".git")
 	info, err := os.Lstat(dotgit)
 	if err != nil || info.IsDir() {
-		return "", false // regular repo or no .git
+		return "", false
 	}
 
-	// .git is a file — parse the gitdir path.
 	out, err := exec.Command("git", "-C", root, "rev-parse", "--git-common-dir").Output()
 	if err != nil {
 		log.Warnf("Failed to detect git common dir: %v", err)
@@ -139,7 +122,6 @@ func worktreeGitMount(root string) (string, bool) {
 	}
 	commonDir := strings.TrimSpace(string(out))
 
-	// Resolve to absolute path.
 	if !filepath.IsAbs(commonDir) {
 		commonDir = filepath.Join(root, commonDir)
 	}
@@ -150,9 +132,6 @@ func worktreeGitMount(root string) (string, bool) {
 	return mount, true
 }
 
-// sshAgentMount returns a --mount flag value that forwards the host's SSH agent
-// socket into the container.  Returns ("", false) when SSH_AUTH_SOCK is unset or
-// the socket is not accessible.
 func sshAgentMount() (string, bool) {
 	sock := os.Getenv("SSH_AUTH_SOCK")
 
@@ -206,9 +185,6 @@ func ensureRemoteUser() {
 	case "linux":
 		sock := os.Getenv("DOCKER_SOCK")
 		xdg := os.Getenv("XDG_RUNTIME_DIR")
-		// Heuristic: rootless Docker on Linux typically places its socket
-		// under $XDG_RUNTIME_DIR. If DOCKER_SOCK was set to a custom path
-		// outside XDG_RUNTIME_DIR, set DEVCONTAINER_REMOTE_USER=root manually.
 		if xdg != "" && strings.HasPrefix(sock, xdg) {
 			setRemoteUserRoot("Rootless Docker detected")
 		}
@@ -221,7 +197,6 @@ func ensureRemoteUser() {
 	}
 }
 
-// runDevcontainer executes "devcontainer <action> --workspace-folder <root> [extraArgs...]".
 func runDevcontainer(action string, extraArgs []string) error {
 	checkDevcontainerCLI()
 	ensureDockerSock()

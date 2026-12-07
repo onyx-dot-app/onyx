@@ -111,7 +111,6 @@ def purge_expired_harness_sessions(limit: int, deadline: float) -> None:
     retention deletes commit."""
     if not HARNESS_SANDBOX_CONFIGURED:
         return
-    # The scan gets half the time, so the purges always get the rest.
     scan_deadline = time.monotonic() + (deadline - time.monotonic()) / 2
     try:
         from onyx.cache.factory import get_cache_backend
@@ -149,7 +148,6 @@ def purge_expired_harness_sessions(limit: int, deadline: float) -> None:
     for sandbox_id, session_id in expired[:limit]:
         if time.monotonic() >= deadline:
             return
-        # A session used again since the scan keeps its save.
         try:
             with get_session_with_current_tenant() as db_session:
                 if get_retained_session_ids(db_session, [session_id]):
@@ -158,9 +156,6 @@ def purge_expired_harness_sessions(limit: int, deadline: float) -> None:
             logger.exception("sandbox_fc_retention_check_failed session=%s", session_id)
             continue
         purge_harness_session(sandbox_id, session_id, retention=True)
-        # Unlike a delete, the session can be opened again: let it save new
-        # work. Only with no save in flight, which could bring back the
-        # purged files; otherwise the mark expires on its own.
         try:
             with session_save_lock(tenant_cache, session_id) as no_save_runs:
                 if no_save_runs:

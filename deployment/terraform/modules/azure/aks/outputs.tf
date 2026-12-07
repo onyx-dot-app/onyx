@@ -8,15 +8,11 @@ output "cluster_name" {
   value       = azurerm_kubernetes_cluster.this.name
 }
 
-# A private cluster leaves fqdn empty and publishes private_fqdn instead, so
-# taking only the first returns nothing usable for the private case.
 output "cluster_fqdn" {
   description = "API server hostname. For a private cluster this is the private name, which resolves only from inside the network."
   value       = coalesce(azurerm_kubernetes_cluster.this.fqdn, azurerm_kubernetes_cluster.this.private_fqdn)
 }
 
-# The trust anchor for federated credentials, the same role the OIDC provider
-# plays for IRSA on AWS.
 output "oidc_issuer_url" {
   description = "OIDC issuer URL of the cluster"
   value       = azurerm_kubernetes_cluster.this.oidc_issuer_url
@@ -75,9 +71,6 @@ output "cluster_ca_certificate" {
   sensitive   = true
 }
 
-# This module creates Kubernetes objects, so whoever calls it has to be able to
-# configure the kubernetes provider against the cluster it just made. These are
-# the remaining pieces that takes.
 output "client_certificate" {
   description = "Client certificate, base64 encoded. Empty when local accounts are disabled and only Entra ID logins are accepted."
   value       = try(azurerm_kubernetes_cluster.this.kube_config[0].client_certificate, null)

@@ -29,7 +29,6 @@ def _build_persona_name(channel_name: str | None) -> str:
 
 def _cleanup_relationships(db_session: Session, persona_id: int) -> None:
     """NOTE: does not commit changes"""
-    # delete existing persona-document_set relationships
     existing_relationships = db_session.scalars(
         select(Persona__DocumentSet).where(
             Persona__DocumentSet.persona_id == persona_id
@@ -49,13 +48,9 @@ def create_slack_channel_persona(
 
     search_tool = get_builtin_tool(db_session=db_session, tool_type=SearchTool)
 
-    # create/update persona associated with the Slack channel
     persona_name = _build_persona_name(channel_name)
     persona_id_to_update = existing_persona_id
     if persona_id_to_update is None:
-        # Reuse any previous Slack persona for this channel (even if the config was
-        # temporarily switched to a different persona) so we don't trip duplicate name
-        # validation inside `upsert_persona`.
         existing_persona = db_session.scalar(
             select(Persona).where(Persona.name == persona_name)
         )
@@ -63,7 +58,7 @@ def create_slack_channel_persona(
             persona_id_to_update = existing_persona.id
 
     persona = upsert_persona(
-        user=None,  # Slack channel Personas are not attached to users
+        user=None,
         persona_id=persona_id_to_update,
         name=persona_name,
         description="",
@@ -187,7 +182,6 @@ def update_slack_channel_config(
             f"Some or all categories with ids {standard_answer_category_ids} do not exist"
         )
 
-    # update the config
     slack_channel_config.persona_id = persona_id
     slack_channel_config.channel_config = channel_config
     slack_channel_config.standard_answer_categories = list(
@@ -219,8 +213,6 @@ def remove_slack_channel_config(
         existing_persona = db_session.scalar(
             select(Persona).where(Persona.id == existing_persona_id)
         )
-        # if the existing persona was one created just for use with this Slack channel,
-        # then clean it up
         if existing_persona and existing_persona.name.startswith(
             SLACK_BOT_PERSONA_PREFIX
         ):
@@ -262,7 +254,6 @@ def fetch_slack_channel_config(
 def fetch_slack_channel_config_for_channel_or_default(
     db_session: Session, slack_bot_id: int, channel_name: str | None
 ) -> SlackChannelConfig | None:
-    # attempt to find channel-specific config first
     if channel_name is not None:
         sc_config = db_session.scalar(
             select(SlackChannelConfig)
@@ -279,7 +270,6 @@ def fetch_slack_channel_config_for_channel_or_default(
     if sc_config:
         return sc_config
 
-    # if none found, see if there is a default
     default_sc = db_session.scalar(
         select(SlackChannelConfig)
         .options(joinedload(SlackChannelConfig.persona))

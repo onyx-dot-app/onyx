@@ -71,7 +71,6 @@ def _status(session_id: UUID, user: DATestUser) -> ChatSessionProcessingStatus:
 
 
 def _detail(session_id: UUID, user: DATestUser) -> ChatSessionDetailResponse:
-    # Unlike /status, reading the session never dispatches queued work.
     response = client.get(
         f"{API_SERVER_URL}/chat/get-chat-session/{session_id}",
         headers=user.headers,
@@ -142,19 +141,15 @@ def test_pending_messages_queue_withdraw_stop_and_send_now(
             held = executor.submit(
                 ChatSessionManager.send_message, session.id, question, admin_user
             )
-            # The answer is running once the model receives its request.
             _wait_until(
                 lambda: bool(mock_llm.requests_in(nonce)), "the answer is running"
             )
 
-            # Messages submitted during the answer wait in submission order.
             _submit(session.id, admin_user, first)
             urgent = _submit(session.id, admin_user, sent_now)
             discarded = _submit(session.id, admin_user, withdrawn)
             assert _pending(session.id, admin_user) == [first, sent_now, withdrawn]
 
-            # Withdrawing returns the text for editing and removes it; the
-            # edited text joins the end of the queue.
             withdraw_url = f"{_pending_url(session.id)}/{discarded.id}"
             response = client.delete(withdraw_url, headers=admin_user.headers)
             response.raise_for_status()
@@ -168,7 +163,6 @@ def test_pending_messages_queue_withdraw_stop_and_send_now(
             _submit(session.id, admin_user, edited)
             assert _pending(session.id, admin_user) == [first, sent_now, edited]
 
-            # Stop ends the answer and pauses the queue.
             client.post(
                 f"{API_SERVER_URL}/chat/stop-chat-session/{session.id}",
                 headers=admin_user.headers,
@@ -184,8 +178,6 @@ def test_pending_messages_queue_withdraw_stop_and_send_now(
     status = _status(session.id, admin_user)
     assert not status.has_startable_input
     assert _pending(session.id, admin_user) == [first, sent_now, edited]
-    # The released answer can finish before the turn reads Stop. Either way
-    # the queue pauses, and a finished answer keeps its status.
     stopped = _detail(session.id, admin_user)
     [stopped_status] = [
         message.response_status
@@ -194,7 +186,6 @@ def test_pending_messages_queue_withdraw_stop_and_send_now(
     ]
     assert stopped_status in (RunStatus.CANCELLED, RunStatus.COMPLETE)
 
-    # Send now starts its message; the rest of the queue follows in order.
     client.post(
         f"{_pending_url(session.id)}/{urgent.id}/interrupt", headers=admin_user.headers
     ).raise_for_status()
@@ -336,8 +327,6 @@ def test_background_agent_result_wakes_the_idle_chat(
     )
     session = ChatSessionManager.create(user_performing_action=admin_user)
     try:
-        # Like the web composer, record the sent model as the chat's model;
-        # turns that the server starts use it.
         client.put(
             f"{API_SERVER_URL}/chat/update-chat-session-model",
             json={
@@ -362,14 +351,12 @@ def test_background_agent_result_wakes_the_idle_chat(
             lambda: bool(mock_llm.requests_in(child_task)), "the child is running"
         )
 
-        # The finished root releases the chat while its child works.
         def released_with_active_child() -> bool:
             status = _status(session.id, admin_user)
             return status.has_active_subagents and not status.is_processing
 
         _wait_until(released_with_active_child, "the root releases the chat")
 
-        # A queued message starts a turn without waiting for the child.
         _submit(session.id, admin_user, queued)
 
         def queued_answered() -> bool:
@@ -382,7 +369,6 @@ def test_background_agent_result_wakes_the_idle_chat(
         _wait_until(queued_answered, "the queued message is answered")
         assert _status(session.id, admin_user).has_active_subagents
 
-        # The child's result wakes the idle chat.
         mock_llm.release_gate(child_task)
 
         def follow_up_finished() -> bool:
@@ -399,7 +385,6 @@ def test_background_agent_result_wakes_the_idle_chat(
         LLMProviderManager.delete(chosen, user_performing_action=admin_user)
 
     detail = _detail(session.id, admin_user)
-    # The follow-up's question is hidden and has no text.
     assert _texts(detail, MessageType.USER) == [question, queued]
     assert _texts(detail, MessageType.AGENT_RESULTS) == [""]
     assert _texts(detail, MessageType.ASSISTANT) == [
@@ -410,7 +395,6 @@ def test_background_agent_result_wakes_the_idle_chat(
     status = _status(session.id, admin_user)
     assert not status.has_active_subagents
     assert not status.has_startable_input
-    # The queued turn and the result follow-up both use the chosen model.
     root_requests = mock_llm.requests_in(nonce)
     assert len(root_requests) == 4
     assert {request.body["model"] for request in root_requests} == {CHOSEN_MODEL}
@@ -483,7 +467,6 @@ def test_the_agent_list_follows_a_background_agent(
         "the child completes",
     )
 
-    # The child's result wakes the root, which uses its last scripted reply
     def root_answered() -> bool:
         detail = _detail(session.id, admin_user)
         return (
@@ -668,7 +651,6 @@ def test_turns_the_server_starts_use_the_saved_tool_options(
     finally:
         assert PersonaManager.delete(persona, user_performing_action=admin_user)
         IntegrationManager.delete(integration_id, admin_user).raise_for_status()
-    # Code mode defers the tool: a program finds it with `tool_search`.
     assert [
         tool_name in request.tools
         or "tool_search(" in json.dumps(request.body.get("tools", []))
@@ -733,7 +715,6 @@ def test_incognito_chat_has_no_child_agents(
             "Deep research is not available in incognito. "
             "Start a normal chat to use it."
         )
-        # The rejected request saved no question or response.
         assert not [
             message
             for message in _detail(private_id, admin_user).messages

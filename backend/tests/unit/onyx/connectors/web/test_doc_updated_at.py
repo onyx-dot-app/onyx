@@ -31,8 +31,6 @@ def _skip_web_connector_ssrf_check(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 BASE_URL = "http://example.com"
-# A perfectly parseable Last-Modified value. If the connector ever reads it again,
-# doc_updated_at would become non-None and this test would fail.
 LAST_MODIFIED = "Wed, 21 Oct 2026 07:28:00 GMT"
 
 

@@ -60,7 +60,6 @@ export default function SearchCard({
     <Interactive.Stateless onClick={handleClick} prominence="secondary">
       <Interactive.Container size="fit" width="full">
         <Section alignItems="start" gap={0} padding={1}>
-          {/* Title Row */}
           <Section
             flexDirection="row"
             justifyContent="start"
@@ -85,10 +84,8 @@ export default function SearchCard({
             </Text>
           </Section>
 
-          {/* Body Row */}
           <div className="px-1 pb-1">
             <Section alignItems="start" gap={1}>
-              {/* Metadata */}
               <Section flexDirection="row" justifyContent="start" gap={1}>
                 {(document.primary_owners ?? []).map((owner, index) => (
                   <Badge key={index} title={owner} />
@@ -106,7 +103,6 @@ export default function SearchCard({
                   )}
               </Section>
 
-              {/* Blurb */}
               {content && (
                 <Text font="secondary-body" color="text-03">
                   {richNodes(content)}

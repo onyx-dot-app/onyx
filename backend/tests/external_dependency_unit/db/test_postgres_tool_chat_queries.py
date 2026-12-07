@@ -116,12 +116,12 @@ class ChatEnv:
     tag: str
     user_a: User
     user_b: User
-    session_scania: ChatSession  # user_a, ~10 days old
-    session_old: ChatSession  # user_a, ~100 days old
-    session_deleted: ChatSession  # user_a, soft-deleted
-    session_bob: ChatSession  # user_b
+    session_scania: ChatSession
+    session_old: ChatSession
+    session_deleted: ChatSession
+    session_bob: ChatSession
     msg_user: ChatMessage
-    msg_assistant: ChatMessage  # cites sd_b (citation 1) and sd_a (citation 2)
+    msg_assistant: ChatMessage
     msg_old: ChatMessage
     msg_deleted: ChatMessage
     sd_a: SearchDoc
@@ -167,7 +167,6 @@ def chat_env(
     sd_b = _make_search_doc(db_session, tag, 2)
     sd_c = _make_search_doc(db_session, tag, 3)
 
-    # Empty root node — every real session starts with one.
     _make_message(db_session, session_scania, "", MessageType.SYSTEM)
     msg_user = _make_message(
         db_session,
@@ -176,8 +175,6 @@ def chat_env(
         MessageType.USER,
         time_sent=now - timedelta(days=10),
     )
-    # Citation 1 deliberately points at the higher-id doc (sd_b) to prove
-    # results follow citation order, not id order.
     msg_assistant = _make_message(
         db_session,
         session_scania,
@@ -241,11 +238,7 @@ def chat_env(
         sd_c=sd_c,
     )
 
-    # A failed statement leaves the session's transaction aborted.
     db_session.rollback()
-    # Sessions cascade their messages (ORM), which cascade the linked
-    # SearchDocs (ChatMessage.search_docs is "all, delete-orphan");
-    # make_test_user deletes the users afterwards.
     for session in (session_scania, session_old, session_deleted, session_bob):
         db_session.delete(session)
     db_session.commit()
@@ -313,7 +306,6 @@ def test_chat_session_filters_and_current_exclusion(
     now = datetime.now(timezone.utc)
     user_id = chat_env.user_a.id
 
-    # ILIKE is case-insensitive.
     scania = query_chat_sessions_for_tool(
         db_session, user_id, description_contains=[f"sharepoint indexing {tag}"]
     )
@@ -359,7 +351,6 @@ def test_chat_session_count_and_month_grouping(
     months = count_chat_sessions_by_month_for_tool(
         db_session, user_id, description_contains=[chat_env.tag]
     )
-    # 10d vs 100d ago always land in different months.
     assert len(months) == 2
     assert sum(g.count for g in months) == 2
     assert all(_MONTH_RE.match(g.group) for g in months)
@@ -373,16 +364,12 @@ def test_chat_message_scoping_and_invariants(
     a_messages = query_chat_messages_for_tool(
         db_session, chat_env.user_a.id, content_contains=[tag], limit=100
     )
-    # The system-note and deleted-session messages match the tag but are
-    # excluded; Bob's message is another user's.
     assert _texts(a_messages) == {
         f"How fast is Scania sharepoint indexing {tag}",
         f"Scania indexing throughput answer {tag}",
         f"Old question about pricing {tag}",
     }
 
-    # Within the session, the empty root node and the SYSTEM row are excluded
-    # even without a content filter.
     scania_messages = query_chat_messages_for_tool(
         db_session,
         chat_env.user_a.id,
@@ -474,7 +461,6 @@ def test_search_docs_cited_order_and_count(
     docs = query_search_docs_for_tool(
         db_session, chat_env.user_a.id, chat_env.msg_assistant.id
     )
-    # Citation-number order: citation 1 is sd_b, citation 2 is sd_a.
     assert [d.id for d in docs] == [chat_env.sd_b.id, chat_env.sd_a.id]
 
     assert (
@@ -484,7 +470,6 @@ def test_search_docs_cited_order_and_count(
         == 2
     )
 
-    # A message with no citations yields nothing in cited mode.
     assert (
         query_search_docs_for_tool(db_session, chat_env.user_a.id, chat_env.msg_user.id)
         == []
@@ -519,7 +504,6 @@ def test_search_docs_retrieved_mode(db_session: Session, chat_env: ChatEnv) -> N
 
 
 def test_search_docs_ownership_scoping(db_session: Session, chat_env: ChatEnv) -> None:
-    # Another user's message id yields nothing, not an error.
     assert (
         query_search_docs_for_tool(
             db_session, chat_env.user_b.id, chat_env.msg_assistant.id
@@ -533,7 +517,6 @@ def test_search_docs_ownership_scoping(db_session: Session, chat_env: ChatEnv) -
         == 0
     )
 
-    # Messages in soft-deleted sessions are unreachable even for their owner.
     assert (
         query_search_docs_for_tool(
             db_session, chat_env.user_a.id, chat_env.msg_deleted.id

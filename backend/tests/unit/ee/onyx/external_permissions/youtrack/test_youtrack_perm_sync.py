@@ -165,8 +165,6 @@ def test_group_sync_intersects_visibility_entries_with_project_readers() -> None
     groups: dict[str, ExternalUserGroup] = {g.id: g for g in project_groups(connector)}
 
     readers = groups[project_group_id(_INSTANCE, "0-1")]
-    # Banned and Read-Issue-only users drop out, emails are lowercased, and the
-    # organization grant counts. Create Issue alone grants nothing.
     assert readers.user_emails == [
         "admin@example.com",
         "dev@example.com",
@@ -219,11 +217,9 @@ def test_helpdesk_visibility_entries_grant_access_without_a_role() -> None:
     assert groups[user_group_id(_INSTANCE, "0-1", "1-3")].user_emails == [
         "outsider@example.com"
     ]
-    # The reporter reads their own ticket with no role too.
     assert groups[user_group_id(_INSTANCE, "0-1", "1-6")].user_emails == [
         "observer@example.com"
     ]
-    # The project's own readers group still requires a role.
     assert "outsider@example.com" not in (
         groups[project_group_id(_INSTANCE, "0-1")].user_emails
     )

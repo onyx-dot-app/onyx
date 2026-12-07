@@ -35,7 +35,6 @@ func TestRunDesktopScript_installsWebAndDesktopThenRunsNpm(t *testing.T) {
 				t.Fatalf("runDesktopScript failed: %v", err)
 			}
 
-			// desktop/ reads Opal from web/, so both install before npm runs the script.
 			want := []devtoolCall{
 				{Dir: webDir, Args: []string{"bun", "install", "--frozen-lockfile"}},
 				{Dir: desktopDir, Args: []string{"bun", "install", "--frozen-lockfile"}},
@@ -80,9 +79,6 @@ func TestRunDesktopScript_failures(t *testing.T) {
 	})
 }
 
-// desktopSharedCallLog installs a fake for each tool that records
-// its calls into one shared log in the devtoolCalls format, with the tool name
-// as the first argument, so tests can check call order.
 func desktopSharedCallLog(t *testing.T, binDir string, tools ...string) string {
 	t.Helper()
 	calls := filepath.Join(binDir, "shared.calls")

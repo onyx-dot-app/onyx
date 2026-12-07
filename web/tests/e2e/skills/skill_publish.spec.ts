@@ -19,7 +19,6 @@ async function authorPage(
   return page;
 }
 
-// Both tests change the organization-wide Publishing setting, so they run alone.
 test.describe("skill publishing", () => {
   test.afterEach(async ({ page }) => {
     await setPublishing(page.request, "OPEN");
@@ -72,7 +71,6 @@ test.describe("skill publishing", () => {
     browser,
     page: adminPage,
   }, testInfo) => {
-    // Version 1 is published under Open, so version 2 is an update.
     await setPublishing(adminPage.request, "OPEN");
     const author = await authorPage(browser, testInfo.workerIndex);
     try {

@@ -38,12 +38,8 @@ class MemberIntegrationState(str, Enum):
     """What one user gets from an integration. The first that applies, in
     this order."""
 
-    # The user has no access. Only a user who manages the integration gets
-    # such a row.
     NO_ACCESS = "no_access"
-    # An admin turned the integration off for each user.
     TURNED_OFF = "turned_off"
-    # The user has access and the integration is off for the user.
     TURN_ON = "turn_on"
     # On for the user, with no working connection: the user must sign in,
     # or an admin must finish the setup (``status`` gives which).
@@ -55,19 +51,12 @@ class IntegrationAccess(BaseModel):
     """The access facts of one integration for the user who reads it."""
 
     state: MemberIntegrationState
-    # The install setting for the user, with the group settings and the
-    # owner and share floor. The company setting when the user has no access.
     installation_policy: PluginInstallationPolicy
-    # The saved on/off choice of the user. None: the user made no choice.
     user_choice: bool | None
-    # The choice under the install setting. A Required integration is on,
-    # and a Default one is on until the user turns it off.
     user_enabled: bool
     owner_email: str | None
     is_owner: bool
-    # The user can change the integration, its shares and its actions.
     can_manage: bool
-    # The company setting is above Not available, so each user has access.
     shared_with_everyone: bool
 
 
@@ -79,12 +68,10 @@ class IntegrationActionView(BaseModel):
     default_policy: EffectivePolicy
     admin_policy: EffectivePolicy | None
     effective_admin_policy: EffectivePolicy
-    # Onyx asks before each call, whatever the policy is, unless Blocked.
     always_asks: bool
 
 
 class MemberAction(IntegrationActionView):
-    # The user's own setting; None follows the admin.
     user_policy: EffectivePolicy | None
 
 
@@ -106,7 +93,6 @@ class MemberIntegration(BaseModel):
     service_urls: list[str]
     mcp_server_id: int | None
     server_url: str | None
-    # For matching plugin servers on the server only; members never see it.
     extra_server_urls: list[str] = Field(default=[], exclude=True)
 
 
@@ -122,7 +108,6 @@ class OAuthClientInput(BaseModel):
     additional_params: dict[str, str] | None = None
     pkce: bool | None = None
     client_id: str | None = None
-    # On an update, null keeps the stored secret.
     client_secret: str | None = None
 
 
@@ -150,7 +135,6 @@ class OpenApiConfigInput(BaseModel):
     one on a create."""
 
     shape: Literal[IntegrationShape.OPENAPI] = IntegrationShape.OPENAPI
-    # JSON or YAML text.
     openapi_document: str | None = None
     base_url: str | None = None
     endpoints: list[str] | None = None
@@ -169,10 +153,7 @@ class OpenApiConfigView(BaseModel):
     shape: Literal[IntegrationShape.OPENAPI] = IntegrationShape.OPENAPI
     openapi_document: str
     base_url: str
-    # One line per operation, read from the document.
     endpoints: list[str]
-    # On import, one "METHOD /path: reason" line for each operation that was
-    # dropped because no tool can call it.
     skipped: list[str] = []
 
 
@@ -192,7 +173,6 @@ class OpenApiEndpointsRequest(BaseModel):
 class GraphQLConfigInput(BaseModel):
     shape: Literal[IntegrationShape.GRAPHQL] = IntegrationShape.GRAPHQL
     endpoint_url: str
-    # The schema as SDL.
     graphql_schema: str
 
 
@@ -242,9 +222,7 @@ class AdminIntegration(BaseModel):
     enabled: bool
     auth_mode: IntegrationAuthMode
     auth_method: IntegrationAuthMethod | None
-    # The company install setting.
     installation_policy: PluginInstallationPolicy
-    # What the user who reads the row gets from the integration.
     access: IntegrationAccess
     created_by_email: str | None
     action_count: int
@@ -269,7 +247,6 @@ class IntegrationGroupSettingView(BaseModel):
 
 class IntegrationGroupSettingChange(BaseModel):
     group_id: int
-    # None removes the setting; the group then gets the company setting.
     installation_policy: PluginInstallationPolicy | None
 
 
@@ -298,7 +275,6 @@ class AdminIntegrationDetail(AdminIntegration):
     group_settings: list[IntegrationGroupSettingView]
     # The groups with a share. A shared group cannot be Not available.
     group_shares: list[IntegrationGroupShare]
-    # Plugin MCP server URLs linked to this integration.
     extra_server_urls: list[str]
 
 
@@ -310,15 +286,12 @@ class PresetView(BaseModel):
     setup_steps: list[str]
     # The vendor page where the admin creates the OAuth app.
     setup_url: str | None
-    # The redirect URI to register with the service. None without OAuth.
     callback_url: str | None
-    # The scopes the sign-in asks for.
     scopes: list[str]
 
 
 class IntegrationCreate(BaseModel):
     for_organization: bool = False
-    # None means Available.
     installation_policy: PluginInstallationPolicy | None = None
     name: str
     description: str | None = None
@@ -346,8 +319,6 @@ class IntegrationUpdate(BaseModel):
 
 
 class IntegrationActionsResponse(BaseModel):
-    # The admin default row ("Default for new actions"); null = each action
-    # uses its own default.
     default_policy: EffectivePolicy | None
     actions: list[IntegrationActionView]
 
@@ -357,7 +328,6 @@ class IntegrationActionsUpdate(BaseModel):
     actions: dict[str, EffectivePolicy | None] = {}
 
 
-# A linked server URL is a plain URL; this caps what one row stores.
 MAX_SERVER_URL_LENGTH = 2048
 
 
@@ -394,7 +364,6 @@ class IntegrationEnableRequest(BaseModel):
 
 
 class IntegrationInstallationPolicy(BaseModel):
-    # The company install setting.
     installation_policy: PluginInstallationPolicy
 
 

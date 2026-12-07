@@ -34,7 +34,6 @@ def _get_breakdown_sections(
             cc_pair.connector.connector_specific_config
         )
     except pydantic.ValidationError as e:
-        # Rows written before typed configs existed may not conform.
         logger.warning(
             "Connector config does not match %s, so the hierarchy breakdown uses "
             "the top-level nodes: cc_pair_id=%s errors=%s",
@@ -112,7 +111,6 @@ def _get_doc_count(document_count: int, *, is_expected: bool) -> int | None:
 
 
 def _sort_key(entry: HierarchyBreakdownEntry) -> tuple[bool, int, str]:
-    # Most documents first, then the nodes without documents.
     return (entry.doc_count is None, -(entry.doc_count or 0), entry.raw_node_id)
 
 

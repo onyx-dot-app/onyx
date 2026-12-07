@@ -149,12 +149,10 @@ def test_converts_every_file_with_bounded_concurrency() -> None:
     with _patched(connector, conversions, max_in_flight=3):
         out = _convert(connector, [_make_file(i) for i in range(n_files)])
 
-    # Every file becomes exactly one document; nothing dropped or duplicated.
     assert sorted(conversions.converted_ids) == sorted(
         f"file_{i}" for i in range(n_files)
     )
     assert len(out) == n_files
-    # The pool never runs more than its workers.
     assert conversions.peak_running <= 2
 
 
@@ -168,15 +166,12 @@ def test_yields_incrementally_without_draining_whole_drive() -> None:
             consumed["count"] += 1
             yield _make_file(i)
 
-    # Each file is submitted when it is listed. Once the window is full, the
-    # next submission waits for a conversion, and that document is yielded.
     max_in_flight = _BATCH // 2
     with _patched(connector, _Conversions(), max_in_flight=max_in_flight):
         gen = connector._convert_retrieved_files_to_documents(
             _counting_iter(), _make_checkpoint(), _listing(), include_permissions=False
         )
         first = next(gen)
-        # Closing it shuts down the conversion pool.
         cast(Generator[object, None, None], gen).close()
 
     assert isinstance(first, MagicMock)
@@ -205,7 +200,6 @@ def test_files_do_not_wait_for_their_folder() -> None:
         )
         return [node] if folders else []
 
-    # The folder comes after its files in the stream.
     files = [_make_file(i, parent_id="folder") for i in range(3)]
     with _patched(connector, conversions, folder_nodes=_folder_nodes):
         out = _convert(connector, [*files, _make_folder("folder")])
@@ -213,7 +207,6 @@ def test_files_do_not_wait_for_their_folder() -> None:
     assert sorted(conversions.converted_ids) == ["file_0", "file_1", "file_2"]
     assert [item for item in out if isinstance(item, HierarchyNode)] == [node]
     assert len(out) == 4
-    # The folder and the files' parents are recorded in one flush.
     assert flushed == [(["folder"], ["file_0", "file_1", "file_2"])]
 
 
@@ -228,7 +221,6 @@ def test_filtered_tail_still_yields_finished_conversions() -> None:
         for i in range(2):
             consumed["count"] += 1
             yield _make_file(i)
-        # Let both submitted conversions finish before the filtered tail.
         deadline = time.monotonic() + 5
         while len(conversions.converted_ids) < 2 and time.monotonic() < deadline:
             time.sleep(0.005)
@@ -237,7 +229,6 @@ def test_filtered_tail_still_yields_finished_conversions() -> None:
             consumed["count"] += 1
             yield _make_file(i)
 
-    # A window larger than the sub-batch, so submission never waits.
     with (
         _patched(connector, conversions, batch_size=2, max_in_flight=10),
         patch(
@@ -254,7 +245,6 @@ def test_filtered_tail_still_yields_finished_conversions() -> None:
         consumed_at_first = consumed["count"]
         rest = list(gen)
 
-    # The first document arrives while the filtered tail is still listing.
     assert consumed_at_first < 2 + n_tail
     assert len(rest) == 1
 
@@ -271,7 +261,7 @@ def test_skipped_conversions_are_dropped_not_counted() -> None:
     with _patched(connector, _Conversions(skip=_is_even)):
         out = _convert(connector, [_make_file(i) for i in range(n_files)])
 
-    assert len(out) == n_files // 2  # only odd-indexed files produced a document
+    assert len(out) == n_files // 2
 
 
 def test_interleave_takes_users_in_turn_within_the_lookahead() -> None:
@@ -287,7 +277,6 @@ def test_interleave_takes_users_in_turn_within_the_lookahead() -> None:
 
     interleaved = _interleave_by_user(_listing(), lookahead=4)
     first = next(interleaved)
-    # Reading stops at the lookahead, not at the end of the listing.
     assert pulled["count"] == 4
     order = [first.user_email] + [f.user_email for f in interleaved]
     assert order == ["a", "b", "a", "b", "c", "a"]
@@ -311,13 +300,11 @@ def test_interleave_yields_every_file_once_and_keeps_a_users_order() -> None:
 def test_checkpoint_load_submits_conversions_in_user_turns() -> None:
     connector = _make_connector()
     conversions = _Conversions()
-    # Each partition lists as one user, so the listing comes in user blocks.
     users = ["a"] * 4 + ["b"] * 2 + ["c"] * 2
     files = [_make_file(i) for i in range(len(users))]
     for f, user in zip(files, users, strict=True):
         f.user_email = user
 
-    # One worker runs conversions in the order the runner gets them.
     with (
         _patched(connector, conversions),
         patch(f"{_CONN_MODULE}.DRIVE_CONVERSION_WORKERS", 1),

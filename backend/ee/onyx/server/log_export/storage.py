@@ -39,13 +39,8 @@ logger = setup_logger()
 
 LOG_EXPORT_FILE_ID_PREFIX = "log_export/"
 
-# How long export artifacts (pieces and receipts) stay in the file store before
-# the hourly cleanup task deletes them.
 LOG_EXPORT_RETENTION = timedelta(hours=12)
 
-# How long an export waits for worker receipts before reporting ``READY``
-# regardless; also the ``expires=`` of the fanned-out collector tasks, so a task
-# a dead worker never picked up is discarded instead of running late.
 LOG_EXPORT_COLLECTION_DEADLINE = timedelta(seconds=90)
 
 ZIP_FILE_TYPE = "application/zip"

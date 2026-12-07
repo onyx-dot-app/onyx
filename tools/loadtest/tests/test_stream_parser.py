@@ -49,7 +49,6 @@ def test_milestones_fire_once_in_order() -> None:
     analyzer = ChatStreamAnalyzer()
     first = analyzer.feed(json.dumps({"reserved_assistant_message_id": 1}))
     assert first == [FIRST_PACKET]
-    # First content packet fires FIRST_ANSWER_TOKEN; a later one does not refire.
     assert FIRST_ANSWER_TOKEN in analyzer.feed(
         json.dumps({"obj": {"type": "message_start", "content": "x"}})
     )

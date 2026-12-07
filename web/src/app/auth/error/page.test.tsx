@@ -17,7 +17,6 @@ jest.mock("next/navigation", () => ({
     new URLSearchParams(mockError === null ? {} : { error: mockError }),
 }));
 
-// The shell fetches workspace settings, which this page's behavior doesn't use.
 jest.mock("@/components/auth/AuthFlowContainer", () => ({
   __esModule: true,
   default: ({ children }: { children: React.ReactNode }) => <>{children}</>,
@@ -28,7 +27,6 @@ const STALE_SIGN_IN_MESSAGE =
 
 beforeEach(() => {
   window.sessionStorage.clear();
-  // Navigation skips a URL it is already on, so each test starts here.
   window.history.replaceState(null, "", "/auth/error");
 });
 
@@ -69,7 +67,6 @@ describe("auth error page", () => {
     await waitFor(() => expect(mockReplace).toHaveBeenCalledTimes(1));
     first.unmount();
     now.mockReturnValue(1_000_000 + 5 * 60 * 1000);
-    // The first restart moved the URL to /auth/login.
     window.history.replaceState(null, "", "/auth/error");
 
     render(<Page />);
@@ -189,7 +186,6 @@ describe("auth error page", () => {
         "Sign in with your SSO provider. Email links are turned off for this workspace."
       )
     ).toBeInTheDocument();
-    // The login page may start SSO at once: it is the way in here.
     expect(
       screen.getByRole("link", { name: "Sign in with SSO" })
     ).toHaveAttribute("href", "/auth/login");

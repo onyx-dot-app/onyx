@@ -49,7 +49,6 @@ export default function CometEdge({
 }: CometEdgeProps) {
   const show = active || settled;
   const cometStyle: CSSProperties & Record<`--${string}`, string> = {
-    // Comet is always the live "working" color; tone is the settled edge.
     "--comet-color": "var(--status-info-05)",
     "--comet-settle-color": TONE_VAR[tone],
     "--comet-speed": `${speedSeconds}s`,
@@ -69,7 +68,6 @@ export default function CometEdge({
             rx={radius}
             ry={radius}
             className="craft-comet"
-            // Pause travel when hidden so it isn't animating at opacity 0.
             style={{
               opacity: active ? 1 : 0,
               animationPlayState: active ? "running" : "paused",

@@ -90,7 +90,6 @@ const (
 	stampStackListLimit = 100
 )
 
-// stampStacks replaces each PR with its stack and drops repeats.
 func stampStacks(cmd *cobra.Command, repoName string, numbers []string) ([]string, error) {
 	defaultBranch, err := stampGH(cmd, "repo", "view", "onyx-dot-app/"+repoName, "--json", "defaultBranchRef", "--jq", ".defaultBranchRef.name")
 	if err != nil {
@@ -121,8 +120,6 @@ func stampStacks(cmd *cobra.Command, repoName string, numbers []string) ([]strin
 	return stacked, nil
 }
 
-// stampGitHubStack reads a GitHub stack. Stacks and PRs share one number
-// space, so a lookup failure means the number is a PR.
 func stampGitHubStack(cmd *cobra.Command, repoName, number string) ([]stampStackPR, bool) {
 	out, err := exec.CommandContext(cmd.Context(), "gh", "api", "repos/onyx-dot-app/"+repoName+"/stacks/"+number).Output()
 	if err != nil {
@@ -138,8 +135,6 @@ func stampGitHubStack(cmd *cobra.Command, repoName, number string) ([]stampStack
 	return stack.PullRequests, true
 }
 
-// stampStack follows base branches down to the default branch, then adds
-// every open PR whose base is the head branch of a PR already in the stack.
 func stampStack(cmd *cobra.Command, repoName, defaultBranch, number string) ([]stampStackPR, error) {
 	repo := "onyx-dot-app/" + repoName
 	out, err := stampGH(cmd, "pr", "view", number, "--repo", repo, "--json", stampStackFields)
@@ -153,7 +148,6 @@ func stampStack(cmd *cobra.Command, repoName, defaultBranch, number string) ([]s
 	stack := []stampStackPR{start}
 	visited := map[int]bool{start.Number: true}
 	for base := start.BaseRefName; base != defaultBranch; {
-		// A fork branch with the same name is not a parent.
 		parents, err := stampOpenPRs(cmd, repo, "--head", base)
 		if err != nil {
 			return nil, err
@@ -173,7 +167,6 @@ func stampStack(cmd *cobra.Command, repoName, defaultBranch, number string) ([]s
 		base = parents[0].BaseRefName
 	}
 	for i := 0; i < len(stack); i++ {
-		// Fork heads and the default branch are not branches of this stack.
 		if stack[i].IsCrossRepository || stack[i].HeadRefName == defaultBranch {
 			continue
 		}
@@ -214,7 +207,6 @@ func stampGH(cmd *cobra.Command, args ...string) ([]byte, error) {
 	return gh.Output()
 }
 
-// Ignore comment-only reviews when finding the runner's most recent decision.
 const stampPRQuery = `query($repo: String!, $number: Int!, $login: String!) {
 	repository(owner: "onyx-dot-app", name: $repo) {
 		pullRequest(number: $number) {

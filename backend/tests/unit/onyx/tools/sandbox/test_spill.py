@@ -82,20 +82,15 @@ class _FakeVMTurn(SandboxTurn):
         self.files: dict[str, bytes] = {}
         self.times: dict[str, datetime | None] = {}
         self.writes = 0
-        # Raised by each write.
         self.write_error: Exception | None = None
         self.deleted: list[str] = []
-        # Set to hold each write, or each listing, until it is set.
         self.release: threading.Event | None = None
-        # Set when a write starts.
         self.write_started = threading.Event()
         self.release_listing: threading.Event | None = None
-        # The listing reports more entries than it holds.
         self.listing_truncated = False
         self._evicted = threading.Condition()
         self._evictions = 0
         self.harness: HarnessSandbox | None = None
-        # The spill workers that started.
         self.workers: list[Future[None]] = []
 
     @property
@@ -275,7 +270,6 @@ def test_many_short_lines_under_the_character_limit_stay_whole(
         LibraryFindTool.NAME,
         LibrarySearchTool.NAME,
         ArtifactTool.NAME,
-        # The tools that keep to their own limits, in each tool family.
         "exec_command",
         "bash",
         "write_stdin",
@@ -334,9 +328,7 @@ def test_a_result_over_the_byte_limit_saves_a_utf8_prefix(
     monkeypatch: pytest.MonkeyPatch, turn: _FakeVMTurn
 ) -> None:
     monkeypatch.setattr(spill, "SPILL_MAX_BYTES", 10_001)
-    # Encoded in parts, so the limit falls in a later part.
     monkeypatch.setattr(spill, "_ENCODE_CHARS", 4_000)
-    # "é" is two bytes; the limit falls between them.
     text = "a" * 10_000 + "é" * 50_000
 
     content = _spill(turn, text).content
@@ -483,7 +475,6 @@ def test_no_write_starts_after_a_stop(turn: _FakeVMTurn) -> None:
 def test_a_stop_during_a_slow_write_ends_the_wait_while_the_write_is_held(
     monkeypatch: pytest.MonkeyPatch, turn: _FakeVMTurn
 ) -> None:
-    # Only the Stop can end the wait.
     monkeypatch.setattr(spill, "SPILL_WRITE_TIMEOUT_SECONDS", 3_600.0)
     turn.release = threading.Event()
     signal = CancellationSignal()
@@ -617,7 +608,6 @@ def test_an_exec_call_spills_all_the_output_that_it_kept(turn: _FakeVMTurn) -> N
 
     result = _spill(turn, result, name=EXEC_COMMAND_TOOL_NAME)
 
-    # The file marks the middle that the call did not keep.
     full = head + truncation_marker(7) + tail
     [data] = turn.files.values()
     assert data == full.encode()

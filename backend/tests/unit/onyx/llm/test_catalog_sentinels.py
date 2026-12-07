@@ -20,7 +20,6 @@ from onyx.llm.well_known_providers.llm_provider_options import (
 
 _PRICE_TABLE_DIR = Path(model_catalog.__file__).parent / "price_table"
 
-# Providers whose absence would break core product surfaces.
 _REQUIRED_PROVIDERS = {
     LlmProviderNames.OPENAI,
     LlmProviderNames.ANTHROPIC,
@@ -68,10 +67,8 @@ def test_litellm_merge_sentinels() -> None:
     )
     assert sonnet is not None
     assert sonnet.get("mode") == "chat"
-    # Anthropic's 1h cache-write premium — litellm is the only public source.
     assert sonnet["cost"].get("cache_write_above_1hr") is not None
 
-    # Per-image pricing only exists via litellm's per-unit cost fields.
     dalle = model_catalog.find_model_cost(LlmProviderNames.OPENAI, "dall-e-3")
     assert dalle is not None
     assert dalle.get("image") or dalle.get("image_input")

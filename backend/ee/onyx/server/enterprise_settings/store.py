@@ -33,12 +33,8 @@ logger = setup_logger()
 _LOGO_FILENAME = "__logo__"
 _LOGOTYPE_FILENAME = "__logotype__"
 
-# The logo is served unauthenticated from the app origin, so only inert raster
-# types are stored. An SVG or HTML body would otherwise run as script there.
 ALLOWED_LOGO_MIME_TYPES: frozenset[str] = frozenset({"image/png", "image/jpeg"})
 
-# Branding art is small. The body is held in memory here and again by the file
-# store, so cap it rather than buffer whatever the caller sends.
 MAX_LOGO_SIZE_BYTES = 5 * 1024 * 1024
 
 
@@ -150,17 +146,10 @@ def sniff_logo_mime_type(data: bytes) -> str | None:
 
     try:
         with Image.open(BytesIO(data)) as image:
-            # size comes from the header, so the bound is applied before any
-            # raster is decoded. The byte cap alone does not give one: a small
-            # highly compressed file can still decode to gigapixels, and
-            # get_emailable_logo() thumbnails it while an email is being sent.
             width, height = image.size
             if width * height > MAX_UPLOAD_IMAGE_PIXELS:
                 logger.warning("Logo is %dx%d, over the pixel cap", width, height)
                 return None
-            # verify() consumes the handle, so this image is not reused
-            # afterwards. It reports a broken raster with whatever the decoder
-            # raises, which includes SyntaxError, so the catch has to be broad.
             image.verify()
     except Exception:
         logger.warning("Logo has a %s header but does not decode", mime_type)

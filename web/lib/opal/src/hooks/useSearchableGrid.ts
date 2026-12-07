@@ -57,7 +57,6 @@ export default function useSearchableGrid({
     if (!input) return;
     if (nextQuery !== undefined) setQuery(nextQuery);
     input.focus();
-    // After React writes the new value.
     requestAnimationFrame(() => {
       const end = input.value.length;
       input.setSelectionRange(end, end);
@@ -66,7 +65,6 @@ export default function useSearchableGrid({
 
   useHotkey("/", () => focusSearch());
 
-  // "/" is left to the hotkey above.
   const { ref: gridRef, focusFirst } = useGridNavigation({
     itemSelector,
     onExit: (direction) => {
@@ -80,7 +78,6 @@ export default function useSearchableGrid({
   });
 
   function onSearchKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
-    // Keys that build or cancel an IME composition belong to the IME.
     if (event.nativeEvent.isComposing) return;
     if (event.key === "Escape") {
       event.preventDefault();

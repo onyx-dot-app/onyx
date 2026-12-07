@@ -56,10 +56,10 @@ def test_is_lock_timeout_matches_both_driver_shapes(migration: ModuleType) -> No
 def test_build_retries_after_dropping_invalid_index(migration: ModuleType) -> None:
     conn: MagicMock = MagicMock()
     conn.exec_driver_sql.side_effect = [
-        None,  # SET lock_timeout
-        _asyncpg_lock_timeout(),  # first CREATE times out
-        None,  # DROP of the INVALID leftover
-        None,  # second CREATE succeeds
+        None,
+        _asyncpg_lock_timeout(),
+        None,
+        None,
     ]
     with (
         patch.object(migration, "_index_state", side_effect=[None, False]),

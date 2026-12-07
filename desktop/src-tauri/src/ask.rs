@@ -274,7 +274,6 @@ pub async fn run(
     token: &str,
     question: &Question<'_>,
     channel: &Channel<AskEvent>,
-    // False once the session that started this answer has ended.
     is_current: &(dyn Fn() -> bool + Sync),
 ) -> Result<Answered, String> {
     let follow_up_of = question.follow_up_of;
@@ -317,8 +316,6 @@ pub async fn run(
     };
 
     loop {
-        // An answer that is still streaming resets this; a server that stops
-        // sending ends the request instead of leaving the launcher waiting.
         let next = tokio::time::timeout(STREAM_IDLE_TIMEOUT, stream.next())
             .await
             .map_err(|_| "The server stopped sending the answer.".to_string())?;

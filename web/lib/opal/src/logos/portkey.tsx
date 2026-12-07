@@ -1,7 +1,6 @@
 import React from "react";
 import type { IconProps } from "@opal/types";
 
-// Gradient id is per-instance so repeated renders don't collide.
 const SvgPortkey = ({ size, ...props }: IconProps) => {
   const gradientId = React.useId();
   return (

@@ -132,9 +132,6 @@ def _parse_shard_specs() -> dict[str, ShardSpec]:
                 f"ONYX_DB_SHARDS['{name}'] must be an object of connection overrides"
             )
         if name == ONYX_DB_DEFAULT_SHARD:
-            # The default shard's engine comes from SqlEngine, built from POSTGRES_*.
-            # Accepting overrides here would let sessions and migrations disagree
-            # about which database the default shard actually is.
             raise ShardConfigurationError(
                 f"ONYX_DB_SHARDS must not redefine the default shard "
                 f"'{ONYX_DB_DEFAULT_SHARD}'; configure it via the POSTGRES_* settings"
@@ -144,9 +141,6 @@ def _parse_shard_specs() -> dict[str, ShardSpec]:
             raise ShardConfigurationError(
                 f"ONYX_DB_SHARDS['{name}'] has unknown keys: {sorted(map(str, unknown))}"
             )
-        # POSTGRES_PASSWORD is already percent-encoded at config load; an explicit
-        # override is raw, so encode it here to match. Without this a password
-        # containing '@' or ':' silently produces a misparsed connection URL.
         raw_password = overrides.get("password")
         password = (
             urllib.parse.quote_plus(str(raw_password))
@@ -302,8 +296,6 @@ class EngineCreationHooks(Generic[EngineT]):
 
 
 def _snapshot_shard_engines() -> list[tuple[str, Engine]]:
-    # Under the registry lock: a consistent snapshot without relying on the
-    # GIL making dict iteration atomic.
     with ShardRegistry._lock:
         return list(ShardRegistry._engines.items())
 
@@ -325,7 +317,6 @@ class ShardRegistry:
 
     @classmethod
     def get_engine(cls, shard_name: str) -> Engine:
-        # Imported here: sql_engine imports this module for pool sizing.
         from onyx.db.engine.sql_engine import SqlEngine
 
         if is_default_shard(shard_name):
@@ -336,9 +327,6 @@ class ShardRegistry:
             return engine
 
         with cls._lock:
-            # Re-check: another thread may have built it while we waited. The lock has
-            # to span build-and-store as a unit — locking each dict access instead lets
-            # racing callers each build an engine and orphan the losers' pools.
             engine = cls._engines.get(shard_name)
             if engine is not None:
                 return engine
@@ -380,7 +368,6 @@ class ShardRegistry:
         )
 
         engine_kwargs: dict[str, Any] = dict(profile.engine_kwargs)
-        # NullPool deployments carry no pool sizing to override.
         if "pool_size" in engine_kwargs:
             (
                 engine_kwargs["pool_size"],
@@ -393,8 +380,6 @@ class ShardRegistry:
         engine = create_engine(connection_string, **engine_kwargs)
 
         if profile.use_iam:
-            # Bound to this shard's coordinates: an RDS IAM token is only valid for
-            # the host/port/user it was minted for.
             event.listen(
                 engine,
                 "do_connect",

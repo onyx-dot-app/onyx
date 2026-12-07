@@ -31,7 +31,6 @@ from onyx.db.engine.sql_engine import SYNC_DB_API, build_connection_string
 from onyx.db.enums import CCPairRunKind, IndexAttemptErrorResolvedReason
 from tests.integration.common_utils.reset import downgrade_postgres, upgrade_postgres
 
-# The revision before f9f6abda4011, after 3951a74ef078.
 START_REVISION = "c4e1a7d2b9f3"
 VERSIONS = Path(__file__).resolve().parents[4] / "alembic" / "versions"
 UNRESOLVED_FILE = "3951a74ef078_add_partial_index_on_unresolved_index_.py"
@@ -67,7 +66,6 @@ def engine() -> Generator[Engine, None, None]:
             port=POSTGRES_PORT,
             db_api=SYNC_DB_API,
         ),
-        # Migration code changes session state; no connection goes back to a pool.
         poolclass=NullPool,
     )
     try:
@@ -180,7 +178,6 @@ def _commit_resolution_columns(engine: Engine) -> None:
     _migrate(engine, _load_migration(RESOLUTION_FILE).upgrade, commit=True)
 
 
-# The steps that build each starting state.
 _STATE_STEPS: dict[str, Callable[[Engine], None]] = {
     "drop the unresolved index": lambda engine: _drop_index(engine, UNRESOLVED_INDEX),
     "leave an INVALID unresolved index": lambda engine: _leave_invalid_index(
@@ -293,11 +290,9 @@ def test_migration_waits_for_a_writer_that_holds_index_attempt_errors_briefly(
             retry_delays.append(delay)
             writer.rollback()
 
-        # The writer ends during the delay after the first lock timeout.
         monkeypatch.setattr(
             migration_lock_wait, "time", SimpleNamespace(sleep=end_writer)
         )
-        # Bounds the wait of a migration that has no lock timeout.
         conn.execute(text("SET statement_timeout = '10s'"))
         lock_timeout = conn.execute(text("SHOW lock_timeout")).scalar_one()
         with Operations.context(MigrationContext.configure(conn)):
@@ -333,7 +328,6 @@ def test_migration_fails_cleanly_while_a_writer_outlasts_the_lock_wait(
 
     with engine.connect() as writer, engine.connect() as conn:
         writer.execute(text("LOCK TABLE index_attempt_errors IN ROW EXCLUSIVE MODE"))
-        # Bounds the wait of a migration that has no lock timeout.
         conn.execute(text("SET statement_timeout = '10s'"))
         with Operations.context(MigrationContext.configure(conn)):
             with pytest.raises(OperationalError, match="lock timeout"):

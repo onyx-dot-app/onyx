@@ -24,8 +24,6 @@ class QueryExpansionType(Enum):
 
 
 class SearchSettingsCreationRequest(IndexingSetting):
-    # cc_pairs the admin consented to delete (shown as "won't be ported"). Gates deletion:
-    # the server rejects if its authoritative recompute includes an unacknowledged cc_pair.
     acknowledged_wont_port_cc_pair_ids: list[int] | None = None
 
     @classmethod
@@ -37,14 +35,11 @@ class SearchSettingsCreationRequest(IndexingSetting):
 
 
 class SavedSearchSettings(IndexingSetting):
-    # Previously this contained also Inference time settings. Keeping this wrapper class around
-    # as there may again be inference time settings that may get added.
     use_port_flow: bool | None = None
 
     @classmethod
     def from_db_model(cls, search_settings: "SearchSettings") -> "SavedSearchSettings":
         return cls(
-            # Indexing Setting
             model_name=search_settings.model_name,
             model_dim=search_settings.model_dim,
             normalize=search_settings.normalize,
@@ -63,7 +58,6 @@ class SavedSearchSettings(IndexingSetting):
 
 
 class ContextualRagModelUpdateResponse(BaseModel):
-    # PRESENT's model after the update. Turning Contextual Retrieval off keeps it.
     contextual_rag_model_configuration_id: int | None
 
 
@@ -120,7 +114,6 @@ class BaseFilters(BaseModel):
     def _fold_legacy_time_cutoff(self) -> "BaseFilters":
         if self.time_cutoff is None:
             return self
-        # An explicitly provided updated_at_range wins over the legacy alias.
         if self.updated_at_range is None:
             self.updated_at_range = TimeRange(start=self.time_cutoff)
         self.time_cutoff = None
@@ -146,21 +139,13 @@ class AssistantKnowledgeFilters(BaseModel):
     are searched (in addition to ACL filtering).
     """
 
-    # Document IDs explicitly attached to the assistant
     attached_document_ids: list[str] | None = None
-    # Hierarchy node IDs (folders/spaces) attached to the assistant.
-    # Matches chunks where ancestor_hierarchy_node_ids contains any of these.
     hierarchy_node_ids: list[int] | None = None
 
 
 class CCPairAccessMode(str, Enum):
-    # The cc-pair filter is off. It is built only to hide guarded pairs
-    # (SYNC_RESTRICTED, or awaiting a first permission sync) from the old ACL
-    # filter.
     OFF = "off"
-    # Results use the old ACL filter; the cc-pair filter is only compared.
     SHADOW = "shadow"
-    # Results use the cc-pair filter.
     ENFORCE = "enforce"
 
 
@@ -172,8 +157,6 @@ class CCPairAccessFilter(BaseModel):
     mode: CCPairAccessMode
     open_cc_pair_ids: list[int]
     acl_cc_pair_ids: list[int]
-    # The user's user_email: and external_group: entries. No group: entries,
-    # since group access comes from open_cc_pair_ids.
     user_acl: list[str]
     # Guarded pairs that grant the user nothing: SYNC_RESTRICTED pairs, and
     # pairs awaiting a first permission sync, whose chunks can still be
@@ -186,7 +169,6 @@ class UserAccessFilters(BaseModel):
     # NOTE: These strings must be formatted in the same way as the output of
     # DocumentAccess::to_acl.
     access_control_list: list[str]
-    # None when query-time cc-pair access is off.
     cc_pair_access: CCPairAccessFilter | None
 
 
@@ -194,37 +176,26 @@ class IndexFilters(BaseFilters, UserFileFilters, AssistantKnowledgeFilters):
     # NOTE: These strings must be formatted in the same way as the output of
     # DocumentAccess::to_acl.
     access_control_list: list[str] | None
-    # Only read when access_control_list is not None.
     cc_pair_access: CCPairAccessFilter | None = None
     tenant_id: str | None = None
-    # Operator-forced document-set scope (NAMES, not IDs). When set, retrieval is
-    # restricted to these sets via a standalone AND clause — distinct from
-    # `document_set` (a user/persona OR-scope). Set only on the Search UI path
-    # (from FORCED_DOCUMENT_SET_NAMES); None = no restriction.
     forced_document_set: list[str] | None = None
 
 
 class BasicChunkRequest(BaseModel):
     query: str
 
-    # In case the caller wants to override the weighting between semantic and keyword search.
     hybrid_alpha: float | None = None
 
-    # In case some queries favor recency more than other queries.
     recency_bias_multiplier: float = 1.0
 
     limit: int | None = None
 
 
 class ChunkSearchRequest(BasicChunkRequest):
-    # Final filters are calculated from these
     user_selected_filters: BaseFilters | None = None
 
 
-# From the Chat Session we know what project (if any) this search should include
-# From the user uploads and persona uploaded files, we know which of those to include
 class ChunkIndexRequest(BasicChunkRequest):
-    # Calculated final filters
     filters: IndexFilters
 
     query_keywords: list[str] | None = None
@@ -241,7 +212,7 @@ class InferenceChunk(BaseChunk):
     document_id: str
     source_type: DocumentSource
     semantic_identifier: str
-    title: str | None  # Separate from Semantic Identifier though often same
+    title: str | None
     boost: int
     score: float | None
     hidden: bool
@@ -250,15 +221,11 @@ class InferenceChunk(BaseChunk):
     # TODO(andrei): Ideally we could improve this to where each value is just a
     # list of strings.
     metadata: dict[str, str | list[str]]
-    # Matched sections in the chunk. Matches are wrapped in <hi>TEXT</hi>
-    # to specify that a set of words should be highlighted. For example:
-    # ["<hi>the</hi> <hi>answer</hi> is 42", "he couldn't find an <hi>answer</hi>"]
     match_highlights: list[str]
     doc_summary: str
     chunk_context: str
     source_types: tuple[DocumentSource, ...] | None = None
 
-    # when the doc was last updated
     updated_at: datetime | None
     primary_owners: list[str] | None = None
     secondary_owners: list[str] | None = None
@@ -266,8 +233,6 @@ class InferenceChunk(BaseChunk):
 
     is_federated: bool = False
 
-    # `Document.file_id` for the doc this chunk belongs to. Populated post-
-    # retrieval via a Postgres lookup
     file_id: str | None = None
 
     @property
@@ -323,12 +288,8 @@ class InferenceChunkUncleaned(InferenceChunk):
     metadata_suffix: str | None
 
     def to_inference_chunk(self) -> InferenceChunk:
-        # Create a dict of all fields except 'metadata_suffix'
-        # Assumes the cleaning has already been applied and just needs to translate to the right type
         inference_chunk_data = {
-            k: v
-            for k, v in self.model_dump().items()
-            if k != "metadata_suffix"  # May be other fields to throw out in the future
+            k: v for k, v in self.model_dump().items() if k != "metadata_suffix"
         }
         return InferenceChunk(**inference_chunk_data)
 
@@ -350,20 +311,13 @@ class SearchDoc(BaseModel):
     blurb: str
     source_type: DocumentSource
     boost: int
-    # Whether the document is hidden when doing a standard search
-    # since a standard search will never find a hidden doc, this can only ever
-    # be `True` when doing an admin search
     hidden: bool
     metadata: dict[str, str | list[str]]
     score: float | None = None
     is_relevant: bool | None = None
     relevance_explanation: str | None = None
-    # Matched sections in the doc. Matches are wrapped in <hi>TEXT</hi>
-    # to specify that a set of words should be highlighted. For example:
-    # ["<hi>the</hi> <hi>answer</hi> is 42", "the answer is <hi>42</hi>""]
     match_highlights: list[str]
     source_types: tuple[DocumentSource, ...] | None = None
-    # when the doc was last updated
     updated_at: datetime | None = None
     primary_owners: list[str] | None = None
     secondary_owners: list[str] | None = None
@@ -371,8 +325,6 @@ class SearchDoc(BaseModel):
     # Mirrors `InferenceChunk.is_federated`: found at the source, not in the index.
     is_federated: bool = False
 
-    # Mirrors `InferenceChunk.file_id`. Only present once sections have been
-    # run through `populate_file_ids_on_sections`.
     file_id: str | None = None
 
     @classmethod
@@ -416,12 +368,10 @@ class SearchDoc(BaseModel):
 
         return search_docs  # ty: ignore[invalid-return-type]
 
-    # TODO - there is likely a way to clean this all up and not have the switch between these
     @classmethod
     def from_saved_search_doc(cls, saved_search_doc: "SavedSearchDoc") -> "SearchDoc":
         """Convert a SavedSearchDoc to SearchDoc by dropping the db_doc_id field."""
         saved_search_doc_data = saved_search_doc.model_dump()
-        # Remove db_doc_id as it's not part of SearchDoc
         saved_search_doc_data.pop("db_doc_id", None)
         return cls(**saved_search_doc_data)
 
@@ -466,14 +416,9 @@ class SearchDocsResponse(BaseModel):
     time_filter_start: datetime | None = None
     time_filter_end: datetime | None = None
     search_docs: list[SearchDoc]
-    # Maps the citation number to the document id
-    # Since these are no longer just links on the frontend but instead document cards, mapping it to the
-    # document id is  the most staightforward way.
     citation_mapping: dict[int, str]
 
-    # None uses all retrieved documents; an empty list selects no documents.
     displayed_docs: list[SearchDoc] | None = None
-    # open_url only: the requested URLs that these documents answer.
     opened_urls: list[str] = Field(default_factory=list)
 
 
@@ -505,7 +450,6 @@ class SavedSearchDoc(SearchDoc):
         used by inference sections created from internet content.
         """
         return cls(
-            # db_doc_id can be a filler value since these docs are not saved to the database.
             db_doc_id=0,
             document_id=WEB_SEARCH_PREFIX + url,
             chunk_ind=0,

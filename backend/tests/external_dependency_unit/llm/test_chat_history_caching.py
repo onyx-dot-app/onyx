@@ -148,7 +148,6 @@ def test_followup_reuses_cached_tool_evidence_after_agent_reconstruction(
             )
         return prepared
 
-    # Make evidence setup deterministic; this test measures replay, not tool selection.
     first.feature = hooks.model_copy(update={"prepare_step": load_catalog_first})
     loaded = run_agent(first, max_steps=2)
     assert "HARBOR:" in loaded.output.text
@@ -158,7 +157,6 @@ def test_followup_reuses_cached_tool_evidence_after_agent_reconstruction(
         isinstance(message, ToolResultMessage) for message in first.state.messages
     )
 
-    # Rebuild a fresh agent from serialized canonical history, as a later request does.
     saved = first.state.model_dump_json()
     replay = AgentState.model_validate_json(saved)
     followup = UserMessage(
@@ -169,7 +167,6 @@ def test_followup_reuses_cached_tool_evidence_after_agent_reconstruction(
     assert expected in retained.output.text
     assert retained.output.usage is not None
 
-    # Controlled comparison: replace old evidence to measure the previous policy.
     omitted = [
         message.model_copy(
             update={"content": "The earlier tool result is unavailable."}
@@ -182,7 +179,6 @@ def test_followup_reuses_cached_tool_evidence_after_agent_reconstruction(
     assert "HARBOR:" in baseline.output.text
     assert "UNKNOWN" in baseline.output.text
     assert baseline.output.usage is not None
-    # Provider cache availability is diagnostic; replay correctness is asserted above.
     print(
         "Retained history usage:",
         retained.output.usage.model_dump(),

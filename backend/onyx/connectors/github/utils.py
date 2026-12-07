@@ -17,8 +17,6 @@ from onyx.utils.variable_functionality import (
 logger = setup_logger()
 
 
-# GitHub Enterprise Server exposes its REST API under /api/v3, while github.com
-# uses api.github.com. PyGithub needs the full API root, not the web host.
 GHES_API_SUFFIX = "/api/v3"
 
 
@@ -43,7 +41,6 @@ def normalize_github_base_url(base_url: str | None) -> str | None:
     if not parsed.hostname:
         raise ValueError(f"Invalid GitHub base URL: {base_url}")
 
-    # An explicit path already points at an API root; leave it alone.
     path: str = parsed.path.rstrip("/") or GHES_API_SUFFIX
     return f"{parsed.scheme}://{parsed.netloc}{path}"
 
@@ -105,12 +102,9 @@ def get_external_access_permission(repo: GitHubRepository) -> ExternalAccess:
     Get the external access permission for a repository.
     This functionality requires Enterprise Edition.
     """
-    # Check if EE is enabled
     if not global_version.is_ee_version():
-        # For the MIT version, return an empty ExternalAccess (private document)
         return ExternalAccess.empty()
 
-    # Fetch the EE implementation
     ee_get_external_access_permission = cast(
         Callable[[GitHubRepository], ExternalAccess],
         fetch_versioned_implementation(

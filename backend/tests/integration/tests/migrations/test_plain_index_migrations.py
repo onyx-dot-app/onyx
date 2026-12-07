@@ -120,7 +120,6 @@ def engine() -> Generator[Engine, None, None]:
             port=POSTGRES_PORT,
             db_api=SYNC_DB_API,
         ),
-        # Each connection closes on return, so no session setting outlives it.
         poolclass=NullPool,
     )
     try:
@@ -183,9 +182,7 @@ def test_a_rollback_of_the_migration_transaction_undoes_each_step(
         with Operations.context(MigrationContext.configure(conn)):
             (module.upgrade if direction == "upgrade" else module.downgrade)()
         assert _existing(conn, columns, indexes) == after
-        # Later revisions in the transaction keep the default lock timeout.
         assert conn.execute(text("SHOW lock_timeout")).scalar_one() == lock_timeout
-        # A later revision of the same deploy fails.
         conn.rollback()
         assert _existing(conn, columns, indexes) == before
 
@@ -216,11 +213,9 @@ def test_the_migration_waits_out_a_writer_that_holds_the_table_briefly(
             retries.append(delay)
             writer.rollback()
 
-        # The writer holds the table until the first retry delay.
         monkeypatch.setattr(
             migration_lock_wait, "time", SimpleNamespace(sleep=end_the_writer)
         )
-        # Bounds the wait of a migration that has no lock timeout.
         conn.execute(text("SET statement_timeout = '10s'"))
         with Operations.context(MigrationContext.configure(conn)):
             (module.upgrade if direction == "upgrade" else module.downgrade)()
@@ -252,7 +247,6 @@ def test_a_writer_that_holds_the_table_past_the_lock_wait_fails_the_migration(
     table = held[0] if direction == "upgrade" else held[1]
     with engine.connect() as writer, engine.connect() as conn:
         writer.execute(text(f"LOCK TABLE {table} IN ROW EXCLUSIVE MODE"))
-        # Bounds the wait of a migration that has no lock timeout.
         conn.execute(text("SET statement_timeout = '10s'"))
         with Operations.context(MigrationContext.configure(conn)):
             with pytest.raises(OperationalError, match="lock timeout"):
@@ -263,8 +257,6 @@ def test_a_writer_that_holds_the_table_past_the_lock_wait_fails_the_migration(
     assert len(retries) == migration_lock_wait.LOCK_ATTEMPTS - 1
 
 
-# (revision, index the old concurrent build can leave behind, its table, the
-# NOT VALID constraints an interrupted run leaves).
 PARTIAL_RUNS = [
     pytest.param(
         "c828aae2888b",

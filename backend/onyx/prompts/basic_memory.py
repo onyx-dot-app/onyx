@@ -1,7 +1,5 @@
 # ruff: noqa: E501, W605 start
 
-# Note that the user_basic_information is only included if we have at least 1 of the following: user_name, user_email, user_role
-# This is included because sometimes we need to know the user's name or basic info to best generate the memory.
 FULL_MEMORY_UPDATE_PROMPT = """
 You are a memory update agent that helps the user add or update memories. You are given a list of existing memories and a new memory to add. \
 Just as context, you are also given the last few user messages from the conversation which generated the new memory. You must determine if the memory is brand new or if it is related to an existing memory. \

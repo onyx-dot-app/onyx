@@ -110,23 +110,17 @@ _SPACE_FIELD = "space"
 _PAGE_ID_FIELD = "page_id"
 _CQL_QUERY_FIELD = "cql_query"
 
-# Pages sampled when a probe needs a page with attachments.
 _SAMPLE_PAGES = 5
-# Spaces per page when listing every visible space.
 _SPACE_LISTING_PAGE_SIZE = 250
 _PAGE_LISTING_PAGE_SIZE = 250
 _SAMPLE_ATTACHMENTS = 25
-# The attachment probe downloads one file; larger files only prove the listing.
 _MAX_PROBE_DOWNLOAD_BYTES = 5 * 1024 * 1024
 _ERROR_DETAIL_CHARS = 300
 
 _TENANT_INFO_PATH = "/_edge/tenant_info"
 _RATE_LIMITED_STATUS = 429
-# What Confluence Cloud answers, with HTTP 403, to basic auth it does not
-# accept: it treats the request as anonymous.
 _ANONYMOUS_CALLER_TEXT = "caller cannot access Confluence"
 _CONFLUENCE_USERNAME_KEY = "confluence_username"
-# Results of the CQL query whose content types the CQL check inspects.
 _CQL_SAMPLE_RESULTS = 5
 _PAGE_TYPE = "page"
 
@@ -339,8 +333,6 @@ _SPACE_PERMISSION_CHECK_IDS = (
     "confluence_space_permissions_read_dc_jsonrpc",
 )
 _USER_LISTING_CHECK_IDS = ("confluence_user_listing", "confluence_user_listing_dc")
-# check_id to the checks it runs after, in run order. A listed check that does
-# not apply (another token type or deployment) is left out.
 _DEPENDS_ON: dict[str, tuple[str, ...]] = {
     "confluence_spaces_visible": _SIGN_IN_CHECK_IDS,
     "confluence_space_listing": ("confluence_spaces_visible",),
@@ -462,7 +454,6 @@ class _SiteAuthCheck(_ConfluenceCheck):
                 )
             )
         except ConfluenceNoVisibleSpacesError:
-            # Sign-in worked; confluence_spaces_visible reports the empty site.
             return CheckOutput(
                 summary="Signed in; no spaces visible",
                 advisories=[
@@ -476,8 +467,6 @@ class _SiteAuthCheck(_ConfluenceCheck):
             )
         except HTTPError as e:
             response = e.response
-            # tenant_info needs no auth: a 4xx means the URL is not a Cloud
-            # site. 429 and 5xx fall through as INCOMPLETE.
             if (
                 self._scoped
                 and response is not None
@@ -601,8 +590,6 @@ class _SpacesVisibleCheck(_ConfluenceCheck):
 
     def run(self, context: CapabilityCheckContext) -> CheckOutput:
         config = self.config(context)
-        # OAuth lists spaces through the v2 API (granular scope); scoped
-        # tokens use v1 (classic scope).
         hint = _access_hint(
             context,
             config,
@@ -729,7 +716,6 @@ class _ConfiguredSpaceCheck(_ConfluenceCheck):
         )
 
     def applies(self, form_state: FormState[ConfluenceConnectorConfig]) -> bool:
-        # Spaces count in PAGE mode too: the scope is their union with pages.
         return _mode(form_state.config) in (
             ConfluenceIndexingMode.SPACE,
             ConfluenceIndexingMode.PAGE,
@@ -738,7 +724,6 @@ class _ConfiguredSpaceCheck(_ConfluenceCheck):
     def run(self, context: CapabilityCheckContext) -> CheckOutput:
         config = self.config(context)
         names: list[str] = []
-        # A config-less run has no keys and looks up the blank one, as before.
         for space_key in parse_scope_keys(config.space) or (config.space.strip(),):
             try:
                 space = _gateway(context).get_space(space_key=space_key)
@@ -870,7 +855,6 @@ class _CqlQueryCheck(_ConfluenceCheck):
     def run(self, context: CapabilityCheckContext) -> CheckOutput:
         config = self.config(context)
         try:
-            # The query the indexing run sends, with its label filter.
             results = _take(
                 _gateway(context).search_pages(
                     variant=ConfluenceSearchVariant.SLIM,
@@ -902,8 +886,6 @@ class _CqlQueryCheck(_ConfluenceCheck):
                 ),
             )
         if not results:
-            # An empty scope fails the first check that reads it: the
-            # connector would index nothing.
             raise ConnectorValidationError(
                 "The CQL query matches no page that this credential can read, so "
                 "Onyx cannot verify it. Check the query if pages exist.",
@@ -988,8 +970,6 @@ class _ContentReadCheck(_ConfluenceCheck):
                 ),
             )
         if page is None:
-            # An empty scope fails the first check that reads it: the
-            # connector would index nothing.
             raise ConnectorValidationError(
                 "The indexing scope has no page that this credential can read, so "
                 f"Onyx cannot verify that page content is readable. {hint}",
@@ -1039,7 +1019,6 @@ class _CommentsReadCheck(_ConfluenceCheck):
         try:
             page = next(_sample_pages(context, config, "version"), None)
             if page is None:
-                # confluence_content_read reports a scope with no pages.
                 return CheckOutput()
             comment = next(
                 gateway.search_comments(
@@ -1324,14 +1303,6 @@ def build_confluence_indexing_checks() -> list[CapabilityCheck]:
     ]
 
 
-# Permission sync. The EE registry registers these checks. Doc sync reads the
-# read restrictions of each page and the permissions of every visible space.
-# Group sync lists the users and the groups of each user. Both map Confluence
-# users to Onyx users by email.
-#
-# Cloud and Data Center use different APIs, so a check that depends on the
-# deployment has one instance for each, selected by ``is_cloud``.
-
 _SAMPLE_USERS = 50
 _SAMPLE_PERMISSION_USERS = 5
 _APP_USER_TYPE = "app"
@@ -1480,11 +1451,8 @@ def _probe_restrictions(
         None,
     )
     if page is None:
-        # confluence_content_read reports a scope with no pages.
         return None
     page_id = str(page["id"])
-    # Read on every run: the sync can meet CONFCLOUD-77618 on pages this
-    # sample does not read, and then the fallback needs this lookup.
     page_restrictions = gateway.get_content_read_restrictions(content_id=page_id)
     if config.include_attachments:
         next(
@@ -1542,7 +1510,6 @@ class _PageRestrictionsReadCheck(_ConfluenceCheck):
                     context, config, RESTRICTIONS_EXPANSION_FIELDS
                 )
             except Confcloud77618Error:
-                # confluence_restrictions_batch_read reports the slower sync.
                 _probe_restrictions(
                     context, config, PER_PAGE_RESTRICTIONS_EXPANSION_FIELDS
                 )
@@ -1612,7 +1579,6 @@ class _RestrictionsBatchReadCheck(_ConfluenceCheck):
                 _SAMPLE_PAGES,
             )
         except Confcloud77618Error:
-            # Permission sync falls back to reading each page's parents.
             return CheckOutput(
                 summary="Reads parent pages one at a time",
                 advisories=[
@@ -1884,7 +1850,6 @@ class _PermissionUserEmailsCheck(_ConfluenceCheck):
                 summary="Cannot read space permissions",
                 description="Read space permissions reports why.",
             ) from e
-        # A user with several grants counts once.
         users = {
             subjects[0].get("accountId"): subjects[0]
             for permission in permissions
@@ -2134,8 +2099,6 @@ class _GroupMembershipCheck(_GroupSyncCheck):
                     ),
                 ),
             )
-        # The reads succeeded: the sampled users can have no groups, and group
-        # sync reads every user.
         raise InconclusiveValidationError(
             "The first listed users are in no group, so Onyx cannot verify that "
             f"group memberships are readable. {hint}",
@@ -2168,7 +2131,6 @@ class _GroupUserEmailsCheck(_GroupSyncCheck):
         users = _sample_users(context, config, self._is_cloud)
         people = [user for user in users if user.type != _APP_USER_TYPE]
         if not people and len(users) >= _SAMPLE_USERS:
-            # The sample stopped at its cap, so people can come later.
             raise InconclusiveValidationError(
                 f"The first {len(users)} listed users are apps, so Onyx found no "
                 "person whose email it can check.",
@@ -2183,8 +2145,6 @@ class _GroupUserEmailsCheck(_GroupSyncCheck):
                 description="Confluence listed no people.",
             )
         if self._is_cloud or CONFLUENCE_CONNECTOR_USER_PROFILES_OVERRIDE:
-            # The listing carries the emails, so every listed person costs
-            # nothing extra.
             sampled = len(people)
             with_email = sum(1 for user in people if user.email)
         else:

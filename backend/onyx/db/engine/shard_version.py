@@ -32,12 +32,8 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# Global (not per-tenant) key, namespaced under the cloud tenant by convention —
-# the same one `GATED_TENANTS_KEY` uses.
 SHARD_MAP_VERSION_KEY = "db_shard_map_version"
 
-# Safety margin added to the poll interval so a migrator's wait covers a process
-# that had just finished a poll when the bump landed.
 _PROPAGATION_MARGIN_SECONDS = 2.0
 
 
@@ -47,8 +43,6 @@ class _VersionPoller:
     _lock = threading.Lock()
     _last_polled_at: float | None = None
     _last_seen_version: str | None = None
-    # None = never polled. Distinct from False so the *first* failure still logs;
-    # starting at False would silently swallow an outage present from boot.
     _redis_healthy: bool | None = None
 
     @classmethod
@@ -62,8 +56,6 @@ class _VersionPoller:
             SHARD_MAP_VERSION_KEY
         )
         if raw is None:
-            # Never bumped. A stable sentinel keeps this from looking like a change
-            # on every poll.
             return "0"
         if isinstance(raw, bytes):
             return raw.decode("utf-8")
@@ -82,12 +74,9 @@ class _VersionPoller:
         if last is not None and now - last < ONYX_DB_SHARD_MAP_VERSION_POLL_SECONDS:
             return False
 
-        # Non-blocking: if another thread is already polling, use its result next
-        # time rather than piling up on Redis.
         if not cls._lock.acquire(blocking=False):
             return False
         try:
-            # Re-check under the lock; the winner may have just refreshed.
             last = cls._last_polled_at
             if (
                 last is not None
@@ -100,8 +89,6 @@ class _VersionPoller:
             except Exception:
                 was_healthy = cls._redis_healthy
                 cls._redis_healthy = False
-                # Only log the transition, so a Redis outage does not emit a line
-                # per poll per process. `None` (never polled) counts as a transition.
                 if was_healthy is not False:
                     logger.warning(
                         "Could not read the shard map version from Redis; tenant "
@@ -109,8 +96,6 @@ class _VersionPoller:
                         ONYX_DB_SHARD_MAP_TTL_SECONDS,
                         exc_info=True,
                     )
-                # Deliberately updated on failure too, so a hard-down Redis is
-                # retried on the interval rather than on every single request.
                 cls._last_polled_at = time.monotonic()
                 return False
 

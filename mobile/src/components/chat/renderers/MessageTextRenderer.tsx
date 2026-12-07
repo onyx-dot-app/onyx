@@ -1,5 +1,3 @@
-// The final-answer renderer: reveals concatenated stream content via useTypewriter, then hands the
-// markdown to `children`. 9a inline citations ride along as `[[n]](url)` markers opened by openUrl.
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
@@ -21,7 +19,6 @@ function accumulateContent(packets: Packet[]): string {
       packet.obj.type === PacketType.MESSAGE_START ||
       packet.obj.type === PacketType.MESSAGE_DELTA
     ) {
-      // message_start can arrive with no content; guard prevents appending literal "undefined".
       content += (packet.obj as MessageStart | MessageDelta).content ?? "";
     }
   }
@@ -35,7 +32,6 @@ export const MessageTextRenderer: MessageRenderer<Packet, FullChatState> = ({
   stopPacketSeen,
   children,
 }) => {
-  // Stable across packet flushes so the typewriter target grows only when content does.
   const content = useMemo(() => accumulateContent(packets), [packets]);
 
   // Reproduces the processor's `isComplete` (MESSAGE_END or STOP) from the contract props — the signal
@@ -46,7 +42,6 @@ export const MessageTextRenderer: MessageRenderer<Packet, FullChatState> = ({
   );
   const isStreamFinished = stopPacketSeen || messageEndSeen;
 
-  // Captured once at mount: live messages animate; historical ones snap.
   const [animateAtMount] = useState(() => animate);
   const { displayed } = useTypewriter(
     content,
@@ -54,8 +49,6 @@ export const MessageTextRenderer: MessageRenderer<Packet, FullChatState> = ({
     isStreamFinished,
   );
 
-  // Timeline pacing gate (9b.7): fire once when the answer is fully shown. Ref-guarded because
-  // `onComplete`'s identity changes each parent render.
   const streamFullyDisplayed =
     isStreamFinished && displayed.length >= content.length;
   const onCompleteFiredRef = useRef(false);

@@ -25,9 +25,6 @@ func discardCmd() *cobra.Command {
 	return cmd
 }
 
-// testUI is non-interactive by default: directories are created without a
-// question and conflicts keep both files. Tests drive the interactive paths
-// through the injected prompt funcs.
 func testUI() *installUI {
 	return &installUI{out: io.Discard}
 }
@@ -71,7 +68,6 @@ func TestDiscoverSkillsParsesBothTiers(t *testing.T) {
 	if !enforced.Enforced {
 		t.Fatalf("unexpected enforced skill: %+v", enforced)
 	}
-	// The YAML value keeps its colon; the quotes are syntax, not content.
 	if enforced.Description != "applies to: everything" {
 		t.Fatalf("unexpected description: %q", enforced.Description)
 	}
@@ -202,7 +198,6 @@ func TestInstallCursorSkillsCleansStaleRulesEvenWithoutSkills(t *testing.T) {
 		})
 	}
 
-	// With neither skills nor an existing rules directory, nothing is created.
 	emptyRoot := t.TempDir()
 	if err := installCursorSkills(discardCmd(), testUI(), nil, emptyRoot); err != nil {
 		t.Fatal(err)
@@ -241,7 +236,6 @@ func TestInstallCursorSkillsConflictChoices(t *testing.T) {
 		wantPrompts int
 		wantBackups map[string]bool
 	}{
-		// "Overwrite all" on the first conflict means the second never prompts.
 		{"overwrite all", []conflictChoice{conflictOverwriteAll}, 1, map[string]bool{"rule-a": false, "rule-b": false}},
 		{"overwrite one, then keep both", []conflictChoice{conflictOverwriteOne, conflictKeepBoth}, 2, map[string]bool{"rule-a": false, "rule-b": true}},
 	}
@@ -392,7 +386,6 @@ func TestInstallSkill_agentCursorInstallsRulesEndToEnd(t *testing.T) {
 		t.Fatalf("install-skill: %v", err)
 	}
 
-	// Both agents installed from one invocation; the repeated agent ran once.
 	if got := readRule(t, repoRoot, "style"); !strings.Contains(got, "alwaysApply: true") {
 		t.Fatalf("expected an enforced cursor rule, got %q", got)
 	}
@@ -403,7 +396,6 @@ func TestInstallSkill_agentCursorInstallsRulesEndToEnd(t *testing.T) {
 		t.Fatalf("expected the duplicate --agent to be deduplicated, got %q", out)
 	}
 
-	// A rerun reports the rules as up to date.
 	out, err = skillRun(t, "--source", source, "--agent", "cursor")
 	if err != nil {
 		t.Fatalf("second install-skill: %v", err)
@@ -463,7 +455,6 @@ func TestInstallCursorSkillsRefusesLinkedRulesDir(t *testing.T) {
 	writeSkill(t, source, "enforced", "rule-a", "first", "Do A.")
 	repoRoot := t.TempDir()
 	outside := t.TempDir()
-	// A rule this command generated earlier, now reachable only through the link.
 	stale := filepath.Join(outside, "rules", "old.mdc")
 	deployWriteFile(t, stale, generatedRuleMarker)
 	if err := os.Symlink(outside, filepath.Join(repoRoot, ".cursor")); err != nil {

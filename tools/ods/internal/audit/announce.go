@@ -69,12 +69,8 @@ type SlackReply struct {
 	Text string `json:"text"`
 }
 
-// noteLimit caps Claude's note per package, so the note and the package
-// header fit in one message.
 const noteLimit = 2500
 
-// slackMessageLimit keeps each message below the ~4,000 characters past
-// which Slack splits it, even mid code block.
 const slackMessageLimit = 3800
 
 // PlanAnnouncement splits a run's failing advisories into those announced
@@ -113,8 +109,6 @@ func PlanAnnouncement(opts AnnounceOptions) AnnouncePlan {
 		}
 		triage, triaged := opts.Triage[a.Issue]
 		if len(fresh) == 0 {
-			// A retried triage has no new advisory, so its result goes in the
-			// thread the package was announced in.
 			if triaged && a.Issue > 0 {
 				retried[firstTS] = append(retried[firstTS], packageSection(a, a.Advisories, triage, true, opts)...)
 				announced[a.Issue] = true
@@ -180,9 +174,6 @@ func PlanAnnouncement(opts AnnounceOptions) AnnouncePlan {
 	return plan
 }
 
-// cveCount names the count with its severities, e.g. "2 critical CVEs" or
-// "3 CVEs (1 critical, 2 high)". An advisory with no severity counts as
-// critical, the default gate.
 func cveCount(count int, severities map[Severity]int) string {
 	noun := "CVEs"
 	if count == 1 {
@@ -213,10 +204,6 @@ func threadOf(adv Advisory, threads map[string]string) string {
 	return ""
 }
 
-// packageSection is the thread reply for one package: its fix, Claude's
-// note, and an ignore command for every advisory listed. It is one message
-// unless it passes slackMessageLimit; then it splits between whole lines,
-// and each message closes every code block it opens.
 func packageSection(a Alert, advs []Advisory, triage TriageSummary, triaged bool, opts AnnounceOptions) []string {
 	images := map[string]bool{}
 	var imgs []string
@@ -254,8 +241,6 @@ func packageSection(a Alert, advs []Advisory, triage TriageSummary, triaged bool
 	return packMessages(units)
 }
 
-// commandBlocks puts the commands in as few code blocks as fit in a
-// message each; the intro heads the first block.
 func commandBlocks(intro string, cmds []string) []string {
 	var blocks, chunk []string
 	head := intro + "\n"
@@ -267,7 +252,6 @@ func commandBlocks(intro string, cmds []string) []string {
 	}
 	size := 0
 	for _, cmd := range cmds {
-		// The fences and the intro take the rest of the budget.
 		if size+runeLen(cmd)+1 > slackMessageLimit-runeLen(intro)-10 {
 			flush()
 			size = 0
@@ -279,8 +263,6 @@ func commandBlocks(intro string, cmds []string) []string {
 	return blocks
 }
 
-// packMessages joins units with newlines into as few messages as stay
-// within slackMessageLimit. A unit is never split.
 func packMessages(units []string) []string {
 	var msgs []string
 	cur := ""

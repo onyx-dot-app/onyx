@@ -44,7 +44,6 @@ from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 
-# Cap per bulk write so it can't run long unheartbeated and get a live port stall-failed.
 _PORT_WRITE_PAGE_SIZE = 1000
 
 
@@ -80,8 +79,6 @@ def _build_augmentation_ctx(
         future_embedding_tokenizer=future_embedding_tokenizer,
         llm=llm,
         tokenizer=tokenizer,
-        # The same *2 fudge factor over the chunk size that the indexing
-        # pipeline applies to absorb embedder-vs-LLM tokenizer drift.
         chunk_token_limit=DOC_EMBEDDING_CONTEXT_SIZE * 2,
         contextual_rag_reserved_tokens=DEFAULT_CONTEXTUAL_RAG_RESERVED_TOKENS,
     )
@@ -120,9 +117,6 @@ def copy_present_chunks_to_future(
             strip_stored_context=strip_stored_context,
         )
     pages: Iterable[list[DocumentChunkWithoutVectors]]
-    # Contextual RAG-on AUGMENTATION: buffer to reassemble each doc (chunks span PIT pages), then
-    # re-embed one doc per page so the unheartbeated per-chunk LLM re-enrichment is bounded
-    # to a single doc, not a whole batch (kept under the stall threshold). Others stream PIT pages.
     rag_on_augmentation = (
         strategy is ReembedStrategy.AUGMENTATION
         and augmentation_ctx is not None
@@ -143,8 +137,6 @@ def copy_present_chunks_to_future(
 
     chunks_written = 0
     for page_chunks in pages:
-        # Heartbeat before re_embed (the longest gap), not just before writes; also
-        # skips a needless re_embed on cancel.
         if should_abort is not None and should_abort():
             return chunks_written, True
         reembedded = re_embed_chunks(
@@ -214,25 +206,16 @@ def _write_port_chunks(
     """Writes one page of ported chunks create-only; returns (written, aborted)."""
     if not chunks:
         return 0, False
-    # Mark these as port writes so the orphan sweep can delete a resurrected doc
-    # (create-only re-add after a concurrent delete) without touching a legitimately
-    # re-added one, whose forward-written chunks are unmarked. DocumentChunk is
-    # frozen, so rebuild via model_copy rather than mutating.
     marked: list[DocumentChunk] = [
         chunk.model_copy(update={"written_by_port": True}) for chunk in chunks
     ]
-    # Stop writing the instant the attempt is cancelled (e.g. by a deletion).
     if should_abort is not None and should_abort():
         return 0, True
     written: int = 0
-    # Heartbeat before each sub-page write.
     for i in range(0, len(marked), _PORT_WRITE_PAGE_SIZE):
         if should_abort is not None and should_abort():
             return written, True
         sub: list[DocumentChunk] = marked[i : i + _PORT_WRITE_PAGE_SIZE]
-        # Drop chunks of docs deleted mid-batch, re-checked immediately before each
-        # write (not once per page): a doc's chunks can span several sub-pages, and a
-        # doc deleted between writes would otherwise be create-only resurrected.
         if surviving_doc_ids is not None:
             surviving: set[str] = surviving_doc_ids()
             sub = [c for c in sub if c.document_id in surviving]
@@ -300,8 +283,6 @@ class PortCopier:
         self._embedder = DefaultIndexingEmbedder.from_db_search_settings(
             future_search_settings
         )
-        # The PRESENT model's tokenizer (what indexing used) — MODEL_ONLY needs it to
-        # reproduce the metadata-tail skip; the FUTURE embedder's would flip it.
         self._present_tokenizer = get_tokenizer(
             model_name=present_search_settings.model_name,
             provider_type=present_search_settings.provider_type,

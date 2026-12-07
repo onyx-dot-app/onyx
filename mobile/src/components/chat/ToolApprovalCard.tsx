@@ -1,5 +1,3 @@
-// A chat tool call's approval request. RN counterpart of web's ApprovalCard (chat scope): a pending
-// request shows its arguments and decisions; a decided one leaves a one-line record.
 import { memo, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Platform, Pressable, View } from "react-native";
 import { useQueryClient } from "@tanstack/react-query";
@@ -47,7 +45,6 @@ const RECORD_PREFIX: Record<Exclude<ApprovalStatus, "pending">, string> = {
   closed: "No longer waiting",
 };
 
-// iOS has no live regions; Android reads `accessibilityLiveRegion` instead.
 function announce(message: string): void {
   if (Platform.OS === "ios")
     AccessibilityInfo.announceForAccessibility(message);
@@ -59,19 +56,16 @@ function ToolApprovalCardComponent({ approval }: { approval: ToolApproval }) {
   const serverUrl = useSession((state) => state.serverUrl);
   const queryClient = useQueryClient();
   const [isOpen, setIsOpen] = useState(true);
-  // A decided scheduled task's record opens its summary.
   const [recordOpen, setRecordOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(false);
 
-  // The model, an MCP server or the user can write these strings, so they show without bidi controls.
   const headline = stripBidiControls(request.display_name || request.tool_name);
   const task = scheduledTaskApproval(request.tool_name, request.arguments);
   const wording = task ? SCHEDULED_TASK_WORDING[task.kind] : null;
   const header = task
     ? SCHEDULED_TASK_WORDING[task.kind].header
     : `Approval requested: ${headline}`;
-  // The create card's prompt names the task; a resume names it here.
   const scheduleLine = task
     ? [
         ...(task.kind === "scheduled_task_resume" ? [task.name] : []),
@@ -79,7 +73,6 @@ function ToolApprovalCardComponent({ approval }: { approval: ToolApproval }) {
         task.timezone,
       ].join(" · ")
     : null;
-  // A subagent's request names its agent, since the response shows it among the root's cards.
   const agentLabel = request.agent_name
     ? `${stripBidiControls(request.agent_name)} wants to run ${headline}`
     : null;
@@ -92,7 +85,6 @@ function ToolApprovalCardComponent({ approval }: { approval: ToolApproval }) {
         : RECORD_PREFIX[status];
   const record =
     prefix === null ? null : `${prefix}: ${task ? header : headline}`;
-  // A paused task already has a page to open, from the request and from its record.
   const openTask =
     task?.kind === "scheduled_task_resume" && serverUrl ? (
       <Button
@@ -103,7 +95,6 @@ function ToolApprovalCardComponent({ approval }: { approval: ToolApproval }) {
         }
         rightIcon={SvgArrowRight}
         accessibilityHint="Opens the task page in the browser"
-        // A 44pt touch target, as tall as the meta parts, so the link lines up with them.
         className="min-h-44 justify-center"
       >
         Open task
@@ -113,7 +104,6 @@ function ToolApprovalCardComponent({ approval }: { approval: ToolApproval }) {
   const message = record ?? header;
   const announced = useRef<string | null>(null);
   useEffect(() => {
-    // A loaded history of decided cards stays quiet; a new wait or a change speaks.
     if (announced.current === null && record !== null) {
       announced.current = message;
       return;
@@ -122,12 +112,8 @@ function ToolApprovalCardComponent({ approval }: { approval: ToolApproval }) {
     announced.current = message;
   }, [message, record]);
 
-  // The decided status shows at once; the resolution packet then confirms it. A background agent's
-  // decision has no stream, so status reads reload the session while the agent runs or waits to
-  // resume.
   async function decide(decision: ApprovalDecision) {
     const { recordStatus } = useToolApprovalUi.getState();
-    // The card's chat; the user can open another one while the decision is in flight.
     const sessionId = useChatSessionStore.getState().currentSessionId;
     setSubmitting(true);
     setError(false);
@@ -153,7 +139,6 @@ function ToolApprovalCardComponent({ approval }: { approval: ToolApproval }) {
     } finally {
       setSubmitting(false);
     }
-    // A background agent's later requests and outcomes show only in the saved session.
     followUserAnswer(
       sessionId,
       continuation,
@@ -239,7 +224,6 @@ function ToolApprovalCardComponent({ approval }: { approval: ToolApproval }) {
       className="overflow-hidden rounded-08 border border-status-info-02 bg-background-neutral-00"
     >
       {task ? (
-        // A scheduled task's card stays open; only its prompt expands.
         <View
           accessible
           accessibilityLiveRegion="polite"
@@ -247,12 +231,10 @@ function ToolApprovalCardComponent({ approval }: { approval: ToolApproval }) {
           className="flex-row items-center gap-8 px-12 pt-8"
         >
           {spinner}
-          {/* One header block: the same type style, with a quieter subtitle. */}
           <View className="flex-1">
             <Text font="main-ui-muted" color="text-04" maxLines={2}>
               {header}
             </Text>
-            {/* The schedule wraps, so its time zone always shows. */}
             <Text font="main-ui-muted" color="text-03">
               {scheduleLine}
             </Text>
@@ -282,7 +264,6 @@ function ToolApprovalCardComponent({ approval }: { approval: ToolApproval }) {
         </Pressable>
       )}
       {task || isOpen ? (
-        // Indented under the header text, past the spinner.
         <View
           className={
             task ? "gap-6 pb-8 pl-36 pr-12 pt-12" : "gap-6 pb-8 pl-36 pr-12"
@@ -309,8 +290,6 @@ function ToolApprovalCardComponent({ approval }: { approval: ToolApproval }) {
         className="flex-row flex-wrap items-center justify-end gap-x-8 gap-y-4 px-12 pb-12 pt-4"
       >
         {task ? (
-          // The task's integrations and skills sit left of the buttons; on a narrow card they wrap
-          // above them.
           <View className="grow pl-24">
             <ScheduledTaskMeta task={task}>{openTask}</ScheduledTaskMeta>
           </View>
@@ -372,7 +351,6 @@ function ToolApprovalCardComponent({ approval }: { approval: ToolApproval }) {
   );
 }
 
-// Approvals rebuild on every streamed packet; the request and status stay the same until a change.
 export const ToolApprovalCard = memo(
   ToolApprovalCardComponent,
   (prev, next) =>

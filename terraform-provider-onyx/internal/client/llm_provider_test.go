@@ -75,7 +75,6 @@ func TestUpsertLLMProviderCreate(t *testing.T) {
 	if _, isArray := body["groups"].([]any); !isArray {
 		t.Errorf("groups should serialize as [], got %v", body["groups"])
 	}
-	// The wire name is still "personas"; only the Terraform attribute is "agents".
 	if _, isArray := body["personas"].([]any); !isArray {
 		t.Errorf("personas should serialize as [], got %v", body["personas"])
 	}

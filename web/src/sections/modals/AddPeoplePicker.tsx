@@ -133,7 +133,6 @@ export function AddPeoplePicker({
         type: "group" as const,
       }));
 
-    // An empty field suggests the groups first, so they show on open.
     return (
       trimmedQuery
         ? [...userSuggestions, ...groupSuggestions]

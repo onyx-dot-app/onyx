@@ -41,7 +41,6 @@ function PreviewEntry({ entry }: PreviewEntryProps) {
             entry.description ?? copy.entryReason(entry) ?? undefined
           }
           badge={[
-            // Ready entries and entries the sync checks need no status badge.
             ...(entry.status === "ok" || entry.status === "checked_during_sync"
               ? []
               : [

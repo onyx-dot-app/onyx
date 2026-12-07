@@ -64,7 +64,6 @@ def validate_user_token(user_token: str | None) -> None:
         HTTPException: If the token is invalid or missing required fields
     """
     if not user_token:
-        # user_token is optional, so None or empty string is valid
         return
 
     if not user_token.startswith(SLACK_USER_TOKEN_PREFIX):
@@ -73,7 +72,6 @@ def validate_user_token(user_token: str | None) -> None:
             f"Invalid user token format. User OAuth tokens must start with '{SLACK_USER_TOKEN_PREFIX}'",
         )
 
-    # Test the token with Slack API to ensure it's valid
     headers = {"Authorization": f"Bearer {user_token}"}
     response = requests.post(
         SLACK_API_URL, headers=headers, timeout=REQUEST_TIMEOUT_SECONDS

@@ -16,7 +16,6 @@ from onyx.auth.sso_url_guard import UnsafeSSOUrl, validate_idp_url
 from onyx.server.security.models import SSRFProtectionLevel
 
 _PUBLIC_IP = "93.184.216.34"
-# What the fake DNS answers for each name, with or without a trailing dot.
 _DNS = {
     "public.example": _PUBLIC_IP,
     "localhost": "127.0.0.1",
@@ -107,8 +106,6 @@ def _blocked(address: str, level: SSRFProtectionLevel) -> bool:
     ip = ipaddress.ip_address(address)
     if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
         ip = ip.ipv4_mapped
-    # Cloud metadata stays blocked at every level. The AWS IPv6 metadata
-    # address is private, not link-local.
     always_blocked = ip.is_link_local or ip.is_unspecified or ip == _AWS_IPV6_METADATA
     if level == SSRFProtectionLevel.DISABLED:
         return always_blocked
@@ -143,7 +140,6 @@ _INTERNAL_HOSTS = [
     "internal.example",
     "imds.example",
     "metadata.google.internal",
-    # Full-width digits and a dot look-alike normalize to 127.0.0.1 under IDNA.
     "１２７.０.０.１",
     "127。0。0。1",
     "127%2E0%2E0%2E1",
@@ -182,7 +178,6 @@ def _tricky_url(draw: st.DrawFn) -> str:
         + draw(st.sampled_from(_PORTS))
         + draw(st.sampled_from(_TAILS))
     )
-    # Junk at any place, as an admin can paste it.
     for _ in range(draw(st.integers(0, 2))):
         at = draw(st.integers(0, len(url)))
         url = url[:at] + draw(st.sampled_from(_JUNK)) + url[at:]
@@ -200,7 +195,6 @@ _LEVELS = st.sampled_from(
 
 @settings(max_examples=200, deadline=None, derandomize=True)
 @given(url=_tricky_url(), level=_LEVELS)
-# URLs that do not parse raise UnsafeSSOUrl, which callers catch.
 @example(url="https://idp.example.com%40[::1]/", level=SSRFProtectionLevel.VALIDATE_ALL)
 @example(url="https://[::1]\\@127.0.0.1/", level=SSRFProtectionLevel.VALIDATE_ALL)
 def test_no_url_that_reaches_a_blocked_address_passes(
@@ -238,8 +232,6 @@ def test_ordinary_public_https_urls_pass(
 
 @pytest.mark.parametrize("host", _INTERNAL_HOSTS)
 def test_every_internal_host_is_blocked_in_its_plain_form(host: str) -> None:
-    # Keeps the generator honest: each internal host form is rejected, and any
-    # address that httpx reaches for it is internal.
     targets = _client_targets(f"https://{host}/")
     assert targets == [] or any(
         _blocked(address, SSRFProtectionLevel.VALIDATE_ALL) for address in targets

@@ -98,7 +98,6 @@ def test_connector_creator_keeps_groupless_pair(
         is not None
     )
 
-    # detach the only group; the creator fallback takes over
     db_session.query(UserGroup__ConnectorCredentialPair).filter_by(
         cc_pair_id=cc_pair.id
     ).delete()
@@ -111,7 +110,6 @@ def test_connector_creator_keeps_groupless_pair(
         is not None
     )
 
-    # the read path stays as-is; the detail route falls back to the operate fetch
     assert (
         get_connector_credential_pair_from_id_for_user(
             cc_pair.id, db_session, manager, CCPairAccessLevel.READ
@@ -172,8 +170,6 @@ def test_delete_predicates_track_the_group_link(
     assert not _cc_pair_editable(db_session, cc_pair.id, other)
     assert not user_owns_groupless_document_set(doc_set, other)
 
-    # attaching a group makes both shared, so the creator fallback stops for both;
-    # the pair stays editable only through the group's EDITOR row
     db_session.add(
         UserGroup__ConnectorCredentialPair(
             user_group_id=group.id,
@@ -261,7 +257,6 @@ def test_document_set_creator_keeps_groupless_set(
         is not None
     ), "creator lost their own groupless document set"
 
-    # the read path stays as-is; the admin listing unions in the editable query
     assert (
         get_document_set_by_id_for_user(
             db_session=db_session,

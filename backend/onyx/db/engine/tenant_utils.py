@@ -17,17 +17,12 @@ from shared_configs.configs import (
     TENANT_TEMPLATE_SCHEMA,
 )
 
-# Regex pattern for valid tenant IDs:
-# - UUID format: tenant_xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
-# - AWS instance ID format: tenant_i-xxxxxxxxxxxxxxxxx
-# - Staff dev tenant: tenant_dev
-# Also useful for not accidentally dropping `public` schema.
 TENANT_ID_PATTERN = re.compile(
     rf"^{re.escape(TENANT_ID_PREFIX)}("
-    r"[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"  # UUID
-    r"|i-[a-f0-9]+"  # AWS instance ID
-    r"|dev"  # staff dev tenant
-    r"|template(_[a-f0-9]{32})?"  # rollout template, and its parity scratch copies
+    r"[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
+    r"|i-[a-f0-9]+"
+    r"|dev"
+    r"|template(_[a-f0-9]{32})?"
     r")$"
 )
 
@@ -54,14 +49,9 @@ def get_schemas_needing_migration(
     if not tenant_schemas:
         return []
 
-    # Named rather than defaulted: alembic_version lives in the schema, so this has to
-    # read the database that actually holds these schemas.
     engine = get_engine_for_shard(shard_name)
 
     with engine.connect() as conn:
-        # Populate a temp input table with exactly the schemas we care about.
-        # The DO block reads from this table so it only iterates the requested
-        # schemas instead of every tenant_% schema in the database.
         conn.execute(text("DROP TABLE IF EXISTS _alembic_version_snapshot"))
         conn.execute(text("DROP TABLE IF EXISTS _tenant_schemas_input"))
         conn.execute(text("CREATE TEMP TABLE _tenant_schemas_input (schema_name text)"))
@@ -123,9 +113,6 @@ def get_schemas_needing_migration(
         conn.execute(text("DROP TABLE IF EXISTS _alembic_version_snapshot"))
         conn.execute(text("DROP TABLE IF EXISTS _tenant_schemas_input"))
 
-    # Schemas missing from the snapshot have no alembic_version table yet and
-    # also need migration. version_by_schema.get(s) returns None for those,
-    # and None != head_rev, so they are included automatically.
     return [s for s in tenant_schemas if version_by_schema.get(s) != head_rev]
 
 
@@ -194,9 +181,6 @@ def get_all_tenant_ids() -> list[str]:
     if not MULTI_TENANT:
         return [POSTGRES_DEFAULT_SCHEMA]
 
-    # Deduped: a tenant mid-copy exists on two shards but is still one tenant.
-    # The template and the parity scratch schemas are nobody's workspace, so
-    # no scheduled work runs against them.
     return sorted(
         {
             tenant_id

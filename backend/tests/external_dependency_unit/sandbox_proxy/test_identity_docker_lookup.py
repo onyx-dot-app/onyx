@@ -105,8 +105,6 @@ def _run_sandbox_labeled(
         name=name or f"craft-sandbox-test-{str(sandbox_id)[:8]}",
     )
     try:
-        # Wait for the network IP to be assigned. Bridge attachment is async
-        # after container.run returns; Reload until NetworkSettings shows up.
         deadline = time.time() + 10.0
         while time.time() < deadline:
             container.reload()
@@ -180,8 +178,6 @@ def test_lookup_finds_running_container_via_initial_sync(
     )
     cleanup_test_containers.append(container)
 
-    # Build the lookup AFTER the container is up so we hit the initial-sync
-    # path. (`fresh_lookup` fixture would start before — wrong shape here.)
     lookup = DockerEventsLookup(docker_client=docker_client, network=test_network)
     lookup.start()
     try:
@@ -212,7 +208,6 @@ def test_lookup_discovers_container_started_after_via_events(
     cleanup_test_containers.append(container)
 
     ip = _container_ip(container, test_network)
-    # Events propagate within a few ms but allow generous slack for CI.
     deadline = time.time() + 10.0
     identity = None
     while time.time() < deadline:
@@ -243,7 +238,6 @@ def test_lookup_evicts_container_on_destroy(
     cleanup_test_containers.append(container)
     ip = _container_ip(container, test_network)
 
-    # Wait for the start event to land in the cache.
     deadline = time.time() + 10.0
     while time.time() < deadline:
         if fresh_lookup.lookup(ip) is not None:
@@ -251,15 +245,12 @@ def test_lookup_evicts_container_on_destroy(
         time.sleep(0.05)
     assert fresh_lookup.lookup(ip) is not None
 
-    # Now destroy and assert eviction.
     container.remove(force=True, v=False)
     deadline = time.time() + 10.0
     while time.time() < deadline:
         if fresh_lookup.lookup(ip) is None:
             return
         time.sleep(0.05)
-    # If we get here, the eviction never happened. The container is already
-    # gone, so don't try to clean it up further.
     cleanup_test_containers.clear()
     pytest.fail(f"Events watcher did not evict {container.name} within 10s of removal.")
 
@@ -286,6 +277,5 @@ def test_lookup_ignores_unlabeled_containers(
     container.reload()
     ip = _container_ip(container, test_network)
 
-    # Give events stream time to (not) propagate.
     time.sleep(1.0)
     assert fresh_lookup.lookup(ip) is None

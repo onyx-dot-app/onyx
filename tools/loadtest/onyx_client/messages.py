@@ -8,21 +8,7 @@ from __future__ import annotations
 import json
 import os
 
-# Retrieval is only exercised when queries vary. A short list makes every
-# search after warmup an index cache hit (~0.05 s instead of ~0.5-1.5 s per
-# novel kNN query), which removes retrieval from the measurement.
-#
-# Topic accuracy does not matter: kNN returns its k nearest chunks whatever you
-# ask, and section selection caps at 10, so the expensive per-section fan-out
-# is the same for on-topic and off-topic questions. What matters is spread in
-# the embedding space and real words for the keyword half of hybrid search.
-# So vary the form (keyword fragments, full questions, long multi-clause asks),
-# the length, and the subject area. Most deployments index business documents,
-# not engineering docs, so keep the mix broad rather than product-specific.
-#
-# Override with ONYX_MESSAGES_FILE to test against a known corpus.
 DEFAULT_MESSAGES = [
-    # Short keyword-style fragments.
     "Q3 revenue forecast",
     "parental leave policy",
     "vendor security review checklist",
@@ -33,7 +19,6 @@ DEFAULT_MESSAGES = [
     "customer churn analysis 2025",
     "supplier contract renewal terms",
     "incident postmortem template",
-    # Plain questions, business topics.
     "What is our policy on remote work?",
     "How do I submit a purchase order?",
     "Who approves marketing spend over $10,000?",
@@ -44,7 +29,6 @@ DEFAULT_MESSAGES = [
     "How do we handle a customer data deletion request?",
     "What is the escalation path for a production outage?",
     "When does the fiscal year end?",
-    # Plain questions, technical topics.
     "How do I rotate database credentials?",
     "What is the backup and restore procedure?",
     "How is multi-tenancy isolated between customers?",
@@ -55,7 +39,6 @@ DEFAULT_MESSAGES = [
     "What network ports need to be open?",
     "How do I debug a failing OAuth connection?",
     "What causes indexing to fall behind?",
-    # Longer, multi-clause asks.
     "We are preparing for a SOC 2 audit next quarter. Which controls do we "
     "already have evidence for, and which ones still need owners?",
     "A customer reports that search results went stale after their migration. "
@@ -68,13 +51,11 @@ DEFAULT_MESSAGES = [
     "regulated customer with data residency requirements in Germany.",
     "What changed in our onboarding process after the feedback from the "
     "January cohort, and who owns the remaining action items?",
-    # Questions carrying names, dates and numbers.
     "What did we agree with Acme Corp in the September 2025 renewal?",
     "Show me the meeting notes from the April 12 planning session.",
     "Which accounts renewed above $50,000 last year?",
     "What did the Q2 2025 board deck say about hiring plans?",
     "Who was the account owner for Northwind before the territory change?",
-    # Follow-up style phrasing.
     "Can you explain that in more detail?",
     "What are the exceptions to this rule?",
     "Is there a more recent version of this document?",

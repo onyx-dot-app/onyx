@@ -63,11 +63,6 @@ class BookstackConnector(LoadConnector, PollConnector):
             "sort": "+id",
         }
 
-        # BookStack interprets a date-only "updated_at" filter (YYYY-MM-DD) as
-        # "<= YYYY-MM-DD 00:00:00", which silently excludes documents updated
-        # later on the boundary day. Since every poll uses end=now, this drops
-        # anything edited "today" until the next calendar day. Full ISO-8601
-        # datetime granularity makes the gte/lte bounds inclusive as intended.
         if start:
             params["filter[updated_at:gte]"] = datetime.fromtimestamp(
                 start, tz=timezone.utc
@@ -107,7 +102,6 @@ class BookstackConnector(LoadConnector, PollConnector):
             doc_updated_at=(
                 time_str_to_utc(updated_at_str) if updated_at_str is not None else None
             ),
-            # NOTE: doc_created_at population not yet verified against live data
             doc_created_at=(
                 time_str_to_utc(created_at_str) if created_at_str is not None else None
             ),
@@ -145,7 +139,6 @@ class BookstackConnector(LoadConnector, PollConnector):
             doc_updated_at=(
                 time_str_to_utc(updated_at_str) if updated_at_str is not None else None
             ),
-            # NOTE: doc_created_at population not yet verified against live data
             doc_created_at=(
                 time_str_to_utc(created_at_str) if created_at_str is not None else None
             ),
@@ -178,7 +171,6 @@ class BookstackConnector(LoadConnector, PollConnector):
             doc_updated_at=(
                 time_str_to_utc(updated_at_str) if updated_at_str is not None else None
             ),
-            # NOTE: doc_created_at population not yet verified against live data
             doc_created_at=(
                 time_str_to_utc(created_at_str) if created_at_str is not None else None
             ),
@@ -220,7 +212,6 @@ class BookstackConnector(LoadConnector, PollConnector):
             doc_updated_at=(
                 time_str_to_utc(updated_at_str) if updated_at_str is not None else None
             ),
-            # NOTE: doc_created_at population not yet verified against live data
             doc_created_at=(
                 time_str_to_utc(created_at_str) if created_at_str is not None else None
             ),
@@ -280,13 +271,11 @@ class BookstackConnector(LoadConnector, PollConnector):
             )
 
         try:
-            # Attempt to fetch a small batch of books (arbitrary endpoint) to verify credentials
             _ = self.bookstack_client.get(
                 "/books", params={"count": "1", "offset": "0"}
             )
 
         except BookStackClientRequestFailedError as e:
-            # Check for HTTP status codes
             if e.status_code == 401:
                 raise CredentialExpiredError(
                     "Your BookStack credentials appear to be invalid or expired (HTTP 401)."

@@ -19,7 +19,6 @@ from onyx.utils.logger import setup_logger
 logger = setup_logger()
 
 _PAGE_SIZE = 1000
-# Box's offset-paginated list endpoints reject offsets past ~10k with HTTP 400.
 _MAX_OFFSET = 10_000
 
 
@@ -29,7 +28,6 @@ class BoxGroupTooLargeError(Exception):
 
 
 def _fetch_group_member_emails(client: BoxClient, group_id: str) -> set[str]:
-    # The Box group-memberships endpoint only supports offset pagination.
     emails: set[str] = set()
     offset = 0
     for _ in range(_MAX_OFFSET):
@@ -45,9 +43,6 @@ def _fetch_group_member_emails(client: BoxClient, group_id: str) -> set[str]:
         if not entries or (total is not None and offset >= total):
             return emails
         if offset >= _MAX_OFFSET:
-            # Yielding the first 10k as a "complete" group would make the sync
-            # replace membership and revoke access for everyone omitted, so treat
-            # it as unpageable and let the caller preserve prior membership.
             raise BoxGroupTooLargeError(group_id)
     raise RuntimeError(f"Box group-membership pagination did not terminate: {group_id}")
 
@@ -74,9 +69,6 @@ def box_group_sync(
             try:
                 member_emails = _fetch_group_member_emails(client, group.id)
             except BoxGroupTooLargeError:
-                # Skip (don't yield) so the group keeps its prior membership
-                # instead of being replaced by a partial set (which would revoke
-                # access for members past the offset ceiling).
                 logger.warning(
                     "Box group %s exceeds the %d-member pagination ceiling; "
                     "skipping to preserve its existing membership.",
@@ -102,7 +94,6 @@ def box_group_sync(
     else:
         raise RuntimeError("Box group pagination did not terminate")
 
-    # Backs "company"-scope shared links: every logged-in enterprise user.
     yield ExternalUserGroup(
         id=box_all_enterprise_users_group_id(enterprise_id),
         user_emails=list(

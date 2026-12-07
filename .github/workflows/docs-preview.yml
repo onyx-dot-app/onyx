@@ -1,11 +1,5 @@
 name: Docs Preview
 
-# Mintlify previews pull requests only when they target its deployment branch, docs/live
-# (see docs-publish.yml). Docs pull requests target main, so previews take two workflows:
-# - This one builds the same tree docs-publish pushes to docs/live (documentation/ with the
-#   generated logos, icons and openapi.json) from pull request code. It holds no secrets.
-# - docs-preview-publish.yml runs from main after this one finishes. It pushes the built
-#   tree to a docs-preview/pr-<number> branch, asks Mintlify to preview it, and comments.
 concurrency:
   group: Docs-Preview-${{ github.workflow }}-${{ github.event.pull_request.number }}
   cancel-in-progress: true
@@ -23,7 +17,6 @@ permissions:
 
 jobs:
   build:
-    # Mintlify does not preview forked branches, so fork pull requests get no preview.
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository
       && github.event.pull_request.user.login != 'dependabot[bot]'

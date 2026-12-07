@@ -83,8 +83,6 @@ def test_a_pause_during_attempt_creation_cancels_the_new_attempt(
     admin: User,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # The status endpoint sends CHECK_FOR_INDEXING and revokes tasks; record
-    # those calls instead of reaching the shared broker.
     api_celery = MagicMock()
     monkeypatch.setattr(cc_pair_api, "client_app", api_celery)
 
@@ -92,8 +90,6 @@ def test_a_pause_during_attempt_creation_cancels_the_new_attempt(
     release_creator = threading.Event()
     pause_done = threading.Event()
 
-    # The hold check runs after the status check and before the insert. Stop
-    # the creator there.
     def hold_after_status_check(
         _db_session: Session, _cc_pair: ConnectorCredentialPair
     ) -> IndexingHold | None:
@@ -141,8 +137,6 @@ def test_a_pause_during_attempt_creation_cancels_the_new_attempt(
         assert status_checked.wait(_WAIT_SECONDS)
         pauser = run_in_background(pause)
         try:
-            # Before the fix the pause commits here without the new attempt.
-            # With the fix it waits on the creator's row lock.
             deadline = time.monotonic() + _WAIT_SECONDS
             while not _pause_is_blocked_or_done(db_session, pause_done):
                 assert time.monotonic() < deadline, "the pause never started"

@@ -60,10 +60,8 @@ export default function ScheduledTaskPage({ taskId }: ScheduledTaskPageProps) {
   } = useSWR<ScheduledTaskDetail>(
     SWR_KEYS.chatScheduledTask(taskId),
     errorHandlingFetcher,
-    // Runs end and next runs move in the background.
     { refreshInterval: TASK_REFRESH_INTERVAL_MS }
   );
-  // A task deleted elsewhere is gone even while its old data is cached.
   const notFound =
     error instanceof FetchError &&
     (error.status === 404 || error.status === 422);
@@ -186,7 +184,6 @@ export default function ScheduledTaskPage({ taskId }: ScheduledTaskPageProps) {
                   ]}
                 />
               </Dropdown>,
-              // A completed task has no more runs to turn on.
               task.status === "COMPLETED" ? (
                 <TaskStatusBadge key="status" status={task.status} />
               ) : (

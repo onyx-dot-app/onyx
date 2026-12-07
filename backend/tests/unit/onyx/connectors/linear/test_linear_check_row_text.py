@@ -130,9 +130,6 @@ def _run(
     )[check_id]
 
 
-# --- Sign in to Linear ---
-
-
 def test_sign_in_names_the_user() -> None:
     result = _run("linear_token", _gateway())
 
@@ -262,7 +259,6 @@ def test_a_rate_limit_is_incomplete_and_stops_the_run() -> None:
         "limited", status_code=400, body="RATELIMITED"
     )
 
-    # A check that does not depend on sign-in, so only the stop holds it.
     results = _run_all(["linear_token", "linear_workspace_users"], gateway)
 
     sign_in = results["linear_token"]
@@ -292,9 +288,6 @@ def test_a_failed_sign_in_stops_the_checks_after_it() -> None:
         assert results[check_id].status == CapabilityCheckStatus.SKIPPED
         assert results[check_id].blocked_by == "linear_token"
     gateway.list_team_keys.assert_not_called()
-
-
-# --- Find selected teams and projects ---
 
 
 def test_finding_every_team_says_how_many() -> None:
@@ -362,9 +355,6 @@ def test_a_paging_fault_says_so() -> None:
     assert result.summary == "Linear paging stopped advancing"
 
 
-# --- Sample issues ---
-
-
 def test_sampling_names_the_issue_read() -> None:
     assert _run("linear_issues", _gateway()).summary == "Read issue ENG-1"
 
@@ -407,9 +397,6 @@ def test_an_empty_scope_fails() -> None:
     assert scoped.summary == "No issues in the selected scope"
     assert scoped.description == "No issue matches the selected teams and projects."
     assert unscoped.description == "The connected user sees no issue in Linear."
-
-
-# --- Permission sync ---
 
 
 def test_the_role_checks_share_one_row() -> None:

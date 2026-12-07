@@ -62,7 +62,6 @@ describe("visibleEmbeddingProviders", () => {
     providerName: EmbeddingProviderName.IBM,
     modelName: "ibm-granite/granite-embedding-97m-multilingual-r2",
   };
-  // No cloud group of the registry has only legacy models, so build one.
   const LEGACY_ONLY_VOYAGE = CLOUD_BASED_PROVIDERS.map((p) =>
     p.providerName === EmbeddingProviderName.VOYAGE
       ? { ...p, embeddingModels: p.embeddingModels.filter((m) => m.legacy) }
@@ -138,7 +137,6 @@ describe("visibleEmbeddingProviders", () => {
   });
 
   it("matches the current model on provider and name", () => {
-    // An Azure deployment labelled like a legacy Cohere model.
     const visible = visibleEmbeddingProviders(CLOUD_BASED_PROVIDERS, {
       providerName: EmbeddingProviderName.AZURE,
       modelName: "embed-english-v3.0",

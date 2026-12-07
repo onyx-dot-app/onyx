@@ -34,7 +34,6 @@ def observation(
 
 
 OBSERVATIONS = [
-    # A program that searched twice and also queried postgres.
     observation(
         "a",
         1,
@@ -45,9 +44,6 @@ OBSERVATIONS = [
         calls=[(0, "internal_search", 3), (1, "postgres_query", None)]
         + [(2, "internal_search", 1)],
     ),
-    # A program that ran past its yield time with a search still running, then
-    # a wait observation that reports the same search again when it ended.
-    # Run time is cumulative: the program ran 2 seconds in all.
     observation(
         "a",
         2,
@@ -77,10 +73,8 @@ OBSERVATIONS = [
         status="completed",
         calls=[(0, "postgres_query", None)],
     ),
-    # The session of a question that ended with an error.
     observation("c", 7, run=True, cell=1, status="completed", output_chars=5),
 ]
-# A long-tail turn: TAIL_PROGRAMS programs that each search once.
 TAIL = [
     observation(
         "d",
@@ -108,9 +102,6 @@ def test_observations_fold_into_programs_of_each_turn() -> None:
     )
     pool = result["pools"]["openai"]
     turns = {json.dumps(turn["programs"]): turn["weight"] for turn in pool["turns"]}
-    # Output rounds to 500 characters; the wait adds its output to cell 2, and
-    # its search counts once; timed out and failed cells are failures; only
-    # internal_search counts.
     assert turns == {
         json.dumps([[40000, 2, 0], [2000, 1, 0], [0, 0, 1], [0, 0, 1]]): 1,
         json.dumps([[0, 0, 0]]): 1,
@@ -119,7 +110,6 @@ def test_observations_fold_into_programs_of_each_turn() -> None:
     assert (summary["turns"], summary["programs"], summary["waits"]) == (2, 5, 1)
     assert summary["failed_program_share"] == 0.4
     assert pool["queries_per_search"] == 1
-    # (20 - 7 program seconds) / 5 calls and (4 - 1) / 2: median of 2.6 and 1.5.
     assert pool["model_seconds_per_call"] == 2.05
     assert result["tail"] == {
         "program_counts": [[TAIL_PROGRAMS, 1]],

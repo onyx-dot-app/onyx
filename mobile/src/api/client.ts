@@ -4,11 +4,8 @@ import { getToken } from "@/api/auth/tokenStore";
 import { ApiError } from "@/api/errors";
 
 export interface ApiFetchInit extends Omit<RequestInit, "body"> {
-  // Plain objects are JSON-serialized; pass a string/FormData to send as-is.
   body?: unknown;
-  // "stored" skips the wait on an in-flight refresh, so `refreshToken` doesn't await its own promise.
   auth?: boolean | "stored";
-  // Includes credential resolution and reading the response body.
   timeoutMs?: number;
 }
 
@@ -19,10 +16,6 @@ function isBodyInit(body: unknown): body is BodyInit {
     body instanceof URLSearchParams ||
     body instanceof Blob ||
     body instanceof ArrayBuffer ||
-    /*
-     * Typed arrays would otherwise be JSON.stringified into `{"0":1,...}`, corrupting binary
-     * uploads. ReadableStream is left out: RN fetch can't stream request bodies.
-     */
     ArrayBuffer.isView(body)
   );
 }
@@ -42,7 +35,6 @@ export async function buildHeaders(
   }
   if (init?.auth !== false) {
     const credentials = init?.auth === "stored" ? getToken() : getValidToken();
-    // Cancel this request's wait without cancelling the shared token refresh.
     const token = await (signal
       ? new Promise<string | null>((resolve, reject) => {
           const onAbort = () => reject(aborted);
@@ -67,7 +59,6 @@ function extractErrorCode(record: Record<string, unknown>): string | undefined {
 function extractDetail(record: Record<string, unknown>): string | undefined {
   if (typeof record.detail === "string") return record.detail;
   if (typeof record.message === "string") return record.message;
-  // Raw FastAPI validation: array of { loc, msg, type }.
   if (Array.isArray(record.detail)) {
     const messages = record.detail
       .map((item) =>
@@ -147,7 +138,6 @@ export async function apiFetch<T>(
     if (text.trim().length === 0) {
       return undefined as T;
     }
-    // Without this, a non-JSON 2xx body throws a raw SyntaxError that escapes ApiError and gets retried.
     try {
       return JSON.parse(text) as T;
     } catch (parseError) {

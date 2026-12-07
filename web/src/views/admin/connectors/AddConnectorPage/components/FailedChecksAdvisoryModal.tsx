@@ -28,7 +28,6 @@ export default function FailedChecksAdvisoryModal({
   onProceed,
 }: FailedChecksAdvisoryModalProps) {
   const t = useTranslations("admin.connectorChecks.advisory");
-  // A refresh can drop the picked account while the modal is open.
   useEffect(() => {
     if (!canCreate) onClose();
   }, [canCreate, onClose]);

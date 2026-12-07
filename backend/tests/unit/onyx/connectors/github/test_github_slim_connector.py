@@ -70,7 +70,6 @@ def test_retrieve_all_slim_docs_returns_pr_urls(
         "https://github.com/test-org/test-repo/pull/2",
         "https://github.com/test-org/test-repo/pull/3",
     }
-    # Slim documents need no details, so no pull request or user is read.
     mock_source_operations.get_pull_request.assert_not_called()
     mock_source_operations.get_user.assert_not_called()
 
@@ -100,7 +99,6 @@ def test_retrieve_all_slim_docs_perm_sync_populates_external_access(
     ) as mock_perm:
         batches = list(connector.retrieve_all_slim_docs_perm_sync())
 
-    # permission fetched at least once per repo (once per page in checkpoint-based flow)
     mock_perm.assert_called_with(mock_repo)
 
     all_docs = [doc for batch in batches for doc in batch]
@@ -143,9 +141,6 @@ def test_pruning_routes_to_slim_connector_path(
     """extract_ids_from_runnable_connector must use SlimConnector, not CheckpointedConnector."""
     connector = make_connector()
 
-    # If the CheckpointedConnector fallback were used instead, it would call
-    # load_from_checkpoint, which reads every pull request on its own.
-    # We verify the slim path is taken by checking load_from_checkpoint is NOT called.
     with patch.object(connector, "load_from_checkpoint") as mock_load:
         result = extract_ids_from_runnable_connector(connector)
         mock_load.assert_not_called()

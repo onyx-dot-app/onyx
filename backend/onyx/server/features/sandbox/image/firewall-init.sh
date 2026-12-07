@@ -23,8 +23,6 @@ die() { log "FATAL: $*"; exit 1; }
 CA_SRC="${SANDBOX_PROXY_CA_BUNDLE_SRC:-/sandbox-ca/ca.crt}"
 CA_DST="${SANDBOX_PROXY_CA_BUNDLE_DST:-/etc/ssl/sandbox/ca-bundle.crt}"
 
-# Resolved once in step_apply_iptables before the lockdown closes DNS, then
-# reused in step_self_verify.
 PROXY_IP=""
 PROXY_TABLE="iptables"
 
@@ -79,8 +77,6 @@ step_apply_iptables() {
             || [[ "$SANDBOX_PROXY_HOST" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
         PROXY_IP="$SANDBOX_PROXY_HOST"
     else
-        # Prefer IPv4 for existing deployments. `hosts` also resolves AAAA
-        # records without AI_ADDRCONFIG excluding IPv6 in an initContainer.
         PROXY_IP="$(getent ahostsv4 "$SANDBOX_PROXY_HOST" | awk 'NR == 1 {print $1}' || true)"
         if [[ -z "$PROXY_IP" ]]; then
             PROXY_IP="$(getent hosts "$SANDBOX_PROXY_HOST" | awk '/:/ && !found {print $1; found=1}' || true)"
@@ -92,7 +88,6 @@ step_apply_iptables() {
     fi
     log "resolved proxy ip=$PROXY_IP table=$PROXY_TABLE"
 
-    # Both families stay locked down, including the unused family.
     local table
     for table in iptables ip6tables; do
         "$table" -F OUTPUT
@@ -117,13 +112,9 @@ step_apply_iptables() {
 }
 
 
-# `sandbox-proxy` resolution after the lockdown comes from outside this script:
-# pod hostAliases under K8s (kubelet won't propagate /etc/hosts writes across
-# containers), Docker's embedded DNS under compose.
 
 
 step_self_verify() {
-    # Inspect rules instead of relying on internet availability.
     local table icmp_type
     for table in iptables ip6tables; do
         "$table" -S OUTPUT | grep -qE "^-P OUTPUT DROP$" \
@@ -159,20 +150,8 @@ case "$SANDBOX_PROXY_BOOTSTRAP_MODE" in
         exit 0
         ;;
     entrypoint)
-        # Compose-only: K8s initcontainer mode exits earlier, never reaches
-        # here. Docker manager grants cap_add=[NET_ADMIN, SETPCAP, SETUID,
-        # SETGID, CHOWN]: NET_ADMIN for iptables, SETPCAP for the bounding-set
-        # drop, SETUID/SETGID for setpriv's --reuid/--regid under
-        # cap_drop=ALL, and CHOWN for the sessions mount-point repair below.
-        # setpriv (not capsh): capsh's `-- args` form invokes /bin/bash and
-        # mangles non-script targets; setpriv execve's directly.
         [[ "$#" -ge 1 ]] || die "entrypoint mode requires the real entrypoint as args"
 
-        # Fix volume mount permissions: Docker volumes are created with default
-        # ownership (root:root). The Dockerfile's chown only affects the image
-        # layer, not mounted volumes. Fix only the mount point before dropping
-        # to UID 1000 so the sandbox user can create sessions without walking
-        # existing saved workspaces on every container restart.
         if [ -d /workspace/sessions ]; then
             chown 1000:1000 /workspace/sessions
             log "fixed /workspace/sessions ownership -> 1000:1000"

@@ -42,25 +42,16 @@ def load(key: str) -> Any:
 
 MAX_STORED_VALUE_BYTES = 256 * 1024
 MAX_STORE_BYTES = 1024 * 1024
-# Bytes of all commits that a chat saves in its history. The store holds at most
-# MAX_STORE_BYTES, so this allows rewriting a full store 16 times, and it bounds
-# what the store adds to a chat's saved messages.
 MAX_COMMITTED_BYTES = 16 * MAX_STORE_BYTES
 MAX_STORE_KEY_CHARS = 200
-# Characters of the keys that a note on dropped commits names.
 MAX_LOST_KEYS_CHARS = 400
-# Levels of nested lists and dicts in a value that leaves the sandbox. Monty
-# replaces values below 200 levels with a placeholder string, so a lower limit
-# rejects them instead.
 MAX_VALUE_DEPTH = 100
-# Characters of each dict key that an error message shows in a value's path.
 MAX_PATH_KEY_CHARS = 40
 
 JSON_TYPES_TEXT = "str, int, float, bool, None, list, or dict with str keys"
 
 
 def _type_name(value: object) -> str:
-    # Instances of classes that the program defines arrive as proxies.
     return value.name if isinstance(value, MontyClassProxy) else type(value).__name__
 
 
@@ -91,15 +82,12 @@ def json_value(value: object, what: str, max_bytes: int) -> JsonCopy:
     without the path.
     """
     size = 0
-    # The containers being copied, from the root down, with their remaining
-    # items; `keys` holds the key of the item that each one is copying.
     open_items: list[
         tuple[list[JsonValue] | dict[str, JsonValue], Iterator[tuple[object, object]]]
     ] = []
     keys: list[object] = []
 
     def where() -> str:
-        # Long keys are cut so that the message stays small.
         path = "".join(
             f"[{key[:MAX_PATH_KEY_CHARS]!r}...]"
             if isinstance(key, str) and len(key) > MAX_PATH_KEY_CHARS
@@ -117,8 +105,6 @@ def json_value(value: object, what: str, max_bytes: int) -> JsonCopy:
             )
 
     def count_scalar(item: JsonValue) -> None:
-        # A lower bound: a str has its quotes and at least one byte per
-        # character, a number at least one digit.
         if isinstance(item, str):
             count(len(item) + 2)
         elif item is None or item is True:
@@ -144,7 +130,6 @@ def json_value(value: object, what: str, max_bytes: int) -> JsonCopy:
             raise ValueError(
                 f"{what} nests more than {MAX_VALUE_DEPTH} levels deep{where()}."
             )
-        # Brackets and commas; a dict also has a colon per item.
         count(1 + max(len(item), 1) + (len(item) if isinstance(item, dict) else 0))
         copied: list[JsonValue] | dict[str, JsonValue]
         if isinstance(item, dict):
@@ -170,8 +155,6 @@ def json_value(value: object, what: str, max_bytes: int) -> JsonCopy:
             container.append(copy(item))
             continue
         if not isinstance(key, str):
-            # Names the dict and the key type only: the repr of an unchecked key
-            # is unbounded.
             keys.pop()
             raise TypeError(
                 f"{what} must be JSON data; dict keys must be str, found a "
@@ -278,7 +261,6 @@ def _differs(
     """Whether `after`, whose `json_text` may be given, changes `before`."""
     if before is None or after is None:
         return before is not after
-    # Serialized, so that 1, 1.0 and True stay distinct.
     return json_text(before) != (json_text(after) if after_text is None else after_text)
 
 
@@ -347,7 +329,6 @@ def commit_limit_error(
         ),
         stores_values=any(value is not None for value in writes.values()),
     )
-    # Each store() call passed, so the cause is what other programs committed.
     return None if error is None else f"other programs committed first, so {error}"
 
 
@@ -387,7 +368,6 @@ class ProgramStore:
         }
         self._total = sum(self._sizes.values())
         self._writes: dict[str, JsonValue] = {}
-        # Bytes of each changed value that the commit stores, and their sum.
         self._write_sizes: dict[str, int] = {}
         self._write_total = 0
 

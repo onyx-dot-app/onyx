@@ -21,9 +21,6 @@ import (
 // KernelFile is the guest kernel file name in the build VM chroot.
 const KernelFile = "vmlinux"
 
-// Placeholder sizes. The managed slot A placeholder is an empty ext4 (attach
-// mounts it); the upload slots and managed slot B are never mounted in the
-// template. A managed swap puts an image in slot B (PATCH /drives).
 const (
 	managedBytes = 8 << 20
 	uploadBytes  = 1 << 20
@@ -158,9 +155,6 @@ func (b *Builder) Build(ctx context.Context, r *Rootfs) (Result, error) {
 			return res, err
 		}
 	}
-	// An absent template is built. A directory that is there but not a
-	// valid template (a missing file too) is removed first, so the new
-	// build can take its name.
 	exists, existsErr := b.Store.Exists(name)
 	if existsErr != nil {
 		return Result{}, existsErr
@@ -245,7 +239,6 @@ func (b *Builder) build(ctx context.Context, r *Rootfs, key template.Key, name s
 		}
 	}()
 
-	// The drive that boots is the copy, so the copy is what gets hashed.
 	reflinked, err := scratch.CopyFile(r.Path, filepath.Join(stage, template.RootfsFile))
 	if err != nil {
 		return nil, 0, fmt.Errorf("copy root drive: %w", err)
@@ -265,8 +258,6 @@ func (b *Builder) build(ctx context.Context, r *Rootfs, key template.Key, name s
 	if err := mkfs(ctx, filepath.Join(stage, template.ScratchFile), int64(b.ScratchGiB)*scratch.GiB, "scratch"); err != nil {
 		return nil, 0, fmt.Errorf("scratch drive: %w", err)
 	}
-	// Slot A of each managed mount is an empty ext4 that the guest mounts at
-	// boot; slot B and the upload slots are sparse placeholders.
 	slotA := map[string]bool{}
 	for _, m := range template.ManagedMountDrives {
 		slotA[m.A.File] = true
@@ -327,13 +318,11 @@ func (b *Builder) build(ctx context.Context, r *Rootfs, key template.Key, name s
 	if err != nil {
 		return nil, 0, apierr.New(pb.ErrorReason_VMM_FAILED, "template VM snapshot: %v", err)
 	}
-	// Move the snapshot out before Kill removes the chroot.
 	for src, f := range map[string]string{vmstate: template.VMStateFile, mem: template.MemFile} {
 		dst := filepath.Join(stage, f)
 		if err := os.Rename(src, dst); err != nil {
 			return nil, 0, err
 		}
-		// Owned by the agent (root), like every template file.
 		if err := os.Chown(dst, os.Geteuid(), os.Getegid()); err != nil {
 			return nil, 0, err
 		}
@@ -345,8 +334,6 @@ func (b *Builder) build(ctx context.Context, r *Rootfs, key template.Key, name s
 	kill()
 	t3 := b.now()
 	ph.snapMS = t3.Sub(t2).Milliseconds()
-	// The guest never mounted scratch or managed (DeferArg), so the staged
-	// files are the ones it saw at snapshot time.
 	for _, f := range template.Files {
 		if err := os.Chmod(filepath.Join(stage, f), 0o644); err != nil {
 			return nil, 0, err

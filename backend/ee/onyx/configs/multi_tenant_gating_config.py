@@ -9,22 +9,6 @@ GATED_ACCESS` on trial expiry / payment failure), every request whose
 path is NOT in the allowlist below returns 402 SUBSCRIPTION_INACTIVE.
 """
 
-# Paths reachable by a tenant whose subscription is inactive. Strict —
-# anything not on this list returns 402. Direct evidence of who calls what
-# comes from `web/src/components/errorPages/AccessRestrictedPage.tsx` and
-# the `SettingsProvider` / `useSettings` hook:
-#
-#   /tenants/stripe-publishable-key      — Stripe SDK init
-#   /tenants/create-subscription-session — Stripe checkout
-#   /tenants/create-customer-portal-session — Stripe portal (payment method)
-#   /tenants/billing-information         — current billing state for the UI
-#   /billing, /admin/billing             — unified billing API
-#   /me                                  — basic user info for the gated page
-#   /settings                            — application_status flag the FE reads
-#   /auth                                — login / logout while gated
-#   /health                              — load-balancer probes
-#
-# Add entries only when the resubscribe flow actually fails without them.
 MULTI_TENANT_GATING_ALLOWED_PREFIXES: frozenset[str] = frozenset(
     {
         "/auth",

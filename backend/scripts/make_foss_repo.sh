@@ -29,8 +29,6 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 EOF
 
-# NOTE: intentionally keeping the web/src/app/ee directory
-# for now since there's no clean way to remove it
 echo "=== Removing enterprise directory and licenses from history ==="
 git filter-repo \
   --path backend/ee --invert-paths \
@@ -38,8 +36,6 @@ git filter-repo \
   --path web/src/app/ee/LICENSE --invert-paths \
   --force
 
-# NOTE: not ideal, since this means every day folks with the repo
-# locally will need to hard reset if they want to pull in more stuff.
 echo "=== Recreating empty enterprise directory ==="
 mkdir -p backend/ee
 touch backend/ee/__init__.py

@@ -122,8 +122,6 @@ def test_an_idle_chat_detail_holds_the_saves_of_the_turn_that_ended(
 
     def read_then_end_turn(**kwargs: Any) -> Sequence[ChatMessage]:
         messages = read_messages(**kwargs)
-        # The turn saves its reply and then releases admission, after the
-        # route has read the messages.
         with get_session_with_current_tenant() as run_session:
             run_session.add(
                 ChatMessage(
@@ -179,7 +177,6 @@ def _add(
     )
 
 
-# Publish times one second apart, so the order does not rest on the clock
 _PUBLISHED_AT = datetime(2026, 11, 18, tzinfo=timezone.utc)
 _PUBLISH_ORDER = count()
 
@@ -303,9 +300,7 @@ def test_concurrent_publishes_of_one_path_number_their_versions_without_gaps(
     publishes: list[TimeoutThread[PublishedFile]] = []
     try:
         with get_session_with_current_tenant() as holder:
-            # Lets the publishes start but holds every version insert
             holder.execute(text("LOCK TABLE chat_artifact_version IN EXCLUSIVE MODE"))
-            # Each publish joins the list as it starts
             publishes.extend(
                 run_in_background(
                     save_chat_artifact,
@@ -319,9 +314,6 @@ def test_concurrent_publishes_of_one_path_number_their_versions_without_gaps(
                 )
                 for _ in range(publish_count)
             )
-            # Every publish waits on a lock before the holder lets them go. A
-            # transaction reads one snapshot of pg_stat_activity, so each probe
-            # ends its own.
             deadline = time.monotonic() + 30
             while True:
                 waiting = db_session.scalar(
@@ -338,8 +330,6 @@ def test_concurrent_publishes_of_one_path_number_their_versions_without_gaps(
                 time.sleep(0.05)  # test-flakes: allow a poll with a deadline
             holder.rollback()
     finally:
-        # Closing the holder releases the lock, so every publish ends, also
-        # when a probe fails
         for publish in publishes:
             publish.join()
     published = [wait_on_background(publish) for publish in publishes]

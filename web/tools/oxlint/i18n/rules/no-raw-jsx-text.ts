@@ -1,6 +1,5 @@
 import { defineRule } from "@oxlint/plugins";
 
-// JSX props whose string values render as user-facing copy.
 const USER_FACING_PROPS = new Set([
   "label",
   "placeholder",
@@ -15,9 +14,6 @@ const USER_FACING_PROPS = new Set([
   "subtitle",
 ]);
 
-// User-facing English copy: contains a word of letters and either starts with
-// an uppercase letter or spans multiple words. Skips technical values such as
-// "7", "es", "email@yourcompany.com", and single lowercase tokens.
 function looksLikeUserFacingCopy(value: string): boolean {
   const trimmed = value.trim();
   if (!/[A-Za-z]{2,}/.test(trimmed)) return false;
@@ -58,8 +54,6 @@ export const noRawJsxTextRule = defineRule({
         const propName = node.name.name;
         if (!USER_FACING_PROPS.has(propName)) return;
 
-        // Depending on the AST compat layer, string literals surface as
-        // "Literal" or "StringLiteral" — accept both.
         const isStringLiteralNode = (candidate: {
           type: string;
         }): candidate is { type: string; value: unknown } =>

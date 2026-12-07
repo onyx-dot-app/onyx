@@ -18,7 +18,6 @@ from onyx.server.features.projects.api import upload_user_files
 
 MODULE = "onyx.server.features.projects.api"
 CONTEXT_MODULE = "onyx.chat.incognito_context"
-# No context key exists until the first message of a session is sent.
 NO_TOMBSTONE = False
 
 

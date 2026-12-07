@@ -7,8 +7,6 @@ import { SharePermissionMenuOption } from "@/lib/permissions/components";
 export type ShareScope = "PRIVATE" | "PUBLIC";
 export type ShareAccessPermission = "EDITOR" | "VIEWER";
 
-// Message keys under `chat.modals.share`, not copy — the literal union keeps
-// `t()` statically checked while the definitions stay a plain module.
 type ShareOptionLabelKey =
   | "permissionMenu.canUse.label"
   | "permissionMenu.canEdit.label"

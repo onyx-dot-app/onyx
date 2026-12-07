@@ -72,25 +72,21 @@ export const useConnectorIndexingStatusWithPagination = (
   enabled: boolean = true
 ) => {
   const { mutate } = useSWRConfig();
-  //maintains the current page for each source
   const [sourcePages, setSourcePages] = useState<Record<ValidSources, number>>(
     {} as Record<ValidSources, number>
   );
   const [mergedData, setMergedData] = useState<
     ConnectorIndexingStatusLiteResponse[]
   >([]);
-  //maintains the loading state for each source
   const [sourceLoadingStates, setSourceLoadingStates] = useState<
     Record<ValidSources, boolean>
   >({} as Record<ValidSources, boolean>);
 
-  //ref to maintain the current source pages for the main request
   const sourcePagesRef = useRef(sourcePages);
   useLayoutEffect(() => {
     sourcePagesRef.current = sourcePages;
   }, [sourcePages]);
 
-  // Main request that includes current pagination state
   const mainRequest: IndexingStatusRequest = useMemo(
     () => ({
       secondary_index: false,
@@ -107,7 +103,6 @@ export const useConnectorIndexingStatusWithPagination = (
     ? [SWR_KEYS.indexingStatus, JSON.stringify(mainRequest)]
     : null;
 
-  // Main data fetch with auto-refresh
   const { data, isLoading, isValidating, error } = useSWR<
     ConnectorIndexingStatusLiteResponse[]
   >(
@@ -118,17 +113,14 @@ export const useConnectorIndexingStatusWithPagination = (
     }
   );
 
-  // Update merged data when main data changes
   useEffect(() => {
     if (data) {
       setMergedData(data);
     }
   }, [data]);
 
-  // Function to handle page changes for a specific source
   const handlePageChange = useCallback(
     async (source: ValidSources, page: number) => {
-      // Update the source page state
       setSourcePages((prev) => ({ ...prev, [source]: page }));
 
       const sourceRequest: IndexingStatusRequest = {
@@ -166,12 +158,10 @@ export const useConnectorIndexingStatusWithPagination = (
     [filters]
   );
 
-  // Function to refresh all data (maintains current pagination)
   const refreshAllData = useCallback(() => {
     if (swrKey) mutate(swrKey);
   }, [mutate, swrKey]);
 
-  // Reset pagination when filters change (but not search)
   const resetPagination = useCallback(() => {
     setSourcePages({} as Record<ValidSources, number>);
   }, []);
@@ -211,7 +201,6 @@ export interface LlmDescriptor {
   name: string;
   provider: string;
   modelName: string;
-  // Provider display names are not unique; only the id routes unambiguously.
   modelConfigurationId?: number | null;
 }
 
@@ -247,47 +236,6 @@ export interface LlmManager {
   hasAnyProvider: boolean;
 }
 
-// Things to test
-// 1. User override
-// 2. User preference (defaults to system wide default if no preference set)
-// 3. Current assistant
-// 4. Current chat session
-// 5. Live assistant
-
-/*
-LLM Override is as follows (i.e. this order)
-- User override (explicitly set in the chat input bar)
-- User preference (defaults to system wide default if no preference set)
-
-On switching to an existing or new chat session or a different assistant:
-- If we have a live assistant after any switch with a model override, use that- otherwise use the above hierarchy
-
-Thus, the input should be
-- User preference
-- LLM Providers (which contain the system wide default)
-- Current assistant
-
-Changes take place as
-- activeAgent or currentChatSession changes (and the associated model override is set)
-- (updateCurrentLlm) User explicitly setting a model override (and we explicitly override and set the userSpecifiedOverride which we'll use in place of the user preferences unless overridden by an agent)
-
-If we have a live assistant, we should use that model override
-
-Relevant test: `llm_ordering.spec.ts`.
-
-Temperature override is set as follows:
-- For existing chat sessions:
-  - If the user has previously overridden the temperature for a specific chat session,
-    that value is persisted and used when the user returns to that chat.
-  - This persistence applies even if the temperature was set before sending the first message in the chat.
-- For new chat sessions:
-  - If the search tool is available, the default temperature is set to 0.
-  - If the search tool is not available, the default temperature is set to 0.5.
-
-This approach ensures that user preferences are maintained for existing chats while
-providing appropriate defaults for new conversations based on the available tools.
-*/
-
 export function getDefaultLlmDescriptor(
   llmProviders: LLMProviderDescriptor[],
   defaultText?: DefaultModel | null
@@ -305,7 +253,6 @@ export function getDefaultLlmDescriptor(
       };
     }
   }
-  // Fallback: first provider with visible models
   const firstLlmProvider = llmProviders.find(
     (provider) => provider.model_configurations.length > 0
   );
@@ -328,8 +275,6 @@ export function getValidLlmDescriptorForProviders(
   llmProviders: LLMProviderDescriptor[] | undefined | null,
   defaultText?: DefaultModel | null
 ): LlmDescriptor {
-  // Return early if providers haven't loaded yet (undefined/null)
-  // Empty arrays are valid (user has no provider access for this assistant)
   if (llmProviders === undefined || llmProviders === null) {
     return { name: "", provider: "", modelName: "" };
   }
@@ -337,7 +282,6 @@ export function getValidLlmDescriptorForProviders(
   if (modelName) {
     const model = parseLlmDescriptor(modelName);
 
-    // An id resolves exactly even when providers share a display name.
     if (model.modelConfigurationId != null) {
       for (const provider of llmProviders) {
         const mc = provider.model_configurations.find(
@@ -354,7 +298,6 @@ export function getValidLlmDescriptorForProviders(
       }
     }
 
-    // If we have no parsed modelName, try to find the provider by the raw modelName string
     if (!(model.modelName && model.modelName.length > 0)) {
       const provider = llmProviders.find((p) =>
         p.model_configurations
@@ -373,18 +316,12 @@ export function getValidLlmDescriptorForProviders(
       }
     }
 
-    // If we have parsed provider info, try to find that specific provider.
-    // This ensures we don't incorrectly match a model to the wrong provider
-    // when the same model name exists across multiple providers (e.g., gpt-6-sol in Azure and OpenAI)
     if (model.provider && model.provider.length > 0) {
       const hasModel = (p: LLMProviderDescriptor) =>
         p.model_configurations.some((mc) => mc.name === model.modelName);
       const typeMatches = llmProviders.filter(
         (p) => p.provider === model.provider && hasModel(p)
       );
-      // When multiple providers share the same type (e.g., two "anthropic"
-      // providers with different API keys), prefer the one whose name matches
-      // the user's explicit selection to avoid silently switching providers.
       const matchingProvider =
         typeMatches.find((p) => p.name === model.name) ?? typeMatches[0];
       if (matchingProvider) {
@@ -397,9 +334,7 @@ export function getValidLlmDescriptorForProviders(
           )?.id,
         };
       }
-      // Provider info was present but not found - fall through to default
     } else {
-      // Only search by model name when no provider info was parsed
       const provider = llmProviders.find((p) =>
         p.model_configurations
           .map((modelConfiguration) => modelConfiguration.name)
@@ -419,10 +354,6 @@ export function getValidLlmDescriptorForProviders(
     }
   }
 
-  // Model not found in available providers - fall back to the admin-configured
-  // global default before resorting to the first provider with visible models.
-  // Without this, a stale personal default (e.g. its provider was deleted)
-  // would silently land on an arbitrary provider instead of the global default.
   return (
     getDefaultLlmDescriptor(llmProviders, defaultText) ?? {
       name: "",
@@ -438,16 +369,12 @@ export function useLlmManager(
 ): LlmManager {
   const { user } = useUser();
 
-  // Get all user-accessible providers via SWR (general providers - no persona filter)
-  // This includes public + all restricted providers user can access via groups
   const {
     llmProviders: allUserProviders,
     defaultText: allUserDefaultText,
     isLoading: isLoadingAllProviders,
     modelPaging: allUserModelPaging,
   } = useLanguageModels();
-  // Fetch persona-specific providers to enforce RBAC restrictions per assistant
-  // Only fetch if we have an agent selected
   const personaId = activeAgent?.id !== undefined ? activeAgent.id : undefined;
   const {
     llmProviders: personaProviders,
@@ -466,33 +393,25 @@ export function useLlmManager(
   const [userHasManuallyOverriddenLLM, setUserHasManuallyOverriddenLLM] =
     useState(false);
   const [chatSession, setChatSession] = useState<ChatSession | null>(null);
-  // Manual override value — only used when userHasManuallyOverriddenLLM is true
   const [manualLlm, setManualLlm] = useState<LlmDescriptor>({
     name: "",
     provider: "",
     modelName: "",
   });
 
-  // Track the previous assistant ID to detect when it changes
   const prevAgentIdRef = useRef<number | undefined>(undefined);
 
-  // Reset manual override when switching to a different assistant
   useEffect(() => {
     if (
       activeAgent?.id !== undefined &&
       prevAgentIdRef.current !== undefined &&
       activeAgent.id !== prevAgentIdRef.current
     ) {
-      // User switched to a different assistant - reset manual override
       setUserHasManuallyOverriddenLLM(false);
     }
     prevAgentIdRef.current = activeAgent?.id;
   }, [activeAgent?.id]);
 
-  // Clear manual override when arriving at a *different* existing session
-  // from any previously-seen defined session. Tracks only the last
-  // *defined* session id so a round-trip through new-chat (A → undefined
-  // → B) still resets, while A → undefined (new-chat) preserves it.
   const prevDefinedSessionIdRef = useRef<string | undefined>(undefined);
   useEffect(() => {
     const nextId = currentChatSession?.id;
@@ -518,17 +437,12 @@ export function useLlmManager(
     );
   }
 
-  // Compute the resolved LLM synchronously so it's never one render behind.
-  // A second memo preserves object identity when the resolved fields stay the
-  // same, preventing unnecessary re-creation of downstream callbacks.
   const resolvedCurrentLlm = useMemo((): LlmDescriptor => {
     if (llmProviders === undefined || llmProviders === null) {
       return manualLlm;
     }
 
     if (userHasManuallyOverriddenLLM) {
-      // Manual override wins over session's `current_alternate_model`.
-      // Cleared on cross-session navigation by the effect above.
       return manualLlm;
     }
 
@@ -541,9 +455,6 @@ export function useLlmManager(
     }
 
     if (activeAgent && activeAgent.id !== DEFAULT_AGENT_ID) {
-      // Custom agent — its configured default takes precedence. When the agent
-      // has no explicit default, fall to the global system default. The user's
-      // personal preference is irrelevant in an agent-scoped chat.
       const agentOverride = getProviderOverrideForAgent(
         activeAgent,
         llmProviders
@@ -588,7 +499,6 @@ export function useLlmManager(
     ]
   );
 
-  // Keep chatSession state in sync (used by temperature effect)
   useEffect(() => {
     setChatSession(currentChatSession || null);
   }, [currentChatSession]);
@@ -599,7 +509,6 @@ export function useLlmManager(
     setImageFilesPresent(present);
   };
 
-  // Manually set the LLM
   const updateCurrentLlm = (newLlm: LlmDescriptor) => {
     setManualLlm(newLlm);
     setUserHasManuallyOverriddenLLM(true);
@@ -616,8 +525,6 @@ export function useLlmManager(
     }
   };
 
-  // The chosen temperature. Everything outside reads it through
-  // boundedTemperature, which applies the current model's maximum.
   const [temperature, setTemperature] = useState<number>(() => {
     if (currentChatSession?.current_temperature_override != null) {
       return currentChatSession.current_temperature_override;
@@ -636,15 +543,9 @@ export function useLlmManager(
   const [temperatureExplicitlySet, setTemperatureExplicitlySet] =
     useState(false);
 
-  // A selection bumps selectionGen alongside its value, and a confirmed
-  // persist records the generation whose values it wrote. Overrides are
-  // unconfirmed while persistedGen trails, so a selection made mid-persist
-  // can never be marked clean by an older persist completing.
   const [selectionGen, setSelectionGen] = useState(0);
   const persistedGenRef = useRef(0);
 
-  // Serializes every override PUT so an older selection can never land on
-  // the server after a newer one. persistOverrides joins the same chain.
   const overrideWriteChainRef = useRef<Promise<unknown>>(Promise.resolve());
   const enqueueOverrideWrite = useCallback(
     (write: () => Promise<Response>): Promise<Response> => {
@@ -655,13 +556,8 @@ export function useLlmManager(
     []
   );
 
-  // Session persisted while unbound. Its placeholder snapshot has no
-  // overrides, so adopting it would wipe the selections just written to it.
   const handedOffSessionIdRef = useRef<string | null>(null);
 
-  // Adopt the stored reasoning override (and reset the explicit-temperature
-  // flag) only when session identity changes. Keying on identity, not the
-  // object, keeps new-chat dep churn from wiping a pre-first-message choice.
   const prevSessionIdRef = useRef<string | null>(
     currentChatSession?.id ?? null
   );
@@ -670,7 +566,6 @@ export function useLlmManager(
     if (prevSessionIdRef.current === sessionId) return;
     prevSessionIdRef.current = sessionId;
     if (sessionId !== null && sessionId === handedOffSessionIdRef.current) {
-      // Consumed once: coming back to this session later reads its row.
       handedOffSessionIdRef.current = null;
       return;
     }
@@ -682,7 +577,6 @@ export function useLlmManager(
   }, [currentChatSession]);
 
   const maxTemperature = useMemo(() => {
-    // Check currentLlm first, fall back to chat session model if currentLlm isn't populated
     if (currentLlm.provider) {
       return isAnthropic(currentLlm.provider, currentLlm.modelName) ? 1.0 : 2.0;
     }
@@ -694,7 +588,7 @@ export function useLlmManager(
         ? 1.0
         : 2.0;
     }
-    return 2.0; // Default max when no model info available
+    return 2.0;
   }, [currentLlm, currentChatSession]);
   const boundedTemperature = Math.min(temperature, maxTemperature);
 
@@ -704,9 +598,6 @@ export function useLlmManager(
   // calls persistOverrides before the new session binds, and the hand-off it
   // marks stops the identity reset above from discarding the choice.
   useEffect(() => {
-    // A local slider choice outranks the snapshot, which may not reflect the
-    // write yet. The flag is a dep so a session switch, which resets it,
-    // re-runs this sync for the new session.
     if (temperatureExplicitlySet) return;
 
     if (currentChatSession?.current_temperature_override != null) {
@@ -750,8 +641,6 @@ export function useLlmManager(
     }
   };
 
-  // persistOverrides is identity-stable, so it reads selections through this
-  // ref instead of its closure.
   const latestSelection = {
     reasoningEffort,
     temperature: boundedTemperature,
@@ -766,7 +655,6 @@ export function useLlmManager(
 
   const persistOverrides = useCallback(
     async (sessionId: string): Promise<void> => {
-      // One snapshot: this persist confirms exactly the generation it writes.
       const selection = latestSelectionRef.current;
       if (
         selection.chatSessionId != null &&
@@ -814,9 +702,6 @@ export function useLlmManager(
     [enqueueOverrideWrite]
   );
 
-  // Track if any provider exists for the current persona context.
-  // Uses the persona-aware list so chat input reflects actual access,
-  // falling back to the global list when no persona is selected.
   const hasAnyProvider = (llmProviders?.length ?? 0) > 0;
 
   return {
@@ -834,7 +719,6 @@ export function useLlmManager(
     updateImageFilesPresent,
     activeAgent: activeAgent ?? null,
     maxTemperature,
-    // Covers a slider choice the session snapshot does not yet reflect.
     hasTemperatureOverride:
       temperatureExplicitlySet ||
       currentChatSession?.current_temperature_override != null,
@@ -846,10 +730,6 @@ export function useLlmManager(
     hasAnyProvider,
   };
 }
-
-/*
-EE Only APIs
-*/
 
 /**
  * Groups without member lists; read `member_count`. `enabled: false` skips the
@@ -877,7 +757,6 @@ export const useUserGroups = (
     errorHandlingFetcher
   );
 
-  // Every variant, the same as useGroups' refreshGroups.
   const refreshUserGroups = () =>
     mutate(
       (key) =>
@@ -923,7 +802,7 @@ export const fetchConnectorIndexingStatus = async (
       last_status_filters: [],
       docs_count_operator: null,
       docs_count_value: null,
-      source_to_page: sourcePages || {}, // Use current pagination state
+      source_to_page: sourcePages || {},
       ...request,
     }),
   });

@@ -58,17 +58,13 @@ export function BrowserPanel({ sessionId, stream }: BrowserPanelProps) {
   const { state, send } = stream;
   const { connection, tabs, selectedTabId, control } = state;
   const selectedTab = tabs.find((tab) => tab.id === selectedTabId) ?? null;
-  // The agent's cursor shows only on the tab that it moved on
   const agentPointer =
     selectedTab !== null && state.agentPointer?.tab === selectedTab.id
       ? state.agentPointer.pointer
       : null;
   const controlling = control === "you";
-  // Only the controller answers the page's file chooser
   const fileChooser = controlling ? state.fileChooser : null;
 
-  // The URL bar shows the tab's URL until the user edits it; each tab keeps
-  // its own draft until its navigate is sent
   const [drafts, setDrafts] = useState<ReadonlyMap<string, string>>(
     () => new Map()
   );
@@ -89,7 +85,6 @@ export function BrowserPanel({ sessionId, stream }: BrowserPanelProps) {
   };
   const surfaceInputRef = useRef<HTMLTextAreaElement | null>(null);
   const focusPage = () => {
-    // Only a page the user still controls takes the focus back
     const input = surfaceInputRef.current;
     if (input && !input.disabled) input.focus({ preventScroll: true });
   };
@@ -156,7 +151,6 @@ export function BrowserPanel({ sessionId, stream }: BrowserPanelProps) {
           isRefreshing: selectedTab?.loading ?? false,
           isUserRefreshing: false,
         }}
-        // Only the controller navigates; others see the tab's URL
         displayUrl={selectedTab?.url}
         searchValue={editedUrl ?? selectedTab?.url ?? ""}
         onSearchChange={
@@ -223,7 +217,6 @@ export function BrowserPanel({ sessionId, stream }: BrowserPanelProps) {
             onNewTab={() => send({ type: "newTab" })}
           />
         ) : (
-          // Shown only with a prompt, so it blocks no clicks on the page
           (selectedTab.dialog || fileChooser) && (
             <Section
               height="auto"
@@ -235,7 +228,6 @@ export function BrowserPanel({ sessionId, stream }: BrowserPanelProps) {
             >
               {selectedTab.dialog && (
                 <DialogPrompt
-                  // A new dialog starts with an empty answer
                   key={`${selectedTab.id}:${selectedTab.dialog.message}`}
                   dialog={selectedTab.dialog}
                   controlling={controlling}
@@ -336,7 +328,6 @@ function ControlBar({ control, onTake, onRelease }: ControlBarProps) {
 }
 
 interface BrowserStatusProps {
-  // The connection's state, or "blank" for a page with no URL yet
   status: BrowserConnectionState | "blank";
   onRetry: () => void;
   onNewTab: () => void;
@@ -348,7 +339,6 @@ function BrowserStatus({ status, onRetry, onNewTab }: BrowserStatusProps) {
   const content = (() => {
     switch (status) {
       case "blank":
-        // As T3 Code's empty preview: the URL bar opens a page
         return {
           icon: SvgGlobe,
           title: t("status.blank.title"),
@@ -419,7 +409,6 @@ interface DialogPromptProps {
   dialog: NonNullable<BrowserTab["dialog"]>;
   controlling: boolean;
   onAnswer: (accept: boolean, promptText?: string) => void;
-  // Runs when the dialog goes, to give the focus back to the page
   onClosed: () => void;
 }
 
@@ -433,8 +422,6 @@ function DialogPrompt({
   const t = useTranslations("chat.browser");
   const [promptText, setPromptText] = useState("");
   const isPrompt = dialog.type === "prompt";
-  // The controller answers at once: focus goes to the answer field, else
-  // to Accept
   const cardRef = usePromptFocus(controlling, onClosed);
   return (
     <Card
@@ -506,9 +493,7 @@ interface FileChooserPromptProps {
   sessionId: string;
   multiple: boolean;
   origin: string | null;
-  // False when the answer was not sent
   onAnswer: (paths: string[]) => boolean;
-  // Runs when the chooser goes, to give the focus back to the page
   onClosed: () => void;
 }
 
@@ -523,7 +508,6 @@ function FileChooserPrompt({
   const t = useTranslations("chat.browser");
   const [uploading, setUploading] = useState(false);
   const cardRef = usePromptFocus(true, onClosed);
-  // The chooser closes, or the user loses control, while the upload runs
   const shownRef = useRef(false);
   useEffect(() => {
     shownRef.current = true;
@@ -614,7 +598,6 @@ function usePromptFocus(controlling: boolean, onClosed: () => void) {
   useEffect(() => {
     const card = cardRef.current;
     return () => {
-      // The removed prompt leaves the focus on the body
       const active = document.activeElement;
       if (active === null || active === document.body || card?.contains(active))
         closed();

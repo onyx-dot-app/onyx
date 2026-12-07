@@ -23,26 +23,18 @@ const (
 	slotB = pb.ManagedSlot_MANAGED_SLOT_B
 )
 
-// fakeGuest models the guest side of every VM: which slot is mounted, the
-// UUID behind each slot, and open files on detached mounts. ops records the
-// host and guest steps in order.
 type fakeGuest struct {
-	mu sync.Mutex
-	// vms by vsock path (fakeProc has none, so all VMs share key "").
-	active map[string]pb.ManagedSlot
-	uuids  map[string]map[pb.ManagedSlot]string
-	busy   map[string]map[pb.ManagedSlot]bool
-	// pathUUID maps an image path to its UUID (what the drive holds).
-	pathUUID map[string]string
-	ops      []string
-	key      string
-	// keepReaders: the old drive stays busy after a swap.
+	mu          sync.Mutex
+	active      map[string]pb.ManagedSlot
+	uuids       map[string]map[pb.ManagedSlot]string
+	busy        map[string]map[pb.ManagedSlot]bool
+	pathUUID    map[string]string
+	ops         []string
+	key         string
 	keepReaders bool
-	// mountGate, if set, blocks Mount until closed.
-	mountGate chan struct{}
-	// onReplace runs inside ReplaceDrive.
-	onReplace func()
-	failMount error
+	mountGate   chan struct{}
+	onReplace   func()
+	failMount   error
 }
 
 func newFakeGuest() *fakeGuest {
@@ -60,8 +52,6 @@ func (g *fakeGuest) vm(id string) {
 	}
 }
 
-// slotKey is the fake's key of one mount of one VM. The skills mount keeps
-// the VM's own key, so older tests read it as before.
 func slotKey(vm, mount string) string {
 	if mount == "" || mount == template.SkillsMount {
 		return vm
@@ -106,7 +96,6 @@ func (g *fakeGuest) Mount(_ context.Context, t GuestTarget, key, mount string, s
 	return GuestMount{Active: slot, Changed: true, PreviousInUse: g.keepReaders}, nil
 }
 
-// guestProc is a fakeProc that can change its drives.
 type guestProc struct {
 	*fakeProc
 	id string
@@ -208,7 +197,6 @@ func TestSwapManagedAlternatesSlots(t *testing.T) {
 	}
 	img1, img2 := sf.image("one"), sf.image("two")
 
-	// Slot A has the placeholder; the first swap goes to slot B.
 	res := sf.m.SwapManaged(ctx, "", img1, []SwapTarget{sf.target(sb1)})
 	if len(res) != 1 || res[0].Err != nil || res[0].Active != slotB || !res[0].Changed {
 		t.Fatalf("swap 1: %+v", res)
@@ -221,7 +209,6 @@ func TestSwapManagedAlternatesSlots(t *testing.T) {
 		t.Fatalf("journal after swap 1: %+v", r.Managed)
 	}
 
-	// The next swap goes back to slot A.
 	sf.g.ops = nil
 	res = sf.m.SwapManaged(ctx, "", img2, []SwapTarget{sf.target(sb1)})
 	if res[0].Err != nil || res[0].Active != slotA {
@@ -241,7 +228,6 @@ func TestSwapManagedAlternatesSlots(t *testing.T) {
 		t.Fatalf("in use %v", in)
 	}
 
-	// The active image again: nothing changes.
 	sf.g.ops = nil
 	res = sf.m.SwapManaged(ctx, "", img2, []SwapTarget{sf.target(sb1)})
 	if res[0].Err != nil || res[0].Changed || res[0].Active != slotA || strings.Join(sf.g.ops, ",") != "status" {
@@ -309,8 +295,6 @@ func TestSwapManagedRefusals(t *testing.T) {
 	ctx := context.Background()
 	img1, img2, img3 := sf.image("one"), sf.image("two"), sf.image("three")
 
-	// A reader holds the old drive: the swap reports it, and the next swap
-	// into that slot is refused without touching the drive.
 	sf.g.keepReaders = true
 	res := sf.m.SwapManaged(ctx, "", img1, []SwapTarget{sf.target(sb1)})
 	if res[0].Err != nil || !res[0].PreviousInUse {
@@ -322,14 +306,12 @@ func TestSwapManagedRefusals(t *testing.T) {
 	if strings.Join(sf.g.ops, ",") != "status" {
 		t.Fatalf("busy slot touched: %v", sf.g.ops)
 	}
-	// The reader closed its file.
 	sf.g.busy["vm-1"][slotA] = false
 	sf.g.keepReaders = false
 	if res = sf.m.SwapManaged(ctx, "", img2, []SwapTarget{sf.target(sb1)}); res[0].Err != nil {
 		t.Fatal(res[0].Err)
 	}
 
-	// One bad target does not stop the others; results keep the order.
 	stale := sf.target(sb2)
 	stale.Generation++
 	res = sf.m.SwapManaged(ctx, "", img3, []SwapTarget{stale, sf.target(sb1),
@@ -341,7 +323,6 @@ func TestSwapManagedRefusals(t *testing.T) {
 	wantReason(t, res[2].Err, pb.ErrorReason_SANDBOX_NOT_FOUND)
 	wantReason(t, res[3].Err, pb.ErrorReason_INVALID_ARGUMENT)
 
-	// A wrong key fails before any change.
 	sf.g.ops = nil
 	bad := sf.target(sb2)
 	bad.Key = "other"
@@ -351,7 +332,6 @@ func TestSwapManagedRefusals(t *testing.T) {
 		t.Fatalf("ops %v", sf.g.ops)
 	}
 
-	// A failed mount keeps the old drive active in the record.
 	sf.g.failMount = apierr.New(pb.ErrorReason_MANAGED_MOUNT_FAILED, "EINVAL")
 	res = sf.m.SwapManaged(ctx, "", img1, []SwapTarget{sf.target(sb2)})
 	wantReason(t, res[0].Err, pb.ErrorReason_MANAGED_MOUNT_FAILED)
@@ -368,7 +348,6 @@ func TestStopWaitsForSwap(t *testing.T) {
 	img := sf.image("one")
 	swapped := make(chan []SwapResult)
 	go func() { swapped <- sf.m.SwapManaged(context.Background(), "", img, []SwapTarget{sf.target(sb1)}) }()
-	// Wait until the swap reached Mount (the drive is replaced).
 	for {
 		sf.g.mu.Lock()
 		n := len(sf.g.ops)
@@ -446,7 +425,6 @@ func TestSwapManagedNamedMount(t *testing.T) {
 	if r.Managed.Active != "a" || r.Managed.B != "" || r.Mounts["user-uploads"].B != "" {
 		t.Fatalf("other mounts changed: %+v %+v", r.Managed, r.Mounts["user-uploads"])
 	}
-	// The copy that Create returned does not see the swap (the map is copied).
 	if st, _ := vm.Mount("spaces"); st.Active != slotA {
 		t.Fatalf("Create's VM copy changed: %+v", st)
 	}
@@ -460,13 +438,11 @@ func TestSwapManagedNamedMount(t *testing.T) {
 		t.Fatalf("slot drive %s %s %v", d, f, ok)
 	}
 
-	// After an agent restart the mounts come back from the journal.
 	rec := managedFromRecord(r.Mounts["spaces"])
 	if rec.Active != slotB || rec.B != img.ID {
 		t.Fatalf("from record %+v", rec)
 	}
 
-	// A mount the template does not have.
 	res = sf.m.SwapManaged(ctx, "photos", img, []SwapTarget{sf.target(sb1)})
 	wantReason(t, res[0].Err, pb.ErrorReason_MANAGED_SWAP_UNSUPPORTED)
 }

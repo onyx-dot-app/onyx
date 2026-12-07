@@ -36,7 +36,6 @@ function Workspace({
 test("Escape restores a panel expanded after a run started, and does not stop the run", () => {
   const onStop = jest.fn();
   const onRestore = jest.fn();
-  // The run's Escape listener is added before the panel expands
   const view = render(
     <Workspace full={false} onStop={onStop} onRestore={onRestore} />
   );
@@ -61,7 +60,6 @@ test("Escape leaves a full panel alone while an IME composes or a menu is open",
   fireEvent.keyDown(document.body, { key: "Escape", isComposing: true });
   const menu = document.createElement("div");
   menu.setAttribute("role", "menu");
-  // jsdom lays nothing out: a box makes the menu count as visible
   Object.defineProperty(menu, "getClientRects", {
     value: () => [{ width: 1, height: 1 }],
   });
@@ -69,7 +67,6 @@ test("Escape leaves a full panel alone while an IME composes or a menu is open",
   fireEvent.keyDown(document.body, { key: "Escape" });
   expect(onRestore).not.toHaveBeenCalled();
 
-  // A hidden menu does not take Escape
   menu.hidden = true;
   fireEvent.keyDown(document.body, { key: "Escape" });
   expect(onRestore).toHaveBeenCalledTimes(1);
@@ -103,7 +100,6 @@ function ResizableWorkspace({
 }
 
 describe("resizing", () => {
-  // jsdom has no pointer events or pointer capture
   class TestPointerEvent extends MouseEvent {
     pointerId: number;
     constructor(type: string, init: PointerEventInit = {}) {
@@ -114,7 +110,6 @@ describe("resizing", () => {
   const pointerEvent = Object.getOwnPropertyDescriptor(window, "PointerEvent");
 
   beforeEach(() => {
-    // A 1000px workspace: the panel's width is 1000 minus the pointer's x
     jest
       .spyOn(HTMLElement.prototype, "getBoundingClientRect")
       .mockReturnValue(DOMRect.fromRect({ x: 0, y: 0, width: 1000 }));
@@ -148,7 +143,6 @@ describe("resizing", () => {
     const { view, handle } = renderHandle(onResize);
     fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientX: 500 });
     fireEvent.pointerMove(handle, { pointerId: 1, clientX: 450 });
-    // A back or forward shortcut opens another session mid-drag
     view.rerender(
       <ResizableWorkspace sessionId="second" onResize={onResize} />
     );

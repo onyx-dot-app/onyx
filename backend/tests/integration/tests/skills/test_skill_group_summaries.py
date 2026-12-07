@@ -98,7 +98,6 @@ def test_group_summaries_follow_the_share_details_rule(
         setting_only.id: (None, PluginInstallationPolicy.NOT_AVAILABLE),
     }
     assert _summaries(saved.group_summaries) == expected
-    # The setting-only row is not a share.
     assert {share.group_id for share in saved.group_shares} == {managed.id, other.id}
 
     assert _summaries(_listed(author)[skill.id].group_summaries) == expected
@@ -110,7 +109,6 @@ def test_group_summaries_follow_the_share_details_rule(
         managed.id: expected[managed.id]
     }
 
-    # In managed scope the manager may edit, but still sees only their groups.
     scoped = SkillManager.create_custom(author)
     _share(
         admin_user,
@@ -154,7 +152,6 @@ def test_group_settings_from_the_share_dialog(
     assert _summaries(hidden.group_summaries) == {
         group.id: (None, PluginInstallationPolicy.NOT_AVAILABLE)
     }
-    # The setting replaces the company setting for the group's members.
     assert first.id not in _listed(member)
 
     cleared = _share(
@@ -165,7 +162,6 @@ def test_group_settings_from_the_share_dialog(
     assert cleared.group_summaries == []
     assert first.id in _listed(member)
 
-    # Group settings are set one skill at a time; the bulk dialog has none.
     response = client.post(
         f"{API_SERVER_URL}/plugins/bulk",
         json={
@@ -213,7 +209,6 @@ def test_explicit_available_overrides_a_not_available_default(
     assert not other_view.enabled and other_view.can_toggle
     assert other_view.installation_policy == PluginInstallationPolicy.AVAILABLE
 
-    # A save that leaves the setting out keeps it.
     kept = _share(admin_user, skill.id, {"user_shares": []})
     assert kept.installation_policy == PluginInstallationPolicy.AVAILABLE
     assert skill.id in _listed(other)

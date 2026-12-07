@@ -26,7 +26,6 @@ ALL_PREFIXES = [
     PAT_PREFIX,
     SCIM_TOKEN_PREFIX,
 ]
-# Postgres caps schema names at 63 bytes; a space URL-encodes to 3 chars.
 WORST_CASE_TENANT = " " * 63
 
 

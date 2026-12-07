@@ -24,8 +24,6 @@ type Launcher struct {
 	MemOverheadMiB uint32
 }
 
-// limits returns the cgroup limits of a VM scope: memory.max = guest memory
-// + MemOverheadMiB, cpu.max = vcpus CPUs.
 func (l *Launcher) limits(vcpus, memMiB uint32) jailer.Limits {
 	over := l.MemOverheadMiB
 	if over == 0 {
@@ -50,10 +48,8 @@ type FileSource struct {
 	Size int64
 }
 
-// tailBytes is how much of a log file tail returns.
 const tailBytes = 2048
 
-// tail returns the last 2 KiB of a log file. It reads only that part.
 func tail(path string) string {
 	f, err := os.Open(path)
 	if err != nil {

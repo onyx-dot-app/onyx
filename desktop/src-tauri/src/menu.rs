@@ -264,7 +264,6 @@ fn launcher_item(app: &AppHandle, menu: &'static str) -> tauri::Result<MenuItem<
         .lock()
         .unwrap_or_else(|p| p.into_inner())
         .insert(menu, item.clone());
-    // A policy refresh during the build may have missed this item.
     sync_launcher_items(app);
     Ok(item)
 }
@@ -293,7 +292,6 @@ fn about_metadata<'a>(version: &str, icon: Option<Image<'a>>) -> AboutMetadata<'
     AboutMetadata {
         name: Some("Onyx".into()),
         version: Some(version.into()),
-        // Linux shows a missing image without one.
         icon,
         ..Default::default()
     }
@@ -353,7 +351,6 @@ pub fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             handle(tray.app_handle(), OPEN);
         }
     });
-    // Linux writes the icon to a file before the tray shows.
     #[cfg(target_os = "linux")]
     let builder = {
         let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR");
@@ -365,9 +362,6 @@ pub fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             None => builder,
         }
     };
-    // No tray `on_menu_event`: Tauri delivers every menu event, tray items
-    // included, to the app-level handler in main.rs. A second listener here
-    // ran each menu action twice.
     builder.build(app)?;
     Ok(())
 }
@@ -394,7 +388,6 @@ fn can_write_in(dir: &std::path::Path) -> bool {
     if std::fs::create_dir_all(dir).is_err() {
         return false;
     }
-    // `create_new` does not follow a file or link that is already there.
     let probe = dir.join(format!(".probe-{}", std::process::id()));
     let created = std::fs::OpenOptions::new()
         .write(true)
@@ -438,7 +431,6 @@ pub fn handle(app: &AppHandle, id: &str) {
             };
             let app = app.clone();
             tauri::async_runtime::spawn(async move {
-                // A sign-out between the menu click and this task wins.
                 if app.state::<AppState>().epoch() != epoch {
                     return;
                 }
@@ -498,8 +490,6 @@ fn set_zoom(app: &AppHandle, id: &str) {
         ZOOM_OUT => ZOOM_STEPS[index.saturating_sub(1)],
         _ => 1.0,
     };
-    // The page's chrome and the next step both read the saved zoom, so an
-    // unsaved zoom is not applied.
     if let Err(e) = state.config.update(|c| c.zoom = Some(next)) {
         log::warn!("could not save the zoom level: {e}");
         return;
@@ -531,14 +521,12 @@ mod tray_dir_tests {
         let cache = PathBuf::from("/home/a/.cache/app");
         let expected = Some(cache.join("tray-icon"));
         assert_eq!(tray_icon_dir(None, Some(cache.clone())), expected);
-        // dirs::runtime_dir ignores a relative XDG_RUNTIME_DIR.
         assert_eq!(tray_icon_dir(Some(Path::new("run")), Some(cache)), expected);
     }
 
     #[test]
     fn tray_icon_dir_is_per_user_when_the_runtime_dir_is_unusable() {
         let base = temp_dir("unusable");
-        // A file where the directory should be: no directory can be made under it.
         let not_a_dir = base.join("runtime");
         std::fs::write(&not_a_dir, b"").unwrap();
         let cache = base.join("cache");
@@ -631,7 +619,6 @@ mod tests {
 
     #[test]
     fn other_keys_reach_the_page() {
-        // Ctrl+K and plain typing are the page's.
         assert_eq!(key_action(u32::from(b'K'), ctrl()), None);
         assert_eq!(key_action(u32::from(b'N'), Modifiers::default()), None);
         assert_eq!(key_action(0x25, Modifiers::default()), None);

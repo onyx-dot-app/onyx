@@ -12,9 +12,7 @@ class DriveQuotaApi(str, Enum):
     DOCS = "docs"
 
 
-# Drive API quota units. A list page costs the same at any page size.
 DRIVE_LIST_UNITS = 100
 DRIVE_READ_UNITS = 5
 DRIVE_CONTENT_UNITS = 200
-# The Docs API counts read requests.
 DOCS_READ_UNITS = 1

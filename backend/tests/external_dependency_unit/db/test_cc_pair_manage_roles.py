@@ -199,7 +199,6 @@ def test_groupless_creator_is_editor(db_session: Session) -> None:
         CCPairAccessLevel.EDIT: True,
     }
 
-    # An Operator row from another group makes the pair managed: the fallback stops.
     db_session.add(
         UserGroup__ConnectorCredentialPair(
             user_group_id=_group(db_session).id,
@@ -241,7 +240,6 @@ def test_bulk_checks_need_the_level_on_every_pair(db_session: Session) -> None:
     assert not verify_user_can_manage_all_cc_pairs(
         both, db_session, user, CCPairAccessLevel.EDIT
     )
-    # empty never authorizes
     assert not verify_user_can_manage_all_cc_pairs(
         set(), db_session, user, CCPairAccessLevel.OPERATE
     )
@@ -372,7 +370,6 @@ def test_legacy_group_update_keeps_roles_and_needs_editor_to_attach(
     own.creator_id = manager.id
     db_session.commit()
 
-    # A kept pair keeps its role, and a newly attached pair gets EDITOR.
     update_user_group(
         db_session,
         manager,
@@ -397,7 +394,6 @@ def test_legacy_group_update_keeps_roles_and_needs_editor_to_attach(
         own.id: ConnectorManageRole.EDITOR,
     }
 
-    # Attaching the operated pair to another group would make its manager an Editor.
     with pytest.raises(OnyxError):
         update_user_group(
             db_session,
@@ -441,7 +437,6 @@ def test_file_connector_needs_the_level_on_every_pair(db_session: Session) -> No
     )
     db_session.commit()
 
-    # The file list is shared config, so an Editor of one pair is not enough.
     for level in _MANAGE_LEVELS:
         with pytest.raises(OnyxError):
             _fetch_and_check_file_connector_cc_pair_permissions(

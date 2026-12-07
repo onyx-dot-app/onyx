@@ -23,10 +23,6 @@ import {
 import { useOpalStrings } from "@opal/strings";
 import { AncestorDimsBoundary } from "@opal/core/disabled/context";
 
-// ---------------------------------------------------------------------------
-// Root + Overlay
-// ---------------------------------------------------------------------------
-
 type ModalRootProps = React.ComponentProps<typeof DialogPrimitive.Root>;
 
 /**
@@ -45,7 +41,6 @@ function ModalRoot({ open, ...props }: ModalRootProps) {
 
 /** Registers the card with its owner, which unmounts once no card is left. */
 function ModalExitSignal() {
-  // A stable store method, so this runs only on mount and unmount.
   const registerCard = useModalOwner()?.registerCard;
   React.useEffect(() => registerCard?.(), [registerCard]);
   return null;
@@ -92,12 +87,6 @@ function ModalBackdrop() {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Context
-// ---------------------------------------------------------------------------
-
-// Shared by Content and Header: the close-button ref receives focus on a
-// guarded close attempt, and setHasDescription drives aria-describedby.
 interface ModalContextValue {
   closeButtonRef: React.RefObject<HTMLDivElement | null>;
   setHasDescription: (value: boolean) => void;
@@ -115,10 +104,6 @@ const useModalContext = () => {
 
 type ModalWidth = Extract<SizeVariants, "sm" | "md" | "lg" | "xl" | "full">;
 type ModalHeight = Extract<SizeVariants, "fit" | "sm" | "lg" | "full">;
-
-// ---------------------------------------------------------------------------
-// Content
-// ---------------------------------------------------------------------------
 
 interface ModalContentProps extends WithoutStyles<
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
@@ -172,11 +157,8 @@ function ModalContent({
   const parent = React.useContext(ModalStackContext);
   const isOpen = React.useContext(ModalOpenContext);
   const depth = parent ? parent.depth + 1 : 0;
-  // Covered by a modal opened from this one.
   const [covered, setCovered] = React.useState(false);
   const stack = React.useMemo(() => ({ depth, setCovered }), [depth]);
-  // A nested modal covers its parent while open; it uncovers it as soon as it
-  // starts to close, so both cards slide at once.
   React.useEffect(() => {
     if (!parent) return;
     parent.setCovered(isOpen);
@@ -191,8 +173,6 @@ function ModalContent({
     hasUserTypedRef.current = false;
   }, []);
 
-  // Trusted input events on text fields mark the modal dirty for the
-  // accidental-close guard.
   const handleInput = React.useCallback((e: Event) => {
     if (hasUserTypedRef.current) return;
     if (!e.isTrusted) return;
@@ -266,8 +246,6 @@ function ModalContent({
     [ref]
   );
 
-  // Center horizontally on [data-main-container] when present (the content
-  // area beside the sidebar) instead of the viewport.
   const { centerX, hasContainerCenter } = useContainerCenter();
 
   const containerStyle: React.CSSProperties | undefined = hasContainerCenter
@@ -333,7 +311,6 @@ function ModalContent({
       handleInteractOutside(e);
       props.onPointerDownOutside?.(e);
     },
-    // Covers focus moving out too, e.g. onto a toast's close button.
     onInteractOutside: (
       e: Parameters<
         NonNullable<
@@ -362,7 +339,6 @@ function ModalContent({
         <ModalPortalContext.Provider value={contentNode}>
           <AncestorDimsBoundary>
             <DialogPrimitive.Portal>
-              {/* A nested modal shares the backdrop of the modal below. */}
               {!skipOverlay && !parent && <ModalOverlay />}
               <DialogPrimitive.Content
                 ref={handleRef}
@@ -391,10 +367,6 @@ function ModalContent({
   );
 }
 
-// ---------------------------------------------------------------------------
-// Header
-// ---------------------------------------------------------------------------
-
 /**
  * Header with icon, title, description, and close button (Figma
  * Modal/Header). Omitting `icon` yields the icon-less minimal variant.
@@ -422,12 +394,6 @@ function ModalHeader({
   description,
   onClose,
   children,
-  /*
-   * Defaulted here rather than written before the spread below: a spread
-   * copies a key even when its value is `undefined`, so a caller writing
-   * `prop={condition ? x : undefined}` would replace the default rather than
-   * fall back to it.
-   */
   padding = 2,
   alignItems = "start",
   height = "fit",
@@ -448,9 +414,6 @@ function ModalHeader({
       ref={closeButtonRef as React.RefObject<HTMLDivElement>}
       className="opal-modal-close-focus"
     >
-      {/* Pointer-only tooltip: an open tooltip takes the first Escape, so a
-          tooltip on the auto-focused close button would stop Escape from
-          closing the modal. */}
       <Tooltip
         tooltip={strings.close}
         side="start"
@@ -514,10 +477,6 @@ function ModalHeader({
   );
 }
 
-// ---------------------------------------------------------------------------
-// Body + Footer
-// ---------------------------------------------------------------------------
-
 interface ModalBodyProps extends WithoutStyles<SectionProps> {
   ref?: React.Ref<HTMLDivElement>;
   /** Gray body background separating it from the header/footer. */
@@ -528,12 +487,6 @@ function ModalBody({
   ref,
   twoTone = true,
   children,
-  /*
-   * Defaulted here rather than written before the spread below: a spread
-   * copies a key even when its value is `undefined`, so a caller writing
-   * `prop={condition ? x : undefined}` would replace the default rather than
-   * fall back to it.
-   */
   height = "auto",
   padding = 4,
   gap = 4,
@@ -546,7 +499,6 @@ function ModalBody({
       className="opal-modal-body"
       {...(twoTone && { "data-two-tone": "" })}
     >
-      {/* The background stays on the body, so the mask fades only content. */}
       <ShadowDiv
         variant={{ top: "shadow", bottom: "mask" }}
         containerClassName="opal-modal-body-frame"
@@ -572,12 +524,6 @@ interface ModalFooterProps extends WithoutStyles<SectionProps> {
 
 function ModalFooter({
   ref,
-  /*
-   * Defaulted here rather than written before the spread below: a spread
-   * copies a key even when its value is `undefined`, so a caller writing
-   * `prop={condition ? x : undefined}` would replace the default rather than
-   * fall back to it.
-   */
   flexDirection = "row",
   justifyContent = "end",
   gap = 2,
@@ -610,10 +556,6 @@ const Modal = Object.assign(ModalRoot, {
   Body: ModalBody,
   Footer: ModalFooter,
 });
-
-// ---------------------------------------------------------------------------
-// Common layouts
-// ---------------------------------------------------------------------------
 
 interface BasicModalFooterProps {
   left?: React.ReactNode;

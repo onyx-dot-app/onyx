@@ -39,7 +39,6 @@ class SlidingWindow:
         return self._total
 
     def add(self, now: float, amount: int) -> None:
-        # Also prunes here: with no limits, nothing calls total().
         self._prune(now)
         self._events.append((now, amount))
         self._total += amount
@@ -47,7 +46,6 @@ class SlidingWindow:
 
 class ThrottleDecision(BaseModel):
     scope: Literal["minute", "day", "pause"]
-    # Seconds for the Retry-After header. None sends no header.
     retry_after: int | None
 
 

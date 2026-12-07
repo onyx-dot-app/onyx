@@ -21,8 +21,6 @@ export const mockTimeouts = (
     ms?: number,
     ...args: unknown[]
   ): number => setTimer(callback, delay(ms), ...args);
-  // `typeof setTimeout` merges the DOM and Node overloads, whose handler and
-  // return types differ, so no single function signature implements both.
   return spyOn(globalThis, "setTimeout").mockImplementation(
     Object.assign(shortened, {
       __promisify__: setTimer.__promisify__,

@@ -113,8 +113,6 @@ def try_record_decision(
     row = db_session.execute(stmt).scalar_one_or_none()
     db_session.flush()
     if row is not None:
-        # synchronize_session=False + expire_on_commit=False: without this
-        # refresh the caller sees the stale identity-mapped row (decision=None).
         db_session.refresh(row)
     return row
 

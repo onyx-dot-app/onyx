@@ -50,15 +50,12 @@ from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 
-# Admin token budgets are entered in thousands of tokens; the stored value is
-# multiplied by this to get the real token count enforced.
 TOKEN_BUDGET_UNIT = 1000
 
 
 def check_token_rate_limits(
     user: User = Depends(current_chat_accessible_user),
 ) -> None:
-    # NOTE: the flag is cached, so the no-limits case skips the DB.
     if not any_rate_limit_exists():
         return
     _run_spend_limit_check(user, None)
@@ -104,11 +101,8 @@ class BudgetWindow(BaseModel):
     period: TokenRateLimitPeriod
     unit: BudgetUnit
     budget: float
-    # Set when a group allowance, not the workspace default, supplied it.
     user_group_id: int | None = None
-    # The source row's usage reset; see TokenRateLimit.usage_reset_at.
     usage_reset_at: datetime | None = None
-    # What the reset day's bucket held at the reset, in this window's unit.
     usage_baseline: float = 0.0
 
     def usage_start(self, now: datetime) -> datetime:
@@ -135,7 +129,6 @@ def budget_windows(
     windows: list[BudgetWindow] = []
     for limit in rate_limits:
         baseline = usage_baseline(limit, baselines or {})
-        # A non-positive token budget only comes from legacy rows; never block on it.
         if limit.token_budget is not None and limit.token_budget > 0:
             windows.append(
                 BudgetWindow(
@@ -197,7 +190,6 @@ def fetch_member_allowance(
         TokenRateLimitScope.USER_GROUP_MEMBER,
         model_configuration_id,
     )
-    # Only a reset row has baselines; most checks skip the query.
     limit_ids = [
         limit.id
         for limit in [*defaults, *(row for rows in members.values() for row in rows)]
@@ -301,7 +293,6 @@ def _user_is_rate_limited_by_global(model_configuration_id: int | None) -> None:
                 db_session, cost_cutoff, model_configuration_id
             )
 
-    # Outside the session: the error looks up the model label in its own session.
     if reset := latest_reset(exhausted_windows(windows, usage)):
         raise_rate_limited(TokenRateLimitScope.GLOBAL, reset, model_configuration_id)
 
@@ -310,8 +301,6 @@ def _user_is_rate_limited_by_global(model_configuration_id: int | None) -> None:
 Errors
 """
 
-# Human-readable subject for each scope, used only in the fallback message text.
-# The machine-readable scope value goes in the structured `extra` payload.
 _SCOPE_LABELS: dict[TokenRateLimitScope, str] = {
     TokenRateLimitScope.GLOBAL: "your organization",
     TokenRateLimitScope.USER: "your account",
@@ -351,8 +340,6 @@ def raise_rate_limited(
         message = f"You've reached the {model} budget for {subject}."
     raise OnyxError(
         OnyxErrorCode.RATE_LIMITED,
-        # Neutral wording, no raw timestamp — the FE renders a friendly reset
-        # time from reset_at / retry_after_seconds below.
         message,
         extra=extra,
         headers={"Retry-After": str(retry_after_seconds)},
@@ -365,9 +352,6 @@ Fast path
 
 _ANY_RATE_LIMIT_EXISTS_CACHE_TTL_SECONDS = 60
 _any_rate_limit_exists_lock = RLock()
-# (tenant_id, is_model_limit) -> whether that tenant has such an enforced limit.
-# Keyed by tenant so one tenant's answer never suppresses another's enforcement
-# in a shared worker. The short TTL bounds staleness across processes.
 _any_rate_limit_exists_cache: TTLCache[tuple[str, bool], bool] = TTLCache(
     maxsize=10_000, ttl=_ANY_RATE_LIMIT_EXISTS_CACHE_TTL_SECONDS
 )

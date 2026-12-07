@@ -250,8 +250,6 @@ def _collect_existing_modes(root_path: Path, allowed_path: Path) -> dict[Path, i
         relative_child_path = allowed_path / child_path.relative_to(root_path)
         if _relative_path_is_ignored(relative_child_path):
             continue
-        # Existing symlinks are never transferred; _validate_source_tree
-        # rejects any change to them.
         if child_path.is_symlink():
             continue
         if not child_path.is_file() and not child_path.is_dir():

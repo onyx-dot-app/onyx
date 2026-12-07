@@ -67,13 +67,10 @@ def get_tools(
     query = select(Tool)
 
     if only_connected_mcp:
-        # Keep tools that either:
-        # 1. Don't have an MCP server (mcp_server_id IS NULL) - Non-MCP tools
-        # 2. Have an MCP server that is connected - Connected MCP tools
         query = query.outerjoin(MCPServer, Tool.mcp_server_id == MCPServer.id).where(
             or_(
-                Tool.mcp_server_id.is_(None),  # Non-MCP tools (built-in, custom)
-                MCPServer.status == MCPServerStatus.CONNECTED,  # MCP tools connected
+                Tool.mcp_server_id.is_(None),
+                MCPServer.status == MCPServerStatus.CONNECTED,
             )
         )
 
@@ -100,7 +97,6 @@ def get_builtin_tool(
     """
     Retrieves a built-in tool from the database based on the tool type.
     """
-    # local import to avoid circular import. DB layer should not depend on tools layer.
     from onyx.tools.built_in_tools import BUILT_IN_TOOL_MAP
 
     tool_id = next(

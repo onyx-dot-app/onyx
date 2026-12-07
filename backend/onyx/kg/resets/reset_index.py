@@ -30,7 +30,6 @@ def reset_full_kg_index__commit(db_session: Session) -> None:
     delete_all_kg_relationship_types_extraction_staging__no_commit(db_session)
     disable_kg_processing_for_all_connectors__no_commit(db_session)
 
-    # Only reset grounded entity types
     deactivate_grounded_entity_types__no_commit(db_session)
 
     reset_all_document_kg_stages(db_session)

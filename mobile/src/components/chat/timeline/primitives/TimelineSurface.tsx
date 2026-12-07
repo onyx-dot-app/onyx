@@ -1,5 +1,3 @@
-// Tint/error background + rounded corners for a step body. Hover + `transition-colors` dropped (no
-// touch hover; RN has no CSS transitions). `TimelineSurfaceBackground` reused from the contract.
 import React, { type ReactNode } from "react";
 import { View } from "react-native";
 

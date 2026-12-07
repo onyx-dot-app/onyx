@@ -72,59 +72,47 @@ def _initializer(
 
     logger.info("Initializing spawned worker child process.")
 
-    # adopt orphans (e.g. Chromium helpers) instead of leaking zombies to PID 1,
-    # and drain them even when a watchdog cancels this child with SIGTERM
     become_child_subreaper()
     install_sigterm_drain()
 
-    # 1. Get tenant_id from args or fallback to default
     tenant_id = POSTGRES_DEFAULT_SCHEMA
     for arg in reversed(args):
         if isinstance(arg, str) and arg.startswith(TENANT_ID_PREFIX):
             tenant_id = arg
             break
 
-    # 2. Set the tenant context before running anything
     token = CURRENT_TENANT_ID_CONTEXTVAR.set(tenant_id)
 
-    # Reset the engine in the child process
     SqlEngine.reset_engine()
 
-    # Optionally set a custom app name for database logging purposes
     SqlEngine.set_app_name(POSTGRES_CELERY_WORKER_INDEXING_CHILD_APP_NAME)
 
-    # Initialize a new engine with desired parameters
     SqlEngine.init_engine(
         pool_size=4, max_overflow=12, pool_recycle=60, pool_pre_ping=True
     )
 
-    # The parent worker reports this container; the child only delivers its counters.
     start_telemetry("indexing", report_process=False)
-    # Nothing scrapes this process: the worker serves its metrics.
     start_relay_writer()
 
-    # Proceed with executing the target function
     try:
         return func(*args, **kwargs)
     except SimpleJobException as e:
         logger.exception("SimpleJob raised a SimpleJobException")
         error_msg = traceback.format_exc()
-        queue.put(error_msg)  # Send the exception to the parent process
+        queue.put(error_msg)
 
-        sys.exit(e.code)  # use the given exit code
+        sys.exit(e.code)
     except Exception:
         logger.exception("SimpleJob raised an exception")
         error_msg = traceback.format_exc()
-        queue.put(error_msg)  # Send the exception to the parent process
+        queue.put(error_msg)
 
-        sys.exit(255)  # use 255 to indicate a generic exception
+        sys.exit(255)
     finally:
         stop_relay_writer()
-        # Bounded: the child exits after at most this wait, delivered or not.
         stop_telemetry(flush_timeout=EXIT_FLUSH_SECONDS)
         CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
 
-        # os._exit entrypoints skip this finally and drain themselves
         reaped = reap_children_before_exit()
         if reaped:
             logger.info("Spawned worker child reaped %s orphaned processes.", reaped)
@@ -218,7 +206,7 @@ class SimpleJob(BaseModel):
 
         """Retrieve exception from the multiprocessing queue if available."""
         if self._exception is None and self.queue and not self.queue.empty():
-            self._exception = self.queue.get()  # Get exception from queue
+            self._exception = self.queue.get()
 
         return (
             self._exception or f"Job with ID '{self.id}' did not report an exception."
@@ -260,8 +248,6 @@ class SimpleJobClient:
         job_id = self.job_id_counter
         self.job_id_counter += 1
 
-        # this approach allows us to always "spawn" a new process regardless of
-        # get_start_method's current setting
         ctx = mp.get_context("spawn")
         queue = ctx.Queue()
         process = ctx.Process(

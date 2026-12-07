@@ -48,7 +48,7 @@ class ConfluenceCloudOAuth:
 
         email: str
         user_id: uuid.UUID | None = None
-        redirect_on_success: str | None  # Where to send the user if OAuth flow succeeds
+        redirect_on_success: str | None
 
     class TokenResponse(BaseModel):
         access_token: str
@@ -74,7 +74,6 @@ class ConfluenceCloudOAuth:
 
     # All read scopes per https://developer.atlassian.com/cloud/confluence/scopes-for-oauth-2-3LO-and-forge-apps/
     CONFLUENCE_OAUTH_SCOPE = (
-        # classic scope
         "read:confluence-space.summary%20"
         "read:confluence-props%20"
         "read:confluence-content.all%20"
@@ -85,9 +84,8 @@ class ConfluenceCloudOAuth:
         "read:space:confluence%20"
         "readonly:content.attachment:confluence%20"
         "search:confluence%20"
-        # granular scope
-        "read:attachment:confluence%20"  # possibly unneeded unless calling v2 attachments api
-        "read:content-details:confluence%20"  # for permission sync
+        "read:attachment:confluence%20"
+        "read:content-details:confluence%20"
         "offline_access"
     )
 
@@ -169,15 +167,9 @@ def confluence_oauth_callback(
 
     cache = get_cache_backend(tenant_id=tenant_id)
 
-    # recover the state
-    padded_state = state + "=" * (
-        -len(state) % 4
-    )  # Add padding back (Base64 decoding requires padding)
-    uuid_bytes = base64.urlsafe_b64decode(
-        padded_state
-    )  # Decode the Base64 string back to bytes
+    padded_state = state + "=" * (-len(state) % 4)
+    uuid_bytes = base64.urlsafe_b64decode(padded_state)
 
-    # Convert bytes back to a UUID
     oauth_uuid = uuid.UUID(bytes=uuid_bytes)
     oauth_uuid_str = str(oauth_uuid)
 
@@ -205,7 +197,6 @@ def confluence_oauth_callback(
         else:
             redirect_uri = ConfluenceCloudOAuth.DEV_REDIRECT_URI
 
-        # Exchange the authorization code for an access token
         response = requests.post(
             ConfluenceCloudOAuth.TOKEN_URL,
             headers={"Content-Type": "application/x-www-form-urlencoded"},
@@ -259,7 +250,6 @@ def confluence_oauth_callback(
     finally:
         cache.delete(r_key)
 
-    # return the result
     return JSONResponse(
         content={
             "success": True,
@@ -300,7 +290,6 @@ def confluence_oauth_accessible_resources(
     access_token = credential_dict["confluence_access_token"]
 
     try:
-        # Exchange the authorization code for an access token
         response = requests.get(
             ConfluenceCloudOAuth.ACCESSIBLE_RESOURCE_URL,
             headers={
@@ -313,7 +302,6 @@ def confluence_oauth_accessible_resources(
         response.raise_for_status()
         accessible_resources_data = response.json()
 
-        # Validate the list of AccessibleResources
         try:
             accessible_resources = [
                 ConfluenceCloudOAuth.AccessibleResources(**resource)
@@ -330,7 +318,6 @@ def confluence_oauth_accessible_resources(
             },
         )
 
-    # return the result
     return JSONResponse(
         content={
             "success": True,
@@ -390,7 +377,6 @@ def confluence_oauth_finalize(
             },
         )
 
-    # return the result
     return JSONResponse(
         content={
             "success": True,

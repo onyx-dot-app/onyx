@@ -28,13 +28,10 @@ class OneDriveConnectorConfig(
     excluded_paths: Annotated[
         list[str] | None, FieldPolicy(FieldClass.SCOPE, scope=ScopeExclude())
     ] = None
-    # Changes the access list of indexed documents.
     treat_organization_link_as_public: Annotated[
         bool, FieldPolicy(FieldClass.BEHAVIOR)
     ] = False
 
-    # Blank entries are skipped. A list of only blanks fails the "Find
-    # selected users" check, as the design's row says.
     @field_validator("users")
     @classmethod
     def _users_are_emails(cls, value: list[str] | None) -> list[str] | None:

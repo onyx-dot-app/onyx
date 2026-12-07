@@ -129,7 +129,6 @@ def test_model_search_matches_unloaded_models(new_admin_user: DATestUser) -> Non
         "zz-needle-beta",
     }
 
-    # LIKE metacharacters in the query are literal, not wildcards.
     assert (
         _model_page(new_admin_user, provider.id, query="%")["model_configurations"]
         == []
@@ -155,8 +154,6 @@ def test_model_page_denied_without_provider_access(
 def test_admin_listing_pages_models_only_when_asked(
     new_admin_user: DATestUser,
 ) -> None:
-    # Enough named models for one full page plus EXTRA_MODEL_COUNT past it,
-    # with the default sorting after all of them.
     model_names = [
         f"admin-model-{i:05d}"
         for i in range(LLM_PROVIDER_MODEL_PAGE_SIZE + EXTRA_MODEL_COUNT)
@@ -183,7 +180,6 @@ def test_admin_listing_pages_models_only_when_asked(
 
     paged = admin_listing("?page_models=true")
     names = [mc["name"] for mc in paged["model_configurations"]]
-    # The first page plus the pinned workspace default, which sorts last.
     assert len(names) == LLM_PROVIDER_MODEL_PAGE_SIZE + 1
     assert "zzz-admin-default" in names
     assert paged["next_model_configuration_offset"] == LLM_PROVIDER_MODEL_PAGE_SIZE

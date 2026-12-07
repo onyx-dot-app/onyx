@@ -34,12 +34,8 @@ class OAuthClaimsSnapshot(BaseModel):
     oauth_name: str | None = None
     id_token_claims: dict[str, Any] | None = None
     userinfo: dict[str, Any] | None = None
-    # Directory profile fetched from the provider API (e.g. Microsoft Graph
-    # for Entra ID); None when the provider has no directory API integration.
     directory_profile: dict[str, Any] | None = None
     directory_source: str | None = None
-    # The resolved profile actually used for prompt enrichment / placeholders
-    # (claim-mapped across all captured sources), as {label: value}.
     resolved_profile: dict[str, str] | None = None
     token_meta: dict[str, Any] | None = None
 

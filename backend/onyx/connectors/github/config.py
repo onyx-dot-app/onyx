@@ -31,7 +31,6 @@ class GithubConnectorConfig(ConnectorConfig):
     include_prs: Annotated[bool, _DOCUMENT_TYPE_TOGGLE] = True
     include_issues: Annotated[bool, _DOCUMENT_TYPE_TOGGLE] = False
     include_files: Annotated[bool, _DOCUMENT_TYPE_TOGGLE] = False
-    # File document ids contain the branch.
     branch: Annotated[str | None, FieldPolicy(FieldClass.IDENTITY)] = None
 
     @field_validator("repo_owner", mode="before")
@@ -39,8 +38,6 @@ class GithubConnectorConfig(ConnectorConfig):
     def _strip_owner(cls, value: Any) -> Any:
         return value.strip() if isinstance(value, str) else value
 
-    # A list with no names (blank, or only commas) means every repository, as
-    # in the connector.
     @field_validator("repositories", mode="before")
     @classmethod
     def _no_names_to_none(cls, value: Any) -> Any:
@@ -48,8 +45,6 @@ class GithubConnectorConfig(ConnectorConfig):
             return value
         return value.strip() if parse_repository_names(value) else None
 
-    # The connector reads repo_owner/name, so a name with an owner reads
-    # owner/owner/name, which GitHub never finds.
     @field_validator("repositories")
     @classmethod
     def _names_have_no_owner(cls, value: str | None) -> str | None:
@@ -57,7 +52,6 @@ class GithubConnectorConfig(ConnectorConfig):
             raise field_format_error(REPOSITORY_OWNER_ERROR)
         return value
 
-    # A blank value means the default branch, as in the connector.
     @field_validator("branch", mode="before")
     @classmethod
     def _strip_blank_to_none(cls, value: Any) -> Any:

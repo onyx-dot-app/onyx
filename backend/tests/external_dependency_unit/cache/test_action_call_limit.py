@@ -11,7 +11,6 @@ from onyx.tools.models import ToolCallException
 
 
 def test_the_call_past_the_limit_is_refused(cache: CacheBackend) -> None:
-    # A minute no other test uses, so the counter starts empty.
     minute = 10_000_000 + uuid4().int % 1_000_000
     key = f"action_calls:{minute}"
     try:

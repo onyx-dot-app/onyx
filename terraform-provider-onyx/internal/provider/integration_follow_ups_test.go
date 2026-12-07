@@ -14,8 +14,6 @@ import (
 	"github.com/onyx-dot-app/onyx/terraform-provider-onyx/internal/client"
 )
 
-// followUpCalls runs applyFollowUps for a new shared MCP integration that
-// Onyx created turned on, and returns the requests in order.
 func followUpCalls(t *testing.T, enabled bool) []string {
 	t.Helper()
 	return followUpCallsWith(t, enabled, map[string]string{"api_key": "k"}, false)

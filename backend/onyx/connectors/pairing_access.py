@@ -53,9 +53,6 @@ def validate_pairing_access(
                 OnyxErrorCode.INVALID_INPUT,
                 "A restricted connector needs at least one data-access group.",
             )
-        # The search filter can hide a restricted pair's chunks only when they
-        # carry cc_pair_ids. A pair that is already restricted keeps working
-        # while a new primary index runs its backfill.
         if (
             current_access_type != AccessType.SYNC_RESTRICTED
             and not is_cc_pair_ids_backfill_complete(db_session)

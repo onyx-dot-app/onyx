@@ -65,8 +65,6 @@ interface CredentialFieldProps {
  */
 function useCheckboxIcon(name: string, label: string): IconFunctionComponent {
   return useMemo(() => {
-    // The label names the visible checkbox; the wrapping <label> only names
-    // its hidden native input.
     function CheckboxIcon() {
       return <InputCheckboxField name={name} aria-label={label} />;
     }
@@ -85,7 +83,6 @@ function CredentialField({
   const t = useTranslations("admin");
   const copy = useCredentialFieldCopy(source)(fieldKey, field);
   const label = copy.title;
-  // The Formik path; the spec key stays the copy and test id.
   const name: string = namePrefix ? `${namePrefix}.${fieldKey}` : fieldKey;
   const checkboxIcon = useCheckboxIcon(name, label);
 
@@ -134,8 +131,6 @@ function CredentialField({
     );
   }
 
-  // The checkbox stands in for the icon, left of the title. The label around
-  // it hands a click on the title or description to the checkbox.
   if (field.kind === "checkbox") {
     return (
       <Label>
@@ -171,8 +166,6 @@ function CredentialField({
       : field.displayName === "personalAccessToken"
         ? t("credentials.create.personalAccessTokenField.placeholder")
         : undefined;
-  // The account email pairs with an API token, so it says which account,
-  // under the input.
   const subDescription =
     field.displayName === "accountEmail"
       ? t("credentials.create.accountEmailField.subDescription")
@@ -183,8 +176,6 @@ function CredentialField({
         : undefined;
 
   return (
-    // The field name ties the label to the input's id and shows the field's
-    // Formik error under it.
     <InputVertical
       withLabel={name}
       title={label}
@@ -272,8 +263,6 @@ export function CredentialFileField({
     const pick = ++latestPickRef.current;
     const isLatest = () => pick === latestPickRef.current;
     setFileError(null);
-    // Until the new file is checked and read, the field holds no file, so
-    // nothing can send the previous one under the new name.
     setPickedFile(null);
     void helpers.setValue(null);
     if (!file) return;
@@ -360,7 +349,6 @@ export function CredentialFieldsRenderer({
     ? (getIn(values, namePrefix) ?? {})
     : values;
 
-  // Switching auth method drops the fields only the other methods use.
   function handleAuthMethodChange(newMethod: string) {
     const kept = new Set(
       methods?.find((method) => method.value === newMethod)?.fields
@@ -399,7 +387,6 @@ export function CredentialFieldsRenderer({
           <Tabs.Content key={method.value} value={method.value}>
             <Section alignItems="stretch" gap={4}>
               {method.ownSetup && renderOwnSetup?.(method)}
-              {/* A method with nothing to fill in explains itself instead. */}
               {method.fields.length === 0 && method.description && (
                 <MessageCard
                   variant="info"

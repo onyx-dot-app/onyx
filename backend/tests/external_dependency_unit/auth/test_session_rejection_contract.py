@@ -62,7 +62,6 @@ def _session_set_cookies(response: httpx.Response) -> list[str]:
 async def _assert_clears_session_cookie(response: httpx.Response) -> None:
     session_cookies = _session_set_cookies(response)
     assert len(session_cookies) == 1
-    # Identical to the cookie /auth/logout sends.
     logout_response = await cookie_transport.get_logout_response()
     assert session_cookies[0] == logout_response.headers["set-cookie"]
     attributes = [part.strip() for part in session_cookies[0].split(";")]
@@ -79,7 +78,6 @@ async def _expired_session_token(user: User) -> AsyncIterator[str]:
     redis = get_raw_redis_client()
     redis_key = REDIS_AUTH_KEY_PREFIX + token
     try:
-        # Push the logical expiry into the past; the physical key stays put.
         raw_value = cast(bytes | None, redis.get(redis_key))
         assert raw_value is not None
         data = json.loads(raw_value)
@@ -109,7 +107,6 @@ async def test_expired_session_yields_403_with_expired_code(
 
     assert response.status_code == 403
     assert response.json()["error_code"] == "SESSION_EXPIRED"
-    # The cookie stays for the grace window so other tabs can name the reason.
     assert _session_set_cookies(response) == []
 
 

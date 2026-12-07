@@ -44,7 +44,6 @@ export function InputList({
       e.preventDefault();
       const trimmedValue = inputValue.trim();
 
-      // Avoid duplicates
       if (!values.includes(trimmedValue)) {
         onChange([...values, trimmedValue]);
       }

@@ -221,7 +221,6 @@ export default function CustomizeSkillPage({
           ? t("ownerYou")
           : t("ownerEmail", { email: skill.owner?.email ?? "" }),
         version: skill.current_version_number ?? 1,
-        // The live version needs its own words only when it is not this one.
         published:
           skill.published_version_number === null ||
           skill.published_version_number === skill.current_version_number
@@ -233,8 +232,6 @@ export default function CustomizeSkillPage({
       })
     : undefined;
 
-  // The header's Uninstall shows only for an installed skill the user can
-  // turn off; the menu offers it for every other skill the user can delete.
   const shown = listed ?? skill;
   const headerUninstalls =
     shown !== undefined && shown.can_toggle && enablement.enabledOf(shown);
@@ -268,8 +265,6 @@ export default function CustomizeSkillPage({
         {
           value: "overview",
           label: t("tabs.overview"),
-          // Overview shows who gets the skill and its SKILL.md, after a
-          // warning when another skill keeps its name.
           content: (
             <Section gap={2} alignItems="stretch" height="auto">
               {skill.name_in_use && (
@@ -346,7 +341,6 @@ export default function CustomizeSkillPage({
                 name={skill.name}
                 {...(olderContents ?? {
                   description: skill.description,
-                  // A viewer may run the published version, not the current one.
                   versionNumber: canEdit ? skill.current_version_number : null,
                   instructions,
                   files,
@@ -399,12 +393,9 @@ export default function CustomizeSkillPage({
         isPlugin ||
         list.isLoading ||
         (canEdit && detail.isLoading) ||
-        // A skill made a moment ago can be missing from a stale list.
         (list.data !== undefined && !listed && list.isValidating)
       }
       error={
-        // A failed background refresh keeps the loaded page, and an open
-        // editor with it.
         (list.error && !list.data) ||
         (detail.error && !detail.data) ||
         (list.data && !listed && !list.isValidating)
@@ -427,7 +418,6 @@ export default function CustomizeSkillPage({
             <SkillInstallButton
               skill={listed ?? skill}
               enablement={enablement}
-              // Uninstall deletes a skill the user can delete.
               onUninstall={
                 skill.can_delete ? () => removeModal.toggle(true) : undefined
               }

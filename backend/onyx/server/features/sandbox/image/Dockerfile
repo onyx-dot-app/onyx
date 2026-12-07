@@ -4,19 +4,10 @@
 # User-shared sandbox: one pod per user, sessions created via kubectl exec.
 # See ../README.md, "Sandbox Image Design Notes", for image-layer rationale.
 
-# Registry prefix for base images. Defaults to Docker Hub; CI overrides this to
-# the ECR pull-through cache
-# (<account>.dkr.ecr.us-east-2.amazonaws.com/docker-hub) to avoid Docker Hub
-# rate limits.
 ARG BASE_IMAGE_REGISTRY=docker.io
 
-# bun binary source. Pinned via the registry prefix in its own stage because
-# buildx rejects variable expansion directly in `COPY --from=` — the ARG is
-# only expandable in a FROM.
 FROM ${BASE_IMAGE_REGISTRY}/oven/bun:1.3.14@sha256:e10577f0db68676a7024391c6e5cb4b879ebd17188ab750cf10024a6d700e5c4 AS bun_source
 
-# Node.js source. The final image is Python-based, but the sandbox still needs
-# Node/npm/npx for MCP commands and skill-runtime packages.
 FROM ${BASE_IMAGE_REGISTRY}/library/node:24-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4 AS node_source
 ARG NPM_VERSION=11.17.0
 RUN --mount=type=secret,id=build_ca_bundle,mode=0444 \
@@ -25,8 +16,6 @@ RUN --mount=type=secret,id=build_ca_bundle,mode=0444 \
     npm cache clean --force && \
     rm -rf /root/.npm
 
-# GitHub CLI (gh): downloaded + checksum-verified in its own stage (arch-matched
-# via buildx's TARGETARCH) so only the binary lands in the final image.
 FROM node_source AS gh_source
 ARG GH_CLI_VERSION=2.94.0
 ARG TARGETARCH
@@ -45,9 +34,6 @@ RUN --mount=type=secret,id=build_ca_bundle,mode=0444 \
     tar -xzf "${tarball}"; \
     install -m 0755 "gh_${GH_CLI_VERSION}_linux_${arch}/bin/gh" /usr/local/bin/gh
 
-# Every OS package the sandbox ships, in its own stage: the audit gate builds
-# this stage alone and scans it, so an apt install belongs here, never in the
-# runtime stage below.
 FROM ${BASE_IMAGE_REGISTRY}/library/python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS os
 
 # Set ENABLE_SKILLS=false in dev/CI to skip skill-runtime deps (LibreOffice,
@@ -57,9 +43,6 @@ FROM ${BASE_IMAGE_REGISTRY}/library/python:3.13-slim@sha256:168d3a5d10f2152f8e8d
 ARG ENABLE_SKILLS=true
 ARG ENABLE_BROWSER=true
 
-# firewall-init.sh needs: iptables (egress lockdown), ca-certificates (trust
-# store), gosu (legacy, not currently invoked). setpriv ships with util-linux in
-# the python:3.13-slim base.
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     curl \
     git \
@@ -94,8 +77,6 @@ RUN if [ "$ENABLE_SKILLS" = "true" ]; then \
     && rm -rf /var/lib/apt/lists/*; \
     fi
 
-# Chrome for Testing has an independent security release cadence from Debian.
-# Keep its dependencies and inventory in the audited OS stage.
 RUN if [ "$ENABLE_BROWSER" = "true" ]; then \
     apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     libasound2t64 \
@@ -151,7 +132,6 @@ RUN --mount=type=secret,id=build_ca_bundle,mode=0444 \
     rm -rf /root/.npm; \
     fi
 
-# Reconcile UID/GID 1000 with whatever the base image already ships with.
 RUN EXISTING_USER=$(id -nu 1000 2>/dev/null || echo ""); \
     EXISTING_GROUP=$(getent group 1000 | cut -d: -f1 2>/dev/null || echo ""); \
     if [ -n "$EXISTING_GROUP" ] && [ "$EXISTING_GROUP" != "sandbox" ]; then \
@@ -186,12 +166,6 @@ RUN --mount=type=secret,id=build_ca_bundle,mode=0444 \
 ENV PATH="/workspace/.venv/bin:${PATH}"
 ENV PYTHONPATH="/workspace"
 
-# pptxgenjs: from-scratch deck generation. lucide-static/@tabler/icons: plain
-# .svg icon files + sharp as rasterizer, for the pptx skill's scripts/icon.js.
-# sharp pulls its per-arch prebuilt libvips binary via optionalDependencies
-# (@img/sharp-linux-x64 / @img/sharp-linux-arm64, no install scripts); the
-# smoke test fails the build if the native binary didn't resolve for the
-# target arch, and verifies one known SVG exists from each icon package.
 RUN --mount=type=secret,id=build_ca_bundle,mode=0444 \
     if [ -f /run/secrets/build_ca_bundle ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/build_ca_bundle; fi && \
     if [ "$ENABLE_SKILLS" = "true" ]; then \
@@ -201,12 +175,9 @@ RUN --mount=type=secret,id=build_ca_bundle,mode=0444 \
     rm -rf /root/.npm; \
     fi
 
-# bun copied from the binary-source stage defined at the top of this file.
 COPY --from=bun_source /usr/local/bin/bun /usr/local/bin/bun
 COPY --from=gh_source /usr/local/bin/gh /usr/local/bin/gh
 
-# Default gh config for the sandbox user: HTTPS git remotes (the proxy is
-# HTTP/HTTPS only, so SSH is unreachable) and no interactive prompts.
 RUN mkdir -p /home/sandbox/.config/gh \
     && printf 'git_protocol: https\nprompt: disabled\n' \
     > /home/sandbox/.config/gh/config.yml \
@@ -220,7 +191,6 @@ RUN --mount=type=secret,id=build_ca_bundle,mode=0444 \
     curl -fsSL -o /tmp/opencode-install.sh https://opencode.ai/install && \
     bash /tmp/opencode-install.sh --version "${OPENCODE_VERSION}" --no-modify-path && \
     rm /tmp/opencode-install.sh
-# OpenCode installs this SDK in each config directory during cold initialization.
 RUN --mount=type=secret,id=build_ca_bundle,mode=0444 \
     if [ -f /run/secrets/build_ca_bundle ]; then \
         export NODE_EXTRA_CA_CERTS=/run/secrets/build_ca_bundle; \
@@ -233,7 +203,6 @@ RUN --mount=type=secret,id=build_ca_bundle,mode=0444 \
         cp -a /workspace/templates/opencode/package.json \
             /workspace/templates/opencode/package-lock.json "$config_dir/" || exit 1; \
     done
-# Pre-warm Bun's tarball cache so per-session installs hit a local store.
 RUN --mount=type=secret,id=build_ca_bundle,mode=0444 \
     cd /workspace/templates/outputs/web && \
     if [ -f /run/secrets/build_ca_bundle ]; then \
@@ -245,8 +214,6 @@ RUN --mount=type=secret,id=build_ca_bundle,mode=0444 \
 USER root
 
 ENV PATH="/home/sandbox/.opencode/bin:${PATH}"
-# Onyx provides an explicit gateway provider and model catalog, so OpenCode
-# does not need to refresh the generic models.dev catalog at runtime.
 ENV OPENCODE_DISABLE_MODELS_FETCH=1
 
 COPY --exclude=__pycache__ sandbox_daemon/ /workspace/sandbox_daemon/
@@ -264,7 +231,6 @@ RUN --mount=type=secret,id=build_ca_bundle,mode=0444 \
 COPY entrypoint.sh /workspace/entrypoint.sh
 COPY sidecar-entrypoint.sh /workspace/sidecar-entrypoint.sh
 
-# Egress proxy bootstrap, run as the initContainer command / compose entrypoint.
 COPY firewall-init.sh /workspace/firewall-init.sh
 RUN chmod +x /workspace/firewall-init.sh
 
@@ -282,7 +248,6 @@ RUN chown -R sandbox:sandbox /workspace
 USER sandbox
 WORKDIR /workspace
 
-# 3000: Next.js dev server, 4096: opencode serve, 8731: push daemon
 EXPOSE 3000 4096 8731
 
 ENTRYPOINT ["/workspace/entrypoint.sh"]

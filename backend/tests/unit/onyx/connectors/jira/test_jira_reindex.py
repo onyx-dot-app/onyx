@@ -103,5 +103,4 @@ def test_cloud_bulk_fetch_account_error_fails_the_run(
 
     with pytest.raises(JiraApiError):
         list(jira_connector.reindex(_failures(doc_ids)))
-    # The batch error stops the run; no per-key retries.
     assert mock_source_operations.bulk_fetch_issues.call_count == 1

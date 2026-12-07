@@ -268,7 +268,6 @@ def test_deny_keeps_the_skill_private(
     skill = SkillManager.create_custom(owner)
     SkillManager.publish(skill.id, owner)
     version_id = _version_id(skill.id, 1, owner)
-    # An admin reads the request of a private skill before a decision.
     preview = SkillManager.preview_version(skill.id, version_id, admin_user)
     assert preview.description == skill.description
 

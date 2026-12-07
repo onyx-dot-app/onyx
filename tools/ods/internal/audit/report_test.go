@@ -46,7 +46,6 @@ func TestRenderSARIF(t *testing.T) {
 		t.Errorf("driver name = %v", driver["name"])
 	}
 
-	// Each rule carries the title and the score GitHub ranks alerts by.
 	rules := map[string]map[string]any{}
 	for _, r := range driver["rules"].([]any) {
 		rm := r.(map[string]any)
@@ -74,7 +73,6 @@ func TestRenderSARIF(t *testing.T) {
 		t.Fatalf("want 3 results, got %d", len(results))
 	}
 
-	// Critical -> error, moderate -> warning, low -> note.
 	levels := map[string]string{}
 	for _, r := range results {
 		rm := r.(map[string]any)
@@ -90,7 +88,6 @@ func TestRenderSARIF(t *testing.T) {
 		t.Errorf("low level = %q, want note", levels["GHSA-low"])
 	}
 
-	// Location present when manifest is set.
 	for _, r := range results {
 		rm := r.(map[string]any)
 		if rm["ruleId"] == "GHSA-crit" {
@@ -159,7 +156,7 @@ func TestParseFormats(t *testing.T) {
 		"   ":             {"text"},
 		"sarif":           {"sarif"},
 		"SARIF, Text":     {"sarif", "text"},
-		"text,sarif,text": {"text", "sarif"}, // de-duped, order preserved
+		"text,sarif,text": {"text", "sarif"},
 		",json,":          {"json"},
 	}
 	for in, want := range cases {
@@ -179,7 +176,6 @@ func TestRenderReportRouting(t *testing.T) {
 		t.Fatalf("renderReport: %v", err)
 	}
 
-	// stdout is pure SARIF.
 	var doc map[string]any
 	if err := json.Unmarshal(stdout.Bytes(), &doc); err != nil {
 		t.Fatalf("stdout is not valid SARIF JSON: %v\n%s", err, stdout.String())
@@ -233,8 +229,6 @@ func TestRenderReportRejectsUnknownFormat(t *testing.T) {
 }
 
 func TestRunbookShownOnlyWhenBlocking(t *testing.T) {
-	// A realistic blocking finding carries an ecosystem (blockingFindings copies
-	// the full finding), which the runbook threads into the example command.
 	blocking := Finding{ID: "GHSA-crit", Ecosystem: "npm", Package: "a", Version: "1.0.0", Severity: SeverityCritical}
 	res := &Result{Findings: []Finding{blocking}, Blocking: []Finding{blocking}}
 
@@ -253,7 +247,6 @@ func TestRunbookShownOnlyWhenBlocking(t *testing.T) {
 		t.Errorf("runbook header missing:\n%s", out)
 	}
 
-	// No blocking findings -> no runbook.
 	nonBlocking := &Result{Findings: []Finding{{ID: "GHSA-low", Severity: SeverityLow, Ecosystem: "npm", Package: "c"}}}
 	var buf bytes.Buffer
 	if err := renderText(&buf, nonBlocking); err != nil {
@@ -286,9 +279,9 @@ func TestBlockingFindings(t *testing.T) {
 func TestDedupeFindings(t *testing.T) {
 	in := []Finding{
 		{ID: "GHSA-x", Ecosystem: "npm", Package: "a", Version: "1.0.0"},
-		{ID: "GHSA-x", Ecosystem: "npm", Package: "a", Version: "1.0.0"}, // dup (e.g. root + web bun.lock)
-		{ID: "GHSA-x", Ecosystem: "npm", Package: "a", Version: "1.0.1"}, // different version -> kept
-		{ID: "ghsa-x", Ecosystem: "NPM", Package: "a", Version: "1.0.0"}, // case-insensitive dup
+		{ID: "GHSA-x", Ecosystem: "npm", Package: "a", Version: "1.0.0"},
+		{ID: "GHSA-x", Ecosystem: "npm", Package: "a", Version: "1.0.1"},
+		{ID: "ghsa-x", Ecosystem: "NPM", Package: "a", Version: "1.0.0"},
 	}
 	out := dedupeFindings(in)
 	if len(out) != 2 {

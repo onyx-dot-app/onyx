@@ -79,16 +79,12 @@ _TENANT_SET_KEY = "sandbox_fair_use:running"
 _NON_PAYING_SET_KEY = "sandbox_fair_use:non_paying"
 _STARTING_PREFIX = "sandbox_fair_use:starting:"
 _TENANT_LOCK = "sandbox_fair_use:tenant_lock"
-# Longer than any start (placement retries, a container start and its lock
-# wait), so a start in progress counts until its record exists.
 START_MARK_SECONDS = 600
 _LOCK_LEASE_SECONDS = 60
 _LOCK_WAIT_SECONDS = 15.0
 _MAX_MEMBERS = 100_000
 _CONTAINER_SEEN_PREFIX = "sandbox_fair_use:container_seen:"
-# Three container sweeps (every 10 min): one missed sweep keeps the mark.
 _CONTAINER_SEEN_SECONDS = 1800
-# A record with activity this recent counts before the first sweep sees it.
 _CONTAINER_RECORD_COUNTS_SECONDS = (
     SANDBOX_HARNESS_IDLE_TIMEOUT_SECONDS + START_MARK_SECONDS
 )
@@ -194,9 +190,6 @@ class _Liveness:
         if tenant_cache.exists(_STARTING_PREFIX + str(sandbox_id)):
             return True
         record = get_container_record(tenant_cache, sandbox_id)
-        # A record has no TTL and outlives a pod that Kubernetes deleted: it
-        # counts while the container sweep sees its container, or while its
-        # activity is recent.
         if record is not None and (
             self._now - record.last_active < _CONTAINER_RECORD_COUNTS_SECONDS
             or tenant_cache.exists(_CONTAINER_SEEN_PREFIX + str(sandbox_id))
@@ -318,7 +311,6 @@ def _record_start(
     if plan.tier is SandboxTier.NON_PAYING:
         shared_cache.set_add(_NON_PAYING_SET_KEY, member)
     else:
-        # A tenant that started paying: its sandbox leaves the non-paying set.
         shared_cache.set_remove(_NON_PAYING_SET_KEY, member)
 
 

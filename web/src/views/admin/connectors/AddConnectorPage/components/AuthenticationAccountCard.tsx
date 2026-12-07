@@ -128,8 +128,6 @@ export default function AuthenticationAccountCard({
     : null;
 
   const failedToRun: boolean = checkReport?.run_status === "failed_to_run";
-  // What the server holds, and what the select shows: group edits stay
-  // local until focus leaves the group picker.
   const [savedSharing, setSavedSharing] = useState<ShareAccountFormValues>(() =>
     shareAccountValues(credential)
   );
@@ -138,7 +136,6 @@ export default function AuthenticationAccountCard({
   const hasUnsavedSharing: boolean =
     JSON.stringify(sharing) !== JSON.stringify(savedSharing);
 
-  // A refetch (e.g. someone else changed it) shows, unless an edit is open.
   const serverSharing: string = JSON.stringify({
     admin_public: credential.admin_public,
     groups: credential.groups ?? [],
@@ -148,19 +145,13 @@ export default function AuthenticationAccountCard({
     const next = shareAccountValues(JSON.parse(serverSharing));
     setSavedSharing(next);
     setSharing(next);
-    // Only a new server value resets the select.
   }, [serverSharing]);
 
-  // A rename shows at once, until the list refetch brings the stored name.
   const [pendingName, setPendingName] = useState<string | null>(null);
   useEffect(() => {
     setPendingName(null);
   }, [credential.name]);
 
-  // Sharing and the name save through one route, one save at a time, without
-  // locking the controls: a change made while a save runs waits, and the
-  // waiting changes merge, so only the latest of each is sent next. Saves
-  // therefore land in order, and only the newest decides what shows.
   const savedSharingRef = useRef<ShareAccountFormValues>(savedSharing);
   const saveInFlightRef = useRef<boolean>(false);
   const queuedSaveRef = useRef<{
@@ -170,7 +161,6 @@ export default function AuthenticationAccountCard({
   // Group edits not yet sent: they wait for the picker's blur, so a save
   // that lands meanwhile must not replace them.
   const unsentGroupEditsRef = useRef<boolean>(false);
-  // Read fresh: a change can queue while a save is awaited.
   function waitingSave() {
     return queuedSaveRef.current;
   }
@@ -194,7 +184,6 @@ export default function AuthenticationAccountCard({
       const target = queuedSaveRef.current;
       queuedSaveRef.current = null;
       try {
-        // A rename alone sends the stored sharing, so it changes nothing else.
         const stored = await onSaveAccount({
           ...shareAccountPayload(target.sharing ?? savedSharingRef.current),
           ...(target.name !== null && { name: target.name }),
@@ -202,7 +191,6 @@ export default function AuthenticationAccountCard({
         const storedSharing = shareAccountValues(stored);
         savedSharingRef.current = storedSharing;
         setSavedSharing(storedSharing);
-        // A newer change, sent or not, keeps what the select shows.
         if (waitingSave()?.sharing == null && !unsentGroupEditsRef.current) {
           setSharing(storedSharing);
         }
@@ -216,7 +204,6 @@ export default function AuthenticationAccountCard({
         }
         if (target.sharing) toast.error(t("shareFailed.toast"));
         if (target.name !== null) {
-          // A newer rename still waiting keeps showing.
           if (waitingSave()?.name == null) setPendingName(null);
           toast.error(t("renameFailed.toast"));
         }
@@ -229,14 +216,10 @@ export default function AuthenticationAccountCard({
 
   const addedOn: string = formatDateLog(credential.time_created);
 
-  // The creator, by display name where they set one. An account with no
-  // creator shows no owner.
   const ownerName: string | null =
     credential.user_id === null
       ? null
       : (credential.user_personal_name ?? credential.user_email);
-  // The account's name, which its editors can change in place; an unnamed
-  // account shows who created it.
   const accountName: string =
     (pendingName ?? credential.name) ||
     credential.user_email ||
@@ -244,11 +227,8 @@ export default function AuthenticationAccountCard({
   const inUse: boolean = credential.usages.length > 0;
   const isOwnAccount: boolean =
     credential.is_owner ?? (user !== null && credential.user_id === user.id);
-  // Only the owner may rename the account and change its sharing; anyone it
-  // is shared with may only use it.
   const canEditAccount: boolean = isOwnAccount;
 
-  // The control beside the chevron: a caller's own, else the pick state.
   function pickControl(): React.ReactNode {
     if (action !== undefined) return action;
     if (selected) {
@@ -264,7 +244,6 @@ export default function AuthenticationAccountCard({
       );
     }
     if (selectable) {
-      // Repeats the card's own action, so it leaves the tab order.
       return (
         <Button
           prominence="tertiary"
@@ -378,8 +357,6 @@ export default function AuthenticationAccountCard({
                           prominence="internal"
                           icon={SvgTrash}
                           aria-label={t("deleteButton.label")}
-                          // Only the owner may delete the account, and the
-                          // server refuses one that connectors still use.
                           disabled={!isOwnAccount || inUse}
                           tooltip={
                             !isOwnAccount
@@ -411,7 +388,6 @@ export default function AuthenticationAccountCard({
                   ))}
                 </Section>
               </Card>
-              {/* The one place the flow edits a saved account's sharing. */}
               <>
                 <Divider paddingParallel={2} paddingPerpendicular={0} />
                 <Tooltip
@@ -424,10 +400,6 @@ export default function AuthenticationAccountCard({
                     <ShareAccountSelect
                       value={sharing}
                       onChange={(next) => {
-                        // A new audience saves now; a group edit waits for
-                        // focus to leave the group picker. "Admins & Groups"
-                        // with no group is stored as "Admins", so it waits
-                        // for its first group.
                         if (
                           next.share !== sharing.share &&
                           !(
@@ -462,8 +434,6 @@ export default function AuthenticationAccountCard({
             gap={4}
             width="full"
           >
-            {/* Stretched, and free to shrink beside the buttons, so a long
-            name is cut at the column's edge rather than widening the card. */}
             <Section
               alignItems="stretch"
               gap={0}
@@ -475,16 +445,13 @@ export default function AuthenticationAccountCard({
                 font="main-ui-action"
                 icon={getSourceMetadata(source).icon}
                 title={accountName}
-                // One line; a long name is cut, in full on hover.
                 titleMaxLines={1}
                 editable={canEditAccount}
                 editTooltip={t("renameButton.tooltip")}
-                // An empty name falls back to the creator's email.
                 onTitleChange={(name) => void saveAccount({ name })}
                 suffix={t("sourceSuffix", { source: sourceName })}
                 description={t("addedOn.label", { date: addedOn })}
               />
-              {/* One-sided padding, which Section's own padding overrides. */}
               <div className="flex flex-row gap-4 ps-5.5 pt-2">
                 <Content
                   font="secondary-body"
@@ -507,7 +474,6 @@ export default function AuthenticationAccountCard({
                   />
                 )}
               </div>
-              {/* Not `selectable`: a selected unusable account stays so. */}
               {!credential.usable && credential.refusal_reason !== null && (
                 <div className="ps-5.5 pt-2">
                   <Text font="secondary-body" color="text-03">
@@ -534,7 +500,6 @@ export default function AuthenticationAccountCard({
                 }
                 aria-expanded={detailsOpen}
                 onClick={(event) => {
-                  // Opens the details; it does not pick the account.
                   event.stopPropagation();
                   onDetailsOpenChange(!detailsOpen);
                 }}

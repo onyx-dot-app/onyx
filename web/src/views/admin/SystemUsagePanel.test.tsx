@@ -108,8 +108,6 @@ test("preserves filters while a new date range loads", async () => {
 
   const modelSelect = screen.getAllByRole("combobox")[0]!;
   await user.click(modelSelect);
-  // The trigger keeps the current label as the filter on open; clear it to
-  // list every model.
   await user.clear(modelSelect);
   const modelOption = await screen.findByRole("option", {
     name: "claude-sonnet",

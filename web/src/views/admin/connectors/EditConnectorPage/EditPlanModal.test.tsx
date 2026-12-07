@@ -55,7 +55,6 @@ test("applies with the chosen reconciliation and offers to plan again on a stale
     />
   );
 
-  // The tooltip of a disabled Apply wraps the button, so query it anew.
   const applyButton = () => screen.getByRole("button", { name: "Apply" });
   expect(applyButton()).toBeDisabled();
 
@@ -176,7 +175,6 @@ test("shows failed checks and unfinished ones as pending with the still-running 
           },
         ],
         unfinished_check_ids: ["list_permissions"],
-        // The definition alone names the check: no dry run of it is cached.
         unfinished_checks: [
           {
             capability: "doc_permission_sync",
@@ -193,7 +191,6 @@ test("shows failed checks and unfinished ones as pending with the still-running 
   expect(screen.getByText("Missing scope")).toBeVisible();
   expect(screen.getByText("List file permissions")).toBeVisible();
   expect(screen.getByText("Queued")).toBeVisible();
-  // Required tags: the restart step, the failed check and the queued check.
   expect(screen.getAllByText("Required")).toHaveLength(3);
   expect(screen.getAllByText(stillRunning)).toHaveLength(1);
 });

@@ -17,7 +17,6 @@ from tests.integration.tests.permissions._access_matrix import (
     resolve_credentials,
 )
 
-# Replaces USER_KINDS: BASIC has no distinct "holder", every STANDARD user holds it.
 BASIC_USER_KINDS: list[tuple[str, str]] = [
     ("admin", "allowed"),
     ("basic", "allowed"),
@@ -27,8 +26,6 @@ BASIC_USER_KINDS: list[tuple[str, str]] = [
     ("anonymous", "anon_denied"),
 ]
 
-# One per BASIC-gated router. Bogus ids are fine: the gate runs before the
-# handler, so an allowed caller's 404 still proves it admitted them.
 ENDPOINTS: list[Endpoint] = [
     ("GET", "/manage/credential", None),
     ("GET", "/users", None),
@@ -47,17 +44,12 @@ ENDPOINTS: list[Endpoint] = [
     ("GET", "/federated", None),
     ("GET", "/manage/indexed-sources", None),
     ("GET", "/document/document-size-info", None),
-    # BASIC + GATE 2: the gate admits anyone, update_persona_* enforces ownership.
     ("PATCH", "/persona/999999/public", {"is_public": True}),
     ("PATCH", "/persona/999999/share", {"user_ids": []}),
 ]
 
 
-# Routes on a token BASIC implies — the only HTTP-level check of the implication
-# edge. Limited to tokens the limited service account lacks: it holds write:chat
-# (⇒ read:chat), so READ_CHAT routes wouldn't be denied for it.
 IMPLIED_ENDPOINTS: list[Endpoint] = [
-    # basic ⇒ read:search
     ("GET", "/query/valid-tags", None),
 ]
 

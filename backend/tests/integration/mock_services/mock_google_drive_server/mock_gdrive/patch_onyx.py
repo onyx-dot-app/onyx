@@ -29,7 +29,6 @@ from types import ModuleType
 from typing import Any
 from unittest import mock
 
-# Module name -> a function that gives the attributes to set on that module.
 type _ModulePatch = Callable[[ModuleType], dict[str, object]]
 
 
@@ -41,8 +40,6 @@ class _RedirectedBuilder:
     """Google's ``build_from_document`` with the mock as the root URL."""
 
     def __init__(self, current: Callable[..., Any], base: str) -> None:
-        # Wrap Google's builder, not an earlier redirect, so the newest patch
-        # selects the URL.
         self.original: Callable[..., Any] = (
             current.original if isinstance(current, _RedirectedBuilder) else current
         )
@@ -52,8 +49,6 @@ class _RedirectedBuilder:
         if isinstance(service, bytes):
             service = service.decode("utf-8")
         doc = json.loads(service) if isinstance(service, str) else dict(service)
-        # Batch requests read the root URL from the document, so an
-        # api_endpoint client option would not move them.
         doc["rootUrl"] = self.base
         doc["mtlsRootUrl"] = self.base
         return self.original(doc, *args, **kwargs)
@@ -111,8 +106,6 @@ class _PatchOnImport(importlib.abc.MetaPathFinder):
         path: Sequence[str] | None,
         target: ModuleType | None = None,
     ) -> importlib.machinery.ModuleSpec | None:
-        # Keep the patch until the module runs: a find_spec probe does not
-        # always import the module.
         patch = self._patches.get(fullname)
         if patch is None:
             return None

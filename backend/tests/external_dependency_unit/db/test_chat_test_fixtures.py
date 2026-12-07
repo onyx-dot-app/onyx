@@ -77,7 +77,6 @@ def test_user_cleanup_preserves_shared_personas_and_their_chats(
 def test_temporary_provider_restores_default_after_failure(
     db_session: Session, has_default: bool
 ) -> None:
-    # The outer scope also restores whatever default existed before this test.
     with temporary_default_llm_provider(db_session, "test"):
         original = fetch_role_model(db_session, ModelRole.CHAT)
         assert original is not None

@@ -15,7 +15,6 @@ class CustomBuildHook(BuildHookInterface):
         """Build the Go binary before packaging."""
         build_data["pure_python"] = False
 
-        # Set platform tag for cross-compilation
         goos = os.getenv("GOOS")
         goarch = os.getenv("GOARCH")
         wheel_platform_tag = os.getenv("ONYX_CLI_WHEEL_PLATFORM_TAG")
@@ -30,7 +29,6 @@ class CustomBuildHook(BuildHookInterface):
                 goarch=goarch,
             )
 
-        # Get config and environment
         binary_name = self.config["binary_name"]
         tag_prefix = self.config.get("tag_prefix", binary_name)
         tag = os.getenv("GITHUB_REF_NAME", "dev").removeprefix(f"{tag_prefix}/")

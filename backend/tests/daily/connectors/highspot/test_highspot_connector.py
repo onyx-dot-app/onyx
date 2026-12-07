@@ -29,8 +29,6 @@ def highspot_connector(
     test_secrets: dict[TestSecret, str],
 ) -> HighspotConnector:
     connector = HighspotConnector(
-        # This shared workspace has 16 spots; scoping to just this one keeps the
-        # test fast and deterministic instead of scanning everything live.
         spot_names=["Test content"],
         batch_size=10,
     )
@@ -79,7 +77,6 @@ def test_highspot_connector_basic(
         assert len(target_test_doc.sections) == 1
         section = target_test_doc.sections[0]
         assert section.link is not None
-        # Don't assert exact text: this is live content that can change independent of this test.
         assert section.text is not None
         assert len(section.text) > 0
 
@@ -120,10 +117,6 @@ def test_highspot_connector_poll_source(
     poll_source_data = test_data.get("poll_source", {})
     target_doc_id = poll_source_data.get("target_doc_id")
 
-    # Highspot bumps `date_updated` on this item independently of content edits
-    # (observed jumping from April 2025 to January 2026 with no changes made), so
-    # a fixed historical window eventually excludes it. Anchor the window to the
-    # item's current value instead.
     target_item = highspot_connector.client.get_item(target_doc_id)
     updated_at = datetime.fromisoformat(target_item["date_updated"])
     start_time = (updated_at - timedelta(days=1)).timestamp()
@@ -149,9 +142,6 @@ def test_highspot_connector_poll_source(
 
     assert len(target_doc.sections) == 1
     section = target_doc.sections[0]
-    # Highspot's link domain is tenant-specific (this sandbox uses
-    # sandbox-onyx.highspot.com), so compare against the item's own `url` fetched
-    # above instead of a hardcoded domain that would go stale on its own.
     assert section.link == target_item.get(
         "url", f"https://www.highspot.com/items/{target_doc_id}"
     )

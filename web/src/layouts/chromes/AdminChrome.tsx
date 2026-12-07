@@ -33,7 +33,6 @@ import { AdminTopBarSlotContext } from "@/layouts/chromes/AdminTopBarSlot";
 
 export interface AdminChromeProps {
   children: React.ReactNode;
-  // Server-fetched seed (AdminSSChrome) used until /api/me loads client-side.
   initialAdminCapabilities: string[];
 }
 
@@ -45,8 +44,6 @@ export default function AdminChrome({
   const { setFolded } = useSidebarState();
   const { isMobile } = useScreenSize();
   const pathname = usePathname();
-  // The proxy serves the EE pages under /admin/… URLs, but a direct visit to
-  // /ee/admin/… keeps that URL.
   const base = pathname.startsWith("/ee/admin") ? "/ee/admin" : "/admin";
   const routeRendering = useRouteRendering(base);
   const renderedPathname = useRenderedPathname(base);
@@ -56,16 +53,10 @@ export default function AdminChrome({
   const { adminCapabilities: liveAdminCapabilities, isUserLoading } = useUser();
   const [topBarSlot, setTopBarSlot] = useState<HTMLElement | null>(null);
 
-  // Seed only in flight — otherwise logout would leave the page authorized by a stale seed.
   const adminCapabilities = isUserLoading
     ? initialAdminCapabilities
     : liveAdminCapabilities;
 
-  // Match-only per-page gate: if this page is a known admin route the user lacks the
-  // permission for (a group manager landing on a full-admin page), send them to their
-  // first permitted admin page. Unlisted detail sub-pages are left to the backend gate.
-  // The route table holds /admin/... paths; a direct /ee/admin/... visit is
-  // the same page.
   const matched = matchAdminRoute(
     base === "/ee/admin" ? pathname.slice("/ee".length) : pathname
   );
@@ -73,9 +64,6 @@ export default function AdminChrome({
     matched !== undefined &&
     !hasPermission(adminCapabilities, matched.requiredPermission);
 
-  // The restriction belongs to the page on screen. While the next page
-  // renders, the page being left keeps its own wrapper, so a navigation
-  // that is canceled does not remount it and lose its state.
   const rendered = matchAdminRoute(
     base === "/ee/admin"
       ? renderedPathname.slice("/ee".length)
@@ -84,8 +72,6 @@ export default function AdminChrome({
 
   useEffect(() => {
     if (!denied) return;
-    // Some reach left → first permitted page; fully revoked → /app (else they'd bounce to an
-    // admin page they still can't open).
     navigation.go(
       hasAnyAdminPermission(adminCapabilities)
         ? getFirstPermittedAdminRoute(adminCapabilities)
@@ -95,7 +81,6 @@ export default function AdminChrome({
   }, [denied, navigation, adminCapabilities]);
 
   let content = children;
-  // While the URL's page renders, the page being left stays as it is.
   if (!routeRendering && isVectorDbRequiredRoute(pathname)) {
     if (isLoading) {
       content = (
@@ -128,8 +113,6 @@ export default function AdminChrome({
       <AdminSidebar />
 
       <RootLayout.App data-main-container>
-        {/* On mobile every sidebar is an off-screen overlay, so the main
-              column always needs a control to bring it back. */}
         {isMobile && (
           <RootLayout.Header>
             <Section

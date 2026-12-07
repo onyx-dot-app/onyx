@@ -1,6 +1,3 @@
-// Types for data decoded from JSON, such as a `JSON.parse` result or a stream
-// packet. Narrow with the predicates and readers below instead of casting.
-
 export type JsonPrimitive = string | number | boolean | null;
 
 export type JsonValue = JsonPrimitive | JsonValue[] | JsonObject;
@@ -21,10 +18,6 @@ export function isJsonArray(
   return Array.isArray(value);
 }
 
-// The backend sends some fields in both snake_case and camelCase, so each
-// reader takes several keys. Like `a ?? b`, a reader uses the first key whose
-// value is not null or undefined. It returns null when that value has a
-// different type.
 function firstSetValue(
   source: JsonObject,
   keys: string[]

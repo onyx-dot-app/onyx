@@ -39,8 +39,6 @@ from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 
-# The compaction starts this long before the entry expires: a task needs up to
-# about a minute to start and rebuild the next turn's request.
 COMPACTION_LEAD_SECONDS = 60
 
 
@@ -60,8 +58,6 @@ def compaction_before_expiry_pays(
     saved = summarized_tokens - budget.summary
     if saved <= 0:
         return False
-    # Only an admin price override, keyed by the saved model configuration,
-    # needs a database session.
     with (
         get_session_with_current_tenant()
         if config.model_configuration_id is not None
@@ -85,8 +81,6 @@ def compaction_before_expiry_pays(
             )
 
         rewrite = cents(saved, 0, write=saved)
-        # An unpriced model costs nothing to rewrite; stop before a second
-        # lookup logs its missing price again.
         if rewrite <= 0:
             return False
         compaction = cents(
@@ -135,8 +129,6 @@ def schedule_compaction_before_expiry(
         if lifetime is None:
             return
         budget = context_budget(llm)
-        # The summary replaces at most the cached prefix: a turn that does not
-        # pay even then needs no cutoff.
         if not compaction_before_expiry_pays(
             llm.config,
             usage,
@@ -144,9 +136,6 @@ def schedule_compaction_before_expiry(
             usage.cache_read_input_tokens + usage.cache_creation_input_tokens,
         ):
             return
-        # The cutoff that compaction picks on the next turn's history. Its
-        # tokens are cl100k counts, which run below Claude's own counts for the
-        # cached prefix and the prices, so the saved write is underestimated.
         conversation = run.conversation()
         summarized = cached_summary_source_tokens(
             conversation.messages,
@@ -173,7 +162,6 @@ def schedule_compaction_before_expiry(
             queue=OnyxCeleryQueues.CHAT_COMPACTION,
             priority=OnyxCeleryPriority.MEDIUM,
             countdown=max(0, deadline - COMPACTION_LEAD_SECONDS - time.time()),
-            # After the entry expires, the compaction no longer reads it.
             expires=datetime.fromtimestamp(deadline, UTC),
         )
     except Exception:

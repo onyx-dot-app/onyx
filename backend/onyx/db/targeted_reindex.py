@@ -59,7 +59,6 @@ from onyx.utils.logger import setup_logger
 logger = setup_logger()
 
 
-# Cap per request. Holds at the API layer; documented in the design doc.
 MAX_TARGETS_PER_REQUEST = 100
 
 
@@ -132,8 +131,6 @@ def resolve_error_ids_to_targets(
             skipped += 1
             continue
         if err.document_id is None:
-            # Entity-level error (e.g. a Confluence space failed); not
-            # reindexable per-document.
             skipped += 1
             continue
         targets.append(
@@ -143,7 +140,6 @@ def resolve_error_ids_to_targets(
                 source_error_id=err.id,
             )
         )
-    # Errors not found in DB (caller passed invalid IDs) are also skipped.
     found_ids = {err.id for err in rows}
     skipped += len(set(error_ids) - found_ids)
     return targets, skipped
@@ -178,7 +174,6 @@ def create_targeted_reindex_job(
             "too many targets: %s > %s" % (len(targets), MAX_TARGETS_PER_REQUEST)
         )
 
-    # Validate cc_pair_ids exist before writing anything.
     cc_pair_ids = {t.cc_pair_id for t in targets}
     existing_pairs = {
         row[0]
@@ -232,13 +227,6 @@ def create_targeted_reindex_job(
             )
         )
 
-    # Spawn a synthetic IndexAttempt per (cc_pair_id, search_settings_id).
-    # These bypass try_create_index_attempt — full crawls are allowed to
-    # overlap with retries (per-document write locks keep their writes apart
-    # while the locks are held).
-    # Active search settings = primary plus the secondary if a model swap
-    # is in progress (FUTURE); reusing the canonical helper here keeps
-    # the targeted-reindex flow aligned with the main indexing path.
     cc_pair_ids = {t.cc_pair_id for t in deduped}
     active_search_settings = get_active_search_settings_list(db_session)
     attempt_ids: list[int] = []
@@ -254,7 +242,6 @@ def create_targeted_reindex_job(
                 from_beginning=False,
                 status=IndexingStatus.NOT_STARTED,
                 targeted_reindex_job_id=job.id,
-                # Mirror celery_task_id so the orphan sweeper skips this row.
                 celery_task_id=celery_task_id,
                 connector_config_hash=connector_config_hash,
             )
@@ -415,8 +402,6 @@ def resolve_failure_derived_targets(
             update(IndexAttemptError)
             .where(
                 IndexAttemptError.id.in_(pair_error_ids),
-                # Rechecked under the row lock, so a concurrent Retry that
-                # closed the row first keeps its attempt and time.
                 ~IndexAttemptError.is_resolved,
             )
             .values(
@@ -498,9 +483,6 @@ def targets_to_connector_failures(
                 failed_document=DocumentFailure(
                     document_id=t.document_id,
                     document_link=err.document_link if err else None,
-                    # The readers the error saved are always kept, so a
-                    # failure filed from this one keeps them too. The
-                    # connector reads as them only for an in-scope target.
                     reader_hints=_merged_reader_hints(
                         err.reader_hints if err else None,
                         readers_by_doc_id.get(t.document_id) if in_scope else None,
@@ -522,7 +504,6 @@ def fail_stale_targeted_reindex_jobs(db_session: Session) -> None:
     progress whose attempts showed no activity for the task timeout: no
     start and no indexed batch. A pair can take longer than the timeout
     while its batches keep landing."""
-    # GREATEST ignores NULL, so an attempt with no batch yet counts its start.
     last_activity = (
         select(
             func.max(

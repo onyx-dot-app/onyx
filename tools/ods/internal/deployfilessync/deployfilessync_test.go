@@ -8,7 +8,6 @@ import (
 	"time"
 )
 
-// seedSources writes a fake deployment/ tree containing every synced file.
 func seedSources(t *testing.T, repoRoot string) {
 	t.Helper()
 	for _, rel := range RelPaths {
@@ -153,7 +152,6 @@ func TestWriteLeavesFreshCopiesAlone(t *testing.T) {
 	if _, err := Write(repoRoot); err != nil {
 		t.Fatalf("Write failed: %v", err)
 	}
-	// Backdate one fresh copy. A rewrite would move its mtime to now.
 	fresh := filepath.Join(DestDir(repoRoot), "docker_compose", "README.md")
 	old := time.Date(2000, time.January, 1, 0, 0, 0, 0, time.UTC)
 	if err := os.Chtimes(fresh, old, old); err != nil {

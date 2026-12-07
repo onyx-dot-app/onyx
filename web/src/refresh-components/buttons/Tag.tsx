@@ -79,8 +79,6 @@ export default function Tag({
   }
 
   return (
-    // The tag can hold its own remove button, so it stays a div with button
-    // semantics rather than a <button> wrapping a <button>.
     <div
       ref={ref}
       className={tagClassName}

@@ -16,7 +16,6 @@ export function useCloudSubscription(): boolean {
     return true;
   }
 
-  // Treat loading as subscribed to avoid UI flash
   if (isLoading || billingData == null) {
     return true;
   }

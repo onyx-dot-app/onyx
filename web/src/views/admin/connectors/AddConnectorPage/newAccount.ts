@@ -72,7 +72,6 @@ function ownFieldsSpec(spec: CredentialSpec): CredentialSpec {
 export function initialNewAccountValues(
   spec: CredentialSpec
 ): NewAccountValues {
-  // A spec with auth methods starts on its first one.
   const authMethod = spec.methods?.[0]?.value;
   return {
     ...initialCredentialValues(ownFieldsSpec(spec)),
@@ -133,9 +132,6 @@ export function typedDraft(
   return {
     source,
     credential_json: {
-      // Only the shown fields: a field another variant asked for stays out.
-      // Text is trimmed: a pasted token often carries a trailing space or
-      // newline, which the schema's trim only ignores while validating.
       ...Object.fromEntries(
         Object.entries(fields)
           .map(([key, value]): [string, unknown] => [
@@ -153,7 +149,6 @@ export function typedDraft(
     },
     sharing: {
       ...shareAccountPayload({ share, groups }),
-      // Blank leaves the account untitled.
       name: name.trim() || null,
     },
   };

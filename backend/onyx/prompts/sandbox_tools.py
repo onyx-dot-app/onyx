@@ -1,8 +1,3 @@
-# Descriptions of the sandbox tools that the model reads. A description names
-# other tools by fields that SandboxTool.describe fills: `{shell}` (the
-# shape's command tool), `{write_stdin}`, `{edit}`, `{create}`, `{list}`,
-# `{materialize}` and `{replace}`.
-
 from onyx.file_store.constants import ARTIFACT_TEXT_MAX_FILE_BYTES
 from onyx.server.features.sandbox.exec_output import EXEC_CALL_OUTPUT_MAX_BYTES
 from onyx.server.features.sandbox.harness_base import (
@@ -25,8 +20,6 @@ from onyx.tools.tool_implementations.sandbox.models import (
     READ_MAX_LINES,
 )
 
-# Where the chat's files are in the working directory
-# (tools/tool_implementations/sandbox/file_copies.py).
 CHAT_FILES_LAYOUT = (
     f"{CHAT_FILES_DIR}/ has copies of the chat's files: the user's uploads, "
     f"the project's files in {PROJECT_FILES_DIR}/ and the agent's files in "
@@ -35,9 +28,6 @@ CHAT_FILES_LAYOUT = (
     f"can be lost. Files from search results are in {SEARCH_FILES_DIR}/."
 )
 
-# The system prompt's last section when the turn offers sandbox tools: facts
-# about the VM, with the chat's working directory. It is the only part of the
-# prompt and the tool definitions that names one chat, so it comes last.
 ENVIRONMENT_SECTION = f"""
 # Environment
 - Machine: a private Linux VM for this chat. The shell is bash.
@@ -50,17 +40,10 @@ ENVIRONMENT_SECTION = f"""
 - Long tool results: the result shows part of the text and the path of a file in the VM that holds the text.
 """.strip()
 
-# The tools section's lines for the sandbox tools that the turn offers.
-# `{edit_tools}` names the file tools; FILE_EDIT_SHELL_USE follows when the
-# turn offers the command tool `{shell}`, then SHELL_SEPARATOR_GUIDANCE.
 FILE_EDIT_GUIDANCE = "Change files with {edit_tools}."
 FILE_EDIT_SHELL_USE = " Use {shell} for generated or bulk changes."
 SHELL_SEPARATOR_GUIDANCE = 'Do not chain commands with `echo "===="` separators.'
 
-# The command tool's description. `{start_rule}` is the shape's rule for
-# another directory (EXEC_WORKDIR_RULE or EXEC_CD_RULE). The environment
-# section gives the working directory's path, so tool definitions name no
-# chat.
 EXEC_COMMAND_DESCRIPTION = f"""Runs a command with bash, returning output or a session ID for ongoing interaction. Each call starts in your working directory; `cd` and environment changes do not carry over to the next call. {{start_rule}}
 
 Usage:
@@ -69,9 +52,6 @@ Usage:
 - Each call keeps the first and last {EXEC_CALL_OUTPUT_MAX_BYTES // 2 // 1024} KB of the command's output. Output over the limit is cut in the middle, and the result gives the original character count. To read a long output, filter it with rg, head or tail, or redirect it to a file and read parts of the file."""
 EXEC_WORKDIR_RULE = "Pass `workdir` when the command needs another directory."
 EXEC_CD_RULE = "Start the command with `cd <dir> &&` when it needs another directory."
-# A search result whose original file the chat's sandbox gets
-# (tools/tool_implementations/sandbox/file_copies.py); the path is relative to
-# the working directory, as the paths of chat files are.
 SEARCH_FILE_GUIDANCE = (
     "Only a short excerpt from this document is shown below. The complete "
     'file is in the sandbox at "{filename}"; read or analyze it with shell '
@@ -81,7 +61,6 @@ SEARCH_FILE_GUIDANCE = (
     "Excerpt: {content}"
 )
 
-# The end of an edit, write or apply_patch result that changed a chat file.
 ATTACHMENTS_NOT_SAVED_NOTE = (
     f"Onyx can put back the original files in {CHAT_FILES_DIR}/ at any turn. "
     f"Write the changed file to a path outside {CHAT_FILES_DIR}/ to keep it."
@@ -95,8 +74,6 @@ Usage:
 - A session ID stops working when its command ends or the VM stops.
 - Output has the same limits as {shell}."""
 
-# Code mode keeps at most 2,000 characters of a tool description
-# (code_mode/stubs.py MAX_TOOL_DESCRIPTION_CHARS); this one fits whole.
 APPLY_PATCH_DESCRIPTION = """Edit files with a patch in this format, a stripped-down, file-oriented diff:
 
 *** Begin Patch
@@ -143,7 +120,6 @@ Example:
 *** End Patch
 """
 
-# The shape of Claude Code's Edit tool, which Claude models are trained on.
 EDIT_DESCRIPTION = """Performs exact string replacements in files.
 
 Usage:
@@ -155,7 +131,6 @@ Usage:
 - The user sees the change as a diff. A successful call means the change is applied; a failed one returns an error.
 """
 
-# The shape of Claude Code's Write tool.
 WRITE_DESCRIPTION = """Writes a file, overwriting the existing file if there is one at the path.
 
 Usage:
@@ -249,8 +224,6 @@ Usage:
 {_TEXT_SCOPE}
 """
 
-# The artifact tool (sandbox_tools.ArtifactTool). The code mode program search
-# matches its first sentence.
 ARTIFACT_DESCRIPTION = f"""Publish, replace, list, search, read, find in, rename, restore and delete the user's published files (artifacts). A published file shows as a download card in your reply, and its url opens it for the user.
 
 Actions:

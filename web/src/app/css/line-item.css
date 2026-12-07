@@ -1,5 +1,3 @@
-/* LineItem Button Variants */
-/* Hover styles are disabled when keyboard navigation is active (data-keyboard-nav on parent) */
 .line-item-row-main {
   @apply bg-transparent hover:bg-background-tint-02;
 
@@ -19,7 +17,6 @@
     @apply bg-action-selection-01;
   }
 
-  /* Ensure selected wins over keyboard-nav hover override */
   [data-keyboard-nav="true"] &[data-selected="true"] {
     @apply bg-action-selection-01;
   }
@@ -68,13 +65,11 @@
     @apply bg-status-error-01;
   }
 
-  /* Ensure selected wins over keyboard-nav hover override */
   [data-keyboard-nav="true"] &[data-selected="true"] {
     @apply bg-status-error-01;
   }
 }
 
-/* Action Variant - same background behavior as main */
 .line-item-row-action {
   @apply bg-transparent hover:bg-background-tint-02;
 
@@ -94,13 +89,11 @@
     @apply bg-background-tint-02;
   }
 
-  /* Ensure selected wins over keyboard-nav hover override */
   [data-keyboard-nav="true"] &[data-selected="true"] {
     @apply bg-background-tint-02;
   }
 }
 
-/* Muted Variant - subdued styling for less prominent items */
 .line-item-row-muted {
   @apply bg-transparent hover:bg-background-tint-02;
 
@@ -120,13 +113,11 @@
     @apply bg-background-tint-02;
   }
 
-  /* Ensure selected wins over keyboard-nav hover override */
   [data-keyboard-nav="true"] &[data-selected="true"] {
     @apply bg-background-tint-02;
   }
 }
 
-/* Skeleton Variant - dashed border placeholder style */
 .line-item-row-skeleton {
   @apply bg-transparent border border-dashed border-border-01 hover:bg-background-tint-01;
 
@@ -146,13 +137,11 @@
     @apply bg-background-tint-02;
   }
 
-  /* Ensure selected wins over keyboard-nav hover override */
   [data-keyboard-nav="true"] &[data-selected="true"] {
     @apply bg-background-tint-02;
   }
 }
 
-/* LineItem Text Variants */
 .line-item-text-main {
   color: var(--text-04) !important;
 
@@ -205,7 +194,6 @@
   color: var(--text-03) !important;
 }
 
-/* LineItem Icon Variants */
 .line-item-icon-main {
   @apply stroke-text-03;
 

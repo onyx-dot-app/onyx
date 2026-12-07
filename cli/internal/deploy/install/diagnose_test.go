@@ -18,8 +18,6 @@ func TestDiagnoseNamesTheFailure(t *testing.T) {
 		status string
 		want   string
 	}{{
-		// Memory is the one failure the user can fix without reading a log,
-		// and 137 alone doesn't say it.
 		name:   "out of memory",
 		facts:  containerFacts{Restarts: 5, ExitCode: 137, OOMKilled: true},
 		status: "Exited (137) 1 minute ago",
@@ -35,7 +33,6 @@ func TestDiagnoseNamesTheFailure(t *testing.T) {
 		status: "Up 5 minutes (unhealthy)",
 		want:   "curl: (7) Failed to connect to localhost port 8080",
 	}, {
-		// One restart is a daemon restart or a one-off kill, not a loop.
 		name:   "stopped cleanly",
 		facts:  containerFacts{Restarts: 1},
 		status: "Exited (0) 2 hours ago",

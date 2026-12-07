@@ -34,7 +34,6 @@ def saved_manifests(monkeypatch: pytest.MonkeyPatch) -> list[LogExportManifest]:
         _ExpiringLock(ttl_seconds=LOG_EXPORT_COLLECTION_DEADLINE.total_seconds()),
     )
     monkeypatch.setattr(log_export_api, "_ACTIVE_EXPORT", None)
-    # No broker, so only the api_server and Kubernetes collectors are awaited.
     monkeypatch.setattr(log_export_api, "CACHE_BACKEND", CacheBackendType.POSTGRES)
     monkeypatch.setattr(log_export_api, "save_manifest", manifests.append)
     monkeypatch.setattr(log_export_api, "collect_logs_into_file_store", MagicMock())
@@ -63,15 +62,10 @@ def test_kubernetes_collection_is_awaited_and_started(
     saved_manifests: list[LogExportManifest],
     started_threads: list[_StartedThread],
 ) -> None:
-    # Precondition.
     monkeypatch.setattr(log_export_api, "KUBERNETES_COLLECTION_ENABLED", True)
 
-    # Under test.
     response = start_log_export(user=_admin_user())
 
-    # Postcondition.
-    # The manifest waits for the Kubernetes receipt, and the collector runs in
-    # the background for this export until its deadline.
     [manifest] = saved_manifests
     assert manifest.worker_names == [API_SERVER_WORKER_NAME, KUBERNETES_WORKER_NAME]
     [thread] = started_threads
@@ -86,13 +80,10 @@ def test_kubernetes_collection_disabled(
     saved_manifests: list[LogExportManifest],
     started_threads: list[_StartedThread],
 ) -> None:
-    # Precondition.
     monkeypatch.setattr(log_export_api, "KUBERNETES_COLLECTION_ENABLED", False)
 
-    # Under test.
     start_log_export(user=_admin_user())
 
-    # Postcondition.
     [manifest] = saved_manifests
     assert manifest.worker_names == [API_SERVER_WORKER_NAME]
     assert started_threads == []

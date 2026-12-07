@@ -11,8 +11,6 @@ import sys
 
 
 def main() -> None:
-    # Keep a private copy of real stdout for the result, then send stdout/stderr to
-    # devnull so imports or native-lib chatter can't corrupt the pickled result.
     result_fd = os.dup(1)
     devnull = os.open(os.devnull, os.O_WRONLY)
     os.dup2(devnull, 1)
@@ -32,7 +30,6 @@ def main() -> None:
     try:
         data = pickle.dumps(payload)
     except Exception:
-        # Result or exception didn't pickle; relay its repr so the parent still raises.
         data = pickle.dumps((STATUS_UNRELAYABLE, repr(payload[1])))
 
     os.write(result_fd, data)

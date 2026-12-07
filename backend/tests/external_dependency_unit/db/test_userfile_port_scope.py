@@ -98,7 +98,6 @@ def future_ss_id(
         yield ss_id
     finally:
         db_session.rollback()
-        # Deleting the settings cascades its PortAttempts (FK ondelete=CASCADE).
         db_session.query(SearchSettings).filter(SearchSettings.id == ss_id).delete(
             synchronize_session="fetch"
         )
@@ -232,7 +231,7 @@ def test_user_file_batch_cursor_and_bounds(
     db_session: Session, port_user: User
 ) -> None:
     ids = sorted(str(_make_user_file(db_session, port_user.id).id) for _ in range(5))
-    up_to = ids[3]  # exclude the last id from the snapshot
+    up_to = ids[3]
 
     page = get_user_file_ids_for_user_batch(
         db_session, port_user.id, after_id=None, limit=2, up_to_id=up_to
@@ -242,7 +241,7 @@ def test_user_file_batch_cursor_and_bounds(
     rest = get_user_file_ids_for_user_batch(
         db_session, port_user.id, after_id=ids[1], limit=10, up_to_id=up_to
     )
-    assert rest == ids[2:4]  # id>ids[1] AND id<=ids[3]
+    assert rest == ids[2:4]
 
     assert get_max_user_file_id_for_user(db_session, port_user.id) == ids[-1]
 
@@ -294,10 +293,9 @@ def test_reindex_progress_counts_and_errors_both_scopes(
     cc_pairs: list[ConnectorCredentialPair] = []
     users: list[User] = []
     try:
-        # Connectors, one per bucket.
         cc_waiting = make_cc_pair(db_session)
-        create_port_attempt(db_session, cc_waiting.id, ss.id)  # NOT_STARTED -> waiting
-        cc_no_attempt = make_cc_pair(db_session)  # no attempt -> waiting
+        create_port_attempt(db_session, cc_waiting.id, ss.id)
+        cc_no_attempt = make_cc_pair(db_session)
         cc_in_progress = make_cc_pair(db_session)
         mark_port_in_progress(
             db_session, create_port_attempt(db_session, cc_in_progress.id, ss.id).id
@@ -315,13 +313,13 @@ def test_reindex_progress_counts_and_errors_both_scopes(
             PortAttemptStatus.FAILED,
             error_msg="connector boom",
         )
-        cc_canceled = make_cc_pair(db_session)  # CANCELED is settled -> waiting bucket
+        cc_canceled = make_cc_pair(db_session)
         mark_port_terminal(
             db_session,
             create_port_attempt(db_session, cc_canceled.id, ss.id).id,
             PortAttemptStatus.CANCELED,
         )
-        cc_paused = make_cc_pair(db_session)  # auto-paused -> paused bucket
+        cc_paused = make_cc_pair(db_session)
         cc_paused_attempt = create_port_attempt(db_session, cc_paused.id, ss.id)
         mark_port_terminal(
             db_session,
@@ -340,7 +338,6 @@ def test_reindex_progress_counts_and_errors_both_scopes(
             cc_paused,
         ]
 
-        # Users (per-user scope; a COMPLETED file puts the user in scope).
         u_completed = create_test_user(db_session, "reindexprog")
         _make_user_file(db_session, u_completed.id)
         mark_port_terminal(
@@ -359,7 +356,7 @@ def test_reindex_progress_counts_and_errors_both_scopes(
             error_msg="user boom",
         )
         u_waiting = create_test_user(db_session, "reindexprog")
-        _make_user_file(db_session, u_waiting.id)  # no attempt -> waiting
+        _make_user_file(db_session, u_waiting.id)
         u_paused = create_test_user(db_session, "reindexprog")
         _make_user_file(db_session, u_paused.id)
         u_paused_attempt = create_port_attempt(
@@ -375,7 +372,6 @@ def test_reindex_progress_counts_and_errors_both_scopes(
         users = [u_completed, u_failed, u_waiting, u_paused]
 
         counts = get_reindex_progress_counts(db_session, ss.id)
-        # Exact: only this fresh FUTURE's attempts contribute to these buckets.
         assert counts.in_progress == 1
         assert counts.completed == 2
         assert counts.failed == 2
@@ -394,7 +390,6 @@ def test_reindex_progress_counts_and_errors_both_scopes(
         rows = get_reindex_error_rows(db_session, ss.id)
         by_key = {(r.scope, r.name): r for r in rows}
 
-        # FAILED rows: paused=False
         conn_row = by_key[("connector", cc_failed.name)]
         assert conn_row.cc_pair_id == cc_failed.id
         assert conn_row.user_id is None
@@ -407,7 +402,6 @@ def test_reindex_progress_counts_and_errors_both_scopes(
         assert user_row.error_msg == "user boom"
         assert user_row.paused is False
 
-        # PAUSED rows: paused=True, error_msg kept
         conn_paused_row = by_key[("connector", cc_paused.name)]
         assert conn_paused_row.paused is True
         assert conn_paused_row.error_msg == "connector paused boom"

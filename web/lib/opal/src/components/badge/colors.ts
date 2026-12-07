@@ -1,9 +1,3 @@
-// Badge fill tints, keyed by status. The text and icon colours are Content's
-// (`CONTENT_STATUS_COLORS`); a badge only adds its fill. Kept in a standalone
-// module (it imports only Content's colour table) so non-React surfaces (e.g.
-// the raw-DOM skill tile in richInputTile.ts) can source the same classes
-// without pulling in the component/CSS barrel.
-
 import { CONTENT_STATUS_COLORS } from "@opal/layouts/content/colors";
 import type { StatusColor } from "@opal/types";
 

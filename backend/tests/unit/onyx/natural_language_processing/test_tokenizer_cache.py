@@ -63,7 +63,6 @@ def test_concurrent_cache_misses_load_one_tokenizer(
         assert spy_lock.requests.acquire(timeout=_TIMEOUT_S)
         assert spy_lock.requests.acquire(timeout=_TIMEOUT_S)
     finally:
-        # No thread may run after the fixture puts the globals back.
         finish_load.set()
         for thread in started:
             thread.join(_TIMEOUT_S)

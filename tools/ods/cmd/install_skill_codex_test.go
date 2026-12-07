@@ -86,11 +86,9 @@ func TestInstallCodexSkillsSymlinksNativeSkills(t *testing.T) {
 	if filepath.IsAbs(target) {
 		t.Fatalf("expected a relative link target, got %q", target)
 	}
-	// Codex reads the SKILL.md format directly, frontmatter included.
 	if got := skillReadFile(t, filepath.Join(link, "SKILL.md")); !strings.Contains(got, "description: db work") {
 		t.Fatalf("expected the linked skill to keep its frontmatter, got %q", got)
 	}
-	// No enforced skills, so no compiled file is written.
 	if _, err := os.Stat(filepath.Join(repoRoot, agentsLocalFile)); !os.IsNotExist(err) {
 		t.Fatalf("compiled file should not exist without enforced skills: %v", err)
 	}
@@ -108,12 +106,10 @@ func TestInstallCodexSkillsRemovesTheCompiledFileWhenEnforcedSkillsVanish(t *tes
 	if _, err := os.Stat(generated); !os.IsNotExist(err) {
 		t.Fatalf("stale compiled file should be removed: %v", err)
 	}
-	// With the file gone, a rerun is a no-op.
 	if err := installCodexSkills(discardCmd(), testUI(), nil, repoRoot, false); err != nil {
 		t.Fatalf("expected a missing file to be a no-op, got %v", err)
 	}
 
-	// A hand-written file of the same name survives the same rerun.
 	deployWriteFile(t, generated, "my own local notes")
 	if err := installCodexSkills(discardCmd(), testUI(), nil, repoRoot, false); err != nil {
 		t.Fatal(err)
@@ -127,7 +123,6 @@ func TestInstallCodexSkillsExcludesBeforeWriting(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	source := t.TempDir()
 	writeSkill(t, source, "enforced", "rule-a", "first", "Do A.")
-	// Not a git repo, so establishing the exclusion fails.
 	repoRoot := t.TempDir()
 
 	err := installCodexSkills(discardCmd(), testUI(), discover(t, source), repoRoot, false)
@@ -165,7 +160,6 @@ func TestInstallSkill_agentCodexEndToEnd(t *testing.T) {
 		t.Fatalf("expected install output, got %q", out)
 	}
 
-	// A rerun reports the compiled file as up to date and re-links the skill.
 	out, err = skillRun(t, "--source", source, "--agent", "codex")
 	if err != nil {
 		t.Fatalf("second install-skill: %v", err)
@@ -221,7 +215,6 @@ func TestInstallSkill_claudeMDWriteFailureFailsTheInstall(t *testing.T) {
 	_, repoRoot := skillEnv(t)
 	source := filepath.Join(t.TempDir(), "infra-repo")
 	skillWriteSource(t, source)
-	// .claude exists as a file, so creating the directory fails.
 	deployWriteFile(t, filepath.Join(repoRoot, ".claude"), "in the way")
 
 	if _, err := skillRun(t, "--source", source); err == nil ||
@@ -273,8 +266,6 @@ func TestLinkManualSkillsRemovesStaleLinksIntoTheSourceOnly(t *testing.T) {
 	repoRoot := gitRepo(t)
 	writeSkill(t, source, "enforced", "rule-a", "first", "Do A.")
 	writeSkill(t, source, "skills", "kept", "still here", "Body.")
-	// A link into the source whose skill is gone, a link elsewhere, and a
-	// real directory the user made themselves.
 	skillsDir := filepath.Join(repoRoot, projectSkillsDir)
 	deployWriteFile(t, filepath.Join(source, "skills", "removed", "SKILL.md"), "old")
 	staleTarget := filepath.Join(source, "skills", "removed")
@@ -291,7 +282,6 @@ func TestLinkManualSkillsRemovesStaleLinksIntoTheSourceOnly(t *testing.T) {
 	}
 	handWritten := filepath.Join(skillsDir, "mine")
 	deployWriteFile(t, filepath.Join(handWritten, "SKILL.md"), "hand-written")
-	// The removed skill vanishes from the source after it was linked.
 	if err := os.RemoveAll(staleTarget); err != nil {
 		t.Fatal(err)
 	}
@@ -313,7 +303,6 @@ func TestLinkManualSkillsRemovesStaleLinksIntoTheSourceOnly(t *testing.T) {
 		t.Fatalf("the current skill should be linked: %v", err)
 	}
 
-	// With the manual tier emptied, the kept link goes stale and is removed too.
 	if err := os.RemoveAll(filepath.Join(source, "skills")); err != nil {
 		t.Fatal(err)
 	}

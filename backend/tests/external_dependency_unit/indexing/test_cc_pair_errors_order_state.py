@@ -23,7 +23,6 @@ from tests.external_dependency_unit.indexing.test_cc_pair_errors_resolve_route i
     pairs,  # noqa: F401
 )
 
-# The shared pair fixture's cleanup reads EE-only run kinds.
 pytestmark = pytest.mark.usefixtures("enable_ee")
 
 _Pairs = tuple[ConnectorCredentialPair, ConnectorCredentialPair]
@@ -85,7 +84,6 @@ def test_state_order_groups_open_then_without_retry_then_closed_across_pages(
             created=now - timedelta(minutes=minutes_ago),
         )
 
-    # Created times interleave the groups, so a time order mixes them.
     retried = error("retried", 1)
     without_retry_new = error("without-retry-new", 2)
     open_new = error("open-new", 3)

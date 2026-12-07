@@ -1,7 +1,5 @@
 "use client";
 
-// Adapted from T3 Code (MIT, github.com/pingdotgg/t3code).
-
 import { useMemo } from "react";
 import type { CodePanelLine } from "@opal/components";
 import type { GrammarState } from "shiki/core";

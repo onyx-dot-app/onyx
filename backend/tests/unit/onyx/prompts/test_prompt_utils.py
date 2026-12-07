@@ -27,8 +27,6 @@ def test_replace_reminder_tag_no_pattern() -> None:
     assert result == prompt
 
 
-# --- {{user.<key>}} placeholder substitution ---
-
 _VALUES = {
     "department": "Engineering",
     "city": "Berlin",
@@ -50,7 +48,6 @@ def test_substitute_tolerates_inner_whitespace() -> None:
 
 
 def test_substitute_known_key_without_value_becomes_empty() -> None:
-    # `state` is a recognized key but the user has no captured value for it.
     assert substitute_user_placeholders("State=[{{user.state}}]", _VALUES) == "State=[]"
 
 
@@ -75,15 +72,11 @@ def test_substitute_multiple_placeholders_in_one_string() -> None:
 
 
 def test_substitute_non_entra_user_empties_all_known_keys() -> None:
-    # Empty value map (user never logged in via Entra): known keys resolve to ""
-    # (no raw leak), unknown keys stay literal.
     text = "D={{user.department}} X={{user.bogus}}"
     assert substitute_user_placeholders(text, {}) == "D= X={{user.bogus}}"
 
 
 def test_substitute_ignores_non_user_namespace() -> None:
-    # Only the `user.` namespace is handled; other double-brace tags are left
-    # alone for their own handlers (e.g. {{CURRENT_DATETIME}}).
     text = "Now: {{CURRENT_DATETIME}} and {{user.city}}"
     assert (
         substitute_user_placeholders(text, _VALUES)
@@ -108,7 +101,7 @@ def test_frontend_placeholder_catalog_matches_backend_allowlist() -> None:
         / "agents"
         / "userPlaceholders.ts"
     )
-    if not ts_path.exists():  # backend-only checkouts
+    if not ts_path.exists():
         import pytest
 
         pytest.skip("web/ not present in this checkout")
@@ -164,8 +157,6 @@ def test_apply_prompt_placeholders_replaces_citation_guidance(
 
 
 def test_placeholder_split_across_prompt_parts_stays_literal_per_part() -> None:
-    # Prompt parts are substituted independently. A placeholder split across
-    # parts has no complete {{user.<key>}} match in either, so each stays literal.
     system_part = "System ends with {{user.dep"
     agent_part = "artment}} and more"
     assert substitute_user_placeholders(system_part, _VALUES) == system_part

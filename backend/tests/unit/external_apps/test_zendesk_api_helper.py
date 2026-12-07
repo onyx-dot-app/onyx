@@ -69,7 +69,6 @@ def test_since_accepts_an_epoch_or_an_iso_instant() -> None:
     """The export takes a unix timestamp; an agent is likelier to have ISO."""
     assert zendesk._epoch_seconds("1759276800") == 1759276800
     iso = zendesk._epoch_seconds("2026-10-01T00:00:00Z")
-    # A naive instant is read as UTC, so the two agree.
     assert iso == zendesk._epoch_seconds("2026-10-01T00:00:00")
 
 
@@ -81,24 +80,20 @@ def test_since_rejects_prose() -> None:
 @pytest.mark.parametrize(
     "page, expected",
     [
-        # Offset paging.
         (
             {"next_page": f"{_BASE}/api/v2/tickets.json?page=2"},
             f"{_BASE}/api/v2/tickets.json?page=2",
         ),
-        # Cursor paging stops on meta.has_more, not on a missing link.
         (
             {"links": {"next": f"{_BASE}/api/v2/x"}, "meta": {"has_more": True}},
             f"{_BASE}/api/v2/x",
         ),
         ({"links": {"next": f"{_BASE}/api/v2/x"}, "meta": {"has_more": False}}, None),
-        # Incremental export stops on end_of_stream.
         (
             {"after_url": f"{_BASE}/api/v2/x", "end_of_stream": False},
             f"{_BASE}/api/v2/x",
         ),
         ({"after_url": f"{_BASE}/api/v2/x", "end_of_stream": True}, None),
-        # A link off this account is not ours to follow.
         ({"next_page": "https://evil.test/api/v2/x"}, None),
         ({"next_page": f"{_BASE}.evil.test/api/v2/x"}, None),
         ({}, None),
@@ -151,7 +146,6 @@ def test_changed_stops_on_a_page_boundary_and_returns_the_cursor(
     )
     result = zendesk._incremental_tickets(_BASE, args)
 
-    # --limit 1 is a floor: the first page is consumed whole, then the walk stops.
     assert result["count"] == 2
     assert result["cursor"] == "c1"
     assert result["end_of_stream"] is False

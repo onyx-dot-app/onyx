@@ -1,4 +1,3 @@
-// Split out of `sessionManager` so `api/client` can await an in-flight refresh without importing it back — a cycle.
 import { getToken } from "@/api/auth/tokenStore";
 
 let inFlightRefresh: Promise<string | null> | null = null;

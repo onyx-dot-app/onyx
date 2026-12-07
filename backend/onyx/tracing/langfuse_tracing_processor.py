@@ -45,25 +45,15 @@ class LangfuseTracingProcessor(TracingProcessor):
 
     def __init__(self, client: Optional[Langfuse] = None) -> None:
         self._client: Optional[Langfuse] = client
-        self._lock = threading.Lock()  # Protects all dict access
+        self._lock = threading.Lock()
         self._spans: dict[str, LangfuseObservationWrapper] = {}
-        self._trace_spans: dict[
-            str, LangfuseObservationWrapper
-        ] = {}  # Root spans for traces
+        self._trace_spans: dict[str, LangfuseObservationWrapper] = {}
         self._first_input: dict[str, Any] = {}
         self._last_output: dict[str, Any] = {}
         self._trace_metadata: dict[str, dict[str, Any]] = {}
-        # Correlating attributes (user, session, trace name) re-applied to every
-        # observation. See _propagated().
         self._trace_attributes: dict[str, dict[str, Any]] = {}
-        # Langfuse IDs for thread-safe parent linking via trace_context
-        self._langfuse_trace_ids: dict[
-            str, str
-        ] = {}  # framework_trace_id -> langfuse_trace_id
-        self._langfuse_span_ids: dict[
-            str, str
-        ] = {}  # framework_span_id -> langfuse_span.id
-        # Membership decides every later callback, immune to mid-trace changes.
+        self._langfuse_trace_ids: dict[str, str] = {}
+        self._langfuse_span_ids: dict[str, str] = {}
         self._suppressed_traces: set[str] = set()
 
     def _get_client(self) -> Langfuse:
@@ -167,8 +157,6 @@ class LangfuseTracingProcessor(TracingProcessor):
 
             trace_attributes = self._build_trace_attributes(trace.name, metadata)
 
-            # Create a root span which implicitly creates a Langfuse trace.
-            # The span name becomes the trace name in Langfuse UI.
             with self._propagated(trace_attributes):
                 langfuse_span = client.start_observation(
                     name=trace.name,
@@ -179,9 +167,7 @@ class LangfuseTracingProcessor(TracingProcessor):
                 if metadata:
                     self._trace_metadata[trace.trace_id] = metadata
                 self._trace_spans[trace.trace_id] = langfuse_span
-                # Store Langfuse IDs for thread-safe parent linking
                 self._langfuse_trace_ids[trace.trace_id] = langfuse_span.trace_id
-                # Use trace_id as key for root span's ID (children with no parent_id will use this)
                 self._langfuse_span_ids[trace.trace_id] = langfuse_span.id
         except Exception as e:
             logger.error("Error starting Langfuse trace: %s", e)
@@ -197,15 +183,12 @@ class LangfuseTracingProcessor(TracingProcessor):
                 langfuse_span = self._trace_spans.pop(trace.trace_id, None)
                 self._trace_metadata.pop(trace.trace_id, None)
                 self._trace_attributes.pop(trace.trace_id, None)
-                self._langfuse_trace_ids.pop(trace.trace_id, None)  # Clean up trace ID
-                self._langfuse_span_ids.pop(
-                    trace.trace_id, None
-                )  # Clean up root span ID
+                self._langfuse_trace_ids.pop(trace.trace_id, None)
+                self._langfuse_span_ids.pop(trace.trace_id, None)
                 trace_first_input = self._first_input.pop(trace.trace_id, None)
                 trace_last_output = self._last_output.pop(trace.trace_id, None)
 
             if langfuse_span:
-                # Update the root span with input/output and end it
                 langfuse_span.update(
                     input=self._bound_and_mask(trace_first_input),
                     output=self._bound_and_mask(trace_last_output),
@@ -227,28 +210,22 @@ class LangfuseTracingProcessor(TracingProcessor):
                 return
         try:
             data = span.span_data
-            # Declare as Any since different code paths return different observation types
             langfuse_span: Any = None
 
-            # Get Langfuse IDs and metadata under lock for thread-safe access
             with self._lock:
                 trace_metadata = self._trace_metadata.get(span.trace_id)
                 trace_attributes = self._trace_attributes.get(span.trace_id)
                 langfuse_trace_id = self._langfuse_trace_ids.get(span.trace_id)
-                # Get parent's Langfuse span ID
                 if span.parent_id is not None:
                     parent_langfuse_id = self._langfuse_span_ids.get(span.parent_id)
                 else:
-                    # Parent is the root trace span (use trace_id as key)
                     parent_langfuse_id = self._langfuse_span_ids.get(span.trace_id)
 
-            # If no trace ID found, we can't create a properly linked span
             if langfuse_trace_id is None:
                 logger.warning(
                     "No Langfuse trace ID found for span %s, creating orphan",
                     span.span_id,
                 )
-                # Fall back to creating an orphan span
                 client = self._get_client()
                 with self._propagated(trace_attributes):
                     langfuse_span = client.start_observation(
@@ -261,14 +238,10 @@ class LangfuseTracingProcessor(TracingProcessor):
 
             client = self._get_client()
 
-            # Build trace_context for thread-safe parent linking
-            # This uses immutable string IDs instead of mutable span objects
-            # Type is Any to satisfy SDK's TraceContext type while passing a dict
             trace_context: Any = {"trace_id": langfuse_trace_id}
             if parent_langfuse_id:
                 trace_context["parent_span_id"] = parent_langfuse_id
 
-            # Create spans using trace_context (thread-safe ID-based approach)
             with self._propagated(trace_attributes):
                 if isinstance(data, GenerationSpanData):
                     langfuse_span = client.start_observation(  # ty: ignore[no-matching-overload]
@@ -308,7 +281,6 @@ class LangfuseTracingProcessor(TracingProcessor):
 
             with self._lock:
                 self._spans[span.span_id] = langfuse_span
-                # Store Langfuse span ID for future children to reference
                 self._langfuse_span_ids[span.span_id] = langfuse_span.id
         except Exception as e:
             logger.error("Error starting Langfuse span: %s", e)
@@ -318,7 +290,7 @@ class LangfuseTracingProcessor(TracingProcessor):
         try:
             with self._lock:
                 langfuse_span = self._spans.pop(span.span_id, None)
-                self._langfuse_span_ids.pop(span.span_id, None)  # Clean up ID mapping
+                self._langfuse_span_ids.pop(span.span_id, None)
 
             if not langfuse_span:
                 return
@@ -373,10 +345,8 @@ class LangfuseTracingProcessor(TracingProcessor):
                 )
 
             elif isinstance(data, AgentSpanData):
-                # Agent spans don't have direct input/output
                 pass
 
-            # Handle errors
             if span.error:
                 langfuse_span.update(
                     level="ERROR",
@@ -385,7 +355,6 @@ class LangfuseTracingProcessor(TracingProcessor):
 
             langfuse_span.end()
 
-            # Store first input and last output per trace_id
             trace_id = span.trace_id
             with self._lock:
                 if trace_id not in self._first_input and input_data is not None:
@@ -440,7 +409,6 @@ class LangfuseTracingProcessor(TracingProcessor):
         elif details.get("input") and details.get("output"):
             details["total"] = details["input"] + details["output"]
 
-        # Cache-related tokens
         if "cache_read_input_tokens" in usage:
             details["cache_read_input_tokens"] = int(usage["cache_read_input_tokens"])
         if "cache_creation_input_tokens" in usage:

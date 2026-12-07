@@ -37,7 +37,6 @@ export async function uploadBrowserFiles(
 
 /** Clears the user's browser data: sign-ins, cookies and history. */
 export async function clearBrowserData(sessionId: string): Promise<void> {
-  // The route may answer with no body, so only the status counts
   const response = await fetch(browserRoute(sessionId, "clear"), {
     method: "POST",
   });

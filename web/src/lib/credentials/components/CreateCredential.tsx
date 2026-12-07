@@ -67,28 +67,21 @@ export default function CreateCredential({
   swapConnector,
   refresh = () => null,
 }: {
-  // Source information
   sourceType: ValidSources;
   accessType: AccessType;
 
-  // Optional toggle- close section after selection?
   close?: boolean;
 
-  // Special handlers
   onClose?: () => void;
-  // Switch currently selected credential
   onSwitch?: (selectedCredential: Credential<any>) => Promise<void>;
-  // Switch currently selected credential + link with connector
   onSwap?: (
     selectedCredential: Credential<any>,
     connectorId: number,
     accessType: AccessType
   ) => void;
 
-  // For swapping credentials on selection
   swapConnector?: Connector<any>;
 
-  // Mutating parent state
   refresh?: () => void;
 }) {
   const t = useTranslations("admin");
@@ -150,8 +143,6 @@ export default function CreateCredential({
         }
         onClose();
       } else {
-        // With `onSwitch`, the new credential is picked at once, and the
-        // picked credential is the confirmation.
         if (isSuccess) {
           if (!onSwitch) toast.success(message);
         } else {
@@ -188,7 +179,6 @@ export default function CreateCredential({
     authMethodRequired: tValidation("authMethodRequired"),
   });
 
-  // A spec with auth methods starts on its first one.
   const initialAuthMethod = spec.methods?.[0]?.value;
 
   return (
@@ -203,12 +193,10 @@ export default function CreateCredential({
         }),
       }}
       validationSchema={validationSchema}
-      // Validate the empty form too, so Create starts disabled.
       validateOnMount
-      onSubmit={() => {}} // This will be overridden by our custom submit handlers
+      onSubmit={() => {}}
     >
       {(formikProps) => {
-        // Update authentication_method in formik when authMethod changes
         if (
           authMethod &&
           formikProps.values.authentication_method !== authMethod
@@ -216,16 +204,12 @@ export default function CreateCredential({
           formikProps.setFieldValue("authentication_method", authMethod);
         }
 
-        // A method that saves the account itself has no name, sharing or
-        // Create of its own.
         const ownSetup: boolean = isOwnSetupMethod(
           spec,
           authMethod || initialAuthMethod
         );
 
         return (
-          // No card of its own: the form sits directly in its host (the
-          // credential step's create card, or a modal).
           <Form className="w-full">
             <Section alignItems="stretch" gap={4}>
               <CredentialFieldsRenderer
@@ -238,8 +222,6 @@ export default function CreateCredential({
 
               {!ownSetup && (
                 <>
-                  {/* Above: the fields the source needs. Below: the optional
-                  name and sharing, then the Create button. */}
                   <Divider paddingParallel={0} paddingPerpendicular={0} />
 
                   <Disabled disabled={!formikProps.isValid}>

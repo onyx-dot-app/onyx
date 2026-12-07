@@ -8,12 +8,8 @@ from onyx.natural_language_processing.embedding_providers.gemini import (
 from shared_configs.configs import VERTEXAI_EMBEDDING_LOCAL_BATCH_SIZE
 
 _MAX_TEXTS_PER_REQUEST = 250
-# text-embedding-* and text-multilingual-embedding-* refuse larger requests.
 _TEXT_EMBEDDING_MAX_TOKENS_PER_REQUEST = 20_000
-# auto_truncate cuts each text to this length.
 _MAX_TOKENS_PER_TEXT = 2048
-# An overestimate for prose and tables. A token limit error splits the batch
-# when the text is denser, such as CJK.
 _CHARS_PER_TOKEN_ESTIMATE = 2.5
 
 
@@ -21,7 +17,6 @@ def vertex_batches(texts: Sequence[str], model: str) -> list[list[str]]:
     if is_gemini_embedding_2_model(model):
         return [[text] for text in texts]
 
-    # The scheduler bounds requests in flight, so this bounds their memory.
     max_texts = min(_MAX_TEXTS_PER_REQUEST, VERTEXAI_EMBEDDING_LOCAL_BATCH_SIZE)
     max_tokens = (
         None if _is_gemini_model(model) else _TEXT_EMBEDDING_MAX_TOKENS_PER_REQUEST

@@ -41,7 +41,6 @@ def batched_doc_ids(
             failure and failure.failed_document and failure.failed_document.document_id
         ):
             batch.add(failure.failed_document.document_id)
-        # HierarchyNodes don't have IDs that need to be batched for doc processing
 
         if len(batch) >= batch_size:
             yield batch
@@ -72,12 +71,11 @@ class CheckpointOutputWrapper(Generic[CT]):
         None,
         None,
     ]:
-        # grabs the final return value and stores it in the `next_checkpoint` variable
         def _inner_wrapper(
             checkpoint_connector_generator: CheckpointOutput[CT],
         ) -> CheckpointOutput[CT]:
             self.next_checkpoint = yield from checkpoint_connector_generator
-            return self.next_checkpoint  # not used
+            return self.next_checkpoint
 
         for item in _inner_wrapper(checkpoint_connector_generator):
             if isinstance(item, Document):
@@ -171,7 +169,6 @@ class ConnectorRunner(Generic[CT]):
                     checkpoint=checkpoint,  # ty: ignore[invalid-argument-type]
                 )
                 next_checkpoint: CT | None = None
-                # this is guaranteed to always run at least once with next_checkpoint being non-None
                 for (
                     document,
                     hierarchy_node,
@@ -180,7 +177,6 @@ class ConnectorRunner(Generic[CT]):
                 ) in CheckpointOutputWrapper[CT]()(
                     checkpoint_connector_generator  # ty: ignore[invalid-argument-type]
                 ):
-                    # Keep the last checkpoint seen; it is yielded after the loop.
                     next_checkpoint = loop_checkpoint
 
                     if document is not None:
@@ -198,8 +194,6 @@ class ConnectorRunner(Generic[CT]):
                         yield None, self.hierarchy_node_batch, None, None
                         self.hierarchy_node_batch = []
 
-                    # Yield document batch if it reaches batch_size
-                    # First flush any pending hierarchy nodes to ensure parents exist
                     if len(self.doc_batch) >= self.batch_size:
                         if len(self.hierarchy_node_batch) > 0:
                             yield None, self.hierarchy_node_batch, None, None
@@ -207,12 +201,10 @@ class ConnectorRunner(Generic[CT]):
                         yield self.doc_batch, None, None, None
                         self.doc_batch = []
 
-                # yield remaining hierarchy nodes first (parents before children)
                 if len(self.hierarchy_node_batch) > 0:
                     yield None, self.hierarchy_node_batch, None, None
                     self.hierarchy_node_batch = []
 
-                # yield remaining documents
                 if len(self.doc_batch) > 0:
                     yield self.doc_batch, None, None, None
                     self.doc_batch = []

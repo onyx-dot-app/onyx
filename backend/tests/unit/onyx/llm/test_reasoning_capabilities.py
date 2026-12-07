@@ -25,20 +25,16 @@ RESPONSES = LlmApiSurface.OPENAI_RESPONSES
 @pytest.mark.parametrize(
     "model_name, expected",
     [
-        # Tier-first, hyphenated
         ("claude-opus-4-8", (4, 8)),
         ("claude-opus-4-7", (4, 7)),
         ("claude-sonnet-4-6", (4, 6)),
         ("claude-sonnet-4-5", (4, 5)),
-        # Tier-first, dot-separated
         ("claude-opus-4.8", (4, 8)),
         ("claude-opus-4.7", (4, 7)),
-        # Version-first (litellm_proxy / reversed schemes)
         ("claude-4-8-opus", (4, 8)),
         ("claude-4.8-opus", (4, 8)),
         ("claude-4-7-opus", (4, 7)),
         ("claude-4.7-opus", (4, 7)),
-        # Claude 5 named tiers, version digit on either side
         ("claude-sonnet-5", (5, 0)),
         ("claude-5-sonnet", (5, 0)),
         ("claude-fable-5", (5, 0)),
@@ -47,21 +43,16 @@ RESPONSES = LlmApiSurface.OPENAI_RESPONSES
         ("claude-5-mythos", (5, 0)),
         ("claude-opus-5", (5, 0)),
         ("claude-5-opus", (5, 0)),
-        # Date/snapshot suffixes stripped
         ("claude-opus-4-8@20260101", (4, 8)),
         ("claude-sonnet-5@20260203", (5, 0)),
         ("claude-opus-4-5@20251101", (4, 5)),
         ("claude-3-5-sonnet-20241022", (3, 5)),
-        # Legacy naming
         ("claude-3-7-sonnet", (3, 7)),
-        # Provider-prefixed
         ("anthropic/claude-opus-4-8", (4, 8)),
         ("bedrock/anthropic.claude-opus-4-7", (4, 7)),
-        # Bedrock inference profiles carry a region prefix and a version suffix
         ("us.anthropic.claude-opus-4-7-20260101-v1:0", (4, 7)),
         ("global.anthropic.claude-opus-4-8-20260301-v1:0", (4, 8)),
         ("anthropic.claude-sonnet-4-20250514-v1:0", (4, 0)),
-        # Non-Claude models parse to None
         ("gpt-5.2", None),
         ("gemini-2.5-pro", None),
     ],
@@ -102,10 +93,8 @@ def test_is_openai_registry_model_name(model_name: str, expected: bool) -> None:
         ("azure/gpt-5.6-sol", (5, 6)),
         ("bedrock_mantle/openai.gpt-5.6-luna", (5, 6)),
         ("gpt-5.6-sol-01-ptu", (5, 6)),
-        # Azure spells GPT-3.5 without the dot
         ("gpt-35-turbo", (3, 5)),
         ("gpt-35-turbo-16k", (3, 5)),
-        # "gpt-" glued to another word, or with no version after it, is not GPT
         ("chatgpt-4o-latest", None),
         ("gpt-oss-120b", None),
         ("claude-sonnet-5", None),
@@ -121,8 +110,6 @@ def test_parse_openai_gpt_version(
 @pytest.mark.parametrize(
     "model_name, expected",
     [
-        # gpt-5.4 is the first release to reject tools alongside reasoning
-        # over chat completions. Its -mini and -nano variants do too.
         ("gpt-5.4", True),
         ("gpt-5.4-mini", True),
         ("gpt-5.4-nano", True),
@@ -144,7 +131,6 @@ def test_openai_chat_tools_require_reasoning_none(
 @pytest.mark.parametrize(
     "provider, model_name, api_surface, expected_style",
     [
-        # OpenAI reached over OpenAI's own API.
         (LlmProviderNames.OPENAI, "gpt-5.1", None, ReasoningParamStyle.OPENAI),
         (LlmProviderNames.AZURE, "gpt-5.1", None, ReasoningParamStyle.OPENAI),
         (
@@ -153,7 +139,6 @@ def test_openai_chat_tools_require_reasoning_none(
             None,
             ReasoningParamStyle.OPENAI,
         ),
-        # OpenAI behind a gateway that speaks OpenAI, under either mode.
         (
             LlmProviderNames.BIFROST,
             "openai/gpt-5.1",
@@ -179,7 +164,6 @@ def test_openai_chat_tools_require_reasoning_none(
             CHAT_COMPLETIONS,
             ReasoningParamStyle.OPENAI,
         ),
-        # Native Anthropic, on both sides of the adaptive-thinking cutover.
         (
             LlmProviderNames.ANTHROPIC,
             "claude-opus-4-7",
@@ -204,7 +188,6 @@ def test_openai_chat_tools_require_reasoning_none(
             None,
             ReasoningParamStyle.ANTHROPIC_BUDGET,
         ),
-        # Everything else falls back to LiteLLM's own mapping.
         (
             LlmProviderNames.VERTEX_AI,
             "gemini-3-pro",
@@ -241,17 +224,12 @@ def test_resolve_reasoning_param_style(
     "provider, model_name, api_surface, xhigh_supported",
     [
         (LlmProviderNames.OPENAI, "gpt-5.1", None, True),
-        # The bug this replaced: an OpenAI model behind Bifrost was treated as
-        # an unknown model, so xhigh was clamped away and greyed out.
         (LlmProviderNames.BIFROST, "openai/gpt-5.1", CHAT_COMPLETIONS, True),
         (LlmProviderNames.BIFROST, "anthropic/claude-opus-4-7", CHAT_COMPLETIONS, True),
         (LlmProviderNames.ANTHROPIC, "claude-opus-4-7", None, True),
-        # Sonnet 5.5 can stop up-front thinking, so the picker keeps off.
         (LlmProviderNames.ANTHROPIC, "claude-sonnet-5-5", None, True),
         (LlmProviderNames.BEDROCK, "us.anthropic.claude-opus-4-8-v1:0", None, True),
-        # Legacy Anthropic budgets make xhigh indistinguishable from high.
         (LlmProviderNames.ANTHROPIC, "claude-3-7-sonnet", None, False),
-        # LiteLLM's per-provider mappings reject or drop xhigh.
         (LlmProviderNames.VERTEX_AI, "gemini-3-pro", None, False),
         (LlmProviderNames.OPENROUTER, "openai/gpt-5.1", None, False),
     ],
@@ -279,14 +257,11 @@ def test_supported_reasoning_efforts(
         ("claude-fable-5-1", True),
         ("claude-5-mythos", True),
         ("claude-opus-5", False),
-        # Opus 5.5 rejects thinking.type=disabled, Opus 5 does not.
         ("claude-opus-5-5", True),
         ("us.anthropic.claude-opus-5-5", True),
         ("claude-sonnet-5", False),
         ("claude-opus-4-7", False),
-        # Pre-adaptive Claude only thinks when the param asks for it.
         ("claude-3-7-sonnet", False),
-        # The leading tier word decides, whichever the tier list names first.
         ("claude-opus-4-7-mythos", False),
         ("claude-mythos-5-opus", True),
         ("fable-writer-v2", False),
@@ -300,11 +275,9 @@ def test_anthropic_thinking_is_always_on(model_name: str, always_on: bool) -> No
     "model_names, always_on",
     [
         (["claude-fable-5"], True),
-        # The deployment alias reaches the provider, so it decides.
         (["claude-fable-5", "claude-opus-5"], False),
         (["claude-opus-5", "claude-fable-5"], True),
         (["my-deployment", "claude-mythos-5-1"], True),
-        # An alias that names no Claude version leaves the model name to decide.
         (["claude-fable-5", "prod-claude-alias"], True),
     ],
 )
@@ -333,11 +306,9 @@ def test_always_thinking_models_offer_no_off(model_name: str) -> None:
         ("claude-sonnet-5-5", True),
         ("us.anthropic.claude-sonnet-5-5", True),
         ("claude-sonnet-5-5@20260928", True),
-        # Sonnet 5 and 4.6 take disabled, and pre-adaptive Sonnet omits the param.
         ("claude-sonnet-5", False),
         ("claude-sonnet-4-6", False),
         ("claude-3-7-sonnet", False),
-        # Opus 5.5 rejects between_tools along with disabled.
         ("claude-opus-5-5", False),
         ("claude-fable-5-1", False),
     ],

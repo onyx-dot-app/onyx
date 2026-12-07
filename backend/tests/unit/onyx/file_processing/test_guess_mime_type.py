@@ -24,7 +24,6 @@ from onyx.file_processing.file_types import (
 def test_office_files_resolve_without_system_mime_types(
     filename: str, expected: str
 ) -> None:
-    # Simulate an image without /etc/mime.types.
     with patch("mimetypes.guess_type", return_value=(None, None)):
         assert guess_mime_type(filename) == expected
 

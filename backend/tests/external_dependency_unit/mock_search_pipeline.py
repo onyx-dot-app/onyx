@@ -51,8 +51,6 @@ class MockInternalSearchResult(BaseModel):
     semantic_identifier: str
     chunk_ind: int
     content: str = ""
-    # The document's stored file; tests that set it patch
-    # populate_file_ids_on_sections, since the mocked pipeline has no rows.
     file_id: str | None = None
 
     def to_inference_chunk(self) -> InferenceChunk:
@@ -128,11 +126,9 @@ def use_mock_search_pipeline(
     def mock_check_federated_connectors_exist(
         db_session: Session,  # noqa: ARG001
     ) -> bool:
-        # For now, federated connectors are not mocked as available
         return False
 
     def mock_check_user_files_exist(db_session: Session) -> bool:  # noqa: ARG001
-        # For now, user files are not mocked as available
         return False
 
     def mock_fetch_unique_document_sources(
@@ -150,7 +146,6 @@ def use_mock_search_pipeline(
         llm: LLM | None = None,  # noqa: ARG001
         project_id_filter: int | None = None,  # noqa: ARG001
         persona_id_filter: int | None = None,  # noqa: ARG001
-        # Pre-fetched data (used by SearchTool to avoid DB access in parallel calls)
         acl_filters: list[str] | None = None,  # noqa: ARG001
         embedding_model: EmbeddingModel | None = None,  # noqa: ARG001
         prefetched_federated_retrieval_infos: (  # noqa: ARG001
@@ -159,8 +154,6 @@ def use_mock_search_pipeline(
     ) -> list[InferenceChunk]:
         return controller.get_search_results(chunk_search_request.query)
 
-    # Mock the pre-fetch session and DB queries in SearchTool.run() so
-    # tests don't need a fully initialised DB with search settings.
     @contextmanager
     def mock_get_session() -> Generator[MagicMock, None, None]:
         yield MagicMock(spec=Session)
@@ -202,7 +195,6 @@ def use_mock_search_pipeline(
             "onyx.db.connector.fetch_unique_document_sources",
             new=mock_fetch_unique_document_sources,
         ),
-        # Mock the pre-fetch phase of SearchTool.run()
         patch(
             "onyx.tools.tool_implementations.search.search_tool.get_session_with_current_tenant",
             new=mock_get_session,

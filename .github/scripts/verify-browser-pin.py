@@ -4,7 +4,6 @@ import re
 import subprocess
 import sys
 
-# Release branches cut before the sandbox rename keep the old path.
 INSTALLERS = (
     "backend/onyx/server/features/sandbox/image/install-browser.sh",
     "backend/onyx/server/features/build/sandbox/image/install-browser.sh",

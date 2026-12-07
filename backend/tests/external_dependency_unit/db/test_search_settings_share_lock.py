@@ -54,7 +54,6 @@ def _flip_is_blocked(db_session: Session, timeout: float = 5.0) -> bool:
 def test_status_flip_waits_for_the_lock_and_is_read_afterwards(
     db_session: Session, settings_row: SearchSettings
 ) -> None:
-    # The batch's session already holds the row (loaded before the lock).
     cached = db_session.get(SearchSettings, settings_row.id)
     assert cached is not None and cached.status == IndexModelStatus.FUTURE
     locked = lock_search_settings_for_share(db_session, settings_row.id)
@@ -77,7 +76,6 @@ def test_status_flip_waits_for_the_lock_and_is_read_afterwards(
     thread = threading.Thread(target=contextvars.copy_context().run, args=(flip,))
     thread.start()
     try:
-        # The flip blocks on the share lock, and lands once it is released.
         assert started.wait(5.0)
         assert _flip_is_blocked(db_session), "the status flip did not wait"
         assert not flipped.is_set()
@@ -86,7 +84,6 @@ def test_status_flip_waits_for_the_lock_and_is_read_afterwards(
     finally:
         thread.join(timeout=10.0)
 
-    # Locking again reads the flipped status, not the row cached in the session.
     relocked = lock_search_settings_for_share(db_session, settings_row.id)
     assert relocked is not None and relocked.status == IndexModelStatus.PAST
     db_session.commit()

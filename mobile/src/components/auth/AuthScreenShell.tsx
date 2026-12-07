@@ -25,7 +25,6 @@ export function AuthScreenShell({
         className="flex-1"
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
-        {/* No explicit width: `width:"100%"` overflows inside a ScrollView; card stretches via default `align-items: stretch`. */}
         <ScrollView
           contentContainerClassName="grow justify-center px-16 py-40"
           keyboardShouldPersistTaps="handled"

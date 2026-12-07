@@ -72,7 +72,6 @@ def provider_names(db_session: Session) -> Generator[list[str], None, None]:
     if names:
         db_session.execute(delete(SSOProvider).where(SSOProvider.name.in_(names)))
     db_session.commit()
-    # Creating the first provider arms the default password lockdown.
     try:
         get_kv_store().delete(KV_DEFAULT_PASSWORD_LOCKDOWN_PENDING_KEY)
     except KvKeyNotFoundError:
@@ -182,7 +181,6 @@ def test_sso_provider_crud_masks_and_restores_secrets(
     assert masked_secret != original_secret
     assert is_masked_credential(masked_secret) is True
 
-    # Non-secret fields read back real so an admin can verify the setup.
     assert created_provider["config"]["client_id"] == "client-id"
     assert (
         created_provider["config"]["openid_config_url"]
@@ -321,8 +319,6 @@ def test_create_saml_provider(
     provider_names.append(name)
     body = response.json()
     assert body["provider_type"] == SSOProviderType.SAML.value
-    # Single issuer-resolved ACS for every SAML row, no /api prefix (the
-    # AuthnRequest advertises this exact URL).
     assert body["redirect_uri"] == f"{WEB_DOMAIN}/auth/saml/callback"
     assert is_masked_credential(body["config"]["sp_private_key"]) is True
     assert body["config"]["idp_sso_url"] == "https://idp.example.com/sso"

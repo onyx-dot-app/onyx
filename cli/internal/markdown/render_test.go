@@ -23,7 +23,7 @@ func TestConstructs(t *testing.T) {
 	tests := []struct {
 		name    string
 		md      string
-		want    []string // substrings expected in ANSI-stripped output
+		want    []string
 		notWant []string // raw markdown syntax that must be consumed
 	}{
 		{
@@ -141,7 +141,6 @@ func TestConstructs(t *testing.T) {
 	}
 }
 
-// sgrParams returns the parameter lists of all SGR sequences in s.
 func sgrParams(s string) [][]string {
 	var out [][]string
 	for _, m := range ansiRegex.FindAllString(s, -1) {
@@ -191,8 +190,6 @@ func TestMergedEmphasisStyling(t *testing.T) {
 }
 
 func TestBodyTextColored(t *testing.T) {
-	// Plain agent prose carries the body text color (ANSI 252) so responses
-	// stay distinct from default-foreground UI text.
 	out := render(t, "plain paragraph text", 80)
 	if !hasParams(sgrParams(out), "38", "5", "252") {
 		t.Errorf("expected body text foreground SGR, got %q", out)
@@ -219,9 +216,6 @@ func TestWidthInvariant(t *testing.T) {
 		"deep nesting":  strings.Repeat("> ", 30) + "deeply quoted " + strings.Repeat("word ", 20),
 		"kitchen sink":  kitchenSink,
 	}
-	// Narrow widths matter: the viewport passes terminal width minus its
-	// indent, and rendering wider than asked makes the terminal soft-wrap,
-	// desyncing the viewport's row accounting.
 	for name, md := range inputs {
 		for _, width := range []int{4, 12, 20, 40, 80} {
 			out := NewRenderer(width).Render(md)

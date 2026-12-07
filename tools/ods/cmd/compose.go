@@ -102,7 +102,6 @@ Examples:
 	return cmd
 }
 
-// validateProfile checks that the given profile is valid.
 func validateProfile(profile string) error {
 	if profile != "" && profile != "dev" && profile != "multitenant" {
 		return fatalErrorf("Invalid profile %q. Valid profiles: dev, multitenant", profile)
@@ -110,8 +109,6 @@ func validateProfile(profile string) error {
 	return nil
 }
 
-// composeFiles returns the list of docker compose files for the given profile.
-// "multitenant" stacks a small overlay on the dev configuration.
 func composeFiles(profile string) []string {
 	switch profile {
 	case "multitenant":
@@ -136,8 +133,6 @@ func composeProfiles(profile string) []string {
 	}
 }
 
-// baseArgs builds the common "docker compose -p <project> -f ... -f ...
-// --profile ..." argument prefix.
 func baseArgs(profile, project string) []string {
 	args := []string{"compose", "-p", project}
 	for _, f := range composeFiles(profile) {
@@ -149,7 +144,6 @@ func baseArgs(profile, project string) []string {
 	return args
 }
 
-// profileLabel returns a display label for the profile.
 func profileLabel(profile string) string {
 	if profile == "" {
 		return "default"
@@ -157,8 +151,6 @@ func profileLabel(profile string) string {
 	return profile
 }
 
-// execDockerCompose runs a docker compose command in the correct directory with
-// optional extra environment variables.
 func execDockerCompose(args []string, extraEnv []string) error {
 	return execDockerComposeOutput(args, extraEnv, os.Stdout)
 }
@@ -185,9 +177,6 @@ func execDockerComposeOutput(args []string, extraEnv []string, output io.Writer)
 	return nil
 }
 
-// runningServiceNames returns the names of currently running services in the
-// compose project by running "docker compose -p onyx ps --services".
-// On any error it returns nil (completions will just be empty).
 func runningServiceNames() []string {
 	target, err := resolveRuntimeTarget()
 	if err != nil {
@@ -216,7 +205,6 @@ func runningServiceNames() []string {
 	return services
 }
 
-// envForTag returns the environment slice needed to set IMAGE_TAG, or nil.
 func envForTag(tag string) []string {
 	if tag == "" {
 		return nil
@@ -224,7 +212,6 @@ func envForTag(tag string) []string {
 	return []string{fmt.Sprintf("IMAGE_TAG=%s", tag)}
 }
 
-// composeDir returns the path to the docker compose directory.
 func composeDir() (string, error) {
 	gitRoot, err := paths.GitRoot()
 	if err != nil {
@@ -233,9 +220,6 @@ func composeDir() (string, error) {
 	return filepath.Join(gitRoot, "deployment", "docker_compose"), nil
 }
 
-// setEnvValue sets a key=value pair in the .env file within the compose
-// directory. If the key already exists its value is updated in place; otherwise
-// the entry is appended. The file is created if it does not exist.
 func setEnvValue(key, value string) error {
 	dir, err := composeDir()
 	if err != nil {
@@ -252,7 +236,6 @@ func setEnvValue(key, value string) error {
 	prefix := key + "="
 
 	if len(data) == 0 {
-		// File missing or empty – create with just this entry.
 		if err := os.WriteFile(envPath, []byte(entry+"\n"), 0644); err != nil {
 			return fatalErrorf("Failed to write %s: %w", envPath, err)
 		}
@@ -270,8 +253,6 @@ func setEnvValue(key, value string) error {
 	}
 
 	if !found {
-		// Insert before the trailing empty line (if the file ended with \n) so
-		// we don't accumulate blank lines.
 		if lines[len(lines)-1] == "" {
 			lines = append(lines[:len(lines)-1], entry, "")
 		} else {
@@ -285,10 +266,6 @@ func setEnvValue(key, value string) error {
 	return nil
 }
 
-// runCompose starts or stops Docker Compose containers for the current docker.
-// For profiles that expose host ports ("dev", "multitenant"), it scans for
-// available ports and writes them to the compose .env file before starting
-// containers.
 func runCompose(profile string, opts *ComposeOptions) error {
 	if err := validateProfile(profile); err != nil {
 		return err
@@ -321,9 +298,6 @@ func runComposeTarget(profile string, opts *ComposeOptions, target devstack.Targ
 
 	if !opts.Down {
 		if profile == "dev" || profile == "multitenant" {
-			// Dev runs the object store only; `ods object-store migrate` is
-			// the one command that starts MinIO. The compose files still
-			// default the app to MinIO for installs that predate the store.
 			for k, v := range map[string]string{"MINIO_REPLICAS": "0", "S3_ENDPOINT_URL": "http://object-store:8333"} {
 				if err := setEnvValue(k, v); err != nil {
 					return err
@@ -350,7 +324,6 @@ func runComposeTarget(profile string, opts *ComposeOptions, target devstack.Targ
 	if opts.Down {
 		args = append(args, "down")
 		if opts.Infra {
-			// MinIO is not infra, but a migrate may have left it running.
 			args = append(append(args, docker.InfraServiceNames()...), "minio")
 		}
 	} else {
@@ -392,9 +365,6 @@ func runComposeTarget(profile string, opts *ComposeOptions, target devstack.Targ
 	return seedComposeDevLicense(profile, opts, target.Project)
 }
 
-// seedComposeDevLicense installs the dev license in the running api_server so
-// paid features unlock. The seed needs the migrations a healthy api_server has
-// run, and multi-tenant mode takes its tier from the control plane instead.
 func seedComposeDevLicense(profile string, opts *ComposeOptions, project string) error {
 	if os.Getenv(devLicenseEnv) == "" {
 		return nil
@@ -405,7 +375,6 @@ func seedComposeDevLicense(profile string, opts *ComposeOptions, project string)
 	}
 
 	log.Infof("Seeding the dev license from %s...", devLicenseEnv)
-	// A bare -e passes the value through from this process, off the argv.
 	args := append(baseArgs(profile, project), "exec", "-T", "-e", devLicenseEnv, "api_server",
 		"python", "-m", "scripts.seed_dev_license")
 	if err := execDockerCompose(args, nil); err != nil {

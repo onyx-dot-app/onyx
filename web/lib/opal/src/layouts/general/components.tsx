@@ -105,8 +105,6 @@ function Section({
         className
       )}
       style={{
-        // Longhands only: React drops a removed longhand without re-applying
-        // a `gap` shorthand beside it.
         rowGap: spacingToRem(flexDirection === "row" ? (wrapGap ?? gap) : gap),
         columnGap: spacingToRem(
           flexDirection === "row" ? gap : (wrapGap ?? gap)

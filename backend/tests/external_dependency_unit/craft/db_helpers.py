@@ -118,7 +118,6 @@ def make_user(
     if is_group_manager:
         _grant_manager_edge(db_session, user)
 
-    # The recompute updates the row in SQL, so re-read it or the caller gets stale permissions.
     db_session.refresh(user)
     return user
 

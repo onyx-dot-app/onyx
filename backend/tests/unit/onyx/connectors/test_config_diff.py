@@ -42,7 +42,6 @@ class _Config(ConnectorConfig):
         str | None,
         FieldPolicy(FieldClass.SCOPE, scope=ScopeInclude(empty_means_all=False)),
     ] = None
-    # None (or a blank string) fetches every kind, [] fetches none.
     kinds: Annotated[
         str | list[str] | None,
         FieldPolicy(
@@ -105,12 +104,10 @@ def _only_change(
         (["a"], ["a", "b"], ScopeDirection.WIDEN, ["b"], []),
         (["a", "b"], ["a"], ScopeDirection.NARROW, [], ["b"]),
         (["a"], ["b"], ScopeDirection.BOTH, ["b"], ["a"]),
-        # empty_means_all
         (None, ["a"], ScopeDirection.NARROW, ["a"], []),
         ([], ["a"], ScopeDirection.NARROW, ["a"], []),
         (["a"], None, ScopeDirection.WIDEN, [], ["a"]),
         (["a"], [], ScopeDirection.WIDEN, [], ["a"]),
-        # List entries are matched exactly, so whitespace is a change.
         (["general "], ["general"], ScopeDirection.BOTH, ["general"], ["general "]),
     ],
 )
@@ -134,7 +131,6 @@ def test_include_directions(
     [
         ("a", "a, b", ScopeDirection.WIDEN),
         ("a,b", "a", ScopeDirection.NARROW),
-        # Without empty_means_all, empty fetches nothing.
         (None, "a", ScopeDirection.WIDEN),
         ("a", "", ScopeDirection.NARROW),
     ],
@@ -148,13 +144,11 @@ def test_include_comma_separated_string(
 @pytest.mark.parametrize(
     "old, new, direction",
     [
-        # Only None (or a blank string) means all.
         (None, [], ScopeDirection.NARROW),
         (None, ["a"], ScopeDirection.NARROW),
         ("", "a", ScopeDirection.NARROW),
         ([], None, ScopeDirection.WIDEN),
         (["a"], None, ScopeDirection.WIDEN),
-        # [] fetches nothing.
         ([], ["a"], ScopeDirection.WIDEN),
         (["a"], [], ScopeDirection.NARROW),
         (["a"], ["a", "b"], ScopeDirection.WIDEN),
@@ -375,21 +369,15 @@ def test_scoped_backfill_is_none_when_two_include_fields_widen() -> None:
 @pytest.mark.parametrize(
     "old, new",
     [
-        # No change, or only a cosmetic change.
         ({}, {}),
         ({}, {"batch_size": 20}),
-        # Narrowing or both.
         ({"spaces": ["a", "b"]}, {"spaces": ["a"]}),
         ({"spaces": ["a"]}, {"spaces": ["b"]}),
-        # empty_means_all: widening to everything has no delta.
         ({"spaces": ["a"]}, {"spaces": None}),
-        # A widening that is not a ScopeInclude field.
         ({"skipped": ["s"]}, {"skipped": None}),
         ({}, {"include_archived": True}),
-        # Opaque, or a changed dependency.
         ({"query": "a"}, {"query": "b"}),
         ({"spaces": ["a"]}, {"spaces": ["a", "b"], "regex_mode": True}),
-        # Identity or behavior next to a widening.
         ({"spaces": ["a"]}, {"spaces": ["a", "b"], "owner": "other"}),
         ({"spaces": ["a"]}, {"spaces": ["a", "b"], "parse_tables": True}),
         ({"spaces": ["a"]}, {"spaces": ["a", "b"], "unclassified": 1}),
@@ -413,7 +401,6 @@ def test_find_field_policy_gaps() -> None:
 
 
 def test_every_source_has_complete_policies() -> None:
-    # A new config field needs a FieldPolicy, and a SCOPE field a descriptor.
     assert build_field_policy_report() == {}
 
 
@@ -496,7 +483,6 @@ def test_ordered_scope_direction(
 
 
 def test_ordered_scope_none_means_its_default() -> None:
-    # None stands for 100, so 100 is no change.
     assert (
         classify_config_change(_LimitConfig, {"max_pages": None}, {"max_pages": 100})
         == []

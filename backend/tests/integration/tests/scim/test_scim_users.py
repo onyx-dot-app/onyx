@@ -189,11 +189,6 @@ def _assert_entra_emails(body: dict, expected_email: str) -> None:
     assert work_email["primary"] is True
 
 
-# ------------------------------------------------------------------
-# Lifecycle: create -> get -> list -> replace -> patch -> delete
-# ------------------------------------------------------------------
-
-
 def test_create_user(scim_token: str, idp_style: str) -> None:
     """POST /Users creates a provisioned user and returns 201."""
     email = f"scim_create_{idp_style}@example.com"
@@ -205,7 +200,7 @@ def test_create_user(scim_token: str, idp_style: str) -> None:
     assert body["userName"] == email
     assert body["externalId"] == ext_id
     assert body["active"] is True
-    assert body["id"]  # UUID assigned by server
+    assert body["id"]
     assert body["meta"]["resourceType"] == "User"
     assert body["name"]["givenName"] == "Test"
     assert body["name"]["familyName"] == "User"
@@ -225,7 +220,6 @@ def test_create_user_default_group_and_account_type(
     assert resp.status_code == 201
     user_id = resp.json()["id"]
 
-    # --- Verify group assignment via SCIM GET ---
     get_resp = ScimClient.get(f"/Users/{user_id}", scim_token)
     assert get_resp.status_code == 200
     groups = get_resp.json().get("groups", [])
@@ -233,7 +227,6 @@ def test_create_user_default_group_and_account_type(
     assert "Basic" in group_names, f"Expected 'Basic' in groups, got {group_names}"
     assert "Admin" not in group_names, "SCIM user should not be in Admin group"
 
-    # --- Verify account_type via admin API ---
     admin = UserManager.login_as_user(
         DATestUser(
             id="",
@@ -377,7 +370,6 @@ def test_patch_deactivate_user(scim_token: str, idp_style: str) -> None:
     assert resp.status_code == 200
     assert resp.json()["active"] is False
 
-    # Confirm via GET
     get_resp = ScimClient.get(f"/Users/{created['id']}", scim_token)
     assert get_resp.json()["active"] is False
 
@@ -391,7 +383,6 @@ def test_patch_reactivate_user(scim_token: str, idp_style: str) -> None:
         idp_style,
     ).json()
 
-    # Deactivate
     deactivate_resp = ScimClient.patch(
         f"/Users/{created['id']}",
         scim_token,
@@ -402,7 +393,6 @@ def test_patch_reactivate_user(scim_token: str, idp_style: str) -> None:
     assert deactivate_resp.status_code == 200
     assert deactivate_resp.json()["active"] is False
 
-    # Reactivate
     resp = ScimClient.patch(
         f"/Users/{created['id']}",
         scim_token,
@@ -429,11 +419,6 @@ def test_delete_user(scim_token: str, idp_style: str) -> None:
     # Second DELETE returns 404 per RFC 7644 §3.6 (mapping removed)
     resp2 = ScimClient.delete(f"/Users/{created['id']}", scim_token)
     assert resp2.status_code == 404
-
-
-# ------------------------------------------------------------------
-# Error cases
-# ------------------------------------------------------------------
 
 
 def test_create_user_missing_external_id(scim_token: str, idp_style: str) -> None:
@@ -485,11 +470,6 @@ def test_filter_users_by_external_id(scim_token: str, idp_style: str) -> None:
     assert body["Resources"][0]["externalId"] == ext_id
 
 
-# ------------------------------------------------------------------
-# Seat-limit enforcement
-# ------------------------------------------------------------------
-
-
 def _seed_license(r: redis.Redis, seats: int) -> None:
     """Write a LicenseMetadata entry into Redis with the given seat cap."""
     now = datetime.now(timezone.utc)
@@ -497,7 +477,7 @@ def _seed_license(r: redis.Redis, seats: int) -> None:
         tenant_id="public",
         organization_name="Test Org",
         seats=seats,
-        used_seats=0,  # check_seat_availability recalculates from DB
+        used_seats=0,
         plan_type=PlanType.ANNUAL,
         issued_at=now,
         expires_at=now + timedelta(days=365),
@@ -511,7 +491,6 @@ def test_create_user_seat_limit(scim_token: str, idp_style: str) -> None:
     """POST /Users returns 403 when the seat limit is reached."""
     r = redis.Redis(host=REDIS_HOST, port=REDIS_PORT, db=REDIS_DB_NUMBER)
 
-    # admin_user already occupies 1 seat; cap at 1 -> full
     _seed_license(r, seats=1)
 
     try:
@@ -529,7 +508,6 @@ def test_create_user_seat_limit(scim_token: str, idp_style: str) -> None:
 
 def test_reactivate_user_seat_limit(scim_token: str, idp_style: str) -> None:
     """PATCH active=true returns 403 when the seat limit is reached."""
-    # Create and deactivate a user (before license is seeded)
     created = _create_scim_user(
         scim_token,
         f"scim_reactivate_blocked_{idp_style}@example.com",
@@ -550,7 +528,6 @@ def test_reactivate_user_seat_limit(scim_token: str, idp_style: str) -> None:
 
     r = redis.Redis(host=REDIS_HOST, port=REDIS_PORT, db=REDIS_DB_NUMBER)
 
-    # Seed license capped at current active users -> reactivation should fail
     _seed_license(r, seats=1)
 
     try:

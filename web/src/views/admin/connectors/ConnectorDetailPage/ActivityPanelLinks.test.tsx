@@ -177,7 +177,6 @@ describe("Past Activities on the Running level", () => {
         onClearRange={jest.fn()}
       />
     );
-    // The Errors level lists it, so Past Activities offers it there.
     expect(await screen.findByText("Past Activities")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Show Filters" }));
@@ -321,7 +320,6 @@ describe("Focus on a run with open errors", () => {
     await waitFor(() => expect(cardFor(withErrors[0]!)).not.toBeNull());
     expect(cardFor(target)).toBeNull();
 
-    // Failures alone hides the Errors section.
     await user.click(screen.getByRole("button", { name: "Show Filters" }));
     await pickLevel(user, "Failures");
     await waitFor(() => expect(cardFor(withErrors[0]!)).toBeNull());

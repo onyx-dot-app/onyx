@@ -113,8 +113,6 @@ def test_identity_from_pod_rejects_missing_managed_by() -> None:
 
 
 def test_identity_from_pod_rejects_foreign_managed_by() -> None:
-    # managed-by is the integrity check: an attacker can forge every other
-    # label.
     assert _identity_from_pod(_make_pod(managed_by="someone-else")) is None
 
 
@@ -148,7 +146,6 @@ def test_synced_clears_after_watch_loop_returns_cleanly() -> None:
     core_api.list_namespaced_pod.return_value = listing
     lookup = K8sInformerLookup(core_api=core_api)
 
-    # Empty iter -> _watch_loop exhausts without raising. Stop after one pass.
     call_count = [0]
 
     class _StubWatch:

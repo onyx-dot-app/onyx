@@ -67,8 +67,6 @@ def test_groups_are_the_workspace_and_every_visible_team() -> None:
 
     groups = {group.id: group.user_emails for group in team_groups(ops)}
 
-    # Bare ids: the source prefix is added when the groups are stored. Guests
-    # are in their teams' groups, never in the workspace group.
     assert groups == {
         "workspace_members:org-1": ["a@x", "b@x"],
         "p": ["a@x"],

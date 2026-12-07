@@ -53,8 +53,6 @@ async def test_maybe_refresh_oauth_tokens_swallows_failures(
             mock_user, mock_db_session, mock_user_manager
         )
 
-    # The helper has no return value; the assertion that matters is that
-    # the exception did NOT propagate.
     assert result is None
 
 

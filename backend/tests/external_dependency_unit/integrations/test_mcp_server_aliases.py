@@ -359,7 +359,6 @@ def test_a_per_user_template_keeps_literals_and_survives_a_switch_to_shared(
     assert server.auth_template.headers["X-Tenant"] != "a-literal-value"
     assert server.auth_template.required_fields == ["api_key"]
 
-    # An omitted template keeps the stored one.
     _upsert(
         db_session,
         admin,
@@ -445,7 +444,6 @@ def test_agent_tool_ids_round_trip_through_the_integration_links(
     updated = persona_api.update_persona(agent.id, request([], name), admin, db_session)
     assert updated.tools == []
     assert list_persona_integration_links(db_session, agent.id) == []
-    # The integration stays; only the link of the agent goes.
     assert db_session.get(Integration, integration.id) is not None
 
 
@@ -524,8 +522,6 @@ def test_a_private_server_lists_each_group_with_access(
             db_session,
         )
 
-        # A public server lists no groups, so a Terraform plan with
-        # groups=[] converges.
         server = mcp_api.get_mcp_server_alias(server_id, db_session, admin)
         assert (server.is_public, server.groups) == (True, [])
 
@@ -538,7 +534,6 @@ def test_a_private_server_lists_each_group_with_access(
         server = mcp_api.get_mcp_server_alias(server_id, db_session, admin)
         assert (server.is_public, server.groups) == (False, [group.id])
 
-        # A share-only edit keeps the group setting.
         mcp_api.update_mcp_server_alias(
             server_id,
             MCPServerSimpleUpdateRequest(users=[admin.id]),
@@ -550,8 +545,6 @@ def test_a_private_server_lists_each_group_with_access(
             for setting in load_integration_group_settings(integration.id, db_session)
         ] == [group.id]
 
-        # The legacy groups are each group with access, so groups=[] takes
-        # the access away, setting and all.
         mcp_api.update_mcp_server_alias(
             server_id,
             MCPServerSimpleUpdateRequest(groups=[]),

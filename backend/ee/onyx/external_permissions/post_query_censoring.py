@@ -52,7 +52,6 @@ def _get_censored_document_ids(
     return censored_doc_ids
 
 
-# NOTE: This is only called if ee is enabled.
 def _post_query_chunk_censoring(
     chunks: list[InferenceChunk],
     user: User,
@@ -74,14 +73,10 @@ def _post_query_chunk_censoring(
         if chunk.document_id not in censored_doc_ids:
             final_chunk_dict[chunk.unique_id] = chunk
             continue
-        # Anonymous users have no identity to check against the source.
         if user.is_anonymous:
             continue
         chunks_to_process.setdefault(chunk.source_type, []).append(chunk)
 
-    # For each source, filter out the chunks using the permission
-    # check function for that source
-    # TODO: Use a threadpool/multiprocessing to process the sources in parallel
     for source, chunks_for_source in chunks_to_process.items():
         censor_chunks_for_source = _censoring_config(source).chunk_censoring_func
         try:
@@ -96,9 +91,6 @@ def _post_query_chunk_censoring(
         for censored_chunk in censored_chunks:
             final_chunk_dict[censored_chunk.unique_id] = censored_chunk
 
-    # IMPORTANT: make sure to retain the same ordering as the original `chunks` passed in
-    # only if the chunk is in the final censored chunks, add it to the final list
-    # if it is missing, that means it was intentionally left out
     final_chunk_list: list[InferenceChunk] = [
         final_chunk_dict[chunk.unique_id]
         for chunk in chunks

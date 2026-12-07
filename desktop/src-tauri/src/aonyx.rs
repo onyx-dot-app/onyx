@@ -152,8 +152,6 @@ fn show(app: &AppHandle) {
     let _ = app.run_on_main_thread(move || show_now(&handle));
 }
 
-// The pet window is created once and then only shown and hidden: destroying
-// an NSPanel window raises an AppKit exception.
 fn show_now(app: &AppHandle) {
     let position = start_position(app);
     match platform::show(app, position) {
@@ -221,7 +219,6 @@ fn on_window_event(app: &AppHandle, event: &WindowEvent) {
     let scale = window.scale_factor().unwrap_or(1.0);
     let logical = physical.to_logical::<f64>(scale);
     *PENDING_POSITION.lock().unwrap_or_else(|p| p.into_inner()) = Some([logical.x, logical.y]);
-    // A drag sends many moves: save only after it has been still for a moment.
     let id = MOVE_ID.fetch_add(1, Ordering::SeqCst) + 1;
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -281,7 +278,6 @@ pub fn step_aside_for_file_choosers(window: &tauri::WebviewWindow) {
         use webkit2gtk::WebViewExt;
         webview.inner().connect_run_file_chooser(move |_, _| {
             apply(&app, true);
-            // WebKitGTK's own handler opens the chooser.
             false
         });
     });
@@ -467,10 +463,8 @@ mod tests {
     #[test]
     fn steps_down_for_a_file_chooser_and_back_up_once_after_it() {
         let below = AtomicBool::new(false);
-        // Focus without a chooser changes nothing.
         assert_eq!(on_top_change(&below, false), None);
         assert_eq!(on_top_change(&below, true), Some(false));
-        // A second chooser before focus comes back changes nothing.
         assert_eq!(on_top_change(&below, true), None);
         assert_eq!(on_top_change(&below, false), Some(true));
         assert_eq!(on_top_change(&below, false), None);

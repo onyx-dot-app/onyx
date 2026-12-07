@@ -106,7 +106,6 @@ def test_connector_skips_link_only_files_when_enabled() -> None:
 
     assert results == []
     convert_mock.assert_not_called()
-    # The only file is filtered out, so the last flush has no file.
     assert folder_nodes_mock.call_args.args[3] == []
 
 

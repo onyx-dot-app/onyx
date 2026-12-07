@@ -1,6 +1,5 @@
 # See https://github.com/helm/chart-testing#configuration
 
-# still have to specify this on the command line for list-changed
 chart-dirs:
   - deployment/helm/charts
 
@@ -12,11 +11,7 @@ chart-repos:
   - redis=https://ot-container-kit.github.io/helm-charts
   - minio=https://charts.min.io/
   
-# have seen postgres take 10 min to pull ... so 15 min seems like a good timeout?
 helm-extra-args: --debug --timeout 900s
 
-# nginx appears to not work on kind, likely due to lack of loadbalancer support
-# helm-extra-set-args also only works on the command line, not in this yaml
-# helm-extra-set-args: --set=nginx.enabled=false
 
 validate-maintainers: false

@@ -30,14 +30,11 @@ JQL_ORDER_BY_ERROR = (
 class JiraCredentialBinding(CredentialBinding):
     site_url_fields: ClassVar[frozenset[str]] = frozenset({"jira_base_url"})
 
-    # Document ids are issue URLs on this base URL.
     jira_base_url: Annotated[str, FieldPolicy(FieldClass.IDENTITY)]
-    # Only selects the API gateway: document ids keep jira_base_url.
     scoped_token: Annotated[bool, FieldPolicy(FieldClass.COSMETIC)] = False
 
 
 class JiraConnectorConfig(JiraCredentialBinding, ConnectorConfig):
-    # jql_query takes precedence over the project.
     project_key: Annotated[
         str | None,
         FieldPolicy(
@@ -46,7 +43,6 @@ class JiraConnectorConfig(JiraCredentialBinding, ConnectorConfig):
             depends_on=(_JQL_QUERY,),
         ),
     ] = None
-    # Drops these authors' comments from the issue text.
     comment_email_blacklist: Annotated[
         list[str] | None, FieldPolicy(FieldClass.BEHAVIOR)
     ] = None
@@ -58,8 +54,6 @@ class JiraConnectorConfig(JiraCredentialBinding, ConnectorConfig):
         str | None, FieldPolicy(FieldClass.SCOPE, scope=ScopeOpaque())
     ] = None
 
-    # Each sync wraps the query in parentheses with a time filter, and Jira
-    # rejects ORDER BY inside parentheses.
     @field_validator(_JQL_QUERY)
     @classmethod
     def _jql_has_no_order_by(cls, value: str | None) -> str | None:
@@ -71,7 +65,6 @@ class JiraConnectorConfig(JiraCredentialBinding, ConnectorConfig):
 def jira_planning_rule(
     old: JiraConnectorConfig, new: JiraConnectorConfig
 ) -> ConnectorChangeOverride | None:
-    # The connector ignores the project key while a JQL query is set.
     if old.jql_query and new.jql_query:
         return ConnectorChangeOverride(
             scope_directions={_PROJECT_KEY: ScopeDirection.NONE}

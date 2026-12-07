@@ -143,7 +143,6 @@ async def test_two_links_redeemed_at_once_sign_in_to_one_account(
 
     assert user is winner
     tenant_work.session.rollback.assert_awaited_once()
-    # The new-account steps are the inserting request's job.
     tenant_work.seed.assert_not_awaited()
     tenant_work.on_after_register.assert_not_awaited()
 
@@ -253,7 +252,6 @@ async def test_an_unreadable_allowlist_asks_for_a_new_link(
         await tenant_work.manager.magic_link_login(EMAIL, None)
 
     assert excinfo.value.error_code is OnyxErrorCode.SERVICE_UNAVAILABLE
-    # The link is used up by now, so only a new one can work.
     assert "new link" in excinfo.value.detail
     tenant_work.user_db.get_by_email.assert_not_awaited()
     tenant_work.insert.assert_not_awaited()

@@ -23,8 +23,6 @@ const (
 // Profiles lists the valid profile names.
 var Profiles = []string{ProfileMinimal, ProfileDefault, ProfileFull}
 
-// profileServices lists the compound entries a profile runs. Full runs the
-// whole compound. "Model Server" is added only with LocalModelServer.
 var profileServices = map[string][]string{
 	ProfileMinimal: {"Web Server", "API Server"},
 	ProfileDefault: {
@@ -35,7 +33,6 @@ var profileServices = map[string][]string{
 	},
 }
 
-// slackMetricsPort is the fixed port the Slack bot's metrics server binds.
 const slackMetricsPort = 8000
 
 // LaunchConfig is one entry of launch.json's "configurations".
@@ -113,7 +110,6 @@ func StripJSONC(data []byte) []byte {
 			}
 			i++
 		case c == ',':
-			// A comma followed only by whitespace and a closer is dropped.
 			j := i + 1
 			for j < len(data) && (data[j] == ' ' || data[j] == '\t' || data[j] == '\n' || data[j] == '\r') {
 				j++

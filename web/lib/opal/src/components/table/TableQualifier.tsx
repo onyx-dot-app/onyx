@@ -33,8 +33,6 @@ interface TableQualifierProps {
   avatar?: boolean;
 }
 
-// An icon is Opal's standard 16px at every row height; an avatar fills more
-// of the tile, by row height.
 const AVATAR_SIZES = { 2.75: 28, 2.25: 24 } as const;
 const ICON_SIZE = 16;
 
@@ -69,9 +67,6 @@ function TableQualifier({
   function renderContent() {
     switch (content) {
       case "icon":
-        // shrink-0 and overflow-visible: a flex item may otherwise shrink the
-        // SVG, and its own default overflow cuts a stroke at its edge. The
-        // stroke is currentColor, so text-02 colors it.
         return Icon ? (
           <Icon
             size={iconSize}
@@ -109,14 +104,12 @@ function TableQualifier({
         <div
           className={cn(
             "tbl-qualifier-tile flex items-center justify-center rounded-08 transition-colors",
-            // Only an image needs the tile's corners clipped.
             content === "image" && "overflow-hidden",
             resolvedSize === 2.75 ? "h-9 w-9" : "h-7 w-7",
             disabled
               ? "bg-background-neutral-03"
               : selected && "bg-action-selection-00"
           )}
-          // At rest the tile's colour depends on the row's (see styles.css).
           data-rest={!disabled && !selected ? "" : undefined}
         >
           {inner}
@@ -125,7 +118,6 @@ function TableQualifier({
         inner
       )}
 
-      {/* Selection overlay */}
       {selectable && (
         <div
           className={cn(

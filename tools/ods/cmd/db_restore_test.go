@@ -12,7 +12,6 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/paths"
 )
 
-// dbWriteSnapshot writes a snapshot file with dummy content.
 func dbWriteSnapshot(t *testing.T, path string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -32,7 +31,6 @@ func TestRunDBRestore_picksTheToolFromTheExtension(t *testing.T) {
 	}{
 		{"custom dump", "backup.dump", false, []string{"pg_restore", "-U", "alice", "-d", "onyx", "/tmp/onyx_restore_tmp"}},
 		{"custom dump with clean", "backup.DUMP", true, []string{"pg_restore", "-U", "alice", "-d", "onyx", "--clean", "--if-exists", "/tmp/onyx_restore_tmp"}},
-		// --clean only applies to pg_restore.
 		{"plain SQL", "backup.sql", true, []string{"psql", "-U", "alice", "-d", "onyx", "-v", "ON_ERROR_STOP=1", "-f", "/tmp/onyx_restore_tmp"}},
 	}
 	for _, c := range cases {
@@ -191,7 +189,6 @@ func TestDBCommands_failWithoutAPostgresContainer(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			binDir := dbSetup(t)
-			// No container is running and `docker ps` lists nothing.
 			_, calls := dbFakeDocker(t, binDir, `if [ "$1" = inspect ]; then echo false; exit 0; fi`)
 
 			err := c.run(t)

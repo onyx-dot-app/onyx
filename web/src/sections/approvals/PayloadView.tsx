@@ -11,13 +11,8 @@ interface PayloadViewProps {
   payload: Record<string, unknown>;
 }
 
-// Past this length a string value renders with Show more / Show less.
-// Sized to fit ~3 lines at the approval card's typical width.
 const STRING_TRUNCATE_AT = 300;
 
-// Past this many lines a pretty-printed JSON value renders with Show
-// more. Sized to keep small nested objects fully visible while
-// truncating anything that would dominate the inset.
 const JSON_TRUNCATE_AT_LINES = 8;
 
 function ShowMoreValue({
@@ -74,7 +69,6 @@ function StringValue({ text: raw }: { text: string }) {
 function NestedJsonValue({ value }: { value: unknown }) {
   const full = stripBidiControls(JSON.stringify(value, null, 2));
   const lines = full.split("\n");
-  // Truncate at a line boundary so the preview doesn't end mid-token.
   return (
     <ShowMoreValue
       text={full}
@@ -98,8 +92,6 @@ function StructuredValue({ value }: { value: unknown }) {
     );
   }
   if (Array.isArray(value)) {
-    // Arrays of primitives flatten to a comma-joined line; empty arrays and
-    // arrays of objects fall through to JSON so structure stays legible.
     const allPrimitive =
       value.length > 0 &&
       value.every(
@@ -138,8 +130,6 @@ export default function PayloadView({ payload }: PayloadViewProps) {
     );
   }
   return (
-    // The key column sizes to the widest key, up to 10rem; a longer key is
-    // cut and shows in full in a tooltip.
     <dl className="m-0 grid max-h-[18rem] grid-cols-[minmax(0,max-content)_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1 overflow-y-auto">
       {entries.map(([key, value]) => (
         <Fragment key={key}>

@@ -39,9 +39,6 @@ def test_partial_match_in_model_map() -> None:
             "litellm_provider": "openai",
         }
 
-        # ollama_chat carries no gpt-6-sol, so both names resolve through the
-        # bare-key pass: "openai/gpt-6-sol" as a provider-scoped key, then
-        # "gpt-6-sol" as a bare key owned by openai.
         result1 = find_model_obj(
             model_map, LlmProviderNames.OLLAMA_CHAT, "openai/gpt-6-sol"
         )
@@ -124,13 +121,10 @@ def test_model_is_reasoning_model_handles_none_in_model_map() -> None:
     ):
         _fresh_model_map()
         try:
-            # None in map — should fall through to the probe
             assert model_is_reasoning_model("gpt-6-sol", "openai") is False
 
-            # True in map — should return True without probing
             assert model_is_reasoning_model("o3", "openai") is True
 
-            # Missing key — should fall through to the probe
             assert model_is_reasoning_model("gpt-6-luna", "openai") is False
         finally:
             _reset_caches()
@@ -237,7 +231,6 @@ def test_chat_only_skips_non_chat_entries() -> None:
     with patch.object(model_catalog, "_catalog", return_value=mock_catalog):
         model_map = _fresh_model_map()
         try:
-            # Unfiltered lookup still resolves (cost/existence checks need it).
             assert find_model_obj(model_map, "custom", "gpt-image-1") is not None
             assert (
                 find_model_obj(model_map, "custom", "gpt-image-1", chat_only=True)
@@ -315,13 +308,10 @@ def test_remote_catalog_resolves_missing_models() -> None:
             assert obj["max_output_tokens"] == 64_000
             assert obj["litellm_provider"] == "wandb"
 
-            # Second hit serves from the stamped map — no refetch.
             assert find_model_obj(model_map, "wandb", "vendor/new-model") is not None
-            # Alias resolves against the same remote section.
             assert find_model_obj(model_map, "wandb", "vendor/new-alias") is not None
             assert len(calls) == 1
 
-            # Cost lookups go through find_model_entry -> same remote file.
             assert model_catalog.find_model_cost("wandb", "vendor/new-model") == {
                 "input": 1.0,
                 "output": 2.0,
@@ -381,7 +371,6 @@ def test_remote_catalog_overrides_vendored() -> None:
                 "output": 5.0,
             }
 
-            # Absent from remote but vendored — still resolves.
             assert find_model_obj(model_map, "wandb", "vendor/old") is not None
         finally:
             _reset_caches()
@@ -611,8 +600,6 @@ def test_remote_catalog_malformed_entry_falls_back_to_vendored() -> None:
             assert obj is not None
             assert obj["litellm_provider"] == "wandb"
             assert obj["max_tokens"] == 8_000
-            # Cost/limit lookups also fall back to the vendored entry rather
-            # than returning the malformed remote payload.
             cost = model_catalog.find_model_cost("wandb", "vendor/model")
             assert cost == {"input": 1.5, "output": 3.0}
         finally:

@@ -89,12 +89,10 @@ function PairActivityPanel({
   ref,
 }: PairActivityPanelProps) {
   const t = useTranslations("admin.indexing");
-  // The row does not say whether its source resolves errors one by one, so the pair's details do.
   const { data: ccPair } = useSWR<CCPairFullInfo>(
     buildCCPairInfoUrl(row.cc_pair_id),
     errorHandlingFetcher
   );
-  // Both flags come from the details, so a supported connector never reads as unsupported while they load.
   const operates = ccPair !== undefined && can(ccPair, "operate");
   return (
     <ActivityPanel
@@ -116,31 +114,26 @@ function PairActivityPanel({
 export default function IndexingStatusPage() {
   const t = useTranslations("admin.indexing");
   const navigation = useNavigation();
-  // The catalog's route needs global connector management, which a scoped manager does not hold.
   const capsT = useTranslations("common.playground.caps");
   const { caps, isLoading: capsLoading } = usePlaygroundCaps();
   const connectorCapReached = capReached(caps.connectors);
   const { isGlobalHolder: canAddConnector } = usePermissionAuthority(
     Permission.MANAGE_CONNECTORS
   );
-  // One connector's history takes the fleet's place while it is open.
   const [pairHistory, setPairHistory] = useState<IndexingConnectorRow | null>(
     null
   );
-  // A picked span of the chart narrows the fleet's history, which opens to show it.
   const [range, setRange] = useState<SliceRange | null>(null);
   const fleetPanel = useActivityPanelOpen("fleet");
   const history: "fleet" | IndexingConnectorRow | null =
     pairHistory ?? (fleetPanel.open ? "fleet" : null);
   const historyOpen = history !== null;
-  // The history the page opens with stays where it is. Only one the admin picks scrolls into view.
   const adminPicked = useRef(false);
   function showFleetHistory() {
     adminPicked.current = true;
     setPairHistory(null);
     fleetPanel.setOpen(true);
   }
-  // View Logs on the connector whose history is open closes it.
   function togglePairHistory(row: IndexingConnectorRow) {
     adminPicked.current = true;
     setPairHistory((open) =>
@@ -148,7 +141,6 @@ export default function IndexingStatusPage() {
     );
     setRange(null);
   }
-  // Hiding from the panel button drops a pair's history and the span too, so the button reopens the fleet.
   function setHistoryOpen(open: boolean) {
     if (open) {
       showFleetHistory();
@@ -158,11 +150,9 @@ export default function IndexingStatusPage() {
     fleetPanel.setOpen(false);
     setRange(null);
   }
-  // A failure line or View Errors focuses a card in the fleet's history, so the history opens.
   const activityLinks = useActivityChartLinks({
     onFocusAttempt: showFleetHistory,
   });
-  // The row's count adds open prune and check runs to its latest run's errors. A latest run with open errors is focused in the fleet's history, and otherwise the pair's history lists the runs that count.
   function focusErrors(row: IndexingConnectorRow) {
     setRange(null);
     const attempt = row.latest_index_attempt;
@@ -173,10 +163,8 @@ export default function IndexingStatusPage() {
     adminPicked.current = true;
     setPairHistory(row);
   }
-  // A connector's open popover steps the overview back with the other connectors.
   const [listFocused, setListFocused] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
-  // What the history shows: the fleet over a span, or one connector. A new subject brings the panel into view.
   const subject =
     history === null
       ? null
@@ -198,7 +186,6 @@ export default function IndexingStatusPage() {
         actions={
           canAddConnector
             ? [
-                // The catalog page is where a connector is added.
                 <Button
                   key="add"
                   icon={SvgPlus}

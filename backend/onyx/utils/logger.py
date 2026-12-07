@@ -26,8 +26,6 @@ from shared_configs.contextvars import (
 
 logging.addLevelName(logging.INFO + 5, "NOTICE")
 
-# The shared default dicts are only ever read, never mutated in place: writers
-# copy, update, then `set()` a new dict.
 pruning_ctx: contextvars.ContextVar[dict[str, Any]] = contextvars.ContextVar(
     "pruning_ctx",
     default={},  # noqa: B039
@@ -45,9 +43,6 @@ class LoggerContextVars:
         doc_permission_sync_ctx.set({})
 
 
-# Third-party loggers that are extremely chatty at DEBUG (LiteLLM logs several
-# records per streamed token; httpcore logs every network event; pdfminer logs
-# per PDF object). Capped at INFO unless LOG_THIRD_PARTY_DEBUG opts back in.
 THIRD_PARTY_CAPPED_LOGGER_NAMES: tuple[str, ...] = (
     "LiteLLM",
     "LiteLLM Proxy",
@@ -74,7 +69,6 @@ THIRD_PARTY_CAPPED_LOGGER_NAMES: tuple[str, ...] = (
     "unstructured",
 )
 
-# Loggers LiteLLM attaches its own stream handler to at import time.
 LITELLM_NATIVE_LOGGER_NAMES: tuple[str, ...] = (
     "LiteLLM",
     "LiteLLM Proxy",
@@ -83,9 +77,6 @@ LITELLM_NATIVE_LOGGER_NAMES: tuple[str, ...] = (
 
 _third_party_log_levels_capped = False
 
-# Levels this cap itself applied, per logger name. Lets a later re-cap at a
-# more permissive app level replace our own earlier, stricter cap while still
-# preserving levels that other modules raised explicitly.
 _cap_applied_levels: dict[str, int] = {}
 
 
@@ -129,8 +120,6 @@ def cap_third_party_log_levels(
     for logger_name in THIRD_PARTY_CAPPED_LOGGER_NAMES:
         third_party_logger = logging.getLogger(logger_name)
         existing_level = third_party_logger.level
-        # A level equal to what this cap last set is ours to replace; anything
-        # else was raised externally and is preserved.
         if _cap_applied_levels.get(logger_name) == existing_level:
             existing_level = logging.NOTSET
         cap_target = level if allow_debug else max(logging.INFO, level)
@@ -162,7 +151,6 @@ class OnyxRequestIDFilter(logging.Filter):
 
 
 UVICORN_ACCESS_LOGGER_NAME = "uvicorn.access"
-# uvicorn logs WebSocket handshake lines here, not on the access logger.
 UVICORN_ERROR_LOGGER_NAME = "uvicorn.error"
 
 
@@ -179,8 +167,6 @@ class UvicornQueryStringRedactionFilter(logging.Filter):
 
 
 def _strip_query_string_from_path(arg: object) -> object:
-    # uvicorn URL-quotes the path, so a "?" after a "/" can only start the query.
-    # This also covers absolute-form targets such as "http%3A//host/path?code=...".
     if isinstance(arg, str):
         query_start = arg.find("?")
         if query_start != -1 and "/" in arg[:query_start]:
@@ -192,13 +178,9 @@ class OnyxLoggingAdapter(logging.LoggerAdapter):
     def process(
         self, msg: str, kwargs: MutableMapping[str, Any]
     ) -> tuple[str, MutableMapping[str, Any]]:
-        # In JSON mode, emit context as discrete structured fields instead of
-        # prefixing the message string, so they can be queried by log aggregators.
         if JSON_LOGGING:
             return self._inject_context_fields(msg, kwargs)
 
-        # If this is an indexing job, add the attempt ID to the log message
-        # This helps filter the logs for this specific indexing
         while True:
             pruning_ctx_dict = pruning_ctx.get()
             if len(pruning_ctx_dict) > 0:
@@ -224,22 +206,16 @@ class OnyxLoggingAdapter(logging.LoggerAdapter):
 
             break
 
-        # Add tenant information if it differs from default
-        # This will always be the case for authenticated API requests
         if MULTI_TENANT:
             tenant_id = CURRENT_TENANT_ID_CONTEXTVAR.get()
             if tenant_id != POSTGRES_DEFAULT_SCHEMA and tenant_id is not None:
-                # Get a short string representation of the tenant id for cleaner
-                # logs.
                 short_tenant = get_tenant_id_short_string(tenant_id)
                 msg = f"[t:{short_tenant}] {msg}"
 
-        # request id within a fastapi route
         fastapi_request_id = ONYX_REQUEST_ID_CONTEXTVAR.get()
         if fastapi_request_id:
             msg = f"[{fastapi_request_id}] {msg}"
 
-        # For Slack Bot, logs the channel relevant to the request
         channel_id = self.extra.get(SLACK_CHANNEL_ID) if self.extra else None
         if channel_id:
             msg = f"[Channel ID: {channel_id}] {msg}"
@@ -254,7 +230,6 @@ class OnyxLoggingAdapter(logging.LoggerAdapter):
         (via ``extra``) so the JSON formatter promotes them to top-level keys."""
         fields: dict[str, Any] = {}
 
-        # Mutually exclusive context groups, mirroring the text-prefix branches.
         pruning_ctx_dict = pruning_ctx.get()
         doc_permission_sync_ctx_dict = doc_permission_sync_ctx.get()
         if pruning_ctx_dict:
@@ -290,20 +265,16 @@ class OnyxLoggingAdapter(logging.LoggerAdapter):
             fields["slack_channel_id"] = channel_id
 
         if fields:
-            # A caller may pass extra=None explicitly; normalize to a dict
-            # before merging so we never call .setdefault() on None.
             extra = kwargs.get("extra")
             if not isinstance(extra, dict):
                 extra = {}
                 kwargs["extra"] = extra
-            # An explicit extra passed by the caller wins over injected context.
             for key, value in fields.items():
                 extra.setdefault(key, value)
 
         return msg, kwargs
 
     def notice(self, msg: Any, *args: Any, **kwargs: Any) -> None:
-        # Stacklevel is set to 2 to point to the actual caller of notice instead of here
         self.log(
             logging.getLevelName("NOTICE"), str(msg), *args, **kwargs, stacklevel=2
         )
@@ -323,13 +294,13 @@ class ColoredFormatter(logging.Formatter):
     """Custom formatter to add colors to log levels."""
 
     COLORS = {
-        "CRITICAL": "\033[91m",  # Red
-        "ERROR": "\033[91m",  # Red
-        "WARNING": "\033[93m",  # Yellow
-        "NOTICE": "\033[94m",  # Blue
-        "INFO": "\033[92m",  # Green
-        "DEBUG": "\033[96m",  # Light Green
-        "NOTSET": "\033[91m",  # Reset
+        "CRITICAL": "\033[91m",
+        "ERROR": "\033[91m",
+        "WARNING": "\033[93m",
+        "NOTICE": "\033[94m",
+        "INFO": "\033[92m",
+        "DEBUG": "\033[96m",
+        "NOTSET": "\033[91m",
     }
 
     def format(self, record: logging.LogRecord) -> str:
@@ -338,8 +309,6 @@ class ColoredFormatter(logging.Formatter):
             prefix = self.COLORS[levelname]
             suffix = "\033[0m"
             formatted_message = super().format(record)
-            # Ensure the levelname with colon is 9 characters long
-            # accounts for the extra characters for coloring
             level_display = f"{prefix}{levelname}{suffix}:"
             return f"{level_display.ljust(18)} {formatted_message}"
         return super().format(record)
@@ -385,8 +354,6 @@ def get_standard_formatter() -> logging.Formatter:
     )
 
 
-# Set on a record once a setup_logger file handler wrote it, so the root logger's
-# file handlers skip it when the record propagates up.
 _FILE_LOGGED_RECORD_ATTR = "onyx_file_logged"
 
 _truncated_log_files: set[str] = set()
@@ -410,8 +377,6 @@ def add_file_handlers(
     formatter: logging.Formatter,
     log_filter: logging.Filter | None = None,
 ) -> None:
-    # Opt-out via LOG_TO_FILE: pods that can't write log files (e.g. read-only-root
-    # containers) set it false and rely on the stdout handler.
     if not LOG_TO_FILE:
         return
 
@@ -426,7 +391,6 @@ def add_file_handlers(
             else f"./log/{LOG_FILE_NAME}_{level}.log"
         )
         try:
-            # Ensure the log directory exists
             log_dir = os.path.dirname(file_name)
             if not os.path.exists(log_dir):
                 os.makedirs(log_dir, exist_ok=True)
@@ -439,20 +403,17 @@ def add_file_handlers(
                 and os.path.exists(file_name)
             ):
                 try:
-                    open(file_name, "w").close()  # Truncate the file
+                    open(file_name, "w").close()
                 except Exception:
-                    pass  # Ignore errors, just proceed with normal logging
+                    pass
             _truncated_log_files.add(file_name)
 
             file_handler = RotatingFileHandler(
                 file_name,
-                maxBytes=25 * 1024 * 1024,  # 25 MB
-                backupCount=5,  # Keep 5 backup files
+                maxBytes=25 * 1024 * 1024,
+                backupCount=5,
             )
         except OSError:
-            # The log location isn't writable by this process — e.g. a nonroot
-            # container whose mounted /var/log/onyx volume is owned by another UID.
-            # Fall back to the stdout handler instead of crashing at import time.
             logger.warning(
                 "Cannot write log files under %s; falling back to stdout logging.",
                 os.path.dirname(file_name),
@@ -477,7 +438,6 @@ def setup_logger(
 
     logger = logging.getLogger(name)
 
-    # If the logger already has handlers, assume it was already configured and return it.
     if logger.handlers:
         return OnyxLoggingAdapter(logger, extra=extra)
 
@@ -499,19 +459,12 @@ def setup_logger(
         )
     )
 
-    # After handler configuration, disable propagation to avoid duplicate logs
-    # Prevent messages from propagating to the root logger which can cause
-    # duplicate log entries when the root logger is also configured with its
-    # own handler (e.g. by Uvicorn / Celery).
     logger.propagate = propagate
 
     return OnyxLoggingAdapter(logger, extra=extra)
 
 
 def _prepend_filter(logger: logging.Logger, log_filter: logging.Filter) -> None:
-    # Filters run in list order. litellm attaches a filter to uvicorn.error at
-    # import that substitutes the args into the message and clears them, so the
-    # query string has to be stripped from the args before that filter runs.
     logger.filters.insert(0, log_filter)
 
 
@@ -554,7 +507,6 @@ def print_loggers() -> None:
 
     for logger in loggers:
         if isinstance(logger, logging.PlaceHolder):
-            # Skip placeholders that aren't actual loggers
             continue
 
         print(f"Logger: '{logger.name}' (Level: {logging.getLevelName(logger.level)})")

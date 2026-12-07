@@ -139,9 +139,7 @@ class TestDocprocessingPriorityInDocumentExtraction:
     @pytest.mark.parametrize(
         "has_successful_index,expected_priority",
         [
-            # First-time indexing (no last_successful_index_time) should get HIGH priority
             (False, OnyxCeleryPriority.HIGH),
-            # Re-indexing (has last_successful_index_time) should get MEDIUM priority
             (True, OnyxCeleryPriority.MEDIUM),
         ],
     )
@@ -196,12 +194,10 @@ class TestDocprocessingPriorityInDocumentExtraction:
         """
         unique_suffix = uuid4().hex[:8]
 
-        # Determine last_successful_index_time based on the test case
         last_successful_index_time = (
             datetime.now(timezone.utc) if has_successful_index else None
         )
 
-        # Create real database objects
         connector = _create_test_connector(
             db_session, f"test_connector_docproc_{has_successful_index}_{unique_suffix}"
         )
@@ -222,16 +218,12 @@ class TestDocprocessingPriorityInDocumentExtraction:
         )
 
         try:
-            # Setup mocks
             mock_batch_storage = MagicMock()
             mock_get_batch_storage.return_value = mock_batch_storage
 
             mock_memory_tracer = MagicMock()
             mock_memory_tracer_class.return_value = mock_memory_tracer
 
-            # Mock Redis-related functions (not the focus of this test)
-            # Configure mock Redis client to return None for common operations
-            # as a safety net in case any patches don't work as expected
             mock_redis_client = MagicMock()
             mock_redis_client.get.return_value = None
             mock_redis_client.hget.return_value = None
@@ -240,34 +232,24 @@ class TestDocprocessingPriorityInDocumentExtraction:
             mock_redis_client.expire.return_value = True
             mock_get_redis_client.return_value = mock_redis_client
 
-            # Mock hierarchy/cache functions
-            mock_ensure_source_node_exists.return_value = 1  # Return a valid node ID
-            mock_get_source_node_id_from_cache.return_value = (
-                1  # Return a valid source node ID
-            )
+            mock_ensure_source_node_exists.return_value = 1
+            mock_get_source_node_id_from_cache.return_value = 1
             mock_resolve_parent_node_ids.return_value = {}
-            # cache_hierarchy_nodes_batch doesn't need a return value (returns None)
 
-            # Create checkpoint mocks - initial checkpoint has_more=True, final has_more=False
             mock_initial_checkpoint = MagicMock(has_more=True)
             mock_final_checkpoint = MagicMock(has_more=False)
 
-            # get_latest_valid_checkpoint returns (checkpoint, resuming_from_checkpoint)
             mock_get_latest_valid_checkpoint.return_value = (
                 mock_initial_checkpoint,
                 False,
             )
 
-            # Create a mock connector runner that yields one document batch
             mock_connector = MagicMock()
             mock_connector_runner = MagicMock()
             mock_connector_runner.connector = mock_connector
-            # The connector runner yields (document_batch, hierarchy_nodes, failure, next_checkpoint)
-            # We provide one batch of documents to trigger a send_task call
             mock_doc = MagicMock()
             mock_doc.to_short_descriptor.return_value = "test_doc"
             mock_doc.sections = []
-            # Set to None to avoid Redis operations trying to resolve hierarchy
             mock_doc.parent_hierarchy_raw_node_id = None
             mock_doc.parent_hierarchy_node_id = None
             mock_connector_runner.run.return_value = iter(
@@ -278,11 +260,9 @@ class TestDocprocessingPriorityInDocumentExtraction:
             mock_get_recent_completed_attempts.return_value = iter([])
             mock_get_last_successful_attempt_poll_range_end.return_value = 0
 
-            # Mock celery app to capture task submission
             mock_celery_app = MagicMock()
             mock_celery_app.send_task.return_value = MagicMock()
 
-            # Call the function
             connector_document_extraction(
                 app=mock_celery_app,
                 index_attempt_id=index_attempt.id,
@@ -292,7 +272,6 @@ class TestDocprocessingPriorityInDocumentExtraction:
                 callback=None,
             )
 
-            # Verify send_task was called with the expected priority for docprocessing
             assert mock_celery_app.send_task.called, "send_task should have been called"
             call_kwargs = mock_celery_app.send_task.call_args
             actual_priority = call_kwargs.kwargs["priority"]
@@ -300,11 +279,6 @@ class TestDocprocessingPriorityInDocumentExtraction:
                 f"Expected priority {expected_priority} for has_successful_index={has_successful_index}, but got {actual_priority}"
             )
         finally:
-            # Drop rows in FK-safe order so the test doesn't pollute a shared
-            # database. Important: the seeded SearchSettings carries
-            # `status=PRESENT`, so if it lingers the production "current
-            # embedding model" lookup can pick it up and corrupt later real
-            # indexing attempts.
             db_session.query(IndexAttempt).filter(
                 IndexAttempt.id == index_attempt.id
             ).delete(synchronize_session="fetch")
@@ -381,7 +355,6 @@ def test_running_future_attempt_gets_boost_when_reindex_finalizes(
     search_settings = _create_test_search_settings(
         db_session, f"test_index_fin_{unique_suffix}"
     )
-    # FUTURE, so the attempt is not the primary one
     search_settings.status = IndexModelStatus.FUTURE
     db_session.commit()
     index_attempt = _create_test_index_attempt(db_session, cc_pair, search_settings)
@@ -422,8 +395,6 @@ def test_running_future_attempt_gets_boost_when_reindex_finalizes(
         )
         mock_get_connector_runner.return_value = runner
 
-        # start of the attempt, re-check before batch 1: still porting;
-        # re-check before batch 2: the last port finished
         mock_reindex_finalizing.side_effect = [False, False, True]
 
         celery_app = MagicMock()
@@ -446,7 +417,6 @@ def test_running_future_attempt_gets_boost_when_reindex_finalizes(
             OnyxCeleryPriority.HIGH,
             OnyxCeleryPriority.HIGH,
         ]
-        # no re-check after the boost
         assert mock_reindex_finalizing.call_count == 3
     finally:
         db_session.query(IndexAttempt).filter(

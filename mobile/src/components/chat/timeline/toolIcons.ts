@@ -1,9 +1,3 @@
-// Port of web `toolDisplayHelpers.getToolIcon`, returning the component rather than web's JSX so
-// callers control size and colour through `Icon`.
-//
-// Web falls back to react-icons for two slots, against its own icon rule; mobile substitutes the
-// Onyx glyph `chat/tools.ts` already assigns — `FiTool` → `cpu` (its custom-tool fallback),
-// `FiList` → `text-lines-small`.
 import {
   PacketType,
   type Packet,
@@ -28,8 +22,6 @@ export function getToolIcon(packets: Packet[]): IconFunctionComponent {
 
   switch (firstPacket.obj.type) {
     case PacketType.SEARCH_TOOL_START:
-      // No search-state reducer yet (it lands with the search phase); the start packet already
-      // carries the only field this branch reads.
       return (firstPacket.obj as SearchToolStart).is_internet_search
         ? SvgGlobe
         : SvgSearch;

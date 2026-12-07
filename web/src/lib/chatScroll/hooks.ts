@@ -22,8 +22,6 @@ export function useScrollToNewTurn(
   useEffect(() => {
     const previous = previousRef.current;
     previousRef.current = { sessionId, anchorSelector };
-    // A new chat gets its id with its first send, so only a switch from
-    // another chat's id is not a send.
     const switchedChat =
       previous.sessionId != null && previous.sessionId !== sessionId;
     const changed = previous.anchorSelector !== anchorSelector;
@@ -48,15 +46,11 @@ export function useRevealOnOpen() {
   }, []);
   const onToggle = useCallback(
     (open: boolean) => {
-      // A row closed again before the wait ends does not scroll.
       cancelPendingReveal();
       const row = rowRef.current;
       if (!open || !row) return;
       const reveal = scroll?.prepareReveal(row);
       if (!reveal) return;
-      // Measure once the fold has its full height: a scroll is clamped to the
-      // height the content has when it starts. A row that unmounts before
-      // then has a null ref, so the late timer does nothing.
       const timer = setTimeout(
         () => {
           cancelRef.current = undefined;

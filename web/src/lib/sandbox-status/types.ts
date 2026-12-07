@@ -18,7 +18,6 @@ export interface SandboxNodeStatus {
   agent_version: string | null;
   templates: string[];
   vm_count: number | null;
-  // 0 is no cap.
   max_vms: number | null;
 }
 

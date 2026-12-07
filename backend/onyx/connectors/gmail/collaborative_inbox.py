@@ -35,12 +35,8 @@ GROUPS_SETTINGS_SCOPE_MISSING_MESSAGE = (
 COLLABORATIVE_INBOX_FIELD = "enableCollaborativeInbox"
 _GROUP_MEMBER_FIELDS = "nextPageToken, members(email, role, type)"
 _USER_MEMBER_TYPE = "USER"
-# Every user of the Workspace account, as one member.
 _ACCOUNT_MEMBER_TYPE = "CUSTOMER"
-# Upper bound on the member addresses held for one group. An address measures
-# about 125 bytes in the set, so this holds it near 60 MB.
 _MAX_GROUP_MEMBERS = 500_000
-# A List-ID value is an optional phrase, then the id in angle brackets.
 _LIST_ID_RE = re.compile(r"<([^<>\s]+)>\s*$")
 
 
@@ -49,12 +45,9 @@ def build_groups_settings_service(
 ) -> GroupsSettingsService | None:
     """A Groups Settings client that acts as the primary admin. None when the
     credential cannot get the Groups settings scope."""
-    # Onyx's OAuth consent does not request this scope.
     if not isinstance(creds, ServiceAccountCredentials):
         return None
 
-    # Requested alone: Google rejects a whole token request when domain-wide
-    # delegation lacks one of its scopes.
     settings_creds = creds.with_scopes([GROUPS_SETTINGS_SCOPE])
     try:
         get_impersonated_creds(settings_creds, primary_admin_email).refresh(Request())
@@ -82,8 +75,6 @@ def read_group_settings(
             )
         )
     except HttpError as e:
-        # A 403 is not an answer. Read as "not a group", it would empty the
-        # slim listing, and pruning would delete the group's documents.
         if e.resp.status not in (400, 404):
             raise
         logger.warning("%s is not a group: %s", group_email, e)
@@ -91,7 +82,6 @@ def read_group_settings(
 
 
 def has_collaborative_inbox(settings: dict[str, str]) -> bool:
-    # The Groups Settings API returns booleans as strings.
     return settings.get(COLLABORATIVE_INBOX_FIELD) == "true"
 
 
@@ -242,7 +232,6 @@ class CollaborativeInboxLookup:
         members = self._get_members(group_email)
         if members is None:
             return False
-        # The connector reads only the mailboxes of the account's own users.
         return (
             members.has_all_account_users
             or mailbox_email.lower() in members.user_emails

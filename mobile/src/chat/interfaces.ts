@@ -1,6 +1,5 @@
 import { Packet } from "./streamingModels";
 
-// agent_results is the hidden question node of an automatic follow-up response.
 export type MessageType =
   "user" | "assistant" | "agent_results" | "system" | "error";
 
@@ -20,12 +19,10 @@ export interface FileDescriptor {
   type: ChatFileType;
   name?: string | null;
   user_file_id?: string | null;
-  isUploading?: boolean; // FE only
+  isUploading?: boolean;
 }
 
-// nodeId = client tree key (negative/temp until the backend assigns messageId).
 export interface Message {
-  // Null means no saved SDK outcome; absent means an older API.
   responseStatus?:
     | "running"
     | "suspended"
@@ -43,16 +40,11 @@ export interface Message {
   message: string;
   files: FileDescriptor[];
   packets: Packet[];
-  // Backend StreamingError.error_code on an errored turn; titles the error box.
   errorCode?: string | null;
-  // Epoch ms the stream started, for the timeline's elapsed timer. Only set while streaming; a
-  // hydrated turn has none and falls back to `processingDurationSeconds`.
   streamingStartedAt?: number;
-  // Backend `processing_duration_seconds`; becomes the header's "Thought for Xs".
   processingDurationSeconds?: number | null;
 }
 
-// Subset of a loaded session-snapshot row (GET get-chat-session).
 export interface BackendMessage {
   response_status?: Message["responseStatus"];
   message_id: number;
@@ -66,14 +58,11 @@ export interface BackendMessage {
   processing_duration_seconds?: number | null;
 }
 
-// A running response's stream. `stream_id` is not a message id; `response_ids` names the response
-// rows it writes, in model order for a multi-model turn.
 export interface ChatStream {
   stream_id: number;
   response_ids: number[];
 }
 
-// `packets` is indexed by assistant-message ordinal.
 export interface BackendChatSession {
   chat_session_id: string;
   description: string;
@@ -82,7 +71,6 @@ export interface BackendChatSession {
   packets: Packet[][];
   time_created: string;
   time_updated?: string;
-  current_stream?: ChatStream | null; // set while a run is in flight
-  // The status route's `approvals_version` for the requests this load shows.
+  current_stream?: ChatStream | null;
   approvals_version?: string;
 }

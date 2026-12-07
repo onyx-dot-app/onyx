@@ -33,7 +33,6 @@ const groupPicker = () =>
     "Add groups to restrict access to this connector"
   );
 
-// Mock scrollIntoView which is not available in jsdom
 Element.prototype.scrollIntoView = jest.fn();
 
 const GROUPS = [

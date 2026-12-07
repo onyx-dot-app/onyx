@@ -1,6 +1,3 @@
-// Streaming-packet contracts (NDJSON wire shapes). Mirror of web's streamingModels, with mobile's
-// SearchDoc for document arrays and the mobile-only root types at the bottom.
-
 import type { SearchDoc } from "@/chat/contracts/documents";
 
 interface BaseObj {
@@ -15,7 +12,6 @@ export enum PacketType {
   STOP = "stop",
   SECTION_END = "section_end",
   TOP_LEVEL_BRANCHING = "top_level_branching",
-  // Ends the replayed prefix of a continuation stream.
   REPLAY_END = "replay_end",
   ERROR = "error",
 
@@ -27,7 +23,6 @@ export enum PacketType {
   IMAGE_GENERATION_TOOL_DELTA = "image_generation_final",
   PYTHON_TOOL_START = "python_tool_start",
   PYTHON_TOOL_DELTA = "python_tool_delta",
-  // web names these FETCH_TOOL_*; the wire values are open_url_*
   FETCH_TOOL_START = "open_url_start",
   FETCH_TOOL_URLS = "open_url_urls",
   FETCH_TOOL_DOCUMENTS = "open_url_documents",
@@ -49,7 +44,6 @@ export enum PacketType {
   REASONING_DELTA = "reasoning_delta",
   REASONING_DONE = "reasoning_done",
 
-  // Only citation_info is emitted; citation_start/end are declared for parity but never sent.
   CITATION_START = "citation_start",
   CITATION_END = "citation_end",
   CITATION_INFO = "citation_info",
@@ -64,20 +58,16 @@ export enum PacketType {
   CODE_MODE_START = "code_mode_start",
   CODE_MODE_DELTA = "code_mode_delta",
 
-  // A tool call waits for the user's decision; they never name a timeline step.
   TOOL_APPROVAL_REQUEST = "tool_approval_request",
   TOOL_APPROVAL_RESOLVED = "tool_approval_resolved",
-  // A question call waits for the user's answers; they never name a timeline step.
   TOOL_QUESTION_REQUEST = "tool_question_request",
   TOOL_QUESTION_RESOLVED = "tool_question_resolved",
 }
 
-// Tool types of the removed Python tool, which saved chats still hold.
 export const CODE_INTERPRETER_TOOL_TYPES = {
   PYTHON: "python",
 } as const;
 
-// tool_type of the argument deltas that stream a code mode program
 export const CODE_MODE_TOOL_TYPE = "execute_code";
 
 export interface MessageStart extends BaseObj {
@@ -100,10 +90,7 @@ export interface MessageEnd extends BaseObj {
 export enum StopReason {
   FINISHED = "finished",
   USER_CANCELLED = "user_cancelled",
-  // The turn reached its execution deadline.
   TIMED_OUT = "timed_out",
-  // The stream ends while the response waits for the user's approval
-  // decisions or answers.
   AWAITING_USER = "awaiting_user",
 }
 
@@ -213,9 +200,7 @@ export interface CustomToolErrorInfo {
 
 export interface CustomToolStart extends BaseObj {
   type: "custom_tool_start";
-  // Qualified name that identifies the tool; not for display.
   tool_name: string;
-  // Absent from servers that predate it.
   display_name?: string;
   tool_id?: number | null;
 }
@@ -365,11 +350,8 @@ export interface ToolApprovalRequest extends BaseObj {
   tool_name: string;
   display_name: string;
   arguments: Record<string, unknown>;
-  // False when the action asks each time: the card offers no "Approve for this chat".
   can_approve_for_chat?: boolean;
-  // The subagent that asks; null or absent for the root agent's own request.
   agent_name?: string | null;
-  // True for a VM command's request: the wider approval covers the rest of the command.
   can_approve_for_command?: boolean;
   app_name?: string | null;
   expires_at?: string | null;
@@ -378,9 +360,6 @@ export interface ToolApprovalRequest extends BaseObj {
 export interface ToolApprovalResolved extends BaseObj {
   type: "tool_approval_resolved";
   approval_id: string;
-  // "approved_for_chat": approved by a grant for the chat's later calls of the tool.
-  // "approved_for_command": a VM command's app request, approved by a grant for the command.
-  // "disabled": an approval found the tool disabled, so the call did not run.
   outcome:
     | "approved"
     | "approved_for_chat"
@@ -398,19 +377,15 @@ export interface ToolQuestionOption {
 }
 
 export interface ToolQuestionItem {
-  // The snake_case ID that the answers name.
   id: string;
-  // A short label, at most 12 characters.
   header: string;
   question: string;
   options: ToolQuestionOption[];
-  // The user can choose several options; otherwise at most one.
   multi_select: boolean;
 }
 
 export interface ToolQuestionAnswer {
   question_id: string;
-  // The chosen options in the question's order, a note, or both.
   option_labels: string[];
   user_note?: string | null;
 }
@@ -422,8 +397,6 @@ export interface ToolQuestionRequest extends BaseObj {
   questions: ToolQuestionItem[];
 }
 
-// Answered on the card (`answers`) or by a message that the user typed in the chat (`message`), or
-// cancelled because the run stopped first.
 export interface ToolQuestionResolved extends BaseObj {
   type: "tool_question_resolved";
   question_request_id: string;
@@ -523,15 +496,12 @@ export interface Packet {
   obj: ObjTypes;
 }
 
-// Root object (not wrapped in Packet.obj); discriminate by field presence, never obj.type.
 export interface MessageResponseIDInfo {
   type?: "message_id_info";
   user_message_id: number | null;
   reserved_assistant_message_id: number;
 }
 
-// Root-level error; discriminate by top-level `error`, not obj.type. Dropping it leaves the turn
-// stuck on "…".
 export interface StreamingError {
   error: string;
   stack_trace?: string | null;
@@ -540,9 +510,6 @@ export interface StreamingError {
   details?: Record<string, unknown> | null;
 }
 
-// A user stop aborts the reader before the backend's own `stop` packet can arrive, so without this
-// the turn keeps looking like it is streaming — live timer included — until a reload, where the
-// backend replays an OverallStop.
 export function buildUserCancelledStopPacket(packets: Packet[]): Packet {
   const lastPacket = packets[packets.length - 1];
   return {

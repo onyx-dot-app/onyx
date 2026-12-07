@@ -35,6 +35,4 @@ async def document_sets_resource() -> str:
         len(document_sets),
     )
 
-    # FastMCP 3.2+ requires str/bytes/list[ResourceContent] — it no longer
-    # auto-serializes; serialize to JSON ourselves.
     return json.dumps([entry.model_dump(mode="json") for entry in document_sets])

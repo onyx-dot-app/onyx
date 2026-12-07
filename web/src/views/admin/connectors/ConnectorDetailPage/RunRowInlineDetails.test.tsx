@@ -49,7 +49,6 @@ const CHECKS_HINT = copy("admin.connector.runs.actions.checks");
 const CLOSE_STAGES = copy("admin.connector.stageDetails.close");
 const CLOSE_CHECKS = copy("admin.connector.runs.checkResults.close");
 
-// Pipeline order of the stage lines.
 const BUCKET_LABELS = [
   "fetchSource",
   "batchPreProcessing",
@@ -153,7 +152,6 @@ function metric(
   };
 }
 
-// The header's figures: 125 batches, 9.860s ± 2.140s on average, 21.400s at most.
 const TOTAL = metric("BATCH_TOTAL", {
   event_count: 125,
   avg_duration_ms: 9860,
@@ -161,7 +159,6 @@ const TOTAL = metric("BATCH_TOTAL", {
   max_duration_ms: 21400,
 });
 
-// One stage per bucket, so every bucket has a line.
 const ALL_STAGES: IndexAttemptStageMetric[] = [
   TOTAL,
   metric("CONNECTOR_FETCH"),
@@ -340,7 +337,6 @@ describe("RunRow inline details (FE-7)", () => {
     await waitFor(() => {
       const closes = screen.getAllByRole("button", { name: CLOSE_STAGES });
       expect(closes).toHaveLength(1);
-      // Now under the second line, after it and before the checks line.
       expect(follows(line(SECOND), closes[0]!)).toBe(true);
     });
     const close = screen.getByRole("button", { name: CLOSE_STAGES });
@@ -388,7 +384,6 @@ describe("RunRow inline details (FE-7)", () => {
 
     const checksLine = line(CHECK_RUN);
     expectInlineBetween(close, container, checksLine, null);
-    // The line's own type reads "Connector Checks" too, so the card's title is the one after the line.
     const titles = screen
       .getAllByText(copy("admin.connector.runs.checkResults.title"))
       .filter((title) => follows(checksLine, title));
@@ -433,7 +428,6 @@ describe("RunRow inline details (FE-7)", () => {
       copy("admin.connector.stageDetails.laterCanceled")
     );
     expect(follows(screen.getByText(BUCKET_LABELS[1]!), canceled)).toBe(true);
-    // Stages that never ran are not listed.
     for (const label of BUCKET_LABELS.slice(2)) {
       expect(screen.queryByText(label)).toBeNull();
     }

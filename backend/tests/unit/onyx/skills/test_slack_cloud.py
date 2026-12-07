@@ -67,7 +67,6 @@ def test_govslack_provider_resolves_every_host(cloud: Cloud) -> None:
         provider.spec.oauth.authorize_url == "https://slack-gov.com/oauth/v2/authorize"
     )
     assert provider.spec.oauth.token_url == "https://slack-gov.com/api/oauth.v2.access"
-    # The setup form pre-fills egress from the descriptor.
     assert provider.spec.descriptor.upstream_url_patterns == [
         "https://slack\\-gov\\.com/api/.*",
         "https://files\\.slack\\-gov\\.com/upload/v1/.*",

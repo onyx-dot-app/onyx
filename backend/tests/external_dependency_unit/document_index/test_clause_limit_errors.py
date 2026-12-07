@@ -94,8 +94,6 @@ def _keyword(index: OpenSearchDocumentIndex, query: str) -> None:
 
 
 @pytest.mark.parametrize("search", [_hybrid, _keyword])
-# Nested clauses overflow first. A larger query fails while the query is built.
-# Both return HTTP 400.
 @pytest.mark.parametrize("word_count", [600, 1_200])
 def test_oversized_queries_are_clause_limit_errors(
     document_index: OpenSearchDocumentIndex,
@@ -142,7 +140,6 @@ def test_error_without_a_body_is_not_a_clause_limit_error() -> None:
 def test_term_counts_use_the_hybrid_keyword_text(
     document_index: OpenSearchDocumentIndex,
 ) -> None:
-    # Stopwords are dropped from the keyword text before analysis.
     assert document_index.count_keyword_terms(
         "the rollback of the rollback"
     ) == KeywordTermCounts(total=2, distinct=1)

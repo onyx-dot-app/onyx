@@ -206,7 +206,6 @@ def test_backfill_waits_for_an_active_free_pair(
     _finish(db_session, backfill, IndexingStatus.COMPLETED_WITH_ERRORS)
     _run_beat(db_session, cc_pair, search_settings)
     assert cc_pair.pending_backfills == []
-    # A settled request starts no new attempt.
     assert len(_attempts(db_session, cc_pair.id)) == 2
 
 
@@ -245,7 +244,6 @@ def test_several_backfills_run_one_at_a_time_in_order(
     assert first.connector_config_override == _SCOPED_CONFIG
     assert len(cc_pair.pending_backfills) == 2
 
-    # The first one is still active.
     _run_beat(db_session, cc_pair, search_settings)
     assert len(_attempts(db_session, cc_pair.id)) == 1
 
@@ -269,7 +267,6 @@ def test_a_full_reindex_covers_earlier_backfills(
     search_settings: SearchSettings,
 ) -> None:
     _request(db_session, cc_pair, _scoped())
-    # Requested after the re-index is created, so it is not covered.
     request_backfills__no_commit(
         db_session,
         cc_pair.id,
@@ -289,7 +286,6 @@ def test_a_full_reindex_covers_earlier_backfills(
     assert kept.attempt_id is None
     assert kept.backfill.connector_config_override is None
 
-    # The success of the re-index removes the covered request.
     _finish(db_session, reindex)
     _run_beat(db_session, cc_pair, search_settings)
     [_, backfill] = _attempts(db_session, cc_pair.id)
@@ -305,7 +301,6 @@ def test_a_failed_full_reindex_runs_again_and_keeps_its_backfills(
     cc_pair: ConnectorCredentialPair,
     search_settings: SearchSettings,
 ) -> None:
-    # No refresh_freq: only the request keeps the pair due.
     _index_once(db_session, cc_pair, search_settings)
     cc_pair.connector.refresh_freq = None
     _request(db_session, cc_pair, _scoped())
@@ -320,9 +315,6 @@ def test_a_failed_full_reindex_runs_again_and_keeps_its_backfills(
     assert first.full_reindex_requested_at == requested_at
     assert cc_pair.pending_backfills[0].attempt_id == first.id
 
-    # A failed re-index leaves the request, so the next run is a full
-    # re-index too, and it covers the backfill again. It waits for the
-    # backoff: 5 minutes after one failure.
     _finish(db_session, first, IndexingStatus.FAILED)
     _run_beat(db_session, cc_pair, search_settings)
     assert len(_attempts(db_session, cc_pair.id)) == 2
@@ -335,7 +327,6 @@ def test_a_failed_full_reindex_runs_again_and_keeps_its_backfills(
     [covered] = cc_pair.pending_backfills
     assert covered.attempt_id == second.id
 
-    # What the indexing monitor does when the re-index succeeds.
     _finish(db_session, second)
     clear_full_reindex_request__no_commit(
         db_session, cc_pair.id, served_request_at=requested_at
@@ -446,10 +437,8 @@ def test_a_restart_puts_a_running_backfill_back(
     db_session.expire_all()
 
     assert backfill.cancellation_requested
-    # Released with no failure, so it runs again with no backoff.
     assert cc_pair.pending_backfills == [requested]
 
-    # The canceled attempt is not a failure of the request.
     _finish(db_session, backfill, IndexingStatus.CANCELED)
     _run_beat(db_session, cc_pair, search_settings)
     [_, restart_run] = _attempts(db_session, cc_pair.id)
@@ -477,7 +466,6 @@ def test_a_failed_backfill_is_retried_after_a_backoff(
     before = get_db_current_time(db_session)
     _run_beat(db_session, cc_pair, search_settings)
 
-    # The request stays, in a 5 minute backoff, and the beat waits.
     [failed] = cc_pair.pending_backfills
     assert failed.attempt_id is None
     assert failed.failure_count == 1
@@ -495,7 +483,6 @@ def test_a_failed_backfill_is_retried_after_a_backoff(
     assert retry.is_backfill
     assert retry.connector_config_override == _SCOPED_CONFIG
 
-    # A second failure doubles the backoff.
     _finish(db_session, retry, IndexingStatus.FAILED)
     before = get_db_current_time(db_session)
     _run_beat(db_session, cc_pair, search_settings)
@@ -524,7 +511,6 @@ def test_a_backfill_in_backoff_does_not_hold_back_later_ones(
     assert first.connector_config_override == _SCOPED_CONFIG
 
     _finish(db_session, first, IndexingStatus.FAILED)
-    # One beat settles the failure and starts the next request.
     _run_beat(db_session, cc_pair, search_settings)
     [_, second] = _backfills(db_session, cc_pair.id)
     assert second.poll_range_end == _START
@@ -534,7 +520,6 @@ def test_a_backfill_in_backoff_does_not_hold_back_later_ones(
     assert in_backoff.attempt_id is None
     assert running.attempt_id == second.id
 
-    # The first one still waits for its backoff.
     _finish(db_session, second)
     _run_beat(db_session, cc_pair, search_settings)
     assert len(_backfills(db_session, cc_pair.id)) == 2

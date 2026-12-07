@@ -33,7 +33,6 @@ INLINE_SAFE_MIME_TYPES: frozenset[str] = INLINE_SAFE_IMAGE_MIME_TYPES | frozense
     }
 )
 
-# Browsers never render these, so they keep their stored type as an attachment.
 ATTACHMENT_SAFE_MIME_TYPES: frozenset[str] = frozenset(
     {
         WORD_PROCESSING_MIME_TYPE,
@@ -50,13 +49,8 @@ ATTACHMENT_MEDIA_TYPE: str = "application/octet-stream"
 
 _UNSAFE_FILENAME_CHARS = re.compile(r'[\x00-\x1f\x7f"\\/]')
 _NON_ASCII_CHARS = re.compile(r"[^\x20-\x7e]")
-# Matches the frontend check, so "Sales v1.2 data" still counts as extensionless.
 _FILENAME_EXTENSION = re.compile(r"\.[^./\\\s]+$")
 
-# Version of the policy `resolve_inline_disposition` applies. Endpoints that
-# cache their responses mix this into the ETag, so bump it whenever the headers
-# or the allowlist change: that is the only way to make clients drop entries
-# cached under the old policy.
 RESPONSE_POLICY_VERSION: str = "v4"
 
 
@@ -82,7 +76,6 @@ def resolve_inline_disposition(
     if sandbox:
         headers["Content-Security-Policy"] = "sandbox"
 
-    # Match on the bare type: stored types carry parameters ("image/png;base64").
     bare_media_type = media_type.split(";")[0].strip().lower()
     if bare_media_type in inline_types:
         if filename is not None:

@@ -83,8 +83,6 @@ from shared_configs.contextvars import ONYX_REQUEST_ID_CONTEXTVAR
 
 logger = setup_logger()
 
-# The refresh POST is a small JSON exchange, so bound it well under the SDK's
-# SSE-sized default timeout.
 _REFRESH_POST_TIMEOUT_S = 30.0
 # How long a contention loser waits for the lock. It must outlast the winner's
 # whole refresh (POST + a couple of quick DB writes) so the loser wakes to the
@@ -92,13 +90,8 @@ _REFRESH_POST_TIMEOUT_S = 30.0
 # a stale/None header (which 401s). No cost in the common case: acquire returns
 # the instant the winner releases — this is only the cap for a slow winner.
 _REFRESH_LOCK_WAIT_S = _REFRESH_POST_TIMEOUT_S + 5.0
-# Lease bounds how long the holder may keep the lock; exceeds the worst-case
-# refresh so it can't expire mid-refresh and let a second caller reuse the
-# rotating refresh token. Redis-enforced only (see cache_shared_lock).
 _REFRESH_LOCK_LEASE_S = 60.0
 
-# Refresh slightly before the real expiry to absorb network latency and clock
-# skew between us and the provider, avoiding edge-of-expiry 401s.
 TOKEN_EXPIRY_BUFFER_SECONDS = 30.0
 
 
@@ -129,9 +122,6 @@ class MCPReauthenticationRequired(OAuthFlowError):
 
     def __init__(self) -> None:
         super().__init__("Please reconnect to the server through Onyx.")
-        # The fingerprint of the stored access token when the server answered
-        # 401 to it. A failed refresh or a 403 insufficient_scope leaves it
-        # None: the stored sign-in can still work.
         self.rejected_token_fingerprint: str | None = None
 
 
@@ -306,8 +296,6 @@ class OnyxOAuthClientProvider(OAuthClientProvider):
         self.authorization_state_factory = authorization_state_factory
         self.refresh_attempt_id: str | None = None
         self.token_expiry_before_refresh: float | None = None
-        # The refresh token the in-flight refresh attempt redeemed; guards the
-        # invalid_grant discard against wiping a concurrently stored grant.
         self.redeemed_refresh_token: str | None = None
 
     async def async_auth_flow(
@@ -338,8 +326,6 @@ class OnyxOAuthClientProvider(OAuthClientProvider):
                         wait_for_lock_s=_REFRESH_LOCK_WAIT_S,
                         logger=logger,
                     ):
-                        # The lock holder may have already refreshed; re-read
-                        # the stored grant before redeeming the refresh token.
                         await self._initialize()
                         if (
                             not self.context.is_token_valid()
@@ -349,8 +335,6 @@ class OnyxOAuthClientProvider(OAuthClientProvider):
                             refresh_response = yield refresh_request
                             await self._handle_refresh_response(refresh_response)
                 except CacheLockAcquisitionError:
-                    # Contention outlasted the wait; the SDK flow below retries
-                    # its own refresh, no worse than the unlocked status quo.
                     logger.info(
                         "mcp_token_refresh.lock_contended lock=%s", refresh_lock_name
                     )
@@ -732,8 +716,6 @@ class IntegrationTokenStorage(TokenStorage):
             expected_client_information_fingerprint
         )
         self.check_settings_unchanged = check_settings_unchanged
-        # Runs after each stored-token read and raises when the token is not
-        # for the endpoint of the call.
         self.check_destination = check_destination
         self.refresh_attempt_id: str | None = None
         self._oauth_context: OAuthContext | None = None
@@ -756,7 +738,6 @@ class IntegrationTokenStorage(TokenStorage):
             connection = get_connection(db_session, self.integration_id, self.user_id)
             record = read_connection(connection) if connection is not None else None
             if self._oauth_context is not None:
-                # The buffer makes the SDK refresh a token that is about to expire.
                 self._oauth_context.token_expiry_time = (
                     record.expires_at.timestamp() - TOKEN_EXPIRY_BUFFER_SECONDS
                     if record is not None and record.expires_at is not None
@@ -802,11 +783,7 @@ class IntegrationTokenStorage(TokenStorage):
         with get_session_with_current_tenant() as db_session:
             if self.check_settings_unchanged is not None:
                 self.check_settings_unchanged(db_session)
-            # The lock keeps the client from changing between the check and
-            # the write of the grant.
             get_oauth_client(db_session, self.integration_id, for_update=True)
-            # An entered client has no registration document, so compare the
-            # client that the storage gives to the SDK.
             stored = self._client_information(db_session)
             if (
                 mcp_oauth_client_information_fingerprint(client_information) != expected
@@ -945,7 +922,6 @@ class IntegrationTokenStorage(TokenStorage):
             ):
                 return None
             return client_info
-        # A client the admin entered has no registration document.
         client_id = credentials.client_id
         if not client_id:
             return None

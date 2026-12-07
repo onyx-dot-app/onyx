@@ -200,12 +200,9 @@ def test_parameters_of_every_path_segment_are_removed() -> None:
 def test_a_secret_at_the_redaction_bound_is_not_kept_in_part(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # Redacting the long URL makes the text short, so the bound reaches the
-    # excerpt.
     monkeypatch.setattr(models, "_MAX_REDACTED_BODY_CHARS", 1000)
     secret = "sk-secret-value-that-is-long"
     prefix = "https://api.example.com/x?q=" + "a" * 966 + " "
-    # The bound splits the secret.
     assert len(prefix) == 995
     body = prefix + secret
     try:

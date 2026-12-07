@@ -8,10 +8,8 @@ test.skip("Assistant Drag and Drop", async ({ page }) => {
   await page.context().clearCookies();
   await loginAsRandomUser(page);
 
-  // Navigate to the chat page
   await page.goto("/app");
 
-  // Ensure at least two assistants exist for drag-and-drop
   const ts = Date.now();
   const nameA = `E2E Assistant A ${ts}`;
   const nameB = `E2E Assistant B ${ts}`;
@@ -46,7 +44,6 @@ test.skip("Assistant Drag and Drop", async ({ page }) => {
     page.locator('[data-testid^="assistant-["]').filter({ hasText: nameC })
   ).toBeVisible();
 
-  // Helper function to get the current order of assistants
   const getAssistantOrder = async () => {
     const assistants = await page.$$('[data-testid^="assistant-["]');
     const names = await Promise.all(
@@ -59,23 +56,18 @@ test.skip("Assistant Drag and Drop", async ({ page }) => {
     return names;
   };
 
-  // Get the initial order
   const initialOrder = await getAssistantOrder();
 
-  // Drag second assistant above first
   const secondAssistant = page.locator('[data-testid^="assistant-["]').nth(1);
   const firstAssistant = page.locator('[data-testid^="assistant-["]').nth(0);
 
   await dragElementAbove(secondAssistant, firstAssistant, page);
 
-  // Check new order
-  // wait a second to make sure that the order has been applied
   await page.waitForTimeout(500);
   const orderAfterDragUp = await getAssistantOrder();
   expect(orderAfterDragUp[0]).toBe(initialOrder[1]);
   expect(orderAfterDragUp[1]).toBe(initialOrder[0]);
 
-  // Drag last assistant to second position
   const assistants = page.locator('[data-testid^="assistant-["]');
   const lastIndex = (await assistants.count()) - 1;
   const lastAssistant = assistants.nth(lastIndex);
@@ -84,13 +76,10 @@ test.skip("Assistant Drag and Drop", async ({ page }) => {
   await page.waitForTimeout(3000);
   await dragElementBelow(lastAssistant, secondPosition, page);
 
-  // Check new order
-  // wait a second to make sure that the order has been applied
   await page.waitForTimeout(500);
   const orderAfterDragDown = await getAssistantOrder();
   expect(orderAfterDragDown[1]).toBe(initialOrder[lastIndex]);
 
-  // Refresh and verify order
   await page.reload();
   const orderAfterRefresh = await getAssistantOrder();
   expect(orderAfterRefresh).toEqual(orderAfterDragDown);

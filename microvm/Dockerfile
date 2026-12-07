@@ -1,35 +1,10 @@
-# Craft Firecracker host agent image, onyxdotapp/craft-fc-host-agent.
-#
-# Build context: this directory (microvm/). linux/amd64 only: the artifacts are x86_64.
-#
-# Contents:
-#   /usr/local/bin/host-agent  static Go build of cmd/host-agent (the entrypoint)
-#   /opt/craft-fc/             vmlinux, firecracker, jailer, licenses: the default --artifacts-dir,
-#                              copied from onyxdotapp/craft-fc-artifacts (deployment/craft-fc)
-#   nsenter (util-linux)       the agent starts each VM with
-#                              `nsenter -t 1 -m -- systemd-run ...`, so systemd-run and systemctl
-#                              come from the host, not from this image (setns into the host
-#                              mount namespace also sets the root and cwd to the host's root)
-#   mkfs.ext4 (e2fsprogs)      `mkfs.ext4 -d` builds the read-only managed (skills) drive images
-#   mkfs.xfs (xfsprogs)        makes the loop store image when the data dir has no reflink (--loop-store);
-#                              only mkfs.xfs and its libraries, not the package: Debian xfsprogs
-#                              depends on python3 for xfs_scrub_all, which the agent never runs
-#
-# Local build while the artifacts image is not published, from the repo root:
-#   docker buildx build --platform linux/amd64 -f deployment/craft-fc/Dockerfile.artifacts \
-#     --target artifacts --output type=local,dest=/tmp/craft-fc-artifacts deployment/craft-fc
-#   docker buildx build --platform linux/amd64 --build-context artifacts=/tmp/craft-fc-artifacts \
-#     -t local/craft-fc-host-agent:dev --load microvm
-#   bash microvm/check-image.sh local/craft-fc-host-agent:dev
 
-# Registry prefix for base images. CI overrides it with the ECR pull-through cache.
 ARG BASE_IMAGE_REGISTRY=docker.io
 # Tag of onyxdotapp/craft-fc-artifacts. It must match the ARG values in
 # deployment/craft-fc/Dockerfile.artifacts and the SHA256 pins in internal/binaries.
 ARG ARTIFACTS_TAG=6.18.62-127.179-fc1.17.0
 ARG ARTIFACTS_IMAGE=${BASE_IMAGE_REGISTRY}/onyxdotapp/craft-fc-artifacts:${ARTIFACTS_TAG}
 
-# A named build context "artifacts" (a local Dockerfile.artifacts build) replaces this stage.
 FROM ${ARTIFACTS_IMAGE} AS artifacts
 
 FROM --platform=$BUILDPLATFORM ${BASE_IMAGE_REGISTRY}/library/golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS builder
@@ -70,14 +45,11 @@ RUN set -eu; \
 
 FROM ${BASE_IMAGE_REGISTRY}/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 ARG DEBIAN_FRONTEND=noninteractive
-# ca-certificates: the node key registration calls the api_server (--api-server-url).
-# e2fsprogs: mkfs.ext4 -d for the managed drive images.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates e2fsprogs util-linux \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=xfsprogs /out/ /
 COPY --from=artifacts /craft-fc/ /opt/craft-fc/
 COPY --from=builder /out/host-agent /usr/local/bin/host-agent
-# The agent needs root, /dev/kvm, hostPID and the host cgroup tree (Helm DaemonSet).
 USER root
 ENTRYPOINT ["/usr/local/bin/host-agent"]

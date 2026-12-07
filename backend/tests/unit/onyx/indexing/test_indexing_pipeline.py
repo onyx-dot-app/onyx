@@ -182,7 +182,7 @@ def test_filter_documents_multiple_documents() -> None:
         create_test_document(doc_id="1", title="Title 1"),
         create_test_document(
             doc_id="2", title="", sections=[TextSection(text="", link="test_link")]
-        ),  # Should be filtered (empty, no failure)
+        ),
         create_test_document(doc_id="3", title="Title 3"),
     ]
     docs, failures = filter_documents(docs_input)
@@ -270,11 +270,6 @@ def test_contextual_rag(
     assert "tag1" in chunks[0].metadata_suffix_keyword
     assert "tag2" in chunks[0].metadata_suffix_semantic
 
-    # The doc summary is computed once (the first LLM call) and shared by every
-    # chunk. The per-chunk context calls then run in parallel
-    # (run_functions_tuples_in_parallel), so the mock's "TestN" counter is assigned
-    # to chunks in nondeterministic order — assert the SET of contexts rather than a
-    # per-chunk ordering.
     if enable_contextual_rag:
         assert all(chunk.doc_summary == "Test1" for chunk in chunks)
         assert {chunk.chunk_context for chunk in chunks} == {
@@ -375,7 +370,6 @@ def _index_batch_with_handler(
 
 def _raise_for_bad_doc(**kwargs: Any) -> IndexingPipelineResult:
     documents = kwargs["document_batch"]
-    # "a" is up to date, so prepare() selects only the other two.
     kwargs["on_prepared"]({doc.id for doc in documents if doc.id != "a"})
     if any(doc.id == "bad" for doc in documents):
         raise RuntimeError("cannot index bad")
@@ -409,8 +403,6 @@ def test_batch_handler_fails_only_the_document_that_raises() -> None:
     assert result.total_chunks == 4
     assert _failed_ids(result) == ["bad"]
     assert result.failures[0].failure_message == "cannot index bad"
-    # The batch once, then each document on its own. Only the documents the
-    # batch had prepared skip the change gates, "a" was up to date.
     assert [
         call.kwargs["force_update"] for call in index_doc_batch_mock.call_args_list
     ] == [False, False, True, True]
@@ -576,7 +568,6 @@ def test_batch_handler_forces_only_the_documents_the_batch_prepared() -> None:
     adapter.connector_id = 1
     adapter.credential_id = 2
     adapter.index_attempt_metadata = None
-    # The batch prepares one document. Each retry then finds nothing to do.
     adapter.prepare.side_effect = [
         DocumentBatchPrepareContext(updatable_docs=[prepared], id_to_boost_map={}),
         None,
@@ -605,7 +596,6 @@ def test_batch_handler_forces_only_the_documents_the_batch_prepared() -> None:
         )
 
     assert result.failures == []
-    # (documents, ignore_time_skip, index_to_secondary, force_update) per call.
     assert [
         ([doc.id for doc in call.args[0]], call.args[3])
         for call in adapter.prepare.call_args_list
@@ -635,10 +625,6 @@ def test_batch_handler_passes_a_clean_batch_through() -> None:
     assert index_doc_batch_mock.call_count == 1
 
 
-# ---------------------------------------------------------------------------
-# _apply_document_ingestion_hook
-# ---------------------------------------------------------------------------
-
 _PATCH_EXECUTE_HOOK = "onyx.indexing.indexing_pipeline.execute_hook"
 _PATCH_GET_SESSION = "onyx.indexing.indexing_pipeline.get_session_with_current_tenant"
 
@@ -658,10 +644,6 @@ def _make_doc(
         metadata={},
     )
 
-
-# ---------------------------------------------------------------------------
-# _maybe_push_documents
-# ---------------------------------------------------------------------------
 
 _PATCH_MULTI_TENANT = "onyx.indexing.indexing_pipeline.MULTI_TENANT"
 _PATCH_GET_CC_PAIR = "onyx.indexing.indexing_pipeline.get_connector_credential_pair"
@@ -762,7 +744,6 @@ def test_document_push_config_sink_skipped_in_multi_tenant_mode() -> None:
     ):
         _maybe_push_documents(_make_adapter(), [doc], _make_insertion_records(["doc1"]))
 
-    # Multi-tenant skips both sinks — even with the env config set.
     mock_config_push.assert_not_called()
     mock_hook.assert_not_called()
 
@@ -850,7 +831,6 @@ def test_document_push_config_wins_and_skips_hook() -> None:
     ):
         _maybe_push_documents(_make_adapter(), [doc], _make_insertion_records(["doc1"]))
 
-    # Either/or: the config-driven sink wins and the hook DB lookup is skipped.
     mock_config_push.assert_called_once()
     assert mock_config_push.call_args.args[0].document_id == "doc1"
     mock_hook.assert_not_called()
@@ -990,7 +970,6 @@ def test_document_ingestion_hook_preserves_image_section_order() -> None:
     doc = _make_doc(
         sections=[TextSection(text="original", link=None), image],
     )
-    # Hook moves the image before the text section
     with (
         patch(
             _PATCH_EXECUTE_HOOK,
@@ -1042,10 +1021,6 @@ def test_document_ingestion_hook_mixed_batch() -> None:
     assert isinstance(rewritten.sections[0], TextSection)
     assert rewritten.sections[0].text == "new text"
 
-
-# ---------------------------------------------------------------------------
-# process_image_sections
-# ---------------------------------------------------------------------------
 
 _PATCH_PREFIX = "onyx.indexing.indexing_pipeline"
 
@@ -1616,14 +1591,8 @@ class TestProcessImageSections:
         sections = result[0].processed_sections
         assert len(sections) == 3
         assert sections[0].text == "summary-of-ok"
-        # allow_failures=True → None result → fallback text
         assert sections[1].text == "[Error processing image]"
         assert sections[2].text == "summary-of-ok2"
-
-
-# ---------------------------------------------------------------------------
-# content_hash
-# ---------------------------------------------------------------------------
 
 
 def _doc_with_text(title: str | None, *texts: str) -> Document:
@@ -1748,11 +1717,6 @@ def test_content_hash_changes_when_image_file_id_changes() -> None:
     assert _image_doc("img-v1").content_hash() != _image_doc("img-v2").content_hash()
 
 
-# ---------------------------------------------------------------------------
-# get_docs_to_update — content hash skip
-# ---------------------------------------------------------------------------
-
-
 def _make_db_doc(
     doc_id: str,
     content_hash: str | None = None,
@@ -1802,7 +1766,7 @@ def test_get_docs_to_update_hash_not_consulted_when_timestamp_available() -> Non
     doc = _doc_with_text("Title", "same text")
     doc.id = "doc1"
     doc.doc_updated_at = new_time
-    stored_hash = doc.content_hash()  # hash matches — text unchanged
+    stored_hash = doc.content_hash()
     db_doc = _make_db_doc("doc1", content_hash=stored_hash, doc_updated_at=old_time)
 
     docs, hashes = get_docs_to_update([doc], db_docs=[db_doc])
@@ -1957,7 +1921,6 @@ def test_get_docs_to_update_new_source_info_bypasses_both_gates_once() -> None:
         )
 
     cases = [
-        # (incoming type, incoming size, stored type, stored size, updates)
         ("application/pdf", 2048, None, None, True),
         ("application/pdf", 2048, "application/pdf", None, True),
         ("application/pdf", 4096, "application/pdf", 2048, True),
@@ -2008,14 +1971,12 @@ def test_get_docs_to_update_secondary_build_ignores_content_hash_gate() -> None:
     doc = _doc_with_text("Title", "unchanged content")
     doc.id = "doc1"
     doc.doc_updated_at = None
-    stored_hash = doc.content_hash()  # PRESENT already indexed this exact content
+    stored_hash = doc.content_hash()
     db_doc = _make_db_doc("doc1", content_hash=stored_hash)
 
-    # Default (PRESENT write): hash matches → skipped, as before.
     present_docs, _ = get_docs_to_update([doc], db_docs=[db_doc])
     assert present_docs == []
 
-    # Secondary/FUTURE write: gate bypassed → doc still indexed into FUTURE.
     future_docs, future_hashes = get_docs_to_update(
         [doc], db_docs=[db_doc], ignore_content_hash_gate=True
     )
@@ -2158,7 +2119,6 @@ def test_ancestors_come_from_the_raw_id_whenever_the_document_has_one() -> None:
         id="crawled",
         source=DocumentSource.GOOGLE_DRIVE,
         parent_hierarchy_raw_node_id="folder-abc",
-        # What docfetching fell back to when the raw id missed the cache.
         parent_hierarchy_node_id=1,
     )
     rebuilt = MagicMock(
@@ -2264,7 +2224,6 @@ def _run_batch_to_stamp(
             stamp_content_hash=stamp_content_hash,
         )
     if stamp_content_hash:
-        # The lock is taken on the settings the batch wrote into, by id.
         lock.assert_called_once()
         assert lock.call_args.args[1] == 7
     return stamp

@@ -53,7 +53,6 @@ def test_owner_group_members_get_owner_access(db_session: Session) -> None:
         get_persona_access_level(persona, member, {group.id})
         == PersonaAccessLevel.OWNER
     )
-    # Group-owned but unshared still reads as SHARED, not PRIVATE (ENG-4175)
     assert derive_persona_sharing_status(persona) == PersonaSharingStatus.SHARED
 
 
@@ -92,7 +91,6 @@ def test_ee_transfer_to_group(db_session: Session) -> None:
 
     assert persona.owner_group_id == group.id
     assert persona.user_id is None
-    # The owning group's share row is removed; the previous owner keeps EDITOR
     group_rows = (
         db_session.query(Persona__UserGroup)
         .filter(Persona__UserGroup.persona_id == persona.id)

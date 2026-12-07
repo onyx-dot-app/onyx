@@ -25,10 +25,6 @@ import type {
   RowGroup,
 } from "@opal/components/dropdown/types";
 
-// =============================================================================
-// HOOK: useFoldedGroups
-// =============================================================================
-
 interface UseFoldedGroupsProps {
   isOpen: boolean;
   /** Post-filter groups in render order. */
@@ -61,8 +57,6 @@ export function useFoldedGroups({
   // The selection as the session found it. Held as state, not derived, so
   // the live selection cannot re-fold groups afterwards.
   const [sessionIsSelected, setSessionIsSelected] = useState(() => isSelected);
-  // Keyed by the view it was made for: a new view's first render sees an
-  // empty map, before the effect below replaces it.
   const [toggledState, setToggledState] = useState<{
     viewKey: string;
     map: ReadonlyMap<string, boolean>;
@@ -113,10 +107,6 @@ export function useFoldedGroups({
 
   return { foldedGroups, toggleGroup };
 }
-
-// =============================================================================
-// HOOK: useDropdownKeyboard
-// =============================================================================
 
 /**
  * What `Dropdown.Data` registers for the keyboard: the stops in render
@@ -210,23 +200,15 @@ export function useDropdownKeyboard({
   focusTrigger,
   tabKey,
 }: UseDropdownKeyboardProps) {
-  // The letters typed in quick succession; they clear after a pause, so
-  // "ba" finds Banana rather than cycling through the B's.
   const typeAheadRef = useRef("");
   const typeAheadTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(typeAheadTimer.current), []);
-  // The letters go with the list: a reopen starts a fresh prefix.
   useEffect(() => {
     if (isOpen) return;
     window.clearTimeout(typeAheadTimer.current);
     typeAheadRef.current = "";
   }, [isOpen]);
 
-  // Escape belongs to an open list before anything around it: a dialog
-  // listens for Escape on the document in the capture phase and would
-  // otherwise take the key, leaving the list open and dismissing itself.
-  // A listener on the window runs earlier still, so the list leaves a
-  // view or closes and the key goes no further.
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -236,15 +218,12 @@ export function useDropdownKeyboard({
       if (listRef.current.back()) return;
       setIsOpen(false);
       setIsKeyboardNav(false);
-      // Focus in the list (its search field, a control in a row) has
-      // nowhere to go once the list leaves: back to the trigger.
       if (floatingRef.current?.contains(document.activeElement)) focusTrigger();
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [isOpen, listRef, floatingRef, focusTrigger, setIsOpen, setIsKeyboardNav]);
 
-  // A disabled row is not a stop: the walk passes over it.
   const isStop = useCallback(
     (index: number) => {
       const item = listRef.current.items[index];
@@ -253,8 +232,6 @@ export function useDropdownKeyboard({
     [listRef]
   );
 
-  // The stop after `prev`, wrapping from the last row to the first; from
-  // nothing highlighted (-1) both directions enter the list.
   const next = useCallback(
     (prev: number) => {
       const count = listRef.current.items.length;
@@ -280,8 +257,6 @@ export function useDropdownKeyboard({
     [listRef, isStop]
   );
 
-  // The next row, after the highlight and wrapping, whose label starts with
-  // the typed letters; -1 when none does.
   const typeAheadMatch = useCallback(
     (text: string) => {
       const { items } = listRef.current;
@@ -306,7 +281,6 @@ export function useDropdownKeyboard({
           e.preventDefault();
           setIsKeyboardNav(true);
           if (!isOpen) {
-            // Opening lands on the first enabled stop.
             setIsOpen(true);
             setHighlightedIndex(next(-1));
           } else {
@@ -323,13 +297,11 @@ export function useDropdownKeyboard({
           const { items } = listRef.current;
           const item = items[highlightedIndex];
           if (!item) break;
-          // On a group's title: unfold it, or step into its first row.
           if (item.kind === "group" && !options.textField) {
             e.preventDefault();
             if (item.group.folded) {
               listRef.current.activate(item);
             } else {
-              // The first enabled row of this group, if it has one.
               for (
                 let index = highlightedIndex + 1;
                 index < items.length;
@@ -345,9 +317,6 @@ export function useDropdownKeyboard({
             }
             break;
           }
-          // Otherwise only a row with a secondary control takes the key. A
-          // text field keeps it for its caret, until the caret reaches the
-          // end of the text.
           if (options.textField && !caretAtEnd(e.currentTarget)) break;
           if (listRef.current.secondary(item)) e.preventDefault();
           break;
@@ -355,12 +324,10 @@ export function useDropdownKeyboard({
         case "Tab":
           if (!isOpen) break;
           if (tab === "leave") {
-            // The list closes and focus moves on: the key keeps its default.
             setIsOpen(false);
             setIsKeyboardNav(false);
             break;
           }
-          // Inside the list Tab walks the stops, both ways, wrapping.
           e.preventDefault();
           setIsKeyboardNav(true);
           setHighlightedIndex(e.shiftKey ? previous : next);
@@ -372,8 +339,6 @@ export function useDropdownKeyboard({
             setHighlightedIndex(-1);
             break;
           }
-          // Always prevent default and stop propagation when the list is
-          // open, so the key never reaches an enclosing form.
           e.preventDefault();
           e.stopPropagation();
           const item = listRef.current.items[highlightedIndex];
@@ -382,14 +347,11 @@ export function useDropdownKeyboard({
         }
         case "Escape":
           e.preventDefault();
-          // Inside a view, Escape leaves it; at the root it closes.
           if (isOpen && listRef.current.back()) break;
           setIsOpen(false);
           setIsKeyboardNav(false);
           break;
         default: {
-          // Type-ahead: a letter jumps to the row it starts. Only on a
-          // trigger with nothing to type into; a type-in's letters filter.
           if (!options.typeAhead || !isOpen) break;
           if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) break;
           window.clearTimeout(typeAheadTimer.current);
@@ -422,10 +384,6 @@ export function useDropdownKeyboard({
 
   return { handleKeyDown };
 }
-
-// =============================================================================
-// HOOK: useDropdownOverlay
-// =============================================================================
 
 /** A rectangle to position against, like a text caret: no element needed. */
 export interface DropdownVirtualAnchor {
@@ -466,8 +424,6 @@ export function useDropdownOverlay({
 }: UseDropdownOverlayProps) {
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
   const isOpen = openProp ?? uncontrolledOpen;
-  // Read at event time, so a functional update sees the latest state in
-  // controlled and uncontrolled mode alike.
   const isOpenRef = useRef(isOpen);
   useLayoutEffect(() => {
     isOpenRef.current = isOpen;
@@ -483,7 +439,6 @@ export function useDropdownOverlay({
     },
     [openProp, onOpenChange, disabled]
   );
-  // Disabling closes an open list; it then exits like any other close.
   useEffect(() => {
     if (disabled) setIsOpen(false);
   }, [disabled, setIsOpen]);
@@ -491,12 +446,8 @@ export function useDropdownOverlay({
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
   const [isKeyboardNav, setIsKeyboardNav] = useState(false);
 
-  // The element the list positions against and measures: the anchor when
-  // there is one, otherwise the trigger that opened it.
   const anchorRef = useRef<HTMLElement | null>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
-  // Every mounted trigger: a click on any of them is inside, so it toggles
-  // rather than dismissing the list and then reopening it.
   const triggersRef = useRef(new Set<HTMLElement>());
   const referenceRef = useRef<HTMLElement | null>(null);
   // A wrapping <label> is part of the reference's hit area: the browser
@@ -504,8 +455,6 @@ export function useDropdownOverlay({
   const labelRef = useRef<HTMLElement | null>(null);
   const floatingRef = useRef<HTMLDivElement | null>(null);
 
-  // Reset highlight and keyboard nav when the list closes, including when
-  // disabling closes it under a parent that still holds `open`.
   useEffect(() => {
     if (!isOpen || disabled) {
       setHighlightedIndex(-1);
@@ -518,12 +467,6 @@ export function useDropdownOverlay({
       open: isOpen,
       placement: `${side}-${align}`,
       middleware: [
-        // Below or above the anchor, the list reaches 6px past it on its aligned side:
-        // with its 4px inset and 1px border, the rows' bounding boxes then
-        // align flush with the anchor's content, inside its own border.
-        // Matched to the anchor it reaches 6px past both sides; a fixed width
-        // includes that reach. A flyout beside the anchor lines its edge up
-        // exactly. crossAxis is direction-aware, so RTL mirrors.
         offset({
           mainAxis: 4,
           crossAxis:
@@ -539,11 +482,6 @@ export function useDropdownOverlay({
           {
             padding: 8,
             apply({ rects, elements, availableWidth, availableHeight }) {
-              // floating-ui compares middleware by source text, so `width` is
-              // in the deps below for a change to be seen.
-              // Inline, so a fixed width also beats the stylesheet's floor.
-              // A fixed width never exceeds the space beside the anchor, so a
-              // wide step still fits a narrow window.
               const fixed =
                 width === undefined
                   ? undefined
@@ -558,7 +496,6 @@ export function useDropdownOverlay({
                   ? { width: fixed, minWidth: fixed }
                   : {
                       width: `${rects.reference.width + 2 * PUNCH_OUT_PX}px`,
-                      // Back from a fixed width: the stylesheet's floor again.
                       minWidth: "",
                     }
               );
@@ -569,7 +506,6 @@ export function useDropdownOverlay({
       ],
       whileElementsMounted: autoUpdate,
     });
-  // A view can change the width while the list is open: measure again.
   useLayoutEffect(() => {
     update();
   }, [width, update]);
@@ -593,11 +529,6 @@ export function useDropdownOverlay({
     },
     [setReference]
   );
-  // The trigger that opened the list, or the last one mounted: it takes
-  // focus back after a pick and anchors the list when nothing else does. A
-  // trigger that is the control inside an Opal field (a type-in's <input>)
-  // anchors to the field's chrome, so the list lines up with the field, not
-  // with the control 7px inside it.
   const setTriggerRef = useCallback(
     (node: HTMLElement | null) => {
       triggerRef.current = node;
@@ -607,8 +538,6 @@ export function useDropdownOverlay({
     },
     [setReference]
   );
-  // The active trigger unmounting hands over to another that is still
-  // mounted, so a pick can still return focus and the list keeps an anchor.
   const releaseTriggerRef = useCallback(
     (node: HTMLElement | null) => {
       if (triggerRef.current !== node) return;
@@ -635,9 +564,6 @@ export function useDropdownOverlay({
     triggerRef.current?.focus();
   }, []);
 
-  // A mousedown anywhere else dismisses the list. Inside: the reference,
-  // its wrapping label (otherwise a label click dismisses the list and the
-  // forwarded click reopens it), the list, and every trigger.
   useEffect(() => {
     if (!isOpen) return;
     const onMouseDown = (event: MouseEvent) => {
@@ -674,8 +600,6 @@ export function useDropdownOverlay({
     setFloatingRef,
     floatingStyles,
     isPositioned,
-    // The edge the list grows from: its top, unless it was flipped above
-    // the anchor or flies out beside it bottoms-aligned.
     anchoredEdge:
       placement.startsWith("top") ||
       (!placement.startsWith("bottom") && placement.endsWith("-end"))

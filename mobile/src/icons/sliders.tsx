@@ -2,7 +2,6 @@ import Svg, { Path } from "react-native-svg";
 
 import type { IconProps } from "@/icons/types";
 
-// clipPath bounded to the full 16x16 viewBox is a visual no-op, so it's omitted.
 const SvgSliders = ({ size = 16, ...props }: IconProps) => (
   <Svg
     width={size}

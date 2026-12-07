@@ -187,9 +187,7 @@ def _delta(
     return OutlookDeltaPage(
         changes=[
             change(),
-            # A deletion Graph reports with the conversation it belonged to.
             change(id="msg-removed", removed=True, conversation_id="conv-removed"),
-            # A row Graph reports without any conversation.
             change(id="msg-no-conversation", conversation_id=None),
             change(id="msg-2"),
             change(
@@ -197,8 +195,6 @@ def _delta(
                 conversation_id="conv-late",
                 received_at=RECEIVED + timedelta(days=2),
             ),
-            # A read-state row for mail older than the window, which Graph
-            # reports whatever the filter says.
             change(
                 id="msg-old",
                 conversation_id="conv-old",
@@ -245,7 +241,6 @@ def _outline_of(gateway: MagicMock) -> Callable[..., OutlookDeltaPage]:
     ) -> OutlookDeltaPage:
         del mailbox_id, conversation_id, next_link
         page: OutlookMessagePage = gateway.fetch_conversation_messages_page.return_value
-        # The oldest message of the copy is the thread's first.
         messages = sorted(page.messages, key=lambda m: m.received_at or RECEIVED)
         changes = [
             change_of(m, reply=m.id != messages[0].id)
@@ -296,7 +291,6 @@ def _step(
         if include_permissions
         else connector.load_from_checkpoint
     )
-    # A parked cursor is driven as the process that listed its mailbox would.
     for cursor in checkpoint.active:
         if cursor.mailbox.id not in connector._listings:
             connector._listings[cursor.mailbox.id] = connector_module._mailbox_listing()
@@ -900,21 +894,15 @@ def test_a_private_reply_is_readable_only_by_the_mailboxes_that_hold_it() -> Non
     documents = {item.id: item for item in items if isinstance(item, Document)}
     thread = documents[thread_doc_id(CONVERSATION_ID)]
     key = thread.id.split(":", 1)[1]
-    # Dave's private reply names Alice alone, so she is the thread's only reader.
     assert len(thread.sections) == 3
     assert _readers(thread) == {"alice@contoso.com"}
-    # Bob is named on the first message but not on the private reply, so
-    # Alice writes him the messages that name him.
     bob = documents[copy_document_id(key, BOB)]
     assert len(bob.sections) == 2
     assert _readers(bob) == {"bob@contoso.com"}
-    # Dave is not named on the first message, so he writes his copy himself.
     dave = documents[own_document_id(key, DAVE)]
     assert len(dave.sections) == 1
     assert _readers(dave) == {"dave@contoso.com"}
     assert set(documents) == {thread.id, bob.id, dave.id}
-    # On a poll every listed copy is read whole through its outline, and a
-    # copy without the first message is asked for its oldest as well.
     outlines = [
         (c.kwargs["mailbox_id"], bool(c.kwargs.get("oldest_first")))
         for c in gateway.fetch_conversation_outline_page.call_args_list
@@ -1045,7 +1033,6 @@ def test_a_thread_started_from_a_mailbox_the_run_cannot_open_is_built_by_the_nex
         for c in gateway.probe_mailbox.call_args_list
         if c.kwargs["mailbox_id"] == GUEST.id
     ]
-    # Once when the walk opened it, once when the slim walk did.
     assert len(guest_probes) == 2
 
 
@@ -1346,7 +1333,6 @@ def test_denied_folder_listing_is_treated_like_a_denied_mailbox() -> None:
 
     items = _run(_connector(gateway, mailboxes=[MAILBOX_ADDRESS]))
 
-    # No hierarchy node goes out for a mailbox whose tree was never complete.
     assert [type(item) for item in items] == [ConnectorFailure]
     gateway.fetch_folder_delta_page.assert_not_called()
 
@@ -1695,11 +1681,6 @@ def test_credentials_before_provider_is_a_programming_error() -> None:
         _ = OutlookConnector().ops
 
 
-# ---------------------------------------------------------------------------
-# attachments
-# ---------------------------------------------------------------------------
-
-
 def _extraction(text: str) -> Callable[..., str]:
     """A stand-in for the isolated extraction that asserts what it was asked to
     run and applies the cap the way the child would."""
@@ -1744,8 +1725,6 @@ def test_attachment_text_follows_its_message_and_skips_the_rest() -> None:
     gateway.list_message_attachments.assert_called_once_with(
         mailbox_id=mailbox().id, message_id="msg-2", limit=MAX_ATTACHMENTS_PER_MESSAGE
     )
-    # Only the plain file attachment is worth a download: inline images, item
-    # attachments, unsupported types and oversize files are skipped unread.
     gateway.download_attachment.assert_called_once_with(
         mailbox_id=mailbox().id,
         message_id="msg-2",
@@ -1824,8 +1803,6 @@ def test_attachment_text_is_capped_per_conversation() -> None:
         attachment(id=f"att-{n}", name=f"part-{n}.txt") for n in range(3)
     ]
     connector = _attachment_connector(gateway)
-    # Each attachment expands to over half the budget, so the second one is
-    # truncated and the third is never downloaded.
     text = "x" * (MAX_ATTACHMENT_TEXT_PER_CONVERSATION * 3 // 5)
 
     with patch(
@@ -1878,11 +1855,6 @@ def test_attachment_skip_reasons() -> None:
     )
 
 
-# ---------------------------------------------------------------------------
-# pruning
-# ---------------------------------------------------------------------------
-
-
 def _slim_ids(batches: list[list[SlimDocument | HierarchyNode]]) -> list[str]:
     return [
         item.id for batch in batches for item in batch if isinstance(item, SlimDocument)
@@ -1902,8 +1874,6 @@ def test_slim_docs_list_every_conversation_without_reading_bodies() -> None:
         ARCHIVE_ID,
         PROJECTS_ID,
     ]
-    # The unfiltered delta lists every conversation, old and late alike, and
-    # the removed and conversation-less rows are skipped.
     assert sorted(_slim_ids(batches)) == sorted(
         thread_doc_id(cid) for cid in (CONVERSATION_ID, "conv-late", "conv-old")
     )
@@ -1991,7 +1961,6 @@ def test_slim_docs_abort_when_delta_state_expires_mid_folder() -> None:
 
 def test_slim_docs_read_mailboxes_side_by_side_and_list_them_all() -> None:
     gateway = _many_mailbox_gateway(MAILBOX_WORKERS + 2)
-    # The first wave of probes has to arrive together or the barrier breaks.
     barrier = threading.Barrier(MAILBOX_WORKERS, timeout=5)
     probed: list[str] = []
     lock = threading.Lock()
@@ -2034,13 +2003,9 @@ def test_slim_docs_batch_and_report_progress() -> None:
 
     batches = list(connector.retrieve_all_slim_docs(callback=callback))
 
-    # Three walked folders of 501 threads each, decided once the mailbox is
-    # listed and batched with its four nodes from there.
     assert all(len(b) <= SLIM_BATCH_SIZE for b in batches)
     assert sum(len(b) for b in batches) == 4 + 3 * SLIM_BATCH_SIZE + 3
     assert [len(b) for b in batches[:-1]] == [SLIM_BATCH_SIZE] * 3
-    # The four are the mailbox root and its three folders, the zeros are the
-    # heartbeats of the three delta pages.
     assert callback.progress.call_args_list == [call("outlook_slim_docs", 4)] + [
         call("outlook_slim_docs", 0)
     ] * 3 + [call("outlook_slim_docs", SLIM_BATCH_SIZE)] * 3 + [
@@ -2075,17 +2040,12 @@ def test_slim_docs_follow_delta_pages_by_their_link() -> None:
         thread_doc_id(CONVERSATION_ID),
         thread_doc_id("conv-2"),
     ]
-    # Three Inbox pages and one page for each of the two other folders.
     heartbeats = [
         c for c in callback.progress.call_args_list if c == call("outlook_slim_docs", 0)
     ]
     assert len(heartbeats) == 5
     assert call("outlook_slim_docs", 2) in callback.progress.call_args_list
 
-
-# ---------------------------------------------------------------------------
-# calendar
-# ---------------------------------------------------------------------------
 
 SERIES_ID = "series-1"
 
@@ -2160,7 +2120,6 @@ def test_calendar_follows_the_folders_with_one_document_per_event_or_series() ->
         event_document_id(mailbox(), SERIES_ID),
         event_document_id(mailbox(), "exc-1"),
     ]
-    # Two occurrences, one master read, one document carrying the pattern.
     gateway.get_event.assert_called_once_with(
         mailbox_id=mailbox().id, event_id=SERIES_ID
     )
@@ -2230,8 +2189,6 @@ def test_untouched_events_entering_the_front_of_the_window_are_indexed() -> None
 
     items = _run(_calendar_connector(gateway, calendar_future_days=10))
 
-    # START is one day before RECEIVED, so the front of the window at the
-    # previous poll sat nine days after it.
     assert _event_doc_ids(items) == [event_document_id(mailbox(), "entered")]
 
 
@@ -2280,7 +2237,6 @@ def test_denied_calendar_is_a_failure_when_named_and_a_skip_otherwise() -> None:
     assert len(failures) == 1
     assert failures[0].failed_entity is not None
     assert failures[0].failed_entity.entity_id == f"{MAILBOX_ADDRESS} calendar"
-    # The mail was indexed all the same.
     assert [doc.id for doc in named if isinstance(doc, Document)] == [
         thread_doc_id(CONVERSATION_ID)
     ]
@@ -2353,7 +2309,6 @@ def test_event_document_carries_the_meeting_facts() -> None:
     )
     assert doc.sections[0].link == "https://outlook.office365.com/calendar/item/evt-1"
     assert [o.email for o in doc.primary_owners or []] == [MAILBOX_ADDRESS]
-    # The organizer is not listed twice.
     assert [o.email for o in doc.secondary_owners or []] == ["bob@contoso.com"]
     assert doc.metadata == {
         "mailbox": MAILBOX_ADDRESS,
@@ -2403,11 +2358,9 @@ def test_all_day_dates_are_read_in_the_zone_they_were_scheduled_in() -> None:
         return text.splitlines()[0]
 
     assert when(tokyo) == "When: 2026-09-02 (all day)"
-    # Graph also reports IANA names.
     assert when(event(**{**tokyo.model_dump(), "time_zone": "Asia/Tokyo"})) == (
         "When: 2026-09-02 (all day)"
     )
-    # An unmapped zone falls back to the UTC dates rather than guess.
     assert when(unknown_zone) == "When: 2026-09-01 (all day)"
 
 
@@ -2439,7 +2392,6 @@ def test_slim_docs_list_events_collapsed_to_their_series() -> None:
         event_document_id(mailbox(), SERIES_ID),
         event_document_id(mailbox(), "exc-1"),
     ]
-    # One master read per series decides whether the series is listed at all.
     gateway.get_event.assert_called_once_with(
         mailbox_id=mailbox().id, event_id=SERIES_ID
     )
@@ -2525,8 +2477,6 @@ def test_slim_docs_deduplicate_events_per_page_only() -> None:
 
     ids = _slim_ids(list(connector.retrieve_all_slim_docs()))
 
-    # The set pruning builds absorbs the repeat, so nothing grows with the
-    # size of the calendar to prevent it.
     assert [i for i in ids if i.startswith(EVENT_DOCUMENT_ID_PREFIX)] == [
         event_document_id(mailbox(), SERIES_ID),
         event_document_id(mailbox(), SERIES_ID),
@@ -2550,8 +2500,6 @@ def test_series_tracking_is_capped_per_mailbox() -> None:
     with patch(f"{CONNECTOR_MODULE}.MAX_TRACKED_SERIES_PER_MAILBOX", 1):
         items = _run(connector)
 
-    # The first series is remembered, the second is read for each occurrence
-    # and its document written twice, which the index absorbs.
     assert [c.kwargs["event_id"] for c in gateway.get_event.call_args_list] == [
         "series-a",
         "series-b",
@@ -2562,11 +2510,6 @@ def test_series_tracking_is_capped_per_mailbox() -> None:
         event_document_id(mailbox(), "series-b"),
         event_document_id(mailbox(), "series-b"),
     ]
-
-
-# ---------------------------------------------------------------------------
-# permission sync
-# ---------------------------------------------------------------------------
 
 
 def _readers(item: Document | SlimDocument | HierarchyNode) -> set[str]:
@@ -2583,9 +2526,7 @@ def _assert_each_readership(
     assert len(nodes) == 5
     assert all(_readers(n) == {MAILBOX_ADDRESS} for n in nodes)
     by_id = {i.id: i for i in items if isinstance(i, (Document, SlimDocument))}
-    # The holders, whether indexing or the permission sync wrote it.
     assert _readers(by_id[thread_doc_id(CONVERSATION_ID)]) == {MAILBOX_ADDRESS}
-    # The owner, the organizer (the owner here) and the attendees.
     assert _readers(by_id[event_document_id(mailbox(), "evt-1")]) == {
         MAILBOX_ADDRESS,
         "bob@contoso.com",
@@ -2675,8 +2616,6 @@ def test_plain_walks_carry_no_readership() -> None:
     assert indexed and all(i.external_access is None for i in indexed)
 
 
-# Targeted reindex.
-
 OUTSIDE_TREE_ID = "folder-outside-tree"
 THREAD_START = datetime(2026, 10, 13, 7, 45, 52, tzinfo=timezone.utc)
 
@@ -2761,8 +2700,6 @@ def test_each_thread_gets_its_own_scan_budget(
     new_index = base64.b64encode(base64.urlsafe_b64decode(new_key + "==")).decode()
 
     def received(*, received_from: datetime, **_: Any) -> OutlookDeltaPage:
-        # Mail after the old thread's start never reaches the new thread
-        # within one budget, so only a scan from its own start finds it.
         if received_from == new_started - connector_module.THREAD_CLOCK_SKEW:
             return OutlookDeltaPage(
                 changes=[
@@ -2885,7 +2822,6 @@ def test_reindex_reads_no_message_the_walk_would_skip() -> None:
     docs, failures, _ = _reindex(connector, [thread_doc_id(CONVERSATION_ID)])
 
     assert not failures and len(docs) == 1
-    # The junk, trashed, hidden, draft and outside-the-tree copies are left out.
     assert docs[0].metadata["message_count"] == "2"
     text = "".join(section.text or "" for section in docs[0].sections)
     assert "Outside" not in text

@@ -24,12 +24,10 @@ def test_rate_limit_basic() -> None:
 
     start = time.time()
 
-    # Make calls that shouldn't be rate-limited
     func()
     func()
     time_to_finish_non_ratelimited = time.time() - start
 
-    # Make a call which SHOULD be rate-limited
     func()
     time_to_finish_ratelimited = time.time() - start
 

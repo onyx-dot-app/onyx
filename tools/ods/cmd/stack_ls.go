@@ -168,7 +168,6 @@ pruned stack again.`,
 			registry := runtimeRegistry()
 			failed := 0
 			for _, row := range rows {
-				// An idle stack still has its worktree, so it needs Force and keeps its volumes.
 				orphan := row.Status == devstack.StatusOrphaned
 				opts := devstack.ProjectOptions{StopTimeout: stopTimeout, LockWait: lockWait, Volumes: volumes && orphan, Force: !orphan}
 				if !orphan {
@@ -199,9 +198,6 @@ pruned stack again.`,
 	return cmd
 }
 
-// pruneRows selects the orphaned stacks and, when idle is set, the stacks
-// with no activity since now minus idle. An orphan with only volumes left has
-// nothing to stop, so it is selected only when its volumes are deleted.
 func pruneRows(rows []devstack.StackRow, idle time.Duration, volumes bool, now time.Time, activity func(devstack.StackRow) time.Time) []devstack.StackRow {
 	kept := []devstack.StackRow{}
 	for _, row := range rows {
@@ -239,8 +235,6 @@ func filterStackRows(rows []devstack.StackRow, all, orphaned bool) []devstack.St
 	return kept
 }
 
-// runProjectLifecycle stops (or downs) a stack selected by project from any
-// directory, for a stack whose checkout is gone or is elsewhere.
 func runProjectLifecycle(name, project string, opts devstack.ProjectOptions) {
 	registry := runtimeRegistry()
 	var result *devstack.ProjectResult
@@ -258,8 +252,6 @@ func runProjectLifecycle(name, project string, opts devstack.ProjectOptions) {
 	}
 }
 
-// projectInCheckout reports whether the stack of the current checkout in
-// the selected mode already records project, so the checkout path applies.
 func projectInCheckout(project string) bool {
 	cwd, err := os.Getwd()
 	if err != nil {
@@ -297,15 +289,12 @@ func logProjectResult(result *devstack.ProjectResult) {
 	log.Infof("%s: %s", stackRowName(result.Row), strings.Join(parts, ", "))
 }
 
-// composeDownProject runs Compose down by project name alone, so it works
-// when the checkout that started the project is gone.
 func composeDownProject(ctx context.Context, project string, volumes bool) error {
 	args := []string{"compose", "-p", project, "down"}
 	if volumes {
 		args = append(args, "--volumes")
 	}
 	cmd := exec.CommandContext(ctx, "docker", args...)
-	// A neutral directory keeps Compose from loading an unrelated compose file.
 	cmd.Dir = os.TempDir()
 	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
 	if err := cmd.Run(); err != nil {
@@ -411,8 +400,6 @@ func displayRoot(row devstack.StackRow) string {
 	return root
 }
 
-// shortenPath abbreviates the home directory and keeps the last two
-// elements of a deep path.
 func shortenPath(path string) string {
 	prefix := ""
 	rest := path

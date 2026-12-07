@@ -27,16 +27,12 @@ func (m serverDefaultedInt64) MarkdownDescription(ctx context.Context) string {
 }
 
 func (m serverDefaultedInt64) PlanModifyInt64(_ context.Context, req planmodifier.Int64Request, resp *planmodifier.Int64Response) {
-	// Create resolves the value from the read-back; destroy plans nothing.
 	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() {
 		return
 	}
 	if !req.ConfigValue.IsNull() {
 		return
 	}
-	// Only an update with nothing stored triggers the substitution. Every
-	// other case keeps the stored value, so an unchanged resource plans clean
-	// instead of "known after apply".
 	if req.StateValue.IsNull() && !req.Plan.Raw.Equal(req.State.Raw) {
 		resp.PlanValue = types.Int64Unknown()
 		return
@@ -44,9 +40,6 @@ func (m serverDefaultedInt64) PlanModifyInt64(_ context.Context, req planmodifie
 	resp.PlanValue = req.StateValue
 }
 
-// storedWhenUnconfiguredInt64 plans the stored value for an optional number
-// that Onyx keeps when the request omits it. Removing the attribute from
-// configuration then stops managing the value and plans no change.
 type storedWhenUnconfiguredInt64 struct{}
 
 // StoredWhenUnconfiguredInt64 returns the plan modifier described above.
@@ -63,7 +56,6 @@ func (m storedWhenUnconfiguredInt64) MarkdownDescription(ctx context.Context) st
 }
 
 func (m storedWhenUnconfiguredInt64) PlanModifyInt64(_ context.Context, req planmodifier.Int64Request, resp *planmodifier.Int64Response) {
-	// Create resolves the value from the read-back; destroy plans nothing.
 	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() || !req.ConfigValue.IsNull() {
 		return
 	}

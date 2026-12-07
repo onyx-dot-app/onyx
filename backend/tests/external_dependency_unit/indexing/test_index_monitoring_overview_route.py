@@ -85,7 +85,6 @@ def test_overview_counts_the_readable_pairs_and_the_window(
         None,
         30,
     )
-    # A backfill is the pair's only run, and it indexes like any other.
     make_index_attempt(
         db_session,
         backfilling,
@@ -103,7 +102,6 @@ def test_overview_counts_the_readable_pairs_and_the_window(
         now - timedelta(minutes=10),
         50,
     )
-    # Finished a day ago, so it adds nothing to the window.
     make_index_attempt(
         db_session,
         paused,
@@ -121,7 +119,6 @@ def test_overview_counts_the_readable_pairs_and_the_window(
     assert response.indexing_connectors == before.indexing_connectors + 2
     assert response.active_connectors == before.active_connectors + 3
     assert response.recent_docs_indexed == before.recent_docs_indexed + 90
-    # The new pairs hold no documents.
     assert response.total_docs_indexed == before.total_docs_indexed
     assert sum(response.throughput.docs_indexed) == response.recent_docs_indexed
     assert len(response.throughput.runs) == len(before.throughput.runs) + 3
@@ -182,7 +179,6 @@ def test_the_overview_counts_paused_pairs(db_session: Session) -> None:
     _create_cc_pair(db_session, ConnectorCredentialPairStatus.PAUSED)
     _create_cc_pair(db_session, ConnectorCredentialPairStatus.PAUSED)
     _create_cc_pair(db_session)
-    # A deleting pair is neither active nor paused.
     _create_cc_pair(db_session, ConnectorCredentialPairStatus.DELETING)
 
     with throughput_clock_at(now):
@@ -204,7 +200,6 @@ def test_a_reader_counts_only_readable_paused_pairs(db_session: Session) -> None
             window=CCPairThroughputWindow.HOURS_1, user=reader, db_session=db_session
         )
     _create_cc_pair(db_session, ConnectorCredentialPairStatus.PAUSED)
-    # Private with no group of the reader's, so it stays out of their counts.
     _create_cc_pair(
         db_session, ConnectorCredentialPairStatus.PAUSED, AccessType.PRIVATE
     )
@@ -221,7 +216,6 @@ def test_ac4_fleet_bins_give_the_same_slice_shape_across_readable_pairs(
     db_session: Session,
 ) -> None:
     admin = create_test_user(db_session, "overview_admin", is_admin=True)
-    # Off every hourly boundary, so the window's end rounds up to 14:00.
     now = datetime(2026, 1, 1, 13, 47, 12, tzinfo=timezone.utc)
     width = timedelta(hours=1)
     window_end = datetime(2026, 1, 1, 14, tzinfo=timezone.utc)

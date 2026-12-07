@@ -64,8 +64,6 @@ export default function DocumentAccessField({
     Permission.MANAGE_CONNECTORS
   );
 
-  // Private requires User Groups, Auto Sync requires permission-sync —
-  // both are Business+ features.
   const businessTier = useTierAtLeast(Tier.BUSINESS);
   const showAutoSync = businessTier && isValidAutoSyncSource(connector);
   const groupRestrictionsEnabled = useConnectorGroupRestrictionsEnabled();
@@ -81,16 +79,12 @@ export default function DocumentAccessField({
     return method?.disablePermSync === true;
   }, [connector, selectedAuthMethod]);
 
-  // Prefer Auto Sync when available, else Private (User Groups), else
-  // Public. Mirrors the option-availability rules below.
   const defaultAccess: AccessType = showAutoSync
     ? "sync"
     : businessTier || isScopedManager
       ? "private"
       : "public";
 
-  // Auto Sync, Specific Groups and Only Me need Business; Everyone is on every
-  // tier.
   const businessOptions = useMemo(() => {
     const built: SelectOption[] = [];
     if (isValidAutoSyncSource(connector)) {
@@ -120,9 +114,6 @@ export default function DocumentAccessField({
     });
     return built;
   }, [isSyncDisabledByAuth, connector, t, appName]);
-  // A scoped manager's authority stops at the groups they manage, so the
-  // backend rejects a public connector from them. Offering it would only
-  // produce a 403 on submit.
   const everyTierOptions = useMemo(
     (): SelectOption[] =>
       isScopedManager
@@ -137,7 +128,6 @@ export default function DocumentAccessField({
           ],
     [isScopedManager, t]
   );
-  // What can be picked: below Business, only Everyone, which is the value.
   const options = useMemo(
     () =>
       businessTier
@@ -145,18 +135,12 @@ export default function DocumentAccessField({
         : everyTierOptions,
     [businessTier, businessOptions, everyTierOptions]
   );
-  // What the list shows: every option in one order, Sync first as in the
-  // mock. Below Business they all sit locked under an upgrade link, Everyone
-  // selected.
   const lockForBusiness = useTierLockedOptions(Tier.BUSINESS);
   const listedOptions = useMemo(
     () => lockForBusiness([...businessOptions, ...everyTierOptions]),
     [everyTierOptions, businessOptions, lockForBusiness]
   );
 
-  // Sync is the default wherever it is offered and enabled, until the user
-  // picks an option themselves. The pick is kept as the field's Formik
-  // `touched` flag, so it survives a remount of this component.
   const userChose: boolean = keepInitialAccess || accessTypeMeta.touched;
   const syncAvailable = showAutoSync && !isSyncDisabledByAuth;
   useEffect(() => {
@@ -164,7 +148,6 @@ export default function DocumentAccessField({
     if (accessType.value !== "sync") accessTypeHelpers.setValue("sync");
   }, [userChose, syncAvailable, accessType.value, accessTypeHelpers]);
 
-  // Move off an access type the user is not offered, or that is disabled.
   useEffect(() => {
     if (!businessTier || !options.length) return;
     if (
@@ -201,7 +184,6 @@ export default function DocumentAccessField({
           id="access_type"
           value={accessType.value}
           onValueChange={(value) => {
-            // A re-pick emits "": the pick stands.
             const option = options.find((o) => o.value === value);
             if (!option) return;
             void accessTypeHelpers.setTouched(true, false);

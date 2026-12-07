@@ -67,9 +67,6 @@ import {
 
 type ShareModalView = "share" | "transfer";
 
-// Layout of the access column and the general-access row. The row mirrors a
-// people row, so its icon, scope label and access menu line up with them.
-
 /** px per rem, to turn a px width into `Section`'s rem width. */
 const PX_PER_REM = 16;
 
@@ -105,7 +102,6 @@ interface ShareTableRow {
   trailing: React.ReactNode;
 }
 
-// Picker option values carry the share kind, since user and group ids overlap.
 const USER_OPTION_PREFIX = "user:";
 const GROUP_OPTION_PREFIX = "group:";
 
@@ -148,10 +144,6 @@ function buildInitialDraftState(
     return props.draftShares;
   }
 
-  // No saved agent and no create-mode draft. The legacy userIds/groupIds
-  // props can't be hydrated into real users/groups synchronously here (the
-  // user list loads async), so don't fabricate rows that would render UUIDs
-  // as display names — start from an empty draft.
   return {
     groupShares: [],
     isPublic: props.isPublic ?? false,
@@ -164,7 +156,6 @@ async function refreshAgentShareCaches(agentId: number) {
   await Promise.all([
     mutate(SWR_KEYS.agents),
     mutate(SWR_KEYS.agent(agentId)),
-    // Paginated admin list keys carry query params — match by prefix
     mutate(
       (key) => typeof key === "string" && key.startsWith(SWR_KEYS.adminAgents)
     ),
@@ -202,11 +193,7 @@ export function ShareAgentModal({
   const transferableUsers = transferableUsersData ?? [];
   const shareableGroups = shareableGroupsData ?? [];
 
-  // Publish is owner-or-admin per agent, so use the server's answer, not a role check.
-  // A new agent has nothing stamped yet, and its creator owns it, so publish stays open.
   const canPublish = !agentId || can(agent, "publish");
-  // Attaching an agent to a group is a MANAGE_AGENTS action (decision D7), so a plain
-  // owner can share with users but not with groups.
   const canGroupShare = hasPermission(
     adminCapabilities,
     Permission.MANAGE_AGENTS
@@ -270,10 +257,6 @@ export function ShareAgentModal({
         setModalInitialState(initialValues);
         setHydratedFromAgent(true);
       } else {
-        // useAgent turns off SWR revalidation, so owner and share state changed
-        // elsewhere would be stale here. Refetch on open before hydrating. The
-        // rows stay behind the loading state until then, and a failed refetch
-        // falls back to the cached snapshot.
         setIsRefreshingAgent(true);
         void refreshAgent().finally(() => setIsRefreshingAgent(false));
         wasOpenRef.current = true;
@@ -309,9 +292,7 @@ export function ShareAgentModal({
   ]);
 
   const effectiveState = useMemo(
-    () =>
-      // New picks join as viewers; each row's menu changes that
-      applyStagedShares(draftState, stagedUsers, stagedGroups, "VIEWER"),
+    () => applyStagedShares(draftState, stagedUsers, stagedGroups, "VIEWER"),
     [draftState, stagedGroups, stagedUsers]
   );
 
@@ -339,8 +320,6 @@ export function ShareAgentModal({
 
   const updateUserSharePermission = useCallback(
     (userId: string, permission: PersonaSharePermission) => {
-      // Staged entries live outside the draft under one default permission —
-      // promote them into the draft so a per-row choice sticks
       const stagedUser = stagedUsers.find((user) => user.id === userId);
       if (stagedUser) {
         setStagedUsers((currentUsers) =>
@@ -400,7 +379,6 @@ export function ShareAgentModal({
   );
 
   const removeUserShare = useCallback((userId: string) => {
-    // Covers staged entries too — Remove Access on a not-yet-saved row
     setStagedUsers((currentUsers) =>
       currentUsers.filter((user) => user.id !== userId)
     );
@@ -425,7 +403,6 @@ export function ShareAgentModal({
   }, []);
 
   const handleSelfRemove = useCallback(async () => {
-    // Create mode (no saved agent): mutate the local draft only.
     if (!agentId) {
       if (currentUser) {
         removeUserShare(currentUser.id);
@@ -433,8 +410,6 @@ export function ShareAgentModal({
       closeModal();
       return;
     }
-    // Saved agent but the current user hasn't loaded yet: don't no-op-and-close
-    // (that would leave the share intact while signalling success).
     if (!currentUser) {
       return;
     }
@@ -469,13 +444,9 @@ export function ShareAgentModal({
     }
   }
 
-  // Picking a shared row again in the search removes its access, like the
-  // row's own Remove action
   function unpickShareOption(value: string) {
     if (value.startsWith(USER_OPTION_PREFIX)) {
       const userId = value.slice(USER_OPTION_PREFIX.length);
-      // On a saved agent, self-removal applies at once, so leave it to the
-      // row's Remove action
       if (agentId && userId === currentUser?.id) {
         return;
       }
@@ -577,8 +548,6 @@ export function ShareAgentModal({
   }
 
   function renderShareRows() {
-    // Mock's three-state status icon: public → organization, anything shared
-    // (rows or group ownership) → users, otherwise lock
     const hasAnyShare =
       effectiveState.userShares.length > 0 ||
       effectiveState.groupShares.length > 0 ||
@@ -614,7 +583,6 @@ export function ShareAgentModal({
           }))
         : []),
     ];
-    // Shared people show as selected options; the table lists them
     const pickedTags: TagItem[] = [
       ...(agent?.owner
         ? [
@@ -644,9 +612,6 @@ export function ShareAgentModal({
       })),
     ];
 
-    // The owner level opens the transfer view when the viewer may transfer,
-    // and is static otherwise. RowAction keeps one box either way, so it
-    // lines up with the permission menus below it.
     const ownerLabel = canTransfer ? (
       <RowAction
         icon={SvgUserManage}
@@ -663,8 +628,6 @@ export function ShareAgentModal({
     );
 
     const tableRows: ShareTableRow[] = [];
-    // Admins always appear and always hold edit access (ENG-4175); on vacant
-    // agents this row carries the transfer affordance
     if (agent) {
       tableRows.push({
         id: "admins",
@@ -788,7 +751,6 @@ export function ShareAgentModal({
       {
         kind: "display",
         id: "access",
-        // Fixed, so every row's access cell starts at the same x.
         width: { fixed: ACCESS_COLUMN_WIDTH_PX },
         hideable: false,
         cell: (row) => row.trailing,
@@ -798,7 +760,6 @@ export function ShareAgentModal({
     const scopeMenu = (
       <SharePermissionMenu
         ariaLabel={t("shareAgent.scopeMenu.ariaLabel")}
-        // Stays visible so the current scope still reads; only changing it is gated.
         disabled={!canEditShares || !canPublish}
         showTriggerIcon={false}
         onChange={(scope) => {
@@ -828,7 +789,6 @@ export function ShareAgentModal({
       />
     );
 
-    // The card adds 0.5rem and each row's own padding the other 0.5rem
     return (
       <Card padding={2}>
         <Section gap={2} height="auto" alignItems="stretch">
@@ -847,13 +807,7 @@ export function ShareAgentModal({
             />
           ) : null}
 
-          {/* General access: the scope icon, the scope menu, and what that
-            scope may do. Shaped like a people row (12px corners, 4px inset)
-            with the access menu in a column-width slot, so it lines up
-            with the menus below. */}
           <Card padding={SCOPE_ROW_PADDING} color="background-tint-01">
-            {/* No gap: the 36px icon slot plus the menu's own 8px padding
-              put the scope label at the people rows' text x (50px). */}
             <Section
               flexDirection="row"
               justifyContent="start"
@@ -863,14 +817,12 @@ export function ShareAgentModal({
               <Section width="fit" height="auto" padding={SCOPE_ICON_PADDING}>
                 <IconContainer icon={scopeIcon} />
               </Section>
-              {/* Takes the space left over, and can shrink below its label */}
               <Section height="auto" className="min-w-0 flex-1">
                 {scopeMenu}
               </Section>
               <Section
                 width={ACCESS_MENU_WIDTH_PX / PX_PER_REM}
                 height="auto"
-                // ms-1 keeps the two menus apart; the right edge stays put
                 className="ms-1 shrink-0"
               >
                 {scopeAccessMenu}
@@ -922,8 +874,6 @@ export function ShareAgentModal({
             <InputPadder>
               <TransferOwnershipView
                 agent={agent}
-                // Handing an agent to a group attaches it to that group, so it answers to
-                // MANAGE_AGENTS like group sharing does; transfer to a user stays open.
                 groups={canGroupShare ? shareableGroups : []}
                 onSelectedTargetChange={setTransferTarget}
                 selectedTarget={transferTarget}
@@ -943,9 +893,6 @@ export function ShareAgentModal({
           )}
         </Modal.Body>
 
-        {/* Mock footer: Copy Link (share) / Back (transfer) pinned left,
-            action group right; transfer's Cancel appears once a target is
-            picked */}
         <Modal.Footer justifyContent="between">
           {view === "transfer" ? (
             <Button

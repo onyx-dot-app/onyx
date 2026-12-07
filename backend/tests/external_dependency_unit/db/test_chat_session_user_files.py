@@ -47,7 +47,6 @@ def test_old_and_broken_descriptors_are_skipped(
     db_session.flush()
     deleted_id = uuid4()
 
-    # Integer IDs from before user files had UUID keys, as numbers and text.
     _user_message(
         db_session,
         chat_session.id,

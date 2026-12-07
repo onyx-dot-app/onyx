@@ -94,7 +94,6 @@ unsafe fn install_methods(wk_webview: *mut AnyObject) {
         std::mem::transmute::<CloseImp, Imp>(web_view_did_close),
         c"v@:@",
     );
-    // WebKit caches which delegate methods exist when the delegate is set.
     let _: () = msg_send![wk_webview, setUIDelegate: delegate];
 }
 

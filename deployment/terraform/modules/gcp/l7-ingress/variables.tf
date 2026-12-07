@@ -2,7 +2,6 @@ variable "name" {
   type        = string
   description = "Name prefix. The address and certificate map are named \"<name>-l7\", and each per-domain resource \"<name>-l7-<digest>\"."
 
-  # "-l7-" and an 8-character digest take 12 of the 63 characters a name allows.
   validation {
     condition     = can(regex("^[a-z]([-a-z0-9]{0,49}[a-z0-9])?$", var.name))
     error_message = "name must be 1-51 characters of lowercase letters, digits and hyphens, start with a letter and not end with a hyphen."
@@ -28,8 +27,6 @@ variable "domains" {
     error_message = "domains must hold at least one hostname."
   }
 
-  # Lowercase because Certificate Manager stores the domain lowercase, and a
-  # mixed-case input would show a diff on every plan.
   validation {
     condition = alltrue([
       for d in var.domains :
@@ -44,8 +41,6 @@ variable "domains" {
   }
 }
 
-# Losing the address means a DNS change, and a new DNS authorization can mean
-# a new CNAME at the DNS provider.
 variable "deletion_protection" {
   type        = bool
   description = "Make Terraform refuse to delete the address and the DNS authorizations. Set false and apply before a destroy or before you remove a domain."

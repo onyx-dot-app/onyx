@@ -1,6 +1,3 @@
-# Single message is likely most reliable and generally better for this task
-# No final reminders at the end since the user query is expected to be short
-# If it is not short, it should go into the chat flow so we do not need to account for this.
 KEYWORD_EXPANSION_PROMPT = """
 Generate a set of keyword-only queries to help find relevant documents for the provided query. \
 These queries will be passed to a bm25-based keyword search engine. \

@@ -22,12 +22,8 @@ from shared_configs.configs import MULTI_TENANT
 logger = setup_logger()
 
 
-# Unprefixed key. `TenantRedisClient` prepends `cloud:` at call time so the full
-# rendered key is `cloud:active_tenants`.
 _SET_KEY = "active_tenants"
 
-
-# --- Prometheus metrics ---
 
 _active_set_size = Gauge(
     "onyx_tenant_work_gating_active_set_size",
@@ -82,8 +78,6 @@ def mark_tenant_active(tenant_id: str) -> None:
         return
 
     try:
-        # `mapping={member: score}` syntax; ZADD overwrites the score on
-        # existing members, which is exactly the refresh semantics we want.
         _client().zadd(_SET_KEY, mapping={tenant_id: _now_ms()})
     except Exception:
         logger.exception("mark_tenant_active failed: tenant_id=%s", tenant_id)
@@ -98,9 +92,6 @@ def maybe_mark_tenant_active(tenant_id: str, caller: str = "unknown") -> None:
     consumer is firing the hook most.
     """
     try:
-        # Local import to avoid a module-load cycle: OnyxRuntime imports
-        # onyx.redis.redis_pool, so a top-level import here would wedge on
-        # certain startup paths.
         from onyx.server.runtime.onyx_runtime import OnyxRuntime
 
         if not OnyxRuntime.get_tenant_work_gating_enabled():

@@ -53,7 +53,6 @@ def test_basic_search_returns_results(
     route: str,
 ) -> None:
     cc_pair = CCPairManager.create_from_scratch(user_performing_action=admin_user)
-    # The route in the text keeps each run's document unique in the shared index.
     doc_content = _unique(f"search api integration test document {route}")
     doc = DocumentManager.seed_doc_with_content(cc_pair, doc_content, api_key)
     DocumentManager.wait_until_searchable([doc_content], admin_user)
@@ -65,7 +64,6 @@ def test_basic_search_returns_results(
     )
     assert resp.status_code == 200
 
-    # The link is the document id.
     data = resp.json()
     matches = [r for r in data["results"] if r["link"] == doc.id]
     assert len(matches) == 1
@@ -119,7 +117,6 @@ def test_acl_enforcement(
     llm_provider: DATestLLMProvider,  # noqa: ARG001
     api_key: DATestAPIKey,
 ) -> None:
-    # Random names: a retried test step registers its users again on the same database.
     privileged_user = UserManager.create()
     blocked_user = UserManager.create()
 
@@ -149,9 +146,6 @@ def test_acl_enforcement(
 
     blocked_resp = _search(doc_content, blocked_user)
     assert blocked_resp.status_code == 200
-    # OpenSearch is not reset between tests, so prior tests' PUBLIC docs may
-    # still satisfy the query and surface here. Assert on the specific private
-    # doc rather than total result count.
     blocked_contents = [r["content"] for r in blocked_resp.json()["results"]]
     assert not any(doc_content in c for c in blocked_contents)
 

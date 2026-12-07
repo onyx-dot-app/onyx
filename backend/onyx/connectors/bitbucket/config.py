@@ -19,7 +19,6 @@ def _has_items(comma_separated: str | None) -> bool:
 
 
 class BitbucketConnectorConfig(ConnectorConfig):
-    # Document ids contain the workspace.
     workspace: Annotated[str, FieldPolicy(FieldClass.IDENTITY)]
     repositories: Annotated[
         str | None,
@@ -43,9 +42,6 @@ class BitbucketConnectorConfig(ConnectorConfig):
 def bitbucket_planning_rule(
     old: BitbucketConnectorConfig, new: BitbucketConnectorConfig
 ) -> ConnectorChangeOverride | None:
-    # Repositories take precedence over projects, and the form keeps the
-    # value of each tab. A change between the repository and project modes
-    # replaces one set of repositories with another.
     old_repo_mode = _has_items(old.repositories)
     new_repo_mode = _has_items(new.repositories)
     if old_repo_mode and new_repo_mode:

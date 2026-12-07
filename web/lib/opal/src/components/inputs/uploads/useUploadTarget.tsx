@@ -63,7 +63,6 @@ export default function useUploadTarget({
 }: UseUploadTargetOptions) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const pickerOpenRef = useRef<boolean>(false);
-  // The latest focus target, kept current after each commit.
   const focusTargetRef = useRef(focusTarget);
   useEffect(() => {
     focusTargetRef.current = focusTarget;
@@ -85,9 +84,6 @@ export default function useUploadTarget({
     if (allowed.length > 0) onFiles(multiple ? allowed : allowed.slice(0, 1));
   }
 
-  // Drag and drop only: a click focuses the control, so a copied file can
-  // be pasted; a double click opens the picker. The dropzone's own paste is
-  // off, see the paste listener below.
   const { getRootProps, isDragActive, rootRef } = useDropzone({
     onDrop: takeFiles,
     multiple,
@@ -97,12 +93,7 @@ export default function useUploadTarget({
     noPaste: true,
   });
 
-  // A paste goes to the focused control. Browsers send `paste` to the text
-  // selection, not to a focused button or read-only field, so the event's
-  // target can be any element; the control takes it while focus is inside.
   const pasteRef = useRef<(event: ClipboardEvent) => void>(() => {});
-  // Kept current in a layout effect, so a paste right after a commit never
-  // sees the previous files.
   useLayoutEffect(() => {
     pasteRef.current = (event) => {
       const root = rootRef.current;
@@ -145,12 +136,8 @@ export default function useUploadTarget({
     return () => input.removeEventListener("cancel", closePicker);
   }, []);
 
-  // Runs on every click of the file input, including one from a field
-  // label, so each way of opening the picker is tracked.
   function markPickerOpen() {
     pickerOpenRef.current = true;
-    // Where the picker sends no cancel event, focus returning to the page
-    // marks it closed.
     window.addEventListener("focus", () => setTimeout(closePicker), {
       once: true,
     });
@@ -172,7 +159,6 @@ export default function useUploadTarget({
       onChange={(e) => {
         closePicker();
         takeFiles(Array.from(e.target.files ?? []));
-        // Lets the same file be picked again.
         e.target.value = "";
       }}
       aria-hidden

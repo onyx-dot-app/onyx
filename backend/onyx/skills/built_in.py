@@ -34,8 +34,6 @@ from onyx.image_gen.generation import is_image_generation_configured
 from onyx.skills.metadata import SKILLS_DIR, parse_skill_document
 from onyx.skills.models import SkillName, SkillUsage
 
-# On-disk root for built-in skill content (one ``<skill_id>/`` dir each). Pushed
-# to sandboxes at session setup; not baked into the sandbox image.
 BUILTIN_SKILLS_PATH: Final[Path] = Path(__file__).parent / "builtin"
 
 
@@ -128,7 +126,6 @@ class BuiltInSkillDefinition(BaseModel):
     @computed_field
     @property
     def has_template(self) -> bool:
-        # Disk-derived so it can't drift from the actual source layout.
         return (self.source_dir / "SKILL.md.template").exists()
 
 
@@ -143,8 +140,6 @@ class BuiltInProvider(BaseModel):
     unavailable_reason: str | None = None
 
     def to_definition(self) -> BuiltInSkillDefinition:
-        # source_dir is derived by the definition from built_in_skill_id; the
-        # declaration deliberately stays disk-layout-agnostic.
         return BuiltInSkillDefinition(
             built_in_skill_id=self.skill_id,
             is_available=self.is_available,
@@ -166,7 +161,6 @@ class ExternalAppBuiltInProvider(BuiltInProvider):
 
     @model_validator(mode="after")
     def _reject_custom(self) -> "ExternalAppBuiltInProvider":
-        # CUSTOM apps ship no bundled content — they stay bundle-backed rows.
         if self.app_type == ExternalAppType.CUSTOM:
             raise ValueError("CUSTOM apps have no bundled built-in skill content")
         return self
@@ -222,7 +216,6 @@ class BuiltInSkillRegistry:
         return self._external_app_skill_ids
 
 
-# Single source of truth.
 _REGISTRY: Final = BuiltInSkillRegistry(
     providers=(
         SeededBuiltInProvider(skill_id="pptx"),
@@ -260,17 +253,12 @@ _REGISTRY: Final = BuiltInSkillRegistry(
     )
 )
 
-# Derived exports. ``Final`` pins the binding; the dicts stay mutable so tests
-# can inject temp built-ins via ``monkeypatch.setitem``.
 BUILT_IN_SKILLS: Final[dict[str, BuiltInSkillDefinition]] = (
     _REGISTRY.definitions_by_skill_id
 )
 EXTERNAL_APP_BUILT_IN_SKILL_IDS: Final[dict[ExternalAppType, str]] = (
     _REGISTRY.external_app_skill_ids
 )
-# Inverse of the above: ``built_in_skill_id -> app_type``. Lets the skill push
-# path go from a ``Skill`` row's ``built_in_skill_id`` back to the provider
-# catalog without touching the DB. Skill ids are unique, so the inverse is too.
 EXTERNAL_APP_SKILL_ID_TO_APP_TYPE: Final[dict[str, ExternalAppType]] = {
     skill_id: app_type for app_type, skill_id in EXTERNAL_APP_BUILT_IN_SKILL_IDS.items()
 }
@@ -291,7 +279,6 @@ def built_in_skills_usage() -> SkillUsage:
     )
 
 
-# Built-ins that left the registry. Their skill rows stay stored and are hidden.
 RETIRED_BUILT_IN_SKILL_IDS: Final[frozenset[str]] = frozenset({"craft-documentation"})
 
 
@@ -301,5 +288,4 @@ RETIRED_BUILT_IN_SKILL_IDS: Final[frozenset[str]] = frozenset({"craft-documentat
 CHAT_BUILT_IN_SKILL_IDS: Final[frozenset[str]] = frozenset({"pptx"})
 
 
-# Named handles so callers avoid bare identity literals.
 SLACK: Final[BuiltInSkillDefinition] = BUILT_IN_SKILLS["slack"]

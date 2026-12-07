@@ -78,9 +78,6 @@ of: default, prod, no-letsencrypt (mapping to the three generated files).
 	return cmd
 }
 
-// runGenerateCompose renders the compose variants and syncs the embedded
-// copies. In check mode it prints a diff for each out-of-date file and reports
-// whether any file is stale.
 func runGenerateCompose(write bool) (bool, error) {
 	dir, err := composeDir()
 	if err != nil {
@@ -127,8 +124,6 @@ func runGenerateCompose(write bool) (bool, error) {
 		}
 	}
 
-	// Sync the embedded copies for onyx-cli after the variants, so the copy
-	// of docker-compose.yml reflects the freshly rendered output.
 	var results []deployfilessync.Result
 	if write {
 		results, err = deployfilessync.Write(repoRoot)
@@ -156,8 +151,6 @@ func runGenerateCompose(write bool) (bool, error) {
 	return len(stale) > 0, nil
 }
 
-// lineDiff returns a compact line-based diff (changed lines only) between the
-// on-disk file and the freshly rendered content.
 func lineDiff(filename, source, current, generated string) string {
 	dmp := diffmatchpatch.New()
 	a, b, lineArray := dmp.DiffLinesToChars(current, generated)

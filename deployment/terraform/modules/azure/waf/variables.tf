@@ -13,8 +13,6 @@ variable "location" {
   description = "Azure region, for example \"eastus\". The policy is regional, like the AWS module's REGIONAL web ACL."
 }
 
-# Detection is the whole-policy equivalent of overriding every AWS managed rule
-# to COUNT: rules still evaluate and log, but nothing is blocked.
 variable "mode" {
   type        = string
   description = "Prevention blocks what the rules match. Detection only logs it, which is the way to see what a new policy would do before it does it."
@@ -49,8 +47,6 @@ variable "bot_manager_rule_set_version" {
   default     = "1.0"
 }
 
-# Azure identifies a rule by group and numeric id rather than by name, so this
-# replaces the AWS module's list of subrule names to override to COUNT.
 variable "managed_rule_overrides" {
   type = list(object({
     rule_group_name = string
@@ -82,9 +78,6 @@ variable "managed_rule_overrides" {
     error_message = "Each override action must be one of: Allow, Block, Log, JSChallenge, AnomalyScoring."
   }
 
-  # An override that names a rule set the policy does not carry is dropped on
-  # the way through, leaving the rule doing exactly what the caller meant to
-  # change. Both cases are caught here instead.
   validation {
     condition     = alltrue([for o in var.managed_rule_overrides : contains(["OWASP", "Microsoft_BotManagerRuleSet"], o.rule_set_type)])
     error_message = "Each override rule_set_type must be OWASP or Microsoft_BotManagerRuleSet."
@@ -95,8 +88,6 @@ variable "managed_rule_overrides" {
     error_message = "An override targets Microsoft_BotManagerRuleSet, but enable_bot_protection is false, so that rule set is not on the policy and the override would do nothing."
   }
 
-  # A group name from the wrong rule set, or a misspelled one, produces a group
-  # override Azure accepts and never applies.
   validation {
     condition = alltrue([
       for o in var.managed_rule_overrides : contains(

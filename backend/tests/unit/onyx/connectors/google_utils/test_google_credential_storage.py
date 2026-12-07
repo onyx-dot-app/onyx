@@ -178,7 +178,6 @@ def test_get_auth_url_accepts_dict_and_legacy_string(
     stored_payload = cast(dict[str, str], stored_state["value"])
     assert stored_payload["value"] == "test-state"
     assert stored_payload["code_verifier"] == "test-verifier"
-    # a fresh issued_at bounds the handshake row's lifetime
     issued_at = datetime.fromisoformat(stored_payload["issued_at"])
     assert datetime.now(timezone.utc) - issued_at < timedelta(minutes=1)
 
@@ -568,8 +567,6 @@ def test_consent_scopes_cover_every_source_of_a_shared_credential(
     stored_json: dict[str, Any],
     expected_scopes: list[str],
 ) -> None:
-    # Under test.
     scopes = _consent_scopes(DocumentSource.GMAIL, stored_json)
 
-    # Postcondition.
     assert scopes == expected_scopes

@@ -66,7 +66,6 @@ function stepHeaderText(
       return t("header.browsing.label");
     case PacketType.PYTHON_TOOL_START:
       return t("header.executingCode.label");
-    // A tool's arguments stream in before its start packet.
     case PacketType.TOOL_CALL_ARGUMENT_DELTA:
       if (isCodeInterpreterToolType(obj.tool_type)) {
         return t("header.executingCode.label");
@@ -151,9 +150,6 @@ export function useTimelineHeader(
       return { headerText: working, hasPackets, userStopped };
     }
 
-    // The current step's activity: the newest step that still runs, since a
-    // parallel step can finish before an earlier one; otherwise the newest
-    // step. A step with no activity of its own yet is working.
     const steps = turnGroups.flatMap((group) => group.steps);
     const current =
       steps.findLast((step) => !step.packets.some(isGroupEndPacket)) ??

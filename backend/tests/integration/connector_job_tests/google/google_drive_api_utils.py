@@ -43,7 +43,6 @@ class GoogleDriveManager:
             GoogleService.DRIVE, credentials, impersonated_user_email
         )
 
-        # Verify impersonation
         about = (
             service.about()  # ty: ignore[unresolved-attribute]
             .get(fields="user")
@@ -70,7 +69,6 @@ class GoogleDriveManager:
             )
             creating_user = about["user"]["emailAddress"]
 
-            # Verify we're still impersonating the admin
             if creating_user != admin_email:
                 raise ValueError(
                     f"Expected to create drive as {admin_email}, but instead created drive as {creating_user}"
@@ -175,7 +173,6 @@ class GoogleDriveManager:
     @staticmethod
     def cleanup_drive(drive_service: Any, drive_id: str) -> None:
         try:
-            # Delete up to 2 files that match our pattern
             file_name_prefix = f"{E2E_NAME_PREFIX}doc_{drive_id}"
             files = (
                 drive_service.files()
@@ -195,7 +192,6 @@ class GoogleDriveManager:
                     fileId=file["id"], supportsAllDrives=True
                 ).execute()
 
-            # Then delete the drive
             drive_service.drives().delete(driveId=drive_id).execute()
         except Exception as e:
             print(f"Error cleaning up drive {drive_id}: {e}")

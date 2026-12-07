@@ -31,7 +31,6 @@ from onyx.connectors.field_policy import (
 from onyx.connectors.planning_rule import ConnectorChangeOverride
 from onyx.db.enums import HierarchyNodeType
 
-# Set by the Confluence Cloud OAuth finalize step to the site the user authorized.
 _OAUTH_WIKI_BASE_KEY = "wiki_base"
 
 _COSMETIC = FieldPolicy(FieldClass.COSMETIC)
@@ -50,10 +49,6 @@ CQL_ORDER_BY_ERROR = (
     "Unsupported clause: ORDER BY. Each sync orders the results itself."
 )
 
-# Confluence document_id is the page URL. Reindex inputs come from
-# IndexAttemptError rows (also URLs). Two URL shapes show up in the wild:
-#   - /spaces/KEY/pages/<id>/Title-slug  (Cloud + modern Server/DC)
-#   - /pages/viewpage.action?pageId=<id> (legacy Server)
 _PAGE_ID_FROM_URL_PATTERNS = [
     re.compile(r"/pages/(\d+)(?:/|$)"),
     re.compile(r"[?&]pageId=(\d+)"),
@@ -109,19 +104,13 @@ def _site(url: str) -> tuple[str, str]:
 
 
 class ConfluenceCredentialBinding(CredentialBinding):
-    # Document ids are page and attachment URLs on this site.
     wiki_base: Annotated[str, FieldPolicy(FieldClass.IDENTITY)]
-    # Adds "/wiki" to the document id URLs.
     is_cloud: Annotated[bool, FieldPolicy(FieldClass.IDENTITY)]
-    # Only selects the API gateway: document ids keep wiki_base.
     scoped_token: Annotated[bool, _COSMETIC] = False
 
     site_url_fields: ClassVar[frozenset[str]] = frozenset({"wiki_base"})
 
     def comparison_values(self) -> dict[str, Any]:
-        # The connector strips a trailing slash itself, and cloud document ids
-        # add "/wiki" when the base lacks it, so a cloud base with and without
-        # it is one site.
         values = super().comparison_values()
         wiki_base = values["wiki_base"].rstrip("/")
         if self.is_cloud:
@@ -141,8 +130,6 @@ class ConfluenceCredentialBinding(CredentialBinding):
 
 
 class ConfluenceConnectorConfig(ConfluenceCredentialBinding, ConnectorConfig):
-    # The indexing scope fields get their directions from confluence_planning_rule.
-    # The descriptors apply only when a stored config does not validate.
     space: Annotated[
         str,
         FieldPolicy(
@@ -175,12 +162,9 @@ class ConfluenceConnectorConfig(ConfluenceCredentialBinding, ConnectorConfig):
     labels_to_skip: Annotated[
         list[str], FieldPolicy(FieldClass.SCOPE, scope=ScopeExclude())
     ] = CONFLUENCE_CONNECTOR_LABELS_TO_SKIP
-    # Sets the poll window bounds in CQL. A wrong offset can miss updates,
-    # so a change re-indexes everything.
     timezone_offset: Annotated[float, FieldPolicy(FieldClass.BEHAVIOR)] = (
         CONFLUENCE_TIMEZONE_OFFSET
     )
-    # Attachments are documents of their own.
     include_attachments: Annotated[
         bool, FieldPolicy(FieldClass.SCOPE, scope=ScopeToggle(widens_when=True))
     ] = True
@@ -189,10 +173,8 @@ class ConfluenceConnectorConfig(ConfluenceCredentialBinding, ConnectorConfig):
     @classmethod
     def _page_id_is_a_number(cls, value: str) -> str:
         page_ids = parse_scope_keys(value)
-        # Separators alone, such as ",", name no page.
         if value.strip() and not page_ids:
             raise field_format_error(PAGE_ID_FORMAT_ERROR)
-        # isdigit alone accepts digits such as "²".
         for page_id in page_ids:
             if not (page_id.isascii() and page_id.isdigit()):
                 raise field_format_error(PAGE_ID_FORMAT_ERROR)
@@ -201,13 +183,10 @@ class ConfluenceConnectorConfig(ConfluenceCredentialBinding, ConnectorConfig):
     @field_validator(_SPACE)
     @classmethod
     def _space_names_a_key(cls, value: str) -> str:
-        # Separators alone, such as ",", name no space.
         if value.strip() and not parse_scope_keys(value):
             raise field_format_error(SPACE_KEY_FORMAT_ERROR)
         return value
 
-    # Each sync adds a lastModified filter and ORDER BY to the query, and a
-    # second copy conflicts with them.
     @field_validator(_CQL_QUERY)
     @classmethod
     def _cql_has_no_sync_clauses(cls, value: str | None) -> str | None:
@@ -255,8 +234,6 @@ class ConfluenceConnectorConfig(ConfluenceCredentialBinding, ConnectorConfig):
                 expected_node_keys=configured_page,
                 include_unexpected_nodes=False,
                 config_field="page_id",
-                # A page gets a hierarchy node only when it has child pages or
-                # attachments. A leaf page is only a document.
                 nodes_can_be_documents=True,
             ),
         ]
@@ -336,8 +313,6 @@ def confluence_planning_rule(
     directions = {
         name: _indexing_scope_direction(old, new) for name in _INDEXING_SCOPE_FIELDS
     }
-    # The label filter also drops labeled comments from the page text,
-    # which only a from-beginning run rewrites.
     if set(new.labels_to_skip) - set(old.labels_to_skip):
         directions[_LABELS_TO_SKIP] = ScopeDirection.BOTH
     return ConnectorChangeOverride(scope_directions=directions)

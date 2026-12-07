@@ -10,8 +10,6 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/coverage"
 )
 
-// coverageGate is one measurement and how to hold it against its baseline.
-// `ods coverage` and `ods type-coverage` share it.
 type coverageGate struct {
 	Kind    coverage.Kind
 	Profile *coverage.Profile
@@ -32,16 +30,11 @@ type coverageGate struct {
 	ReportReference *coverage.Reference
 }
 
-// runCoverageGate writes the baseline, or compares against it, and returns the
-// process exit code.
 func runCoverageGate(g coverageGate) int {
 	if g.Update {
 		return writeBaseline(g)
 	}
 
-	// A measurement opts into the gate by committing a baseline. Without one
-	// the report still prints, but nothing can regress, unless the kind
-	// requires a baseline.
 	baseline, err := coverage.LoadBaseline(g.BaselinePath)
 	if errors.Is(err, os.ErrNotExist) {
 		if g.Check && g.Kind.RequireBaseline {
@@ -56,8 +49,6 @@ func runCoverageGate(g coverageGate) int {
 		return 1
 	}
 
-	// The gate always compares against the committed floors. ReportReference
-	// only changes what the report shows.
 	gateReport := coverage.Compare(g.Profile, baseline.Reference(), g.Tolerance)
 	report := gateReport
 	if g.ReportReference != nil {
@@ -103,8 +94,6 @@ func writeBaseline(g coverageGate) int {
 		log.Errorf("Failed to write the baseline: %v", err)
 		return 1
 	}
-	// Report the floor that was recorded, not the raw measurement, so the
-	// number here matches the file.
 	log.Infof("Wrote %s with a %.1f%% total %s floor across %s",
 		g.BaselinePath, baseline.Total, g.Kind.Name, g.Kind.Count(len(baseline.Packages)))
 	return 0
@@ -125,10 +114,6 @@ func writeMarkdown(path, name string, report *coverage.Report, kind coverage.Kin
 	return err
 }
 
-// outputTarget resolves where a measurement file is written. Without an
-// explicit path it goes to a temporary file that is removed afterwards. A
-// requested path is made absolute, since the measuring tool runs in another
-// directory than the caller.
 func outputTarget(requested, name string) (string, func()) {
 	if requested != "" {
 		absolute, err := filepath.Abs(requested)

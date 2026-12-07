@@ -61,7 +61,6 @@ def read_lines(
         page = bisect_right(page_starts, number)
         if page and (number == first or page_starts[page - 1] == number):
             part = f"--- page {page} ---\n{part}"
-        # The characters of the part in a JSON string, without quotes.
         cost = len(json.dumps(part, ensure_ascii=False)) - 2
         if used + cost > max_chars:
             break

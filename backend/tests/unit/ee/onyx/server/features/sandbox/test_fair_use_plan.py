@@ -63,7 +63,6 @@ def test_plan_from_billing_through_the_versioned_lookup(
         usage_limits, "cached_fetch_billing_information", return_value=info
     ):
         assert fair_use.tenant_sandbox_plan("t1") == expected
-        # The usage limits read the same plan.
         assert usage_limits.is_tenant_on_trial("t1") is (
             expected.tier is SandboxTier.NON_PAYING
         )

@@ -15,7 +15,6 @@ permissions:
 
 jobs:
   cancel-superseded:
-    # Keeps only the newest run for a same-repo PR (see the called workflow).
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       actions: write
@@ -25,7 +24,6 @@ jobs:
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # paths-filter needs pull-requests:read to list PR files on private repos (no-op on public).
     permissions:
       contents: read
       pull-requests: read
@@ -83,10 +81,6 @@ jobs:
       shell: script -q -e -c "bash --noprofile --norc -eo pipefail {0}"
       run: py.test -o junit_family=xunit2 -v -n auto backend/tests/unit
 
-  # Keeps the pull request in the merge queue while RunsOn reruns backend-check
-  # after an EC2 Spot interruption. The gate fails when backend-check fails for
-  # any other reason. Require "backend-check-gate / pass" in the main ruleset,
-  # not "backend-check".
   backend-check-gate:
     if: ${{ always() && needs.changes.outputs.python == 'true' }}
     needs: [changes, backend-check]

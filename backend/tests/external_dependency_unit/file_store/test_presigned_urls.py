@@ -124,7 +124,6 @@ def test_the_upload_url_takes_only_the_expected_bytes(
 
     assert send(upload.request, same_size).status_code == 400
     assert send(other_size, CONTENT + b"!").status_code == 403
-    # Nothing landed, so the pending upload stays for a later finalize.
     with pytest.raises(PresignedUploadVerificationError, match="not been uploaded"):
         store.finalize_presigned_upload(upload.pending_upload_id)
 
@@ -140,7 +139,6 @@ def test_finalize_deletes_an_object_that_does_not_match(
 ) -> None:
     upload = presign(store)
     key = store._get_s3_key(upload.file_id)
-    # Written around the URL, as a store that skips the checks would.
     store._get_s3_client().put_object(Bucket=BUCKET, Key=key, Body=landed)
 
     with pytest.raises(PresignedUploadVerificationError):
@@ -224,7 +222,6 @@ def test_the_replay_copies_a_finalized_upload_into_the_legacy_store(
     assert not object_exists(source, key)
     assert object_exists(target, LEGACY_OUT_OF_SYNC_PREFIX + key)
     assert run_pass(source, target, [BUCKET], workers=4).failed == 0
-    # A rollback to a release that reads only MinIO finds the file.
     assert old_release.read_file(file_id).read() == CONTENT
 
 

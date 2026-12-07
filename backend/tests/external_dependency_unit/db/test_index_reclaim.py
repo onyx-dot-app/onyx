@@ -129,9 +129,6 @@ def _make_cc_pair_with_status(
     return pair
 
 
-# --- compute_wont_port_cc_pair_ids ---------------------------------------------
-
-
 def test_invalid_cc_pair_wont_port_under_every_switchover(
     db_session: Session,
     tenant_context: None,  # noqa: ARG001
@@ -207,7 +204,7 @@ def test_mark_deleting_transitions_only_still_wont_port(
         assert set(transitioned) == {invalid.id, paused.id}
         assert invalid.status == ConnectorCredentialPairStatus.DELETING
         assert paused.status == ConnectorCredentialPairStatus.DELETING
-        assert reactivated.status == ConnectorCredentialPairStatus.ACTIVE  # spared
+        assert reactivated.status == ConnectorCredentialPairStatus.ACTIVE
     finally:
         for pair in (invalid, paused, reactivated):
             cleanup_cc_pair(db_session, pair)
@@ -255,7 +252,6 @@ def test_mark_deleting_clears_the_invalid_alert_for_transitioned_pairs(
 
         assert marked == [transitioned.id]
         assert _connector_alert_count(db_session, transitioned.id) == 0
-        # The ACTIVE pair never transitioned, so its alert has to survive.
         assert _connector_alert_count(db_session, spared.id) == 1
     finally:
         for pair in (transitioned, spared):
@@ -271,9 +267,6 @@ def test_mark_deleting_clears_the_invalid_alert_for_transitioned_pairs(
         db_session.commit()
 
 
-# --- transitions ----------------------------------------------------------------
-
-
 def test_advance_to_soaking_is_noop_off_source_state(
     db_session: Session,
     tenant_context: None,  # noqa: ARG001
@@ -283,12 +276,12 @@ def test_advance_to_soaking_is_noop_off_source_state(
     ss = _make_settings(db_session)
     try:
         ss.reclaim_status = IndexReclaimStatus.PENDING
-        assert advance_to_soaking__no_commit(ss) is True  # PENDING -> SOAKING, stamps
+        assert advance_to_soaking__no_commit(ss) is True
         db_session.commit()
         db_session.refresh(ss)
         first_anchor = ss.reclaim_stopped_reading_at
 
-        assert advance_to_soaking__no_commit(ss) is False  # already SOAKING
+        assert advance_to_soaking__no_commit(ss) is False
         db_session.commit()
         db_session.refresh(ss)
         assert ss.reclaim_stopped_reading_at == first_anchor
@@ -323,9 +316,6 @@ def test_clear_reclaim_intent_resets_fields(
         db_session.commit()
 
 
-# --- fetch_reclaimable_past_settings --------------------------------------------
-
-
 def test_fetch_reclaimable_includes_actionable_excludes_blocked(
     db_session: Session,
     tenant_context: None,  # noqa: ARG001
@@ -341,7 +331,7 @@ def test_fetch_reclaimable_includes_actionable_excludes_blocked(
         found = {s.id for s in fetch_reclaimable_past_settings(db_session, limit=100)}
         assert pending.id in found
         assert deleting.id in found
-        assert blocked.id not in found  # parked, excluded
+        assert blocked.id not in found
     finally:
         for row in (pending, deleting, blocked):
             db_session.delete(row)
@@ -364,9 +354,6 @@ def test_fetch_reclaimable_respects_limit(
         db_session.commit()
 
 
-# --- name-reuse guard (server/manage/search_settings.py) ------------------------
-
-
 def test_case_variant_model_gets_the_alt_index_not_the_live_one(
     db_session: Session,
     tenant_context: None,  # noqa: ARG001
@@ -383,8 +370,6 @@ def test_case_variant_model_gets_the_alt_index_not_the_live_one(
         status=IndexModelStatus.PRESENT,
     )
     live.model_name = model
-    # A secondary is refused earlier by the one-reindex-at-a-time check, and the database
-    # ships with a seeded FUTURE row.
     futures = list(
         db_session.query(SearchSettings).filter(
             SearchSettings.status == IndexModelStatus.FUTURE
@@ -524,7 +509,7 @@ def test_guard_reclaimed_past_same_name_is_noop(
 @pytest.mark.parametrize(
     "reclaim_status",
     [
-        None,  # legacy pre-feature PAST row — its orphaned index still exists
+        None,
         IndexReclaimStatus.PENDING,
         IndexReclaimStatus.SOAKING,
         IndexReclaimStatus.DELETING,
@@ -551,13 +536,12 @@ def test_guard_conflicts_while_index_unreclaimed(
     try:
         with pytest.raises(OnyxError) as exc:
             search_settings_api._guard_index_name_reuse(db_session, name)
-        # Distinct from a plain CONFLICT so a caller can tell this one is worth retrying.
         assert exc.value.error_code == OnyxErrorCode.INDEX_NAME_RECLAIMING
         assert "earlier re-index" in exc.value.detail
         db_session.refresh(ss)
-        assert ss.reclaim_status == IndexReclaimStatus.DELETING  # pulled into reclaim
-        assert ss.reclaim_stopped_reading_at is None  # skip-soak
-        assert enqueued == [ss.id]  # reclaim kicked
+        assert ss.reclaim_status == IndexReclaimStatus.DELETING
+        assert ss.reclaim_stopped_reading_at is None
+        assert enqueued == [ss.id]
     finally:
         db_session.delete(ss)
         db_session.commit()
@@ -611,9 +595,6 @@ def test_find_unreclaimed_excludes_both_stored_forms_of_reclaimed(
         for row in (reclaimed, short_reclaimed):
             db_session.delete(row)
         db_session.commit()
-
-
-# --- consent resolution + capture -----------------------------------------------
 
 
 def test_resolve_consent_nothing_wont_port_reclaims_only() -> None:

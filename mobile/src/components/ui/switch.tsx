@@ -1,8 +1,3 @@
-/*
- * Hand-built rather than RN's Switch, which can't match the token look. Animated is react-native's,
- * not reanimated's: importing reanimated here drags the worklets runtime into every jest suite that
- * renders a menu row.
- */
 import { useEffect, useState } from "react";
 import { Animated, Pressable } from "react-native";
 
@@ -12,7 +7,6 @@ const TRACK_WIDTH = 32;
 const TRACK_HEIGHT = 18;
 const THUMB_SIZE = 14;
 const TRACK_PADDING = 2;
-// Inner track width minus the thumb: 32 − 2·2 − 14 = 14.
 const THUMB_TRAVEL = TRACK_WIDTH - TRACK_PADDING * 2 - THUMB_SIZE;
 const DURATION_MS = 150;
 
@@ -29,7 +23,6 @@ function Switch({
   disabled = false,
   accessibilityLabel,
 }: SwitchProps) {
-  // Lazy useState, not a ref: created once, and refs can't be read during render.
   const [offset] = useState(
     () => new Animated.Value(checked ? THUMB_TRAVEL : 0),
   );

@@ -40,8 +40,6 @@ type gitrelRunCIRepo struct {
 	ForkSHA string
 }
 
-// gitrelSetupRunCIRepo creates origin, a fork holding branch "feature", and a
-// work clone on main that reaches the fork through a URL rewrite.
 func gitrelSetupRunCIRepo(t *testing.T) gitrelRunCIRepo {
 	t.Helper()
 	origin, work := gittest.InitOriginAndWork(t)
@@ -58,7 +56,6 @@ func gitrelSetupRunCIRepo(t *testing.T) gitrelRunCIRepo {
 	gittest.Git(t, work, "branch", "-D", "feature")
 
 	gittest.Git(t, work, "config", "url."+fork+".insteadOf", "https://github.com/alice/onyx.git")
-	// Refuse any transport but local paths, should the rewrite ever miss.
 	t.Setenv("GIT_ALLOW_PROTOCOL", "file")
 	t.Chdir(work)
 	t.Setenv("GITREL_FORK_SHA", forkSHA)
@@ -66,14 +63,11 @@ func gitrelSetupRunCIRepo(t *testing.T) gitrelRunCIRepo {
 }
 
 func TestRunCI_createsBranchAndPR(t *testing.T) {
-	// Precondition.
 	repo := gitrelSetupRunCIRepo(t)
 	calls := gitrelFakeGH(t, gitrelPRViewArm+"\n"+gitrelNoCIPRArm+"\n"+gitrelCIPRCreate)
 
-	// Under test.
 	err := runCI("7353", &RunCIOptions{Yes: true})
 
-	// Postcondition.
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -159,14 +153,11 @@ func TestRunCI_forEditsRefusesExistingRemoteBranch(t *testing.T) {
 }
 
 func TestRunCI_existingPRWithoutRerunDoesNothing(t *testing.T) {
-	// Precondition.
 	repo := gitrelSetupRunCIRepo(t)
 	calls := gitrelFakeGH(t, gitrelPRViewArm+"\n"+gitrelCIPRArm)
 
-	// Under test.
 	err := runCI("7353", &RunCIOptions{Yes: true})
 
-	// Postcondition.
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -179,8 +170,6 @@ func TestRunCI_existingPRWithoutRerunDoesNothing(t *testing.T) {
 }
 
 func TestRunCI_rerunOnCIBranchUpdatesExistingPR(t *testing.T) {
-	// Precondition: on a stale run-ci/7353 that origin also holds, with an
-	// uncommitted change.
 	repo := gitrelSetupRunCIRepo(t)
 	calls := gitrelFakeGH(t, gitrelPRViewArm+"\n"+gitrelCIPRArm)
 	gittest.Git(t, repo.Work, "checkout", "--quiet", "-b", "run-ci/7353")
@@ -189,10 +178,8 @@ func TestRunCI_rerunOnCIBranchUpdatesExistingPR(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Under test.
 	err := runCI("7353", &RunCIOptions{Yes: true, Rerun: true})
 
-	// Postcondition.
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -211,16 +198,12 @@ func TestRunCI_rerunOnCIBranchUpdatesExistingPR(t *testing.T) {
 }
 
 func TestRunCI_dryRunRecreatesLocalBranchOnly(t *testing.T) {
-	// Precondition: a stale local run-ci/7353 at main, and no CI PR. --rerun
-	// without a PR falls back to creating one.
 	repo := gitrelSetupRunCIRepo(t)
 	calls := gitrelFakeGH(t, gitrelPRViewArm+"\n"+gitrelNoCIPRArm)
 	gittest.Git(t, repo.Work, "branch", "run-ci/7353")
 
-	// Under test.
 	err := runCI("7353", &RunCIOptions{Yes: true, DryRun: true, Rerun: true})
 
-	// Postcondition.
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -239,16 +222,13 @@ func TestRunCI_dryRunRecreatesLocalBranchOnly(t *testing.T) {
 }
 
 func TestRunCI_pushSkipsPrePushHook(t *testing.T) {
-	// Precondition: a pre-push hook that records it ran and fails.
 	repo := gitrelSetupRunCIRepo(t)
 	gitrelFakeGH(t, gitrelPRViewArm+"\n"+gitrelNoCIPRArm+"\n"+gitrelCIPRCreate)
 	marker := filepath.Join(t.TempDir(), "pre-push-ran")
 	gitrelHooks(t, repo.Work, map[string]string{"pre-push": "#!/bin/sh\ntouch '" + marker + "'\nexit 1\n"})
 
-	// Under test.
 	err := runCI("7353", &RunCIOptions{Yes: true})
 
-	// Postcondition.
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -261,14 +241,11 @@ func TestRunCI_pushSkipsPrePushHook(t *testing.T) {
 }
 
 func TestRunCI_failsOutsideARepository(t *testing.T) {
-	// Precondition.
 	gitrelChdirOutsideRepo(t)
 	calls := gitrelFakeGH(t, "")
 
-	// Under test.
 	err := runCI("7353", &RunCIOptions{Yes: true})
 
-	// Postcondition: no PR is looked up.
 	want := "Failed to get current branch: git branch failed: exit status 128"
 	if err == nil || err.Error() != want {
 		t.Fatalf("expected %q, got %v", want, err)
@@ -340,7 +317,6 @@ func TestRunCI_failures(t *testing.T) {
 			name:   "upstream config write fails",
 			ghArms: gitrelPRViewArm + "\n" + gitrelNoCIPRArm + "\n" + gitrelCIPRCreate,
 			setup: func(t *testing.T, repo gitrelRunCIRepo) {
-				// A held config lock makes the post-push tracking write fail.
 				lock := filepath.Join(gittest.Git(t, repo.Work, "rev-parse", "--absolute-git-dir"), "config.lock")
 				if err := os.WriteFile(lock, nil, 0o644); err != nil {
 					t.Fatal(err)
@@ -356,17 +332,14 @@ func TestRunCI_failures(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			// Precondition.
 			repo := gitrelSetupRunCIRepo(t)
 			gitrelFakeGH(t, c.ghArms)
 			if c.setup != nil {
 				c.setup(t, repo)
 			}
 
-			// Under test.
 			err := runCI("7353", &RunCIOptions{Yes: true})
 
-			// Postcondition.
 			if err == nil || !strings.HasPrefix(err.Error(), c.wantErr) {
 				t.Fatalf("expected an error starting with %q, got %v", c.wantErr, err)
 			}
@@ -402,19 +375,15 @@ func TestRunCI_rejectsChangedForkHead(t *testing.T) {
 }
 
 func TestRunCI_neverChecksOutForkCode(t *testing.T) {
-	// Precondition: a post-checkout hook that records it ran, as a fork's
-	// pre-commit config would.
 	repo := gitrelSetupRunCIRepo(t)
 	gitrelFakeGH(t, gitrelPRViewArm+"\n"+gitrelNoCIPRArm+"\n"+gitrelCIPRCreate)
 	marker := filepath.Join(t.TempDir(), "post-checkout-ran")
 	gitrelHooks(t, repo.Work, map[string]string{"post-checkout": "#!/bin/sh\ntouch '" + marker + "'\n"})
 
-	// Under test.
 	if err := runCI("7353", &RunCIOptions{Yes: true}); err != nil {
 		t.Fatal(err)
 	}
 
-	// Postcondition.
 	if _, err := os.Stat(marker); err == nil {
 		t.Error("post-checkout hook ran: run-ci checked out the fork's tree")
 	}

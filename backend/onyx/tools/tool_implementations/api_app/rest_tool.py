@@ -159,7 +159,6 @@ class ApiTool(Tool):
 
         file_id = str(uuid.uuid4())
 
-        # Handle both binary and text content
         if isinstance(file_content, str):
             content = BytesIO(file_content.encode())
         else:
@@ -224,7 +223,6 @@ class ApiTool(Tool):
         note_rejected_credential(response, credentials)
         content_type = response.content_type
 
-        # Detect HTTP errors — only 401/403 are flagged as auth errors
         error_info: CustomToolErrorInfo | None = None
         if response.status_code in (401, 403):
             error_info = CustomToolErrorInfo(
@@ -299,7 +297,6 @@ class RestTool(ApiTool):
         base_url: str,
         headers: dict[str, str],
         approval: ToolApprovalScope | None,
-        # The operationId before placeholder substitution.
         action_key: str,
         credentials: CallCredentials,
         acting_user_id: UUID | None = None,
@@ -333,7 +330,6 @@ class RestTool(ApiTool):
                 )
             path_params[param_name] = arguments[param_name]
 
-        # Build query params
         query_params = {}
         for query_param_schema in self._method_spec.get_query_param_schemas():
             if query_param_schema["name"] in arguments:
@@ -342,8 +338,6 @@ class RestTool(ApiTool):
                 ]
 
         url = self._method_spec.build_url(self._base_url, path_params, query_params)
-        # The client removes these segments, so the request, with its
-        # credential, would go to a path outside the server URL.
         if any(segment in (".", "..") for segment in urlsplit(url).path.split("/")):
             raise ToolCallException(
                 message=f"A path parameter of {self._name} is '.' or '..'",
@@ -381,8 +375,6 @@ def build_rest_tools(
     ``headers`` are not templated. ``approval_for`` gets the
     operationId from before the substitution.
     """
-    # Mark each operation with its position, so that it keeps its own action
-    # key when two paths render to the same path.
     action_keys: list[str] = []
     marked_schema = copy.deepcopy(openapi_schema)
     for _, _, _, operation in openapi_operations(marked_schema):

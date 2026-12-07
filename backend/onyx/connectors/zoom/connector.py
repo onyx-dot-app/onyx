@@ -80,10 +80,6 @@ from onyx.utils.logger import setup_logger
 logger = setup_logger()
 
 
-# Nothing between the API and here checks the type of a stored config value,
-# and only a ValueError becomes a message the admin can read.
-
-
 def parse_plan_tier(value: Any) -> ZoomPlanTier:
     """Blank means Pro, the lowest plan this connector supports, because
     guessing high spends an allowance the account may not have."""
@@ -128,8 +124,6 @@ def _parse_checkbox(value: Any, name: str) -> bool:
 def parse_rate_limit_percent(value: Any) -> float:
     if value is None:
         return DEFAULT_RATE_LIMIT_SHARE
-    # bool is an int in Python, so True would otherwise pass as 1 percent and
-    # throttle the connector to a single call per second.
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(f"Zoom rate limit percent must be a number, got {value!r}")
     if not MIN_RATE_LIMIT_PERCENT <= value <= MAX_RATE_LIMIT_PERCENT:
@@ -203,11 +197,7 @@ class ZoomConnector(
         self.client: ZoomClient | None = None
         self._rule_grants: dict[str, RuleGrant] | None = None
         self._owner_emails: dict[str, str | None] = {}
-        # validate_connector_settings keeps what it sampled here so the
-        # permission-sync probe asks about the same things instead of sampling
-        # again. None means it has not run.
         self._probe_sample: ProbeSample | None = None
-        # Recordings the running doc sync made private, by reason.
         self._unnamed = 0
         self._gone = 0
 
@@ -228,22 +218,17 @@ class ZoomConnector(
                 share=parse_rate_limit_percent(self.rate_limit_percent),
             ),
         )
-        # Nothing sampled or looked up under the old credential may outlive it.
         self._probe_sample = None
         self._rule_grants = None
         self._owner_emails = {}
         return None
 
     def _raise_if_nothing_is_in_scope(self) -> None:
-        # Without this, a connector configured with nothing would quietly
-        # index every meeting in the Zoom account.
         if not self._sources:
             raise ConnectorValidationError(
                 "At least one Zoom Discovery mechanism must be configured"
             )
 
-        # The ID lists say which type each ID is, so only a host or a Group can
-        # be left with nothing to index by unticking both.
         scoped_by_type = any(
             isinstance(source, (HostAllowlistSource, GroupSource))
             for source in self._sources
@@ -378,8 +363,6 @@ class ZoomConnector(
         self._unnamed = self._gone = 0
         yield from self._slim_documents(resolve_access=self._synced_access)
         if self._unnamed or self._gone:
-            # One line per walk, so a mass revocation is not lost among the
-            # per-recording lines. Deletions alone are routine.
             logger.log(
                 logging.WARNING if self._unnamed else logging.INFO,
                 "Zoom permission sync made %s recording(s) private: %s that "
@@ -394,9 +377,6 @@ class ZoomConnector(
     ) -> GenerateSlimDocumentOutput:
         if self.client is None:
             raise ConnectorMissingCredentialError("Zoom")
-        # Checked again here because instantiate_connector skips
-        # validate_connector_settings, so a connector saved with a blank form
-        # would reach this, list nothing, and delete everything it indexed.
         self._raise_if_nothing_is_in_scope()
         return zoom_slim_documents(self.client, self._sources, resolve_access)
 
@@ -431,9 +411,6 @@ class ZoomConnector(
                 continue
 
             session_type, occurrence_uuid = parsed
-            # The occurrence UUID is all a rebuild needs: the recording, its
-            # transcript and its share settings all answer for it, and the
-            # session it belongs to only ever supplied a title.
             work = OccurrenceWork(
                 session_type=session_type,
                 session_id=occurrence_uuid,

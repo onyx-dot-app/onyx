@@ -120,9 +120,6 @@ export default function InputTypeIn({
         open={open}
         focusTarget={(root) => root.querySelector("input")}
         onKeyDown={(e) => {
-          // Escape on a control beside the field (the clear button, a reveal
-          // toggle, a chevron) returns focus to the field. It does so even when
-          // a tooltip or popover consumed the key to close itself.
           if (e.key !== "Escape") return;
           const input = e.currentTarget.querySelector("input");
           if (input && e.target !== input) input.focus();
@@ -136,11 +133,7 @@ export default function InputTypeIn({
 
           <input
             ref={ref}
-            // Chrome ignores autocomplete="off" when it guesses a text field takes
-            // a saved card; it does not offer cards in search fields.
             type={Icon === "search" ? "search" : type}
-            // dir="auto": typed text decides the direction so punctuation sits on the
-            // correct side. While empty it inherits the page direction (see styles.css).
             dir="auto"
             name={name}
             disabled={disabled}
@@ -165,8 +158,6 @@ export default function InputTypeIn({
                   ?.querySelector("input");
                 if (!input) return;
                 clearNativeInput(input);
-                // The button hides once the field is empty; keep focus in the
-                // field rather than losing it to the page.
                 input.focus();
               }}
               type="button"

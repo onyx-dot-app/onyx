@@ -20,10 +20,8 @@ interface EmailPasswordValues {
   password: string;
 }
 
-// Permissive client-side email shape; the backend is the real validator.
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-// Enumeration-safe + handles fastapi-users' 400 for bad creds (not just 401).
 function loginErrorMessage(error: unknown): string {
   if (isApiError(error) && (error.status === 400 || error.status === 401)) {
     return "Invalid email or password.";
@@ -32,7 +30,6 @@ function loginErrorMessage(error: unknown): string {
 }
 
 function signupErrorMessage(error: unknown): string {
-  // Account created; only auto-login failed — point at sign-in, not retry-signup.
   if (error instanceof PostRegisterLoginError) {
     return "Account created. Please sign in.";
   }
@@ -43,7 +40,6 @@ function signupErrorMessage(error: unknown): string {
     if (error.status === 429) {
       return "Too many requests. Please try again later.";
     }
-    // Weak-password rejection is `{ detail: { reason } }`; apiFetch can't flatten an object detail, so read the raw body.
     const body = error.body as { detail?: { reason?: string } } | undefined;
     const reason = body?.detail?.reason;
     if (typeof reason === "string" && reason) return reason;
@@ -71,7 +67,6 @@ export function EmailPasswordForm({
   const signupMutation = useEmailSignup();
   const mutation = isSignup ? signupMutation : loginMutation;
 
-  // Clear the API error on edit. `useWatch` not `form.watch` (React-Compiler safe).
   const [email, password] = useWatch({
     control: form.control,
     name: ["email", "password"],
@@ -91,10 +86,6 @@ export function EmailPasswordForm({
 
   const errorMessage = isSignup ? signupErrorMessage : loginErrorMessage;
 
-  // iOS's "Automatic Strong Password" overlay (triggered by the `newPassword`
-  // content type) can't be dismissed against the simulator's empty Keychain, so
-  // it blocks typing during local testing. Disable AutoFill on the signup field
-  // in dev builds only — release builds keep the proper password-manager hints.
   const suppressAutoFill = isSignup && __DEV__;
 
   return (

@@ -71,30 +71,19 @@ from onyx.utils.retry_wrapper import retry_builder
 
 logger = setup_logger()
 
-# This is for the initial list call to get the thread ids
 THREAD_LIST_FIELDS = "nextPageToken, threads(id)"
 
-# These are the fields to retrieve using the ID from the initial list call
 PARTS_FIELDS = "parts(body(data), mimeType)"
 PAYLOAD_FIELDS = f"payload(headers, {PARTS_FIELDS})"
 MESSAGES_FIELDS = f"messages(id, {PAYLOAD_FIELDS})"
 THREADS_FIELDS = f"threads(id, {MESSAGES_FIELDS})"
 THREAD_FIELDS = f"id, {MESSAGES_FIELDS}"
-# Reindex also reads labels, to skip the threads the crawl does not list.
 REINDEX_THREAD_FIELDS = f"id, messages(id, labelIds, {PAYLOAD_FIELDS})"
-# threads.list leaves out Spam and Trash unless includeSpamTrash is set, and
-# the crawl does not set it.
 _CRAWL_EXCLUDED_LABELS = frozenset({"SPAM", "TRASH"})
-# Every header that picks the group and the document id. A header missing
-# here drops the document from the listing, and pruning deletes it.
 _GROUP_MAIL_THREAD_FIELDS = "id, messages(id, payload(headers))"
 _GROUP_MAIL_HEADERS = ["List-ID", "X-BeenThere", "Message-ID"]
-# Bounds the length of one threads.list query for a member of many groups.
 _GROUPS_PER_SEARCH_QUERY = 20
-# The most threads Gmail returns in one threads.list page.
 _MAX_THREADS_PER_PAGE = 500
-# Upper bound on the group thread ids the slim listing holds for one mailbox.
-# An id measures about 100 bytes in the set, so this holds it near 50 MB.
 _MAX_GROUP_THREADS_PER_MAILBOX = 500_000
 
 EMAIL_FIELDS = [
@@ -104,22 +93,15 @@ EMAIL_FIELDS = [
     "to",
 ]
 
-MAX_MESSAGE_BODY_BYTES = 10 * 1024 * 1024  # 10MB cap to keep large threads safe
+MAX_MESSAGE_BODY_BYTES = 10 * 1024 * 1024
 
 PAGES_PER_CHECKPOINT = 1
-# The most pages the slim listing reads for one user (about 10 million
-# threads at the default page size). It stops a bad page token from looping
-# forever.
 MAX_SLIM_PAGES_PER_USER = 100_000
 
 add_retries = retry_builder(tries=50, max_delay=30)
 
-# Gmail thread ids are lowercase hex strings.
 _THREAD_ID_RE = re.compile(r"^[0-9a-f]+$")
-# Crawl failures link to the mailbox that holds the thread. Reindex reads the
-# mailbox back from this link.
 _MAILBOX_LINK_RE = re.compile(r"^https://mail\.google\.com/mail/u/([^/#]+@[^/#]+)/#")
-# Google advises at most 50 requests in one Gmail batch.
 _MAX_GMAIL_BATCH_SIZE = 50
 _GMAIL_BATCH_TRIES = 5
 
@@ -157,12 +139,10 @@ def _build_time_range_query(
 def _clean_email_and_extract_name(email: str) -> tuple[str, str | None]:
     email = email.strip()
     if "<" in email and ">" in email:
-        # Handle format: "Display Name <email@domain.com>"
         display_name = email[: email.find("<")].strip()
         email_address = email[email.find("<") + 1 : email.find(">")].strip()
         return email_address, display_name or None
     else:
-        # Handle plain email address
         return email.strip(), None
 
 
@@ -210,7 +190,6 @@ def _get_message_body(payload: dict[str, Any]) -> str:
         if not data:
             continue
 
-        # base64 inflates storage by ~4/3; work with decoded size estimate
         approx_decoded_size = (len(data) * 3) // 4
         if approx_decoded_size > MAX_MESSAGE_BODY_BYTES:
             logger.warning(
@@ -299,7 +278,6 @@ def message_to_section(message: Dict[str, Any]) -> tuple[TextSection, dict[str, 
 
     message_data = ""
     for name, value in metadata.items():
-        # updated at isnt super useful for the llm
         if name != "updated_at":
             message_data += f"{name}: {value}\n"
 
@@ -405,14 +383,11 @@ def _messages_to_document(
                         display_name if not other_emails.get(email) else None
                     )
 
-        # If we haven't set the semantic identifier yet, set it to the subject of the first message
         if not semantic_identifier:
             semantic_identifier = message_metadata.get("subject", "")
 
         if message_metadata.get("updated_at"):
             updated_at = message_metadata.get("updated_at")
-            # Messages arrive oldest-first, so the first Date header is the
-            # thread's creation time.
             if not created_at:
                 created_at = message_metadata.get("updated_at")
 
@@ -448,8 +423,6 @@ def _messages_to_document(
     primary_owners = _get_owners_from_emails(from_emails)
     secondary_owners = _get_owners_from_emails(other_emails)
 
-    # If emails have no subject, match Gmail's default "no subject"
-    # Search will break without a semantic identifier
     if not semantic_identifier:
         semantic_identifier = "(no subject)"
 
@@ -458,12 +431,10 @@ def _messages_to_document(
         semantic_identifier=semantic_identifier,
         sections=cast(list[TextSection | ImageSection], sections),
         source=DocumentSource.GMAIL,
-        # This is used to perform permission sync
         primary_owners=primary_owners,
         secondary_owners=secondary_owners,
         doc_created_at=created_at_datetime,
         doc_updated_at=updated_at_datetime,
-        # Not adding emails to metadata because it's already in the sections
         metadata={},
         external_access=external_access,
     )
@@ -551,7 +522,6 @@ def _batch_get_threads(
         elif not isinstance(exception, HttpError):
             errors[request_id] = exception
         elif is_access_denied(exception) or _is_mail_service_disabled_error(exception):
-            # Not in this mailbox.
             return
         elif _is_retryable_batch_error(exception):
             retry.append(request_id)
@@ -579,7 +549,6 @@ def _batch_get_threads(
             try:
                 batch.execute()
             except HttpError as e:
-                # The whole batch request failed, so no callback ran.
                 if not _is_retryable_batch_error(e):
                     raise
                 retry.extend(chunk)
@@ -607,9 +576,6 @@ def _slim_thread_from_id(
     user_email: str,
     gmail_service: GmailService,  # noqa: ARG001
 ) -> SlimDocument:
-    # doc_created_at is left None: the Gmail thread list returns only IDs, and
-    # fetching the Date header would cost an extra API call per thread. Going-
-    # forward creation time is set on the full indexing path (thread_to_document).
     return SlimDocument(
         id=thread_id,
         external_access=ExternalAccess(
@@ -621,7 +587,7 @@ def _slim_thread_from_id(
 
 
 class GmailCheckpoint(ConnectorCheckpoint):
-    user_emails: list[str] = []  # stack of user emails to process
+    user_emails: list[str] = []
     page_token: str | None = None
 
 
@@ -771,7 +737,6 @@ class GmailConnector(
                 continue_on_404_or_403=True,
                 **({PAGE_TOKEN_KEY: page_token} if page_token else {}),
             ):
-                # if a page token is returned, set it and leave the function
                 if isinstance(thread, str):
                     # The threads of this page must not be lost.
                     if slim_doc_batch:
@@ -813,7 +778,6 @@ class GmailConnector(
             if slim_doc_batch:
                 yield slim_doc_batch
 
-            # done with user
             set_page_token(None)
         except HttpError as e:
             if _is_mail_service_disabled_error(e):
@@ -890,7 +854,6 @@ class GmailConnector(
                 callback=None,
             )
             if checkpoint.page_token is None:
-                # we're done with this user
                 checkpoint.user_emails.pop()
 
             if len(checkpoint.user_emails) == 0:
@@ -919,8 +882,6 @@ class GmailConnector(
         end: SecondsSinceUnixEpoch,
         checkpoint: GmailCheckpoint,
     ) -> CheckpointOutput[GmailCheckpoint]:
-        # NOTE: we're choosing to unconditionally include perm sync info
-        # (external_access) as it doesn't cost much space
         return self._load_from_checkpoint(
             start=start,
             end=end,
@@ -947,10 +908,6 @@ class GmailConnector(
             for user_email in self._get_all_user_emails():
                 group_thread_ids = self._list_group_thread_ids(user_email)
                 listed_group_thread_ids: list[str] = []
-                # Each call reads one page. List every page of this user,
-                # and start the next user from its first page. A listing
-                # that stops early would make pruning delete the threads
-                # it did not list, so a stuck token raises.
                 page_token: str | None = None
                 for _ in range(MAX_SLIM_PAGES_PER_USER):
                     pt_dict[PAGE_TOKEN_KEY] = None
@@ -963,8 +920,6 @@ class GmailConnector(
                         callback=callback,
                     ):
                         if group_thread_ids is None:
-                            # A mailbox that lists its threads can be read, so
-                            # the denied search hides group documents.
                             raise RuntimeError(
                                 f"Gmail denied the group mail search of {user_email} "
                                 "but listed its threads"
@@ -1014,9 +969,6 @@ class GmailConnector(
         thread_ids: set[str] = set()
         try:
             for group_email_batch in chunked(group_emails, _GROUPS_PER_SEARCH_QUERY):
-                # No date range and Spam and Trash included: Gmail applies both
-                # to each message, and the crawl indexes every message of a
-                # thread that has one message in range.
                 for thread in execute_paginated_retrieval(
                     retrieval_function=gmail_service.users()  # ty: ignore[unresolved-attribute]
                     .threads()
@@ -1024,8 +976,6 @@ class GmailConnector(
                     list_key="threads",
                     userId=user_email,
                     fields=THREAD_LIST_FIELDS,
-                    # Gmail's `list:` takes the group address and matches the
-                    # dotted List-ID.
                     q=" OR ".join(f"list:{email}" for email in group_email_batch),
                     includeSpamTrash=True,
                     maxResults=_MAX_THREADS_PER_PAGE,
@@ -1061,8 +1011,6 @@ class GmailConnector(
                 fields=_GROUP_MAIL_THREAD_FIELDS,
                 metadata_headers=_GROUP_MAIL_HEADERS,
             )
-            # Pruning deletes the documents a listing leaves out, so a listed
-            # thread that Gmail denies or fails to return ends the listing.
             unread_thread_count = len(thread_id_batch) - len(threads)
             if errors or unread_thread_count:
                 raise RuntimeError(
@@ -1107,9 +1055,6 @@ class GmailConnector(
                 gmail_service, user_email, list(pending), REINDEX_THREAD_FIELDS
             )
         except RefreshError as e:
-            # The admin's mailbox failing means the credential is bad. Any
-            # other user may be suspended or deleted; the thread can still be
-            # in a later mailbox.
             if user_email == self.primary_admin_email:
                 raise
             logger.warning(
@@ -1190,8 +1135,6 @@ class GmailConnector(
                         userId=user_email,
                         fields=THREAD_LIST_FIELDS,
                         q=f"rfc822msgid:{rfc_message_id}",
-                        # The crawl indexes a message in Spam or Trash when
-                        # another message keeps its thread listed.
                         includeSpamTrash=True,
                         continue_on_404_or_403=True,
                     )
@@ -1200,7 +1143,6 @@ class GmailConnector(
                     gmail_service, user_email, thread_ids, REINDEX_THREAD_FIELDS
                 )
             except (HttpError, RefreshError) as e:
-                # Another member may hold a copy that can be read.
                 logger.warning(
                     "Skipping mailbox %s while reindexing %s: %s",
                     user_email,
@@ -1229,9 +1171,6 @@ class GmailConnector(
     def _reindex(
         self, errors: list[ConnectorFailure]
     ) -> Iterator[Document | ConnectorFailure]:
-        # Thread ids are per mailbox, and the id alone does not name the
-        # mailbox. Crawl failures carry it in their document link. Other ids
-        # are looked up in every mailbox, the admin's first.
         pending: dict[str, None] = {}
         pending_group_mail: dict[str, tuple[str, str]] = {}
         hinted_ids_by_mailbox: dict[str, list[str]] = {}
@@ -1270,7 +1209,6 @@ class GmailConnector(
             yield self._reindex_group_mail(
                 document_id, group_email, rfc_message_id, user_emails
             )
-        # Only the mailboxes the crawl reads are in scope.
         mailbox_by_lower_email = {email.lower(): email for email in user_emails}
         for hinted_mailbox, hinted_ids in hinted_ids_by_mailbox.items():
             user_email = mailbox_by_lower_email.get(hinted_mailbox)
@@ -1282,7 +1220,6 @@ class GmailConnector(
                 if thread_id not in hinted_pending:
                     pending.pop(thread_id, None)
 
-        # The admin's mailbox first, but only if the crawl reads it.
         search_order = sorted(
             user_emails, key=lambda email: email != self.primary_admin_email
         )
@@ -1308,8 +1245,6 @@ class GmailConnector(
         errors: list[ConnectorFailure],
         include_permissions: bool = False,  # noqa: ARG002
     ) -> Generator[Document | ConnectorFailure | HierarchyNode, None, None]:
-        # Like the crawl, the documents carry their external_access either
-        # way, so include_permissions changes nothing.
         logger.info("Reindexing %s Gmail threads from errors", len(errors))
         try:
             yield from self._reindex(errors)

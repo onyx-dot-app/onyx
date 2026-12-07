@@ -77,12 +77,9 @@ def company(
         name: f"sq-pick-{name}-{suffix}"
         for name in ("handbook", "hidden", "alice-record", "gone")
     }
-    # make_test_user deletes the people and the uploads they own afterwards.
     alice = make_test_user("sq_alice")
     bob = make_test_user("sq_bob")
     upload_id = uuid4()
-    # Each cleanup is registered as soon as its resource exists, so a setup
-    # that fails part way still cleans up. They run in reverse order.
     with ExitStack() as cleanup:
         cleanup.callback(
             _clear_kv,
@@ -93,7 +90,6 @@ def company(
         cleanup.callback(cleanup_cc_pair, db_session, public)
         synced = make_cc_pair(db_session, DocumentSource.SALESFORCE)
         cleanup.callback(cleanup_cc_pair, db_session, synced)
-        # Runs first: a failed setup step leaves the session to roll back.
         cleanup.callback(db_session.rollback)
 
         synced.access_type = AccessType.SYNC
@@ -162,7 +158,6 @@ def company(
 def on_the_playground(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(ranking, "is_enabled", lambda: True)
     monkeypatch.setattr(ranking, "_request_run", lambda *_a, **_kw: False)
-    # Without EE nothing is censored; pin it so the test does not depend on EE.
     monkeypatch.setattr(ranking, "get_censoring_enabled_sources", set)
 
 
@@ -183,7 +178,6 @@ def test_each_person_sees_only_the_questions_they_may_open(
         )
         return {q.id: q.private for q in result.questions}
 
-    # Not the hidden document, and not the one that is gone.
     assert shown("alice") == {
         f"q-{company['upload_id']}": True,
         f"q-{ids['alice-record']}": True,
@@ -202,7 +196,6 @@ def test_read_time_censored_documents_are_not_visible(
 
     assert visible(set()) == {record}
     assert visible({DocumentSource.SALESFORCE}) == set()
-    # Another person's upload is never visible.
     assert (
         get_visible_document_ids(
             db_session, company["bob"], [], [company["upload_id"]], set()

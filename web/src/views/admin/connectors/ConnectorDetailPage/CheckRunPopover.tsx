@@ -45,7 +45,6 @@ function CheckRunDetails({ run, onClose }: CheckRunDetailsProps) {
   const tChecks = useTranslations("admin.connectorChecks");
   const format = useFormatter();
   const results: CapabilityCheckResult[] = shownCheckResults(run);
-  // Zero counts are left out, in the groups' order, as the checks card does.
   const parts = [
     { label: "summary.failed", count: checkCount(run, "failed") },
     {
@@ -61,7 +60,6 @@ function CheckRunDetails({ run, onClose }: CheckRunDetailsProps) {
   const summary = format.list(labels, { type: "unit" });
   const stateCounts = { ...NO_CHECKS };
   for (const result of results) stateCounts[result.status] += 1;
-  // The checks card's header icon, for a stored run.
   const { icon: Ring } = useConnectorChecksProgress(
     stateCounts,
     RUN_STATUS[run.status],
@@ -105,7 +103,6 @@ function CheckRunDetails({ run, onClose }: CheckRunDetailsProps) {
         <DetailsCloseButton label={t("close")} onClose={onClose} />
       </Section>
       <ShadowDiv>
-        {/* The inline card lists outcomes only, so its rows do not fold open. */}
         <CheckLineGroups
           lines={results.map((result) => ({
             ...result,

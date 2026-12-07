@@ -95,7 +95,6 @@ class RunFeedRecords:
     def cleanup(self) -> None:
         self.db_session.rollback()
         for pair in self.pairs:
-            # IndexAttemptError has no FK cascade, so its rows go first.
             for model in (IndexAttemptError, IndexAttempt):
                 self.db_session.query(model).filter(
                     model.connector_credential_pair_id == pair.id

@@ -45,8 +45,6 @@ type Config struct {
 	Log        *slog.Logger
 }
 
-// validate rejects a missing Isolator and negative limits. Zero means the
-// default.
 func (c *Config) validate() error {
 	switch {
 	case c.Isolator == nil:
@@ -113,13 +111,10 @@ func (e *StartError) Unwrap() error { return e.Err }
 type Manager struct {
 	cfg Config
 
-	mu    sync.Mutex
-	execs map[string]*Execution
-	// evicting counts the ended records that a Start in progress drops when
-	// its command has started.
+	mu       sync.Mutex
+	execs    map[string]*Execution
 	evicting int
-	// used is the output memory of all records.
-	used atomic.Int64
+	used     atomic.Int64
 
 	stopGC chan struct{}
 	gcOnce sync.Once
@@ -158,7 +153,6 @@ func (m *Manager) gcLoop(every time.Duration) {
 
 const readChunk = 32 << 10
 
-// afterExit is a test hook: it runs after the main process exited.
 var afterExit func(*Execution)
 
 // Start starts a command and returns its record.
@@ -187,8 +181,6 @@ func (m *Manager) Start(spec Spec) (*Execution, error) {
 		}
 		return nil, ErrTooMany
 	}
-	// Over the cap, pick the least recently used ended record. It is dropped
-	// only after the new command starts.
 	var victim *Execution
 	if len(m.execs)-m.evicting >= m.cfg.MaxTracked {
 		if victim = m.lruEndedLocked(); victim == nil {
@@ -205,7 +197,6 @@ func (m *Manager) Start(spec Spec) (*Execution, error) {
 	}
 	e.touch()
 	e.out[Stdout].max, e.out[Stderr].max = m.cfg.OutputBytes, m.cfg.OutputBytes
-	// Reserve the slot while the process starts.
 	m.execs[id] = e
 	m.mu.Unlock()
 
@@ -289,7 +280,6 @@ func (m *Manager) spawn(e *Execution, spec Spec, dir string, deadline time.Durat
 		_ = g.Close()
 		return &StartError{Err: err}
 	}
-	// The child holds its own copies of the pipe ends.
 	_ = cmd.Stdout.(*os.File).Close()
 	_ = cmd.Stderr.(*os.File).Close()
 	if spec.Stdin {
@@ -304,7 +294,6 @@ func (m *Manager) spawn(e *Execution, spec Spec, dir string, deadline time.Durat
 	return nil
 }
 
-// wait collects output, enforces the deadline and records the result.
 func (m *Manager) wait(e *Execution, readers [2]*os.File, deadline time.Duration) {
 	var rwg sync.WaitGroup
 	for i, r := range readers {
@@ -335,7 +324,6 @@ func (m *Manager) wait(e *Execution, readers [2]*os.File, deadline time.Duration
 		afterExit(e)
 	}
 	timer.Stop()
-	// The command ends with its main process: kill what it left behind.
 	if err := e.group.Kill(); err != nil {
 		m.cfg.Log.Warn("kill leftover processes", "execution_id", e.ID, "err", err)
 	}
@@ -345,7 +333,6 @@ func (m *Manager) wait(e *Execution, readers [2]*os.File, deadline time.Duration
 	select {
 	case <-readDone:
 	case <-time.After(2 * time.Second):
-		// A process outside the group still holds the pipes.
 		m.cfg.Log.Warn("output pipes still open after exit", "execution_id", e.ID)
 	}
 	for _, r := range readers {
@@ -366,7 +353,6 @@ func (m *Manager) wait(e *Execution, readers [2]*os.File, deadline time.Duration
 	if ws, ok := e.cmd.ProcessState.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
 		res.Signal = int(ws.Signal())
 	}
-	// A kill that came too late to stop a normal exit keeps the exit code.
 	switch {
 	case res.Signal != 0 && reason == killCancel:
 		res.Completion = Canceled
@@ -504,7 +490,6 @@ func (m *Manager) runningLocked() int {
 	return n
 }
 
-// gcLocked drops ended records older than EndedTTL.
 func (m *Manager) gcLocked(now time.Time) {
 	for _, e := range m.execs {
 		e.mu.Lock()
@@ -516,8 +501,6 @@ func (m *Manager) gcLocked(now time.Time) {
 	}
 }
 
-// lruEndedLocked returns the least recently used ended record that no other
-// Start drops, or nil.
 func (m *Manager) lruEndedLocked() *Execution {
 	var lru *Execution
 	for _, e := range m.execs {
@@ -531,7 +514,6 @@ func (m *Manager) lruEndedLocked() *Execution {
 	return lru
 }
 
-// drop removes an ended record. Caller holds m.mu.
 func (m *Manager) drop(e *Execution) {
 	delete(m.execs, e.ID)
 	m.used.Add(-e.outSize())
@@ -543,8 +525,6 @@ func (m *Manager) account(delta int64) {
 	}
 }
 
-// enforceBudget frees output down to 3/4 of the budget: first all output of
-// ended records, oldest first, then the oldest bytes of running ones.
 func (m *Manager) enforceBudget() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -577,9 +557,6 @@ func (m *Manager) enforceBudget() {
 	m.cfg.Log.Warn("output budget reached: kept only the latest output", "running", len(running), "bytes_per_stream", share)
 }
 
-// lookPath resolves name with the PATH of the command's env, not the
-// daemon's. Relative PATH entries are relative to dir, the command's
-// working directory.
 func lookPath(name, dir string, env []string) (string, error) {
 	if strings.Contains(name, "/") {
 		return name, nil
@@ -605,8 +582,6 @@ func lookPath(name, dir string, env []string) (string, error) {
 	return "", fmt.Errorf("%q: %w", name, exec.ErrNotFound)
 }
 
-// newID uses crypto/rand: userspace PRNG state is the same in every clone
-// of a snapshot.
 func newID() string {
 	var b [16]byte
 	_, _ = rand.Read(b[:])

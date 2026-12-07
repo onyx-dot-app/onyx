@@ -261,7 +261,6 @@ export interface LLMProviderFormProps {
   /** Overrides the analytics source derived from the variant. */
   analyticsSource?: LLMProviderConfiguredSource;
 
-  // Onboarding-specific (only when variant === "onboarding")
   onboardingActions?: OnboardingActions;
 }
 
@@ -408,10 +407,6 @@ export type FetchModelsParams =
   | VertexAIFetchParams
   | LMStudioFetchParams;
 
-// ---------------------------------------------------------------------------
-// Option, hook and registry shapes
-// ---------------------------------------------------------------------------
-
 export type ModelOptionProvider = Pick<
   LLMProviderDescriptor,
   "id" | "name" | "provider" | "model_configurations"
@@ -517,7 +512,7 @@ export interface CostOverride {
   provider: string;
   input_cost_per_mtok: number;
   output_cost_per_mtok: number;
-  cache_read_cost_per_mtok: number | null; // null = bill cache at the input rate
+  cache_read_cost_per_mtok: number | null;
   updated_at: string | null;
 }
 

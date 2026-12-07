@@ -413,7 +413,6 @@ def test_a_fire_that_fails_to_dispatch_records_a_failed_run(
     cleanup: list[int],  # noqa: ARG001
 ) -> None:
     task = _task(db_session, owner, due=True)
-    # A stored rule that does not parse, so advancing next_run_at raises.
     task.rrule = "not a rule"
     db_session.commit()
 
@@ -423,7 +422,6 @@ def test_a_fire_that_fails_to_dispatch_records_a_failed_run(
     assert sent == []
     [run] = _task_runs(db_session, task)
     assert run.status == ScheduledTaskRunStatus.FAILED
-    # Paused, so the next tick does not fail on it again.
     assert task.status == ScheduledTaskStatus.PAUSED
     assert task.next_run_at is None
 
@@ -443,7 +441,6 @@ def test_the_last_fire_of_a_rule_completes_the_task(
         rrule=f"DTSTART:{fire:%Y%m%dT%H%M00}\nRRULE:FREQ=DAILY;COUNT=1",
         timezone="UTC",
         editor_mode="advanced",
-        # Saved before its only fire, which is due now.
         now=fire - timedelta(minutes=1),
     )
     db_session.commit()
@@ -469,7 +466,6 @@ def test_a_run_that_waits_a_day_for_approval_is_cancelled(
     now = datetime.now(timezone.utc)
     fresh, _ = _run_with_response(db_session, task, RunStatus.SUSPENDED)
     stale, response = _run_with_response(db_session, task, RunStatus.SUSPENDED)
-    # Started a day ago, but it began to wait for approval an hour ago.
     resumed, resumed_response = _run_with_response(
         db_session, task, RunStatus.SUSPENDED
     )
@@ -490,7 +486,6 @@ def test_a_run_that_waits_a_day_for_approval_is_cancelled(
     assert stale.status == ScheduledTaskRunStatus.CANCELLED
     assert stale.error_class == "approval_timeout"
     assert response.response_status == RunStatus.CANCELLED
-    # The chat says the approval wait expired, not that the user stopped it.
     assert response.response_failure is not None
     assert response.response_failure.kind == RunFailureKind.APPROVAL_EXPIRED
     assert _system_stop_reason(response) == APPROVAL_EXPIRED
@@ -501,7 +496,6 @@ def test_a_run_that_waits_a_day_for_approval_is_cancelled(
 
 @pytest.mark.parametrize(
     "resumed_status",
-    # An approval or a rejection resumes the response; it runs, then ends.
     [RunStatus.RUNNING, RunStatus.COMPLETE],
 )
 def test_a_decided_approval_dismisses_its_notification(
@@ -602,8 +596,6 @@ def test_a_run_chat_keeps_the_task_integrations_after_the_run_ends(
 
     assert used() == proxy_used() == {linked.id: task_settings}
 
-    # A command of the run can outlive it; it never gains the agent's
-    # integrations.
     response.response_status = RunStatus.COMPLETE
     db_session.commit()
     sync_chat_run__no_commit(db_session, run)
@@ -612,8 +604,6 @@ def test_a_run_chat_keeps_the_task_integrations_after_the_run_ends(
 
     assert used() == proxy_used() == {linked.id: task_settings}
 
-    # A deleted task takes its integrations away, without a fallback to the
-    # agent's.
     soft_delete_scheduled_task(db_session=db_session, task_id=task.id, user_id=owner.id)
     db_session.commit()
     assert used() == proxy_used() == {}
@@ -733,8 +723,6 @@ def test_a_fire_does_not_cancel_a_run_that_an_approval_resumed(
     run, response = _run_with_response(db_session, task, RunStatus.SUSPENDED)
     sync_chat_run__no_commit(db_session, run)
     db_session.commit()
-    # The approval resumed the response on an API server; the run status has
-    # not followed yet.
     response.response_status = RunStatus.RUNNING
     db_session.commit()
     cache = get_cache_backend()
@@ -797,7 +785,6 @@ def test_a_run_of_a_deactivated_owner_fails_before_its_chat(
     assert run.status == ScheduledTaskRunStatus.FAILED
     assert run.chat_session_id is None
     assert run.error_class == ScheduledTaskErrorClass.OWNER_CANNOT_CHAT
-    # Paused, so later fires do not fail and notify again.
     assert task.status == ScheduledTaskStatus.PAUSED
     assert task.next_run_at is None
     assert _notifications(db_session, owner) == [NotificationType.SCHEDULED_TASK_FAILED]
@@ -859,7 +846,6 @@ def test_a_fire_skips_while_a_parked_run_cannot_be_cancelled(
     parked, response = _run_with_response(db_session, task, RunStatus.SUSPENDED)
     sync_chat_run__no_commit(db_session, parked)
     db_session.commit()
-    # The response saved SUSPENDED but its owner has not let go yet.
     cache = get_cache_backend()
     cache.set(_owner_key(response.id), "{}", ex=60)
     try:
@@ -965,7 +951,6 @@ def test_a_fire_skips_while_a_prior_run_is_queued(
     sent = _dispatch_with_fake_broker()
 
     runs = {run.id: run for run in _task_runs(db_session, task)}
-    # The queued run keeps its queue age and is not sent again.
     assert runs.pop(queued.id).started_at == started_at
     [skipped] = runs.values()
     assert skipped.status == ScheduledTaskRunStatus.SKIPPED
@@ -1007,7 +992,6 @@ def test_a_fire_skips_while_a_prior_run_is_running(
 ) -> None:
     task = _task(db_session, owner, due=True)
     running, response = _run_with_response(db_session, task, RunStatus.RUNNING)
-    # A live worker owns the response.
     cache = get_cache_backend()
     cache.set(_owner_key(response.id), "{}", ex=60)
     try:
@@ -1061,7 +1045,6 @@ def test_a_run_counts_its_time_from_its_start_not_its_queue_time(
     before_start = datetime.now(timezone.utc)
     assert _start_run(run.id) is not None
     db_session.expire_all()
-    # The response does not exist yet: the turn has not begun.
     _sync_chat_runs(
         db_session, POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE, datetime.now(timezone.utc)
     )
@@ -1132,7 +1115,6 @@ def test_a_fire_that_hits_a_passing_error_keeps_its_schedule(
     assert run.status == ScheduledTaskRunStatus.FAILED
     assert run.error_detail == "The scheduled run could not be started"
     assert _notifications(db_session, owner) == [NotificationType.SCHEDULED_TASK_FAILED]
-    # Only this fire is skipped; the task keeps running on schedule.
     assert task.status == ScheduledTaskStatus.ACTIVE
     assert task.next_run_at is not None and due_at is not None
     assert task.next_run_at > due_at

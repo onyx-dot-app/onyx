@@ -8,7 +8,6 @@ import (
 	"strings"
 )
 
-// render writes the result to w in a single format.
 func render(w io.Writer, format string, res *Result) error {
 	switch strings.ToLower(strings.TrimSpace(format)) {
 	case "", "text":
@@ -22,16 +21,6 @@ func render(w io.Writer, format string, res *Result) error {
 	}
 }
 
-// renderReport renders res in each format named in a comma-separated list,
-// routing the human-readable text report and the machine-readable formats to
-// separate streams so both can be produced in one run. Machine formats (json,
-// sarif) go to stdout — where CI redirects them to a file — while the text
-// report goes to stderr, keeping it out of that file but visible in the log. A
-// lone format always goes to stdout, so `--format=sarif > file` is unchanged.
-//
-// At most one machine format may be requested (two would concatenate into
-// invalid output on stdout). All formats are validated before anything is
-// written, so an unknown format can't leave a half-written report behind.
 func renderReport(stdout, stderr io.Writer, format string, res *Result) error {
 	formats := parseFormats(format)
 
@@ -51,8 +40,6 @@ func renderReport(stdout, stderr io.Writer, format string, res *Result) error {
 	lone := len(formats) == 1
 	for _, f := range formats {
 		w := stdout
-		// The text report shares stdout only when it's the sole format; combined
-		// with a data format it moves to stderr so it can't corrupt the data.
 		if f == "text" && !lone {
 			w = stderr
 		}
@@ -63,9 +50,6 @@ func renderReport(stdout, stderr io.Writer, format string, res *Result) error {
 	return nil
 }
 
-// parseFormats splits a comma-separated --format value into a normalized,
-// order-preserving, de-duplicated list. An empty or whitespace-only value
-// defaults to text.
 func parseFormats(format string) []string {
 	seen := map[string]bool{}
 	var out []string
@@ -83,13 +67,10 @@ func parseFormats(format string) []string {
 	return out
 }
 
-// knownFormat reports whether f is a format render understands.
 func knownFormat(f string) bool {
 	return f == "text" || f == "json" || f == "sarif"
 }
 
-// isDataFormat reports whether f is a machine-readable format written to stdout,
-// as opposed to the human-readable text report.
 func isDataFormat(f string) bool {
 	return f == "json" || f == "sarif"
 }
@@ -135,13 +116,6 @@ func renderText(w io.Writer, res *Result) error {
 	return nil
 }
 
-// runbook returns operator guidance shown beneath the text report when findings
-// are blocking the audit (i.e. the gate will fail). It spells out the two ways
-// to clear the gate — resolve the advisory, or suppress a reviewed-and-accepted
-// one — and prints a ready-to-fill `ods audit ignore add` command seeded from
-// the first blocking finding. It intentionally shows one example rather than a
-// command per finding, so suppressing every advisory takes a deliberate step.
-// Returns "" when nothing is blocking.
 func runbook(res *Result) string {
 	if len(res.Blocking) == 0 {
 		return ""
@@ -167,7 +141,6 @@ func runbook(res *Result) string {
 	return b.String()
 }
 
-// summaryLine builds a one-line tally of findings by severity.
 func summaryLine(res *Result) string {
 	counts := map[Severity]int{}
 	for _, f := range res.Findings {
@@ -207,8 +180,6 @@ func truncate(s string, n int) string {
 	}
 	return s[:n-1] + "…"
 }
-
-// --- SARIF 2.1.0 ---
 
 const (
 	sarifSchema  = "https://json.schemastore.org/sarif-2.1.0.json"
@@ -270,7 +241,6 @@ type sarifArtifactLocation struct {
 	URI string `json:"uri"`
 }
 
-// sarifLevel maps a Severity to a SARIF result level.
 func sarifLevel(s Severity) string {
 	switch s {
 	case SeverityCritical, SeverityHigh:
@@ -363,8 +333,6 @@ func packageVersion(f Finding) string {
 	return f.Package
 }
 
-// securitySeverityScore maps a Severity to the numeric "security-severity"
-// string GitHub code scanning uses to bucket SARIF results.
 func securitySeverityScore(s Severity) string {
 	switch s {
 	case SeverityCritical:

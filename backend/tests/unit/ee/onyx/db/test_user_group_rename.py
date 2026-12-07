@@ -29,8 +29,6 @@ class TestRenameUserGroup:
 
         assert result.name == "New Name"
         assert result.is_up_to_date is False
-        # Outdated rows are deleted by the sync, which would drop the group's
-        # cc_pairs.
         mock_mark_outdated.assert_not_called()
         mock_session.commit.assert_called_once()
 

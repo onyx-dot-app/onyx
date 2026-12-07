@@ -7,8 +7,6 @@ import (
 	extast "github.com/yuin/goldmark/extension/ast"
 )
 
-// minColWidth is the narrowest a table column will be squeezed to before the
-// table gives up fitting and relies on the final per-line truncation guard.
 const minColWidth = 3
 
 func renderTable(source []byte, t *extast.Table, width int) string {

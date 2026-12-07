@@ -94,8 +94,6 @@ logger = setup_logger()
 
 _MESSAGE_SNIPPET_CHARS = 300
 
-# Programs get the same text the model sees; listed documents take citation
-# numbers from the block that code mode reserves for the call.
 _CODE_MODE_RESULT = CodeModeResultSpec(
     kind=CodeModeResultKind.TEXT,
     annotation="str",
@@ -107,8 +105,6 @@ _CODE_MODE_RESULT = CodeModeResultSpec(
     ),
 )
 
-# The knowledge scope applies to documents and folders. Chat history is the
-# user's own and is never scoped.
 _SCOPED_TABLES = frozenset(
     {PostgresToolTable.DOCUMENT, PostgresToolTable.HIERARCHY_NODE}
 )
@@ -122,8 +118,6 @@ _USER_FILES_ONLY_MESSAGE = (
 )
 
 
-# The tool schema IS the column allowlist: only these filters exist, and each
-# only applies to its table.
 _FILTER_FIELDS_BY_TABLE: dict[PostgresToolTable, frozenset[str]] = {
     PostgresToolTable.DOCUMENT: frozenset(
         {
@@ -171,7 +165,6 @@ _DATE_FIELDS = frozenset(
     }
 )
 
-# Filters that take one value or a list of values, any of which may match.
 _ANY_OF_FIELDS = frozenset(
     {
         "source_type",
@@ -187,7 +180,6 @@ _ANY_OF_FIELDS = frozenset(
     }
 )
 _MAX_ANY_OF_VALUES = 20
-# Longer document content phrases are rejected.
 _MAX_CONTENT_PHRASE_CHARS = 200
 
 _GENERAL_FIELDS = frozenset(
@@ -207,7 +199,6 @@ def _prop(
 def _any_of_prop(
     item_type: str, description: str, enum: list[str] | None = None
 ) -> dict[str, Any]:
-    # One value or a list: code mode type-checks calls against this schema.
     value = _prop(item_type, "One value.", enum)
     return {
         "anyOf": [value, {"type": "array", "items": value}],
@@ -461,8 +452,6 @@ def _parse_args(llm_kwargs: dict[str, Any]) -> PostgresQueryArgs:
     return PostgresQueryArgs(**parsed)
 
 
-# ============================== Cursors ==============================
-
 _INVALID_CURSOR_MESSAGE = (
     "'cursor' is not a valid next_cursor value. Start again without a cursor."
 )
@@ -471,7 +460,6 @@ _INVALID_CURSOR_MESSAGE = (
 def _document_query_key(args: PostgresQueryArgs, scope: DocumentScope) -> str:
     """Identifies the filters and scope that a cursor belongs to."""
     filters = _table_filters(args)
-    # Cursors issued before documents took content_contains have no such key.
     if filters.get("content_contains") is None:
         filters.pop("content_contains", None)
     query = {
@@ -536,15 +524,11 @@ def _decode_content_cursor(
     )
 
 
-# ============================ Row formatting ============================
-
-
 def _date_or_unknown(value: datetime | None) -> str:
     return value.strftime("%Y-%m-%d") if value is not None else "unknown"
 
 
 def _document_to_search_doc(doc: Document, source: DocumentSource) -> SearchDoc:
-    # Metadata-only: the tool never reads content, so there is no blurb.
     return SearchDoc(
         document_id=doc.id,
         chunk_ind=0,
@@ -552,7 +536,6 @@ def _document_to_search_doc(doc: Document, source: DocumentSource) -> SearchDoc:
         link=doc.link,
         blurb="",
         source_type=source,
-        # Nothing is ranked; the chat sidebar hides documents without a score.
         score=0.0,
         boost=doc.boost,
         hidden=doc.hidden,
@@ -642,7 +625,6 @@ def _format_count(count: int, noun: str) -> str:
 
 def _format_group_counts(groups: list[GroupCount], noun: str, group_by: str) -> str:
     if not groups and group_by == DocumentGroupBy.OWNER.value:
-        # Owner groups leave out documents with no recorded owner.
         return (
             f"No matching {noun} have a recorded owner. Use count=true without "
             f"group_by for the total."
@@ -732,7 +714,6 @@ class PostgresTool(Tool):
     DISPLAY_NAME = "Knowledge Base Query"
     DESCRIPTION = POSTGRES_QUERY_DESCRIPTION
 
-    # Built per turn with internal search; it has no tool row.
     id = None
 
     def __init__(
@@ -742,10 +723,7 @@ class PostgresTool(Tool):
         scope: DocumentScope,
     ) -> None:
         self._user = user
-        # The agent's search knowledge, applied to documents and folders.
         self._scope = scope
-        # The in-flight conversation: excluded from chat-history queries, which
-        # would otherwise top-hit the question the user just asked.
         self._current_chat_session_id = current_chat_session_id
 
     @property
@@ -961,7 +939,6 @@ class PostgresTool(Tool):
         document_index = get_default_document_index(
             get_current_search_settings(db_session), None
         )
-        # Built first: its time budget covers the phrase checks too.
         content_filter = ContentFilter(
             db_session=db_session,
             document_index=document_index,

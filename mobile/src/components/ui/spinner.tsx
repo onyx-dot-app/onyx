@@ -6,12 +6,9 @@ import SvgLoader from "@/icons/loader";
 
 interface SpinnerProps {
   size?: number;
-  // Onyx text-color class for the arc, e.g. "text-status-error-05".
   className?: string;
 }
 
-// RN Animated native transform (not ActivityIndicator) so spinners match the icon set;
-// Animated (not reanimated) keeps it jest-safe.
 export function Spinner({
   size = 16,
   className = "text-text-03",

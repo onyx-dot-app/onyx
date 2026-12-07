@@ -43,8 +43,6 @@ class ZoomSessionDetails(BaseModel):
     answer with different shapes, so each gets its own subclass below.
     """
 
-    # Zoom sends the session number as an integer here and as a string
-    # everywhere else, so callers read it through session_id.
     id: int
     topic: str
     start_time: str | None = None
@@ -70,8 +68,6 @@ class ZoomPastMeetingDetails(ZoomSessionDetails):
     """
 
     uuid: str
-    # A past meeting has already ended, so it always carries both timestamps
-    # where a scheduled one may not.
     start_time: str
     end_time: str
     duration: int
@@ -213,7 +209,6 @@ class ZoomRecordingEntry(BaseModel):
     total_size: int
     recording_count: int
 
-    # Zoom sends the meeting number as an integer here and as a string everywhere else.
     id: int | str | None = None
     type: int | str | None = None
 
@@ -225,7 +220,6 @@ class ZoomRecordingEntry(BaseModel):
 
     @property
     def session_id(self) -> str:
-        # A recording uploaded through the web portal has no meeting number.
         return str(self.id) if self.id is not None else self.uuid
 
     @property
@@ -254,22 +248,13 @@ class ZoomRecordingPage(BaseModel):
     total_records: int | None = None
 
 
-# Zoom has no cancelled state: cancelling a registration sets the status to
-# "denied". The other values are "approved" and "pending".
 APPROVED_REGISTRANT_STATUS = "approved"
 
-# Zoom's own error codes, which it sends in the response body under an HTTP 400
-# or 404. NOT_ENTITLED really is "200" — it is a Zoom code, not an HTTP status.
-# Compare them as text: Zoom sends the code as a number on some endpoints and as
-# a string on others.
 ZOOM_MEETING_TOO_OLD_CODE = "12702"
 ZOOM_NOT_FOUND_CODE = "3001"
-# Zoom's generic bad-request code; only the message says what was wrong.
 ZOOM_INVALID_REQUEST_CODE = "300"
 ZOOM_USER_NOT_FOUND_CODE = "1001"
 ZOOM_NOT_ENTITLED_CODE = "200"
-# Undocumented in the spec; the shape is a 400 with a message that lists the
-# missing scopes.
 ZOOM_MISSING_SCOPE_CODE = "4711"
 
 

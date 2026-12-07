@@ -1,6 +1,5 @@
 @reference "#reference.css";
 
-/* The arcs start at the top and run clockwise. */
 .opal-progress-ring {
   @apply shrink-0 -rotate-90;
 }

@@ -6,14 +6,9 @@ import { Content } from "@/components/ui/content";
 import { Separator } from "@/components/ui/separator";
 import type { IconFunctionComponent } from "@/icons/types";
 
-// RN port of Opal `SettingsLayouts`. Sticky + scroll-shadow (web: only when Header has
-// `rightChildren`) is intentionally omitted. Web's `width` variants are dropped — a phone
-// is always narrower than the smallest cap; back-nav is the screen's chrome / OS gesture.
-
 interface SettingsRootProps {
   children: ReactNode;
   className?: string;
-  // Forwarded so a search field's keyboard doesn't swallow taps on the list below.
   keyboardShouldPersistTaps?: ScrollViewProps["keyboardShouldPersistTaps"];
 }
 

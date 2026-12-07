@@ -38,7 +38,6 @@ def start_heartbeat(
                     index_attempt_id,
                 )
 
-    # Ensure contextvars from the outer context are available in the thread
     context = contextvars.copy_context()
     thread = threading.Thread(target=context.run, args=(heartbeat_loop,), daemon=True)
     thread.start()
@@ -48,4 +47,4 @@ def start_heartbeat(
 def stop_heartbeat(thread: threading.Thread, stop_event: threading.Event) -> None:
     """Stop the heartbeat thread"""
     stop_event.set()
-    thread.join(timeout=5)  # Wait up to 5 seconds for clean shutdown
+    thread.join(timeout=5)

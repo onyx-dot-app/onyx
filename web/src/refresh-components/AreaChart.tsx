@@ -12,8 +12,6 @@ import {
 } from "recharts";
 import { cn } from "@opal/utils";
 
-// Resolved through var() so series follow the active theme. Recharts writes
-// these to SVG presentation attributes, where var() still resolves.
 const DEFAULT_COLORS = [
   "var(--theme-purple-05)",
   "var(--theme-magenta-05)",
@@ -60,7 +58,6 @@ export default function AreaChart({
   stacked = false,
 }: AreaChartProps) {
   return (
-    // dir="ltr": chart axes and series keep LTR order in RTL locales.
     <div dir="ltr" className={cn("h-[350px] w-full", className)}>
       <ResponsiveContainer width="100%" height="100%">
         <ReChartsAreaChart

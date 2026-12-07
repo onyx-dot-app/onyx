@@ -33,9 +33,6 @@ function ResumeButton({ row }: { row: ReindexErrorRow }) {
       setBusy(false);
       return;
     }
-    // Resumed (a 503 just means it starts within minutes): the unit is no longer
-    // paused/failed, so it drops off the list on refetch. Re-enable in case the
-    // refetch itself fails, so the button never stays stuck on "Resuming…".
     setBusy(false);
     void Promise.all([
       mutate(SWR_KEYS.reindexProgress),
@@ -188,8 +185,6 @@ export default function ReindexErrorsModal({
             </Text>
           ) : (
             <div className="w-full">
-              {/* Modal.Body aligns children to the start; w-full stops the
-                  table shrinking to content and left-packing. */}
               <Table
                 items={rows}
                 columns={columns}

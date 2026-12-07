@@ -30,15 +30,12 @@ import type {
   CCPairThroughputWindow,
 } from "@/lib/connectors/types";
 
-// Re-exported for the chart's tests, which import it from here.
 export { binsForWidth } from "@/lib/connectors/throughput";
 
 const BARS_HEIGHT = 48;
 const DAY_MINUTES = 1440;
 const HOUR_MINUTES = 60;
 
-// Labels sit on local times divisible by this. At a day they fall on midnight and show the date.
-// All time has no fixed length, so it takes a spacing from its span.
 const TICK_MINUTES = {
   "1h": 10,
   "24h": 4 * HOUR_MINUTES,
@@ -46,7 +43,6 @@ const TICK_MINUTES = {
   all: null,
 } satisfies Record<CCPairThroughputWindow, number | null>;
 
-// All time labels the coarsest of these that still fits this many labels.
 const SPAN_TICK_MINUTES = [
   1,
   5,
@@ -75,7 +71,6 @@ function spanTickMinutes(spanMs: number): number {
 /** A window a picker offers. */
 export type PickerWindow = CCPairThroughputWindow;
 
-// The pair chart has no 1h window: one hour of a pair is too few runs to read.
 export const PAIR_WINDOWS: readonly PickerWindow[] = ["24h", "7d", "all"];
 /** The window a pair's chart and run lists open on. */
 export const DEFAULT_PAIR_WINDOW: PickerWindow = "24h";
@@ -188,7 +183,6 @@ export function formatTickLabel(
 
 /** The local times inside the window that are a whole multiple of `minutes` past local midnight, or every `minutes / DAY_MINUTES`th local midnight. */
 function axisTicks(start: number, end: number, minutes: number): number[] {
-  // Ticks within an hour step by their own spacing, longer ones hour by hour so a day's ticks still land on midnight across a clock change.
   const step = Math.min(minutes, HOUR_MINUTES);
   const everyDays = Math.max(1, minutes / DAY_MINUTES);
   const tick = new Date(start);
@@ -198,7 +192,6 @@ function axisTicks(start: number, end: number, minutes: number): number[] {
   for (; tick.getTime() <= end; tick.setMinutes(tick.getMinutes() + step)) {
     const sinceMidnight = tick.getHours() * HOUR_MINUTES + tick.getMinutes();
     if (tick.getTime() < start || sinceMidnight % minutes !== 0) continue;
-    // Days since the epoch by local date, so multi-day labels hold their dates as the window moves and across a clock change.
     const day =
       Date.UTC(tick.getFullYear(), tick.getMonth(), tick.getDate()) /
       (DAY_MINUTES * 60_000);
@@ -207,7 +200,6 @@ function axisTicks(start: number, end: number, minutes: number): number[] {
   return ticks;
 }
 
-// A few documents would otherwise fill the chart's height.
 const Y_FLOOR = 100;
 
 /** The top of the y scale: the highest bin, or `Y_FLOOR` when every bin is below it. */
@@ -392,7 +384,6 @@ export function ThroughputWindowPicker<W extends PickerWindow>({
             {label ?? tWindow(windowLabelKey(value))}
           </SelectButton>
         ) : (
-          // The span takes the picker's place, so the row keeps its shape. Its X returns to the window.
           <SelectButton
             variant="select-filter"
             chevron
@@ -459,7 +450,6 @@ function CenteredInside({ at, className, children }: CenteredInsideProps) {
   return (
     // raw-ok: the widest span centered on `at` that fits the parent, which Section cannot position
     <div
-      // rtl past the middle, so content wider than the span overflows toward the far edge. Physical insets, since dir would flip logical ones.
       dir={at > 0.5 ? "rtl" : "ltr"}
       className={cn("absolute", className)}
       style={{
@@ -467,7 +457,6 @@ function CenteredInside({ at, className, children }: CenteredInsideProps) {
         right: `${Math.max(0, 1 - 2 * at) * 100}%`,
       }}
     >
-      {/* raw-ok: auto margins center it while it fits and resolve to zero once it does not */}
       <div dir="ltr" className="mx-auto w-max">
         {children}
       </div>
@@ -543,7 +532,6 @@ export function ThroughputBars({
   const format = useFormatter();
   const [drag, setDrag] = useState<SliceSpan | null>(null);
   const [tip, setTip] = useState<Mark | null>(null);
-  // The one bar in the tab order; arrow keys move it.
   const [focusable, setFocusable] = useState(0);
   const barRefs = useRef<(HTMLDivElement | null)[]>([]);
   // The release already picked, so the click that follows it must not pick again.
@@ -559,12 +547,9 @@ export function ThroughputBars({
     [slices, t, format]
   );
   const count = slices.length;
-  // The bar count follows the width, so a stop past the last bar falls back to it.
   const stop = Math.min(focusable, count - 1);
   const top = yScaleMax(slices.map((slice) => slice.docs));
   const tickMinutes = TICK_MINUTES[range] ?? spanTickMinutes(end - start);
-  // A tick on the window's edge would hang its label off the chart.
-  // Memoized: hover and drag re-render the chart, and all time steps hour by hour.
   const ticks = useMemo(
     () =>
       axisTicks(start, end, tickMinutes).filter(
@@ -574,7 +559,6 @@ export function ThroughputBars({
   );
   const dragged = drag === null ? null : ordered(drag);
   const brush = dragged ?? selectedSlices(slices, selection);
-  // An activity outside the window links to nothing, so nothing fades.
   const held = firstSliceWith(slices, hoveredAttemptId);
   const tipped =
     tip === null ? null : { ...tip, slice: slices[tip.index] ?? null };
@@ -604,7 +588,6 @@ export function ThroughputBars({
     if (Number.isFinite(index)) return Math.min(count - 1, Math.max(0, index));
     return markAt(event.target)?.index ?? null;
   }
-  // Picking the one picked slice again clears it.
   function pickSpan({ from, to }: SliceSpan) {
     const first = slices[from];
     const last = slices[to];
@@ -628,7 +611,6 @@ export function ThroughputBars({
           }
     );
   }
-  // The drag ends on release or when the pointer leaves the bars, and picks what it covered.
   function endDrag() {
     if (dragged === null) return;
     setDrag(null);
@@ -647,7 +629,6 @@ export function ThroughputBars({
       onHoverLine?.(null);
     }
   }
-  // A blur clears only its own tooltip, so it leaves one the pointer has since opened.
   function hideTip(mark: Mark) {
     if (tip?.index === mark.index && tip.kind === mark.kind) showTip(null);
   }
@@ -665,7 +646,6 @@ export function ThroughputBars({
     event.preventDefault();
     barRefs.current[index + step]?.focus();
   }
-  // The failed line is a button that focuses its run, with the tooltip on keyboard focus too. A run spans slices, so only the slice it began in is a tab stop.
   function failedLineProps(slice: Slice, index: number) {
     const mark: Mark = { index, kind: "failed" };
     return {
@@ -679,7 +659,6 @@ export function ThroughputBars({
     };
   }
 
-  // The hover and click target of a status line, with the attributes markAt reads.
   function lineTargetProps(kind: StatusLineKind, slice: Slice, index: number) {
     return {
       "data-testid": "chart-status-line",
@@ -691,7 +670,6 @@ export function ThroughputBars({
   }
 
   return (
-    // Time runs left to right in every locale, so the whole chart stays ltr.
     <Section
       alignItems="stretch"
       gap={0.5}
@@ -720,14 +698,12 @@ export function ThroughputBars({
           alignItems="stretch"
           gap={0}
           height={height / 16}
-          // A sideways touch swipe drags the brush, while a vertical one still scrolls.
           className={cn(
             "relative touch-pan-y select-none border-b border-border-01",
             onRangeSelect !== undefined && "cursor-pointer"
           )}
           onPointerDown={(event) => {
             const index = sliceAt(event);
-            // Only the primary button drags.
             if (
               onRangeSelect === undefined ||
               event.button > 0 ||
@@ -752,7 +728,6 @@ export function ThroughputBars({
           onPointerCancel={() => setDrag(null)}
         >
           {brush !== null && (
-            // raw-ok: the brush background spans its slots behind the bars
             <div
               className="absolute inset-y-0 bg-chart-category-blue-1-05"
               style={{
@@ -766,8 +741,6 @@ export function ThroughputBars({
               brush !== null && (index < brush.from || index > brush.to);
             const mark: Mark = { index, kind: "bar" };
             return (
-              // One slot per slice, which takes the pointer even with no bar and draws the focus ring, since a bar can be 0px tall.
-              // Keyed by position: all-time slice bounds move on every poll, and a remounted bar would drop keyboard focus.
               <Section
                 key={index}
                 data-slice={index}
@@ -777,7 +750,6 @@ export function ThroughputBars({
                 width="auto"
                 className="relative flex-1 hover:bg-background-tint-02 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-border-04"
               >
-                {/* raw-ok: a bar sized to its count, below every Opal size step */}
                 <div
                   ref={(element) => {
                     barRefs.current[index] = element;
@@ -792,7 +764,6 @@ export function ThroughputBars({
                   }}
                   onBlur={() => hideTip(mark)}
                   onKeyDown={(event) => barKeyDown(event, index)}
-                  // Screen readers activate a button with a bare click and no pointer events.
                   onClick={() => {
                     if (!releasePicked.current)
                       pickSpan({ from: index, to: index });
@@ -807,7 +778,6 @@ export function ThroughputBars({
             );
           })}
           {held !== null && (
-            // raw-ok: a 1px guide over the bars, below every Opal size step
             <div
               className="pointer-events-none absolute inset-y-0 border-s border-dashed border-border-03"
               style={{ insetInlineStart: percentOf(held + 0.5, count) }}
@@ -827,7 +797,6 @@ export function ThroughputBars({
                   }}
                 />
                 <CenteredInside at={at} className="top-1">
-                  {/* raw-ok: DM Mono at 10px has no Text preset */}
                   <span className="block whitespace-nowrap text-[10px] leading-3 text-text-03 [font-family:var(--font-dm-mono)]">
                     {formatTickLabel(format, tick, tickMinutes)}
                   </span>
@@ -841,7 +810,6 @@ export function ThroughputBars({
         {slices.map((slice, index) => {
           const single = slotKind(slice);
           return (
-            // Three thirds per slot, each line centered in its own. The line's third takes the pointer, or the whole slot when it holds one kind.
             <Section
               key={index}
               flexDirection="row"
@@ -863,7 +831,6 @@ export function ThroughputBars({
                     {...(single === null &&
                       lineTargetProps(kind, slice, index))}
                   >
-                    {/* raw-ok: a 1.5px line, below every Opal size step */}
                     <div
                       className={cn(
                         "h-full w-[1.5px] rounded-[2px]",
@@ -911,13 +878,11 @@ export function ThroughputChartView({
         data={data}
         range={range}
         {...links}
-        // The dimmed bars are the old window's, so they pick nothing until the new one lands.
         onRangeSelect={stale ? undefined : links.onRangeSelect}
       />
     );
   }
   return (
-    // Measured before the first fetch, and kept, dimmed, while a new bar count or window loads.
     <Section
       ref={ref}
       alignItems="stretch"

@@ -52,7 +52,6 @@ class _FakeEgnyte:
     """An in-memory Egnyte tree served one sorted page at a time."""
 
     def __init__(self, tree: dict[str, list[str]]) -> None:
-        # Folder path to child paths; a child is a folder when it is a key.
         self.tree = tree
         self.downloads: list[str] = []
         self.on_list: Callable[[str, int], None] | None = None
@@ -62,7 +61,6 @@ class _FakeEgnyte:
     ) -> EgnyteFolderPage:
         if self.on_list is not None:
             self.on_list(folder_path, offset)
-        # Egnyte matches paths case-insensitively and answers in its own case.
         folder_path = next(
             (path for path in self.tree if path.lower() == folder_path.lower()), ""
         )
@@ -142,7 +140,6 @@ def test_walk_yields_folder_nodes_and_documents_under_them() -> None:
         ("egnyte-group:/Shared/a.txt", "id:/Shared", "text of /Shared/a.txt"),
         ("egnyte-group:/Shared/Sub/b.md", "id:/Shared/Sub", "text of /Shared/Sub/b.md"),
     ]
-    # Unsupported types are never downloaded.
     assert "/Shared/photo.png" not in fake.downloads
 
 
@@ -305,7 +302,6 @@ def test_reindex_reads_failed_files_by_id_under_their_folders() -> None:
     )
     ops = _resolver_ops(fake)
 
-    # The configured path need not match Egnyte's case.
     items = list(
         _connector(ops, folder_path="/shared").reindex(
             [
@@ -328,7 +324,6 @@ def test_reindex_reads_failed_files_by_id_under_their_folders() -> None:
         ("egnyte-group:/Shared/Sub/a.txt", "id:/Shared/Sub"),
         ("egnyte-group:/Shared/Sub/b.txt", "id:/Shared/Sub"),
     ]
-    # Each folder is listed once for both files.
     assert ops.list_folder_page.call_count == 2
 
 

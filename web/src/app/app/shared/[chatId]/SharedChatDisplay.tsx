@@ -57,21 +57,16 @@ export default function SharedChatDisplay({
 }: SharedChatDisplayProps) {
   const t = useTranslations("chat.sharedChat");
   const locale = useLocale();
-  // The page keeps the panel's state: a shared chat has no chat store entry
   const [rightPanel, dispatchRightPanel] = useReducer(
     rightPanelReducer,
     INITIAL_RIGHT_PANEL
   );
-  // A cited or attached document opens in the right panel
   const presentDocument = useCallback(
     (document: MinimalOnyxDocument) =>
       dispatchRightPanel({ type: "openDocument", document }),
     []
   );
 
-  // A shared chat has no live publishes: its load's list, or without one
-  // its packets, gives the files. A reload's page of this chat gives a newer
-  // list.
   const [reloaded, setReloaded] = useState<{
     page: BackendChatSession;
     chatLoad: ChatLoad;
@@ -84,7 +79,6 @@ export default function SharedChatDisplay({
   );
   const chat = useMemo(() => {
     if (!chatSession || !sharedMessageTree) return null;
-    // The server rendered the first page: sequence 0
     const loaded = addLoadedPublishedFiles(
       NO_LOADED_PUBLISHED_FILES,
       chatSession,
@@ -103,10 +97,8 @@ export default function SharedChatDisplay({
   const sessionId = chatSession?.chat_session_id ?? null;
   const reloadFiles = useCallback(async () => {
     if (sessionId === null) return;
-    // No live publish adds packet files to a shared chat
     const chatLoad = startChatLoad(undefined);
     const page = await fetchSettledChatSession(sessionId, { shared: true });
-    // A reload that started earlier and ended later keeps the newer list
     setReloaded((current) =>
       current && current.chatLoad.sequence > chatLoad.sequence
         ? current
@@ -119,14 +111,11 @@ export default function SharedChatDisplay({
       dispatchRightPanel(openCardFileAction(file, publishedFiles, pinVersion)),
     [publishedFiles]
   );
-  // The server loaded the chat with the page
   useOpenArtifactFromUrl(sessionId, openFile);
 
   const isMounted = useOnMount();
   const appPosition = useAppPosition();
 
-  // The shared viewer is authenticated, so the user-facing provider list is
-  // available for resolving each model's provider icon, same as the live view.
   const { llmProviders } = useLanguageModels();
   const modelProviderLookup = useMemo(
     () => buildModelProviderLookup(llmProviders),
@@ -152,8 +141,6 @@ export default function SharedChatDisplay({
 
   const { messageTree } = chat;
   const messages = getLatestMessageChain(messageTree);
-  // The latest answer shows its actions without hover: the last row, or
-  // every response of a multi-model turn after the last question.
   const latestUserIndex = messages.findLastIndex((m) => m.type === "user");
 
   const firstMessage = messages[0];
@@ -181,12 +168,9 @@ export default function SharedChatDisplay({
     );
   }
 
-  // Only the owner decides the chat's requests, and not from here.
   return (
     <ToolRequestDeciderContext.Provider value={false}>
       <PublishedFilesPanelContext.Provider value={filesPanel}>
-        {/* Always mounted, so a reply card opens its file whatever the Files
-          list holds. A shared chat has no Sources view. */}
         <RootLayout.RightPanel>
           <ChatRightPanel
             sessionId={chatSession.chat_session_id}
@@ -212,7 +196,6 @@ export default function SharedChatDisplay({
             gap={0}
             className="flex-1 overflow-y-auto"
           >
-            {/* The end padding keeps the text clear of the panel toggle */}
             <div
               className="sticky top-0 z-10 w-full bg-background-tint-01 ps-8 py-4"
               style={{ paddingInlineEnd: `max(2rem, ${PANEL_TOGGLE_ROOM})` }}
@@ -278,8 +261,6 @@ export default function SharedChatDisplay({
                             nodeId={message.nodeId}
                           />
                         </div>
-                        {/* Multi-model turns render every response side-by-side,
-                          full width, mirroring the author's comparison. */}
                         {multiModelResponses && (
                           <div className="w-full px-4 pt-12">
                             <MultiModelResponseView
@@ -301,12 +282,8 @@ export default function SharedChatDisplay({
                     );
                   }
 
-                  // The follow-up continues the turn, as T3 Code shows it
                   if (message.type === "agent_results") return null;
 
-                  // Non-user (assistant or error): skip the single child the
-                  // chain surfaced when its parent is a multi-model turn. The
-                  // panels already render every response, including failures.
                   const previousMessage = i !== 0 ? messages[i - 1] : null;
                   if (
                     previousMessage?.type === "user" &&
@@ -337,8 +314,6 @@ export default function SharedChatDisplay({
                               docs: message.documents,
                               citations: message.citations,
                               setPresentingDocument: presentDocument,
-                              // Shared payload carries the model as `modelDisplayName`,
-                              // not `overridden_model`. Surface it in the read-only footer.
                               overriddenModel:
                                 message.modelDisplayName ?? undefined,
                               overriddenModelProvider: message.modelDisplayName
@@ -351,7 +326,6 @@ export default function SharedChatDisplay({
                             llmManager={null}
                             otherMessagesCanSwitchTo={undefined}
                             onMessageSelection={undefined}
-                            // A turn's actions show once, under its last answer
                             hideFooter={
                               message.type === "error" ||
                               messages[i + 1]?.type === "agent_results"

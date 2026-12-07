@@ -87,7 +87,6 @@ def _readers(
 def test_readers_skip_service_principals_and_control_plane_roles() -> None:
     readers = _readers()
 
-    # The app is a service principal, so it is not a reader.
     assert readers.principals == frozenset({user_term(OWNER), group_term(RBAC_GROUP)})
 
 
@@ -136,7 +135,6 @@ def test_deny_removes_a_user_and_a_group() -> None:
         ],
     )
 
-    # Raunak and the admin are in group B.
     assert readers.principals == frozenset()
 
 

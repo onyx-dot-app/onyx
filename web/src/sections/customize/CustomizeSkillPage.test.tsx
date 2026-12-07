@@ -28,7 +28,6 @@ jest.mock("@/lib/permissions/hooks", () => ({
     isScopedManager: false,
   }),
 }));
-// Stages a two-file upload without reading real files.
 jest.mock("@/sections/skills/SkillFilesPicker", () => ({
   __esModule: true,
   default: ({
@@ -880,7 +879,6 @@ test("a failed delete from Uninstall with an empty error message shows the fallb
   const error = jest.spyOn(toast, "error");
   const user = setupUser();
 
-  // Uninstall deletes a skill the user can delete.
   await user.click(
     await screen.findByRole("button", {
       name: messages.customize.skills.menu.uninstall,
@@ -938,7 +936,6 @@ test("an owner can uninstall a skill that is not installed from the menu", async
   );
   const user = setupUser();
 
-  // The header offers Install, so Uninstall is in the menu.
   await screen.findByRole("button", {
     name: messages.customize.skills.menu.install,
   });
@@ -955,9 +952,6 @@ test("an owner can uninstall a skill that is not installed from the menu", async
     })
   ).toBeVisible();
 });
-
-// ---------------------------------------------------------------------------
-// Install: optimistic state and rollback
 
 describe("Install", () => {
   const installCopy = messages.customize.skills.menu;

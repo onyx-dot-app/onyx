@@ -112,7 +112,6 @@ def test_a_bad_secret_fails_the_token_check(
     assert by_id["sharepoint_token_auth"].summary == (
         "Secret or certificate was rejected"
     )
-    # The probes after sign-in do not run.
     assert by_id["sharepoint_documents_read"].blocked_by == "sharepoint_token_auth"
     assert verdict is CapabilityVerdict.FAILED
 

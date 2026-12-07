@@ -18,7 +18,6 @@ example.com/m/cmd/root.go:1.1,2.2 4 1
 	if len(profile.Packages) != 2 {
 		t.Fatalf("expected 2 packages, got %d", len(profile.Packages))
 	}
-	// Sorted by package path, so cmd comes first.
 	if got := profile.Packages[0].Package; got != "cmd" {
 		t.Fatalf("expected cmd first, got %q", got)
 	}
@@ -89,8 +88,6 @@ func TestParseProfile_emptyProfileIsFullyCovered(t *testing.T) {
 	if len(profile.Packages) != 0 {
 		t.Fatalf("expected no packages, got %d", len(profile.Packages))
 	}
-	// Matches `go tool cover`, which reports a package with no statements as
-	// covered rather than as a 0% failure.
 	if got := profile.Total(); got != 100 {
 		t.Fatalf("expected 100%%, got %v", got)
 	}

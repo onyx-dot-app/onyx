@@ -25,8 +25,6 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-# Exhaustive: each handler re-filters on UserProject.user_id independently, so
-# one missing filter is a silent cross-user read or delete.
 PROJECT_SCOPED_ROUTES: list[tuple[str, str]] = [
     ("GET", "/user/projects/{id}"),
     ("GET", "/user/projects/files/{id}"),
@@ -42,9 +40,6 @@ _BODY_BY_ROUTE: dict[str, dict[str, object]] = {
 }
 
 
-# Module-scoped and additive like the rest of this package — no per-test reset.
-# permission_admin_user first, so neither principal below is the admin and
-# nothing passes via the short-circuit.
 @pytest.fixture(scope="module")
 def owner(permission_admin_user: DATestUser) -> DATestUser:
     """Holds ADD_AGENTS — EE never grants it by default, so persona creation 403s."""
@@ -119,7 +114,6 @@ def test_project_routes_are_owner_scoped(
         f"{resp.status_code} (body={resp.text[:200]})"
     )
 
-    # A handler that 404s everyone would pass the assertion above.
     still_there = client.get(
         f"{API_SERVER_URL}/user/projects/{project.id}",
         headers=owner.headers,
@@ -163,8 +157,6 @@ def test_persona_owner_can_publish_own_agent(
     can already publish the same agent through /share — what e55a92be61 fixed."""
     owner, persona_id = publisher
 
-    # the shared `owner` holds ADD_AGENTS for persona creation, which would make a
-    # reintroduced gate pass here; this assert keeps that drift from going unnoticed
     assert Permission.ADD_AGENTS.value not in effective_permissions(owner.id), (
         "publisher must not hold ADD_AGENTS or this proves nothing"
     )

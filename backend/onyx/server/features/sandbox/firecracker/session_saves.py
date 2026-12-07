@@ -133,8 +133,6 @@ BROWSER_PROFILE_EXCLUDED_NAMES: tuple[str, ...] = (
     "CacheStorage",
     "Crashpad",
 )
-# One session's save (capture and upload, 15 min each at most) ends within
-# this time. A stop renews its sandbox lock for each session.
 SESSION_SAVE_MAX_SECONDS = 35 * 60.0
 ARCHIVE_FILE_TYPE = "application/zstd"
 ARCHIVE_DISPLAY_NAME = "craft-session-save.tar.zst"
@@ -379,17 +377,11 @@ def save_session(
     except SandboxDaemonError as e:
         if e.reason is not SandboxDaemonErrorReason.FILE_NOT_FOUND:
             raise
-        # No call made the session directory on this VM: nothing changed.
         if previous is not None:
             return previous
         listing = None
     if listing is not None and listing.truncated:
-        # A partial list would save a partial session.
         raise SessionSaveError(f"session {session_id} has too many entries to save")
-    # Top-level directories and regular files. Daemons before file roots
-    # skip a file root, so their saves keep only the directories. The
-    # daemon's .onyx-top-level directory is a normal root: the daemon takes
-    # its files back as top-level files.
     roots = sorted(
         e.name
         for e in (listing.entries if listing is not None else [])
@@ -428,8 +420,6 @@ def save_session(
         if save.file_id is not None:
             add_id(cache, SAVED_SESSIONS_PREFIX, sandbox_id, str(session_id))
     finally:
-        # A purge marks first and then reads the records, so either it finds
-        # this commit or this check finds its mark.
         if is_purged(cache, sandbox_id, session_id):
             _drop_purged_save(cache, store, sandbox_id, session_id, save, previous)
             raise SessionPurgedError(f"session {session_id} was deleted during a save")
@@ -477,7 +467,6 @@ def _discard_capture(agent: HostAgentClient, capture_id: str) -> None:
     try:
         agent.discard_capture(capture_id=capture_id)
     except HostAgentError:
-        # The agent deletes the spool at its TTL.
         logger.warning("sandbox_fc_capture_discard_failed capture=%s", capture_id)
 
 
@@ -485,7 +474,6 @@ def _delete_archive(store: ArchiveStorage, file_id: str, session_id: UUID) -> No
     try:
         store.delete(file_id)
     except Exception:
-        # An orphaned archive costs storage only.
         logger.warning(
             "sandbox_fc_archive_delete_failed session=%s", session_id, exc_info=True
         )
@@ -508,7 +496,6 @@ def delete_session_archives(
                 "the file store cannot sign URLs"
             )
         store.delete(save.file_id)
-    # A save that commits meanwhile sees the purge mark and deletes its file.
     pop_session_save(cache, session_id)
     remove_id(cache, SAVED_SESSIONS_PREFIX, sandbox_id, str(session_id))
 
@@ -575,7 +562,6 @@ def save_instance_sessions(
             try:
                 with session_save_lock(tenant_cache, session_id) as held:
                     if not held:
-                        # A turn-end save runs: the next stop tries again.
                         return False
                     save_session(
                         tenant_cache,
@@ -596,7 +582,6 @@ def save_instance_sessions(
                 )
                 return False
             except Exception:
-                # A stop needs every session saved.
                 logger.warning(
                     "sandbox_fc_session_save_failed sandbox=%s session=%s",
                     sandbox_id,
@@ -633,7 +618,6 @@ class SessionSaveCheckpointer(SandboxCheckpointer):
         renew_lease: Callable[[], None],
     ) -> bool:
         tenant_cache = get_cache_backend(tenant_id=tenant_id)
-        # A call that wanted the sandbox may still wait for the stop's lock.
         since = time.time() - PLACEMENT_LOCK_WAIT_SECONDS
 
         def cancelled() -> bool:
@@ -683,7 +667,6 @@ class SessionSaveCheckpointer(SandboxCheckpointer):
                     cancelled=cancelled,
                     renew_lease=renew_lease,
                 )
-                # A call, turn, approval or command that began during the saves.
                 and not cancelled()
                 and not self._activity.is_busy(
                     tenant_id=tenant_id, sandbox_id=sandbox_id
@@ -728,8 +711,6 @@ class BackgroundIdleStop(SandboxCheckpointer):
     def _run(self, tenant_id: str, sandbox_id: UUID) -> None:
         try:
             outcome = self._stop_if_idle(tenant_id, sandbox_id)
-            # The report that queued this stop holds the sandbox lock until
-            # save_checkpoint returns.
             for _ in range(_IDLE_STOP_LOCKED_RETRIES):
                 if outcome is not VmStopOutcome.LOCKED:
                     break

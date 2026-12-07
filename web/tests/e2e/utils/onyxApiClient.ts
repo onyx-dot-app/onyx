@@ -19,7 +19,6 @@ import type {
   PolicyValue,
 } from "@/lib/integrations/types";
 
-// type-only import: loading the enum at runtime would pull app modules into the test runner
 type UserFileStatusValue = `${UserFileStatus}`;
 
 /** A `/user/projects/file/statuses` entry, with the status as its wire string. */
@@ -307,8 +306,6 @@ export class OnyxApiClient {
     groups: number[] = []
   ): Promise<number> {
     const response = await this.post(
-      // Created paused: an index attempt on the empty file list fails, and the
-      // repeated-error alert toast then covers the page for later tests.
       "/manage/admin/connector-with-mock-credential?paused=true",
       {
         name: connectorName,
@@ -524,7 +521,6 @@ export class OnyxApiClient {
       credential: { id: credentialId },
     } = ccPairInfo;
 
-    // Delete using the deletion-attempt endpoint
     const deleteResponse = await this.post("/manage/admin/deletion-attempt", {
       connector_id: connectorId,
       credential_id: credentialId,
@@ -716,7 +712,6 @@ export class OnyxApiClient {
       "Failed to upsert the mock LLM provider"
     );
 
-    // Set as default so get_default_llm() works (needed for tokenization, etc.)
     await this.setProviderAsDefault(
       responseData.id,
       MOCK_LLM_DEFAULT_MODEL.name
@@ -1052,7 +1047,6 @@ export class OnyxApiClient {
       response,
       `Failed to set cc_pairs on user group ${groupId}`
     );
-    // skippable for teardown: nothing reads the group again before it is deleted
     if (options.waitForSync ?? true) {
       await this.waitForGroupSync(groupId);
     }
@@ -1066,8 +1060,6 @@ export class OnyxApiClient {
   async deleteUserGroup(groupId: number): Promise<void> {
     let response = await this.delete(`/manage/admin/user-group/${groupId}`);
 
-    // a group still syncing refuses deletion; settle it and retry once rather than
-    // soft-logging a success that never happened and leaking the group
     if (response.status() === 404) {
       await this.waitForGroupSync(groupId).catch(() => undefined);
       response = await this.delete(`/manage/admin/user-group/${groupId}`);
@@ -1457,10 +1449,6 @@ export class OnyxApiClient {
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // Agent / default-assistant provisioning
-  // ---------------------------------------------------------------------------
-
   /** Create an agent (persona) with the given tools attached. Returns its id. */
   async createAgentWithMcpTools(
     name: string,
@@ -1700,8 +1688,6 @@ export class OnyxApiClient {
     this.log(`Deleted image generation config: ${imageProviderId}`);
   }
 
-  // === Discord Bot Methods ===
-
   /**
    * Creates a Discord guild configuration.
    * Returns the guild config with registration key (shown once).
@@ -1870,8 +1856,6 @@ export class OnyxApiClient {
     );
   }
 
-  // === User Management Methods ===
-
   async deactivateUser(email: string): Promise<void> {
     const response = await this.request.patch(
       `${this.baseUrl}/manage/admin/deactivate-user`,
@@ -1926,8 +1910,6 @@ export class OnyxApiClient {
     this.log(`Set personal name: ${name}`);
   }
 
-  // === Chat Session Methods ===
-
   /**
    * Creates a chat session with a specific description.
    *
@@ -1967,8 +1949,6 @@ export class OnyxApiClient {
     );
     this.log(`Deleted chat session: ${chatId}`);
   }
-
-  // === Project Methods ===
 
   /**
    * Creates a project with a specific name.

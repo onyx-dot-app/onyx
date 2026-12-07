@@ -47,7 +47,6 @@ PRIVATE = ChannelRef(
     team_id=TEAM_ID, id="19:private", display_name="Leads", membership_type="private"
 )
 TEAM_GROUP = f"team-members:{TEAM_ID}"
-# What a checkpoint saved by an older version holds: a channel with no type.
 UNTYPED = ChannelRef(team_id=TEAM_ID, id=CHANNEL_ID, display_name="General")
 CHANNEL_TYPE_URL = f"teams/{TEAM_ID}/channels/{CHANNEL_ID}?$select=membershipType"
 
@@ -84,15 +83,11 @@ def test_a_teams_standard_channels_share_one_group() -> None:
     general = STANDARD
     announcements = STANDARD.model_copy(update={"id": "19:announcements"})
 
-    # Every member of a team reads its standard channels, so one group serves
-    # them all and their members are listed once.
     assert channel_group_id(general) == channel_group_id(announcements)
     assert channel_group_id(general) == f"team-members:{TEAM_ID}"
 
 
 def test_a_private_channel_and_an_unknown_one_have_a_group_of_their_own() -> None:
-    # A saved checkpoint can lack the membership type. It reads as unknown, and
-    # the safe reading of unknown is the narrower group.
     unknown = STANDARD.model_copy(update={"membership_type": None})
 
     assert channel_group_id(PRIVATE) == "channel-members:19:private"
@@ -102,8 +97,6 @@ def test_a_private_channel_and_an_unknown_one_have_a_group_of_their_own() -> Non
 def test_a_thread_names_its_group_and_no_one_by_email() -> None:
     access = channel_access(STANDARD)
 
-    # A team of thousands would put every email on every thread, and a join or
-    # a leave would rewrite them all.
     assert access.is_public is False
     assert access.external_user_emails == set()
     assert access.external_user_group_ids == {TEAM_GROUP}
@@ -136,7 +129,6 @@ def test_a_member_from_another_tenant_keeps_the_email_on_the_row() -> None:
     )
 
     assert _emails(client) == ["guest@other.example"]
-    # Only the row without an email is asked about, and Graph does not name it.
     assert client.posted == [(USER_LOOKUP_URL, {"ids": ["u-gone"], "types": ["user"]})]
 
 
@@ -153,8 +145,6 @@ def test_one_person_spelled_two_ways_is_one_lowercase_email() -> None:
         }
     )
 
-    # The sync makes a user per distinct spelling and lowercases them after, so
-    # two spellings of one new user fail the whole run on a duplicate insert.
     assert _emails(client) == ["ada@example.com"]
 
 
@@ -188,8 +178,6 @@ def test_a_throttled_members_call_is_retried(monkeypatch: pytest.MonkeyPatch) ->
 def test_members_without_an_email_are_named_a_batch_at_a_time_once_a_run(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # A channel can hold thousands of mail-less members, so names come in
-    # batches and once a run, not a request per member per channel.
     monkeypatch.setattr(utils_module, "USER_LOOKUP_BATCH_SIZE", 2)
     known = {"u1": "ada@example.com", "u2": "bob@example.com", "u3": "cy@example.com"}
     client = graph_client(
@@ -203,7 +191,6 @@ def test_members_without_an_email_are_named_a_batch_at_a_time_once_a_run(
     for _ in range(2):
         assert _emails(client, directory) == list(known.values())
 
-    # Two listings of the same three members: two batches, asked for once.
     assert [body["ids"] for _, body in client.posted] == [["u1", "u2"], ["u3"]]
     assert not [url for url in _requested(client) if url.startswith("users/")]
 
@@ -267,7 +254,6 @@ def test_a_name_graph_gave_survives_a_racing_lookup_that_omits_it(
             asked.append(len(asked))
             is_second = len(asked) == 2
         if is_second:
-            # Written after the first answer, so the order under test holds.
             assert first_written.wait(timeout=5)
         return answer
 
@@ -283,7 +269,6 @@ def test_a_name_graph_gave_survives_a_racing_lookup_that_omits_it(
             assert time.monotonic() < deadline
             time.sleep(0.01)
         first_written.set()
-        # Both finished, their raises included, before the cache is read.
         for worker in workers:
             worker.result(timeout=5)
 
@@ -316,11 +301,8 @@ def test_the_channel_walk_lists_no_members_and_names_the_thread_authors() -> Non
         assert document.external_access == channel_access(STANDARD)
         owners = document.primary_owners or []
         assert [(o.display_name, o.email) for o in owners] == [("Ada", None)]
-    # Naming a channel's people is the group sync's work, so indexing lists no
-    # members, however large the team.
     assert MEMBERS_URL not in _requested(client)
     assert client.posted == []
-    # The checkpoint names the channel's type, so it is not read again.
     assert CHANNEL_TYPE_URL not in _requested(client)
 
 
@@ -330,7 +312,6 @@ def test_thread_authors_are_counted_by_user_id_not_by_name() -> None:
             DELTA_URL: {"value": [message("m1", "first", sender_id="u-ada")]},
             replies_url("m1"): {
                 "value": [
-                    # Another person with the same name, then the first renamed.
                     message("r1", "second", reply_to="m1", sender_id="u-other"),
                     message(
                         "r2", "third", reply_to="m1", sender="Ada L", sender_id="u-ada"
@@ -358,8 +339,6 @@ def test_a_checkpoint_without_the_channel_type_reads_it_from_graph() -> None:
 
     items = walk_channel(connector(client), UNTYPED)
 
-    # The group sync names a standard channel's group by its team, so a resumed
-    # checkpoint that named it by channel would share its threads with no one.
     assert [item.external_access for item in items if isinstance(item, Document)] == [
         channel_access(STANDARD)
     ]
@@ -380,8 +359,6 @@ def test_a_channel_whose_type_is_refused_is_one_failure_and_no_thread(
 
     items = walk_channel(connector(client), UNTYPED)
 
-    # A guessed group could be one the group sync never lists, and its threads
-    # would be shared with no one, so the channel is skipped and recorded.
     assert [type(item) for item in items] == [ConnectorFailure]
     assert DELTA_URL not in _requested(client)
 
@@ -389,8 +366,6 @@ def test_a_channel_whose_type_is_refused_is_one_failure_and_no_thread(
 def test_a_channel_type_that_cannot_be_read_yet_fails_the_step() -> None:
     client = graph_client({}, refused={CHANNEL_TYPE_URL: 401})
 
-    # An expired token says nothing about the channel, so the step fails and
-    # the checkpoint is retried.
     with pytest.raises(requests.HTTPError):
         walk_channel(connector(client), UNTYPED)
 
@@ -445,7 +420,6 @@ def test_the_group_sync_lists_a_team_once_and_each_private_channel(
         f"team-members:{TEAM_ID}": ["ada@example.com", "bob@example.com"],
         "channel-members:19:leads": ["ada@example.com"],
     }
-    # The second standard channel has the members of the first.
     assert _members_url("19:news") not in _requested(client)
 
 
@@ -467,14 +441,10 @@ def test_a_refused_channel_costs_its_own_group_and_the_listing_goes_on(
 
     groups = dict(connector(client).channel_member_groups())
 
-    # A raise would cost every later team its group, since the sync deletes what
-    # a failed run did not reach. The team's group comes from its next standard
-    # channel, and the refused private channel is the one group left out.
     assert groups == {f"team-members:{TEAM_ID}": ["ada@example.com"]}
 
 
 def _refused_channel_listing(status: int) -> ClientRequestException:
-    # The SDK lists channels and raises its own error type, not an HTTPError.
     resp = response(status, {})
     resp.content = b""
     return ClientRequestException(response=resp)
@@ -499,8 +469,6 @@ def test_a_refused_team_costs_its_own_groups_and_the_listing_goes_on(
 
     groups = dict(connector(client).channel_member_groups())
 
-    # A team Graph lists and then refuses would otherwise end the listing, and
-    # the sync deletes the groups of every team a failed run did not reach.
     assert groups == {f"team-members:{TEAM_ID}": ["ada@example.com"]}
 
 
@@ -530,7 +498,6 @@ def test_a_transient_members_failure_fails_the_group_sync(
     )
     client = graph_client({}, refused={_members_url("19:general"): 503})
 
-    # An outage says nothing about the group, so the run fails and is retried.
     with pytest.raises(GraphRetriesExhausted):
         list(connector(client).channel_member_groups())
 

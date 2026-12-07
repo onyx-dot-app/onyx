@@ -3,10 +3,6 @@ concurrency:
   group: Agent-Tooling-Tests-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.run_id) || github.head_ref || github.event.workflow_run.head_branch || github.run_id }}
   cancel-in-progress: true
 
-# Tests for the agent hooks and the feature-map scripts in .agents/. They need
-# no app services and live outside backend/, so app test workflows do not run
-# for agent-tooling changes. The job reports on every pull request, so it can be
-# a required check; it skips the work when no agent-tooling file changed.
 on:
   merge_group:
   pull_request:
@@ -24,7 +20,6 @@ permissions:
 
 jobs:
   cancel-superseded:
-    # Keeps only the newest run for a same-repo PR (see the called workflow).
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       actions: write
@@ -35,7 +30,6 @@ jobs:
     name: Agent Tooling Tests
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # paths-filter needs pull-requests:read to list PR files on private repos (no-op on public).
     permissions:
       contents: read
       pull-requests: read

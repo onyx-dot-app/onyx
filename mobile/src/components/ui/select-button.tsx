@@ -1,8 +1,3 @@
-// Pill primitive, RN port of Opal SelectButton
-// (web/lib/opal/src/components/buttons/select-button/). Shared by the deep-research toggle and the
-// preferred-tool chips. Web's `foldable` collapses the label to icon-only via a CSS :hover animation;
-// touch has no hover, so mobile folds by simply not rendering the label — which is exactly what the
-// deep-research use needs (icon-only when off, label when on: `foldable={!on}`).
 import { Pressable, View } from "react-native";
 
 import { cn } from "@/lib/utils";
@@ -21,11 +16,9 @@ interface SelectButtonProps {
   children?: string;
   state?: SelectState;
   variant?: SelectVariant;
-  // When true, the label is hidden (icon-only). Pass `foldable={!on}` for the deep-research pattern.
   foldable?: boolean;
   disabled?: boolean;
   onPress?: () => void;
-  // Required when folded / icon-only so a screen reader has something to announce.
   accessibilityLabel?: string;
 }
 

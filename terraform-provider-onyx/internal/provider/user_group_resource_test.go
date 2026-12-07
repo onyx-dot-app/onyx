@@ -11,10 +11,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
-// testAccRequireEE skips unless the deployment runs Enterprise Edition. The
-// group routes live in the EE app and answer 404 without it.
-//
-// Call it after testAccPreCheck: it needs the bootstrapped key.
 func testAccRequireEE(t *testing.T) {
 	t.Helper()
 	settings, err := testAccClient(t).GetSettings(context.Background())
@@ -27,15 +23,10 @@ func testAccRequireEE(t *testing.T) {
 }
 
 func TestAccUserGroupResource(t *testing.T) {
-	// Both helpers read the bootstrapped key, and step configurations are built
-	// before resource.Test runs its own PreCheck, so the bootstrap has to happen
-	// here.
 	testAccPreCheck(t)
 	testAccRequireEE(t)
 	userID := testAccCurrentUserID(t)
 
-	// Group names are unique across the deployment, so a run that dies before
-	// its cleanup would block every later run on the name.
 	name := acctest.RandomWithPrefix("tf-acc-group")
 
 	resource.Test(t, resource.TestCase{
@@ -53,8 +44,6 @@ resource "onyx_user_group" "test" {
 					resource.TestCheckResourceAttr("onyx_user_group.test", "name", name),
 					resource.TestCheckResourceAttr("onyx_user_group.test", "is_default", "false"),
 					resource.TestCheckResourceAttr("onyx_user_group.test", "incognito_enabled", "false"),
-					// Every collection defaults to empty rather than null, so an
-					// unstated one does not report a change back to null.
 					resource.TestCheckResourceAttr("onyx_user_group.test", "user_ids.#", "0"),
 					resource.TestCheckResourceAttr("onyx_user_group.test", "manager_ids.#", "0"),
 					resource.TestCheckResourceAttr("onyx_user_group.test", "permissions.#", "0"),
@@ -63,10 +52,6 @@ resource "onyx_user_group" "test" {
 				),
 			},
 			{
-				// This step sits immediately after the create on purpose. A new
-				// group is left syncing, and rename and membership are both
-				// refused while it is, so this is what proves the provider waits
-				// rather than a later step having given the sync time by accident.
 				Config: `
 resource "onyx_user_group" "test" {
   name              = "` + name + `-renamed"
@@ -88,8 +73,6 @@ resource "onyx_user_group" "test" {
 				),
 			},
 			{
-				// Demote the manager but keep the membership, so the demotion is
-				// exercised on its own rather than riding a roster removal.
 				Config: `
 resource "onyx_user_group" "test" {
   name              = "` + name + `-renamed"
@@ -106,8 +89,6 @@ resource "onyx_user_group" "test" {
 				),
 			},
 			{
-				// Empty the roster and revoke every grant, proving an omitted
-				// list clears rather than leaving the stored one alone.
 				Config: `
 resource "onyx_user_group" "test" {
   name = "` + name + `-renamed"
@@ -136,9 +117,6 @@ func TestAccUserGroupKeepsConnectorLinksWhenTheRosterChanges(t *testing.T) {
 	userID := testAccCurrentUserID(t)
 	name := acctest.RandomWithPrefix("tf-acc-group-links")
 
-	// mock_connector is a test fixture, and test mode skips the connector's
-	// real settings check, so the pair needs no live source. See the cc_pair
-	// tests.
 	dependencies := `
 resource "onyx_connector" "links" {
   name                      = "` + name + `-connector"
@@ -172,9 +150,6 @@ resource "onyx_cc_pair" "links" {
 		CheckDestroy:             testAccCheckUserGroupDestroyed(t),
 		Steps: []resource.TestStep{
 			{
-				// cc_pair_ids is not asserted yet. Terraform creates the group
-				// before the pair that references it, so the mirror is still
-				// empty in this step's state; the next refresh fills it in.
 				Config: dependencies + `
 resource "onyx_user_group" "links" {
   name = "` + name + `"
@@ -204,7 +179,6 @@ resource "onyx_user_group" "links" {
 				),
 			},
 			{
-				// And removing one again.
 				Config: dependencies + `
 resource "onyx_user_group" "links" {
   name = "` + name + `"
@@ -321,9 +295,6 @@ func TestAccUserGroupRefusesToRenameADefaultGroup(t *testing.T) {
 	testAccRequireEE(t)
 
 	c := testAccClient(t)
-	// Resolved through the helper rather than read off the bootstrap: setting
-	// ONYX_TF_ACC_API_KEY short-circuits the bootstrap, which then never
-	// records the id.
 	adminGroupID := testAccAdminGroupID(t)
 
 	_, err := c.RenameUserGroup(context.Background(), adminGroupID, "tf-acc-should-not-apply")

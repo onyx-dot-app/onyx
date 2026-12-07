@@ -154,9 +154,6 @@ class _MemoryCacheBackend(CacheBackend):
         raise NotImplementedError
 
 
-# ── chat cancellation ──────────────────────────────────────────────
-
-
 class TestStopRequests:
     def test_request_stop_creates_key(self) -> None:
         cache = _AdmissionCache()
@@ -201,9 +198,6 @@ class TestIsStopRequested:
         request_stop(sid1, cache, stream_id=10)
         assert is_stop_requested(sid1, cache, stream_id=10)
         assert not is_stop_requested(sid2, cache, stream_id=10)
-
-
-# ── chat_processing_checker ──────────────────────────────────────────
 
 
 class TestChatTurnAdmission:
@@ -304,7 +298,6 @@ def test_stale_turn_cannot_publish_refresh_or_release_new_admission() -> None:
     old = ChatTurnAdmission(cache)
     old.claim(session_id)
     old.publish(17, [])
-    # Simulate expiry before a different pod admits the next turn.
     cache._store.clear()
     new = ChatTurnAdmission(cache)
     new.claim(session_id)
@@ -488,7 +481,6 @@ def test_expired_owner_ignores_stale_marker_and_allows_next_turn() -> None:
     old = ChatTurnAdmission(cache)
     old.claim(session_id)
     old.publish(17, [])
-    # Publication can shorten the owner lease before its marker write completes.
     cache.expire(f"chatprocessing_fence_{session_id}", PREPARATION_LEASE_SECONDS)
     cache.delete(f"chatprocessing_owner_{session_id}")
     assert not is_chat_session_processing(session_id, cache)

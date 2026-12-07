@@ -238,7 +238,6 @@ def test_a_rest_app_from_each_source_calls_its_url_with_the_key(
     (post_key,) = [key for key in policies if key != get_key]
     assert (policies[get_key], policies[post_key]) == (ALLOW, ASK)
 
-    # A member sees only the connect tool until the admin saves the key.
     assert list(_tools(db_session, member, detail.id)) == [f"app__{detail.id}__connect"]
     admin_api.save_organization_connection(
         detail.id,
@@ -256,7 +255,6 @@ def test_a_rest_app_from_each_source_calls_its_url_with_the_key(
     assert (sent.method, sent.url) == ("GET", "https://pets.example.com/v1/pets/7")
     assert sent.headers["X-Api-Key"] == "org-key-1"
 
-    # The admin edits the endpoints and the base URL on the Configuration tab.
     view = admin_api.get_integration_admin(detail.id, admin, db_session).config
     assert isinstance(view, OpenApiConfigView)
     admin_api.update_integration(
@@ -339,7 +337,6 @@ def test_each_sign_in_sends_the_credential_of_the_member(
     elif sign_in == "oauth":
         integration = db_session.get(Integration, detail.id)
         assert integration is not None
-        # What the OAuth callback stores; test_oauth_flow covers the callback.
         add_connection(
             db_session, integration, member.id, ConnectionSecret(access_token="tok")
         )
@@ -350,7 +347,6 @@ def test_each_sign_in_sends_the_credential_of_the_member(
     assert sent.headers.get("Authorization") == expected[sign_in]
 
     if sign_in != "none":
-        # The member disconnects: only the connect tool stays.
         api.delete_member_connection(detail.id, member, db_session)
         assert list(_tools(db_session, member, detail.id)) == [
             f"app__{detail.id}__connect"
@@ -433,7 +429,6 @@ def test_a_preset_app_runs_its_actions_with_the_users_own_token(
         if view.id == detail.id
     ] == [detail.id]
     if not for_organization:
-        # A personal app stays hidden from other members.
         assert detail.id not in {
             view.id for view in api.list_integrations_for_member(member, db_session)
         }

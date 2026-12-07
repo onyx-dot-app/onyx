@@ -46,7 +46,6 @@ func markdownMarker(report *Report) string {
 	}
 }
 
-// markdownSummary is the one line a reader needs: what moved, and the total.
 func markdownSummary(report *Report, kind Kind) string {
 	if report.Total.Status == StatusNew {
 		return fmt.Sprintf("No baseline, so nothing to compare. Total %s is %.1f%%.", kind.Name, report.Total.Percent)
@@ -103,13 +102,10 @@ func markdownTotalRow(result Result) string {
 		result.Percent, result.Reference, result.Percent-result.Reference)
 }
 
-// comparedAgainstBase reports whether the report compares against a base
-// commit's snapshot rather than the committed floors.
 func comparedAgainstBase(report *Report) bool {
 	return report.Reference != nil && report.Reference.Kind == ReferenceBase
 }
 
-// referenceColumn is the header of the column holding the reference values.
 func referenceColumn(report *Report) string {
 	if comparedAgainstBase(report) {
 		return "Base"

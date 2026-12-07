@@ -44,8 +44,6 @@ _BASE_CORPUS: dict[str, Any] = {
     "files_per_shared_drive": 15,
     "files_per_user": 8,
     "folders_per_container": 3,
-    # A shortcut in a container root reaches a random file, which would make
-    # the expected sets depend on the seed.
     "shortcut_fraction": 0,
 }
 _PAGE_SIZE = 3
@@ -112,7 +110,6 @@ def _record_walked_folders(
 
 
 @pytest.mark.parametrize("container,index", [("my_drive", 2), ("shared_drive", 1)])
-# Text extraction reads settings from Postgres.
 @pytest.mark.usefixtures("small_calls", "db_session", "tenant_context")
 def test_every_entry_point_lists_exactly_the_subtree(
     own_mock_drive: MockDrive,
@@ -176,8 +173,6 @@ def test_every_entry_point_lists_exactly_the_subtree(
     _assert_exact("pruning", pruning, expected)
     _assert_exact("permission sync", perm_sync, expected)
 
-    # The walk yields each folder it lists as a node. Only the requested
-    # folder and the folders above it are read one by one.
     node_ids = {node.raw_node_id for node in inline.nodes}
     assert len(node_ids) == len(inline.nodes)
     for node in inline.nodes:
@@ -277,7 +272,6 @@ def test_a_requested_drive_url_that_is_a_folder(
     }
 
 
-# The mock's drive 0 has no organizer, so its listing is not complete.
 @pytest.mark.parametrize("drive_index,covered", [(0, False), (1, True)])
 @pytest.mark.usefixtures("small_calls")
 def test_folders_with_a_shared_drive_and_a_my_drive(
@@ -501,11 +495,8 @@ def test_pruning_lists_folder_files_edited_during_the_listing(
     def edit_during_listing(
         self: parallel_listing.ParallelDriveLister, shard: ListingShard
     ) -> object:
-        # Before the first page, so no page token spans the edit.
         with lock:
             if not edited:
-                # The mock gives the edit the current time, after the window
-                # end.
                 time.sleep(0.01)
                 edited.extend(
                     own_mock_drive.client.post(
@@ -542,7 +533,6 @@ def test_a_serial_folder_checkpoint_is_dropped(own_mock_drive: MockDrive) -> Non
     root_id = _summary(own_mock_drive)["folder_tree_root_ids"][0]
     expected = _content_ids(own_mock_drive, root_id)
     connector = _connector(own_mock_drive, shared_folder_urls=_folder_url(root_id))
-    # main's JSON format, in the requested-target phase.
     old_json = {
         "has_more": True,
         "retrieved_folder_and_drive_ids": [],
@@ -592,8 +582,6 @@ def test_oauth_lists_exactly_a_requested_folder(
                     "cycle_shortcut": True,
                     "shortcut_to_tree": 0,
                 },
-                # In another user's My Drive and not shared with the OAuth
-                # user.
                 {"container": "my_drive", "index": 2, "depth": 1},
             ],
         }

@@ -15,7 +15,6 @@ interface LineItemButtonProps extends ContentActionProps {
   className?: string;
 }
 
-// RN port of Opal LineItemButton. No hover tooltip; select state shows as a background change.
 export function LineItemButton({
   onPress,
   href,

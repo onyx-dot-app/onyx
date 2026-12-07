@@ -548,7 +548,6 @@ def test_the_walk_lists_teams_then_channels_then_pages_and_ends(
         "B",
     ]
     assert checkpoints[1].todo_team_ids == []
-    # Both channels fit one step and have one page each, so one step ends them.
     assert checkpoints[2].active == []
     assert checkpoints[2].todo_channels == []
     assert checkpoints[2].has_more is False

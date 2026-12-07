@@ -21,7 +21,6 @@ import (
 	sdpb "github.com/onyx-dot-app/onyx/microvm/proto/sandboxd/v1"
 )
 
-// maxAuditField caps a caller-supplied string in an audit line.
 const maxAuditField = 128
 
 // Observer writes one audit line and records metrics for every call on a
@@ -50,7 +49,6 @@ func (o *Observer) ServerOptions() []grpc.ServerOption {
 	}
 }
 
-// call is what one audit line reports.
 type call struct {
 	method      string
 	passthrough bool
@@ -134,7 +132,6 @@ func (o *Observer) finish(c *call, err error, d time.Duration) {
 	o.Log.LogAttrs(context.Background(), slog.LevelInfo, "rpc", attrs...)
 }
 
-// fromMsg reads the identifying fields of a request. It reads no other field.
 func (c *call) fromMsg(msg any, tenant func(string) string) {
 	if m, ok := msg.(sandboxMsg); ok && c.sandboxID == "" {
 		c.sandboxID = clip(m.GetSandboxId())
@@ -151,8 +148,6 @@ func (c *call) fromMsg(msg any, tenant func(string) string) {
 	c.lookupTenant(tenant)
 }
 
-// fromCapture names the VM of a request that names only a spooled capture.
-// It runs before the call, which may delete the spool.
 func (c *call) fromCapture(msg any, capture func(string) (CaptureVM, bool)) {
 	m, ok := msg.(captureMsg)
 	if !ok || capture == nil || c.sandboxID != "" {
@@ -172,8 +167,6 @@ func (c *call) lookupTenant(tenant func(string) string) {
 	}
 }
 
-// observedStream reads the identifying fields of the first client message
-// (Dial's first frame names the sandbox).
 type observedStream struct {
 	grpc.ServerStream
 	c      *call
@@ -190,8 +183,6 @@ func (s *observedStream) RecvMsg(m any) error {
 	return err
 }
 
-// callerOf names the client: the SANs of its verified certificate on the
-// mTLS listener, or "unix" on the root-only Unix socket.
 func callerOf(ctx context.Context) string {
 	p, ok := peer.FromContext(ctx)
 	if !ok {
@@ -246,8 +237,6 @@ func knownMethod(known map[string]bool, name string) string {
 	return "unknown"
 }
 
-// hostAgentMethod returns the method name of "/<HostAgent service>/Method",
-// or "unknown".
 func hostAgentMethod(full string) string {
 	name, ok := strings.CutPrefix(full, "/"+pb.HostAgent_ServiceDesc.ServiceName+"/")
 	if !ok {
@@ -256,7 +245,6 @@ func hostAgentMethod(full string) string {
 	return knownMethod(hostAgentMethods, name)
 }
 
-// reasonOf returns the ErrorReason name of an agent error, or "".
 func reasonOf(err error) string {
 	if err == nil {
 		return ""
@@ -268,8 +256,6 @@ func reasonOf(err error) string {
 	return r.String()
 }
 
-// createResult classifies a Create. admitted: the call passed admission or
-// found its VM already placed, so an error is a failed start, not a refusal.
 func createResult(resp any, err error, admitted bool) string {
 	if err == nil {
 		if r, ok := resp.(*pb.CreateResponse); ok && r.GetCreated() {
@@ -286,7 +272,6 @@ func createResult(resp any, err error, admitted bool) string {
 	return metrics.CreateRefused
 }
 
-// clip bounds a caller-supplied string.
 func clip(s string) string {
 	if len(s) > maxAuditField {
 		return s[:maxAuditField]

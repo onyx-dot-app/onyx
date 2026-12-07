@@ -60,7 +60,6 @@ _NODE_KIDS_PREFIX = "sandbox_fc:node_kids:"
 _NODE_LOCK_PREFIX = "sandbox_fc:node_lock:"
 _PLACEMENT_PREFIX = "sandbox_fc:placement:"
 _NODE_ADDRESS_PREFIX = "sandbox_fc:node_address:"
-# The key id of the registration that wrote the node's address.
 _NODE_ADDRESS_KEY_PREFIX = "sandbox_fc:node_address_key:"
 _NODES_KEY = "sandbox_fc:nodes"
 _NODE_PLACEMENTS_PREFIX = "sandbox_fc:node_placements:"
@@ -105,8 +104,6 @@ class SandboxPlacement(BaseModel):
     node_id: str
     attempt: int
     generation: int
-    # Unix seconds of the last activity (wake or touch); the idle evictor
-    # reads it.
     last_active: int
 
     def fence(self) -> tuple[int, int]:
@@ -126,10 +123,7 @@ class SandboxReservation(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     attempt: int
-    # Empty until placement picks a node.
     node_id: str
-    # Random per reservation, so a compare-and-set never mistakes another
-    # caller's reservation of the same (attempt, node) for its own.
     owner: str
 
 
@@ -161,7 +155,6 @@ def register_node_signing_key(
     if not lock.acquire(blocking_timeout=_LOCK_WAIT_SECONDS):
         raise CacheLockAcquisitionError(node_id)
     try:
-        # `key_id` is global and the lock is per node, so claim it atomically.
         record = json.dumps(
             {"node": node_id, "public_key": base64.b64encode(public_key).decode()}
         )
@@ -177,7 +170,6 @@ def register_node_signing_key(
         for other in kids:
             if other == key_id:
                 continue
-            # Only shorten keys this node still owns; the id may be reclaimed.
             other_raw = shared_cache.get(_KEY_PREFIX + other)
             if other_raw is None or json.loads(other_raw)["node"] != node_id:
                 continue
@@ -375,8 +367,6 @@ def set_node_agent_address(
     that sent it (`deregister_node` checks it). Expires with the node's keys."""
     with _node_lock(shared_cache, node_id):
         if not shared_cache.exists(_NODE_ADDRESS_PREFIX + node_id):
-            # A node that comes back starts without the report time of its
-            # earlier life.
             shared_cache.delete(_NODE_LAST_REPORT_PREFIX + node_id)
             shared_cache.delete(_NODE_INFO_PREFIX + node_id)
             registration = uuid.uuid4().hex
@@ -555,7 +545,6 @@ def list_live_nodes(shared_cache: CacheBackend, now: int) -> list[RegisteredNode
 
 
 _NODE_DRAINING_PREFIX = "sandbox_fc:node_draining:"
-# About three node reports: a node that stops reporting stops draining here.
 _NODE_DRAINING_TTL_SECONDS = 60
 
 
@@ -582,12 +571,10 @@ def _prune_node(shared_cache: CacheBackend, node_id: str) -> None:
                 shared_cache.delete(_NODE_REGISTRATION_PREFIX + node_id)
                 shared_cache.set_remove(_NODES_KEY, node_id)
     except CacheLockAcquisitionError:
-        # A registration holds the lock; the next list prunes if still expired.
         pass
 
 
 def _placement_member(tenant_id: str, sandbox_id: UUID) -> str:
-    # Tenant ids match ^[A-Za-z0-9_-]+$ (the agent checks it), so "/" separates.
     return f"{tenant_id}/{sandbox_id}"
 
 

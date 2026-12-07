@@ -111,8 +111,6 @@ function useStepListScroll(isRunning: boolean) {
     const observer = new ResizeObserver(() => {
       if (runningRef.current && atEndRef.current) {
         list.scrollTop = list.scrollHeight;
-        // Recorded now, so a user scroll before the scroll event still reads
-        // as a scroll up.
         lastTopRef.current = list.scrollTop;
         return;
       }
@@ -138,10 +136,6 @@ function useStepListScroll(isRunning: boolean) {
 
   const onScroll = useCallback(() => {
     if (!list) return;
-    // Only a scroll up leaves the end: a growing step can leave the list
-    // short of its end between two follow scrolls.
-    // A row that closes at the end clamps the scroll down; that is no
-    // scroll up, so the end is checked first.
     if (distanceFromEnd(list) <= 1) {
       atEndRef.current = true;
     } else if (list.scrollTop < lastTopRef.current) {
@@ -151,8 +145,6 @@ function useStepListScroll(isRunning: boolean) {
     lastTopRef.current = list.scrollTop;
   }, [list]);
 
-  // Opening a step stops the follow until the user scrolls back to the end.
-  // Closing one at the end follows again: no scroll happens to say so.
   const reveal = useCallback(
     (id: string | null) => {
       revealIdRef.current = id;
@@ -193,17 +185,12 @@ export function RunCard<S extends RunCardStep>({
   const [isOpen, setIsOpen] = useState(
     startOpen || (isRunning && !startFolded)
   );
-  // A card that arrives while its run works rises in; a saved run's card
-  // appears at once.
   const [arrivedLive] = useState(appear && isRunning);
-  // Steps already there when the card mounts show at once; later ones rise
-  // in.
   const [initialStepIds] = useState(
     () => new Set(steps.map((step) => step.id))
   );
   const { listRef, onScroll, reveal } = useStepListScroll(isRunning);
   const { rowRef, onToggle } = useRevealOnOpen();
-  // Kept here, so each step's open state survives a fold of the card.
   const ownOpenState = useRunStepOpenState();
   const { openIds, setOpen } = sharedOpenState ?? ownOpenState;
   const stepOpenState = useMemo<RunStepOpenState>(
@@ -211,7 +198,6 @@ export function RunCard<S extends RunCardStep>({
       openIds,
       contained: true,
       setOpen: (id, open) => {
-        // The list keeps an opened step in view, and the chat the card.
         reveal(open ? id : null);
         onToggle(open);
         setOpen(id, open);
@@ -219,13 +205,10 @@ export function RunCard<S extends RunCardStep>({
     }),
     [openIds, setOpen, reveal, onToggle]
   );
-  // A card that mounts with an open step (a handover) keeps the latest one
-  // in view.
   const [initialOpenId] = useState(() => Array.from(openIds).at(-1));
   useEffect(() => {
     if (initialOpenId !== undefined) reveal(initialOpenId);
   }, [initialOpenId, reveal]);
-  // A card the user folded or opened keeps their choice.
   const userToggled = useRef(startOpen);
   const toggle = () => {
     userToggled.current = true;
@@ -233,7 +216,6 @@ export function RunCard<S extends RunCardStep>({
     setIsOpen(!isOpen);
   };
 
-  // Fold closed once text follows; fire once so a manual re-open sticks.
   const didAutoCollapse = useRef(false);
   useEffect(() => {
     if (autoCollapse && !didAutoCollapse.current) {
@@ -242,9 +224,6 @@ export function RunCard<S extends RunCardStep>({
     }
   }, [autoCollapse]);
 
-  // Open when the run becomes active again: a run that mounted settled, or a
-  // waiting card that folded under text and is reused by the first call.
-  // Only on that change, so a later fold sticks.
   const wasRunning = useRef(isRunning);
   useEffect(() => {
     if (isRunning && !wasRunning.current && !userToggled.current) {
@@ -258,7 +237,6 @@ export function RunCard<S extends RunCardStep>({
   const [startedAt, setStartedAt] = useState<number | undefined>(() =>
     isRunning ? (streamingStartTime ?? Date.now()) : undefined
   );
-  // A card that mounted settled starts its timer when its run starts here.
   useEffect(() => {
     if (isRunning && startedAt === undefined) {
       setStartedAt(streamingStartTime ?? Date.now());
@@ -268,9 +246,6 @@ export function RunCard<S extends RunCardStep>({
   const finishedSeconds =
     startedAt !== undefined ? Math.max(1, elapsedSeconds) : durationSeconds;
 
-  // A run that stopped working with no steps (e.g. a wait for the user that
-  // ended) has nothing to show. It leaves through Presence's exit, so it
-  // fades out and its height closes, instead of vanishing.
   const visible = steps.length > 0 || isRunning;
   const foldable = steps.length > 0;
 
@@ -288,16 +263,11 @@ export function RunCard<S extends RunCardStep>({
     <Presence show={visible} appear={arrivedLive} grow>
       <TimelineRoot ref={rowRef}>
         <Line
-          // Filled while open; otherwise only on hover, as a step card is.
           filled={isOpen}
           onClick={foldable ? toggle : undefined}
-          // The header's own fold button, in every state, so its step count
-          // animates as it changes and it lights up with the header.
           rightChildren={
             foldable && (
               <>
-                {/* A saved memory's tag, on the right so it never swaps the
-                    summary. Shown on a finished card while it is folded. */}
                 {summary?.memoryOperation && (
                   <Presence show={!isRunning && !isOpen} from="end" width="fit">
                     <MemoryTagWithTooltip
@@ -308,9 +278,6 @@ export function RunCard<S extends RunCardStep>({
                     />
                   </Presence>
                 )}
-                {/* The timer is plain text beside the button: a button label
-                    animates its changes, so each tick would flash. A finished
-                    run whose title says what it did keeps its time here. */}
                 <Presence
                   show={
                     isRunning
@@ -333,8 +300,6 @@ export function RunCard<S extends RunCardStep>({
                     </Text>
                   </div>
                 </Presence>
-                {/* The step count is text before the chevron, so the card's
-                    chevron lines up with its steps' chevrons. */}
                 <div className="px-(--padding-text-4)">
                   <Text
                     as="p"
@@ -351,9 +316,6 @@ export function RunCard<S extends RunCardStep>({
           expandable
           expanded={isOpen}
           expandedContent={
-            // The steps, 4px apart. A step card
-            // inside has no padding of its own, so its title lines up with
-            // the card's own title.
             <div
               ref={listRef}
               onScroll={onScroll}
@@ -362,9 +324,6 @@ export function RunCard<S extends RunCardStep>({
               <RunStepOpenContext.Provider value={stepOpenState}>
                 <Section alignItems="stretch" gap={1} height="auto">
                   {steps.map((step, index) => (
-                    // A step that streams in rises in, after the card opens
-                    // room for it. Steps already there when the card mounts
-                    // (a saved run) appear at once.
                     <Presence
                       key={step.id}
                       appear={isRunning && !initialStepIds.has(step.id)}
@@ -380,10 +339,6 @@ export function RunCard<S extends RunCardStep>({
               </RunStepOpenContext.Provider>
             </div>
           }
-          // The card's own title, the same header a hoisted run card has.
-          // It swaps when the run's state changes (working, done);
-          // while working, a new activity updates the text in place, so the
-          // shimmer never restarts.
           icon={icon}
           title={headerTitle}
           titleKey={isRunning ? "working" : "done"}

@@ -7,15 +7,15 @@ import type { JsonValue } from "@/lib/json";
  */
 export function stripMarkdownForTTS(text: string): string {
   return text
-    .replace(/\*\*/g, "") // Remove bold markers
-    .replace(/\*/g, "") // Remove italic markers
-    .replace(/__/g, "") // Remove underscore-bold markers
-    .replace(/_/g, "") // Remove underscore-italic markers
-    .replace(/`{1,3}/g, "") // Remove code markers
-    .replace(/^#{1,6}\s*/gm, "") // Remove headers (line-start only)
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1") // Convert links to just text
-    .replace(/\n+/g, " ") // Replace newlines with spaces
-    .replace(/\s+/g, " ") // Normalize whitespace
+    .replace(/\*\*/g, "")
+    .replace(/\*/g, "")
+    .replace(/__/g, "")
+    .replace(/_/g, "")
+    .replace(/`{1,3}/g, "")
+    .replace(/^#{1,6}\s*/gm, "")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/\n+/g, " ")
+    .replace(/\s+/g, " ")
     .trim();
 }
 

@@ -296,7 +296,6 @@ def test_the_walk_beats_per_page_and_per_inheriting_issue() -> None:
     ):
         list(_ops_connector().retrieve_all_slim_docs_perm_sync(callback=callback))
 
-    # One beat for the page of three, one per inheriting issue until the stop.
     assert [call.args for call in callback.progress.call_args_list] == [
         ("linear_perm_sync", 3),
         ("linear_perm_sync", 1),

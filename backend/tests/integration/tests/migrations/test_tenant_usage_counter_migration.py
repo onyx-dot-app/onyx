@@ -99,7 +99,6 @@ def _counters(
 
 
 def test_copies_each_non_zero_amount_into_a_calendar_row(engine: Engine) -> None:
-    # The float column drifts: 10,000 adds of 0.01 read back like this.
     _insert_week(engine, LAST_WEEK, 100.00000000001425, 0, 3, LAST_WEEK_UPDATED)
     _insert_week(engine, THIS_WEEK, 1840.5, 210_000, 0, None)
     _insert_week(engine, EMPTY_WEEK, 0, 0, 0, None)
@@ -108,7 +107,6 @@ def test_copies_each_non_zero_amount_into_a_calendar_row(engine: Engine) -> None
         database="postgres", config_name="alembic", revision=COUNTER_REVISION
     )
 
-    # The ends match the periods the server reads.
     last_week_end = current_calendar_period(LAST_WEEK).end
     this_week_end = current_calendar_period(THIS_WEEK).end
     assert _counters(engine) == {
@@ -140,7 +138,6 @@ def test_copies_each_non_zero_amount_into_a_calendar_row(engine: Engine) -> None
     with engine.connect() as conn:
         assert conn.scalar(text("SELECT count(*) FROM tenant_usage")) == 3
 
-    # A rollback drops the new table and keeps the old one.
     downgrade_postgres(
         database="postgres", config_name="alembic", revision=PREVIOUS_REVISION
     )
@@ -162,7 +159,6 @@ def test_copied_rows_end_with_the_configured_period(
         conn.execute(text("DELETE FROM tenant_usage"))
     _insert_week(engine, THIS_WEEK, 50, 0, 0, None)
 
-    # The setting a deployment would change. The migration reads it when it runs.
     monkeypatch.setattr("shared_configs.configs.USAGE_LIMIT_WINDOW_SECONDS", one_day)
     monkeypatch.setattr("onyx.db.usage.USAGE_LIMIT_WINDOW_SECONDS", one_day)
     upgrade_postgres(

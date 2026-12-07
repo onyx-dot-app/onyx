@@ -32,7 +32,6 @@ from scripts.tenant_cleanup.no_bastion_cleanup_utils import (
     find_worker_pod,
 )
 
-# Splits the still-active tenants in the report. Never affects eligibility.
 RECENT_ACTIVITY_DAYS = 30
 
 
@@ -42,7 +41,6 @@ def collect_tenant_data(
     """Run the understand_tenants script on the data plane pod."""
     print(f"\nCollecting tenant data from data plane pod {pod_name}...")
 
-    # Get the path to the understand_tenants script
     script_dir = Path(__file__).parent
     understand_tenants_script = script_dir / "on_pod_scripts" / "understand_tenants.py"
 
@@ -51,7 +49,6 @@ def collect_tenant_data(
             f"understand_tenants.py not found at {understand_tenants_script}"
         )
 
-    # Copy script to pod
     print("Copying script to pod...")
     cmd_cp = [
         "kubectl",
@@ -64,7 +61,6 @@ def collect_tenant_data(
 
     subprocess.run(cmd_cp, check=True, capture_output=True)
 
-    # Execute script on pod
     print("Executing script on pod (this may take a while)...")
     cmd_exec = ["kubectl", "exec", pod_name]
     if context:
@@ -73,11 +69,9 @@ def collect_tenant_data(
 
     result = subprocess.run(cmd_exec, capture_output=True, text=True, check=True)
 
-    # Show progress messages from stderr
     if result.stderr:
         print(result.stderr, file=sys.stderr)
 
-    # Parse JSON from stdout
     try:
         tenant_data = json.loads(result.stdout)
         print(f"Successfully collected data for {len(tenant_data)} tenants")
@@ -94,7 +88,6 @@ def collect_control_plane_data_from_pod(
     """Collect control plane data by running a query on a control plane pod."""
     print(f"\nCollecting control plane data from pod {pod_name}...")
 
-    # Create a script to query the control plane database
     query_script = """
 import json
 import os
@@ -139,7 +132,6 @@ with engine.connect() as conn:
     print(json.dumps(rows, default=str))
 """
 
-    # Write the script to a temp file
     script_path = "/tmp/query_control_plane.py"
 
     print("  Creating control plane query script on pod...")
@@ -152,7 +144,6 @@ with engine.connect() as conn:
 
     subprocess.run(cmd_write, check=True, capture_output=True)
 
-    # Execute the script on the pod
     print("  Executing control plane query on pod...")
     cmd_exec = ["kubectl", "exec", pod_name]
     if context:
@@ -161,7 +152,6 @@ with engine.connect() as conn:
 
     result = subprocess.run(cmd_exec, capture_output=True, text=True, check=True)
 
-    # Parse JSON output
     try:
         control_plane_data = json.loads(result.stdout)
         print(
@@ -186,7 +176,6 @@ def analyze_tenants(
     print(f"{'=' * 80}")
     print(f"Total tenants analyzed: {len(tenants)}\n")
 
-    # Create a lookup dict for control plane data by tenant_id
     control_plane_lookup = {}
     for row in control_plane_data:
         tenant_id = row.get("tenant_id")
@@ -194,17 +183,15 @@ def analyze_tenants(
         if tenant_id:
             control_plane_lookup[tenant_id] = tenant_status
 
-    # Calculate cutoff dates
     recent_days = min(RECENT_ACTIVITY_DAYS, inactive_days)
     now = datetime.now(timezone.utc)
     recent_cutoff = now - timedelta(days=recent_days)
     inactive_cutoff = now - timedelta(days=inactive_days)
 
-    # Categorize tenants into 4 groups
     gated_inactive = []
     gated_activity_middle = []
     gated_activity_recent = []
-    everyone_else = []  # All other tenants
+    everyone_else = []
 
     for tenant in tenants:
         tenant_id = tenant.get("tenant_id")
@@ -213,7 +200,6 @@ def analyze_tenants(
         is_gated = tenant_status == "GATED_ACCESS"
         last_activity_time = get_last_activity_time(tenant)
 
-        # Categorize
         if is_gated:
             if last_activity_time is None or last_activity_time <= inactive_cutoff:
                 gated_inactive.append(tenant)
@@ -224,7 +210,6 @@ def analyze_tenants(
         else:
             everyone_else.append(tenant)
 
-    # Calculate document counts for each group
     gated_inactive_docs = sum(t.get("num_documents", 0) for t in gated_inactive)
     gated_middle_docs = sum(t.get("num_documents", 0) for t in gated_activity_middle)
     gated_recent_docs = sum(t.get("num_documents", 0) for t in gated_activity_recent)
@@ -271,12 +256,10 @@ def analyze_tenants(
     )
     print(f"\nTotal documents across all tenants: {total_docs:,}")
 
-    # Top 100 tenants by document count
     print("\n" + "=" * 80)
     print("TOP 100 TENANTS BY DOCUMENT COUNT")
     print("=" * 80)
 
-    # Sort all tenants by document count
     sorted_tenants = sorted(
         tenants, key=lambda t: t.get("num_documents", 0), reverse=True
     )
@@ -301,7 +284,6 @@ def analyze_tenants(
             else "Never"
         )
 
-        # Determine group
         if tenant_status == "GATED_ACCESS":
             if last_activity_time is not None:
                 if last_activity_time <= inactive_cutoff:
@@ -319,7 +301,6 @@ def analyze_tenants(
             f"{idx:<6} {tenant_id:<45} {num_docs:>12,} {num_users:>8} {last_activity_str:<13} {group}"
         )
 
-    # Summary stats for top 100
     top_100_docs = sum(t.get("num_documents", 0) for t in top_100)
 
     print("\n" + "-" * 110)
@@ -328,24 +309,20 @@ def analyze_tenants(
         f"Percentage of all documents: {(top_100_docs / total_docs * 100) if total_docs > 0 else 0:.2f}%"
     )
 
-    # Additional insights
     print("\n" + "=" * 80)
     print("ADDITIONAL INSIGHTS")
     print("=" * 80)
 
-    # Tenants with no documents
     no_docs = [t for t in tenants if t.get("num_documents", 0) == 0]
     print(
         f"\nTenants with 0 documents: {len(no_docs):,} ({len(no_docs) / len(tenants) * 100:.2f}%)"
     )
 
-    # Tenants with no users
     no_users = [t for t in tenants if t.get("num_users", 0) == 0]
     print(
         f"Tenants with 0 users: {len(no_users):,} ({len(no_users) / len(tenants) * 100:.2f}%)"
     )
 
-    # Document distribution quartiles
     doc_counts = sorted([t.get("num_documents", 0) for t in tenants])
     if doc_counts:
         print("\nDocument count distribution:")
@@ -367,11 +344,9 @@ def find_recent_tenant_data() -> tuple[list[dict[str, Any]] | None, str | None]:
     if not tenant_data_files:
         return None, None
 
-    # Sort by modification time, most recent first
     tenant_data_files.sort(key=lambda p: p.stat().st_mtime, reverse=True)
     most_recent = tenant_data_files[0]
 
-    # Check if file is less than 7 days old
     file_age = datetime.now().timestamp() - most_recent.stat().st_mtime
     seven_days_in_seconds = 7 * 24 * 60 * 60
 
@@ -396,7 +371,6 @@ def find_recent_tenant_data() -> tuple[list[dict[str, Any]] | None, str | None]:
 
 
 def main() -> None:
-    # Parse command-line arguments
     parser = argparse.ArgumentParser(
         description="Analyze tenant data WITHOUT bastion access - control plane and data plane are separate clusters"
     )
@@ -428,7 +402,6 @@ def main() -> None:
         parser.error("--inactive-days must be at least 1")
 
     try:
-        # Step 1: Check for recent tenant data (< 7 days old) unless --skip-cache is set
         tenant_data = None
         cached_file = None
 
@@ -442,23 +415,19 @@ def main() -> None:
             if args.skip_cache:
                 print("\n⚠ Skipping cache (--skip-cache flag set)")
 
-            # Find data plane worker pod
             print("\n" + "=" * 80)
             print("CONNECTING TO DATA PLANE CLUSTER")
             print("=" * 80)
             data_plane_pod = find_worker_pod(args.data_plane_context)
 
-            # Collect tenant data from data plane
             tenant_data = collect_tenant_data(data_plane_pod, args.data_plane_context)
 
-            # Save raw data to file with timestamp
             timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
             output_file = f"tenant_data_{timestamp}.json"
             with open(output_file, "w") as f:
                 json.dump(tenant_data, f, indent=2, default=str)
             print(f"\n✓ Raw data saved to: {output_file}")
 
-        # Step 2: Collect control plane data from control plane cluster
         print("\n" + "=" * 80)
         print("CONNECTING TO CONTROL PLANE CLUSTER")
         print("=" * 80)
@@ -467,16 +436,13 @@ def main() -> None:
             control_plane_pod, args.control_plane_context
         )
 
-        # Step 3: Analyze the data and get gated tenants without recent activity
         inactive_tenants = analyze_tenants(
             tenant_data, control_plane_data, args.inactive_days
         )
 
-        # Step 4: Export to CSV (sorted by num_documents descending)
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         csv_file = f"gated_tenants_inactive_{args.inactive_days}d_{timestamp}.csv"
 
-        # Sort by num_documents in descending order
         sorted_tenants = sorted(
             inactive_tenants,
             key=lambda t: t.get("num_documents", 0),

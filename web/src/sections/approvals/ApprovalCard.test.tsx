@@ -36,13 +36,10 @@ describe("pending", () => {
 
     const trigger = screen.getByRole("button", { name: header });
     expect(trigger).toHaveAttribute("aria-expanded", "true");
-    // Screen readers hear the deadline too.
     expect(trigger).toHaveAccessibleName(/Approve by \d{1,2}:\d{2}\s?[AP]M$/);
-    // The deadline sits in the header row, without seconds.
     expect(
       within(trigger).getByText(/^Approve by \d{1,2}:\d{2}\s?[AP]M$/)
     ).toBeVisible();
-    // A single action is named only in the header.
     expect(screen.queryByText("Send message")).not.toBeInTheDocument();
     expect(screen.getAllByText("Posts a message")).toHaveLength(1);
     expect(screen.getAllByText("channel")).toHaveLength(1);
@@ -61,7 +58,6 @@ describe("pending", () => {
   });
 
   it("takes the header label with its deadline from one message", () => {
-    // A translator may reorder the headline and deadline.
     const reordered = {
       ...messages,
       common: {
@@ -160,7 +156,6 @@ describe("pending", () => {
     });
     expect(screen.getByText(description)).not.toHaveClass("truncate");
     const trigger = screen.getByRole("button", { name: header });
-    // The step above says it waits, so the visible header is the headline.
     const headline = within(trigger).getByText("Send message in Slack");
     expect(headline).not.toHaveClass("truncate");
     expect(headline.parentElement).not.toHaveClass("truncate");
@@ -178,7 +173,6 @@ describe("pending", () => {
   });
 
   it("shows the headline and payload without bidi controls", () => {
-    // U+202E reverses the text after it, so "fdp.sbeR" would read "Rebs.pdf"
     const { container } = renderCard({
       actions: [{ id: "delete", name: "Delete \u202Efdp.sbeR" }],
       appName: undefined,

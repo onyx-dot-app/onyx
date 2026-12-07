@@ -51,7 +51,6 @@ func TestMaxVMsKVM(t *testing.T) {
 		t.Fatalf("NodeInfo max_vms: %v %v", ni, err)
 	}
 
-	// 1. cap+1 Creates at once: the starting VMs hold their slots.
 	errs := make([]error, limit+1)
 	var wg sync.WaitGroup
 	for i := range errs {
@@ -77,7 +76,6 @@ func TestMaxVMsKVM(t *testing.T) {
 		t.Fatalf("burst admitted %d of %d, want %d", admitted, limit+1, limit)
 	}
 
-	// 2. A Create at the cap is refused and starts nothing.
 	_, err = c.Create(ctx, req(newUUID()))
 	wantReason(t, "create at the cap", err, pb.ErrorReason_CAPACITY_VM_SLOTS)
 	if md := reasonMetadata(err); md["max_vms"] != fmt.Sprint(limit) || md["vm_count"] != fmt.Sprint(limit) {
@@ -100,7 +98,6 @@ func TestMaxVMsKVM(t *testing.T) {
 		t.Fatalf("NodeInfo vm_count: %v %v", ni, err)
 	}
 
-	// 3. A Stop frees one slot.
 	first := l.GetVms()[0]
 	if _, err := c.Stop(ctx, &pb.StopRequest{SandboxId: first.GetSandboxId(), Attempt: first.GetAttempt(), Generation: first.GetGeneration()}); err != nil {
 		t.Fatal(err)

@@ -56,7 +56,6 @@ from onyx.utils.datetime import datetime_to_utc, is_known_timezone
 EditorMode = Literal["interval", "daily_weekly", "advanced"]
 IntervalUnit = Literal["minutes", "hours", "days"]
 
-# Pattern accepted from the UI's ``<input type="time">``. 24-hour, 0-23 / 0-59.
 _HH_MM_RE = re.compile(r"^([01]?\d|2[0-3]):([0-5]\d)$")
 
 
@@ -71,10 +70,6 @@ def _check_timezone(value: str) -> str:
 
 TimezoneName = Annotated[str, AfterValidator(_check_timezone)]
 
-
-# ---------------------------------------------------------------------------
-# Recurrence rules
-# ---------------------------------------------------------------------------
 
 _FREQS = {
     "MINUTELY": MINUTELY,
@@ -103,24 +98,19 @@ _ACCEPTED_PARTS = (
     "or YEARLY), INTERVAL, COUNT, UNTIL, BYMINUTE, BYHOUR, BYDAY, BYMONTHDAY "
     "and BYMONTH."
 )
-# dateutil weekday numbers: 0 is Monday.
 _DAY_CODES = ("MO", "TU", "WE", "TH", "FR", "SA", "SU")
 _DAY_RE = re.compile(r"^([+-]?\d{1,2})?(MO|TU|WE|TH|FR|SA|SU)$")
-# One period of each frequency with a fixed length on the wall clock.
 _PERIODS = {
     MINUTELY: timedelta(minutes=1),
     HOURLY: timedelta(hours=1),
     DAILY: timedelta(days=1),
     WEEKLY: timedelta(weeks=1),
 }
-# Evaluation looks this far ahead. A rule with no fire in this window has no
-# future fire. Ten years holds each rule on a date, also February 29.
 _HORIZON = timedelta(days=3653)
 _NO_RUN_IN_WINDOW = (
     "The schedule has no run in the next 10 years. Onyx looks 10 years ahead."
 )
 _ONE_TIME_PASSED = "The time of this one-time schedule has passed. Ask for a new time."
-# A larger COUNT would make the save time grow with the count.
 _MAX_COUNT = 1000
 
 
@@ -134,8 +124,6 @@ class RuleLine(BaseModel):
     freq: int
     interval: int = 1
     count: int | None = None
-    # A naive UNTIL is a local time of the task zone; an aware one (UTC, "Z")
-    # is an instant.
     until: datetime | None = None
     bymonth: tuple[int, ...] = ()
     bymonthday: tuple[int, ...] = ()
@@ -269,7 +257,6 @@ def parse_rrule(text: str) -> Recurrence:
         for rule in rules:
             _dateutil_rule(rule, dtstart, dtstart + _HORIZON, dtstart.second)
     except ValueError as e:
-        # dateutil rejects a rule whose BY parts can never match.
         raise ValueError(_NO_RUN_IN_WINDOW) from e
     return Recurrence(dtstart=dtstart, lines=tuple(rules))
 
@@ -369,8 +356,6 @@ def _line_fires(
     day = max(floor.date(), start_day)
     while datetime.combine(day, time()) <= until:
         days_in_month = calendar.monthrange(day.year, day.month)[1]
-        # An ordinal counts in the month, or in the year for a yearly rule
-        # with no BYMONTH.
         in_year = line.freq == YEARLY and not line.bymonth
         position = day.timetuple().tm_yday if in_year else day.day
         length = (
@@ -411,8 +396,6 @@ def _line_fires(
             day_end = min(day_start + timedelta(days=1, microseconds=-1), until)
             if line.freq in (MINUTELY, HOURLY):
                 step = _PERIODS[line.freq] * line.interval
-                # Start at the grid point at or before the search floor, so a
-                # search late in the day does not step through its earlier fires.
                 anchor = max(day_start, floor)
                 aligned = (
                     dtstart + step * ((anchor - dtstart) // step)
@@ -440,8 +423,6 @@ def _line_fires(
                     if fire > floor and fire >= max(dtstart, day_start):
                         yield fire
             except ValueError as e:
-                # dateutil finds while it steps that the BY parts of a minute
-                # or hour rule never match.
                 raise ValueError(_NO_RUN_IN_WINDOW) from e
         day += timedelta(days=1)
 
@@ -537,8 +518,6 @@ def next_fires(
     recurrence, zone = _on_clock(parse_rrule(rrule_text), timezone)
     after = datetime_to_utc(after)
     local_after = after.astimezone(zone).replace(tzinfo=None)
-    # A local time that the clock skips maps on the offset before the change,
-    # so a fire soon after a change can have a local time before local_after.
     local_floor = min(
         local_after,
         (after - timedelta(days=1)).astimezone(zone).replace(tzinfo=None)
@@ -547,9 +526,6 @@ def next_fires(
     fires: list[datetime] = []
     if n <= 0:
         return fires
-    # A local time that the clock skips maps later by the size of the change,
-    # so its instant can come after that of a later local time. Each instant
-    # waits here until the local times pass its own local time.
     pending: list[datetime] = []
     for local in chain(
         _local_fires(recurrence, local_floor, local_after + _HORIZON), (None,)
@@ -560,8 +536,6 @@ def next_fires(
             local is None or pending[0].astimezone(zone).replace(tzinfo=None) <= local
         ):
             fire = heapq.heappop(pending)
-            # A local time in a repeated hour maps to its first instance,
-            # which can be before ``after``.
             if fire <= after or (fires and fire <= fires[-1]):
                 continue
             fires.append(fire)
@@ -654,8 +628,6 @@ def dispatch_fire(
     fire = dispatch - timedelta(seconds=offset_seconds(task_id))
     if next_fires(rrule_text, timezone, fire - timedelta(seconds=1), 1) == [fire]:
         return fire
-    # A clock change can map a local time to an instant on the other side of
-    # the dispatch, so compare instants.
     recurrence, zone = _on_clock(parse_rrule(rrule_text), timezone)
     local_dispatch = dispatch.astimezone(zone).replace(tzinfo=None)
     previous = [
@@ -670,11 +642,6 @@ def dispatch_fire(
     return max(previous) if previous else fire
 
 
-# ---------------------------------------------------------------------------
-# Cron conversion
-# ---------------------------------------------------------------------------
-
-
 def cron_to_rrule(cron: str, dtstart: datetime) -> str:
     """Convert a 5-field cron to a rule with the same fire times on the local
     wall clock. ``dtstart`` is a naive local time; its seconds are dropped.
@@ -682,14 +649,12 @@ def cron_to_rrule(cron: str, dtstart: datetime) -> str:
     Raises ``ValueError`` for a cron form that has no rule.
     """
     fields = cron.split()
-    # croniter reads a W day (nearest weekday) as a plain day.
     if len(fields) == 5 and "W" in fields[2].upper():
         raise ValueError("A cron day with W (nearest weekday) is not supported")
     expanded, nth_weekdays = croniter.expand(cron)
     minute, hour, monthday, month, cron_weekday = expanded
 
     def numbers(field: Sequence[int | str]) -> tuple[int, ...]:
-        # croniter keeps "*" in a list such as "0,*", which matches every value.
         if "*" in field:
             return ()
         values = {-1 if value == "l" else value for value in field}
@@ -698,10 +663,8 @@ def cron_to_rrule(cron: str, dtstart: datetime) -> str:
         return tuple(sorted(int(value) for value in values))
 
     days: set[tuple[int, int | None]] = set()
-    # croniter gives "*" for a weekday field whose days all have an ordinal.
     for day in numbers(cron_weekday) or tuple(sorted(nth_weekdays)):
         for nth in nth_weekdays.get(day) or [None]:
-            # "l" is the last such day of the month.
             ordinal = -1 if nth == "l" else nth
             if ordinal is not None and not (
                 isinstance(ordinal, int) and (1 <= ordinal <= 5 or ordinal == -1)
@@ -717,14 +680,11 @@ def cron_to_rrule(cron: str, dtstart: datetime) -> str:
         )
     minutes, hours, months = numbers(minute), numbers(hour), numbers(month)
     lines: list[RuleLine] = []
-    # Cron fires when either day restriction matches; one rule line needs
-    # both to match, so each gets its own line.
     for line_monthdays, line_days in (
         [(monthdays, ()), ((), sorted_days)]
         if monthdays and sorted_days
         else [(monthdays, sorted_days)]
     ):
-        # The coarsest FREQ that keeps each other part a short list.
         has_ordinal = any(ordinal is not None for _, ordinal in line_days)
         if line_monthdays or has_ordinal:
             day_freq = YEARLY if months else MONTHLY
@@ -733,8 +693,6 @@ def cron_to_rrule(cron: str, dtstart: datetime) -> str:
         else:
             day_freq = DAILY
         if has_ordinal:
-            # An ordinal day needs FREQ=MONTHLY or YEARLY, so the rule lists
-            # each minute and hour that the cron leaves open.
             line_minutes = minutes or tuple(range(60))
             line_hours = hours or tuple(range(24))
             freq = day_freq
@@ -759,7 +717,6 @@ def cron_to_rrule(cron: str, dtstart: datetime) -> str:
 def _cron_field(values: tuple[int, ...], low: int, high: int) -> str:
     if not values:
         return "*"
-    # A step reads well only when it covers at least three values.
     if len(values) >= 3 and values == tuple(
         range(low, high + 1, values[1] - values[0])
     ):
@@ -803,8 +760,6 @@ def rrule_to_cron(rrule_text: str) -> str | None:
         weekday_items.insert(0, _cron_field(plain_days, 0, 6))
     cron = " ".join(
         [
-            # A rule with an ordinal day lists each minute and hour that its
-            # cron leaves open.
             "*"
             if has_ordinal and first.byminute == tuple(range(60))
             else _cron_field(first.byminute, 0, 59),
@@ -859,12 +814,9 @@ def cron_schedule_rrule(
     )
 
 
-# A VEVENT with a long description fits; a longer text is not a schedule.
 CALENDAR_SCHEDULE_MAX_CHARS = 4096
-# The RRULE lines of one calendar schedule. A cron gives at most two.
 _MAX_SCHEDULE_RULES = 10
 
-# Calendar properties that describe an event and do not change its fires.
 _EVENT_PROPERTIES = frozenset(
     {
         "BEGIN",
@@ -942,8 +894,6 @@ def calendar_schedule_rrule(text: str, timezone: str, now: datetime) -> tuple[st
     elif dtstart.endswith("Z"):
         instant = _parse_local_time(dtstart[:-1], "DTSTART").replace(tzinfo=UTC)
         local = instant.astimezone(ZoneInfo(_check_timezone(timezone)))
-        # A stored start is a local time, which names the first instance of
-        # an hour that occurs two times.
         if local.fold:
             raise ValueError(
                 f"DTSTART {dtstart} is in the second instance of a local hour "
@@ -959,10 +909,6 @@ def calendar_schedule_rrule(text: str, timezone: str, now: datetime) -> tuple[st
     )
     return format_rrule(parse_rrule(text_rule)), timezone
 
-
-# ---------------------------------------------------------------------------
-# Description
-# ---------------------------------------------------------------------------
 
 _DAY_NAMES = (
     "Monday",
@@ -1007,8 +953,6 @@ _FREQ_UNITS = {
     MONTHLY: "month",
     YEARLY: "year",
 }
-# Up to this many times of day show one by one; more show as minutes and
-# hours.
 _MAX_LISTED_TIMES = 6
 
 
@@ -1107,11 +1051,6 @@ def describe_rrule(rrule_text: str, timezone: str) -> str:
     return text[0].upper() + text[1:]
 
 
-# ---------------------------------------------------------------------------
-# Editor payloads
-# ---------------------------------------------------------------------------
-
-
 class _PayloadBase(BaseModel):
     """Common config for editor payload models — reject unknown fields."""
 
@@ -1130,7 +1069,6 @@ class IntervalPayload(_PayloadBase):
 
     unit: IntervalUnit
     every: int = Field(ge=1)
-    # Required when ``unit == "days"``; other units do not use it.
     time_of_day: Annotated[str | None, AfterValidator(_validate_time_of_day)] = None
 
     @model_validator(mode="after")
@@ -1161,7 +1099,6 @@ class DailyWeeklyPayload(_PayloadBase):
         return v
 
 
-# A 5-field cron with long lists fits; a longer string is not a schedule.
 CRON_MAX_CHARS = 256
 
 
@@ -1182,7 +1119,6 @@ class AdvancedPayload(_PayloadBase):
 
 EditorPayload = IntervalPayload | DailyWeeklyPayload | AdvancedPayload
 
-# Map from the editor_mode literal to the payload model that pairs with it.
 EDITOR_PAYLOAD_MODELS: dict[EditorMode, type[_PayloadBase]] = {
     "interval": IntervalPayload,
     "daily_weekly": DailyWeeklyPayload,
@@ -1201,19 +1137,12 @@ def compile_to_rrule(payload: EditorPayload, timezone: str, now: datetime) -> st
     save time; an interval counts from it."""
     zone = ZoneInfo(timezone)
     local_now = datetime_to_utc(now).astimezone(zone).replace(tzinfo=None)
-    # A rule on the wall clock starts on the save day. Its fires before the
-    # save do not run, and a fire that a clock change moves after the save
-    # still runs.
     dtstart = local_now.replace(hour=0, minute=0, second=0, microsecond=0)
     if isinstance(payload, AdvancedPayload):
         return cron_to_rrule(payload.cron, dtstart)
     if isinstance(payload, IntervalPayload):
         line = RuleLine(freq=_INTERVAL_FREQS[payload.unit], interval=payload.every)
         if payload.unit != "days" or payload.time_of_day is None:
-            # The first fire is one interval of elapsed time after the save,
-            # so a save does not fire at once. A local time that occurs two
-            # times names no one instant, so DTSTART moves back on the same
-            # grid to one that does; fires before the save do not run.
             step = _PERIODS[line.freq] * payload.every
             first = datetime_to_utc(now).replace(second=0, microsecond=0) + step
             while (
@@ -1309,8 +1238,6 @@ def decode_editor_state(rrule_text: str, editor_mode: str) -> EditorState | None
     cron = rrule_to_cron(rrule_text)
     if cron is None:
         return None
-    # A saved rule can give a cron longer than the input limit; it is the
-    # output of the stored rule, so it skips the input checks.
     return EditorState(
         mode="advanced", payload=AdvancedPayload.model_construct(cron=cron)
     )

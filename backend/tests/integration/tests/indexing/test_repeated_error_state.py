@@ -36,10 +36,8 @@ def test_repeated_error_state_detection_and_recovery(
     This test ensures we properly wait for the required number of indexing attempts
     to fail before checking that the connector is in a repeated error state."""
 
-    # Create test document for successful response
     test_doc = create_test_document()
 
-    # First, set up the mock server to consistently fail
     error_response = {
         "documents": [],
         "checkpoint": MockConnectorCheckpoint(has_more=False).model_dump(mode="json"),
@@ -47,8 +45,6 @@ def test_repeated_error_state_detection_and_recovery(
         "unhandled_exception": "Simulated unhandled error for testing repeated errors",
     }
 
-    # Create a list of failure responses with at least the same length
-    # as NUM_REPEAT_ERRORS_BEFORE_REPEATED_ERROR_STATE
     failure_behaviors = [error_response] * (
         5 * NUM_REPEAT_ERRORS_BEFORE_REPEATED_ERROR_STATE
     )
@@ -59,7 +55,6 @@ def test_repeated_error_state_detection_and_recovery(
     )
     assert response.status_code == 200
 
-    # Create a new CC pair for testing
     cc_pair = CCPairManager.create_from_scratch(
         name=f"mock-repeated-error-{uuid.uuid4()}",
         source=DocumentSource.MOCK_CONNECTOR,
@@ -69,12 +64,9 @@ def test_repeated_error_state_detection_and_recovery(
             "mock_server_port": MOCK_CONNECTOR_SERVER_PORT,
         },
         user_performing_action=admin_user,
-        refresh_freq=60 * 60,  # a very long time
+        refresh_freq=60 * 60,
     )
 
-    # Wait for the required number of failed indexing attempts
-    # This shouldn't take long, since we keep retrying while we haven't
-    # succeeded yet
     start_time = time.monotonic()
     while True:
         index_attempts_page = IndexAttemptManager.get_index_attempt_page(
@@ -96,8 +88,6 @@ def test_repeated_error_state_detection_and_recovery(
                 "Did not get required number of failed attempts within 180 seconds"
             )
 
-        # make sure that we don't mark the connector as in repeated error state
-        # before we have the required number of failed attempts
         with get_session_with_current_tenant() as db_session:
             cc_pair_obj = get_connector_credential_pair_from_id(
                 db_session=db_session,
@@ -108,12 +98,10 @@ def test_repeated_error_state_detection_and_recovery(
 
         time.sleep(2)
 
-    # Verify we have the correct number of failed attempts
     assert len(index_attempts) == NUM_REPEAT_ERRORS_BEFORE_REPEATED_ERROR_STATE
     for attempt in index_attempts:
         assert attempt.status == IndexingStatus.FAILED
 
-    # Check if the connector is in a repeated error state
     start_time = time.monotonic()
     while True:
         with get_session_with_current_tenant() as db_session:
@@ -123,13 +111,6 @@ def test_repeated_error_state_detection_and_recovery(
             )
             assert cc_pair_obj is not None
             if cc_pair_obj.in_repeated_error_state:
-                # Pausing only happens on Cloud (multi-tenant) and the IT suite
-                # doesn't run multi-tenant.
-                # if MULTI_TENANT:
-                #     assert cc_pair_obj.status == ConnectorCredentialPairStatus.PAUSED, (
-                #         f"Expected status to be PAUSED when in repeated error state, "
-                #         f"but got {cc_pair_obj.status}"
-                #     )
                 break
 
         if time.monotonic() - start_time > 90:
@@ -139,11 +120,9 @@ def test_repeated_error_state_detection_and_recovery(
 
         time.sleep(2)
 
-    # Reset the mock server state
     response = mock_server_client.post("/reset")
     assert response.status_code == 200
 
-    # Now set up the mock server to succeed
     success_response = {
         "documents": [test_doc.model_dump(mode="json")],
         "checkpoint": MockConnectorCheckpoint(has_more=False).model_dump(mode="json"),
@@ -156,9 +135,6 @@ def test_repeated_error_state_detection_and_recovery(
     )
     assert response.status_code == 200
 
-    # Set the manual indexing trigger first (while paused), then unpause.
-    # This ensures the trigger is set before CHECK_FOR_INDEXING runs, which will
-    # prevent the connector from being re-paused when repeated error state is detected.
     CCPairManager.run_once(
         cc_pair, from_beginning=True, user_performing_action=admin_user
     )
@@ -176,7 +152,6 @@ def test_repeated_error_state_detection_and_recovery(
         user_performing_action=admin_user,
     )
 
-    # Validate the indexing succeeded
     finished_recovery_attempt = IndexAttemptManager.get_index_attempt_by_id(
         index_attempt_id=recovery_index_attempt.id,
         cc_pair_id=cc_pair.id,
@@ -184,7 +159,6 @@ def test_repeated_error_state_detection_and_recovery(
     )
     assert finished_recovery_attempt.status == IndexingStatus.SUCCESS
 
-    # Verify the document was indexed
     with get_session_with_current_tenant() as db_session:
         documents = DocumentManager.fetch_documents_for_cc_pair(
             cc_pair_id=cc_pair.id,
@@ -194,7 +168,6 @@ def test_repeated_error_state_detection_and_recovery(
     assert len(documents) == 1
     assert documents[0].id == test_doc.id
 
-    # Verify the CC pair is no longer in a repeated error state
     start = time.monotonic()
     while True:
         with get_session_with_current_tenant() as db_session:

@@ -37,28 +37,24 @@ def ensure_full_deployment_setup(
 
     tenant = tenant_id or POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 
-    # Initialize engine (noop if already initialized)
     SqlEngine.init_engine(pool_size=10, max_overflow=5)
 
-    # Avoid warm-up network calls during setup
     shared_configs_module.SKIP_WARM_UP = True
 
     token = CURRENT_TENANT_ID_CONTEXTVAR.set(tenant)
     original_cwd = os.getcwd()
-    backend_dir = Path(__file__).resolve().parents[2]  # points to 'backend'
+    backend_dir = Path(__file__).resolve().parents[2]
     os.chdir(str(backend_dir))
 
     try:
         with get_session_with_current_tenant() as db_session:
             setup_postgres(db_session)
 
-            # Initialize file store; ignore if not configured
             try:
                 get_default_file_store().initialize()
             except Exception:
                 pass
 
-        # Also ensure the index exists explicitly (no-op if already created)
         with get_session_with_current_tenant() as db_session:
             active = get_active_search_settings(db_session)
             ok = setup_document_index(

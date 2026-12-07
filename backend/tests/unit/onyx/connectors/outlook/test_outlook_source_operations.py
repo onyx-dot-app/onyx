@@ -93,9 +93,7 @@ def test_list_mailbox_users_builds_the_users_query() -> None:
     assert params["$filter"] == "accountEnabled eq true"
     assert params["$top"] == "2"
     assert "proxyAddresses" in params["$select"]
-    # An enabled user without a mail address has no mailbox to probe.
     assert [m.address for m in result.mailboxes] == [MAILBOX_ADDRESS]
-    # SMTP aliases only, never the primary or an X.500 address.
     assert result.mailboxes[0].aliases == ("al@contoso.com",)
     assert result.next_link is None
 
@@ -862,8 +860,6 @@ def test_attachment_listing_selects_records_without_bytes() -> None:
     # contentBytes must stay out of the selection or every listing carries
     # every file attachment whole.
     assert params == {"$select": "id,name,size,isInline", "$top": "3"}
-    # The limit holds even when Graph hands back more than asked, and the
-    # next page is never requested.
     assert client.get_json.call_count == 1
     assert [(a.id, a.is_file, a.is_inline) for a in result] == [
         ("att-1", True, False),
@@ -890,7 +886,6 @@ def test_attachment_download_streams_the_value_endpoint_with_a_cap() -> None:
         )
         download.assert_called_once()
         called = download.call_args.kwargs
-        # The getter is the gateway's own token fetch, called per attempt.
         assert called["get_access_token"]() == "tok"
 
     assert data == b"pdf"
@@ -952,10 +947,6 @@ def test_check_token_reports_expiry() -> None:
     assert info.expires_in == 3599
 
 
-# ---------------------------------------------------------------------------
-# calendar
-# ---------------------------------------------------------------------------
-
 WINDOW_START = datetime(2026, 1, 1, tzinfo=timezone.utc)
 WINDOW_END = datetime(2026, 12, 31, tzinfo=timezone.utc)
 
@@ -995,7 +986,6 @@ def test_calendar_delta_first_page_carries_the_window_and_preferences() -> None:
     }
     assert headers == {"Prefer": f"odata.maxpagesize=5, {EVENT_PREFERENCES}"}
     assert result.next_link == "https://graph/calendarView/delta?$skiptoken=abc"
-    # The removed row is dropped and the rest parse whole.
     assert [e.id for e in result.events] == ["evt-1", "occ-1"]
     first, occurrence = result.events
     assert first.start_at == datetime(2026, 9, 2, 14, 0, tzinfo=timezone.utc)
@@ -1030,7 +1020,6 @@ def test_calendar_delta_next_page_resends_only_the_preferences() -> None:
         None,
         {"Prefer": f"odata.maxpagesize={EVENTS_PAGE_SIZE}, {EVENT_PREFERENCES}"},
     )
-    # A delta link in place of a next link ends the round.
     assert result.events == []
     assert result.next_link is None
 
@@ -1111,7 +1100,6 @@ def test_read_any_event_asks_for_one_body_and_reads_an_empty_calendar_as_none() 
     client.get_json.return_value = page_json([])
     assert gateway.read_any_event(mailbox_id=MAILBOX_ID) is None
 
-    # Calendars.ReadBasic.All leaves the body property out altogether.
     bodyless = {k: v for k, v in event_json().items() if k != "body"}
     client.get_json.return_value = page_json([bodyless])
     withheld = gateway.read_any_event(mailbox_id=MAILBOX_ID)

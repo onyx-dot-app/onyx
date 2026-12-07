@@ -36,12 +36,10 @@ export function BotConfigCard() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const deleteModal = useCreateModal();
 
-  // Don't render anything if managed externally (Cloud or env var)
   if (isManaged) {
     return null;
   }
 
-  // Show loading while fetching initial state
   if (isLoading) {
     return (
       <Card border="solid" rounding={4}>

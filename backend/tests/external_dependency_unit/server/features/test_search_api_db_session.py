@@ -32,7 +32,6 @@ pytestmark = pytest.mark.usefixtures("tenant_context")
 @pytest.fixture
 def search_user(db_session: Session, make_test_user: MakeTestUser) -> User:
     user = make_test_user("search-db-session")
-    # Ends the fixture's transaction so the measurement starts from a free pool.
     db_session.commit()
     return user
 
@@ -41,7 +40,6 @@ def _search_app(user: User) -> FastAPI:
     app = FastAPI()
     app.include_router(search_api.router)
     app.dependency_overrides[current_user] = lambda: user
-    # Only the route's own session is under test.
     app.dependency_overrides[check_token_rate_limits] = lambda: None
     app.dependency_overrides[check_api_key_usage] = lambda: None
     return app
@@ -70,7 +68,6 @@ def test_no_connection_checked_out_during_search(
 
     with (
         patch.object(SearchTool, "search", side_effect=record_pool_state),
-        # No LLM, model server or document index runs in this test.
         patch.object(search_api, "get_default_llm", return_value=MagicMock()),
         patch.object(search_api, "get_default_document_index"),
         patch.object(search_api, "check_llm_cost_limit_for_provider"),

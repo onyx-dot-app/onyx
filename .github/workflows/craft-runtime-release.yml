@@ -1,10 +1,3 @@
-# Publishes onyxdotapp/craft-runtime on each Onyx tag, and the container
-# image (the runtime with the guest daemon) as <tag>-container. On stable, beta,
-# nightly-latest and cloud (vX.Y.Z-cloud.N) tags it also publishes the Craft
-# Firecracker images under the same tag only (no latest or semver aliases),
-# which the Helm chart defaults to:
-#   onyxdotapp/craft-fc-host-agent:<tag>
-#   onyxdotapp/craft-fc-artifacts:rootfs-<tag> (from craft-runtime:<tag>)
 name: Release Craft Runtime
 
 on:
@@ -231,7 +224,6 @@ jobs:
     secrets:
       AWS_OIDC_ROLE_ARN: ${{ secrets.AWS_OIDC_ROLE_ARN }}
 
-  # Converts the craft-runtime image that the publish job pushed.
   publish-craft-fc-rootfs:
     needs: [determine-builds, publish]
     if: needs.determine-builds.outputs.publish-craft-fc == 'true'

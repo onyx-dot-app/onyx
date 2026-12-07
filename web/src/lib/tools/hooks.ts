@@ -72,9 +72,6 @@ export function useAvailableTools() {
   };
 }
 
-// Tool preferences, permissions, and source filters belong to the chat.
-// Sending a message preserves the selection.
-
 type ToolConfiguration = Readonly<Record<number, ToolState>>;
 /** The integrations switched off, by integration id. One not listed is on. */
 type IntegrationConfiguration = Readonly<Record<number, "disabled">>;
@@ -136,20 +133,12 @@ const EMPTY_OPTIONS: ChatToolOptions = {
   preferred: null,
   internal_search_filters: null,
 };
-// The halves of the options that change together: the tool and integration
-// controls own the first, the search filters the second. A save sends only the
-// halves the user changed, so a change to one never rewrites the other.
 const OPTION_HALVES: readonly (readonly (keyof ChatToolOptions)[])[] = [
   ["allowed", "preferred"],
   ["internal_search_filters"],
 ];
 
-// One save loop per chat, shared by every composer: it sends the chat's
-// unsaved edits, then any made while that request ran, so the server ends with
-// the latest choice and requests never overlap.
 const toolOptionsSaves = new Map<string, Promise<void>>();
-// The configuration a send chose for the chat it created, picked up once by
-// the composer that moves onto that chat.
 const handedOffConfigurations = new Map<string, ChatConfiguration>();
 
 function chatKey(chatSessionId: string): string {
@@ -183,14 +172,11 @@ function withToolState(
   for (const key of Object.keys(configuration)) {
     const id = Number(key);
     if (id === toolId) continue;
-    // Preferring this tool releases whatever was preferred before it.
     if (next === "preferred" && configuration[id] === "preferred") continue;
     updated[id] = configuration[id]!;
   }
   if (next !== null) updated[toolId] = next;
 
-  // A change that changes nothing hands back what it was given. Callers read
-  // the result by identity to decide whether anything happened.
   const ids = Object.keys(updated);
   const same =
     ids.length === Object.keys(configuration).length &&
@@ -372,9 +358,7 @@ function clearConfiguration(key: string) {
   if (!store) return;
   try {
     store.removeItem(key);
-  } catch {
-    // Nothing to do; it will be overwritten or ignored.
-  }
+  } catch {}
 }
 
 function writeConfiguration(key: string, configuration: ChatConfiguration) {
@@ -383,10 +367,7 @@ function writeConfiguration(key: string, configuration: ChatConfiguration) {
   try {
     if (isNeutralConfiguration(configuration)) store.removeItem(key);
     else store.setItem(key, JSON.stringify(configuration));
-  } catch {
-    // Blocked or full. The configuration still holds for this composer; only
-    // surviving a reload is lost.
-  }
+  } catch {}
 }
 
 /** The options a chat runs with: the server's copy under unsaved edits. */
@@ -640,7 +621,6 @@ function saveToolOptionsEdits(
   const running = toolOptionsSaves.get(chatSessionId);
   if (running !== undefined) return running;
   const run = (async () => {
-    // Lets the entry below register before the first read.
     await Promise.resolve();
     try {
       for (;;) {
@@ -656,7 +636,6 @@ function saveToolOptionsEdits(
               method: "PATCH",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify(sent),
-              // A reload right after a change still delivers it.
               keepalive: true,
             }
           );
@@ -812,9 +791,6 @@ export function useToolConfiguration(
   const t = useTranslations("actions");
 
   const key = useMemo(() => {
-    // A composer for a chat that the URL does not describe says which agent it
-    // is for. The agent viewer is one: it sits over the listing, so where the
-    // user is says nothing about the chat its input bar would start.
     if (newChatWithAgentId !== undefined) {
       return `${STORAGE_PREFIX}:new:${newChatWithAgentId}`;
     }
@@ -834,11 +810,7 @@ export function useToolConfiguration(
 
   const { user } = useUser();
   const signedIn = user !== null && !user.is_anonymous_user;
-  // The integrations the user turned off for this agent. A chat that does not
-  // exist yet starts with them; a switch in any chat saves them.
   const preferences = useAgentIntegrationPreferences(signedIn);
-  // The agent whose integrations this composer reads and saves: the agent viewer
-  // names its own.
   const configAgentId = newChatWithAgentId ?? activeAgent?.id;
   const preferredOff =
     configAgentId === undefined
@@ -855,10 +827,6 @@ export function useToolConfiguration(
   }, [preferredOffKey]);
   const chatSessionId =
     newChatWithAgentId === undefined ? appPosition.chat() : null;
-  // The server's copy of an existing chat's options, undefined until its
-  // details load, and the user's edits that the server has not confirmed.
-  // The store holds both for every composer, so a remount or a chat switch
-  // never loses a choice whose save is still running.
   const savedOptions = useChatSessionStore((state) =>
     chatSessionId === null
       ? undefined
@@ -870,8 +838,6 @@ export function useToolConfiguration(
       : state.sessions.get(chatSessionId)?.toolOptionsEdits
   );
   const agentTools = activeAgent?.tools;
-  // Every integration of the agent, null until it loads. Saved options name
-  // integrations in an allow-list, so one unknown here would be left out.
   const agentIntegrationIds =
     useAgentIntegrationIds(configAgentId).integrationIds;
   const integrationIdsKey =
@@ -895,12 +861,8 @@ export function useToolConfiguration(
     configuration: ChatConfiguration;
   }>({ key: null, configuration: NEUTRAL });
 
-  // Storage is only reachable on the client, so the first paint shows neutral
-  // and this corrects it.
   useEffect(() => {
     if (key !== null && isChatKey(key)) return;
-    // Kept only until it is read: a chat that does not exist yet keeps
-    // nothing.
     setEntry({
       key,
       configuration: key === null ? NEUTRAL : readConfiguration(key),
@@ -908,8 +870,6 @@ export function useToolConfiguration(
     if (key !== null) clearConfiguration(key);
   }, [key]);
 
-  // A configuration handed to the chat a send just created becomes that
-  // chat's edits, which its composer then saves.
   useEffect(() => {
     if (
       key === null ||
@@ -934,8 +894,6 @@ export function useToolConfiguration(
     () => effectiveOptions(savedOptions, optionsEdits),
     [savedOptions, optionsEdits]
   );
-  // Until the integration catalogs load, the tools and filters come from the saved
-  // options and a send carries the saved allow-list as it is.
   const chatConfiguration = useMemo(
     () =>
       chatOptions === undefined || agentTools === undefined
@@ -978,10 +936,6 @@ export function useToolConfiguration(
       ? chatOptions.allowed
       : undefined;
 
-  // An edit in an existing chat updates the store's edits from the store's
-  // current state, so edits made back to back each see the one before.
-  // Until the chat's details load the edit is dropped: built on nothing, it
-  // would overwrite the saved choice.
   const editChat = useCallback(
     (
       change: (current: ChatConfiguration) => Partial<ChatToolOptions> | null
@@ -1038,15 +992,9 @@ export function useToolConfiguration(
         return;
       }
       setEntry((previous) => {
-        // Between a key change and its read, a write would land on NEUTRAL
-        // and then be clobbered by the read. `ready` documents that writes
-        // are dropped in that window; this is the drop.
         if (previous.key !== key) return previous;
         const current = previous.configuration;
         const tools = withToolState(current.tools, toolId, change);
-        // Asking for the state it already holds has to leave the same entry
-        // behind. A new one every time is a change to everything reading it,
-        // and a caller that writes what it reads would never settle.
         if (tools === current.tools) return previous;
         return { key, configuration: withTools(current, tools) };
       });
@@ -1090,7 +1038,6 @@ export function useToolConfiguration(
         });
         return;
       }
-      // A signed-in user's new chat reads the saved choice instead.
       if (signedIn) return;
       setEntry((previous) => {
         if (previous.key !== key) return previous;
@@ -1133,8 +1080,6 @@ export function useToolConfiguration(
     [key, editChat]
   );
 
-  // Lands before the position that follows reaches this hook, so the key
-  // change picks the configuration up.
   const handOffTo = useCallback(
     (newChatSessionId: string) =>
       handedOffConfigurations.set(chatKey(newChatSessionId), configuration),
@@ -1172,8 +1117,6 @@ export function useToolConfiguration(
       disabledToolIds: ids.filter(
         (toolId) => configuration.tools[toolId] === "disabled"
       ),
-      // An integration removed from the agent is off, so a saved action of it is
-      // not sent.
       isIntegrationEnabled: (integrationId: number) =>
         (integrationIds === null || integrationIds.includes(integrationId)) &&
         configuration.integrations[integrationId] !== "disabled",
@@ -1191,8 +1134,6 @@ export function useToolConfiguration(
                 integrationIds ?? []
               ),
       ready,
-      // The allow-list names the agent's integrations, so a send also waits
-      // for them: without them it would leave each integration out.
       optionsLoaded:
         (isChat ? chatConfiguration !== null : preferences.loaded) &&
         (activeAgent === undefined || integrationIds !== null),
@@ -1217,8 +1158,6 @@ export function useToolConfiguration(
     handOffToNewChatWith,
   ]);
 
-  // Edits in an existing chat are saved on the server at once, which decides
-  // whether the chat keeps them. Only a signed-in user saves.
   useEffect(() => {
     if (chatSessionId === null || !signedIn || optionsEdits === undefined) {
       return;

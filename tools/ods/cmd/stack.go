@@ -22,11 +22,8 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/paths"
 )
 
-// exitHook ends the process with a code after the status was printed. It
-// goes through logrus so its exit handlers run; tests replace it.
 var exitHook = func(code int) { log.StandardLogger().Exit(code) }
 
-// stackOptions holds the flags shared by the lifecycle subcommands.
 type stackOptions struct {
 	devstack.Options
 	JSON bool
@@ -102,8 +99,6 @@ func newStackLifecycleCommand(name, short string) *cobra.Command {
 				status, err = stack.Restart(ctx, provider, opts.Options)
 			}
 			if err != nil && status == nil {
-				// Setup failed before the services were reached; report the
-				// recorded phase and errors so the caller still gets a status.
 				if recorded, serr := stack.Status(); serr == nil && recorded != nil {
 					status = recorded
 				}
@@ -115,7 +110,6 @@ func newStackLifecycleCommand(name, short string) *cobra.Command {
 				log.Error(err)
 				switch {
 				case errors.Is(err, devstack.ErrLocked):
-					// The printed status is older context, not this run's result.
 					exitHook(3)
 				case status != nil && status.Phase != devstack.PhaseFailed:
 					exitHook(2)
@@ -249,8 +243,6 @@ func newStackPlanCommand() *cobra.Command {
 	return cmd
 }
 
-// openStack resolves the stack of the current worktree and its provider.
-// Shared mode is the default; flags select isolated or frontend state.
 func openStack(cmd *cobra.Command) (*devstack.Stack, *stackProvider) {
 	cwd, err := os.Getwd()
 	if err != nil {
@@ -346,8 +338,6 @@ func runStackLogs(stack *devstack.Stack, services []string, lines int, follow bo
 	return tail.Run()
 }
 
-// stackProvider runs the host-specific steps with the existing ods
-// commands: compose, env and alembic.
 type stackProvider struct {
 	stack *devstack.Stack
 }
@@ -400,14 +390,8 @@ func (p *stackProvider) AppPorts(opts devstack.Options) []devstack.PortRequest {
 	return devstack.AppPortRequests(opts)
 }
 
-// devModelServerImage is built from main, so it bundles the checkout's default
-// embedding model. The release image (`latest`) can lack it and then downloads
-// it from Hugging Face on the first embed, unauthenticated, which stalls or
-// breaks a fresh stack when the download is throttled.
 const devModelServerImage = "onyxdotapp/onyx-model-server:edge"
 
-// modelServerImageEnv pins the dev stack's model server image unless the
-// caller chose an image or an image tag.
 func modelServerImageEnv(getenv func(string) string) []string {
 	if getenv("ONYX_MODEL_SERVER_IMAGE") != "" || getenv("IMAGE_TAG") != "" {
 		return nil
@@ -429,8 +413,6 @@ func (p *stackProvider) ComposeUp(ctx context.Context, ports map[string]int, opt
 	composeOpts := &ComposeOptions{Wait: true, Infra: true, Ports: composePorts, Output: os.Stderr}
 	composeOpts.Env = modelServerImageEnv(os.Getenv)
 	if composeOpts.Env != nil {
-		// edge is a moving tag and compose reuses a cached image, so refresh
-		// it first. A failed pull (offline) keeps the cached image.
 		pull := append(baseArgs("dev", p.stack.Project), "pull", "--ignore-pull-failures",
 			"inference_model_server", "indexing_model_server")
 		if err := execDockerComposeOutput(pull, composeOpts.Env, os.Stderr); err != nil {
@@ -457,7 +439,6 @@ func (p *stackProvider) ComposeUp(ctx context.Context, ports map[string]int, opt
 	if err := runComposeTarget("dev", composeOpts, devstack.Target{Root: p.stack.Root, Project: p.stack.Project}); err != nil {
 		return err
 	}
-	// The dev stack runs the object store only.
 	return removeEnvKey(filepath.Join(p.stack.Root, ".vscode", ".env"), legacyEndpointVar)
 }
 
@@ -511,7 +492,6 @@ func (b *commandOutputTail) Write(p []byte) (int, error) {
 	return n, nil
 }
 
-// lastLines returns the last n lines of text.
 func lastLines(text string, n int) string {
 	lines := strings.Split(strings.TrimRight(text, "\n"), "\n")
 	if len(lines) > n {

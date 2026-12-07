@@ -5,12 +5,6 @@ import (
 	"strings"
 )
 
-// .env manipulation, matching install.sh's sed/grep semantics: SetVar
-// replaces every uncommented `KEY=...` line (appending when none exists),
-// SetVarUncomment additionally matches commented `# KEY=...` lines and
-// uncomments them, Var reads the first uncommented value with quotes and
-// spaces stripped.
-
 // SetVar sets KEY=value, replacing all `^KEY=` lines or appending.
 func SetVar(content, key, value string) string {
 	return setVar(content, key, value, false)
@@ -50,22 +44,15 @@ func Var(content, key string) string {
 	return ""
 }
 
-// COMPOSE_PROFILES is a list, and only one of its entries belongs to the
-// deployment mode (s3-filestore, which runs the bundled stores). The rest are the user's,
-// so mode changes add and drop that one entry instead of rewriting the value.
-
-// hasProfile reports whether a COMPOSE_PROFILES value activates profile.
 func hasProfile(list, profile string) bool {
 	return slices.Contains(profileList(list), profile)
 }
 
-// withoutProfile drops profile, keeping every other entry in its order.
 func withoutProfile(list, profile string) string {
 	kept := slices.DeleteFunc(profileList(list), func(p string) bool { return p == profile })
 	return strings.Join(kept, ",")
 }
 
-// withProfile appends profile, leaving a list that already has it untouched.
 func withProfile(list, profile string) string {
 	if hasProfile(list, profile) {
 		return list
@@ -73,8 +60,6 @@ func withProfile(list, profile string) string {
 	return strings.Join(append(profileList(list), profile), ",")
 }
 
-// profileList splits a COMPOSE_PROFILES value, dropping blanks left by an
-// empty value or a stray comma.
 func profileList(list string) []string {
 	var out []string
 	for _, p := range strings.Split(list, ",") {
@@ -92,7 +77,6 @@ func matchesKey(line, key string, matchCommented bool) bool {
 	if !matchCommented {
 		return false
 	}
-	// `^#* *KEY=`: any number of #, then spaces, then the assignment.
 	rest := strings.TrimLeft(line, "#")
 	rest = strings.TrimLeft(rest, " ")
 	return rest != line && strings.HasPrefix(rest, key+"=")

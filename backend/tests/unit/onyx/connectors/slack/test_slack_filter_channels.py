@@ -107,7 +107,6 @@ def test_exclude_nonexistent_name_is_harmless() -> None:
 
 
 def test_exclude_regex_is_full_match() -> None:
-    # "alerts" only partially matches "infra-alerts", so nothing is excluded
     result = filter_channels(
         CHANNELS,
         None,

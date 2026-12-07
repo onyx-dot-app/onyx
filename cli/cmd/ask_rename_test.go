@@ -16,8 +16,6 @@ import (
 
 const testSessionID = "11111111-2222-3333-4444-555555555555"
 
-// lockedBuffer lets the fake server read the answer written so far without
-// racing the command goroutine.
 type lockedBuffer struct {
 	mu  sync.Mutex
 	buf bytes.Buffer
@@ -35,7 +33,6 @@ func (b *lockedBuffer) String() string {
 	return b.buf.String()
 }
 
-// renameRecord is what the fake rename endpoint saw, captured under lock.
 type renameRecord struct {
 	mu            sync.Mutex
 	calls         int
@@ -57,7 +54,6 @@ func streamLine(objType string, extra map[string]any) string {
 	return string(line)
 }
 
-// newAskServer serves one streamed answer and records the rename request.
 func newAskServer(t *testing.T, rec *renameRecord, out *lockedBuffer) *httptest.Server {
 	t.Helper()
 	mux := http.NewServeMux()

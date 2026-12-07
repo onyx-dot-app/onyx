@@ -4,10 +4,6 @@ import { ContentAction, Section } from "@opal/layouts";
 import { Button, Card, Divider, Text } from "@opal/components";
 import { timeAgo } from "@opal/time";
 
-// ---------------------------------------------------------------------------
-// Props
-// ---------------------------------------------------------------------------
-
 interface ScimSyncCardProps {
   hasToken: boolean;
   isConnected: boolean;
@@ -17,10 +13,6 @@ interface ScimSyncCardProps {
   onGenerate: () => void;
   onRegenerate: () => void;
 }
-
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
 
 export default function ScimSyncCard({
   hasToken,

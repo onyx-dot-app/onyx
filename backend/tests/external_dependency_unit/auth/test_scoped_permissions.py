@@ -55,7 +55,7 @@ def _manage(db_session: Session, user: User, *groups: UserGroup) -> None:
         db_session.add(
             User__UserGroup(user_id=user.id, user_group_id=group.id, is_manager=True)
         )
-    user.is_group_manager = True  # recompute sets this cached flag in reality
+    user.is_group_manager = True
     db_session.commit()
 
 
@@ -105,7 +105,6 @@ def test_get_scoped_groups_returns_only_managed_edges(db_session: Session) -> No
         managed_a.id,
         managed_b.id,
     }
-    # non-bundle token → no scope
     assert get_scoped_groups(user, db_session, Permission.MANAGE_LLMS) == set()
 
 
@@ -133,7 +132,6 @@ def test_default_group_manager_edge_confers_no_scope(db_session: Session) -> Non
     assert get_scoped_groups(user, db_session, Permission.MANAGE_USER_GROUPS) == {
         custom.id
     }
-    # The per-group write gate is denied for the default group, allowed for the custom one.
     assert not manages_group(user, db_session, group_id=default_group.id)
     assert manages_group(user, db_session, group_id=custom.id)
 
@@ -152,24 +150,20 @@ def test_assert_global_admits_only_global(db_session: Session) -> None:
     manager = create_test_user(db_session, "global-gate-mgr")
     _manage(db_session, manager, _make_group(db_session))
     manager.is_group_manager = True
-    manager.effective_permissions = []  # SCOPED for a bundle token, no global grant
+    manager.effective_permissions = []
 
-    # SCOPED → rejected even on a bundle token they "reach" at the route.
     with pytest.raises(OnyxError):
         assert_global(manager, permission=Permission.MANAGE_DOCUMENT_SETS)
 
-    # NONE → rejected.
     plain = create_test_user(db_session, "global-gate-plain")
     plain.effective_permissions = []
     with pytest.raises(OnyxError):
         assert_global(plain, permission=Permission.MANAGE_DOCUMENT_SETS)
 
-    # GLOBAL holder → passes.
     holder = create_test_user(db_session, "global-gate-holder")
     holder.effective_permissions = [Permission.MANAGE_DOCUMENT_SETS.value]
     assert_global(holder, permission=Permission.MANAGE_DOCUMENT_SETS)
 
-    # Admin → passes any token.
     admin = create_test_user(db_session, "global-gate-admin", is_admin=True)
     assert_global(admin, permission=Permission.MANAGE_DOCUMENT_SETS)
 
@@ -204,14 +198,13 @@ def test_assert_within_scope_manager_invariants(
     db_session: Session,
 ) -> None:
     manager = create_test_user(db_session, "gate2-mgr")
-    manager.effective_permissions = []  # scoped only, no global token
+    manager.effective_permissions = []
     managed = _make_group(db_session)
     unmanaged = _make_group(db_session)
     _manage(db_session, manager, managed)
 
     perm = Permission.MANAGE_DOCUMENT_SETS
 
-    # happy path: private, all groups managed, ≥1 group
     assert_within_scope(
         manager,
         db_session,
@@ -221,7 +214,6 @@ def test_assert_within_scope_manager_invariants(
         is_non_public=True,
     )
 
-    # out-of-scope group (capture-by-reassign) → reject
     with pytest.raises(OnyxError):
         assert_within_scope(
             manager,
@@ -232,7 +224,6 @@ def test_assert_within_scope_manager_invariants(
             is_non_public=True,
         )
 
-    # detach to zero groups → reject
     with pytest.raises(OnyxError):
         assert_within_scope(
             manager,
@@ -243,7 +234,6 @@ def test_assert_within_scope_manager_invariants(
             is_non_public=True,
         )
 
-    # non-private resource → reject
     with pytest.raises(OnyxError):
         assert_within_scope(
             manager,
@@ -258,10 +248,9 @@ def test_assert_within_scope_manager_invariants(
 def test_assert_within_scope_fails_closed_on_empty_scope(
     db_session: Session,
 ) -> None:
-    # SCOPED but manages nothing → empty scope → reject even a well-formed request
     user = create_test_user(db_session, "gate2-noscope")
     user.effective_permissions = []
-    user.is_group_manager = True  # flag set, but no manager edges
+    user.is_group_manager = True
     with pytest.raises(OnyxError):
         assert_within_scope(
             user,
@@ -279,12 +268,11 @@ def test_assert_within_scope_classifies_each_permission(
     """A user may hold one bundle token globally and another only via manager
     scope; GATE 2 classifies each permission independently."""
     user = create_test_user(db_session, "gate2-mixed")
-    user.effective_permissions = [Permission.MANAGE_AGENTS.value]  # global agents only
+    user.effective_permissions = [Permission.MANAGE_AGENTS.value]
     managed = _make_group(db_session)
     unmanaged = _make_group(db_session)
     _manage(db_session, user, managed)
 
-    # manage:agents held globally → scope ignored, even an out-of-scope group passes
     assert_within_scope(
         user,
         db_session,
@@ -294,7 +282,6 @@ def test_assert_within_scope_classifies_each_permission(
         is_non_public=True,
     )
 
-    # manage:connectors only via scope → out-of-scope group rejected
     with pytest.raises(OnyxError):
         assert_within_scope(
             user,
@@ -305,7 +292,6 @@ def test_assert_within_scope_classifies_each_permission(
             is_non_public=True,
         )
 
-    # manage:connectors within managed scope → allowed
     assert_within_scope(
         user,
         db_session,
@@ -344,7 +330,6 @@ def test_within_managed_scope_clause_selects_right_rows(db_session: Session) -> 
     assert private_mixed not in editable
     assert private_no_group not in editable
 
-    # non-manager → empty scope → nothing editable
     plain = create_test_user(db_session, "clause-plain")
     plain_clause = within_managed_scope_clause(
         resource_id_col=DocumentSet.id,
@@ -400,8 +385,6 @@ def test_within_managed_scope_clause_handles_enum_privateness(
 def test_within_managed_scope_clause_includes_sync_cc_pairs(
     db_session: Session,
 ) -> None:
-    # A manager manages the PRIVATE *and* SYNC cc_pairs in their groups, never
-    # PUBLIC — so the cc_pair caller passes access_type != PUBLIC (not == PRIVATE).
     manager = create_test_user(db_session, "clause-sync-mgr")
     managed = _make_group(db_session)
     _manage(db_session, manager, managed)
@@ -607,7 +590,6 @@ def test_each_gate_records_its_refusal(
     ]
     assert all(e["outcome"] == "denied" for e in events)
     assert all(e["actor"]["email"] == manager.email for e in events)
-    # Only the per-group gate has a single resource to name.
     assert events[0]["resource_id"] == str(unmanaged.id)
     assert events[1]["resource_id"] is None
 
@@ -645,7 +627,6 @@ def test_every_refusal_is_recorded(
 
     refuse(first.id)
     refuse(second.id)
-    # Indistinguishable from the first at this gate, but a distinct attempt.
     refuse(first.id)
 
     events = events_for(caplog, "permission.denied")

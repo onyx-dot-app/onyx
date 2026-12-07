@@ -54,7 +54,6 @@ pytestmark = pytest.mark.skipif(
 SELECTABLE_BY_NAME = {
     spec.model_name: spec for spec in selectable_embedding_model_specs()
 }
-# Comma-separated exact model names, run in this order. The last one stays live.
 _MODEL_NAMES = os.environ.get("ONYX_EMBEDDING_E2E_MODELS", "").split(",")
 TARGETS = [
     SELECTABLE_BY_NAME[name.strip()] for name in _MODEL_NAMES if name.strip()
@@ -67,8 +66,6 @@ LEGACY_SELF_HOSTED = [
 SWAP_TIMEOUT_SECONDS = float(
     os.environ.get("ONYX_EMBEDDING_E2E_TIMEOUT_SECONDS", "3600")
 )
-# A cloud target is probed before the API accepts it, and the first query after
-# a swap can load the new model on the model server.
 HTTP_TIMEOUT = httpx.Timeout(900.0, connect=10.0)
 
 # (content, query). Each query is a paraphrase with little word overlap, so only
@@ -108,7 +105,6 @@ FACTS: list[tuple[str, str]] = [
 @pytest.fixture(scope="module", autouse=True)
 def _live_api_server() -> Generator[None, None, None]:
     """Point the shared Manager client at the target stack."""
-    # The Managers fall back to port 8080, the port of the normal dev stack.
     if (
         API_SERVER_PORT == "8080"
         and os.environ.get("ONYX_EMBEDDING_E2E_ALLOW_PORT_8080") != "true"
@@ -134,7 +130,6 @@ def admin() -> DATestUser:
             email=os.environ["ONYX_E2E_ADMIN_EMAIL"],
             password=os.environ["ONYX_E2E_ADMIN_PASSWORD"],
             headers=dict(GENERAL_HEADERS),
-            # login_as_user sets the real values from /me.
             is_admin=False,
             is_active=True,
         )
@@ -169,11 +164,9 @@ def seeded_facts(admin: DATestUser) -> Generator[None, None, None]:
         CCPairManager.wait_for_indexing_completion(
             cc_pair=cc_pair, after=started, user_performing_action=admin
         )
-        # Fails before the first switch if the stack has no EE search API.
         DocumentSearchManager.search_documents(FACTS[0][1], admin, hybrid_alpha=1.0)
         yield
     finally:
-        # The deletion task removes the seeded documents.
         CCPairManager.delete(cc_pair, user_performing_action=admin)
 
 
@@ -253,7 +246,6 @@ def test_legacy_target_is_rejected(
         settings_overrides=_target_settings(legacy),
     )
     if response.is_success:
-        # Do not leave a re-index to a legacy model running.
         ReindexPortManager.cancel_reindex(admin)
     assert response.json().get("error_code") == OnyxErrorCode.INVALID_INPUT.code, (
         response.text
@@ -261,8 +253,6 @@ def test_legacy_target_is_rejected(
 
 
 def test_same_model_reindex_is_accepted(admin: DATestUser) -> None:
-    # An empty consent list: the API refuses the re-index if it would delete
-    # connectors (INVALID status), so the suite never deletes them.
     ReindexPortManager.wait_for_reindex_accepted(
         admin, acknowledged_wont_port_cc_pair_ids=[]
     )
@@ -284,7 +274,6 @@ def test_switch_to_model(spec: EmbeddingModelSpec, admin: DATestUser) -> None:
     try:
         current = _wait_for_swap(original_index_name, admin)
     except BaseException:
-        # Do not leave a failed re-index running on the stack.
         ReindexPortManager.cancel_reindex(admin)
         raise
     assert (current["model_name"], current["model_dim"]) == (
@@ -292,7 +281,6 @@ def test_switch_to_model(spec: EmbeddingModelSpec, admin: DATestUser) -> None:
         spec.model_dim,
     )
 
-    # The new index and the model server can take a short time to settle.
     deadline = time.monotonic() + 60
     missed = _missed_queries(admin)
     while missed and time.monotonic() < deadline:

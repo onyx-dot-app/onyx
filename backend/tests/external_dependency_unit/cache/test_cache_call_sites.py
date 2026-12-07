@@ -60,7 +60,6 @@ def test_claims_store_keeps_one_snapshot_per_provider(cache: CacheBackend) -> No
         ttl = cache.ttl(key)
         assert 0 < ttl <= login_claims_capture._IDP_CLAIMS_TTL_SECONDS
 
-        # A corrupt value reads as empty, and the next login replaces it.
         cache.set(key, "not json")
         assert store.snapshots(key) == {}
         store.store(key, "openid", '{"n": 4}')
@@ -85,7 +84,6 @@ def test_invite_limiter_checks_every_bucket_before_it_counts(
         assert cache.get(tenant_key) == b"4"
         assert 0 < cache.ttl(admin_min_key) <= 60
 
-        # The admin/day bucket rejects, so the tenant bucket before it stays at 4.
         with pytest.raises(OnyxError):
             enforce_invite_rate_limit(cache, admin, num_invites=2, tenant_id=tenant)
         assert cache.get(tenant_key) == b"4"
@@ -94,7 +92,6 @@ def test_invite_limiter_checks_every_bucket_before_it_counts(
 
         enforce_invite_rate_limit(cache, admin, num_invites=1, tenant_id=tenant)
         assert cache.get(admin_day_key) == b"5"
-        # The limiter released its lock: another holder can take it now.
         probe = cache.lock(invite_rate_limit._LOCK_KEY, timeout=1)
         assert probe.acquire(blocking=False)
         probe.release()

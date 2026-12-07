@@ -276,8 +276,6 @@ func (r *settingsResource) Configure(_ context.Context, req resource.ConfigureRe
 	r.client = clientFromResourceConfigure(req, resp)
 }
 
-// patchBodyFromPlan builds the sparse PATCH body: exactly the non-null
-// (managed) plan attributes, so unmanaged fields are never touched.
 func patchBodyFromPlan(plan settingsResourceModel) map[string]any {
 	body := map[string]any{}
 	if !plan.MaximumChatRetentionDays.IsNull() {
@@ -352,8 +350,6 @@ func patchBodyFromPlan(plan settingsResourceModel) map[string]any {
 	return body
 }
 
-// refreshSettingsModel refreshes managed (non-null) attributes for drift
-// detection; unmanaged ones stay null, computed ones always refresh.
 func refreshSettingsModel(model *settingsResourceModel, server *client.Settings) {
 	if !model.MaximumChatRetentionDays.IsNull() {
 		model.MaximumChatRetentionDays = types.Float64PointerValue(server.MaximumChatRetentionDays)
@@ -436,9 +432,6 @@ func refreshSettingsModel(model *settingsResourceModel, server *client.Settings)
 	model.OpenSearchIndexingEnabled = types.BoolValue(server.OpenSearchIndexingEnabled)
 }
 
-// apply PATCHes the managed attributes, then GETs to populate computed
-// attributes. patched reports whether the write landed, so callers persist
-// state even when only the read-back fails.
 func (r *settingsResource) apply(ctx context.Context, plan settingsResourceModel) (settingsResourceModel, bool, error) {
 	if body := patchBodyFromPlan(plan); len(body) > 0 {
 		if err := r.client.PatchSettings(ctx, body); err != nil {
@@ -449,8 +442,6 @@ func (r *settingsResource) apply(ctx context.Context, plan settingsResourceModel
 	plan.ID = types.StringValue(settingsResourceID)
 	applied, err := r.client.GetSettings(ctx)
 	if err != nil {
-		// Computed attributes are unknown in the plan; null them so the
-		// partial result is storable. The next Read refreshes them.
 		plan.ApplicationStatus = types.StringNull()
 		plan.Tier = types.StringNull()
 		plan.EEFeaturesEnabled = types.BoolNull()
@@ -471,12 +462,8 @@ func (r *settingsResource) apply(ctx context.Context, plan settingsResourceModel
 	return plan, true, nil
 }
 
-// supportedLanguages mirrors SupportedLanguage (backend/onyx/db/enums.py).
 var supportedLanguages = []string{"en", "es", "pt", "fr", "de", "ja", "zh", "ko", "ar"}
 
-// settingsMissingOnServer lists the managed settings that the server did not
-// return. Older servers ignore unknown PATCH fields, so this is how a
-// setting that is too new for the server shows.
 func settingsMissingOnServer(plan settingsResourceModel, server *client.Settings) []string {
 	var missing []string
 	if !plan.DefaultLanguage.IsNull() && server.DefaultLanguage == nil {
@@ -494,7 +481,6 @@ func settingsMissingOnServer(plan settingsResourceModel, server *client.Settings
 	return missing
 }
 
-// settingsErrorDetail augments tier-gating errors with an actionable hint.
 func settingsErrorDetail(err error) string {
 	var apiErr *client.APIError
 	if errors.As(err, &apiErr) && apiErr.ErrorCode == "FEATURE_NOT_AVAILABLE" {
@@ -516,7 +502,6 @@ func (r *settingsResource) Create(ctx context.Context, req resource.CreateReques
 		if !patched {
 			return
 		}
-		// The PATCH landed; set state so the change is tracked.
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }
@@ -556,8 +541,6 @@ func (r *settingsResource) Update(ctx context.Context, req resource.UpdateReques
 }
 
 func (r *settingsResource) Delete(ctx context.Context, _ resource.DeleteRequest, resp *resource.DeleteResponse) {
-	// Resetting workspace-wide settings to factory defaults on destroy would
-	// be a far larger blast radius than removing one resource warrants.
 	resp.Diagnostics.AddWarning(
 		"Onyx settings left unchanged",
 		"onyx_settings was removed from Terraform state, but the live workspace settings were NOT "+

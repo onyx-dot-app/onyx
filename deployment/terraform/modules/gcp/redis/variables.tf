@@ -31,7 +31,6 @@ variable "network_id" {
   }
 }
 
-# BASIC is one node: a restart or zone failure flushes every queued Celery task.
 variable "tier" {
   type        = string
   description = "STANDARD_HA keeps a replica in a second zone with automatic failover. BASIC is a single node."
@@ -43,8 +42,6 @@ variable "tier" {
   }
 }
 
-# Memorystore accepts 1 to 300 GiB on both tiers. 5 is the smallest size with
-# committed-use pricing and the closest to the AWS module's cache.m5.large.
 variable "memory_size_gb" {
   type        = number
   description = "Instance memory in GiB"
@@ -56,7 +53,6 @@ variable "memory_size_gb" {
   }
 }
 
-# Onyx runs Redis 7 in every other deployment path, so older engines are not offered.
 variable "redis_version" {
   type        = string
   description = "Redis engine version"
@@ -68,12 +64,6 @@ variable "redis_version" {
   }
 }
 
-# On by default, as in the AWS module. TLS can only be chosen at creation, so
-# toggling it replaces the instance and loses its data; the secure default has
-# to be right on day one. Onyx then needs REDIS_SSL=true and port 6378. To
-# verify the server, mount server_ca_certs with REDIS_SSL_CA_CERTS and set
-# REDIS_SSL_CERT_REQS=required, or Onyx's default of "none" encrypts without
-# checking who it is talking to.
 variable "transit_encryption_enabled" {
   type        = bool
   description = "Serve TLS on port 6378 instead of plaintext on 6379. Changing this replaces the instance."
@@ -93,16 +83,12 @@ variable "maxmemory_policy" {
     error_message = "maxmemory_policy must be one of: noeviction, allkeys-lru, allkeys-lfu, allkeys-random, volatile-lru, volatile-lfu, volatile-random, volatile-ttl."
   }
 
-  # Celery broker keys carry no TTL, so the volatile-* policies never touch
-  # them. An allkeys-* policy evicts queued tasks under memory pressure.
   validation {
     condition     = !startswith(var.maxmemory_policy, "allkeys-")
     error_message = "allkeys-* policies evict Celery broker keys, which have no TTL, and silently drop queued tasks. Use a volatile-* policy or noeviction."
   }
 }
 
-# RDB works on both tiers. On STANDARD_HA the snapshot runs on the replica, and
-# it is what survives the loss of both nodes.
 variable "persistence_enabled" {
   type        = bool
   description = "Take RDB snapshots so a full node loss restores from the last snapshot instead of starting empty"
@@ -142,8 +128,6 @@ variable "maintenance_start_hour" {
   }
 }
 
-# Null lets Memorystore choose an unused /29 from the Private Service Access
-# range. Set it to the name of an allocated range to pin where the instance lands.
 variable "reserved_ip_range" {
   type        = string
   description = "Name of the Private Service Access range to place the instance in. Null lets Memorystore choose."
@@ -170,7 +154,6 @@ variable "labels" {
   }
 }
 
-# --- Alerts ------------------------------------------------------------------
 
 variable "enable_alerts" {
   type        = bool
@@ -222,9 +205,6 @@ variable "cpu_threshold_percent" {
   }
 }
 
-# Memorystore fixes maxclients at 65000 and does not allow a change, so the
-# default is 80% of that. Onyx opens up to REDIS_POOL_MAX_CONNECTIONS (128) per
-# process per pool, so a large Celery fleet reaches this sooner than expected.
 variable "connected_clients_threshold" {
   type        = number
   description = "Connected clients before alerting. Memorystore caps connections at 65000."

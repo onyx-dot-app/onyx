@@ -24,7 +24,6 @@ def test_failures_send_the_scan_back_to_the_top() -> None:
 
     assert not progress.completed
     assert progress.cursor is None
-    # Cleared, so the next pass is judged on its own failures.
     assert progress.failed_document_ids == []
     assert progress.passes == 1
 
@@ -35,6 +34,5 @@ def test_the_pass_count_is_bounded() -> None:
     )
     _finish_pass(progress)
 
-    # Terminal, and the ids stay on the record for the error log to name.
     assert progress.completed
     assert progress.failed_document_ids == ["doc-2"]

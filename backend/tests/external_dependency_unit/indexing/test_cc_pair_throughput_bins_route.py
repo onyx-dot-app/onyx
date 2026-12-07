@@ -31,7 +31,6 @@ from tests.external_dependency_unit.indexing_helpers import (
 )
 
 _WIDTH = timedelta(minutes=30)
-# Off every 30-minute boundary, so the window's end rounds up to 14:00.
 _NOW = datetime(2026, 1, 1, 13, 47, 12, tzinfo=timezone.utc)
 _WINDOW_END = datetime(2026, 1, 1, 14, tzinfo=timezone.utc)
 _WINDOW_START = _WINDOW_END - timedelta(hours=24)
@@ -164,18 +163,13 @@ def test_ac3_ac5_each_slice_names_its_runs_and_an_empty_slice_is_empty(
         for s in response.slices
     ]
     assert len(runs) == 48
-    # Resolved and also superseded by the success at 30. The newest-failure test
-    # pins resolution alone.
     assert runs[10] == {resolved_failure.id: (IndexingStatus.FAILED, True)}
-    # The newer success supersedes it, so it is no open failure.
     assert runs[20] == {superseded_failure.id: (IndexingStatus.FAILED, True)}
     assert runs[30] == {succeeded.id: (IndexingStatus.SUCCESS, False)}
     assert runs[35] == {open_failure.id: (IndexingStatus.FAILED, False)}
-    # A running run is in every slice from its start to the slice holding now.
     assert running.id not in runs[39]
     for index in range(40, 48):
         assert runs[index] == {running.id: (IndexingStatus.IN_PROGRESS, False)}
-    # A slice with no run is empty.
     assert runs[5] == {}
     assert response.slices[5].runs == []
     assert response.docs_indexed[5] == 0
@@ -189,7 +183,6 @@ def test_an_admin_resolved_newest_failure_is_resolved(
     make_index_attempt(
         db_session, cc_pair, IndexingStatus.SUCCESS, _in_slice(10, 5), _in_slice(10, 20)
     )
-    # The newest settled run, so nothing supersedes it.
     newest_failure = make_index_attempt(
         db_session, cc_pair, IndexingStatus.FAILED, _in_slice(20, 5), _in_slice(20, 20)
     )
@@ -233,7 +226,6 @@ def test_ac6_a_request_without_bins_keeps_the_flat_fields(
 
     assert len(response.docs_indexed) == 72
     assert sum(response.docs_indexed) == 9
-    # The flat fields keep their values beside ``slices``.
     assert [(run.started, run.ended, run.status) for run in response.runs] == [
         (started, finished, IndexingStatus.SUCCESS)
     ]

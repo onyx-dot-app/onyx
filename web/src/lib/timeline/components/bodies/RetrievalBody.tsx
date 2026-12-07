@@ -70,9 +70,6 @@ export function RetrievalBody({
     results !== null && (compact || results.length > 0 || queries.length > 0);
   const resultList = results ?? [];
   const hiddenResults = Math.max(0, resultList.length - visibleResults);
-  // Chips shown on the first render show at once (saved history). Chips
-  // shown later, from "+ n more" or a result that streams in, open their
-  // space and rise in. Chips hidden behind "+ n more" were not shown.
   const [initialQueryCount] = useState(() =>
     Math.min(queries.length, INITIAL_QUERIES_TO_SHOW)
   );
@@ -86,8 +83,6 @@ export function RetrievalBody({
   );
 
   return (
-    // 0.25rem between the queries, "Read" and the results, and between the
-    // labels in each row.
     <Section alignItems="stretch" gap={1} height="auto">
       {!compact &&
         (queries.length > 0 ? (
@@ -128,7 +123,6 @@ export function RetrievalBody({
       )}
 
       {showResults && (
-        // The shimmer swaps out for the first results; later ones grow in.
         <Presence.Swap
           swapKey={
             resultList.length > 0 ? "results" : isComplete ? "none" : "loading"

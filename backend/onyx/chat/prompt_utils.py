@@ -137,7 +137,6 @@ def build_chat_reminder(
         return context.persona_task_prompt
     reminder_text = context.persona_task_prompt
     parts = [part for result in results for part in tool_result_parts(result)]
-    # Only suggest opening URLs when this agent has the tool.
     if (
         not any(part.tool_name == ImageGenerationTool.NAME for part in parts)
         and context.open_url_reminder is not None
@@ -173,7 +172,6 @@ def combine_chat_instructions(
     replace_base_system_prompt: bool,
 ) -> str | None:
     if replace_base_system_prompt:
-        # The agent instructions already appear in the system message.
         return project_instructions or None
     if project_instructions and agent_instructions:
         return (
@@ -364,9 +362,6 @@ def calculate_reserved_tokens(
 
     custom_agent_prompt = persona_system_prompt or ""
 
-    # The built-in tools and the family's sandbox tools carry their usage
-    # guidance in their descriptions, so the estimate counts the longest
-    # description of each.
     sandbox = SANDBOX_TOOLS[tool_family]
     guided_tool_descriptions = (
         SearchTool.DESCRIPTION,
@@ -385,10 +380,8 @@ def calculate_reserved_tokens(
         " ".join([custom_agent_prompt, fake_system_prompt, *guided_tool_descriptions])
     )
 
-    # Calculate total token count for files in the last message
     file_token_count = 0
     if files:
-        # Extract user_file_id from each file descriptor
         user_file_ids: list[UUID] = []
         for file in files:
             uid = file.get("user_file_id")
@@ -397,7 +390,6 @@ def calculate_reserved_tokens(
             try:
                 user_file_ids.append(UUID(uid))
             except (TypeError, ValueError, AttributeError):
-                # Skip invalid user_file_id values
                 continue
         if user_file_ids:
             file_token_count = calculate_user_files_token_count(
@@ -419,11 +411,6 @@ def build_reminder_message(
     if is_last_cycle:
         reminder += "\n\n" + LAST_CYCLE_CITATION_REMINDER
     if include_citation_reminder:
-        # Keep citation guidance here so the system prompt stays stable across steps.
-        # reminder_text may already carry the guidance when the task prompt
-        # authored a {{CITATION_GUIDANCE}} tag — don't emit it twice. The tag
-        # only injects REQUIRE_CITATION_GUIDANCE, so COVERAGE is appended
-        # unconditionally.
         if REQUIRE_CITATION_GUIDANCE.strip() not in reminder:
             reminder += "\n\n" + REQUIRE_CITATION_GUIDANCE
         reminder += "\n\n" + ANSWER_COVERAGE_GUIDANCE
@@ -505,8 +492,6 @@ def build_user_information_prompt(user_memory_context: UserMemoryContext | None)
                 )
             )
 
-    # Language sits before Preferences so an explicit preference wins over the hint.
-    # Every prompt carries one line, so the model never infers whether a language was set.
     sections.append(
         build_language_section(
             user_memory_context.user_info.language if user_memory_context else None
@@ -575,19 +560,11 @@ def build_system_prompt(
     if include_user_info:
         system_prompt += "\n" + build_user_information_prompt(user_memory_context)
 
-    # Append citation guidance after company context if placeholder was not present
     if should_append_citation_guidance:
         system_prompt += REQUIRE_CITATION_GUIDANCE
         system_prompt += ANSWER_COVERAGE_GUIDANCE
 
-    # Guidance that spans tools; each tool's own guidance is in its
-    # description. The search guidance covers every search tool, so it has no
-    # heading and opens the tools section, followed by URL reading after a web
-    # search, the sandbox tools' lines and the code mode section. The
-    # environment section, the only text that names one chat, ends the prompt.
     leading: list[str] = []
-    # The sandbox tools' names as the prompt calls them: the file tools, in
-    # the tool order, and the command tool; and the chat's working directory.
     edit_names: list[str] = []
     shell_name: str | None = None
     workdir: str | None = None
@@ -601,17 +578,14 @@ def build_system_prompt(
         ]
         if all_guidance_sandbox:
             sandbox = SANDBOX_TOOLS[all_guidance_family]
-            # Program function names, the longer ones.
             edit_names = [
                 f"`{TOOLS_NAMESPACE}.{tool.tool_name(sandbox.shell)}`"
                 for tool in sandbox.tools
                 if tool.rank is ToolRank.FILE_EDIT
             ]
             shell_name = f"`{TOOLS_NAMESPACE}.{sandbox.shell.name}`"
-            # A working directory as long as every chat's.
             workdir = session_workspace(UUID(int=0))
     elif tools:
-        # Inner tools are functions of a code mode program, not direct tools.
         tools = callable_tools(tools)
         if any(isinstance(tool, (SearchTool, WebSearchTool)) for tool in tools):
             leading.append(TOOL_DESCRIPTION_SEARCH_GUIDANCE)
@@ -640,7 +614,6 @@ def build_system_prompt(
             ),
             None,
         )
-        # The sandbox tools of an agent share one turn.
         if sandbox_tools:
             workdir = sandbox_tools[0].turn.workdir
     if edit_names:
@@ -668,8 +641,6 @@ def build_system_prompt(
     return system_prompt
 
 
-# The contents of one step's search results after deduplication, by the
-# tool call ID and content of each of those results.
 SearchPassageCache = dict[tuple[tuple[str, str], ...], tuple[str, ...]]
 
 
@@ -685,7 +656,6 @@ def _deduplicated_contents(results: list[ToolResultMessage]) -> tuple[str, ...]:
         try:
             passages = SearchPassages.model_validate_json(message.content)
         except ValidationError:
-            # Search metadata can accompany unstructured or historical tool output.
             logger.debug(
                 "Search result has no structured passages: %s", message.tool_call_id
             )
@@ -758,7 +728,6 @@ def prepare_prompt(
     """Assemble prompt messages without changing the input messages. Pass the
     agent's `search_passage_cache` so that each step's search results are
     deduplicated once."""
-    # Each message is a shallow copy; nested payloads stay shared and read-only.
     history = [message.model_copy() for message in messages]
     _deduplicate_search_passages(history, search_passage_cache)
     for message in history:
@@ -776,7 +745,6 @@ def prepare_prompt(
     if custom_agent_prompt is not None:
         result.append(custom_agent_prompt.model_copy())
     if agent_instructions is not None:
-        # Keep shared instructions ahead of the fixed agent-role block for prefix caching.
         result.append(SystemMessage(content=agent_instructions))
     if context_files and (context_files.file_texts or context_files.image_files):
         result.append(
@@ -799,8 +767,6 @@ def prepare_prompt(
             )
         )
 
-    # Tool-dependent file notices change between rounds, so keep them after
-    # the stable history and before the reminder, outside the cacheable prefix.
     if context_files and context_files.file_metadata_for_tool:
         result.append(
             _create_file_tool_metadata_message(
@@ -859,7 +825,6 @@ def _create_file_tool_metadata_message(
             "read sections of any file. You MUST pass the file_id UUID (not the "
             "filename) to read_file:"
         ]
-        # The UUID is only meaningful to read_file, so it is listed only here.
         lines.extend(
             f'- file_id="{meta.file_id}" filename="{meta.filename}" (~{meta.approx_char_count:,} chars)'
             for meta in file_metadata
@@ -875,7 +840,6 @@ def _create_file_tool_metadata_message(
     lines = []
     remaining = file_metadata
     if SearchTool.NAME in offered:
-        # Only indexed files can be found by search; the rest fall through.
         searchable = [meta for meta in file_metadata if meta.indexed]
         remaining = [meta for meta in file_metadata if not meta.indexed]
         if searchable:
@@ -887,7 +851,6 @@ def _create_file_tool_metadata_message(
             lines.extend(_entries(searchable))
 
     if remaining and offered & SHELL_TOOL_NAMES:
-        # A sandbox chat copies its uploads, project and agent files into the VM.
         lines.append(
             "These files are attached but too large to include in full. They "
             f"are in the sandbox under {CHAT_FILES_DIR}/ (the file name has a "

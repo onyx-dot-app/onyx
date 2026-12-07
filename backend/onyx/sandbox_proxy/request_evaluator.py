@@ -74,8 +74,6 @@ def _matches(
 ) -> list[tuple[Integration, IntegrationMatchTarget, RequestMatch]]:
     matches: list[tuple[Integration, IntegrationMatchTarget, RequestMatch]] = []
     for integration, target in candidates:
-        # An error blocks the request: skipping the integration could let a
-        # broader one claim it with its own credential.
         if target.load_error is not None:
             raise OnyxError(OnyxErrorCode.INVALID_INPUT, target.load_error)
         match = get_kind_handler(integration.kind).match_request(
@@ -200,7 +198,6 @@ class IntegrationRequestEvaluator(RequestEvaluator):
 
 
 def _request_payload(request: http.Request) -> dict[str, Any]:
-    # The engine leaves `payload` empty — evaluators own raw content + type.
     decoded = _decode_body(
         request.raw_content or b"",
         (request.headers.get("content-type") or "").lower(),
@@ -217,20 +214,15 @@ def _decode_body(body: bytes, content_type: str) -> dict[str, Any] | None:
             return None
         if isinstance(decoded, dict):
             return decoded
-        # A batched GraphQL POST (the canonical multi-action case) is a JSON
-        # array at the top level. Wrap so the FE's dict-keyed payload view
-        # still surfaces the queries.
         if isinstance(decoded, list):
             return {"batch": decoded}
         return None
 
     if "application/x-www-form-urlencoded" in content_type:
         try:
-            # The card shows an empty field: it can clear a value.
             raw = parse_qs(body.decode("utf-8"), keep_blank_values=True)
         except UnicodeDecodeError:
             return None
-        # Collapse parse_qs's list-per-key to match the JSON shape.
         return {
             key: (values[0] if len(values) == 1 else values)
             for key, values in raw.items()

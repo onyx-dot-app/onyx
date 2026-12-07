@@ -4,13 +4,11 @@ import "@testing-library/jest-dom";
 import userEvent from "@testing-library/user-event";
 import { InputMultiComboBox } from "./components";
 
-// Mock createPortal for dropdown rendering
 jest.mock("react-dom", () => ({
   ...jest.requireActual("react-dom"),
   createPortal: (node: React.ReactNode) => node,
 }));
 
-// Mock scrollIntoView which is not available in jsdom
 Element.prototype.scrollIntoView = jest.fn();
 
 const mockOptions = [
@@ -44,7 +42,6 @@ describe("InputMultiComboBox", () => {
 
       const row = screen.getByRole("option", { name: /Kiwi/ });
       expect(row).toHaveAttribute("aria-selected", "true");
-      // The free-form row precedes the option set.
       expect(screen.getAllByRole("option")[0]).toBe(row);
     });
 

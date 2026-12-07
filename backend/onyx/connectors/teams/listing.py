@@ -79,7 +79,6 @@ def _add_prefer_header(request: RequestOptions) -> None:
     """
     if not hasattr(request, "headers") or request.headers is None:
         request.headers = {}
-    # Add header to handle properly encoded ampersands in filters
     request.headers["Prefer"] = "legacySearch=false"
 
 
@@ -90,9 +89,7 @@ def _team_page_query(
     if odata_filter is None:
         query = graph_client.teams.get().top(50)
     else:
-        # Graph accepts only 'eq' operators in this filter.
         query = graph_client.teams.get().filter(odata_filter)
-    # Works around a Graph issue with ampersands in filters.
     query.before_execute(lambda req: _add_prefer_header(request=req))
     if next_url:
         query.before_execute(partial(_update_request_url, next_url=next_url))
@@ -119,12 +116,9 @@ def collect_all_teams(
     teams: list[Team] = []
     next_url: str | None = None
 
-    # No names means every team, which is what the connector form promises, so
-    # the plain listing is paged to its end with no name to stop on.
     every_team = not requested
     _, safe_names, problematic_names = _can_use_odata_filter(requested)
 
-    # Determine filtering strategy based on Microsoft Graph limitations
     if every_team:
         logger.info("No teams configured, listing every team")
         use_client_side_filtering = True
@@ -135,11 +129,9 @@ def collect_all_teams(
             "All requested team names contain special characters (&, (, )) which require client-side filtering. Using basic /teams endpoint with pagination. Teams: %s",
             problematic_names,
         )
-        # Use unfiltered query with pagination limit to avoid fetching too many teams
         use_client_side_filtering = True
         odata_filter = None
     elif problematic_names and safe_names:
-        # Mixed scenario - need to fetch more teams to find the problematic ones
         logger.info(
             "Mixed team types: will use client-side filtering for all. Safe names: %s, Special char names: %s",
             safe_names,
@@ -148,12 +140,10 @@ def collect_all_teams(
         use_client_side_filtering = True
         odata_filter = None
     else:
-        # All names are safe - use OData filtering
         logger.info("Using OData filtering for all requested teams: %s", safe_names)
         use_client_side_filtering = False
         odata_filter = _build_simple_odata_filter(safe_names)
 
-    # Track pagination to avoid fetching too many teams for client-side filtering
     max_pages = 200
     page_count = 0
 
@@ -169,7 +159,6 @@ def collect_all_teams(
                 method_name="collect_all_teams",
             )
         except (ClientRequestException, ValueError) as e:
-            # If OData filter fails, fall back to client-side filtering
             if not use_client_side_filtering and odata_filter:
                 logger.warning(
                     "OData filter failed: %s. Falling back to client-side filtering.", e
@@ -180,7 +169,6 @@ def collect_all_teams(
                 next_url = None
                 page_count = 0
                 continue
-            # If client-side approach also fails, re-raise
             logger.error("Teams query failed: %s", e)
             raise
 
@@ -191,7 +179,6 @@ def collect_all_teams(
         )
         teams.extend(filtered_teams)
 
-        # For client-side filtering, check if we found all requested teams or hit page limit
         if use_client_side_filtering and not every_team:
             page_count += 1
             found_team_names = {
@@ -199,7 +186,6 @@ def collect_all_teams(
             }
             requested_set = set(requested or [])
 
-            # Log progress every 10 pages to avoid excessive logging
             if page_count % 10 == 0:
                 logger.info(
                     "Searched %s pages, found %s matching teams so far",
@@ -207,7 +193,6 @@ def collect_all_teams(
                     len(found_team_names),
                 )
 
-            # Stop if we found all requested teams or hit the page limit
             if requested_set.issubset(found_team_names):
                 logger.info("Found all requested teams after %s pages", page_count)
                 break
@@ -227,8 +212,6 @@ def collect_all_teams(
             raise ValueError(
                 f"The next request url field should be a string, instead got {type(team_collection._next_request_url)}"
             )
-        # Listing every team has no name to stop on, so a page that points back
-        # at itself would be read for ever.
         if team_collection._next_request_url == next_url:
             raise RuntimeError(f"Graph repeated a page of teams: {next_url}")
 
@@ -241,7 +224,6 @@ def _normalize_team_name(name: str) -> str:
     """Normalize team name for flexible matching."""
     if not name:
         return ""
-    # Convert to lowercase and strip whitespace for case-insensitive matching
     return name.lower().strip()
 
 
@@ -253,37 +235,28 @@ def _matches_requested_team(
     Uses flexible matching to handle slight variations in team names.
     """
     if not requested or not team_display_name:
-        return (
-            not requested
-        )  # If no teams requested, match all; if no name, don't match
+        return not requested
 
     normalized_team_name = _normalize_team_name(team_display_name)
 
     for requested_name in requested:
         normalized_requested = _normalize_team_name(requested_name)
 
-        # Exact match after normalization
         if normalized_team_name == normalized_requested:
             return True
 
-        # Flexible matching - check if team name contains all significant words
-        # This helps with slight variations in formatting
         team_words = set(normalized_team_name.split())
         requested_words = set(normalized_requested.split())
 
-        # If the requested name has special characters, split on those too
         for char in ["&", "(", ")"]:
             if char in normalized_requested:
-                # Split on special characters and add words
                 parts = normalized_requested.replace(char, " ").split()
                 requested_words.update(parts)
 
-        # Remove very short words that aren't meaningful
         meaningful_requested_words = {
             word for word in requested_words if len(word) >= 3
         }
 
-        # Check if team name contains most of the meaningful words
         if (
             meaningful_requested_words
             and len(meaningful_requested_words & team_words)
@@ -318,9 +291,6 @@ def _filter_team(
     expiration = props.get("expirationDateTime")
     deleted = props.get("deletedDateTime")
 
-    # We just check for the existence of those two fields, not their actual dates.
-    # This is because if these fields do exist, they have to have occurred in the past, thus making them already
-    # expired / deleted.
     return not expiration and not deleted
 
 
@@ -336,7 +306,6 @@ def get_team_by_id(
     if not team_collection:
         raise ValueError(f"No team with {team_id=} was found")
     elif team_collection.has_next:
-        # shouldn't happen, but catching it regardless
         raise RuntimeError(f"Multiple teams with {team_id=} were found")
 
     return team_collection[0]
@@ -348,8 +317,6 @@ def collect_all_channels_from_team(
     if not team.id:
         raise RuntimeError(f"The {team=} has an empty `id` field")
 
-    # `get_all` follows the collection's pages itself. The argument is needed
-    # because of incorrect type definitions in the `office365` library.
     channel_collection = execute_query_with_retry(
         lambda: team.channels.get_all(page_loaded=lambda _: None),
         method_name="collect_all_channels_from_team",

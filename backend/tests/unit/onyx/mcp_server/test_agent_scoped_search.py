@@ -146,7 +146,6 @@ async def test_unknown_agent_error_stays_small_for_large_tenants(
 
     assert "renamed or removed" in payload["error"]
     assert "agents" in payload["error"]
-    # The point of the cap: no agent name is enumerated at this size.
     assert not any(entry["name"] in payload["error"] for entry in stub.agents)
 
 
@@ -240,8 +239,6 @@ async def test_inventory_failure_errors(stub: _Stub) -> None:
     payload = await _search_error(query="anything", source_types=["github"])
 
     assert payload["results"] == []
-    # Not a _FilterError: the caller supplied nothing wrong, so it surfaces
-    # through the tool's generic handler rather than as filter feedback.
     assert "Document search failed" in payload["error"]
     assert "500" in payload["error"]
     assert stub.search_requests == []

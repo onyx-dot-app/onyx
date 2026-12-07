@@ -80,17 +80,13 @@ _SSO_GUIDE_LINK = (
     "authorizing-a-personal-access-token-for-use-with-saml-single-sign-on"
 )
 _OWNER_FIELDS = frozenset({"repo_owner"})
-# The config fields each check's result reads, see ``config_fields``.
 _REPOSITORY_FIELDS = _OWNER_FIELDS | {"repositories"}
 _DOCUMENT_TYPE_FIELDS = frozenset({"include_prs", "include_issues", "include_files"})
 _ERROR_DETAIL_CHARS = 300
-# GitHub's text when a SAML organization has not authorized the token.
 _SAML_TEXT = "saml enforcement"
 _EMPTY_REPOSITORY_STATUS = 409
 _PRIVATE_REPOSITORY_SCOPE = "repo"
-# Repositories a branch check reads in all-repositories mode.
 _SAMPLE_REPOSITORIES = 5
-# Items a check lists to count them: one page.
 _COUNT_LIMIT = 100
 
 _TOKEN_ACCESS_HINT = (
@@ -107,8 +103,6 @@ _REPOSITORY_CHECK_IDS = (
 )
 _COLLABORATORS_CHECK_ID = "github_repository_collaborators"
 _MEMBERS_CHECK_ID = "github_organization_members"
-# check_id to the checks it runs after, in run order. The two repository
-# checks are alternatives: only one applies to a config.
 _DEPENDS_ON: dict[str, tuple[str, ...]] = {
     "github_token_scopes": (_AUTH_CHECK_ID,),
     _OWNER_CHECK_ID: (_AUTH_CHECK_ID,),
@@ -121,9 +115,6 @@ _DEPENDS_ON: dict[str, tuple[str, ...]] = {
     "github_repository_visibility": _REPOSITORY_CHECK_IDS,
     _COLLABORATORS_CHECK_ID: _REPOSITORY_CHECK_IDS,
     _MEMBERS_CHECK_ID: _REPOSITORY_CHECK_IDS,
-    # Not the collaborators and members checks: one of them finds nothing to
-    # test when the repositories are all private or all internal, and the
-    # emails check still reads the users of the other.
     "github_user_emails": _REPOSITORY_CHECK_IDS,
 }
 
@@ -251,8 +242,6 @@ def _raise_for_api_error(
             description=not_found_row.description if not_found_row else None,
         ) from error
     if status == 422:
-        # GitHub rejected the request itself (e.g. a bad state filter); index
-        # attempts send the same request.
         raise ConnectorValidationError(
             f"GitHub rejected the request (HTTP 422): {_detail(error)}",
             summary="GitHub rejected the request",
@@ -712,8 +701,6 @@ class _ConfiguredRepositoriesCheck(_GitHubCheck):
                 problems.append((name, e))
                 continue
             try:
-                # Index attempts read the root directory to validate the
-                # repository; a fine-grained token needs Contents for it.
                 gateway.list_root_contents(repo_full_name=repository.full_name)
             except GitHubApiError as e:
                 _raise_unless_denied(
@@ -755,7 +742,6 @@ class _ConfiguredRepositoriesCheck(_GitHubCheck):
             else ""
         )
         failure_kinds: int = sum(map(bool, (missing, denied, unreadable)))
-        # One line for each kind of failure, so the row names every repository.
         mixed_row: CheckRowText | None = (
             CheckRowText(
                 summary=f"Cannot read {len(messages)} of {len(names)} repositories",
@@ -872,9 +858,6 @@ def _target_repositories(
                 # Index attempts reject a repository whose root they cannot read.
                 gateway.list_root_contents(repo_full_name=repository.full_name)
             except GitHubApiError as e:
-                # github_configured_repositories reports a denied, missing or
-                # unreadable repository; anything else leaves this check
-                # unverified.
                 _raise_unless_denied(
                     e, denied=f"The token cannot read `{owner}/{name}`"
                 )
@@ -931,8 +914,6 @@ class _BranchCheck(_GitHubCheck):
 
     def applies(self, form_state: FormState[GithubConnectorConfig]) -> bool:
         config: GithubConnectorConfig = form_state.config
-        # Files read the branch. Index attempts also validate it for a single
-        # listed repository, with files or without.
         return _branch(config) is not None and (
             config.include_files
             or len(parse_repository_names(config.repositories)) == 1
@@ -943,7 +924,6 @@ class _BranchCheck(_GitHubCheck):
         branch: str = _branch(config) or ""
         gateway: GitHubSourceOperations = _gateway(context)
         missing: list[str] = []
-        # Every listed repository; a sample in all-repositories mode.
         limit: int = (
             len(parse_repository_names(config.repositories)) or _SAMPLE_REPOSITORIES
         )
@@ -1036,7 +1016,6 @@ class _PullRequestsCheck(_GitHubCheck):
                 )
         except GitHubApiError as e:
             if e.status_code == 404 and not isinstance(e, GitHubRateLimitError):
-                # Pull requests are turned off (e.g. a mirror); indexing skips them.
                 return CheckOutput(
                     summary=f"Pull requests are off in {repository.full_name}",
                     advisories=[
@@ -1049,7 +1028,6 @@ class _PullRequestsCheck(_GitHubCheck):
                     ],
                 )
             if is_cursor_pagination_required(e):
-                # A large listing needs cursor pagination; indexing switches to it.
                 return CheckOutput(
                     summary="Listing too large to sample",
                     advisories=[CheckAdvisory(message=_LARGE_LISTING_CAVEAT)],
@@ -1116,7 +1094,6 @@ class _IssuesCheck(_GitHubCheck):
                 )
         except GitHubApiError as e:
             if e.status_code == 404 and not isinstance(e, GitHubRateLimitError):
-                # Issues are turned off for the repository; indexing skips them.
                 return CheckOutput(
                     summary=f"Issues are off in {repository.full_name}",
                     advisories=[
@@ -1129,7 +1106,6 @@ class _IssuesCheck(_GitHubCheck):
                     ],
                 )
             if is_cursor_pagination_required(e):
-                # A large listing needs cursor pagination; indexing switches to it.
                 return CheckOutput(
                     summary="Listing too large to sample",
                     advisories=[CheckAdvisory(message=_LARGE_LISTING_CAVEAT)],
@@ -1195,7 +1171,6 @@ class _FilesCheck(_GitHubCheck):
             )
         except GitHubApiError as e:
             if e.status_code == _EMPTY_REPOSITORY_STATUS:
-                # An empty repository has no tree; indexing skips it.
                 raise InconclusiveValidationError(
                     f"`{repository.full_name}` is empty, so Onyx could not read a "
                     "file.",
@@ -1255,22 +1230,12 @@ def build_github_indexing_checks() -> list[CapabilityCheck]:
     ]
 
 
-# Permission sync. The EE registry registers these checks. Doc sync reads the
-# visibility of each repository: public repositories are public, private ones
-# map to their collaborators group, internal ones to their organization group.
-# Group sync reads the collaborators of each private repository, the members of
-# the organization of each internal repository, and the public email of each
-# user. Both map GitHub users to Onyx users by that email.
-
 _VISIBILITY_PUBLIC = "public"
 _VISIBILITY_INTERNAL = "internal"
-# Repositories a permission check reads to find private and internal ones.
 _PERMISSION_SAMPLE_REPOSITORIES = 20
 _SAMPLE_USERS = 5
-# One login past the sample tells a complete sample from a partial one.
 _USER_LISTING_LIMIT = _SAMPLE_USERS + 1
 _ORG_READ_SCOPE = "read:org"
-# Classic scopes that include another scope.
 _IMPLYING_SCOPES: dict[str, frozenset[str]] = {
     _ORG_READ_SCOPE: frozenset({"read:org", "write:org", "admin:org"}),
 }
@@ -1298,7 +1263,6 @@ def _is_private(repository: GitHubRepository) -> bool:
 
 class _RepositorySample(BaseModel):
     repositories: list[GitHubRepository]
-    # True when permission sync reads repositories the sample left out.
     cut: bool
 
 
@@ -1307,7 +1271,6 @@ def _permission_repositories(
 ) -> _RepositorySample:
     """The repositories permission sync reads, sampled. None readable is
     nothing to test: the repository checks report why."""
-    # One past the sample tells whether repositories remain unread.
     repositories: list[GitHubRepository] = _target_repositories(
         context, config, _PERMISSION_SAMPLE_REPOSITORIES + 1
     )

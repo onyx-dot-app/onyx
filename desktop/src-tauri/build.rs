@@ -1,5 +1,3 @@
-// Declaring the commands makes each one require an explicit permission, so only the
-// capabilities in capabilities/ can reach them.
 const COMMANDS: &[&str] = &[
     "check_server",
     "save_server",

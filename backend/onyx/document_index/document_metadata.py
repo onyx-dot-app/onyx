@@ -26,7 +26,6 @@ class DocumentMetadata(BaseModel):
     semantic_identifier: str
     first_link: str
     doc_updated_at: datetime | None = None
-    # Emails, not necessarily attached to users. Users may not be in Onyx.
     primary_owners: list[str] | None = None
     secondary_owners: list[str] | None = None
     from_ingestion_api: bool = False
@@ -34,10 +33,8 @@ class DocumentMetadata(BaseModel):
     external_access: ExternalAccess | None = None
     doc_metadata: dict[str, Any] | None = None
 
-    # The resolved database ID of the parent hierarchy node (folder/container).
     parent_hierarchy_node_id: int | None = None
 
-    # Opt-in pointer to the persisted raw file for this document (file_store id).
     file_id: str | None = None
 
     source_mime_type: str | None = None

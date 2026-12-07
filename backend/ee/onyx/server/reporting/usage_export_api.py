@@ -75,7 +75,6 @@ def generate_report(
     user: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> None:
-    # Validate period parameters
     if params.period_from and params.period_to:
         try:
             datetime.fromisoformat(params.period_from)

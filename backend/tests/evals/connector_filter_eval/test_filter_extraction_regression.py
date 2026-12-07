@@ -43,7 +43,6 @@ _MAX_WORKERS = 4
 class _CaseOutcome(BaseModel):
     case: ScopeEvalCase
     passed: bool
-    # The scope each attempt returned, in order (stops at the first pass).
     attempts: list[set[DocumentSource] | None]
 
 

@@ -19,7 +19,6 @@ MAX_OVERFLOW = 2
 
 @pytest_asyncio.fixture
 async def small_pool_engines() -> AsyncGenerator[tuple[Engine, AsyncEngine], None]:
-    # A short pool_timeout turns the old exhaustion hang into a fast failure.
     sync_engine = create_engine(
         build_connection_string(db_api=SYNC_DB_API),
         pool_size=POOL_SIZE,

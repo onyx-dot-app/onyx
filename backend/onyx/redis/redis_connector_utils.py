@@ -24,12 +24,10 @@ def _get_deletion_status(
         return None
 
     redis_connector = RedisConnector(tenant_id, cc_pair.id)
-    # One read of the fence, so the status and its start come from the same state.
     try:
         fence = redis_connector.delete.payload
         fenced = fence is not None
     except (UnicodeDecodeError, ValidationError):
-        # The fence is up but unreadable: the deletion runs, its start is unknown.
         fence = None
         fenced = True
     if fenced:

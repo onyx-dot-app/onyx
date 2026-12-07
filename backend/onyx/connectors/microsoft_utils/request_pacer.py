@@ -28,12 +28,7 @@ from onyx.connectors.cross_connector_utils.server_wait import bound_server_wait
 from onyx.connectors.interfaces import SourceApiLimiter
 from onyx.utils.retry_after import parse_retry_after_seconds
 
-# The one budget of an app registration. Graph and SharePoint REST calls
-# count toward the same limit.
 GRAPH_LIMITER_API = "graph"
-# The fetches of pre-authenticated download links. The link host is not
-# Graph: a fetch costs no RU, and the host throttles on its own. So these
-# fetches have a lane of their own, with its own learned rate and pause.
 DOWNLOAD_LIMITER_API = "download"
 
 USER_AGENT_HEADER = "User-Agent"
@@ -47,21 +42,13 @@ _SERVER_WAIT_SOURCE = "microsoft_graph"
 class MicrosoftCall(str, Enum):
     """The call types that Microsoft gives a cost in resource units."""
 
-    # One item, site, drive or page by id or path.
     ITEM_GET = "item_get"
-    # One page of a drive delta.
     DELTA_PAGE = "delta_page"
-    # One page of a folder's children.
     CHILDREN_PAGE = "children_page"
-    # The content of one file, from Graph (`/content`).
     DOWNLOAD = "download"
-    # A fetch of a pre-authenticated download link. Not a Graph call.
     LINK_DOWNLOAD = "link_download"
-    # A Graph call that reads permissions.
     PERMISSION = "permission"
-    # A SharePoint REST call. Microsoft publishes no cost for REST.
     REST = "rest"
-    # A list page or another read with no published cost of its own.
     OTHER = "other"
 
 
@@ -72,7 +59,6 @@ RU_COSTS: dict[MicrosoftCall, int] = {
     MicrosoftCall.DOWNLOAD: 1,
     MicrosoftCall.LINK_DOWNLOAD: 0,
     MicrosoftCall.PERMISSION: 5,
-    # The start estimate: a permission read is the usual REST call.
     MicrosoftCall.REST: 5,
     MicrosoftCall.OTHER: 1,
 }
@@ -144,8 +130,6 @@ class MicrosoftRequestPacer:
 
 
 PacerSource = Callable[[], MicrosoftRequestPacer | None]
-# The pacer source of each client, so that a retry loop can report a refusal
-# from the client. A source lives only as long as its client.
 _PACER_SOURCES: weakref.WeakKeyDictionary[ClientRuntimeContext, PacerSource] = (
     weakref.WeakKeyDictionary()
 )
@@ -182,7 +166,6 @@ def sdk_client_pacer(client: ClientRuntimeContext) -> MicrosoftRequestPacer | No
 def sdk_query_pacer(query: ClientQuery | ClientObject) -> MicrosoftRequestPacer | None:
     """The pacer of the client that an SDK query runs on, if the client is
     from ``prepare_sdk_client`` and has one."""
-    # The SDK does not type the context.
     context = query.context
     if not isinstance(context, ClientRuntimeContext):
         return None

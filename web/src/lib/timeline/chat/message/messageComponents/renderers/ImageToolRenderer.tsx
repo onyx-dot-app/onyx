@@ -61,8 +61,6 @@ export const ImageToolRenderer: MessageRenderer<
   const isComplete = isToolComplete(packets);
   const isRunning = !isComplete && !stopPacketSeen;
 
-  // A final result can be empty. A call with no result packet and no error
-  // was stopped (by Stop or an interrupted code mode program) or rejected.
   const status = t("imageTool.generatingStatus.text");
   const unfinishedStatus = hasToolError(packets)
     ? t("imageTool.failedStatus.text")
@@ -74,7 +72,6 @@ export const ImageToolRenderer: MessageRenderer<
         ? t("imageTool.emptyState.text")
         : unfinishedStatus;
 
-  // The model's prompt, as it streams in before the call starts.
   const prompt = packets
     .map((packet) =>
       packet.obj.type === PacketType.TOOL_CALL_ARGUMENT_DELTA &&
@@ -86,9 +83,6 @@ export const ImageToolRenderer: MessageRenderer<
   const revisedPrompts = Array.from(
     new Set(images.map((image) => image.revised_prompt).filter(Boolean))
   );
-  // The revised prompts replace the model's once the images arrive; a
-  // provider that does not revise keeps the model's.
-  // The streaming prompt keeps one key, so it updates in place.
   const prompts =
     isRunning || revisedPrompts.length === 0
       ? prompt

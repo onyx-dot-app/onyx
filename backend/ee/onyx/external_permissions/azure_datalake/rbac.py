@@ -42,17 +42,14 @@ from onyx.connectors.exceptions import ConnectorValidationError
 BLOB_READ_DATA_ACTION = (
     "Microsoft.Storage/storageAccounts/blobServices/containers/blobs/read"
 )
-# A deny assignment's principal that stands for every principal.
 _ALL_PRINCIPALS_ID = "00000000-0000-0000-0000-000000000000"
 _MAX_SUBSCRIPTION_PAGES = 1_000
 _MAX_STORAGE_ACCOUNT_PAGES = 1_000
-# A deny principal without a type could be either, so it denies both.
 _USER_TYPES = (AzurePrincipalType.USER, None)
 _GROUP_TYPES = (AzurePrincipalType.GROUP, None)
 
 
 class ReadingAssignments(BaseModel):
-    # Assignments of a role that reads blobs, without a condition.
     assignments: list[AzureRoleAssignment]
     # Assignments of a reading role that carry a condition. Onyx cannot
     # evaluate the condition, so they grant nothing.
@@ -61,11 +58,7 @@ class ReadingAssignments(BaseModel):
 
 class RbacReaders(BaseModel):
     principals: PrincipalSet
-    # Assignments of a reading role that carry a condition. They can hide real
-    # access, so the checks report them.
     conditioned_assignment_ids: list[str]
-    # Deny assignments that block blob reads under the scope. Already applied
-    # to ``principals``; the ACL readers need them too.
     read_denies: list[AzureDenyAssignment]
 
 

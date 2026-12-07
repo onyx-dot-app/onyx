@@ -227,7 +227,6 @@ for (const theme of THEMES) {
 
         await chat.screenshotContainer(`chat-long-word-user-message-${theme}`);
 
-        // Assert the message bubble does not overflow horizontally.
         const overflows = await userMessage.evaluate((el) => {
           const bubble = el.querySelector<HTMLElement>(
             ".whitespace-break-spaces"
@@ -422,7 +421,6 @@ for (const theme of THEMES) {
           });
         }
 
-        // Sources tag is located by role+name since SourceTag has no testid.
         const sourcesButton = toolbar.getByRole("button", { name: "Sources" });
         if (await sourcesButton.isVisible()) {
           await sourcesButton.hover();
@@ -431,8 +429,6 @@ for (const theme of THEMES) {
           });
         }
 
-        // LLMPopover trigger is only rendered when the regenerate action is
-        // available (requires onRegenerate + parentMessage + llmManager props).
         const llmTrigger = aiMessage.getByTestId("llm-popover-trigger");
         if (await llmTrigger.isVisible()) {
           await llmTrigger.hover();
@@ -544,7 +540,6 @@ Key advantages include:
               "Onyx platform architecture document covering microservices, data flow, and deployment topology.",
             is_internet: false,
           },
-          // An uploaded file has no link: it opens its preview
           {
             document_id: "file-doc-1",
             semantic_identifier: "Team notes.md",
@@ -599,7 +594,6 @@ The platform architecture document provides additional context on how these impr
 
         await screenshotToolbarButtonHoverStates(page, "chat-internal-search");
 
-        // The Sources button opens the answer's sources in the right panel
         await chat.openSources();
         const sources = chat.sourcesPanel();
         await expect(sources).toContainText("Cited");
@@ -608,7 +602,6 @@ The platform architecture document provides additional context on how these impr
           "Platform Architecture Overview.pdf"
         );
 
-        // A cited document without a link opens its preview as a panel tab
         await chat.openSource("Team notes.md");
         await new FilePreviewPanelPage(page, "Team notes.md").expectOpen();
       });

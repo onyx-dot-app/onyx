@@ -153,8 +153,6 @@ def test_malformed_session_stamp_is_denied(db_session: Session, users: _Users) -
     ("origin", "shared"),
     [
         (FileOrigin.CHAT_IMAGE_GEN, True),
-        # A published file's chat is its artifact's, and a stamp on
-        # another origin, such as an agent checkpoint file, grants nothing.
         (FileOrigin.CHAT_ARTIFACT, False),
         (FileOrigin.OTHER, False),
     ],
@@ -177,8 +175,6 @@ def test_a_published_file_follows_its_artifacts_chat(
 ) -> None:
     session = _new_session(db_session, users.owner.id)
     file_id = _seed_generated_file(db_session, users, None, FileOrigin.CHAT_ARTIFACT)
-    # Unlike an unstamped generated image, a published file without an
-    # artifact is denied.
     assert not user_can_access_chat_file(file_id, users.owner, db_session)
     artifact = ChatArtifact(
         chat_session_id=session.id, user_id=users.owner.id, path="/w/a.md"

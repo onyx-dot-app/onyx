@@ -20,7 +20,7 @@ def _matching_actions(method: str, path: str) -> set[str]:
     matched: set[str] = set()
     for endpoint in _CATALOG:
         for rule in endpoint.matches:
-            assert isinstance(rule, RestRoute)  # Gmail is REST-only
+            assert isinstance(rule, RestRoute)
             if rule.method == method and path_matches(rule.path, path):
                 matched.add(endpoint.id)
                 break
@@ -30,23 +30,19 @@ def _matching_actions(method: str, path: str) -> set[str]:
 @pytest.mark.parametrize(
     "method, path, expected",
     [
-        # Drafts — collection, item, and the /send action stay distinct.
         ("GET", "/gmail/v1/users/me/drafts", {GmailAction.DRAFTS_READ}),
         ("GET", "/gmail/v1/users/me/drafts/r123", {GmailAction.DRAFTS_READ}),
         ("POST", "/gmail/v1/users/me/drafts", {GmailAction.DRAFTS_CREATE}),
         ("PUT", "/gmail/v1/users/me/drafts/r123", {GmailAction.DRAFTS_UPDATE}),
         ("DELETE", "/gmail/v1/users/me/drafts/r123", {GmailAction.DRAFTS_DELETE}),
         ("POST", "/gmail/v1/users/me/drafts/send", {GmailAction.DRAFTS_SEND}),
-        # Threads — collection and item.
         ("GET", "/gmail/v1/users/me/threads", {GmailAction.THREADS_READ}),
         ("GET", "/gmail/v1/users/me/threads/t1", {GmailAction.THREADS_READ}),
-        # Attachments.
         (
             "GET",
             "/gmail/v1/users/me/messages/m1/attachments/a1",
             {GmailAction.ATTACHMENTS_READ},
         ),
-        # The pre-existing message routes still resolve unchanged.
         ("POST", "/gmail/v1/users/me/messages/send", {GmailAction.MESSAGES_SEND}),
         ("GET", "/gmail/v1/users/me/messages/m1", {GmailAction.MESSAGES_READ}),
     ],
@@ -65,7 +61,6 @@ def test_route_resolves_to_exactly_one_action(
         (GmailAction.DRAFTS_UPDATE, ActionPolicy.ALWAYS),
         (GmailAction.THREADS_READ, ActionPolicy.ALWAYS),
         (GmailAction.ATTACHMENTS_READ, ActionPolicy.ALWAYS),
-        # Writes that delete or send real email require approval out of the box.
         (GmailAction.DRAFTS_DELETE, ActionPolicy.ASK),
         (GmailAction.DRAFTS_SEND, ActionPolicy.ASK),
     ],

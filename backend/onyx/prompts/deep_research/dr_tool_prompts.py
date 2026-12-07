@@ -9,8 +9,6 @@ RESEARCH_AGENT_TOOL_NAME = "research_agent"
 
 # ruff: noqa: E501, W605 start
 
-# The research agent's tool definitions show only each tool's summary, so its
-# prompt carries the tools' guidance.
 INTERNAL_SEARCH_TOOL_DESCRIPTION = """
 ## internal_search
 Use the `internal_search` tool to search connected applications for information. Some examples of when to use `internal_search` include:
@@ -20,7 +18,6 @@ Use the `internal_search` tool to search connected applications for information.
 - Ambiguity: questions about something that is not widely known or understood.
 """.lstrip()
 
-# Hard for the URL reading tool to be called for a ton of search results all at once so limit to 3
 WEB_SEARCH_TOOL_DESCRIPTION = """
 
 ## web_search
@@ -29,8 +26,6 @@ Use concise and specific queries and avoid merging multiple queries into one. Yo
 If you use multiple queries, ensure that the queries are related in topic but not similar such that the results would be redundant.
 """
 
-# This one is mostly similar to the one for the main flow but there won't be any user specified URLs to open.
-# `{name}` is the URL reading tool's name in the model's tool family.
 OPEN_URLS_TOOL_DESCRIPTION = """
 
 ## {name}
@@ -39,6 +34,5 @@ You can open many URLs at once by passing multiple URLs in the array if multiple
 You should almost always use {name} after a web_search call.
 """
 
-# NOTE: Internal search tool uses the same description as the default flow, not duplicating here.
 
 # ruff: noqa: E501, W605 end

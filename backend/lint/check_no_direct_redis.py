@@ -18,7 +18,6 @@ Usage, from the repo root:
     python3 backend/lint/check_no_direct_redis.py --write-baseline # after a migration
 """
 
-# The hook runs the system python3, which can be older than the backend's.
 from __future__ import annotations
 
 import argparse
@@ -32,7 +31,6 @@ _BACKEND_DIR = Path(__file__).resolve().parents[1]
 REPO_ROOT = _BACKEND_DIR.parent
 BASELINE_PATH = _BACKEND_DIR / "lint" / "no_direct_redis_baseline.txt"
 
-# Application code. Tests and operator scripts may talk to Redis.
 SCANNED_DIRS = (
     "backend/onyx",
     "backend/ee",
@@ -40,21 +38,14 @@ SCANNED_DIRS = (
     "backend/shared_configs",
 )
 
-# Path prefixes where Redis code is correct, each with its reason.
 ALLOWED_LOCATIONS = {
-    # The Redis client, the connection pool and the Redis-backed objects.
     "backend/onyx/redis/": "the Redis package",
-    # The CacheBackend interface and its Redis implementation.
     "backend/onyx/cache/": "the CacheBackend implementations",
-    # Celery workers need Redis as their broker, so they never run with the
-    # PostgreSQL cache. CacheBackend covers the Redis use outside Celery.
     "backend/onyx/background/celery/": "Celery workers and broker access",
     "backend/ee/onyx/background/celery/": "Celery workers",
-    # Indexing jobs run only inside the Celery docfetching worker.
     "backend/onyx/background/indexing/": "indexing jobs in Celery workers",
 }
 
-# Names in `onyx.redis` that hand out a Redis client or a Redis-only lock.
 _ONYX_REDIS_MODULE = "onyx.redis"
 _CLIENT_ACCESSORS = frozenset(
     {
@@ -72,12 +63,8 @@ _CLIENT_ACCESSORS = frozenset(
         "redis_shared_lock",
     }
 )
-# Modules that hold the accessors. `import onyx.redis.redis_pool as pool`
-# reaches every one of them through an attribute.
 _CLIENT_MODULES = frozenset({"redis_pool", "tenant_redis_client", "lock_context"})
 _LUA_METHODS = frozenset({"register_script", "script_load", "evalsha"})
-# `eval(script, numkeys, ...)` in redis-py, `eval(script, keys=, args=)` on
-# TenantRedisClient. Any other call shape is another library's `eval`.
 _LUA_EVAL_MIN_ARGS = 2
 _LUA_EVAL_KEYWORDS = frozenset({"keys", "args", "numkeys"})
 _SOURCE_TOKENS = ("redis", "Redis", "eval", "script")
@@ -159,7 +146,6 @@ def find_direct_redis_uses(source: str) -> list[Use]:
     tree = ast.parse(source)
     lines = source.splitlines()
     uses: list[Use] = []
-    # Local names bound to an accessor, so an `as` alias is still counted.
     accessor_locals: dict[str, str] = {}
 
     for line, module, name, local in _imports(tree):
@@ -203,7 +189,6 @@ def allowed_reason(relative_path: str) -> str | None:
 
 
 class Scan(NamedTuple):
-    # Direct uses by repo-relative path, for every file that has one.
     found: dict[str, list[Use]]
     # Files this interpreter cannot parse, such as new syntax on an old python3.
     unparsed: list[str]
@@ -218,7 +203,6 @@ def scan_tree(repo_root: Path) -> Scan:
             if allowed_reason(relative):
                 continue
             source = path.read_text()
-            # Every direct use contains one of these, so skip the parse without them.
             if not any(token in source for token in _SOURCE_TOKENS):
                 continue
             try:
@@ -297,7 +281,6 @@ def main(argv: list[str] | None = None) -> int:
             print("This python3 cannot parse these files. Use the repo's Python:")
             print("\n".join(f"  {relative}" for relative in unparsed))
             return 1
-        # The baseline only goes down. The first write has nothing to compare.
         if baseline is not None and failures:
             print("The baseline cannot rise. Remove the new direct use of Redis:")
             print("\n".join(failures))

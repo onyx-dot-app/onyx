@@ -46,8 +46,7 @@ ORGANIZERS_URL = (
     "&$count=true&$top=100"
 )
 ADA = {"id": "user-1", "userPrincipalName": "ada@example.com", "mail": None}
-# The clock every test runs at.
-NOW = 1_789_997_600  # 2026-09-21T13:33:20Z
+NOW = 1_789_997_600
 CHAT = "19:meeting_abc@thread.v2"
 CHAT_URL = "https://teams.example/chat/abc"
 CHATS_URL = f"users/user-1/chats?{CHATS_QUERY}"
@@ -55,7 +54,6 @@ MEMBERS_URL = f"chats/{CHAT}/members"
 ALL_MESSAGES_URL = f"chats/{CHAT}/messages?$top=50&$orderby=createdDateTime desc"
 WHOLE_CHAT = "0001-01-01T00:00:00Z"
 CHATS_EXPORT_PROBE = export_probe_url(user_chats_collection("user-1"))
-# What a poll asks a chat when no export stream answered for it.
 CHANGED_QUERY = (
     "messages?$top=50&$filter=lastModifiedDateTime gt "
     "2026-09-21T12:33:20Z&$orderby=lastModifiedDateTime desc"
@@ -66,7 +64,6 @@ PLAIN_403: Refusal = (403, "Forbidden", "Missing role permissions on the request
 @pytest.fixture(autouse=True)
 def _frozen_clock_and_no_teams(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("time.time", lambda: float(NOW))
-    # The slim walk lists the teams first, through the SDK.
     monkeypatch.setattr(listing_module, "collect_all_teams", lambda **_: [])
 
 
@@ -89,7 +86,6 @@ def _chat(
 
 
 def _said(message_id: str, text: str | None, created: str, **kwargs: Any) -> dict:
-    # Graph gives a chat message no url of its own.
     return {**message(message_id, text, created=created, **kwargs), "webUrl": None}
 
 
@@ -115,7 +111,6 @@ def _routes(*messages: dict, members: list[dict] | None = None) -> dict[str, Any
         ORGANIZERS_URL: {"value": [ADA]},
         CHATS_URL: {"value": [_chat()]},
         MEMBERS_URL: {"value": members or [_member("ada@example.com", "user-1")]},
-        # Graph serves the newest message first.
         ALL_MESSAGES_URL: {"value": list(messages)},
     }
 
@@ -164,7 +159,6 @@ def test_a_day_of_a_meeting_chat_is_one_document() -> None:
     assert document.id == f"teams-chat:user-1:{CHAT}:2026-09-20"
     assert document.id == chat_document_id("user-1", CHAT, date(2026, 9, 20))
     assert document.semantic_identifier == "Chat of Launch review (2026-09-20)"
-    # Oldest first, what people wrote and none of the meeting's own events.
     texts = [section.text or "" for section in document.sections]
     assert ["Ship it on Friday" in texts[0], "See you next week" in texts[1]] == [
         True,
@@ -188,8 +182,6 @@ def test_each_day_is_its_own_document() -> None:
 
     items = _walk(connector(client, include_meeting_chats=True))
 
-    # Graph serves the chat newest first, and a day is written as soon as an
-    # older one begins.
     assert [item.id for item in items if isinstance(item, Document)] == [
         f"teams-chat:user-1:{CHAT}:2026-09-21",
         f"teams-chat:user-1:{CHAT}:2026-09-20",
@@ -212,8 +204,6 @@ def test_a_day_is_written_before_the_next_page_of_the_chat_is_read() -> None:
     days = fetch_chat_days(client, CHAT, None)
     first_day, _ = next(days)
 
-    # A day is complete once an older one begins, so a busy chat holds one day
-    # in memory, not six months of it.
     assert first_day.isoformat() == "2026-09-21"
     assert next_page not in _requested(client)
     assert [day.isoformat() for day, _ in days] == ["2026-09-20", "2026-09-19"]
@@ -229,7 +219,6 @@ def test_a_member_added_later_does_not_read_the_days_before() -> None:
     members = [
         _member("ada@example.com", "user-1"),
         _member("late@example.com", "user-2", sees_from="2026-09-21T08:00:00Z"),
-        # Joined a minute into the first day, after its first message.
         _member("mid@example.com", "user-3", sees_from="2026-09-20T19:00:00Z"),
     ]
     client = graph_client(
@@ -247,8 +236,6 @@ def test_a_member_added_later_does_not_read_the_days_before() -> None:
         for item in items
         if isinstance(item, Document) and item.external_access is not None
     }
-    # Teams shows a member the chat from when they were added, so a day is read
-    # by those who see its first message and the whole of it.
     assert readers == {
         "2026-09-20": {"ada@example.com"},
         "2026-09-21": {"ada@example.com", "late@example.com", "mid@example.com"},
@@ -262,11 +249,8 @@ def test_a_days_readers_come_from_its_first_message(
 ) -> None:
     members = [
         _member("ada@example.com", "user-1"),
-        # Added between the day's two messages, so part of the day is hidden.
         _member("mid@example.com", "user-3", sees_from="2026-09-20T19:00:00Z"),
     ]
-    # A delete is seen at the next poll and the text is indexed until then, so
-    # readers taken from the next message would let in someone who never saw it.
     client = graph_client(
         _routes(
             _said("m2", "Second", "2026-09-20T19:30:00Z"),
@@ -318,14 +302,11 @@ def test_an_edit_moves_the_documents_update_time() -> None:
 
     items = _walk(connector(client, include_meeting_chats=True))
 
-    # Indexing skips a document whose update time has not moved.
     assert isinstance(items[0], Document) and items[0].doc_updated_at is not None
     assert items[0].doc_updated_at.isoformat() == "2026-09-21T09:00:00+00:00"
 
 
 def test_a_first_index_keeps_whole_days_inside_the_lookback() -> None:
-    # The lookback opens at 13:33 on 2026-03-22. That day is cut, so it is left
-    # out whole: a cut day would take its readers from a later message.
     client = graph_client(
         _routes(
             _said("m3", "Inside", "2026-03-23T08:00:00Z"),
@@ -360,8 +341,6 @@ def test_a_chat_is_walked_through_its_organizer_alone() -> None:
     routes[CHATS_URL] = {"value": [_chat(organizer="someone-else")]}
     client = graph_client(routes)
 
-    # Every member lists the same chat, so it is read where its organizer is
-    # walked. Graph refuses the chat of a meeting another tenant set up.
     assert _walk(connector(client, include_meeting_chats=True)) == []
     assert ALL_MESSAGES_URL not in _requested(client)
 
@@ -381,8 +360,6 @@ def test_the_walk_stops_at_the_first_chat_that_has_been_quiet() -> None:
 
     items = _walk(connector(client, include_meeting_chats=True))
 
-    # Graph sorts by last message, newest first, and the second chat last spoke
-    # before the six months this connector keeps.
     assert len(items) == 1
     assert not [url for url in _requested(client) if quiet in url or never in url]
 
@@ -394,8 +371,6 @@ def test_a_chat_listing_that_never_ends_fails_the_attempt(
     monkeypatch.setattr(meeting_chats_module, "MAX_CHATS_PER_ORGANIZER", 3)
     other_page = "users/user-1/chats?$skiptoken=p2"
     routes = _routes(_said("m1", "Kickoff notes", "2026-09-20T18:59:00Z"))
-    # Two pages that point at each other: neither repeats itself, so only the
-    # cap can end the listing.
     routes[CHATS_URL] = {
         **routes[CHATS_URL],
         "@odata.nextLink": f"{SERVICE_ROOT}/{other_page}",
@@ -406,8 +381,6 @@ def test_a_chat_listing_that_never_ends_fails_the_attempt(
     }
     teams_connector = connector(graph_client(routes), include_meeting_chats=True)
 
-    # A walk cut at the cap would read as whole to pruning, which then deletes
-    # every chat it did not reach.
     with pytest.raises(RuntimeError, match="did not end"):
         if walk == "indexing":
             _walk(teams_connector)
@@ -429,7 +402,6 @@ def test_a_quiet_chat_ends_the_listing_before_its_next_page() -> None:
 
     items = _walk(connector(client, include_meeting_chats=True))
 
-    # An organizer can hold thousands of old chats behind the first quiet one.
     assert len(items) == 1
     assert next_page not in _requested(client)
 
@@ -448,7 +420,6 @@ def test_a_poll_asks_every_chat_of_the_lookback_what_changed() -> None:
         "value": [
             _chat(recent, last_message="2026-09-20T09:00:00Z"),
             _chat(older, last_message="2026-05-10T09:00:00Z"),
-            # Last spoke before the six months this connector keeps.
             _chat(beyond, last_message="2026-01-05T10:00:00Z"),
         ]
     }
@@ -486,7 +457,6 @@ def test_an_edit_to_a_message_older_than_the_lookback_brings_nothing_back() -> N
 
     items = _walk(connector(client, include_meeting_chats=True), start=start)
 
-    # Its day is outside what the connector keeps, so no day is read back.
     assert items == []
     assert [url for url in _requested(client) if "createdDateTime lt" in url] == []
 
@@ -510,7 +480,6 @@ def test_a_pasted_image_links_to_the_chat(monkeypatch: pytest.MonkeyPatch) -> No
 
     _walk(connector(client, include_meeting_chats=True, include_inline_images=True))
 
-    # Graph gives a chat message no url of its own, so its images cite the chat.
     assert links == [CHAT_URL]
 
 
@@ -541,9 +510,6 @@ def test_a_poll_rebuilds_the_days_that_changed_with_all_their_messages() -> None
 
     items = _walk(connector(client, include_meeting_chats=True), start=start)
 
-    # A day is a document, so the new message brings back the one written
-    # before the window opened. The day between the two that changed is left
-    # as it is, and nothing older than the oldest of them is read into a day.
     assert [item.id[-10:] for item in items if isinstance(item, Document)] == [
         "2026-09-21",
         "2026-09-18",
@@ -569,8 +535,6 @@ def test_a_day_whose_messages_were_all_deleted_replaces_its_document() -> None:
 
     items = _walk(teams_connector)
 
-    # The deleted text would stay searchable until pruning, so the day is
-    # written again without it. The slim walk leaves it out, so pruning drops it.
     assert len(items) == 1 and isinstance(items[0], Document)
     assert [section.text for section in items[0].sections] == ["Chat of Launch review"]
     slim = [doc for batch in teams_connector.retrieve_all_slim_docs() for doc in batch]
@@ -598,7 +562,6 @@ def test_the_slim_walk_lists_the_ids_indexing_writes(with_readers: bool) -> None
         f"teams-chat:user-1:{CHAT}:2026-09-21",
         f"teams-chat:user-1:{CHAT}:2026-09-20",
     ]
-    # Pruning needs ids alone, so it lists no members.
     assert (MEMBERS_URL in _requested(client)) is with_readers
     if with_readers:
         assert slim[0].external_access is not None
@@ -635,8 +598,6 @@ def test_a_refused_chat_is_left_as_it_is_and_the_next_chat_runs() -> None:
 
     items = _walk(connector(client, include_meeting_chats=True))
 
-    # A recorded failure would hold every later poll to this window, for a chat
-    # that may never open. The listing answered, so the grant is in place.
     assert not [item for item in items if isinstance(item, ConnectorFailure)]
     assert [item.id for item in items if isinstance(item, Document)] == [
         f"teams-chat:user-1:{other}:2026-09-19"
@@ -654,7 +615,6 @@ def test_the_slim_walk_skips_a_refused_chat_and_goes_on() -> None:
         if isinstance(d, SlimDocument)
     ]
 
-    # The refused chat is not listed, so pruning removes its days.
     assert slim == [f"teams-chat:user-1:{other}:2026-09-19"]
 
 
@@ -669,7 +629,6 @@ def test_a_chat_error_that_may_pass_fails_the_attempt(
     monkeypatch.setattr("onyx.connectors.teams.utils.time.sleep", lambda _: None)
     client, _ = _two_chats_one_refused(status)
 
-    # Skipping the chat would lose what changed in it for good.
     with pytest.raises(raised):
         _walk(connector(client, include_meeting_chats=True))
 
@@ -680,7 +639,6 @@ def test_a_refused_organizer_lists_no_chat_and_the_slim_walk_ends_clean() -> Non
     client = graph_client(routes, refused={CHATS_URL: PLAIN_403})
     teams_connector = connector(client, include_meeting_chats=True)
 
-    # Nothing raises, so the rest of the connector is still pruned and synced.
     assert [
         d for batch in teams_connector.retrieve_all_slim_docs() for d in batch
     ] == []
@@ -702,8 +660,6 @@ def test_a_listing_refused_after_it_answered_fails_the_slim_walk(listing: str) -
     client = graph_client(routes, refused={next_page: PLAIN_403})
     teams_connector = connector(client, include_meeting_chats=True)
 
-    # What the refused page holds still exists, and a walk that ended clean
-    # would have it pruned.
     with pytest.raises(requests.HTTPError):
         list(teams_connector.retrieve_all_slim_docs())
 
@@ -720,8 +676,6 @@ def test_a_chat_refused_after_it_answered_fails_the_index_attempt() -> None:
     }
     client = graph_client(routes, refused={next_page: PLAIN_403})
 
-    # The first day is written before the refusal, so ending the chat there
-    # would look like a whole poll and skip the rest for good.
     with pytest.raises(requests.HTTPError):
         _walk(connector(client, include_meeting_chats=True))
 
@@ -847,7 +801,6 @@ def test_a_probe_refused_for_one_user_decides_nothing_for_the_next(
     """A gone or locked organizer refuses its probe with 404 or 423, which says
     nothing about the app: that organizer asks each chat, and the next one
     probes again and streams."""
-    # One worker, so the refused probe comes first.
     monkeypatch.setattr("onyx.connectors.teams.organizers.ORGANIZER_WORKERS", 1)
     start = NOW - 3600
     bob = {"id": "user-2", "userPrincipalName": "bob@example.com", "mail": None}
@@ -874,7 +827,6 @@ def test_a_chats_stream_outage_fails_the_step(monkeypatch: pytest.MonkeyPatch) -
     routes, _, export = _one_recent_chat_routes(start)
     client = graph_client(routes, refused={export: 503})
 
-    # An outage says nothing about the chats, so the step fails and is retried.
     with pytest.raises(GraphRetriesExhausted):
         _walk(connector(client, include_meeting_chats=True), start=start, end=NOW)
 

@@ -39,7 +39,6 @@ async function drainSendMessage(): Promise<void> {
     },
   });
   for await (const _packet of stream) {
-    // The tests only check the failure path.
   }
 }
 
@@ -109,7 +108,6 @@ test("sendMessage sends each mention once, up to the per-message limit", async (
     },
     mentions: [...names, names[0]!].map((name) => ({ type: "skill", name })),
   });
-  // Only the request matters, so the empty response's stream error does not.
   await stream.next().catch(() => undefined);
 
   const body = JSON.parse(String(fetchSpy.mock.calls[0]![1]!.body));
@@ -134,7 +132,6 @@ test("sendMessage sends the browser time zone", async () => {
       internal_search_filters: null,
     },
   });
-  // Only the request matters, so the empty response's stream error does not.
   await stream.next().catch(() => undefined);
 
   const body = JSON.parse(String(fetchSpy.mock.calls[0]![1]!.body));

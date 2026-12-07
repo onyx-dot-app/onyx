@@ -13,15 +13,11 @@ const POLL_INTERVAL_MS = 5_000;
  * and the page never keeps a stale "preparing". */
 const POLL_FOR_MS = 120_000 + POLL_INTERVAL_MS;
 
-// Module state lives as long as the page, so every caller shares it: the
-// questions stay put while the page is open and change on reload.
 let pageSeed: number | undefined;
 function getPageSeed(): number {
   pageSeed ??= Math.floor(Math.random() * 2 ** 31);
   return pageSeed;
 }
-// When each agent's chat open reached the server, which also starts its
-// polling window.
 const openedAt = new Map<number, number>();
 
 async function fetchSuggestions(
@@ -32,8 +28,6 @@ async function fetchSuggestions(
   const suggestions = await errorHandlingFetcher<PersonSuggestions>(
     `${url}&poll=${opened}`
   );
-  // Only a request that succeeded counts as the chat open, so a failed one is
-  // retried as an open, which may still ask for a run.
   if (!opened) {
     openedAt.set(agentId, Date.now());
   }

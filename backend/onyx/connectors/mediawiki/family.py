@@ -137,7 +137,6 @@ def family_class_dispatch(url: str, name: str) -> type[family.Family]:
         import pywikibot.families.wikipedia_family
 
         return pywikibot.families.wikipedia_family.Family
-    # TODO: Support additional families pre-defined in `pywikibot.families.*_family.py` files
     return generate_family_class(url, name)
 
 

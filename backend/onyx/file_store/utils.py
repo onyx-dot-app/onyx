@@ -89,7 +89,6 @@ def get_or_extract_plaintext(
     """Read cached text, or extract it without replacing a pending worker result."""
     file_store = get_default_file_store()
 
-    # Try cached plaintext first.
     try:
         plaintext_io = file_store.read_file(cache_key, mode="b")
         return plaintext_io.read().decode("utf-8")
@@ -111,12 +110,6 @@ def get_or_extract_plaintext(
     return content_text
 
 
-# The text of published files (chat artifacts), by page. A version's text is
-# extracted wherever it is first needed and cached under
-# ARTIFACT_TEXT_FILE_PREFIX + file_id; later calls reuse the cached text. A
-# version's file never changes, so its cached text never goes stale. The text
-# of a file whose format has pages ends each page with a form feed; the text
-# of any other file has none. Page text loses its own form feeds.
 _PAGE_END = "\f"
 
 
@@ -152,7 +145,6 @@ def get_or_extract_artifact_text(
     return ArtifactText(
         pages=pages,
         paged=paged,
-        # The sheet parser ends each sheet that it cut with the marker row.
         truncated=len(text) >= ARTIFACT_TEXT_MAX_CHARS
         or (
             paged
@@ -160,9 +152,6 @@ def get_or_extract_artifact_text(
             and any(page.endswith(XLSX_TRUNCATION_MARKER) for page in pages)
         ),
     )
-
-
-# --- Convenience wrappers for callers that use user-file UUIDs ---
 
 
 def user_file_id_to_plaintext_file_name(user_file_id: UUID) -> str:
@@ -199,35 +188,22 @@ def load_user_file_content(user_file: UserFileMetadata) -> InMemoryChatFile:
     """Read file content without an ORM record or caller-owned database session."""
     status = "not_loaded"
 
-    # Get the file record to determine the appropriate chat file type
     file_store = get_default_file_store()
     file_record = file_store.read_file_record(user_file.file_id)
 
-    # Determine appropriate chat file type based on the original file's MIME type
     chat_file_type = mime_type_to_chat_file_type(file_record.file_type)
 
-    # Try to load plaintext version first
     plaintext_file_name = user_file_id_to_plaintext_file_name(user_file.id)
 
-    # check for plain text normalized version first, then use original file otherwise
     try:
         file_io = file_store.read_file(plaintext_file_name, mode="b")
         plaintext_bytes = file_io.read()
-        # An empty plaintext entry is a "we tried and there is no text"
-        # sentinel written by `get_or_extract_plaintext` / `store_plaintext`
-        # for unprocessable files (e.g. .zip).  Treat it as a cache miss
-        # here so downstream tools (such as the file reader) still
-        # receive the original bytes instead of an empty file.
         if not plaintext_bytes:
             raise ValueError("plaintext cache entry is empty; falling back to original")
 
-        # Metadata-only file types preserve their original type so
-        # downstream injection paths can route them correctly.
         if chat_file_type.use_metadata_only():
             plaintext_chat_file_type = chat_file_type
         elif file_io is not None:
-            # if we have plaintext for image (which happens when image
-            # extraction is enabled), we use PLAIN_TEXT type
             plaintext_chat_file_type = ChatFileType.PLAIN_TEXT
         else:
             plaintext_chat_file_type = (
@@ -246,7 +222,6 @@ def load_user_file_content(user_file: UserFileMetadata) -> InMemoryChatFile:
         return chat_file
     except Exception as e:
         logger.warning("Failed to load plaintext for user file %s: %s", user_file.id, e)
-        # Fall back to original file if plaintext not available
         file_io = file_store.read_file(user_file.file_id, mode="b")
 
         chat_file = InMemoryChatFile(
@@ -296,14 +271,11 @@ def get_user_files(
     """
     user_files: list[UserFile] = []
 
-    # 1. Fetch UserFile records for specific file IDs
     for user_file_id in user_file_ids:
         user_file = get_user_file_by_id(user_file_id, db_session)
-        # If found, add it to the list
         if user_file is not None:
             user_files.append(user_file)
 
-    # 3. Return the combined list of UserFile database objects
     return user_files
 
 
@@ -367,7 +339,6 @@ def save_file_from_base64(base64_string: str, chat_session_id: UUID) -> str:
 def save_files(base64_files: list[str], chat_session_id: UUID) -> list[str]:
     """Save base64-encoded files, each stamped with the owning chat session so
     only users who may read that session can read it. Returns the file IDs."""
-    # NOTE: be explicit about typing so that if we change things, we get notified
     funcs: list[tuple[Callable[[str, UUID], str], tuple[str, UUID]]] = [
         (save_file_from_base64, (base64_file, chat_session_id))
         for base64_file in base64_files
@@ -410,7 +381,6 @@ def verify_user_files(
                 raise ValueError("Invalid user_file_id in file descriptor") from e
             user_file_descriptors.append((parsed_user_file_id, file_descriptor["id"]))
         else:
-            # This is a project file - use the 'id' field which is the file_id
             if file_descriptor.get("id"):
                 project_file_ids.append(file_descriptor["id"])
 
@@ -427,25 +397,21 @@ def verify_user_files(
                     f"File descriptor id does not match user file {user_file_id}"
                 )
 
-    # Verify project files
     if project_file_ids:
         if project_id is None:
             raise ValueError(
                 "Project files provided but no project_id specified for verification"
             )
 
-        # Verify user owns the project
         if not check_project_ownership(project_id, user_id, db_session):
             raise ValueError(
                 f"User {user_id} does not have access to project {project_id}"
             )
 
-        # Verify all project files belong to the specified project
         user_files_in_project = get_project_user_files_by_file_ids(
             project_id, project_file_ids, db_session
         )
 
-        # Check if all files were found in the project
         found_file_ids = {uf.file_id for uf in user_files_in_project}
         missing_files = set(project_file_ids) - found_file_ids
 

@@ -32,7 +32,6 @@ spec:
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8000
-          # Default timing knobs; per-request knobs ride in the model name.
           env:
             - name: MOCK_WORKLOAD_SEED
               value: "0"

@@ -59,7 +59,6 @@ export default function AuthenticationAccountSection({
   const [updating, setUpdating] = useState(false);
   const toggleDetails = () => setDetailsOpen((open) => !open);
 
-  // Writes the new values onto the saved account, so every connector using it gets them.
   async function updateCredentials(
     values: CredentialFormValues,
     onSuccess: () => void
@@ -100,7 +99,6 @@ export default function AuthenticationAccountSection({
         prominence="tertiary"
         rightIcon={SvgUserEdit}
         onClick={(event) => {
-          // The card's own click opens its details.
           event.stopPropagation();
           onEdit();
         }}
@@ -140,7 +138,6 @@ export default function AuthenticationAccountSection({
           sourceName={sourceName}
           selected={false}
           selectable
-          // The whole card opens and closes the details.
           onSelect={toggleDetails}
           onDeselect={toggleDetails}
           action={editAction}
@@ -150,8 +147,6 @@ export default function AuthenticationAccountSection({
           }}
           detailsOpen={detailsOpen}
           onDetailsOpenChange={setDetailsOpen}
-          // The pair's checks: without the connector, every check that
-          // needs its settings is skipped.
           checkReport={
             checkReports.reportFor(credential.id, connectorId) ??
             checkReports.reportFor(credential.id)

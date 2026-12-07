@@ -32,10 +32,8 @@ from tests.unit.onyx.connectors.utils import load_everything_from_checkpoint_con
         ("docs/guide.mdx", 100, True),
         ("notes.txt", 100, True),
         ("manual.rst", 100, True),
-        # disallowed extension (source code is intentionally excluded)
         ("main.py", 100, False),
         ("logo.png", 100, False),
-        # data / config / log formats are excluded (not "documents")
         ("data.json", 100, False),
         ("table.csv", 100, False),
         ("table.tsv", 100, False),
@@ -45,19 +43,14 @@ from tests.unit.onyx.connectors.utils import load_everything_from_checkpoint_con
         ("schema.sql", 100, False),
         ("output.log", 100, False),
         ("settings.conf", 100, False),
-        # oversized
         ("BIG.md", 5_000_000, False),
-        # denylisted path segment
         ("node_modules/pkg/README.md", 100, False),
         (".git/config.md", 100, False),
-        # size unknown is allowed (still extension-gated)
         ("README.md", None, True),
-        # extensionless conventional docs (case-insensitive)
         ("README", 100, True),
         ("LICENSE", 100, True),
         ("docs/CHANGELOG", 100, True),
         ("contributing", 100, True),
-        # extensionless but not a known doc filename
         ("Makefile", 100, False),
         ("Dockerfile", 100, False),
     ],
@@ -162,8 +155,8 @@ def test_files_indexed_when_enabled(
         {
             "README.md": b"# Hello world",
             "docs/guide.md": b"a guide",
-            "src/main.py": b"print('hi')",  # excluded extension
-            "logo.png": b"\x89PNG\r\n",  # excluded extension
+            "src/main.py": b"print('hi')",
+            "logo.png": b"\x89PNG\r\n",
         }
     )
 
@@ -194,7 +187,6 @@ def test_binary_file_yields_failure(
     serve_files: Callable[..., GitHubRepository],
 ) -> None:
     connector = build_files_connector()
-    # .md extension but undecodable binary content
     serve_files({"corrupt.md": b"\xff\xfe\x00\x01\x80\x81"})
 
     outputs = load_everything_from_checkpoint_connector(connector, 0, time.time())
@@ -235,7 +227,6 @@ def test_pushed_at_gate_skips_file_stage(
     connector = build_files_connector()
     serve_files({"README.md": b"# Hello"}, pushed_at=datetime(2020, 1, 1))
 
-    # poll window starts well after the repo's last push
     start = datetime(2023, 1, 1, tzinfo=timezone.utc).timestamp()
     outputs = load_everything_from_checkpoint_connector(connector, start, time.time())
 
@@ -266,7 +257,7 @@ def test_extensionless_docs_indexed(
         {
             "README": b"top-level readme",
             "LICENSE": b"MIT",
-            "Makefile": b"all:\n\tbuild",  # extensionless, not a doc -> excluded
+            "Makefile": b"all:\n\tbuild",
         }
     )
 
@@ -292,7 +283,6 @@ def test_truncated_tree_yields_failure(
     items = _all_items(outputs)
     failures = [i for i in items if isinstance(i, ConnectorFailure)]
     docs = [i for i in items if isinstance(i, Document)]
-    # the enumerable file is still indexed, plus one truncation failure
     assert len(docs) == 1
     assert len(failures) == 1
     assert failures[0].failed_entity is not None
@@ -383,7 +373,7 @@ def test_resumed_checkpoint_from_other_branch_relists(
 
     checkpoint = connector.build_dummy_checkpoint()
     checkpoint.stage = GithubConnectorStage.FILES
-    checkpoint.file_paths = ["old-only.md"]  # listed from the previous branch
+    checkpoint.file_paths = ["old-only.md"]
     checkpoint.file_paths_branch = "main"
     checkpoint.curr_page = 1
 
@@ -422,11 +412,10 @@ def test_resumed_branch_change_bypasses_pushed_at_gate(
 
     checkpoint = connector.build_dummy_checkpoint()
     checkpoint.stage = GithubConnectorStage.FILES
-    checkpoint.file_paths = ["old-only.md"]  # listed from the previous branch
+    checkpoint.file_paths = ["old-only.md"]
     checkpoint.file_paths_branch = "main"
     checkpoint.curr_page = 1
 
-    # poll window starts well after the repo's last push
     items = list(
         connector._fetch_repo_files(
             repo,
@@ -505,7 +494,7 @@ def test_files_paginated_with_issues_enabled_no_stage_regression(
     docs = [i for i in _all_items(outputs) if isinstance(i, Document)]
     ids = [d.id for d in docs]
     assert len(ids) == 250
-    assert len(set(ids)) == 250  # no duplicates from re-indexing page 0
+    assert len(set(ids)) == 250
     assert outputs[-1].next_checkpoint.has_more is False
 
 
@@ -543,7 +532,6 @@ def test_push_reembeds_only_changed_files(
     assert len(indexed) == 2
     stored: list[DBDocument] = [_stored_row(doc, first_push) for doc in indexed]
 
-    # A later push to any branch changes only docs/guide.md on the indexed one.
     files["docs/guide.md"] = b"a new guide"
     poll_start = datetime(2024, 6, 1, tzinfo=timezone.utc)
     serve_files(files, pushed_at=datetime(2024, 6, 2, tzinfo=timezone.utc))

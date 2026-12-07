@@ -38,9 +38,7 @@ def ensure_system_announcement_notification(user: User, db_session: Session) -> 
         db_session=db_session,
         title=banner.title,
         description=banner.content,
-        # The stable empty object is this announcement's deduplication key.
         additional_data={},
         refresh_existing=False,
-        # An admin-authored announcement exists to be a banner.
         severity=NotificationSeverity.WARNING,
     )

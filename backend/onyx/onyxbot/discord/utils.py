@@ -19,16 +19,13 @@ def get_bot_token() -> str | None:
     Returns:
         Bot token string, or None if not configured.
     """
-    # Environment variable takes precedence
     if DISCORD_BOT_TOKEN:
         return DISCORD_BOT_TOKEN
 
-    # Cloud should always have env var; if not, return None
     if MULTI_TENANT:
         logger.warning("Cloud deployment missing DISCORD_BOT_TOKEN env var")
         return None
 
-    # Self-hosted: check database for bot config
     try:
         with get_session_with_tenant(tenant_id=POSTGRES_DEFAULT_SCHEMA) as db:
             config = get_discord_bot_config(db)

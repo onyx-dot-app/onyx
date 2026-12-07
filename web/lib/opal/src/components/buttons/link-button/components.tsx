@@ -4,10 +4,6 @@ import { Tooltip, type TooltipSide } from "@opal/components/tooltip/components";
 import SvgExternalLink from "@opal/icons/external-link";
 import { useAncestorDims } from "@opal/core/disabled/context";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 interface LinkButtonProps {
   /** Visible label. Always rendered as underlined link text. */
   children: string;
@@ -38,10 +34,6 @@ interface LinkButtonProps {
   tooltipSide?: TooltipSide;
 }
 
-// ---------------------------------------------------------------------------
-// LinkButton
-// ---------------------------------------------------------------------------
-
 /**
  * A bare, anchor-styled link with an optional trailing external-link glyph.
  * Renders as `<a>` when given `href`, or `<button>` when given `onClick`. Intended
@@ -69,7 +61,6 @@ function LinkButton({
   const inner = (
     <>
       <span className="opal-link-label font-secondary-body">{children}</span>
-      {/* The glyph is aria-hidden, so new-window behavior needs a spoken cue. */}
       {target === "_blank" && (
         <span className="sr-only">(opens in new tab)</span>
       )}

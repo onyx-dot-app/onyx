@@ -1,5 +1,3 @@
-// Classes are literal token strings so NativeWind's compiler sees them.
-// No `hover` state: touch has no hover equivalent, so the matrix is rest/active/disabled.
 import type {
   InteractiveProminence,
   InteractiveVariant,
@@ -17,7 +15,6 @@ export type ButtonColorState = "rest" | "active" | "disabled";
 interface ButtonColorCell {
   bg: string;
   fg: string;
-  // Tracks `fg`: a bare `@apply border` is `currentColor` in Tailwind v4.
   border: string;
 }
 
@@ -26,7 +23,6 @@ type ButtonColorMatrix = Record<
   Record<InteractiveProminence, Record<ButtonColorState, ButtonColorCell>>
 >;
 
-// Full Record by type: a new shared variant/prominence won't compile until its cells exist.
 export const BUTTON_COLORS: ButtonColorMatrix = {
   default: {
     primary: {
@@ -209,8 +205,8 @@ export const BUTTON_COLORS: ButtonColorMatrix = {
 };
 
 interface ButtonSizeSpec {
-  height: string; // `""` = content height, for `fit`
-  minWidth: string; // keeps icon-only buttons square
+  height: string;
+  minWidth: string;
   padding: string;
   rounding: string;
   font: TextFont;

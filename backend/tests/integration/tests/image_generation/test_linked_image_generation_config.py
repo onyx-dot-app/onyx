@@ -76,10 +76,8 @@ def test_link_reuses_provider_and_survives_provider_edit(
     linked = next(m for m in entry["models"] if m["name"] == IMAGE_MODEL)
     assert linked["image_provider_id"] == config.image_provider_id
 
-    # The image model stays out of chat model lists.
     assert IMAGE_MODEL not in _chat_model_names(admin_user, llm_provider.id)
 
-    # Saving the LLM provider without the image model keeps the link.
     response = client.put(
         f"{API_SERVER_URL}/admin/llm/provider?is_creation=false",
         json=LLMProviderUpsertRequest(
@@ -104,7 +102,6 @@ def test_link_reuses_provider_and_survives_provider_edit(
         config=config, user_performing_action=admin_user
     )
 
-    # Linked configs have no credentials of their own.
     response = client.get(
         f"{API_SERVER_URL}/admin/image-generation/config/{config.image_provider_id}/credentials",
         headers=admin_user.headers,
@@ -122,7 +119,6 @@ def test_link_reuses_provider_and_survives_provider_edit(
 
 
 def test_link_accepts_private_provider(admin_user: DATestUser) -> None:
-    # A private provider's groups limit who can use its image models.
     private_provider = LLMProviderManager.create(
         user_performing_action=admin_user,
         api_key="sk-private-test",

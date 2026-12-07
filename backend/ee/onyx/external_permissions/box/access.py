@@ -26,8 +26,6 @@ logger = setup_logger()
 _COLLABORATIONS_PAGE_SIZE = 1000
 _MAX_PAGINATION_ITERATIONS = 10_000
 
-# Every accepted Box collaboration role except `uploader` can read or preview.
-# Keeping an allowlist ensures new SDK roles fail closed until reviewed.
 _READ_ACCESS_COLLABORATION_ROLES = {
     "editor",
     "viewer",

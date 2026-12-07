@@ -37,13 +37,10 @@ const LEVEL_ICON_CLASS: Record<ToastLevel, string> = {
   default: "text-text-03",
 };
 
-// The single, app-wide toast stack. Mounted once at the root; renders via the shared PortalHost so
-// it floats above every screen. Toasts stack at the top and auto-dismiss (or tap to dismiss).
 export function ToastHost() {
   const toasts = useToasts();
   const insets = useSafeAreaInsets();
 
-  // Stay mounted even when empty so the last toast's exit animation can play.
   return (
     <Portal name="toast">
       <View

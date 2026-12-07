@@ -1,6 +1,3 @@
-// Tool call approvals: what a response's packets say about each request, the status the card shows,
-// and the statuses this device learned before the server's resolution packets arrive. Mirrors web's
-// lib/chat/toolApprovals.
 import { create } from "zustand";
 
 import type { ApprovalDecisionResponse } from "@/api/chat/approvals";
@@ -12,17 +9,11 @@ import {
 } from "@/chat/streamingModels";
 import type { ToolCardSpec } from "@/chat/toolCards";
 
-// The send-message error code while a request waits for a decision.
 export const APPROVAL_PENDING_ERROR_CODE = "APPROVAL_PENDING";
 
 export type ApprovalDecision =
   "approve_once" | "approve_session" | "approve_command" | "reject";
 
-// "approvedForSession": approved by a grant for the chat's later requests of the same tool, or
-// for the command's later requests of the same action.
-// "disabled": an approval found the tool disabled, so the call did not run.
-// "closed": the request no longer waits for a decision ("cancelled", or a decision answered 404 or
-// 409).
 export type ApprovalStatus =
   | "pending"
   | "approved"
@@ -34,7 +25,6 @@ export type ApprovalStatus =
 export interface ToolApprovalEntry {
   turnIndex: number;
   request: ToolApprovalRequest;
-  // Null until the resolution packet arrives.
   outcome: ToolApprovalResolved["outcome"] | null;
 }
 
@@ -53,8 +43,6 @@ const OUTCOMES: ReadonlySet<string> = new Set<ToolApprovalResolved["outcome"]>([
   "cancelled",
 ]);
 
-// A resolution without a known outcome counts as no resolution. The server resolves the root
-// agent's requests in packets; a subagent's request resolves in a reload of the saved session.
 export function readToolApprovals(packets: Packet[]): ToolApprovalEntry[] {
   const entries = new Map<string, ToolApprovalEntry>();
   const outcomes = new Map<string, ToolApprovalResolved["outcome"]>();
@@ -78,7 +66,6 @@ export function readToolApprovals(packets: Packet[]): ToolApprovalEntry[] {
   }));
 }
 
-// The server's outcome wins. Before it arrives, a decision made here decides it.
 export function toolApprovalStatus(
   entry: ToolApprovalEntry,
   localStatus: ApprovalStatus | undefined,
@@ -96,7 +83,6 @@ export function toolApprovalStatus(
   }
 }
 
-// The status the server's answer to a decision made here shows.
 export function decidedStatus(
   response: ApprovalDecisionResponse,
 ): ApprovalStatus {
@@ -110,11 +96,8 @@ export function decidedStatus(
 
 interface ToolApprovalUiState {
   localStatuses: ReadonlyMap<string, ApprovalStatus>;
-  // Bumped when a blocked send points the user at the waiting card.
   nudgeSeq: number;
-  // Keeps the status a decision produced until its resolution arrives.
   recordStatus: (approvalId: string, status: ApprovalStatus) => void;
-  // Drops statuses that resolution packets now report.
   forgetStatuses: (approvalIds: string[]) => void;
   nudge: () => void;
 }

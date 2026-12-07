@@ -31,15 +31,11 @@ import (
 	sdpb "github.com/onyx-dot-app/onyx/microvm/proto/sandboxd/v1"
 )
 
-// savesScratchGiB holds a 1 GiB session twice (the restore staging copy).
 const savesScratchGiB = 8
 
-// startSavesAgent runs the agent binary in a container with the mTLS
-// listener and the host CA bundle (the agent image has ca-certificates).
 func startSavesAgent(t *testing.T, e env, name, certDir string, certs *testcerts.Set) {
 	t.Helper()
 	bin := getenv("KVM_AGENT_BIN", "/opt/agent/host-agent")
-	// The host CA bundle: AL2023, else Debian and Ubuntu.
 	ca := os.Getenv("KVM_CA_BUNDLE")
 	if ca == "" {
 		ca = "/etc/pki/tls/certs/ca-bundle.crt"
@@ -51,8 +47,6 @@ func startSavesAgent(t *testing.T, e env, name, certDir string, certs *testcerts
 		"-v", e.DataDir + ":" + e.DataDir, "-v", certDir + ":" + certDir + ":ro",
 		"-v", e.ArtifactsDir + ":" + e.ArtifactsDir + ":ro", "-v", filepath.Dir(bin) + ":" + filepath.Dir(bin) + ":ro",
 		"-v", ca + ":/etc/ssl/certs/ca-certificates.crt:ro"}
-	// The proxy CA only if KVM_PROXY_CONFDIR is set (check-kvm.sh): the
-	// daemon installs it at Init. Else the root drive needs a built-in CA.
 	var caFlags []string
 	confdir := os.Getenv("KVM_PROXY_CONFDIR")
 	if proxyCA := filepath.Join(confdir, "mitmproxy-ca-cert.pem"); confdir != "" && fileExists(proxyCA) {
@@ -79,8 +73,6 @@ func fileExists(path string) bool {
 	return err == nil
 }
 
-// presign signs a request the way FileStore does (KVM_PRESIGN: presign.py
-// with the host's credentials; the agent only gets the result).
 func presign(t *testing.T, args ...string) *pb.PresignedRequest {
 	t.Helper()
 	out, err := exec.Command(getenv("KVM_PRESIGN", "/opt/df/presign.py"), args...).Output()
@@ -117,8 +109,6 @@ type savesEnv struct {
 	vms    []*savesVM
 }
 
-// newVM creates a VM from the template and runs CloseConnections and Init:
-// the api_server bring-up. It returns the times of each step.
 func (s *savesEnv) newVM(ctx context.Context, sessions ...string) (*savesVM, [3]time.Duration) {
 	s.t.Helper()
 	var d [3]time.Duration
@@ -179,16 +169,10 @@ func (s *savesEnv) restore(ctx context.Context, v *savesVM, session, key string,
 		SandboxdKey: v.key, SessionId: session, Request: presign(s.t, "get", s.bucket, key), SizeBytes: size, Sha256: sha})
 }
 
-// manifestScript prints one hash over every file path, mode and content of
-// the session's capture roots, and the file count.
-// It leaves out what a capture leaves out (node_modules, .venv, .next).
 const manifestScript = `cd /home/onyx/workspaces/%s && P='( -name node_modules -o -name .venv -o -name .next ) -prune -o' && \
   find attachments $P -type f -printf '%%m %%p\n' | LC_ALL=C sort > /tmp/m.list && \
   (cat /tmp/m.list; find attachments $P -type f -print0 | LC_ALL=C sort -z | xargs -0 cat) | sha256sum | cut -c1-16; wc -l < /tmp/m.list`
 
-// costScript times guest-only steps with a cold page cache: tar | zstd -3
-// to a file on the scratch disk, zstd -d of that file, a local extract, and
-// a 1 GiB write with fdatasync.
 const costScript = `cd /home/onyx/workspaces/%s; t() { sync; echo 3 > /proc/sys/vm/drop_caches; s=$(date +%%s%%N); eval "$1" >/dev/null; echo "$2=$(( ($(date +%%s%%N)-s)/1000000 ))ms"; }
 t 'tar cf - attachments | zstd -3 -T0 -q -c > /mnt/scratch/a.zst' tar_zstd3_to_disk
 t 'zstd -d -q -c /mnt/scratch/a.zst' zstd_decode
@@ -196,9 +180,6 @@ t 'mkdir -p /mnt/scratch/x && zstd -d -q -c /mnt/scratch/a.zst | tar x -C /mnt/s
 t 'dd if=/dev/zero of=/mnt/scratch/dd bs=1M count=1024 conv=fdatasync status=none' dd_1gib_fdatasync
 rm -rf /mnt/scratch/a.zst /mnt/scratch/x /mnt/scratch/dd`
 
-// genFiles makes a 1 GiB session of user files (no dependencies): text
-// documents, CSV, images (random, incompressible), small source files and
-// attachments.
 const genFiles = `import os, base64, sys
 s = "/home/onyx/workspaces/" + sys.argv[1]
 def w(p, b):
@@ -217,8 +198,6 @@ for i in range(30):   # 30 MiB of attachments
 print("GEN_DONE")
 `
 
-// genT2 makes the T2 session: 1 GiB, mostly dependencies (node_modules,
-// .venv, .next) that a capture leaves out, plus ~90 MiB of user files.
 const genT2 = `import os, base64, sys
 s = "/home/onyx/workspaces/" + sys.argv[1]
 def w(p, b):
@@ -310,7 +289,6 @@ func TestSavesKVM(t *testing.T) {
 			if variant.name == "files_1gib" {
 				t.Logf("guest cost (cold cache, 2 vCPU): %s", strings.ReplaceAll(s.run(a, fmt.Sprintf(costScript, variant.session)), "\n", " "))
 			}
-			// Drop the guest page cache, so the capture reads the disk.
 			s.run(a, "sync; echo 3 > /proc/sys/vm/drop_caches")
 			cr := s.capture(ctx, a, variant.session)
 			t.Logf("BENCH %s session_bytes,files=%s capture_ms=%d stored_bytes=%d expanded_bytes=%d files=%d excluded=%d skipped=%d",
@@ -343,8 +321,6 @@ func TestSavesKVM(t *testing.T) {
 					t.Logf("daemon: %s", s.run(b, "grep 'msg=restore' /run/craft-fc/log/guest-daemon.log | tail -1"))
 					_, al := logLine(containerLogs("sv-a1"), `"msg":"session restored","sandbox_id":"`+b.id)
 					t.Logf("agent: %s", al)
-					// Again into the same VM: its guest memory is now backed on
-					// the host, so this shows the cost of first-touch page faults.
 					t2 := time.Now()
 					if _, err := s.restore(ctx, b, variant.session, key, cr.GetSizeBytes(), cr.GetSha256()); err != nil {
 						t.Fatalf("second restore: %v", err)
@@ -469,7 +445,6 @@ func fileCallsKVM(t *testing.T, ctx context.Context, s *savesEnv, a *savesVM, se
 	if zsum.GetFiles() != 2000 || zsum.GetSkipped() != 1 {
 		t.Errorf("zip summary %v", zsum)
 	}
-	// Escapes fail in the guest too.
 	rs, _ = s.sd.ReadFile(a.ctx, &sdpb.ReadFileRequest{SessionId: session, Path: "attachments/web/src/leak"})
 	if _, err := rs.Recv(); err == nil {
 		t.Error("read through a link to /etc/shadow worked")
@@ -524,7 +499,6 @@ func restoreSafetyKVM(t *testing.T, ctx context.Context, s *savesEnv, session st
 	_, _ = f.Write(evil)
 	_ = f.Close()
 	defer func() { _ = os.Remove(f.Name()) }()
-	// Upload with the presigned PUT, as a capture would.
 	req := presign(t, "put", s.bucket, key, fmt.Sprint(len(evil)), sha)
 	args := []string{"-sS", "-o", "/dev/null", "-w", "%{http_code}", "-X", "PUT", "--data-binary", "@" + f.Name()}
 	for k, v := range req.GetHeaders() {
@@ -560,8 +534,6 @@ func errDomainReason(err error) (string, string) {
 	return "", ""
 }
 
-// guestBenchKVM copies a benchmark program into the guest with WriteFile and
-// runs it (KVM_GUEST_BENCH; diagnostics only).
 func guestBenchKVM(t *testing.T, s *savesEnv, a *savesVM, session, bin string) {
 	raw, err := os.ReadFile(bin)
 	if err != nil {

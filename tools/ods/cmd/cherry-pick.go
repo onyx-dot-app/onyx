@@ -118,7 +118,6 @@ Example usage:
 func runCherryPick(cmd *cobra.Command, args []string, opts *CherryPickOptions) error {
 	git.CheckGitHubCLI()
 
-	// Resolve any PR numbers (e.g. "1234") to their merge commit SHAs
 	commitSHAs, labels, err := resolveArgs(args)
 	if err != nil {
 		return err
@@ -133,25 +132,21 @@ func runCherryPick(cmd *cobra.Command, args []string, opts *CherryPickOptions) e
 		log.Warning("=== DRY RUN MODE: No remote operations will be performed ===")
 	}
 
-	// Save the current branch to switch back later
 	originalBranch, err := git.GetCurrentBranch()
 	if err != nil {
 		return fatalErrorf("Failed to get current branch: %w", err)
 	}
 	log.Debugf("Original branch: %s", originalBranch)
 
-	// Stash any uncommitted changes before switching branches
 	stashResult, err := git.StashChanges()
 	if err != nil {
 		return fatalErrorf("Failed to stash changes: %w", err)
 	}
 
-	// Fetch commits from remote before cherry-picking
 	if err := git.FetchCommits(commitSHAs); err != nil {
 		log.Warnf("Failed to fetch commits: %v", err)
 	}
 
-	// Get the short SHA(s) for branch naming
 	var branchSuffix string
 	if len(commitSHAs) == 1 {
 		shortSHA := commitSHAs[0]
@@ -160,7 +155,6 @@ func runCherryPick(cmd *cobra.Command, args []string, opts *CherryPickOptions) e
 		}
 		branchSuffix = shortSHA
 	} else {
-		// For multiple commits, use first-last notation
 		firstSHA := commitSHAs[0]
 		lastSHA := commitSHAs[len(commitSHAs)-1]
 		if len(firstSHA) > 8 {
@@ -172,23 +166,19 @@ func runCherryPick(cmd *cobra.Command, args []string, opts *CherryPickOptions) e
 		branchSuffix = fmt.Sprintf("%s-%s", firstSHA, lastSHA)
 	}
 
-	// Determine which releases to target
 	var releases []string
 	if len(opts.Releases) > 0 {
-		// Normalize versions to ensure they have 'v' prefix
 		for _, rel := range opts.Releases {
 			releases = append(releases, normalizeVersion(rel))
 		}
 		log.Debugf("Using specified release versions: %v", releases)
 	} else {
-		// Find the newest release branch missing the first commit.
 		version, err := release.FindTargetVersion(commitSHAs[0])
 		if err != nil {
 			git.RestoreStash(stashResult)
 			return fatalErrorf("Failed to auto-detect the target release (pass --release explicitly): %w", err)
 		}
 
-		// Prompt user for confirmation
 		if !opts.Yes {
 			if !prompt.Confirm(fmt.Sprintf("Auto-detected release version: %s. Continue? (yes/no): ", version)) {
 				log.Info("If you want to cherry-pick to a different release, use the --release flag. Exiting...")
@@ -202,7 +192,6 @@ func runCherryPick(cmd *cobra.Command, args []string, opts *CherryPickOptions) e
 		releases = []string{version.String()}
 	}
 
-	// Get commit messages for PR title and body
 	commitMessages := make([]string, len(commitSHAs))
 	for i, sha := range commitSHAs {
 		msg, err := git.GetCommitMessage(sha)
@@ -226,11 +215,9 @@ func runCherryPick(cmd *cobra.Command, args []string, opts *CherryPickOptions) e
 			prTitle = fmt.Sprintf("chore(hotfix): cherry-pick %s", shortSHA)
 		}
 	} else {
-		// For multiple commits, use a generic title
 		prTitle = fmt.Sprintf("chore(hotfix): cherry-pick %d commits", len(commitSHAs))
 	}
 
-	// Save state so --continue can resume if a conflict occurs
 	assignees, err := resolveAssignees(cmd, opts.Assignees)
 	if err != nil {
 		git.RestoreStash(stashResult)
@@ -256,8 +243,6 @@ func runCherryPick(cmd *cobra.Command, args []string, opts *CherryPickOptions) e
 	return finishCherryPick(state, stashResult)
 }
 
-// finishCherryPick processes each release (cherry-pick remaining commits, push, create PR),
-// then switches back to the original branch and cleans up.
 func finishCherryPick(state *git.CherryPickState, stashResult *git.StashResult) error {
 	completed := make(map[string]bool, len(state.CompletedReleases))
 	for _, r := range state.CompletedReleases {
@@ -289,7 +274,6 @@ func finishCherryPick(state *git.CherryPickState, stashResult *git.StashResult) 
 			return fatalErrorf("Failed to cherry-pick to release %s: %w", release, err)
 		}
 
-		// Mark release as completed and persist so --continue skips it
 		state.CompletedReleases = append(state.CompletedReleases, release)
 		if saveErr := git.SaveCherryPickState(state); saveErr != nil {
 			log.Warnf("Failed to update state file: %v", saveErr)
@@ -314,9 +298,6 @@ func finishCherryPick(state *git.CherryPickState, stashResult *git.StashResult) 
 	return nil
 }
 
-// runCherryPickContinue resumes a cherry-pick after manual conflict resolution.
-// It finishes any in-progress git cherry-pick, then falls into the normal
-// cherryPickToRelease path which handles skip-applied-commits, push, and PR creation.
 func runCherryPickContinue() error {
 	git.CheckGitHubCLI()
 
@@ -332,7 +313,6 @@ func runCherryPickContinue() error {
 		return fatalErrorf("A git rebase is in progress. Resolve it first:\n  To continue: git rebase --continue\n  To abort:    git rebase --abort\nThen re-run: ods cherry-pick --continue")
 	}
 
-	// If git cherry-pick is still in progress (CHERRY_PICK_HEAD exists), continue it
 	if git.IsCherryPickInProgress() {
 		log.Info("Continuing in-progress cherry-pick...")
 		if err := git.RunCherryPickContinue(); err != nil {
@@ -340,16 +320,10 @@ func runCherryPickContinue() error {
 		}
 	}
 
-	// Re-use the normal per-release flow: cherryPickToRelease already handles
-	// "branch exists → skip applied commits → push → create PR"
 	stashResult := &git.StashResult{Stashed: state.Stashed}
 	return finishCherryPick(state, stashResult)
 }
 
-// runCherryPickDispatch resolves the given commit(s)/PR(s) locally, then triggers
-// the post-merge-beta-cherry-pick GitHub workflow for each — instead of performing
-// the cherry-pick on the local machine. The workflow auto-detects the latest
-// release unless --release is supplied.
 func runCherryPickDispatch(args []string, opts *CherryPickOptions) error {
 	git.CheckGitHubCLI()
 
@@ -365,15 +339,12 @@ func runCherryPickDispatch(args []string, opts *CherryPickOptions) error {
 		log.Warning("=== DRY RUN MODE: No workflow will be dispatched ===")
 	}
 
-	// Resolve any PR numbers (e.g. "1234") to their merge commit SHAs
 	commitSHAs, labels, err := resolveArgs(args)
 	if err != nil {
 		return err
 	}
 
 	for i, sha := range commitSHAs {
-		// Prefer the PR number we already have from the argument; otherwise
-		// resolve it from the commit (best-effort, only used for Slack notifications).
 		prNumber := ""
 		if isPRNumber(args[i]) {
 			prNumber = args[i]
@@ -395,18 +366,15 @@ func runCherryPickDispatch(args []string, opts *CherryPickOptions) error {
 	return nil
 }
 
-// cherryPickToRelease cherry-picks one or more commits to a specific release branch
 func cherryPickToRelease(commitSHAs, commitMessages []string, branchSuffix, version, prTitle string, assignees []string, dryRun, noVerify bool) (string, error) {
 	releaseBranch := fmt.Sprintf("release/%s", version)
 	hotfixBranch := fmt.Sprintf("hotfix/%s-%s", branchSuffix, version)
 
-	// Fetch the release branch
 	log.Infof("Fetching release branch: %s", releaseBranch)
 	if err := git.RunCommand("fetch", "--prune", "--quiet", "origin", release.BranchRefspec(releaseBranch)); err != nil {
 		return "", fmt.Errorf("failed to fetch release branch %s: %w", releaseBranch, err)
 	}
 
-	// Check if hotfix branch already exists
 	branchExists := git.BranchExists(hotfixBranch)
 	if branchExists {
 		log.Infof("Hotfix branch %s already exists, switching", hotfixBranch)
@@ -414,9 +382,6 @@ func cherryPickToRelease(commitSHAs, commitMessages []string, branchSuffix, vers
 			return "", fmt.Errorf("failed to checkout existing hotfix branch: %w", err)
 		}
 
-		// Only rebase when the branch has no unique commits (pure fast-forward).
-		// If unique commits exist (e.g. after --continue resolved a cherry-pick
-		// conflict), rebasing would re-apply them and risk the same conflicts.
 		remoteRef := fmt.Sprintf("origin/%s", releaseBranch)
 		uniqueCount, err := git.CountUniqueCommits(hotfixBranch, remoteRef)
 		if err != nil {
@@ -431,7 +396,6 @@ func cherryPickToRelease(commitSHAs, commitMessages []string, branchSuffix, vers
 			log.Infof("Branch %s has %d unique commit(s), skipping rebase", hotfixBranch, uniqueCount)
 		}
 
-		// Check which commits need to be cherry-picked
 		commitsToCherry := []string{}
 		for _, sha := range commitSHAs {
 			if git.IsCommitAppliedOnBranch(sha, hotfixBranch) {
@@ -444,19 +408,16 @@ func cherryPickToRelease(commitSHAs, commitMessages []string, branchSuffix, vers
 		if len(commitsToCherry) == 0 {
 			log.Infof("All commits already exist on branch %s", hotfixBranch)
 		} else {
-			// Cherry-pick only the missing commits
 			if err := performCherryPick(commitsToCherry); err != nil {
 				return "", err
 			}
 		}
 	} else {
-		// Create the hotfix branch from the release branch
 		log.Infof("Creating hotfix branch: %s", hotfixBranch)
 		if err := git.RunCommand("checkout", "--quiet", "-b", hotfixBranch, fmt.Sprintf("origin/%s", releaseBranch)); err != nil {
 			return "", fmt.Errorf("failed to create hotfix branch: %w", err)
 		}
 
-		// Cherry-pick all commits
 		if err := performCherryPick(commitSHAs); err != nil {
 			return "", err
 		}
@@ -477,7 +438,6 @@ func cherryPickToRelease(commitSHAs, commitMessages []string, branchSuffix, vers
 		return "", fmt.Errorf("failed to push hotfix branch: %w", err)
 	}
 
-	// Create PR using GitHub CLI
 	log.Info("Creating PR...")
 	prURL, err := createCherryPickPR(hotfixBranch, releaseBranch, prTitle, commitSHAs, commitMessages, assignees)
 	if err != nil {
@@ -488,7 +448,6 @@ func cherryPickToRelease(commitSHAs, commitMessages []string, branchSuffix, vers
 	return prURL, nil
 }
 
-// performCherryPick cherry-picks the given commits
 func performCherryPick(commitSHAs []string) error {
 	if len(commitSHAs) == 0 {
 		return nil
@@ -500,13 +459,10 @@ func performCherryPick(commitSHAs []string) error {
 		log.Infof("Cherry-picking %d commits: %s", len(commitSHAs), strings.Join(commitSHAs, " "))
 	}
 
-	// Build git cherry-pick command with all commits
-	// Note: git cherry-pick does not support --no-verify; hooks run during cherry-pick
 	cherryPickArgs := []string{"cherry-pick"}
 	cherryPickArgs = append(cherryPickArgs, commitSHAs...)
 
 	if err := git.RunCommandVerboseOnError(cherryPickArgs...); err != nil {
-		// Check if this is a merge conflict
 		if git.HasMergeConflict() {
 			log.Error("Cherry-pick failed due to merge conflict!")
 			log.Info("To resolve:")
@@ -515,9 +471,6 @@ func performCherryPick(commitSHAs []string) error {
 			log.Info("  3. Continue: ods cherry-pick --continue")
 			return fmt.Errorf("merge conflict during cherry-pick")
 		}
-		// Check if cherry-pick is empty (commit already applied with different SHA)
-		// Only skip if there are no staged changes - if user resolved conflicts and staged,
-		// they should run `git cherry-pick --continue` instead
 		if git.IsCherryPickInProgress() {
 			if git.HasStagedChanges() {
 				log.Error("Cherry-pick in progress with staged changes.")
@@ -535,8 +488,6 @@ func performCherryPick(commitSHAs []string) error {
 	return nil
 }
 
-// isPRNumber returns true if the argument looks like a GitHub PR number
-// (purely numeric with fewer than 6 digits).
 func isPRNumber(arg string) bool {
 	if len(arg) == 0 || len(arg) >= 6 {
 		return false
@@ -545,9 +496,6 @@ func isPRNumber(arg string) bool {
 	return err == nil && n > 0
 }
 
-// resolveArgs resolves arguments that may be PR numbers into commit SHAs.
-// Returns the resolved commit SHAs and a display-friendly label for logging
-// (e.g. "PR #1234" instead of raw SHA).
 func resolveArgs(args []string) (commitSHAs []string, labels []string, err error) {
 	commitSHAs = make([]string, len(args))
 	labels = make([]string, len(args))
@@ -569,7 +517,6 @@ func resolveArgs(args []string) (commitSHAs []string, labels []string, err error
 	return commitSHAs, labels, nil
 }
 
-// normalizeVersion ensures the version has a 'v' prefix
 func normalizeVersion(version string) string {
 	if !strings.HasPrefix(version, "v") {
 		return "v" + version
@@ -577,18 +524,15 @@ func normalizeVersion(version string) string {
 	return version
 }
 
-// extractPRNumbers extracts GitHub PR numbers (e.g., #1234) from a commit message
 func extractPRNumbers(commitMsg string) []string {
 	re := regexp.MustCompile(`#(\d+)`)
 	matches := re.FindAllString(commitMsg, -1)
 	return matches
 }
 
-// createCherryPickPR creates a pull request for cherry-picks using the GitHub CLI
 func createCherryPickPR(headBranch, baseBranch, title string, commitSHAs, commitMessages, assignees []string) (string, error) {
 	var body string
 
-	// Collect all original PR numbers for the summary
 	allPRNumbers := []string{}
 	for _, msg := range commitMessages {
 		if msg != "" {
@@ -605,7 +549,6 @@ func createCherryPickPR(headBranch, baseBranch, title string, commitSHAs, commit
 	} else {
 		body = fmt.Sprintf("Cherry-pick of %d commits to %s branch:\n\n", len(commitSHAs), baseBranch)
 		for i, sha := range commitSHAs {
-			// Include original PR reference if present
 			var prRef string
 			if i < len(commitMessages) && commitMessages[i] != "" {
 				prNumbers := extractPRNumbers(commitMessages[i])

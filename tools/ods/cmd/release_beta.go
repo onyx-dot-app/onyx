@@ -79,9 +79,6 @@ Example usage:
 	return cmd
 }
 
-// releaseBeta computes and pushes the next beta tag. It returns the pushed
-// tag name, or an empty string when nothing was pushed (dry run, declined
-// prompt, or any failure).
 func releaseBeta(opts *ReleaseBetaOptions) (string, error) {
 	if opts.Version != "" && !release.IsBareVersion(opts.Version) {
 		return "", fmt.Errorf("--version must be X.Y.Z with no leading v, got %q", opts.Version)
@@ -91,8 +88,6 @@ func releaseBeta(opts *ReleaseBetaOptions) (string, error) {
 	}
 
 	newBranch := opts.NewBranch
-	// --version names an existing branch, and the non-interactive modes keep
-	// their long-standing meaning: cut on the newest release branch.
 	if !newBranch && !opts.Yes && !opts.DryRun && opts.Version == "" {
 		chosen, ok, err := chooseNewBranch()
 		if err != nil {
@@ -125,11 +120,6 @@ func releaseBeta(opts *ReleaseBetaOptions) (string, error) {
 			log.Info("Exiting...")
 			return "", nil
 		}
-		// The prompt can wait a long time, and origin does not reject a beta
-		// tag whose base shipped meanwhile (the tag name is new). CI's tag
-		// check rejects it, but deployment.yml's image jobs run regardless and
-		// would move the "beta" Docker tags backwards. Recompute so the push
-		// reflects origin's current state, not the pre-prompt snapshot.
 		if err := verifyBetaStateUnchanged(tag, sha, opts); err != nil {
 			return "", err
 		}
@@ -139,8 +129,6 @@ func releaseBeta(opts *ReleaseBetaOptions) (string, error) {
 		return "", fmt.Errorf("failed to create tag %s: %w", tag, err)
 	}
 	if err := git.PushTag(tag, false, opts.Verify); err != nil {
-		// Roll back the local tag so the command stays retryable after a failed
-		// push.
 		if delErr := git.RunCommand("tag", "-d", tag); delErr != nil {
 			log.Warnf("Also failed to delete local tag %s; remove it before retrying: %v", tag, delErr)
 		}
@@ -150,9 +138,6 @@ func releaseBeta(opts *ReleaseBetaOptions) (string, error) {
 	return tag, nil
 }
 
-// chooseNewBranch asks whether to cut the first beta on a new release branch
-// (true) or the next beta on the newest existing one (false). The second
-// return is false when the user cancels the prompt.
 func chooseNewBranch() (newBranch, ok bool, err error) {
 	version, err := release.NewestReleaseVersion()
 	if err != nil {
@@ -167,14 +152,10 @@ func chooseNewBranch() (newBranch, ok bool, err error) {
 	if !ok {
 		return false, false, nil
 	}
-	// The list clears itself on exit, so echo the choice into the transcript.
 	log.Info(options[index])
 	return index == 0, true, nil
 }
 
-// releaseBetaOnNewBranch creates the next minor's release branch from
-// origin/main and cuts its first beta on it. It returns the pushed tag name,
-// or an empty string when nothing was pushed.
 func releaseBetaOnNewBranch(opts *ReleaseBetaOptions) (string, error) {
 	log.Info("Fetching main, the release branches, and their tags from origin...")
 	branch, tag, sha, err := release.ComputeNewBetaBranch(opts.Ref)
@@ -193,8 +174,6 @@ func releaseBetaOnNewBranch(opts *ReleaseBetaOptions) (string, error) {
 			log.Info("Exiting...")
 			return "", nil
 		}
-		// The prompt can wait a long time; recompute so the push reflects
-		// origin's current state, not the pre-prompt snapshot.
 		freshBranch, freshTag, freshSHA, err := release.ComputeNewBetaBranch(opts.Ref)
 		if err != nil {
 			return "", err
@@ -204,10 +183,6 @@ func releaseBetaOnNewBranch(opts *ReleaseBetaOptions) (string, error) {
 		}
 	}
 
-	// The branch goes first: CI's tag check requires the beta's commit to be on
-	// origin/<branch>, and deployment.yml runs it as soon as the tag lands. The
-	// push creates the branch or fails; it never moves one another cut created
-	// meanwhile.
 	if err := git.PushNewBranch(sha, branch, opts.Verify); err != nil {
 		return "", fmt.Errorf("failed to push branch %s: %w", branch, err)
 	}
@@ -217,9 +192,6 @@ func releaseBetaOnNewBranch(opts *ReleaseBetaOptions) (string, error) {
 		return "", fmt.Errorf("failed to create tag %s (origin/%s now exists; re-run without --new-branch): %w", tag, branch, err)
 	}
 	if err := git.PushTag(tag, false, opts.Verify); err != nil {
-		// Roll back the local tag so the command stays retryable. The branch
-		// stays: a re-run without --new-branch now targets it and computes the
-		// same tag.
 		if delErr := git.RunCommand("tag", "-d", tag); delErr != nil {
 			log.Warnf("Also failed to delete local tag %s; remove it before retrying: %v", tag, delErr)
 		}
@@ -229,9 +201,6 @@ func releaseBetaOnNewBranch(opts *ReleaseBetaOptions) (string, error) {
 	return tag, nil
 }
 
-// verifyBetaStateUnchanged recomputes the beta tag and errors when the answer
-// no longer matches the one the user confirmed, which means origin moved
-// while the prompt was waiting.
 func verifyBetaStateUnchanged(tag, sha string, opts *ReleaseBetaOptions) error {
 	freshTag, freshSHA, err := release.ComputeBetaTag(opts.Ref, opts.Version)
 	if err != nil {

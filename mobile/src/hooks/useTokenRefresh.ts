@@ -1,14 +1,9 @@
-/*
- * iOS suspends JS timers while backgrounded, so foregrounding is the real trigger here; the
- * interval only covers a session that stays in the foreground.
- */
 import { useEffect, useRef } from "react";
 import { AppState, type AppStateStatus } from "react-native";
 
 import { refreshToken } from "@/api/auth/sessionManager";
 
 const REFRESH_INTERVAL_MS = 600_000;
-// Ticks can bunch up after a suspend; keep interval-driven attempts a period apart.
 const INTERVAL_MIN_GAP_MS = REFRESH_INTERVAL_MS - 60_000;
 const FOREGROUND_MIN_GAP_MS = 60_000;
 
@@ -26,10 +21,6 @@ export function useTokenRefresh(enabled: boolean): void {
       const now = Date.now();
       if (now - lastAttemptAtRef.current < minGapMs) return;
       lastAttemptAtRef.current = now;
-      /*
-       * A rejected token already cleared the session inside `refreshToken`; a transient failure
-       * keeps the current token.
-       */
       refreshToken().catch(() => {});
     }
 

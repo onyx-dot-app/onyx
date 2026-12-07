@@ -45,8 +45,6 @@ type CCPair struct {
 	ProcessingMode         string         `json:"processing_mode"`
 }
 
-// ccPairIdentifier mirrors ConnectorCredentialPairIdentifier: the deletion
-// endpoint addresses a pair by its two halves rather than by its own id.
 type ccPairIdentifier struct {
 	ConnectorID  int64 `json:"connector_id"`
 	CredentialID int64 `json:"credential_id"`
@@ -56,8 +54,6 @@ type ccPairStatusUpdate struct {
 	Status string `json:"status"`
 }
 
-// statusResponse mirrors StatusResponse[int]. Data is only a meaningful id
-// when Success is true — the no-op branches return the connector id instead.
 type statusResponse struct {
 	Success bool   `json:"success"`
 	Message string `json:"message"`

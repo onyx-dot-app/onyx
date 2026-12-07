@@ -28,7 +28,6 @@ def test_mobile_bearer_login_refresh_logout(admin_user: DATestUser) -> None:
     # we authenticate purely via the Bearer header.
     client.cookies.clear()
 
-    # 2) The Bearer token authenticates /me.
     me = client.get(url=f"{API_SERVER_URL}/me", headers=bearer(token))
     me.raise_for_status()
     assert me.json()["email"] == admin_user.email
@@ -45,7 +44,6 @@ def test_mobile_bearer_login_refresh_logout(admin_user: DATestUser) -> None:
     me2 = client.get(url=f"{API_SERVER_URL}/me", headers=bearer(new_token))
     me2.raise_for_status()
 
-    # 4) Logout revokes the token server-side; reuse is rejected.
     logout = client.post(
         url=f"{API_SERVER_URL}/auth/mobile/logout", headers=bearer(new_token)
     )
@@ -59,7 +57,6 @@ def test_mobile_bearer_login_refresh_logout(admin_user: DATestUser) -> None:
 
 def test_mobile_bearer_login_bad_credentials(admin_user: DATestUser) -> None:
     resp = mobile_login(admin_user.email, "definitely-not-the-password")
-    # fastapi-users returns 400 LOGIN_BAD_CREDENTIALS; accept 401 defensively.
     assert resp.status_code in (400, 401)
     assert "access_token" not in resp.json()
 

@@ -14,9 +14,6 @@ import { fetchStandardSettingsSS } from "@/lib/settings/svcSS";
 
 type MessageTree = { [key: string]: string | MessageTree };
 
-// Overlay a target-locale catalog on top of the English one. Keys the target
-// catalog does not have yet (the lag window before the translation pipeline
-// runs) render in English instead of as raw key paths.
 function withEnglishFallback(base: MessageTree, overlay: MessageTree) {
   const merged = { ...base };
   for (const [key, value] of Object.entries(overlay)) {
@@ -36,9 +33,6 @@ function withEnglishFallback(base: MessageTree, overlay: MessageTree) {
 // objects of the same shape; the i18n catalog test enforces this.
 const english = englishMessages as MessageTree;
 
-// Only consulted without a usable locale cookie. Signed-out requests fall back
-// to the public /auth/type when GET /settings is denied. Any failure means
-// English.
 async function workspaceDefaultLocale(): Promise<Locale> {
   const language =
     (await fetchStandardSettingsSS())?.default_language ??

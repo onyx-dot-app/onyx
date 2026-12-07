@@ -17,8 +17,6 @@ from sqlalchemy.orm import Session
 from onyx.db.enums import IncognitoRecordMode, UserFileStatus
 from onyx.db.models import ChatSession, User__UserGroup, UserFile, UserGroup
 
-# Only reached once a session's live context is gone, so this bounds how long a
-# teardown that never arrived (hard tab close, lost beacon) leaves files behind.
 INCOGNITO_FILE_ORPHAN_AGE = timedelta(hours=48)
 # Bounds one sweep so a backlog cannot flood the delete queue in a single pass.
 INCOGNITO_STALE_SWEEP_LIMIT = 500
@@ -97,8 +95,6 @@ def _stale_upload_conditions() -> list[Any]:
     """Uploads old enough for a sweep to consider, whatever claims them."""
     cutoff = datetime.now(timezone.utc) - INCOGNITO_FILE_ORPHAN_AGE
     return [
-        # Bare column, not .is_(True): Postgres matches only this form to
-        # ix_user_file_incognito_sweep's WHERE incognito.
         UserFile.incognito,
         UserFile.status != UserFileStatus.DELETING,
         UserFile.last_accessed_at < cutoff,
@@ -146,8 +142,6 @@ def stale_incognito_session_ids(db_session: Session) -> list[UUID]:
         .order_by(func.min(UserFile.last_accessed_at))
         .limit(INCOGNITO_STALE_SWEEP_LIMIT)
     ).all()
-    # The is_not(None) filter above already excludes NULLs. This narrows the
-    # column's Optional type for the caller.
     return [session_id for session_id in rows if session_id is not None]
 
 

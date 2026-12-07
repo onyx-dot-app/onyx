@@ -28,7 +28,7 @@ from pydantic import BaseModel, ConfigDict, Field
 # no-direct-redis: allow retry delay shared with Celery; use_redis=False opts out
 from redis.lock import Lock as RedisLock
 from slack_sdk import WebClient
-from slack_sdk.errors import SlackApiError as SlackApiError  # Re-export, see below.
+from slack_sdk.errors import SlackApiError as SlackApiError
 from slack_sdk.http_retry import ConnectionErrorRetryHandler, RetryHandler
 from slack_sdk.http_retry.builtin_interval_calculators import (
     FixedValueRetryIntervalCalculator,
@@ -58,24 +58,16 @@ from onyx.redis.tenant_redis_client import TenantRedisClient
 from onyx.utils.logger import setup_logger
 from onyx.utils.retry_after import parse_retry_after_seconds
 
-# ``SlackApiError`` is re-exported as part of the operation contract: callers
-# branch on Slack error slugs (``is_archived``, ``missing_scope``, ...) and the
-# type carries response data, not a live client, so it does not undermine the
-# gateway boundary. Import it from here, never from ``slack_sdk``.
-
 logger = setup_logger()
 
-# Messages / items requested per page for paginated Slack calls.
 _SLACK_LIMIT = 900
 
-# Used to serialize access to the retry TTL.
-ONYX_SLACK_LOCK_TTL = 1800  # How long the lock is allowed to idle before it expires.
-ONYX_SLACK_LOCK_BLOCKING_TIMEOUT = 60  # How long to wait for the lock per attempt.
-ONYX_SLACK_LOCK_TOTAL_BLOCKING_TIMEOUT = 3600  # How long to wait for the lock total.
+ONYX_SLACK_LOCK_TTL = 1800
+ONYX_SLACK_LOCK_BLOCKING_TIMEOUT = 60
+ONYX_SLACK_LOCK_TOTAL_BLOCKING_TIMEOUT = 3600
 
-_MAX_RETRIES = 7  # Arbitrarily selected.
+_MAX_RETRIES = 7
 
-# Timeout for the uncoordinated client behind ``fast=True`` operations.
 _FAST_TIMEOUT = 1
 
 
@@ -156,20 +148,16 @@ class OnyxRedisSlackRetryHandler(BaseRetryHandler):
 
         retry_after_value: str | None = None
         retry_after_header_name: Optional[str] = None
-        duration_s: float = 1.0  # seconds
+        duration_s: float = 1.0
 
         if response is None:
-            # NOTE(rkuo): this logic comes from RateLimitErrorRetryHandler.
-            # This reads oddly, as if the caller itself could raise the
-            # exception. We don't have the luxury of changing this.
             if error:
                 raise error
 
             return
 
-        state.next_attempt_requested = True  # this signals the caller to retry
+        state.next_attempt_requested = True
 
-        # Calculate wait duration based on retry-after + some jitter.
         for k in response.headers.keys():
             if k.lower() == "retry-after":
                 retry_after_header_name = k
@@ -177,7 +165,6 @@ class OnyxRedisSlackRetryHandler(BaseRetryHandler):
 
         try:
             if retry_after_header_name is None:
-                # This situation usually does not arise. Just in case.
                 raise ValueError(
                     "OnyxRedisSlackRetryHandler.prepare_for_next_attempt: retry-after header name is None"
                 )
@@ -188,7 +175,6 @@ class OnyxRedisSlackRetryHandler(BaseRetryHandler):
                     "OnyxRedisSlackRetryHandler.prepare_for_next_attempt: retry-after header value is None"
                 )
 
-            # Handle case where header value might be a list.
             retry_after_value = (
                 retry_after_header_value[0]
                 if isinstance(retry_after_header_value, list)
@@ -206,12 +192,10 @@ class OnyxRedisSlackRetryHandler(BaseRetryHandler):
         except ValueError:
             duration_s += random.random()
 
-        # Read and extend the ttl.
         ttl_ms = self._redis.pttl(self._delay_key)
-        if ttl_ms < 0:  # negative values are error status codes ... see docs
+        if ttl_ms < 0:
             ttl_ms = 0
         duration_s = bound_server_wait(duration_s, "slack")
-        # The shared TTL accumulates across clients, so it is bounded too.
         ttl_ms_new = int(
             bound_server_wait(
                 (ttl_ms + int(duration_s * 1000.0)) / 1000.0, "slack", classify=False
@@ -263,21 +247,17 @@ class OnyxSlackWebClient(WebClient):
         from Redis and parsing/writing of retry values to Redis are handled
         properly in one place.
         """
-        # Lock and extend the ttl.
         lock: RedisLock = self._redis.lock(
             self._delay_lock,
             timeout=ONYX_SLACK_LOCK_TTL,
         )
 
-        # Try to acquire the lock.
         start = time.monotonic()
         while True:
             acquired = lock.acquire(blocking_timeout=ONYX_SLACK_LOCK_BLOCKING_TIMEOUT)
             if acquired:
                 break
 
-            # If we couldn't acquire the lock but it exists, there's at least
-            # some activity so keep trying...
             if self._redis.exists(self._delay_lock):
                 continue
 
@@ -309,9 +289,8 @@ class OnyxSlackWebClient(WebClient):
         urllib/urlopen ... so this is a good place to perform our delay.
         """
 
-        # Read and execute the delay.
         delay_ms = self._redis.pttl(self._delay_key)
-        if delay_ms < 0:  # Negative values are error status codes ... see docs.
+        if delay_ms < 0:
             delay_ms = 0
 
         if delay_ms > 0:
@@ -321,7 +300,6 @@ class OnyxSlackWebClient(WebClient):
                 self.num_requests,
             )
 
-            # Another process can write the TTL, so bound it here too.
             time.sleep(bound_server_wait(delay_ms / 1000.0, "slack", classify=False))
 
         result = super()._perform_urllib_http_request_internal(url, req)
@@ -329,7 +307,6 @@ class OnyxSlackWebClient(WebClient):
         with self._lock:
             self.num_requests += 1
 
-        # The delay key should have naturally expired by this point.
         return result
 
 
@@ -367,9 +344,6 @@ def make_slack_web_client(
     delay_lock = make_delay_lock(prefix)
     delay_key = make_delay_key(prefix)
 
-    # NOTE: Slack has a built in RateLimitErrorRetryHandler, but it isn't
-    # designed for concurrent workers. We've extended it with
-    # OnyxRedisSlackRetryHandler.
     onyx_rate_limit_error_retry_handler = OnyxRedisSlackRetryHandler(
         max_retry_count=max_retry_count,
         delay_key=delay_key,
@@ -430,8 +404,6 @@ class SlackTeamsPage(SlackPage):
 
 
 class SlackHistoryPage(SlackPage):
-    # Tolerant default: the checkpoint indexing path treats missing messages as
-    # end-of-channel rather than an error.
     messages: list[dict[str, Any]] = []
 
 
@@ -440,7 +412,6 @@ class SlackUsersPage(SlackPage):
 
 
 class SlackChannelMembersPage(SlackPage):
-    # ``conversations.members`` returns member ids, not user objects.
     members: list[str] = []
 
 
@@ -456,13 +427,9 @@ class SlackAuthTestResponse(SlackResponseModel):
     ok: bool = False
     error: str | None = None
     url: str | None = None
-    # The workspace name and the bot user's name.
     team: str | None = None
     user: str | None = None
     enterprise_id: str | None = None
-    # Parsed from the ``X-OAuth-Scopes`` response header, not the payload; None
-    # when the header is absent. Lets checks verify scopes whose functional
-    # probe would have side effects (``channels:join``).
     granted_scopes: list[str] | None = None
 
 
@@ -595,8 +562,6 @@ class SlackSourceOperations(SourceOperations):
 
     _cached_client: WebClient | None = None
     _cached_fast_client: WebClient | None = None
-    # Client construction is idempotent (both builds coordinate through redis),
-    # so a shared class-level lock is only hygiene against duplicate builds.
     _client_build_lock: threading.Lock = threading.Lock()
 
     def _bot_token(self) -> str:
@@ -689,7 +654,7 @@ class SlackSourceOperations(SourceOperations):
         include private channels classifies as ``private`` (it fails without
         ``groups:read``), public-only calls as ``public``.
         """
-        del variant  # Classification-only; ``channel_types`` carries the request.
+        del variant
         kwargs: dict[str, Any] = {"types": channel_types}
         if exclude_archived is not None:
             kwargs["exclude_archived"] = exclude_archived
@@ -764,7 +729,7 @@ class SlackSourceOperations(SourceOperations):
         The variant is the channel's privacy (``channels:history`` vs
         ``groups:history``), from ``channel["is_private"]`` at the call site.
         """
-        del variant  # Classification-only; the channel id carries the request.
+        del variant
         return _paginate(
             self._client().conversations_history,
             SlackHistoryPage,
@@ -783,7 +748,7 @@ class SlackSourceOperations(SourceOperations):
         self, *, variant: SlackChannelVariant, channel_id: str, thread_ts: str
     ) -> Generator[SlackHistoryPage, None, None]:
         """``conversations.replies``, paginated. Variant as in history."""
-        del variant  # Classification-only; the channel id carries the request.
+        del variant
         return _paginate(
             self._client().conversations_replies,
             SlackHistoryPage,
@@ -806,10 +771,6 @@ class SlackSourceOperations(SourceOperations):
         )
 
     @source_operation(
-        # No EXTERNAL_GROUP_SYNC tag: the one group-sync caller
-        # (``group_sync.py``) is dormant, since Slack registers no group sync
-        # in ``sync_params.py``. Tagging it would make the coverage test
-        # demand a group-sync check for a path that never runs.
         capabilities={
             CredentialCapability.INDEXING,
             CredentialCapability.DOC_PERMISSION_SYNC,

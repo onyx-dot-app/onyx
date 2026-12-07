@@ -6,10 +6,6 @@ import { SvgRefreshCw } from "@opal/icons";
 import { useNavigation } from "@opal/navigation/hooks";
 import type { IconFunctionComponent } from "@opal/types";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 export type ToastLevel = "success" | "error" | "warning" | "info" | "default";
 
 /**
@@ -63,13 +59,7 @@ export interface Toast extends ToastOptions {
   leavingFromPile?: boolean;
 }
 
-// ---------------------------------------------------------------------------
-// Constants
-// ---------------------------------------------------------------------------
-
 export const MAX_VISIBLE_TOASTS = 3;
-// Matches opal-toast-leave in styles.css: a 200ms slide and fade, then a
-// 300ms collapse in step with the pile's transitions.
 const LEAVE_SLIDE_MS = 200;
 const LEAVE_DURATION_MS = 500;
 const DEFAULT_DURATION = 4000;
@@ -84,15 +74,9 @@ const TOAST_CONSOLE_METHOD: Record<
   default: "log",
 };
 
-// ---------------------------------------------------------------------------
-// Module-level store (external to React)
-// ---------------------------------------------------------------------------
-
 let toasts: Toast[] = [];
 const subscribers = new Set<() => void>();
 
-// Auto-dismiss counts down only while a toast is on show: a piled toast keeps
-// the time it has left and resumes when it rises back into a slot.
 const remaining = new Map<string, number>();
 const running = new Map<
   string,
@@ -100,7 +84,6 @@ const running = new Map<
 >();
 
 let nextId = 0;
-// For toasts fired without a duration. See `toast.setPersistentByDefault`.
 let defaultDuration = DEFAULT_DURATION;
 
 function notify() {
@@ -206,14 +189,9 @@ function closeToast(id: string): void {
   if (!current || current.leaving) return;
   forgetTimer(id);
   markLeaving(id);
-  // Toasts are replaced, never changed, so the entry identifies this close.
-  // A toast fired with this id while this one left replaces it and leaves on
-  // its own timers: each step here touches only the entry this close made.
   let entry = toasts.find((t) => t.id === id);
   setTimeout(() => {
     if (toasts.find((t) => t.id === id) !== entry) return;
-    // Slid away: its space closes, and the next toast rises out of the pile
-    // into the freed slot. That toast's timer starts now.
     toasts = toasts.map((t) => (t.id === id ? { ...t, collapsing: true } : t));
     entry = toasts.find((t) => t.id === id);
     notify();
@@ -257,10 +235,6 @@ function subscribe(cb: () => void): () => void {
 function getSnapshot(): Toast[] {
   return toasts;
 }
-
-// ---------------------------------------------------------------------------
-// Imperative API (works anywhere: components, hooks, plain .ts files)
-// ---------------------------------------------------------------------------
 
 interface ToastFn {
   (options: ToastOptions): string;
@@ -315,7 +289,6 @@ export const toast: ToastFn = Object.assign(toastBase, {
   setPersistentByDefault: (persistent: boolean) => {
     defaultDuration = persistent ? Infinity : DEFAULT_DURATION;
     if (!persistent) return;
-    // A toast fired before the preference loaded stays too.
     const pending = toasts.filter(
       (t) => t.defaultDuration && t.duration !== Infinity && !t.leaving
     );
@@ -328,10 +301,6 @@ export const toast: ToastFn = Object.assign(toastBase, {
     ids.forEach((id) => setAutoDismiss(id, Infinity));
   },
 });
-
-// ---------------------------------------------------------------------------
-// React hooks
-// ---------------------------------------------------------------------------
 
 export interface UseErrorToastOptions {
   /** The toast's id: callers sharing an id share one toast. */
@@ -350,15 +319,12 @@ export function useErrorToast(
   error: unknown,
   { id, message, retry }: UseErrorToastOptions
 ) {
-  // Read at click time, so an unstable callback does not re-raise the toast.
   const onRetryRef = useRef(retry?.onRetry);
   useEffect(() => {
     onRetryRef.current = retry?.onRetry;
   });
   const retryLabel = retry?.label;
   const hasError = error != null && error !== false;
-  // Each error raises the toast. One already shown is replaced in place, so
-  // a retry that fails again leaves it standing rather than replaying it.
   useEffect(() => {
     if (!hasError) return;
     addToast({
@@ -376,8 +342,6 @@ export function useErrorToast(
             },
     });
   }, [error, hasError, id, message, retryLabel]);
-  // Removed only when the error clears or the caller unmounts, never
-  // between two errors.
   useEffect(() => {
     if (!hasError) return;
     return () => closeToast(id);
@@ -423,13 +387,8 @@ export function useToastFromQuery(messages: ToastFromQueryMessages) {
         });
       }
     }
-    // Fires once on mount by design, the query param is consumed and removed.
   }, []);
 }
-
-// ---------------------------------------------------------------------------
-// Store accessors
-// ---------------------------------------------------------------------------
 
 export const toastStore = {
   subscribe,

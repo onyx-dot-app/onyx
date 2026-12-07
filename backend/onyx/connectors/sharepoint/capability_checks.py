@@ -127,28 +127,17 @@ _TIMEOUT_TEXT = CheckRowText(
     description="The check did not finish within its time limit.\nRe-run the checks.",
 )
 _PROBE_SITES: int = 5
-# Listed sites the documents and file-permission probes read in turn for one
-# file to read. Tenants often list empty or demo sites first, in no stable order.
-# Each site costs one library listing, so the whole first listing page (up to
-# hundreds of sites) is too many.
 _PROBE_SAMPLE_SITES: int = 20
 # Libraries whose first delta page holds no indexable file before those probes
 # stop, so a tenant of empty libraries cannot spend the check's budget. One
 # library for each sample site.
 _PROBE_SAMPLE_LIBRARIES: int = _PROBE_SAMPLE_SITES
-# Site groups searched for an Entra group when the site names none directly,
-# the way the sync expands site groups to find the Entra groups inside them.
 _PROBE_SITE_GROUPS: int = 5
-# One page each: a probe proves the read without walking a large permission
-# list, site group or Entra group.
 _PROBE_ROLE_ASSIGNMENTS: int = 100
 _PROBE_SHARING_LINKS: int = 50
 _PROBE_GROUP_MEMBERS: int = 50
 _PROBE_NESTED_GROUPS: int = 50
-# A delta page lists folders before files, so one row is rarely a file.
 _PROBE_DELTA_PAGE_SIZE: int = 25
-# A download probe reads one real file. A large one would spend the check's
-# time budget on bytes the check learns nothing from.
 _MAX_PROBE_DOWNLOAD_BYTES: int = 5 * 1024 * 1024
 _LOCKED_STATUS: int = 423
 _READ_REMEDIATION: str = (
@@ -186,18 +175,14 @@ _SITES_VISIBLE_CHECK_ID = "sharepoint_sites_visible"
 _CONFIGURED_SITES_CHECK_ID = "sharepoint_configured_sites"
 _CONFIGURED_LIBRARIES_CHECK_ID = "sharepoint_configured_libraries"
 _CERTIFICATE_CHECK_ID = "sharepoint_certificate_auth"
-# The two site checks are alternatives: only one applies to a config.
 _SITE_CHECK_IDS: tuple[str, ...] = (
     _SITES_VISIBLE_CHECK_ID,
     _CONFIGURED_SITES_CHECK_ID,
 )
-# check_id to the checks it runs after, in run order.
 _DEPENDS_ON: dict[str, tuple[str, ...]] = {
     _SITES_VISIBLE_CHECK_ID: (_SIGN_IN_CHECK_ID,),
     _CONFIGURED_SITES_CHECK_ID: (_SIGN_IN_CHECK_ID,),
     _CONFIGURED_LIBRARIES_CHECK_ID: (_CONFIGURED_SITES_CHECK_ID,),
-    # The site checks too: the library check does not apply to site URLs
-    # that name no library.
     "sharepoint_documents_read": (*_SITE_CHECK_IDS, _CONFIGURED_LIBRARIES_CHECK_ID),
     "sharepoint_site_pages_read": _SITE_CHECK_IDS,
     _CERTIFICATE_CHECK_ID: (_SIGN_IN_CHECK_ID,),
@@ -205,7 +190,6 @@ _DEPENDS_ON: dict[str, tuple[str, ...]] = {
     "sharepoint_site_group_members_read": (_CERTIFICATE_CHECK_ID,),
     "sharepoint_document_permissions_read": (_CERTIFICATE_CHECK_ID,),
     "sharepoint_page_permissions_read": (_CERTIFICATE_CHECK_ID,),
-    # Both start from a site's SharePoint REST permissions.
     "sharepoint_entra_group_members_read": (_CERTIFICATE_CHECK_ID,),
     "sharepoint_entra_nested_groups_read": (_CERTIFICATE_CHECK_ID,),
 }
@@ -248,9 +232,6 @@ def _graph_api_base(config: SharepointConnectorConfig) -> str:
         config.graph_api_host, config.authority_host
     )
     return f"{environment.graph_host}/{GRAPH_API_VERSION}"
-
-
-# --- Row text ---
 
 
 def _site_name(site_url: str) -> str:
@@ -447,9 +428,6 @@ def _is_site_refusal(error: MicrosoftGraphError) -> bool:
     return error.is_permanent_refusal or error.status == 400
 
 
-# --- Probe scope ---
-
-
 def _found_sites(
     gateway: SharepointSourceOperations, sites: list[SiteDescriptor]
 ) -> list[SiteDescriptor]:
@@ -588,7 +566,6 @@ def _is_indexable_file(
     if not is_indexable_file_type(item.name or "", None, allow_images=True):
         return False
     data: DriveItemData = DriveItemData.from_graph_json(item.to_graph_json())
-    # The same path indexing matches the exclusions against.
     relative_path: str = build_item_relative_path(data.parent_reference_path, data.name)
     if folder_path is not None:
         scope: str = folder_path.strip("/").casefold() + "/"
@@ -828,8 +805,6 @@ def _entra_group(
         return None
     group_id: str | None = resolve_group_id(gateway, principal.login_name)
     if group_id is None:
-        # The sync logs a refused lookup and moves on. Read it once more so the
-        # refusal names the grant.
         try:
             group_id = gateway.find_entra_group_id(display_name=principal.login_name)
         except MicrosoftGraphError as error:
@@ -841,7 +816,6 @@ def _entra_group(
                 request="the group lookup",
             )
     if group_id is None:
-        # The sync skips a group Entra no longer knows by that name.
         logger.warning(
             "Graph has no Entra group for `%s` (%s), which the site names.",
             principal.title,
@@ -1489,8 +1463,6 @@ class _SitePagesReadCheck(_SharepointCheck):
                     site_id=site_id, page_id=page_id, expand_canvas=True
                 )
             except MicrosoftGraphError as error:
-                # Indexing keeps the page's metadata when its canvas is
-                # corrupt, so that is not a failure of the grant.
                 if is_graph_invalid_request(error):
                     return passed
                 if error.status == 404:
@@ -2046,8 +2018,6 @@ class _PagePermissionsCheck(_SharepointCheck):
                     max_rows=_PROBE_ROLE_ASSIGNMENTS,
                 )
             except MicrosoftGraphError as error:
-                # A page that went away between the listing and the read is a
-                # per-item failure for the sync, not a grant problem.
                 if error.status == 404:
                     vanished = True
                     continue

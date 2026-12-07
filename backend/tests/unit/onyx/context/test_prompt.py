@@ -325,8 +325,6 @@ def test_prompt_output_shares_history_without_changing_it(
     assert assistant.thinking_blocks == [
         ThinkingBlock(thinking="Thinking", signature="signed")
     ]
-    # Output messages are new objects that share nested content with the
-    # history; replacing their fields does not change the history.
     recorded_assistant, recorded_result = history[1], history[2]
     assert isinstance(recorded_assistant, AssistantMessage)
     assert isinstance(recorded_result, ToolResultMessage)

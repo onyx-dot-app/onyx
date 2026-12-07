@@ -84,8 +84,6 @@ def test_search_records_pipeline_spans_under_one_trace(
     search_dependencies: MagicMock,
 ) -> None:
     def run(*_args: Any, **_kwargs: Any) -> ToolResult:
-        # Stands in for the query expansion / rerank / selection calls the real
-        # pipeline makes; each opens a generation span.
         with generation_span(model="some-model"):
             pass
         return ToolResult(content=_LLM_FACING)
@@ -107,7 +105,6 @@ def test_search_records_pipeline_spans_under_one_trace(
     assert isinstance(generation.span_data, GenerationSpanData)
     assert isinstance(tool_span.span_data, FunctionSpanData)
 
-    # The generation span nests under the tool span, which nests under the trace.
     assert generation.trace_id == trace.trace_id
     assert generation.parent_id == tool_span.span_id
     assert tool_span.trace_id == trace.trace_id
@@ -146,7 +143,5 @@ def test_search_failure_is_recorded_on_the_tool_span(
     error = tool_span.error
     assert error is not None
     assert error["message"] == "RuntimeError: search failed"
-    # The exception text is deliberately left out: nothing redacts credentials
-    # out of a provider error on this path.
     assert "index unreachable" not in error["message"]
     assert error["data"] is None

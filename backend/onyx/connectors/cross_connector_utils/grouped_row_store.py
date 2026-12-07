@@ -4,9 +4,7 @@ from typing import Generic, Self, TypeVar
 
 from pydantic import BaseModel
 
-# Groups one all_groups read loads at a time.
 GROUP_READ_SIZE = 1_000
-# Rows of one group a read loads before folding them through keep.
 GROUP_FOLD_ROWS = 1_000
 
 Row = TypeVar("Row", bound=BaseModel)

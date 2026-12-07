@@ -92,11 +92,9 @@ class TestFetchThreadContext:
         """Test that 429 rate limit returns rate_limited result."""
         message = _create_mock_message(text="original text")
 
-        # Create mock response with 429 status
         mock_response = MagicMock()
         mock_response.status_code = 429
 
-        # Create mock client that raises rate limit error
         mock_client = MagicMock()
         mock_client.conversations_replies.side_effect = SlackApiError(
             "ratelimited", mock_response
@@ -116,7 +114,6 @@ class TestFetchThreadContext:
         """Test that non-rate-limit API errors return error result."""
         message = _create_mock_message(text="original text")
 
-        # Create mock response with non-429 error
         mock_response = MagicMock()
         mock_response.status_code = 500
 
@@ -161,14 +158,12 @@ class TestFetchThreadContext:
             text="original text",
         )
 
-        # Mock user profile lookup
         mock_batch_profiles.return_value = {
             "U111": "User One",
             "U222": "User Two",
             "U333": "User Three",
         }
 
-        # Create mock response with thread messages
         mock_response = MagicMock()
         mock_response.get.return_value = [
             {
@@ -187,7 +182,6 @@ class TestFetchThreadContext:
 
         result = _fetch_thread_context(message, "xoxp-token", "T12345")
 
-        # Should contain thread starter and replies with resolved usernames
         assert "Thread starter message" in result.text
         assert "Reply" in result.text
         assert "User One" in result.text
@@ -222,7 +216,6 @@ class TestFetchThreadContextsWithRateLimitHandling:
             _create_mock_message(message_id=f"123456789{i}.000000") for i in range(7)
         ]
 
-        # Mock parallel execution to return ThreadContextResult objects
         mock_parallel.return_value = [
             ThreadContextResult.success("enriched") for _ in range(3)
         ]
@@ -235,7 +228,6 @@ class TestFetchThreadContextsWithRateLimitHandling:
             max_messages=None,
         )
 
-        # Should have called parallel execution 3 times (7 messages / 3 batch = 3 batches)
         assert mock_parallel.call_count == 3
 
     @patch("onyx.context.search.federated.slack_search._fetch_thread_context")
@@ -253,7 +245,6 @@ class TestFetchThreadContextsWithRateLimitHandling:
             for i in range(6)
         ]
 
-        # First batch succeeds, second batch has one success and one rate limit
         mock_parallel.side_effect = [
             [
                 ThreadContextResult.success("enriched0"),
@@ -261,7 +252,7 @@ class TestFetchThreadContextsWithRateLimitHandling:
             ],
             [
                 ThreadContextResult.success("enriched2"),
-                ThreadContextResult.rate_limited("msg3"),  # Rate limit hit
+                ThreadContextResult.rate_limited("msg3"),
             ],
         ]
 
@@ -273,19 +264,14 @@ class TestFetchThreadContextsWithRateLimitHandling:
             max_messages=None,
         )
 
-        # Should have 6 results total
         assert len(result) == 6
-        # First 2 should be enriched
         assert result[0] == "enriched0"
         assert result[1] == "enriched1"
-        # Second batch: first enriched (preserved!), second rate limited (original text)
         assert result[2] == "enriched2"
         assert result[3] == "msg3"
-        # Last 2 (skipped due to rate limit) should be original text
         assert result[4] == "msg4"
         assert result[5] == "msg5"
 
-        # Should only call parallel twice (stopped after rate limit detected)
         assert mock_parallel.call_count == 2
 
     @patch("onyx.context.search.federated.slack_search._fetch_thread_context")
@@ -303,11 +289,10 @@ class TestFetchThreadContextsWithRateLimitHandling:
             for i in range(4)
         ]
 
-        # First batch has an error (not rate limit), second batch succeeds
         mock_parallel.side_effect = [
             [
                 ThreadContextResult.success("enriched0"),
-                ThreadContextResult.error("msg1"),  # Error but NOT rate limit
+                ThreadContextResult.error("msg1"),
             ],
             [
                 ThreadContextResult.success("enriched2"),
@@ -323,14 +308,12 @@ class TestFetchThreadContextsWithRateLimitHandling:
             max_messages=None,
         )
 
-        # Should have 4 results total
         assert len(result) == 4
         assert result[0] == "enriched0"
-        assert result[1] == "msg1"  # Error returns original text
+        assert result[1] == "msg1"
         assert result[2] == "enriched2"
         assert result[3] == "enriched3"
 
-        # Should have called both batches (errors don't stop processing)
         assert mock_parallel.call_count == 2
 
 
@@ -352,7 +335,6 @@ class TestMaxMessagesLimit:
             for i in range(10)
         ]
 
-        # Mock parallel to return ThreadContextResult for messages that are fetched
         mock_parallel.return_value = [
             ThreadContextResult.success("enriched0"),
             ThreadContextResult.success("enriched1"),
@@ -364,20 +346,16 @@ class TestMaxMessagesLimit:
             access_token="xoxp-token",
             team_id="T12345",
             batch_size=5,
-            max_messages=3,  # Only fetch context for top 3
+            max_messages=3,
         )
 
-        # Should have 10 results total
         assert len(result) == 10
-        # First 3 should be enriched
         assert result[0] == "enriched0"
         assert result[1] == "enriched1"
         assert result[2] == "enriched2"
-        # Remaining 7 should be original text
         for i in range(3, 10):
             assert result[i] == f"msg{i}"
 
-        # Should only call parallel once (3 messages with batch_size=5 = 1 batch)
         assert mock_parallel.call_count == 1
 
     @patch("onyx.context.search.federated.slack_search._fetch_thread_context")
@@ -404,10 +382,9 @@ class TestMaxMessagesLimit:
             access_token="xoxp-token",
             team_id="T12345",
             batch_size=10,
-            max_messages=None,  # No limit
+            max_messages=None,
         )
 
-        # All 5 should be enriched
         assert len(result) == 5
         for i in range(5):
             assert result[i] == f"enriched{i}"
@@ -438,10 +415,9 @@ class TestMaxMessagesLimit:
             access_token="xoxp-token",
             team_id="T12345",
             batch_size=10,
-            max_messages=100,  # More than we have
+            max_messages=100,
         )
 
-        # All 3 should be enriched
         assert len(result) == 3
         for i in range(3):
             assert result[i] == f"enriched{i}"

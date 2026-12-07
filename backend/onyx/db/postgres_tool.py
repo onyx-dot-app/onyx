@@ -167,9 +167,6 @@ def _ilike_contains(
     )
 
 
-# =========================== Knowledge scope ===========================
-
-
 def _hierarchy_subtree(node_ids: list[int]) -> CTE:
     """The given hierarchy nodes and all their descendants. UNION drops repeated
     rows, so a cycle in `parent_id` ends the walk."""
@@ -198,8 +195,6 @@ def _document_knowledge_filter(
     statement because a CTE name must be unique in it."""
     clauses: list[ColumnElement[bool]] = []
     if scope.document_set_names:
-        # Any of the document's cc_pairs counts, as for the document sets that
-        # sync writes to the index (`fetch_document_sets_for_documents`).
         doc_cc = aliased(DocumentByConnectorCredentialPair)
         cc_pair = aliased(ConnectorCredentialPair)
         clauses.append(
@@ -237,7 +232,6 @@ def _document_knowledge_filter(
         clauses.append(Document.id.in_(scope.attached_document_ids))
     if subtree is not None:
         clauses.append(Document.parent_hierarchy_node_id.in_(select(subtree.c.id)))
-        # A selected node can itself be a document, such as a Confluence page.
         own_document_id = hierarchy_node_own_document_id()
         clauses.append(
             Document.id.in_(
@@ -271,8 +265,6 @@ def _document_scope_filter(scope: DocumentScope) -> ColumnElement[bool]:
     clauses: list[ColumnElement[bool]] = []
     if scope.restricts_knowledge:
         clauses.append(_document_knowledge_filter(scope, _scope_subtree(scope)))
-    # Undated documents follow the search filter: a created range keeps them,
-    # and an updated range keeps them only for an old, open-ended start.
     created = scope.created_at_range
     if created is not None and created.has_bounds():
         clauses.append(
@@ -335,9 +327,6 @@ def _hierarchy_scope_filter(scope: DocumentScope) -> ColumnElement[bool]:
             )
         clauses.append(or_(*knowledge) if knowledge else false())
     return and_(true(), *clauses)
-
-
-# ============================== Document ==============================
 
 
 def document_source_types(
@@ -433,7 +422,6 @@ class DocumentPage(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
     rows: list[tuple[Document, DocumentSource]]
-    # Set when more documents match after this page.
     next_cursor: DocumentCursor | None
 
 
@@ -532,7 +520,6 @@ def query_documents_for_tool(
     if after is not None:
         stmt = stmt.where(_after_document_cursor(after, order))
     page_size = _clamp_limit(limit)
-    # One extra row tells whether another page exists.
     stmt = (
         stmt.group_by(Document.id)
         .order_by(*_document_order_by(order))
@@ -773,7 +760,6 @@ def try_count_documents_for_tool(
     except PostgresToolQueryTimeoutError:
         savepoint.rollback()
         return None
-    # Also ends the savepoint's shorter timeout.
     savepoint.rollback()
     return count
 
@@ -810,8 +796,6 @@ def count_documents_grouped_for_tool(
         group_col = Connector.source
         stmt = select(group_col, count_col).select_from(Document)
     else:
-        # Implicit-lateral set-returning function: unnest may reference the
-        # document row it's joined against.
         owner_tv = (
             func.unnest(Document.primary_owners).table_valued("owner").render_derived()
         )
@@ -850,9 +834,6 @@ def count_documents_grouped_for_tool(
     ]
 
 
-# ============================ HierarchyNode ============================
-
-
 def _hierarchy_node_access_filter(
     db_session: Session,  # noqa: ARG001
     user_email: str | None,  # noqa: ARG001
@@ -887,8 +868,6 @@ def _apply_hierarchy_node_filters(
     node_type: list[HierarchyNodeType] | None,
     scope: DocumentScope | None,
 ) -> Select:
-    # STUB nodes are internal placeholders and never surfaced (existing
-    # precedent in hierarchy search).
     stmt = stmt.where(HierarchyNode.node_type != HierarchyNodeType.STUB, access_filter)
 
     if source_type is not None:
@@ -1010,9 +989,6 @@ def count_hierarchy_nodes_for_tool(
     )
 
 
-# ============================= ChatSession =============================
-
-
 def _month_label(column: InstrumentedAttribute[datetime]) -> ColumnElement[str]:
     return func.to_char(column, "YYYY-MM")
 
@@ -1131,9 +1107,6 @@ def count_chat_sessions_by_month_for_tool(
     stmt = stmt.group_by(month_col).order_by(month_col.desc())
     rows = _execute_with_timeout(db_session, stmt).all()
     return [GroupCount(group=month, count=count) for month, count in rows]
-
-
-# ============================= ChatMessage =============================
 
 
 def _apply_chat_message_filters(
@@ -1259,9 +1232,6 @@ def count_chat_messages_by_month_for_tool(
     stmt = stmt.group_by(month_col).order_by(month_col.desc())
     rows = _execute_with_timeout(db_session, stmt).all()
     return [GroupCount(group=month, count=count) for month, count in rows]
-
-
-# ============================== SearchDoc ==============================
 
 
 def _get_owned_chat_message(

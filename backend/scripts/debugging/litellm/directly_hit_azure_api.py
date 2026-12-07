@@ -16,7 +16,6 @@ from pathlib import Path
 
 import httpx
 
-# Configuration: Update these values before running
 URL = "https://YOUR_AZURE_OPENAI_DEPLOYMENT_URL_HERE.cognitiveservices.azure.com/"
 API_KEY = "YOUR_API_KEY_HERE"
 
@@ -49,7 +48,6 @@ def _print_response(resp: httpx.Response) -> None:
         except Exception:
             pass
 
-    # Fallback: print as text (replace errors to avoid crashes).
     print(raw.decode("utf-8", errors="replace"))
 
 

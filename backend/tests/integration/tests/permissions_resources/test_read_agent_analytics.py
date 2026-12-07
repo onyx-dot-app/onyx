@@ -60,9 +60,6 @@ ENDPOINTS: list[ScopeEndpoint] = [
     ),
 ]
 
-# The shared matrix with one row moved: the fixture agent belongs to holder_user, and
-# service_account_holder holds the token but owns nothing, so GATE 2 refuses it.
-# Derived, not retyped, so a new principal in USER_KINDS reaches this file too.
 _USER_KINDS: list[tuple[str, str]] = [
     (kind, "denied" if kind == "service_account_holder" else expected)
     for kind, expected in USER_KINDS
@@ -145,7 +142,6 @@ def test_manage_agents_holder_reads_any_agent(
     permission_holder_user_factory: Any,
     holder_agent: DATestPersona,
 ) -> None:
-    # MANAGE_AGENTS implies the token and clears GATE 2 for someone else's agent.
     manager = permission_holder_user_factory(Permission.MANAGE_AGENTS.value)
     path = endpoint.path(holder_agent)
     resp = call_endpoint(

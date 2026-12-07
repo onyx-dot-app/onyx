@@ -150,7 +150,6 @@ export default function CCPairIdsBackfillCard() {
     return <CardLoader />;
   }
 
-  // A failed poll keeps the last status, so only a failed first load shows this.
   if (!status) {
     return (
       <MessageCard

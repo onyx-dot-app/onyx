@@ -94,7 +94,6 @@ def is_node_only_api_path(
         return False
     if port != config.api_port:
         return False
-    # Components are percent-decoded, so an encoded "/" can hide a segment.
     segments = "/".join(path_components).split("/")
     return any(segment.lower() == _NODE_ONLY_PATH_SEGMENT for segment in segments)
 
@@ -183,7 +182,6 @@ def resolve_destination(
 
     if not params.allow_private_network:
         return None
-    # Validate the same answers that will be pinned, including embedded IPv4.
     for target in (host, *(str(_embedded_address(ip)) for ip in addresses)):
         authority = f"[{target}]" if ":" in target else target
         try:

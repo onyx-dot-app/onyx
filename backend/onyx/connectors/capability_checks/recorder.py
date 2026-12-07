@@ -50,8 +50,6 @@ def _outcome_status(error: Exception | None) -> CapabilityCheckStatus:
         return CapabilityCheckStatus.PASSED
     if isinstance(error, ConnectorValidationError):
         return CapabilityCheckStatus.FAILED
-    # ``UnexpectedValidationError`` and unrecognized exceptions alike: never
-    # proof of a broken credential.
     return CapabilityCheckStatus.INCOMPLETE
 
 
@@ -70,13 +68,11 @@ def _synthesize_results(
     attributed between the settings and perm-sync probes, so only the INDEXING
     row carries it.
     """
-    # Inline import: the factory imports this module.
     from onyx.connectors.factory import source_has_settings_probe
 
     typed = generic_row_error(error) if error is not None else None
     status = _outcome_status(typed)
     message = str(error) if error is not None else ""
-    # The original class, for support: ``typed`` wraps it.
     error_type = type(error).__name__ if error is not None else None
     error_kind = check_error_kind(typed) if typed is not None else None
     results: list[CapabilityCheckResult] = []
@@ -133,8 +129,6 @@ def record_blocking_validation_outcome(
     """
     try:
         applicable = get_applicable_capabilities(source)
-        # An empty result list is still written: it replaces an earlier failed
-        # fallback report for a source without a settings probe.
         results = _synthesize_results(source, applicable, error, perm_sync_validated)
         report = CredentialCapabilityReport(
             credential_id=credential_id,
@@ -157,8 +151,6 @@ def record_blocking_validation_outcome(
                     connector_specific_config
                 ),
             )
-            # The accessors leave the transaction to the caller, and the session
-            # context manager closes without committing.
             db_session.commit()
     except Exception:
         logger.warning(

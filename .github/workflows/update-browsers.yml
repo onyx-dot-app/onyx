@@ -48,7 +48,6 @@ jobs:
       base: ${{ matrix.base }}
       script: .github/scripts/update-browser-task.py
       diff-validator: .github/scripts/verify-browser-pin.py
-      # Release branches cut before the sandbox rename keep the old path.
       files: backend/onyx/server/features/sandbox/image/install-browser.sh backend/onyx/server/features/build/sandbox/image/install-browser.sh
       branch: auto/sandbox-browser/${{ matrix.base }}
       pr-title: "chore(deps): update sandbox Chrome"
@@ -59,8 +58,6 @@ jobs:
       CHERRY_PICK_APP_PRIVATE_KEY: ${{ secrets.CHERRY_PICK_APP_PRIVATE_KEY }}
       SLACK_BOT_TOKEN: ${{ secrets.CVE_REVIEWS_BOT_TOKEN }}
 
-  # The backend image ships the Chromium headless shell that its Playwright
-  # release bundles, so a newer bundled Chromium means a Playwright update.
   update-backend-playwright:
     needs: branches
     strategy:

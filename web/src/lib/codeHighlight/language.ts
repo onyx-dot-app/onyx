@@ -28,6 +28,5 @@ export function getLanguageFromPath(
     sql: "sql",
   };
 
-  // Other extensions pass through; the highlighter resolves or rejects them.
   return langMap[ext] ?? ext;
 }

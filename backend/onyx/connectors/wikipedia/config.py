@@ -15,8 +15,6 @@ _TARGETS = FieldPolicy(FieldClass.SCOPE, scope=ScopeInclude(empty_means_all=Fals
 class WikipediaConnectorConfig(ConnectorConfig):
     categories: Annotated[list[str], _TARGETS]
     pages: Annotated[list[str], _TARGETS]
-    # -1 is unbounded; a deeper recursion widens.
-    # -1 means no depth limit.
     recurse_depth: Annotated[
         int,
         FieldPolicy(
@@ -24,6 +22,5 @@ class WikipediaConnectorConfig(ConnectorConfig):
             scope=ScopeOrdered(widens_when_larger=True, unbounded=(-1,)),
         ),
     ]
-    # Document ids contain the page URL, which the language subdomain selects.
     language_code: Annotated[str, FieldPolicy(FieldClass.IDENTITY)] = "en"
     batch_size: Annotated[int, FieldPolicy(FieldClass.COSMETIC)] = INDEX_BATCH_SIZE

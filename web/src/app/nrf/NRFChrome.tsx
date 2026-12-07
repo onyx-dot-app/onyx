@@ -72,7 +72,6 @@ export default function NRFChrome() {
   const [modePopoverOpen, setModePopoverOpen] = useState(false);
   const [footer, setFooter] = useState<HTMLElement | null>(null);
 
-  // NRFPage keeps its scrollable content clear of the footer
   usePublishedHeight(footer, NRF_FOOTER_HEIGHT_VAR);
 
   const effectiveMode: AppMode =
@@ -92,7 +91,6 @@ export default function NRFChrome() {
 
   return (
     <>
-      {/* Header chrome — top-left, mirrors position of settings button at top-right */}
       {showHeader && (
         <div className="absolute top-0 start-0 p-4 z-10 flex flex-row items-center gap-2">
           {isMobile && (
@@ -147,7 +145,6 @@ export default function NRFChrome() {
         </div>
       )}
 
-      {/* Footer — bottom-center, transparent background */}
       <footer
         ref={setFooter}
         className="absolute bottom-0 start-0 w-full z-10 flex flex-row justify-center items-center gap-2 px-2 pb-2 pointer-events-auto"

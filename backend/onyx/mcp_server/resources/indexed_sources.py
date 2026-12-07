@@ -32,6 +32,4 @@ async def indexed_sources_resource() -> str:
         len(sources),
     )
 
-    # FastMCP 3.2+ requires str/bytes/list[ResourceContent] — it no longer
-    # auto-serializes; serialize to JSON ourselves.
     return json.dumps(sorted(sources))

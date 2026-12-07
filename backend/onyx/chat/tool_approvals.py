@@ -82,7 +82,6 @@ def open_tool_approval(
         if can_approve_for_chat and scope.action_id in get_session_granted_actions(
             db_session, chat_session_id, scope.integration_id
         ):
-            # A grant does not outlast a policy that now blocks the action.
             if not action_now_blocked(
                 db_session,
                 integration_id=scope.integration_id,

@@ -62,10 +62,6 @@ export default function createSharedHook<
 ): readonly [FunctionComponent<P & { children: ReactNode }>, () => T] {
   const SharedHookContext = createContext<T | typeof NO_PROVIDER>(NO_PROVIDER);
 
-  // Props go to `useValue` whole rather than with `children` split off first:
-  // `P & { children }` already satisfies `P`, while the rest of a destructure
-  // does not narrow back to an unresolved `P` without an assertion. The hook
-  // reads the arguments it declares and ignores the extra key.
   function SharedHookProvider(props: P & { children: ReactNode }) {
     return (
       <SharedHookContext.Provider value={useValue(props)}>

@@ -110,7 +110,6 @@ export function useContentEditable({
   const ref = useRef<HTMLDivElement>(null);
   const [message, setMessageState] = useState(initialContent);
   const messageRef = useRef(initialContent);
-  // Owned by the DOM like `message`; mirrored so drafts and sends react to it.
   const [mentions, setMentionsState] = useState<PlacedMention[]>([]);
   const isComposingRef = useRef(false);
   const onContentChangeRef = useRef(onContentChange);
@@ -150,7 +149,6 @@ export function useContentEditable({
     };
   }, []);
 
-  // Track text selection to highlight tiles within the selection range.
   useEffect(() => {
     if (!pasteTilesEnabled) return;
 
@@ -213,7 +211,6 @@ export function useContentEditable({
     );
   }, []);
 
-  // The tile reads and serializes as the `@name` it stands for.
   const createMentionTile = useCallback(
     (mention: Mention): HTMLSpanElement => {
       const text = `${MENTION_TRIGGER}${mention.name}`;
@@ -310,7 +307,6 @@ export function useContentEditable({
     const current = captureSnapshot(el);
     const stack = undoStackRef.current;
     let snapshot = stack.pop();
-    // Skip no-op restore points (e.g. an op that bailed without mutating).
     while (snapshot && snapshotsEqual(snapshot, current))
       snapshot = stack.pop();
     if (!snapshot) return;
@@ -343,7 +339,6 @@ export function useContentEditable({
       clearTileSelection();
       const el = ref.current;
       if (el && stripLeadingBr(el)) {
-        // The stray <br> sat before the caret-at-start; collapse to the start.
         const s = window.getSelection();
         if (s) {
           const r = document.createRange();
@@ -381,8 +376,6 @@ export function useContentEditable({
     disabledRef.current = disabled;
   }, [disabled]);
 
-  // Undo/redo entry points and typed-edit tracking, as native listeners so
-  // every consumer of the hook is covered.
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -423,7 +416,6 @@ export function useContentEditable({
       if (disabledRef.current) return;
       const mod = event.metaKey || event.ctrlKey;
       if (mod && !event.altKey && event.key.toLowerCase() === "z") {
-        // Intercept even with empty stacks so native undo never runs.
         event.preventDefault();
         if (event.shiftKey) {
           performRedo();
@@ -524,7 +516,6 @@ export function useContentEditable({
   const clearMessage = useCallback(() => {
     if (!ref.current) return;
 
-    // Submit/reset starts fresh history — a sent message is not undoable.
     clearUndoHistory();
     clearTileSelection();
     setTilePopover(null);
@@ -607,8 +598,6 @@ export function useContentEditable({
       setTilePopover(null);
 
       el.focus();
-      // Restore the caret if it's still in the input; a caret on the now-detached
-      // tile (or in the popover) fails this and falls back to the text end.
       if (
         caret &&
         el.contains(caret.startContainer) &&
@@ -632,8 +621,6 @@ export function useContentEditable({
       const el = ref.current;
       if (!el) return false;
       pushUndoSnapshot();
-      // Bail if the typed `@<query>` can't be verifiably removed, since the
-      // tile would then sit beside its own partial text.
       if (!deleteTokenAtCursor(el, token)) return false;
       insertNodeAtCursorUtil(el, createMentionTile(mention));
       insertTextAtCursorUtil(el, " ");
@@ -665,12 +652,10 @@ export function useContentEditable({
     (text: string) => {
       const plainPaste = plainPasteRef.current;
       plainPasteRef.current = false;
-      // A paste replaces a selected tile, so the tile's selection and editor end.
       clearTileSelection();
       setTilePopover(null);
 
       if (pasteTilesEnabled && !plainPaste && shouldCreatePasteTile(text)) {
-        // A paste over a selection replaces it, so it never expands a tile.
         const existing =
           window.getSelection()?.isCollapsed === false
             ? null
@@ -725,7 +710,6 @@ export function useContentEditable({
 
       const tile = target.closest<HTMLElement>("[data-rich-tile]");
       if (tile) {
-        // Mention tiles don't use the paste-edit popover.
         if (isMentionTile(tile)) return;
         const text = tile.getAttribute("data-text") ?? "";
         setTilePopover({ text, tile });
@@ -806,7 +790,6 @@ export function useContentEditable({
       const isPasteShortcut =
         (event.ctrlKey || event.metaKey) &&
         (event.key === "v" || event.key === "V");
-      // Arm plain paste on Ctrl/Cmd+Shift+V; any other key disarms a stale flag.
       if (isPasteShortcut) {
         plainPasteRef.current = event.shiftKey;
       } else if (!isModifier) {
@@ -816,8 +799,6 @@ export function useContentEditable({
       const isNav = event.key === "ArrowLeft" || event.key === "ArrowRight";
       const isDelete = event.key === "Backspace" || event.key === "Delete";
 
-      // Enter on selected tile → open popover (paste tiles only; mention tiles
-      // have no editable text, so Enter is a no-op that keeps them selected).
       if (event.key === "Enter" && selectedTileRef.current) {
         event.preventDefault();
         const tile = selectedTileRef.current;
@@ -827,12 +808,10 @@ export function useContentEditable({
         return true;
       }
 
-      // Modifier combos (Ctrl+C, Ctrl+X, etc.) pass through without deselecting
       if (event.ctrlKey || event.metaKey) {
         return false;
       }
 
-      // Unrelated keys deselect tile and place cursor after it
       if (!isNav && !isDelete) {
         if (selectedTileRef.current) {
           const tile = selectedTileRef.current;
@@ -845,14 +824,10 @@ export function useContentEditable({
 
       setTilePopover(null);
 
-      // If a tile is already selected, handle second press
       if (selectedTileRef.current) {
         const selected = selectedTileRef.current;
 
         if (isNav) {
-          // Deselect; let the native arrow collapse the selection to the right
-          // edge (it renders the caret correctly, unlike a manual tile-boundary
-          // range, which had no caret rect and needed a second press).
           clearTileSelection();
           return false;
         }
@@ -871,7 +846,6 @@ export function useContentEditable({
         return false;
       }
 
-      // No tile selected — check if cursor is adjacent to a tile
       const sel = window.getSelection();
       if (!sel || sel.rangeCount === 0 || !sel.isCollapsed) {
         return false;
@@ -879,10 +853,6 @@ export function useContentEditable({
 
       const range = sel.getRangeAt(0);
 
-      // Chrome deletes a leading contentEditable=false tile when Backspace is
-      // pressed with nothing before the caret. That deletion is a no-op anyway
-      // (nothing to the left), so block it — otherwise it eats the tile or
-      // leaves an empty first line above it.
       const el = ref.current;
       if (
         event.key === "Backspace" &&
@@ -892,7 +862,6 @@ export function useContentEditable({
         const before = document.createRange();
         before.selectNodeContents(el);
         before.setEnd(range.startContainer, range.startOffset);
-        // Collapsed ⇒ nothing precedes the caret.
         if (before.collapsed) {
           event.preventDefault();
           return true;
@@ -903,8 +872,6 @@ export function useContentEditable({
       if (isDelete) {
         direction = event.key === "Backspace" ? "before" : "after";
       } else {
-        // Arrow keys are physical, so in RTL the left arrow moves toward
-        // the DOM-following tile.
         const rtl = el ? getComputedStyle(el).direction === "rtl" : false;
         const towardStart = (event.key === "ArrowLeft") !== rtl;
         direction = towardStart ? "before" : "after";
@@ -914,7 +881,6 @@ export function useContentEditable({
 
       if (!tile) return false;
 
-      // First press: highlight the tile and select it to hide the caret
       event.preventDefault();
       tile.classList.add("rich-input-tile-selected");
       selectedTileRef.current = tile;

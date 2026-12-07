@@ -155,7 +155,6 @@ def test_document_filter_uses_source_columns_only_for_perm_synced_pairs(
 def test_indexing_writes_source_acl_only_for_perm_synced_pairs(
     db_session: Session, access_type: AccessType, expect_written: bool
 ) -> None:
-    # upsert_documents commits, so this test cleans up its own rows.
     pair = make_cc_pair(db_session, DocumentSource.GOOGLE_DRIVE)
     pair.access_type = access_type
     db_session.commit()

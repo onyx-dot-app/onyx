@@ -68,9 +68,6 @@ def cc_pair(
     try:
         yield pair
     finally:
-        # IndexAttempt has no ON DELETE CASCADE from cc_pair, but
-        # IndexAttemptStageMetric does cascade from IndexAttempt — so
-        # deleting the attempt cleans up its metric rows automatically.
         db_session.query(IndexAttempt).filter(
             IndexAttempt.connector_credential_pair_id == pair.id
         ).delete(synchronize_session="fetch")
@@ -180,8 +177,6 @@ class TestRecordSingleEvent:
         assert first_seen is not None
         assert first_last is not None
 
-        # A small wallclock delay between events keeps the timestamps
-        # distinct without slowing the test meaningfully.
         import time as _time
 
         _time.sleep(0.01)
@@ -212,11 +207,9 @@ class TestChanCombination:
         index_attempt: IndexAttempt,
     ) -> None:
         samples = [10, 20, 30, 40, 50]
-        chunk_a = samples[:2]  # [10, 20]
-        chunk_b = samples[2:]  # [30, 40, 50]
+        chunk_a = samples[:2]
+        chunk_b = samples[2:]
 
-        # Pre-aggregate each chunk, then submit the two aggregates to the
-        # same ``(attempt, stage)`` key.
         for chunk in (chunk_a, chunk_b):
             record_stage_aggregate(
                 db_session,
@@ -305,7 +298,6 @@ class TestStageEventBuffer:
         assert buf.count == len(samples)
 
         buf.flush()
-        # Buffer is reset post-flush.
         assert buf.count == 0
 
         row = _get_metric(db_session, index_attempt.id, IndexAttemptStage.EMBEDDING)
@@ -328,7 +320,7 @@ class TestStageEventBuffer:
             stage=IndexAttemptStage.CHUNKING,
             index_attempt_id=index_attempt.id,
         )
-        buf.flush()  # nothing recorded; should not write a row
+        buf.flush()
         assert (
             _get_metric(db_session, index_attempt.id, IndexAttemptStage.CHUNKING)
             is None
@@ -360,7 +352,6 @@ class TestConcurrentUpserts:
         with ThreadPoolExecutor(max_workers=n_workers) as ex:
             futures = [ex.submit(worker) for _ in range(n_workers)]
             for f in as_completed(futures):
-                # Re-raise any worker exception so a failed upsert surfaces.
                 f.result()
 
         row = _get_metric(db_session, index_attempt.id, IndexAttemptStage.CHUNKING)
@@ -407,7 +398,6 @@ class TestNewStagesAndResidual:
         db_session.expire_all()
         rows = get_stage_metrics_for_attempt(db_session, index_attempt.id)
         stages_present = {r.stage for r in rows}
-        # The new stages survived the round-trip through the VARCHAR enum column.
         for stage in (
             IndexAttemptStage.DOC_LOCK_ACQUIRE_WAIT,
             IndexAttemptStage.COORD_LOCK_ACQUIRE_WAIT,
@@ -422,9 +412,7 @@ class TestNewStagesAndResidual:
         assert residual is not None
         assert residual.stage == IndexAttemptStage.BATCH_UNACCOUNTED
 
-        in_span_total = (
-            8_000 + 700_000 + 4_000 + 30_000 + 5_000 + 21_000 + 1_670
-        )  # QUEUE_WAIT (999_999) deliberately excluded
+        in_span_total = 8_000 + 700_000 + 4_000 + 30_000 + 5_000 + 21_000 + 1_670
         assert residual.total_duration_ms == 852_000 - in_span_total
 
 

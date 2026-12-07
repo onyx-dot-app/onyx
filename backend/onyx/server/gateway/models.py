@@ -252,8 +252,6 @@ class ResponsesRequest(BaseModel):
     previous_response_id: str | None = None
 
 
-# Subset of the Responses error enum we can actually produce; the schema has
-# no timeout code, so timeouts report as server_error.
 ResponsesErrorCode: TypeAlias = Literal["server_error", "rate_limit_exceeded"]
 
 
@@ -329,8 +327,6 @@ class ResponsesObjectPayload(_WireModel):
     status: str
     model: str
     output: list[ResponsesOutputItem]
-    # Required by the Responses schema even when empty, so a strict SDK client
-    # can parse the object; we do not echo the request's tools.
     parallel_tool_calls: bool = True
     tool_choice: str = "auto"
     tools: list[dict[str, Any]] = Field(default_factory=list)
@@ -639,8 +635,6 @@ class AnthropicUsagePayload(_WireModel):
 
     @classmethod
     def from_usage(cls, usage: Usage) -> "AnthropicUsagePayload":
-        # LiteLLM normalizes usage to OpenAI accounting, where prompt_tokens
-        # INCLUDES cache reads/writes; Anthropic's input_tokens EXCLUDES both.
         input_tokens = max(
             usage.prompt_tokens
             - usage.cache_read_input_tokens
@@ -684,8 +678,6 @@ class AnthropicMessageResponse(_WireModel):
         stop_reason: str | None,
         usage: AnthropicUsagePayload,
     ) -> "AnthropicMessageResponse":
-        # stop_sequence is assigned explicitly (present-and-null) — exclude_unset
-        # would otherwise drop it, but the wire contract always carries the key.
         return cls(
             id=message_id,
             type="message",

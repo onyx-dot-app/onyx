@@ -3,8 +3,6 @@
 import gc
 import os
 
-# Automatic GC passes over the thousands of modules imported during
-# collection cost seconds; pytest_runtestloop freezes them out and re-enables.
 gc.disable()
 
 # LiteLLM downloads its model cost map at import time unless this is set, so

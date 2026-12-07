@@ -27,7 +27,6 @@ class FinalImageGenerationResponse(BaseModel):
 
 class ImageGenerationArguments(BaseModel):
     prompt: str = Field(description="Prompt used to generate the image")
-    # A Literal, unlike the enum, keeps the strict schema free of references.
     shape: Literal[ImageShape.SQUARE, ImageShape.PORTRAIT, ImageShape.LANDSCAPE] = (
         Field(
             default=ImageShape.SQUARE,

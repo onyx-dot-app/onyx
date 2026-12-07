@@ -117,9 +117,6 @@ judgment, and exits with code 12. skip does the same and exits normally.`,
 				return err
 			}
 
-			// A person answers the prompts on a terminal. Scripts, agents, CI
-			// and --json get the --approve and --questions answers instead and
-			// never block. A flag that is set answers on a terminal too.
 			var prompt *terminalPrompt
 			promptApprovals, promptQuestions := !cmd.Flags().Changed("approve"), !cmd.Flags().Changed("questions")
 			if !askJSON && (promptApprovals || promptQuestions) && ios.IsStderrTTY && os.Getenv("CI") == "" {
@@ -145,9 +142,8 @@ judgment, and exits with code 12. skip does the same and exits normally.`,
 				nil,
 			)
 
-			// Determine truncation threshold.
 			isTTY := ios.IsStdoutTTY
-			truncateAt := 0 // 0 means no truncation
+			truncateAt := 0
 			if cmd.Flags().Changed("max-output") {
 				truncateAt = maxOutput
 			} else if !isTTY {
@@ -175,14 +171,12 @@ judgment, and exits with code 12. skip does the same and exits normally.`,
 				failOnQuestion:  askQuestions == "fail",
 				prompt:          approvalPrompt,
 				questionPrompt:  questionPrompt,
-				// Tees to stdout and optionally to a temp file. In quiet mode,
-				// it buffers everything and prints once at the end.
-				ow:        &overflow.Writer{Limit: truncateAt, Quiet: askQuiet, Out: ios.Out, ErrOut: ios.ErrOut},
-				ch:        ch,
-				asked:     map[string]string{},
-				questions: map[string]models.ToolQuestionRequestEvent{},
-				reported:  map[string]bool{},
-				ended:     map[string]bool{},
+				ow:              &overflow.Writer{Limit: truncateAt, Quiet: askQuiet, Out: ios.Out, ErrOut: ios.ErrOut},
+				ch:              ch,
+				asked:           map[string]string{},
+				questions:       map[string]models.ToolQuestionRequestEvent{},
+				reported:        map[string]bool{},
+				ended:           map[string]bool{},
 			}
 			return run.result(run.follow())
 		},
@@ -202,89 +196,46 @@ judgment, and exits with code 12. skip does the same and exits normally.`,
 	return cmd
 }
 
-// askRun is the state of one ask command: the stream that it reads, the
-// answer that it showed, and the approval requests and questions that it
-// handled.
 type askRun struct {
-	ctx context.Context
-	// streamCtx and cancelStream bound the streams that ch reads.
-	streamCtx    context.Context
-	cancelStream context.CancelFunc
-	ios          *iostreams.IOStreams
-	client       *api.Client
-	json         bool
-	quiet        bool
-	isTTY        bool
-	// approveDecision answers requests when no terminal prompts.
-	approveDecision models.ApprovalDecision
-	// failOnApproval makes a rejected request end the run with exit code 10.
-	failOnApproval bool
-	// failOnQuestion makes an unanswered question end the run with exit
-	// code 12.
-	failOnQuestion bool
-	// prompt asks the person at the terminal for decisions, or nil.
-	prompt *terminalPrompt
-	// questionPrompt asks the person at the terminal for answers, or nil.
-	questionPrompt *terminalPrompt
-	ow             *overflow.Writer
-	// ch is the stream, or the saved response, that the run reads.
-	ch        <-chan models.StreamEvent
-	sessionID string
-	// The response that the message started.
-	responseID int
-	// The stream that ch reads.
-	streamID int
-	// The cursor after the last complete batch of streamID, and the cursor
-	// that ch resumed it from.
+	ctx                 context.Context
+	streamCtx           context.Context
+	cancelStream        context.CancelFunc
+	ios                 *iostreams.IOStreams
+	client              *api.Client
+	json                bool
+	quiet               bool
+	isTTY               bool
+	approveDecision     models.ApprovalDecision
+	failOnApproval      bool
+	failOnQuestion      bool
+	prompt              *terminalPrompt
+	questionPrompt      *terminalPrompt
+	ow                  *overflow.Writer
+	ch                  <-chan models.StreamEvent
+	sessionID           string
+	responseID          int
+	streamID            int
 	cursor, resumedFrom int
 	lastErr             error
 	gotStop             bool
-	// The stream stopped while the response waits for decisions or answers.
-	awaiting bool
-	// The stream that a decision or an answer named to continue the response.
-	continuation *models.ChatStream
-	// A continuation first replays the response from its start. ask drops
-	// the replay up to its end marker, so it shows nothing twice.
-	replaying bool
-	// The server has no buffer for the stream that ch reads.
-	unavailable bool
-	// ch reads the saved response, not a stream, and no decision or answer
-	// was sent since; another load of the saved response would show nothing
-	// new.
-	fromSaved bool
-	// The answer text shown so far, as the saved response renders it: a
-	// continuation's replay of the saved response replaces the live text up
-	// to its end marker.
-	answer strings.Builder
-	// The text of the replay that the current continuation sends.
-	replayed strings.Builder
-	// approvalErr ends the run after a decision or an answer failed. The
-	// owner of a running stream stops its response; a waiting response keeps
-	// waiting.
-	approvalErr error
-	// approvalRequired is the exit after --approve=fail rejected a tool
-	// call. The response continues without it first.
-	approvalRequired error
-	// questionUnanswered is the exit after --questions=fail answered that no
-	// one can answer. The response continues first.
-	questionUnanswered error
-	// A prompt was interrupted before its decision or answer.
-	undecided bool
-	// The titles of the requests shown here, by approval id or question
-	// request id.
-	asked map[string]string
-	// The question requests shown here, by question request id.
-	questions map[string]models.ToolQuestionRequestEvent
-	// Requests whose outcome was shown.
-	reported map[string]bool
-	// Events that arrived while a prompt waited, handled after it.
-	deferred []models.StreamEvent
-	// Requests that the server ended while a prompt waited.
-	ended map[string]bool
+	awaiting            bool
+	continuation        *models.ChatStream
+	replaying           bool
+	unavailable         bool
+	fromSaved           bool
+	answer              strings.Builder
+	replayed            strings.Builder
+	approvalErr         error
+	approvalRequired    error
+	questionUnanswered  error
+	undecided           bool
+	asked               map[string]string
+	questions           map[string]models.ToolQuestionRequestEvent
+	reported            map[string]bool
+	deferred            []models.StreamEvent
+	ended               map[string]bool
 }
 
-// follow reads the response through its streams and saved states to its end.
-// It returns the error that ends the run.
 func (r *askRun) follow() error {
 	for {
 		for {
@@ -307,11 +258,8 @@ func (r *askRun) follow() error {
 	}
 }
 
-// handle applies one event to the run and shows it. It returns the error
-// that ends the run.
 func (r *askRun) handle(event models.StreamEvent) error {
 	if r.approvalErr != nil || r.undecided {
-		// Drain so the stream owner can stop the turn before exit.
 		if stop, ok := event.(models.StopEvent); ok {
 			r.awaiting = stop.AwaitingUser()
 		}
@@ -334,7 +282,6 @@ func (r *askRun) handle(event models.StreamEvent) error {
 			return nil
 		case models.ErrorEvent, models.StreamUnavailableEvent:
 		case models.ToolApprovalResolvedEvent:
-			// The outcome of a request asked here can be in the replay.
 			if _, waited := r.asked[e.ApprovalID]; !waited {
 				return nil
 			}
@@ -358,8 +305,6 @@ func (r *askRun) handle(event models.StreamEvent) error {
 	case models.MessageDeltaEvent:
 		r.answer.WriteString(e.Content)
 	case models.StopEvent:
-		// Keep draining: the server saves the turn after it sends stop, and
-		// the rename after the run reads the saved history.
 		r.gotStop = true
 		r.awaiting = e.AwaitingUser()
 	case models.ToolApprovalRequestEvent:
@@ -387,8 +332,6 @@ func (r *askRun) handle(event models.StreamEvent) error {
 	return r.render(event)
 }
 
-// emitJSON writes event as an NDJSON line and answers a request that it
-// carries. An error event becomes the run's exit.
 func (r *askRun) emitJSON(event models.StreamEvent) error {
 	wrapped := struct {
 		Type  string             `json:"type"`
@@ -418,8 +361,6 @@ func (r *askRun) emitJSON(event models.StreamEvent) error {
 	return nil
 }
 
-// render shows event as text: the answer on stdout, and progress, approval
-// requests, questions and outcomes on stderr. An error event ends the run.
 func (r *askRun) render(event models.StreamEvent) error {
 	ios := r.ios
 	progress := r.isTTY && !r.quiet
@@ -473,8 +414,6 @@ func (r *askRun) render(event models.StreamEvent) error {
 	return nil
 }
 
-// answerApproval shows a request, gets its answer from the terminal or from
-// --approve, and sends the decision.
 func (r *askRun) answerApproval(req models.ToolApprovalRequestEvent) {
 	ios := r.ios
 	title := approval.Title(req)
@@ -498,7 +437,6 @@ func (r *askRun) answerApproval(req models.ToolApprovalRequestEvent) {
 	}
 	if r.prompt != nil {
 		if r.ended[req.ApprovalID] {
-			// The outer loop reports the queued resolution.
 			return
 		}
 		promptText := "[y] approve once / [d] show all arguments / [N] reject: "
@@ -542,7 +480,6 @@ func (r *askRun) answerApproval(req models.ToolApprovalRequestEvent) {
 		if result.Continuation != nil {
 			r.continuation = result.Continuation
 		}
-		// The decision lets the response go on, also as saved.
 		r.fromSaved = false
 	case api.IsNoLongerWaiting(err):
 		r.fromSaved = false
@@ -557,8 +494,6 @@ func (r *askRun) answerApproval(req models.ToolApprovalRequestEvent) {
 	}
 }
 
-// answerQuestions shows a question request, gets the answers from the
-// terminal or from --questions, and sends them.
 func (r *askRun) answerQuestions(req models.ToolQuestionRequestEvent) {
 	ios, id := r.ios, req.QuestionRequestID
 	title := question.Title(req)
@@ -571,7 +506,6 @@ func (r *askRun) answerQuestions(req models.ToolQuestionRequestEvent) {
 	var wait *lineWait
 	if r.questionPrompt != nil {
 		if r.ended[id] {
-			// The outer loop reports the queued resolution.
 			return
 		}
 		wait = r.waitForLines(r.questionPrompt, id)
@@ -597,8 +531,6 @@ func (r *askRun) answerQuestions(req models.ToolQuestionRequestEvent) {
 	switch {
 	case r.ctx.Err() != nil:
 	case err == nil:
-		// Only the run's own "no answer" makes the run fail; an answer that
-		// another client gave first does not.
 		if r.questionPrompt == nil && r.failOnQuestion {
 			r.questionUnanswered = exitcodes.Newf(exitcodes.QuestionUnanswered,
 				"the agent asked %q, and ask answered that no one can answer; rerun on a terminal to answer, add the answer to your question, or use --questions=skip", title)
@@ -606,7 +538,6 @@ func (r *askRun) answerQuestions(req models.ToolQuestionRequestEvent) {
 		if result.Continuation != nil {
 			r.continuation = result.Continuation
 		}
-		// The answer lets the response go on, also as saved.
 		r.fromSaved = false
 	case api.IsNoLongerWaiting(err):
 		r.fromSaved = false
@@ -621,15 +552,11 @@ func (r *askRun) answerQuestions(req models.ToolQuestionRequestEvent) {
 	}
 }
 
-// lineWait waits for the lines that answer the prompts of one request, while
-// the run keeps the events that arrive and notices when the request ends.
 type lineWait struct {
-	r      *askRun
-	prompt *terminalPrompt
-	id     string
-	events <-chan models.StreamEvent
-	// resolved delivers the outcome that another client gave the request
-	// after the stream stopped.
+	r        *askRun
+	prompt   *terminalPrompt
+	id       string
+	events   <-chan models.StreamEvent
 	resolved <-chan models.StreamEvent
 	ctx      context.Context
 	stop     context.CancelFunc
@@ -640,9 +567,6 @@ func (r *askRun) waitForLines(prompt *terminalPrompt, id string) *lineWait {
 	return &lineWait{r: r, prompt: prompt, id: id, events: r.ch, ctx: ctx, stop: stop}
 }
 
-// readLine shows promptText and returns the line typed after it. It reports
-// false when the run is interrupted, or when the server or another client
-// ends the request first; then nothing is sent for the request.
 func (w *lineWait) readLine(promptText string) (string, bool) {
 	r, p := w.r, w.prompt
 	fmt.Fprint(r.ios.ErrOut, promptText)
@@ -653,13 +577,10 @@ func (w *lineWait) readLine(promptText string) (string, bool) {
 		}
 		select {
 		case <-r.ctx.Done():
-			// A running stream's owner stops its response; a waiting
-			// response keeps the request for another client.
 			r.undecided = true
 			return "", false
 		case event, ok := <-w.events:
 			if !ok {
-				// The stream stopped for the answers; the prompt still waits.
 				w.events = nil
 				w.resolved = watchSavedOutcome(w.ctx, r.client, r.sessionID, w.id)
 				continue
@@ -668,7 +589,6 @@ func (w *lineWait) readLine(promptText string) (string, bool) {
 			if id := resolvedRequestID(event); id != "" {
 				r.ended[id] = true
 			}
-			// The server ended the request, e.g. when its program ended.
 			if r.ended[w.id] {
 				fmt.Fprintln(r.ios.ErrOut)
 				return "", false
@@ -676,14 +596,12 @@ func (w *lineWait) readLine(promptText string) (string, bool) {
 		case resolved := <-w.resolved:
 			r.deferred = append(r.deferred, resolved)
 			r.ended[w.id] = true
-			// The outcome lets the response go on, also as saved.
 			r.fromSaved = false
 			fmt.Fprintln(r.ios.ErrOut)
 			return "", false
 		case line := <-p.lines:
 			p.reading = false
 			if line.requestID != w.id {
-				// The line answers a prompt that the server ended.
 				fmt.Fprint(r.ios.ErrOut, promptText)
 				continue
 			}
@@ -692,8 +610,6 @@ func (w *lineWait) readLine(promptText string) (string, bool) {
 	}
 }
 
-// resolvedRequestID is the id of the approval request or question request
-// whose outcome event reports, or "".
 func resolvedRequestID(event models.StreamEvent) string {
 	switch e := event.(type) {
 	case models.ToolApprovalResolvedEvent:
@@ -704,27 +620,17 @@ func resolvedRequestID(event models.StreamEvent) string {
 	return ""
 }
 
-// continueResponse decides how the response goes on after ch closed: after
-// the last complete batch of its stream, on the stream that a decision or
-// the status names, or as the saved session shows. It reports false when the
-// run reads nothing more.
 func (r *askRun) continueResponse() (bool, error) {
-	// The stream closed before its stop, for example when the server's
-	// buffer for it ended.
 	interrupted := !r.gotStop && !r.unavailable && r.responseID != 0
 	if (!r.awaiting && !r.unavailable && !interrupted) || r.approvalErr != nil || r.lastErr != nil || r.ctx.Err() != nil {
 		return false, nil
 	}
-	// The response continues on the stream that a decision named.
-	// Otherwise the status names the stream that continues it, for example
-	// after a decision while the response still ran.
 	next := r.continuation
 	r.continuation = nil
 	if next != nil && next.StreamID == r.streamID {
 		next = nil
 	}
 	if next == nil && interrupted && !r.fromSaved && r.cursor > r.resumedFrom {
-		// The stream continues after its last complete batch.
 		r.resumedFrom = r.cursor
 		r.ch = r.client.ResumeChatStream(r.streamCtx, r.sessionID, &r.streamID, r.cursor)
 		return true, nil
@@ -750,8 +656,6 @@ func (r *askRun) continueResponse() (bool, error) {
 	if r.fromSaved {
 		return false, exitcodes.New(exitcodes.General, "the response did not continue after the answers; open the chat to see it")
 	}
-	// No stream continues the response: the saved session shows how it went
-	// on, with the requests it still waits for.
 	detail, err := r.client.GetChatSession(r.ctx, r.sessionID)
 	if r.ctx.Err() != nil {
 		return false, nil
@@ -776,8 +680,6 @@ func (r *askRun) continueResponse() (bool, error) {
 	return true, nil
 }
 
-// result finishes the output, the run's one exit, and returns followErr or
-// the run's exit after the conversation is ready, naming a new chat.
 func (r *askRun) result(followErr error) error {
 	if !r.json {
 		r.ow.Finish()
@@ -815,10 +717,6 @@ func (r *askRun) result(followErr error) error {
 	return r.questionUnanswered
 }
 
-// savedResponseEvents renders the saved response responseID as the events
-// that ask has not shown: the rest of its text after shown, its own approval
-// requests and questions and their outcomes, its stop and its error. differs reports saved
-// text that does not start with shown.
 func savedResponseEvents(detail *models.ChatSessionDetailResponse, responseID int, shown string) (events []models.StreamEvent, differs bool) {
 	assistant := 0
 	for _, message := range detail.Messages {
@@ -826,10 +724,7 @@ func savedResponseEvents(detail *models.ChatSessionDetailResponse, responseID in
 			continue
 		}
 		if message.MessageID == responseID && assistant < len(detail.Packets) {
-			// The saved packets render the response as a replay does, so the
-			// text that ask showed is their prefix.
 			var saved strings.Builder
-			// Like a stream, ask shows only the response's own requests.
 			requested := map[string]bool{}
 			var packets []models.StreamEvent
 			for _, packet := range detail.Packets[assistant] {
@@ -866,27 +761,17 @@ func savedResponseEvents(detail *models.ChatSessionDetailResponse, responseID in
 	return events, differs
 }
 
-// promptLine is a line that the terminal read for a prompt of requestID.
 type promptLine struct {
 	requestID string
 	text      string
 }
 
-// terminalPrompt reads the answers to approval and question prompts. One reader serves
-// every prompt and reads a line only when a prompt asks for one, so a prompt
-// that the stream ended leaves no reader behind. Each line answers only the
-// request whose prompt asked for it, and only input typed after that prompt
-// showed.
 type terminalPrompt struct {
-	lines chan promptLine
-	// readLine carries the request id of the prompt that asks for a line.
+	lines    chan promptLine
 	readLine chan string
-	// reading is set from a request for a line until the line arrives.
-	reading bool
+	reading  bool
 }
 
-// newTerminalPrompt starts the reader of reader; terminal, when it is a
-// file, drops input typed before a prompt showed.
 func newTerminalPrompt(ctx context.Context, reader *bufio.Reader, terminal *os.File) *terminalPrompt {
 	p := &terminalPrompt{lines: make(chan promptLine), readLine: make(chan string, 1)}
 	go func() {
@@ -901,8 +786,6 @@ func newTerminalPrompt(ctx context.Context, reader *bufio.Reader, terminal *os.F
 			if terminal != nil {
 				iostreams.DiscardPendingInput(terminal)
 			}
-			// At end of input every prompt reads "", which rejects or has no
-			// answer.
 			line, _ := reader.ReadString('\n')
 			select {
 			case p.lines <- promptLine{requestID, strings.TrimSpace(line)}:
@@ -914,13 +797,9 @@ func newTerminalPrompt(ctx context.Context, reader *bufio.Reader, terminal *os.F
 	return p
 }
 
-// watchSavedOutcome reads the saved session after each change of its
-// approvals version, and delivers the outcome of the approval request or
-// question request id once an answer that another client sent shows there.
 func watchSavedOutcome(ctx context.Context, client *api.Client, sessionID, id string) <-chan models.StreamEvent {
 	resolved := make(chan models.StreamEvent, 1)
 	go func() {
-		// The approvals version of the last session load.
 		version := ""
 		for {
 			select {
@@ -953,9 +832,6 @@ func watchSavedOutcome(ctx context.Context, client *api.Client, sessionID, id st
 	return resolved
 }
 
-// nameChatSession asks the backend to title the session. The server only titles
-// on request, so without this a one-shot ask stays "New Chat" in the sidebar.
-// It runs after the answer is flushed so the naming LLM call never delays output.
 func nameChatSession(ctx context.Context, ios *iostreams.IOStreams, client *api.Client, sessionID string) {
 	if sessionID == "" {
 		return
@@ -965,7 +841,6 @@ func nameChatSession(ctx context.Context, ios *iostreams.IOStreams, client *api.
 	}
 }
 
-// resolveQuestion builds the final question string from args, --prompt, and stdin.
 func resolveQuestion(ios *iostreams.IOStreams, args []string, prompt string) (string, error) {
 	hasArg := len(args) > 0
 	hasPrompt := prompt != ""
@@ -977,7 +852,7 @@ func resolveQuestion(ios *iostreams.IOStreams, args []string, prompt string) (st
 
 	var stdinContent string
 	if hasStdin {
-		const maxStdinBytes = 10 * 1024 * 1024 // 10MB
+		const maxStdinBytes = 10 * 1024 * 1024
 		data, err := io.ReadAll(io.LimitReader(ios.In, maxStdinBytes))
 		if err != nil {
 			return "", fmt.Errorf("failed to read stdin: %w", err)
@@ -987,12 +862,10 @@ func resolveQuestion(ios *iostreams.IOStreams, args []string, prompt string) (st
 
 	switch {
 	case hasArg && stdinContent != "":
-		// arg is the question, stdin is context
 		return args[0] + "\n\n" + stdinContent, nil
 	case hasArg:
 		return args[0], nil
 	case hasPrompt && stdinContent != "":
-		// --prompt is the question, stdin is context
 		return prompt + "\n\n" + stdinContent, nil
 	case hasPrompt:
 		return prompt, nil

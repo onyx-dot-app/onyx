@@ -10,7 +10,7 @@ func TestNormalize(t *testing.T) {
 		"  v41  ": "41",
 		"main":    "main",
 		"":        "",
-		"v":       "v", // too short to strip
+		"v":       "v",
 	}
 	for in, want := range cases {
 		if got := Normalize(in); got != want {
@@ -35,7 +35,7 @@ func TestCompare(t *testing.T) {
 	}{
 		{"46.0.1", "46.0.0", 1},
 		{"46.0.0", "46.0.1", -1},
-		{"v46.0.1", "46.0.1", 0}, // v-prefix normalized before compare
+		{"v46.0.1", "46.0.1", 0},
 		{"41", "40.9.9", 1},
 	}
 	for _, tc := range cases {

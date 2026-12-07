@@ -48,8 +48,6 @@ export function TracingDeleteModal({
           : t("toasts.unexpectedError")
       );
     } finally {
-      // Refresh regardless; swallow refresh errors so they can't misreport the
-      // already-completed delete.
       await Promise.allSettled([onDeleted()]);
       setIsSubmitting(false);
     }
@@ -58,8 +56,6 @@ export function TracingDeleteModal({
   return (
     <ConfirmationModalLayout
       icon={SvgTrash}
-      // A pending request keeps the modal open: its close would otherwise
-      // close whichever modal is open when it finishes.
       onClose={isSubmitting ? undefined : onClose}
       title={t("deleteModal.title", { label: target.label })}
       description={t("deleteModal.description")}

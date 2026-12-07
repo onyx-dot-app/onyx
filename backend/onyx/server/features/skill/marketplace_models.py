@@ -65,7 +65,6 @@ class MarketplaceSourceRequest(BaseModel):
 
 class MarketplaceCreateRequest(MarketplaceSourceRequest):
     scope: MarketplaceScope
-    # The name the preview read; the first sync replaces it.
     name: str | None = Field(default=None, max_length=255)
     default_installation_policy: PluginInstallationPolicy | None = None
 
@@ -93,7 +92,6 @@ class MarketplacePreviewEntry(BaseModel):
     skills: list[MarketplacePreviewSkill] = Field(default_factory=list)
     needs: list[PluginNeedView] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
-    # The other repository, as owner/repo, of an entry the sync checks.
     source: str | None = None
 
 
@@ -106,8 +104,6 @@ class MarketplacePreviewResponse(BaseModel):
     name: str | None
     reason: str | None
     entries: list[MarketplacePreviewEntry]
-    # The caller already has this source as a personal marketplace, or the
-    # organization has it as a company marketplace.
     added_personal: bool = False
     added_company: bool = False
 
@@ -119,9 +115,7 @@ class MarketplaceSummary(BaseModel):
     repository: str
     folder: str | None
     ref: str | None
-    # None for a personal marketplace, which has no default.
     default_installation_policy: PluginInstallationPolicy | None
-    # False for a member who sees a company marketplace read-only.
     can_manage: bool
     login_user: MinimalUserSnapshot | None
     plugin_count: int
@@ -148,8 +142,6 @@ class MarketplacePluginView(BaseModel):
 
 
 class MarketplaceDetail(MarketplaceSummary):
-    # False when the login user has no working GitHub connection, so the sync
-    # reads only public repositories.
     login_has_github: bool
     entries: list[MarketplaceEntryView]
     plugins: list[MarketplacePluginView]

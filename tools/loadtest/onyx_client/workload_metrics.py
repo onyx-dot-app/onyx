@@ -24,7 +24,6 @@ class Counts:
 
 
 METRIC_NAMES = tuple(field.name for field in fields(Counts))
-# Counts that a turn's stream summary (onyx_client/stream_parser.py) adds.
 STREAM_COUNTS = tuple(
     name for name in METRIC_NAMES if name not in ("active", "started", "finished")
 )
@@ -33,8 +32,6 @@ local: dict[str, Counts] = {}
 workers: dict[str, dict[str, dict[str, int]]] = {}
 next_user = 0
 
-# Session turn ranges that per-turn-index latency is reported in; ranges keep
-# the number of metric names small.
 TURN_RANGES = ((1, 1), (2, 5), (6, 10), (11, 20), (21, 40), (41, 80))
 
 

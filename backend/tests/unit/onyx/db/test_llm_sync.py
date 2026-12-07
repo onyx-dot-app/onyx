@@ -193,7 +193,6 @@ class TestSyncModelConfigurations:
 
     def test_inserts_new_models(self) -> None:
         """Test that new models are inserted."""
-        # Mock the provider with no existing models
         mock_provider = MagicMock()
         mock_provider.id = 1
         mock_provider.model_configurations = []
@@ -219,7 +218,6 @@ class TestSyncModelConfigurations:
                 ),
             ]
 
-            # The bulk model insert returns the inserted (id, name) rows.
             mock_session.execute.return_value.all.return_value = [
                 (1, "gpt-4"),
                 (2, "gpt-6-sol"),
@@ -231,14 +229,12 @@ class TestSyncModelConfigurations:
                 models=models,
             )
 
-            assert result == 2  # Two new models
-            # One bulk insert for the models, one for their flows.
+            assert result == 2
             assert mock_session.execute.call_count == 2
             mock_session.commit.assert_called_once()
 
     def test_skips_existing_models(self) -> None:
         """Existing models with up-to-date flows are left untouched."""
-        # Existing model already has the capabilities the source reports.
         mock_existing_model = _make_existing_model(
             "gpt-4", [LLMModelFlowType.CHAT, LLMModelFlowType.VISION]
         )
@@ -255,13 +251,13 @@ class TestSyncModelConfigurations:
         ):
             models = [
                 SyncModelEntry(
-                    name="gpt-4",  # Existing - should be skipped
+                    name="gpt-4",
                     display_name="GPT-4",
                     max_input_tokens=128000,
                     supports_image_input=True,
                 ),
                 SyncModelEntry(
-                    name="gpt-6-sol",  # New - should be inserted
+                    name="gpt-6-sol",
                     display_name="GPT-6 Sol",
                     max_input_tokens=128000,
                     supports_image_input=True,
@@ -276,8 +272,7 @@ class TestSyncModelConfigurations:
                 models=models,
             )
 
-            assert result == 1  # Only one new model
-            # One bulk insert for the new model, one for its flows.
+            assert result == 1
             assert mock_session.execute.call_count == 2
 
     def test_no_commit_when_no_new_models(self) -> None:
@@ -298,7 +293,7 @@ class TestSyncModelConfigurations:
         ):
             models = [
                 SyncModelEntry(
-                    name="gpt-4",  # Already exists
+                    name="gpt-4",
                     display_name="GPT-4",
                     max_input_tokens=128000,
                     supports_image_input=True,
@@ -357,8 +352,6 @@ class TestSyncModelConfigurations:
             )
 
             assert result == 1
-            # One bulk insert for the model, one for its CHAT, VISION and
-            # REASONING flows.
             assert mock_session.execute.call_count == 2
             inserted_flow_types = {
                 value
@@ -385,7 +378,6 @@ class TestSyncModelConfigurations:
         with patch(
             "onyx.db.llm.fetch_existing_llm_provider_by_id", return_value=mock_provider
         ):
-            # Model with only required fields (max_input_tokens and supports_image_input default)
             models = [
                 SyncModelEntry(
                     name="model-1",
@@ -400,7 +392,6 @@ class TestSyncModelConfigurations:
             )
 
             assert result == 1
-            # Verify execute was called with correct defaults
             call_args = mock_session.execute.call_args
             assert call_args is not None
 
@@ -437,8 +428,8 @@ class TestSyncModelConfigurations:
                 models=models,
             )
 
-            assert result == 0  # No new models, only an upgraded flow
-            assert mock_session.execute.call_count == 1  # One VISION flow insert
+            assert result == 0
+            assert mock_session.execute.call_count == 1
             mock_session.commit.assert_called_once()
 
     def test_marks_existing_model_as_router(self) -> None:

@@ -26,7 +26,6 @@ async def test_fetch_api_key_auth_result_loads_user(db_session: Session) -> None
             )
 
         assert result is not None
-        # Accessed outside the async session: only possible if eagerly loaded.
         assert result.user.id == descriptor.user_id
         assert result.user.account_type == AccountType.SERVICE_ACCOUNT
         assert result.api_key_id == descriptor.api_key_id
@@ -40,6 +39,4 @@ async def test_fetch_api_key_auth_result_loads_user(db_session: Session) -> None
             )
     finally:
         remove_api_key(db_session, descriptor.api_key_id)
-        # Async pools are bound to this test's event loop; leaving them open
-        # makes a later async test fail depending on selection order.
         await reset_sqlalchemy_async_engine()

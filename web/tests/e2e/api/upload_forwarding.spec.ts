@@ -6,7 +6,6 @@ const skillMd = Buffer.from(
   "---\nname: proxy-upload-regression\ndescription: Upload forwarding regression\n---\n\n" +
     instructions
 );
-// SKILL.md has its own 256 KiB limit, so the large part is a supporting file.
 const largeFile = Buffer.alloc(12 * 1024 * 1024, "x");
 
 const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
@@ -23,7 +22,6 @@ function crc32(data: Buffer): number {
   return (crc ^ 0xffffffff) >>> 0;
 }
 
-// Uncompressed, so the upload stays as large as its files.
 function storedZip(files: [string, Buffer][]): Buffer {
   const DOS_DATE_1980_01_01 = 0x21;
   const parts: Buffer[] = [];
@@ -64,8 +62,6 @@ function storedZip(files: [string, Buffer][]): Buffer {
   return Buffer.concat([...parts, directoryBytes, end]);
 }
 
-// Inspection validates and returns the upload without creating a stored skill.
-// CI reaches the backend through nginx, so this does not exercise the Next proxy.
 test("accepts a Skill upload larger than 10 MiB", async ({ request }) => {
   const bundle = storedZip([
     ["SKILL.md", skillMd],

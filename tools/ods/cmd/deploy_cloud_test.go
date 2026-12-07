@@ -1,21 +1,5 @@
 package cmd
 
-// Command states for deployCloud. Tag computation and validation are tested
-// in internal/release; these tests pin the command-level flow.
-//
-//	E3 push rejected by origin               -> local tag rolled back,
-//	                                            returns no pushed tag           TestDeployCloud_pushFailureRollsBackLocalTag
-//	E4 counter tag only on origin            -> fetched, counter continues,
-//	                                            tag name returned               TestDeployCloud_fetchesRemoteOnlyCounterTags
-//	E5 --version with leading zeroes         -> rejected before any git work    TestDeployCloud_rejectsLeadingZeroVersion
-//	E6 --attach with malformed or empty tag  -> rejected before any gh work     TestDeployCloud_attachRejectsMalformedTag
-//	E7 --attach with a cut-flow flag         -> rejected before any gh work     TestDeployCloud_attachRejectsCutFlowFlags
-//	E8 --attach with a valid tag             -> watches the tag, cuts nothing   TestDeployCloud_attachWatchesWithoutCutting
-//	E9 real run, with and without --no-watch -> pushes origin/main, then
-//	                                            announces or watches the tag's
-//	                                            pipeline; a dry run prints the
-//	                                            tag and creates nothing         TestDeployCloud_pushThenAnnounceOrWatch
-
 import (
 	"io"
 	"slices"
@@ -26,18 +10,13 @@ import (
 )
 
 func TestDeployCloud_fetchesRemoteOnlyCounterTags(t *testing.T) {
-	// Precondition.
-	// A counter tag another developer pushed but this clone never fetched.
-	// Computing from local tags alone would mint a colliding v4.6.0-cloud.3.
 	repo := gittest.SetupReleaseBranchRepo(t)
 	gittest.Git(t, repo.Work, "tag", "v4.6.0-cloud.3", repo.PostCutSHA)
 	gittest.Git(t, repo.Work, "push", "--quiet", "origin", "v4.6.0-cloud.3")
 	gittest.Git(t, repo.Work, "tag", "-d", "v4.6.0-cloud.3")
 
-	// Under test.
 	tag, err := deployCloud(&DeployCloudOptions{Ref: "origin/main", Yes: true})
 
-	// Postcondition.
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -55,7 +34,6 @@ func TestDeployCloud_rejectsLeadingZeroVersion(t *testing.T) {
 	// an override must never become a tag.
 	gittest.SetupReleaseBranchRepo(t)
 
-	// Under test and postcondition.
 	for _, version := range []string{"04.6.0", "4.06.0", "4.6.00"} {
 		_, err := deployCloud(&DeployCloudOptions{Ref: "origin/main", Version: version, DryRun: true, Yes: true})
 		if err == nil || !strings.Contains(err.Error(), "--version must be X.Y.Z") {
@@ -82,9 +60,6 @@ func TestDeployCloud_attachRejectsMalformedTag(t *testing.T) {
 }
 
 func TestDeployCloud_attachRejectsCutFlowFlags(t *testing.T) {
-	// Under test and postcondition.
-	// The malformed tag keeps a regressed clash check from reaching the
-	// gh-backed watcher.
 	for _, flag := range []string{"--ref=abc", "--version=5.0.0", "--dry-run", "--yes", "--verify", "--no-watch"} {
 		cmd := NewDeployCloudCommand()
 		cmd.SetOut(io.Discard)
@@ -98,15 +73,11 @@ func TestDeployCloud_attachRejectsCutFlowFlags(t *testing.T) {
 }
 
 func TestDeployCloud_pushFailureRollsBackLocalTag(t *testing.T) {
-	// Precondition.
-	// Origin rejects every push.
 	repo := gittest.SetupReleaseBranchRepo(t)
 	gittest.RejectPushes(t, repo.Origin)
 
-	// Under test.
 	tag, err := deployCloud(&DeployCloudOptions{Ref: "origin/main", Yes: true})
 
-	// Postcondition.
 	if err == nil || !strings.Contains(err.Error(), "failed to push") {
 		t.Errorf("expected push failure, got %v", err)
 	}
@@ -118,8 +89,6 @@ func TestDeployCloud_pushFailureRollsBackLocalTag(t *testing.T) {
 	}
 }
 
-// deployCloudPipelineGH fakes gh for a cloud pipeline whose build succeeds and
-// whose bump PR is open.
 func deployCloudPipelineGH(t *testing.T) *deployFakeGH {
 	t.Helper()
 	return deployNewFakeGH(t, map[string][]deployGHReply{
@@ -130,19 +99,16 @@ func deployCloudPipelineGH(t *testing.T) *deployFakeGH {
 }
 
 func TestDeployCloud_attachWatchesWithoutCutting(t *testing.T) {
-	// Precondition.
 	repo := gittest.SetupReleaseBranchRepo(t)
 	gh := deployCloudPipelineGH(t)
 	out := deployCaptureOutput(t)
 
-	// Under test.
 	cmd := NewDeployCloudCommand()
 	cmd.SetOut(io.Discard)
 	cmd.SetErr(io.Discard)
 	cmd.SetArgs([]string{"--attach", deployCloudTag})
 	err := cmd.Execute()
 
-	// Postcondition.
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -191,19 +157,16 @@ func TestDeployCloud_pushThenAnnounceOrWatch(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			// Precondition.
 			repo := gittest.SetupReleaseBranchRepo(t)
 			gh := deployCloudPipelineGH(t)
 			out := deployCaptureOutput(t)
 
-			// Under test.
 			cmd := NewDeployCloudCommand()
 			cmd.SetOut(io.Discard)
 			cmd.SetErr(io.Discard)
 			cmd.SetArgs(c.args)
 			err := cmd.Execute()
 
-			// Postcondition.
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}

@@ -152,25 +152,15 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# Deadline of one command. Background servers need a long one; the guest
-# daemon caps it at 24 h.
 EXEC_DEADLINE_SECONDS = 4 * 3600.0
-# A turn mark expires after this long without a renewal (begin_turn).
 TURN_LEASE_SECONDS = 15 * 60.0
-# A parked approval keeps the sandbox busy for at most this long.
 APPROVAL_PARK_SECONDS = 24 * 3600.0
-# While a command's request waits for approval, its call checks the wait this
-# often after its own window ends.
 _HOLD_WINDOW_SECONDS = 1.0
-# A session's restore runs once per instance across API pods; it covers a
-# restore at the agent's 15 min transfer deadline.
 _SESSION_SETUP_LOCK_PREFIX = "sandbox_fc:session_setup:"
 _SESSION_SETUP_LOCK_SECONDS = 30 * 60.0
 # A clear waits this long for a browser start or a profile restore to end.
 _CLEAR_SETUP_WAIT_SECONDS = 90.0
-# Client token on each started command, to find it when Start gets no answer.
 _START_LABEL = "onyx_start_id"
-# The daemon refuses Start and Run with these while it keeps its most commands.
 _EXEC_CAP_REASONS = frozenset(
     {
         SandboxDaemonErrorReason.EXECUTION_CAP_REACHED,
@@ -188,7 +178,6 @@ _SANDBOX_FILE_TYPES: dict[FileType, SandboxFileType] = {
     FileType.DIRECTORY: "directory",
     FileType.OTHER: "other",
 }
-# The tail of a failed render command's output that its log keeps.
 _RENDER_LOG_OUTPUT_BYTES = 2000
 _OLDER_BROWSER_IMAGE = (
     "This sandbox runs an older image without the browser; it updates after "
@@ -277,12 +266,9 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
         archive_store: ArchiveStorage | None,
         turn_end_save_interval_seconds: int,
     ) -> None:
-        # None: no session saves.
         self._archives = archive_store
         self._turn_end_save_interval = turn_end_save_interval_seconds
         self.turn_save = BackgroundTurnSave(self._save_after_turn)
-
-    # Backend hooks
 
     @abc.abstractmethod
     def _instance(self, sandbox: HarnessSandboxKey) -> InstanceT:
@@ -320,8 +306,6 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
     def _egress_proxy_address(self) -> str:
         """host:port of the egress proxy as commands in the sandbox reach it."""
 
-    # Lifecycle
-
     def ensure_running(self, ref: HarnessSandboxRef) -> None:
         self._instance(ref)
 
@@ -342,7 +326,6 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
                 data = files[path]
                 info = tarfile.TarInfo(path)
                 info.size = len(data)
-                # FileSet keeps no modes: a script or a binary runs directly.
                 info.mode = 0o755 if data.startswith((b"#!", b"\x7fELF")) else 0o644
                 tar.addfile(info, io.BytesIO(data))
         daemon = self._instance(ref).daemon
@@ -357,8 +340,6 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
             ref.sandbox_id,
         )
         return installed
-
-    # Activity
 
     def begin_turn(self, ref: HarnessSandboxRef) -> None:
         set_mark(
@@ -399,8 +380,6 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
         instance = self._instance_if_running(tenant_cache, ref.sandbox_id)
         if instance is None:
             return
-        # Only a session restored on this instance: a save of a session that
-        # was never set up here would replace its last save with less.
         if ref.session_id not in sessions_on_instance(
             tenant_cache, ref.sandbox_id, instance.files_identity
         ):
@@ -439,7 +418,6 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
                 return False
             health = instance.daemon.health()
         except (HostAgentError, SandboxDaemonError):
-            # Unknown counts as busy: never stop a sandbox on a failed check.
             logger.warning(
                 "sandbox_fc_busy_check_failed sandbox=%s", sandbox_id, exc_info=True
             )
@@ -461,8 +439,6 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
             raise HarnessSandboxError(
                 "The sandbox restarted while the browser started. Run the call again."
             )
-        # Under the profile's setup lock: a clear holds it, so Chrome never
-        # starts on a profile that the clear is deleting.
         try:
             with _session_setup_lock(
                 get_cache_backend(tenant_id=ref.tenant_id),
@@ -549,14 +525,10 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
             daemon.delete_file(
                 session_id="", path=session_workspace(profile_id), recursive=True
             )
-        # The profile stays set up on the instance: the next stop closes
-        # Chrome and saves the new profile.
         with tenant_scope(ref.tenant_id):
             delete_session_archives(
                 tenant_cache, self._archives, ref.sandbox_id, profile_id
             )
-
-    # Exec
 
     def _session_vm(
         self, ref: HarnessSandboxRef
@@ -608,23 +580,15 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
         instance, daemon = self._session_vm(ref)
         start_label = {_START_LABEL: secrets.token_hex(16)}
         command_id = uuid4()
-        # The chat session and the command are the user of the proxy URL, so
-        # the egress proxy applies the app policies of this chat and can ask
-        # the call that waits on the command. The sandbox's own environment
-        # sets the same address with no user. Some clients send no proxy user
-        # without a password.
         proxy_url = (
             f"http://{command_proxy_user(ref.session_id, command_id)}:x@"
             f"{self._egress_proxy_address()}"
         )
         if hold is not None:
             hold.begin(command_id)
-        # A Stop that came during the wake or the hold's begin starts no
-        # command.
         if (cancellation := current_cancellation()) is not None:
             cancellation.check()
         try:
-            # The daemon makes the session directory, the default cwd.
             execution_id = daemon.start(
                 ExecCommand(
                     argv=["bash", "-c", cmd],
@@ -644,7 +608,6 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
                 raise ExecCapReachedError() from e
             raise
         except HostAgentError:
-            # No answer: the command may run. Adopt it by its label.
             execution_id = _find_started(daemon, start_label)
             if execution_id is None:
                 raise
@@ -657,14 +620,11 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
             generation=instance.generation,
             last_used=time.time(),
         )
-        # The yield window counts from the start, not from the call: a wake
-        # and the Start take time that the command did not get.
         until = time.monotonic() + yield_seconds
         tenant_cache = get_cache_backend(tenant_id=ref.tenant_id)
         try:
             put_exec_session(tenant_cache, ref.sandbox_id, record)
         except Exception:
-            # Without a record nobody can reach the command: stop it.
             daemon.cancel(record.execution_id)
             raise
         yield from self._collect(
@@ -702,18 +662,14 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
             raise ExecSessionNotFoundError(exec_session_id)
         instance = self._instance(ref)
         if (record.attempt, record.generation) != instance.identity:
-            # Processes do not survive a restart.
             _end_exec_session(tenant_cache, ref.sandbox_id, record)
             raise ExecSessionEndedError(exec_session_id)
         daemon = instance.daemon
         text, interrupt, _ = chars.partition(INTERRUPT_CHAR)
         if record.command_id is None:
-            # An old record's command sends no app requests that wait.
             hold = None
         elif hold is not None:
             hold.begin(record.command_id)
-        # A Stop that came before the write or during the hold's begin
-        # writes nothing.
         if (cancellation := current_cancellation()) is not None:
             cancellation.check()
         try:
@@ -725,7 +681,6 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
             if e.reason is SandboxDaemonErrorReason.EXECUTION_NOT_FOUND:
                 _end_exec_session(tenant_cache, ref.sandbox_id, record)
                 raise ExecSessionEndedError(exec_session_id) from e
-            # An ended command: report its result below.
             if e.reason is not SandboxDaemonErrorReason.EXECUTION_ENDED:
                 raise
         yield from self._collect(
@@ -733,7 +688,6 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
             ref,
             daemon,
             record,
-            # From the write, as for exec_command.
             until=time.monotonic() + yield_seconds,
             buffer=buffer,
             hold=hold,
@@ -791,8 +745,6 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
                         result = event
                     if text:
                         yield ExecOutputDelta(text=text)
-                # A card waits on the call: returning now would leave it on a
-                # call that ended.
                 if (
                     result is not None
                     or hold is None
@@ -810,16 +762,12 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
         except HostAgentError as e:
             stream_error = e
         finally:
-            # Also when the stream failed meanwhile or the consumer stopped
-            # reading.
             stopped = result is None and self._kill_if_stopped(
                 tenant_cache, ref, daemon, record, buffer, cancellation
             )
         if stopped and cancellation is not None:
             cancellation.check()
         if isinstance(stream_error, HostAgentError):
-            # The connection broke, not the command: it keeps running, and
-            # its record (with the last saved offsets) stays.
             raise HarnessSandboxError(
                 f"Lost the output stream of the command ({stream_error}). It "
                 f"may still run: poll it with write_stdin and session ID "
@@ -828,7 +776,6 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
         if stream_error is not None:
             raise stream_error
         if result is None:
-            # The next call reads an incomplete character again.
             put_exec_session(
                 tenant_cache,
                 ref.sandbox_id,
@@ -889,9 +836,6 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
             )
         return True
 
-    # Files (paths relative to the session directory, or under
-    # ONYX_VM_FILES_ROOT)
-
     def _file_target(
         self, ref: HarnessSandboxRef, path: str
     ) -> tuple[SandboxDaemonClient, str, str]:
@@ -938,7 +882,6 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
         timeout_seconds: float | None = None,
     ) -> None:
         if not mode & 0o7777:
-            # The guest daemon reads mode 0 as "not set" and writes 0644.
             raise HarnessSandboxError(
                 f"cannot write {path!r} with mode 000; change its mode with "
                 "a shell command first"
@@ -949,8 +892,6 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
         if target.startswith(tool_results + "/") and is_purged(
             get_cache_backend(tenant_id=ref.tenant_id), ref.sandbox_id, ref.session_id
         ):
-            # The purge marks the session before it deletes the directory, so
-            # a write that it missed sees the mark.
             daemon.delete_file(session_id="", path=tool_results, recursive=True)
             raise HarnessSandboxError(f"session {ref.session_id} was deleted")
 
@@ -984,7 +925,6 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
     ) -> list[SandboxPathInfo]:
         rels = [session_relative_path(ref.session_id, path) or "." for path in paths]
         _, daemon = self._session_vm(ref)
-        # Batches within the daemon's caps of paths and path bytes.
         batches: list[list[str]] = [[]]
         size = 0
         for rel in rels:
@@ -1040,8 +980,6 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
         _, daemon = self._session_vm(ref)
         return _SessionFiles(daemon, tenant_cache, ref)
 
-    # Renders
-
     def render_preview(
         self,
         source: RenderSessionFile | RenderFileBytes,
@@ -1084,7 +1022,6 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
                 session_id = ""
                 until = time.monotonic() + budget_seconds
                 rendered = f"{scratch}/{name}"
-                # Creates the scratch directory.
                 with _render_transfer(until, "the source write") as remaining:
                     _write(
                         daemon,
@@ -1102,7 +1039,6 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
                     daemon,
                     [
                         "soffice",
-                        # A profile of its own, so renders run side by side.
                         f"-env:UserInstallation=file://{scratch}/profile",
                         "--headless",
                         "--convert-to",
@@ -1117,8 +1053,6 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
                     log_context=log_context,
                 ):
                     return None
-                # LibreOffice names the PDF after the source, without its
-                # suffix.
                 stem = posixpath.splitext(posixpath.basename(rendered))[0]
                 converted = f"{scratch}/{stem}.pdf"
                 try:
@@ -1175,12 +1109,10 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
                     logger.warning(
                         "sandbox_fc_render_no_first_page %s", log_context, exc_info=True
                     )
-            # A PDF source has no output but its first page.
             if converted is None and page is None:
                 return None
             return RenderedPreview(first_page=page, pdf=pdf)
         except Exception:
-            # A failure after a Stop is the Stop.
             check_cancelled()
             raise
         finally:
@@ -1194,9 +1126,6 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
                         scratch,
                         exc_info=True,
                     )
-
-    # Purge (delete hooks). Each step runs even when an earlier one failed;
-    # the call raises at the end if any step failed.
 
     def purge_session(
         self,
@@ -1214,7 +1143,6 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
         mark_purged(tenant_cache, session_id=session_id, retention=retention)
         errors: list[Exception] = []
         try:
-            # Copies of the chat stop before its directory goes.
             tenant_cache.incr(copy_generation_key(session_id), ex=COPY_STATE_SECONDS)
         except Exception as e:
             errors.append(e)
@@ -1224,7 +1152,6 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
         except Exception as e:
             errors.append(e)
         try:
-            # Before the directory deletes: a command can write them again.
             self._drop_session_commands(tenant_cache, instance, sandbox_id, session_id)
         except Exception as e:
             errors.append(e)
@@ -1237,11 +1164,7 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
                     session_id="", path=session_tool_results(session_id), recursive=True
                 )
         except Exception as e:
-            # The directory goes with the VM at its next stop.
             errors.append(e)
-        # A session gets a working directory only on a VM instance that
-        # records it; its save has records too. A failed lookup counts as
-        # records, so every step runs.
         try:
             recorded = has_session_records(tenant_cache, sandbox_id, session_id)
         except Exception as e:
@@ -1299,7 +1222,6 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
                 try:
                     instance.daemon.cancel(record.execution_id)
                 except (HostAgentError, SandboxDaemonError):
-                    # The command stops with the sandbox at the latest.
                     pass
             _end_exec_session(tenant_cache, sandbox_id, record)
 
@@ -1315,13 +1237,11 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
         saved-session index may not name."""
         tenant_cache = get_cache_backend(tenant_id=tenant_id)
         mark_purged(tenant_cache, sandbox_id=sandbox_id)
-        # A stop that saves the sandbox now gives way to the purge.
         note_wanted(tenant_cache, sandbox_id)
         errors: list[Exception] = []
         try:
             self._stop(tenant_id, tenant_cache, sandbox_id)
         except Exception as e:
-            # With no record left, the backend stops the sandbox as an orphan.
             errors.append(e)
         instances = SessionInstanceTable.model_validate_json(
             tenant_cache.get(SESSION_INSTANCES_PREFIX + str(sandbox_id)) or b"{}"
@@ -1338,7 +1258,6 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
                 except Exception as e:
                     errors.append(e)
         self._forget_sandbox(tenant_cache, sandbox_id)
-        # The saved-session index keeps what failed, for a retry.
         for prefix in SANDBOX_STATE_PREFIXES:
             tenant_cache.delete(prefix + str(sandbox_id))
         _raise_first(errors, f"sandbox {sandbox_id}")
@@ -1396,7 +1315,6 @@ def _run_render_step(
     if remaining <= 0:
         raise RenderBudgetSpentError(f"the render budget ran out before {argv[0]}")
     cancellation = current_cancellation()
-    # The execution ID of the step, once it started.
     running: list[str] = []
 
     def kill() -> None:
@@ -1417,8 +1335,6 @@ def _run_render_step(
             ):
                 if isinstance(event, ExecStarted):
                     running.append(event.execution_id)
-                    # A cancel before the start found nothing to kill: the
-                    # clean-up below kills it.
                     if cancellation is not None and cancellation.cancelled:
                         break
                 elif isinstance(event, ExecOutput):
@@ -1426,8 +1342,6 @@ def _run_render_step(
                 elif isinstance(event, ExecResult):
                     result = event
     finally:
-        # A step without a result may still run: kill it, so it writes
-        # nothing in the scratch directory after its delete.
         if result is None:
             try:
                 kill()
@@ -1440,8 +1354,6 @@ def _run_render_step(
                 )
     check_cancelled()
     if result is None:
-        # The run stream raises when it ends without a result, so only a
-        # Stop, which raised above, leaves none.
         raise RuntimeError(f"Bug: {argv[0]} ended without a result")
     if result.completion is ExecCompletion.DEADLINE_EXCEEDED:
         raise RenderBudgetSpentError(f"{argv[0]} ran past the render budget")
@@ -1504,8 +1416,6 @@ def _open_read(
         if e.reason is SandboxDaemonErrorReason.FILE_NOT_FOUND:
             raise SandboxFileNotFoundError(path) from e
         if e.reason is SandboxDaemonErrorReason.INVALID_ARGUMENT:
-            # Not a regular file, a link out of its root, or a denied
-            # path; the daemon's message names the path.
             raise HarnessSandboxError(e.message) from e
         raise
     return info.size, chunks
@@ -1587,15 +1497,12 @@ class _SessionFiles(SessionFiles):
             overwrite=overwrite,
         )
         if is_purged(self._cache, self._ref.sandbox_id, session_id):
-            # The purge marks the session before it deletes the directory, so
-            # a write that it missed sees the mark.
             self._daemon.delete_file(
                 session_id="", path=session_workspace(session_id), recursive=True
             )
             raise HarnessSandboxError(f"session {session_id} was deleted")
 
     def delete(self, path: str) -> bool:
-        # The daemon opens the session directory without creating it.
         return _delete(
             self._daemon,
             str(self._ref.session_id),

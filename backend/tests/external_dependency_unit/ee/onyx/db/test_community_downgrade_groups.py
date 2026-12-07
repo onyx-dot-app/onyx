@@ -143,7 +143,6 @@ def test_groups_are_removed_and_members_keep_a_group(db_session: Session) -> Non
         basic_group_id = fetch_default_group(db_session, DEFAULT_BASIC_GROUP_NAME).id
         basic_member = _make_user(db_session, in_basic=True)
         custom_only_member = _make_user(db_session, in_basic=False)
-        # An API key's service account that is only in the custom group.
         custom_only_key = _make_user(
             db_session, in_basic=False, account_type=AccountType.SERVICE_ACCOUNT
         )
@@ -179,7 +178,6 @@ def test_groups_are_removed_and_members_keep_a_group(db_session: Session) -> Non
         assert not db_session.scalars(
             select(TokenRateLimit.id).where(TokenRateLimit.id == rate_limit_id)
         ).all()
-        # Permissions are recomputed from the groups that are left.
         for member in (basic_member, custom_only_member):
             db_session.refresh(member)
             assert not member.is_group_manager
@@ -191,7 +189,6 @@ def test_groups_are_removed_and_members_keep_a_group(db_session: Session) -> Non
         db_session.rollback()
 
 
-# An API key's service account takes its admin rights from groups too.
 @pytest.mark.parametrize(
     "account_type", [AccountType.STANDARD, AccountType.SERVICE_ACCOUNT]
 )
@@ -233,7 +230,6 @@ def test_what_a_group_shared_becomes_public(db_session: Session) -> None:
         shared_persona = _make_private_persona(db_session, owner)
         shared_persona.public_permission = PersonaSharePermission.EDITOR
         unshared_persona = _make_private_persona(db_session, owner)
-        # Owned by the group, with no share row: its members read it as owners.
         owned_persona = _make_private_persona(db_session, owner)
         owned_persona.user_id = None
         owned_persona.owner_group_id = group.id
@@ -291,10 +287,8 @@ def test_what_a_group_shared_becomes_public(db_session: Session) -> None:
         assert owned_persona.is_public
         assert owned_persona.public_permission == PersonaSharePermission.VIEWER
         assert owned_file.needs_persona_sync
-        # Public means readable, never editable by the whole org.
         assert shared_persona.public_permission == PersonaSharePermission.VIEWER
         assert document_set.is_public
-        # The file's index ACL follows its persona.
         assert user_file.needs_persona_sync
         assert not unshared_persona.is_public
     finally:
@@ -546,7 +540,6 @@ def test_group_shared_providers_servers_and_skills_become_public(
         skills = [_make_skill(db_session, owner) for _ in range(2)]
         db_session.add_all([*providers, *servers])
         db_session.flush()
-        # The first of each pair is shared with the group. The second is not.
         db_session.add_all(
             [
                 LLMProvider__UserGroup(

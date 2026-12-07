@@ -51,7 +51,6 @@ def test_load_decodes_secret_and_projects_configmap() -> None:
     result = store.load()
 
     assert result == (cert_pem, key_pem)
-    # ConfigMap projected even on a warm load (self-heals a deleted CM).
     core_api.create_namespaced_config_map.assert_called_once()
 
 
@@ -88,7 +87,6 @@ def test_persist_create_path_succeeds() -> None:
 
     _make_store(core_api).persist(cert_pem, key_pem)
 
-    # Secret carries both keys, base64-encoded, in the proxy namespace.
     secret_call = core_api.create_namespaced_secret.call_args
     assert secret_call.kwargs["namespace"] == "onyx"
     secret_body = secret_call.kwargs["body"]
@@ -97,7 +95,6 @@ def test_persist_create_path_succeeds() -> None:
     assert secret_body.metadata.labels["app.kubernetes.io/managed-by"] == "onyx"
     assert secret_body.metadata.labels["app.kubernetes.io/component"] == "sandbox-proxy"
 
-    # ConfigMap carries ONLY the cert (no key), in the sandbox namespace.
     cm_call = core_api.create_namespaced_config_map.call_args
     assert cm_call.kwargs["namespace"] == "sandboxes"
     cm_body = cm_call.kwargs["body"]
@@ -151,7 +148,6 @@ def test_ensure_configmap_replaces_on_409(monkeypatch: pytest.MonkeyPatch) -> No
 
 
 def test_ensure_configmap_rejects_non_ascii_cert() -> None:
-    # A real cert is ASCII PEM; binary garbage should fail loud, not reach the CM.
     core_api = MagicMock(spec=client.CoreV1Api)
 
     with pytest.raises(RuntimeError, match="not ASCII-encodable PEM"):

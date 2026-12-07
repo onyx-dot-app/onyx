@@ -108,8 +108,6 @@ func Compare(profile *Profile, reference *Reference, tolerance float64) *Report 
 		report.Packages = append(report.Packages, reference.compareOne(pkg.Package, pkg.Percent(), value, hasValue, tolerance))
 	}
 
-	// A package in the reference but not in the run was deleted or renamed.
-	// Report it so the stale row gets cleaned up, but do not fail on it.
 	for name, value := range values {
 		if !seen[name] {
 			report.Packages = append(report.Packages, Result{
@@ -132,8 +130,6 @@ func (r *Reference) compareOne(name string, percent, reference float64, hasRefer
 	case r == nil:
 		result.Status = StatusNew
 	case !hasReference && r.Kind == ReferenceFloor && r.recorded(percent) == 0:
-		// A package below the first step has no floor to record, so the
-		// baseline leaves it out and it is not new.
 		result.Status = StatusOK
 	case !hasReference:
 		result.Status = StatusNew
@@ -147,10 +143,6 @@ func (r *Reference) compareOne(name string, percent, reference float64, hasRefer
 	return result
 }
 
-// recorded returns what the reference would hold for a measured percent.
-// Floors are rounded down to their step, so an improvement is judged on what
-// `--update` would record; else the rounding reads as an improvement. A base
-// snapshot holds exact counts, so the percent stands.
 func (r *Reference) recorded(percent float64) float64 {
 	if r.Kind == ReferenceFloor {
 		return floorPercent(percent, r.Step)

@@ -72,7 +72,6 @@ function LLMGatewayDetails() {
   const { permissions } = useUser();
   const { llmProviders } = useLanguageModels();
   const [gatewayUrl, setGatewayUrl] = useState("");
-  // Same gate as the Access Tokens section: this is a second PAT-minting path.
   const canCreatePAT = hasPermission(
     permissions,
     Permission.CREATE_USER_API_KEYS
@@ -264,9 +263,6 @@ export default function LLMGatewaySection() {
     }
   }, [error]);
 
-  // On the playground the gateway reads as off, but the reason is the
-  // playground, not an admin. Settings alone decide this, so the tier, a
-  // pending model request or a failed one do not hide the notice.
   if (gatewayRestriction.restricted) {
     return (
       <SettingsSection title={t("title")}>
@@ -300,7 +296,6 @@ export default function LLMGatewaySection() {
 
   return (
     <SettingsSection title={t("title")}>
-      {/* The card aligns rows to the start; center the state. */}
       <Section height="fit">
         <IllustrationContent
           size="sm"

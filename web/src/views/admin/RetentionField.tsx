@@ -16,37 +16,25 @@ import GenericConfirmModal from "@/sections/modals/GenericConfirmModal";
 import { useTierAtLeast, useTierLockedOptions } from "@/lib/tiers/hooks";
 import { Tier } from "@/lib/tiers/types";
 
-// Retention presets offered directly in the dropdown, matching the Figma
-// design. Any other (positive) value is surfaced via "Custom Retention". The
-// backend stores maximum_chat_retention_days as a free-form number of days, so
-// these are purely UI (365 is labelled "1 year").
 const RETENTION_PRESET_DAYS = [7, 30, 60, 90, 365] as const;
-// FE-only guard: the backend imposes no upper bound, so cap absurd input.
-const MAX_RETENTION_DAYS = 36500; // ~100 years
+const MAX_RETENTION_DAYS = 36500;
 const CUSTOM_RETENTION_VALUE = "custom";
 const FOREVER_RETENTION_VALUE = "forever";
 
-// Pure predicate — lives at module scope so it can be referenced inside
-// useEffect without an exhaustive-deps suppression.
 const valueIsCustomRetention = (v: number | null): v is number =>
   v !== null && !RETENTION_PRESET_DAYS.some((days) => days === v);
 
-// True only when the string is one or more digits within the allowed range.
-// parseInt alone would silently accept "1.5" → 1 or "7abc" → 7, so guard with
-// a digits-only check before persisting.
 const isValidCustomRetention = (raw: string): boolean =>
   /^\d+$/.test(raw) &&
   parseInt(raw, 10) > 0 &&
   parseInt(raw, 10) <= MAX_RETENTION_DAYS;
 
-// A "reduction" shortens the retention window, making more chats eligible for
-// permanent deletion — so it warrants a confirmation. null = Forever (∞).
 const isRetentionReduction = (
   current: number | null,
   next: number | null
 ): boolean => {
-  if (next === null) return false; // Forever is never a reduction
-  if (current === null) return true; // Forever → finite shortens retention
+  if (next === null) return false;
+  if (current === null) return true;
   return next < current;
 };
 
@@ -56,18 +44,12 @@ interface RetentionFieldProps {
   onSave: (value: number | null) => void;
 }
 
-// Chat-retention control: a preset dropdown where "Custom Retention" converts
-// the dropdown in place into a numeric "days" input (with revert + reopen
-// affordances). The persisted shape (number | null) is unchanged, so any
-// existing value — preset or not — round-trips correctly.
 export default function RetentionField({
   value,
   disabled = false,
   onSave,
 }: RetentionFieldProps) {
   const t = useTranslations("admin.security.adminControls");
-  // Retention needs Enterprise: below it, the choices stay on show, locked
-  // under an upgrade link.
   const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
   const lockForEnterprise = useTierLockedOptions(Tier.ENTERPRISE);
   const tInputSelect = useTranslations("common.inputSelect");
@@ -85,25 +67,17 @@ export default function RetentionField({
   const [customDays, setCustomDays] = useState(
     valueIsCustomRetention(value) ? String(value) : ""
   );
-  // A pending reduction awaiting confirmation (always a positive number; null
-  // means nothing is pending).
   const [pendingValue, setPendingValue] = useState<number | null>(null);
-  // `pendingValue` stays set on close so the modal can animate out.
   const reduceModal = useCreateModal();
 
   const customInputRef = useRef<HTMLInputElement>(null);
   const focusCustomOnShowRef = useRef(false);
-  // "More" focuses and clicks the select's trigger once the select is back
-  // on screen: the Opal select has no controlled-open prop, and a button
-  // trigger opens on click, not on focus.
   const selectWrapperRef = useRef<HTMLDivElement>(null);
   const reopenPresetsRef = useRef(false);
   // True while the presets are open in place of a stored custom value. The
   // select gives no close signal, so while it is set, a pointer down outside
   // the field and its list, or Escape, returns to the custom input.
   const [presetsReopened, setPresetsReopened] = useState(false);
-  // Set when a preset is chosen from the dropdown, so leaving the dropdown
-  // doesn't bounce a still-custom value back into the input (see onBlur).
   const pickedPresetRef = useRef(false);
 
   const syncToValue = (v: number | null) => {
@@ -111,8 +85,6 @@ export default function RetentionField({
     setCustomDays(valueIsCustomRetention(v) ? String(v) : "");
   };
 
-  // Re-sync when the stored value changes externally (e.g. another admin),
-  // but only when our local state matches the last value we persisted.
   const lastSavedRef = useRef(value);
   useEffect(() => {
     if (value === lastSavedRef.current) return;
@@ -120,8 +92,6 @@ export default function RetentionField({
     syncToValue(value);
   }, [value]);
 
-  // Focus the custom input only when the user explicitly picks "Custom
-  // Retention" (never on initial mount for an already-custom value).
   useEffect(() => {
     if (showCustom && focusCustomOnShowRef.current) {
       customInputRef.current?.focus();
@@ -148,7 +118,6 @@ export default function RetentionField({
       const target = event.target;
       if (!(target instanceof Element)) return;
       if (selectWrapperRef.current?.contains(target)) return;
-      // A pick in the portalled list lands in handleSelectChange instead.
       if (target.closest('[role="listbox"]')) return;
       revert();
     };
@@ -182,8 +151,6 @@ export default function RetentionField({
     onSave(next);
   };
 
-  // Route every save through here so reductions (preset or custom) are
-  // confirmed before touching the persisted value.
   const requestPersist = (next: number | null) => {
     if (next === value) return;
     if (isRetentionReduction(value, next)) {
@@ -196,7 +163,6 @@ export default function RetentionField({
 
   const handleSelectChange = (next: string) => {
     setPresetsReopened(false);
-    // Re-picking the selected preset unselects it; the field keeps its value.
     if (next === "") return;
     if (next === CUSTOM_RETENTION_VALUE) {
       focusCustomOnShowRef.current = true;
@@ -210,8 +176,6 @@ export default function RetentionField({
     );
   };
 
-  // Leaving the reopened dropdown without picking a preset returns to the
-  // custom input (the stored value is still custom).
   const handleSelectBlur = () => {
     if (!pickedPresetRef.current && valueIsCustomRetention(value)) {
       setShowCustom(true);
@@ -221,13 +185,11 @@ export default function RetentionField({
   };
 
   const handleCustomBlur = () => {
-    // Empty input reverts the field to Forever.
     if (customDays.trim() === "") {
       setShowCustom(false);
       requestPersist(null);
       return;
     }
-    // Invalid input reverts to the last persisted selection.
     if (!isValidCustomRetention(customDays)) {
       syncToValue(value);
       return;
@@ -239,13 +201,11 @@ export default function RetentionField({
     requestPersist(parsed);
   };
 
-  // Restore Default → back to Forever.
   const handleRestoreDefault = () => {
     setShowCustom(false);
     requestPersist(null);
   };
 
-  // More → leave custom mode and reopen the preset dropdown.
   const handleReopenPresets = () => {
     reopenPresetsRef.current = true;
     setPresetsReopened(true);
@@ -258,7 +218,6 @@ export default function RetentionField({
   };
 
   const handleCancelReduction = () => {
-    // Discard the pending change and restore the UI to the persisted value.
     reduceModal.toggle(false);
     syncToValue(value);
   };
@@ -321,7 +280,6 @@ export default function RetentionField({
           {customInvalid && (
             <Text font="secondary-body" color="text-03">
               {t("retention.custom.invalidError", {
-                // String, not number, so ICU does not add digit grouping.
                 max: String(MAX_RETENTION_DAYS),
               })}
             </Text>
@@ -338,9 +296,7 @@ export default function RetentionField({
             options={
               enterpriseTier
                 ? [foreverOption, ...presetOptions, { options: [customOption] }]
-                : // Below Enterprise every choice sits locked under an
-                  // upgrade link, the stored value selected.
-                  lockForEnterprise([
+                : lockForEnterprise([
                     foreverOption,
                     ...presetOptions,
                     customOption,

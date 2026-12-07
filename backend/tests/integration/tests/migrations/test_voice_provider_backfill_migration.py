@@ -21,8 +21,6 @@ from onyx.db.engine.sql_engine import SYNC_DB_API, build_connection_string
 from tests.integration.common_utils.reset import downgrade_postgres, upgrade_postgres
 
 PREVIOUS_REVISION = "060e1af48385"
-# The backfill itself; later revisions drop voice_provider and
-# zoom_voice_provider_id, which this test reads.
 BACKFILL_REVISION = "d691cb3d06ce"
 
 
@@ -47,7 +45,6 @@ def engine(suffix: str) -> Generator[Engine, None, None]:
     downgrade_postgres(
         database=POSTGRES_DB, config_name="alembic", revision=PREVIOUS_REVISION
     )
-    # The seeded rows take the voice defaults; give them back afterwards.
     with engine.begin() as conn:
         saved_defaults = (
             conn.execute(
@@ -68,8 +65,6 @@ def engine(suffix: str) -> Generator[Engine, None, None]:
     try:
         yield engine
     finally:
-        # Back to the old schema, so the next upgrade moves the restored
-        # defaults into the STT / TTS roles again.
         downgrade_postgres(
             database=POSTGRES_DB, config_name="alembic", revision=PREVIOUS_REVISION
         )
@@ -262,11 +257,9 @@ def test_voice_providers_move_into_llm_providers(engine: Engine, suffix: str) ->
         assert elevenlabs_row.voice_config is None
         assert _models(conn, elevenlabs_row.id) == {
             "eleven_v3": (True, {"TTS"}),
-            # No STT model named: the client used scribe_v1.
             "scribe_v1": (True, {"STT"}),
         }
 
-        # The Zoom row joins its Zoom Decisions provider; no second row is made.
         assert (
             conn.execute(
                 text("SELECT count(*) FROM llm_provider WHERE name = :name"),

@@ -81,7 +81,6 @@ function ConfigGroups({
 }: ConfigGroupsProps) {
   const bound = new Set(credentialBoundFieldNames(ccPair.connector.source));
   const { data } = useHierarchyBreakdown(ccPair.id);
-  // The breakdown lists these settings' values, so their rows go.
   const covered = new Set(data?.config_fields ?? []);
   const boundRows = rows.filter((row) => bound.has(row.key));
   const restRows = rows.filter(
@@ -141,9 +140,6 @@ function LabeledConfigGroups({
       ...configuration.values,
       ...configuration.advanced_values,
     ]);
-    // A label that depends on the credential reads as the generic form. A
-    // checkbox the form shows as tabs names the source's hosting type here,
-    // since the form's label only names its tab strip.
     const labels = new Map(
       fields.map((field) => [
         field.name,
@@ -154,7 +150,6 @@ function LabeledConfigGroups({
             : field.label,
       ])
     );
-    // A checkbox the form shows as tabs reads by its tab labels.
     const booleanLabels = new Map(
       fields.flatMap((field) =>
         field.type === "checkbox" && field.tabLabels !== undefined
@@ -218,8 +213,6 @@ export default function IndexConfigurationsSection({
     ccPair.connector.connector_specific_config ?? {};
   const entries = buildConfigEntries(config, source);
   const count = Object.keys(entries).length;
-  // A connector saved with no settings (e.g. Notion indexing everything)
-  // still has a breakdown, so the section stays.
   const breakdownOnly = count === 0 && !manageFiles;
   const { data: breakdown, error: breakdownError } = useHierarchyBreakdown(
     ccPair.id
@@ -232,7 +225,6 @@ export default function IndexConfigurationsSection({
     (breakdown !== null &&
       (groups.length > 0 || breakdown.other_doc_count > 0));
 
-  // The account's realm (its site or host) names the connector. The source does when there is none.
   const realm = credentialBoundFieldNames(source)
     .map((name) => config[name])
     .find((value) => typeof value === "string" && value !== "");
@@ -240,7 +232,6 @@ export default function IndexConfigurationsSection({
     typeof realm === "string"
       ? realmMarkdown(realm)
       : escapeMarkdown(getSourceDisplayName(source) ?? "");
-  // A source with two hosting types (Confluence Cloud or Data Center) names its type first.
   const sourceConfiguration = isEditableSource(source)
     ? connectorConfigs[source]
     : undefined;
@@ -304,7 +295,6 @@ export default function IndexConfigurationsSection({
       description={description}
       open={open}
       onOpenChange={setOpen}
-      // The edit action shows with the content it edits.
       rightChildren={
         open &&
         onEdit !== null && (

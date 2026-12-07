@@ -147,7 +147,6 @@ func TestSyncRootfs(t *testing.T) {
 		}
 	}
 
-	// A manifest without an image is an unfinished install: no copy.
 	if err := os.Remove(filepath.Join(lower, "rootfs", rootfsImage)); err != nil {
 		t.Fatal(err)
 	}

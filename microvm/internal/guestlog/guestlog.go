@@ -81,10 +81,9 @@ type Shipper struct {
 
 	now func() time.Time
 
-	mu   sync.Mutex
-	tail map[string]*vmTail
-	node bucket
-	// started: Start ran. Before it, every VM is adopted.
+	mu      sync.Mutex
+	tail    map[string]*vmTail
+	node    bucket
 	started bool
 }
 
@@ -95,19 +94,14 @@ type vmTail struct {
 }
 
 type fileTail struct {
-	stream  string
-	path    string
-	off     int64
-	partial []byte
-	// skipLine drops bytes up to the next newline, after a skip or a
-	// truncated line.
-	skipLine bool
-	// appendOnly: the writer uses O_APPEND, so the file may be truncated.
-	// Otherwise the shipper punches holes; punched is the end of the last one.
+	stream     string
+	path       string
+	off        int64
+	partial    []byte
+	skipLine   bool
 	appendOnly bool
 	punched    int64
-	// capErr: the last cap failed and was logged.
-	capErr bool
+	capErr     bool
 }
 
 type bucket struct {
@@ -194,12 +188,9 @@ func (s *Shipper) Release(vm agent.VM) {
 	s.init()
 	t := s.tail[vm.SandboxID]
 	if t != nil && t.vm.Generation > vm.Generation {
-		// The files belong to a newer VM.
 		return
 	}
 	if t == nil || t.vm.Generation < vm.Generation {
-		// The VM ended before a Tick saw it: read its files from the start,
-		// unless it was adopted and exits during recovery, before Start.
 		t = s.newTail(vm, !s.started)
 		s.tail[vm.SandboxID] = t
 	}
@@ -208,10 +199,6 @@ func (s *Shipper) Release(vm agent.VM) {
 	s.pumpLocked(t, now, true)
 }
 
-// syncLocked adds the VMs that are new and drops the ones that are gone.
-// An exited VM keeps its tail until it leaves the table, so Release can
-// still ship its last lines; an exited VM gets no new tail.
-// adopted: start at the end of the files (the lines were shipped before).
 func (s *Shipper) syncLocked(adopted bool) {
 	seen := map[string]bool{}
 	for _, vm := range s.VMs() {
@@ -249,8 +236,6 @@ func (s *Shipper) newTail(vm agent.VM, adopted bool) *vmTail {
 	return t
 }
 
-// pumpLocked ships the new bytes of one VM within its budget and the node's.
-// final: also ship an unterminated last line.
 func (s *Shipper) pumpLocked(t *vmTail, now time.Time, final bool) {
 	t.budget.refill(now)
 	for _, f := range t.files {
@@ -268,7 +253,6 @@ func (s *Shipper) pumpLocked(t *vmTail, now time.Time, final bool) {
 func (s *Shipper) readFile(t *vmTail, f *fileTail, final bool) (shipped, dropped int) {
 	fh, err := os.OpenFile(f.path, os.O_RDWR, 0)
 	if err != nil {
-		// Not there yet, or removed with the VM.
 		return 0, 0
 	}
 	defer func() { _ = fh.Close() }()
@@ -278,7 +262,6 @@ func (s *Shipper) readFile(t *vmTail, f *fileTail, final bool) (shipped, dropped
 	}
 	size := st.Size()
 	if size < f.off {
-		// Truncated or replaced: start over.
 		f.off, f.partial, f.skipLine, f.punched = 0, nil, false, 0
 	}
 	if s.ShipOff {
@@ -303,7 +286,6 @@ func (s *Shipper) readFile(t *vmTail, f *fileTail, final bool) (shipped, dropped
 		s.lines(t, f, buf[:n])
 	}
 	if rest := size - f.off; rest > 0 && n < avail {
-		// Over budget: skip to the current end of the file.
 		f.off, f.partial, f.skipLine = size, nil, !endsLine(fh, size)
 		dropped = int(rest)
 	}
@@ -314,9 +296,6 @@ func (s *Shipper) readFile(t *vmTail, f *fileTail, final bool) (shipped, dropped
 	return int(n), dropped
 }
 
-// capFile frees the bytes of f that the shipper has read once they pass
-// MaxFileBytes. It returns the bytes lost when it had to empty a file that
-// had unread bytes. A failure is logged once until the cap works again.
 func (s *Shipper) capFile(t *vmTail, fh *os.File, f *fileTail) int {
 	limit := s.MaxFileBytes
 	if limit <= 0 {
@@ -340,8 +319,6 @@ func (s *Shipper) capFile(t *vmTail, fh *os.File, f *fileTail) int {
 		s.capFailed(t, f, err)
 		return 0
 	}
-	// Bytes written since the read would be lost: wait for the next read,
-	// unless the file keeps growing past twice the cap.
 	lost := st.Size() - f.off
 	if lost > 0 && st.Size() < 2*limit {
 		return 0
@@ -367,7 +344,6 @@ func (s *Shipper) capFailed(t *vmTail, f *fileTail, err error) {
 		append(s.vmAttrs(t, f.stream), slog.String("path", f.path), slog.String("err", err.Error()))...)
 }
 
-// atEnd returns the size of a file and whether its last line is unfinished.
 func atEnd(path string) (int64, bool) {
 	fh, err := os.Open(path)
 	if err != nil {
@@ -381,7 +357,6 @@ func atEnd(path string) (int64, bool) {
 	return st.Size(), !endsLine(fh, st.Size())
 }
 
-// endsLine reports whether the byte before off is a newline (or off is 0).
 func endsLine(r io.ReaderAt, off int64) bool {
 	if off == 0 {
 		return true
@@ -393,8 +368,6 @@ func endsLine(r io.ReaderAt, off int64) bool {
 	return b[0] == '\n'
 }
 
-// lines emits the complete lines in data, after the partial line of the
-// last read.
 func (s *Shipper) lines(t *vmTail, f *fileTail, data []byte) {
 	if f.skipLine {
 		i := bytes.IndexByte(data, '\n')

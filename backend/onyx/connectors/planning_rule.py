@@ -62,7 +62,6 @@ class RuleSteps(BaseModel):
     # run stays small also on a source that cannot fetch a time window. None
     # when nothing needs indexing.
     backfill_config: dict[str, Any] | None = None
-    # Documents that the old config gave and the new config does not.
     prune: bool = False
 
 
@@ -76,13 +75,8 @@ class ConnectorChangeOverride(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    # A direction per SCOPE field. Fields not named here use the direction
-    # from their descriptor.
     scope_directions: dict[str, ScopeDirection] = {}
-    # The items a change added, per SCOPE field, e.g. for a scoped backfill.
-    # Fields not named here use the items from their descriptor.
     added_items: dict[str, list[str]] = {}
-    # Steps for the fields it names. Unset: the default rules plan every field.
     rule_steps: RuleSteps | None = None
 
 

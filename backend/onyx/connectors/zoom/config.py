@@ -12,7 +12,6 @@ from onyx.connectors.field_policy import (
 )
 from onyx.connectors.planning_rule import ConnectorChangeOverride
 
-# Discovery mechanisms are a union, and an empty one adds nothing.
 _DISCOVERY = FieldPolicy(FieldClass.SCOPE, scope=ScopeInclude(empty_means_all=False))
 # None means included, which ScopeToggle cannot read: zoom_planning_rule
 # gives the direction.
@@ -22,8 +21,6 @@ _INCLUDE_WEBINARS = "include_webinars"
 
 
 class ZoomCredentialBinding(CredentialBinding):
-    # Sets only the rate limits. Not ZoomPlanTier: the constructor also takes
-    # "" and any casing.
     plan_tier: Annotated[str | None, FieldPolicy(FieldClass.COSMETIC)] = None
 
 
@@ -32,13 +29,11 @@ class ZoomConnectorConfig(ZoomCredentialBinding, ConnectorConfig):
     webinar_ids: Annotated[list[str] | None, _DISCOVERY] = None
     host_emails: Annotated[list[str] | None, _DISCOVERY] = None
     group_id: Annotated[str | None, _DISCOVERY] = None
-    # Strict so a bool is not coerced to 1 percent.
     rate_limit_percent: Annotated[
         StrictInt | StrictFloat | None, FieldPolicy(FieldClass.COSMETIC)
     ] = None
     include_meetings: Annotated[bool | None, _SESSION_TYPE] = None
     include_webinars: Annotated[bool | None, _SESSION_TYPE] = None
-    # Sets the access the connector computes for each recording.
     treat_link_access_as_public: Annotated[
         bool | None, FieldPolicy(FieldClass.BEHAVIOR)
     ] = None

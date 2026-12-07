@@ -13,9 +13,6 @@ output "policy_self_link" {
   value       = google_compute_security_policy.this.self_link
 }
 
-# Unlike the AWS module there is no log group here. Cloud Armor writes its
-# decisions to the request logs of the backend service the policy is attached
-# to, so logging is turned on there.
 output "preview" {
   description = "Whether the WAF and rate limit rules only log by default"
   value       = var.preview

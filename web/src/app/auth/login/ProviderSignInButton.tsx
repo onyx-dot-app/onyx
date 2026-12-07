@@ -78,8 +78,6 @@ export default function ProviderSignInButton({
   const navigation = useNavigation();
   const [isRedirecting, setIsRedirecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Strict mode runs effects twice. A second authorize call would replace the
-  // CSRF cookie that the first navigation's state was signed against.
   const autoStarted = useRef(false);
 
   const isGoogle = provider.providerType === "GOOGLE_OAUTH";
@@ -89,8 +87,6 @@ export default function ProviderSignInButton({
       setIsRedirecting(true);
       setError(null);
       try {
-        // The authorize URL may already carry a query (the workspace pin on
-        // cloud), so `next` has to be appended as a parameter, not concatenated.
         const url = new URL(provider.authorizeUrl, window.location.origin);
         if (nextUrl) url.searchParams.set("next", nextUrl);
         const res = await fetch(url.toString(), { credentials: "include" });
@@ -108,7 +104,6 @@ export default function ProviderSignInButton({
         }
       } catch (exc) {
         idpTab?.close();
-        // Re-enable the button so the user can retry.
         setError(exc instanceof Error ? exc.message : String(exc));
         setIsRedirecting(false);
       }

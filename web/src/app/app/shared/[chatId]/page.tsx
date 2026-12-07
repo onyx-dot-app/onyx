@@ -6,7 +6,6 @@ import SharedChatDisplay from "@/app/app/shared/[chatId]/SharedChatDisplay";
 import { Agent } from "@/lib/agents/types";
 import type { BackendChatSession } from "@/app/app/types";
 
-// This is used for rendering a persona in the shared chat display
 export function constructMiniFiedPersona(name: string, id: number): Agent {
   return {
     id,
@@ -57,8 +56,6 @@ export default async function Page(props: PageProps) {
     return redirect(authResult.redirect as Route);
   }
 
-  // Catch cases where backend is completely unreachable
-  // Allows render instead of throwing an exception and crashing
   const chatSession = await getSharedChat(params.chatId).catch(() => null);
 
   const persona: Agent = constructMiniFiedPersona(

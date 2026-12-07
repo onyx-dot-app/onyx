@@ -7,8 +7,6 @@ import { useSettings } from "@/lib/settings/hooks";
 import { ApplicationStatus } from "@/lib/settings/types";
 import DowngradeToCommunityModal from "@/sections/modals/DowngradeToCommunityModal";
 
-// Renders only once a self-hosted deployment is locked out. During the grace
-// period a renewal can still arrive, so the offer waits.
 export default function DowngradeToCommunityLink() {
   const t = useTranslations("admin.billing.downgrade");
   const settings = useSettings();

@@ -45,9 +45,7 @@ def test_search_scoped_token_cannot_read_chat_history(table: str) -> None:
         ("document", [Permission.READ_SEARCH]),
         ("hierarchy_node", [Permission.READ_SEARCH]),
         ("chat_session", [Permission.READ_SEARCH, Permission.READ_CHAT]),
-        # A session or an unrestricted token has no cap.
         ("chat_message", None),
-        # Not a table name: the tool rejects it.
         ([], [Permission.READ_SEARCH]),
         ({"name": "chat_message"}, [Permission.READ_SEARCH]),
     ],

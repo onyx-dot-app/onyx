@@ -91,8 +91,6 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# Lite (no vector DB) has no connectors, so there is nothing to probe or report,
-# and the celery machinery the trigger relies on is absent there.
 router = APIRouter(prefix="/manage", dependencies=[Depends(require_vector_db)])
 
 
@@ -107,10 +105,7 @@ class CapabilityReportSnapshot(BaseModel):
     run_started_at: datetime | None
     connector_config_hash: str | None
     report: CredentialCapabilityReport | None
-    # The per-check progress of the run in flight; None unless RUNNING.
     progress: StoredRunProgress | None = None
-    # How each two-step row shows: of ``progress`` while a run is in flight,
-    # else of ``report``.
     two_step_rows: list[TwoStepRow] = []
     time_updated: datetime
 
@@ -203,8 +198,6 @@ class CapabilityCheckRunRequest(BaseModel):
     not-yet-saved edit) and is only meaningful with ``connector_id``.
     """
 
-    # Both fields are optional, so a typoed field name would otherwise silently
-    # select the wrong scope.
     model_config = ConfigDict(extra="forbid")
 
     connector_id: int | None = None
@@ -228,11 +221,6 @@ def trigger_capability_check(
     standing row; an older one is replaced, and its worker stops. A
     connector-scoped trigger requires the pairing to be visible to the caller.
     """
-    # GATE 2 for ``allow_scope``, mirroring the report reads: credential
-    # visibility authorizes the credential scope; pairing visibility authorizes
-    # the connector scope on its own, so a pairing manager triggers its run even
-    # when the credential is outside their credential visibility. An unknown
-    # credential is indistinguishable from an inaccessible one.
     pairing_visible = request.connector_id is not None and _connector_pairing_visible(
         db_session, request.connector_id, credential_id, user
     )
@@ -242,10 +230,6 @@ def trigger_capability_check(
         and pairing_visible
         and request.connector_specific_config is None
     ):
-        # The run needs the credential row itself; the unfiltered fetch also
-        # keeps an unknown credential a 404 for global managers, whose pairing
-        # shortcut checks nothing. An override config is a new use of the
-        # credential, so it needs credential visibility.
         credential = fetch_credential_by_id(credential_id, db_session)
     if credential is None:
         raise OnyxError(
@@ -258,13 +242,9 @@ def trigger_capability_check(
             "connector_specific_config requires connector_id: the "
             "credential-scoped run is config-less by definition.",
         )
-    # A connector-scoped run checks the connector's source, which a family
-    # credential may not share.
     run_source = credential.source
     if request.connector_id is not None:
         connector = fetch_connector_by_id(request.connector_id, db_session)
-        # One shape for missing and inaccessible, so neither connector existence
-        # nor pairing membership leaks. The source check stays behind it.
         if connector is None or not pairing_visible:
             raise OnyxError(
                 OnyxErrorCode.CONNECTOR_NOT_FOUND,
@@ -291,21 +271,15 @@ def trigger_capability_check(
             connector_specific_config=request.connector_specific_config,
         )
     except CapabilityRunEnqueueError as e:
-        # No run was enqueued: FAILED_TO_RUN is the truth pollers read, and it
-        # does not block an immediate re-trigger.
         raise OnyxError(
             OnyxErrorCode.SERVICE_UNAVAILABLE,
             "Could not enqueue the capability check run; try again shortly.",
         ) from e
     if row is None:
-        # An unexpired run is in flight; return its row without re-enqueueing.
         standing = get_capability_report_row(
             db_session, credential_id, request.connector_id
         )
         if standing is None:
-            # The blocking row vanished between the two statements: the
-            # credential (or the paired connector) was deleted concurrently and
-            # its report rows cascaded away.
             raise OnyxError(
                 OnyxErrorCode.CREDENTIAL_NOT_FOUND,
                 f"Credential {credential_id} or its paired connector was "
@@ -330,12 +304,6 @@ def get_capability_report(
     config-less credential-scoped row is returned. A connector-scoped row the
     caller may not see reads as absent.
     """
-    # GATE 2 for ``allow_scope``: credential visibility authorizes the
-    # credential scope; pairing visibility authorizes the connector scope on its
-    # own, so a pairing manager reads its report even when the credential is
-    # outside their credential visibility (admin-created for a scoped manager,
-    # another user's private credential for a global one). An unknown credential
-    # is indistinguishable from an inaccessible one.
     pairing_visible = connector_id is not None and _connector_pairing_visible(
         db_session, connector_id, credential_id, user
     )
@@ -343,8 +311,6 @@ def get_capability_report(
         fetch_credential_by_id_for_user(credential_id, user, db_session) is not None
     )
     if not credential_visible and (
-        # The global-manager pairing shortcut checks nothing, so the unfiltered
-        # fetch keeps an unknown credential a 404 for them too.
         not pairing_visible or fetch_credential_by_id(credential_id, db_session) is None
     ):
         raise OnyxError(
@@ -369,12 +335,6 @@ def list_capability_reports_for_source(
     db_session: Session = Depends(get_session),
 ) -> list[CapabilityReportSnapshot]:
     """Returns the source's report rows visible to the caller, newest first."""
-    # GATE 2 for ``allow_scope``, mirroring the single-report endpoint:
-    # credential-scoped rows follow credential visibility (the same
-    # user-filtered fetch the credential listings use); connector-scoped rows
-    # are pairing outcomes and follow pairing visibility alone, so a pairing
-    # manager sees them even when the credential is outside their credential
-    # visibility.
     visible_credential_ids = {
         credential.id
         for credential in fetch_credentials_by_source_for_user(
@@ -383,7 +343,6 @@ def list_capability_reports_for_source(
             document_source=source,
         )
     }
-    # None: every pairing is visible (global managers, orphan rows included).
     visible_pairings: set[tuple[int, int]] | None = None
     if not has_global_permission(user, Permission.MANAGE_CONNECTORS):
         visible_pairings = {
@@ -393,7 +352,6 @@ def list_capability_reports_for_source(
                 user=user,
                 access_level=CCPairAccessLevel.OPERATE,
                 source=source,
-                # Every pairing counts as visibility truth, whatever its mode.
                 processing_mode=None,
             )
         }
@@ -424,18 +382,12 @@ class CredentialBindingCheckRequest(BaseModel):
 
 
 class CredentialBindingRejectionCode(str, Enum):
-    # The credential records a different site than the bound fields.
     BINDING_REJECTED = "binding_rejected"
-    # The credential is shared with the user, and the bound fields match no
-    # connector that uses it (``credential_use_refusal``).
     SHARED_CREDENTIAL_SETTINGS = "shared_credential_settings"
 
 
 class CredentialBindingRejection(BaseModel):
     code: CredentialBindingRejectionCode
-    # English text from the source's binding rule, e.g. which site the
-    # credential is for. Clients show their own message for ``code`` and may
-    # add this as detail.
     detail: str
 
 
@@ -444,7 +396,6 @@ class CredentialBindingCheckResponse(BaseModel):
     empty. Clients map ``kind`` and ``code`` to their own messages; the
     English ``detail`` texts are for what no client message covers."""
 
-    # Bound field name to its error.
     field_errors: dict[str, CredentialBindingFieldError]
     # Set when the credential cannot be used with valid bound fields.
     rejection: CredentialBindingRejection | None
@@ -479,14 +430,11 @@ def check_credential_binding(
 
 
 class DraftCredentialBindingCheckRequest(CredentialBindingCheckRequest):
-    # A new account's values, and the id of its draft once the server saved
-    # one (see onyx/server/documents/draft_credentials.py).
     credential_id: int | None = None
     credential_json: dict[str, Any]
 
 
 class DraftCredentialBindingCheckResponse(CredentialBindingCheckResponse):
-    # The draft the values are saved in; later requests name it.
     credential_id: int
 
 
@@ -533,7 +481,6 @@ def _check_binding(
     )
     if field_errors:
         return CredentialBindingCheckResponse(field_errors=field_errors, rejection=None)
-    # Before validate_credential_binding, which decrypts the credential.
     refusal = credential_use_refusal(
         db_session,
         user=user,
@@ -611,19 +558,11 @@ class DraftCheckRunRequest(DraftCheckActions):
     model_config = ConfigDict(extra="forbid")
 
     source: DocumentSource
-    # A saved credential or the user's draft, a new account's values, or a
-    # draft with its changed values (see
-    # onyx/server/documents/draft_credentials.py). The snapshot's
-    # credential_id names the draft that values were saved in.
     credential_id: int | None = None
     credential_json: dict[str, Any] | None = None
     access_type: AccessType | None = None
-    # Client-chosen id of one form session. A new run for the same key
-    # supersedes the earlier one.
     draft_key: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
     form_state: dict[str, Any]
-    # Cached results to ignore. The client sends FAILED when the admin asks to
-    # create, so a fix made at the source is seen, and ALL to re-run every check.
     rerun: DraftRerunMode = DraftRerunMode.NONE
 
     @model_validator(mode="after")
@@ -709,7 +648,6 @@ def get_draft_check_run(
     run may read it, and only while they can still see its credential (their
     own draft included)."""
     snapshot = read_draft_run_for_user(run_id, user.id)
-    # GATE 2 again: the check messages come from the credential.
     if (
         snapshot is None
         or fetch_credential_by_id_for_user(

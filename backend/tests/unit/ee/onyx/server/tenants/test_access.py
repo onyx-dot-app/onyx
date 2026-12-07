@@ -24,7 +24,7 @@ def test_generate_data_plane_token_rejects_missing_secret(
 def test_generate_data_plane_token_signs_with_secret(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    secret = "x" * 32  # >= 32 bytes to satisfy PyJWT's HMAC length check
+    secret = "x" * 32
     monkeypatch.setattr(access, "DATA_PLANE_SECRET", secret)
     token = access.generate_data_plane_token()
     payload = jwt.decode(token, secret, algorithms=[access.JWT_ALGORITHM])

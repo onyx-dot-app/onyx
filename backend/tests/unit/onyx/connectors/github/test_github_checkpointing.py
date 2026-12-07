@@ -76,14 +76,12 @@ def test_load_from_checkpoint_happy_path(
     end_time = time.time()
     outputs = load_everything_from_checkpoint_connector(github_connector, 0, end_time)
 
-    # Check that we got all documents and final has_more=False
     assert len(outputs) == 4
 
     repo_batch = outputs[0]
     assert len(repo_batch.items) == 0
     assert repo_batch.next_checkpoint.has_more is True
 
-    # Check first batch (PRs)
     first_batch = outputs[1]
     assert len(first_batch.items) == 2
     assert isinstance(first_batch.items[0], Document)
@@ -92,7 +90,6 @@ def test_load_from_checkpoint_happy_path(
     assert first_batch.items[1].id == "https://github.com/test-org/test-repo/pull/2"
     assert first_batch.next_checkpoint.curr_page == 1
 
-    # Check second batch (Issues)
     second_batch = outputs[2]
     assert len(second_batch.items) == 2
     assert isinstance(second_batch.items[0], Document)
@@ -101,7 +98,6 @@ def test_load_from_checkpoint_happy_path(
     assert second_batch.items[1].id == "https://github.com/test-org/test-repo/issues/2"
     assert second_batch.next_checkpoint.has_more
 
-    # Check third batch (finished checkpoint)
     third_batch = outputs[3]
     assert len(third_batch.items) == 0
     assert third_batch.next_checkpoint.has_more is False
@@ -163,7 +159,6 @@ def test_load_from_checkpoint_with_rate_limit(
 
         assert mock_sleep.call_count == 1
 
-    # Check that we got the document after rate limit was handled
     assert len(outputs) >= 2
     assert len(outputs[1].items) == 1
     assert isinstance(outputs[1].items[0], Document)
@@ -184,7 +179,6 @@ def test_load_from_checkpoint_with_empty_repo(
     end_time = time.time()
     outputs = load_everything_from_checkpoint_connector(github_connector, 0, end_time)
 
-    # Check that we got no documents
     assert len(outputs) == 2
     assert len(outputs[-1].items) == 0
     assert not outputs[-1].next_checkpoint.has_more
@@ -207,7 +201,6 @@ def test_load_from_checkpoint_with_prs_only(
     end_time = time.time()
     outputs = load_everything_from_checkpoint_connector(github_connector, 0, end_time)
 
-    # Check that we only got PRs
     assert len(outputs) >= 2
     assert len(outputs[1].items) == 2
     assert all(
@@ -238,7 +231,6 @@ def test_load_from_checkpoint_with_issues_only(
     end_time = time.time()
     outputs = load_everything_from_checkpoint_connector(github_connector, 0, end_time)
 
-    # Check that we only got issues
     assert len(outputs) >= 2
     assert len(outputs[1].items) == 2
     assert all(
@@ -335,8 +327,6 @@ def test_validate_connector_settings_surfaces_typed_error(
     ("Found no repos...") rather than a generic 500."""
     github_connector = build_github_connector(repositories="")
 
-    # No specific repos -> org lookup fails -> fall back to a user that has
-    # zero accessible repos.
     mock_source_operations.get_organization.side_effect = _api_error(404)
     mock_source_operations.list_user_repositories.return_value = []
 
@@ -403,7 +393,6 @@ def test_load_from_checkpoint_with_cursor_fallback(
     end_time = time.time()
     outputs = load_everything_from_checkpoint_connector(github_connector, 0, end_time)
 
-    # Check that we got the documents via cursor-based pagination
     assert len(outputs) >= 2
     assert len(outputs[1].items) == 2
     assert isinstance(outputs[1].items[0], Document)
@@ -414,7 +403,6 @@ def test_load_from_checkpoint_with_cursor_fallback(
         repo_full_name="test-org/test-repo", state="all", cursor_url=None, skip=0
     )
 
-    # The cursor run finished the stage, so the checkpoint is reset
     assert outputs[1].next_checkpoint.cursor_url is None
     assert outputs[1].next_checkpoint.num_retrieved == 0
 
@@ -429,7 +417,6 @@ def test_load_from_checkpoint_resume_cursor_pagination(
     github_connector = build_github_connector()
     repo = create_repo()
 
-    # Create a checkpoint that was using cursor-based pagination
     checkpoint = github_connector.build_dummy_checkpoint()
     checkpoint.cached_repo_ids = []
     checkpoint.cached_repo = _serialized(repo)
@@ -450,7 +437,6 @@ def test_load_from_checkpoint_resume_cursor_pagination(
         github_connector, 0, end_time, checkpoint
     )
 
-    # Check that we got the documents via cursor-based pagination
     assert len(outputs) >= 1
     assert len(outputs[0].items) == 2
     assert isinstance(outputs[0].items[0], Document)
@@ -464,7 +450,6 @@ def test_load_from_checkpoint_resume_cursor_pagination(
         skip=0,
     )
 
-    # The cursor run finished the stage, so the checkpoint is reset
     assert outputs[0].next_checkpoint.cursor_url is None
     assert outputs[0].next_checkpoint.num_retrieved == 0
 
@@ -478,18 +463,17 @@ def test_load_from_checkpoint_cursor_expiration(
     """Test handling of cursor expiration during cursor-based pagination"""
     github_connector = build_github_connector()
 
-    # Create a checkpoint with an expired cursor
     checkpoint = github_connector.build_dummy_checkpoint()
     checkpoint.cached_repo_ids = []
     checkpoint.cached_repo = _serialized(create_repo())
     checkpoint.cursor_url = (
         "https://api.github.com/repos/test-org/test-repo/pulls?cursor=expired"
     )
-    checkpoint.num_retrieved = 3  # We've already retrieved 3 items
+    checkpoint.num_retrieved = 3
 
     def expired() -> Iterator[GitHubCursorItem[GitHubPullRequest]]:
         raise _api_error(422, "Cursor expired")
-        yield  # A generator: the error comes on the first read.
+        yield
 
     mock_source_operations.iter_pull_requests_by_cursor.side_effect = [
         expired(),
@@ -501,17 +485,14 @@ def test_load_from_checkpoint_cursor_expiration(
         github_connector, 0, end_time, checkpoint
     )
 
-    # Check that we got the remaining document after retrying from the beginning
     assert len(outputs) >= 1
     assert len(outputs[0].items) == 1
     assert isinstance(outputs[0].items[0], Document)
     assert outputs[0].items[0].id == "https://github.com/test-org/test-repo/pull/4"
 
-    # Verify cursor URL was cleared in checkpoint
     assert outputs[0].next_checkpoint.cursor_url is None
     assert outputs[0].next_checkpoint.num_retrieved == 0
 
-    # The retry restarted from the first page, skipping the 3 items read
     retry_call = mock_source_operations.iter_pull_requests_by_cursor.call_args_list[1]
     assert retry_call.kwargs["cursor_url"] is None
     assert retry_call.kwargs["skip"] == 3
@@ -527,7 +508,6 @@ def test_load_from_checkpoint_cursor_pagination_completion(
     repo1 = create_repo(name="repo1", repo_id=1)
     repo2 = create_repo(name="repo2", repo_id=2)
 
-    # Initialize connector with no specific repositories, so all repos are used
     github_connector = build_github_connector(repositories="")
     mock_source_operations.list_organization_repositories.return_value = [
         repo1,
@@ -563,23 +543,16 @@ def test_load_from_checkpoint_cursor_pagination_completion(
         )
     )
 
-    # 1. Initial cp
-    # 2. After repo2 PRs (cursor fallback) -> yields cp for repo2 issues
-    # 3. After repo2 issues (empty) -> yields cp for repo1 PRs
-    # 4. After repo1 PRs (page 0) -> yields cp for repo1 PRs page 1
-    # 5. After repo1 PRs (page 1 empty) and repo1 issues (empty) -> final cp
     assert len(outputs) == 5
 
-    # Output 0: Initial checkpoint, after listing the repos
     cp0 = outputs[0].next_checkpoint
     assert cp0.has_more
     assert cp0.cached_repo is not None
-    assert cp0.cached_repo.id == repo2.id  # repo2 is popped first
+    assert cp0.cached_repo.id == repo2.id
     assert cp0.cached_repo_ids == [repo1.id]
     assert cp0.stage == GithubConnectorStage.PRS
     assert cp0.cursor_url is None
 
-    # Output 1: After processing PRs for repo2 (via cursor fallback)
     assert len(outputs[1].items) == 2
     assert all(isinstance(item, Document) for item in outputs[1].items)
     assert {
@@ -589,42 +562,39 @@ def test_load_from_checkpoint_cursor_pagination_completion(
     assert cp1.has_more
     assert cp1.cached_repo is not None
     assert cp1.cached_repo.id == repo2.id
-    assert cp1.stage == GithubConnectorStage.ISSUES  # Moved to issues for repo2
-    assert cp1.cursor_url is None  # Cursor completed and reset
-    assert cp1.num_retrieved == 0  # Reset
-    assert cp1.curr_page == 0  # Reset
+    assert cp1.stage == GithubConnectorStage.ISSUES
+    assert cp1.cursor_url is None
+    assert cp1.num_retrieved == 0
+    assert cp1.curr_page == 0
 
-    # Output 2: After processing Issues for repo2 (empty)
     assert len(outputs[2].items) == 0
     cp2 = outputs[2].next_checkpoint
     assert cp2.has_more
     assert cp2.cached_repo is not None
-    assert cp2.cached_repo.id == repo1.id  # Moved to repo1
-    assert cp2.cached_repo_ids == []  # Popped repo1 id
-    assert cp2.stage == GithubConnectorStage.PRS  # For repo1
+    assert cp2.cached_repo.id == repo1.id
+    assert cp2.cached_repo_ids == []
+    assert cp2.stage == GithubConnectorStage.PRS
     assert cp2.cursor_url is None
 
-    # Output 3: After processing PRs for repo1 (via offset, page 0)
     assert len(outputs[3].items) == 2
     assert all(isinstance(item, Document) for item in outputs[3].items)
     assert {
         item.semantic_identifier for item in cast(list[Document], outputs[3].items)
     } == {"1: PR 1 Repo 1", "2: PR 2 Repo 1"}
     cp3 = outputs[3].next_checkpoint
-    assert cp3.has_more  # still need to do issues
+    assert cp3.has_more
     assert cp3.cached_repo is not None
     assert cp3.cached_repo.id == repo1.id
-    assert cp3.stage == GithubConnectorStage.PRS  # Still PRS stage
-    assert cp3.curr_page == 1  # Offset pagination incremented page for PRs
+    assert cp3.stage == GithubConnectorStage.PRS
+    assert cp3.curr_page == 1
     assert cp3.cursor_url is None
 
-    # Output 4: After processing PRs page 1 (empty) and Issues for repo1 (empty)
     assert len(outputs[4].items) == 0
     cp4 = outputs[4].next_checkpoint
-    assert not cp4.has_more  # All done
+    assert not cp4.has_more
     assert cp4.cached_repo is not None
-    assert cp4.cached_repo.id == repo1.id  # Last processed repo
-    assert cp4.stage == GithubConnectorStage.FILES  # FILES is the terminal stage
+    assert cp4.cached_repo.id == repo1.id
+    assert cp4.stage == GithubConnectorStage.FILES
     assert cp4.curr_page == 0
     assert cp4.num_retrieved == 0
     assert cp4.cursor_url is None
@@ -686,6 +656,5 @@ def test_the_profile_cache_starts_over_when_full(
         for login in ("a", "b", "c", "a"):
             github_connector._lookup_user(login)
 
-    # "c" fills the cache past its size, so "a" is read again.
     assert mock_source_operations.get_user.call_count == 4
     assert len(github_connector._user_cache) == 2

@@ -78,8 +78,6 @@ describe("session readiness", () => {
 
   it("reports approvals that the shown load does not hold", async () => {
     const status = jest.mocked(getChatSessionStatus);
-    // A chat that no load established, such as one this device created, has the empty
-    // baseline that the server reports while the chat has no approval request.
     status.mockResolvedValueOnce({
       is_processing: false,
       approvals_version: "",
@@ -88,7 +86,6 @@ describe("session readiness", () => {
       await waitForSessionIdle("versioned", () => true, jest.fn()),
     ).toEqual({ kind: "idle", stale: false, backgroundWork: false });
 
-    // An agent asked before this chat's first load.
     status.mockResolvedValueOnce({
       is_processing: false,
       approvals_version: "v1",
@@ -97,7 +94,6 @@ describe("session readiness", () => {
       await waitForSessionIdle("versioned", () => true, jest.fn()),
     ).toEqual({ kind: "idle", stale: true, backgroundWork: false });
 
-    // A read alone does not show the requests, so the version stays changed.
     status.mockResolvedValueOnce({
       is_processing: false,
       approvals_version: "v1",
@@ -124,7 +120,6 @@ describe("session readiness", () => {
     ).toEqual({ kind: "idle", stale: true, backgroundWork: false });
   });
 
-  // A reply can start and finish between two status reads.
   it("reports a newer response that the chat does not show", async () => {
     const shown: Message = {
       nodeId: 2,
@@ -162,7 +157,6 @@ describe("session readiness", () => {
     });
   });
 
-  // A finished agent's unread result starts the root's turn after the read.
   it.each([{ has_active_subagents: true }, { has_startable_input: true }])(
     "reports background work for %o",
     async (work) => {

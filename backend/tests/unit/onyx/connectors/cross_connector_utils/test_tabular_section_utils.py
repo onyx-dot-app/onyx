@@ -162,9 +162,9 @@ class TestFileBackedXlsx:
         csv_text = csv_bytes.decode("utf-8")
         assert "name,score" in csv_text
         assert "user0,0" in csv_text
-        assert "user199,199" in csv_text  # last row present -> no truncation
+        assert "user199,199" in csv_text
         data_rows = [line for line in csv_text.splitlines() if line.strip()]
-        assert len(data_rows) == 201  # header + 200 rows
+        assert len(data_rows) == 201
 
     def test_small_workbook_also_stages_sheet(self) -> None:
         xlsx = _make_xlsx_bytes({"Sheet1": [["a", "b"], ["1", "2"]]})

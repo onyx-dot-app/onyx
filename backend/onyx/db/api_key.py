@@ -45,8 +45,6 @@ class ApiKeyAuthResult(NamedTuple):
     api_key_id: int
     api_key_name: str | None
     api_key_display: str
-    # The Discord bot's service key: only the bot creates an ownerless key
-    # with its name, and no key can be renamed to it.
     is_discord_bot: bool
 
 
@@ -126,7 +124,6 @@ async def fetch_api_key_auth_result(
             await async_db_session.execute(
                 select(ApiKey)
                 .join(ApiKey.user)
-                # a lazy row.user under an AsyncSession raises MissingGreenlet
                 .options(contains_eager(ApiKey.user))
                 .where(ApiKey.hashed_api_key == hashed_api_key)
             )
@@ -159,7 +156,6 @@ def insert_api_key(
 ) -> ApiKeyDescriptor:
     std_password_helper = PasswordHelper()
 
-    # Get tenant_id from context var (will be default schema for single tenant)
     tenant_id = get_current_tenant_id()
 
     api_key = generate_api_key(tenant_id)
@@ -169,7 +165,6 @@ def insert_api_key(
     api_key_user_row = User(
         id=api_key_user_id,
         email=get_api_key_fake_email(display_name, str(api_key_user_id)),
-        # a random password for the "user"
         hashed_password=std_password_helper.hash(std_password_helper.generate()),
         is_active=True,
         is_superuser=False,
@@ -187,7 +182,6 @@ def insert_api_key(
     )
     db_session.add(api_key_row)
 
-    # Assign the service account to the specified groups
     set_user_groups__no_commit(db_session, api_key_user_id, api_key_args.group_ids)
 
     db_session.commit()
@@ -210,7 +204,6 @@ def update_api_key(
         raise OnyxError(
             OnyxErrorCode.NOT_FOUND, f"API key with id {api_key_id} does not exist"
         )
-    # The name identifies the Discord bot's key; see ApiKeyAuthResult.
     if api_key_args.name == DISCORD_SERVICE_API_KEY_NAME != existing_api_key.name:
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, "This API key name is reserved")
 
@@ -226,8 +219,6 @@ def update_api_key(
     email_name = api_key_args.name or UNNAMED_KEY_PLACEHOLDER
     api_key_user.email = get_api_key_fake_email(email_name, str(api_key_user.id))
 
-    # Replace all group memberships with the specified groups
-    # (set_user_groups__no_commit recomputes permissions, so edits repair stale keys)
     set_user_groups__no_commit(db_session, api_key_user.id, api_key_args.group_ids)
 
     db_session.commit()
@@ -257,14 +248,12 @@ def regenerate_api_key(db_session: Session, api_key_id: int) -> ApiKeyDescriptor
     if api_key_user is None:
         raise RuntimeError("API Key does not have associated user.")
 
-    # Get tenant_id from context var (will be default schema for single tenant)
     tenant_id = get_current_tenant_id()
 
     new_api_key = generate_api_key(tenant_id)
     existing_api_key.hashed_api_key = hash_api_key(new_api_key)
     existing_api_key.api_key_display = build_displayable_api_key(new_api_key)
 
-    # Converge so rotation repairs keys with stale permissions.
     recompute_user_permissions__no_commit(api_key_user.id, db_session)
 
     db_session.commit()
@@ -297,9 +286,6 @@ def remove_api_key(db_session: Session, api_key_id: int) -> None:
         )
 
     db_session.delete(existing_api_key)
-    # The synthetic API-key user has rows in user__user_group (and may have
-    # other FK-bearing associations); route through the canonical user-delete
-    # helper so all of them are cleaned up before the user row is removed.
     delete_user_from_db(user_associated_with_key, db_session)
 
 
@@ -312,7 +298,6 @@ def remove_all_api_keys__no_commit(db_session: Session) -> UserDeleteCleanup:
         db_session.scalars(
             select(ApiKey)
             .options(joinedload(ApiKey.user))
-            # The bot's key has no owner. An admin's key with the same name has one.
             .where(
                 or_(
                     ApiKey.name.is_distinct_from(DISCORD_SERVICE_API_KEY_NAME),
@@ -324,7 +309,6 @@ def remove_all_api_keys__no_commit(db_session: Session) -> UserDeleteCleanup:
         .all()
     )
     key_users: list[User] = [api_key.user for api_key in api_keys]
-    # Keys before users: a key made through another key is owned by that key's user.
     for api_key in api_keys:
         db_session.delete(api_key)
     cleanup = UserDeleteCleanup()

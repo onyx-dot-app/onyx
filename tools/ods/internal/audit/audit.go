@@ -38,7 +38,6 @@ const (
 	SourceActions    = "github-actions"
 )
 
-// rank gives an orderable weight to a severity; higher is more severe.
 func (s Severity) rank() int {
 	switch s {
 	case SeverityCritical:
@@ -159,10 +158,6 @@ func Run(opts Options) (*Result, error) {
 	scanDependabot := runAll || opts.Dependabot
 	scanActionsSrc := runAll || opts.Actions
 
-	// A lockfile scan (web/python) is the primary deploy gate. While one is
-	// running, a flaky Dependabot/Actions backend is downgraded to a warning
-	// unless Strict. Otherwise a failure of an explicitly requested backend is
-	// fatal, so the audit can't report success without having checked anything.
 	warnOnBackendFailure := (scanWeb || scanPython) && !opts.Strict
 
 	var findings []Finding
@@ -203,7 +198,6 @@ func Run(opts Options) (*Result, error) {
 		}
 	}
 
-	// Make manifest paths repo-relative for clean SARIF locations (best effort).
 	if root, err := paths.GitRoot(); err == nil {
 		for i := range findings {
 			findings[i].Manifest = relManifest(root, findings[i].Manifest)
@@ -212,8 +206,6 @@ func Run(opts Options) (*Result, error) {
 
 	ignores, err := FetchIgnores(opts.IgnoreURL)
 	if err != nil {
-		// Err toward blocking: proceed with an empty allowlist so unignored
-		// criticals still fail the gate rather than slipping through.
 		log.Warnf("Could not fetch allowlist from %s: %v (continuing with no suppressions)", opts.IgnoreURL, err)
 		ignores = nil
 	}
@@ -236,9 +228,6 @@ func Run(opts Options) (*Result, error) {
 	return result, nil
 }
 
-// lockfilePaths returns the lockfiles to scan based on the selectors, skipping
-// any that don't exist. With all set, it returns every tracked lockfile of the
-// selected kinds instead of the fixed set.
 func lockfilePaths(web, python, all bool) ([]string, error) {
 	root, err := paths.GitRoot()
 	if err != nil {
@@ -275,8 +264,6 @@ var lockfileManifests = map[string]string{
 	"uv.lock":  "pyproject.toml",
 }
 
-// trackedLockfiles lists the lockfiles git tracks anywhere under root, in index
-// order, keeping those whose manifest is still beside them.
 func trackedLockfiles(root string, web, python bool) ([]string, error) {
 	var names []string
 	if web {
@@ -311,8 +298,6 @@ func trackedLockfiles(root string, web, python bool) ([]string, error) {
 	return lockfiles, nil
 }
 
-// relManifest returns p relative to root when p is under it; otherwise returns
-// p cleaned. Used to produce repo-relative SARIF URIs.
 func relManifest(root, p string) string {
 	if p == "" {
 		return ""
@@ -323,8 +308,6 @@ func relManifest(root, p string) string {
 	return filepath.ToSlash(filepath.Clean(p))
 }
 
-// blockingFindings returns the findings at or above failOn, i.e. those that
-// fail the audit and gate a deploy.
 func blockingFindings(findings []Finding, failOn Severity) []Finding {
 	var blocking []Finding
 	for _, f := range findings {
@@ -335,9 +318,6 @@ func blockingFindings(findings []Finding, failOn Severity) []Finding {
 	return blocking
 }
 
-// dedupeFindings removes duplicate findings keyed by id, ecosystem, package,
-// and version. The same advisory can surface from more than one lockfile (e.g.
-// the root and web bun.lock) or from both osv-scanner and Dependabot.
 func dedupeFindings(findings []Finding) []Finding {
 	seen := make(map[string]int, len(findings))
 	out := findings[:0]
@@ -359,8 +339,6 @@ func dedupeFindings(findings []Finding) []Finding {
 	return out
 }
 
-// sortFindings orders findings by descending severity, then ecosystem, package,
-// and id for stable, scannable output.
 func sortFindings(findings []Finding) {
 	sort.SliceStable(findings, func(i, j int) bool {
 		a, b := findings[i], findings[j]

@@ -52,7 +52,6 @@ def test_incognito_sweep_uses_its_partial_index(db_session: Session) -> None:
 
 
 def test_stale_draft_cleanup_uses_its_partial_index(db_session: Session) -> None:
-    # Nothing is this old, so the cleanup deletes no rows.
     long_ago = datetime(2000, 1, 1, tzinfo=timezone.utc)
     plan = _explain_first_query(
         db_session,

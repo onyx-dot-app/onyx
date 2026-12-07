@@ -10,7 +10,6 @@ import {
 } from "@/lib/scheduledTasks/hooks";
 
 const LOCAL_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
-// next-intl formats in the server's zone. Any zone far from the local one shows a missing override.
 const SERVER_ZONE =
   LOCAL_ZONE === "Pacific/Kiritimati" ? "Etc/GMT+12" : "Pacific/Kiritimati";
 
@@ -37,8 +36,6 @@ describe("useScheduledTaskFormat", () => {
         mode: "daily_weekly",
         payload: { time_of_day: "09:00", weekdays: [1, 2, 3, 4, 5] },
       },
-      // A fallback that has none of the asserted values, so only the editor
-      // state can give them.
       human_readable_schedule: "Server fallback",
     });
 

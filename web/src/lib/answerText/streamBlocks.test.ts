@@ -31,7 +31,6 @@ describe("endsInOpenCodeFence", () => {
   });
 });
 
-// Whitespace between top-level blocks collapses in the rendered answer.
 function html(source: string): string {
   return renderToStaticMarkup(
     createElement(

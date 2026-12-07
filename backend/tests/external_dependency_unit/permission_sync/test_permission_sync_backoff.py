@@ -63,8 +63,6 @@ def make_pair(
     pairs: list[ConnectorCredentialPair] = []
 
     def _make() -> ConnectorCredentialPair:
-        # Confluence's doc sync does not wait for a first index, so a new
-        # SYNC pair is due at once.
         pair = make_cc_pair(db_session, DocumentSource.CONFLUENCE)
         pair.access_type = AccessType.SYNC
         db_session.commit()
@@ -120,7 +118,6 @@ def _run_beat() -> list[int]:
         result = perm_tasks.check_for_doc_permissions_sync.apply(
             kwargs={"tenant_id": TEST_TENANT_ID}
         ).get()
-    # None means another beat held the lock, so nothing was checked.
     assert result is True
     return dispatched
 
@@ -131,8 +128,6 @@ def test_beat_backs_off_a_failing_pair_and_a_manual_sync_does_not(
     just_failed = make_pair()
     failed_earlier = make_pair()
     now = datetime.now(timezone.utc)
-    # A minute back, so the manual sync below sorts after this failure even if
-    # the database clock lags this process.
     _add_finished_attempt(
         db_session,
         DocPermissionSyncAttempt,
@@ -148,12 +143,10 @@ def test_beat_backs_off_a_failing_pair_and_a_manual_sync_does_not(
         now - request_retry_delay(1) - timedelta(minutes=1),
     )
 
-    # Both pairs are due; only the one whose retry time has passed starts.
     dispatched = _run_beat()
     assert failed_earlier.id in dispatched
     assert just_failed.id not in dispatched
 
-    # A manual sync starts during the backoff, and its success clears it.
     attempt_id = perm_tasks.try_creating_permissions_sync_task(
         MagicMock(), just_failed.id, TEST_TENANT_ID
     )
@@ -204,7 +197,6 @@ def test_a_pending_pair_counts_only_attempts_since_its_mark(
     _add_finished_attempt(
         db_session, model, pair.id, PermissionSyncStatus.FAILED, _BASE
     )
-    # Started before the mark and failed after it.
     _add_finished_attempt(
         db_session,
         model,
@@ -216,10 +208,8 @@ def test_a_pending_pair_counts_only_attempts_since_its_mark(
 
     pair.perm_sync_pending_since = pending_since
     db_session.commit()
-    # The first sync after the access change is not delayed.
     assert get_retry_after(pair.id, db_session) is None
 
-    # Failures after the mark back off as usual.
     last_failed_at = pending_since + timedelta(minutes=5)
     _add_finished_attempt(
         db_session, model, pair.id, PermissionSyncStatus.FAILED, last_failed_at

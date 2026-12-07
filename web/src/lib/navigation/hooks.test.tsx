@@ -52,8 +52,6 @@ test("keeps conversation routing separate from Customize", () => {
 });
 
 describe("going to a new session while a sent chat's URL is not rendered yet", () => {
-  // A send from a new session makes its chat current and writes its URL; the
-  // page still renders the new session until that URL lands.
   beforeEach(() => {
     window.history.replaceState(null, "", "/app?chatId=sent-chat");
     useChatSessionStore.getState().setCurrentSession("sent-chat");

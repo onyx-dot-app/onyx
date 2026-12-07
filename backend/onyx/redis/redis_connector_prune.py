@@ -31,8 +31,6 @@ class RedisConnectorPrunePayload(BaseModel):
     submitted: datetime
     started: datetime | None
     celery_task_id: str | None
-    # The pair's prune_requested_at when this prune was dispatched. Its
-    # success clears that request only.
     prune_requested_at: datetime | None = None
 
 
@@ -43,20 +41,15 @@ class RedisConnectorPrune:
     PREFIX = "connectorpruning"
 
     FENCE_PREFIX = f"{PREFIX}_fence"
-    FENCE_TTL = 7 * 24 * 60 * 60  # 7 days - defensive TTL to prevent memory leaks
+    FENCE_TTL = 7 * 24 * 60 * 60
 
-    # phase 1 - geneartor task and progress signals
-    GENERATORTASK_PREFIX = f"{PREFIX}+generator"  # connectorpruning+generator
-    GENERATOR_PROGRESS_PREFIX = (
-        PREFIX + "_generator_progress"
-    )  # connectorpruning_generator_progress
-    GENERATOR_COMPLETE_PREFIX = (
-        PREFIX + "_generator_complete"
-    )  # connectorpruning_generator_complete
+    GENERATORTASK_PREFIX = f"{PREFIX}+generator"
+    GENERATOR_PROGRESS_PREFIX = PREFIX + "_generator_progress"
+    GENERATOR_COMPLETE_PREFIX = PREFIX + "_generator_complete"
 
-    TASKSET_PREFIX = f"{PREFIX}_taskset"  # connectorpruning_taskset
+    TASKSET_PREFIX = f"{PREFIX}_taskset"
     TASKSET_TTL = FENCE_TTL
-    SUBTASK_PREFIX = f"{PREFIX}+sub"  # connectorpruning+sub
+    SUBTASK_PREFIX = f"{PREFIX}+sub"
 
     # used to signal the overall workflow is still active
     # it's impossible to get the exact state of the system at a single point in time
@@ -64,16 +57,11 @@ class RedisConnectorPrune:
     ACTIVE_PREFIX = PREFIX + "_active"
     ACTIVE_TTL = CELERY_PRUNING_LOCK_TIMEOUT * 2
 
-    # Set on prune failure; survives reset(). While present, the scheduled beat
-    # skips re-dispatching this cc_pair, so a failing prune can't re-fire and flood.
     FAILURE_BACKOFF_PREFIX = PREFIX + "_failure_backoff"
     FAILURE_BACKOFF_TTL = PRUNE_FAILURE_BACKOFF_SECONDS
 
-    # Set when the generator throws after fan-out (fence kept); the monitor reads
-    # it to record the prune FAILED instead of falsely advancing last_pruned.
     GENERATOR_FAILED_PREFIX = PREFIX + "_generator_failed"
 
-    # Number of documents whose cleanup still failed after its last retry.
     FAILED_DOCS_PREFIX = PREFIX + "_failed_docs"
 
     def __init__(self, tenant_id: str, id: int, redis: TenantRedisClient) -> None:
@@ -104,7 +92,6 @@ class RedisConnectorPrune:
         self.redis.delete(self.failed_docs_key)
 
     def get_remaining(self) -> int:
-        # todo: move into fence
         return self.redis.scard(self.taskset_key)
 
     def get_active_task_count(self) -> int:
@@ -124,7 +111,6 @@ class RedisConnectorPrune:
 
     @property
     def payload(self) -> RedisConnectorPrunePayload | None:
-        # read related data and evaluate/print task progress
         fence_bytes = cast(bytes, self.redis.get(self.fence_key))
         if fence_bytes is None:
             return None
@@ -235,17 +221,11 @@ class RedisConnectorPrune:
                 lock.reacquire()
                 last_lock_time = current_time
 
-            # celery's default task id format is "dd32ded3-00aa-4884-8b21-42f8332e7fac"
-            # the actual redis key is "celery-task-meta-dd32ded3-00aa-4884-8b21-42f8332e7fac"
-            # we prefix the task id so it's easier to keep track of who created the task
-            # aka "documentset_1_6dd32ded3-00aa-4884-8b21-42f8332e7fac"
             custom_task_id = f"{self.subtask_prefix}_{uuid4()}"
 
-            # add to the tracking taskset in redis BEFORE creating the celery task.
             self.redis.sadd(self.taskset_key, custom_task_id)
             self.redis.expire(self.taskset_key, self.TASKSET_TTL)
 
-            # Priority on sync's triggered by new indexing should be medium
             celery_app.send_task(
                 OnyxCeleryTask.DOCUMENT_BATCH_BY_CC_PAIR_CLEANUP_TASK,
                 kwargs={

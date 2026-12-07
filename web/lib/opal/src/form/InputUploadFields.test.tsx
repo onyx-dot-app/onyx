@@ -113,8 +113,6 @@ describe("InputSingleUploadField", () => {
     );
     const trigger = screen.getByRole("button", { name: "Upload a key" });
 
-    // A double click opens the picker, which takes focus; the field is still
-    // being filled in.
     await user.dblClick(trigger);
     fireEvent.blur(trigger);
     expect(form?.touched.key).toBeFalsy();
@@ -123,7 +121,6 @@ describe("InputSingleUploadField", () => {
       "primary"
     );
 
-    // Cancelled, focus returns; leaving the field then counts.
     fireEvent(picker(container), new Event("cancel"));
     expect(trigger).toHaveFocus();
     fireEvent.blur(trigger);
@@ -287,7 +284,6 @@ describe("InputSingleUploadField", () => {
     await user.click(trigger);
     await user.tab();
     expect(select).toHaveFocus();
-    // Moving between the field and its button is not leaving the field.
     expect(form?.touched.key).toBeFalsy();
 
     await user.click(select);
@@ -356,7 +352,6 @@ describe("InputSingleUploadField", () => {
     pasteFiles(trigger, [new File(["x"], "notes.txt")]);
     pasteFiles(trigger, [new File(["x".repeat(2048)], "big.pfx")]);
 
-    // A paste is read asynchronously, as a drop is.
     await waitFor(() => expect(onFileSizeExceeded).toHaveBeenCalledTimes(1));
     expect(form?.values.certificate).toBeNull();
   });
@@ -457,7 +452,6 @@ describe("upload paste", () => {
     const file = new File(["one"], "one.pfx");
     trigger.focus();
 
-    // Browsers send the event to the text selection, here the page body.
     fireEvent.paste(document.body, {
       clipboardData: {
         types: ["Files"],

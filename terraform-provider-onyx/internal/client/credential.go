@@ -28,7 +28,6 @@ type Credential struct {
 	CuratorPublic  bool           `json:"curator_public"`
 }
 
-// credentialNameUpdate mirrors CredentialDataUpdateRequest.
 type credentialNameUpdate struct {
 	Name           string         `json:"name"`
 	CredentialJSON map[string]any `json:"credential_json"`

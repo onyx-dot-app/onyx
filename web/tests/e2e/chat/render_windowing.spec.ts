@@ -27,23 +27,19 @@ test.describe("Chat render windowing", () => {
     await serveLongChat(page, chatId);
     await chat.goto(chatId);
 
-    // Opens at the end.
     await expect(chat.humanMessages.last()).toContainText(
       `Turn ${LONG_CHAT_TURNS}.`
     );
     await expect(chat.scrollToBottomButton).toBeHidden();
 
-    // Every message has a row, but only those near the viewport are mounted.
     await expect(chat.messageRows).toHaveCount(LONG_CHAT_TURNS * 2);
     await expect
       .poll(() => chat.humanMessages.count())
       .toBeLessThan(LONG_CHAT_TURNS / 2);
 
-    // The top of the chat mounts when scrolled to.
     await chat.scrollTo("top");
     await expect(chat.humanMessages.first()).toContainText("Turn 1.");
 
-    // Scroll to bottom lands at the end.
     await chat.scrollToBottomButton.click();
     await expect(chat.scrollToBottomButton).toBeHidden();
     await expect(chat.humanMessages.last()).toContainText(

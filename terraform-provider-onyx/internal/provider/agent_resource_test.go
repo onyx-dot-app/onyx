@@ -11,8 +11,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
 
-// An action for the agent to hold, so tool_ids is exercised against a real id
-// rather than a literal.
 const agentDependencies = `
 resource "onyx_custom_tool" "agent" {
   name       = "tf-acc-agent-action"
@@ -37,9 +35,6 @@ resource "onyx_custom_tool" "agent" {
 `
 
 func TestAccAgentResource(t *testing.T) {
-	// Agent names are unique across the deployment and a delete only leaves a
-	// tombstone, so a run that dies before its cleanup would block every later
-	// run on the name. A per-run name keeps the suite repeatable.
 	name := acctest.RandomWithPrefix("tf-acc-agent")
 
 	resource.Test(t, resource.TestCase{
@@ -79,8 +74,6 @@ resource "onyx_agent" "test" {
 					resource.TestCheckResourceAttr("onyx_agent.test", "system_prompt", "You are a support agent. Be brief."),
 					resource.TestCheckResourceAttr("onyx_agent.test", "task_prompt", "Answer using the handbook."),
 					resource.TestCheckResourceAttr("onyx_agent.test", "is_public", "true"),
-					// A new agent is always listed, so this proves the
-					// follow-up call to the listed endpoint ran.
 					resource.TestCheckResourceAttr("onyx_agent.test", "is_listed", "false"),
 					resource.TestCheckResourceAttr("onyx_agent.test", "is_featured", "false"),
 					resource.TestCheckResourceAttr("onyx_agent.test", "display_priority", "5"),
@@ -98,9 +91,6 @@ resource "onyx_agent" "test" {
 				),
 			},
 			{
-				// A full-replace update: rename, drop the description and the
-				// task prompt, detach the action, drop the starter messages,
-				// and list it again.
 				Config: agentDependencies + `
 resource "onyx_agent" "test" {
   name          = "` + name + `-renamed"
@@ -120,13 +110,9 @@ resource "onyx_agent" "test" {
 					resource.TestCheckResourceAttr("onyx_agent.test", "task_prompt", ""),
 					resource.TestCheckResourceAttr("onyx_agent.test", "is_listed", "true"),
 					resource.TestCheckResourceAttr("onyx_agent.test", "display_priority", "2"),
-					// Featuring an agent needs agent-management permission.
 					resource.TestCheckResourceAttr("onyx_agent.test", "is_featured", "true"),
 					resource.TestCheckResourceAttr("onyx_agent.test", "icon_name", "user"),
 					resource.TestCheckResourceAttr("onyx_agent.test", "tool_ids.#", "0"),
-					// Dropped from the configuration rather than emptied, so
-					// it goes back to null. Checking a count of "0" would not
-					// prove that: the helper treats "0" and absent alike.
 					resource.TestCheckNoResourceAttr("onyx_agent.test", "starter_messages.#"),
 				),
 			},

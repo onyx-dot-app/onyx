@@ -26,13 +26,11 @@ logger = setup_logger()
 class DriveFileFieldType(Enum):
     """Enum to specify which fields to retrieve from Google Drive files"""
 
-    SLIM = "slim"  # Minimal fields for basic file info
-    STANDARD = "standard"  # Standard fields including content metadata
-    WITH_PERMISSIONS = "with_permissions"  # Full fields including permissions
+    SLIM = "slim"
+    STANDARD = "standard"
+    WITH_PERMISSIONS = "with_permissions"
 
 
-# `role` is needed to pick a shared drive organizer, who is the one principal
-# guaranteed to see every item in that drive.
 PERMISSION_FULL_DESCRIPTION = (
     "permissions(id, emailAddress, type, domain, allowFileDiscovery, role, "
     "permissionDetails)"
@@ -135,7 +133,6 @@ def get_external_access_for_folder(
         ExternalAccess with extracted permission info, or None when no
         permission could be read
     """
-    # Try to get the EE implementation
     get_folder_access_fn = cast(
         Callable[
             [GoogleDriveFileType, str, GoogleDriveSourceOperations, str, str | None],
@@ -157,7 +154,7 @@ def get_fields_for_file_type(field_type: DriveFileFieldType) -> str:
         return SLIM_FILE_FIELDS
     elif field_type == DriveFileFieldType.WITH_PERMISSIONS:
         return FILE_FIELDS_WITH_PERMISSIONS
-    else:  # DriveFileFieldType.STANDARD
+    else:
         return FILE_FIELDS
 
 
@@ -180,10 +177,7 @@ def _get_single_file_fields(field_type: DriveFileFieldType) -> str:
     return _extract_single_file_fields(get_fields_for_file_type(field_type))
 
 
-# Set on a shortcut's resolved target, holding the shortcut's id.
 RESOLVED_FROM_SHORTCUT_KEY = "onyxResolvedFromShortcutId"
-# Set on a shortcut's resolved target, holding the target's own modifiedTime.
-# The target's modifiedTime field holds the shortcut's time.
 TARGET_MODIFIED_TIME_KEY = "onyxTargetModifiedTime"
 
 
@@ -285,8 +279,6 @@ def resolve_shortcut(
     listing_modified_time = shortcut.get(GoogleFields.MODIFIED_TIME.value)
     if listing_modified_time is not None:
         target[GoogleFields.MODIFIED_TIME.value] = listing_modified_time
-    # The target now looks like any listed file; record where it came from so
-    # partitioned retrieval does not count it as part of the listing's scope.
     target[RESOLVED_FROM_SHORTCUT_KEY] = shortcut.get("id")
     return target
 

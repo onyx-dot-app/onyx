@@ -152,7 +152,6 @@ def test_code_mode_defers_the_artifact_tools_in_their_group() -> None:
     assert "library__" not in stubs.listed_text
     assert "create_library_file" not in stubs.listed_text
     assert stubs.tool_index is not None
-    # The program gets the result as a typed dict.
     materialize = stubs.functions["library__prepare_materialize"]
     assert "-> MaterializedItems" in materialize.stub
     assert any(
@@ -182,7 +181,6 @@ def test_no_immediate_text_names_an_artifact_function_in_code_mode(
         for tool in artifact_functions
     )
     offered, _ = with_code_mode(tools, CODE_MODE_SHAPES[family])
-    # get_company_context reads the KV store.
     with patch("onyx.chat.prompt_utils.get_company_context", return_value=None):
         prompt = build_system_prompt("base", tools=offered, include_user_info=False)
     immediate = [prompt, *(tool.tool_definition().description for tool in offered)]
@@ -194,8 +192,6 @@ def test_no_immediate_text_names_an_artifact_function_in_code_mode(
             f"{function.namespace}__{function.name}",
             f"{function.namespace}.{function.name}",
         } - {group}:
-            # A whole name: the note names the group, which the artifact
-            # tool's name is.
             assert not any(
                 re.search(rf"\b{re.escape(name)}\b", text) for text in immediate
             ), name
@@ -281,7 +277,6 @@ def test_bad_list_arguments_are_tool_errors_without_the_database(
         assert bad_cursor.is_error
         assert bad_cursor.content.startswith("The cursor is not a next_cursor")
 
-    # A cursor of another sort or order would skip or repeat files.
     name_cursor = ARTIFACT_CURSOR.validate_python(_key("name", "asc"))
     by_name = _cursor(name_cursor)
     other_arguments: list[dict[str, JsonValue]] = [
@@ -297,7 +292,6 @@ def test_bad_list_arguments_are_tool_errors_without_the_database(
             "those, or list again without the cursor"
         )
 
-    # Search finds files by text; the list has no query.
     query, _ = _run(monkeypatch, {"query": "q3"})
     assert query.is_error
     assert "query" in query.content
@@ -516,16 +510,12 @@ def test_a_full_page_never_spills(monkeypatch: pytest.MonkeyPatch) -> None:
 
     assert len(result.content) <= ARTIFACT_RESULT_MAX_CHARS
     page = ArtifactList.model_validate_json(result.content)
-    # The page drops its last entries to fit; the cursor starts after the
-    # last one shown.
     shown = len(page.files)
     assert 0 < shown < ARTIFACTS_LIST_MAX_LIMIT
     assert page.files == [artifact for artifact, _ in rows[:shown]]
     assert page.next_cursor == _cursor(rows[shown - 1][1])
 
 
-# The links that both the backend parser and the web's parseArtifactLink
-# read: each with its artifact and version, or null for one they refuse.
 _ARTIFACT_LINKS = json.loads(
     (Path(__file__).parent / "artifact_links.json").read_text()
 )
@@ -560,7 +550,6 @@ def test_an_artifact_link_names_the_artifact_and_maybe_a_version(
         )
 
 
-# Its results are never spilled, and each echoes the paths that it took.
 _LONG_PATH = "a/" * ARTIFACTS_PATH_MAX_CHARS
 
 
@@ -757,7 +746,6 @@ def test_create_file_takes_one_file_or_several_without_starting_the_vm(
         (ArtifactTool, {"action": "list"}),
         (ArtifactTool, {"action": "delete", "url": "not a url"}),
         (ArtifactTool, {"action": "delete", "icon": "x"}),
-        # The call refuses the argument, so the hook does not ask.
         (
             ArtifactTool,
             {
@@ -958,14 +946,12 @@ def test_a_snippet_is_the_highlight_or_the_text_around_the_first_query_word() ->
         snippet(["", "the <hi>river</hi>\n bend"], "unused", ["river"])
         == "the river bend"
     )
-    # Without highlights, the text starts at the word before the lead.
     filler = " ".join(f"word{index}" for index in range(30))
     text = f"{filler} the Otter swims"
     shown = snippet([], text, ["missing", "otter"])
     assert shown.startswith("…") and shown.endswith("the Otter swims")
     assert text.endswith(shown[1:])
     assert len(shown) - len("… the Otter swims") <= 60 + len("word29")
-    # A word near the start, or no word at all, keeps the start.
     assert snippet([], "Otter first", ["otter"]) == "Otter first"
     assert snippet([], "  a  b\n\nc ", []) == "a b c"
     long = snippet([], "x" * 1_000, ["x"])
@@ -986,13 +972,11 @@ def test_a_snippet_keeps_a_match_that_has_no_space_near_it() -> None:
         assert "otter" in shown, shown
         assert len(shown) <= LIBRARY_SEARCH_SNIPPET_MAX_CHARS
         assert shown.startswith("…") and text.endswith(shown[1:])
-    # A space near enough still starts the snippet at its word.
     spaced = "alpha " + "y" * 100 + " the otter"
     assert snippet([], spaced, ["otter"]) == "…" + "y" * 100 + " the otter"
 
 
 def test_a_snippet_finds_its_match_where_lowercase_changes_the_length() -> None:
-    # "İ".lower() is two characters long.
     text = "İ" * 200 + " the otter swims"
     shown = artifact_operations.search_snippet([], text, ["OTTER"])
     assert shown.startswith("…") and shown.endswith("the otter swims")
@@ -1322,8 +1306,6 @@ _ARTIFACT = "5b1f6e2a-7c3d-4e8f-9a0b-1c2d3e4f5a6b"
 @pytest.mark.parametrize(
     ("arguments", "request_type", "fields"),
     [
-        # The arguments of the trained shape that Onyx does not use are
-        # ignored; a publish keeps its description.
         (
             {"file_path": "a.md", "description": "Notes.", "icon": "x", "pin": True},
             LibraryCreateLibraryFileArguments,

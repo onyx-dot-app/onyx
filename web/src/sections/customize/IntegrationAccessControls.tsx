@@ -189,9 +189,6 @@ function InstallButton({ integration, returnPath }: InstallButtonProps) {
     ariaLabel: t("toggle.onLabel", { name: integration.name }),
   };
 
-  // In sign_in the integration is already installed and only reconnects. The
-  // attempt records whether it installed, since a refresh can change the
-  // state before a cancel.
   const installedByAttempt = useRef(false);
   if (connectAction(integration) !== null)
     return (
@@ -241,7 +238,6 @@ export function IntegrationActions({ integration }: IntegrationActionsProps) {
           returnPath={integrationHref(integration.id)}
         />
       )}
-      {/* An expired sign-in keeps Uninstall beside Install. */}
       {(group === "on" || hasOwnConnection(integration)) &&
         canUninstall(integration) && (
           <InstallToggleButton

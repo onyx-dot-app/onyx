@@ -17,9 +17,7 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# 10,000 users. HubSpot's largest plans sell seats in the low thousands.
 MAX_USERS_PAGES = 100
-# Private apps appear as users at this domain.
 SERVICE_ACCOUNT_DOMAIN_PREFIX = "appserviceaccount."
 
 
@@ -39,8 +37,6 @@ class HubSpotPermissionReader:
     def __init__(self, ops: HubSpotSourceOperations, portal_id: str) -> None:
         self._ops = ops
         self._portal_id = portal_id
-        # User id to email, None when no person owns the id. Filled once per
-        # walk, so each unlisted viewer costs one lookup.
         self._emails: dict[int, str | None] | None = None
 
     def list_users(self) -> Iterator[HubSpotUser]:
@@ -55,8 +51,6 @@ class HubSpotPermissionReader:
             }
         if user_id in self._emails:
             return self._emails[user_id]
-        # The listing leaves out ids HubSpot still names as viewers (deleted
-        # users, the app itself), so those resolve one at a time.
         user: HubSpotUser | None = self._ops.get_user(user_id=user_id)
         email: str | None = _clean_email(user.email) if user else None
         self._emails[user_id] = email

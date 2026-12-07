@@ -22,7 +22,6 @@ def test_scripted_turn_runs_native_internal_search_then_answers(
 ) -> None:
     """A two-reply turn through the mock LLM server: the model calls
     internal_search natively, gets the tool result, and answers."""
-    # internal_search is only offered when a non-default connector exists.
     CCPairManager.create_from_scratch(
         source=DocumentSource.INGESTION_API,
         user_performing_action=admin_user,
@@ -52,7 +51,6 @@ def test_scripted_turn_runs_native_internal_search_then_answers(
         user_performing_action=admin_user,
     )
 
-    # The tool ran, and the scripted answer is the final message.
     assert response.error is None, f"Unexpected stream error: {response.error}"
     assert [(d.tool_name, d.tool_args) for d in response.tool_call_debug] == [
         ("internal_search", {"queries": ["pto policy"]})
@@ -63,7 +61,6 @@ def test_scripted_turn_runs_native_internal_search_then_answers(
     assert response.full_message == ANSWER
     assert response.packets, "expected placed packets in the stream"
 
-    # The second request carries the call and its result back to the model.
     first, second = mock_llm.requests_in("chat")
     assert first.reply_index == 0 and second.reply_index == 1
     assert "internal_search" in first.tools
@@ -76,5 +73,4 @@ def test_scripted_turn_runs_native_internal_search_then_answers(
     ]
     assert assistant_calls == [SEARCH_CALL_ID]
 
-    # The search's own secondary calls got the default reply.
     assert any(r.used_default_reply for r in mock_llm.requests)

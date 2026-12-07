@@ -174,37 +174,27 @@ export interface ToolApprovalRequest {
   tool_name: string;
   display_name: string;
   arguments: Record<string, unknown>;
-  // The subagent that asks; null or absent for the root agent's own requests
   agent_name?: string | null;
   // False when the card must not offer "Approve for this chat"
   can_approve_for_chat?: boolean;
-  // An app request of a command: the card offers "Approve for this command"
-  // in place of "Approve for this chat"
   can_approve_for_command?: boolean;
-  // The app of such a request
   app_name?: string | null;
-  // When a command's request expires; set only for a command's requests
   expires_at?: string | null;
 }
 
 export interface ToolApprovalResolved {
   type: "tool_approval_resolved";
   approval_id: string;
-  // approved | approved_for_chat | approved_for_command | rejected | disabled |
-  // cancelled;
-  // anything else is ignored
   outcome: string;
 }
 
 export interface ToolQuestionOption {
   label: string;
-  // What the choice means or changes
   description: string;
 }
 
 export interface ToolQuestion {
   id: string;
-  // A short label, at most 12 characters
   header: string;
   question: string;
   options: ToolQuestionOption[];
@@ -236,7 +226,6 @@ export interface ToolQuestionRequest {
 export interface ToolQuestionResolved {
   type: "tool_question_resolved";
   question_request_id: string;
-  // answered | cancelled; anything else is ignored
   outcome: string;
   answered_via?: "card" | "message" | null;
   answers?: ToolQuestionAnswer[] | null;
@@ -251,11 +240,7 @@ export interface ChatStream {
 
 export interface ApprovalDecisionResponse {
   decision: "APPROVED" | "REJECTED";
-  // "POLICY": the action policy disabled the tool, so the approval rejected it.
-  // "COMMAND_GRANT": approved for the rest of a VM command.
   decided_via: string;
-  // The stream that continues the response; null while other requests still
-  // wait, or for a background agent's request, which continues without one
   continuation: ChatStream | null;
 }
 
@@ -265,16 +250,12 @@ export type QuestionAnswersRequest =
   | { message: string };
 
 export interface QuestionAnswersResponse {
-  // The stream that continues the response; null while other requests or
-  // questions of the response still wait
   continuation: ChatStream | null;
 }
 
 /** The stream's last packet. */
 export interface Stop {
   type: "stop";
-  // "awaiting_user": the response waits for the user's decisions or answers
-  // and continues on a new stream after them
   stop_reason?: string | null;
 }
 
@@ -308,30 +289,22 @@ export interface ChatSessionDetail {
   messages: {
     message_id: number;
     message_type: string;
-    // The question an assistant message answers
     parent_message?: number | null;
-    // The child on the selected branch; the load returns every branch
     latest_child_message?: number | null;
   }[];
-  // One replay packet list for each assistant message, in message order
   packets: Packet[][];
-  // The status's `approvals_version` for the requests this load shows
   approvals_version?: string;
 }
 
 /** The fields of `/chat/chat-session/{id}/status` that the widget reads. */
 export interface ChatSessionStatus {
   is_processing: boolean;
-  // Background agents run, their queued work waits, or a decided agent
-  // waits to resume; an agent that waits for a decision does not count
   has_active_subagents: boolean;
   // Queued input or unread root results can start a turn; a paused queue
   // cannot
   has_startable_input: boolean;
-  // The newest response on the selected branch
   latest_response_id: number | null;
   current_stream: ChatStream | null;
-  // Changes when a request of the chat opens, is decided or is removed
   approvals_version: string | null;
 }
 

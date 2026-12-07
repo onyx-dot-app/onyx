@@ -93,7 +93,6 @@ def delete_chat_artifacts_from_index(artifact_ids: Sequence[UUID]) -> None:
     try:
         with get_session_with_current_tenant() as db_session:
             search_settings = get_current_search_settings(db_session)
-        # Only PRESENT gets these documents.
         build_opensearch_document_index(search_settings).delete_documents(
             [str(artifact_id) for artifact_id in artifact_ids]
         )

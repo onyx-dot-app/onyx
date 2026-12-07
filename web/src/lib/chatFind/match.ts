@@ -1,4 +1,3 @@
-// Adapted from T3 Code (MIT, github.com/pingdotgg/t3code).
 import { unified } from "unified";
 import remarkParse from "remark-parse";
 import type { Message } from "@/app/app/types";
@@ -31,7 +30,6 @@ export function chatFindInlineKey(nodeId: number, messageId: string): string {
   return `inline:${nodeId}:${messageId}`;
 }
 
-// A typed straight apostrophe finds a curly one: iOS keyboards type "’".
 const foldCharacters = (text: string) =>
   text.replace(/ς/g, "σ").replace(/[‘’]/g, "'");
 
@@ -40,7 +38,6 @@ function foldCase(text: string): string {
   if (lowered.length === text.length) return lowered;
   let folded = "";
   for (const character of text) {
-    // Lowercasing İ adds a combining dot. Drop it to keep source offsets.
     const loweredCharacter = foldCharacters(character.toLowerCase()).replace(
       "i̇",
       "i"
@@ -79,10 +76,8 @@ export function stepChatFindIndex(
   return (((clamped + delta) % total) + total) % total;
 }
 
-// Same syntax as `AnswerMarkdown`.
 const answerParser = unified().use(remarkParse).use(ANSWER_REMARK_PLUGINS);
 
-// Rendered as their own block, so a match never spans them.
 const BLOCK_TYPES = new Set([
   "blockquote",
   "break",
@@ -96,8 +91,6 @@ const BLOCK_TYPES = new Set([
   "tableRow",
   "thematicBreak",
 ]);
-// Not searched: math and citation chips render other text, footnotes are
-// left out on the page too, and the rest render none.
 const SKIPPED_TYPES = new Set([
   "definition",
   "footnoteDefinition",
@@ -118,8 +111,6 @@ function isLinkWithoutText(node: MarkdownAstNode): boolean {
   if (node.type !== "link") return false;
   const label = plainText(node);
   const url = "url" in node && typeof node.url === "string" ? node.url : "";
-  // As the renderer: only a label of plain text is a chip; a formatted one
-  // (`[**[1]**](…)`) shows as an ordinary link.
   const plainLabel = (node.children ?? []).every(
     (child) => child.type === "text"
   );
@@ -162,7 +153,6 @@ export function answerFindSegments(
       text += (node.value ?? "").replace(/\r?\n/g, " ");
       return;
     }
-    // Block math is its own run, so two formulas never merge.
     if (includeMath && node.type === "math") {
       flush();
       text += (node.value ?? "").replace(/\r?\n/g, " ");
@@ -185,7 +175,6 @@ export function answerFindSegments(
     }
     if (node.type === "code") {
       flush();
-      // A code block shows one row per line.
       for (const line of (node.value ?? "").split("\n")) {
         if (line) segments.push(line);
       }
@@ -193,14 +182,12 @@ export function answerFindSegments(
     }
     const block = BLOCK_TYPES.has(node.type);
     if (block) flush();
-    // Raw HTML shows as its source text.
     if (
       node.type === "text" ||
       node.type === "inlineCode" ||
       node.type === "html"
     ) {
       const value = (node.value ?? "").replace(/\r?\n/g, " ");
-      // Only before prose punctuation; inline code keeps its separator.
       if (afterSkip && node.type === "text" && /^[.,;:!?)]/.test(value))
         text = text.trimEnd();
       afterSkip = false;
@@ -259,7 +246,6 @@ function agentMessageParts(message: Message): MessagePart[] {
   const parts: MessagePart[] = [];
   const userTurns = new Set<number>();
   for (const packet of message.packets) {
-    // A nested call's text belongs to its tool step, which find skips.
     if (isNestedPacket(packet)) continue;
     const { obj, placement } = packet;
     if (obj.type === PacketType.USER_MESSAGE) {
@@ -293,8 +279,6 @@ function agentMessageParts(message: Message): MessagePart[] {
     message.packets
   ).entries) {
     const text = resolution?.outcome === "answered" ? resolution.message : null;
-    // Like `AgentMessage`: one typed message answers every question of its
-    // turn, and only the first answered question's copy shows.
     if (!text || userTurns.has(turnIndex)) continue;
     userTurns.add(turnIndex);
     parts.push({
@@ -306,7 +290,6 @@ function agentMessageParts(message: Message): MessagePart[] {
       segments: userSegments(text, []),
     });
   }
-  // A user message opens its section, so it comes before text of its turn.
   for (const { text, ...answer } of answers.values()) {
     parts.push({ ...answer, segments: cachedAnswerSegments(text) });
   }
@@ -316,7 +299,6 @@ function agentMessageParts(message: Message): MessagePart[] {
     .map(({ part }) => part);
 }
 
-// Packets grow in place while a reply streams, so the count keys the entry.
 const partsByMessage = new WeakMap<
   Message,
   { packetCount: number; parts: MessagePart[] }
@@ -330,8 +312,6 @@ function cachedAgentMessageParts(message: Message): MessagePart[] {
   return parts;
 }
 
-// Parsing is the slow part, so the runs of each answer text are kept. Rows
-// that stream reparse only their own text.
 const answerSegmentCache = new Map<string, string[]>();
 const ANSWER_SEGMENT_CACHE_SIZE = 500;
 
@@ -383,7 +363,6 @@ export function chatFindTexts(
         messageIndex,
         segments: userSegments(message.message, message.mentions),
       });
-      // Every answer of a multi-model turn shows in its question's row.
       const answers = messageTree
         ? getMultiModelChildren(message, messageTree)
         : null;

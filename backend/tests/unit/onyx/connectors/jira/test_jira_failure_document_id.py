@@ -88,6 +88,5 @@ def test_failure_document_id_matches_success_document_id(
     assert success_document_id == expected_document_id
     assert failure_document_id == success_document_id
 
-    # State the bug this test prevents: the bare issue key is not a valid document_id.
     assert failure_document_id != issue_key
     assert success_document_id != issue_key

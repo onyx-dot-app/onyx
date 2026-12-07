@@ -38,8 +38,6 @@ def _is_rate_limited(
     return _token_budget_reset(rate_limits, usage) is not None
 
 
-# Postgres-only column types -> SQLite equivalents so the real UserUsage table
-# can back the real cost-source query path.
 @compiles(PGUUID, "sqlite")
 def _compile_pguuid_sqlite(_e: object, _c: object, **_kw: object) -> str:
     return "CHAR(36)"
@@ -53,7 +51,6 @@ def _compile_jsonb_sqlite(_e: object, _c: object, **_kw: object) -> str:
 @pytest.fixture
 def db_session() -> Generator[Session, None, None]:
     engine: Engine = create_engine("sqlite://")
-    # Only the table under test; user-group FK is not exercised here.
     cast(Table, TokenRateLimit.__table__).create(bind=engine)
     SessionLocal = sessionmaker(bind=engine)
     session = SessionLocal()
@@ -79,18 +76,17 @@ def _usage(token_count: int) -> list[TokenUsageBucket]:
 
 class TestIsRateLimitedUnit:
     def test_budget_is_in_thousands(self) -> None:
-        # token_budget=12 means 12,000 tokens (the Onyx thousands convention).
         limit = _make_limit(token_budget=12)
         assert _is_rate_limited([limit], _usage(11_999)) is False
         assert _is_rate_limited([limit], _usage(12_000)) is True
         assert _is_rate_limited([limit], _usage(12_001)) is True
 
     def test_below_budget_not_limited(self) -> None:
-        limit = _make_limit(token_budget=1000)  # 1,000,000 tokens
+        limit = _make_limit(token_budget=1000)
         assert _is_rate_limited([limit], _usage(999_999)) is False
 
     def test_at_budget_is_limited(self) -> None:
-        limit = _make_limit(token_budget=1000)  # 1,000,000 tokens
+        limit = _make_limit(token_budget=1000)
         assert _is_rate_limited([limit], _usage(1_000_000)) is True
 
     def test_cost_only_limit_is_token_exempt(self) -> None:
@@ -235,7 +231,7 @@ class TestGlobalRejectionPath:
             token_limit, "get_total_token_buckets_since", lambda *_: _usage(10)
         )
 
-        token_limit._user_is_rate_limited_by_global(None)  # no raise
+        token_limit._user_is_rate_limited_by_global(None)
 
 
 def _cost_limit(
@@ -304,7 +300,6 @@ class TestCostBudgetReset:
         )
 
     def test_row_without_cost_budget_is_exempt(self) -> None:
-        # token-only row (cost_budget_cents is None) is never cost-limited
         limit = _cost_limit(None, TokenRateLimitScope.USER)
         assert (
             token_limit._cost_budget_reset([limit], _recent_cost_buckets(10**9)) is None
@@ -322,7 +317,6 @@ class TestGlobalCostRejectionPath:
         monkeypatch.setattr(
             token_limit, "fetch_enforced_token_rate_limits", lambda *_: [limit]
         )
-        # under token budget so only cost can trigger
         monkeypatch.setattr(
             token_limit, "get_total_token_buckets_since", lambda *_: _usage(1)
         )
@@ -355,7 +349,7 @@ class TestGlobalCostRejectionPath:
             lambda *_: _recent_cost_buckets(100.0),
         )
 
-        token_limit._user_is_rate_limited_by_global(None)  # no raise
+        token_limit._user_is_rate_limited_by_global(None)
 
     def test_cost_only_skips_token_aggregation(
         self, monkeypatch: pytest.MonkeyPatch
@@ -385,7 +379,7 @@ class TestGlobalCostRejectionPath:
             lambda *_: _recent_cost_buckets(100.0),
         )
 
-        token_limit._user_is_rate_limited_by_global(None)  # no raise, no token query
+        token_limit._user_is_rate_limited_by_global(None)
 
     def test_each_budget_fetches_from_its_own_window(
         self, monkeypatch: pytest.MonkeyPatch
@@ -541,4 +535,4 @@ class TestCostEnforcementRealLedgerPath:
             token_limit, "get_total_token_buckets_since", lambda *_: _usage(1)
         )
 
-        token_limit._user_is_rate_limited_by_global(None)  # no raise
+        token_limit._user_is_rate_limited_by_global(None)

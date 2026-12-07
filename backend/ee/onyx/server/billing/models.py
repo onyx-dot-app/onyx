@@ -79,7 +79,7 @@ class SeatUpdateResponse(BaseModel):
     current_seats: int
     used_seats: int
     message: str | None = None
-    license: str | None = None  # Regenerated license (self-hosted stores this)
+    license: str | None = None
 
 
 class StripePublishableKeyResponse(BaseModel):
@@ -103,5 +103,4 @@ class TenantBillingPlan(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     is_trial: bool
-    # The subscription's seats; None without a subscription or billing.
     seats: int | None = None

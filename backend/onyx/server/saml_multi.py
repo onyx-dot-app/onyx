@@ -54,13 +54,10 @@ _LOGIN_TICKET_KEY_PREFIX = "saml:login_ticket:v1"
 _LOGIN_COOKIE_PREFIX = "samllogin"
 _LOGIN_COOKIE_PATH = "/auth/saml"
 _COOKIE_SECURE = WEB_DOMAIN.startswith("https")
-# Bounds how long an unanswered AuthnRequest stays consumable. A login round
-# trip through the IdP finishes well inside this.
 _AUTHN_REQUEST_TTL_SECONDS = 10 * 60
 # Replay window for an assertion whose SubjectConfirmationData carries no
 # NotOnOrAfter, so the one-time-use record cannot expire before the assertion.
 _ASSERTION_FALLBACK_TTL_SECONDS = 10 * 60
-# Covers the one redirect between the validated callback and /complete.
 _LOGIN_TICKET_TTL_SECONDS = 60
 _NO_PENDING_REQUEST_MESSAGE = (
     "Access denied. SAML response does not answer a pending sign-in request."
@@ -81,8 +78,6 @@ def _reject_if_unsupported() -> None:
 router = APIRouter(prefix="/auth/saml", dependencies=[Depends(_reject_if_unsupported)])
 
 
-# The OneLogin settings schema (its own key names, camelCase). We build and hand
-# this to OneLogin_Saml2_Auth as old_settings.
 class _SamlEndpoint(TypedDict):
     url: str
     binding: str
@@ -222,7 +217,6 @@ def _sha256(value: str) -> str:
 
 
 def _cache_key(prefix: str, identifier: str) -> str:
-    # Hashed because the identifier is IdP or attacker supplied.
     return f"{prefix}:{_sha256(identifier)}"
 
 
@@ -403,8 +397,6 @@ async def _start_saml_login(request: Request, config: SAMLProviderConfig) -> Res
     response = JSONResponse(
         content=SAMLAuthorizeResponse(authorization_url=callback_url).model_dump()
     )
-    # Lax: the cookie is read on the same-site GET to /complete, never on the
-    # IdP's cross-site POST, so it needs neither SameSite=None nor https.
     response.set_cookie(
         key=_login_cookie_name(request_id),
         value=browser_secret,
@@ -460,8 +452,6 @@ async def _process_saml_callback(request: Request, db_session: Session) -> Respo
         raise OnyxError(OnyxErrorCode.UNAUTHORIZED, "missing SAML response")
 
     header = _read_saml_response_header(encoded_response)
-    # The library only compares InResponseTo when the response carries one, so
-    # unsolicited and IdP-initiated responses are refused here.
     if header.in_response_to is None:
         raise OnyxError(
             OnyxErrorCode.UNAUTHORIZED,
@@ -521,7 +511,6 @@ async def _complete_saml_login(
         )
     login = _SamlLoginTicket.model_validate_json(stored)
     login_cookie_name = _require_login_cookie(request, login)
-    # The provider may have been disabled or deleted since the callback ran.
     provider, _config = _resolve_saml_provider(db_session, login.provider_name)
     _enforce_allowed_email_domain(provider, login.email)
 
@@ -535,7 +524,6 @@ async def _complete_saml_login(
             "Your account is deactivated. Contact your workspace admin.",
         )
     await apply_default_password_lockdown_on_sso_login(user)
-    # Best-effort directory-profile capture from the SAML assertion attributes.
     await capture_saml_login_claims(login.email, login.attributes, login.provider_name)
 
     # auth_backend.login() answers a bare 204 meant for a JS caller. This is a

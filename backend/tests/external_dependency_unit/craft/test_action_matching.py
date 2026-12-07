@@ -37,7 +37,6 @@ def test_unset_read_action_uses_catalog_default_always(
     db_session: Session,
     test_user: User,  # noqa: ARG001 — for tenant context
 ) -> None:
-    # Slack is all-POST, so the catalog default (not HTTP method) classifies reads.
     app = _connect_app(db_session, ExternalAppType.SLACK)
     request = ProxiedRequest(method="POST", path="/api/conversations.list")
     matched_actions = recognize_actions(app.app_type, request)
@@ -71,7 +70,6 @@ def test_match_google_calendar_method_distinguishes_actions(
     assert [a.action_type for a in matched_actions] == ["gcal.events.delete"]
     assert matched_actions[0].policy == ActionPolicy.ASK
 
-    # Same path, GET → the read action; no stored row → catalog default ALWAYS.
     read_req = ProxiedRequest(method="GET", path=item_path)
     read_matched_actions = recognize_actions(app.app_type, read_req)
     assert read_matched_actions is not None
@@ -129,7 +127,6 @@ def test_match_action_off_catalog_requires_approval(
     db_session: Session,
     test_user: User,  # noqa: ARG001 — for tenant context
 ) -> None:
-    # Unknown managed actions still require approval.
     app = _connect_app(db_session, ExternalAppType.SLACK)
     request = ProxiedRequest(method="POST", path="/api/some.unknownMethod")
     assert (

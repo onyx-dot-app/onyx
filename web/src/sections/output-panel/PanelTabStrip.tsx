@@ -51,12 +51,9 @@ export function panelContentDomId(id: string): string {
 /** One tab of an output panel's tab strip. */
 export interface PanelTabItem {
   id: string;
-  // The tab's name, also for assistive technology
   label: string;
-  // Shown in place of `label` when parts of it need their own direction
   content?: RichNodes;
   icon: IconFunctionComponent;
-  // Moves by drag or Alt+arrow, only to the place of another movable tab
   movable: boolean;
 }
 
@@ -65,12 +62,8 @@ interface PanelTabStripProps {
   activeTabId: string | null;
   onSelect: (id: string) => void;
   onClose: (id: string) => void;
-  // Moves a movable tab to the index of another movable tab, by drag or
-  // Alt+arrow
   onReorder: (id: string, index: number) => void;
-  // The "+" menu that opens more tabs
   menuItems?: DropdownMenuItem[];
-  // A change closes the "+" menu
   menuResetKey?: string;
   disabled?: boolean;
 }
@@ -95,7 +88,6 @@ function SortableTab({
 }: SortableTabProps) {
   const reducedMotion = useReducedMotion();
   const direction = useDirection();
-  // The close button takes presses without starting a drag
   const onCloseButton = (event: SyntheticEvent) =>
     event.target instanceof Element &&
     event.target.closest("[data-tab-close]") !== null;
@@ -105,7 +97,6 @@ function SortableTab({
       // A boolean only stops dragging; fixed tabs must not take drops either
       disabled: { draggable: disabled || !movable, droppable: !movable },
       transition: reducedMotion ? null : { duration: 180, easing: "ease-out" },
-      // Closing a tab shifts its neighbors immediately; only dragging animates them.
       animateLayoutChanges: ({ isSorting }) => isSorting,
     });
   return (
@@ -118,8 +109,6 @@ function SortableTab({
           register(element);
         }}
         className={cn(
-          // The height of the URL bar's md controls under the strip (28px);
-          // the icon sits 6px in, as in an md button
           "group relative h-7 max-w-[180px] touch-pan-x select-none rounded-08 px-1",
           active ? "bg-background-neutral-02" : "bg-background-neutral-01",
           isDragging && "z-10 shadow-md"
@@ -136,7 +125,6 @@ function SortableTab({
           if (!onCloseButton(event)) listeners?.onTouchStart?.(event);
         }}
       >
-        {/* Section takes no style, and the sortable node needs its transform */}
         <Section flexDirection="row" justifyContent="start" gap={1}>
           {children}
         </Section>
@@ -161,7 +149,6 @@ export function PanelTabStrip({
   const t = useTranslations("outputPanel.tabStrip");
   const direction = useDirection();
   const sortableIds = tabs.map((tab) => tab.id);
-  // The horizontal strategy expects physical left-to-right order.
   if (direction === "rtl") sortableIds.reverse();
   const strip = useRef<HTMLDivElement>(null);
   const plus = useRef<HTMLElement>(null);
@@ -179,7 +166,6 @@ export function PanelTabStrip({
         ?.focus();
     else plus.current?.focus();
   }, [tabs, activeTabId]);
-  // A touch swipe scrolls the strip; a press and hold starts a drag
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
     useSensor(TouchSensor, {
@@ -209,7 +195,6 @@ export function PanelTabStrip({
     const observer = new ResizeObserver(updateEdges);
     observer.observe(element);
     if (element.firstElementChild) observer.observe(element.firstElementChild);
-    // An RTL row starts at the scroller's right end
     if (direction === "rtl") element.scrollLeft = element.scrollWidth;
     updateEdges();
     return () => observer.disconnect();
@@ -245,7 +230,6 @@ export function PanelTabStrip({
         suppressClick.current = true;
       }}
       onDragEnd={({ active, over }) => {
-        // Fixed tabs take no drops, so `over` is a movable tab or none
         const index = tabs.findIndex((tab) => tab.id === over?.id);
         if (index < 0 || active.id === over?.id) return;
         onReorder(String(active.id), index);
@@ -270,7 +254,6 @@ export function PanelTabStrip({
         }}
       >
         <div className="relative min-w-0">
-          {/* Keep scrollLeft nonnegative for dnd-kit; the inner row preserves UI direction. */}
           <div
             ref={strip}
             dir="ltr"
@@ -318,7 +301,6 @@ export function PanelTabStrip({
                       className="text-text-03"
                       aria-hidden
                     >
-                      {/* A button's icon size */}
                       <Icon className="size-4" />
                     </Section>
                   );
@@ -335,8 +317,6 @@ export function PanelTabStrip({
                         else nodes.current.delete(id);
                       }}
                     >
-                      {/* Not a sized Section: its overflow would clip the
-                          close button's focus ring */}
                       <div className="size-5 shrink-0">
                         <Section gap={0}>
                           <Hoverable.Item
@@ -371,7 +351,6 @@ export function PanelTabStrip({
                           aria-controls={panelContentDomId(id)}
                           aria-selected={active}
                           aria-label={tab.label}
-                          // Labels can be names that the model or sandbox chose
                           dir="auto"
                           tabIndex={
                             active || (!activeTabId && index === 0) ? 0 : -1
@@ -397,8 +376,6 @@ export function PanelTabStrip({
                                   : 0;
                             if (event.altKey && delta) {
                               event.preventDefault();
-                              // A move passes fixed tabs to the next movable
-                              // tab, as a drop on it does
                               let destination = index + delta;
                               while (tabs[destination]?.movable === false)
                                 destination += delta;

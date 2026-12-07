@@ -16,7 +16,6 @@ import SvgCircle from "@/icons/circle";
 import { ReasoningRenderer } from "../ReasoningRenderer";
 import { RenderType, type RendererOutput } from "../timelineContract";
 
-// StreamingMarkdown pulls a native markdown module; capture its props instead of rendering it.
 let mockMarkdownProps: { content: string; isStreaming: boolean } | null = null;
 jest.mock("@/components/chat/StreamingMarkdown", () => ({
   StreamingMarkdown: (props: { content: string; isStreaming: boolean }) => {
@@ -25,7 +24,6 @@ jest.mock("@/components/chat/StreamingMarkdown", () => ({
   },
 }));
 
-// The StepContainer smoke test renders a Button, which navigates via expo-router's `router`.
 jest.mock("expo-router", () => ({ router: { navigate: jest.fn() } }));
 
 const reasoningStart = makePacket({ type: "reasoning_start" });
@@ -70,7 +68,6 @@ function renderReasoning({
   );
 }
 
-// Captures the emitted results *and* mounts their content, so `mockMarkdownProps` reflects the body.
 function captureResults(packets: ReturnType<typeof makePacket>[]) {
   let captured: RendererOutput | null = null;
   renderReasoning({
@@ -94,7 +91,6 @@ describe("ReasoningRenderer", () => {
     expect(results[0]!.status).toBe("Thinking");
     expect(results[0]!.icon).toBe(SvgCircle);
     expect(results[0]!.noPaddingRight).toBe(true);
-    // The empty branch emits a fragment, so the markdown window never mounts.
     expect(mockMarkdownProps).toBeNull();
   });
 
@@ -147,7 +143,6 @@ describe("ReasoningRenderer", () => {
     ).toBe(true);
   });
 
-  // A hydrated group can arrive with no reasoning_start, so the renderer keys off content/end.
   describe("start-less groups (hydrated history)", () => {
     it("renders accumulated deltas with no reasoning_start packet", () => {
       renderReasoning({ packets: [delta("recalled thinking"), sectionEnd] });
@@ -158,7 +153,6 @@ describe("ReasoningRenderer", () => {
     it("takes the closed-but-empty branch for a section_end-only group", () => {
       const results = captureResults([sectionEnd]);
       expect(results[0]!.status).toBe("Thinking");
-      // hasEnd is true, so this is NOT the empty branch: an (empty) window still mounts.
       expect(mockMarkdownProps?.content).toBe("");
       expect(mockMarkdownProps?.isStreaming).toBe(false);
     });
@@ -217,7 +211,6 @@ describe("ReasoningRenderer", () => {
     });
 
     it("stamps the start time from the end packet alone when no start ever arrived", () => {
-      // Without the `|| hasEnd` half of the stamp, startTimeRef stays null and onComplete never fires.
       let calls = 0;
       renderReasoning({
         packets: [delta("recalled"), sectionEnd],
@@ -230,7 +223,6 @@ describe("ReasoningRenderer", () => {
     });
 
     it("serves only the remainder of the floor when reasoning ran part of it", () => {
-      // Pins `minimumThinkingDuration - elapsedTime`: 300ms elapsed leaves 200ms, not a fresh 500ms.
       let calls = 0;
       const props = {
         state: { agent: null },

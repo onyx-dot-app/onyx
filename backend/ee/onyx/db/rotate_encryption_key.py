@@ -65,24 +65,18 @@ SANDBOX_DAEMON_KEY_COLUMN = "cache.sandbox_daemon_key"
 
 
 class RotationMode(str, Enum):
-    # Decrypt every value; write nothing. Stale values do not fail it.
     DRY_RUN = "dry-run"
-    # Rewrite every stale value.
     EXECUTE = "execute"
-    # Decrypt every value, including current ones; write nothing.
     VERIFY = "verify"
 
 
 class ValueOutcome(str, Enum):
     CURRENT = "current"
     CONVERTED = "converted"
-    # Readable but not under the write key. Converted in execute mode.
     STALE = "stale"
-    # Changed or deleted between the read and the swap, in every revisit pass.
     CONFLICTED = "conflicted"
     # Failed the header, the authentication tag, UTF-8, or the JSON structure.
     UNREADABLE = "unreadable"
-    # An envelope under a version or key id this keyring does not have.
     UNSUPPORTED = "unsupported"
 
 
@@ -91,7 +85,6 @@ class EncryptedColumn(BaseModel):
 
     table: Table
     column: Column
-    # Every encrypted table has a single-column key; discovery refuses another.
     primary_key: Column
     is_json: bool
 
@@ -109,11 +102,7 @@ class SchemaReport(BaseModel):
     shard_name: str
     schema_name: str
     columns: list[ColumnReport] = []
-    # Encrypted columns this schema does not have: no table or no column, as in
-    # a schema whose provisioning or migration stopped early. They hold nothing.
     absent_columns: list[str] = []
-    # The exception type when the schema could not be processed. Never a message:
-    # a database error can quote the statement and its bound ciphertext.
     error: str | None = None
 
     def total(self, outcome: ValueOutcome) -> int:
@@ -184,7 +173,6 @@ class _ClassifiedValue(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     outcome: ValueOutcome
-    # Set for a stale value, which is what a conversion re-encrypts.
     plaintext: str | None = None
 
 
@@ -222,7 +210,6 @@ def classify_value(
 
 
 def _raw_values_select(encrypted: EncryptedColumn) -> Any:
-    # The cast reads the stored bytes past the type decorator.
     return (
         select(encrypted.primary_key, encrypted.column.cast(LargeBinary))
         .where(encrypted.column.is_not(None))
@@ -320,8 +307,6 @@ def rotate_column(
     for rows in _batches(db_session, encrypted):
         conflicted += _process_rows(db_session, keyring, encrypted, rows, mode, counts)
 
-    # A conflicted row was rewritten by another writer. Read it again: a new-format
-    # writer left it current, a legacy writer left it stale, a delete left nothing.
     for _ in range(_CONFLICT_PASSES):
         if not conflicted:
             break
@@ -376,8 +361,6 @@ def rotate_sandbox_daemon_keys(
             ):
                 counts[ValueOutcome.CONVERTED] += 1
             else:
-                # The sandbox claimed or replaced its key meanwhile, under the write
-                # key. The next run confirms it.
                 counts[ValueOutcome.CONFLICTED] += 1
         last = sandbox_ids[-1]
     return ColumnReport(name=SANDBOX_DAEMON_KEY_COLUMN, counts=dict(counts))
@@ -510,8 +493,6 @@ def rotate_encryption_key(
     head_revision = get_head_revision() if MULTI_TENANT else None
     if MULTI_TENANT and head_revision is None:
         raise RuntimeError("Could not determine the head revision")
-    # Checked before any row changes: otherwise the run converts every row and
-    # then fails on each retry at the template's snapshot re-dump.
     if (
         MULTI_TENANT
         and mode == RotationMode.EXECUTE
@@ -524,9 +505,6 @@ def rotate_encryption_key(
         for schema_name in _template_first(schema_names):
             if only_schema is not None and schema_name != only_schema:
                 continue
-            # A tenant mid-move has a schema on two shards but one cache. Each
-            # copy sweeps it with its own sandbox ids, since a sandbox can exist
-            # on one copy only; a second pass finds an entry already current.
             tenant_cache = (
                 get_cache_backend(tenant_id=schema_name)
                 if _is_workspace(schema_name)

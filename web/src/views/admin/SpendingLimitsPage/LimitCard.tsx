@@ -179,7 +179,6 @@ export default function LimitCard({
   const [openModelRows, setOpenModelRows] = useState<Set<number>>(
     () => new Set()
   );
-  // New rows hold their errors back until edited.
   const [editedRows, setEditedRows] = useState<Set<number>>(() => new Set());
   const [saving, setSaving] = useState(false);
   const [resetting, setResetting] = useState(false);
@@ -192,8 +191,6 @@ export default function LimitCard({
       : loaded;
   }
 
-  // A change to the stored limits replaces the draft; a refetch that only
-  // moves usage keeps unsaved edits.
   const signature = cardSignature(card);
   useEffect(() => {
     setDraft(newDraft());
@@ -218,7 +215,6 @@ export default function LimitCard({
     (limit) => limit.action === LimitAction.BLOCK
   );
   const isEmpty = card.limits.length === 0;
-  // A save replaces the limit rows, so it waits for a reset, and back.
   const busy = saving || resetting;
   const disabled = !canEdit || busy;
 

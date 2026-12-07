@@ -2,7 +2,6 @@ variable "name" {
   type        = string
   description = "Name prefix for the policy. The policy is named \"<name>-waf\"."
 
-  # "-waf" takes four of the 63 characters a Compute Engine name allows.
   validation {
     condition     = can(regex("^[a-z]([-a-z0-9]{0,57}[a-z0-9])?$", var.name))
     error_message = "name must be 1-59 characters of lowercase letters, digits and hyphens, start with a letter and not end with a hyphen."
@@ -25,8 +24,6 @@ variable "description" {
   default     = null
 }
 
-# The AWS module runs managed rule groups that come in one fixed version; here
-# the OWASP Core Rule Set version is a choice, and the rule names carry it.
 variable "crs_version" {
   type        = string
   description = "OWASP Core Rule Set version the preconfigured rules come from: v33 (CRS 3.3) or v422 (CRS 4.22)."
@@ -69,8 +66,6 @@ variable "preconfigured_rules" {
     sessionfixation  = {}
   }
 
-  # A rule set that does not exist in the chosen CRS version would be rejected
-  # at apply time at best, so it is caught here with the reason.
   validation {
     condition = alltrue([
       for k in keys(var.preconfigured_rules) : contains(
@@ -94,8 +89,6 @@ variable "preconfigured_rules" {
     error_message = "Each rule sensitivity must be 1, 2, 3 or 4."
   }
 
-  # A signature ID from another rule set or CRS version matches nothing, so the
-  # opt-out would do nothing and the signature would keep firing.
   validation {
     condition = alltrue(flatten([
       for k, r in var.preconfigured_rules : [
@@ -107,9 +100,6 @@ variable "preconfigured_rules" {
   }
 }
 
-# Sensitivity is the Cloud Armor name for the CRS paranoia level. Cloud Armor
-# runs every signature (level 4) when none is given, which false-positives on
-# ordinary traffic; 1 is the CRS default and what the Azure module runs.
 variable "sensitivity" {
   type        = number
   description = "Default sensitivity for every preconfigured rule set, 1 (fewest false positives) to 4 (every signature)"
@@ -143,8 +133,6 @@ variable "extra_uninspected_field_prefixes" {
   }
 }
 
-# The whole-policy equivalent of Azure Detection mode. IP and country rules
-# still enforce, because the caller listed those addresses on purpose.
 variable "preview" {
   type        = bool
   description = "Log what the WAF and rate limit rules match instead of acting on it. A per-rule preview in preconfigured_rules overrides this."
@@ -189,7 +177,6 @@ variable "api_path_prefix" {
   description = "Path prefix the stricter rate limit applies to"
   default     = "/api"
 
-  # The prefix is written into a rule expression inside single quotes.
   validation {
     condition     = can(regex("^/[A-Za-z0-9/_.~-]*$", var.api_path_prefix))
     error_message = "api_path_prefix must start with / and contain only letters, digits and / _ . ~ -."
@@ -206,9 +193,6 @@ variable "allowed_ip_cidrs" {
     error_message = "Each allowed_ip_cidrs entry must be a CIDR range, for example 203.0.113.0/24."
   }
 
-  # The allowlist is one negated expression, and Cloud Armor allows 10
-  # subexpressions per expression. Splitting it over rules would not work:
-  # an address outside one chunk is not outside the list.
   validation {
     condition     = length(var.allowed_ip_cidrs) <= 10
     error_message = "allowed_ip_cidrs holds at most 10 ranges, the Cloud Armor subexpression limit for one rule. Summarize the ranges into wider ones."
@@ -248,8 +232,6 @@ variable "geo_restriction_countries" {
   }
 }
 
-# Standard-tier projects get basic alerts only; the attack signature and a
-# suggested rule need Cloud Armor Enterprise.
 variable "adaptive_protection_enabled" {
   type        = bool
   description = "Enable Adaptive Protection layer 7 DDoS detection"
@@ -267,8 +249,6 @@ variable "log_level" {
   }
 }
 
-# Anything past this point in the body goes uninspected, so a small limit lets
-# an attacker pad the payload past it. 64KB is the Cloud Armor maximum.
 variable "request_body_inspection_size" {
   type        = string
   description = "How much of each request body the preconfigured rules inspect"

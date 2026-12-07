@@ -16,10 +16,6 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# Module-level singletons — these are lightweight objects (no connections or DB
-# state) until configure() / set_celery_app() is called. Keeping them at
-# module level ensures they survive the lifetime of the worker process and are
-# only registered with the Prometheus registry once.
 _queue_collector = QueueDepthCollector()
 _redis_health_collector = RedisHealthCollector()
 _worker_health_collector = WorkerHealthCollector()
@@ -39,9 +35,6 @@ def setup_indexing_pipeline_metrics(celery_app: Celery) -> None:
     _queue_collector.set_celery_app(celery_app)
     _redis_health_collector.set_celery_app(celery_app)
 
-    # Start the heartbeat monitor daemon thread — uses a single persistent
-    # connection to receive worker-heartbeat events.
-    # Module-level singleton prevents duplicate threads on re-entry.
     global _heartbeat_monitor
     if _heartbeat_monitor is None:
         _heartbeat_monitor = WorkerHeartbeatMonitor(celery_app)

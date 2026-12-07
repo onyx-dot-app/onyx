@@ -35,7 +35,6 @@ import { useChatController } from "@/hooks/useChatController";
 import { toast } from "@/hooks/useToast";
 import { useChatSessionStore } from "@/state/chatSessionStore";
 
-// `jest.mock` is hoisted above the imports by babel-jest, so the imports above receive the mocks.
 jest.mock("expo-router", () => ({
   router: { replace: jest.fn(), navigate: jest.fn() },
 }));
@@ -43,7 +42,6 @@ jest.mock("@/state/session", () => ({
   useSession: (selector: (s: { serverUrl: string | null }) => unknown) =>
     selector({ serverUrl: "https://example.test" }),
 }));
-// Re-implement the trivial discriminators inline so we don't pull in expo/fetch.
 jest.mock("@/api/chat/stream", () => ({
   streamChatMessage: jest.fn(),
   resumeChatMessage: jest.fn(),
@@ -73,7 +71,6 @@ jest.mock("@/api/chat/sessions", () => ({
   renameChatSession: jest.fn(),
   stopChatSession: jest.fn(),
 }));
-// Status polls wait this long instead of the real interval, so tests do not sleep.
 jest.mock("@/chat/constants", () => ({
   ...jest.requireActual<typeof import("@/chat/constants")>("@/chat/constants"),
   SESSION_POLL_INTERVAL_MS: 10,
@@ -162,7 +159,6 @@ function streamError(error: string, errorCode?: string): StreamEvent {
   return { error, error_code: errorCode ?? null } as unknown as StreamEvent;
 }
 
-// The saved session of one question (10) and its answer (11).
 function savedTurn(packets: unknown[], answer = "") {
   return {
     chat_session_id: "s1",
@@ -196,7 +192,6 @@ function savedTurn(packets: unknown[], answer = "") {
   };
 }
 
-// The requests that the latest response of session s1 shows as waiting.
 function waitingIds(): string[] {
   const tree = useChatSessionStore.getState().sessions.get("s1")?.messageTree;
   const response = tree ? getLatestMessageChain(tree).at(-1) : undefined;
@@ -345,7 +340,6 @@ describe("useChatController", () => {
     await waitFor(() =>
       expect(resumeMock).toHaveBeenCalledWith("s1", 11, 0, expect.anything()),
     );
-    // The card stays reachable: the response is still a live answer, not an error.
     await waitFor(() => expect(waitingIds()).toEqual(["a1"]));
     expect(result.current.messages.map((m) => m.type)).toEqual([
       "user",
@@ -670,8 +664,6 @@ describe("useChatController", () => {
   it("closes a user-stopped turn with a synthetic stop packet", async () => {
     useChatSessionStore.getState().ensureSession("s1");
     stopSessionMock.mockResolvedValue();
-    // Ends only on abort, like the real one when its reader is cut — which is exactly why the
-    // backend's own stop packet never arrives.
     streamMock.mockImplementation((_body, signal) =>
       (async function* () {
         yield idInfo;
@@ -692,7 +684,6 @@ describe("useChatController", () => {
     });
     await waitFor(() => expect(result.current.chatState).toBe("input"));
 
-    // Without this the turn keeps looking like it is streaming until the session reloads.
     const agentNode = result.current.messages[1]!;
     const stopPacket = agentNode.packets.at(-1)!;
     expect(stopPacket.obj.type).toBe(PacketType.STOP);
@@ -723,7 +714,6 @@ describe("useChatController", () => {
         });
       })(),
     );
-    // Stop rejects the root agent's request; the subagent's request still waits.
     getSessionMock.mockResolvedValue(
       savedTurn([
         approvalRequest,
@@ -846,7 +836,6 @@ describe("useChatController", () => {
     expect(messages.map((m) => m.type)).toEqual(["user", "error"]);
     expect(messages[1]!.message).toBe("The model exploded.");
     expect(messages[1]!.errorCode).toBe("RATE_LIMIT");
-    // The partial answer stays with the error.
     expect(accumulated(messages[1]!.packets)).toBe("Partial ");
   });
 
@@ -897,7 +886,6 @@ describe("useChatController", () => {
         useChatSessionStore.getState().sessions.get("s1")!.messageTree,
       ).toEqual(treeBefore);
       expect(toast.error).toHaveBeenCalledWith("Rejected.");
-      // The composer keeps the draft until the server accepts a send.
       expect(onAccepted).not.toHaveBeenCalled();
 
       await act(async () => {
@@ -919,7 +907,6 @@ describe("useChatController", () => {
   );
 
   it("continues the conversation after a failed turn", async () => {
-    // Node ids come from the clock; keep the two turns' ids distinct.
     let now = Date.now();
     const clock = jest.spyOn(Date, "now").mockImplementation(() => (now += 10));
     useChatSessionStore.getState().ensureSession("s1");
@@ -977,7 +964,6 @@ describe("useChatController", () => {
         useChatSessionStore.getState().sessions.get("err-session")?.chatState,
       ).toBe("input"),
     );
-    // Give any stray naming timer a chance to fire before asserting it never did.
     await new Promise((resolve) => setTimeout(resolve, 250));
     expect(renameSessionMock).not.toHaveBeenCalled();
   });
@@ -1088,7 +1074,6 @@ describe("useChatController", () => {
       preferred: null,
       internal_search_filters: null,
     });
-    // Null, not omitted: the backend then runs the agent's own default model.
     expect(body.llm_override).toBeNull();
   });
 
@@ -1107,7 +1092,6 @@ describe("useChatController", () => {
         true,
       ),
     );
-    // Settle the fire-and-forget auto-name timer within the test.
     await waitFor(() => expect(renameSessionMock).toHaveBeenCalled());
   });
 
@@ -1119,9 +1103,7 @@ describe("useChatController", () => {
     await act(async () => {
       try {
         await result.current.submit("unsent text", [], onAccepted);
-      } catch {
-        // create rejected; production drops the promise (fire-and-forget)
-      }
+      } catch {}
     });
 
     expect(createSessionMock).toHaveBeenCalledTimes(1);
@@ -1129,7 +1111,6 @@ describe("useChatController", () => {
     expect(streamMock).not.toHaveBeenCalled();
   });
 
-  // The chat surface stays mounted on other screens, where no chat is open.
   it("leaves no chat open when the surface shows no chat", () => {
     const view = renderHook(
       ({ id }: { id: string | null }) => useChatController(id),
@@ -1157,7 +1138,6 @@ describe("useChatController", () => {
     expect(renameSessionMock).toHaveBeenCalledTimes(1);
   });
 
-  // A created chat has the empty approvals baseline; an agent that already asked reloads it.
   it("auto-names a new session whose first status read reloads it", async () => {
     createSessionMock.mockResolvedValue("new-session");
     streamMock.mockReturnValue(scripted([startPacket("Hi"), endPacket()]));
@@ -1179,7 +1159,6 @@ describe("useChatController", () => {
     );
   });
 
-  // The server reports "" while the chat has no approval request.
   it("keeps the streamed answer of a new chat with no approval request", async () => {
     createSessionMock.mockResolvedValue("new-session");
     streamMock.mockReturnValue(scripted([startPacket("Hi"), endPacket()]));
@@ -1213,7 +1192,6 @@ describe("useChatController", () => {
     });
 
     await waitFor(() => expect(result.current.chatState).toBe("input"));
-    // Give any stray naming timer a chance to fire before asserting it never did.
     await new Promise((resolve) => setTimeout(resolve, 250));
     expect(renameSessionMock).not.toHaveBeenCalled();
   });
@@ -1230,7 +1208,6 @@ describe("useChatController", () => {
       })(),
     );
 
-    // Hook stays null-bound; after create the store owns the new session, so drive and inspect it there.
     const { result } = renderHook(() => useChatController(null), { wrapper });
     await act(async () => {
       await result.current.submit("first message");
@@ -1273,7 +1250,6 @@ describe("useChatController", () => {
     const { result } = renderHook(() => useChatController(null, 7), {
       wrapper,
     });
-    // No setInput — the text comes from the override argument (a tapped starter).
     await act(async () => {
       await result.current.submit("Summarize my day");
     });
@@ -1736,8 +1712,6 @@ describe("useChatController", () => {
   });
 
   it("reports the hydrated session's persona", async () => {
-    // The sessions list omits project chats, so this is the only way the composer can learn which
-    // agent a project chat runs on.
     getSessionMock.mockResolvedValue({
       chat_session_id: "s3",
       description: "",
@@ -1830,7 +1804,6 @@ describe("useChatController", () => {
         "s1",
         continuation,
       ]);
-      // The text shows in the response's record, not as a new turn.
       expect(result.current.messages.map((m) => m.message)).toEqual([
         "Question",
         "",

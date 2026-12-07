@@ -1,5 +1,3 @@
-// The Community downgrade is offered only once a self-hosted deployment is
-// locked out, and runs only after the consent screen is confirmed.
 import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
 import { toast } from "@opal/layouts";
 import { ApplicationStatus } from "@/lib/settings/types";
@@ -65,7 +63,6 @@ describe("DowngradeToCommunityLink", () => {
   it("downgrades only after the consent screen is confirmed", async () => {
     const user = setupUser();
     setStatus(ApplicationStatus.GATED_ACCESS);
-    // Never settles, so the page reload on success stays out of the test.
     mockDowngradeToCommunity.mockReturnValue(new Promise(() => {}));
 
     render(<DowngradeToCommunityLink />);

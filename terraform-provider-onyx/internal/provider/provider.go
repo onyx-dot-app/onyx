@@ -18,9 +18,6 @@ import (
 
 var _ provider.Provider = (*onyxProvider)(nil)
 
-// craftRemovedDeprecation marks the attributes left over from Onyx Craft. The
-// provider keeps them so existing configurations still plan, but sends and
-// reads nothing for them.
 const craftRemovedDeprecation = "Onyx Craft was removed; this attribute has no effect and will be removed in a future release."
 
 type onyxProvider struct {
@@ -80,8 +77,6 @@ func (p *onyxProvider) Configure(ctx context.Context, req provider.ConfigureRequ
 		return
 	}
 
-	// Values derived from not-yet-applied resources are unknown during plan;
-	// reject them instead of silently treating them as empty/known.
 	for name, value := range map[string]types.String{
 		"endpoint":   config.Endpoint,
 		"api_key":    config.APIKey,
@@ -175,11 +170,9 @@ func (p *onyxProvider) DataSources(_ context.Context) []func() datasource.DataSo
 	}
 }
 
-// clientFromResourceConfigure extracts the shared *client.Client in a
-// resource's Configure, adding a diagnostic on type mismatch.
 func clientFromResourceConfigure(req resource.ConfigureRequest, resp *resource.ConfigureResponse) *client.Client {
 	if req.ProviderData == nil {
-		return nil // Configure is called before provider Configure during validation.
+		return nil
 	}
 	c, ok := req.ProviderData.(*client.Client)
 	if !ok {
@@ -192,7 +185,6 @@ func clientFromResourceConfigure(req resource.ConfigureRequest, resp *resource.C
 	return c
 }
 
-// clientFromDataSourceConfigure is clientFromResourceConfigure for data sources.
 func clientFromDataSourceConfigure(req datasource.ConfigureRequest, resp *datasource.ConfigureResponse) *client.Client {
 	if req.ProviderData == nil {
 		return nil

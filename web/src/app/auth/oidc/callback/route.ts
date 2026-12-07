@@ -5,13 +5,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { appSignInRedirect, isAppSignInHandoff } from "@/lib/auth/appHandoff";
 
 export const GET = async (request: NextRequest) => {
-  // Wrapper around the FastAPI endpoint /auth/oidc/callback,
-  // which adds back a redirect to the main app.
   const url = new URL(buildUrl("/auth/oidc/callback"));
   url.search = request.nextUrl.search;
   const cookieHeader = request.headers.get("cookie") || "";
 
-  // Set 'redirect' to 'manual' to prevent automatic redirection
   const response = await fetch(url.toString(), {
     redirect: "manual",
     headers: cookieHeader ? { cookie: cookieHeader } : undefined,
@@ -32,10 +29,8 @@ export const GET = async (request: NextRequest) => {
     return errorRedirect;
   }
 
-  // A native app's sign-in ends with its deep link and no web session cookie.
   const location = response.headers.get("location");
   if (isAppSignInHandoff(location)) {
-    // Keep the backend's cookie cleanup (e.g. the PKCE verifier deletion).
     const handoff = NextResponse.redirect(
       appSignInRedirect(
         location,
@@ -55,15 +50,12 @@ export const GET = async (request: NextRequest) => {
     return authErrorRedirect(request, response);
   }
 
-  // Get the redirect URL from the backend's 'Location' header, or default to '/'
   const redirectUrl = response.headers.get("location") || "/";
 
   const redirectResponse = NextResponse.redirect(
     new URL(redirectUrl, getDomain(request))
   );
 
-  // Re-emit each Set-Cookie separately. Comma-joining would let one cookie's
-  // attributes (e.g. the PKCE deletion's Max-Age=0) bleed into the session's.
   for (const cookie of setCookieHeaders) {
     redirectResponse.headers.append("set-cookie", cookie);
   }

@@ -34,7 +34,6 @@ runs:
         name: playwright-${{ inputs.image }}
         context: ./${{ inputs.image }}
         dockerfile: ./${{ inputs.image }}/Dockerfile
-        # Hash this build definition and the resolved values supplied by the caller.
         extra-paths: .github/actions/build-playwright-image/action.yml
         build-config: |
           target=${{ inputs.target }}
@@ -61,10 +60,8 @@ runs:
         platforms: linux/arm64
         build-args: ${{ inputs.build-args }}
         tags: ${{ inputs.repository }}:playwright-test-${{ inputs.image }}-${{ github.run_id }}
-        # A per-run label avoids ECR's limit of 1000 tags per digest.
         labels: ci.run-id=${{ github.run_id }}
         push: true
-        # ECR limits the number of attestations attached to one digest.
         provenance: false
         sbom: false
         cache-from: |
@@ -80,7 +77,6 @@ runs:
       with:
         image: ${{ inputs.image }}
         repository: ${{ inputs.repository }}
-        # BuildKit encodes cache.manifest as a JSON string inside its metadata.
         digest: ${{ fromJSON(fromJSON(steps.build.outputs.metadata)['cache.manifest']).digest }}
 
     - name: Save the image digest

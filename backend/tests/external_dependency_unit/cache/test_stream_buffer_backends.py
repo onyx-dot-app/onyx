@@ -36,7 +36,6 @@ def test_missing_chunk_is_gap(cache: CacheBackend) -> None:
     writer.append_line('{"b": 2}\n')
     writer.flush()
 
-    # Simulate eviction of the first chunk.
     cache.delete(_chunk_key(session_id, 8, 0))
 
     read = read_stream_chunks(cache, session_id, 8, cursor=0)

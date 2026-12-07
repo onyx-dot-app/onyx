@@ -51,8 +51,6 @@ func TestCreateAgentSendsFullBody(t *testing.T) {
 		t.Errorf("%s %s", captured.Method, captured.Path)
 	}
 	body := bodyAsMap(t, captured.Body)
-	// Every field the provider owns is sent on every write, so the server's
-	// "null means leave unchanged" never applies.
 	for _, field := range []string{
 		"name", "description", "document_set_ids", "tool_ids", "system_prompt",
 		"task_prompt", "datetime_aware", "is_public", "is_featured", "starter_messages",
@@ -62,8 +60,6 @@ func TestCreateAgentSendsFullBody(t *testing.T) {
 			t.Errorf("%s must be present: the write is a full replace", field)
 		}
 	}
-	// Create sends empty lists, so a revived deleted agent drops its old
-	// attachments.
 	for _, field := range []string{"hierarchy_node_ids", "document_ids"} {
 		list, ok := body[field].([]any)
 		if !ok || len(list) != 0 {
@@ -80,7 +76,6 @@ func TestUpdateAgentUsesPatchWithIDInPath(t *testing.T) {
 	if captured.Method != http.MethodPatch || captured.Path != "/persona/4" {
 		t.Errorf("%s %s", captured.Method, captured.Path)
 	}
-	// Omitted lists keep the attachments made in the admin panel.
 	body := bodyAsMap(t, captured.Body)
 	for _, field := range []string{"hierarchy_node_ids", "document_ids"} {
 		if _, ok := body[field]; ok {

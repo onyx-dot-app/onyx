@@ -166,7 +166,6 @@ def test_a_helper_template_is_rendered_beside_the_skill(
     )
     assert rendered["account.txt"].strip() == "https://acme.zendesk.com"
     assert "SKILL.md" in rendered
-    # The raw templates never ship; only their rendered names do.
     assert not any(name.endswith(".template") for name in rendered)
 
 

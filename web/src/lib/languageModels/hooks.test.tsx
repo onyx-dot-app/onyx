@@ -70,9 +70,6 @@ describe("useLlmDefaults", () => {
   });
 
   it("resolves a default whose provider has no display name", () => {
-    // `llm_provider.name` is nullable and well-known providers are routinely
-    // saved without one. Requiring a name here dropped a configured default and
-    // the admin pickers rendered it as unset.
     mockProvidersResponse([{ id: 7, name: null }], {
       provider_id: 7,
       model_name: "gpt-6-sol",

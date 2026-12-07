@@ -15,7 +15,7 @@ func iosWithStdin(content string) *iostreams.IOStreams {
 		In:         strings.NewReader(content),
 		Out:        io.Discard,
 		ErrOut:     io.Discard,
-		IsStdinTTY: false, // simulate piped input
+		IsStdinTTY: false,
 	}
 }
 
@@ -24,7 +24,7 @@ func iosTTY() *iostreams.IOStreams {
 		In:         strings.NewReader(""),
 		Out:        io.Discard,
 		ErrOut:     io.Discard,
-		IsStdinTTY: true, // terminal, no piped data
+		IsStdinTTY: true,
 	}
 }
 

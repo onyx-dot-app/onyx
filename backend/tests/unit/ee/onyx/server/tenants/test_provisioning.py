@@ -72,7 +72,6 @@ def _run_configure(
 
 def test_auto_provision_enabled_creates_default_providers() -> None:
     upsert_mock, image_gen_mock = _run_configure(enabled=True)
-    # OpenAI (chat and voice rows) + Anthropic + OpenRouter.
     assert upsert_mock.call_count == 4
     voice_rows = [
         call.args[0]
@@ -80,14 +79,11 @@ def test_auto_provision_enabled_creates_default_providers() -> None:
         if call.args[0].purpose == LLMProviderPurpose.VOICE
     ]
     assert [row.name for row in voice_rows] == ["OpenAI (Voice)"]
-    # Image generation default config is seeded from the OpenAI key.
     assert image_gen_mock.call_count == 1
 
 
 def test_auto_provision_disabled_skips_default_providers() -> None:
     upsert_mock, image_gen_mock = _run_configure(enabled=False)
-    # Cloud opt-out: no LLMProvider rows created and no default image-gen
-    # config seeded with the cloud OpenAI key.
     assert upsert_mock.call_count == 0
     assert image_gen_mock.call_count == 0
 
@@ -200,7 +196,6 @@ def test_seeded_voice_models_go_on_their_own_row() -> None:
         voice = _build_voice_model_upsert_requests("openai", MagicMock())
 
     assert [m.name for m in chat] == ["gpt-chat"]
-    # All selected, so the voice row's first save sets the speech defaults.
     assert [(m.name, m.supports_stt, m.supports_tts, m.is_visible) for m in voice] == [
         ("whisper-1", True, False, True),
         ("tts-1", False, True, True),
@@ -247,7 +242,7 @@ def test_vertex_is_created_wherever_its_credentials_are_set(
     ("playground", "rule_default", "recommended", "expected"),
     [
         (True, "rule-pick", "recommended-pick", "rule-pick"),
-        (True, None, "recommended-pick", None),  # never a default the rule refuses
+        (True, None, "recommended-pick", None),
         (False, "rule-pick", "recommended-pick", "recommended-pick"),
         (False, None, None, "fallback"),
     ],

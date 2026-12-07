@@ -128,7 +128,6 @@ test("list_agents keeps the generic tool step", () => {
 
 test("a running spawn is its subagent card alone, with its prompt", () => {
   const onComplete = renderStep(call("spawn_agent", spawnArgs, "running"));
-  // No step header: the card stands alone, as T3 Code's
   expect(screen.getByTestId("status")).toBeEmptyDOMElement();
   const body = screen.getByTestId("body");
   expect(body).toHaveTextContent("limerick-6");

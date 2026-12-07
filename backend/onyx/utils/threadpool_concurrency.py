@@ -53,9 +53,9 @@ def _log_function_failure(label: str, key: object, error: Exception) -> None:
 
 
 R = TypeVar("R")
-KT = TypeVar("KT")  # Key type
-VT = TypeVar("VT")  # Value type
-_T = TypeVar("_T")  # Default type
+KT = TypeVar("KT")
+VT = TypeVar("VT")
+_T = TypeVar("_T")
 _MISSING: object = object()
 
 
@@ -94,7 +94,6 @@ class ThreadSafeDict(MutableMapping[KT, VT]):
             del self._dict[key]
 
     def __iter__(self) -> Iterator[KT]:
-        # Return a snapshot of keys to avoid potential modification during iteration
         with self.lock:
             return iter(list(self._dict.keys()))
 
@@ -197,7 +196,7 @@ class ThreadSafeDict(MutableMapping[KT, VT]):
             return val, new_val
 
 
-ST = TypeVar("ST")  # Set element type
+ST = TypeVar("ST")
 
 
 class ThreadSafeSet(Generic[ST]):
@@ -234,7 +233,6 @@ class ThreadSafeSet(Generic[ST]):
             return len(self._set)
 
     def __iter__(self) -> Iterator[ST]:
-        # Return a snapshot to avoid modification during iteration
         with self.lock:
             return iter(list(self._set))
 
@@ -379,19 +377,14 @@ def run_functions_tuples_in_parallel(
     executor = ThreadPoolExecutor(max_workers=workers)
 
     try:
-        # The primary reason for propagating contextvars is to allow acquiring a db session
-        # that respects tenant id. Context.run is expected to be low-overhead, but if we later
-        # find that it is increasing latency we can make using it optional.
         future_to_index = {
             executor.submit(contextvars.copy_context().run, func, *args): i
             for i, (func, args) in enumerate(functions_with_args)
         }
 
         if timeout is not None:
-            # Wait for completion or timeout
             done, not_done = wait(future_to_index.keys(), timeout=timeout)
 
-            # Process completed futures
             for future in done:
                 index = future_to_index[future]
                 try:
@@ -402,7 +395,6 @@ def run_functions_tuples_in_parallel(
                     if not allow_failures:
                         raise
 
-            # Process timed-out futures
             for future in not_done:
                 index = future_to_index[future]
                 func, args = functions_with_args[index]
@@ -420,7 +412,6 @@ def run_functions_tuples_in_parallel(
                             f"Function at index {index} timed out after {timeout} seconds"
                         )
 
-                # Attempt to cancel (only effective if not yet started)
                 future.cancel()
         else:
             completed = (
@@ -443,17 +434,12 @@ def run_functions_tuples_in_parallel(
                         continue
                     if poll is None:
                         raise
-                    # The calls not started yet never run; the poll goes on
-                    # while the running ones finish.
                     failure = failure or e
                     for other in future_to_index:
                         other.cancel()
             if failure is not None:
                 raise failure
     finally:
-        # When timeout is used, don't wait for timed-out threads to complete
-        # (they will continue running in the background)
-        # When no timeout, wait for all threads to complete (original behavior)
         executor.shutdown(wait=(timeout is None))
 
     results.sort(key=lambda x: x[0])
@@ -710,7 +696,6 @@ class _Timers:
 
     def __init__(self) -> None:
         self._ready = threading.Condition()
-        # (due time, id) in due order; a cancelled id has no callback left.
         self._due: list[tuple[float, int]] = []
         self._callbacks: dict[int, Callable[[], None]] = {}
         self._ids = itertools.count()
@@ -731,7 +716,6 @@ class _Timers:
             timer_id = next(self._ids)
             self._callbacks[timer_id] = lambda: context.run(callback)
             heapq.heappush(self._due, (time.monotonic() + delay, timer_id))
-            # A forked child has the parent's thread object, but not the thread.
             if self._thread is None or not self._thread.is_alive():
                 self._thread = start_thread_with_context(
                     self._run, name="call-later", daemon=True
@@ -807,10 +791,6 @@ def run_with_timeout(
     return task.result
 
 
-# NOTE: this function should really only be used when run_functions_tuples_in_parallel is
-# difficult to use. It's up to the programmer to call wait_on_background on the thread after
-# the code you want to run in parallel is finished. As with all python thread parallelism,
-# this is only useful for I/O bound tasks.
 def run_in_background(
     func: Callable[..., R], *args: Any, **kwargs: Any
 ) -> TimeoutThread[R]:
@@ -819,7 +799,6 @@ def run_in_background(
     to wait for the function to finish with wait_on_background.
     """
     context = contextvars.copy_context()
-    # Timeout not used in the non-blocking case
     task = TimeoutThread(-1, context.run, func, *args, **kwargs)
     task.start()
     return cast(TimeoutThread[R], task)
@@ -854,8 +833,6 @@ def parallel_yield(gens: list[Iterator[R]], max_workers: int = 10) -> Iterator[R
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
         future_to_index: dict[Future[tuple[int, R | None]], int] = (  # ty: ignore[invalid-assignment]
             {
-                # The caller's context rides along, as in the rest of this
-                # module: the tenant id and the log prefix live in contextvars.
                 executor.submit(
                     contextvars.copy_context().run, _next_or_none, ind, gen
                 ): ind
@@ -962,17 +939,9 @@ def record_pushback() -> None:
 # Workers a fresh adaptive run starts with: enough to make progress, few
 # enough that a rate-limited tenant is not flooded before the first signal.
 ADAPTIVE_INITIAL_WORKERS = 16
-# Each worker is a thread with its own API client, so the cap bounds memory
-# as much as request rate. Pushback, not this cap, should stop growth.
 ADAPTIVE_MAX_WORKERS = 128
-# After a cut, hold the lower limit this long before growth starts again, so
-# one burst of pushback is not answered with a burst of new workers. Pushback
-# in this time does not cut again: it comes from requests that were in flight
-# before the cut.
 ADAPTIVE_COOLDOWN_SECONDS = 5.0
-# Growth is paced by time, not by finished tasks.
 ADAPTIVE_GROW_INTERVAL_SECONDS = 0.25
-# How long the pool waits for a task to end before it reads the limit again.
 ADAPTIVE_POLL_SECONDS = 0.25
 
 
@@ -1003,7 +972,6 @@ class AdaptiveConcurrency:
         self._limit = max(1, min(initial, self._maximum))
         self._clock = clock
         self._cooldown_until = 0.0
-        # The initial limit holds for one interval before the first growth.
         self._next_growth = clock() + ADAPTIVE_GROW_INTERVAL_SECONDS
         self._lock = threading.Lock()
 
@@ -1037,7 +1005,6 @@ class AdaptiveConcurrency:
     ) -> Literal["cut", "grow"] | None:
         """Applies one observation under the lock, and returns the change."""
         if hits and now < self._cooldown_until:
-            # The burst that caused the last cut. The cut already covers it.
             return None
         if hits:
             self._limit = max(1, self._limit // 2)
@@ -1060,8 +1027,6 @@ class AdaptiveConcurrency:
         return "grow"
 
 
-# A unit of work for ``AdaptiveTaskPool``. It may return follow-up tasks,
-# which the pool queues.
 type AdaptiveTask = Callable[[], collections.abc.Iterable[AdaptiveTask] | None]
 
 
@@ -1115,7 +1080,6 @@ class AdaptiveTaskPool:
 
     def drain(self) -> None:
         """Stop new starts. Safe to call from a task."""
-        # Under the lock that each start holds, so no start follows a drain.
         with self._lock:
             self._draining.set()
 
@@ -1141,15 +1105,12 @@ class AdaptiveTaskPool:
         ) as executor:
             while True:
                 while failure is None and not self._draining.is_set():
-                    # A task that already failed stops this start.
                     finished = {future for future in running if future.done()}
                     if finished:
                         running -= finished
                         failure = self._collect(finished)
                         if failure is not None:
                             break
-                    # Before each start, so pushback that a running task saw
-                    # cuts the limit that this start reads.
                     self._concurrency.observe(in_flight=len(running))
                     if len(running) >= self._concurrency.limit:
                         break
@@ -1177,9 +1138,6 @@ class AdaptiveTaskPool:
                 running -= done
                 error = self._collect(done)
                 failure = failure or error
-        # A task can record pushback and then drain. No start reads that
-        # pushback, so read it here: a caller that stores ``limit`` for the
-        # next pool gets the cut.
         self._concurrency.observe(in_flight=0)
         if failure is not None:
             raise failure

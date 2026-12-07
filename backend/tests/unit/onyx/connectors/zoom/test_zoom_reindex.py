@@ -93,7 +93,6 @@ class TestResolveTargets:
         assert doc.semantic_identifier == "Launch Webinar"
         client.get_webinar_details.assert_called_with("uuid-xyz")
         client.get_past_meeting_details.assert_not_called()
-        # Access comes from the recording, which is the same call for both.
         client.get_recording_settings.assert_called_once_with("uuid-xyz")
 
     def test_nothing_but_the_named_occurrence_is_touched(self) -> None:
@@ -164,8 +163,6 @@ class TestUnresolvableTargets:
         assert isinstance(items[1], Document)
 
     def test_an_error_worth_ending_the_job_over_is_raised(self) -> None:
-        # Expired credentials hit every remaining target too, so a batch of
-        # identical failure rows tells the admin less than one loud error does.
         client = _client()
         client.get_recording.side_effect = CredentialExpiredError("expired")
 
@@ -229,8 +226,6 @@ class TestPermissionParity:
 
     @pytest.mark.parametrize(
         "details_error",
-        # Zoom reports a session over a year old with code 12702, and answers
-        # 404 for one it has dropped.
         [http_error(400, 12702), http_error(404)],
         ids=["too-old", "dropped"],
     )
@@ -238,10 +233,6 @@ class TestPermissionParity:
     def test_a_session_zoom_no_longer_resolves_is_still_reindexed(
         self, details_error: Exception, include_permissions: bool
     ) -> None:
-        # The transcript is already downloaded by then, so the document is
-        # indexed without the title and timestamp that call would have
-        # supplied. The recording and its share settings still answer for the
-        # occurrence, so the access list does not depend on the session.
         client = _with_access(_client())
         client.get_past_meeting_details.side_effect = details_error
 

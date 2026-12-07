@@ -17,7 +17,6 @@ const OKTA: SSOProviderOption = {
 const IDP_URL = "http://localhost/#idp-authorize?state=signed";
 const AUTHORIZE_URL = "http://localhost/api/auth/oidc/okta/authorize";
 
-// The button navigates with full page loads only; the router is never used.
 jest.mock("next/navigation", () => ({
   ...jest.requireActual<typeof import("@tests/setup/mocks/nextNavigation")>(
     "@tests/setup/mocks/nextNavigation"
@@ -43,7 +42,6 @@ afterEach(() => {
 
 describe("ProviderSignInButton", () => {
   test("waits for a click by default", async () => {
-    // Mock GET /api/auth/oidc/okta/authorize
     const fetchMock = jest
       .spyOn(global, "fetch")
       .mockResolvedValue(jsonResponse(200, { authorization_url: IDP_URL }));
@@ -62,7 +60,6 @@ describe("ProviderSignInButton", () => {
   });
 
   test("starts the flow on mount with autoStart, carrying next", async () => {
-    // Mock GET /api/auth/oidc/okta/authorize
     const fetchMock = jest
       .spyOn(global, "fetch")
       .mockResolvedValue(jsonResponse(200, { authorization_url: IDP_URL }));
@@ -86,7 +83,6 @@ describe("ProviderSignInButton", () => {
   });
 
   test("starts once even when the effect runs twice", async () => {
-    // Mock GET /api/auth/oidc/okta/authorize
     const fetchMock = jest
       .spyOn(global, "fetch")
       .mockResolvedValue(jsonResponse(200, { authorization_url: IDP_URL }));
@@ -101,7 +97,6 @@ describe("ProviderSignInButton", () => {
   });
 
   test("falls back to the button when the auto-start fails", async () => {
-    // Mock GET /api/auth/oidc/okta/authorize (IdP unreachable)
     jest
       .spyOn(global, "fetch")
       .mockResolvedValue(jsonResponse(502, { detail: "idp unreachable" }));

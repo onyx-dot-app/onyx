@@ -33,8 +33,6 @@ function InputNumberField({
   ...inputProps
 }: InputNumberFieldProps) {
   const strings = useOpalStrings();
-  // A value the form started with is not checked: an edit keeps a stored
-  // value outside the bounds until the user changes it.
   const { initialValues } = useFormikContext<Record<string, unknown>>();
   const initialValue: unknown = getIn(initialValues, name);
   const validate = useCallback(

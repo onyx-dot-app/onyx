@@ -14,27 +14,22 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 
-# pip install fastmcp bcrypt fastapi uvicorn
-
 DEFAULT_PORT = 8003
 MCP_PATH_PREFIX = "/mcp"
 USER_EMAIL_HEADER = "X-User-Email"
 
 
-# ---- pretend database --------------------------------------------------------
-# Keys look like: "mcp_live_<key_id>_<secret>"
 def _hash(secret: str) -> bytes:
     return bcrypt.hashpw(secret.encode(), bcrypt.gensalt(rounds=12))
 
 
 API_KEY_RECORDS: Dict[str, Dict[str, Any]] = {
-    # key_id -> record
     "kid_alice_001": {
         "user_id": "alice",
         "hashed_secret": _hash("S3cr3tAlice"),
         "scopes": ["mcp:use"],
         "revoked": False,
-        "expires_at": None,  # or datetime(...)
+        "expires_at": None,
         "metadata": {"plan": "pro"},
     },
     "kid_bob_001": {
@@ -47,14 +42,7 @@ API_KEY_RECORDS: Dict[str, Dict[str, Any]] = {
     },
 }
 
-# These are inferrable from the file anyways, no need to obfuscate.
-# use them to test your auth with this server
-#
-# mcp_live-kid_alice_001-S3cr3tAlice
-# mcp_live-kid_bob_001-S3cr3tBob
 
-
-# ---- verifier ---------------------------------------------------------------
 class ApiKeyVerifier(TokenVerifier):
     """
     Accepts API keys in Authorization: Bearer mcp_live_<key_id>_<secret>
@@ -66,10 +54,8 @@ class ApiKeyVerifier(TokenVerifier):
         self.api_key_dict = api_key_dict
 
     async def verify_token(self, token: str) -> Optional[AccessToken]:
-        # print(f"Verifying token: {token}")
         try:
             prefix, key_id, secret = token.split("-")
-            # print(f"Prefix: {prefix}, Key ID: {key_id}, Secret: {secret}")
             if prefix not in ("mcp_live", "mcp_test"):
                 return None
         except ValueError:
@@ -81,11 +67,9 @@ class ApiKeyVerifier(TokenVerifier):
         if rec.get("expires_at") and rec["expires_at"] < datetime.now(timezone.utc):
             return None
 
-        # constant-time bcrypt verification
         if not bcrypt.checkpw(secret.encode(), rec["hashed_secret"]):
             return None
 
-        # Build an AccessToken with claims FastMCP can pass to your tools
         return AccessToken(
             token=token,
             client_id=rec["user_id"],
@@ -94,9 +78,6 @@ class ApiKeyVerifier(TokenVerifier):
             resource=None,
             claims={"key_id": key_id, **rec.get("metadata", {})},
         )
-
-
-# ---- middleware -------------------------------------------------------------
 
 
 class RequireHeadersMiddleware(BaseHTTPMiddleware):
@@ -132,9 +113,6 @@ class RequireHeadersMiddleware(BaseHTTPMiddleware):
                     status_code=401,
                 )
         return await call_next(request)
-
-
-# ---- server -----------------------------------------------------------------
 
 
 def make_many_tools(mcp: FastMCP) -> None:
@@ -182,7 +160,6 @@ if __name__ == "__main__":
     @mcp.tool
     def whoami() -> dict:
         """Return authenticated identity info (for demo)."""
-        # FastMCP exposes the verified AccessToken to tools; see docs for helpers
         tok = get_access_token()
         return {
             "user": tok.client_id if tok else None,
@@ -209,7 +186,4 @@ if __name__ == "__main__":
         print(f"Requiring headers on {MCP_PATH_PREFIX}: {required_headers}")
 
     app.mount("/", mcp_app)
-    # Bind on 0.0.0.0 so the server is reachable both via 127.0.0.1 for local
-    # manual testing and from sibling containers via host.docker.internal in
-    # the playwright CI compose stack. Matches run_mcp_server_api_key.py.
     uvicorn.run(app, host="0.0.0.0", port=args.port)

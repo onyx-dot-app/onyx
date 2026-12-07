@@ -1,13 +1,9 @@
-// Pure message-tree helpers. The tree is a Map keyed by nodeId, rooted at a
-// synthetic system node, with branching via latestChildNodeId. Ported ~verbatim
-// from web's messageTree.ts; only divergence is the trimmed minimal Message.
-
 import { FileDescriptor, Message } from "./interfaces";
 
 export const SYSTEM_MESSAGE_ID = -3;
 export const SYSTEM_NODE_ID = -3;
 
-export type MessageTreeState = Map<number, Message>; // key is nodeId
+export type MessageTreeState = Map<number, Message>;
 
 export function getMessageByMessageId(
   messages: MessageTreeState,
@@ -40,7 +36,6 @@ function updateParentInMap(
     const updatedParent = {
       ...parent,
       childrenNodeIds: updatedChildren,
-      // becomes latest only if forced, the only child, or newly added
       latestChildNodeId:
         makeLatest ||
         updatedChildren.length === 1 ||
@@ -111,7 +106,6 @@ export function upsertMessages(
     }
   });
 
-  // force the batch's last message as latest, overriding the loop above
   if (makeLatestChildMessage && messagesToAddClones.length > 0) {
     const lastMessage = messagesToAddClones[messagesToAddClones.length - 1];
     if (!lastMessage) {
@@ -190,7 +184,6 @@ export function getLatestMessageChain(messages: MessageTreeState): Message[] {
   }
 
   let currentMessage: Message | undefined = root;
-  // system root isn't part of the visible chain
   if (root.nodeId !== SYSTEM_NODE_ID && root.type !== "system") {
     chain.push(root);
   }
@@ -224,7 +217,6 @@ interface BuildEmptyMessageParams {
 }
 
 export function buildEmptyMessage(params: BuildEmptyMessageParams): Message {
-  // negative temp id avoids colliding with backend messageIds
   const tempNodeId = -1 * Date.now() - (params.nodeIdOffset || 0);
   return {
     nodeId: tempNodeId,
@@ -244,7 +236,6 @@ export function buildImmediateMessages(
   initialUserNode: Message;
   initialAgentNode: Message;
 } {
-  // always a new nodeId so editing forks a sibling branch
   const initialUserNode = buildEmptyMessage({
     messageType: "user",
     parentNodeId,

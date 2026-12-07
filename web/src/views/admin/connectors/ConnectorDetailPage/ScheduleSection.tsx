@@ -51,7 +51,6 @@ function FrequencyField({
   onClear,
 }: FrequencyFieldProps) {
   const [draft, setDraft] = useState<number | null>(value);
-  // Read on blur, which fires in the same event as the input's last change.
   const draftRef = useRef<number | null>(value);
   function change(next: number | null) {
     draftRef.current = next;
@@ -84,7 +83,6 @@ function FrequencyField({
       fillInput
       center
     >
-      {/* Blur bubbles up from the input. */}
       <Section height="fit" alignItems="stretch" onBlur={() => void commit()}>
         <InputNumber
           id={id}
@@ -126,7 +124,6 @@ export default function ScheduleSection({
   const checkHours =
     check_freq === null ? null : Number((check_freq / 3600).toFixed(3));
 
-  // Whole hours read as hours, and a day reads as 24 hours.
   function minutesLabel(minutes: number): string {
     return minutes >= 60 && minutes % 60 === 0
       ? tDuration("hours", { count: minutes / 60 })
@@ -139,7 +136,6 @@ export default function ScheduleSection({
     return tDuration("hours", { count: Math.round(hours) });
   }
 
-  // null clears the schedule, which only the check frequency allows.
   async function save(
     name: "refresh_frequency" | "pruning_frequency" | "check_frequency",
     seconds: number | null,
@@ -181,7 +177,6 @@ export default function ScheduleSection({
         ? null
         : t("checks", { every: hoursLabel(checkHours) }),
   };
-  // Each combination is its own message, so the catalog owns the joining.
   const has = {
     refresh: clauses.refresh !== null,
     prune: clauses.prune !== null,
@@ -254,7 +249,6 @@ export default function ScheduleSection({
               )
             }
           />
-          {/* Only a source with checks of its own can schedule them. Blank until set: they run only on request by default. */}
           {ccPair.has_named_checks && (
             <FrequencyField
               id="checkFreq"

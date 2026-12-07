@@ -12,8 +12,6 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/prompt"
 )
 
-// conflictChoice is what to do with a hand-written file whose name an
-// installed skill wants.
 type conflictChoice int
 
 const (
@@ -22,10 +20,6 @@ const (
 	conflictKeepBoth
 )
 
-// installUI carries the interactive decisions of an install run. The prompt
-// functions are fields so tests can drive them; the zero value of
-// `interactive` gives every non-TTY run (CI, pipes) safe defaults instead of
-// blocking on stdin.
 type installUI struct {
 	interactive bool
 	out         io.Writer
@@ -34,11 +28,8 @@ type installUI struct {
 	readString func(question string) string
 	choose     func(header string, options []string, defaultIndex int) int
 
-	// Set once on-demand skills are installed this run, so agents that share
-	// the directory (Claude and Codex) do not repeat the work.
 	manualSkillsLinked bool
 
-	// Set once the user picks "overwrite all conflicts".
 	overwriteAll bool
 }
 
@@ -52,10 +43,6 @@ func newInstallUI(out io.Writer) *installUI {
 	}
 }
 
-// resolveTargetDir returns the directory to install into, asking before the
-// default is created. A declined default prompts for a directory of the
-// user's own. Non-interactive runs keep the old behavior: the default is
-// created without a question.
 func (ui *installUI) resolveTargetDir(kind, defaultDir string) (string, error) {
 	if _, err := os.Stat(defaultDir); err == nil {
 		return defaultDir, nil
@@ -73,9 +60,6 @@ func (ui *installUI) resolveTargetDir(kind, defaultDir string) (string, error) {
 	return defaultDir, nil
 }
 
-// resolveConflict decides what happens to a hand-written file at dest that an
-// installed skill would replace. Non-interactive runs keep both, so a script
-// can never destroy a file the user wrote.
 func (ui *installUI) resolveConflict(dest string) conflictChoice {
 	if ui.overwriteAll {
 		return conflictOverwriteOne
@@ -102,9 +86,6 @@ func (ui *installUI) resolveConflict(dest string) conflictChoice {
 	return conflictChoice(choice)
 }
 
-// backupPath is where a kept hand-written file moves: its name with `_old`
-// before the extension, numbered past an existing backup so a second conflict
-// never overwrites the first one's backup.
 func backupPath(dest string) (string, error) {
 	ext := filepath.Ext(dest)
 	base := strings.TrimSuffix(dest, ext) + "_old"
@@ -113,8 +94,6 @@ func backupPath(dest string) (string, error) {
 		if i > 1 {
 			candidate = fmt.Sprintf("%s%d%s", base, i, ext)
 		}
-		// Lstat, so a dangling symlink still counts as taken and is
-		// numbered past rather than replaced.
 		if _, err := os.Lstat(candidate); os.IsNotExist(err) {
 			return candidate, nil
 		}
@@ -122,5 +101,4 @@ func backupPath(dest string) (string, error) {
 	return "", fmt.Errorf("no free backup name for %s after %d tries", dest, maxBackups)
 }
 
-// More backups of one file than this means something is very wrong.
 const maxBackups = 100

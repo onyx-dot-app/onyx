@@ -117,9 +117,7 @@ class TestDocfetchingTaskPriorityWithRealObjects:
     @pytest.mark.parametrize(
         "has_successful_index,expected_priority",
         [
-            # First-time indexing (no last_successful_index_time) should get HIGH priority
             (False, OnyxCeleryPriority.HIGH),
-            # Re-indexing (has last_successful_index_time) should get MEDIUM priority
             (True, OnyxCeleryPriority.MEDIUM),
         ],
     )
@@ -142,15 +140,12 @@ class TestDocfetchingTaskPriorityWithRealObjects:
 
         Uses real Redis for locking and real database objects.
         """
-        # Create unique names to avoid conflicts between test runs
         unique_suffix = uuid4().hex[:8]
 
-        # Determine last_successful_index_time based on the test case
         last_successful_index_time = (
             datetime.now(timezone.utc) if has_successful_index else None
         )
 
-        # Create real database objects
         connector = _create_test_connector(
             db_session, f"test_connector_{has_successful_index}_{unique_suffix}"
         )
@@ -167,19 +162,15 @@ class TestDocfetchingTaskPriorityWithRealObjects:
             db_session, f"test_index_{unique_suffix}"
         )
 
-        # Mock the index attempt creation to return a valid ID
         mock_try_create_index_attempt.return_value = 12345
 
-        # Mock celery app to capture task submission
         mock_celery_app = MagicMock()
         mock_celery_app.send_task.return_value = MagicMock()
 
-        # Use real Redis client
         redis_client = get_redis_client(
             tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
         )
 
-        # Call the function with real objects
         result = try_creating_docfetching_task(
             celery_app=mock_celery_app,
             cc_pair=cc_pair,
@@ -190,10 +181,8 @@ class TestDocfetchingTaskPriorityWithRealObjects:
             tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
         )
 
-        # Verify task was created
         assert result == 12345
 
-        # Verify send_task was called with the expected priority
         mock_celery_app.send_task.assert_called_once()
         call_kwargs = mock_celery_app.send_task.call_args
         actual_priority = call_kwargs.kwargs["priority"]
@@ -242,7 +231,6 @@ class TestDocfetchingTaskPriorityWithRealObjects:
             tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
         )
 
-        # Verify no task was created
         assert result is None
         mock_celery_app.send_task.assert_not_called()
         mock_try_create_index_attempt.assert_not_called()
@@ -287,7 +275,6 @@ class TestDocfetchingTaskPriorityWithRealObjects:
             tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
         )
 
-        # Acquire the lock before calling the function
         from onyx.configs.constants import DANSWER_REDIS_FUNCTION_LOCK_PREFIX
 
         lock = redis_client.lock(
@@ -299,7 +286,6 @@ class TestDocfetchingTaskPriorityWithRealObjects:
             acquired = lock.acquire(blocking=False)
             assert acquired, "Failed to acquire lock for test"
 
-            # Now try to create a task - should fail because lock is held
             result = try_creating_docfetching_task(
                 celery_app=mock_celery_app,
                 cc_pair=cc_pair,
@@ -310,12 +296,10 @@ class TestDocfetchingTaskPriorityWithRealObjects:
                 tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
             )
 
-            # Should return None because lock couldn't be acquired
             assert result is None
             mock_celery_app.send_task.assert_not_called()
 
         finally:
-            # Always release the lock
             if lock.owned():
                 lock.release()
 
@@ -357,7 +341,6 @@ class TestDocfetchingTaskPriorityWithRealObjects:
             tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
         )
 
-        # First call should succeed
         result1 = try_creating_docfetching_task(
             celery_app=mock_celery_app,
             cc_pair=cc_pair,
@@ -369,12 +352,10 @@ class TestDocfetchingTaskPriorityWithRealObjects:
         )
         assert result1 == 12345
 
-        # Reset mocks for second call
         mock_celery_app.reset_mock()
         mock_try_create_index_attempt.reset_mock()
         mock_try_create_index_attempt.return_value = 67890
 
-        # Second call should also succeed (lock was released)
         result2 = try_creating_docfetching_task(
             celery_app=mock_celery_app,
             cc_pair=cc_pair,
@@ -386,5 +367,4 @@ class TestDocfetchingTaskPriorityWithRealObjects:
         )
         assert result2 == 67890
 
-        # Both calls should have submitted tasks
         mock_celery_app.send_task.assert_called_once()

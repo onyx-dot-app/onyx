@@ -61,14 +61,12 @@ function OllamaModalInternals({
     t("ollama.apiBaseField.description")
   );
 
-  // Self-hosted needs its URL; Ollama Cloud needs its key.
   const canFetch =
     tab === Tab.TAB_SELF_HOSTED
       ? !!formikProps.values.api_base
       : !!formikProps.values.api_key;
 
   const handleFetchModels = async (signal: AbortSignal) => {
-    // Only Ollama cloud accepts API key
     const apiBase = formikProps.values.api_key
       ? CLOUD_API_BASE
       : formikProps.values.api_base;
@@ -194,7 +192,6 @@ export default function OllamaModal({
       onSubmit={async (values, { setSubmitting, setStatus }) => {
         const submitValues = {
           ...values,
-          // Ollama Cloud is reached via a fixed base URL; the API key implies it.
           api_base: values.api_key ? CLOUD_API_BASE : values.api_base,
         };
 

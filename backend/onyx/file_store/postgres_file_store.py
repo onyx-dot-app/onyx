@@ -43,7 +43,7 @@ from onyx.utils.logger import setup_logger
 logger = setup_logger()
 
 POSTGRES_BUCKET_SENTINEL = "postgres"
-STREAM_CHUNK_SIZE = 8 * 1024 * 1024  # 8 MB
+STREAM_CHUNK_SIZE = 8 * 1024 * 1024
 
 
 def _get_raw_connection(db_session: Session) -> Psycopg2Connection:
@@ -99,7 +99,6 @@ class PostgresBackedFileStore(FileStore):
     """
 
     def initialize(self) -> None:
-        # Nothing to do — tables are created by Alembic migrations.
         pass
 
     def has_file(
@@ -138,8 +137,6 @@ class PostgresBackedFileStore(FileStore):
             try:
                 raw_conn = _get_raw_connection(session)
 
-                # Look up existing content so we can unlink the old
-                # Large Object after a successful overwrite.
                 existing = get_file_content_by_file_id_optional(
                     file_id=file_id, db_session=session
                 )
@@ -165,7 +162,6 @@ class PostgresBackedFileStore(FileStore):
                     db_session=session,
                 )
 
-                # Unlink the previous Large Object to avoid orphans
                 if old_oid is not None and old_oid != oid:
                     try:
                         _delete_large_object(raw_conn, old_oid)
@@ -178,8 +174,6 @@ class PostgresBackedFileStore(FileStore):
 
                 session.commit()
             except Exception:
-                # The Large Object belongs to the transaction, so the rollback
-                # drops it and leaves the connection idle.
                 session.rollback()
                 raise
 
@@ -233,7 +227,6 @@ class PostgresBackedFileStore(FileStore):
     ) -> None:
         with get_session_with_current_tenant_if_none(db_session) as session:
             try:
-                # Serializes with a concurrent rename of the same file.
                 file_record = get_filerecord_by_file_id_for_update(
                     file_id=file_id, db_session=session
                 )
@@ -299,7 +292,6 @@ class PostgresBackedFileStore(FileStore):
                     return False
                 file_metadata = cast(dict[Any, Any] | None, old_record.file_metadata)
 
-                # 1. Create the new file_record so the FK target exists
                 upsert_filerecord(
                     file_id=new_file_id,
                     display_name=old_record.display_name,
@@ -312,15 +304,12 @@ class PostgresBackedFileStore(FileStore):
                     file_size=old_record.file_size,
                 )
 
-                # 2. Move file_content in-place — the LO OID is never
-                #    shared between two rows.
                 transfer_file_content_file_id(
                     old_file_id=old_file_id,
                     new_file_id=new_file_id,
                     db_session=session,
                 )
 
-                # 3. Remove the now-orphaned old file_record
                 delete_filerecord_by_file_id(file_id=old_file_id, db_session=session)
 
                 session.commit()

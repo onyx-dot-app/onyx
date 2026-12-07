@@ -74,12 +74,10 @@ var (
 
 const stdinWriteTimeout = 30 * time.Second
 
-// kill reasons
 const (
 	killNone int32 = iota
 	killCancel
 	killDeadline
-	// The main process exited before any kill: later kills change nothing.
 	killExited
 )
 
@@ -92,9 +90,7 @@ type Execution struct {
 	StartedAt  time.Time
 	DeadlineAt time.Time
 
-	ready bool // guarded by Manager.mu: started, visible to Get
-	// evicting is guarded by Manager.mu: a Start drops this ended record once
-	// its own command has started.
+	ready    bool
 	evicting bool
 	cmd      *exec.Cmd
 	group    Group
@@ -102,11 +98,9 @@ type Execution struct {
 	// softSignals has bit 1<<sig set for each SIGINT or SIGTERM that Signal
 	// sent.
 	softSignals atomic.Uint32
-	// lastUsed is the UnixNano of the start or of the last Get.
-	lastUsed atomic.Int64
-	done     chan struct{}
-	// acct reports changes of the output memory to the Manager.
-	acct func(delta int64)
+	lastUsed    atomic.Int64
+	done        chan struct{}
+	acct        func(delta int64)
 
 	stdinMu sync.Mutex
 	stdin   *os.File
@@ -146,7 +140,6 @@ func (e *Execution) appendOut(s Stream, p []byte) {
 	}
 }
 
-// trimOut keeps at most n bytes of each stream. It returns the bytes freed.
 func (e *Execution) trimOut(n int) int64 {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -227,8 +220,6 @@ func (e *Execution) signal(sig syscall.Signal) error {
 	return e.group.Signal(sig)
 }
 
-// kill stops every process of the execution. The first reason wins. It does
-// nothing after the main process exited.
 func (e *Execution) kill(reason int32) error {
 	if !e.reason.CompareAndSwap(killNone, reason) && e.reason.Load() == killExited {
 		return nil

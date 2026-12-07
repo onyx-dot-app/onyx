@@ -486,9 +486,6 @@ class ApiKindHandler(IntegrationKindHandler):
             if action.path_template is not None
             and _openapi_path_matches(action.path_template, relative_path)
         ]
-        # As in OpenAPI, the path decides first, then the method. A concrete
-        # path wins over a templated one: the template with the most literal
-        # text wins.
         longest = max(
             (_literal_length(template) for _, template in path_matches), default=0
         )
@@ -542,7 +539,6 @@ class ApiKindHandler(IntegrationKindHandler):
             for key in sorted(invoked)
             if key in actions
         ]
-        # A document that names no root field could run any operation.
         if not invoked or not all(documents) or len(matched) < len(invoked):
             matched.append(
                 _other_request_action(

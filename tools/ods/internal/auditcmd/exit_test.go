@@ -10,8 +10,6 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/audit"
 )
 
-// exitHelperEnv selects the error a re-executed test binary passes to
-// exitOnError, because exitOnError ends the process.
 const exitHelperEnv = "AUDITCMD_EXIT_HELPER"
 
 func TestExitOnErrorHelper(t *testing.T) {
@@ -26,7 +24,7 @@ func TestExitOnErrorHelper(t *testing.T) {
 	case "command":
 		exitOnError(failf("Audit failed: %v", errors.New("boom")))
 	}
-	os.Exit(3) // exitOnError returned for an error
+	os.Exit(3)
 }
 
 func TestExitOnError(t *testing.T) {

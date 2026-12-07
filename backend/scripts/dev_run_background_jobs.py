@@ -148,10 +148,6 @@ def run_jobs() -> None:
         ("BEAT", cmd_beat),
     ]
 
-    # onyx isn't installed into the venv, and celery keeps the cwd on
-    # sys.path only transiently while importing the app. Spawn-context
-    # children (SimpleJobClient) inherit the worker's sys.path, so pin the
-    # backend dir via PYTHONPATH, mirroring the Dockerfile's PYTHONPATH=/app.
     _inherited_pythonpath = os.environ.get("PYTHONPATH")
     worker_env = {
         **os.environ,

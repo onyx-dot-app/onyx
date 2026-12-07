@@ -27,7 +27,6 @@ from onyx.server.manage.tracing.models import (
 from onyx.tracing import provider_config
 from shared_configs.enums import TracingProviderType
 
-# Handlers tolerate a None user (updated_by becomes null); cast to satisfy typing.
 _NO_USER = cast(User, None)
 
 

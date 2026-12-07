@@ -29,13 +29,6 @@ var ruleMessages = map[string]string{
 // "# public-safe: okay" does not silence a line.
 var allowMarker = regexp.MustCompile(`#\s*public-safe:\s*ok\s*$`)
 
-// suspect is a single pass over the file. Nothing else touches the bytes unless
-// this matches, which keeps the common case (a clean file) to one scan.
-//
-// Alternatives are ordered so the more specific pattern wins at a given
-// position; the matching group names the rule. RE2 has no lookaround, so
-// account_id takes a whole digit run and lets checkAccountID reject runs that
-// are not exactly 12 long -- the same thing Python's (?<!\d)\d{12}(?!\d) does.
 var suspect = regexp.MustCompile(
 	`(?P<access_key>\b(?:AKIA|ASIA)[0-9A-Z]{16}\b)` +
 		`|(?P<email>\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b)` +
@@ -66,13 +59,11 @@ func LintFile(path, display string) ([]Finding, error) {
 }
 
 func lintBytes(data []byte, display string) []Finding {
-	// Fast path: one scan, no allocation, and almost always the answer.
 	if !suspect.Match(data) {
 		return nil
 	}
 
 	var findings []Finding
-	// Matches come back in order, so line numbers only need a forward walk.
 	line, scanned := 1, 0
 
 	for _, m := range suspect.FindAllSubmatchIndex(data, -1) {
@@ -99,7 +90,6 @@ func lintBytes(data []byte, display string) []Finding {
 	return findings
 }
 
-// matchedRule names the alternative that fired. Group 0 is the whole match.
 func matchedRule(m []int) string {
 	names := suspect.SubexpNames()
 	for i := 1; i < len(names); i++ {
@@ -114,21 +104,18 @@ func matchedRule(m []int) string {
 func ruleApplies(rule string, value []byte) bool {
 	switch rule {
 	case RuleAccountID:
-		// A longer digit run is an id of some other kind, not an account id.
 		return len(value) == 12
 	case RuleCIDR:
 		p, err := netip.ParsePrefix(string(value))
 		if err != nil || !p.Addr().Is4() {
 			return false
 		}
-		// A private or reserved range is fine to ship; a routable one is not.
 		return !isPublishableCIDR(p)
 	default:
 		return true
 	}
 }
 
-// lineAt returns the whole line containing off, without copying the file.
 func lineAt(data []byte, off int) []byte {
 	start := bytes.LastIndexByte(data[:off], '\n') + 1
 	end := bytes.IndexByte(data[off:], '\n')

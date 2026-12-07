@@ -46,23 +46,19 @@ def configure_logging_for_evals(verbose: bool) -> None:
     if verbose:
         return
 
-    # Set environment variable for any future logger creation
     os.environ["LOG_LEVEL"] = "WARNING"
 
-    # Force WARNING level for root logger and its handlers
     root = logging.getLogger()
     root.setLevel(logging.WARNING)
     for handler in root.handlers:
         handler.setLevel(logging.WARNING)
 
-    # Force WARNING level for all existing loggers and their handlers
     for name in list(logging.Logger.manager.loggerDict.keys()):
         logger = logging.getLogger(name)
         logger.setLevel(logging.WARNING)
         for handler in logger.handlers:
             handler.setLevel(logging.WARNING)
 
-    # Set a basic config to ensure new loggers also use WARNING
     logging.basicConfig(level=logging.WARNING, force=True)
 
 
@@ -96,7 +92,6 @@ def run_local(
     configure_logging_for_evals(
         verbose=verbose,
     )
-    # Only setup tracing if not running in local-only mode
     if not local_only:
         setup_tracing()
 
@@ -109,7 +104,6 @@ def run_local(
         no_send_logs=no_send_logs,
     )
 
-    # Get the appropriate provider
     provider = get_provider(local_only=local_only)
 
     if remote_dataset_name:
@@ -200,7 +194,6 @@ def main() -> None:
 
     parser.add_argument("--verbose", action="store_true", help="Enable verbose output")
 
-    # Remote eval arguments
     parser.add_argument(
         "--base-url",
         type=str,

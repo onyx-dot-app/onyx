@@ -98,13 +98,10 @@ _PLACEMENT_LOCK_PREFIX = "sandbox_fc:place_lock:"
 PLACEMENT_LOCK_WAIT_SECONDS = SANDBOX_FC_AGENT_CREATE_TIMEOUT_SECONDS + 15
 _LOCK_LEASE_SECONDS = SANDBOX_FC_AGENT_CREATE_TIMEOUT_SECONDS + 30
 
-# Capacity reasons that are not agent ErrorReasons.
 REASON_NO_NODES = "NO_NODES"
 REASON_NODE_UNREACHABLE = "NODE_UNREACHABLE"
-# Create returned a VM that is not running (the agent keeps exited VMs).
 _REASON_VM_EXITED = "VM_EXITED"
 
-# Create failed for a node-local reason: another node may accept.
 _NEXT_NODE_REASONS: frozenset[HostAgentErrorReason] = frozenset(
     {
         HostAgentErrorReason.TEMPLATE_MISSING,
@@ -116,11 +113,9 @@ _NEXT_NODE_REASONS: frozenset[HostAgentErrorReason] = frozenset(
         HostAgentErrorReason.CAPACITY_VM_SLOTS,
         HostAgentErrorReason.VMM_FAILED,
         HostAgentErrorReason.NODE_DRAINING,
-        # The VM stopped or exited during Create.
         HostAgentErrorReason.VM_NOT_RUNNING,
     }
 )
-# Attempts per placement call: the first, and one after an unusable VM.
 _MAX_ATTEMPTS = 2
 
 
@@ -367,8 +362,6 @@ def _ensure_existing(
     next_attempt = max(request.attempt, record.attempt + 1)
     node = get_live_node(shared_cache, record.node_id, int(time.time()))
     if node is None:
-        # Dead node: start the next attempt elsewhere. The fenced record
-        # write replaces this record; a VM that reports again is an orphan.
         logger.warning(
             "sandbox_fc_record_node_dead sandbox=%s node=%s attempt=%d",
             request.sandbox_id,
@@ -385,7 +378,6 @@ def _ensure_existing(
     try:
         vms = client_factory.client(node.address).list_vms()
     except HostAgentError as e:
-        # A registered node that does not answer may still run the VM.
         raise capacity_unavailable_error([_refusal(node.node_id, e)]) from e
     vm = find_vm(vms, request.sandbox_id, record.generation)
     if vm is None or vm.attempt != record.attempt:
@@ -556,7 +548,6 @@ def _try_node(
     try:
         return _create_on(client_factory, request, node, info, key, lock)
     except GuestUnreachableError as e:
-        # The VM runs on this node: never start a second one elsewhere.
         raise capacity_unavailable_error(
             [
                 *refusals,
@@ -569,26 +560,19 @@ def _try_node(
         ) from e
     except HostAgentError as e:
         if e.reason is None:
-            # The VM may exist there; the reservation keeps the next
-            # placement on this node with this attempt.
             raise capacity_unavailable_error(
                 [*refusals, _refusal(node.node_id, e)]
             ) from e
         if e.reason is HostAgentErrorReason.STALE_ATTEMPT:
-            # The node already stopped this attempt (an orphan stop, or a
-            # Stop after a lost answer): the attempt is used up.
             raise _Unusable(node, e.reason.value, e.message, None) from e
         if e.reason in (
             HostAgentErrorReason.ATTEMPT_CONFLICT,
             HostAgentErrorReason.SANDBOX_IN_DOUBT,
         ):
-            # The node holds state for this sandbox: never place it on a
-            # second node.
             raise _conflict_error(
                 request.sandbox_id, node.node_id, e.reason.value
             ) from e
         if e.reason not in _NEXT_NODE_REASONS:
-            # Not a known refusal: the outcome is unknown.
             raise capacity_unavailable_error(
                 [*refusals, _refusal(node.node_id, e)]
             ) from e
@@ -616,8 +600,6 @@ def _place_new(
 ) -> PlacedVm | None:
     """None when every node refused (in `refusals`)."""
     if pinned is not None:
-        # The reserved node may run this attempt's VM: try it first and skip
-        # the free-memory ranking.
         lock.extend(_LOCK_LEASE_SECONDS + SANDBOX_FC_AGENT_RPC_TIMEOUT_SECONDS)
         infos = _node_infos(client_factory, [pinned], refusals)
         if not infos:
@@ -818,7 +800,6 @@ def place_sandbox_vm(
         )
         if existing is not None:
             return existing
-        # Also for a VM that replaces a stopped one.
         check_new_sandbox_start(
             request.tenant_id, request.sandbox_id, HarnessBackend.FIRECRACKER
         )
@@ -826,9 +807,6 @@ def place_sandbox_vm(
         reservation, pinned = _take_reservation(
             shared_cache, tenant_cache, request.sandbox_id, attempt
         )
-        # A placement writes its record before it releases its reservation.
-        # A record that is new since the check above belongs to a placement
-        # that ended meanwhile (only possible after a lock lease expired).
         record = get_sandbox_placement(tenant_cache, request.sandbox_id)
         if record is not None and record.attempt >= attempt:
             reservation.release(tenant_cache)
@@ -889,8 +867,6 @@ def place_sandbox_vm(
                     last_active=int(time.time()),
                 ),
             ):
-                # A newer record exists: this VM is an orphan with an older
-                # attempt, and its node's next report stops it.
                 reservation.release(tenant_cache)
                 raise _conflict_error(
                     request.sandbox_id, placed.node.node_id, "STALE_ATTEMPT"

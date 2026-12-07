@@ -11,8 +11,6 @@ import (
 	"time"
 )
 
-// trackedCategoryPrefix starts the Security tab category of every image audit
-// the deploy gate uploads, such as image-audit-sandbox.
 const trackedCategoryPrefix = "image-audit-"
 
 // FlagAge is how long a CVE stays open before the summary flags it.
@@ -200,7 +198,6 @@ func RenderTrackSummary(h History) string {
 	for image := range latest.Images {
 		images = append(images, image)
 	}
-	// Most open CVEs first, so the image the most come from leads.
 	sort.Slice(images, func(i, j int) bool {
 		a, b := latest.Images[images[i]], latest.Images[images[j]]
 		if a.Open != b.Open {
@@ -239,7 +236,6 @@ func RenderTrackSummary(h History) string {
 	return b.String()
 }
 
-// severityOrder lists the Security tab severities, worst first.
 var severityOrder = []string{"critical", "high", "medium", "low", "warning", "note", "error", "unknown"}
 
 func severityBreakdown(counts map[string]int) string {

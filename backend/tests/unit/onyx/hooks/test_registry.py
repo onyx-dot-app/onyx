@@ -34,7 +34,7 @@ def test_get_hook_point_spec_raises_for_unregistered(
 
 
 def test_validate_registry_passes() -> None:
-    validate_registry()  # should not raise with the real registry
+    validate_registry()
 
 
 def test_validate_registry_raises_for_incomplete(

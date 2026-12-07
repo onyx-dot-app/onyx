@@ -55,7 +55,6 @@ def test_protected_files_and_earlier_writes_stay_and_count() -> None:
         for entry in (_entry("offered", 4, 90), _entry("other", 2, 10))
     }
     protected = {"attachments/search/offered", "attachments/search/running"}
-    # The running write is not listed yet; it still holds its 4 bytes.
     writing = {"attachments/search/running": 4}
     evicted, fitting = _evictions(
         held, writing, [_write("a", 2), _write("b", 1)], protected
@@ -70,7 +69,6 @@ def test_no_write_that_fits_deletes_nothing() -> None:
 
 
 def test_a_rewritten_path_counts_once() -> None:
-    # A file whose listed copy has another size is replaced, not added.
     held = {"attachments/search/same": _entry("same", 3, 60)}
     protected = {"attachments/search/same"}
     assert _evictions(held, {}, [_write("same", 10)], protected) == (
@@ -111,7 +109,6 @@ def test_a_skipped_replacement_keeps_its_old_copy_under_the_cap(
     plan = _evictions(held, {}, [_write("small", 3), _write("new", 2)], protected)
     assert _folder_bytes(held, {}, plan) <= 10
     if replaced_protected:
-        # The old copy stays, so the new file does not fit.
         assert plan == ([], [])
     else:
         assert plan == (["attachments/search/small"], [_write("new", 2)])

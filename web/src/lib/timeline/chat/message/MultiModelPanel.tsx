@@ -107,8 +107,6 @@ export default function MultiModelPanel({
     !selectionDisabled &&
     !readOnly;
 
-  // Whole-card select. Interactive descendants keep their own behavior, and a
-  // click that ends a text selection never counts as a pick.
   const handleCardClick = useCallback(
     (e: React.MouseEvent) => {
       const target = e.target as HTMLElement;
@@ -149,7 +147,6 @@ export default function MultiModelPanel({
               </div>
             ) : undefined
           ) : (
-            // raw-ok: ContentAction rightChildren slot row, Section's inline gap/padding fight the px-2 chip alignment
             <div className="flex items-center gap-1 px-2">
               {isPreferred && (
                 <>
@@ -213,8 +210,6 @@ export default function MultiModelPanel({
     </>
   );
 
-  // The header holds its own buttons, so a selectable header stays a div with
-  // button semantics rather than a <button> wrapping a <button>.
   const header = canSelect ? (
     <div
       className={headerClassName}
@@ -232,10 +227,8 @@ export default function MultiModelPanel({
     <div className={headerClassName}>{headerContent}</div>
   );
 
-  // Narrow-carousel header row: prev/next model nav flanks the model pill.
   const headerWithNav =
     carouselPrev || carouselNext ? (
-      // raw-ok: nav row around a flex-1 min-w-0 pill slot, grow semantics no Section width preset can express
       <div className="flex items-center gap-1">
         {carouselPrev ? (
           <Button
@@ -249,7 +242,6 @@ export default function MultiModelPanel({
             })}
           />
         ) : null}
-        {/* raw-ok: flex-1 slot for the pill inside the nav row, no layout primitive exposes a bare grow wrapper */}
         <div className="flex-1 min-w-0">{header}</div>
         {carouselNext ? (
           <Button
@@ -271,7 +263,6 @@ export default function MultiModelPanel({
       header
     );
 
-  // Hidden/collapsed panel — just the header row
   if (isHidden) {
     return headerWithNav;
   }
@@ -285,8 +276,6 @@ export default function MultiModelPanel({
       )}
       onClick={canSelect ? handleCardClick : undefined}
     >
-      {/* Sticky keeps the model and select affordance in view while the
-          response scrolls. The solid backdrop stops body text showing through. */}
       <div className="sticky top-0 z-10 bg-background-neutral-00 rounded-12">
         {headerWithNav}
       </div>

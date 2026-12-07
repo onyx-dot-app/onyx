@@ -8,8 +8,6 @@ interface SuggestionsProps {
   onSelect: (message: string) => void;
 }
 
-// Full-width rows, one per starter (message only); tap = send. Two lines max so narrow-screen
-// prompts stay legible.
 export function Suggestions({ starters, onSelect }: SuggestionsProps) {
   if (starters.length === 0) return null;
 

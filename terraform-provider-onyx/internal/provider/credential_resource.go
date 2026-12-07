@@ -150,8 +150,6 @@ func (r *credentialResource) ConfigValidators(_ context.Context) []resource.Conf
 	}
 }
 
-// upsertFromModel builds the create/replace body. The payload is always taken
-// from configuration — the server copy is masked.
 func (r *credentialResource) upsertFromModel(ctx context.Context, model credentialResourceModel, credentialJSON jsontypes.Normalized, diags *diag.Diagnostics) (client.CredentialUpsert, bool) {
 	payload, ok := jsonObjectFromNormalized(credentialJSON, "credential_json", diags)
 	if !ok {
@@ -177,7 +175,6 @@ func (r *credentialResource) Create(ctx context.Context, req resource.CreateRequ
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	// Unset name stays unset server-side; resolve it before it reaches state.
 	if plan.Name.IsUnknown() {
 		plan.Name = types.StringNull()
 	}
@@ -228,8 +225,6 @@ func (r *credentialResource) Read(ctx context.Context, req resource.ReadRequest,
 	state.Name = types.StringPointerValue(remote.Name)
 	state.AdminPublic = types.BoolValue(remote.AdminPublic)
 	state.CuratorPublic = types.BoolValue(remote.CuratorPublic)
-	// credential_json and groups are carried forward: the API masks the
-	// payload and never returns group assignments.
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }
 
@@ -255,14 +250,9 @@ func (r *credentialResource) Update(ctx context.Context, req resource.UpdateRequ
 		return
 	}
 
-	// A write-only payload is invisible to the diff, so its rotation counter is
-	// the only evidence that it changed.
 	payloadChanged := !plan.CredentialJSON.Equal(state.CredentialJSON) ||
 		writeOnlyVersionChanged(plan.CredentialJSONWOVersion, state.CredentialJSONWOVersion)
 
-	// Two endpoints split the work: PATCH replaces the payload but ignores the
-	// name, PUT sets the name but only merges the payload. Replace first so
-	// the merge that follows is a no-op.
 	if payloadChanged {
 		if err := r.client.ReplaceCredentialJSON(ctx, id, upsert); err != nil {
 			resp.Diagnostics.AddError("Failed to update the Onyx credential payload", err.Error())
@@ -272,7 +262,6 @@ func (r *credentialResource) Update(ctx context.Context, req resource.UpdateRequ
 	if !plan.Name.Equal(state.Name) && !plan.Name.IsNull() {
 		if err := r.client.SetCredentialName(ctx, id, plan.Name.ValueString(), upsert.CredentialJSON); err != nil {
 			resp.Diagnostics.AddError("Failed to rename the Onyx credential", err.Error())
-			// The payload replacement above may have landed already.
 			resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 			return
 		}
@@ -295,7 +284,6 @@ func (r *credentialResource) Delete(ctx context.Context, req resource.DeleteRequ
 	}
 
 	if err := r.client.DeleteCredential(ctx, id); err != nil && !client.IsNotFound(err) {
-		// A missing credential errors as 400, not 404; probe so destroy isn't wedged.
 		if _, getErr := r.client.GetCredential(ctx, id); client.IsNotFound(getErr) {
 			return
 		}

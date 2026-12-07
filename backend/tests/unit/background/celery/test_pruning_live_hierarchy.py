@@ -66,8 +66,6 @@ def test_dated_listing_adds_the_ancestors_of_kept_documents(
     )
 
     assert live == {1, 2, 3, 4}
-    # Each parent once; a document with no parent adds no seed. Documents
-    # seed only for a source where a node can be a document.
     walk.assert_called_once_with(
         db_session=db_session,
         source=_SOURCE,

@@ -19,8 +19,6 @@ INTERNAL_SEARCH_TOOL = {
     },
 }
 
-# Code mode (CODE_MODE_ENABLED): retrieval tools are async functions inside
-# execute_code programs; the description lists their stubs.
 RUN_TOOL = {
     "type": "function",
     "function": {
@@ -63,7 +61,6 @@ WAIT_TOOL = {
     },
 }
 
-# The Claude shapes of the same operations (backend code_mode/shapes.py).
 CLAUDE_RUN_TOOL = {
     "type": "function",
     "function": {

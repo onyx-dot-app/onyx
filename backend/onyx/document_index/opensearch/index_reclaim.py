@@ -15,9 +15,7 @@ logger = setup_logger()
 
 
 class ReclaimOutcome(str, Enum):
-    # The index's data for this scope is fully gone; safe to finalize.
     COMPLETE = "complete"
-    # Docs still remain (a delete timed out / partially failed); retry next tick.
     INCOMPLETE = "incomplete"
 
 
@@ -48,9 +46,6 @@ def reclaim_index_data(index_name: str, tenant_state: TenantState) -> ReclaimOut
         tenant_query = {
             "query": {"term": {TENANT_ID_FIELD_NAME: {"value": tenant_state.tenant_id}}}
         }
-        # Bounded per call (max_docs) so a whale tenant can't run past the client HTTP
-        # timeout; the caller re-runs on INCOMPLETE. refresh=True so the count below
-        # sees the deletions (else it reads stale and falsely reports INCOMPLETE).
         deleted = client.delete_by_query(
             tenant_query, refresh=True, max_docs=OLD_INDEX_RECLAIM_DELETE_BATCH_SIZE
         )

@@ -99,9 +99,7 @@ export default function IntegrationConfigurationTab({
   >({});
   const [showErrors, setShowErrors] = useState(false);
   const [busy, setBusy] = useState(false);
-  // A schema import or introspection in flight; Save waits for it.
   const [loadingSchema, setLoadingSchema] = useState(false);
-  // A refused or failed import; Save would keep the old spec, so it waits.
   const [importError, setImportError] = useState<string | null>(null);
   const presets = useIntegrationPresets(integration.shape === "preset");
   const preset = presets.data?.find(
@@ -138,7 +136,6 @@ export default function IntegrationConfigurationTab({
     if (config.shape === "openapi") {
       if (isEqual(rest, savedRest)) return undefined;
       const base = restBaseUrl(rest.baseUrl);
-      // Blank lines would remove every action; a migrated app may have none.
       if (!base || (endpointsRequired && !rest.endpoints.trim())) return null;
       return {
         shape: "openapi",
@@ -187,19 +184,15 @@ export default function IntegrationConfigurationTab({
       const update: IntegrationUpdate = {
         users_can_save_always_allow: alwaysAllow,
       };
-      // The sign-in fields replace the stored ones, so send them only on a
-      // change.
       if (signInChanged) Object.assign(update, signInPayload(signIn));
       if (config) update.config = config;
       const saved = await updateIntegration(integration.id, update);
-      // The response leaves out secrets and gives the schema as stored.
       setSignIn(signInDraftFromDetail(saved));
       if (saved.config.shape === "openapi")
         setRest(restDraftFrom(saved.config));
       if (saved.config.shape === "graphql") setGraphql(saved.config);
       setPresetCredentials({});
       toast.success(t("saved"));
-      // A new schema or server syncs the actions again.
       if (config)
         await mutate(SWR_KEYS.adminIntegrationActions(integration.id));
       await refresh();
@@ -427,7 +420,6 @@ export default function IntegrationConfigurationTab({
               height="auto"
             >
               {integration.auth_method === "client_credentials" ? (
-                // Onyx gets the token itself; this asks for a new one now.
                 <Button
                   prominence={
                     organizationState === "connected" ? "secondary" : "primary"

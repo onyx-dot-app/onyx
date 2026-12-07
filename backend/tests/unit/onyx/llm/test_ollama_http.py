@@ -97,8 +97,6 @@ def test_final_answer_keeps_tools_and_evidence(
     assert not result.tool_calls
     assert len(sent) == 1
     body = sent[0]
-    # Ollama has no tool choice, so the chat route offers the declared tools.
-    # LiteLLM's generate route does not support tools on any step.
     expected_tools = (
         [
             {

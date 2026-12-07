@@ -29,8 +29,6 @@ describe("the model the form loads with", () => {
     const resolved = resolveModelForApply(seeded);
 
     expect(resolved?.providerName).toBe(EmbeddingProviderName.AZURE);
-    // The OpenAI registry entry of the same name is 3072 — sending it would
-    // build the new index at the wrong width.
     expect(resolved?.model.modelDim).toBe(1536);
   });
 
@@ -58,8 +56,6 @@ describe("the model the form loads with", () => {
 
     const resolved = resolveModelForApply(seeded);
 
-    // Self-hosted rows carry no provider, so the name picks the bucket. That is safe
-    // here because the bucket only chooses an icon and a heading.
     expect(resolved?.providerName).toBe(EmbeddingProviderName.NOMIC);
     expect(resolved?.model.modelDim).toBe(768);
   });
@@ -107,7 +103,6 @@ describe("comparing one selection to another", () => {
   );
 
   it("treats a rebuilt but identical selection as unchanged", () => {
-    // The settings query revalidates and the memo hands back a fresh object.
     const rebuilt = savedModelSelection(
       deployment("my-deployment"),
       EmbeddingProviderName.AZURE

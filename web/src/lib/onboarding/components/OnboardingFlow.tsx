@@ -50,7 +50,6 @@ const OnboardingFlowInner = ({
 }: OnboardingFlowProps) => {
   const { user } = useUser();
 
-  // One step shows at a time. The swap direction follows the step order.
   const [lastStep, setLastStep] = useState(onboardingState.currentStep);
   const [direction, setDirection] = useState<PresenceSwapDirection>("forward");
   if (onboardingState.currentStep !== lastStep) {
@@ -63,8 +62,6 @@ const OnboardingFlowInner = ({
     setLastStep(onboardingState.currentStep);
   }
 
-  // The parent decides when the flow shows, and keeps it rendered while it
-  // animates out.
   if (!user) return null;
 
   return (
@@ -78,8 +75,6 @@ const OnboardingFlowInner = ({
         handleHideOnboarding={handleHideOnboarding}
         handleFinishOnboarding={handleFinishOnboarding}
       />
-      {/* Mounted from Welcome on (with no content), so the first step
-          also opens its height and fades in. */}
       <Presence.Swap
         swapKey={onboardingState.currentStep}
         direction={direction}

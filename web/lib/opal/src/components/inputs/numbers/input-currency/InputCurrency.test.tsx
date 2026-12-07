@@ -1,10 +1,6 @@
 import { render, screen, setupUser } from "@tests/setup/test-utils";
 import { Button, InputCurrency, getCurrencyParts } from "@opal/components";
 
-// ---------------------------------------------------------------------------
-// Display
-// ---------------------------------------------------------------------------
-
 describe("display", () => {
   it("pads to the currency's decimals and keeps sub-cent digits", () => {
     const { rerender } = render(
@@ -96,12 +92,10 @@ describe("display", () => {
         placeholder="No cost limit"
       />
     );
-    // The visible copy; a hidden copy describes the whole segment.
     const shown = screen
       .getAllByText("No cost limit")
       .find((element) => !element.closest("[hidden]"));
     if (!shown) throw new Error("placeholder not shown");
-    // Inert, so a link in a rich placeholder never takes focus.
     expect(shown.closest("[inert]")).not.toBeNull();
     await user.click(shown);
     expect(screen.getByLabelText("Whole amount")).toHaveFocus();
@@ -135,7 +129,6 @@ describe("display", () => {
     expect(screen.getByLabelText("Whole amount")).toHaveValue("1");
     expect(screen.queryByLabelText("Fractional amount")).toBeNull();
 
-    // The hidden ".25" no longer counts toward the amount.
     await user.clear(screen.getByLabelText("Whole amount"));
     await user.type(screen.getByLabelText("Whole amount"), "2");
     expect(onChange).toHaveBeenLastCalledWith(2);
@@ -147,10 +140,6 @@ describe("display", () => {
     expect(screen.queryByLabelText("Fractional amount")).toBeNull();
   });
 });
-
-// ---------------------------------------------------------------------------
-// Typing and committing
-// ---------------------------------------------------------------------------
 
 describe("typing", () => {
   it("jumps to the fraction on '.' and commits on Enter", async () => {
@@ -225,7 +214,6 @@ describe("typing", () => {
       const fraction =
         screen.getByLabelText<HTMLInputElement>("Fractional amount");
       expect(fraction).toHaveFocus();
-      // The caret sits just after the separator, ahead of the moved digits.
       expect(fraction.selectionStart).toBe(0);
       expect(onChange).toHaveBeenLastCalledWith(1.234);
     });
@@ -303,10 +291,6 @@ describe("typing", () => {
     expect(onChange).toHaveBeenCalledWith(null);
   });
 });
-
-// ---------------------------------------------------------------------------
-// Pasting
-// ---------------------------------------------------------------------------
 
 describe("pasting", () => {
   function renderEmpty() {
@@ -391,10 +375,6 @@ describe("pasting", () => {
     expect(fields.whole).toHaveFocus();
   });
 });
-
-// ---------------------------------------------------------------------------
-// getCurrencyParts
-// ---------------------------------------------------------------------------
 
 describe("getCurrencyParts", () => {
   it("reads symbol side and separator from the locale", () => {

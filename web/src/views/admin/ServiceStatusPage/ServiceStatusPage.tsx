@@ -24,7 +24,6 @@ import PanelPageBody from "@/views/admin/connectors/shared/PanelPageBody";
 
 const route = ADMIN_ROUTES.SERVICE_STATUS;
 
-// PanelPageBody's stack point (51rem of page-body content) and panel width.
 const PANEL_BESIDE = "@min-[51rem]:w-100 @min-[51rem]:shrink-0";
 
 export default function ServiceStatusPage() {
@@ -33,21 +32,17 @@ export default function ServiceStatusPage() {
   const { data, error, mutate } = useClusterStatus();
   const { mutate: mutateSwr } = useSWRConfig();
   const [refreshing, setRefreshing] = useState(false);
-  // Unset until the admin toggles it: the panel then shows when an issue
-  // shows, not counting dismissed warnings.
   const [panelOpen, setPanelOpen] = useState<boolean | null>(null);
   const showPanel = panelOpen ?? (data ? hasVisibleIssues(data.issues) : false);
 
   async function refresh() {
     setRefreshing(true);
     try {
-      // The charts card fetches its own data; refresh it with the cluster.
       await Promise.all([
         mutate(refreshClusterStatus(), { revalidate: false }),
         mutateSwr(SWR_KEYS.serviceStatusSearches),
       ]);
     } catch {
-      // The last result stays on the page.
       toast.error(t("page.refreshFailed"));
     } finally {
       setRefreshing(false);
@@ -59,7 +54,6 @@ export default function ServiceStatusPage() {
       width="xl"
       narrowGutters
       loading={!data && !error}
-      // A failed background read keeps the last status on the page.
       error={error && !data ? t("page.loadFailed") : false}
     >
       <SettingsLayouts.Header
@@ -80,17 +74,11 @@ export default function ServiceStatusPage() {
         ]}
       />
       {!data ? (
-        // Shows the loader, or the error when the first read fails.
         <SettingsLayouts.Body />
       ) : (
-        // The layout Indexing Status uses: the column, and the panel beside it
-        // from 816px of content and under it below.
         <PanelPageBody
           panel={
             showPanel && (
-              // Beside the column, the panel's 400px width from PanelPageBody's
-              // stack point; stacked, the full width. It is a short card, so
-              // it does not stretch or scroll like the Activities panel.
               <Section
                 alignItems="stretch"
                 width="full"
@@ -124,7 +112,6 @@ export default function ServiceStatusPage() {
             </Section>
             <ClusterSummaryCard />
             <SearchActivityCard />
-            {/* With the gaps on each side, 24px above each list, as in the design. */}
             <Spacer rem={0.5} />
             <DataNodesList />
             <Spacer rem={0.5} />

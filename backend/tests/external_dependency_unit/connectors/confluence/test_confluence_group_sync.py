@@ -132,7 +132,6 @@ def test_confluence_group_sync(
     )
     db_session.add(credential)
     db_session.flush()
-    # Expire the credential so it reloads from DB with SensitiveValue wrapper
     db_session.expire(credential)
 
     cc_pair = ConnectorCredentialPair(
@@ -156,7 +155,6 @@ def test_confluence_group_sync(
     expected_groups = {group.id: group for group in _EXPECTED_CONFLUENCE_GROUPS}
     actual_groups: dict[str, ExternalUserGroupSet] = {}
     for group in group_sync_iter:
-        # The test site reads clean, so no user may be skipped.
         assert isinstance(group, ExternalUserGroup)
         actual_groups[group.id] = ExternalUserGroupSet.from_model(
             external_user_group=group

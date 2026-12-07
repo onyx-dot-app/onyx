@@ -84,11 +84,7 @@ from shared_configs.contextvars import get_current_tenant_id
 logger = setup_logger()
 
 _ENQUEUE_MARGIN_SECONDS = 60
-# How long a draft start waits for a concurrent start of the same draft key.
 _DRAFT_START_LOCK_WAIT_SECONDS = 10
-# A manual run replaces a live run older than this. Double clicks and other
-# tabs re-trigger within seconds; a Re-run minutes later asks for a fresh run,
-# e.g. of a run a worker restart left behind.
 _MANUAL_RERUN_REPLACES_AFTER = timedelta(minutes=5)
 
 
@@ -258,7 +254,6 @@ class _PlannedDraft(BaseModel):
     model_config = ConfigDict(strict=True, frozen=True, arbitrary_types_allowed=True)
 
     form_state: SkipValidation[FormState[Any]]
-    # None for a config-less create form: config-reading checks wait.
     connector_specific_config: dict[str, Any] | None
     checks: list[tuple[CapabilityCheck[Any], DraftCheckState]]
 
@@ -428,7 +423,6 @@ def start_draft_capability_check_run(
         user=user,
         credential=credential,
         source=source,
-        # The values the task runs on.
         connector_specific_config=(
             form_state.values if connector_specific_config is not None else None
         ),
@@ -444,13 +438,10 @@ def start_draft_capability_check_run(
         set(actions.check_ids) if actions.check_ids is not None else None
     )
     skip_ids = set(actions.skip_check_ids)
-    # A run of chosen checks keeps the other results of the latest run.
     prior = load_latest_draft_run(user_id, draft_key) if run_ids is not None else None
     checks: list[DraftCheckState] = []
     result_cache_keys: dict[str, str] = {}
-    # Saved once this run is the latest, see ``cache_run_result``.
     user_skips: list[tuple[str, DraftCheckState]] = []
-    # Checks this run does not skip: their earlier skip no longer holds.
     unskipped_keys: list[str] = []
     for check, check_state in plan.checks:
         checks.append(check_state)
@@ -501,7 +492,6 @@ def start_draft_capability_check_run(
         unknown_fields=sorted(form_state.unknown),
         checks=checks,
     )
-    # A reused result after a skipped or failed dependency is "Not run".
     stop_blocked_draft_checks(snapshot, [check for check, _ in plan.checks])
     run = StoredDraftRun(
         user_id=user_id,
@@ -511,8 +501,6 @@ def start_draft_capability_check_run(
         pair_scope=pair_scope,
     )
     if has_pending:
-        # The task can wait in the queue this long, plus a margin for the
-        # enqueue itself.
         run.renew_lease(DRAFT_RUN_QUEUE_EXPIRY_SECONDS + _ENQUEUE_MARGIN_SECONDS)
     start_lock = draft_run_start_lock(user_id, draft_key)
     if not start_lock.acquire(blocking_timeout=_DRAFT_START_LOCK_WAIT_SECONDS):
@@ -536,8 +524,6 @@ def start_draft_capability_check_run(
             OnyxCeleryTask.RUN_DRAFT_CAPABILITY_CHECKS,
             kwargs={
                 "run_id": str(run.snapshot.run_id),
-                # The validated values, so the task runs on the config that
-                # the result cache keys hash.
                 "connector_specific_config": (
                     to_jsonable_python(form_state.values)
                     if connector_specific_config is not None
@@ -547,7 +533,6 @@ def start_draft_capability_check_run(
             },
             queue=OnyxCeleryQueues.CAPABILITY_CHECKS_DRAFT,
             priority=OnyxCeleryPriority.HIGH,
-            # The run's lease runs out then, so a later start is useless.
             expires=DRAFT_RUN_QUEUE_EXPIRY_SECONDS,
         )
     except Exception as e:

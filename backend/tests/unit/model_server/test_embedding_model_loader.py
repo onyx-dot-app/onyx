@@ -41,9 +41,6 @@ def _fake_model(dim: int) -> MagicMock:
     return model
 
 
-# ---- Registry models ----
-
-
 @pytest.mark.parametrize(
     ("cuda", "mps", "model_kwargs"),
     [
@@ -106,7 +103,6 @@ def test_registry_model_with_unusable_output_is_rejected(
     [
         ("nomic-ai/nomic-embed-text-v1", True),
         ("my-org/custom-model", False),
-        # Only the exact registry name gets the registry load.
         ("IBM-Granite/granite-embedding-97m-multilingual-r2", False),
     ],
 )
@@ -165,11 +161,7 @@ def test_voyage_loader_adds_bidirectional_projection(tmp_path: Path) -> None:
     assert projection.linear.bias is None
     assert isinstance(projection.activation_function, torch.nn.Identity)
     assert torch.equal(projection.linear.weight.detach(), weight)
-    # The dimension check ran on the final model.
     final.encode.assert_called_once()
-
-
-# ---- Local-first resolution ----
 
 
 @pytest.mark.parametrize(
@@ -212,9 +204,7 @@ def test_load_local_first_raises_real_errors() -> None:
 @pytest.mark.parametrize(
     ("cached", "expected_error"),
     [
-        # The online retry reads the same cached files, so its error is the real one.
         (True, RuntimeError),
-        # Air-gapped hosts get a clear error, not huggingface_hub's retry noise.
         (False, EmbeddingModelLoadError),
     ],
 )
@@ -232,7 +222,6 @@ def test_load_local_first_online_failure(
     ):
         loader._load_local_first("org/model", None, load)
 
-    # EmbeddingModelLoadError is a RuntimeError, so compare the exact type.
     assert type(exc_info.value) is expected_error
     if not cached:
         assert "org/model is not in the model server's Hugging Face cache" in str(
@@ -276,9 +265,7 @@ def hub_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 def test_modules_json_is_cached(hub_cache: Path) -> None:
     _make_hub_cache(hub_cache, "org/st-model", _SHA_A, ["modules.json"], ref_main=True)
-    # A snapshot at a pinned revision with no refs/main, like the image bake.
     _make_hub_cache(hub_cache, "org/pinned", _SHA_B, ["modules.json"], ref_main=False)
-    # config.json and weights cached (e.g. by transformers) but no modules.json.
     _make_hub_cache(
         hub_cache,
         "org/partial",
@@ -286,7 +273,6 @@ def test_modules_json_is_cached(hub_cache: Path) -> None:
         ["config.json", "model.safetensors"],
         ref_main=True,
     )
-    # A plain transformers model: the cache records that modules.json is absent.
     _make_hub_cache(
         hub_cache,
         "org/plain-hf",
@@ -300,5 +286,4 @@ def test_modules_json_is_cached(hub_cache: Path) -> None:
     assert loader._modules_json_is_cached("org/pinned", _SHA_B) is True
     assert loader._modules_json_is_cached("org/partial", None) is False
     assert loader._modules_json_is_cached("org/plain-hf", None) is True
-    # A local directory is not a repo id. sentence-transformers reads it directly.
     assert loader._modules_json_is_cached("/models/my-model", None) is False

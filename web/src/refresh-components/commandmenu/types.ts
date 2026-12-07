@@ -1,9 +1,5 @@
 import type { IconProps } from "@opal/types";
 
-// =============================================================================
-// Filter Object (for header display)
-// =============================================================================
-
 /**
  * Filter object for CommandMenu header
  */
@@ -63,7 +59,7 @@ export interface CommandMenuFilterProps {
    */
   value: string;
   children: string;
-  isApplied?: boolean; // When true, renders as non-interactive group label
+  isApplied?: boolean;
   onSelect?: () => void;
 }
 
@@ -80,7 +76,7 @@ export interface CommandMenuItemProps {
   icon?: React.FunctionComponent<IconProps>;
   rightContent?:
     | React.ReactNode
-    | ((params: { isHighlighted: boolean }) => React.ReactNode); // For timestamps, badges, etc.
+    | ((params: { isHighlighted: boolean }) => React.ReactNode);
   onSelect?: (value: string) => void;
   children: React.ReactNode;
 }
@@ -96,7 +92,7 @@ export interface CommandMenuActionProps {
    */
   value: string;
   icon?: React.FunctionComponent<IconProps>;
-  shortcut?: string; // Keyboard shortcut like "⌘N", "⌘P"
+  shortcut?: string;
   onSelect?: (value: string) => void;
   children: React.ReactNode;
   /**
@@ -127,12 +123,10 @@ export interface CommandMenuFooterActionProps {
  * Uses centralized control with callback registry - items are "dumb" renderers
  */
 export interface CommandMenuContextValue {
-  // State
   highlightedValue: string | null;
   highlightedItemType: "filter" | "item" | "action" | null;
   isKeyboardNav: boolean;
 
-  // Registration (items call on mount with their callback)
   registerItem: (
     value: string,
     onSelect: () => void,
@@ -141,12 +135,10 @@ export interface CommandMenuContextValue {
   ) => void;
   unregisterItem: (value: string) => void;
 
-  // Mouse interaction (items call on events - centralized in root)
   onItemMouseEnter: (value: string) => void;
   onItemMouseMove: (value: string) => void;
   onItemClick: (value: string) => void;
   onListMouseLeave: () => void;
 
-  // Keyboard handler (Content attaches this to DialogPrimitive.Content)
   handleKeyDown: (e: React.KeyboardEvent) => void;
 }

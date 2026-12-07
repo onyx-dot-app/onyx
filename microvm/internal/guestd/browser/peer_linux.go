@@ -7,7 +7,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// checkPeerUID fails unless the peer of the unix conn c runs as uid.
 func checkPeerUID(c net.Conn, uid uint32) error {
 	uc, ok := c.(*net.UnixConn)
 	if !ok {

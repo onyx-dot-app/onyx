@@ -31,7 +31,6 @@ func TestFormatFileRewritesUnformattedSource(t *testing.T) {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 
-	// Formatting is idempotent, so a second run reports no change.
 	res, err = FormatFile(path, true)
 	if err != nil {
 		t.Fatal(err)

@@ -29,7 +29,6 @@ test("a closed panel is inert, and closing returns focus to its opener", () => {
   opener.focus();
   rerender(<View open onClose={onClose} />);
   expect(inside.closest("[inert]")).toBeNull();
-  // Opening moves focus into the panel.
   expect(inside.closest("[tabindex='-1']")).toBe(document.activeElement);
 
   fireEvent.keyDown(inside, { key: "Escape" });
@@ -52,7 +51,6 @@ test("closing returns focus to the element outside that last switched the panel"
   rerender(<View open onClose={onClose} shows="sources" />);
   switcher.focus();
   rerender(<View open onClose={onClose} shows="files" />);
-  // A switch from inside the panel keeps the element outside that switched it
   inside.focus();
   rerender(<View open onClose={onClose} shows="file:report" />);
 
@@ -65,8 +63,6 @@ test("Escape closes an open preview first, and the panel on the next press", () 
   render(<View open onClose={onClose} />);
   const inside = screen.getByText("Inside");
 
-  // A preview dialog that the panel opened. Focus stays on the card in the
-  // panel, and the dialog closes on Escape before the event bubbles.
   const preview = document.createElement("div");
   preview.setAttribute("role", "dialog");
   Object.defineProperty(preview, "getClientRects", {
@@ -105,21 +101,17 @@ test("a panel without a reserve slides open and shut", () => {
     </ChatSidePanel>
   );
   expect(animates()).toBe(true);
-  // jsdom has no TransitionEvent
   const endTransition = (target: Element) => {
     const event = new Event("transitionend", { bubbles: true });
     Object.defineProperty(event, "propertyName", { value: "width" });
     fireEvent(target, event);
   };
-  // A child's transition does not end the panel's slide
   endTransition(screen.getByText("Inside"));
   expect(animates()).toBe(true);
   endTransition(panel);
   expect(animates()).toBe(false);
 });
 
-// A slide beside the page would lay out the page and the panel's content
-// again on each frame
 test("a panel with a reserve opens, closes and changes shape in one frame", () => {
   const Panel = ({
     open,
@@ -144,8 +136,6 @@ test("a panel with a reserve opens, closes and changes shape in one frame", () =
   );
   const panel = screen.getByText("Inside").parentElement!;
   const reserve = panel.parentElement!;
-  // A duration alone animates every property: CSS transition-property
-  // defaults to `all`
   const animates = (element: Element) =>
     [...element.classList].some((name) =>
       /^(transition|duration-|ease-)/.test(name)

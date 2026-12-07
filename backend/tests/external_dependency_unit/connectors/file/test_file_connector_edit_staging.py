@@ -75,7 +75,6 @@ def test_connector_uploads_record_a_content_hash(
         _sha256(_A),
         _sha256(_B),
     ]
-    # The stream was read back to its start before saving.
     assert get_default_file_store().read_file(uploaded.file_paths[0]).read() == _A
 
     user_record = get_filerecord_by_file_id_optional(
@@ -100,7 +99,6 @@ def test_staging_marks_new_files_and_reuses_current_ones(
     new_b = staged.file_paths[1]
     assert staged.file_names == ["a.txt", "b.txt"]
     assert staged.zip_metadata_file_id is None
-    # The duplicate upload of a.txt was deleted.
     assert staged_file_ids(db_session, file_pair.pair.id) == {new_b}
     assert get_stored_file_facts(db_session, [new_b])[new_b].content_sha256 == (
         _sha256(_B)
@@ -127,7 +125,6 @@ def test_staging_merges_zip_metadata_into_the_current_metadata(
         "a.txt": {"filename": "a.txt", "title": "A"},
         "b.txt": {"filename": "b.txt", "title": "B"},
     }
-    # Only the merged metadata file and b.txt stay staged.
     assert staged_file_ids(db_session, file_pair.pair.id) == {
         staged.file_paths[0],
         staged.zip_metadata_file_id,
@@ -152,7 +149,6 @@ def test_staging_rejects_a_zip_when_the_current_metadata_cannot_be_read(
         )
 
     assert exc.value.error_code == OnyxErrorCode.INVALID_INPUT
-    # It fails before it stages the upload.
     assert staged_file_ids(db_session, file_pair.pair.id) == set()
 
 
@@ -200,11 +196,9 @@ def test_staged_files_expire(
     _age(db_session, late, timedelta(days=1, hours=1))
     _age(db_session, expired, timedelta(days=2, hours=2))
 
-    # A day after the upload, a plan can no longer use the file ...
     ensure_files_staged_for_edit(db_session, file_pair.pair.id, [fresh])
     with pytest.raises(OnyxError):
         ensure_files_staged_for_edit(db_session, file_pair.pair.id, [late])
-    # ... but a plan made before then can still claim it.
     claim_staged_files__no_commit(
         db_session,
         file_pair.pair.id,
@@ -222,5 +216,4 @@ def test_staged_files_expire(
         for file_id in staged.file_paths
         if get_filerecord_by_file_id_optional(file_id, db_session) is not None
     }
-    # Only the expired, unclaimed file is deleted.
     assert remaining == {fresh, late, claimed}

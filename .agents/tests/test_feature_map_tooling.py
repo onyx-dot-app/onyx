@@ -17,7 +17,6 @@ _MAP_DIR = Path(__file__).resolve().parents[2] / ".agents/feature-map"
 
 
 def _load(name: str) -> ModuleType:
-    # `stale_docs` imports its sibling `check_feature_map`, as it does when run as a script.
     if str(_MAP_DIR) not in sys.path:
         sys.path.insert(0, str(_MAP_DIR))
     spec = importlib.util.spec_from_file_location(name, _MAP_DIR / f"{name}.py")
@@ -449,7 +448,6 @@ def test_symbol_citation_matches_only_a_change_to_that_symbol(
     runner.write_text("class ToolRunner:\n    def run(self):\n        return 1\n")
     text = _reminder(fmap, ["backend/onyx/tools/tool_runner.py"])
     assert "Read: Contracts and traps: `first-wins`" in _entry(text, "citations")
-    # Documents with a symbol match come first.
     assert text.index("- citations ") < text.index("- tools-framework ")
 
 
@@ -524,7 +522,6 @@ def test_brief_gives_size_and_branch_growth(fmap: FixtureMap, renamed: bool) -> 
 
 def test_ownership_alone_does_not_brief(fmap: FixtureMap) -> None:
     runner = fmap.root / "backend/onyx/tools/tool_runner.py"
-    # A change outside the cited `ToolRunner.run`.
     runner.write_text("import os\n\n" + _CODE["backend/onyx/tools/tool_runner.py"])
     assert _reminder(fmap, ["backend/onyx/tools/tool_runner.py"]) == ""
     text = _reminder(
@@ -626,12 +623,10 @@ def test_symbols_come_from_uncommitted_edits_before_branch_commits(
         "class ToolRunner:\n    def run(self):\n        return 1\n"
     )
     _git(fmap.root, "commit", "-qam", "change run")
-    # Committed on the branch: compared with the branch base.
     assert "`first-wins`" in _reminder(fmap, [runner])
     (fmap.root / runner).write_text(
         "import os\n\nclass ToolRunner:\n    def run(self):\n        return 1\n"
     )
-    # Uncommitted: only this edit counts, and it is outside `run`.
     assert "- citations " not in _reminder(fmap, [runner])
 
 
@@ -655,7 +650,6 @@ def test_brief_names_each_key_once_per_session(
     assert "Not mapped" in first
     assert stale_docs.reminder_text(changed, "s1", fmap.map_dir, fmap.root) == ""
 
-    # A later change to another contract of the same document is still briefed.
     runner.write_text(_RUN_CHANGED + stop.replace("pass", "return 2"))
     second = stale_docs.reminder_text(changed, "s1", fmap.map_dir, fmap.root)
     entry = _entry(second, "tools-framework")
@@ -701,7 +695,6 @@ def test_enclosing_names() -> None:
     assert names(python, {5}, "python") == {"Model", "Model.column"}
     assert names(python, {8}, "python") == {"Model", "Model.run"}
     assert names(python, {2}, "python") == set()
-    # An attribute target binds no name; unpacking binds each name.
     assert names("settings.LIMIT = 1\nA, *B = 1, 2\n", {1, 2}, "python") == {"A", "B"}
     typescript = (
         "export class Store {\n"
@@ -718,7 +711,6 @@ def test_enclosing_names() -> None:
         "}\n"
     )
     assert names(typescript, {4}, "typescript") == {"Store", "Store.load"}
-    # A function-valued local is a definition; a multiline signature opens one.
     assert names(typescript, {11}, "typescript") == {"useThing", "useThing.local"}
     multiline = "class A {\n  run(\n    id: string,\n  ): void {\n    go();\n  }\n}\n"
     assert names(multiline, {5}, "typescript") == {"A", "A.run"}
@@ -747,7 +739,6 @@ def test_pr_lists_documents_the_pr_edited(fmap: FixtureMap) -> None:
     assert "edited in this PR" in entry
     assert "`unresolved-silent`" in entry
     assert "Owns:" not in entry
-    # The turn brief skips the same document.
     assert "- citations " not in _reminder(
         fmap, [_UTILS, f".agents/feature-map/{_CIT}"]
     )
@@ -853,7 +844,6 @@ def test_brief_shows_every_key_and_file_and_records_only_those(
     assert all(f"`rule-{n}`" in entry for n in range(3, 11)), entry
     assert "more)" not in first
     assert all(path in first for path in new_files)
-    # Everything was printed, so nothing is left to name again.
     assert stale_docs.reminder_text(changed, "s1", fmap.map_dir, fmap.root) == ""
 
 
@@ -922,7 +912,6 @@ def test_symbols_compare_with_the_turn_base(fmap: FixtureMap) -> None:
     (fmap.root / runner).write_text(_RUN_CHANGED)
     _git(fmap.root, "commit", "-qam", "change run")
     (fmap.root / runner).write_text("import os\n\n" + _RUN_CHANGED)
-    # Without the turn base, only the uncommitted edit outside `run` counts.
     assert "- citations " not in _reminder(fmap, [runner])
     text = stale_docs.reminder_text(
         [runner], None, fmap.map_dir, fmap.root, base=turn_base
@@ -1112,10 +1101,8 @@ def test_cited_resolves_a_dynamic_route(fmap: FixtureMap) -> None:
         (_DYNAMIC_ROUTE, False),
         ("app/tasks/[id]/", False),
         ("web/src/app/tasks/[idd]/page.tsx", True),
-        # A shortened path under a documented root is checked too.
         ("app/tasks/[idd]/page.tsx", True),
         ("web/src/app/[...path]/route.ts", True),
-        # Placeholders that match nothing are not paths.
         ("connectors/<source>/", False),
         ("web/src/app/{slug}/page.tsx", False),
         ("backend/onyx/...", False),
@@ -1143,10 +1130,8 @@ def test_start_blob_excludes_edits_made_before_the_turn(
     _git(fmap.root, "add", ".")
     _git(fmap.root, "commit", "-qm", "two functions")
     base = _git(fmap.root, "rev-parse", "HEAD")
-    # Before the turn: an edit to the cited `update_mapping`.
     source.write_text(_TWO_FUNCTIONS.replace("pass", "return 1", 1))
     blob = _git(fmap.root, "hash-object", "-w", "--", rel)
-    # The turn edits `other` only.
     source.write_text(source.read_text().replace("    pass\n", "    return 2\n"))
     start_blobs = {rel: blob} if dirty_at_start else {}
     text = stale_docs.reminder_text(

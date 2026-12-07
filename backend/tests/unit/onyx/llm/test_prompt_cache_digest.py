@@ -32,7 +32,6 @@ def _request(
 ) -> GenerationRequest:
     messages: list[Message] = [
         SystemMessage(content="You are Onyx.", cacheable=True),
-        # Project and agent instructions: a user message before the conversation.
         UserMessage(content=instructions, cacheable=True),
         UserMessage(id="question", content="Prepare the plan.", cacheable=True),
         AssistantMessage(
@@ -52,7 +51,6 @@ def _request(
 def test_digest_follows_the_cached_head_of_the_request() -> None:
     digest = prompt_cache_digest(_request(), CONFIG)
 
-    # Instructions before the conversation change the cached prefix.
     assert prompt_cache_digest(_request("Write for finance."), CONFIG) != digest
     assert (
         prompt_cache_digest(_request(allowed_tool_names=frozenset({"search"})), CONFIG)
@@ -63,7 +61,6 @@ def test_digest_follows_the_cached_head_of_the_request() -> None:
     options = GenerationOptions(max_tokens=100, reasoning_effort=ReasoningEffort.HIGH)
     assert prompt_cache_digest(_request(options=options), CONFIG) != digest
 
-    # The output limit, model output and the uncached tail do not key it.
     assert (
         prompt_cache_digest(_request(options=GenerationOptions(max_tokens=200)), CONFIG)
         == digest
@@ -86,7 +83,6 @@ def test_digest_follows_the_model_configuration() -> None:
         {"model_name": "claude-sonnet-4-5"},
     ):
         assert prompt_cache_digest(request, CONFIG.model_copy(update=update)) != digest
-    # Credentials and sampling settings do not address another cache.
     assert (
         prompt_cache_digest(
             request, CONFIG.model_copy(update={"api_key": "other", "temperature": 1})
@@ -99,7 +95,6 @@ def test_digest_follows_the_settings_that_shape_the_provider_request() -> None:
     request = _request()
     digest = prompt_cache_digest(request, CONFIG)
 
-    # Reasoning settings resolve AUTO into the provider's thinking settings.
     for update in (
         {"reasoning_effort_default": ReasoningEffort.HIGH},
         {"reasoning_effort_user_default": ReasoningEffort.LOW},

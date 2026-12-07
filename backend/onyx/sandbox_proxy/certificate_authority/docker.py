@@ -74,17 +74,12 @@ class FileCAStore(CAStore):
         if not cert_exists and not key_exists:
             return None
         if cert_exists and not key_exists:
-            # Half-written state from a crash mid-persist. Fail loud so the
-            # operator can recover (delete ca.crt, restart) rather than silently
-            # regenerating and orphaning the cert that sandboxes may have
-            # already trusted.
             raise RuntimeError(
                 f"Proxy CA cert exists at {self._cert_path} but key is missing at "
                 f"{self._key_path}; refusing to regenerate. Recovery: delete {self._cert_path} and "
                 "restart the proxy."
             )
         if not cert_exists and key_exists:
-            # Symmetric anomaly: key without cert. Same fail-loud posture.
             raise RuntimeError(
                 f"Proxy CA key exists at {self._key_path} but cert is missing at "
                 f"{self._cert_path}; refusing to regenerate. Recovery: delete {self._key_path} and "
@@ -117,12 +112,8 @@ class FileCAStore(CAStore):
         # store.
         with os.fdopen(fd, "wb") as f:
             f.write(cert_pem)
-        # mkdir + O_CREAT honor umask; chmod explicitly so a restrictive umask
-        # doesn't leave sandboxes unable to read the cert.
         os.chmod(self._cert_path, _CA_CERT_MODE)
 
-        # Key second. If this fails the cert is orphaned -- next load() raises
-        # the half-written-state error above.
         fd = os.open(
             self._key_path,
             os.O_WRONLY | os.O_CREAT | os.O_TRUNC,

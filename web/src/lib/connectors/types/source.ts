@@ -73,10 +73,8 @@ export enum ValidSources {
   Canvas = "canvas",
   Zoom = "zoom",
 
-  // Files of the former user library, kept for stored documents
   CraftFile = "craft_file",
 
-  // Federated Connectors
   FederatedSlack = "federated_slack",
 }
 
@@ -112,23 +110,20 @@ export const validAutoSyncSources = [
   ValidSources.Zendesk,
 ] as const;
 
-// Create a type from the array elements
 export type ValidAutoSyncSource = (typeof validAutoSyncSources)[number];
 
 export type ConfigurableSources = Exclude<
   ValidSources,
   | ValidSources.NotApplicable
   | ValidSources.IngestionApi
-  | ValidSources.FederatedSlack // is part of ValiedSources.Slack
+  | ValidSources.FederatedSlack
   | ValidSources.UserFile
-  | ValidSources.ChatArtifact // Files published in chat, indexed by the server
-  | ValidSources.CraftFile // User Library - managed through dedicated UI
+  | ValidSources.ChatArtifact
+  | ValidSources.CraftFile
 >;
 
 export const oauthSupportedSources: ConfigurableSources[] = [
   ValidSources.Slack,
-  // NOTE: temporarily disabled until our GDrive App is approved
-  // ValidSources.GoogleDrive,
   ValidSources.Confluence,
 ];
 
@@ -160,6 +155,5 @@ export interface SourceMetadata {
   federatedTooltip?: string;
   uniqueKey?: string;
   searchAliases?: string[];
-  // For federated connectors, this stores the base source type for the icon
   baseSourceType?: ValidSources;
 }

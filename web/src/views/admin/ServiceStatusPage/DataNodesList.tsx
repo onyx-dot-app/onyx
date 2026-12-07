@@ -97,8 +97,6 @@ function NodeRows({ nodes, thresholds }: NodeRowsProps) {
                   width="fit"
                 >
                   <Text as="p" font="main-ui-action" color="text-04">
-                    {/* The row's own place, so two nodes with the same
-                        generated name still get distinct labels. */}
                     {nodeLabel(node.name, index + 1, (number) =>
                       t("unnamed", { number })
                     )}
@@ -139,7 +137,6 @@ function NodeRows({ nodes, thresholds }: NodeRowsProps) {
 
 export default function DataNodesList() {
   const { data } = useClusterStatus();
-  // The page shows the loader until the first read.
   return data ? (
     <NodeRows nodes={data.nodes} thresholds={data.thresholds} />
   ) : null;

@@ -56,10 +56,8 @@ from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 
-# How long a delete request waits for an in-flight index write of the document.
 _DELETE_WRITE_LOCK_WAIT_S = 30
 
-# not using /api to avoid confusion with nginx api path routing
 router = APIRouter(prefix="/onyx-api", tags=PUBLIC_API_TAGS)
 
 
@@ -71,7 +69,6 @@ def get_docs_by_connector_credential_pair(
     ),
     db_session: Session = Depends(get_session),
 ) -> list[DocMinimalInfo]:
-    # GATE 2
     if not verify_user_has_access_to_cc_pair(
         cc_pair_id, db_session, user, CCPairAccessLevel.OPERATE
     ):
@@ -96,7 +93,6 @@ def get_ingestion_docs(
     _: User = Depends(require_permission(Permission.MANAGE_CONNECTORS)),
     db_session: Session = Depends(get_session),
 ) -> list[DocMinimalInfo]:
-    # no allow_scope: lists every ingested doc org-wide, which no group scope can bound
     db_docs = get_ingestion_documents(db_session)
     return [
         DocMinimalInfo(
@@ -182,8 +178,6 @@ def upsert_ingestion_doc(
             "Connection not found for current user's permissions",
         )
 
-    # a user file has no doc row or cc_pair link, so the gate above sees an empty set
-    # and would let this replace its chunks. get_user_file_by_id raises on a non-uuid
     try:
         posted_user_file_id: UUID | None = UUID(document.id)
     except ValueError:
@@ -196,23 +190,16 @@ def upsert_ingestion_doc(
             "Document ID is reserved for a user file",
         )
 
-    # On the playground, documents pushed here count against the chunk limit, as
-    # connector indexing does. Cloud does not count them yet.
     count_chunks = IS_PLAYGROUND and USAGE_LIMITS_ENABLED
     if count_chunks:
         _check_chunk_limit(db_session, tenant_id)
 
-    # Index into the primary and, while one is building, the secondary index.
-    # Embedder, index and settings id of each write come from the same settings
-    # row: a swap between two lookups would pair one model's embedder with
-    # another model's index.
     active_search_settings = get_active_search_settings(db_session)
     document_index = get_default_document_index(active_search_settings.primary, None)
     index_embedding_model = DefaultIndexingEmbedder.from_db_search_settings(
         search_settings=active_search_settings.primary
     )
 
-    # Build adapter for primary indexing
     adapter = DocumentIndexingBatchAdapter(
         connector_id=cc_pair.connector_id,
         credential_id=cc_pair.credential_id,
@@ -237,7 +224,6 @@ def upsert_ingestion_doc(
     if count_chunks and indexing_pipeline_result.total_chunks > 0:
         _count_ingested_chunks(tenant_id, indexing_pipeline_result.total_chunks)
 
-    # If there's a secondary index being built, index the doc but don't use it for return here
     sec_search_settings = active_search_settings.secondary
     if sec_search_settings is not None:
         new_index_embedding_model = DefaultIndexingEmbedder.from_db_search_settings(
@@ -249,8 +235,6 @@ def upsert_ingestion_doc(
             embedder=new_index_embedding_model,
             document_index=sec_document_index,
             ignore_time_skip=True,
-            # FUTURE write: skip content_hash dedup, else the primary run's hash
-            # suppresses this into a no-op.
             index_to_secondary=True,
             db_session=db_session,
             tenant_id=tenant_id,
@@ -307,7 +291,6 @@ def delete_ingestion_doc(
         with document_write_lock(
             get_current_tenant_id(), [document_id], wait_s=_DELETE_WRITE_LOCK_WAIT_S
         ) as confirm_held:
-            # Verify the document exists and was created via the ingestion API
             document = get_document(document_id=document_id, db_session=db_session)
             if document is None:
                 raise OnyxError(OnyxErrorCode.DOCUMENT_NOT_FOUND, "Document not found")
@@ -318,7 +301,6 @@ def delete_ingestion_doc(
                     "Document was not created via the ingestion API",
                 )
 
-            # GATE 2 on every owning pair — one is not enough to drop a doc another group serves
             if not verify_user_can_manage_all_cc_pairs(
                 get_cc_pair_ids_for_document(db_session, document_id),
                 db_session,
@@ -332,15 +314,12 @@ def delete_ingestion_doc(
 
             active_search_settings = get_active_search_settings(db_session)
 
-            # If a port is filling a target index, record this delete before the index delete
-            # below so a racing create-only copy that resurrects the doc is swept back out.
             recorded_ids = record_port_orphan_candidates_for_document(
                 db_session,
                 document_id,
                 active_search_settings.primary,
                 active_search_settings.secondary,
             )
-            # End the read transaction too, so none stays open across the index delete.
             confirm_held()
             db_session.commit()
 
@@ -353,14 +332,10 @@ def delete_ingestion_doc(
                     document_id,
                     chunk_count=document.chunk_count,
                 )
-                # The row lock makes a later writer's commit wait for this one.
                 get_documents_for_update([document_id], db_session)
                 confirm_held()
                 delete_documents_complete(db_session, [document_id])
             except Exception:
-                # A failed DB delete leaves the session aborted; roll back before the candidate
-                # cleanup or it raises and masks the real error. The doc stays live (no retry here),
-                # so drop only the rows this call inserted to keep the sweep off its live chunks.
                 db_session.rollback()
                 if recorded_ids:
                     delete_port_orphan_candidates_by_id(db_session, recorded_ids)

@@ -93,7 +93,6 @@ class FirecrawlSearchClient(WebSearchProvider):
                 headers=headers,
                 json=body,
                 timeout=self._timeout_seconds,
-                # A redirect would resend the key to another host.
                 allow_redirects=False,
             )
         except requests.RequestException as exc:
@@ -118,7 +117,6 @@ class FirecrawlSearchClient(WebSearchProvider):
         try:
             data = response.json()
         except ValueError as exc:
-            # A 200 with a non-JSON body is a transient gateway or proxy fault.
             raise RetryableFirecrawlSearchError(
                 "Firecrawl search returned a non-JSON response."
             ) from exc
@@ -182,8 +180,6 @@ class FirecrawlSearchClient(WebSearchProvider):
 
 
 def _parse_results(data: Any) -> list[WebSearchResult]:
-    # v2 returns {"success": true, "data": {"web": [...], "news": [...], ...}}.
-    # Only the `web` source is requested, so only that list is read.
     data_section = data.get("data") if isinstance(data, dict) else None
     raw_results = data_section.get("web") if isinstance(data_section, dict) else None
     if raw_results is None:
@@ -208,7 +204,6 @@ def _parse_results(data: Any) -> list[WebSearchResult]:
                 title=_clean_string(result.get("title")),
                 link=link,
                 snippet=_clean_string(result.get("description")),
-                # Search results carry no author or date without a scrape.
                 author=None,
                 published_date=None,
             )

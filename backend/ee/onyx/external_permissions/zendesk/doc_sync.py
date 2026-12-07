@@ -20,7 +20,6 @@ def zendesk_doc_sync(
     fetch_all_existing_docs_ids_fn: FetchAllDocumentsIdsFunction,
     callback: IndexingHeartbeatInterface | None,
 ) -> Generator[ElementExternalAccess, None, None]:
-    # The doc sync task validates the pair (validate_perm_sync) before this.
     yield from generic_doc_sync(
         cc_pair=cc_pair,
         fetch_all_existing_docs_ids_fn=fetch_all_existing_docs_ids_fn,

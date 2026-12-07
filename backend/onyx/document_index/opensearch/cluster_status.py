@@ -33,10 +33,7 @@ from onyx.document_index.opensearch.resource_health import (
     VECTOR_USAGE_THRESHOLD_PERCENT,
 )
 
-# A reindex builds a second index next to the current one, so it needs free
-# disk well below the point where OpenSearch stops placing shards.
 DISK_WARNING_PERCENT: int = 75
-# Above 100% the vectors that search reads no longer fit in the file cache.
 VECTOR_CRITICAL_PERCENT: int = 100
 
 
@@ -119,9 +116,6 @@ def evaluate_cluster_issues(
                 value=unassigned_shards,
             )
         )
-    # On one data node a replica can never be placed, since OpenSearch keeps it
-    # off its primary's node. Yellow is then the normal state of a default
-    # self-hosted index (one replica), not something to fix.
     elif unassigned_shards > 0 and data_nodes > 1:
         issues.append(
             ClusterIssue(
@@ -234,8 +228,6 @@ def collect_cluster_status(indexes: list[OnyxIndexRef]) -> ClusterStatus:
     issues: list[ClusterIssue] = evaluate_cluster_issues(
         health, unassigned, nodes, data_node_count
     )
-    # Rows and warnings of a data node that did not answer are missing, so the
-    # read is not shown as healthy.
     if memory_stats.failed:
         issues.insert(
             0,
@@ -245,7 +237,6 @@ def collect_cluster_status(indexes: list[OnyxIndexRef]) -> ClusterStatus:
                 value=memory_stats.failed,
             ),
         )
-    # A reindex creates its index after it starts, so only the current one counts.
     if any(index.is_current and index.index_name not in summaries for index in indexes):
         issues.insert(
             0,

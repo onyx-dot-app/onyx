@@ -41,16 +41,10 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# Only need to outlive the gap between RPUSH and the consumer's BLPOP.
 ANNOUNCE_TTL_S = 60
 WAKE_TTL_S = 30
 
-# The call that waits on a command renews the key each second; a lost API
-# process leaves it for this long.
 COMMAND_FOREGROUND_TTL_S = 60
-# Only for a command end that nobody reads: the harness drops the grants of a
-# command when it sees the command end. The TTL matches the VM's command
-# deadline, so a grant covers the command while it runs.
 COMMAND_GRANT_TTL_S = 4 * 60 * 60
 
 
@@ -189,8 +183,6 @@ def grant_command_actions(
     cache.set(_command_granted_key(command_id), b"1", ex=COMMAND_GRANT_TTL_S)
     for key in keys:
         cache.set(key, b"1", ex=COMMAND_GRANT_TTL_S)
-    # Write, then check: either the drop sees these grants or this sees its
-    # mark (`drop_command_grants`).
     if cache.exists(_command_ended_key(command_id)):
         for key in keys:
             cache.delete(key)

@@ -101,12 +101,10 @@ class DocumentManager:
         num_docs: int = NUM_DOCS,
         document_ids: list[str] | None = None,
     ) -> list[SimpleTestDocument]:
-        # Use provided document_ids if available, otherwise generate random UUIDs
         if document_ids is None:
             document_ids = [f"test-doc-{uuid4()}" for _ in range(num_docs)]
         else:
             num_docs = len(document_ids)
-        # Create and ingest some documents
         documents: list[dict] = []
         for document_id in document_ids:
             document = _generate_dummy_document(document_id, cc_pair.id)
@@ -137,10 +135,8 @@ class DocumentManager:
         document_id: str | None = None,
         metadata: dict | None = None,
     ) -> SimpleTestDocument:
-        # Use provided document_ids if available, otherwise generate random UUIDs
         if document_id is None:
             document_id = f"test-doc-{uuid4()}"
-        # Create and ingest some documents
         document: dict = _generate_dummy_document(
             document_id,
             cc_pair.id,
@@ -193,8 +189,6 @@ class DocumentManager:
         document_index_client: DocumentIndexClient,
         cc_pair: DATestCCPair,
         doc_creating_user: DATestUser,
-        # If None, will not check doc sets or groups
-        # If empty list, will check for empty doc sets or groups
         doc_set_names: list[str] | None = None,
         group_names: list[str] | None = None,
         verify_deleted: bool = False,
@@ -203,19 +197,6 @@ class DocumentManager:
         retrieved_chunks = document_index_client.get_chunks_by_document_id(doc_ids)
 
         retrieved_docs = {chunk["document_id"]: chunk for chunk in retrieved_chunks}
-
-        # NOTE(rkuo): too much log spam
-        # Left this here for debugging purposes.
-        # import json
-
-        # print("DEBUGGING DOCUMENTS")
-        # print(retrieved_docs)
-        # for doc in retrieved_docs.values():
-        #     printable_doc = doc.copy()
-        #     print(printable_doc.keys())
-        #     printable_doc.pop("embeddings")
-        #     printable_doc.pop("title_embedding")
-        #     print(json.dumps(printable_doc, indent=2))
 
         for document in cc_pair.documents:
             retrieved_doc = retrieved_docs.get(document.id)
@@ -265,8 +246,6 @@ class DocumentManager:
         retrieved_chunks = document_index_client.get_chunks_by_document_id(doc_ids)
 
         final_docs: list[SimpleTestDocument] = []
-        # NOTE: we're assuming that for these tests we only have one chunk per
-        # document for now
         for chunk in retrieved_chunks:
             doc_id = chunk["document_id"]
             doc_content = chunk["content"]

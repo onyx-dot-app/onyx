@@ -123,8 +123,6 @@ def test_paid_tenant_bypasses_invite_counter(
     assert result.invited_count == 3
 
 
-# --- email_invite_status tests ---
-
 _COMMON_PATCHES = [
     patch("onyx.server.manage.users.MULTI_TENANT", False),
     patch("onyx.server.manage.users.get_current_tenant_id", return_value="test_tenant"),
@@ -168,9 +166,6 @@ def test_bulk_invite_emits_user_create(
 
 
 @pytest.mark.usefixtures("enterprise_audit")
-# Explicit patches (not _with_common_patches): this case needs
-# get_invited_users to report the email as already-invited, which the helper
-# hardcodes to [] and re-patching from inside the stack doesn't override.
 @patch("onyx.server.manage.users.MULTI_TENANT", False)
 @patch("onyx.server.manage.users.ENABLE_EMAIL_INVITES", False)
 @patch("onyx.server.manage.users.get_current_tenant_id", return_value="test_tenant")
@@ -188,7 +183,6 @@ def test_bulk_invite_reinvite_emits_nothing(
     _get_tenant_id: MagicMock,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    # Re-inviting an already-invited email provisions no new access -> no event.
     with caplog.at_level(logging.INFO, logger="onyx.audit"):
         bulk_invite_users(emails=["known@example.com"], current_user=MagicMock())
 
@@ -239,9 +233,6 @@ def test_email_invite_status_send_failed(*_mocks: None) -> None:
 
     assert result.email_invite_status == EmailInviteStatus.SEND_FAILED
     assert result.invited_count == 1
-
-
-# --- trial-only rate limit gating tests (remove-invited-user) ---
 
 
 @patch("onyx.server.manage.users.enforce_remove_invited_rate_limit")

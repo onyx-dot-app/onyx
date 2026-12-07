@@ -64,7 +64,6 @@ def parse_post_date(post_element: BeautifulSoup) -> datetime:
 
     date_value = el["datetime"]
 
-    # Ensure date_value is a string (if it's a list, take the first element)
     if isinstance(date_value, list):
         date_value = date_value[0]
 
@@ -95,11 +94,6 @@ def scrape_page_posts(
             author = author_tag.get_text(strip=True) if author_tag else "Deleted author"
             formatted_time = post_date.strftime("%Y-%m-%d %H:%M:%S")
 
-            # TODO: if a caller calls this for each page of a thread, it may see the
-            # same post multiple times if there is a sticky post
-            # that appears on each page of a thread.
-            # it's important to generate unique doc id's, so page index is part of the
-            # id. We may want to de-dupe this stuff inside the indexing service.
             document = Document(
                 id=f"{DocumentSource.XENFORO.value}_{title}_{page_index}_{formatted_time}",
                 sections=[TextSection(link=url, text=post_text)],
@@ -113,7 +107,6 @@ def scrape_page_posts(
                     "time": formatted_time,
                 },
                 doc_updated_at=post_date,
-                # NOTE: doc_created_at population not yet verified against live data
                 doc_created_at=post_date,
             )
 
@@ -122,7 +115,6 @@ def scrape_page_posts(
 
 
 class XenforoConnector(LoadConnector):
-    # Class variable to track if the connector has been run before
     has_been_run_before = False
 
     def __init__(self, base_url: str) -> None:
@@ -145,11 +137,9 @@ class XenforoConnector(LoadConnector):
         return None
 
     def load_from_state(self) -> GenerateDocumentsOutput:
-        # Standardize URL to always end in /.
         if self.base_url[-1] != "/":
             self.base_url += "/"
 
-        # Remove all extra parameters from the end such as page, post.
         matches = ("threads/", "boards/", "forums/")
         for each in matches:
             if each in self.base_url:
@@ -166,11 +156,9 @@ class XenforoConnector(LoadConnector):
         doc_batch: list[Document | HierarchyNode] = []
         all_threads = []
 
-        # If the URL contains "boards/" or "forums/", find all threads.
         if "boards/" in self.base_url or "forums/" in self.base_url:
             pages = get_pages(self.requestsite(self.base_url), self.base_url)
 
-            # Get all pages on thread_list_page
             for pre_count, thread_list_page in enumerate(pages, start=1):
                 logger.info(
                     "Getting pages from thread_list_page.. Current: %s/%s\r",
@@ -178,18 +166,15 @@ class XenforoConnector(LoadConnector):
                     len(pages),
                 )
                 all_threads += self.get_threads(thread_list_page)
-        # If the URL contains "threads/", add the thread to the list.
         elif "threads/" in self.base_url:
             all_threads.append(self.base_url)
 
-        # Process all threads
         for thread_count, thread_url in enumerate(all_threads, start=1):
             soup = self.requestsite(thread_url)
             if soup is None:
                 logger.error("Failed to load page: %s", self.base_url)
                 continue
             pages = get_pages(soup, thread_url)
-            # Getting all pages for all threads
             for page_index, page in enumerate(pages, start=1):
                 logger.info(
                     "Progress: Page %s/%s - Thread %s/%s\r",
@@ -207,7 +192,6 @@ class XenforoConnector(LoadConnector):
             if doc_batch:
                 yield doc_batch
 
-        # Mark the initial run finished after all threads and pages have been processed
         XenforoConnector.has_been_run_before = True
 
     def get_threads(self, url: str) -> list[str]:

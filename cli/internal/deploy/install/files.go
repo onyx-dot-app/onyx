@@ -13,13 +13,6 @@ import (
 	"github.com/onyx-dot-app/onyx/cli/internal/deploy/state"
 )
 
-// managedFiles returns the files for the selected mode: the base set plus the
-// overlays that apply (callers settle the combinations — prod takes neither
-// the lite nor the dev overlay). Prod swaps in its own set — the standalone
-// prod compose file and the prod env/nginx templates — and deliberately
-// leaves out the README: prod installs are typically adopted in place
-// (sometimes inside a checked-out source tree), and dropping a README into
-// someone's root is not adoption.
 func managedFiles(prod, lite, dev bool) []deployfiles.File {
 	var files []deployfiles.File
 	if prod {
@@ -54,8 +47,6 @@ func managedFiles(prod, lite, dev bool) []deployfiles.File {
 	return files
 }
 
-// managedFileSet is managedFiles for this run's mode, plus the sandbox
-// overlay when it is on.
 func (in *installer) managedFileSet() []deployfiles.File {
 	files := managedFiles(in.prod, in.lite, in.dev)
 	if in.sandbox {
@@ -64,26 +55,17 @@ func (in *installer) managedFileSet() []deployfiles.File {
 	return files
 }
 
-// fileFetcher sources managed-file content for a ref, falling back to the
-// embedded copies. Once the network itself fails it stops trying (each fetch
-// retries with delays; offline, every remaining file would pay that).
 type fileFetcher struct {
 	in       *installer
 	disabled bool
 }
 
-// content returns the file's bytes for ref plus a short provenance label.
-// ref == "" means "use embedded" (no fetch attempted).
 func (ff *fileFetcher) content(ctx context.Context, ref string, f deployfiles.File) ([]byte, string, error) {
 	if ref != "" && !ff.disabled {
 		data, err := ff.in.deps.Release.FetchFile(ctx, ref, f.RepoPath)
 		if err == nil {
 			return data, ref, nil
 		}
-		// A file missing from a reachable ref (an overlay added after that
-		// release, say) says nothing about the rest: falling back for the
-		// whole set here would quietly mix one version's compose file with
-		// another's overlays and nginx config.
 		if errors.Is(err, release.ErrNotFound) {
 			ff.in.warnf("%s doesn't exist at %s — using the copy bundled with this CLI, which may not match that version", f.RepoPath, ref)
 		} else {
@@ -98,11 +80,6 @@ func (ff *fileFetcher) content(ctx context.Context, ref string, f deployfiles.Fi
 	return data, "embedded", nil
 }
 
-// materializeFiles brings every managed file on disk to the wanted state for
-// ref, respecting --local (trust what's on disk, only fill gaps from the
-// embedded copies) and user edits (detected via the manifest; edited files
-// are backed up and only overwritten with consent or --force). The manifest
-// is updated in place; the caller saves it.
 func (in *installer) materializeFiles(
 	ctx context.Context,
 	ref string,
@@ -130,8 +107,6 @@ func (in *installer) materializeFiles(
 				}
 				continue
 			}
-			// install.sh --local errors on missing files; the embedded
-			// copies let the CLI fill the gap instead.
 			in.infof("%s missing — writing the copy bundled with this CLI", f.DestRel)
 		}
 
@@ -176,8 +151,6 @@ func (in *installer) materializeFiles(
 		if err := os.WriteFile(dest, want, f.Mode); err != nil {
 			return fmt.Errorf("failed to write %s: %w", f.DestRel, err)
 		}
-		// WriteFile only applies the mode on creation; keep the exec bit on
-		// updates too.
 		if err := os.Chmod(dest, f.Mode); err != nil {
 			return fmt.Errorf("failed to chmod %s: %w", f.DestRel, err)
 		}
@@ -221,13 +194,8 @@ func (in *installer) removeOverlayIfPresent(destRel string, manifest *state.Mani
 	return true, nil
 }
 
-// craftOverlayRel is the overlay of the removed Onyx Craft feature. Install
-// and upgrade remove it from earlier deployments.
 const craftOverlayRel = "deployment/docker-compose.craft.yml"
 
-// retireCraftOverlay removes the Craft overlay. Without the sandbox overlay,
-// the next `up` gets --remove-orphans so the Craft sandbox-proxy container
-// stops. With the sandbox overlay, its own sandbox-proxy service replaces it.
 func (in *installer) retireCraftOverlay(manifest *state.Manifest) error {
 	removed, err := in.removeOverlayIfPresent(craftOverlayRel, manifest, "Onyx Craft was removed")
 	if err != nil {
@@ -254,8 +222,6 @@ func (in *installer) confirmOverwriteEdited(destRel string) (bool, error) {
 	return in.confirmYN(fmt.Sprintf("Overwrite %s? A backup will be kept.", destRel), false)
 }
 
-// backupFile snapshots dest before an overwrite, versioned so repeated
-// upgrades don't clobber earlier backups.
 func (in *installer) backupFile(dest, destRel string, manifest *state.Manifest) error {
 	fromTag := "unmanaged"
 	if manifest != nil && manifest.InstalledTag != "" {
@@ -270,7 +236,6 @@ func (in *installer) backupFile(dest, destRel string, manifest *state.Manifest) 
 	if err != nil {
 		return err
 	}
-	// Keep the original's mode: an overlay can hold credentials.
 	if err := os.WriteFile(backup, data, info.Mode().Perm()); err != nil {
 		return fmt.Errorf("failed to back up %s: %w", destRel, err)
 	}

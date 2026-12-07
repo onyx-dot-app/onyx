@@ -54,7 +54,6 @@ func MaybePrompt() {
 		return
 	}
 
-	// Mark before asking so Ctrl+C won't cause a re-prompt.
 	markPrompted()
 
 	fmt.Print("Enjoying Onyx? Star the repo on GitHub? [Y/n] ")

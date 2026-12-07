@@ -75,10 +75,8 @@ def drive_file(
 @dataclass
 class SharedDrive:
     members: list[DriveMember]
-    # File ids every member sees, and file ids only an organizer sees.
     files: list[str]
     restricted_files: list[str] = field(default_factory=list)
-    # Resolved shortcut targets that appear in this drive's listing.
     shortcuts: list[dict[str, Any]] = field(default_factory=list)
 
 
@@ -86,7 +84,6 @@ class SharedDrive:
 class Folder:
     owner: str | None
     drive_id: str | None
-    # email -> file ids that email sees when crawling the folder
     visible_files: dict[str, list[str]]
     permission_emails: list[str] | None = None
 
@@ -95,21 +92,16 @@ class Folder:
 class FakeTenant:
     users: list[str]
     shared_drives: dict[str, SharedDrive] = field(default_factory=dict)
-    # email -> files the user owns, in listing order (shortcut targets included)
     my_drive: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
-    # email -> extra files visible to the user but owned by someone else
     shared_with: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     folders: dict[str, Folder] = field(default_factory=dict)
     groups: dict[str, list[str]] = field(default_factory=dict)
     broken_users: set[str] = field(default_factory=set)
-    # Drives whose membership read fails with a server error.
     failing_member_reads: set[str] = field(default_factory=set)
 
     @property
     def admin(self) -> str:
         return self.users[0]
-
-    # --- the gateway operations and module functions the connector calls ----
 
     def get_root_folder_id(self, *, user_email: str) -> str:
         if user_email in self.broken_users:
@@ -194,8 +186,6 @@ class FakeTenant:
         query = query or ""
         parent = _PARENT_TERM.search(query)
         if parent is not None:
-            # A walk of a requested folder. Only a query with a time range
-            # asks for files.
             folder = self.folders.get(parent.group(1))
             files: list[dict[str, Any]] = []
             if folder is not None and "modifiedTime" in query:
@@ -281,7 +271,6 @@ class FakeTenant:
                 return_value=set(self.shared_drives),
             )
         )
-        # Conversion downloads content; the engine under test ends at retrieval.
         stack.enter_context(
             patch.object(
                 connector,

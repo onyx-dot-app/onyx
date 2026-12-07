@@ -82,8 +82,6 @@ export function DiscordGuildsTable({ guilds, onRefresh }: Props) {
     }
   };
 
-  // Rendered first in both branches, so deleting the last guild keeps the
-  // confirm mounted while it animates out.
   const deleteConfirm = (
     <deleteModal.Provider>
       {guildToDelete && (

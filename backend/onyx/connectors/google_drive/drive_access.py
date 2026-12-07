@@ -24,8 +24,6 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# `role` is in PERMISSION_FULL_DESCRIPTION, but these calls only need these
-# three fields.
 DRIVE_MEMBER_FIELDS = "permissions(emailAddress, type, role), nextPageToken"
 
 
@@ -42,8 +40,6 @@ class DriveRole(str, Enum):
     READER = "reader"
 
 
-# Descending privilege. Used to pick the best available principal when a drive
-# has no organizer we can impersonate.
 _ROLE_PREFERENCE = (
     DriveRole.ORGANIZER,
     DriveRole.FILE_ORGANIZER,
@@ -122,8 +118,6 @@ def list_drive_members(
     except GoogleDriveHttpError as error:
         if error.status_code != 404:
             raise
-        # Domain admin access only applies to drives we own, so a drive in a
-        # foreign domain always answers 404 here.
         logger.info(
             "Drive %s is not in this domain; it has no members we can read.",
             drive_id,
@@ -187,7 +181,6 @@ def _emails_of_type(
     role: DriveRole,
     principal_type: PrincipalType,
 ) -> list[str]:
-    # Sorted so a resumed run makes the same choice as the original.
     return sorted(
         {
             member.email

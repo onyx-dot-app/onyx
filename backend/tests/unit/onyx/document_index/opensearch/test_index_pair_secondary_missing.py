@@ -86,7 +86,6 @@ def test_update_continues_past_missing_and_attributes_precisely() -> None:
 
     assert exc.value.missing_document_ids == ["doc-missing"]
     assert exc.value.missing_chunk_ids == [missing_chunk]
-    # the present doc's request was still attempted after the missing one
     assert client.bulk_update_documents.call_count == 2
 
 
@@ -101,7 +100,7 @@ def test_pair_converts_secondary_missing_to_typed_signal() -> None:
         pair.update([_update_request()])
 
     assert exc.value.document_ids == ["doc-1"]
-    primary.update.assert_called_once()  # PRESENT written before FUTURE
+    primary.update.assert_called_once()
     assert secondary.update.call_args.kwargs.get("surface_document_missing") is True
 
 

@@ -507,7 +507,6 @@ def test_a_plugin_manifest_that_is_not_a_file_falls_back_to_the_next(
     [
         ({CLAUDE: "missing"}, {}),
         ({CLAUDE: "/etc/passwd"}, {}),
-        # A folder over the bundle limit is skipped, not copied.
         (
             {},
             {f"{CLAUDE}/{index}.bin": b"x" * (20 * 1024 * 1024) for index in range(6)},
@@ -530,7 +529,6 @@ def test_a_marketplace_manifest_that_is_not_a_file_falls_back_to_the_next(
 
 
 def test_a_listed_root_folder_reads_only_its_skill_folders() -> None:
-    # Six 20 MiB files are 120 MiB, over the 100 MiB bundle limit.
     content = b"x" * (20 * 1024 * 1024)
     files = {
         CLAUDE: catalog({"name": "kit", "source": "./", "skills": ["."]}),
@@ -549,7 +547,6 @@ def test_a_listed_root_folder_reads_only_its_skill_folders() -> None:
 
 
 def test_a_skill_md_link_to_a_folder_holds_no_skill() -> None:
-    # Six 20 MiB files are 120 MiB, over the 100 MiB bundle limit.
     content = b"x" * (20 * 1024 * 1024)
     files = {
         CLAUDE: catalog({"name": "kit", "source": "./", "skills": ["./examples"]}),
@@ -563,7 +560,6 @@ def test_a_skill_md_link_to_a_folder_holds_no_skill() -> None:
 
 @pytest.mark.parametrize("linked", [False, True], ids=["folder", "link-to-folder"])
 def test_an_mcp_path_that_is_a_folder_is_not_copied(linked: bool) -> None:
-    # Six 20 MiB files are 120 MiB, over the 100 MiB bundle limit.
     content = b"x" * (20 * 1024 * 1024)
     large_folder = "docs" if linked else ".mcp.json"
     files = {
@@ -593,7 +589,6 @@ def test_an_mcp_path_behind_a_refused_link_blocks_the_entry() -> None:
 
 
 def test_a_skill_folder_inside_another_listed_folder_counts_once() -> None:
-    # Three 20 MiB files are 60 MiB, under the 100 MiB bundle limit.
     content = b"x" * (20 * 1024 * 1024)
     files = {
         CLAUDE: catalog(
@@ -770,7 +765,6 @@ def test_empty_files_use_up_the_read_budget() -> None:
     read = read_marketplace(repository, None)
     assert isinstance(read, CompleteMarketplace), read
 
-    # The file records of one entry fit, the records of two do not.
     built = list(
         build_entries(
             read.entries,

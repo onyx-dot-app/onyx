@@ -71,7 +71,6 @@ def _run(tool: WebSearchTool, queries: Any) -> list[str]:
     [
         ("hello", ["hello"]),
         ("  hello  ", ["hello"]),
-        # Control characters are removed without inserting a space.
         ("hello\x00world", ["helloworld"]),
         (["a", "b"], ["a", "b"]),
         (["  a  ", "b\tb"], ["a", "bb"]),
@@ -100,7 +99,6 @@ class TestWebSearchToolRunQueryCoercion:
 
         dispatched = _run(tool, ["python decorators", "python generators"])
 
-        # run_functions_tuples_in_parallel uses a thread pool; call_args_list order is non-deterministic.
         assert sorted(dispatched) == ["python decorators", "python generators"]
 
     def test_bare_string_dispatches_as_single_query(self) -> None:
@@ -137,8 +135,6 @@ class TestWebSearchToolRunQueryCoercion:
 
         dispatched = _run(tool, ["foo\x00bar", "baz\tbaz"])
 
-        # run_functions_tuples_in_parallel uses a thread pool; call_args_list is in
-        # execution order, not submission order, so compare in sorted order.
         assert sorted(dispatched) == ["bazbaz", "foobar"]
 
     def test_all_empty_or_whitespace_raises_tool_call_exception(self) -> None:

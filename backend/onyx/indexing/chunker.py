@@ -24,21 +24,13 @@ from onyx.natural_language_processing.utils import BaseTokenizer
 from onyx.utils.logger import setup_logger
 from shared_configs.configs import DOC_EMBEDDING_CONTEXT_SIZE
 
-# Not supporting overlaps, we need a clean combination of chunks and it is unclear if overlaps
-# actually help quality at all
 CHUNK_OVERLAP = 0
-# Fairly arbitrary numbers but the general concept is we don't want the title/metadata to
-# overwhelm the actual contents of the chunk
 MAX_METADATA_PERCENTAGE = 0.25
 CHUNK_MIN_CONTENT = 256
-# Tokens reserved per chunk for the contextual-RAG doc summary + chunk context.
-# Single source of truth — the reindex port reuses it to mirror indexing budgets.
 DEFAULT_CONTEXTUAL_RAG_RESERVED_TOKENS = MAX_CONTEXT_TOKENS * (
     int(USE_CHUNK_SUMMARY) + int(USE_DOCUMENT_SUMMARY)
 )
 
-# Bounds of the per-document sentence token count cache: about 10 MB of text.
-# The entry limit is in bytes of the stored str, which uses up to 4 per character.
 _TOKEN_COUNT_CACHE_MAX_ENTRIES = 10_000
 _TOKEN_COUNT_CACHE_MAX_ENTRY_BYTES = 1024
 
@@ -161,9 +153,6 @@ class Chunker:
         self.tokenizer = tokenizer
         self.callback = callback
 
-        # The splitters count the same sentences: the chunk splitter first, then
-        # the blurb and mini-chunk splitters on its output. Keep the counts of
-        # one document.
         sentence_token_counts: dict[str, int] = {}
         self._sentence_token_counts = sentence_token_counts
 
@@ -215,11 +204,9 @@ class Chunker:
     ) -> list[DocAwareChunk]:
         self._sentence_token_counts.clear()
 
-        # Specifically for reproducing an issue with gmail
         if document.source == DocumentSource.GMAIL:
             logger.debug("Chunking %s", document.semantic_identifier)
 
-        # Title prep
         title = extract_blurb(
             document.get_title_for_document_index() or "",
             self.blurb_splitter,
@@ -227,7 +214,6 @@ class Chunker:
         title_prefix = title + RETURN_SEPARATOR if title else ""
         title_tokens = len(self.tokenizer.encode(title_prefix))
 
-        # Metadata prep
         metadata_suffix_semantic = ""
         metadata_suffix_keyword = ""
         metadata_tokens = 0
@@ -240,7 +226,6 @@ class Chunker:
             )
             metadata_tokens = len(self.tokenizer.encode(metadata_suffix_semantic))
 
-        # If metadata is too large, skip it in the semantic content
         if metadata_tokens >= self.chunk_token_limit * MAX_METADATA_PERCENTAGE:
             metadata_suffix_semantic = ""
             metadata_tokens = 0
@@ -252,13 +237,11 @@ class Chunker:
             tokenized_doc = self.tokenizer.tokenize(doc_content)
             doc_token_count = len(tokenized_doc)
 
-            # check if doc + title + metadata fits in a single chunk. If so, no need for contextual RAG
             single_chunk_fits = (
                 doc_token_count + title_tokens + metadata_tokens
                 <= self.chunk_token_limit
             )
 
-        # expand the size of the context used for contextual rag based on whether chunk context and doc summary are used
         context_size = 0
         if (
             self.enable_contextual_rag
@@ -267,28 +250,21 @@ class Chunker:
         ):
             context_size += self.default_contextual_rag_reserved_tokens
 
-        # Adjust content token limit to accommodate title + metadata
         content_token_limit = (
             self.chunk_token_limit - title_tokens - metadata_tokens - context_size
         )
 
-        # first check: if there is not enough actual chunk content when including contextual rag,
-        # then don't do contextual rag
         if content_token_limit <= CHUNK_MIN_CONTENT:
-            context_size = 0  # Don't do contextual RAG
-            # revert to previous content token limit
+            context_size = 0
             content_token_limit = (
                 self.chunk_token_limit - title_tokens - metadata_tokens
             )
 
-        # If there is not enough context remaining then just index the chunk with no prefix/suffix
         if content_token_limit <= CHUNK_MIN_CONTENT:
-            # Not enough space left, so revert to full chunk without the prefix
             content_token_limit = self.chunk_token_limit
             title_prefix = ""
             metadata_suffix_semantic = ""
 
-        # Use processed_sections if available (IndexingDocument), otherwise use original sections
         sections_to_chunk = document.processed_sections
 
         normal_chunks = self._document_chunker.chunk(
@@ -300,7 +276,6 @@ class Chunker:
             content_token_limit,
         )
 
-        # Optional "multipass" large chunk creation
         if self.enable_multipass and self.enable_large_chunks:
             large_chunks = generate_large_chunks(normal_chunks)
             normal_chunks.extend(large_chunks)

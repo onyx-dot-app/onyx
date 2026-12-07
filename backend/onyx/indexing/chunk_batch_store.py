@@ -50,7 +50,6 @@ class ChunkBatchStore:
 
     def __init__(self) -> None:
         self._tmpdir: Path | None = None
-        # The list keeps each document alive, so its id() stays unique.
         self._documents: list[Document] = []
         self._document_index: dict[int, int] = {}
 
@@ -88,7 +87,6 @@ class ChunkBatchStore:
     def _dump(self, chunks: list[IndexChunk], batch_file: Path) -> None:
         with open(batch_file, "wb") as f:
             pickler = pickle.Pickler(f)
-            # The table matches exact classes, so list each class in use.
             pickler.dispatch_table = dict.fromkeys(
                 {type(chunk.source_document) for chunk in chunks},
                 self._reduce_document,
@@ -102,7 +100,6 @@ class ChunkBatchStore:
     def _load(self, batch_file: Path) -> list[IndexChunk]:
         """Deserialize a batch of embedded chunks from a file."""
         with open(batch_file, "rb") as f:
-            # Reads back files this process itself wrote in save().
             return _ChunkUnpickler(f, self._documents).load()
 
     def _batch_files(self) -> list[Path]:

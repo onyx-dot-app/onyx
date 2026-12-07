@@ -1,5 +1,3 @@
-// Its own module, unlike web (which keeps this private inside ExpandedTimelineContent): mobile's
-// ParallelTimelineTabs also needs it, and importing it from there would cycle.
 import { memo, useCallback, useMemo } from "react";
 
 import {
@@ -47,7 +45,6 @@ export const TimelineStep = memo(function TimelineStep({
     [step.packets],
   );
 
-  // Collapsed, a search step keeps its own glyph instead of the generic expand chevron.
   const getCollapsedIcon = useCallback(
     (result: TimelineRendererResult): IconFunctionComponent | undefined =>
       isSearchTool ? (result.icon ?? undefined) : undefined,

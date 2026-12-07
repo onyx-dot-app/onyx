@@ -4,20 +4,14 @@ export const HOST_URL = process.env.WEB_DOMAIN || "http://localhost:3000";
 
 export const INTERNAL_URL = process.env.INTERNAL_URL || "http://localhost:8080";
 
-// Documentation URLs
 export const DOCS_BASE_URL = "https://docs.onyx.app";
 export const DOCS_ADMINS_PATH = `${DOCS_BASE_URL}/admins`;
 
-// The landing page's contact-sales form.
 export const CONTACT_SALES_URL = "https://www.onyx.app/contact-sales";
 
 export const MCP_INTERNAL_URL =
   process.env.MCP_INTERNAL_URL || "http://127.0.0.1:8090";
 
-// Name of the FastAPI-Users auth cookie. Configurable via env (shared with the
-// backend's AUTH_COOKIE_NAME) so deployments sharing a hostname — e.g. parallel
-// local worktrees on different ports of localhost — keep separate auth cookies.
-// Server-side only: read in middleware, route handlers, and server components.
 export const SERVER_SIDE_ONLY__AUTH_COOKIE_NAME =
   process.env.AUTH_COOKIE_NAME || "fastapiusersauth";
 
@@ -27,14 +21,9 @@ export const AGENTIC_SEARCH_TYPE_COOKIE_NAME = "agentic_type";
 export const LOGOUT_DISABLED =
   process.env.NEXT_PUBLIC_DISABLE_LOGOUT?.toLowerCase() === "true";
 
-/* Enterprise-only settings */
 export const NEXT_PUBLIC_CUSTOM_REFRESH_URL =
   process.env.NEXT_PUBLIC_CUSTOM_REFRESH_URL;
 
-// NOTE: since this is a `NEXT_PUBLIC_` variable, it will be set at
-// build-time
-// TODO: consider moving this to an API call so that the api_server
-// can be the single source of truth
 export const EE_ENABLED =
   process.env.NEXT_PUBLIC_ENABLE_PAID_EE_FEATURES?.toLowerCase() === "true";
 
@@ -61,18 +50,14 @@ export const NEXT_PUBLIC_FORGOT_PASSWORD_ENABLED =
 export const NEXT_PUBLIC_TEST_ENV =
   process.env.NEXT_PUBLIC_TEST_ENV?.toLowerCase() === "true";
 
-// Cookie controlling the per-character typewriter reveal in chat.
-// "false" disables smooth streaming — chunks render as they arrive.
 export const SMOOTH_STREAMING_COOKIE_NAME = "smoothStreamingEnabled";
 
 export const NEXT_PUBLIC_INCLUDE_ERROR_POPUP_SUPPORT_LINK =
   process.env.NEXT_PUBLIC_INCLUDE_ERROR_POPUP_SUPPORT_LINK?.toLowerCase() ===
   "true";
 
-// Restrict markdown links to safe protocols
 export const ALLOWED_URL_PROTOCOLS = ["http:", "https:", "mailto:"] as const;
 
-// Agent/Persona related constants
 export const MAX_CHARACTERS_PERSONA_DESCRIPTION = 5000000;
 export const MAX_CHARACTERS_AGENT_DESCRIPTION = 500;
 export const MAX_STARTER_MESSAGES = 4;
@@ -84,7 +69,6 @@ export const STARTER_MESSAGES_EXAMPLES = [
   "Summarize my goals for today.",
 ];
 
-//Credential form data key constants
 export const CREDENTIAL_NAME = "name";
 export const CREDENTIAL_SOURCE = "source";
 export const CREDENTIAL_UPLOADED_FILE = "uploaded_file";
@@ -101,11 +85,8 @@ export const GENERAL_ASSISTANT_ID = -1;
 export const IMAGE_ASSISTANT_ID = -2;
 export const ART_ASSISTANT_ID = -3;
 
-// Used in the File Picker to show a max number of files.
-// The rest will be hidden behind an "All Recent Files" button.
 export const MAX_FILES_TO_SHOW = 3;
 
-// SIZES — sidebar breakpoints are canonical in Opal; imported here for app consumers
 export {
   SMALL_BREAKPOINT_PX,
   MEDIUM_BREAKPOINT_PX,

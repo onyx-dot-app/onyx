@@ -140,7 +140,6 @@ async def test_deleting_old_provider_lets_new_provider_claim_the_account(
         _delete_provider(db_session, old_provider.id)
 
         assert _link_names(db_session, user) == []
-        # Only the deleted provider's links go.
         assert _link_names(db_session, bystander) == [new_name]
 
         result: User = await _login(new_name, user.email, new_subject, monkeypatch)

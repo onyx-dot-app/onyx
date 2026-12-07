@@ -187,7 +187,6 @@ def test_resolving_the_latest_failure_clears_the_flag_and_alert(
     assert pair.in_repeated_error_state is False
     assert _alerts(db_session, admin) == []
     assert not _flagged_by_beat(db_session, pair)
-    # Cloud's auto-pause stays for the admin to lift.
     assert pair.status == ConnectorCredentialPairStatus.PAUSED
 
 
@@ -229,7 +228,6 @@ def test_resolve_all_shown_clears_the_flag_and_alert(
 def test_the_beat_heals_a_flag_it_set_while_a_resolve_ran(
     db_session: Session, admin: User, make_pair: MakePair
 ) -> None:
-    # The beat raised the alert, the resolve ran, then the beat set the flag and Cloud paused the pair.
     pair = make_pair(ConnectorCredentialPairStatus.ACTIVE, None, False)
     latest = _failed_attempt(db_session, pair, 0)
 
@@ -264,5 +262,4 @@ def test_retries_keep_backing_off_after_a_resolve(
     db_session.refresh(pair)
     assert pair.in_repeated_error_state is False
     assert not _flagged_by_beat(db_session, pair)
-    # The failed streak still makes a first index wait for its refresh frequency.
     assert not should_index(pair, settings, False, db_session)

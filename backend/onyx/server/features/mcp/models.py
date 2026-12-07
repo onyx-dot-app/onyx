@@ -40,7 +40,6 @@ def _check_header_names(headers: dict[str, str]) -> dict[str, str]:
     return headers
 
 
-# A header template that an admin saves.
 HeaderTemplate = Annotated[dict[str, str], AfterValidator(_check_header_names)]
 
 
@@ -58,15 +57,12 @@ def merge_mcp_headers(*sources: dict[str, str]) -> dict[str, str]:
     return merged
 
 
-# This should be updated along with MCPConnectionData
 class MCPOAuthKeys(str, Enum):
     """MCP OAuth keys types"""
 
     CLIENT_INFO = "client_info"
     TOKENS = "tokens"
     METADATA = "metadata"
-    # Absolute unix expiry for the stored token. `OAuthToken` only carries the
-    # relative `expires_in`, which is meaningless once reloaded from storage.
     TOKEN_EXPIRES_AT = "token_expires_at"
 
 
@@ -75,11 +71,7 @@ class MCPConnectionData(TypedDict):
     in Postgres"""
 
     headers: dict[str, str]
-    # Admin-authored source template. User configs store its rendered result in
-    # `headers`; admin-managed configs may render it at request time.
     header_template: NotRequired[dict[str, str]]
-    # Stored in the encrypted connection config so an admin can edit the
-    # header template without re-entering the masked API token.
     api_token: NotRequired[str]
     header_substitutions: NotRequired[dict[str, str]]
     # Names of fields the user must supply for header substitution. Persisted
@@ -88,21 +80,13 @@ class MCPConnectionData(TypedDict):
     # admin-credential configs.
     required_fields: NotRequired[list[str]]
 
-    # Confirmed credential rejection persists until credentials are replaced.
     reauth_required: NotRequired[bool]
 
-    # For OAuth only
-    # Note: Update MCPOAuthKeys if necessary when modifying these
-    # Unfortunately we can't use the actual models here because basemodels aren't compatible
-    # with SQLAlchemy
     oauth_setup_mode: NotRequired[Literal["automatic", "own_client"]]
-    client_info: NotRequired[dict[str, Any]]  # OAuthClientInformationFull
-    tokens: NotRequired[dict[str, Any]]  # OAuthToken
-    metadata: NotRequired[dict[str, Any]]  # OAuthClientMetadata
-    token_expires_at: NotRequired[float]  # absolute unix expiry for `tokens`
-
-    # the actual models are defined in mcp.shared.auth
-    # from mcp.shared.auth import OAuthClientInformationFull, OAuthClientMetadata, OAuthToken
+    client_info: NotRequired[dict[str, Any]]
+    tokens: NotRequired[dict[str, Any]]
+    metadata: NotRequired[dict[str, Any]]
+    token_expires_at: NotRequired[float]
 
 
 class MCPOAuthDiscoveryRequest(BaseModel):
@@ -183,13 +167,8 @@ class MCPOAuthClientMetadataDocument(BaseModel):
     token_endpoint_auth_method: Literal["none"]
 
 
-# The admin MCP server routes of the public API (the Terraform provider uses
-# them). They keep the shapes of the release before integrations.
-
-
 class MCPAuthTemplate(BaseModel):
     headers: HeaderTemplate = Field(default_factory=dict)
-    # Derived from the placeholders of ``headers``.
     required_fields: list[str] = Field(default_factory=list)
 
 
@@ -200,16 +179,12 @@ class MCPToolCreateRequest(BaseModel):
     auth_type: MCPAuthenticationType
     auth_performer: MCPAuthenticationPerformer
     api_token: str | None = None
-    # False on an update keeps the stored token.
     api_token_changed: bool = False
     transport: MCPTransport | None = None
-    # Omitted on an update keeps the stored template.
     auth_template: MCPAuthTemplate | None = None
     admin_credentials: dict[str, str] | None = None
-    # False for a key on an update keeps the stored value.
     admin_credentials_changed: dict[str, bool] = Field(default_factory=dict)
     existing_server_id: int | None = None
-    # None keeps the stored access.
     is_public: bool | None = None
     groups: list[int] | None = None
     users: list[UUID] | None = None

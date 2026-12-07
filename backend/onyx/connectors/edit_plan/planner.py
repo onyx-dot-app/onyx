@@ -67,8 +67,6 @@ _STEP_ORDER: tuple[EditStepKind, ...] = (
     EditStepKind.PRUNE,
 )
 _BACKFILL_KINDS = (EditStepKind.SCOPED_BACKFILL, EditStepKind.WINDOW_BACKFILL)
-# Each kind replaces the kinds it maps to: its run covers their work. Tuples in
-# apply order, so merged reasons have a stable order.
 _SUBSUMES: dict[EditStepKind, tuple[EditStepKind, ...]] = {
     EditStepKind.FULL_REINDEX_THEN_PRUNE: (
         EditStepKind.FULL_REINDEX,
@@ -292,8 +290,6 @@ def _rule_steps(
     ]
     steps: list[EditStep] = []
     if rule_steps.backfill_config is not None:
-        # The config names what to index, so an empty window (e.g. an
-        # indexing start in the future) runs over all time, not a re-index.
         window = _backfill_window(
             proposed.indexing_start, inputs.now, rule_steps.backfill_config
         ) or _backfill_window(None, inputs.now, rule_steps.backfill_config)
@@ -323,10 +319,7 @@ def _indexing_start_steps(
     new_start = proposed.indexing_start
     if old_start == new_start:
         return [], []
-    # No start means no floor, the earliest start there is.
     if old_start is None or (new_start is not None and new_start > old_start):
-        # A prune lists only the documents from the indexing start, so it
-        # removes the older ones.
         if inputs.prune_honors_indexing_start:
             return [_step(EditStepKind.PRUNE, EditStepReason.INDEXING_START_LATER)], [
                 EditNote(
@@ -385,8 +378,6 @@ def _access_steps(
         kind = EditStepKind.ACCESS_TYPE
     steps.append(_step(kind, EditStepReason.ACCESS_CHANGED, required=True))
 
-    # The pair hides its documents until they carry synced permissions, and
-    # these sources get them only from a run from the beginning.
     if kind == EditStepKind.ENTER_PERM_SYNC and (
         inputs.fetches_permissions_during_indexing
     ):
@@ -446,9 +437,6 @@ def normalize_steps(steps: list[EditStep]) -> list[EditStep]:
     for step in steps:
         by_kind.setdefault(step.kind, []).append(step)
 
-    # A full re-index and a prune together are a re-index, then a prune. They
-    # merge only when both are required or both are not, so a merged step
-    # does not make optional work required.
     reindex_steps = by_kind.get(EditStepKind.FULL_REINDEX)
     prune_steps = by_kind.get(EditStepKind.PRUNE)
     if (
@@ -491,7 +479,6 @@ def _state_notes(
                 message=_PAUSED_MESSAGE,
             )
         )
-    # Apply clears INVALID only through a validation that passes.
     validation = inputs.validation
     if (
         current.status == ConnectorCredentialPairStatus.INVALID
@@ -543,8 +530,6 @@ def _changed_settings(current: PairState, proposed: ProposedPairState) -> list[s
 
 
 def _fetched_config_changed(field_changes: list[ConfigFieldChange]) -> bool:
-    # A cosmetic change, or one with no effect (e.g. reordered items, defaults
-    # written out), does not change what a run fetches.
     return any(change.field_class != FieldClass.COSMETIC for change in field_changes)
 
 

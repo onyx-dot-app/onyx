@@ -287,7 +287,6 @@ def test_events_hold_recorded_objects_that_never_change_after_publication(
         assert [event.model_dump_json() for event, _ in published] == [
             dump for _, dump in published
         ]
-        # Every listener gets the published object; events hold recorded objects.
         events = [event for event, _ in published]
         assert all(seen is event for seen, event in zip(received, events, strict=True))
         assert all(seen is event for seen, event in zip(shared, events, strict=True))
@@ -500,7 +499,6 @@ def test_prepared_request_shares_history_without_changing_it(
     shared = request.messages[1:] if with_assembly else request.messages
     assert len(messages) == 2
     assert original.tool_calls[0].arguments == {"filters": {"q": "original"}}
-    # Only the assistant message gets a shallow copy, for its filtered content.
     output = shared[0]
     assert isinstance(output, AssistantMessage)
     assert output is not original
@@ -508,7 +506,6 @@ def test_prepared_request_shares_history_without_changing_it(
     assert shared[1] is found
     if with_assembly:
         assert request.messages[0] is instructions
-        # The assembler borrows a read-only tuple, like every hook input.
         assert isinstance(assembled_from[0], tuple)
     request.messages.clear()
     assert messages == [original, found]
@@ -556,7 +553,6 @@ def test_tool_calls_share_one_read_only_history_view() -> None:
             shown is viewed
             for shown, viewed in zip(context.messages, view, strict=True)
         )
-    # The recorded messages themselves, results with their details.
     recorded = run.snapshot()
     assert second_a[1] is run._state.steps[0].message
     assert second_a[2] is run._state.steps[0].tools["0-a"].result

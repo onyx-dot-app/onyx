@@ -77,7 +77,6 @@ def test_group_restricted_provider_scoped_by_membership(
 
     provider_id = _make_group_restricted_anthropic_provider(db_session, group.id)
     try:
-        # Group member and admin (admins bypass group restrictions) can use it.
         assert _has_provider(db_session, member, provider_id)
         assert _has_provider(db_session, admin, provider_id)
         # A non-member must NOT get it — otherwise their sandbox would be keyed
@@ -231,8 +230,6 @@ def test_focused_provider_fetch_is_ordered_and_access_scoped(
             is not None
         )
 
-        # Craft has no persona context, so persona restrictions apply even to
-        # public providers and administrators.
         assert (
             fetch_first_accessible_llm_provider_by_type(
                 persona_provider_type, member, db_session

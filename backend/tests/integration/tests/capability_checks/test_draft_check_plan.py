@@ -14,7 +14,6 @@ from tests.integration.common_utils.test_models import DATestUser
 
 _PLAN_URL = f"{API_SERVER_URL}/manage/admin/connector-checks/plan"
 
-# A plan decides states only; nothing has run.
 _UNRUN_STATES = {
     DraftCheckStateKind.PENDING.value,
     DraftCheckStateKind.WAITING.value,
@@ -29,10 +28,8 @@ def _plan(user: DATestUser, body: dict[str, Any]) -> requests.Response:
 def test_source_without_named_checks_plans_the_fallback_check(
     admin_user: DATestUser,
 ) -> None:
-    # Under test: no credential, no form values.
     response = _plan(admin_user, {"source": DocumentSource.BITBUCKET.value})
 
-    # Postcondition: the one fallback check, waiting for a complete config.
     response.raise_for_status()
     plan = response.json()
     assert plan["source"] == DocumentSource.BITBUCKET.value
@@ -48,7 +45,6 @@ def test_source_without_named_checks_plans_the_fallback_check(
 def test_named_checks_plan_with_their_required_flags(
     admin_user: DATestUser,
 ) -> None:
-    # Under test.
     response = _plan(
         admin_user,
         {
@@ -58,8 +54,6 @@ def test_named_checks_plan_with_their_required_flags(
         },
     )
 
-    # Postcondition: named checks replace the fallback, some of them optional,
-    # and none has run.
     response.raise_for_status()
     checks = response.json()["checks"]
     check_ids = [check["check_id"] for check in checks]
@@ -73,7 +67,6 @@ def test_named_checks_plan_with_their_required_flags(
 def test_form_errors_come_back_without_starting_a_run(
     admin_user: DATestUser,
 ) -> None:
-    # Under test: a value of the wrong type and a field the config lacks.
     response = _plan(
         admin_user,
         {
@@ -82,7 +75,6 @@ def test_form_errors_come_back_without_starting_a_run(
         },
     )
 
-    # Postcondition.
     response.raise_for_status()
     plan = response.json()
     assert "is_cloud" in plan["form_errors"]
@@ -90,8 +82,6 @@ def test_form_errors_come_back_without_starting_a_run(
 
 
 def test_basic_user_cannot_plan(basic_user: DATestUser) -> None:
-    # Under test.
     response = _plan(basic_user, {"source": DocumentSource.GITHUB.value})
 
-    # Postcondition.
     assert response.status_code == 403

@@ -1,13 +1,10 @@
 import { View } from "react-native";
 
 import { Text } from "@/components/ui/text";
-// Direct import (not the barrel) keeps this clear of the sidebar overlay's
-// reanimated dependency, so it stays unit-testable under jest.
 import { SidebarTab } from "@/components/sidebar/SidebarTab";
 import SvgBubbleText from "@/icons/bubble-text";
 import type { ChatSessionSummary } from "@/api/chat/sessions";
 
-// Web's UNNAMED_CHAT fallback for not-yet-named sessions.
 export const UNNAMED_CHAT = "New Chat";
 
 interface ChatSessionListProps {
@@ -20,8 +17,6 @@ interface ChatSessionListProps {
   onLoadMore?: () => void;
 }
 
-// Flat "Recents" list (mirrors web's RecentsSection); presentational so it
-// unit-tests standalone.
 export function ChatSessionList({
   sessions,
   currentSessionId,

@@ -461,11 +461,7 @@ def replace_integration_actions__no_commit(
         # A policy of a removed action must not come back with the action.
         removed: ColumnElement[bool] = IntegrationActionPolicy.action.in_(stale.keys())
         if source is IntegrationActionSource.MCP:
-            # Also the policies that a failed MCP sync kept without their
-            # actions. Other sources keep policies without actions on purpose,
-            # such as the other-request action of a REST app.
             removed = and_(
-                # The "" row is the default for new actions.
                 IntegrationActionPolicy.action != "",
                 IntegrationActionPolicy.action.not_in(kept_keys),
             )

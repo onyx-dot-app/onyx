@@ -84,8 +84,6 @@ from onyx.utils.logger import setup_logger
 from onyx.utils.url import SSRFException
 
 logger = setup_logger()
-# Potential Improvements
-# 1. Segment into Sections for more accurate linking, can split by headers but make sure no text/ordering is lost
 COMMENT_EXPANSION_FIELDS = ["body.storage.value"]
 _PAGE_EXPANSION_FIELDS = [
     "body.storage.value",
@@ -93,43 +91,33 @@ _PAGE_EXPANSION_FIELDS = [
     "space",
     "metadata.labels",
     "history.lastUpdated",
-    "ancestors",  # For hierarchy node tracking
+    "ancestors",
 ]
 ATTACHMENT_EXPANSION_FIELDS = [
     "version",
     "space",
     "metadata.labels",
-    "history",  # for history.createdDate
+    "history",
 ]
-# These slim-path sets are intentionally trimmed for perf (CONFCLOUD-77618);
-# `history` is added only to expose `history.createdDate` for doc_created_at
-# backfill on the slim path.
-# Fast path: page + ancestor restrictions inlined. Subject to
-# CONFCLOUD-77618 / 76424 on draft/trashed/outdated ancestors.
 RESTRICTIONS_EXPANSION_FIELDS = [
     "space",
     "restrictions.read.restrictions.user",
     "restrictions.read.restrictions.group",
     "ancestors.restrictions.read.restrictions.user",
     "ancestors.restrictions.read.restrictions.group",
-    "history",  # for history.createdDate (doc_created_at backfill)
+    "history",
 ]
-# CONFCLOUD-77618 fallback: bare ancestors only; EE resolver fetches
-# each ancestor's restrictions via `restriction/byOperation`.
 PER_PAGE_RESTRICTIONS_EXPANSION_FIELDS = [
     "space",
     "restrictions.read.restrictions.user",
     "restrictions.read.restrictions.group",
     "ancestors",
-    "history",  # for history.createdDate (doc_created_at backfill)
+    "history",
 ]
-# Pruning needs `space` + `ancestors` to populate hierarchy nodes and
-# parent ids; skipping them would flatten the graph. No restrictions
-# expand here, so CONFCLOUD-77618 can't fire.
 PRUNING_EXPANSION_FIELDS = [
     "space",
     "ancestors",
-    "history",  # for history.createdDate (doc_created_at backfill)
+    "history",
 ]
 
 _SLIM_DOC_BATCH_SIZE = 5000
@@ -148,7 +136,6 @@ def _get_page_id(page: dict[str, Any], allow_missing: bool = False) -> str:
 
 
 def _http_status(e: HTTPError) -> int | None:
-    # NOTE: requests.Response is falsy for error statuses, so compare to None.
     return e.response.status_code if e.response is not None else None
 
 
@@ -187,8 +174,6 @@ def build_base_page_cql(
         case ConfluenceIndexingMode.CQL:
             return (cql_query or "").strip()
         case ConfluenceIndexingMode.PAGE | ConfluenceIndexingMode.SPACE:
-            # The union of the spaces and the pages. One space or one page
-            # keeps the query it had before lists were allowed.
             clauses = [
                 *_spaces_clause(parse_scope_keys(space)),
                 *_pages_clause(parse_scope_keys(page_id), index_recursively),
@@ -274,9 +259,6 @@ class ConfluenceConnector(
         cql_query: str | None = None,
         batch_size: int = INDEX_BATCH_SIZE,
         continue_on_failure: bool = CONTINUE_ON_CONNECTOR_FAILURE,
-        # if a page has one of the labels specified in this list, we will just
-        # skip it. This is generally used to avoid indexing extra sensitive
-        # pages.
         labels_to_skip: list[str] = CONFLUENCE_CONNECTOR_LABELS_TO_SKIP,
         timezone_offset: float = CONFLUENCE_TIMEZONE_OFFSET,
         scoped_token: bool = False,
@@ -299,10 +281,8 @@ class ConfluenceConnector(
         self._fetched_titles: set[str] = set()
         self.allow_images = False
 
-        # Track hierarchy nodes we've already yielded to avoid duplicates
         self.seen_hierarchy_node_raw_ids: set[str] = set()
 
-        # Remove trailing slash from wiki_base if present
         self.wiki_base = wiki_base.rstrip("/")
         self.base_cql_page_query = build_base_page_cql(
             space=space,
@@ -338,12 +318,11 @@ class ConfluenceConnector(
 
             self.seen_hierarchy_node_raw_ids.add(space_key)
 
-            # Build space link
             space_link = f"{self.wiki_base}/spaces/{space_key}"
 
             yield HierarchyNode(
                 raw_node_id=space_key,
-                raw_parent_id=None,  # Parent is SOURCE
+                raw_parent_id=None,
                 display_name=space.get("name", space_key),
                 link=space_link,
                 node_type=HierarchyNodeType.SPACE,
@@ -367,20 +346,17 @@ class ConfluenceConnector(
         ancestors = page.get("ancestors", [])
         space_key = page.get("space", {}).get("key")
 
-        # Ensure space is yielded first (if not already)
         if space_key and space_key not in self.seen_hierarchy_node_raw_ids:
             self.seen_hierarchy_node_raw_ids.add(space_key)
             space = page.get("space", {})
             yield HierarchyNode(
                 raw_node_id=space_key,
-                raw_parent_id=None,  # Parent is SOURCE
+                raw_parent_id=None,
                 display_name=space.get("name", space_key),
                 link=f"{self.wiki_base}/spaces/{space_key}",
                 node_type=HierarchyNodeType.SPACE,
             )
 
-        # Walk through ancestors (root to immediate parent)
-        # Build a list of (ancestor_url, ancestor_data) pairs first
         ancestor_urls: list[str | None] = []
         for ancestor in ancestors:
             if "_links" in ancestor and "webui" in ancestor["_links"]:
@@ -395,7 +371,6 @@ class ConfluenceConnector(
         for i, ancestor in enumerate(ancestors):
             ancestor_url = ancestor_urls[i]
             if not ancestor_url:
-                # Can't build URL for this ancestor, skip it
                 continue
 
             if ancestor_url in self.seen_hierarchy_node_raw_ids:
@@ -403,16 +378,13 @@ class ConfluenceConnector(
 
             self.seen_hierarchy_node_raw_ids.add(ancestor_url)
 
-            # Determine parent of this ancestor
             if i == 0:
-                # First ancestor - parent is the space
                 parent_raw_id = space_key
             else:
-                # Parent is the previous ancestor (use URL)
                 parent_raw_id = ancestor_urls[i - 1]
 
             yield HierarchyNode(
-                raw_node_id=ancestor_url,  # Use URL to match document.id
+                raw_node_id=ancestor_url,
                 raw_parent_id=parent_raw_id,
                 display_name=ancestor.get("title", f"Page {ancestor.get('id')}"),
                 link=ancestor_url,
@@ -432,16 +404,13 @@ class ConfluenceConnector(
         """
         ancestors = page.get("ancestors", [])
         if ancestors:
-            # Last ancestor is the immediate parent page - use URL
             parent = ancestors[-1]
             if "_links" in parent and "webui" in parent["_links"]:
                 return build_confluence_document_id(
                     self.wiki_base, parent["_links"]["webui"], self.is_cloud
                 )
-            # Fallback to page ID if URL not available (shouldn't happen normally)
             return str(parent.get("id"))
 
-        # Top-level page - parent is the space (use space key)
         return page.get("space", {}).get("key")
 
     def _maybe_yield_page_hierarchy_node(
@@ -455,9 +424,8 @@ class ConfluenceConnector(
         Note: raw_node_id uses the page URL (same as document.id) to enable
         document<->hierarchy node linking in the indexing pipeline.
         """
-        # Build page URL - we use this as raw_node_id to match document.id
         if "_links" not in page or "webui" not in page["_links"]:
-            return None  # Can't build URL, skip
+            return None
 
         page_url = build_confluence_document_id(
             self.wiki_base, page["_links"]["webui"], self.is_cloud
@@ -468,11 +436,10 @@ class ConfluenceConnector(
 
         self.seen_hierarchy_node_raw_ids.add(page_url)
 
-        # Get parent hierarchy ID
         parent_raw_id = self._get_parent_hierarchy_raw_id(page)
 
         return HierarchyNode(
-            raw_node_id=page_url,  # Use URL to match document.id
+            raw_node_id=page_url,
             raw_parent_id=parent_raw_id,
             display_name=page.get("title", f"Page {_get_page_id(page)}"),
             link=page_url,
@@ -524,7 +491,6 @@ class ConfluenceConnector(
         start: SecondsSinceUnixEpoch | None = None,
         end: SecondsSinceUnixEpoch | None = None,
     ) -> str:
-        # Time filters avoid reprocessing unchanged attachments during refresh.
         return build_attachment_cql(
             confluence_page_id,
             self.cql_label_filter,
@@ -557,7 +523,6 @@ class ConfluenceConnector(
         """
         page_id = page_url = ""
         try:
-            # Extract basic page information
             page_id = _get_page_id(page)
             page_url = build_confluence_document_id(
                 self.wiki_base, page["_links"]["webui"], self.is_cloud
@@ -565,31 +530,24 @@ class ConfluenceConnector(
             page_title = page["title"]
             logger.info("Converting page %s to document", page_title)
 
-            # Get the page content
             page_content = extract_text_from_confluence_html(
                 self.source_operations, page, self._fetched_titles
             )
 
-            # Create the main section for the page content
             sections: list[TextSection | ImageSection] = [
                 TextSection(text=page_content, link=page_url)
             ]
 
-            # Process comments if available
             comment_text = self._get_comment_string_for_page_id(page_id)
             if comment_text:
                 sections.append(
                     TextSection(text=comment_text, link=f"{page_url}#comments")
                 )
-            # Note: attachments are no longer merged into the page document.
-            # They are indexed as separate documents downstream.
 
-            # Extract metadata
             metadata = {}
             if "space" in page:
                 metadata["space"] = page["space"].get("name", "")
 
-            # Extract labels
             labels = []
             if "metadata" in page and "labels" in page["metadata"]:
                 labels.extend(
@@ -599,7 +557,6 @@ class ConfluenceConnector(
             if labels:
                 metadata["labels"] = labels
 
-            # Extract owners
             primary_owners = []
             if "version" in page and "by" in page["version"]:
                 author = page["version"]["by"]
@@ -609,10 +566,8 @@ class ConfluenceConnector(
                     BasicExpertInfo(display_name=display_name, email=email)
                 )
 
-            # Determine parent hierarchy node
             parent_hierarchy_raw_node_id = self._get_parent_hierarchy_raw_id(page)
 
-            # Create the document
             return Document(
                 id=page_url,
                 sections=sections,
@@ -626,7 +581,7 @@ class ConfluenceConnector(
             )
         except Exception as e:
             logger.error("Error converting page %s: %s", page.get("id", "unknown"), e)
-            if is_atlassian_date_error(e):  # propagate error to be caught and retried
+            if is_atlassian_date_error(e):
                 raise
             return ConnectorFailure(
                 failed_document=DocumentFailure(
@@ -698,7 +653,6 @@ class ConfluenceConnector(
                     attachment["title"],
                     page["title"],
                 )
-                # Cloud's download link may be a filename-free REST URL.
                 try:
                     attachment_url = (
                         f"/download/attachments/{_get_page_id(page)}/{quote(attachment['title'])}"
@@ -741,7 +695,6 @@ class ConfluenceConnector(
                             )
                         )
 
-                    # Build attachment-specific metadata
                     attachment_metadata: dict[str, str | list[str]] = {}
                     if "space" in attachment:
                         attachment_metadata["space"] = attachment["space"].get(
@@ -771,8 +724,6 @@ class ConfluenceConnector(
                             BasicExpertInfo(display_name=display_name, email=email)
                         ]
 
-                    # Attachments have their parent page as the hierarchy parent
-                    # Use page URL to match the hierarchy node's raw_node_id
                     attachment_parent_hierarchy_raw_id = page_url
 
                     attachment_doc = Document(
@@ -794,8 +745,6 @@ class ConfluenceConnector(
                         parent_hierarchy_raw_node_id=attachment_parent_hierarchy_raw_id,
                     )
 
-                    # If this is the first valid attachment, yield the page as a
-                    # hierarchy node (attachments are children of the page)
                     if not page_hierarchy_node_yielded:
                         page_hierarchy_node = self._maybe_yield_page_hierarchy_node(
                             page
@@ -812,7 +761,6 @@ class ConfluenceConnector(
                         exc_info=e,
                     )
                     if is_atlassian_date_error(e):
-                        # propagate error to be caught and retried
                         raise
                     attachment_failures.append(
                         ConnectorFailure(
@@ -825,8 +773,6 @@ class ConfluenceConnector(
                         )
                     )
         except HTTPError as e:
-            # A 400/401/403 on the attachment query shouldn't fail the whole job:
-            # log, record a failure for the page, and continue.
             status_code = _http_status(e)
             page_id = _get_page_id(page, allow_missing=True)
             page_ref = f"page '{page.get('title', 'unknown')}' (ID: {page_id})"
@@ -834,8 +780,6 @@ class ConfluenceConnector(
                 # Date errors are 400s but must propagate so load_from_checkpoint
                 # can retry the batch with an adjusted time offset.
                 case 400 if not is_atlassian_date_error(e):
-                    # Confluence Data Center intermittently rejects offset
-                    # pagination of attachment queries.
                     failure_message = (
                         f"Bad request (400) while paginating attachments for {page_ref}. "
                         "Keeping the attachments retrieved so far and skipping the rest."
@@ -857,7 +801,6 @@ class ConfluenceConnector(
                     raise
             logger.warning(failure_message)
 
-            # Build the page URL for the failure record
             try:
                 page_url = build_confluence_document_id(
                     self.wiki_base, page["_links"]["webui"], self.is_cloud
@@ -866,8 +809,6 @@ class ConfluenceConnector(
                 page_url = f"page_id:{page_id}"
             attachment_failures.append(
                 ConnectorFailure(
-                    # Confluence document ids are page URLs; targeted reindex
-                    # extracts the page id from this field.
                     failed_document=DocumentFailure(
                         document_id=page_url,
                         document_link=page_url,
@@ -895,18 +836,15 @@ class ConfluenceConnector(
         """
         checkpoint = copy.deepcopy(checkpoint)
 
-        # Yield space hierarchy nodes FIRST (only once per connector run)
         if not checkpoint.next_page_url:
             yield from self._yield_space_hierarchy_nodes()
 
-        # use "start" when last_updated is 0 or for confluence server
         start_ts = start
         page_query_url = checkpoint.next_page_url or self._build_page_retrieval_url(
             start_ts, end, self.batch_size
         )
         logger.debug("page_query_url: %s", page_query_url)
 
-        # store the next page start for confluence server, cursor for confluence cloud
         def store_next_page_url(next_page_url: str) -> None:
             checkpoint.next_page_url = next_page_url
 
@@ -915,28 +853,22 @@ class ConfluenceConnector(
             limit=self.batch_size,
             next_page_callback=store_next_page_url,
         ):
-            # Yield hierarchy nodes for all ancestors (parent-before-child ordering)
             yield from self._yield_ancestor_hierarchy_nodes(page)
 
-            # Build doc from page
             doc_or_failure = self._convert_page_to_document(page)
 
             if isinstance(doc_or_failure, ConnectorFailure):
                 yield doc_or_failure
                 continue
 
-            # yield completed document (or failure)
             yield doc_or_failure
 
-            # Now get attachments for that page:
             attachment_docs, attachment_failures = self._fetch_page_attachments(
                 page, start, end
             )
-            # yield attached docs and failures
             yield from attachment_docs
             yield from attachment_failures
 
-            # Create checkpoint once a full page of results is returned
             if checkpoint.next_page_url and checkpoint.next_page_url != page_query_url:
                 return checkpoint
 
@@ -965,7 +897,7 @@ class ConfluenceConnector(
         end: SecondsSinceUnixEpoch,
         checkpoint: ConfluenceCheckpoint,
     ) -> CheckpointOutput[ConfluenceCheckpoint]:
-        end += ONE_DAY  # handle time zone weirdness
+        end += ONE_DAY
         try:
             return self._fetch_document_batches(checkpoint, start, end)
         except Exception as e:
@@ -1049,10 +981,6 @@ class ConfluenceConnector(
             yield from self._yield_ancestor_hierarchy_nodes(page)
             doc_or_failure = self._convert_page_to_document(page)
             if isinstance(doc_or_failure, ConnectorFailure):
-                # _convert_page_to_document keys its DocumentFailure on the
-                # numeric page id. Targeted reindex callers do set-difference
-                # against the URL doc_ids that came in via `errors`, so we
-                # rewrite the failure to use the URL.
                 webui = page.get("_links", {}).get("webui")
                 page_url = (
                     build_confluence_document_id(self.wiki_base, webui, self.is_cloud)
@@ -1081,7 +1009,6 @@ class ConfluenceConnector(
                 ) or space_level_access.get(space_key)
             yield doc_or_failure
 
-            # Refetch attachments too
             attachment_docs, attachment_failures = self._fetch_page_attachments(page)
             yield from attachment_docs
             yield from attachment_failures
@@ -1210,8 +1137,6 @@ class ConfluenceConnector(
     ) -> GenerateSlimDocumentOutput:
         doc_metadata_list: list[SlimDocument | HierarchyNode] = []
 
-        # Pruning skips the restrictions expand (the CONFCLOUD-77618
-        # trigger) but still needs space + ancestors for hierarchy.
         if not include_permissions:
             restrictions_expand = ",".join(PRUNING_EXPANSION_FIELDS)
         elif expand_per_page:
@@ -1225,10 +1150,8 @@ class ConfluenceConnector(
                 self.source_operations, self.is_cloud
             )
 
-        # Yield space hierarchy nodes first
         doc_metadata_list.extend(self._yield_space_hierarchy_nodes())
 
-        # Per-page mode only: collapse shared ancestors to one GET each.
         ancestor_restrictions_cache: dict[str, dict[str, Any] | None] = {}
 
         def get_external_access(
@@ -1253,7 +1176,6 @@ class ConfluenceConnector(
                 space_level_access_info.get(space_key) if space_key else None
             )
 
-        # Query pages (with optional time filtering for indexing_start)
         page_query = self._construct_page_cql_query(start, end)
         pages = (
             self.source_operations.search_pages_with_restrictions(
@@ -1272,7 +1194,6 @@ class ConfluenceConnector(
             )
         )
         for page in pages:
-            # Yield ancestor hierarchy nodes for this page
             doc_metadata_list.extend(self._yield_ancestor_hierarchy_nodes(page))
 
             page_restrictions = page.get("restrictions") or {}
@@ -1302,8 +1223,6 @@ class ConfluenceConnector(
                 )
             )
 
-            # Attachments resolve from inline `restrictions` only; no
-            # ancestor walk, so per-page mode is a no-op for them.
             page_hierarchy_node_yielded = False
             attachment_results: Iterable[dict[str, Any]] = ()
             if self.include_attachments:
@@ -1327,8 +1246,6 @@ class ConfluenceConnector(
                 ):
                     continue
 
-                # If this page has valid attachments and we haven't yielded it as a
-                # hierarchy node yet, do so now (attachments are children of the page)
                 if not page_hierarchy_node_yielded:
                     page_node = self._maybe_yield_page_hierarchy_node(page)
                     if page_node:
@@ -1442,8 +1359,6 @@ class ConfluenceConnector(
         ):
             return
 
-        # Pick any visible space; the 500-vs-200 distinction is global to
-        # the credential, not per-space, so the cheapest visible space works.
         try:
             spaces_iter = source_operations.list_spaces(limit=1, fast=True)
             first_space = next(spaces_iter, None)
@@ -1463,8 +1378,6 @@ class ConfluenceConnector(
             return
 
         try:
-            # InsufficientPermissionsError on 500 (CONFSERVER-99908); we
-            # let it propagate -- that *is* the validation failure we want.
             source_operations.get_space_permissions(
                 variant=ConfluenceSpacePermissionsVariant.DC_REST,
                 space_key=first_space_key,
@@ -1473,10 +1386,6 @@ class ConfluenceConnector(
         except (InsufficientPermissionsError, SSRFException):
             raise
         except Exception as e:
-            # Any other failure here is unexpected but not necessarily a
-            # blocker for setup. Log it and let the sync surface the real
-            # error if there is one; we don't want a flaky network call to
-            # block connector creation.
             logger.warning(
                 "REST space-permissions admin probe against space %s "
                 "failed with non-permission error: %s. Skipping.",
@@ -1491,26 +1400,20 @@ if __name__ == "__main__":
     from onyx.connectors.load_all import load_all_from_connector
     from onyx.utils.variable_functionality import global_version
 
-    # For connector permission testing, set EE to true.
     global_version.set_ee()
 
-    # base url
     wiki_base = os.environ["CONFLUENCE_URL"]
 
-    # auth stuff
     username = os.environ["CONFLUENCE_USERNAME"]
     access_token = os.environ["CONFLUENCE_ACCESS_TOKEN"]
     is_cloud = os.environ["CONFLUENCE_IS_CLOUD"].lower() == "true"
 
-    # space + page
     space = os.environ["CONFLUENCE_SPACE_KEY"]
-    # page_id = os.environ["CONFLUENCE_PAGE_ID"]
 
     confluence_connector = ConfluenceConnector(
         wiki_base=wiki_base,
         space=space,
         is_cloud=is_cloud,
-        # page_id=page_id,
     )
 
     credentials_provider = OnyxStaticCredentialsProvider(
@@ -1526,11 +1429,9 @@ if __name__ == "__main__":
     start = 0.0
     end = time.time()
 
-    # Fetch all `SlimDocuments`.
     for slim_doc in confluence_connector.retrieve_all_slim_docs_perm_sync():
         print(slim_doc)
 
-    # Fetch all `Documents`.
     for doc in load_all_from_connector(
         connector=confluence_connector,
         start=start,

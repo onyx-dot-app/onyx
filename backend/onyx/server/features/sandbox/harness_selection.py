@@ -55,7 +55,6 @@ from onyx.server.features.sandbox.tenant_mode import (
 )
 
 _CHOICE_PREFIX = "sandbox_harness:backend:"
-# Longer than a start, so the calls of one start agree.
 CHOICE_SECONDS = int(SANDBOX_HARNESS_START_TIMEOUT_SECONDS) + 60
 
 
@@ -86,12 +85,9 @@ def choose_backend(
     if placement is None:
         key = _CHOICE_PREFIX + str(sandbox_id)
     else:
-        # A mark per placement: a start that replaces this VM never meets the
-        # mark of an earlier start, and no call deletes another's mark.
         attempt, generation = placement.fence()
         key = f"{_CHOICE_PREFIX}{sandbox_id}:{placement.node_id}:{attempt}:{generation}"
         if _placed_node_is_up(placement):
-            # Only a call that saw the node down writes this mark.
             return _read_choice(tenant_cache, key) or HarnessBackend.FIRECRACKER
     pick = (
         HarnessBackend.FIRECRACKER
@@ -101,8 +97,6 @@ def choose_backend(
     if not tenant_cache.set_if_absent(key, pick.value, ex=CHOICE_SECONDS):
         pick = _read_choice(tenant_cache, key) or pick
     if placement is not None and pick is HarnessBackend.CONTAINER:
-        # First the choice under the sandbox's plain key, which calls read
-        # once the placement is gone; it replaces an older start's choice.
         tenant_cache.set(
             _CHOICE_PREFIX + str(sandbox_id), pick.value, ex=CHOICE_SECONDS
         )
@@ -179,8 +173,6 @@ class SelectingHarnessSandbox(HarnessSandbox):
         running sandbox either one answers: the activity marks are shared."""
         backend = running_backend(tenant_id, sandbox_id)
         return self._backends[backend or HarnessBackend.CONTAINER]
-
-    # Calls that can start the sandbox
 
     def ensure_running(self, ref: HarnessSandboxRef) -> None:
         self.backend_for(ref).ensure_running(ref)
@@ -288,8 +280,6 @@ class SelectingHarnessSandbox(HarnessSandbox):
 
     async def open_browser_stream(self, ref: HarnessSandboxRef) -> BrowserStream:
         return await self.backend_for(ref).open_browser_stream(ref)
-
-    # Activity: never starts the sandbox
 
     def touch(self, ref: HarnessSandboxRef) -> None:
         self._running(ref.tenant_id, ref.sandbox_id).touch(ref)

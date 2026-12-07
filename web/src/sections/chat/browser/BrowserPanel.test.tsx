@@ -166,7 +166,6 @@ test("shows the chat's tabs and hands control over", async () => {
     socket().receive({ type: "control", controller: "agent" });
   });
   expect(screen.getByText("The agent controls this tab")).toBeInTheDocument();
-  // Only the controller can type a URL
   expect(
     screen.queryByRole("textbox", { name: "Address" })
   ).not.toBeInTheDocument();
@@ -233,7 +232,6 @@ test("an edited URL stays with its tab", async () => {
 });
 
 test("the agent's cursor waits for a frame and shows only on the tab that it moved on", async () => {
-  // jsdom lays nothing out, so the canvas gets a size here
   jest.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(400);
   jest.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(300);
   mockFrames();
@@ -325,7 +323,6 @@ test("an upload that ends after its file chooser closed does not answer", async 
     new File(["a"], "a.txt")
   );
   await waitFor(() => expect(uploadBrowserFiles).toHaveBeenCalled());
-  // The page gives up on the chooser and asks again
   act(() => {
     socket().receive({ type: "fileChooserClosed", id: "f1" });
     socket().receive({ type: "fileChooser", id: "f2", multiple: false });
@@ -352,7 +349,6 @@ test("a late answer for a replaced file chooser keeps the new one", async () => 
     new File(["a"], "a.txt")
   );
   await waitFor(() => expect(uploadBrowserFiles).toHaveBeenCalled());
-  // The upload ends after f2 came, before f1's prompt goes
   await act(async () => {
     socket().receive({ type: "fileChooser", id: "f2", multiple: true });
     finishUpload(["browser-uploads/a.txt"]);
@@ -455,7 +451,6 @@ test("each tab keeps its URL draft until its navigate is sent", async () => {
   fireEvent.change(address(), { target: { value: "two.example" } });
   act(() => socket().receive({ type: "tabs", tabs, selected: "t1" }));
   expect(address()).toHaveValue("one.example");
-  // A navigate that is not sent keeps the draft
   socket().readyState = 0;
   fireEvent.keyDown(address(), { key: "Enter" });
   expect(address()).toHaveValue("one.example");
@@ -518,7 +513,6 @@ test("a shortcut sent to the page does not run in the app", async () => {
     fireEvent.keyDown(input, { key: "r", code: "KeyR", ctrlKey: true })
   ).toBe(false);
   expect(socket().sent.at(-1)).toMatchObject({ type: "key", key: "r" });
-  // Paste stays native, so the clipboard's text arrives through onPaste
   expect(
     fireEvent.keyDown(input, { key: "v", code: "KeyV", ctrlKey: true })
   ).toBe(true);
@@ -573,7 +567,6 @@ test("another selected tab hides the old page until its own frame comes", async 
   });
   await act(async () => frame());
   expect(canvas()).not.toHaveClass("invisible");
-  // The same selection keeps the frame
   act(() => socket().receive({ type: "tabs", tabs, selected: "t1" }));
   expect(canvas()).not.toHaveClass("invisible");
   act(() => socket().receive({ type: "tabs", tabs, selected: "t2" }));
@@ -583,7 +576,6 @@ test("another selected tab hides the old page until its own frame comes", async 
   expect(canvas()).not.toHaveClass("invisible");
 });
 
-// jsdom has no PointerEvent, so pointer fields would not reach the handlers
 class TestPointerEvent extends MouseEvent {
   pointerId: number;
   pointerType: string;
@@ -761,7 +753,6 @@ test("a key released after a modifier went down still goes up on the page", asyn
     action: "up",
     code: "KeyV",
   });
-  // A paste's V went to no page, so its release does not either
   const sent = socket().sent.length;
   fireEvent.keyDown(input, { key: "v", code: "KeyV", ctrlKey: true });
   fireEvent.keyUp(input, { key: "v", code: "KeyV", ctrlKey: true });
@@ -785,7 +776,6 @@ test("a key pressed before composition began goes up on the page", async () => {
     key: "a",
     code: "KeyA",
   });
-  // A composing key that never went down on the page stays off it
   const sent = socket().sent.length;
   fireEvent.keyUp(input, { key: "Process", code: "KeyB", keyCode: 229 });
   expect(socket().sent).toHaveLength(sent);
@@ -806,7 +796,6 @@ test("a page switch forgets the old page's clicks, held buttons, keys and touch"
     { action: "down", clickCount: 1 },
     { action: "up" },
   ]);
-  // A held button, a held key and a finger on page A
   const input = screen.getByRole("textbox", { name: "Browser page" });
   act(() => input.focus());
   fireEvent.keyDown(input, { key: "a", code: "KeyA" });
@@ -828,7 +817,6 @@ test("a touch that starts outside the page clicks nothing", async () => {
   const { container } = await renderPanel();
   openControlled();
   act(() => socket().receive({ type: "viewport", width: 400, height: 200 }));
-  // A 400x200 frame in a 400x300 canvas leaves 50px bands above and below
   const canvas = await paintFrame(container);
   const touch = { pointerId: 1, pointerType: "touch", isPrimary: true };
   fireEvent.pointerDown(canvas, { ...touch, clientX: 200, clientY: 46 });

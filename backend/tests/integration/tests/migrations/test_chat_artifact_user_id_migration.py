@@ -136,7 +136,6 @@ def test_the_upgrade_fills_the_owner_and_the_downgrade_drops_it(
                     "'ix_chat_artifact_user_id_updated_at'::regclass"
                 )
             ).scalar_one()
-            # "c": deleting the user deletes the artifact, as it does the chat.
             delete_rule = tuple(
                 conn.execute(
                     text(
@@ -147,8 +146,6 @@ def test_the_upgrade_fills_the_owner_and_the_downgrade_drops_it(
             )
             remaining = _remaining(conn, owned_files + ownerless_files)
         assert owners == {owned: user_id}
-        # The ownerless chat's file records go with its artifact, thumbnail
-        # included; the owned ones stay.
         assert remaining == set(owned_files)
         assert "(user_id, updated_at DESC)" in index
         assert index_valid

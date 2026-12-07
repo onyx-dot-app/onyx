@@ -59,8 +59,6 @@ logger = setup_logger()
 # 5xx are opaque) is sanitized.
 _FORWARDABLE_STATUSES = {400, 404, 413, 429, 529}
 
-# Client-supplied anthropic-beta values we forward; anything else is silently
-# dropped rather than passed through to a provider we don't control.
 _ANTHROPIC_BETA_PREFIX_ALLOWLIST = (
     "interleaved-thinking",
     "fine-grained-tool-streaming",
@@ -84,7 +82,6 @@ class AnthropicPassthroughUnavailable(Exception):
 
 
 def is_anthropic_passthrough_eligible(provider: LLMProviderView) -> bool:
-    # v1 is direct-Anthropic only; bedrock/vertex are phase 2.
     return ANTHROPIC_GATEWAY_PASSTHROUGH_ENABLED and provider.provider == "anthropic"
 
 
@@ -107,12 +104,8 @@ def _build_upstream_request(
     user_id: str,
     stream: bool | None,
 ) -> dict[str, Any]:
-    # exclude_unset + extra="allow" means tolerated-unknown client fields
-    # forward verbatim.
     body = request.model_dump(exclude_unset=True)
     if "mcp_servers" in body:
-        # mcp_servers instructs Anthropic's own servers to connect to
-        # arbitrary URLs under our account; refuse rather than forward.
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
             "mcp_servers is not supported by the Onyx gateway.",
@@ -141,12 +134,9 @@ def _build_upstream_request(
             pending.extend(content)
     body["model"] = model_name
     if stream is not None:
-        # Always overwrite: opaque provider-side abuse attribution, never a
-        # client-supplied identifier.
         body["metadata"] = {"user_id": hashlib.sha256(user_id.encode()).hexdigest()}
         body["stream"] = stream
     else:
-        # count_tokens rejects metadata/stream/max_tokens outright.
         body.pop("metadata", None)
         body.pop("stream", None)
         body.pop("max_tokens", None)
@@ -156,16 +146,11 @@ def _build_upstream_request(
 def _build_upstream_headers(
     provider: LLMProviderView, http_request: Request
 ) -> dict[str, str]:
-    # Fresh dict only — never copy client headers wholesale; the inbound
-    # Authorization header is an Onyx PAT, not an Anthropic key.
     if not provider.api_key:
         raise OnyxError(
             OnyxErrorCode.BAD_GATEWAY,
             "The selected provider has no credential configured.",
         )
-    # Server-configured proxy/routing headers (LITELLM_EXTRA_HEADERS) that the
-    # translation path sends on every provider call; the passthrough's own
-    # entries below always win on collision.
     headers = build_llm_extra_headers()
     headers.update(
         {
@@ -191,9 +176,6 @@ def _build_upstream_headers(
 
 
 def _usage_from_anthropic_wire(usage: dict[str, Any]) -> Usage:
-    # Exact inverse of AnthropicUsagePayload.from_usage: the ledger assumes
-    # LiteLLM-normalized accounting, where prompt_tokens INCLUDES cache
-    # tokens, while Anthropic's own input_tokens excludes both.
     input_tokens = usage.get("input_tokens") or 0
     cache_read = usage.get("cache_read_input_tokens") or 0
     cache_creation = usage.get("cache_creation_input_tokens") or 0
@@ -262,8 +244,6 @@ def handle_anthropic_passthrough(
     )
     headers = _build_upstream_headers(provider, http_request)
     url = _append_api_path(provider, "/v1/messages")
-    # llm is built only for tracing config (model/provider metadata); the
-    # actual call goes straight over httpx, never through llm.invoke_raw/stream_raw.
     llm = llm_from_provider(model_name=model_config.name, llm_provider=provider)
 
     if request.stream:
@@ -308,8 +288,6 @@ def handle_anthropic_passthrough(
         except httpx.HTTPError as e:
             if span is not None:
                 span.set_error({"message": f"{type(e).__name__}: {e}", "data": None})
-            # Exception repr carries the request URL, which for custom
-            # api_base values can embed query credentials; log the type only.
             logger.warning(
                 "Anthropic passthrough transport error for model %s: %s",
                 request.model,
@@ -337,8 +315,6 @@ def handle_anthropic_passthrough(
         )
         converted_usage = _usage_from_anthropic_wire(usage) if usage else None
         if converted_usage is not None:
-            # Managed-key cost accounting normally happens inside
-            # LitellmLLM.invoke_raw/stream_raw, which this path bypasses.
             llm._track_llm_cost(converted_usage)
         if span is not None:
             record_llm_span_output(
@@ -350,15 +326,11 @@ def handle_anthropic_passthrough(
             )
             server_tool_use = (usage or {}).get("server_tool_use")
             if server_tool_use:
-                # No dedicated Usage slot for per-search pricing (that's the
-                # cost-tracking project); attach it to model_config so it is
-                # at least visible in traces.
                 span.span_data.model_config = {
                     **(span.span_data.model_config or {}),
                     "server_tool_use": server_tool_use,
                 }
 
-    # Forward Anthropic's own response verbatim, including its own id.
     return JSONResponse(content=response_body)
 
 
@@ -485,9 +457,6 @@ def _passthrough_stream_worker(
                     if isinstance(delta_usage, dict):
                         server_tool_use = delta_usage.get("server_tool_use")
                         if server_tool_use and span is not None:
-                            # No dedicated Usage slot for per-search pricing
-                            # (that's the cost-tracking project); attach it to
-                            # model_config so it is at least visible in traces.
                             span.span_data.model_config = {
                                 **(span.span_data.model_config or {}),
                                 "server_tool_use": server_tool_use,
@@ -497,8 +466,6 @@ def _passthrough_stream_worker(
                     state.usage = _usage_from_anthropic_wire(usage_parts)
             if frame_lines and not cancelled.is_set():
                 _put_stream_item(out, "\n".join(frame_lines) + "\n\n", cancelled)
-            # Managed-key cost accounting normally happens inside
-            # LitellmLLM.invoke_raw/stream_raw, which this path bypasses.
             if state.usage is not None:
                 llm._track_llm_cost(state.usage)
 

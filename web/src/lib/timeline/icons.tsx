@@ -18,13 +18,10 @@ import {
 import { OnyxLoader } from "@opal/components";
 import type { IconFunctionComponent, IconProps } from "@opal/types";
 
-// The loader is sized in pixels, not by class: 16 fills the rail's icon box.
 function RunningMark({ size = 16 }: IconProps) {
   return <OnyxLoader size={size} color="inherit" />;
 }
 
-// Red on its own: a failed step's row keeps the default colours. The colour
-// is inline because the row's icon box sets the glyph's colour by class.
 function FailedMark({ style, ...props }: IconProps) {
   return (
     <SvgAlertCircle

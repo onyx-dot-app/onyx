@@ -27,7 +27,6 @@ class SlidingWindow:
         return self._total
 
     def add(self, now: float, amount: int) -> None:
-        # Also prunes here: with no limits, nothing calls total().
         self._prune(now)
         self._events.append((now, amount))
         self._total += amount
@@ -45,7 +44,6 @@ class QuotaTracker:
         self._user: dict[tuple[Bucket, str], SlidingWindow] = {}
 
     def update_settings(self, settings: QuotaSettings) -> None:
-        # A count in units means nothing in requests, and the reverse.
         if (
             settings.window_seconds != self.settings.window_seconds
             or settings.model != self.settings.model

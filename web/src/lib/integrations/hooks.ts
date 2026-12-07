@@ -141,14 +141,11 @@ export interface AgentChatIntegrations {
  * out of a send.
  */
 export function useAgentIntegrationIds(agentId: number | undefined) {
-  // Revalidates on focus: turning an integration on in another tab changes
-  // which ids the default agent uses.
   const { data, error, isLoading, mutate } = useSWR<number[], Error>(
     agentId === undefined ? null : SWR_KEYS.agentIntegrationIds(agentId),
     errorHandlingFetcher,
     { onErrorRetry: skipRetryOnAuthError }
   );
-  // SWR keeps the last data after a failed read, so an error means unknown.
   const integrationIds = useMemo(
     () =>
       data === undefined || error !== undefined
@@ -200,7 +197,6 @@ interface PendingWrite {
   body: AgentPreference | null;
 }
 
-// The PATCH replaces the agent's record, so writes run one at a time.
 let preferenceWrites: Promise<unknown> = Promise.resolve();
 
 /** The integrations the user turned off for each agent
@@ -211,8 +207,6 @@ export function useAgentIntegrationPreferences(enabled: boolean) {
     errorHandlingFetcher,
     { onErrorRetry: skipRetryOnAuthError, revalidateOnFocus: false }
   );
-  // A failed read is not loaded: an empty list would show each integration on,
-  // and a switch could not save.
   const loaded = !enabled || data !== undefined;
 
   const disabledIntegrationIds = useCallback(
@@ -229,13 +223,10 @@ export function useAgentIntegrationPreferences(enabled: boolean) {
       disabled: boolean
     ): Promise<void> => {
       const key = String(agentId);
-      // The whole read, change, write and recovery runs in the queue, so a
-      // failed write is read back before the next body is built.
       const run = async (): Promise<void> => {
         const pending: PendingWrite = { body: null };
         await mutate(
           (current) => {
-            // Not loaded: a write would drop the saved choices.
             if (current === undefined) return current;
             const record = current?.[key];
             const saved = record?.disabled_integration_ids ?? [];
@@ -264,7 +255,6 @@ export function useAgentIntegrationPreferences(enabled: boolean) {
           );
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
         } catch (writeError) {
-          // A refused or lost write: read the saved list back.
           await mutate();
           throw writeError;
         }

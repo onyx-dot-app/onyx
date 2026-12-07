@@ -209,7 +209,6 @@ async def register(request: Request) -> Response:
         return _oauth_error("invalid_client_metadata", "Invalid client metadata")
     except _UNAVAILABLE_ERRORS:
         return _service_unavailable()
-    # Registration is anonymous, so the event has no actor.
     emit_audit_event(
         AuditAction.OAUTH_CLIENT_REGISTER,
         AuditOutcome.SUCCESS,

@@ -20,7 +20,6 @@ class WebhookRequest(BaseModel):
     endpoint: str = ""
 
 
-# runtime_checkable so Pydantic can hold these as fields.
 @runtime_checkable
 class EventParser(Protocol):
     def __call__(self, request: WebhookRequest) -> EventParseResult:
@@ -50,11 +49,9 @@ class WebhookSourceSpec(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
     source: DocumentSource
-    # Keep it stable: admins paste the URL into the provider's console.
     slug: str
     endpoints: tuple[str, ...] = ("",)
     parser: EventParser
-    # No default, so an unsigned source is a decision, not an omission.
     verifier: SignatureVerifier | None
     allow_unsigned: bool = False
     challenge_responder: ChallengeResponder | None = None

@@ -53,9 +53,6 @@ type Client struct {
 	PartBytes int64
 }
 
-// client returns a copy of the HTTP client that also checks the scheme of
-// every redirect. Without AllowHTTP, an https request is never sent on over
-// http.
 func (c *Client) client() *http.Client {
 	base := c.HTTP
 	if base == nil {
@@ -95,8 +92,6 @@ func (c *Client) timeout() time.Duration {
 	return 10 * time.Minute
 }
 
-// build checks r and makes the HTTP request. It never puts the URL in an
-// error: the query string carries the signature.
 func (c *Client) build(ctx context.Context, r Request, method string, body io.Reader) (*http.Request, error) {
 	if !strings.EqualFold(r.Method, method) {
 		return nil, fmt.Errorf("%w: method %q, want %s", ErrBadRequest, r.Method, method)
@@ -115,7 +110,6 @@ func (c *Client) build(ctx context.Context, r Request, method string, body io.Re
 	for k, v := range r.Headers {
 		switch http.CanonicalHeaderKey(k) {
 		case "Content-Length":
-			// Go sets it from ContentLength.
 		case "Host":
 			req.Host = v
 		default:
@@ -229,7 +223,6 @@ func (b *cancelBody) Close() error {
 	return err
 }
 
-// unwrapURLErr drops the *url.Error wrapper, whose text has the full URL.
 func unwrapURLErr(err error) error {
 	var ue *url.Error
 	if errors.As(err, &ue) {
@@ -243,7 +236,6 @@ func snippet(r io.Reader) string {
 	return strings.TrimSpace(string(b))
 }
 
-// rangeReader returns the parts of a ranged download in order.
 type rangeReader struct {
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -259,9 +251,6 @@ type partResult struct {
 	err  error
 }
 
-// getRanges starts the range GETs. A worker takes a slot before it fetches
-// a part, and the reader frees the slot when it takes the part, so at most
-// Parallel parts wait in memory.
 func (c *Client) getRanges(ctx context.Context, r Request, size, part int64) io.ReadCloser {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout())
 	n := int((size + part - 1) / part)
@@ -282,7 +271,6 @@ func (c *Client) getRanges(ctx context.Context, r Request, size, part int64) io.
 				sr := sizedRequest{Request: r, size: size}
 				data, err := c.getRange(ctx, sr, from, to)
 				if err != nil && !errors.Is(err, ErrMismatch) && ctx.Err() == nil {
-					// One retry: a single slow or reset connection is common.
 					data, err = c.getRange(ctx, sr, from, to)
 				}
 				rr.parts[i] <- partResult{data: data, err: err}
@@ -312,7 +300,6 @@ func (c *Client) getRange(ctx context.Context, r sizedRequest, from, to int64) (
 		return nil, fmt.Errorf("%w: GET %s range %d-%d: status %d: %s", ErrFailed, Redacted(r.URL), from, to,
 			resp.StatusCode, snippet(resp.Body))
 	}
-	// Content-Range: bytes <from>-<to>/<object size>.
 	if cr := resp.Header.Get("Content-Range"); !strings.HasSuffix(cr, fmt.Sprintf("/%d", r.size)) ||
 		!strings.HasPrefix(cr, fmt.Sprintf("bytes %d-%d/", from, to)) {
 		return nil, fmt.Errorf("%w: GET %s: Content-Range %q, want bytes %d-%d/%d", ErrMismatch, Redacted(r.URL), cr, from, to, r.size)
@@ -340,8 +327,6 @@ func (rr *rangeReader) Read(p []byte) (int, error) {
 		select {
 		case res = <-rr.parts[rr.next]:
 		case <-rr.ctx.Done():
-			// The timeout or Close stopped the dispatcher: this part may
-			// never come.
 			rr.err = fmt.Errorf("%w: %w", ErrFailed, rr.ctx.Err())
 			return 0, rr.err
 		}

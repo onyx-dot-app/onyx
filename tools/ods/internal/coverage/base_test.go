@@ -7,22 +7,14 @@ import (
 	"testing"
 )
 
-// fakeCommitHistory answers the git questions LocateBaseSnapshot asks and
-// records what it was asked.
 type fakeCommitHistory struct {
-	shallow bool
-	// resolved maps a revision to its sha. A revision that is absent does not
-	// resolve.
+	shallow  bool
 	resolved map[string]string
 	// fetched maps a revision to the sha a depth-limited fetch yields. A
 	// revision that is absent cannot be fetched.
-	fetched map[string]string
-	// mergeBase maps a sha to its merge base with HEAD. A sha that is absent
-	// has no merge base.
-	mergeBase map[string]string
-	// ancestors maps a sha to itself plus its first-parent ancestors.
-	ancestors map[string][]string
-	// shallowErr, mergeBaseErr and ancestorsErr, when set, fail that question.
+	fetched                                map[string]string
+	mergeBase                              map[string]string
+	ancestors                              map[string][]string
 	shallowErr, mergeBaseErr, ancestorsErr error
 
 	fetchCalls []string
@@ -64,12 +56,10 @@ func (f *fakeCommitHistory) FirstParentAncestors(rev string, limit int) ([]strin
 	return commits, nil
 }
 
-// fakeSnapshotStore holds the snapshots of a few commits and records probes.
 type fakeSnapshotStore struct {
 	snapshots map[string]*Snapshot
-	// failures maps a commit to the error its probe returns instead.
-	failures map[string]error
-	probes   []string
+	failures  map[string]error
+	probes    []string
 }
 
 func (f *fakeSnapshotStore) Fetch(commit string) (*Snapshot, error) {
@@ -85,7 +75,6 @@ func (f *fakeSnapshotStore) Fetch(commit string) (*Snapshot, error) {
 
 func (f *fakeSnapshotStore) Publish(snapshot *Snapshot) error { return nil }
 
-// commitSha builds a distinct full object name for a test commit.
 func commitSha(n int) string {
 	return fmt.Sprintf("%d", n) + strings.Repeat("a", 39)
 }

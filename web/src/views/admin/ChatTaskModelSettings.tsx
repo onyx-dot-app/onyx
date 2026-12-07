@@ -17,8 +17,6 @@ import {
   setDefaultSearchSelectionModel,
 } from "@/lib/languageModels/svc";
 
-// Background tasks with their own language model. Each row reads and writes
-// one designation; the Global Default row leaves it unset.
 type TaskModel = "chatNaming" | "searchSelection";
 
 const TASK_COPY = {
@@ -107,7 +105,6 @@ function TaskModelSetting({ task, disabled }: TaskModelSettingProps) {
     control = (
       <SimpleModelSelector
         nullable
-        // Unset, a task runs on the chat's own model.
         globalDefault={{ label: t("taskModels.chatDefault.label") }}
         providers={
           llmProviders
@@ -146,7 +143,6 @@ function TaskModelSetting({ task, disabled }: TaskModelSettingProps) {
     <InputHorizontal
       title={t(`${copy.section}.title`)}
       description={t(`${copy.section}.description`)}
-      // The title opens the select, like the page's other select rows.
       withLabel
       fillInput
     >

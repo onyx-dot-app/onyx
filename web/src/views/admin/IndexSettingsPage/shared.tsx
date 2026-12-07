@@ -16,15 +16,6 @@ import type {
 import InputTypeInField from "@/refresh-components/form/InputTypeInField";
 import PasswordInputTypeInField from "@/refresh-components/form/PasswordInputTypeInField";
 
-// ---------------------------------------------------------------------------
-// Formik-aware field components
-//
-// Every field in this file expects to live inside a <Formik> context. The
-// matching Yup schema field name is passed via `name`; `withLabel={name}`
-// on the Opal `InputVertical` / `InputHorizontal` wires the `<label htmlFor>`
-// AND the inline error-text rendered by `FormikInputError`.
-// ---------------------------------------------------------------------------
-
 interface ApiKeyFieldProps {
   provider: EmbeddingProvider;
   optional?: boolean;
@@ -32,7 +23,6 @@ interface ApiKeyFieldProps {
 
 export function ApiKeyField({ provider, optional = false }: ApiKeyFieldProps) {
   const t = useTranslations("admin.indexSettings");
-  // On edit, the initial value is the stored masked key.
   const [, meta] = useField<string>("apiKey");
 
   return (
@@ -124,12 +114,6 @@ export function TextField({
     </InputVertical>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Model spec fields — shared between LiteLLMProviderModal and
-// CustomSelfHostedModal. Both collect the same 5 fields; only the modelName
-// subDescription differs.
-// ---------------------------------------------------------------------------
 
 export function modelSpecSchemaShape(t: IndexSettingsTranslator) {
   return {

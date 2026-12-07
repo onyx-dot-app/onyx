@@ -86,7 +86,6 @@ export function useScheduledRunOfChat(chatSessionId: string | null) {
 }
 
 const TIME_RE = /^(\d{1,2}):(\d{2})$/;
-// 2024-01-07 is a Sunday, so day `d` of this week is weekday `d` in cron.
 const SUNDAY = { year: 2024, month: 0, day: 7 };
 
 /** The browser's IANA time zone; UTC while rendering on the server, so the
@@ -103,7 +102,6 @@ export function useBrowserTimeZone(): string {
 export function useScheduledTaskFormat() {
   const t = useTranslations("scheduledTasks.schedule");
   const format = useFormatter();
-  // next-intl formats in the server's zone unless told otherwise.
   const timeZone = useBrowserTimeZone();
 
   function timeOfDay(value: string | null | undefined): string {

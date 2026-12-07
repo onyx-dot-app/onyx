@@ -99,12 +99,8 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# Health of a recorded daemon on each call; a slow answer takes the start
-# path, which waits longer.
 _HEALTH_TIMEOUT_SECONDS = 5.0
 _HEALTH_POLL_SECONDS = 0.25
-# The container lock's lease: longer than a start (with an image pull). A stop
-# renews it for each session save.
 _LOCK_LEASE_SECONDS = 10 * 60.0
 _NO_BROWSER = "The browser is not available in container sandboxes yet."
 
@@ -115,7 +111,6 @@ class IdleStopOutcome(str, Enum):
     NO_SAVES = "no_saves"
     LOCKED = "locked"
     BUSY = "busy"
-    # A save failed or was cancelled: the container stays.
     KEPT = "kept"
     STOPPED = "stopped"
 
@@ -131,8 +126,6 @@ class ContainerInstance(RunningInstance):
 
     @property
     def files_identity(self) -> tuple[int, int]:
-        # Session files live as long as the container (Docker writable
-        # layer, pod emptyDir): a daemon restart keeps them.
         return (self.attempt, 0)
 
 
@@ -152,14 +145,11 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
             turn_end_save_interval_seconds=turn_end_save_interval_seconds,
         )
         self.runtime = runtime
-        # None: no session saves, so no idle stop.
         self._file_archives = archives
         self._idle_timeout = idle_timeout_seconds
         self._start_timeout = start_timeout_seconds
         self._orphan_grace = orphan_grace_seconds
         self._channels = DaemonChannelPool()
-
-    # Daemon
 
     def _daemon(
         self, tenant_cache: CacheBackend, sandbox_id: UUID, record: ContainerRecord
@@ -221,7 +211,6 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
         daemon.init(
             generation=generation,
             scratch_gib=0,
-            # No secrets: the egress proxy injects them.
             env=dict(EXEC_DEFAULT_ENV),
             session_ids=[],
         )
@@ -274,7 +263,6 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
                 cert_pem=credentials.cert_pem,
                 last_active=int(time.time()),
             )
-            # Before Init: the orphan sweep keeps a container with a record.
             set_container_record(tenant_cache, sandbox_id, record)
             instance = self._initialize(tenant_cache, sandbox_id, record, deadline)
             if instance is None:
@@ -314,7 +302,6 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
             deadline = time.monotonic() + self._start_timeout
             record = get_container_record(tenant_cache, sandbox_id)
             if record is not None and record.runtime is not self.runtime.kind:
-                # Another backend's record: its sandbox stopped there.
                 clear_container_record(tenant_cache, sandbox_id, name=record.name)
                 record = None
             if record is not None:
@@ -334,7 +321,6 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
                     )
                     if instance is not None:
                         return instance
-            # Before the discard: a refused start keeps the old container.
             with sandbox_start_admission(
                 sandbox.tenant_id,
                 sandbox_id,
@@ -355,11 +341,8 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
             if lock.owned():
                 lock.release()
 
-    # Hooks
-
     def _instance(self, sandbox: HarnessSandboxKey) -> ContainerInstance:
         tenant_cache = get_cache_backend(tenant_id=sandbox.tenant_id)
-        # A stop that saves this sandbox now gives way to this call.
         note_wanted(tenant_cache, sandbox.sandbox_id)
         record = get_container_record(tenant_cache, sandbox.sandbox_id)
         if record is not None:
@@ -400,7 +383,6 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
         address = found.address
         if not address or address == record.address:
             return None
-        # Only the address: another worker may have written a newer generation.
         update_container_record(
             tenant_cache,
             sandbox_id,
@@ -455,9 +437,6 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
         lock = container_lock(tenant_cache, sandbox_id, _LOCK_LEASE_SECONDS)
         held = lock.acquire(blocking_timeout=self._start_timeout)
         if not held:
-            # A purge does not wait for a stuck holder; the purge mark keeps
-            # a container that starts after this unsaved, and the sweep
-            # deletes it without a record.
             logger.warning(
                 "sandbox_container_purge_without_lock tenant=%s sandbox=%s",
                 tenant_id,
@@ -481,8 +460,6 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
 
     def _egress_proxy_address(self) -> str:
         return self.runtime.egress_proxy_address
-
-    # Activity
 
     def touch(self, ref: HarnessSandboxRef) -> None:
         now = int(time.time())
@@ -512,8 +489,6 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
     async def open_browser_stream(self, ref: HarnessSandboxRef) -> BrowserStream:  # noqa: ARG002
         raise HarnessSandboxError(_NO_BROWSER)
 
-    # Idle stop and orphans (Celery: tasks/sandbox/tasks.py)
-
     def _idle(self, tenant_id: str, sandbox_id: UUID, record: ContainerRecord) -> bool:
         return is_idle_for_tenant(
             tenant_id, sandbox_id, time.time() - record.last_active, self._idle_timeout
@@ -540,7 +515,6 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
                 return IdleStopOutcome.NOT_RUNNING
             if not self._idle(tenant_id, sandbox_id, record):
                 return IdleStopOutcome.NOT_IDLE
-            # A call that wanted the sandbox may still wait for this lock.
             since = time.time() - self._start_timeout
 
             def cancelled() -> bool:
@@ -549,7 +523,6 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
             if cancelled():
                 return IdleStopOutcome.BUSY
             try:
-                # Before the busy check: it waits for a restarting daemon.
                 instance = self._instance_for_save(tenant_cache, sandbox_id, record)
             except Exception:
                 logger.warning(
@@ -560,7 +533,6 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
                 return IdleStopOutcome.KEPT
             if self.is_busy(tenant_id=tenant_id, sandbox_id=sandbox_id):
                 return IdleStopOutcome.BUSY
-            # No instance: the container is gone or failed, and its files with it.
             if instance is not None:
                 transfer = self._transfer(instance)
                 if transfer is None:
@@ -579,7 +551,6 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
                     renew_lease=lambda: _renew_lock(lock, SESSION_SAVE_MAX_SECONDS),
                 ):
                     return IdleStopOutcome.KEPT
-                # A call, turn, approval or command that began during the saves.
                 if cancelled() or self.is_busy(
                     tenant_id=tenant_id, sandbox_id=sandbox_id
                 ):
@@ -643,8 +614,6 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
                 and found.sandbox_id is not None
             ):
                 mark_container_seen(found.tenant_id, found.sandbox_id)
-                # Not metered until the process runs: a pod waits for
-                # scheduling and its image after it is created.
                 if found.started_at is not None:
                     running.append(
                         RunningSandbox(

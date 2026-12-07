@@ -9,7 +9,6 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { expectScreenshot } from "@tests/e2e/utils/visualRegression";
 
 const MANAGE_LINK_NAME = "Manage";
-// The session choice that keeps the fleet Activities panel hidden.
 const FLEET_PANEL_OPEN_KEY = "onyx.activityPanel.open.fleet";
 const ADD_CONNECTOR_NAME = "Add Connector";
 
@@ -69,7 +68,6 @@ export class IndexingStatusPage {
 
   /** The link to the connector's detail page. On a row the viewer cannot manage, Manage is a disabled button, not a link. */
   manageLink(connectorName: string): Locator {
-    // Exact, so a connector whose name contains "manage" does not match through its own name link.
     return this.connectorRow(connectorName).getByRole("link", {
       name: MANAGE_LINK_NAME,
       exact: true,
@@ -84,7 +82,6 @@ export class IndexingStatusPage {
     await expect(this.connectorRow(connectorName)).toBeVisible({
       timeout: 15_000,
     });
-    // Counted, not seen: an empty bin's bar has no height, so it is never visible.
     await expect(this.overview.getByTestId("chart-bar")).not.toHaveCount(0, {
       timeout: 15_000,
     });

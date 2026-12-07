@@ -1,7 +1,3 @@
-/*
- * Imperative nav, not `<Redirect>`: at the root layout <Redirect>'s `useFocusEffect` has no
- * focused route to bind to. `children` renders in every branch so the navigator stays mounted.
- */
 import { router, useSegments } from "expo-router";
 import * as React from "react";
 import { ActivityIndicator, View } from "react-native";
@@ -31,7 +27,6 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   const { data, error, isError, isFetching, refetch } = useCurrentUser();
   const authError = isAuthError(error);
 
-  // The bearer never renews itself: without this an active session expires 7 days after login.
   useTokenRefresh(data !== undefined);
 
   const resolution = resolveAuthGate({
@@ -39,7 +34,6 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
     status,
     isAuthed: data !== undefined,
     isAuthError: authError,
-    // `isAuthed` wins, so a background refetch failing over cached identity keeps the app up.
     isUnreachable: isError && !authError,
     segments,
   });

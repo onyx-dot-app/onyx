@@ -8,10 +8,6 @@ import { AccountType, UserStatus } from "@/lib/types";
 import { NEXT_PUBLIC_CLOUD_ENABLED } from "@/lib/constants";
 import type { GroupOption, StatusFilter, StatusCountMap } from "./types";
 
-// ---------------------------------------------------------------------------
-// Constants
-// ---------------------------------------------------------------------------
-
 const FILTERABLE_ACCOUNT_TYPES: AccountType[] = [
   AccountType.STANDARD,
   AccountType.BOT,
@@ -42,14 +38,6 @@ const STATUS_COUNT_KEY: Record<UserStatus, keyof StatusCountMap> = {
   [UserStatus.INVITED]: "invited",
   [UserStatus.REQUESTED]: "requested",
 };
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
 
 interface UserFiltersProps {
   selectedAccountTypes: AccountType[];
@@ -89,7 +77,6 @@ export default function UserFilters({
     [UserStatus.REQUESTED]: t("status.requested.label"),
   };
 
-  // Names of the first two selections, plus a count of the rest.
   const summarize = (names: string[], selectedCount: number) => {
     const shown = names.slice(0, 2).join(", ");
     return selectedCount > 2
@@ -153,9 +140,6 @@ export default function UserFilters({
       )
     : t("filters.status.allOption.label");
 
-  // Each list leads with an "All" row that reads as selected while nothing
-  // is picked, and clears the filter when picked. The member counts ride as
-  // the rows' suffixes.
   const ALL = "";
   const withAll = (title: string, rows: DropdownItem[]): DropdownItem[] => [
     { kind: "option", value: ALL, icon: SvgUsers, title, pinned: true },
@@ -163,7 +147,6 @@ export default function UserFilters({
   ];
   const picked = (selected: string[]): ReadonlySet<string> =>
     new Set(selected.length > 0 ? selected : [ALL]);
-  // A missing count reads as 0, so every row shows one.
   const count = (n: number | undefined) => String(n ?? 0);
 
   const accountTypeItems = withAll(
@@ -199,7 +182,6 @@ export default function UserFilters({
 
   return (
     <div className="flex gap-2">
-      {/* Account type filter */}
       <Dropdown>
         <Dropdown.Trigger asChild>
           <SelectButton
@@ -230,7 +212,6 @@ export default function UserFilters({
         />
       </Dropdown>
 
-      {/* Groups filter */}
       <Dropdown>
         <Dropdown.Trigger asChild>
           <SelectButton
@@ -258,7 +239,6 @@ export default function UserFilters({
         />
       </Dropdown>
 
-      {/* Status filter */}
       <Dropdown>
         <Dropdown.Trigger asChild>
           <SelectButton

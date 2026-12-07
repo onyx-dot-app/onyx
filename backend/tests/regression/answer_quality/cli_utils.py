@@ -96,7 +96,6 @@ def get_docker_container_env_vars(env_name: str) -> dict:
 
 
 def manage_data_directories(env_name: str, base_path: str, use_cloud_gpu: bool) -> None:
-    # Use the user's home directory as the base path
     target_path = os.path.join(os.path.expanduser(base_path), env_name)
     directories = {
         "DANSWER_POSTGRES_DATA_DIR": os.path.join(target_path, "postgres/"),
@@ -109,7 +108,6 @@ def manage_data_directories(env_name: str, base_path: str, use_cloud_gpu: bool) 
             target_path, "inference_model_cache/"
         )
 
-    # Create directories if they don't exist
     for env_var, directory in directories.items():
         os.makedirs(directory, exist_ok=True)
         os.environ[env_var] = directory
@@ -210,7 +208,6 @@ def cleanup_docker(env_name: str) -> None:
         print(f"No volumes found for project: {project_name}")
         return
 
-    # Delete filtered volumes
     volume_names = " ".join(volumes_to_delete)
     _run_command(f"docker volume rm {volume_names}")
 
@@ -262,7 +259,6 @@ def get_api_server_host_port(env_name: str) -> str:
         )
     server_json = server_jsons[0]
 
-    # This is in case the api_server has multiple ports
     client_port = "8080"
     ports = server_json.get("Ports", "")
     port_infos = ports.split(",") if ports else []
@@ -272,7 +268,6 @@ def get_api_server_host_port(env_name: str) -> str:
         if len(port_arr) == 2:
             port_dict[port_arr[1]] = port_arr[0]
 
-    # Find the host port where client_port is in the key
     matching_ports = [value for key, value in port_dict.items() if client_port in key]
 
     if len(matching_ports) > 1:

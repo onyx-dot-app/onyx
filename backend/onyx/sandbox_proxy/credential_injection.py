@@ -102,7 +102,6 @@ class CredentialInjectionDispatcher:
         for name, value in headers.items():
             flow.request.headers[name] = value
         _pin_host_header(flow.request)
-        # Header NAMES only — never log the injected secret values.
         logger.debug(
             "credential_injected resolver=%s host=%s header_count=%s header_names=%s",
             resolver_name,

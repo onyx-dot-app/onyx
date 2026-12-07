@@ -37,9 +37,7 @@ if TYPE_CHECKING:
 logger = setup_logger()
 
 _CLIENT_CLOSE_TIMEOUT_SECONDS = 5.0
-# The SDK sets no timeout, and a hung request holds its scheduler slot.
 _REQUEST_TIMEOUT_SECONDS = 60.0
-# `embed()` does not retry these. It retries the other errors.
 _ERRORS_THAT_END_THE_CALL = (ConnectorStopSignal, EmbeddingWaitTimeoutError)
 
 
@@ -56,7 +54,6 @@ async def embed_with_vertex(
     from google.genai import types as genai_types
 
     resolved_model = model or DEFAULT_VERTEX_MODEL
-    # ADC discovery can contact the GKE metadata server.
     resolved = await asyncio.to_thread(VERTEX_CREDENTIALS.resolve, auth)
     client = genai.Client(
         vertexai=True,
@@ -68,14 +65,12 @@ async def embed_with_vertex(
         ),
     )
     config = _embed_config(resolved_model, embedding_type, reduced_dimension)
-    # Vertex counts quota per base model, so each name of a model shares a limit.
     scheduler_key = (
         f"{resolved.project_id}/{resolved.location}/"
         f"{gemini_base_model_name(resolved_model)}"
     )
 
     async def send_batch(batch_texts: list[str]) -> list[Embedding]:
-        # Built when the scheduler sends, so batches that wait hold no contents.
         def request() -> Awaitable["genai_types.EmbedContentResponse"]:
             return client.aio.models.embed_content(
                 model=resolved_model,
@@ -114,10 +109,6 @@ async def embed_with_vertex(
 
 
 def _resending_does_not_help(error: Exception) -> bool:
-    # CloudEmbedding.embed resends a failed call with all of its inputs,
-    # including the ones that succeeded. It does not resend this error type.
-    # Transient errors stay resendable: the scheduler's short resends do not
-    # cover an outage of a few seconds.
     from google.genai import errors as genai_errors
 
     if isinstance(error, TimeoutError):
@@ -151,9 +142,6 @@ def _embed_config(
 ) -> "genai_types.EmbedContentConfig":
     from google.genai import types as genai_types
 
-    # gemini-embedding-2 rejects task_type; embedding intent is conveyed
-    # via the instruction-formatted text instead. Older models continue
-    # to use task_type.
     if is_gemini_embedding_2_model(model):
         return genai_types.EmbedContentConfig(
             output_dimensionality=reduced_dimension,

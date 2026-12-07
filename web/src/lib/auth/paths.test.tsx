@@ -39,8 +39,6 @@ describe("isAuthPath", () => {
   test.each([
     ["/auth/login", true],
     ["/auth", true],
-    // Segment match, not a bare prefix: a route that merely starts with "auth"
-    // is not an auth page.
     ["/authoring", false],
     ["/chat", false],
     [null, false],
@@ -83,8 +81,6 @@ describe("app-shell fetches are gated on /auth/* routes", () => {
     mockUsePathname.mockReset();
   });
 
-  // The core settings request is the first useSWR call in useSettings; the
-  // second is enterprise settings, which stays enabled so login branding works.
   test("useSettings skips the core settings fetch on /auth/*", () => {
     mockUsePathname.mockReturnValue("/auth/login");
     renderHook(() => useSettings());

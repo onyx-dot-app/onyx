@@ -125,8 +125,6 @@ def test_vector_quantization_mapping_and_retrieval(
                     "parameters": expected_encoder_parameters,
                 }
 
-            # Startup puts the mapping on the existing index again. OpenSearch
-            # rejects a changed encoder, so this also checks nothing drifted.
             document_index.verify_and_create_index_if_necessary(
                 embedding_dim=EMBEDDING_DIM,
             )
@@ -156,7 +154,6 @@ def test_vector_quantization_mapping_and_retrieval(
                 tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
             )
 
-            # Spy on the search bodies; the real queries still run.
             with patch.object(
                 OpenSearchIndexClient,
                 "_run_search",
@@ -168,8 +165,6 @@ def test_vector_quantization_mapping_and_retrieval(
                     filters=filters,
                     num_to_retrieve=5,
                 )
-                # The query text matches no chunk, so the vector subquery sets
-                # the rank.
                 hybrid_results = document_index.hybrid_retrieval(
                     query="unmatched",
                     query_embedding=query_embedding,
@@ -181,8 +176,6 @@ def test_vector_quantization_mapping_and_retrieval(
             assert semantic_results[0].document_id == target_doc_id
             assert hybrid_results[0].document_id == target_doc_id
 
-            # With few documents the target ranks first even without
-            # rescoring, so check the rescore clause in each sent query.
             expected_rescore = (
                 None
                 if lucene_scalar_quantization is None
@@ -190,7 +183,6 @@ def test_vector_quantization_mapping_and_retrieval(
                     "oversample_factor": lucene_scalar_quantization.rescore_oversample_factor
                 }
             )
-            # Hybrid retrieval also sends a fetch request with no knn clause.
             knn_field_queries_per_search = [
                 knn_field_queries
                 for search_call in search_spy.call_args_list

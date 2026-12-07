@@ -102,7 +102,6 @@ PROGRAMS = Counter(
 PROGRAM_DURATION = Histogram(
     "onyx_code_mode_program_duration_seconds",
     "Time from a program's start to its end, waiting for tool calls included.",
-    # Dense from 2.5 s to 10 s, where the p95 of typical programs falls.
     buckets=(
         0.05,
         0.1,

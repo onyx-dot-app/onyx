@@ -12,8 +12,6 @@ interface PermissionColumnsProps {
   trailing?: React.ReactNode;
 }
 
-// A fixed 10rem permission column, so every row's permission label starts at
-// the same x, plus the far-right slot.
 function PermissionColumns({
   install,
   rightChildren,
@@ -29,7 +27,6 @@ function PermissionColumns({
       shrink={false}
     >
       {install !== undefined && (
-        // Right-aligned, so a short setting sits beside the permission.
         <Section
           flexDirection="row"
           justifyContent="end"
@@ -49,8 +46,6 @@ function PermissionColumns({
       >
         {rightChildren}
       </Section>
-      {/* Every row keeps the far-right slot, so the permission column lines
-          up whether or not a row has a trailing button. */}
       <Section width={2} height="auto" alignItems="end">
         {trailing}
       </Section>
@@ -89,8 +84,6 @@ export function ShareAccessRow({
   trailing,
   install,
 }: ShareAccessRowProps) {
-  // Stable identity: a fresh function each render makes IconContainer remount
-  // the icon subtree instead of updating it.
   const LeadingIcon: IconFunctionComponent = useMemo(
     () =>
       avatarInitials !== undefined
@@ -106,7 +99,6 @@ export function ShareAccessRow({
   );
 
   return (
-    // Plain rows, as Google Drive's sharing dialog has them.
     <Card color="transparent" rounding={3} padding={0.5}>
       <Section
         flexDirection="row"
@@ -138,7 +130,6 @@ export function ShareAccessRow({
               </Text>
             )}
             {description && (
-              // Under a dropdown title, the line starts where its text does.
               <div className={titleSlot ? "ps-2" : undefined}>
                 <Text as="p" font="secondary-body" color="text-03">
                   {description}

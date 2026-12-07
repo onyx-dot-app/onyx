@@ -39,8 +39,6 @@ describe("buildTargetUri", () => {
     expect(uri).not.toContain("/openai/deployments/");
     expect(isValidAzureTargetUri(uri)).toBe(true);
 
-    // The reconstructed URI round-trips back to an empty deployment, so on save
-    // `processValues` keeps deployment_name null rather than fabricating one.
     const parsed = parseAzureTargetUri(uri);
     expect(parsed.deploymentName).toBe("");
     expect(parsed.apiVersion).toBe("2025-01-01-preview");

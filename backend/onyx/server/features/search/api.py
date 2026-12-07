@@ -103,7 +103,6 @@ router = APIRouter(prefix="/search")
 
 @router.post(
     "",
-    # Budgets run before check_api_key_usage so rejected calls aren't counted.
     dependencies=[
         Depends(require_vector_db),
         Depends(check_token_rate_limits),
@@ -219,7 +218,6 @@ def search(
 
 @router.post(
     "/raw",
-    # Raw search spends no LLM tokens, so no token budget applies.
     dependencies=[Depends(require_vector_db), Depends(check_api_key_usage)],
     tags=PUBLIC_API_TAGS,
 )
@@ -237,14 +235,12 @@ def raw_search(
     neighboring chunks on each side. Results are always filtered by the calling
     user's document permissions.
     """
-    # Retrieval can be slow: close the setup session before it starts.
     with get_session_with_current_tenant() as db_session:
         _, persona_search_info = _load_persona(request.persona_id, user, db_session)
         search_tool = SearchTool(
             tool_id=_search_tool_id(db_session),
             user=user,
             persona_search_info=persona_search_info,
-            # SearchTool needs a model object, but retrieval-only never calls it.
             llm=get_default_llm(),
             primary_llm_cost_checked=False,
             document_index=get_default_document_index(
@@ -272,7 +268,6 @@ def raw_search(
 
 @router.post(
     "/postgres-query",
-    # Runs no LLM, so no token budget applies.
     dependencies=[Depends(check_api_key_usage)],
     tags=PUBLIC_API_TAGS,
 )
@@ -330,7 +325,6 @@ def postgres_query(
         ),
         ToolContext(),
     )
-    # The tool never pauses for input or child runs.
     if not isinstance(outcome, ToolResult):
         raise OnyxError(OnyxErrorCode.INTERNAL_ERROR, "postgres_query did not finish.")
     return PostgresQueryResponse(result=outcome.content, is_error=outcome.is_error)
@@ -364,8 +358,6 @@ def _load_persona(
 
 
 def _base_filters(request: BaseSearchRequest) -> BaseFilters:
-    # The public time_cutoff maps onto the internal updated_at_range lower
-    # bound. TimeRange coerces naive bounds to UTC.
     return BaseFilters(
         source_type=request.sources,
         document_set=request.document_sets,
@@ -414,7 +406,6 @@ def _run_search(
     message_history: list[ChatMinimalTextMessage] | None,
     context: ToolContext,
 ) -> SearchResponse:
-    # These endpoints call search directly, so they open their own trace and tool span.
     with (
         trace(
             trace_name,
@@ -439,8 +430,6 @@ def _run_search(
                 context=context,
             )
         except Exception as e:
-            # Type only: provider errors can carry credentials, and nothing
-            # redacts them on this path.
             tool_span.set_error(
                 SpanError(message=f"{type(e).__name__}: search failed", data=None)
             )
@@ -470,7 +459,6 @@ def _run_search(
         query_text=request.query,
     )
 
-    # Map LLM-facing JSON entries to SearchResults (one per merged section).
     llm_facing_text = tool_response.text
     entries = json.loads(llm_facing_text)["results"] if llm_facing_text else []
     indexed_ids = (

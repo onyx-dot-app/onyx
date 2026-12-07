@@ -58,8 +58,6 @@ def test_open_url_holds_no_connection_during_crawl_and_index_reads(
     index_reads: list[int] = []
 
     def crawl(urls: list[str]) -> Iterator[WebContent]:
-        # Samples the pool before and after each page, while the tool reads
-        # the stream.
         for url in urls:
             crawls.append(pool.checkedout() - baseline)
             yield WebContent(

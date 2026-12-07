@@ -35,8 +35,6 @@ impl<R: Runtime> Plugin<R> for WithoutScript<R> {
         self.0.initialize(app, config)
     }
 
-    // Not delegated, and `initialization_script_2` defaults to this, so no
-    // webview gets the plugin's script.
     fn initialization_script(&self) -> Option<String> {
         None
     }
@@ -98,14 +96,11 @@ pub fn init(app: &AppHandle) {
 
 /// Shows the launcher with the answer of a clicked notification.
 fn open_answer(app: &AppHandle, answer: Answer) {
-    // A stale notification is ignored: the launcher no longer holds its
-    // answer, and showing another chat would be wrong.
     crate::launcher::show_for_notification(
         app,
         move |app| {
             let current = answer.is_current(&app.state::<AppState>());
             if current {
-                // The launcher may be in Search mode; the click is for the answer.
                 let _ = app.emit_to(crate::windows::LAUNCHER, SHOW_ANSWER_EVENT, ());
             }
             current
@@ -283,8 +278,6 @@ pub fn answer_finished(app: &AppHandle, answer: Answer, outcome: Outcome) {
             crate::launcher::is_visible(app)
         })
     };
-    // Checked again after the permission prompt, which can wait for the user
-    // while policy, the setting or the launcher changes.
     if !allowed() || !permitted(app) || !allowed() {
         return;
     }
@@ -298,7 +291,6 @@ pub fn answer_finished(app: &AppHandle, answer: Answer, outcome: Outcome) {
     };
     #[cfg(target_os = "linux")]
     warn_if_no_session_bus();
-    // Checked again: a sign-out or new chat during the checks above suppresses it.
     let shown = state.while_current(answer.epoch, || {
         crate::aonyx::while_latest(answer.id, || {
             #[cfg(windows)]
@@ -345,8 +337,6 @@ fn warn_if_no_session_bus() {
 
 #[cfg(any(test, target_os = "linux"))]
 fn session_bus_findable(address: Option<&std::ffi::OsStr>, runtime_socket: bool) -> bool {
-    // zbus uses the socket only when the variable is unset; a set but
-    // empty address fails to parse.
     match address {
         Some(address) => !address.is_empty(),
         None => runtime_socket,
@@ -401,7 +391,6 @@ mod tests {
     }
 
     fn performed(action: &str, extra: serde_json::Value) -> ActionPerformed {
-        // The payload the plugin sends on desktop: the notification as it was built.
         serde_json::from_value(serde_json::json!({
             "actionId": action,
             "inputValue": null,
@@ -439,7 +428,6 @@ mod tests {
         let answer = Answer { id: 1, epoch: 0 };
         let old = url::Url::parse(&answer_link(answer, 4)).unwrap();
         assert_eq!(linked_answer(&old, 5), None);
-        // Still an answer link, so the main window does not open for it.
         assert!(is_answer_route(&old));
         let no_run = url::Url::parse("onyx://launcher/answer?answer=1&epoch=0").unwrap();
         assert_eq!(linked_answer(&no_run, 5), None);

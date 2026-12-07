@@ -10,8 +10,6 @@ import (
 	"testing"
 )
 
-// helperEnv makes the test binary act as an ods command that wraps the given
-// shell command through Run; see TestHelperProcess.
 const helperEnv = "CHILDPROC_HELPER_COMMAND"
 
 func TestHelperProcess(t *testing.T) {
@@ -23,8 +21,6 @@ func TestHelperProcess(t *testing.T) {
 	os.Exit(0)
 }
 
-// runHelper re-runs this test binary as a process that calls Run, since Run
-// exits the process on failure.
 func runHelper(t *testing.T, command string) (int, string) {
 	t.Helper()
 	if runtime.GOOS == "windows" {

@@ -117,7 +117,6 @@ def test_bulk_failure_after_write_rolls_back_only_that_skill(
     )
     taken_share.raise_for_status()
     assert SkillBulkResponse.model_validate(taken_share.json()).failed == []
-    # public_permission is written before the move to the library rejects the name
     result = share([str(conflicting.id), str(clean.id)])
     assert result.succeeded == [clean.id]
     assert [failure.skill_id for failure in result.failed] == [conflicting.id]

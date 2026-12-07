@@ -77,7 +77,6 @@ def _run(
 
 
 def _persist(db_session: Session, nodes: list[HierarchyNode]) -> None:
-    # As docfetching and pruning persist the nodes of a SYNC pair.
     upsert_hierarchy_nodes_batch(
         db_session,
         nodes,
@@ -169,7 +168,6 @@ def test_incremental_run_keeps_folder_node_access(
     private_ids, first_end = _first_run(db_session, connector)
     before = _stored_access(db_session, private_ids)
 
-    # Docfetching after a successful attempt runs without permissions.
     nodes = _run(connector, connector.load_from_checkpoint, first_end, time.time())
     assert all(node.external_access is None for node in nodes)
     _persist(db_session, nodes)
@@ -188,7 +186,6 @@ def test_pruning_keeps_folder_node_access(
     private_ids, _ = _first_run(db_session, connector)
     before = _stored_access(db_session, private_ids)
 
-    # Pruning lists without permissions.
     for batch in connector.retrieve_all_slim_docs():
         nodes = [item for item in batch if isinstance(item, HierarchyNode)]
         assert all(node.external_access is None for node in nodes)
@@ -238,7 +235,6 @@ def _doc_sync(connector: GoogleDriveConnector) -> list[NodeExternalAccess]:
 
 
 def _write_node_access(db_session: Session, element: NodeExternalAccess) -> None:
-    # As the doc sync task writes a node's access.
     access = element.external_access
     update_hierarchy_node_permissions(
         db_session=db_session,
@@ -294,8 +290,6 @@ def test_doc_sync_keeps_folder_node_group_access(
     ee_drive_nodes: None,  # noqa: ARG001
     admin_drive_membership: float,
 ) -> None:
-    # A group is a member of a shared drive. When the admin is not a member,
-    # the folder permissions are read as the user who found the folder.
     own_mock_drive.set_corpus(
         {**_SMALL_CORPUS, "admin_drive_membership": admin_drive_membership}
     )
@@ -306,7 +300,6 @@ def test_doc_sync_keeps_folder_node_group_access(
         _run(connector, connector.load_from_checkpoint_with_perm_sync, 0, time.time()),
     )
     synced = _doc_sync(own_mock_drive.build_connector())
-    # Doc sync yields the bare ids that group sync also reads from Drive.
     group_folders = {
         element.raw_node_id: set(element.external_access.external_user_group_ids)
         for element in synced

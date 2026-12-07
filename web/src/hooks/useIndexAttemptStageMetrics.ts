@@ -28,7 +28,6 @@ export default function useIndexAttemptStageMetrics(indexAttemptId: number) {
     }
   );
 
-  // The stage details show a generic load error, so log the payload for debugging.
   useEffect(() => {
     if (error) {
       console.error(

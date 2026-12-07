@@ -43,7 +43,6 @@ def export_query_history_task(
     start: datetime,
     end: datetime,
     start_time: datetime,
-    # Need to include the tenant_id since the TenantAwareTask needs this
     tenant_id: str,  # noqa: ARG001
 ) -> None:
     from ee.onyx.server.query_history.api import (
@@ -78,8 +77,6 @@ def export_query_history_task(
                     snapshot.user_email = ONYX_ANONYMIZED_EMAIL
 
                 writer.writerows(
-                    # Sanitize to prevent CSV/formula injection against
-                    # whoever opens the export in a spreadsheet (ON-008).
                     sanitize_csv_row(qa_pair.to_json())
                     for qa_pair in QuestionAnswerPairSnapshot.from_chat_session_snapshot(
                         snapshot
@@ -94,10 +91,8 @@ def export_query_history_task(
     report_name = construct_query_history_report_name(task_id)
     file_store = get_default_file_store()
     with get_session_with_current_tenant() as db_session:
-        # Cleanup can fail the job while history is read. Do not upload then.
         if not is_task_started(db_session, task_id):
             return
-        # End the transaction, so the upload holds no lock or open transaction.
         db_session.commit()
         try:
             stream.seek(0)

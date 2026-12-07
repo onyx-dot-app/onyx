@@ -13,8 +13,7 @@ import { useOpalStrings } from "@opal/strings";
 import type { IconFunctionComponent } from "@opal/types";
 import { useInputDisabled } from "@opal/components/inputs/disabled";
 
-// Backend placeholder pattern - indicates a stored value that can't be revealed
-const BACKEND_PLACEHOLDER_PATTERN = /^•+$/; // All bullet characters (U+2022)
+const BACKEND_PLACEHOLDER_PATTERN = /^•+$/;
 
 /**
  * Detects the backend's fully-masked stored-secret placeholder (all U+2022
@@ -112,11 +111,8 @@ function InputPasswordTypeIn({
       ? strings.hidePassword
       : strings.showPassword;
 
-  // While the tag shows, the input itself is empty: what the user types is
-  // the whole new value, and a deletion clears the existing one.
   const handleKeyDown = React.useCallback(
     (e: React.KeyboardEvent<HTMLInputElement>) => {
-      // The caller's handler runs first, so it can cancel the deletion.
       onKeyDown?.(e);
       if (
         isExistingValue &&
@@ -125,8 +121,6 @@ function InputPasswordTypeIn({
         (e.key === "Backspace" || e.key === "Delete")
       ) {
         e.preventDefault();
-        // The real input is the target: its value is already "" (the tag
-        // shows instead), so the event reads as clearing it.
         const input = e.currentTarget;
         onChange?.({
           ...e,
@@ -143,11 +137,7 @@ function InputPasswordTypeIn({
   );
 
   return (
-    <div
-      // ph-no-capture is posthog-js's native replay blockClass, so revealed
-      // secrets stay out of session replay without server-side config.
-      className="contents ph-no-capture"
-    >
+    <div className="contents ph-no-capture">
       <InputTypeIn
         ref={ref}
         type={isHidden ? "password" : "text"}
@@ -157,10 +147,6 @@ function InputPasswordTypeIn({
         onFocus={onFocus}
         onBlur={onBlur}
         variant={disabled ? "disabled" : error ? "error" : undefined}
-        // Default to "new-password" so managers don't autofill the user's saved
-        // login into secret fields (connector creds, API keys, …). "off" won't
-        // do it, browsers deliberately ignore autocomplete="off" on password
-        // inputs. Login forms should override with "current-password".
         autoComplete="new-password"
         data-ph-no-capture
         leftChildren={
@@ -174,11 +160,6 @@ function InputPasswordTypeIn({
           )
         }
         rightChildren={
-          // A field inside a <label> gets clicks under the label sent on to
-          // the input. A click on a button's icon (not the button itself)
-          // can still be sent on, so icons here take no pointer events and
-          // every click lands on the button. Cancelling the click stops the
-          // rest; cancelling mousedown keeps focus in the field.
           <div
             role="presentation"
             className="flex flex-row items-center gap-1 [&_svg]:pointer-events-none"
@@ -191,7 +172,6 @@ function InputPasswordTypeIn({
             <Button
               disabled={disabled || effectiveNonRevealable}
               icon={isRevealed ? SvgEye : SvgEyeClosed}
-              // stopPropagation keeps the nested toggle click off the field.
               onClick={(e) => {
                 e.stopPropagation();
                 setIsPasswordVisible((v) => !v);
@@ -209,8 +189,6 @@ function InputPasswordTypeIn({
         }
         {...props}
         placeholder={isExistingValue ? undefined : props.placeholder}
-        // The input is empty while the tag shows, so a native required
-        // check would block a form whose stored secret is unchanged.
         required={isExistingValue ? false : props.required}
       />
     </div>

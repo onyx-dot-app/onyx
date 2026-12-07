@@ -34,8 +34,6 @@ type Proc struct {
 	done  chan struct{}
 	l     *Launcher
 
-	// mu serializes Kill. reaped: the process exited and pidfd is closed.
-	// killed: Kill succeeded, so later calls do nothing.
 	mu     sync.Mutex
 	reaped bool
 	killed bool
@@ -76,8 +74,6 @@ func (l *Launcher) Launch(ctx context.Context, s agent.LaunchSpec) (agent.Proces
 	if err != nil {
 		return nil, err
 	}
-	// The copies share the blocks of the verified files only if no file
-	// changed between the hash check and the copy.
 	if err := t.CheckUnchanged(); err != nil {
 		return nil, l.abort(p, err, nil)
 	}
@@ -99,14 +95,12 @@ func (l *Launcher) Spawn(ctx context.Context, id string, uid uint32, files []Fil
 	lay := l.Cmd.Layout
 	chroot := lay.ChrootDir(id)
 	root := lay.RootDir(id)
-	// A leftover chroot can belong to a VM that still runs. Never remove it here.
 	if _, err := os.Lstat(chroot); err == nil {
 		return nil, fmt.Errorf("chroot %s already exists", chroot)
 	}
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		return nil, err
 	}
-	// ok: the start worked. keep: the VM may still run, so its chroot stays.
 	ok, keep := false, false
 	defer func() {
 		if !ok && !keep {
@@ -186,9 +180,6 @@ func (l *Launcher) Spawn(ctx context.Context, id string, uid uint32, files []Fil
 	return p, nil
 }
 
-// checkProcess verifies that pid is our Firecracker in the VM scope. The
-// jailer writes the PID file before its child execs Firecracker, so the comm
-// can still be "jailer" for a moment.
 func (l *Launcher) checkProcess(ctx context.Context, id string, pid int) error {
 	for {
 		comm, err := os.ReadFile(l.procFile(pid, "comm"))
@@ -224,9 +215,6 @@ func (l *Launcher) checkProcess(ctx context.Context, id string, pid int) error {
 
 const abortTimeout = 30 * time.Second
 
-// abort kills p after a failed start. If that fails, the VM may still run:
-// it sets *keep, so Spawn keeps the chroot, and the error wraps
-// agent.ErrVMLeft.
 func (l *Launcher) abort(p *Proc, cause error, keep *bool) error {
 	ctx, cancel := context.WithTimeout(context.Background(), abortTimeout)
 	defer cancel()
@@ -239,8 +227,6 @@ func (l *Launcher) abort(p *Proc, cause error, keep *bool) error {
 	return cause
 }
 
-// abortScope is abort for a failure before a Proc exists: it kills and
-// stops the VM scope.
 func (l *Launcher) abortScope(id string, cause error, keep *bool) error {
 	ctx, cancel := context.WithTimeout(context.Background(), abortTimeout)
 	defer cancel()
@@ -251,8 +237,6 @@ func (l *Launcher) abortScope(id string, cause error, keep *bool) error {
 	return cause
 }
 
-// killScope sends SIGKILL to every process in the VM scope and waits until
-// the scope has stopped. A scope that is not loaded has no process.
 func (l *Launcher) killScope(ctx context.Context, id string) error {
 	unit := jailer.ScopeUnit(id)
 	for _, args := range [][]string{{"kill", "--signal=SIGKILL", unit}, {"stop", unit}} {
@@ -306,8 +290,6 @@ func (p *Proc) kill(ctx context.Context) error {
 		_ = unix.Close(p.pidfd)
 		p.reaped = true
 	}
-	// The scope ends by itself when its last process exits. Stop it anyway in
-	// case a process is left in it; "not loaded" is the normal result.
 	argv := p.l.Cmd.SystemctlArgv("stop", "--no-block", jailer.ScopeUnit(p.ID))
 	if out, err := exec.CommandContext(ctx, argv[0], argv[1:]...).CombinedOutput(); err != nil &&
 		!bytes.Contains(out, []byte("not loaded")) {

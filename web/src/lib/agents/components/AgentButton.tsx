@@ -23,9 +23,6 @@ function SortableItem({ id, children }: SortableItemProps) {
   const { attributes, listeners, setNodeRef, transform, isDragging } =
     useSortable({ id });
 
-  // Releasing a drag still fires a click, and the tab underneath is a link, so
-  // the drop navigated. Remember that a drag happened and swallow that one
-  // click; the flag clears on the next press, which leaves plain clicks alone.
   const dragged = useRef(false);
   useEffect(() => {
     if (isDragging) dragged.current = true;
@@ -44,8 +41,6 @@ function SortableItem({ id, children }: SortableItemProps) {
       }}
       {...attributes}
       {...listeners}
-      // Capture phase: these run before the listeners spread above, so dnd-kit
-      // still sees the press, and the click never reaches the link.
       onPointerDownCapture={() => {
         dragged.current = false;
       }}
@@ -72,7 +67,6 @@ export function AgentButton({ agent }: AgentButtonProps) {
   const isActuallyPinned = pinnedAgents.some((a) => a.id === agent.id);
   const isCurrentAgent = activeAgent?.id === agent.id;
   const appPosition = useAppPosition();
-  // The agent the URL names, else the open chat's.
   const urlAgentId = appPosition.agent();
   const isOpenAgent =
     urlAgentId !== null ? urlAgentId === agent.id : isCurrentAgent;
@@ -95,14 +89,12 @@ export function AgentButton({ agent }: AgentButtonProps) {
           onClick={handleClick}
           selected={appPosition.isAgentTabHighlightable() && isOpenAgent}
           rightChildren={
-            // Hide unpin button for current agent since auto-pin would immediately re-pin
             !isCurrentAgent && (
               <Hoverable.Item group="AgentButton/unpin-agent">
                 <Button
                   icon={SvgX}
                   prominence="internal"
                   size="sm"
-                  // Until the saved pins load, a write could drop them.
                   disabled={!canWritePins}
                   onClick={noProp(() => togglePinnedAgent(agent, false))}
                   tooltip={t("agentButton.unpin.tooltip")}

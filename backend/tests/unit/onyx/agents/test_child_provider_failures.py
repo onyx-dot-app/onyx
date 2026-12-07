@@ -37,7 +37,6 @@ class _ResearchResponses(Iterator[Delta]):
             assert self.sibling_started.wait(5)
         elif index == 3:
             self.sibling_started.set()
-            # The successful child resumes only after its sibling has failed.
             assert self.failure_observed.wait(5)
         if isinstance(response, Exception):
             raise response

@@ -84,8 +84,6 @@ const DEFAULT_COMPONENTS = {
       {...props}
     />
   ),
-  // dir="auto" isolates each block's direction so LTR technical copy
-  // inside an RTL page keeps its own reading order (props can override).
   p: ({ node, ...props }) => (
     <p dir="auto" className="my-1 text-sm leading-6 text-text-04" {...props} />
   ),

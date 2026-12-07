@@ -59,8 +59,6 @@ export function barColor(
   return "green";
 }
 
-// OpenSearch names a node after its host when no name is set: a container
-// or instance hash, which means nothing to an admin.
 const GENERATED_NAME = /^[0-9a-f]{12,}$/i;
 
 /**

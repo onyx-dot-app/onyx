@@ -62,8 +62,6 @@ class _SingleUseQuery:
     """Behaves like an SDK query: once sent, it drops its request, so running
     it again sends nothing and answers an empty collection."""
 
-    # A real query has the client it runs on. This one has none, so it has
-    # no pacer.
     context: object = None
 
     def __init__(self, answer: object) -> None:
@@ -123,7 +121,6 @@ def test_503_backs_off_then_succeeds(sleeps: list[float]) -> None:
     assert fake_gateway(sdk_client=sdk).get_site_id(site_url=SITE_URL) == SITE_ID
 
     assert len(sleeps) == 1
-    # No Retry-After: the first back-off is drawn from [2.5s, 5s].
     assert 2.5 <= sleeps[0] <= 5.0
 
 

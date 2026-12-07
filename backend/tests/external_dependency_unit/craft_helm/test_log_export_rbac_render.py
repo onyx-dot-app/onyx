@@ -44,7 +44,6 @@ def _service_account_of(resources: list[dict[str, Any]], deployment: str) -> str
     [
         [],
         ["--set", "serviceAccount.create=true"],
-        # A --reuse-values upgrade from a release without the setting.
         ["--set", "logExport=null"],
     ],
 )
@@ -157,7 +156,6 @@ def test_api_server_service_account_keeps_the_shared_annotations() -> None:
     assert annotations == {"shared": "a", "overridden": "b"}
 
 
-# Turns on the workloads values-ci.yaml leaves off.
 _ALL_WORKLOADS_ARGS = [
     "--set",
     ",".join(
@@ -180,9 +178,6 @@ _RELEASE_LABELS = {
     "app.kubernetes.io/instance": "onyx",
 }
 _POD_WORKLOAD_KINDS = ("Deployment", "StatefulSet", "DaemonSet", "Job")
-# Helm prefixes each rendered document with its template path. Subchart
-# documents come from ``onyx/charts/<subchart>/``, which the log export does
-# not collect.
 _ONYX_TEMPLATE_SOURCE = "# Source: onyx/templates/"
 
 

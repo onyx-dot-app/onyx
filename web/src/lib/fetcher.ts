@@ -106,7 +106,6 @@ export const skipRetryOnAuthError: NonNullable<
   import("swr").SWRConfiguration["onErrorRetry"]
 > = (error, _key, _config, revalidate, { retryCount }) => {
   if (isAuthStatusError(error)) return;
-  // For non-auth errors, retry with exponential backoff
   if (
     _config.errorRetryCount !== undefined &&
     retryCount >= _config.errorRetryCount
@@ -118,9 +117,6 @@ export const skipRetryOnAuthError: NonNullable<
       revalidate({ retryCount });
       return;
     }
-    // Hidden at retry time: defer until the tab is visible again, so hidden
-    // tabs stay quiet without permanently dropping the retry chain (which
-    // would strand consumers that disable revalidateOnFocus).
     const retryOnVisible = () => {
       if (document.hidden) return;
       document.removeEventListener("visibilitychange", retryOnVisible);
@@ -153,7 +149,6 @@ async function parseFetcherResponse<T>(res: Response): Promise<T> {
   return res.json();
 }
 
-// One argument only: SWR spreads an array key into its fetcher's arguments.
 export const errorHandlingFetcher = async <T>(url: string): Promise<T> =>
   parseFetcherResponse<T>(await fetch(url));
 

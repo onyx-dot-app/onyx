@@ -21,7 +21,6 @@ import {
 } from "@/state/userFileStore";
 
 export interface UseProjectFiles {
-  // In-flight uploads first, then committed files as live store records.
   files: ProjectFile[];
   addDocuments: () => Promise<void>;
   addImages: () => Promise<void>;
@@ -29,8 +28,6 @@ export interface UseProjectFiles {
   removeFile: (fileId: string) => Promise<void>;
 }
 
-// Store owns file data; this hook owns project membership — committed files rendered as their live
-// store records (fresh poll status), with in-flight uploads prepended.
 export function useProjectFiles(
   projectId: number | null,
   committedFiles: ProjectFile[] | null | undefined,
@@ -44,7 +41,6 @@ export function useProjectFiles(
     [projectId],
   );
 
-  // Seed the store from the committed list; clears finished uploads so they can't resurrect as phantom optimistic rows.
   const upsert = useUserFileStore((state) => state.upsert);
   useEffect(() => {
     if (projectId != null && committedFiles) {
@@ -112,8 +108,6 @@ export function useProjectFiles(
   const removeFile = useCallback(
     async (fileId: string) => {
       if (projectId == null) return;
-      // An in-flight upload is keyed by a client temp id and isn't on the server yet — cancel it
-      // locally; unlinking would send the temp id to the server (4xx) and leave the chip stuck.
       const store = useUserFileStore.getState();
       if (store.tasksById[fileId]?.status === "uploading") {
         store.removeFile(fileId, { kind: "project", projectId });

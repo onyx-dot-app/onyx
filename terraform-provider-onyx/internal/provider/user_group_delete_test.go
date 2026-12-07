@@ -17,9 +17,6 @@ import (
 
 const syncingResponse = `{"error_code": "RESOURCE_SYNCING", "detail": "Specified user group is currently syncing."}`
 
-// userGroupDeleteServer answers GET with a settled group and each DELETE with
-// the next entry of deletes (status codes), repeating the last one. It counts
-// the DELETE calls.
 func userGroupDeleteServer(t *testing.T, deletes []int) (*userGroupResource, *int) {
 	t.Helper()
 	group, err := json.Marshal(syncedGroup(4))

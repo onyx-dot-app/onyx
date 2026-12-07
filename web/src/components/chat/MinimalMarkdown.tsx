@@ -39,7 +39,6 @@ export default function MinimalMarkdown({
       p: ({ dir, children }) => (
         <MemoizedParagraph dir={dir}>{children}</MemoizedParagraph>
       ),
-      // A caller's own `code` renderer also renders fenced code.
       pre: components?.code
         ? ({ children }) => <>{children}</>
         : AnswerCodeBlock,
@@ -53,8 +52,6 @@ export default function MinimalMarkdown({
   }, [components]);
 
   return (
-    // dir="auto" backstops component overrides that do not forward the
-    // per-block dir stamped by rehypeDirection.
     <div dir="auto">
       <ReactMarkdown
         className={cn(

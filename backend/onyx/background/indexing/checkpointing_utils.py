@@ -20,7 +20,6 @@ from onyx.utils.object_size_check import deep_getsizeof
 
 logger = setup_logger()
 
-# Connectors should cap per-document checkpoint state well under the warn limit.
 CHECKPOINT_SIZE_WARN_BYTES = 100_000_000
 CHECKPOINT_SIZE_LIMIT_BYTES = 200_000_000
 
@@ -106,9 +105,6 @@ def get_latest_valid_checkpoint(
         limit=_NUM_RECENT_ATTEMPTS_TO_CONSIDER,
     )
 
-    # don't keep using checkpoints if we've had a bunch of failed attempts in a row
-    # where we make no progress. Only do this if we have had at least
-    # _NUM_RECENT_ATTEMPTS_TO_CONSIDER completed attempts.
     if len(checkpoint_candidates) >= _NUM_RECENT_ATTEMPTS_TO_CONSIDER:
         had_any_progress = False
         for candidate in checkpoint_candidates:
@@ -127,8 +123,6 @@ def get_latest_valid_checkpoint(
             )
             return connector.build_dummy_checkpoint(), False
 
-    # a checkpoint can cache config-derived state (e.g. Slack channel IDs), so
-    # never resume one built with another config
     config_matched_candidates = [
         candidate
         for candidate in checkpoint_candidates
@@ -142,7 +136,6 @@ def get_latest_valid_checkpoint(
         )
     checkpoint_candidates = config_matched_candidates
 
-    # filter out any candidates that don't meet the criteria
     checkpoint_candidates = [
         candidate
         for candidate in checkpoint_candidates
@@ -152,22 +145,9 @@ def get_latest_valid_checkpoint(
             and candidate.uses_conversion_stage == uses_conversion_stage
             and candidate.status.should_reuse_checkpoint()
             and candidate.checkpoint_pointer is not None
-            # NOTE: There are a couple connectors that may make progress but not have
-            # any "total_docs_indexed". E.g. they are going through
-            # Slack channels, and tons of them don't have any updates.
-            # Leaving the below in as historical context / in-case we want to use it again.
-            # we want to make sure that the checkpoint is actually useful
-            # if it's only gone through a few docs, it's probably not worth
-            # using. This also avoids weird cases where a connector is basically
-            # non-functional but still "makes progress" by slowly moving the
-            # checkpoint forward run after run
-            # and candidate.total_docs_indexed
-            # and candidate.total_docs_indexed > 100
         )
     ]
 
-    # assumes latest checkpoint is the furthest along. This only isn't true
-    # if something else has gone wrong.
     latest_valid_checkpoint_candidate = (
         checkpoint_candidates[0] if checkpoint_candidates else None
     )

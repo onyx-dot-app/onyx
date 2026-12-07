@@ -48,15 +48,14 @@ pytestmark = pytest.mark.skipif(
 _GROUP_LIST_PATH = "/manage/admin/user-group"
 _RENAME_PATH = "/manage/admin/user-group/rename"
 _ME_PERMISSIONS_PATH = "/me/permissions"
-# Exactly what the Edit Group page's member picker requests.
 _USERS_PATH = "/manage/users?include_api_keys=true"
 
 
 class _ScopedEnv(NamedTuple):
     admin: DATestUser
     manager: DATestUser
-    member: DATestUser  # plain member of managed_group (assignable target)
-    outsider: DATestUser  # member of other_group only
+    member: DATestUser
+    outsider: DATestUser
     managed_group: DATestUserGroup
     other_group: DATestUserGroup
 
@@ -72,8 +71,6 @@ def _promote_to_manager(user_id: str, group_id: int) -> None:
             )
             .update({User__UserGroup.is_manager: True})
         )
-        # A missing edge updates nothing and every test then runs against a plain member —
-        # the denial cases would still pass, for the wrong reason.
         assert updated == 1, (
             f"no User__UserGroup edge for user {user_id} in group {group_id}"
         )
@@ -96,8 +93,6 @@ def _build_env(admin_user: DATestUser, tag: str) -> _ScopedEnv:
         user_ids=[outsider.id],
         user_performing_action=admin_user,
     )
-    # Group creation kicks off a sync, and every edit route 409s/404s while one is in
-    # flight — before GATE 2 runs, so an escalation test would "pass" without reaching it.
     UserGroupManager.wait_for_sync(
         user_performing_action=admin_user,
         user_groups_to_check=[managed_group, other_group],
@@ -231,7 +226,6 @@ def _insert_stale_cc_pair_junction(group_id: int, cc_pair_id: int) -> None:
         db_session.commit()
 
 
-# Manager-assignment endpoint — GATE 2 = admin or manager-of-that-group.
 def test_admin_assigns_manager(isolated_env: _ScopedEnv) -> None:
     path = _manager_path(isolated_env.managed_group.id)
     resp = call_endpoint(
@@ -248,7 +242,6 @@ def test_admin_assigns_manager(isolated_env: _ScopedEnv) -> None:
 
 
 def test_manager_delegates_within_managed_group(isolated_env: _ScopedEnv) -> None:
-    # A manager may appoint a co-manager within a group they manage.
     path = _manager_path(isolated_env.managed_group.id)
     resp = call_endpoint(
         "PUT",
@@ -274,8 +267,6 @@ def test_manager_cannot_assign_in_unmanaged_group(env: _ScopedEnv) -> None:
 
 
 def test_assign_non_member_returns_400(env: _ScopedEnv) -> None:
-    # A manager is always a member — the outsider isn't in managed_group, so even
-    # an admin gets a 400 (not a gate denial).
     path = _manager_path(env.managed_group.id)
     resp = call_endpoint(
         "PUT",
@@ -310,7 +301,6 @@ def test_revoke_manager_clears_flag(isolated_env: _ScopedEnv) -> None:
 
 
 def test_plain_member_cannot_assign(env: _ScopedEnv) -> None:
-    # A member without is_manager holds NONE for MANAGE_USER_GROUPS — GATE 1 rejects.
     path = _manager_path(env.managed_group.id)
     resp = call_endpoint(
         "PUT",
@@ -445,7 +435,6 @@ def test_manager_cannot_patch_unmanaged_group(env: _ScopedEnv) -> None:
     assert_response(resp, "PATCH", path, "manager", "denied")
 
 
-# Group-side connector attach — the junction-rewrite escalation vector.
 def test_manager_cannot_attach_public_cc_pair(env: _ScopedEnv) -> None:
     public_cc_pair = CCPairManager.create_from_scratch(
         user_performing_action=env.admin, access_type=AccessType.PUBLIC, groups=[]
@@ -461,7 +450,6 @@ def test_manager_cannot_attach_public_cc_pair(env: _ScopedEnv) -> None:
     )
     assert_response(resp, "PUT", path, "manager", "denied_gate2")
 
-    # The legacy PATCH cc_pair_ids field runs the same attach gate.
     patch_path = f"/manage/admin/user-group/{env.managed_group.id}"
     resp = call_endpoint(
         "PATCH",
@@ -476,7 +464,6 @@ def test_manager_cannot_attach_public_cc_pair(env: _ScopedEnv) -> None:
 
 
 def test_manager_cannot_attach_unmanaged_cc_pair(isolated_env: _ScopedEnv) -> None:
-    # Admin owns a PRIVATE cc_pair in a group the manager does not manage.
     unmanaged_cc_pair = CCPairManager.create_from_scratch(
         user_performing_action=isolated_env.admin,
         access_type=AccessType.PRIVATE,
@@ -524,8 +511,6 @@ def test_manager_cannot_reattach_removed_public_cc_pair(
 
 
 def test_manager_attaches_groupless_private_cc_pair(isolated_env: _ScopedEnv) -> None:
-    # The creator of a groupless private cc_pair is its Editor, so only they may pull
-    # it into a group. Another creator's pair is not the manager's to reach.
     others_cc_pair = CCPairManager.create_from_scratch(
         user_performing_action=isolated_env.admin,
         access_type=AccessType.PRIVATE,
@@ -598,14 +583,11 @@ def test_plain_member_cannot_read_candidates(env: _ScopedEnv) -> None:
 def test_manager_me_permissions_flags(env: _ScopedEnv) -> None:
     perms = _me_permissions(env.manager)
     assert perms["is_manager"] is True
-    # Exact set, not just contains: a leaked managed group (e.g. a stray is_manager edge on
-    # the org-wide default group) would broaden real GATE-2 scope, so pin it precisely.
     assert perms["managed_group_ids"] == [env.managed_group.id]
 
     info = UserManager.get_user_info(env.manager)
     effective = set(info.effective_permissions)
     assert info.is_group_manager is True
-    # admin_capabilities unions the scoped bundle so the client can reveal manager nav
     assert (
         set(info.admin_capabilities) == effective | SCOPED_MANAGER_PERMISSIONS_EXPANDED
     )
@@ -622,7 +604,6 @@ def test_member_me_permissions_not_manager(env: _ScopedEnv) -> None:
     assert set(info.admin_capabilities) == set(info.effective_permissions)
 
 
-# Group create/delete/set-permissions stay admin-only.
 def test_manager_cannot_create_group(env: _ScopedEnv) -> None:
     resp = call_endpoint(
         "POST",

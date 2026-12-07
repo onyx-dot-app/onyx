@@ -27,14 +27,8 @@ from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 
-# The window's key in Redis. Before the shared rate window, the key was
-# "embedding_rate_limit:request_times" with another data type, so this one
-# has a new name. During a rolling upgrade, old and new pods count apart.
 _WINDOW_KEY = "embedding_rate_limit:window"
 
-# Self-hosted: a blocked request tries again about once a minute, for up to
-# six hours. Cloud workers are shared by all tenants, so one tenant's limit must
-# not hold them for long: back off exponentially and give up after a minute.
 _RETRY_INTERVAL_SECONDS = 60.0
 _RETRY_INTERVAL_JITTER_SECONDS = 10.0
 _CLOUD_BACKOFF_SCALE_SECONDS = 1.0

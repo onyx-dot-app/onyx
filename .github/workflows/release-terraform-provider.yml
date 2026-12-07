@@ -1,16 +1,5 @@
 name: Release Terraform Provider
 
-# The public Terraform Registry only serves a provider from a repository named
-# after it, so the provider is published from a mirror,
-# onyx-dot-app/terraform-provider-onyx, rather than from this monorepo.
-#
-# This workflow does one thing: copy terraform-provider-onyx/ to that mirror as
-# one commit tagged vX.Y.Z. The tag push starts the mirror's own Publish
-# workflow, which builds and signs the release. That file lives at
-# terraform-provider-onyx/.github/workflows/publish.yml and travels with the
-# directory it publishes.
-#
-# Cut a release with `ods release tf-provider`, which pushes the tag below.
 
 on:
   push:
@@ -26,10 +15,6 @@ on:
 permissions:
   contents: read
 
-# One group for every release, so two never push to the mirror at once. Each
-# run reads the mirror's main and commits onto it, so overlapping runs read the
-# same parent and the second atomic push is refused. Releases are manual and
-# take about a minute, so serialising them costs nothing.
 concurrency:
   group: Release-Terraform-Provider
   cancel-in-progress: false
@@ -42,8 +27,6 @@ jobs:
   mirror:
     name: Copy the provider to its release mirror
     runs-on: ubuntu-latest
-    # Holds the mirror app credentials, and gates the job behind whatever
-    # reviewers the environment requires.
     environment: release-terraform-provider
     timeout-minutes: 15
     steps:
@@ -78,10 +61,6 @@ jobs:
           owner: onyx-dot-app
           repositories: terraform-provider-onyx
           permission-contents: write
-          # The mirrored tree contains .github/workflows/publish.yml, and GitHub
-          # refuses a push from an App that changes a workflow file without this.
-          # Only bites on a release that alters publish.yml, so the first four
-          # releases did not need it.
           permission-workflows: write
 
       - name: Checkout
@@ -89,11 +68,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # Authenticate git the way actions/checkout does, with a header rather
-      # than a URL, so the token never becomes part of a remote or a ref.
-      #
-      # The identity is not optional here: `git commit-tree` needs a committer,
-      # and a runner has none configured to fall back on.
       - name: Authenticate git against the mirror
         env:
           GH_TOKEN: ${{ steps.mirror-token.outputs.token }}
@@ -109,10 +83,6 @@ jobs:
           git config --global user.email \
             "${bot_user_id}+${APP_SLUG}[bot]@users.noreply.github.com"
 
-      # `git subtree split` walks every commit in this repository to find the
-      # handful that touch the provider, which takes longer than the whole
-      # release. The provider directory is already a complete tree, so commit
-      # that tree straight onto the mirror's history instead.
       - name: Push the provider to the release mirror
         env:
           MIRROR_TAG: ${{ steps.version.outputs.tag }}

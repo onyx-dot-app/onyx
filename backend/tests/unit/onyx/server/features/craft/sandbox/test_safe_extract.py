@@ -55,7 +55,6 @@ def test_happy_path(tmp_path: Path) -> None:
 
     safe_extract_then_atomic_swap(tar_gz, mount_path)
 
-    # mount_path should be a symlink now
     assert os.path.islink(mount_path)
     resolved = Path(os.readlink(mount_path))
     if not resolved.is_absolute():
@@ -71,7 +70,6 @@ def test_atomic_swap_replaces_previous(tmp_path: Path) -> None:
     tar1 = _build_tar_gz({"v1.txt": b"version1"})
     safe_extract_then_atomic_swap(tar1, mount_path)
 
-    # Resolve first version
     first_target = os.readlink(mount_path)
     if not os.path.isabs(first_target):
         first_target = str(Path(mount_path).parent / first_target)
@@ -79,13 +77,11 @@ def test_atomic_swap_replaces_previous(tmp_path: Path) -> None:
     tar2 = _build_tar_gz({"v2.txt": b"version2"})
     safe_extract_then_atomic_swap(tar2, mount_path)
 
-    # Should now point to a different version directory
     second_target = os.readlink(mount_path)
     if not os.path.isabs(second_target):
         second_target = str(Path(mount_path).parent / second_target)
     assert first_target != second_target
 
-    # New content should be available
     resolved = Path(second_target)
     assert (resolved / "v2.txt").read_bytes() == b"version2"
     assert not (resolved / "v1.txt").exists()
@@ -130,8 +126,6 @@ def test_absolute_path_rejected(tmp_path: Path) -> None:
         tar.addfile(info, io.BytesIO(b"root"))
     tar_gz = buf.getvalue()
 
-    # Absolute paths are caught by the path traversal check (normpath resolves
-    # them outside bundle_root) before the explicit absolute-path check.
     with pytest.raises(ValueError, match="[Pp]ath traversal|[Aa]bsolute"):
         safe_extract_then_atomic_swap(tar_gz, mount_path)
 
@@ -141,13 +135,11 @@ def test_oversized_file_rejected(
 ) -> None:
     mount_path = _make_mount_path(tmp_path)
 
-    # Lower MAX_FILE_BYTES so we don't need to create a 25 MiB payload
     monkeypatch.setattr(
         "onyx.server.features.sandbox.image.sandbox_daemon.extract.MAX_FILE_BYTES",
         50,
     )
 
-    # Create a file that exceeds the lowered limit
     tar_gz = _build_tar_gz({"big.bin": b"x" * 60})
 
     with pytest.raises(ValueError, match="too large"):
@@ -159,13 +151,11 @@ def test_oversized_bundle_rejected(
 ) -> None:
     mount_path = _make_mount_path(tmp_path)
 
-    # Lower the bundle limit for a fast test
     monkeypatch.setattr(
         "onyx.server.features.sandbox.image.sandbox_daemon.extract.MAX_BUNDLE_BYTES",
         100,
     )
 
-    # Two files that together exceed 100 bytes
     tar_gz = _build_tar_gz({"a.bin": b"x" * 60, "b.bin": b"y" * 60})
 
     with pytest.raises(ValueError, match="[Tt]otal.*size"):
@@ -195,7 +185,6 @@ def test_special_file_rejected(tmp_path: Path) -> None:
 
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w:gz") as tar:
-        # Create a FIFO entry
         info = tarfile.TarInfo(name="myfifo")
         info.type = tarfile.FIFOTYPE
         info.size = 0
@@ -229,7 +218,6 @@ def test_setuid_and_world_write_bits_stripped(tmp_path: Path) -> None:
     with tarfile.open(fileobj=buf, mode="w:gz") as tar:
         info = tarfile.TarInfo(name="dangerous.bin")
         info.size = 4
-        # setuid (4000) + setgid (2000) + sticky (1000) + group/other write (022)
         info.mode = 0o7777
         tar.addfile(info, io.BytesIO(b"data"))
     tar_gz = buf.getvalue()
@@ -272,7 +260,6 @@ def test_next_push_removes_stale_versions_of_the_same_mount_only(
     first = _live(skills)
     safe_extract_then_atomic_swap(_build_tar_gz({"a.txt": b"2"}), skills)
     second = _live(skills)
-    # The previous version stays readable until the next push.
     assert (first / "a.txt").read_bytes() == b"1"
     orphan = tmp_path / ".versions" / "skills" / "left-by-a-killed-sidecar"
     orphan.mkdir()

@@ -43,7 +43,6 @@ _TABLES: tuple[str, ...] = (
 _U1, _U2, _U3, _BOT = (uuid.uuid4() for _ in range(4))
 _S1, _S2, _S3, _S4, _S5 = (uuid.uuid4() for _ in range(5))
 _NOW: datetime = datetime.now(timezone.utc)
-# Weeks of old history: A has questions, B has none, C has questions.
 _WEEK_A: date = date(2026, 1, 5)
 _WEEK_B: date = date(2026, 1, 12)
 _WEEK_C: date = date(2026, 1, 19)
@@ -54,8 +53,6 @@ def _at(day: date, hour: int, minute: int = 0) -> datetime:
     return datetime(day.year, day.month, day.day, hour, minute, tzinfo=timezone.utc)
 
 
-# (session, message type, sent at), in send order, so IDs grow with time.
-# S3 belongs to a bot account; S4 is an agent sub-session of S1.
 _MESSAGES: list[tuple[uuid.UUID, str, datetime]] = [
     (_S1, "USER", _at(_WEEK_A, 9)),
     (_S1, "ASSISTANT", _at(_WEEK_A, 9, 1)),
@@ -153,12 +150,9 @@ def test_weekly_history_counts_questions_sessions_and_people(schema: str) -> Non
         limit_statement_time(db_session)
         rows: list[UsageWeek] = usage_week_rows(db_session, _WEEK_A, _WEEK_D)
         assert rows == [
-            # The assistant answer, the bot's question and the sub-session are left out
-            # of questions and people; the bot's session still counts.
             UsageWeek(_WEEK_A, queries=3, sessions=2, active_users=1),
             UsageWeek(_WEEK_C, queries=2, sessions=2, active_users=2),
         ]
-        # A Sunday 23:59 question stays in its own week.
         assert usage_week_rows(db_session, _WEEK_D, _WEEK_D + timedelta(weeks=1)) == []
         assert usage_week_rows(db_session, _WEEK_B, _WEEK_C) == []
 
@@ -168,8 +162,6 @@ def test_message_id_bound_skips_older_messages(schema: str) -> None:
         ids: list[int] = list(
             db_session.scalars(select(ChatMessage.id).order_by(ChatMessage.id))
         )
-        # The bound reaches back one hour: the first week-C message is the first
-        # message sent at or after 23:30 the day before.
         assert message_id_at(db_session, _at(_WEEK_C, 0, 30)) == ids[5]
         assert message_id_at(db_session, _at(_WEEK_C, 1, 31)) == ids[6]
         assert message_id_at(db_session, _NOW + timedelta(days=1)) == ids[-1] + 1
@@ -194,7 +186,6 @@ def test_usage_and_setup_are_counts_only(schema: str) -> None:
             "q21_50": 0,
             "q51_plus": 0,
         },
-        # A session with no agent goes to the default agent.
         "agent_messages_7d": {"builtin": 4, "custom": 2},
         "agents_used_7d": 2,
         "uploads_7d": 2,
@@ -245,10 +236,8 @@ def test_a_pass_sends_usage_setup_and_the_first_weeks(
         (_WEEK_D.isoformat(), 0),
     ]
     assert "PRIVATE" not in json.dumps(events)
-    # Nothing is due right after a read.
     collector.collect_usage(sender, cache, schema, _NOW + timedelta(minutes=5))
     assert sender._take_batch() == []
-    # The next read resumes after the weeks already sent.
     later: datetime = _NOW + timedelta(seconds=collector._HISTORY_GAP_SECONDS[1] + 1)
     collector.collect_usage(sender, cache, schema, later)
     assert [event["data"]["week_start"] for event in sender._take_batch()] == [

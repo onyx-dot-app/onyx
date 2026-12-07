@@ -41,8 +41,6 @@ _REPLY_DOC_ID = f"{_CHANNEL['id']}__{_REPLIES[0]['ts']}"
 
 
 def _fetch_thread_replies(**kwargs: Any) -> Any:
-    # Slack returns the whole thread for its root ts, and only the reply for
-    # a reply ts.
     thread_ts = kwargs["thread_ts"]
     if thread_ts == _ROOT_TS:
         messages = [_BOT_ROOT, *_REPLIES]

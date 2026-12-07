@@ -29,8 +29,6 @@ export function AgentViewer({ agentId, onClose }: AgentViewerProps) {
     if (failed) onClose();
   }, [failed, onClose]);
 
-  // Nothing is rendered while the agent loads. The listing stays interactive
-  // underneath, and a modal appearing late reads better than an empty one.
   if (agentId === null || isLoading || agent === null) return null;
 
   return <AgentViewerModal agent={agent} onClose={onClose} />;

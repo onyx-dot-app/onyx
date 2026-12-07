@@ -56,7 +56,7 @@ async def _upstream(
 
     async def serve(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         index: int = len(requests)
-        requests.append(b"")  # Count accepted connections, including empty requests.
+        requests.append(b"")
         try:
             try:
                 requests[index] = await reader.readuntil(b"\r\n\r\n")
@@ -199,7 +199,6 @@ def test_forbidden_dns_answers_never_reach_upstream(
             unpinned: list[int] = _dns(
                 monkeypatch, lambda _port: answers, lambda _port: (address,)
             )
-            # Port 1 keeps this destination outside the exact API exception.
             async with _proxy(monkeypatch, tmp_path, address, 1) as proxy_port:
                 response: bytes = await _request(address, proxy_port, port)
             assert response.startswith(b"HTTP/1.1 403")
@@ -241,7 +240,6 @@ def test_proxy_falls_back_to_second_validated_address(
         refused: str = "::1" if address == "127.0.0.1" else "127.0.0.1"
         live_socket, reservation = bind_same_port(address, refused)
         async with _upstream(live_socket) as (port, requests):
-            # Bound without listening so the first answer deterministically refuses TCP.
             with reservation:
                 unpinned: list[int] = _dns(
                     monkeypatch,
@@ -643,7 +641,6 @@ def test_private_mcp_keepalive_rechecks_actual_peer(
 
                     for index in range(3):
                         if index == 1:
-                            # DNS changes, but the existing socket remains private.
                             dns_answers = ("8.8.8.8",)
                         elif index == 2:
                             mcp_ssrf_settings.ssrf_protection_level = (

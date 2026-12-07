@@ -32,7 +32,6 @@ function githubPair(
       refresh_freq: 1800,
       prune_freq: 86400,
       check_freq: null,
-      // The API sends a naive UTC string.
       indexing_start: null,
       access_type: "public",
       credential_ids: [CREDENTIAL_ID],
@@ -147,7 +146,6 @@ describe("buildEditProposal", () => {
       const proposal = proposalFor(ccPair, groupIds);
 
       expect(proposal.access_type).toBe(accessType);
-      // The editor may see only some groups: null keeps all of them.
       expect(proposal.data_access_group_ids).toBeNull();
     }
   );

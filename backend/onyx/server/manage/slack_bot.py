@@ -179,9 +179,6 @@ def patch_slack_channel_config(
             )
 
             if not persona.name.startswith(SLACK_BOT_PERSONA_PREFIX):
-                # Don't update actual non-slackbot specific personas
-                # Since this one specified document sets, we have to create a new persona
-                # for this OnyxBot config
                 existing_persona_id = None
             else:
                 existing_persona_id = existing_slack_channel_config.persona_id
@@ -250,7 +247,6 @@ def create_bot(
         user_token=slack_bot_creation_request.user_token,
     )
 
-    # Create a default Slack channel config
     default_channel_config = ChannelConfig(
         channel_name=None,
         respond_tag_only=True,

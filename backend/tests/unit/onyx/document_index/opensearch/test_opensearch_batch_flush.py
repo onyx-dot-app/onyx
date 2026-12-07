@@ -120,7 +120,6 @@ def test_single_doc_over_batch_limit_flushes_multiple_times() -> None:
 
     index.index(chunks, metadata)
 
-    # 250 chunks / 100 per batch = 3 flushes (100 + 100 + 50)
     assert mock_bulk.call_count == 3
     batch_sizes = [len(call.kwargs["documents"]) for call in mock_bulk.call_args_list]
     assert batch_sizes == [100, 100, 50]
@@ -141,12 +140,6 @@ def test_single_doc_exactly_at_batch_limit() -> None:
 
     index.index(chunks, metadata)
 
-    # 100 chunks hit the >= check on chunk 101 which doesn't exist,
-    # so final flush handles all 100
-    # Actually: the elif fires when len(current_chunks) >= 100, which happens
-    # when current_chunks has 100 items and the 101st chunk arrives.
-    # With exactly 100 chunks, the 100th chunk makes len == 99, then appended -> 100.
-    # No 101st chunk arrives, so the final flush handles all 100.
     assert mock_bulk.call_count == 1
 
 
@@ -270,7 +263,6 @@ def test_doc_split_across_groups_is_deleted_once_before_its_first_write() -> Non
         )
         for call in mock_delete.call_args_list
     ]
-    # doc_1 is split: chunks 0-39 go in the first group, 40-59 in the second.
     assert deleted_per_call == [["doc_0", "doc_1"], ["doc_2"]]
     written = [
         (chunk.document_id, chunk.chunk_index)

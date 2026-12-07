@@ -7,8 +7,6 @@ import { UserFileStatus, type ProjectFile } from "@/chat/contracts/projects";
 import { ChatFileType } from "@/chat/interfaces";
 import { useUserFileStore } from "@/state/userFileStore";
 
-// The bearer image pulls the config→storage(MMKV) chain; stub it (the image card's own
-// View carries the testID we assert on). `() => null` avoids JSX in the factory.
 jest.mock("@/components/chat/AttachmentImage", () => ({
   AttachmentImage: () => null,
 }));

@@ -128,8 +128,6 @@ def push_document_via_config(payload: DocumentPushPayload) -> None:
     if config is None:
         return
     try:
-        # No response_type: the push is fire-and-forget, so any 2xx counts as
-        # success regardless of body (endpoints commonly ACK with 204/empty).
         outcome, _ = post_json_to_endpoint(
             config=config,
             payload=payload.model_dump(),
@@ -142,8 +140,6 @@ def push_document_via_config(payload: DocumentPushPayload) -> None:
                 outcome.duration_ms,
             )
         else:
-            # The client already logged the failure detail; this line adds the
-            # document context the generic client doesn't have.
             logger.warning(
                 "Failed to push document_id=%s: %s",
                 payload.document_id,

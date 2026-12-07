@@ -18,14 +18,12 @@ def _mask_api_key(api_key: str | None) -> str | None:
 class TestImageGenerationRequest(BaseModel):
     """Request model for testing image generation API key."""
 
-    model_name: str  # e.g., "gpt-image-1"
-    provider: str | None = None  # e.g., "openai", "azure"
+    model_name: str
+    provider: str | None = None
     api_key: str | None = None
 
-    # Additional fields for custom config
     custom_config: dict[str, str] | None = None
 
-    # Additional fields for Azure
     api_base: str | None = None
     api_version: str | None = None
     deployment_name: str | None = None
@@ -38,10 +36,10 @@ class ImageGenerationConfigCreate(BaseModel):
     provided credentials.
     """
 
-    image_provider_id: str  # Static unique key (e.g., "openai_gpt_image_1")
-    model_name: str  # e.g., "gpt-image-1"
+    image_provider_id: str
+    model_name: str
 
-    provider: str | None = None  # e.g., "openai", "azure"
+    provider: str | None = None
     api_key: str | None = None
     api_base: str | None = None
     api_version: str | None = None
@@ -58,7 +56,6 @@ class ImageGenerationConfigLink(BaseModel):
     llm_provider_id: int
     model_name: str
     is_default: bool = False
-    # The admin's name for the model; None keeps the catalog name.
     custom_display_name: str | None = None
 
 
@@ -71,9 +68,8 @@ class ImageGenerationConfigRename(BaseModel):
 class ImageGenerationProviderModel(BaseModel):
     name: str
     display_name: str | None
-    # Catalog or model name says this is an image generation model.
     is_recommended: bool
-    image_provider_id: str | None  # Set when this model is already connected
+    image_provider_id: str | None
 
 
 class ImageGenerationLLMProvider(BaseModel):
@@ -90,29 +86,28 @@ class ImageGenerationConfigUpdate(BaseModel):
     Backend will delete old LLM provider and create new one.
     """
 
-    model_name: str  # e.g., "gpt-image-1"
+    model_name: str
     # Note: image_provider_id cannot be changed during update
 
-    provider: str | None = None  # e.g., "openai", "azure"
+    provider: str | None = None
     api_key: str | None = None
     api_base: str | None = None
     api_version: str | None = None
     deployment_name: str | None = None
     custom_config: dict[str, str] | None = None
 
-    # If False, preserve existing API key from DB
     api_key_changed: bool = False
 
 
 class ImageGenerationConfigView(BaseModel):
     """Response model for image generation config with related data."""
 
-    image_provider_id: str  # Primary key - static unique key for UI-DB mapping
+    image_provider_id: str
     model_configuration_id: int
-    model_name: str  # From model_configuration.name
-    llm_provider_id: int  # From model_configuration.llm_provider_id
-    llm_provider_name: str | None  # From model_configuration.llm_provider.name
-    llm_provider_type: str  # From model_configuration.llm_provider.provider
+    model_name: str
+    llm_provider_id: int
+    llm_provider_name: str | None
+    llm_provider_type: str
     llm_provider_owned: bool
     is_default: bool
 
@@ -169,8 +164,8 @@ class DefaultImageGenerationConfig(BaseModel):
     """Contains all info needed for image generation tool."""
 
     model_configuration_id: int
-    model_name: str  # From model_configuration.name
-    provider: str  # e.g., "openai", "azure" - from llm_provider.provider
+    model_name: str
+    provider: str
     api_key: str | None
     api_base: str | None
     api_version: str | None

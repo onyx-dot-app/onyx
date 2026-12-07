@@ -215,12 +215,10 @@ def test_largest_group_allowance_wins_per_bucket(
         WEEKLY: (50, None),
         MONTHLY: (300, group_b),
     }
-    # The Usage tab resolves the same allowance as enforcement.
     usage_budget = _user_cost_budget(db_session, str(user.id))
     assert usage_budget is not None
     assert (usage_budget.period, usage_budget.budget_cents) == (DAILY, 10)
 
-    # The group's daily 10 replaces the default's 5, up and not only down.
     _spend(db_session, user, 9)
     assert _blocked_scope(user) is None
     _spend(db_session, user, 1)
@@ -252,7 +250,6 @@ def test_group_pools_never_block_across_groups(
     model_id = _model(db_session, created)
     _limit(db_session, created, pool, DAILY, 10, group_id=exhausted)
     _limit(db_session, created, pool, DAILY, 100, group_id=roomy)
-    # Has no all-models pool, so it has no say in the all-models check.
     _limit(
         db_session,
         created,
@@ -275,7 +272,6 @@ def test_model_limit_blocks_only_its_model(
 ) -> None:
     user = _user(db_session, created)
     limited = _model(db_session, created)
-    # Same model name and provider type, different configuration.
     twin = _model(db_session, created)
     _limit(
         db_session,
@@ -323,6 +319,5 @@ def test_alert_only_limits_never_block_or_win(
     _spend(db_session, user, 5)
     assert _blocked_scope(user) is None
 
-    # The alert row's larger value does not lift the group's block limit.
     _spend(db_session, user, 5)
     assert _blocked_scope(user) == member

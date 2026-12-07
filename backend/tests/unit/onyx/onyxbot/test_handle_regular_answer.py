@@ -36,11 +36,6 @@ def _no_token_budgets() -> Generator[None, None, None]:
         yield
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
 def _mock_client_with_channels(
     channel_map: dict[str, str],
 ) -> MagicMock:
@@ -180,11 +175,6 @@ def _assert_access_denied_response(
     mock_run_chat_turn.assert_not_called()
 
 
-# ---------------------------------------------------------------------------
-# SLACK_CHANNEL_REF_PATTERN regex tests
-# ---------------------------------------------------------------------------
-
-
 class TestSlackChannelRefPattern:
     def test_matches_bare_channel_id(self) -> None:
         matches = SLACK_CHANNEL_REF_PATTERN.findall("<#C097NBWMY8Y>")
@@ -208,11 +198,6 @@ class TestSlackChannelRefPattern:
     def test_no_match_on_user_mention(self) -> None:
         matches = SLACK_CHANNEL_REF_PATTERN.findall("<@U12345>")
         assert matches == []
-
-
-# ---------------------------------------------------------------------------
-# resolve_channel_references tests
-# ---------------------------------------------------------------------------
 
 
 class TestResolveChannelReferences:
@@ -242,7 +227,6 @@ class TestResolveChannelReferences:
 
         assert message == "check #eng-infra for updates"
         assert tags == [Tag(tag_key="Channel", tag_value="eng-infra")]
-        # Should NOT have called the API since name was in the markup
         client.conversations_info.assert_not_called()
 
     def test_multiple_channels(self) -> None:
@@ -281,7 +265,6 @@ class TestResolveChannelReferences:
         assert tags == []
 
     def test_api_failure_skips_channel_gracefully(self) -> None:
-        # Client that fails for all channel lookups
         client = _mock_client_with_channels({})
         logger = _mock_logger()
 
@@ -291,13 +274,11 @@ class TestResolveChannelReferences:
             logger=logger,
         )
 
-        # Message should remain unchanged for the failed channel
         assert "<#CBADID123>" in message
         assert tags == []
         logger.warning.assert_called_once()
 
     def test_partial_failure_resolves_what_it_can(self) -> None:
-        # Only one of two channels resolves
         client = _mock_client_with_channels({"C111AAA": "eng-infra"})
         logger = _mock_logger()
 
@@ -308,7 +289,7 @@ class TestResolveChannelReferences:
         )
 
         assert "#eng-infra" in message
-        assert "<#CBADID123>" in message  # failed one stays raw
+        assert "<#CBADID123>" in message
         assert len(tags) == 1
         assert tags[0].tag_value == "eng-infra"
 
@@ -598,15 +579,15 @@ def test_private_channel_non_ephemeral_attributes_usage(
 @pytest.mark.parametrize(
     "has_search_tool,search_available,search_enabled,expected_preferred_id",
     [
-        (True, True, True, 77),  # persona has SearchTool and it is usable -> preferred
+        (True, True, True, 77),
         (
             True,
             False,
             True,
             None,
-        ),  # SearchTool attached but unavailable -> not preferred
-        (True, True, False, None),  # SearchTool attached but disabled -> not preferred
-        (False, True, True, None),  # persona without SearchTool -> not preferred
+        ),
+        (True, True, False, None),
+        (False, True, True, None),
     ],
 )
 @pytest.mark.parametrize(

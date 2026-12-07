@@ -1,4 +1,3 @@
-// The packet cursor makes replays idempotent. Consumers need the state in the same commit.
 import { useRef, useState, useMemo, useCallback } from "react";
 import {
   Packet,
@@ -24,7 +23,6 @@ import {
 } from "@/lib/timeline/chat/transformers";
 
 export interface UsePacketProcessorResult {
-  // Data
   toolGroups: GroupedPacket[];
   /** The final answer: message text after the last tool step. */
   displayGroups: GroupedPacket[];
@@ -40,22 +38,17 @@ export interface UsePacketProcessorResult {
   citationMap: CitationMap;
   documentMap: Map<string, OnyxDocument>;
 
-  // Status (derived from packets)
   stopPacketSeen: boolean;
   stopReason: StopReason | undefined;
   /** Packets through the latest accepted user message. */
   acceptedPacketCount: number;
   generatedImages: PlacedImage[];
   publishedFiles: PlacedPublishedFile[];
-  // Whether final answer is coming (MESSAGE_START seen)
   finalAnswerComing: boolean;
-  // Tool processing duration from backend (via MESSAGE_START packet)
   toolProcessingDuration: number | undefined;
 
-  // Completion: stopped, and the answer (if any) finished rendering
   isComplete: boolean;
 
-  // Callbacks
   onRenderComplete: () => void;
   markAllToolsDisplayed: () => void;
 }
@@ -75,44 +68,34 @@ export function usePacketProcessor(
   rawPackets: Packet[],
   nodeId: number
 ): UsePacketProcessorResult {
-  // Processor in ref: incremental, synchronous, no double render
   const stateRef = useRef<ProcessorState>(createInitialState(nodeId));
 
-  // Only TRUE UI state: "has renderer finished?"
   const [renderComplete, setRenderComplete] = useState(false);
 
-  // Optional override to force showing answer
   const [forceShowAnswer, setForceShowAnswer] = useState(false);
 
-  // The last processed packet. Streams append to the array; a replay or a
-  // reload replaces it, so the packet at that index changes.
   const lastProcessedRef = useRef<Packet | undefined>(undefined);
 
-  // Reset on nodeId change
   if (stateRef.current.nodeId !== nodeId) {
     stateRef.current = createInitialState(nodeId);
     setRenderComplete(false);
     setForceShowAnswer(false);
   }
 
-  // Track for transition detection
   const prevNextPacketIndex = stateRef.current.nextPacketIndex;
   const prevFinalAnswerComing = stateRef.current.finalAnswerComing;
   const previousDisplayGroup = stateRef.current.potentialDisplayGroups.at(-1);
 
-  // Detect stream reset (packets shrunk or replaced)
   if (
     prevNextPacketIndex > rawPackets.length ||
     (prevNextPacketIndex > 0 &&
       rawPackets[prevNextPacketIndex - 1] !== lastProcessedRef.current)
   ) {
     stateRef.current = createInitialState(nodeId);
-    // A render-phase update always renders again, so skip unchanged state.
     if (renderComplete) setRenderComplete(false);
     if (forceShowAnswer) setForceShowAnswer(false);
   }
 
-  // Process packets synchronously (incremental) - only if new packets arrived
   if (rawPackets.length > stateRef.current.nextPacketIndex) {
     stateRef.current = processPackets(stateRef.current, rawPackets);
   }
@@ -128,13 +111,9 @@ export function usePacketProcessor(
     setRenderComplete(false);
   }
 
-  // Access state directly (result arrays are built in processPackets)
   const state = stateRef.current;
 
-  // Derive displayGroups (not state!)
   const effectiveFinalAnswerComing = state.finalAnswerComing || forceShowAnswer;
-  // Text that a later tool step of the same response section follows. A user
-  // message starts a new section.
   const interimDisplayGroups = useMemo(() => {
     const userTurns = state.potentialDisplayGroups
       .filter(isUserMessageGroup)
@@ -168,7 +147,6 @@ export function usePacketProcessor(
     interimDisplayGroups,
   ]);
 
-  // Transform toolGroups to timeline format
   const { toolTurnGroups, codeModeWorking } = useMemo(() => {
     const { steps, codeModeWorking } = expandCodeModeSteps(
       transformPacketGroups(state.toolGroups)
@@ -176,7 +154,6 @@ export function usePacketProcessor(
     return { toolTurnGroups: groupStepsByTurn(steps), codeModeWorking };
   }, [state.toolGroups]);
 
-  // Callback reads from ref: always current value, no ref needed in component
   const onRenderComplete = useCallback(() => {
     if (stateRef.current.finalAnswerComing) {
       setRenderComplete(true);
@@ -188,7 +165,6 @@ export function usePacketProcessor(
   }, []);
 
   return {
-    // Data
     toolGroups: state.toolGroups,
     displayGroups,
     interimDisplayGroups,
@@ -198,7 +174,6 @@ export function usePacketProcessor(
     citationMap: state.citationMap,
     documentMap: state.documentMap,
 
-    // Status (derived from packets)
     stopPacketSeen: state.stopPacketSeen,
     stopReason: state.stopReason,
     acceptedPacketCount: state.acceptedPacketCount,
@@ -207,15 +182,12 @@ export function usePacketProcessor(
     finalAnswerComing: state.finalAnswerComing,
     toolProcessingDuration: state.toolProcessingDuration,
 
-    // Completion: the stream stopped, and the answer finished rendering or
-    // there is no answer to render
     isComplete:
       state.stopPacketSeen &&
       (renderComplete ||
         displayGroups.length === 0 ||
         displayGroups.at(-1)?.packets[0]?.obj.type === PacketType.USER_MESSAGE),
 
-    // Callbacks
     onRenderComplete,
     markAllToolsDisplayed,
   };

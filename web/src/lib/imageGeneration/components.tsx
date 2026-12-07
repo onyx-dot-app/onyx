@@ -70,8 +70,6 @@ export function DefaultImageModelSetting() {
           label: t("defaultModel.noDefault.label"),
         }}
         isError={error || configsError ? true : undefined}
-        // Nothing set up: disabled, like its section. Also while the configs
-        // load: a pick needs its config to save.
         disabled={!configs || configs.length === 0}
       />
     </InputHorizontal>

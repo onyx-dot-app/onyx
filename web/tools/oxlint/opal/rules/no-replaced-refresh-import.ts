@@ -1,7 +1,5 @@
 import { defineRule } from "@oxlint/plugins";
 
-// refresh-components module -> its Opal replacement. Add a row when Opal ships a
-// replacement, and delete the row when the refresh module is deleted.
 const OPAL_REPLACEMENTS = new Map<string, string>([
   ["@/refresh-components/cards/Card", "`Card` from `@opal/components`"],
   [

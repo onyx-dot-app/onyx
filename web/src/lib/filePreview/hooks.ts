@@ -10,9 +10,7 @@ import {
 export interface ChatFilePreviewState {
   data: ChatFilePreviewData | undefined;
   error: Error | undefined;
-  // True until the first load ends, and again while a retry runs
   isLoading: boolean;
-  // The raw file, which downloads also when the preview fails
   url: string;
   retry: () => void;
 }
@@ -31,7 +29,6 @@ export function useChatFilePreview(
   const pendingAbort = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => {
     clearTimeout(pendingAbort.current);
-    // Strict Mode mounts again at once, before the timer runs
     return () => {
       pendingAbort.current = setTimeout(() => download.current?.abort());
     };
@@ -61,8 +58,6 @@ export function useChatFilePreview(
   );
 }
 
-// A paged preview narrower than this starts without its thumbnails, so a
-// phone's page keeps its width
 const THUMBNAILS_MIN_PREVIEW_WIDTH = 480;
 
 /**
@@ -80,7 +75,6 @@ export function useThumbnailColumn() {
   const [previewWidth, setPreviewWidth] = useState(0);
   const observePreview = useCallback((preview: HTMLDivElement | null) => {
     if (!preview) return;
-    // Untransformed, as the observer's contentRect (the row has no padding)
     const mounted = preview.clientWidth;
     if (mounted > 0) setPreviewWidth(mounted);
     const observer = new ResizeObserver(([entry]) => {

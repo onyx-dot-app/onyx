@@ -49,8 +49,6 @@ fn store_cookie(
 
     window
         .with_webview(move |webview| {
-            // A present `Secure` key makes the cookie secure whatever its value,
-            // so it is only added for https servers.
             let mut pairs: Vec<(&str, &str)> = vec![
                 ("Name", name.as_str()),
                 ("Value", value.as_str()),

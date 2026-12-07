@@ -12,8 +12,6 @@ import { AdminConnectorDetailPage } from "@tests/e2e/pages/AdminConnectorDetailP
 import { AdminDocumentSetsPage } from "@tests/e2e/pages/AdminDocumentSetsPage";
 import { IndexingStatusPage } from "@tests/e2e/admin/connector/IndexingStatusPage";
 
-// seeding a whole scoped world plus several re-logins puts these well past the
-// default budget; the work is real, not a hang
 test.describe.configure({ timeout: 240_000 });
 
 test.describe("scoped manager affordances", () => {
@@ -35,7 +33,6 @@ test.describe("scoped manager affordances", () => {
     await actAsManager(page, world.manager);
     const detail = new AdminConnectorDetailPage(page);
 
-    // the managed group is an Editor on this connector, and Editors may delete
     await detail.goto(world.managedCcPairId);
     await detail.openManageMenu();
     await detail.expectDeleteOffered(true);
@@ -83,7 +80,6 @@ test.describe("scoped manager affordances", () => {
     await documentSets.expectDeleteOffered(world.managedDocSetName, false);
     await documentSets.expectDeleteOffered(world.grouplessDocSetName, true);
 
-    // navigating away last — it leaves the list page
     await documentSets.expectEditable(
       world.grouplessDocSetName,
       world.grouplessDocSetId
@@ -100,9 +96,7 @@ test.describe("scoped manager affordances", () => {
       visible.map((tool) => [tool.id, tool.permissions.edit === true])
     );
 
-    // a scoped manager manages only the integrations in its own "My uploads"
     expect(editable.get(world.ownActionId)).toBe(true);
-    // Organization library integrations reach every member, read-only here
     expect(editable.get(world.connectedActionId)).toBe(false);
     expect(editable.get(world.orphanActionId)).toBe(false);
   });

@@ -45,7 +45,6 @@ def test_source_check_rejects_rows_with_null_required_fields(
         )
         db_session.add(tool_call)
         db_session.flush()
-        # Every other agent field is valid, so only the missing step limit fails.
         row = ChatInput(
             recipient_session_id=conversation.id,
             message_id=str(uuid4()),

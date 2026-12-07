@@ -238,11 +238,8 @@ def test_preview_reads_only_the_marketplace_and_agrees_with_the_sync(
         http_request(), marketplace.id, _fresh(db_session, owner), db_session
     )
 
-    # The preview read only the marketplace repository.
     assert preview_urls
     assert all(f"/{OWNER}/{REPO}" in url for url in preview_urls), preview_urls
-    # It shows the remote entries as checked during sync, and every other entry
-    # as the sync stores it.
     previewed = {entry.key: entry for entry in preview.entries}
     assert {previewed[key].status for key in ("remote", "gone")} == {
         MarketplaceEntryStatus.CHECKED_DURING_SYNC
@@ -511,7 +508,6 @@ def test_scope_and_owner_rules(
     assert [
         (item.id, item.can_manage, item.default_installation_policy)
         for item in owner_list.marketplaces
-        # Other tests and seed data may share the database.
         if item.id in (personal_id, company_id)
     ] == [
         (personal_id, True, None),
@@ -530,7 +526,6 @@ def test_scope_and_owner_rules(
         if item.id in (personal_id, company_id)
     ] == [(company_id, True)]
 
-    # The company already gets this source, in any letter case.
     with pytest.raises(OnyxError) as exc:
         api.create_marketplace(
             http_request(),

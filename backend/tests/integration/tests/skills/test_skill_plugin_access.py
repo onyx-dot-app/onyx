@@ -48,9 +48,6 @@ def _user(prefix: str) -> DATestUser:
     return UserManager.create(name=f"{prefix}_{uuid4().hex[:8]}")
 
 
-# --- Requests ----------------------------------------------------------------
-
-
 def _patch(
     user: DATestUser, skill_id: UUID | str, body: dict[str, Any]
 ) -> httpx.Response:
@@ -91,9 +88,6 @@ def _delete(user: DATestUser, skill_id: UUID | str) -> httpx.Response:
 
 def _publish(user: DATestUser, skill: SkillResponse) -> SkillResponse:
     return SkillManager.share(skill, user, is_public=True)
-
-
-# --- Database reads ----------------------------------------------------------
 
 
 def _plugin(skill_id: UUID | str) -> Plugin:
@@ -146,11 +140,7 @@ def _choice(
         return (row[0], row[1]) if row is not None else None
 
 
-# --- Shares ------------------------------------------------------------------
-
-
 def test_share_writes_plugin_shares(admin_user: DATestUser) -> None:
-    # Group shares need group-manager rights, so the admin owns the skill.
     owner = admin_user
     viewer = _user("share_viewer")
     editor = _user("share_editor")
@@ -178,7 +168,6 @@ def test_share_writes_plugin_shares(admin_user: DATestUser) -> None:
     assert viewer_created_at is not None
     assert _group_share_created_at(skill.id, group.id) is not None
 
-    # A changed level keeps the share's created_at; a removed share goes.
     SkillManager.share(
         skill,
         owner,
@@ -228,11 +217,7 @@ def test_bulk_share_writes_plugin_rows(admin_user: DATestUser) -> None:
         plugin = _plugin(skill.id)
         assert plugin.marketplace_id == ORGANIZATION_LIBRARY_ID
         assert plugin.published_version_id == plugin.current_version_id
-    # Bulk adds to the shares a skill has.
     assert _user_share_created_at(first.id, other.id) is not None
-
-
-# --- Publishing --------------------------------------------------------------
 
 
 def test_publish_moves_plugin_to_organization_library(owner: DATestUser) -> None:
@@ -249,7 +234,6 @@ def test_publish_moves_plugin_to_organization_library(owner: DATestUser) -> None
     assert after.name == skill.name
     assert after.author_user_id == UUID(owner.id)
 
-    # Publishing a published plugin changes nothing.
     _publish(owner, skill)
     again = _plugin(skill.id)
     assert (again.marketplace_id, again.name, again.published_version_id) == (
@@ -377,9 +361,6 @@ def test_organization_editor_is_refused(owner: DATestUser) -> None:
     )
 
 
-# --- Install setting ---------------------------------------------------------
-
-
 @pytest.mark.parametrize(
     ("policy", "plugin_policy"),
     [
@@ -419,12 +400,8 @@ def test_install_setting_writes_plugin_policy(
         assert (policy_value.value if policy_value else None) == plugin_policy
 
 
-# --- User choices ------------------------------------------------------------
-
-
 def test_enable_and_disable_write_the_user_choice(owner: DATestUser) -> None:
     skill = SkillManager.create_custom(owner, name=unique_name("choice"))
-    # The auto-enable on create writes the choice with enabled_at.
     created = _choice(skill.id, owner.id)
     assert created is not None and created[0] is True and created[1] is not None
 
@@ -471,9 +448,6 @@ def test_turning_on_a_same_named_skill_keeps_the_other_plugin_on(
     assert second_choice is not None and second_choice[0] is True
 
 
-# --- Transfer ----------------------------------------------------------------
-
-
 def test_transfer_moves_private_plugin_to_new_owner(owner: DATestUser) -> None:
     new_owner = _user("transfer_new")
     skill = SkillManager.create_custom(owner, name=unique_name("transfer"))
@@ -492,7 +466,6 @@ def test_transfer_moves_private_plugin_to_new_owner(owner: DATestUser) -> None:
     assert plugin.author_user_id == UUID(new_owner.id)
     assert plugin.marketplace_id == user_uploads_id(new_owner.id)
     assert plugin.name == skill.name
-    # The new owner's share goes; the previous owner keeps EDITOR.
     assert _user_share_created_at(skill.id, new_owner.id) is None
     assert _user_share_created_at(skill.id, owner.id) is not None
 
@@ -542,9 +515,6 @@ def test_transfer_keeps_a_published_plugin_published(owner: DATestUser) -> None:
     assert plugin.marketplace_id == ORGANIZATION_LIBRARY_ID
 
 
-# --- Delete ------------------------------------------------------------------
-
-
 PUBLISHED_DELETE_REFUSAL = (
     "This skill is published to the organization. Only an "
     "organization-wide skill manager can delete it."
@@ -569,7 +539,6 @@ def test_only_a_manager_can_delete_a_published_skill(
     assert _plugin_or_none(single.id) is not None
     assert _plugin_or_none(bulk.id) is not None
 
-    # The owner still deletes a private skill.
     _delete(owner, private.id).raise_for_status()
     assert _plugin_or_none(private.id) is None
 

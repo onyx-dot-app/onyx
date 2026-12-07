@@ -33,15 +33,9 @@ logger = setup_logger()
 
 
 class GongConnectorCheckpoint(ConnectorCheckpoint):
-    # Resolved workspace IDs to iterate through.
-    # None means "not yet resolved" — first checkpoint call resolves them.
-    # Inner None means "no workspace filter" (fetch all).
     workspace_ids: list[str | None] | None = None
-    # Index into workspace_ids for current workspace
     workspace_index: int = 0
-    # Gong API cursor for current workspace's transcript pagination
     cursor: str | None = None
-    # Cached time range — computed once, reused across checkpoint calls
     time_range: tuple[str, str] | None = None
     # Transcripts whose call details were not yet available from /v2/calls/extensive
     # (Gong has a known race where transcript call IDs take time to propagate).
@@ -52,7 +46,6 @@ class GongConnectorCheckpoint(ConnectorCheckpoint):
     # deadline. load_from_checkpoint only fetches a new page when this dict
     # is empty, so entries from different pages can't mix.
     pending_transcripts: dict[str, dict[str, Any]] = {}
-    # Number of resolution attempts made for pending_transcripts so far.
     pending_call_details_attempts: int = 0
     # Unix timestamp before which we should not retry pending_transcripts.
     # Enforces exponential backoff independent of worker cadence — Gong's
@@ -84,17 +77,9 @@ class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
     # non-US data-residency tenants (region-specific host like
     # https://<region>.api.gong.io).
     DEFAULT_BASE_URL = "https://api.gong.io"
-    # Max number of attempts to resolve missing call details across checkpoint
-    # invocations before giving up and emitting ConnectorFailure.
     MAX_CALL_DETAILS_ATTEMPTS = 6
-    # Base delay for exponential backoff between pending-transcript retry
-    # attempts. Delay before attempt N (N >= 2) is CALL_DETAILS_DELAY * 2^(N-2)
-    # seconds (30, 60, 120, 240, 480 = ~15.5min total) — matching the original
-    # blocking-retry schedule, but enforced via checkpoint deadline rather
-    # than in-call time.sleep.
     CALL_DETAILS_DELAY = 30
-    # Gong API limit is 3 calls/sec — stay safely under it
-    MIN_REQUEST_INTERVAL = 0.5  # seconds between requests
+    MIN_REQUEST_INTERVAL = 0.5
 
     def __init__(
         self,
@@ -138,8 +123,6 @@ class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
         id_id_map = {
             workspace["id"]: workspace["id"] for workspace in workspaces_details
         }
-        # In very rare case, if a workspace is given a name which is the id of another workspace,
-        # Then the user input is treated as the name
         return {**id_id_map, **name_id_map}
 
     def _fetch_transcript_page(
@@ -167,13 +150,10 @@ class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
         response = self._throttled_request(
             "POST", self.make_url("/v2/calls/transcript"), json=body
         )
-        # If no calls in the range, return empty
         if response.status_code == 404:
             return _TranscriptPage(transcripts=[])
 
         if not response.ok:
-            # Cursor expiration comes back as a 4xx with this error message —
-            # detect it before raise_for_status so callers can restart the workspace.
             if cursor and "cursor has expired" in response.text.lower():
                 raise _CursorExpiredError(response.text)
             logger.error("Error fetching transcripts: %s", response.text)
@@ -261,8 +241,6 @@ class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
         applying GONG_CONNECTOR_START_TIME and the 1-day offset."""
         end_datetime = datetime.fromtimestamp(end, tz=timezone.utc)
 
-        # if this env variable is set, don't start from a timestamp before the specified
-        # start time
         if GONG_CONNECTOR_START_TIME:
             special_start_datetime = datetime.fromisoformat(GONG_CONNECTOR_START_TIME)
             special_start_datetime = special_start_datetime.replace(tzinfo=timezone.utc)
@@ -277,8 +255,6 @@ class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
             datetime.fromtimestamp(start, tz=timezone.utc), special_start_datetime
         )
 
-        # Because these are meeting start times, the meeting needs to end and be processed
-        # so adding a 1 day buffer and fetching by default till current time
         start_one_day_offset = start_datetime - timedelta(days=1)
         start_time = start_one_day_offset.isoformat()
         end_time = end_datetime.isoformat()
@@ -388,7 +364,6 @@ class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
                 yield self._build_document(transcript, call_details_map[call_id])
                 continue
 
-            # Details not available yet — stash for retry on next invocation.
             checkpoint.pending_transcripts[call_id] = transcript
             newly_stashed.append(call_id)
 
@@ -397,10 +372,6 @@ class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
                 "Gong call details not yet available (race condition); deferring to next checkpoint invocation: call_ids=%s",
                 newly_stashed,
             )
-            # First attempt on any newly-stashed transcripts counts as attempt #1.
-            # pending_call_details_attempts is guaranteed 0 here because
-            # load_from_checkpoint only reaches _process_transcripts when
-            # pending_transcripts was empty at entry (see early-return above).
             checkpoint.pending_call_details_attempts = 1
             checkpoint.pending_retry_after = time.time() + self._next_retry_delay(1)
 
@@ -413,8 +384,6 @@ class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
                 raise ValueError("gong_base_url must use https")
             if not lower_url.startswith("https://"):
                 base_url = f"https://{base_url}"
-            # Restrict to Gong API hosts to avoid pointing requests (which carry
-            # the credential) at arbitrary or internal addresses.
             host = (urlparse(base_url).hostname or "").rstrip(".").lower()
             if host != "api.gong.io" and not host.endswith(".api.gong.io"):
                 raise ValueError(
@@ -434,9 +403,6 @@ class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
             raise ConnectorMissingCredentialError("Gong")
 
         session = requests.Session()
-        # urllib3 Retry already respects the Retry-After header by default
-        # (respect_retry_after_header=True), so on 429 it will sleep for the
-        # duration Gong specifies before retrying.
         session.mount(
             self.base_url,
             HTTPAdapter(
@@ -465,7 +431,6 @@ class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
     ) -> CheckpointOutput[GongConnectorCheckpoint]:
         checkpoint = copy.deepcopy(checkpoint)
 
-        # Step 1: Resolve workspace IDs on first call
         if checkpoint.workspace_ids is None:
             checkpoint.workspace_ids = self._resolve_workspace_ids()
             checkpoint.time_range = self._compute_time_range(start, end)
@@ -478,20 +443,15 @@ class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
         # attempts — no in-call sleep needed.
         if checkpoint.pending_transcripts:
             yield from self._resolve_pending_transcripts(checkpoint)
-            # If pending still exists and we haven't exhausted attempts, defer
-            # the rest of this invocation — _resolve_pending_transcripts set
-            # has_more=True for us.
             if checkpoint.pending_transcripts:
                 return checkpoint
 
         workspace_ids = checkpoint.workspace_ids
 
-        # If we've exhausted all workspaces, we're done
         if checkpoint.workspace_index >= len(workspace_ids):
             checkpoint.has_more = False
             return checkpoint
 
-        # Use cached time range, falling back to computation if not cached
         start_time, end_time = checkpoint.time_range or self._compute_time_range(
             start, end
         )
@@ -505,7 +465,6 @@ class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
 
         workspace_id = workspace_ids[checkpoint.workspace_index]
 
-        # Step 3: Fetch one page of transcripts
         try:
             page = self._fetch_transcript_page(
                 start_datetime=start_time,
@@ -514,11 +473,6 @@ class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
                 cursor=checkpoint.cursor,
             )
         except _CursorExpiredError:
-            # Gong cursors TTL ~1h from first request in the sequence. If the
-            # checkpoint paused long enough for the cursor to expire, restart
-            # the current workspace from the beginning of the time range.
-            # Document upserts are idempotent (keyed by call_id) so
-            # reprocessing is safe.
             logger.warning(
                 "Gong pagination cursor expired for workspace %s/%s; restarting workspace from beginning of time range.",
                 checkpoint.workspace_index + 1,
@@ -528,12 +482,9 @@ class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
             checkpoint.has_more = True
             return checkpoint
 
-        # Step 4: Process transcripts into documents. Missing-details
-        # transcripts get stashed into checkpoint.pending_transcripts.
         if page.transcripts:
             yield from self._process_transcripts(page.transcripts, checkpoint)
 
-        # Step 5: Update cursor/workspace state
         if page.next_cursor:
             checkpoint.cursor = page.next_cursor
             checkpoint.has_more = True
@@ -542,8 +493,6 @@ class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
             checkpoint.cursor = None
             checkpoint.has_more = checkpoint.workspace_index < len(workspace_ids)
 
-        # If pending transcripts were stashed this invocation, we still have
-        # work to do on a future invocation even if pagination is exhausted.
         if checkpoint.pending_transcripts:
             checkpoint.has_more = True
 
@@ -571,8 +520,6 @@ class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
             checkpoint.pending_retry_after is not None
             and time.time() < checkpoint.pending_retry_after
         ):
-            # Backoff still in effect — defer to a later invocation without
-            # burning an attempt or an API call.
             checkpoint.has_more = True
             return
 
@@ -614,9 +561,6 @@ class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
             checkpoint.pending_transcripts = {}
             checkpoint.pending_call_details_attempts = 0
             checkpoint.pending_retry_after = None
-            # has_more is recomputed by the workspace iteration that follows;
-            # reset to False here so a stale True from a prior invocation
-            # can't leak out via any future early-return path.
             checkpoint.has_more = False
         else:
             checkpoint.pending_retry_after = time.time() + self._next_retry_delay(

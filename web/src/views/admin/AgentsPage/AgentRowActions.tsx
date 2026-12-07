@@ -36,18 +36,10 @@ import { useTierAtLeast } from "@/lib/tiers/hooks";
 import { Tier } from "@/lib/tiers/types";
 import { can } from "@/lib/permissions/resource-actions";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 interface AgentRowActionsProps {
   agent: Agent;
   onMutate: () => void;
 }
-
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
 
 export default function AgentRowActions({
   agent,
@@ -58,8 +50,6 @@ export default function AgentRowActions({
   const businessTier = useTierAtLeast(Tier.BUSINESS);
   const shareModal = useCreateModal();
 
-  // Gate on the list row's stamped permissions so controls render immediately, rather
-  // than waiting on a per-row fetch.
   const canEdit = can(agent, "edit");
   const canList = can(agent, "list");
   const canUpdateFeaturedStatus = can(agent, "feature");
@@ -73,8 +63,6 @@ export default function AgentRowActions({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const deleteModal = useCreateModal();
   const featuredModal = useCreateModal();
-  // The featured state the confirm was opened for. The list refetches before
-  // the card finishes fading out, which would flip its copy mid-exit.
   const [wasFeatured, setWasFeatured] = useState(agent.is_featured);
   const unlistModal = useCreateModal();
 
@@ -160,7 +148,6 @@ export default function AgentRowActions({
   return (
     <>
       <shareModal.Provider>
-        {/* Saved agents persist sharing inside the dialog itself */}
         <ShareAgentModal agentId={agent.id} />
       </shareModal.Provider>
 
@@ -233,7 +220,6 @@ export default function AgentRowActions({
               </div>
             )}
 
-        {/* Overflow menu */}
         {hasOverflowItems && (
           <Dropdown open={menuOpen} onOpenChange={setMenuOpen}>
             <div

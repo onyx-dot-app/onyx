@@ -29,13 +29,10 @@ THREAD_DOCUMENT_ID_PREFIX = "outlook-thread:"
 OWN_DOCUMENT_SUFFIX = ":own"
 _ROOT_BYTES = 22
 
-# A conversation longer than this keeps only its newest indexable messages.
 MAX_MESSAGES_PER_CONVERSATION = 100
 
 _OLDEST = datetime.min.replace(tzinfo=timezone.utc)
 
-# The run's mailboxes by lower-cased address, so a message's headers map to
-# the mailboxes the run walks.
 Roster = dict[str, OutlookMailbox]
 
 
@@ -103,11 +100,6 @@ def parse_thread_document_id(document_id: str) -> ThreadDocumentRef | None:
     )
 
 
-# The header's five time bytes, after its reserved byte 0x01 ([MS-OXOMSG]
-# 2.2.1.3, PidTagConversationIndex). The spec stores FILETIME bits 63..24.
-# Outlook clients and older Exchange store bits 55..16 instead (Appendix A,
-# note 2), which drops the top byte. That byte is 0x01 for every date from
-# 1829 to 2057, so a first time byte of 0x01 marks the spec layout.
 _HEADER_TIME = slice(1, 6)
 _FILETIME_TOP_BYTE = 0x01
 _FILETIME_EPOCH = datetime(1601, 1, 1, tzinfo=timezone.utc)

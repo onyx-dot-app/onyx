@@ -48,7 +48,6 @@ def test_chat_completions_mode_routes_via_openai_with_v1_base() -> None:
     kwargs = _completion_kwargs(llm)
     assert kwargs["custom_llm_provider"] == "openai"
     assert kwargs["base_url"] == "https://api.portkey.ai/v1"
-    # OpenAI-compatible proxies send a bare model name.
     assert kwargs["model"] == "gpt-6-sol"
 
 
@@ -58,7 +57,6 @@ def test_chat_completions_mode_coerces_bare_base_to_v1() -> None:
 
 
 def test_default_mode_is_chat_completions() -> None:
-    # No portkey_api_mode in custom_config -> defaults to chat completions.
     llm = _make_portkey_llm(None, "https://api.portkey.ai/v1")
     assert llm._api_surface is LlmApiSurface.OPENAI_CHAT_COMPLETIONS
     assert llm._custom_llm_provider == "openai"
@@ -72,7 +70,6 @@ def test_responses_mode_prefixes_model_and_keeps_v1_base() -> None:
     kwargs = _completion_kwargs(llm)
     assert kwargs["custom_llm_provider"] == "openai"
     assert kwargs["base_url"] == "https://api.portkey.ai/v1"
-    # Responses mode drives litellm's completions->responses bridge via the prefix.
     assert kwargs["model"] == "responses/gpt-6-sol"
 
 
@@ -87,7 +84,6 @@ def test_messages_mode_routes_via_anthropic_with_bare_base() -> None:
     kwargs = _completion_kwargs(llm)
     assert kwargs["custom_llm_provider"] == "anthropic"
     assert kwargs["base_url"] == "https://api.portkey.ai"
-    # Anthropic path uses a bare model name (no responses/ or provider prefix).
     assert kwargs["model"] == "claude-sonnet-5"
 
 

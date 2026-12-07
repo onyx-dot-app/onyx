@@ -120,7 +120,6 @@ def _caller_owns_subject(
     try:
         resolved_tenant_id = resolve_tenant_id(user.email, "custom", account_id)
     except OnyxError:
-        # An address that names several workspaces is not one to guess at.
         return False
     return resolved_tenant_id in (None, get_current_tenant_id())
 
@@ -132,10 +131,6 @@ async def refresh_access_token(
     user_manager: UserManager = Depends(get_user_manager),
     db_session: Session = Depends(get_session),
 ) -> None:
-    # The body is caller-supplied and nothing verifies it, so bind the subject
-    # in it to this user before `oauth_callback` resolves and rewrites the link
-    # it names. The guard sits before the try block, because the trailing except
-    # would otherwise turn it into a 500.
     account_id = str(refresh_token.userinfo["userId"])
     account_email = str(refresh_token.userinfo["email"])
     if not _caller_owns_subject(user, account_id, account_email, db_session):
@@ -147,7 +142,6 @@ async def refresh_access_token(
     try:
         logger.debug("Received response from Meechum auth URL for user %s", user.id)
 
-        # Extract new tokens
         new_access_token = refresh_token.access_token
         new_refresh_token = refresh_token.refresh_token
 
@@ -162,9 +156,6 @@ async def refresh_access_token(
             oauth_name="custom",
             access_token=new_access_token,
             account_id=account_id,
-            # The stored address, not the one in the body. The subject already
-            # identifies the user, and adopting an unverified address here would
-            # move the account onto one the caller does not own.
             account_email=user.email,
             expires_at=expires_at_timestamp,
             refresh_token=new_refresh_token,
@@ -312,19 +303,9 @@ def fetch_custom_analytics_script() -> str | None:
     if MULTI_TENANT:
         tenant_id = get_current_tenant_id()
         if not tenant_id or tenant_id == POSTGRES_DEFAULT_SCHEMA:
-            # Pre-auth / anonymous page loads reach this route with no tenant
-            # context resolved (the contextvar defaults to the public schema,
-            # which has no per-tenant key_value_store). Such a visitor has no
-            # custom analytics script by definition — return None rather than
-            # letting the KV lookup 500 against public.key_value_store.
             return None
 
     return load_analytics_script()
-
-
-# ---------------------------------------------------------------------------
-# SCIM token management
-# ---------------------------------------------------------------------------
 
 
 def _get_scim_dal(db_session: Session = Depends(get_session)) -> ScimDAL:
@@ -341,7 +322,6 @@ def get_active_scim_token(
     if not token:
         return None
 
-    # Derive the IdP domain from the first synced user as a heuristic.
     idp_domain: str | None = None
     mappings, _total = dal.list_user_mappings(start_index=1, count=1)
     if mappings:
@@ -376,8 +356,6 @@ def create_scim_token(
     revokes all previous tokens. The raw token value is returned exactly once
     in the response; it cannot be retrieved again.
     """
-    # The tenant is baked into the token so the IdP's later SCIM calls, which
-    # carry nothing but this bearer token, resolve to the right workspace.
     raw_token, hashed_token, token_display = generate_scim_token(
         get_current_tenant_id()
     )

@@ -20,7 +20,6 @@ SkillName = Annotated[
     str, Field(pattern=SKILL_NAME_PATTERN, max_length=SKILL_NAME_MAX_LENGTH)
 ]
 GITHUB_SKILL_MAX_COUNT: Final[int] = 500
-# Frontmatter fields Onyx does not read. A bad value is dropped, not refused.
 UNUSED_FRONTMATTER_FIELDS: Final = frozenset(
     {"license", "compatibility", "metadata", "allowed-tools"}
 )
@@ -47,8 +46,6 @@ class SkillMetadata(BaseModel):
     description: str
     license: str | None = None
     compatibility: str | None = None
-    # Onyx does not read these two. Claude Code accepts a list for
-    # allowed-tools and nested values in metadata.
     metadata: dict[str, Any] | None = None
     allowed_tools: str | list[str] | None = Field(default=None, alias="allowed-tools")
 
@@ -67,7 +64,6 @@ class SkillMetadata(BaseModel):
     @classmethod
     def validate_description(cls, value: str) -> str:
         value = strip_bidi_controls(value)
-        # The chat catalog cuts a long description, so any length is allowed.
         if not value.strip():
             raise ValueError("must not be empty")
         if "\x00" in value:
@@ -89,7 +85,6 @@ class SkillDocument(BaseModel):
 
     metadata: SkillMetadata
     instructions_markdown: str
-    # The parsed YAML mapping that metadata was validated from.
     frontmatter: dict[str, Any]
 
 
@@ -129,9 +124,7 @@ class PluginSkillContent(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    # Folder in the bundle; empty for a SKILL.md at the root.
     path: str
-    # None only for a version copied from a legacy skill row.
     skill_md: str | None
     frontmatter: dict[str, JsonValue]
 
@@ -198,7 +191,6 @@ class PluginNeed(BaseModel):
     name: str
     url: str | None
     transport: str | None
-    # Why the plugin's URL was dropped. None when it had no URL.
     url_problem: McpUrlProblem | None = None
 
     @computed_field
@@ -214,12 +206,8 @@ class PluginVersionContent(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     bundle_file_id: str
-    # None only for a legacy row that never had a hash or a classification.
     bundle_sha256: str | None
     is_valid: bool | None
-    # Sorted by path. Covers every file in the bundle, SKILL.md included.
-    # None for a version copied from a legacy skill row, whose bundle was not
-    # read.
     file_manifest: list[PluginFileEntry] | None
     unpacked_size_bytes: int | None
     file_count: int | None
@@ -267,20 +255,14 @@ class ChatSkill(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    # The skill's name and its sandbox folder (``onyx.skills.naming``).
     name: str
     folder: str
-    # The display label of the skill's source (a marketplace name or a
-    # sharer's email) when ``name`` starts with a prefix made from it.
     source: str | None = None
     description: str
-    # `metadata.short-description` in the frontmatter, which the catalog
-    # prefers. None when it is missing or blank.
     short_description: str | None = None
     version_id: UUID
     path: str = ""
     built_in_skill_id: str | None = None
-    # The plugin of a custom skill. None for a built-in.
     plugin_id: UUID | None = None
 
     @field_validator("description")
@@ -301,8 +283,6 @@ class SkillNameInUse(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     name: str
-    # The plugin that keeps the name, and the label of its source: its
-    # marketplace, or the email of the user who shares it.
     used_by_plugin: str
     used_by_source: str
 
@@ -312,12 +292,9 @@ class SkillAddress(BaseModel):
 
     name: str
     folder: str
-    # The display label of the skill's source (a marketplace name or a
-    # sharer's email) when ``name`` starts with a prefix made from it.
     source: str | None = None
 
 
-# (plugin id, skill path in the plugin version).
 PluginSkillKey = tuple[UUID, str]
 
 
@@ -366,10 +343,8 @@ class SkillOmission(BaseModel):
 
     plugin_id: UUID
     name: str
-    # Size and file count of the version the user runs.
     bytes: int
     files: int
-    # The limit it would break.
     reason: Literal["bytes", "files"]
 
 

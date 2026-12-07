@@ -55,7 +55,6 @@ def truncate_tokens(text: str, maximum: int | None) -> tuple[str, bool]:
     tokens = encoding().encode_ordinary(text)
     if maximum is None or len(tokens) <= maximum:
         return text, False
-    # A token boundary can bisect a Unicode codepoint. Drop that partial suffix.
     data = b"".join(encoding().decode_single_token_bytes(t) for t in tokens[:maximum])
     return data.decode("utf-8", errors="ignore"), True
 
@@ -81,7 +80,6 @@ def usage_for(
     *,
     prompt_tokens: int | None = None,
 ) -> Usage:
-    # Simulation convention, not provider billing.
     if prompt_tokens is None:
         prompt_tokens = prompt_token_count(request)
     generated = (
@@ -179,9 +177,7 @@ DEFAULT_ITL_MS = int(os.environ.get("MOCK_ITL_MS", "15"))
 DEFAULT_LEN_TOKENS = int(os.environ.get("MOCK_LEN_TOKENS", "150"))
 
 KNOB_RE = re.compile(r"-(ttft|itl|len|tools|agents|maxctx|sections|class|tail)(\d+)")
-# The first line of each code mode program: its position in the turn's plan.
 _PROGRAM_MARK_RE = re.compile(r"# mock program (\d+)\n")
-# Code profile query suffixes, in order; a turn with more searches repeats them.
 _CODE_QUERY_ASPECTS = (
     "overview",
     "details",
@@ -198,7 +194,6 @@ _FILLER_WORDS = (
     "the Onyx application and infrastructure under controlled conditions. "
 ).split()
 
-# Tool names from Onyx's chat / deep-research loops (see module docstring).
 _RETRIEVAL_TOOLS = ("internal_search", "web_search", "open_url")
 _RESEARCH_AGENT = "research_agent"
 _GENERATE_REPORT = "generate_report"
@@ -212,19 +207,10 @@ class Knobs:
         self.n_tokens: int = DEFAULT_LEN_TOKENS
         self.selected_count: int | None = None
         self.classification: int | None = None
-        # Retrieval tools to call in parallel on an AUTO cycle (0=none,
-        # 1=mock-tools1, 2+=multi-tool); capped by tools the persona offers.
         self.n_auto_tools: int = 0
         self.n_agents: int = 1
-        # >0 makes the mock reject requests whose estimated prompt tokens exceed
-        # this, mimicking a provider context-window error (mock-maxctx16000).
         self.max_ctx_tokens: int = 0
-        # Code mode only: one program runs every planned search round
-        # (mock-profile-search-v1-codebatched) instead of one program per round.
         self.code_batched: bool = "-codebatched" in model
-        # Code profile only: the observed turns of this tool family, and the
-        # percent of turns that run the long-tail plan (mock-profile-code-v1-tail10).
-        # The family rule mirrors model_capabilities.is_claude_model; keep in sync.
         self.code_pool: CodePool = "claude" if "claude" in model.lower() else "openai"
         self.tail_percent: int = 0
         for name, value in KNOB_RE.findall(model):
@@ -271,7 +257,6 @@ def _last_user_index(messages: list[ChatMessage]) -> int:
         if message.role != "user":
             continue
         text = (content_text(message.content) or "").strip()
-        # llm_step.py serializes USER_REMINDER messages with this wrapper.
         if text.startswith("<system-reminder>") and text.endswith("</system-reminder>"):
             continue
         return index
@@ -501,13 +486,9 @@ def _pick_tool(
             tool.function.name, _synthesize_arguments(tool, task or snippet)
         )
 
-    # Forced specific function: {"type": "function", "function": {"name": ...}}
     if isinstance(request.tool_choice, dict):
         forced = request.tool_choice.get("function", {}).get("name")
         if not forced or forced not in by_name:
-            # Mirror OpenAI: 400 on a forced function that isn't offered.
-            # Failing loudly matters here — silent fallback would mask the
-            # exact contract violations this mock exists to surface.
             raise ValueError(
                 f"Invalid 'tool_choice': function {forced!r} is not in "
                 f"'tools': {sorted(by_name)}"
@@ -532,7 +513,6 @@ def _pick_tool(
             return calls
 
     if choice == "required":
-        # DR orchestrator: spawn agents once, then ask for the report.
         if _RESEARCH_AGENT in by_name:
             if not _assistant_called(messages, (_RESEARCH_AGENT,)):
                 return [
@@ -544,7 +524,6 @@ def _pick_tool(
                 ]
             if _GENERATE_REPORT in by_name:
                 return [make(by_name[_GENERATE_REPORT])]
-        # DR research-agent loop: search once, then ask for the report.
         retrieval_tool = next((n for n in _RETRIEVAL_TOOLS if n in by_name), None)
         if retrieval_tool and not _assistant_called(messages, _RETRIEVAL_TOOLS):
             return [make(by_name[retrieval_tool])]
@@ -552,15 +531,11 @@ def _pick_tool(
             return [make(by_name[_GENERATE_REPORT])]
         return [make(tools[0])]
 
-    # choice == "auto"
-    # DR clarification: always proceed to the plan, never ask to clarify.
     if _GENERATE_PLAN in by_name:
         return [make(by_name[_GENERATE_PLAN])]
     retrieval = [by_name[n] for n in _RETRIEVAL_TOOLS if n in by_name]
     run = code_mode.run_tool(by_name)
     if knobs.n_auto_tools > 0 and not retrieval and run is not None:
-        # One program calls up to n_auto_tools query-taking functions in
-        # parallel; then the turn answers.
         offered = code_mode.code_functions(run)
         functions = [n for n in code_mode.QUERY_FUNCTIONS if n in offered]
         searches = [(n, [snippet]) for n in functions[: knobs.n_auto_tools]]
@@ -570,7 +545,6 @@ def _pick_tool(
 
         return _code_mode_step(turn, code_mode.wait_tool(by_name), program)
     if knobs.n_auto_tools > 0 and not has_tool_result:
-        # Up to n_auto_tools retrieval tools in parallel; else the first tool.
         chosen = retrieval[: knobs.n_auto_tools]
         if not chosen and tools:
             chosen = [tools[0]]

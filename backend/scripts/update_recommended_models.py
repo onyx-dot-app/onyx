@@ -128,7 +128,6 @@ class FamilyRule:
     vendor_prefix: str
     include_regex: str
     exclude_regex: str | None
-    # The rule whose pick becomes the section's default_model.
     is_default_source: bool
 
 
@@ -138,12 +137,8 @@ class SectionRules:
 
     id_transform: IdTransform
     emit_display_name: bool
-    # OpenRouter id -> native model name, taking precedence over id_transform.
     id_overrides: dict[str, str]
-    # Native model name -> display name, taking precedence over the
-    # catalog-derived display name.
     display_name_overrides: dict[str, str]
-    # Forces the section's default_model regardless of what the rules select.
     pinned_default: str | None
     rules: list[FamilyRule]
 
@@ -231,7 +226,6 @@ def fetch_catalog(url: str, timeout: float) -> list[CatalogModel]:
     request = urllib.request.Request(  # noqa: S310
         url, headers={"Accept": "application/json"}
     )
-    # Non-2xx responses raise HTTPError.
     with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
         payload = json.loads(response.read())
     return _parse_catalog(payload)
@@ -281,7 +275,6 @@ def select_for_rule(
     ]
     if not candidates:
         return None
-    # Never trust API response order: newest wins, id as deterministic tie-break.
     return min(candidates, key=lambda model: (-model.created, model.id))
 
 
@@ -360,8 +353,6 @@ def build_section(
             default_name = derive_native_name(pick, section)
 
     if default_name is None:
-        # The default-source rule came up empty and there's no pin: keep the
-        # whole section as-is rather than shipping a section without a default.
         if previous is None:
             raise ValueError(
                 f"{section_name}: no default model could be selected and there "
@@ -458,8 +449,6 @@ def build_recommendations(
         if section_name in previous.providers
     )
     if not models_changed:
-        # Return the previous object untouched so version/updated_at (and the
-        # deployments' updated_at watermark) only move on real model changes.
         return previous, warnings
 
     return (

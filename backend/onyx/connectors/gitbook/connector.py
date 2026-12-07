@@ -42,7 +42,6 @@ class GitbookApiClient:
         }
 
         url = urljoin(GITBOOK_API_BASE, endpoint.lstrip("/"))
-        # rl_requests waits and retries on 429 (honoring Retry-After)
         response = rl_requests.get(
             url, headers=headers, params=params, timeout=REQUEST_TIMEOUT_SECONDS
         )
@@ -259,13 +258,10 @@ def _render_table_cell(
         col_type = str(col_def.get("type", ""))
         if col_type == "select":
             return _escape_table_cell(_table_select_label(value, col_def))
-        # an unresolved string in a fragment-backed table (or a text column)
-        # is an opaque fragment id, not content
         if fragments_by_id or col_type == "text":
             return ""
         return _escape_table_cell(value)
     if isinstance(value, dict):
-        # content-ref cells: only URL refs carry human-readable content
         ref = value if "kind" in value else value.get("ref") or {}
         url = ref.get("url", "") if isinstance(ref, dict) else ""
         return _escape_table_cell(str(url)) if url else ""
@@ -287,7 +283,6 @@ def _render_table(node: dict[str, Any]) -> str:
         if isinstance(col, str)
     ]
     if not columns or not isinstance(records, dict):
-        # unrecognized table shape: surface all cell fragments as plain text
         return _render_fragments(node, 0)
 
     fragments_by_id: dict[str, dict[str, Any]] = {}
@@ -379,8 +374,6 @@ def _render_block(node: dict[str, Any], depth: int) -> str:
     if block_type == BlockType.DIVIDER:
         return "---\n\n"
 
-    # containers (tabs, expandable, columns, images, files, ...) and unknown
-    # blocks: render children and fragments so no text silently disappears
     inner = _render_children(node, depth)
     if not inner and block_type:
         logger.debug("GitBook block type %s produced no text", block_type)
@@ -488,7 +481,6 @@ class GitbookConnector(LoadConnector, PollConnector):
             while pages:
                 page = pages.pop(0)
 
-                # always traverse children, even if this page falls outside the window
                 pages.extend(page.get("pages", []))
 
                 last_modified = _page_last_modified(page)

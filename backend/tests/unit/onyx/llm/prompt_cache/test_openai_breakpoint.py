@@ -110,7 +110,6 @@ def _tool_contents(sent: Mapping[str, Any]) -> list[Any]:
         ("openai", "gpt-4.1", None),
         ("openai", "gpt-5.5", None),
         ("anthropic", "claude-sonnet-5", None),
-        # An OpenAI-compatible server may reject the extra keys.
         ("openai", "gpt-5.6-luna", "https://proxy.example.com/v1"),
         ("azure", "gpt-5.6-luna", "https://proxy.example.com/v1"),
         ("azure", "gpt-5.5", "https://test.openai.azure.com"),
@@ -124,8 +123,6 @@ def test_other_requests_keep_plain_tool_results(
     assert "prompt_cache_options" not in sent
 
 
-# A user message keeps the chat-completions part type; the Responses bridge
-# converts it to input_text with its marker.
 _MARKED_QUESTION = [
     {
         "type": "text",
@@ -347,7 +344,6 @@ def test_cache_retry_releases_environment_lock_and_keeps_caching_disabled(
     rejection_names = multi_llm._rejection_names_strippable_kwargs
 
     def classify(error: Exception, strippable: set[str]) -> bool:
-        # Run another request before retry handling can dispatch the next attempt.
         assert concurrent is not None
         assert concurrent.result(timeout=5).text == "done"
         return rejection_names(error, strippable)

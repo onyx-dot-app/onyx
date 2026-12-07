@@ -60,9 +60,6 @@ if TYPE_CHECKING:
     from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface  # noqa
 
 
-# Sync implementations import their connector SDKs (box_sdk_gen, office365,
-# google, github, ...), which cost ~60 MB. Load them on first call so workers
-# that only read this config stay small.
 def _lazy_doc_sync(load: Callable[[], DocSyncFuncType]) -> DocSyncFuncType:
     def run(
         cc_pair: "ConnectorCredentialPair",
@@ -333,9 +330,6 @@ def _load_zoom_group_sync() -> GroupSyncFuncType:
 class DocSyncConfig(BaseModel):
     doc_sync_frequency: int
     initial_index_should_sync: bool
-    # Every indexing run reads each document's access, not only the first. For
-    # sources whose content can change who may read it (a Zendesk ticket that
-    # gains an internal note), so the new content never waits for a doc sync.
     every_index_should_sync: bool = False
     # Exactly one sync func. The checkpointed one is for crawls long enough that a
     # stopped attempt (stall, stop signal, lost lease) must continue where it stopped.
@@ -359,21 +353,15 @@ class GroupSyncConfig(BaseModel):
 
 class CensoringConfig(BaseModel):
     chunk_censoring_func: CensoringFuncType
-    # Whether documents under only private connectors of this source go through
-    # the censor too, on top of their private ACL.
     censors_private_connectors: bool
 
 
 class SyncConfig(BaseModel):
-    # None means we don't perform a doc_sync
     doc_sync_config: DocSyncConfig | None = None
-    # None means we don't perform a group_sync
     group_sync_config: GroupSyncConfig | None = None
-    # None means we don't perform a chunk_censoring
     censoring_config: CensoringConfig | None = None
 
 
-# No-op doc sync: the mock connector sets permissions while indexing instead.
 def mock_doc_sync(
     cc_pair: "ConnectorCredentialPair",  # noqa: ARG001
     fetch_all_docs_fn: FetchAllDocumentsFunction,  # noqa: ARG001
@@ -448,8 +436,6 @@ _SOURCE_TO_SYNC_CONFIG: dict[DocumentSource, SyncConfig] = {
             group_sync_is_cc_pair_agnostic=False,
         ),
     ),
-    # Groups are not needed for Slack.
-    # All channel access is done at the individual user level.
     DocumentSource.SLACK: SyncConfig(
         doc_sync_config=DocSyncConfig(
             doc_sync_frequency=SLACK_PERMISSION_DOC_SYNC_FREQUENCY,
@@ -481,25 +467,19 @@ _SOURCE_TO_SYNC_CONFIG: dict[DocumentSource, SyncConfig] = {
             group_sync_is_cc_pair_agnostic=False,
         ),
     ),
-    # Private Salesforce connectors were indexed with the open ACL before the
-    # ACL was keyed on access type, so the censor still covers their records.
     DocumentSource.SALESFORCE: SyncConfig(
         censoring_config=CensoringConfig(
             chunk_censoring_func=_lazy_censoring(_load_censor_salesforce_chunks),
             censors_private_connectors=True,
         ),
     ),
-    # HubSpot names the users who may view each record, so there are no groups.
     DocumentSource.HUBSPOT: SyncConfig(
         doc_sync_config=DocSyncConfig(
             doc_sync_frequency=HUBSPOT_PERMISSION_DOC_SYNC_FREQUENCY,
             doc_sync_func=_lazy_doc_sync(_load_hubspot_doc_sync),
-            # Indexing never fetches viewers (the runner carries access only for
-            # checkpointed connectors), so the first doc sync is what grants access.
             initial_index_should_sync=False,
         ),
     ),
-    # Domain sign-in rules: groups filled from the account's user roster.
     DocumentSource.ZOOM: SyncConfig(
         doc_sync_config=DocSyncConfig(
             doc_sync_frequency=ZOOM_PERMISSION_DOC_SYNC_FREQUENCY,
@@ -516,8 +496,6 @@ _SOURCE_TO_SYNC_CONFIG: dict[DocumentSource, SyncConfig] = {
         doc_sync_config=DocSyncConfig(
             doc_sync_frequency=LINEAR_PERMISSION_DOC_SYNC_FREQUENCY,
             doc_sync_func=_lazy_doc_sync(_load_linear_doc_sync),
-            # The runner tells only checkpointed connectors to carry access, so
-            # an issue stays private until the first doc sync lists it.
             initial_index_should_sync=False,
         ),
         group_sync_config=GroupSyncConfig(
@@ -530,8 +508,6 @@ _SOURCE_TO_SYNC_CONFIG: dict[DocumentSource, SyncConfig] = {
         doc_sync_config=DocSyncConfig(
             doc_sync_frequency=YOUTRACK_PERMISSION_DOC_SYNC_FREQUENCY,
             doc_sync_func=_lazy_doc_sync(_load_youtrack_doc_sync),
-            # Indexing carries no access, so an issue stays private until the
-            # first doc sync lists it.
             initial_index_should_sync=False,
         ),
         group_sync_config=GroupSyncConfig(
@@ -544,7 +520,6 @@ _SOURCE_TO_SYNC_CONFIG: dict[DocumentSource, SyncConfig] = {
         doc_sync_config=DocSyncConfig(
             doc_sync_frequency=ZENDESK_PERMISSION_DOC_SYNC_FREQUENCY,
             doc_sync_func=_lazy_doc_sync(_load_zendesk_doc_sync),
-            # Indexing with permissions sets each article's and ticket's access.
             initial_index_should_sync=True,
             # A ticket that gains an internal note must lose its end users when
             # the note is indexed, not at the next doc sync.
@@ -553,7 +528,6 @@ _SOURCE_TO_SYNC_CONFIG: dict[DocumentSource, SyncConfig] = {
         group_sync_config=GroupSyncConfig(
             group_sync_frequency=ZENDESK_PERMISSION_GROUP_SYNC_FREQUENCY,
             group_sync_func=_lazy_group_sync(_load_zendesk_group_sync),
-            # The groups depend on the pair's content type and options.
             group_sync_is_cc_pair_agnostic=False,
         ),
     ),
@@ -561,7 +535,6 @@ _SOURCE_TO_SYNC_CONFIG: dict[DocumentSource, SyncConfig] = {
         doc_sync_config=DocSyncConfig(
             doc_sync_frequency=EGNYTE_PERMISSION_DOC_SYNC_FREQUENCY,
             doc_sync_func=_lazy_doc_sync(_load_egnyte_doc_sync),
-            # The crawl reads each folder's permissions with its listing.
             initial_index_should_sync=True,
         ),
         group_sync_config=GroupSyncConfig(
@@ -574,8 +547,6 @@ _SOURCE_TO_SYNC_CONFIG: dict[DocumentSource, SyncConfig] = {
         doc_sync_config=DocSyncConfig(
             doc_sync_frequency=AZURE_DATALAKE_PERMISSION_DOC_SYNC_FREQUENCY,
             doc_sync_func=_lazy_doc_sync(_load_azure_datalake_doc_sync),
-            # Indexing carries no access, so a file stays private until the
-            # first doc sync lists it.
             initial_index_should_sync=False,
         ),
         group_sync_config=GroupSyncConfig(
@@ -591,8 +562,6 @@ _SOURCE_TO_SYNC_CONFIG: dict[DocumentSource, SyncConfig] = {
             initial_index_should_sync=True,
         ),
     ),
-    # A thread names the group of its channel's members, and a channel file the
-    # SharePoint groups of its channel site.
     DocumentSource.TEAMS: SyncConfig(
         doc_sync_config=DocSyncConfig(
             doc_sync_frequency=TEAMS_PERMISSION_DOC_SYNC_FREQUENCY,
@@ -605,8 +574,6 @@ _SOURCE_TO_SYNC_CONFIG: dict[DocumentSource, SyncConfig] = {
             group_sync_is_cc_pair_agnostic=False,
         ),
     ),
-    # A mailbox is read by its owner, and an event by its attendees as well, so
-    # the access lists are user emails and there are no groups to sync.
     DocumentSource.OUTLOOK: SyncConfig(
         doc_sync_config=DocSyncConfig(
             doc_sync_frequency=OUTLOOK_PERMISSION_DOC_SYNC_FREQUENCY,

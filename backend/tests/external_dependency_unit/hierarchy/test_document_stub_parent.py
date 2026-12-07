@@ -109,13 +109,11 @@ def test_document_parent_gets_a_stub_that_the_parent_fills(
         assert stub is not None
         assert stub.node_type == HierarchyNodeType.STUB
         assert resolved == {known_id: known.id, missing_id: stub.id}
-        # The next batch finds the STUB in the cache.
         assert get_node_id_from_raw_id(redis_client, _SOURCE, missing_id) == (
             stub.id,
             True,
         )
 
-        # The parent arrives: the STUB becomes the real node, same id.
         persist_hierarchy_nodes_for_cc_pair(
             db_session=db_session,
             nodes=[
@@ -172,7 +170,6 @@ def test_a_successful_attempt_moves_what_is_under_an_unfilled_stub_to_the_root(
             connector_id=pair.connector_id,
             credential_id=pair.credential_id,
         )
-        # A folder that names the missing parent, and the parent that arrives.
         persist_hierarchy_nodes_for_cc_pair(
             db_session=db_session,
             nodes=[
@@ -231,7 +228,6 @@ def test_a_successful_attempt_moves_what_is_under_an_unfilled_stub_to_the_root(
         filled = get_hierarchy_node_by_raw_id(db_session, filled_id, _SOURCE)
         assert filled is not None
         assert filled.node_type == HierarchyNodeType.FOLDER
-        # A second run finds nothing to do.
         assert (
             remove_unfilled_stub_hierarchy_nodes_for_cc_pair(
                 db_session, _SOURCE, pair.connector_id, pair.credential_id
@@ -533,7 +529,6 @@ def test_cleanup_sees_a_link_that_commits_while_it_waits_for_the_lock(
                 )
 
         with get_session_with_current_tenant() as linker:
-            # As link_cached_stub_nodes_for_cc_pair does, before its commit.
             linker.execute(
                 select(HierarchyNode.id)
                 .where(HierarchyNode.id == stub_id)
@@ -548,7 +543,6 @@ def test_cleanup_sees_a_link_that_commits_while_it_waits_for_the_lock(
             )
             thread = threading.Thread(target=cleanup)
             thread.start()
-            # The cleanup now waits for the lock on the STUB.
             time.sleep(1.0)
             assert not removed
             linker.commit()
@@ -572,9 +566,7 @@ def test_cleanup_sees_a_link_that_commits_while_it_waits_for_the_lock(
     "failures, removed",
     [
         ([], True),
-        # One document that always fails does not keep the STUBs.
         (["document"], True),
-        # A listing failure can mean a parent was not seen.
         (["document", "entity"], False),
     ],
     ids=["success", "document_failure", "listing_failure"],

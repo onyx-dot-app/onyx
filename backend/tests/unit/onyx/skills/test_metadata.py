@@ -179,7 +179,6 @@ def test_deep_yaml_is_invalid_input() -> None:
 
 
 def test_frontmatter_for_jsonb_drops_only_an_integer_json_cannot_write() -> None:
-    # Hex parsing skips Python's int digit limit; decimal output does not.
     document = parse_skill_document(
         _skill_md(
             "name: deploy\ndescription: Deploy it.\nlicense: MIT\n"

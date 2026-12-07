@@ -21,8 +21,6 @@ from tests.integration.common_utils.constants import API_SERVER_HOST, API_SERVER
 from tests.integration.common_utils.managers.mock_llm import MockLLMScript
 from tests.integration.mock_services.mock_llm_server.models import Reply
 
-# Distinctive token tests assert on; the surrounding text is long enough to
-# exceed the small --max-output thresholds the truncation tests use.
 MOCK_LLM_TOKEN = "quick brown fox"
 MOCK_LLM_ANSWER = f"The {MOCK_LLM_TOKEN} jumps over the lazy dog. " * 20
 
@@ -36,9 +34,6 @@ def answering_llm(mock_llm: MockLLMScript) -> MockLLMScript:
 
 @pytest.fixture(scope="session", autouse=True)
 def _cli_uvicorn_server(_test_client: TestClient) -> Generator[None, None, None]:
-    # Reuse the FastAPI app the parent conftest already built (lifespan has
-    # already run via the TestClient context manager). Disable uvicorn's
-    # lifespan so we don't double-invoke setup_onyx / Prometheus init.
     app = _test_client.app
 
     config = uvicorn.Config(

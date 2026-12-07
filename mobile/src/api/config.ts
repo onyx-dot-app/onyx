@@ -1,9 +1,5 @@
-// EXPO_PUBLIC_* ships in the client bundle — base URL only, never secrets.
-// Resolved lazily per request so a config error is a catchable rejected query
-// (not an uncatchable module-eval crash) and instance switches apply next call.
 import { getStoredServerUrl } from "@/state/session";
 
-// `/api` for nginx-fronted deployments (proxy strips it); set "" for a bare dev backend.
 function normalizePrefix(raw: string): string {
   const trimmed = raw.replace(/^\/+|\/+$/g, "");
   return trimmed ? `/${trimmed}` : "";
@@ -17,7 +13,6 @@ export function getApiPrefix(): string {
 }
 
 export function getBaseUrl(): string {
-  // EXPO_PUBLIC_API_URL is the dev-only fallback.
   const raw = getStoredServerUrl() ?? process.env.EXPO_PUBLIC_API_URL;
   if (!raw) {
     throw new Error(

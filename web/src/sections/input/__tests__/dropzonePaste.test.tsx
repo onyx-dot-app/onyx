@@ -24,8 +24,6 @@ const COMPOSER_DROPZONE_FILES = [
 async function firePasteWithFile(el: Element): Promise<void> {
   const file = new File(["image-bytes"], "image.png", { type: "image/png" });
   const event = new Event("paste", { bubbles: true, cancelable: true });
-  // jsdom has no DataTransfer, and react-dropzone only reads `types`/`items`
-  // off the clipboard, so a plain stand-in is enough to drive the real handler.
   Object.defineProperty(event, "clipboardData", {
     value: {
       types: ["Files"],
@@ -59,10 +57,6 @@ function renderComposerInsideDropzone(noPaste: boolean) {
 }
 
 describe("pasting a file into a composer wrapped in a dropzone", () => {
-  // Control case. Without it the assertion below could pass for the wrong
-  // reason — e.g. if the stand-in event stopped reaching react-dropzone at all.
-  // It also fails loudly if the library ever stops handling paste by default,
-  // which is the day `noPaste` becomes unnecessary.
   it("reaches react-dropzone when noPaste is not set", async () => {
     const { onDrop, composerPaste } = renderComposerInsideDropzone(false);
 
@@ -82,7 +76,6 @@ describe("pasting a file into a composer wrapped in a dropzone", () => {
     );
 
     await waitFor(() => expect(composerPaste).toHaveBeenCalledTimes(1));
-    // Give the library's async file read a chance to land before asserting.
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(onDrop).not.toHaveBeenCalled();
   });
@@ -116,9 +109,6 @@ function dropzoneOpeningTags(source: string): string[] {
 }
 
 describe("composer dropzones opt out of paste-to-upload", () => {
-  // These pages need the full app provider tree to render, so the call sites
-  // are guarded at the source level instead. Cheap, and it is what stops a
-  // future edit from silently restoring duplicate uploads.
   it.each(COMPOSER_DROPZONE_FILES)("%s passes noPaste", (relativePath) => {
     const source = fs.readFileSync(path.join(WEB_ROOT, relativePath), "utf8");
     const tags = dropzoneOpeningTags(source);

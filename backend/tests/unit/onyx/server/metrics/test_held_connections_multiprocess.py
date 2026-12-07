@@ -78,7 +78,6 @@ def _wait_for_scrape(
     poll = threading.Event()
     scraped = _scrape(client)
     while scraped != expected_series and time.monotonic() < deadline:
-        # Worker snapshots land on their own interval; poll until they do.
         poll.wait(0.1)
         scraped = _scrape(client)
     return scraped
@@ -95,8 +94,6 @@ def test_held_connections_sum_across_worker_processes(
     )
     monkeypatch.setattr(pool_metrics, "_HELD_SNAPSHOT_STALE_SECONDS", 2.0)
 
-    # This process serves the scrape and holds no connections, like a worker
-    # that is idle while the others work.
     scraping_worker = pool_metrics.HeldConnectionsCollector(
         multiproc_dir / pool_metrics.HELD_SNAPSHOT_SUBDIR
     )
@@ -127,8 +124,6 @@ def test_held_connections_sum_across_worker_processes(
             assert held.wait(_WAIT_SECONDS), "worker never checked out connections"
 
         with TestClient(app) as client:
-            # One series per handler, engine and tenant: no pid label, and
-            # the value is the sum over both workers.
             assert _wait_for_scrape(client, {"tenant_x": 5, "tenant_y": 1}) == {
                 (
                     ("engine", "sync"),
@@ -142,7 +137,6 @@ def test_held_connections_sum_across_worker_processes(
                 ): 1,
             }
 
-            # Worker a returns its connections: its share leaves the sum.
             releases[0].set()
             assert _wait_for_scrape(client, {"tenant_x": 3, "tenant_y": 1}) == {
                 (
@@ -157,7 +151,6 @@ def test_held_connections_sum_across_worker_processes(
                 ): 1,
             }
 
-            # Worker b ends while it holds connections: its series expire.
             workers[1].kill()
             workers[1].join(timeout=10)
             assert _wait_for_scrape(client, {}) == {}

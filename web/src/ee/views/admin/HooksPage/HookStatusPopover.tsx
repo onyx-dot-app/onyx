@@ -87,7 +87,6 @@ export default function HookStatusPopover({
   const t = useTranslations("admin.hooks");
   const logsModal = useCreateModal();
   const [open, setOpen] = useState(false);
-  // true = opened by click (stays until dismissed); false = opened by hover (closes after 1s)
   const [clickOpened, setClickOpened] = useState(false);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -143,11 +142,9 @@ export default function HookStatusPopover({
   function handleTriggerClick() {
     clearCloseTimer();
     if (open && clickOpened) {
-      // Click while click-opened → close
       setOpen(false);
       setClickOpened(false);
     } else {
-      // Any click → open and pin
       setOpen(true);
       setClickOpened(true);
     }
@@ -319,7 +316,6 @@ export default function HookStatusPopover({
 
                 <Divider paddingPerpendicular={0} />
 
-                {/* Log rows — at most 3, timestamp first then error message */}
                 <Section
                   flexDirection="column"
                   justifyContent="start"
@@ -337,7 +333,6 @@ export default function HookStatusPopover({
                   ))}
                 </Section>
 
-                {/* View More Lines */}
                 <LineItemButton
                   font="main-ui-action"
                   rounding={2}
@@ -352,7 +347,6 @@ export default function HookStatusPopover({
                 />
               </>
             ) : (
-              // No errors state
               <>
                 <div className="p-1">
                   <Content
@@ -365,7 +359,6 @@ export default function HookStatusPopover({
 
                 <Divider paddingPerpendicular={0} />
 
-                {/* View Older Errors */}
                 <LineItemButton
                   font="main-ui-action"
                   rounding={2}

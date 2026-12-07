@@ -22,14 +22,11 @@ var privateV4 = mustPrefixes(
 	"255.255.255.255/32",
 )
 
-// privateExceptionsV4 are carved out of 192.0.0.0/24 and stay routable.
 var privateExceptionsV4 = mustPrefixes(
 	"192.0.0.9/32",
 	"192.0.0.10/32",
 )
 
-// cgnatV4 is the carrier-grade NAT block. It is not in the private list, but it
-// is unroutable, so it gets the same treatment.
 var cgnatV4 = netip.MustParsePrefix("100.64.0.0/10")
 
 func mustPrefixes(raw ...string) []netip.Prefix {
@@ -75,7 +72,6 @@ func isPublishableCIDR(p netip.Prefix) bool {
 	return true
 }
 
-// lastAddr returns the broadcast address of a masked IPv4 prefix.
 func lastAddr(p netip.Prefix) netip.Addr {
 	octets := p.Addr().As4()
 	for i := p.Bits(); i < 32; i++ {

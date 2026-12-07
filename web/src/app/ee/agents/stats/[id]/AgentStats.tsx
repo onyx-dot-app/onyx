@@ -133,7 +133,6 @@ export function AgentStats({ agentId }: AgentStatsProps) {
       width="full"
       height="fit"
     >
-      {/* sm:flex-row / sm:items-center / sm:justify-between have no Section equivalent, kept as a raw div */}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <Text font="heading-headline">{t("analytics.agentChart.title")}</Text>
         <InputDateRangePicker value={dateRange} onValueChange={setDateRange} />

@@ -27,13 +27,8 @@ from onyx.utils.logger import setup_logger
 logger = setup_logger()
 
 
-# Azure OpenAI documents a 50-image limit per request; other Azure-hosted
-# models don't publish one. When ENABLE_AZURE_IMAGE_CAP=true is set, we cap
-# all Azure providers at 50 to avoid raw 400s from the gateway. Off by
-# default — no cap is applied to any provider.
 _AZURE_DEFAULT_IMAGE_CAP = 50
 
-# Match main when no tokenizer is available for a non-vision marker.
 _NON_VISION_MARKER_TOKEN_FALLBACK = 40
 
 
@@ -56,8 +51,6 @@ def count_message_tokens(message: Message, token_counter: Callable[[str], int]) 
             token_counter(json.dumps(call.arguments)) for call in message.tool_calls
         )
         if message.thinking_blocks:
-            # Encrypted reasoning is opaque: its size says nothing about the
-            # tokens it holds, so replayed reasoning is not estimated.
             count += token_counter(
                 json.dumps(
                     [
@@ -79,7 +72,6 @@ def resolve_image_cap(model_provider: str) -> int | None:
 def _user_content_parts(
     message: UserMessage,
 ) -> list[TextContentPart | ImageContentPart | ChatLoadedFile]:
-    # Keep native content order; file bytes stay lazy until image selection finishes.
     parts: list[TextContentPart | ImageContentPart | ChatLoadedFile] = (
         [TextContentPart(text=message.content)]
         if isinstance(message.content, str)
@@ -157,7 +149,6 @@ def _format_user_message(
             content.append(part.model_copy(deep=True))
             image_tokens += IMAGE_TOKEN_ESTIMATE
         else:
-            # Materialization updates the descriptor; only the loader cache is shared.
             part = part.model_copy()
             try:
                 image_type = get_image_type_from_bytes(part.content)
@@ -200,7 +191,6 @@ def prepare_model_messages(  # noqa: C901
     """Resolve attachments and reminders into model messages; each is a new
     message object whose nested content may be shared with `history`."""
     messages: list[Message] = []
-    # Replay images as text markers when the selected model does not accept images.
     supports_image_input = True
     if any(
         isinstance(msg, UserMessage)
@@ -220,7 +210,6 @@ def prepare_model_messages(  # noqa: C901
             )
         )
 
-    # Native images and file attachments share one request limit. Text markers use no slots.
     image_cap = (
         resolve_image_cap(llm_config.model_provider) if supports_image_input else None
     )
@@ -254,7 +243,6 @@ def prepare_model_messages(  # noqa: C901
             )
 
         elif isinstance(msg, UserMessage) and prompt_metadata(msg).is_reminder:
-            # Mark application reminders within ordinary user content.
             wrapped_content = (
                 f"{SYSTEM_REMINDER_TAG_OPEN}\n{msg.text}\n{SYSTEM_REMINDER_TAG_CLOSE}"
             )
@@ -264,11 +252,9 @@ def prepare_model_messages(  # noqa: C901
             messages.append(reminder_msg)
 
         elif isinstance(msg, AssistantMessage):
-            # Model input needs content, not the saved citation/document graph.
             messages.append(msg.model_copy(update={"metadata": None}))
 
         elif isinstance(msg, ToolResultMessage):
-            # All remaining fields are scalars; application tool details stay in history.
             messages.append(msg.model_copy(update={"metadata": None, "details": None}))
 
         else:
@@ -282,7 +268,6 @@ def prepare_model_messages(  # noqa: C901
             )
         messages[-1].cacheable = msg.cacheable or prompt_metadata(msg).should_cache
 
-    # Tell the model when image limits removed content from the request.
     if image_drop_notice is not None:
         wrapped = (
             f"{SYSTEM_REMINDER_TAG_OPEN}\n"

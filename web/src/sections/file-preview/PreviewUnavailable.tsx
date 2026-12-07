@@ -7,7 +7,6 @@ import { SvgDownloadCloud } from "@opal/icons";
 import type { RichStr } from "@opal/types";
 import { getFileIcon } from "@/lib/utils";
 
-// The download is a link to the file, or an action that downloads it
 type PreviewUnavailableDownload =
   | { fileUrl: string; onDownload?: never }
   | { fileUrl?: never; onDownload: () => void };
@@ -31,7 +30,6 @@ export function PreviewUnavailable({
   const t = useTranslations("chat.filePreview");
   const FileIcon = getFileIcon(fileName);
   return (
-    // The content centers with auto margins, so a short panel scrolls to its top
     <Section
       padding={6}
       gap={0}

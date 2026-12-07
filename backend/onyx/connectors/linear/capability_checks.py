@@ -70,14 +70,11 @@ SIGN_IN_CHECK_ID: str = "linear_token"
 ISSUES_CHECK_ID: str = "linear_issues"
 _TEAMS_CHECK_ID: str = "linear_teams"
 _PROJECTS_CHECK_ID: str = "linear_projects"
-# check_id to the checks it runs after. A scope check that does not apply
-# (no teams or no projects selected) does not stop the issues check.
 _DEPENDS_ON: dict[str, tuple[str, ...]] = {
     _TEAMS_CHECK_ID: (SIGN_IN_CHECK_ID,),
     _PROJECTS_CHECK_ID: (SIGN_IN_CHECK_ID,),
     ISSUES_CHECK_ID: (SIGN_IN_CHECK_ID, _TEAMS_CHECK_ID, _PROJECTS_CHECK_ID),
 }
-# A refused renewal: the refresh token is spent, revoked or expired.
 _REFRESH_REFUSED_STATUSES: frozenset[int] = frozenset({400, 401})
 
 

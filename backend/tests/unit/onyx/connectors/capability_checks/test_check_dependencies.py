@@ -136,7 +136,6 @@ def test_a_failed_dependency_stops_its_chain_without_calling_it() -> None:
     assert results["list"].not_run_reason == CheckNotRunReason.DEPENDENCY_FAILED
     assert results["list"].blocked_by == "sign_in"
     assert results["list"].message == "Not run: Run sign_in failed"
-    # The chain names the check that failed.
     assert results["content"].not_run_reason == CheckNotRunReason.DEPENDENCY_FAILED
     assert results["content"].blocked_by == "sign_in"
     assert results["content"].message == "Not run: Run sign_in failed"
@@ -221,8 +220,6 @@ def test_a_dependency_that_ends_later_stops_a_finished_dependent(
         _Check("list", depends_on=("sign_in",)),
     ]
     monkeypatch.setattr(runner, "get_capability_checks", lambda _source: checks)
-    # The background run finished only the dependency; the dependent finished
-    # earlier, within the creation budget.
     report = CredentialCapabilityReport(
         credential_id=1,
         source=DocumentSource.SLACK,
@@ -284,7 +281,6 @@ def test_a_check_that_finished_before_its_dependency_waits_for_it() -> None:
         frozenset({"sign_in"}),
     )
 
-    # The early failure does not block the pairing.
     assert [result.check_id for result in finished] == ["other"]
     assert unfinished == {"sign_in", "list", "content"}
     stored = _unfinished_results(checks, unfinished, finished, "Pairing refused")

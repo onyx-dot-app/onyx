@@ -11,9 +11,6 @@ interface ChatEmptyStateProps {
   onStarterSelect: (message: string) => void;
 }
 
-// New-chat / empty-session screen: welcome + description + starters. `grow` centers the content
-// when short and scrolls when long. The composer is keyboard-pinned to the bottom, so these
-// render above it.
 export function ChatEmptyState({
   agent,
   isDefaultAgent,

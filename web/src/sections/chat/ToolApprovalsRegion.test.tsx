@@ -132,8 +132,6 @@ beforeEach(() => {
 test("shows every waiting card of the branch, oldest response first", () => {
   showChat([
     question(1, null, [2]),
-    // The reply ended: the server resolved its own requests and its agent
-    // still waits. A request without an outcome still waits after the stop.
     answer(2, 1, [
       request("agent_tool", "Researcher"),
       request("decided_tool"),
@@ -185,7 +183,6 @@ test("a decided card shows its record in place until the resolution arrives", ()
     within(screen.getByTestId("tool-approvals-region")).getByRole("status")
   ).toHaveTextContent("Approved: create_issue");
 
-  // The reply's timeline keeps the record from here on.
   act(() =>
     showChat([
       question(1, null, [2]),

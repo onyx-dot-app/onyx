@@ -22,5 +22,4 @@ for manifest in package.json package-lock.json; do
         mv "$staging/$manifest" "$config_dir/$manifest"
     fi
 done
-# Publish dependencies last, only after all copies completed.
 mv "$staging/node_modules" "$config_dir/node_modules"

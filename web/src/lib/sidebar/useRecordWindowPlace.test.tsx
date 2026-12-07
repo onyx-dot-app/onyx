@@ -24,7 +24,6 @@ function at(url: string) {
   mockSearch = new URLSearchParams(search);
 }
 
-// The scheduled run of each chat; a chat with none is not a run.
 let mockRuns: Record<string, { task_id: string }> = {};
 
 beforeEach(() => {
@@ -70,7 +69,6 @@ test("an incognito chat leaves the Chats place as it was", async () => {
   rememberWindowPlace("chat", "/app?chatId=own");
   at("/app?chatId=private");
   renderHook(() => useRecordWindowPlace());
-  // The run lookup ends before the chat's load says it is incognito.
   await act(async () => {});
   expect(getWindowPlaces().chat).toBe("/app?chatId=own");
 
@@ -105,7 +103,6 @@ test("a page without the rail records no place", () => {
 
 test("a place that is not a page of this app sends the tab home", () => {
   at("/app/customize/plugins");
-  // A stored place this app never writes, e.g. edited by hand.
   rememberWindowPlace("agents", "//evil.example/app");
   const view = renderHook(() => useRailLink());
   expect(view.result.current("agents").href).toBe("/app/agents");

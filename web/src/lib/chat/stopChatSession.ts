@@ -19,8 +19,6 @@ export async function stopChatSession(
     return;
 
   const { abortController: controller, sendAcknowledged } = session;
-  // Without a local send, the session follows a turn the server reported as
-  // running, which may not have published a stream yet.
   const serverTurn = !sendAcknowledged && session.chatState !== "loading";
   const ownsStop = () => {
     const current = useChatSessionStore.getState().sessions.get(sessionId);
@@ -38,9 +36,6 @@ export async function stopChatSession(
     stream = await sendAcknowledged;
     if (!ownsStop()) return;
     if (serverTurn || stream) {
-      // The accepted stream can end before Stop arrives, and a queued turn can
-      // follow it. Stop targets the chat's current turn: the server stops it,
-      // or pauses the queue when no turn is running.
       const response = await fetch(`/api/chat/stop-chat-session/${sessionId}`, {
         method: "POST",
         signal: AbortSignal.timeout(10_000),
@@ -53,7 +48,6 @@ export async function stopChatSession(
   } catch (error) {
     if (!ownsStop()) return;
     useChatSessionStore.getState().updateSessionData(sessionId, {
-      // A failed Stop leaves the accepted stream available for another Stop.
       chatState: serverTurn || stream ? "streaming" : "unconfirmed",
       uncaughtError: { error: errorMessage },
     });

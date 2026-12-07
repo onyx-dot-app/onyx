@@ -82,7 +82,6 @@ test.each([
   renderReasoning(TWO_SECTIONS, ended);
   expect(screen.getByTestId("running")).toHaveTextContent("Checking sources");
   expect(screen.getByTestId("done")).toHaveTextContent("Checking sources");
-  // The earlier section's title stays in the body.
   expect(screen.getByTestId("body")).toHaveTextContent("Planning the answer");
 });
 
@@ -114,7 +113,6 @@ describe("reasoningPreview", () => {
     const text =
       "**Writing the script**\n\n```python\n# add the totals\nprint(1)\n```\n\nDone.";
     expect(reasoningPreview(text)).toBe("Writing the script");
-    // A block that is still open while the text streams.
     expect(reasoningPreview("Plan:\n\n```bash\n# install\nnpm i\n")).toBe("");
   });
 
@@ -137,7 +135,6 @@ describe("reasoningPreview", () => {
     expect(reasoningPreview(nested)).toBe("Real");
     const mixed = "## Real\n```\n~~~\n```\n# Outside\n";
     expect(reasoningPreview(mixed)).toBe("Outside");
-    // A fence with text after it is content of the open block.
     const example = "## Real\n```md\n```python\n# a comment\n";
     expect(reasoningPreview(example)).toBe("Real");
   });

@@ -121,8 +121,6 @@ def update_filerecord_file_sizes(
     db_session.execute(
         update(FileRecord)
         .where(FileRecord.file_id.in_(file_sizes.keys()))
-        # Only fill still-empty sizes: a concurrent overwrite may have
-        # persisted a fresh size after this listing's lookup started.
         .where(FileRecord.file_size.is_(None))
         .values(file_size=case(file_sizes, value=FileRecord.file_id))
     )
@@ -156,7 +154,6 @@ def rename_filerecord(old_file_id: str, new_file_id: str, db_session: Session) -
     old_record = get_filerecord_by_file_id_for_update(old_file_id, db_session)
     if old_record is None:
         return False
-    # The object keeps its key; only file_id changes.
     upsert_filerecord(
         file_id=new_file_id,
         display_name=old_record.display_name,
@@ -350,9 +347,6 @@ def upsert_filerecord(
             "bucket_name": stmt.excluded.bucket_name,
             "object_key": stmt.excluded.object_key,
             "file_size": stmt.excluded.file_size,
-            # ON CONFLICT DO UPDATE skips the column's onupdate. The
-            # statement's time, not the transaction's start, follows the
-            # content write.
             "updated_at": func.clock_timestamp(),
         },
     )
@@ -388,8 +382,6 @@ def get_session_ids_with_incognito_files(
         .where(FileRecord.file_metadata.has_key(INCOGNITO_SESSION_METADATA_KEY))
     )
     if limit is not None:
-        # Postgres rejects ORDER BY random() on a DISTINCT select, so the
-        # sample draws from a subquery.
         stmt = select(stmt.subquery()).order_by(func.random()).limit(limit)
     return list(db_session.scalars(stmt))
 

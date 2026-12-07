@@ -17,8 +17,6 @@ def _api_url_builder(env_name: str, api_path: str) -> str:
         return "http://localhost:8080" + api_path
 
 
-# backoff=1 + jitter=0 preserve the constant 10s delay this had under the
-# legacy `retry` package
 @retry_builder(tries=10, delay=10, backoff=1, jitter=0)
 def check_indexing_status(env_name: str) -> tuple[int, bool]:
     url = _api_url_builder(env_name, "/manage/admin/connector/indexing-status/")
@@ -48,9 +46,6 @@ def check_indexing_status(env_name: str) -> tuple[int, bool]:
             doc_count += connector["docs_indexed"]
             doc_count -= 16
 
-    # all the +16 and -16 are to account for the fact that the indexing status
-    # is only updated every 16 documents and will tells us how many are
-    # chunked, not indexed. probably need to fix this. in the future!
     if doc_count:
         doc_count += 16
     return doc_count, ongoing_index_attempts
@@ -118,7 +113,7 @@ def create_connector(env_name: str, file_paths: list[str]) -> int:
         input_type=InputType.LOAD_STATE,
         connector_specific_config={
             "file_locations": file_paths,
-            "file_names": [],  # For regression tests, no need for file_names
+            "file_names": [],
             "zip_metadata_file_id": None,
         },
         refresh_freq=None,
@@ -158,7 +153,7 @@ def upload_file(env_name: str, zip_file_path: str) -> list[str]:
     api_path = _api_url_builder(env_name, "/manage/admin/connector/file/upload")
     try:
         response = requests.post(api_path, files=files)
-        response.raise_for_status()  # Raises an HTTPError for bad responses
+        response.raise_for_status()
         print("file uploaded successfully:", response.json())
         return response.json()["file_paths"]
     except Exception as e:

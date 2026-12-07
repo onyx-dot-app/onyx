@@ -27,11 +27,6 @@ PERIODIC_TASK_LOCK_BASE = 20_000
 PERIODIC_TASK_KV_PREFIX = "periodic_poller:last_claimed:"
 
 
-# ------------------------------------------------------------------
-# Periodic task definitions
-# ------------------------------------------------------------------
-
-
 _NEVER_RAN: float = -1e18
 
 
@@ -136,7 +131,6 @@ def _run_fleet_telemetry() -> None:
 
 _CACHE_CLEANUP_INTERVAL_SECONDS = 300
 _OAUTH_PROVIDER_CLEANUP_INTERVAL_SECONDS = 24 * 3600
-# The lead-up reclaim rate. No beat runs here, so this thread sets the cadence.
 _LICENSE_RECLAIM_INTERVAL_SECONDS = 6 * 3600
 
 
@@ -180,8 +174,6 @@ def _build_periodic_tasks() -> list[_PeriodicTaskDef]:
                 run_fn=_run_scheduled_eval,
             )
         )
-    # EE-only: no license exists elsewhere. This deployment runs no Celery
-    # worker, so neither beat nor the point-of-use scheduler can renew.
     if global_version.is_ee_version():
         tasks.append(
             _PeriodicTaskDef(
@@ -209,11 +201,6 @@ def _build_periodic_tasks() -> list[_PeriodicTaskDef]:
             )
         )
     return tasks
-
-
-# ------------------------------------------------------------------
-# Periodic task runner with advisory-lock-guarded claim
-# ------------------------------------------------------------------
 
 
 def _try_claim_task(task_def: _PeriodicTaskDef) -> bool:
@@ -276,11 +263,6 @@ def _try_run_periodic_task(task_def: _PeriodicTaskDef) -> None:
         )
 
 
-# ------------------------------------------------------------------
-# Recovery / drain loop runner
-# ------------------------------------------------------------------
-
-
 def _run_drain_loops(tenant_id: str) -> None:
     from onyx.background.task_utils import (
         drain_delete_loop,
@@ -291,11 +273,6 @@ def _run_drain_loops(tenant_id: str) -> None:
     drain_processing_loop(tenant_id)
     drain_delete_loop(tenant_id)
     drain_project_sync_loop(tenant_id)
-
-
-# ------------------------------------------------------------------
-# Startup recovery (10g)
-# ------------------------------------------------------------------
 
 
 def recover_stuck_user_files(tenant_id: str) -> None:
@@ -309,10 +286,6 @@ def recover_stuck_user_files(tenant_id: str) -> None:
     except Exception:
         logger.exception("recover_stuck_user_files - Error during recovery")
 
-
-# ------------------------------------------------------------------
-# Daemon thread (10f)
-# ------------------------------------------------------------------
 
 _shutdown_event = threading.Event()
 _poller_thread: threading.Thread | None = None

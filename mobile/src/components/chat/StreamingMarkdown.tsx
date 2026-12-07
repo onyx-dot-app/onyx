@@ -1,22 +1,18 @@
-// enriched-markdown needs concrete style values, not NativeWind classes — resolve Onyx tokens here.
 import { useMemo } from "react";
 import { useColorScheme } from "react-native";
 import { StreamdownText } from "react-native-streamdown";
 import type { MarkdownStyle } from "react-native-enriched-markdown";
 import { textPresets, varsDark, varsLight } from "@onyx-ai/shared/native";
 
-// "muted": reasoning/secondary body — text-03 with a tighter paragraph rhythm.
 type StreamingMarkdownVariant = "default" | "muted";
 
 interface StreamingMarkdownProps {
   content: string;
   isStreaming: boolean;
-  // Tap on any markdown link (incl. `[[n]](url)` citation markers) → the link's URL.
   onLinkPress?: (url: string) => void;
   variant?: StreamingMarkdownVariant;
 }
 
-// 14px body: deliberate reduction from web's 16px, which reads oversized on a phone.
 const BODY = textPresets["main-ui-body"];
 const MONO = textPresets["main-content-mono"];
 
@@ -26,7 +22,6 @@ function buildMarkdownStyle(
 ): MarkdownStyle {
   const vars = scheme === "dark" ? varsDark : varsLight;
   const color = (token: string): string => vars[token] ?? "#000000";
-  // Fenced code has no Onyx token; use Atom One's flat base color (no per-token highlighting).
   const codeBaseColor = scheme === "dark" ? "#e2e6eb" : "#383a42";
   const muted = variant === "muted";
   const bodyColor = color(muted ? "--text-03" : "--text-05");
@@ -37,7 +32,6 @@ function buildMarkdownStyle(
       fontFamily: BODY.fontFamily,
       fontSize: BODY.fontSize,
       lineHeight: BODY.lineHeight,
-      // RN doesn't collapse margins: 0 top + a bottom gap gives an even rhythm.
       marginTop: 0,
       marginBottom: paragraphMarginBottom,
     },
@@ -69,7 +63,6 @@ function buildMarkdownStyle(
       marginBottom: 10,
     },
     strong: { color: color("--text-05"), fontWeight: "bold" },
-    // No color: italics inherit block color (paragraph/list text-05, blockquote text-04).
     em: { fontStyle: "italic" },
     link: { color: color("--action-selection-05"), underline: true },
     list: {
@@ -90,7 +83,6 @@ function buildMarkdownStyle(
       fontSize: 12,
       color: codeBaseColor,
       backgroundColor: color("--background-code-01"),
-      // No border; the card background + rounded-12 give code blocks their shape.
       borderRadius: 12,
       padding: 8,
     },
@@ -106,7 +98,6 @@ function buildMarkdownStyle(
       marginTop: 20,
       marginBottom: 16,
     },
-    // The library draws a full grid; the neutral-01 card + token borders keep it theme-correct.
     table: {
       color: color("--text-05"),
       borderColor: color("--border-01"),
@@ -136,7 +127,6 @@ export function StreamingMarkdown({
       markdown={content}
       markdownStyle={markdownStyle}
       flavor="github"
-      // no selection mid-stream — growing content fights an active selection
       selectable={!isStreaming}
       onLinkPress={onLinkPress ? (event) => onLinkPress(event.url) : undefined}
     />

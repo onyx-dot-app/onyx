@@ -31,7 +31,6 @@ export function useResetNewSession(): () => void {
   const appPosition = useAppPosition();
   const { reset } = useQueryController();
   const { user } = useUser();
-  // The saved mode as the query provider reads it: Auto and Search stay.
   const savedMode = user?.preferences?.default_app_mode?.toLowerCase();
   const defaultMode: AppMode =
     savedMode === "auto" || savedMode === "search" ? savedMode : "chat";

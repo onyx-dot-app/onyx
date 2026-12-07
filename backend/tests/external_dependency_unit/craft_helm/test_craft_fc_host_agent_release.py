@@ -26,7 +26,6 @@ from tests.external_dependency_unit.craft_helm.test_craft_fc_host_agent import (
     _render,
 )
 
-# Firecracker on, with no image tags and no certificate Secrets.
 _BASE = [
     "--set",
     "craft.sandboxRuntime=firecracker",
@@ -121,7 +120,6 @@ def test_pod_runtime_sets_no_template() -> None:
 @pytest.mark.parametrize(
     ("extra_args", "template", "message"),
     [
-        # Default global.version is "latest": no drive is published for it.
         ([], _TEMPLATE, "pinned root drive version"),
         ([], "templates/configmap.yaml", "pinned root drive version"),
         (["--set-string", "global.version=edge"], _TEMPLATE, "edge"),
@@ -148,7 +146,6 @@ def test_pod_runtime_sets_no_template() -> None:
             "craft.hostAgent.rootfs.version",
         ),
         (
-            # The template tag of a hand-picked drive is unknown.
             [
                 "--set-string",
                 "global.version=v5.2.0",
@@ -175,7 +172,6 @@ def test_chart_makes_the_mtls_certificates() -> None:
 
     assert agent["metadata"]["namespace"] == _AGENT_NS
     assert client["metadata"]["namespace"] == "onyx"
-    # One CA signs both sides.
     assert agent["data"]["ca.crt"] == client["data"]["ca.crt"]
     ca = _cert(agent, "ca.crt")
     server_cert = _cert(agent, "tls.crt")
@@ -204,8 +200,6 @@ def test_agents_accept_only_the_chart_made_client_certificate() -> None:
     client_names = _dns_names(_cert(secrets[_CLIENT_SECRET], "tls.crt"))
     args = _pod_spec(docs)["containers"][0]["args"]
 
-    # The agent certificate also has the client usage and the same CA, so
-    # without the pin one node's agent certificate opens every other agent.
     assert (
         ExtendedKeyUsageOID.CLIENT_AUTH
         in server_cert.extensions.get_extension_for_class(x509.ExtendedKeyUsage).value
@@ -269,7 +263,6 @@ def test_existing_secrets_are_used_unchanged() -> None:
     assert _tls_secrets(docs) == {}
     assert tls_volume["secret"]["secretName"] == "host-agent-tls"
     assert volumes["craft-fc-agent-client"]["secret"]["secretName"] == "agent-client"
-    # Own PKI: the chart sets no server name unless asked.
     assert "SANDBOX_FC_AGENT_TLS_SERVER_NAME" not in env
 
 
@@ -414,17 +407,14 @@ def test_upgrade_makes_a_new_set(kube_api: FakeKubeApi, change: str) -> None:
         second[_AGENT_SECRET]["data"]["ca.crt"]
         == second[_CLIENT_SECRET]["data"]["ca.crt"]
     )
-    # The clients restart: their annotation is the new set's revision.
     assert revision == "1"
 
 
 @pytest.mark.parametrize(
     ("extra", "allow_http"),
     [
-        # The bundled store is plain HTTP inside the cluster.
         (["--set", "minio.enabled=true"], True),
         (["--set", "minio.enabled=false", "--set", "objectStore.enabled=true"], True),
-        # External stores: S3 / GCS / Azure, or the bundled store not in use.
         (["--set", "minio.enabled=false", "--set", "objectStore.enabled=false"], False),
         (
             [
@@ -477,7 +467,6 @@ _MINIO_ONLY = ["--set", "minio.enabled=true", "--set", "objectStore.enabled=fals
 def test_bundled_store_endpoint_resolves_from_the_agent_namespace(
     extra: list[str], endpoint: str, legacy: str | None
 ) -> None:
-    # The host agent uploads to the presigned URL host from its own namespace.
     data = _configmap_data([*_RELEASE, *extra])
     assert data["S3_ENDPOINT_URL"] == endpoint
     assert data.get("S3_LEGACY_ENDPOINT_URL") == legacy
@@ -486,7 +475,6 @@ def test_bundled_store_endpoint_resolves_from_the_agent_namespace(
 @pytest.mark.parametrize(
     ("extra", "endpoint"),
     [
-        # Pod runtime: the short Service name, as before.
         (_OBJECT_STORE_ONLY, "http://onyx-object-store:8333"),
         (_MINIO_ONLY, "http://onyx-minio:9000"),
     ],

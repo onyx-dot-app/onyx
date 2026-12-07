@@ -2,9 +2,6 @@ package markdown
 
 import "charm.land/lipgloss/v2"
 
-// Palette kept consistent with internal/tui/styles.go. Body text uses the
-// same light gray (ANSI 252) glamour's dark theme used, so agent responses
-// stay visually distinct from default-foreground UI text.
 var (
 	accentColor = lipgloss.Color("#6c8ebf")
 	dimColor    = lipgloss.Color("#555577")

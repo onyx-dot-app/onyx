@@ -615,8 +615,6 @@ def test_an_answer_that_changes_only_standing_applies_on_resume() -> None:
         progress = resumed.snapshot().progress
         assert progress is not None
         assert progress.human_tool_answers["permission"] == standing
-        # A stale answer without `standing` repeats the recorded one. The lock
-        # keeps the run's own revisions out of the comparison.
         with resumed.execution_lock:
             revision = resumed.snapshot().revision
             resumed.submit(_approve())
@@ -973,7 +971,6 @@ def test_explicit_suspension_blocks_dependency_wakeup_until_resume(
 
         with monkeypatch.context() as patch:
             patch.setattr(run, "_start_execution", unexpected_launch)
-            # Child completion uses this notification, independently of user input.
             run._wake_execution()
         assert run.status == RunStatus.SUSPENDED
         assert effects == []

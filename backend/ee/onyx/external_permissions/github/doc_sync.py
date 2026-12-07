@@ -38,7 +38,6 @@ def github_doc_sync(
     """Update document permissions when repository visibility changes."""
     logger.info("Starting GitHub document sync for CC pair ID: %s", cc_pair.id)
 
-    # Initialize GitHub connector with credentials
     github_connector: GithubConnector = GithubConnector(
         **build_connector_kwargs(
             cc_pair.connector.source, cc_pair.connector.connector_specific_config
@@ -48,7 +47,6 @@ def github_doc_sync(
     github_connector.load_credentials(credential_json(cc_pair))
     logger.info("GitHub connector credentials loaded successfully")
 
-    # Get all repositories from GitHub API
     logger.info("Fetching all repositories from GitHub API")
     try:
         repos = github_connector.fetch_configured_repos()
@@ -59,7 +57,6 @@ def github_doc_sync(
         raise
 
     repo_to_doc_list_map: dict[str, list[DocumentRow]] = {}
-    # sort order is ascending because we want to get the oldest documents first
     existing_docs: list[DocumentRow] = fetch_all_existing_docs_fn(
         sort_order=SortOrder.ASC
     )
@@ -74,7 +71,6 @@ def github_doc_sync(
             logger.error("Failed to parse doc metadata: %s for doc %s", e, doc.id)
             continue
     logger.info("Found %s documents to check", len(repo_to_doc_list_map))
-    # Process each repository individually
     for repo in repos:
         try:
             logger.info("Processing repository: %s (name: %s)", repo.id, repo.name)
@@ -100,7 +96,6 @@ def github_doc_sync(
                     repo.name,
                 )
 
-                # Get new external access permissions for this repository
                 new_external_access = get_external_access_permission(repo)
 
                 logger.info(
@@ -109,7 +104,6 @@ def github_doc_sync(
                     repo.full_name,
                 )
 
-                # Yield updated external access for each document
                 for doc in repo_doc_list:
                     if callback:
                         callback.progress(GITHUB_DOC_SYNC_LABEL, 1)
@@ -147,7 +141,6 @@ def _is_repo_visibility_changed_from_groups(
     current_repo_visibility = get_repository_visibility(repo)
     logger.info("Current repository visibility: %s", current_repo_visibility.value)
 
-    # Build expected group IDs for current visibility
     collaborators_group_id = build_ext_group_name_for_onyx(
         source=DocumentSource.GITHUB,
         ext_group_name=form_collaborators_group_id(repo.id),
@@ -160,7 +153,6 @@ def _is_repo_visibility_changed_from_groups(
             ext_group_name=form_organization_group_id(repo.organization.id),
         )
 
-    # Determine existing visibility from group IDs
     has_collaborators_group = collaborators_group_id in current_external_group_ids
     has_org_group = org_group_id and org_group_id in current_external_group_ids
 

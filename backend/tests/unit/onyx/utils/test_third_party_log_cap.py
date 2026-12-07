@@ -79,7 +79,6 @@ def test_cap_follows_app_level_when_app_is_stricter_than_info() -> None:
 
 
 def test_cap_never_lowers_an_already_raised_level() -> None:
-    # e.g. litellm itself sets httpx to WARNING at import time
     logging.getLogger("httpx").setLevel(logging.WARNING)
 
     cap_third_party_log_levels(
@@ -106,7 +105,6 @@ def test_recap_at_more_permissive_level_relaxes_own_earlier_cap() -> None:
     for name in THIRD_PARTY_CAPPED_LOGGER_NAMES:
         assert logging.getLogger(name).getEffectiveLevel() == logging.INFO, name
 
-    # An externally raised level survives the same re-cap sequence.
     logging.getLogger("httpx").setLevel(logging.WARNING)
     cap_third_party_log_levels(
         app_log_level=logging.DEBUG, allow_third_party_debug=False
@@ -122,7 +120,6 @@ def test_remove_litellm_native_log_handlers_leaves_single_emission_path(
     saved_handlers = litellm_logger.handlers[:]
     saved_propagate = litellm_logger.propagate
     try:
-        # Simulate litellm's import-time handler attachment.
         litellm_logger.addHandler(logging.StreamHandler())
         litellm_logger.propagate = True
 

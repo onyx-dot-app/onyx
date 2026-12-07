@@ -34,7 +34,6 @@ _BACKEND_DIR = Path(__file__).resolve().parents[1]
 ALLOWLIST_PATH = Path(__file__).resolve().with_name("celery_task_allowlist.txt")
 _SOURCE_ROOTS = ("onyx", "ee")
 _TASK_DIRS = ("onyx/background/celery/tasks/", "ee/onyx/background/celery/tasks/")
-# Only files with one of these strings can define a task or a beat entry.
 _HINTS = ("shared_task", ".task", "schedule", "add_periodic_task")
 _LINE = re.compile(r"^(task|beat) (\S.*?): (.*)$")
 _ONE_OFF = re.compile(r"(?:^|\s)# one-off:")

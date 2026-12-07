@@ -73,7 +73,6 @@ class DocumentIngestionPayload(BaseModel):
 
 
 class DocumentIngestionResponse(BaseModel):
-    # Intentionally permissive — customer endpoints may return extra fields.
     sections: list[DocumentIngestionSection] | None = Field(
         description="The sections to index, in the desired order. Reorder, drop, or modify sections freely. Null or empty list drops the document."
     )

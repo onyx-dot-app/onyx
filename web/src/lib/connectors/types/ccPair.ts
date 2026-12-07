@@ -42,7 +42,6 @@ export interface CCPairFullInfo {
   latest_deletion_attempt: DeletionAttemptSnapshot | null;
   access_type: AccessType;
   is_editable_for_current_user: boolean;
-  // per-action affordance map for the requesting user (mirrors the write-side gate)
   permissions: PermissionsOf<"CCPair">;
   deletion_failure_message: string | null;
   indexing: boolean;
@@ -52,32 +51,23 @@ export interface CCPairFullInfo {
   last_indexed: string | null;
   last_pruned: string | null;
   last_full_permission_sync: string | null;
-  // Last successful sync of each kind, null until one succeeds.
   last_time_perm_sync: string | null;
   last_time_external_group_sync: string | null;
   overall_indexing_speed: number | null;
   latest_checkpoint_description: string | null;
 
-  // permission sync attempt status
   last_permission_sync_attempt_status: PermissionSyncStatusEnum | null;
   permission_syncing: boolean;
   last_permission_sync_attempt_finished: string | null;
   last_permission_sync_attempt_error_message: string | null;
-  // The source syncs document permissions, so a sync can be started.
   supports_doc_permission_sync: boolean;
 
-  // True if the connector implements `Resolver.reindex` (targeted reindex).
-  // False -> Resolve All falls back to a full connector reindex.
   supports_targeted_reindex: boolean;
 
-  // Backfills that applied edits requested, until an attempt of each succeeds.
   pending_backfills: PendingBackfillSnapshot[];
 
-  // The source names checks of its own, which can run on a schedule.
   has_named_checks: boolean;
-  // Why the first index attempt waits, or null once it can start.
   indexing_hold: IndexingHold | null;
-  // Place by age in the index queue, from 1, while an attempt of the pair waits there.
   queue_position: number | null;
 }
 

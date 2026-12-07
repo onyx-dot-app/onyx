@@ -1,11 +1,3 @@
-// Priority-ordered renderer dispatch, mirroring web `renderMessageComponent`. First match wins.
-//
-// It reads a group's own packets (GroupedPacket.packets); nested calls do not decide the renderer.
-//
-// Only chat and reasoning are wired; the tool slots between them return null on purpose. Reasoning
-// sits last and matches section_end/error, which in web are already claimed by whichever tool group
-// they close — delete the intervening predicates and reasoning inherits every closed tool group,
-// painting a search or image step as a bogus "Thinking" body. Adding a renderer swaps one `null`.
 import {
   CODE_INTERPRETER_TOOL_TYPES,
   Packet,
@@ -81,35 +73,33 @@ export function findRenderer(packets: Packet[]): DispatchRenderer | null {
     return MessageTextRenderer;
   }
 
-  // Deep research first: its groups can also carry reasoning/fetch packets.
   if (isDeepResearchPlanPackets(packets)) {
-    return null; // PR 9x: deep-research plan
+    return null;
   }
   if (packets.some(isResearchAgentPacket)) {
-    return null; // PR 9x: research agent
+    return null;
   }
 
-  // Web splits this on `is_internet_search`; both slots are unwired, so one predicate covers the pair.
   if (packets.some(isSearchToolPacket)) {
-    return null; // PR 9x: web search / internal search
+    return null;
   }
   if (packets.some(isImageToolPacket)) {
-    return null; // PR 9e: image generation
+    return null;
   }
   if (packets.some(isPythonToolPacket)) {
-    return null; // PR 9x: python
+    return null;
   }
   if (packets.some(isFileReaderToolPacket)) {
-    return null; // PR 9x: file reader
+    return null;
   }
   if (packets.some(isCustomToolPacket)) {
-    return null; // PR 9x: custom tool
+    return null;
   }
   if (packets.some(isFetchToolPacket)) {
-    return null; // PR 9x: fetch
+    return null;
   }
   if (isMemoryToolPackets(packets)) {
-    return null; // PR 9x: memory
+    return null;
   }
 
   if (packets.some(isReasoningPacket)) {

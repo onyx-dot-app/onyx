@@ -81,8 +81,6 @@ export function useSessionWatcher(): SessionWatcherResult {
   const [sessionEndReasonState, setSessionEndReasonState] =
     useState<SessionEndReason | null>(null);
 
-  // Entering login/logout is a session boundary: forget the prior session so a
-  // lingering 403 can't resurface the "logged out" modal on the login page.
   const hasSeenAuthenticatedUser = inAuthFlow
     ? false
     : user
@@ -95,9 +93,6 @@ export function useSessionWatcher(): SessionWatcherResult {
   const sessionEnded =
     !inAuthFlow && userError?.status === 403 && hasSeenAuthenticatedUser;
 
-  // Latch the first 403's reason: a later refetch can reclassify (e.g. EXPIRED
-  // becomes UNRECOGNIZED once the server-side grace window lapses) and must
-  // not flip the modal copy while it is up.
   const sessionEndReason = !sessionEnded
     ? null
     : sessionEndReasonState === null
@@ -112,10 +107,6 @@ export function useSessionWatcher(): SessionWatcherResult {
     const seconds = computeSecondsUntilExpiration(user);
     if (seconds === null) return;
     if (expiryTimeoutRef.current) clearTimeout(expiryTimeoutRef.current);
-    // Fire 2s past the wall: firing at (or, via flooring, just before) it gets
-    // a 200 with deep-equal data, which never re-runs this effect — the
-    // one-shot timer disarms and the session dies unwatched. A 200 after the
-    // wall means the session moved, and its new expiry re-arms us.
     expiryTimeoutRef.current = setTimeout(
       () => mutateUser(),
       (seconds + 2) * 1000

@@ -137,8 +137,6 @@ def sync_cc_pair(
         )
     _assert_perm_synced(cc_pair)
 
-    # Attempt creation refuses a paused pair. Give the reason here instead of
-    # the generic creation failure below.
     if cc_pair.status == ConnectorCredentialPairStatus.PAUSED:
         raise OnyxError(
             OnyxErrorCode.CONFLICT,
@@ -488,7 +486,6 @@ def get_cc_pair_sync_errors(
     page_num: int = Query(0, ge=0),
     page_size: int = Query(10, ge=1, le=100),
     attempt_id: int | None = Query(None),
-    # Annotated, so a direct call that omits them gets the default.
     entity_kind: Annotated[SyncEntityKind | None, Query()] = None,
     order: Annotated[IndexAttemptErrorOrder, Query()] = IndexAttemptErrorOrder.TIME,
     q: str | None = Query(None, max_length=200),
@@ -502,7 +499,6 @@ def get_cc_pair_sync_errors(
     keeps one sync's rows, ``entity_kind`` only users or only groups, and
     ``q`` matches the message, entity id or name. ``order=state`` lists open
     rows before resolved ones, each newest first."""
-    # Called directly: the route contract reaches the scope gate three calls deep.
     cc_pair = get_readable_connector_credential_pair_for_user(
         cc_pair_id, db_session, user
     )

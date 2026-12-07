@@ -82,7 +82,6 @@ jest.mock("@/providers/UserProvider", () => ({
   }),
 }));
 const NO_SKILLS: PickerSections = { skills: [], apps: [], mcpServers: [] };
-// Null uses the real hook, which fetches the skills.
 let mockChatSkills: PickerSections | null = NO_SKILLS;
 jest.mock("@/lib/skills/hooks", () => {
   const actual =
@@ -375,8 +374,6 @@ test("a composer for another chat drops the files a left composer kept", async (
   mockProjectsContext.currentMessageFiles = [projectFile("chat-a-file")];
   const first = render(<Composer />);
   await setupUser().type(screen.getByRole("textbox"), "draft for A");
-  // Chat A's composer unmounts (e.g. a visit to Settings); the shared
-  // attachment list keeps chat A's file.
   first.unmount();
 
   mockChatId = "chat-b";
@@ -570,7 +567,6 @@ describe("edit a sent message in the composer", () => {
       status: UserFileStatus.PROCESSING,
     };
 
-    // A result still held comes back from `releaseUploads`; a dropped one does not.
     function heldResult(): ProjectFile[] {
       return releaseUploads([uploading]);
     }
@@ -669,7 +665,6 @@ describe("edit a sent message in the composer", () => {
     const first = render(<Composer inputBarRef={inputBarRef} />);
     act(() => inputBarRef.current?.editMessage(edit));
     first.unmount();
-    // The first page after a reload holds only the newer messages.
     const store = useChatSessionStore.getState();
     store.createSession("paged-session", {
       messageTree: new Map([[30, newer]]),
@@ -976,7 +971,6 @@ describe("`@` skill mentions", () => {
       render(<Composer />);
       await waitFor(() => expect(skillFetches()).toBe(1));
 
-      // A skill made in another tab or by another user.
       skills = [
         {
           name: "code-review",
@@ -988,8 +982,6 @@ describe("`@` skill mentions", () => {
           plugin_id: null,
         },
       ];
-      // The composer takes focus after each send, so a focus within a minute
-      // of the last fetch does not fetch.
       const firstFetchAt = Date.now();
       const nowSpy = jest
         .spyOn(Date, "now")
@@ -1060,13 +1052,11 @@ describe("`@` skill mentions", () => {
       const focusWindow = () =>
         act(async () => {
           window.dispatchEvent(new Event("focus"));
-          // SWR handles the focus in a timeout.
           await new Promise((resolve) => setTimeout(resolve, 0));
         });
       const mountedAt = Date.now();
       const nowSpy = jest.spyOn(Date, "now");
 
-      // A focus within a minute of the first fetch does not fetch.
       nowSpy.mockReturnValue(mountedAt + 59_000);
       await focusWindow();
       expect(fetchSpy).toHaveBeenCalledTimes(1);
@@ -1279,7 +1269,6 @@ describe("`@` skill mentions", () => {
     await user.type(screen.getByRole("textbox"), "@codebar");
     clickAt("@code".length);
 
-    // `@cod|bar` searches for `codbar`, which matches nothing.
     await user.keyboard("{Backspace}");
     expect(screen.queryByTestId("skill-picker-popover")).toBeNull();
     await user.keyboard("{Enter}");
@@ -1317,7 +1306,6 @@ describe("`@` skill mentions", () => {
     const user = setupUser();
     await user.type(screen.getByRole("textbox"), "@code");
     await screen.findByTestId("skill-picker-popover");
-    // The `selectionchange` that follows the input keeps it open.
     await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
     expect(screen.getByTestId("skill-picker-popover")).toBeVisible();
 
@@ -1347,7 +1335,6 @@ describe("`@` skill mentions", () => {
     const input = screen.getByRole("textbox");
     await user.type(input, "@cod");
     await screen.findByTestId("skill-picker-popover");
-    // The menu listens for outside pointer downs after it opens.
     await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 
     fireEvent.pointerDown(input);
@@ -1493,7 +1480,6 @@ describe("`@` skill mentions", () => {
       const user = setupUser({ advanceTimers: jest.advanceTimersByTime });
       const { unmount } = render(<Composer />);
       await pickCodeReview(user);
-      // The draft saves after a delay.
       act(() => jest.advanceTimersByTime(300));
       unmount();
 
@@ -1520,8 +1506,6 @@ describe("`@` skill mentions", () => {
     act(() => window.getSelection()?.collapse(text, offset));
   }
 
-  // Each composition is sent, then saved as a draft and restored, then put
-  // back after a failed send; every time the tiles stay where they were.
   test.each<
     [
       string,
@@ -1562,7 +1546,6 @@ describe("`@` skill mentions", () => {
         const first = render(<Composer />);
         await compose(user);
         expect(skillTiles()).toHaveLength(expected.mentions.length);
-        // The draft saves after a delay.
         act(() => jest.advanceTimersByTime(300));
         first.unmount();
 

@@ -55,10 +55,8 @@ import SvgXenforo from "@/logos/xenforo";
 import SvgZendesk from "@/logos/zendesk";
 import SvgZulip from "@/logos/zulip";
 
-// The snake_case wire value, e.g. "web", "google_drive", "confluence".
 export type DocumentSource = string;
 
-// Subset of the backend's BaseFilters; the fields we omit default to null there.
 export interface InternalSearchFilters {
   source_type: DocumentSource[] | null;
 }
@@ -68,7 +66,6 @@ export interface SourceMeta {
   displayName: string;
 }
 
-// A source missing here drops out of the picker, so `not_applicable` is deliberately absent.
 const SOURCE_META: Record<DocumentSource, SourceMeta> = {
   confluence: { icon: SvgConfluence, displayName: "Confluence" },
   lumapps: { icon: SvgLumapps, displayName: "LumApps" },
@@ -131,10 +128,8 @@ const SOURCE_META: Record<DocumentSource, SourceMeta> = {
   mock_connector: { icon: SvgGlobe, displayName: "Mock Connector" },
 };
 
-// Exported so a test can prove every logo still renders.
 export const KNOWN_SOURCES: DocumentSource[] = Object.keys(SOURCE_META);
 
-// A federated connector shows as its indexed twin, so the prefix is stripped everywhere.
 const FEDERATED_PREFIX = "federated_";
 
 export function baseSourceType(source: DocumentSource): DocumentSource {
@@ -161,7 +156,6 @@ export function configuredSources(
   return result;
 }
 
-// A flag per source, so one switched off stays off while one that appears later defaults on.
 export interface SourcePreferencesSnapshot {
   sourcePreferences: Record<DocumentSource, boolean>;
 }
@@ -208,10 +202,6 @@ export function mergeSourcePreferences(
   );
 }
 
-/*
- * Folded into the previous snapshot, not rewritten from `configured` as web does — that forgets
- * choices made under a differently-scoped agent, and the key set is bounded by the catalogue.
- */
 export function applySourcePreferences(
   enabled: DocumentSource[],
   configured: DocumentSource[],
@@ -227,7 +217,6 @@ export function applySourcePreferences(
   return { sourcePreferences };
 }
 
-// null when nothing is selected → the backend applies no source filter.
 export function buildInternalSearchFilters(
   selectedSources: DocumentSource[],
 ): InternalSearchFilters | null {

@@ -59,14 +59,12 @@ class _FakeGateway:
         payload = json.loads(request.content)
         if self.respond is not None and (override := self.respond(payload)):
             return override
-        # Embed the text length so each result can be matched to its input.
         data = [
             {"index": i, "embedding": [float(len(text)), 0.0, 0.0]}
             for i, text in enumerate(payload["input"])
         ]
         if self.drop_last:
             data = data[:-1]
-        # Reverse the order to prove the client sorts by `index`.
         return httpx.Response(200, json={"object": "list", "data": data[::-1]})
 
 
@@ -154,7 +152,6 @@ async def test_gemini_model_sends_task_type_one_input_per_request(
             model_name="gemini/gemini-embedding-001",
         )
 
-    # Results keep the input order although requests run concurrently.
     assert [vector[0] for vector in result] == [1.0, 2.0, 3.0]
     assert sorted(p["input"][0] for p in gateway.payloads) == ["a", "bb", "ccc"]
     assert all(len(p["input"]) == 1 for p in gateway.payloads)
@@ -296,7 +293,6 @@ async def test_an_exhausted_request_is_not_replayed_by_the_outer_retry() -> None
                 model_name="gemini/gemini-embedding-001",
             )
 
-    # Only the failing input is retried, and the inputs that succeeded are not resent.
     assert attempts == {"a": 1, "b": 3, "c": 1}
 
 
@@ -380,7 +376,6 @@ async def test_each_gemini_request_takes_a_rate_limit_slot() -> None:
     attempts: dict[str, int] = {}
 
     def limit_first_try_of_b(payload: dict[str, Any]) -> httpx.Response | None:
-        # Gemini Embedding 2 inputs carry an instruction prefix.
         text = payload["input"][0]
         attempts[text] = attempts.get(text, 0) + 1
         if text.endswith(": b") and attempts[text] == 1:

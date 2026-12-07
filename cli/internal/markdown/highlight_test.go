@@ -6,8 +6,6 @@ import (
 )
 
 func TestHighlightGo(t *testing.T) {
-	// Indentation uses spaces: renderCode expands tabs before highlighting
-	// (and lipgloss expands any stragglers at render time).
 	code := "func main() {\n    // greet\n    fmt.Println(\"hello\", 42)\n}"
 	lines, ok := highlightLines(code, "go")
 	if !ok {
@@ -52,7 +50,6 @@ func TestAllVendoredLexersLoad(t *testing.T) {
 			t.Errorf("lexer %q failed to load or tokenize", path)
 		}
 	}
-	// Fence tags resolve via each definition's aliases and filename globs.
 	for _, lang := range []string{
 		"go", "golang", "py", "python3", "js", "ts", "yml", "sh", "shell",
 		"rb", "rs", "cpp", "dockerfile", "make",
@@ -86,7 +83,6 @@ func TestFenceHighlightingIntegration(t *testing.T) {
 		t.Errorf("expected highlighted fence to use several styles, got %v", distinct)
 	}
 
-	// Unsupported language keeps the single dim code style.
 	out = render(t, "```mystery\nabc def\n```", 80)
 	if !strings.Contains(stripANSI(out), "abc def") {
 		t.Errorf("fallback fence content missing: %q", stripANSI(out))

@@ -87,10 +87,7 @@ def server(monkeypatch: pytest.MonkeyPatch) -> Iterator[_CountingServer]:
         monkeypatch.delenv(name, raising=False)
         monkeypatch.delenv(name.lower(), raising=False)
     monkeypatch.setenv("NO_PROXY", "*")
-    # Retry backoffs of the connectors and their libraries.
     monkeypatch.setattr(time, "sleep", lambda _seconds: None)
-    # MediaWiki guards pywikibot's process-wide session; later tests get the
-    # session back as it was.
     pywikibot_adapters = dict(pywikibot_http.session.adapters)
     try:
         yield httpd
@@ -237,7 +234,6 @@ def test_lower_level_lets_the_connector_reach_a_loopback_server(
 ) -> None:
     with (
         _set_level(SSRFProtectionLevel.VALIDATE_LLM),
-        # The local server speaks no real API, so the run itself fails.
         contextlib.suppress(Exception),
     ):
         run(server.server_address[1])

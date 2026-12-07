@@ -62,8 +62,6 @@ from onyx.utils.postgres_sanitization import sanitize_hierarchy_nodes_for_postgr
 
 logger = setup_logger()
 
-# How often a connector's progress report indexes the documents yielded so
-# far, or records progress on the attempts.
 _PROGRESS_INTERVAL_S = 30.0
 
 
@@ -130,9 +128,6 @@ def _flush_batch(
 
     search_settings = attempt.search_settings
     if search_settings is None:
-        # Synthetic attempt should always have search_settings linked; if
-        # the row is missing, treat all docs as failed for this attempt
-        # rather than crash the whole job.
         logger.warning(
             "synthetic IndexAttempt id=%s missing search_settings; "
             "skipping pipeline run",
@@ -171,7 +166,6 @@ def _flush_batch(
         embedder=embedder,
         document_index=document_index,
         ignore_time_skip=True,
-        # FUTURE/secondary build: skip the PRESENT-only content_hash dedup.
         index_to_secondary=search_settings.status.is_future(),
         db_session=db_session,
         tenant_id=tenant_id,
@@ -179,10 +173,6 @@ def _flush_batch(
         adapter=adapter,
         skip_spreadsheet_content=SKIP_SPREADSHEET_CONTENT,
         written_search_settings_id=search_settings.id,
-        # A targeted run never stamps the hash. If a reindex builds, or starts
-        # during this batch, a stamped hash would make the poll after the swap
-        # skip a document the FUTURE twin failed on. The next poll re-indexes the
-        # document once more instead.
         stamp_content_hash=False,
     )
 
@@ -254,7 +244,6 @@ class _ReindexStream:
         self.pipeline_failures: dict[str, ConnectorFailure] = {}
         self.landed: set[str] = set()
         self.yielded_doc_ids: set[str] = set()
-        # The connector's error after it yielded documents.
         self.connector_error: Exception | None = None
         self._pending_docs: list[Document] = []
         self._pending_nodes: list[HierarchyNode] = []
@@ -329,8 +318,6 @@ class _ReindexStream:
                     raise self._progress_error from e
                 if not self.yielded_doc_ids:
                     raise
-                # The documents already yielded still land. The targets not
-                # yielded fail with this error.
                 logger.exception(
                     "Connector reindex raised for cc_pair_id=%s; keeping %s documents",
                     cc_pair_id,
@@ -376,9 +363,6 @@ def process_targets_for_cc_pair(
         a for a in attempts if a.connector_credential_pair_id == cc_pair_id
     ]
     if not cc_pair_attempts:
-        # Shouldn't happen — create_targeted_reindex_job spawns one
-        # synthetic attempt per active search_settings — but be
-        # defensive so we don't crash the whole job.
         logger.warning(
             "no synthetic IndexAttempt for cc_pair_id=%s; skipping", cc_pair_id
         )
@@ -428,8 +412,6 @@ def process_targets_for_cc_pair(
     include_permissions = cc_pair.access_type.is_perm_synced()
     failures = targets_to_connector_failures(targets, db_session)
 
-    # Tabular sections stage their CSV via this callback; this path has no
-    # attempt-end reaper, so track the staged ids and reap them in the finally.
     staging_callback, staged_csv_ids = build_tracking_raw_file_callback(
         metadata={"cc_pair_id": str(cc_pair_id), "tenant_id": tenant_id}
     )

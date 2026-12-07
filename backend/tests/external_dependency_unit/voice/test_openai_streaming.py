@@ -52,7 +52,7 @@ def test_streaming_connect_uses_ga_realtime_shape(
         )
         try:
             await transcriber.connect()
-            await asyncio.sleep(1.5)  # let session.created / .updated arrive
+            await asyncio.sleep(1.5)
             assert transcriber._last_error is None, (
                 f"OpenAI returned an error during handshake: {transcriber._last_error}"
             )
@@ -78,7 +78,7 @@ def test_streaming_accepts_pcm16_audio_chunks(
         await transcriber.connect()
         try:
             tone = _tone_pcm16(duration_s=2.0)
-            chunk_size = _SAMPLE_RATE_HZ * _BYTES_PER_SAMPLE // 10  # 100ms
+            chunk_size = _SAMPLE_RATE_HZ * _BYTES_PER_SAMPLE // 10
             for offset in range(0, len(tone), chunk_size):
                 await transcriber.send_audio(tone[offset : offset + chunk_size])
                 await asyncio.sleep(0.05)

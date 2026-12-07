@@ -102,24 +102,14 @@ logger = setup_logger(__name__)
 VERIFY_INDEX_LOCK_TTL_S = 60
 VERIFY_INDEX_LOCK_BLOCKING_TIMEOUT_S = 60
 
-# Batch size for the orphan sweep's delete-by-query terms filter — well under the
-# OpenSearch terms cap (65536) so a large mid-port purge can't build an oversized query.
 _PORT_ORPHAN_DELETE_BATCH_SIZE = 1000
 
-# Chunk keys per source fetch of a keys-only hybrid search. Each key adds four
-# clauses, so a fetch stays well under indices.query.bool.max_clause_count
-# (1024 on Cloud).
 _MAX_CHUNK_KEYS_PER_FETCH = 100
 
-# Distinct document IDs per page of a content count.
 _CONTENT_COUNT_PAGE_SIZE = 1000
 
-# Chunk IDs logged per direction when the cc-pair access shadow comparison
-# finds a disagreement.
 CC_PAIR_ACCESS_SHADOW_SAMPLE_SIZE = 5
 CC_PAIR_ACCESS_SHADOW_QUERY_TIMEOUT_S = 2
-# Shadow comparisons run off the request thread. When all workers are busy, a
-# comparison is skipped rather than queued.
 _CC_PAIR_ACCESS_SHADOW_MAX_IN_FLIGHT = 4
 _cc_pair_access_shadow_executor = ThreadPoolExecutor(
     max_workers=_CC_PAIR_ACCESS_SHADOW_MAX_IN_FLIGHT,
@@ -147,12 +137,6 @@ def _submit_cc_pair_access_shadow_check(check: Callable[[], None]) -> None:
         raise
 
 
-# Per-process cache of indices we've already verified/created/applied the
-# mapping for. Used for the multi-tenant cloud codepath, which attempts to
-# verify or create an index on DocumentIndex init since that deployment mode
-# does not run setup on application start. This attempt can be expensive, and it
-# only needs to happen at most once per process lifetime, since any changes to
-# an index should always be correlated with a redeploy.
 _verified_index_names_for_current_process: set[str] = set()
 
 
@@ -218,10 +202,7 @@ def convert_retrieved_opensearch_chunk_to_inference_chunk_uncleaned(
     return InferenceChunkUncleaned(
         chunk_id=chunk.chunk_index,
         blurb=chunk.blurb,
-        # Includes extra content prepended/appended during indexing.
         content=chunk.content,
-        # When we read a string and turn it into a dict the keys will be
-        # strings, but in this case they need to be ints.
         source_links=(
             {int(k): v for k, v in json.loads(chunk.source_links).items()}
             if chunk.source_links
@@ -243,9 +224,6 @@ def convert_retrieved_opensearch_chunk_to_inference_chunk_uncleaned(
             if chunk.metadata_list
             else {}
         ),
-        # Extract highlighted snippets from the content field, if available. In
-        # the future we may want to match on other fields too, currently we only
-        # use the content field.
         match_highlights=highlights.get(CONTENT_FIELD_NAME, []),
         # TODO(andrei) Consider storing a chunk content index instead of a full
         # string when working on chunk content augmentation.
@@ -285,8 +263,6 @@ def _convert_onyx_chunk_to_opensearch_document(
     return DocumentChunk(
         document_id=chunk.source_document.id,
         chunk_index=chunk.chunk_id,
-        # get_title_for_document_index falls back to semantic_identifier when
-        # title is None (but not empty string).
         title=filtered_title,
         content=filtered_content,
         content_vector=chunk.embeddings.full_embedding,
@@ -304,20 +280,11 @@ def _convert_onyx_chunk_to_opensearch_document(
         global_boost=chunk.boost,
         semantic_identifier=filtered_semantic_identifier,
         image_file_id=chunk.image_file_id,
-        # Small optimization, if this list is empty we can supply None to
-        # OpenSearch and it will not store any data at all for this field, which
-        # is different from supplying an empty list.
         source_links=json.dumps(chunk.source_links) if chunk.source_links else None,
         blurb=filtered_blurb,
         doc_summary=chunk.doc_summary,
         chunk_context=chunk.chunk_context,
-        # Small optimization, if this list is empty we can supply None to
-        # OpenSearch and it will not store any data at all for this field, which
-        # is different from supplying an empty list.
         document_sets=list(chunk.document_sets) if chunk.document_sets else None,
-        # Small optimization, if this list is empty we can supply None to
-        # OpenSearch and it will not store any data at all for this field, which
-        # is different from supplying an empty list.
         user_projects=chunk.user_project or None,
         personas=chunk.personas or None,
         primary_owners=get_experts_stores_representations(
@@ -331,7 +298,6 @@ def _convert_onyx_chunk_to_opensearch_document(
         # instance variable. One source of truth -> less chance of a very bad
         # bug in prod.
         tenant_id=TenantState(tenant_id=chunk.tenant_id, multitenant=MULTI_TENANT),
-        # Store ancestor hierarchy node IDs for hierarchy-based filtering.
         ancestor_hierarchy_node_ids=chunk.ancestor_hierarchy_node_ids or None,
     )
 
@@ -416,9 +382,6 @@ class OpenSearchDocumentIndex(DocumentIndex):
             try:
                 self.verify_and_create_index_if_necessary(embedding_dim=embedding_dim)
             except OpenSearchIndexWriteBlockedError as e:
-                # Existing index, still readable — don't fail the caller. Not
-                # cached as verified, so a later init retries the mapping
-                # refresh once the block clears.
                 logger.error(
                     "Index %s is write-blocked; continuing without the mapping "
                     "refresh. Search still works, but indexing will fail until "
@@ -504,15 +467,10 @@ class OpenSearchDocumentIndex(DocumentIndex):
                     # OpenSearch cannot change an existing field's store
                     # setting, so keep the stored copy until a reindex drops it.
                     expected_mappings = _with_stored_content(expected_mappings)
-                # Ensure schema is up to date by applying the current mappings.
                 try:
                     self._client.put_mapping(expected_mappings)
                 except Exception as e:
                     if is_cluster_block_error(e):
-                        # The index exists and is readable; only this metadata
-                        # write was rejected. Raise the targeted type so
-                        # callers that can serve degraded can catch exactly
-                        # this case (never a missing index / blocked create).
                         raise OpenSearchIndexWriteBlockedError(
                             f"Index {self._index_name} is write-blocked; the mapping "
                             "refresh was rejected."
@@ -586,13 +544,9 @@ class OpenSearchDocumentIndex(DocumentIndex):
             if not group:
                 raise RuntimeError("Bug: group is empty.")
 
-            # An error midway can leave a doc with its chunks deleted and not
-            # all of its new chunks indexed.
             chunk_batch: list[DocumentChunk] = [
                 _convert_onyx_chunk_to_opensearch_document(chunk) for chunk in group
             ]
-            # Delete all old chunks first so that no chunks dangle when a doc
-            # now has fewer chunks. This also clears legacy chunks.
             docs_to_delete: list[str] = list(
                 dict.fromkeys(
                     chunk.source_document.id
@@ -621,27 +575,18 @@ class OpenSearchDocumentIndex(DocumentIndex):
                         already_existed = (
                             counts is not None and counts.old_chunk_cnt > 0
                         )
-                    # If indexing raises, the caller's retry logic discards
-                    # this result list, so early recording is safe.
                     document_indexing_results.append(
                         DocumentInsertionRecord(
                             document_id=doc_id,
                             already_existed=already_existed,
                         )
                     )
-            # This raises if a chunk of the same ID exists, which we do not
-            # expect because we deleted all chunks.
             try:
                 self._client.bulk_index_documents(
                     documents=chunk_batch,
                     tenant_state=self._tenant_state,
                 )
             except BulkIndexError as e:
-                # Most likely the deletion has not propagated through the index
-                # yet ("version_conflict_engine_exception ... document already
-                # exists"). Refresh the index and try one more time. We do not
-                # refresh after each of these deletes because this may become
-                # expensive.
                 logger.warning(
                     "Failed to bulk index documents: %s. Refreshing index and trying again.",
                     e,
@@ -650,8 +595,6 @@ class OpenSearchDocumentIndex(DocumentIndex):
                 self._client.bulk_index_documents(
                     documents=chunk_batch,
                     tenant_state=self._tenant_state,
-                    # Some chunks of this group may exist now, so do not fail
-                    # in that case.
                     update_if_exists=True,
                 )
 
@@ -702,8 +645,6 @@ class OpenSearchDocumentIndex(DocumentIndex):
             document_id=document_id,
             tenant_state=self._tenant_state,
         )
-        # delete_by_query only matches refreshed chunks. Refresh first so that
-        # chunks written just before this delete do not survive it.
         self._client.refresh_index()
         return self._client.delete_by_query(query_body)
 
@@ -826,8 +767,6 @@ class OpenSearchDocumentIndex(DocumentIndex):
             len(update_requests),
             self._index_name,
         )
-        # When surfacing, keep going past a missing-doc request so later
-        # requests still update; attribute only the docs that were truly missing.
         missing_chunk_ids: list[str] = []
         missing_document_ids: set[str] = set()
         for update_request in update_requests:
@@ -878,7 +817,6 @@ class OpenSearchDocumentIndex(DocumentIndex):
                     source_values[0] if len(source_values) == 1 else source_values
                 )
             if update_request.created_at is not None:
-                # Stored as epoch seconds
                 properties_to_update[CREATED_AT_FIELD_NAME] = int(
                     datetime_to_utc(update_request.created_at).timestamp()
                 )
@@ -914,9 +852,6 @@ class OpenSearchDocumentIndex(DocumentIndex):
                     )
                     continue
                 if doc_chunk_count == 0:
-                    # A chunk count of 0 typically reflects a concurrent delete +
-                    # metadata sync. There are no chunks to update, so skip this
-                    # doc rather than failing the whole update.
                     logger.warning(
                         "[OpenSearchDocumentIndex] Skipping update for document %s: "
                         "its chunk count is 0.",
@@ -943,8 +878,6 @@ class OpenSearchDocumentIndex(DocumentIndex):
                     surface_document_missing=surface_document_missing,
                 )
             except OpenSearchDocumentMissingError as e:
-                # Only raised when surfacing; record the missing docs and keep
-                # processing the remaining requests.
                 missing_chunk_ids.extend(e.missing_chunk_ids)
                 missing_document_ids.update(
                     chunk_id_to_doc_id[cid]
@@ -987,12 +920,6 @@ class OpenSearchDocumentIndex(DocumentIndex):
             query_body = DocumentQuery.get_from_document_id_query(
                 document_id=chunk_request.document_id,
                 tenant_state=self._tenant_state,
-                # NOTE: Index filters includes metadata tags which were filtered
-                # for invalid unicode at indexing time. In theory it would be
-                # ideal to do filtering here as well, in practice we never did
-                # that in the former Vespa codepath and have not seen issues in
-                # production, so we deliberately conform to the existing logic
-                # in order to not unknowningly introduce a possible bug.
                 index_filters=filters,
                 include_hidden=False,
                 max_chunk_size=chunk_request.max_chunk_size,
@@ -1021,11 +948,8 @@ class OpenSearchDocumentIndex(DocumentIndex):
         filters: IndexFilters,
         max_chunk_index: int,
     ) -> list[InferenceChunk]:
-        # Without it, the query would read the start of every document.
         if not filters.attached_document_ids:
             raise ValueError("Set attached_document_ids to choose the documents.")
-        # The other knowledge filters are joined to it with OR and would add
-        # documents outside the list.
         if (
             filters.hierarchy_node_ids
             or filters.document_set
@@ -1033,7 +957,6 @@ class OpenSearchDocumentIndex(DocumentIndex):
             or filters.project_id_filter is not None
         ):
             raise ValueError("Only attached_document_ids may choose the documents.")
-        # One query returns at most this many chunks.
         if (
             len(filters.attached_document_ids) * (max_chunk_index + 1)
             > DEFAULT_OPENSEARCH_MAX_RESULT_WINDOW
@@ -1133,10 +1056,6 @@ class OpenSearchDocumentIndex(DocumentIndex):
         # decision when passing in the query param. See the above comment in the
         # function signature.
         final_query = " ".join(final_keywords) if final_keywords else query
-        # Only a single-shard search fetches every hybrid candidate; a
-        # multi-shard search already fetches only the top hits, and a second
-        # request would go to every shard. Explain describes the hybrid
-        # scoring, so it keeps one request.
         chunk_keys_only = (
             not OPENSEARCH_EXPLAIN_ENABLED and self._is_single_shard_index()
         )
@@ -1145,12 +1064,6 @@ class OpenSearchDocumentIndex(DocumentIndex):
             query_vector=query_embedding,
             num_hits=num_to_retrieve,
             tenant_state=self._tenant_state,
-            # NOTE: Index filters includes metadata tags which were filtered
-            # for invalid unicode at indexing time. In theory it would be
-            # ideal to do filtering here as well, in practice we never did
-            # that in the former Vespa codepath and have not seen issues in
-            # production, so we deliberately conform to the existing logic
-            # in order to not unknowningly introduce a possible bug.
             index_filters=filters,
             include_hidden=False,
             vector_quantization=self._vector_quantization,
@@ -1173,8 +1086,6 @@ class OpenSearchDocumentIndex(DocumentIndex):
                 search_type=OpenSearchSearchType.HYBRID,
             )
 
-        # Good place for a breakpoint to inspect the search hits if you have
-        # "explain" enabled.
         inference_chunks_uncleaned: list[InferenceChunkUncleaned] = [
             convert_retrieved_opensearch_chunk_to_inference_chunk_uncleaned(
                 search_hit.document_chunk, search_hit.score, search_hit.match_highlights
@@ -1260,8 +1171,6 @@ class OpenSearchDocumentIndex(DocumentIndex):
             for hit in fetched_hits
         }
 
-        # Keep the hybrid order and scores. A chunk deleted, or no longer
-        # matching the filters, between the two requests is dropped.
         search_hits: list[SearchHit[DocumentChunkWithoutVectors]] = []
         for hit in chunk_key_hits:
             fetched_hit = fetched_hits_by_key.get(
@@ -1296,12 +1205,6 @@ class OpenSearchDocumentIndex(DocumentIndex):
             query_text=query,
             num_hits=num_to_retrieve,
             tenant_state=self._tenant_state,
-            # NOTE: Index filters includes metadata tags which were filtered
-            # for invalid unicode at indexing time. In theory it would be
-            # ideal to do filtering here as well, in practice we never did
-            # that in the former Vespa codepath and have not seen issues in
-            # production, so we deliberately conform to the existing logic
-            # in order to not unknowningly introduce a possible bug.
             index_filters=filters,
             include_hidden=include_hidden,
         )
@@ -1324,8 +1227,6 @@ class OpenSearchDocumentIndex(DocumentIndex):
         return inference_chunks
 
     def count_keyword_terms(self, query: str) -> KeywordTermCounts:
-        # The keyword text hybrid_retrieval matches. Title and content share
-        # one analyzer, so one field covers both.
         terms = self._client.analyze(
             " ".join(strip_stopwords(query)) or query, field=CONTENT_FIELD_NAME
         )
@@ -1354,8 +1255,6 @@ class OpenSearchDocumentIndex(DocumentIndex):
         )
 
     def count_phrase_terms(self, phrase: str) -> int:
-        # A content match analyzes the phrase as it is, with no stopword list
-        # of its own. Title and content share one analyzer.
         return len(self._client.analyze(phrase, field=CONTENT_FIELD_NAME))
 
     def count_documents_by_content(
@@ -1378,7 +1277,6 @@ class OpenSearchDocumentIndex(DocumentIndex):
                     search_type=OpenSearchSearchType.CONTENT_COUNT,
                 )
             except SEARCH_TIMEOUT_ERRORS:
-                # Keep the pages already counted; with none, the call fails.
                 if after_document_id is None:
                     raise
                 return ContentMatchCount(count=count, is_complete=False)
@@ -1409,12 +1307,6 @@ class OpenSearchDocumentIndex(DocumentIndex):
             query_embedding=query_embedding,
             num_hits=num_to_retrieve,
             tenant_state=self._tenant_state,
-            # NOTE: Index filters includes metadata tags which were filtered
-            # for invalid unicode at indexing time. In theory it would be
-            # ideal to do filtering here as well, in practice we never did
-            # that in the former Vespa codepath and have not seen issues in
-            # production, so we deliberately conform to the existing logic
-            # in order to not unknowningly introduce a possible bug.
             index_filters=filters,
             include_hidden=False,
             vector_quantization=self._vector_quantization,
@@ -1488,10 +1380,6 @@ class OpenSearchDocumentIndex(DocumentIndex):
             len(chunks),
             self._index_name,
         )
-        # Migration path (use_create_only=False): update_if_exists overwrites,
-        # since the doc may already have been indexed during the OpenSearch
-        # transition period. Port path (use_create_only=True): create-only, so
-        # it never overwrites.
         self._client.bulk_index_documents(
             documents=chunks,
             tenant_state=self._tenant_state,
@@ -1520,7 +1408,6 @@ class OpenSearchIndexPair(DocumentIndex):
         # Embedding info needed at verify-and-create time per index.
         # TODO(andrei): This is dumb, fix this.
         secondary_embedding_dim: int | None = None,
-        # INSTANT reindex-port: primary is a promoted, still-backfilling index; see update().
         primary_backfill_in_progress: bool = False,
     ) -> None:
         # Both secondary fields must be set together or both None — checked

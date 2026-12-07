@@ -31,11 +31,8 @@ const (
 	// MinBytes is the smallest store the agent makes.
 	MinBytes uint64 = 20 * uint64(scratch.GiB)
 	// MaxBytes is the largest store that the automatic size makes.
-	MaxBytes uint64 = 4096 * uint64(scratch.GiB)
-	// The automatic size keeps 1/nodeShare of the node disk free when the
-	// sparse image is full: above the kubelet nodefs eviction threshold
-	// (10% by default), for images and logs.
-	nodeShare = 5
+	MaxBytes  uint64 = 4096 * uint64(scratch.GiB)
+	nodeShare        = 5
 )
 
 // Mode says whether the agent may make a store.
@@ -104,7 +101,6 @@ func AutoSize(free, total uint64) (uint64, error) {
 	return size, nil
 }
 
-// imageSize is the size of a new image: sizeGiB if set, else AutoSize.
 func imageSize(sizeGiB, free, total uint64) (uint64, error) {
 	if sizeGiB == 0 {
 		return AutoSize(free, total)
@@ -118,7 +114,6 @@ func imageSize(sizeGiB, free, total uint64) (uint64, error) {
 	return 0, fmt.Errorf("--loop-store-gib %d is less than %d", sizeGiB, MinBytes>>30)
 }
 
-// parseDevNumber parses a sysfs "dev" file ("7:3\n").
 func parseDevNumber(s string) (major, minor uint32, err error) {
 	a, b, ok := strings.Cut(strings.TrimSpace(s), ":")
 	if !ok {
@@ -140,10 +135,6 @@ const (
 	rootfsManifest = "manifest.json"
 )
 
-// syncRootfs copies the root drive in lowerRoot/rel (the data dir on the node
-// file system) to upperRoot/rel (the store) if the store has no copy of that
-// build (same manifest.json). The lower copy stays, so the init container
-// sees it as current after a node reboot. It reports whether it copied.
 func syncRootfs(lowerRoot, upperRoot, rel string) (bool, error) {
 	src := filepath.Join(lowerRoot, rel)
 	want, err := os.ReadFile(filepath.Join(src, rootfsManifest))
@@ -164,7 +155,6 @@ func syncRootfs(lowerRoot, upperRoot, rel string) (bool, error) {
 			return false, nil
 		}
 	}
-	// Like install-rootfs.sh: build next to it, then one rename.
 	tmp, old := dst+".new", dst+".old"
 	if err := os.RemoveAll(tmp); err != nil {
 		return false, err
@@ -211,7 +201,6 @@ func writeSynced(path string, data []byte) error {
 	return f.Close()
 }
 
-// rootfsRel is RootfsDir relative to DataDir, or "" if it is not inside.
 func rootfsRel(dataDir, rootfsDir string) string {
 	if rootfsDir == "" {
 		return ""

@@ -43,7 +43,6 @@ export function shareAccountPayload({
   };
 }
 
-// The tag id of the admins chip; group tags use their numeric ids.
 const ADMINS_TAG_ID = "admins";
 
 /**
@@ -108,8 +107,6 @@ export function ShareAccountSelect({
   return (
     <Section alignItems="stretch" gap={4}>
       <InputHorizontal
-        // A bare label (no htmlFor) hands a click on the title to the select
-        // inside it, which opens the list.
         withLabel
         disabled={disabled}
         title={t("title")}
@@ -157,8 +154,6 @@ export function ShareAccountSelect({
       </InputHorizontal>
 
       {value.share === "adminsAndGroups" && (
-        // The picker keeps focus on its field while its list is open, so a
-        // blur here means focus left the picker.
         <div
           onBlur={(event) => {
             if (!event.currentTarget.contains(event.relatedTarget)) {

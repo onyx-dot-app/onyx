@@ -128,16 +128,13 @@ def test_rejected_uploads_keep_the_current_photo(
     upload.raise_for_status()
     file_id = upload.json()["profile_image_file_id"]
 
-    # GIF is inline-safe elsewhere but not an allowed profile photo type.
     assert _upload(owner, _image_bytes("GIF"), "me.gif").status_code == 400
     assert _upload(owner, b"<html><script>alert(1)</script></html>").status_code == 400
 
-    # A PNG header with a broken raster only fails when it decodes.
     broken = bytearray(_image_bytes("PNG"))
     broken[60:] = bytes(len(broken) - 60)
     assert _upload(owner, bytes(broken)).status_code == 400
 
-    # The decoded-pixel cap stops a small file that declares a huge raster.
     side = 4097
     assert side * side > MAX_UPLOAD_IMAGE_PIXELS
     huge = io.BytesIO()
@@ -167,10 +164,8 @@ def _set_anonymous_access(admin: DATestUser, enabled: bool) -> None:
 
 
 def test_anonymous_user_cannot_set_a_profile_photo(admin_user: DATestUser) -> None:
-    # Every anonymous visitor shares one user row, so none of them may set its photo.
     settings, settings_error = SettingsManager.get_settings(admin_user)
     assert not settings_error, settings_error
-    # Unset means disabled.
     was_enabled = bool(settings.get("anonymous_user_enabled"))
     _set_anonymous_access(admin_user, True)
     try:

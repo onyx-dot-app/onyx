@@ -58,8 +58,6 @@ export default function ConnectorSettingsSection({
           </Section>
         </Card>
 
-        {/* Shown on every tier; below Business its groups are locked. Edit
-            mode leaves the manage groups alone. */}
         {!editing && (
           <Card border="solid" rounding={4} padding={4} disabled={disabled}>
             <ManageAccessField disabled={disabled} />

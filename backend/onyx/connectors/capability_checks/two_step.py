@@ -21,8 +21,6 @@ from onyx.connectors.capability_checks.models import (
     TwoStepRow,
 )
 
-# Why a step that did not run still leaves the parent's row Successful: the
-# step was cut short, it did not find a problem.
 _UNFINISHED_NOT_RUN_REASONS: frozenset[CheckNotRunReason] = frozenset(
     {
         CheckNotRunReason.RATE_LIMITED,

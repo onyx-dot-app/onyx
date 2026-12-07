@@ -149,12 +149,8 @@ def _build_additional_data(
         "expires_at": expires_at.isoformat(),
     }
     if renewal_failed:
-        # Its own dedup key, so a failure notice does not collapse into that
-        # day's ordinary grace reminder and get silently dropped.
         data["renewal_failed"] = True
     if stage == ExpiryWarningStage.GRACE:
-        # Grace period sends one notification per UTC date so admins are
-        # reminded daily until they renew.
         data["sent_date"] = today.isoformat()
     return data
 

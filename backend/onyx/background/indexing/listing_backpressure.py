@@ -40,21 +40,12 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# The listing checks the backlog at most this often, between checkpoints.
 LISTING_BACKPRESSURE_CHECK_INTERVAL_SECONDS = 60.0
-# The drain rate is the conversions over about this much recent time.
 LISTING_BACKPRESSURE_RATE_WINDOW_SECONDS = 10 * 60.0
-# The listing pauses when the backlog needs longer than this to drain.
 LISTING_BACKPRESSURE_TARGET_SECONDS = 30 * 60.0
 LISTING_BACKPRESSURE_MAX_PAUSE_SECONDS = 20 * 60.0
-# How often a pause checks for a stop or a cancel.
 LISTING_BACKPRESSURE_POLL_SECONDS = 10.0
-# No pause while conversion is slower than this. At 100 documents per minute,
-# a /content fallback for every SharePoint file adds 100 RU per minute, 8 % of
-# the lowest Microsoft tier (1,250 RU per minute). Below it the extra calls
-# do not matter.
 LISTING_BACKPRESSURE_MIN_DRAIN_DOCS_PER_MINUTE = 100.0
-# No pause before conversion converted this many batches of the attempt.
 LISTING_BACKPRESSURE_WARMUP_BATCHES = 15
 
 
@@ -72,14 +63,8 @@ class ListingBackpressure:
         self._index_attempt_id = index_attempt_id
         self._source = source
         self._last_check: float | None = None
-        # The converted count at the first check, the start of the warm-up.
         self._first_converted: int | None = None
-        # (stub batches stored, documents in them) at the first check. The
-        # stored count starts at the attempt's first batch number and holds
-        # batches taken over from an earlier attempt, and the document count
-        # does not, so only the change from this check gives a batch size.
         self._first_stored: tuple[int, int] | None = None
-        # (monotonic time, stub batches converted) at each recent check.
         self._samples: deque[tuple[float, int]] = deque()
 
     def maybe_pause(self, raise_if_stopped: Callable[[], None]) -> float:
@@ -114,7 +99,6 @@ class ListingBackpressure:
             self._source.value,
             paused,
         )
-        # The next check is one interval after the pause.
         self._last_check = time.monotonic()
         return paused
 
@@ -142,11 +126,7 @@ class ListingBackpressure:
         first_stored, first_documents = self._first_stored
         if converted - self._first_converted < LISTING_BACKPRESSURE_WARMUP_BATCHES:
             return 0.0
-        # The first sample after the warm-up is the baseline, so the batches
-        # of the warm-up are not in the rate.
         self._samples.append((now, converted))
-        # The baseline is the newest sample at or before the window start,
-        # so a check after a long step still has a rate.
         while (
             len(self._samples) > 2
             and now - self._samples[1][0] >= LISTING_BACKPRESSURE_RATE_WINDOW_SECONDS
@@ -160,8 +140,6 @@ class ListingBackpressure:
             return 0.0
 
         drain_rate = drained / elapsed
-        # A stub batch holds up to INDEX_BATCH_SIZE documents, and fewer when
-        # the listing dropped unchanged documents from it.
         new_batches = stored - first_stored
         documents_per_batch = (
             min(

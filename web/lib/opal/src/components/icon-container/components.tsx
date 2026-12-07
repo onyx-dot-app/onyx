@@ -5,10 +5,6 @@ import { useState } from "react";
 import type { IconFunctionComponent } from "@opal/types";
 import { SvgUser } from "@opal/icons";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 type IconContainerSize =
   | "secondary"
   | "main-ui"
@@ -74,10 +70,6 @@ type IconContainerProps = IconContainerContentProps & {
   type?: IconContainerType;
 };
 
-// ---------------------------------------------------------------------------
-// IconContainer
-// ---------------------------------------------------------------------------
-
 /**
  * Fixed-size icon slot (Figma Icon Container): a bare glyph, or the round
  * avatar holding a user initial or an icon. The one primitive behind
@@ -92,7 +84,6 @@ function IconContainer({
   src,
   diameter,
 }: IconContainerProps) {
-  // Keyed by URL, so a new photo URL tries again after a failure.
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const glyph = Icon ? <Icon className="opal-icon-container-glyph" /> : null;
   const diameterStyle = diameter

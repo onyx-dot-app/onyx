@@ -43,12 +43,9 @@ from collections import defaultdict
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-# --- repo layout --------------------------------------------------------------
-
 REPO_ROOT = Path(__file__).resolve().parents[2]
 BACKEND_DIR = REPO_ROOT / "backend"
 
-# Directories under backend/ to scan for env reads. We skip vendored/build dirs.
 SCAN_ROOTS = [
     BACKEND_DIR / "onyx",
     BACKEND_DIR / "ee",
@@ -63,11 +60,8 @@ SKIP_DIR_NAMES = {
     ".pytest_cache",
 }
 
-# The canonical "config" location. Reads outside this set are "ad-hoc".
 CONFIG_DIR_MARKERS = ("/configs/", "/shared_configs/")
 
-# Custom helper functions whose FIRST string arg is an env var name and whose
-# SECOND arg is the default. Extend this as new helpers are introduced.
 ENV_HELPER_FUNCS = {
     "_int_env": "int",
     "_non_negative_int_env": "int",
@@ -77,7 +71,6 @@ ENV_HELPER_FUNCS = {
     "_int_env_or_default": "int",
 }
 
-# Deployment files to cross-reference.
 ENV_TEMPLATES = [
     REPO_ROOT / "deployment" / "docker_compose" / "env.template",
     REPO_ROOT / "deployment" / "docker_compose" / "env.prod.template",
@@ -115,7 +108,6 @@ DRIFT_IGNORE_SUBSTRINGS = ("_TEST_", "TEST_")
 # Heuristic, name- + read-location-based. Known misclassifications go in
 # TAG_OVERRIDES rather than contorting the regexes.
 
-# Set by the runtime platform; an operator never puts these in a template.
 PLATFORM_VARS = {
     "HOSTNAME",
     "HOME",
@@ -140,21 +132,18 @@ _NOT_SENSITIVE_SUFFIX_RE = re.compile(
     r"(_URL|_PATH|_FILE|_NAME|_ID|_ROUNDS|_TTL|_TIMEOUT|_HOST|_PORT|_VERSION"
     r"|_PREFIX|_USERNAME|_USER|_KEYFILE)$"
 )
-# High precision on purpose: anything wrongly tagged internal drops off the
-# "should be documented" radar, so only clearly dev/test/eval names match.
 _INTERNAL_RE = re.compile(
     r"(^DEV_|_DEV$|^MOCK_|_MOCK_|_DEBUG$|DEBUGGING|^TEST_|_TEST_|EXPERIMENTAL"
     r"|DANSWER|(^|_)EVAL(_|$))"
 )
 
-# name -> (category, sensitive) manual overrides for heuristic misses.
 TAG_OVERRIDES: dict[str, tuple[str, bool]] = {}
 
 VALID_CATEGORIES = ("platform", "connector", "internal", "tunable")
 
 
 def is_sensitive(name: str) -> bool:
-    if "PUBLIC" in name:  # a public key / id is not a secret to protect
+    if "PUBLIC" in name:
         return False
     return bool(_SENSITIVE_RE.search(name)) and not _NOT_SENSITIVE_SUFFIX_RE.search(
         name
@@ -180,15 +169,15 @@ def classify_var(name: str, files: set[str]) -> tuple[str, bool]:
 @dataclass
 class EnvRead:
     name: str
-    file: str  # relative to repo root
+    file: str
     line: int
-    read_style: str  # environ.get | getenv | environ[] | helper:<fn>
-    inferred_type: str  # str | int | float | bool | unknown
-    default: str | None  # literal default if statically determinable
-    assigned_to: str | None  # module-level constant name, if it's an assignment
-    assign_id: int | None  # identity of the enclosing Assign statement
-    assign_line: int | None  # lineno of the enclosing Assign statement
-    module_scope: bool  # assignment sits at module scope (not inside a def/lambda)
+    read_style: str
+    inferred_type: str
+    default: str | None
+    assigned_to: str | None
+    assign_id: int | None
+    assign_line: int | None
+    module_scope: bool
     in_config_dir: bool
     is_ee: bool
 
@@ -208,9 +197,6 @@ class VarSummary:
     sensitive: bool = False
 
 
-# --- AST extraction -----------------------------------------------------------
-
-
 def _str_const(node: ast.AST) -> str | None:
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
         return node.value
@@ -223,7 +209,6 @@ def _literal_default(node: ast.AST | None) -> str | None:
         return None
     if isinstance(node, ast.Constant):
         return repr(node.value)
-    # `os.environ.get("X") or "9000"` -> default is the rhs of the `or`
     if isinstance(node, ast.BoolOp) and isinstance(node.op, ast.Or):
         return _literal_default(node.values[-1])
     try:
@@ -244,15 +229,11 @@ class EnvVisitor(ast.NodeVisitor):
     ) -> None:
         self.rel_path = rel_path
         self.is_ee = is_ee
-        # Names bound to os.environ / os.getenv via `from os import environ, getenv`
-        # (possibly aliased). Lets us catch bare `environ.get("X")` / `getenv("X")`.
         self._environ_aliases = environ_aliases
         self._getenv_aliases = getenv_aliases
         self.in_config_dir = any(m in f"/{rel_path}" for m in CONFIG_DIR_MARKERS)
         self.reads: list[EnvRead] = []
-        # parent map so we can look "up" for casts and assignment targets
         self._parents: dict[int, ast.AST] = {}
-        # ids of nodes that live inside a function/lambda body (not module scope)
         self._in_function: set[int] = set()
 
     def visit(self, node: ast.AST) -> None:
@@ -275,7 +256,6 @@ class EnvVisitor(ast.NodeVisitor):
     def _enclosing_type(self, call_node: ast.AST) -> str:
         """Infer type from the immediate wrapper: int(...), float(...), bool comparison."""
         parent = self._parents.get(id(call_node))
-        # unwrap a BoolOp (the `or default` pattern) to find the real wrapper
         hops = 0
         while isinstance(parent, ast.BoolOp) and hops < 3:
             parent = self._parents.get(id(parent))
@@ -283,7 +263,6 @@ class EnvVisitor(ast.NodeVisitor):
         if isinstance(parent, ast.Call) and isinstance(parent.func, ast.Name):
             if parent.func.id in ("int", "float", "bool"):
                 return parent.func.id
-        # `.lower() == "true"` / `== "false"` style -> bool
         if isinstance(parent, ast.Attribute) and parent.attr in ("lower", "upper"):
             return "bool"
         if isinstance(parent, ast.Compare):
@@ -339,20 +318,16 @@ class EnvVisitor(ast.NodeVisitor):
     def visit_Call(self, node: ast.Call) -> None:
         func = node.func
         name = _str_const(node.args[0]) if node.args else None
-        # env_name is the first arg only when it's a valid VAR_NAME literal
         env_name = name if (name and re.fullmatch(r"[A-Z][A-Z0-9_]*", name)) else None
         default = _literal_default(node.args[1]) if len(node.args) > 1 else None
-        # os.environ.get("X") / environ.get("X")  and  os.getenv("X")
         if isinstance(func, ast.Attribute):
             if env_name and func.attr == "get" and self._is_environ(func.value):
                 self._record(env_name, node.lineno, "environ.get", node, default)
             elif env_name and func.attr == "getenv":
                 self._record(env_name, node.lineno, "getenv", node, default)
         elif isinstance(func, ast.Name):
-            # bare getenv("X") after `from os import getenv`
             if env_name and func.id in self._getenv_aliases:
                 self._record(env_name, node.lineno, "getenv", node, default)
-            # custom helper: _non_negative_int_env("X", 250)
             elif name is not None and func.id in ENV_HELPER_FUNCS:
                 self._record(
                     name,
@@ -365,7 +340,6 @@ class EnvVisitor(ast.NodeVisitor):
         self.generic_visit(node)
 
     def visit_Subscript(self, node: ast.Subscript) -> None:
-        # os.environ["X"] / environ["X"]
         if self._is_environ(node.value):
             name = _str_const(node.slice)
             if name is not None and re.fullmatch(r"[A-Z][A-Z0-9_]*", name):
@@ -417,9 +391,6 @@ def collect_reads() -> list[EnvRead]:
     return reads
 
 
-# --- duplicate-assignment detection ------------------------------------------
-
-
 def find_duplicate_assignments(reads: list[EnvRead]) -> dict[str, list[int]]:
     """Same module-level constant assigned from an env read on 2+ distinct lines.
 
@@ -428,13 +399,8 @@ def find_duplicate_assignments(reads: list[EnvRead]) -> dict[str, list[int]]:
     body is not dead code) and dedupe identical line numbers (a var read twice on
     one line is one assignment, not two).
     """
-    # Map (file, const) -> {assign_id: assign_line}. Keying on the Assign node
-    # (not the read line) collapses one multi-line assignment that happens to
-    # contain several env reads into a single assignment.
     by_file_const: dict[tuple[str, str], dict[int, int]] = defaultdict(dict)
     for r in reads:
-        # Only true UPPER_SNAKE config constants; skip lowercase script-block
-        # locals (e.g. `connector = ...` reused in a connector __main__ harness).
         if (
             r.assigned_to
             and r.module_scope
@@ -449,9 +415,6 @@ def find_duplicate_assignments(reads: list[EnvRead]) -> dict[str, list[int]]:
         for (file, const), assigns in by_file_const.items()
         if len(assigns) > 1
     }
-
-
-# --- summarization ------------------------------------------------------------
 
 
 def summarize(reads: list[EnvRead]) -> dict[str, VarSummary]:
@@ -474,8 +437,6 @@ def summarize(reads: list[EnvRead]) -> dict[str, VarSummary]:
         s.category, s.sensitive = classify_var(s.name, s.files)
     return summaries
 
-
-# --- deployment cross-reference ----------------------------------------------
 
 _ENV_LINE_RE = re.compile(r"^\s*#?\s*([A-Z][A-Z0-9_]*)\s*=")
 
@@ -521,7 +482,6 @@ def parse_helm_values_configmap(path: Path) -> set[str]:
             block_indent = indent
             continue
         if in_block:
-            # left the block when we dedent back to/under the configMap line
             if indent <= block_indent:
                 in_block = False
                 continue
@@ -549,9 +509,6 @@ def _drift_ignored(name: str) -> bool:
     return any(sub in name for sub in DRIFT_IGNORE_SUBSTRINGS)
 
 
-# --- reporting ----------------------------------------------------------------
-
-
 def documented_names() -> set[str]:
     """Union of var names advertised by the env templates and Helm chart."""
     names: set[str] = set()
@@ -573,13 +530,6 @@ def should_document_list(reads: list[EnvRead]) -> list[str]:
         if s.category == "tunable" and n not in documented and not _drift_ignored(n)
     )
 
-
-# --- drift baseline (CI gate) -------------------------------------------------
-#
-# The baseline freezes the CURRENT should-document backlog so the CI gate only
-# catches NEW drift, not the pre-existing tail. Golden-file semantics: the gate
-# asserts the live should-document set equals the committed baseline exactly, so
-# the file shrinks in lockstep as Phase-2 documentation lands.
 
 BASELINE_PATH = BACKEND_DIR / "scripts" / "env_inventory_baseline.txt"
 
@@ -675,7 +625,6 @@ def human_report(reads: list[EnvRead], drift_only: bool = False) -> None:
         print(f"EE-only vars                   : {ee_vars}")
         print()
 
-        # type breakdown
         type_counts: dict[str, int] = defaultdict(int)
         for s in summaries.values():
             for t in s.types:
@@ -696,7 +645,6 @@ def human_report(reads: list[EnvRead], drift_only: bool = False) -> None:
             print(f"  {key}  -> lines {line_str} ({len(lines)}x, last wins)")
         print()
 
-        # variable classification (see classify_var)
         cat_counts: dict[str, int] = defaultdict(int)
         for s in summaries.values():
             cat_counts[s.category] += 1
@@ -707,7 +655,6 @@ def human_report(reads: list[EnvRead], drift_only: bool = False) -> None:
         print(f"  sensitive (credential-shaped, orthogonal): {sensitive_count}")
         print()
 
-        # ad-hoc hotspots
         ad_hoc_by_file: dict[str, int] = defaultdict(int)
         for r in reads:
             if not r.in_config_dir:
@@ -745,7 +692,6 @@ def human_report(reads: list[EnvRead], drift_only: bool = False) -> None:
         print(f"  {n}")
     print()
 
-    # actionable shortlists derived from category + drift
     should_document = [
         n for n in read_undocumented if summaries[n].category == "tunable"
     ]

@@ -8,12 +8,7 @@ export type IndexSettingsTranslator = ReturnType<
 >;
 export type IndexSettingsMessageKey = Parameters<IndexSettingsTranslator>[0];
 
-// ---------------------------------------------------------------------------
-// Enums
-// ---------------------------------------------------------------------------
-
 export enum EmbeddingProviderName {
-  // Cloud-based
   OPENAI = "openai",
   COHERE = "cohere",
   VOYAGE = "voyage",
@@ -23,10 +18,6 @@ export enum EmbeddingProviderName {
   BIFROST = "bifrost",
   OPENAI_COMPATIBLE = "openai_compatible",
 
-  // Self-hosted display groups. Frontend-only: the backend stores
-  // provider_type=null for every self-hosted model, so these values are never
-  // sent. Do not reuse a cloud value (e.g. VOYAGE) for a self-hosted group:
-  // `isCloudBased` would then route the model to that cloud API.
   IBM = "ibm",
   VOYAGE_SELF_HOSTED = "voyage_self_hosted",
   NVIDIA = "nvidia",
@@ -34,7 +25,6 @@ export enum EmbeddingProviderName {
   MICROSOFT = "microsoft",
   GTE = "gte",
 
-  // Custom self-hosted (frontend-only sentinel; backend stores provider_type=null)
   CUSTOM = "custom",
 }
 
@@ -71,12 +61,6 @@ export interface VectorQuantizationSupport {
   levels: VectorQuantizationLevelSupport[];
 }
 
-// ---------------------------------------------------------------------------
-// Frontend / Registry Types
-// Frontend-only shapes that carry display info (icons, links, descriptions)
-// not stored on the backend.
-// ---------------------------------------------------------------------------
-
 export interface EmbeddingProvider {
   providerName: EmbeddingProviderName;
   displayName: string;
@@ -93,7 +77,6 @@ export interface EmbeddingModel {
   normalize: boolean;
   queryPrefix?: string | null;
   passagePrefix?: string | null;
-  // Absent for custom models, which have no registry description.
   descriptionKey?: IndexSettingsMessageKey;
   /**
    * Kept only so existing deployments still display and re-index correctly.
@@ -148,13 +131,6 @@ export type EmbeddingModelState =
   | "connected"
   | "current"
   | "selected";
-
-// ---------------------------------------------------------------------------
-// API Wire Types (Request / Response)
-// Exact shapes sent to / received from the backend. Use snake_case to mirror
-// the JSON payload; camelCase aliases live only in the frontend registry types
-// above.
-// ---------------------------------------------------------------------------
 
 /**
  * Shape returned by the backend for a persisted embedding model.
@@ -230,7 +206,6 @@ export interface SavedSearchSettings
   passage_prefix: string | null;
   provider_type: EmbeddingProviderName | null;
   switchover_type?: SwitchoverType;
-  // Read-only; server-set, always true for new settings.
   use_port_flow: boolean;
 }
 
@@ -286,6 +261,3 @@ export interface ReindexErrorRow {
   error_msg: string | null;
   paused: boolean;
 }
-
-// ---------------------------------------------------------------------------
-// Image processing

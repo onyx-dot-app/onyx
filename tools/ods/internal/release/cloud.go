@@ -9,9 +9,6 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/git"
 )
 
-// cloudTagRe matches a well-formed cloud tag and captures its base version
-// (with the leading v) and its counter. Leading zeroes are rejected per SemVer
-// 2.0.0 item 2.
 var cloudTagRe = regexp.MustCompile(
 	`^(v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))-cloud\.(0|[1-9]\d*)$`)
 
@@ -32,9 +29,6 @@ func ComputeCloudTag(commitSHA, overrideVersion string) (string, error) {
 	return nextSequencedTag(base+"-cloud.", "")
 }
 
-// computeCloudBase returns the cloud base version (e.g. "v4.6.0") for
-// commitSHA: "v" + overrideVersion when given, else one minor past the newest
-// release branch on origin that does not contain the commit.
 func computeCloudBase(commitSHA, overrideVersion string) (string, error) {
 	// The ancestry checks below cannot be answered truthfully in a shallow
 	// clone; fail loudly instead.

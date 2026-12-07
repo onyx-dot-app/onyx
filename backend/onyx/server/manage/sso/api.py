@@ -219,10 +219,7 @@ def create_sso_provider_endpoint(
     _reject_unsupported_provider_type(request.provider_type)
     _reject_unfetchable_idp_url(request.config)
     _validate_cloud_email_domains(request.allowed_email_domains)
-    # New providers are created enabled, so an existing enabled provider
-    # makes this a multi-SSO create.
     _require_business_tier_for_additional_enabled_provider(db_session)
-    # Arm before the create commits, so a failed arm leaves no provider behind.
     armed = not fetch_sso_providers(db_session, enabled_only=False)
     if armed:
         arm_default_password_lockdown()
@@ -232,7 +229,6 @@ def create_sso_provider_endpoint(
     except Exception:
         if armed:
             db_session.rollback()
-            # A concurrent first create may have committed and needs the flag.
             if not fetch_sso_providers(db_session, enabled_only=False):
                 disarm_default_password_lockdown()
         raise
@@ -258,9 +254,6 @@ def update_sso_provider_endpoint(
             stored_config = (
                 provider.config.get_value(apply_mask=False) if provider.config else {}
             )
-            # Overlay only the keys the caller sent so a partial payload can't
-            # drop stored config. Masked placeholders restore the stored value
-            # in place.
             merged_config = {
                 **stored_config,
                 **restore_masked_credentials(request.config, stored_config),
@@ -292,8 +285,6 @@ def set_sso_provider_enabled_endpoint(
     provider_to_toggle = _fetch_sso_provider_or_raise(db_session, provider_id)
     if request.enabled:
         _reject_unsupported_provider_type(provider_to_toggle.provider_type)
-        # Catches a row stored before the bound existed, which the write paths
-        # never revisit.
         _validate_cloud_email_domains(provider_to_toggle.allowed_email_domains)
         _require_business_tier_for_additional_enabled_provider(
             db_session, exclude_provider_id=provider_id
@@ -343,9 +334,6 @@ def delete_sso_provider_endpoint(
         provider = _fetch_sso_provider_or_raise(db_session, provider_id)
         if provider.enabled:
             _reject_removing_last_sign_in(db_session, provider_id, "deleting")
-        # The row goes first so in-flight logins finish before the cleanup, and
-        # nothing commits until the catalog is clean, so a failure keeps the
-        # provider for a retry.
         name = delete_sso_provider_row__no_commit(db_session, provider_id)
         fetch_ee_implementation_or_noop(
             "onyx.db.user_tenant_mapping", "forget_oauth_identities", None
@@ -429,7 +417,6 @@ async def verify_sso_domain_via_dns_endpoint(
         raise OnyxError(OnyxErrorCode.SINGLE_TENANT_ONLY)
 
     tenant_id = get_current_tenant_id()
-    # DNS resolution blocks, so keep it off the event loop.
     found = await run_in_threadpool(
         fetch_ee_implementation_or_noop(
             "onyx.auth.sso_domain_verification",

@@ -58,11 +58,9 @@ const PINNED_ROWS = 2;
  */
 const SAVED_ROW_NEIGHBORS = 4;
 
-// Stable fallbacks to avoid changing prop identities on each render
 const EMPTY_DOCS: OnyxDocument[] = [];
 const EMPTY_CHILDREN_IDS: number[] = [];
 
-// The scroll root comes from context, which the compiler treats as frozen.
 function setScrollTop(root: HTMLElement, top: number) {
   root.scrollTop = top;
 }
@@ -74,7 +72,6 @@ export interface ChatUIProps {
   onMessageSelection: (nodeId: number) => void;
   stopGenerating: () => void;
 
-  // Submit handlers
   onSubmit: (
     args: ComposedMessage & {
       messageIdToResend?: number;
@@ -119,7 +116,6 @@ const ChatUI = React.memo(function ChatUI({
   wideChat,
   onEditMessage,
 }: ChatUIProps) {
-  // Get messages and error state from store
   const messages = useCurrentMessageHistory();
   const messageTree = useCurrentMessageTree();
   const error = useUncaughtError();
@@ -128,16 +124,11 @@ const ChatUI = React.memo(function ChatUI({
   const hasOlderMessages = useHasOlderMessages();
   const scrollContainer = useOptionalScrollContainer();
   const scrollContainerRef = scrollContainer?.scrollContainerRef;
-  // Kept per chat, so a chat opened again lays out its windowed rows at
-  // their real heights and its saved position lands exactly. This component
-  // remounts per chat, so the first render's chat is the one shown.
   const [fallbackRowHeights] = useState(() => new Map<string, number>());
   const scrollMemory = scrollContainer?.sessionId
     ? getChatScrollMemory(scrollContainer.sessionId)
     : null;
   const rowHeightCache = scrollMemory?.rowHeights ?? fallbackRowHeights;
-  // The rows around a saved position mount on the first render, so a chat
-  // opened there paints no blank placeholders.
   const [savedRow] = useState(() =>
     scrollMemory?.position?.kind === "row" ? scrollMemory.position : null
   );
@@ -158,8 +149,6 @@ const ChatUI = React.memo(function ChatUI({
     return () => root.removeEventListener("scroll", onScroll);
   }, [scrollContainerRef]);
 
-  // Rows are found by their DOM id, which can be the id first shown
-  // (messageRowId), not `message-${nodeId}`.
   const firstRowRef = useRef<{ rowId: string; top: number } | null>(null);
   const firstMessage = messages[0];
   const firstRowId = firstMessage ? messageRowId(firstMessage) : undefined;
@@ -167,8 +156,6 @@ const ChatUI = React.memo(function ChatUI({
     const root = scrollContainerRef?.current;
     if (firstRowId === undefined) return;
 
-    // Record the first row even before the scroll root attaches (they can
-    // mount in the same commit); only the correction needs the root.
     const previous = firstRowRef.current;
     if (root && previous && previous.rowId !== firstRowId) {
       const previousRow = document.getElementById(previous.rowId);
@@ -186,13 +173,10 @@ const ChatUI = React.memo(function ChatUI({
       : null;
   }, [scrollContainerRef, firstRowId]);
 
-  // Reading-width cap on messages, from the page's chat column width.
   const msgWidth = CHAT_COLUMN_WIDTH;
 
-  // Lookup: model identifier → provider slug (for icon resolution).
   const modelProviderLookup = buildModelProviderLookup(llmManager.llmProviders);
 
-  // Use refs to keep callbacks stable while always using latest values
   const onSubmitRef = useRef(onSubmit);
   const deepResearchEnabledRef = useRef(deepResearchEnabled);
 
@@ -218,9 +202,6 @@ const ChatUI = React.memo(function ChatUI({
     []
   );
 
-  // Group a user message's sibling assistant responses into multi-model
-  // panels. The grouping itself lives in the shared util so the
-  // read-only shared view can reuse it.
   const getMultiModelResponsesForMessage = (
     userMessage: Message
   ): MultiModelResponse[] | null =>
@@ -231,8 +212,6 @@ const ChatUI = React.memo(function ChatUI({
   const savedRowIndex = savedRow
     ? messages.findIndex((message) => messageRowId(message) === savedRow.rowId)
     : -1;
-  // The last row to mount below the saved row: the first one whose bottom
-  // reaches the viewport's bottom, by cached heights.
   let savedRowMountEnd = savedRowIndex;
   // Scroll memory is per page, so a saved row only exists in the browser.
   if (savedRow && savedRowIndex >= 0 && typeof window !== "undefined") {
@@ -242,7 +221,6 @@ const ChatUI = React.memo(function ChatUI({
       const message = messages[savedRowMountEnd];
       if (!message) break;
       const previous = messages[savedRowMountEnd - 1];
-      // A multi-model reply renders in its user message's row, not its own.
       const ownRow = !(
         (message.type === "assistant" || message.type === "error") &&
         previous?.type === "user" &&
@@ -256,8 +234,6 @@ const ChatUI = React.memo(function ChatUI({
     }
   }
 
-  // The latest answer shows its actions without hover: the last row, or
-  // every response of a multi-model turn after the last question.
   const latestUserIndex = messages.findLastIndex((m) => m.type === "user");
 
   const renderRow = (message: Message, i: number) => {
@@ -309,7 +285,6 @@ const ChatUI = React.memo(function ChatUI({
             />
           </div>
 
-          {/* Multi-model responses use full width */}
           {multiModelResponses && (
             <MultiModelResponseView
               responses={multiModelResponses}
@@ -334,8 +309,6 @@ const ChatUI = React.memo(function ChatUI({
         </WindowedRow>
       );
     } else if (message.type === "agent_results") {
-      // The follow-up continues the turn, as T3 Code shows it: the hidden
-      // question takes no room, but keeps its row for the scroll anchor.
       return (
         <WindowedRow
           id={messageReactComponentKey}
@@ -350,10 +323,8 @@ const ChatUI = React.memo(function ChatUI({
       );
     } else if (message.type === "assistant" || message.type === "error") {
       const previousMessage = i !== 0 ? messages[i - 1] : null;
-      // A turn's actions show once, under its last answer
       const continued = messages[i + 1]?.type === "agent_results";
 
-      // Skip assistant messages already rendered in MultiModelResponseView
       if (
         previousMessage?.type === "user" &&
         getMultiModelResponsesForMessage(previousMessage)
@@ -376,7 +347,6 @@ const ChatUI = React.memo(function ChatUI({
           key={messageReactComponentKey}
           className={cn(
             "w-full self-center",
-            // The rest of the same turn
             previousMessage?.type === "agent_results" && "-mt-8",
             msgWidth
           )}
@@ -429,11 +399,8 @@ const ChatUI = React.memo(function ChatUI({
     return null;
   };
 
-  // Error banners belong to the latest turn, inside its height, so they
-  // sit under its reply and not a viewport below it.
   const errorBanner = error ? (
     <div className={cn("p-4 w-full self-center", msgWidth)}>
-      {/* A session error has no saved question to resend. */}
       <ErrorBanner {...error} />
     </div>
   ) : loadError ? (
@@ -462,8 +429,6 @@ const ChatUI = React.memo(function ChatUI({
 
   return (
     <>
-      {/* No max-width on container — individual messages control their own width.
-            Multi-model responses use full width while normal messages stay centered. */}
       <div
         className={cn(
           "flex flex-col w-full h-full pt-4 pb-8 gap-12",
@@ -491,8 +456,6 @@ const ChatUI = React.memo(function ChatUI({
                 .map((message, offset) =>
                   renderRow(message, turn.start + offset)
                 )}
-              {/* Approval and question cards that wait for the user
-                    belong to the latest turn, inside its height. */}
               {latest && (
                 <>
                   <ToolApprovalsRegion

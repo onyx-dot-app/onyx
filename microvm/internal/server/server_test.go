@@ -75,7 +75,6 @@ func TestTypedErrorsOverUnixSocket(t *testing.T) {
 		t.Fatalf("node info: %v %v", ni, err)
 	}
 
-	// Manual drain: Create gets NODE_DRAINING before any template check.
 	d, err := c.SetDrain(ctx, &pb.SetDrainRequest{Drain: true})
 	if err != nil || d.GetDrain().GetState() != pb.DrainState_DRAIN_STATE_DRAINED || !d.GetDrain().GetManual() || d.GetDrain().GetSince() == nil {
 		t.Fatalf("set drain: %v %v", d, err)
@@ -139,7 +138,6 @@ func TestBuildTemplateAndTemplateInfo(t *testing.T) {
 		len(ti.GetKeySha256()) != 64 || len(ti.GetRootfsSha256()) != 64 || ti.GetBuiltAt() == nil {
 		t.Fatalf("response %v", r)
 	}
-	// The template was built on another CPU model: NodeInfo lists it as not compatible.
 	if ti.GetCompatible() {
 		t.Fatal("a template of another CPU model is compatible")
 	}

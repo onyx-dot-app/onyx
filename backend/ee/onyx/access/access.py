@@ -66,7 +66,6 @@ def _get_access_for_documents(
     )
     doc_id_map = {doc.id: doc for doc in documents}
 
-    # Get all sources in one batch
     doc_id_to_source_map = get_document_sources(
         db_session=db_session,
         document_ids=document_ids,
@@ -86,15 +85,11 @@ def _get_access_for_documents(
             logger.error("Document %s has no source", document_id)
             continue
 
-        # Source ACL columns only count while a live pair of the document is
-        # perm-synced. Otherwise they are stale or connector-supplied.
         is_perm_synced = any(
             access_type.is_perm_synced()
             for access_type in doc_id_to_access_types.get(document_id, set())
         )
 
-        # A censoring-only source checks access at query time, so its perm-synced
-        # documents are open at retrieval.
         perm_sync_config = get_source_perm_sync_config(source)
         is_only_censored = (
             is_perm_synced
@@ -116,7 +111,6 @@ def _get_access_for_documents(
             or any(u_group in all_public_ext_u_group_ids for u_group in ext_u_groups)
         )
 
-        # To avoid collisions of group namings between connectors, they need to be prefixed
         access_map[document_id] = DocumentAccess.build(
             user_emails=list(non_ee_access.user_emails),
             user_groups=user_group_info.get(document_id, []),

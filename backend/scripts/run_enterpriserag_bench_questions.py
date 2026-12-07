@@ -632,7 +632,6 @@ async def generate_answers(
                         print_progress()
                     return
 
-                # All attempts exhausted due to timeouts
                 async with progress_lock:
                     completed += 1
                     failed_questions.append(
@@ -654,7 +653,6 @@ async def generate_answers(
                 *(process_question(question_record) for question_record in questions)
             )
 
-            # Final newline after progress bar
             sys.stderr.write("\n")
             sys.stderr.flush()
 

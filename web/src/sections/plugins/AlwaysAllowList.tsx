@@ -40,8 +40,6 @@ export default function AlwaysAllowList({
   if (data.actions.length === 0) return null;
   const canSave = data.users_can_save_always_allow;
 
-  // A saved Allow stays selectable after the admin stops new grants, so the
-  // user can still move off it and back.
   function canPick(action: MemberAction, value: PolicyValue): boolean {
     if (value !== "allow") return true;
     return (
@@ -86,8 +84,6 @@ export default function AlwaysAllowList({
     void save(
       Object.fromEntries(
         runnable
-          // Rewriting a saved Allow fails once the admin stops new grants;
-          // an Ask that only follows the admin is still saved as the user's.
           .filter(
             (action) => canPick(action, value) && action.user_policy !== value
           )
@@ -101,7 +97,6 @@ export default function AlwaysAllowList({
       title={t("title")}
       action={
         runnable.length > 0 && (
-          // Inset like the rows of the card, so its edge lines up with theirs.
           <div className="pe-[calc(1rem+1px)]">
             <Section
               flexDirection="row"
@@ -157,7 +152,6 @@ export default function AlwaysAllowList({
                       canAllow={canPick(action, "allow")}
                       disabled={saving}
                       onChange={(value) => {
-                        // A saved choice can fail to save again.
                         if (value !== action.user_policy)
                           void save({ [action.key]: value });
                       }}

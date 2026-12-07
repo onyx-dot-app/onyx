@@ -50,7 +50,6 @@ static EXIT_CODE: AtomicI32 = AtomicI32::new(0);
 #[cfg(target_os = "macos")]
 fn exit_now(app: &tauri::AppHandle) -> ! {
     aonyx::save_pending_position(app);
-    // Removes the tray icon and releases resources such as the single-instance socket.
     app.cleanup_before_exit();
     let code = EXIT_CODE.load(Ordering::SeqCst);
     if code == tauri::RESTART_EXIT_CODE {
@@ -90,7 +89,6 @@ fn init_logging(app: &tauri::AppHandle) {
         .rotation_strategy(RotationStrategy::KeepSome(4));
     #[cfg(debug_assertions)]
     let builder = builder.target(Target::new(TargetKind::Stderr));
-    // Only the logger: the plugin's commands stay unregistered.
     match builder.split(app) {
         Ok((_plugin, level, logger)) => {
             if let Err(e) = tauri_plugin_log::attach_logger(level, logger) {
@@ -134,7 +132,6 @@ fn legacy_link_handler(
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn runs_onyx(exec: &str) -> bool {
     let mut exec = exec.trim_start();
-    // `env NAME=value ... program`, as `handler_exec` writes it.
     if let Some(rest) = exec.strip_prefix("env ") {
         exec = rest.trim_start();
         while let Some((word, rest)) = exec.split_once(' ') {
@@ -278,8 +275,6 @@ fn handler_exec(program: &str, extract_and_run: bool) -> String {
         let mut quoted = String::from("\"");
         for c in program.chars() {
             match c {
-                // Escaped inside quotes, then the backslash itself is escaped
-                // again because the value is a desktop-file string.
                 '"' | '`' | '$' => {
                     quoted.push_str("\\\\");
                     quoted.push(c);
@@ -380,8 +375,6 @@ fn register_links(app: &tauri::AppHandle) {
         register_runtime_handler(app, &program);
         return;
     }
-    // Removes a handler that earlier versions wrote for this install. The
-    // plugin only takes onyx:// out of the file; an unused file is deleted.
     let handler = app
         .path()
         .data_dir()
@@ -398,13 +391,9 @@ fn register_links(app: &tauri::AppHandle) {
             Err(e) => log::warn!("could not read the old onyx:// link handler: {e}"),
         }
     }
-    // Also drops the handler's default and refreshes the MIME cache.
     if let Err(e) = app.deep_link().unregister("onyx") {
         log::warn!("could not remove the old onyx:// link handler: {e}");
     }
-    // The package's desktop file only offers onyx://; another app (the
-    // earlier desktop app) can still be the default, and it rejects these
-    // sign-in links.
     let Some(product_name) = app.config().product_name.as_deref() else {
         return;
     };
@@ -422,8 +411,6 @@ fn register_links(app: &tauri::AppHandle) {
 fn main() {
     #[cfg(windows)]
     notify::pass_on_foreground();
-    // The tray title (StatusNotifierItem) uses this name. WM_CLASS, and so
-    // the desktop file match, uses the program name: the binary name.
     #[cfg(target_os = "linux")]
     gtk::glib::set_application_name("Onyx");
     let context = tauri::generate_context!();
@@ -433,7 +420,6 @@ fn main() {
         // Must come first: a second launch (or an onyx:// link that starts
         // the app) hands its URL to the running instance and exits.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            // A clicked answer toast shows the launcher (notify.rs), not the main window.
             #[cfg(windows)]
             if _args.iter().any(|arg| notify::is_answer_link(arg)) {
                 return;
@@ -490,7 +476,6 @@ fn main() {
             app.on_menu_event(|app, event| menu::handle(app, event.id().as_ref()));
             #[cfg(target_os = "macos")]
             menu::build_tray(handle)?;
-            // The app keeps running without a tray; a second launch shows it.
             #[cfg(not(target_os = "macos"))]
             if let Err(e) = menu::build_tray(handle) {
                 log::error!("could not create the tray icon: {e}");
@@ -507,9 +492,6 @@ fn main() {
 
             {
                 use tauri_plugin_deep_link::DeepLinkExt;
-                // The NSIS and MSI installers register onyx:// for all users;
-                // a per-user entry would override it. Dev builds need it at
-                // runtime.
                 #[cfg(all(target_os = "windows", debug_assertions))]
                 if let Err(e) = app.deep_link().register_all() {
                     log::warn!("could not register onyx:// links: {e}");
@@ -578,19 +560,14 @@ fn main() {
         // the event loop.
         RunEvent::Ready => {
             windows::route(app);
-            // Showing a panel during setup, before AppKit has finished
-            // launching, raises an exception.
             aonyx::restore(app);
         }
-        // Closing the last window keeps the app in the tray; Quit passes an exit code.
         RunEvent::ExitRequested {
             api, code: None, ..
         } => api.prevent_exit(),
         RunEvent::ExitRequested {
             code: Some(code), ..
         } => EXIT_CODE.store(code, Ordering::SeqCst),
-        // Every quit ends here: the Quit menu item, a Dock or Apple Event
-        // quit, `app.exit` and a restart from another thread.
         #[cfg(target_os = "macos")]
         RunEvent::Exit => exit_now(app),
         #[cfg(target_os = "macos")]
@@ -691,7 +668,6 @@ mod tests {
             true,
             true
         ));
-        // A dev build without FUSE is not an AppImage.
         assert!(!runs_extracted(false, None, false, false));
     }
 
@@ -710,7 +686,6 @@ mod tests {
 
     #[test]
     fn the_handler_exec_line_works_with_xdg_open() {
-        // No reserved character: unquoted, so xdg-open's generic path runs it.
         assert_eq!(
             handler_exec("/home/a/Onyx_0.1.0+12_amd64.AppImage", false),
             "/home/a/Onyx_0.1.0+12_amd64.AppImage %u"
@@ -719,7 +694,6 @@ mod tests {
             handler_exec("/home/a/Onyx.AppImage", true),
             "env APPIMAGE_EXTRACT_AND_RUN=1 /home/a/Onyx.AppImage %u"
         );
-        // Reserved characters: quoted and escaped per the Desktop Entry spec.
         assert_eq!(
             handler_exec("/home/a b/My Apps/Onyx.AppImage", false),
             r#""/home/a b/My Apps/Onyx.AppImage" %u"#
@@ -728,7 +702,6 @@ mod tests {
             handler_exec(r#"/home/a/x"$`\y 100%.AppImage"#, false),
             r#""/home/a/x\\"\\$\\`\\\\y 100%%.AppImage" %u"#
         );
-        // The cleanup still knows the file it writes.
         assert!(runs_onyx(&handler_exec("/home/a/Onyx.AppImage", true)));
         assert!(runs_onyx(&handler_exec("/home/a b/Onyx.AppImage", false)));
     }
@@ -737,13 +710,11 @@ mod tests {
     fn only_the_plugins_onyx_handler_is_deleted() {
         let written = "[Desktop Entry]\nType=Application\nName=onyx\nExec=\"/usr/bin/onyx\" %u\nTerminal=false\nMimeType=x-scheme-handler/onyx;\nNoDisplay=true\n";
         assert!(is_onyx_link_handler(written));
-        // The plugin's unregister leaves the file without its MIME type.
         let emptied = written.replace("MimeType=x-scheme-handler/onyx;\n", "MimeType=\n");
         assert!(is_onyx_link_handler(&emptied));
         assert!(is_onyx_link_handler(
             &written.replace("\"/usr/bin/onyx\"", "\"/home/a/Onyx.AppImage\"")
         ));
-        // A file someone changed to do more is kept.
         assert!(!is_onyx_link_handler(&written.replace(
             "x-scheme-handler/onyx;",
             "x-scheme-handler/onyx;text/html;"
@@ -753,7 +724,6 @@ mod tests {
         ));
         assert!(!is_onyx_link_handler(&written.replace(" %u", "")));
         assert!(!is_onyx_link_handler(""));
-        // A hidden onyx:// entry of another program is kept.
         assert!(!is_onyx_link_handler(
             &written.replace("\"/usr/bin/onyx\"", "/usr/bin/other-app")
         ));

@@ -7,32 +7,13 @@ import {
   isDesktopOAuthCallback,
 } from "@/lib/oauth/desktopCallback";
 
-// Route prefixes that never allow anonymous access, so we fast-fail at the edge
-// when no auth cookie is present. "/app" is intentionally excluded: it allows
-// anonymous access via a runtime (Redis-backed) setting the edge can't read from
-// cookies, so it's gated server-side by requireAuth() in
-// web/src/app/app/layout.tsx instead.
 const PROTECTED_ROUTES = ["/admin", "/agents", "/connector"];
 
-// Public route prefixes (no authentication required)
 const PUBLIC_ROUTES = ["/auth", "/anonymous", "/_next", "/api"];
 
-// The CSP is emitted here, not in next.config.js `headers()` (which is baked
-// into the build), so WEB_FRAME_PROTECTION_ENABLED is read at runtime and
-// applies on restart without a rebuild.
-//
-// frame-ancestors controls who may embed Onyx in an <iframe>. On by default;
-// WEB_FRAME_PROTECTION_ENABLED=false drops it so any origin may frame Onyx.
-// chrome-extension:/moz-extension: are app-wide (the extension iframes every
-// route, not just /nrf) and cover both Chromium and Firefox builds.
-// X-Frame-Options is omitted: it can't express the extension allowance and
-// modern browsers honor frame-ancestors.
 const frameProtectionEnabled =
   process.env.WEB_FRAME_PROTECTION_ENABLED?.toLowerCase() !== "false";
 
-// Strict CSP (default-src/script-src/connect-src/etc. directives). Off by
-// default while the allowlist is validated against real deployments; enable
-// with WEB_STRICT_CSP_ENABLED=true (runtime, no rebuild needed).
 const strictCspEnabled =
   process.env.WEB_STRICT_CSP_ENABLED?.toLowerCase() === "true";
 
@@ -50,8 +31,6 @@ const sentryConnectSrc = (() => {
   }
 })();
 
-// NEXT_PUBLIC_* and NODE_ENV are inlined at build, so this stays build-time —
-// only the frame-ancestors flag above is runtime.
 const upgradeInsecureRequests =
   process.env.NEXT_PUBLIC_CLOUD_ENABLED === "true" &&
   process.env.NODE_ENV !== "development";
@@ -75,16 +54,11 @@ const CSP_HEADER = [
   strictCspEnabled
     ? "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com;"
     : "",
-  // The Sentry origin (when configured) is derived from the DSN above.
   strictCspEnabled
     ? `connect-src 'self'${sentryConnectSrc ? ` ${sentryConnectSrc}` : ""};`
     : "",
-  // img-src stays broad: chat markdown and connector content render remote
-  // images.
   strictCspEnabled ? "img-src 'self' data: blob: https:;" : "",
   strictCspEnabled ? "media-src 'self' blob: data:;" : "",
-  // worker-src blob: covers pdf.js-style workers and the PostHog session
-  // recorder.
   strictCspEnabled ? "worker-src 'self' blob:;" : "",
   strictCspEnabled ? "frame-src 'self';" : "",
 ]
@@ -99,7 +73,6 @@ export const config = {
   matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
 };
 
-// Enterprise Edition specific routes (ONLY these get /ee rewriting)
 const EE_ROUTES = [
   "/admin/groups",
   "/admin/performance/usage",
@@ -129,9 +102,6 @@ export async function proxy(request: NextRequest) {
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set(ORIGINAL_PATH_HEADER, pathWithQuery);
 
-  // A desktop-started OAuth callback goes back to the app, which holds the
-  // session. Serve the handoff page ahead of any auth gate; the URL stays the
-  // same, so the page builds the onyx:// link from it.
   if (
     isDesktopOAuthCallback(pathname, request.nextUrl.searchParams.get("state"))
   ) {
@@ -140,8 +110,6 @@ export async function proxy(request: NextRequest) {
     );
   }
 
-  // Auth Check: Fast-fail at edge if no cookie (defense in depth)
-  // Note: Layouts still do full verification (token validity, roles, etc.)
   const isProtectedRoute = PROTECTED_ROUTES.some((route) =>
     pathname.startsWith(route)
   );
@@ -160,8 +128,6 @@ export async function proxy(request: NextRequest) {
     }
   }
 
-  // Enterprise Edition: Rewrite EE-specific routes to /ee prefix. The /ee
-  // layout turns away a deployment whose license does not cover them.
   if (EE_ROUTES.some((route) => pathname.startsWith(route))) {
     const newUrl = new URL(`/ee${pathname}`, request.url);
     return withSecurityHeaders(

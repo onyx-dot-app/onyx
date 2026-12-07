@@ -51,8 +51,6 @@ def test_deadlines_apply_to_sentinel_direct_and_async_connections() -> None:
         stack.enter_context(
             patch.object(redis_pool, "REDIS_SOCKET_TIMEOUT_KWARGS", _DEADLINES)
         )
-        # The sentinel nodes get the deadlines too: a hung sentinel would
-        # otherwise stall master discovery on every new connection.
         for kwargs in _every_connection_kwargs(stack):
             assert kwargs["socket_timeout"] == 30.0
             assert kwargs["socket_connect_timeout"] == 10.0

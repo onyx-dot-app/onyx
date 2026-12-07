@@ -5,7 +5,6 @@ from functools import cache
 
 @cache
 def _known_timezones() -> frozenset[str]:
-    # The first call reads the time zone database.
     return frozenset(zoneinfo.available_timezones())
 
 

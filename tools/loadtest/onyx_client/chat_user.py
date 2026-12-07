@@ -38,24 +38,13 @@ class OnyxChatUser(HttpUser):
     abstract = True
 
     scenario_prefix: str = "chat"
-    # Model name sent as llm_override (mock knobs ride in the name). None =
-    # persona default. Requires ONYX_LLM_PROVIDER when the target provider
-    # is not the deployment default.
     mock_model: str | None = None
     deep_research: bool = False
 
-    # >1 keeps one session alive for N turns, chaining parent_message_id so
-    # history grows; 1 (default) = a fresh session per turn.
     max_session_turns: int = env_int("ONYX_SESSION_TURNS", 1)
 
-    # Per-message size in chars (ONYX_MSG_CHARS overrides). 0 = the short
-    # default questions. Scenarios that need history to grow fast (compression)
-    # raise this default; larger messages cross the summarization threshold in
-    # fewer turns.
     default_msg_chars: int = 0
 
-    # If set to a milestone name, drop the stream the instant it arrives
-    # (client disconnect). Recorded as <prefix>:disconnected, not a failure.
     disconnect_after_milestone: str | None = None
 
     def wait_time(self) -> float:
@@ -66,8 +55,6 @@ class OnyxChatUser(HttpUser):
             self.turn_index,
         )
 
-    # Read timeout is between chunks, not total; chat_heartbeat keepalives in
-    # the stream mean a healthy turn never goes silent this long.
     stream_read_timeout: float = env_float("ONYX_STREAM_READ_TIMEOUT", 180.0)
 
     def on_start(self) -> None:
@@ -76,9 +63,6 @@ class OnyxChatUser(HttpUser):
             raise RuntimeError("ONYX_API_KEY env var is required")
         self.client.headers["Authorization"] = f"Bearer {api_key}"
 
-        # When LOCUST_HOST points at an internal Service (to bypass an external
-        # ALB/WAF rate limit for high-rps runs), set ONYX_HOST_HEADER to the
-        # real domain so the in-cluster nginx routes by Host as usual.
         host_header = os.environ.get("ONYX_HOST_HEADER")
         if host_header:
             self.client.headers["Host"] = host_header
@@ -97,9 +81,6 @@ class OnyxChatUser(HttpUser):
             if msg_chars > 0
             else load_messages()
         )
-        # Stagger users through the corpus. Starting everyone at 0 would have
-        # the whole fleet asking the same question at the same moment, which
-        # restores the cache-hit problem a large corpus is meant to avoid.
         runner = self.environment.runner
         worker_index = runner.worker_index if isinstance(runner, WorkerRunner) else 0
         self.schedule_seed = user_seed(
@@ -110,13 +91,10 @@ class OnyxChatUser(HttpUser):
         self.message_order = question_order(len(self.messages), self.schedule_seed)
         self.turn_index = 0
 
-        # Multi-turn session state (only used when max_session_turns > 1).
         self._session_id: str | None = None
         self._parent_message_id: int | None = None
         self._session_turn: int = 0
 
-        # File attachments to include on every turn (populated by scenarios
-        # that exercise the file path; empty for plain chat).
         self.file_descriptors: list[dict[str, Any]] = []
         self.setup_files()
         stagger = env_float("ONYX_START_STAGGER_SECONDS", 15.0)
@@ -141,8 +119,6 @@ class OnyxChatUser(HttpUser):
                 return None
             session_id = response.json().get("chat_session_id")
             if not isinstance(session_id, str) or not session_id:
-                # A 200 with no id would otherwise be counted a success while
-                # silently dropping the turn — fail it explicitly instead.
                 response.failure("create-chat-session: missing chat_session_id")
                 return None
             response.success()
@@ -180,8 +156,6 @@ class OnyxChatUser(HttpUser):
             if self._parent_message_id is not None:
                 payload["parent_message_id"] = self._parent_message_id
         else:
-            # Omitting chat_session_id auto-creates a session with the
-            # default persona (SendMessageRequest validator).
             payload["chat_session_info"] = {
                 "description": f"loadtest-{uuid.uuid4().hex[:8]}",
             }
@@ -201,8 +175,6 @@ class OnyxChatUser(HttpUser):
         )
         counts.active += 1
         counts.started += 1
-        # Stream counts are added when the turn ends, so every count is of
-        # finished turns.
         analyzer = ChatStreamAnalyzer()
         try:
             self._chat_turn(analyzer)
@@ -232,8 +204,6 @@ class OnyxChatUser(HttpUser):
             self._fire("total_turn", setup_start, exception=exc)
             return
 
-        # In a multi-turn session, total_turn is also reported by the turn's
-        # range of session turns, so latency growth over a session shows.
         session_turn = (
             workload_metrics.turn_range(self._session_turn + 1)
             if self.max_session_turns > 1
@@ -269,8 +239,6 @@ class OnyxChatUser(HttpUser):
                             f"HTTP {response.status_code}: {response.text[:200]}"
                         )
                     )
-                    # Abandon a multi-turn session that just errored so the
-                    # next turn starts fresh rather than reusing a bad session.
                     self._session_id = None
                     return
 
@@ -282,20 +250,16 @@ class OnyxChatUser(HttpUser):
                             break
                     if disconnected:
                         break
-                # On disconnect, exiting the `with` unconsumed closes the
-                # socket so the server sees the client drop; the sample is ok.
                 response.success()
         except Exception as exc:
             fire_turn(exception=exc)
-            self._session_id = None  # don't reuse a session after a failure
+            self._session_id = None
             return
 
         if disconnected:
             self._fire(
                 "disconnected", start, response_length=analyzer.summary.answer_chars
             )
-            # A mid-stream disconnect abandons this conversation; the next turn
-            # starts a fresh session.
             self._session_id = None
             return
 

@@ -22,12 +22,12 @@ def test_valid_built_in_skill_id_constructs_cleanly() -> None:
 @pytest.mark.parametrize(
     "bad",
     [
-        "Pptx",  # uppercase
-        "pptx skill",  # whitespace
+        "Pptx",
+        "pptx skill",
         "-leading-dash",
         "trailing_underscore_",
         "has.dot",
-        "x" * 65,  # too long
+        "x" * 65,
         "",
     ],
 )

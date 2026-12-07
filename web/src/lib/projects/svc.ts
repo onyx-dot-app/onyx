@@ -48,8 +48,6 @@ export function isUploadCancelled(error: unknown): boolean {
 export function uploadFiles(
   files: File[],
   projectId?: number | null,
-  // The temporary ID of each file, in order; the server returns each with
-  // its file.
   tempIds?: string[],
   incognitoSessionId?: string | null,
   options: UploadFilesOptions = {}
@@ -59,7 +57,6 @@ export function uploadFiles(
   if (projectId !== undefined && projectId !== null) {
     formData.append("project_id", String(projectId));
   }
-  // Names the session before it exists, so the server owns the privacy call.
   if (incognitoSessionId) {
     formData.append("incognito_session_id", incognitoSessionId);
   }

@@ -40,7 +40,6 @@ func oneVM() []VM {
 	}}
 }
 
-// decode checks the token signature and returns its header and claims.
 func decode(s *relay.Signer, token string) (tokenHeader, map[string]any, bool) {
 	var h tokenHeader
 	var c map[string]any
@@ -374,7 +373,6 @@ func TestRunObservesEachResult(t *testing.T) {
 	r, _ := newReporter(t, rec, ready)
 	results := make(chan error, 64)
 	r.Observe = func(err error) {
-		// Never block Run: only the first results are checked.
 		select {
 		case results <- err:
 		default:

@@ -69,7 +69,6 @@ export function ScheduledTaskToolRenderer({
   const navigation = useNavigation();
   const timeFormat = useScheduledTaskFormat();
   const call = readCustomToolCall(packets);
-  // The result data is a JSON string; a malformed one shows no tasks.
   const { kind, tasks, deletedId, hasResult } = useMemo(() => {
     let kind: ScheduleToolKind = "list";
     let data: JsonValue | undefined = undefined;
@@ -125,8 +124,6 @@ export function ScheduledTaskToolRenderer({
     if (call.isComplete) onComplete();
   }, [call.isComplete, onComplete]);
 
-  // A call whose approval did not pass never ran, and a call that a Stop
-  // ended before its result has no result.
   const phase: Phase = call.isComplete
     ? call.failed
       ? "failed"
@@ -137,7 +134,6 @@ export function ScheduledTaskToolRenderer({
       ? "canceled"
       : "running";
 
-  // A change to a task refreshes the task list and pages once per result.
   const changedIds =
     phase !== "done" || kind === "list"
       ? ""

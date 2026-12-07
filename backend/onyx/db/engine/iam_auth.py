@@ -85,7 +85,6 @@ def make_provide_iam_token_async(host: str, port: str, user: str) -> Any:
     return _provide
 
 
-# The default engine's handler: the general one bound to the global coordinates.
 provide_iam_token = make_provide_iam_token(POSTGRES_HOST, POSTGRES_PORT, POSTGRES_USER)
 
 

@@ -89,11 +89,9 @@ def test_listed_targets_convert_without_reindex() -> None:
         f"file-{i}" for i in range(20)
     )
     first_readers = {emails[0] for _, emails in calls}
-    # Reads spread over more than one user.
     assert len(first_readers) > 1
     for _, emails in calls:
         assert set(emails) == {*readers, "lister@example.com", "admin@example.com"}
-        # The listing user, then the admin, are the last fallbacks.
         assert emails[-2:] == ["lister@example.com", "admin@example.com"]
 
 
@@ -347,7 +345,6 @@ def test_permissions_given_only_by_id_are_read_as_a_user_who_can() -> None:
 
     assert [type(r) for r in results] == [Document]
     assert converted[0]["permissions"] == _PERMISSIONS
-    # The listing user is asked first.
     assert (
         ops.list_file_permissions.call_args_list[0].kwargs["user_email"]
         == "lister@example.com"

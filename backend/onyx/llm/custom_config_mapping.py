@@ -37,9 +37,6 @@ from onyx.llm.well_known_providers.constants import (
     VERTEX_PROJECT_KWARG,
 )
 
-# Shared by BEDROCK and BEDROCK_CONVERSE: both authenticate through LiteLLM's
-# BaseAWSLLM, which accepts these params and prefers `api_key` as the Bedrock
-# bearer token over the AWS_BEARER_TOKEN_BEDROCK env var.
 _BEDROCK_CUSTOM_CONFIG_KWARGS: dict[str, str] = {
     AWS_REGION_NAME_KWARG: AWS_REGION_NAME_KWARG,
     AWS_REGION_NAME_KWARG_ENV_VAR_FORMAT: AWS_REGION_NAME_KWARG,
@@ -50,14 +47,10 @@ _BEDROCK_CUSTOM_CONFIG_KWARGS: dict[str, str] = {
     AWS_SECRET_ACCESS_KEY_KWARG_ENV_VAR_FORMAT: AWS_SECRET_ACCESS_KEY_KWARG,
     AWS_SESSION_TOKEN_KWARG: AWS_SESSION_TOKEN_KWARG,
     AWS_SESSION_TOKEN_KWARG_ENV_VAR_FORMAT: AWS_SESSION_TOKEN_KWARG,
-    # Uppercase only: the modal reads and writes only these spellings.
     AWS_ROLE_NAME_KWARG_ENV_VAR_FORMAT: AWS_ROLE_NAME_KWARG,
     AWS_EXTERNAL_ID_KWARG_ENV_VAR_FORMAT: AWS_EXTERNAL_ID_KWARG,
 }
 
-# custom_config key -> litellm.completion kwarg, per provider. Both the kwarg
-# spelling and the env-var spelling map to the same kwarg; when a config
-# carries both, the later key in the dict wins (historical behavior).
 _PROVIDER_CUSTOM_CONFIG_KWARGS: dict[str, dict[str, str]] = {
     LlmProviderNames.BEDROCK: _BEDROCK_CUSTOM_CONFIG_KWARGS,
     LlmProviderNames.BEDROCK_CONVERSE: _BEDROCK_CUSTOM_CONFIG_KWARGS,
@@ -68,7 +61,6 @@ _PROVIDER_CUSTOM_CONFIG_KWARGS: dict[str, dict[str, str]] = {
     },
 }
 
-# UI form state stored in custom_config; exempt from validation, env injection, and drop warnings.
 UI_ONLY_CONFIG_KEYS = frozenset({"BEDROCK_AUTH_METHOD"}) | SURFACE_SELECTION_CONFIG_KEYS
 
 
@@ -106,8 +98,6 @@ def _map_vertex_config(custom_config: dict[str, str]) -> CustomConfigMapping:
             VERTEX_CREDENTIALS_FILE_KWARG_ENV_VAR_FORMAT,
         ):
             consumed.add(key)
-            # In Workload Identity mode, omit vertex_credentials so LiteLLM
-            # falls back to google.auth.default() (the GKE metadata server).
             if not workload_identity:
                 kwargs[VERTEX_CREDENTIALS_FILE_KWARG] = value
         elif key in (VERTEX_LOCATION_KWARG, VERTEX_PROJECT_KWARG):
@@ -134,8 +124,6 @@ def map_custom_config_to_model_kwargs(
     if not custom_config:
         return CustomConfigMapping(model_kwargs={}, consumed_keys=frozenset())
 
-    # Vertex AI authenticates via service-account credentials or workload
-    # identity, never a bare API key, so it skips the generic matcher below.
     if model_provider == LlmProviderNames.VERTEX_AI:
         return _map_vertex_config(custom_config)
 
@@ -156,7 +144,6 @@ def map_custom_config_to_model_kwargs(
         key_normalized = _normalize_key(key)
         if key_normalized == f"{provider_normalized}APIKEY":
             consumed.add(key)
-            # A blank alias is unset, as saving drops it, so a later alias applies.
             if value and not api_key and "api_key" not in kwargs:
                 kwargs["api_key"] = value
         elif key_normalized == f"{provider_normalized}APIBASE":

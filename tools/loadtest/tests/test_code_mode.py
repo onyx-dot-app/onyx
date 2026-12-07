@@ -156,7 +156,6 @@ def test_code_mode_searches_match_direct_mode_for_each_seed(
         ]
         assert code == direct
         plans.add(json.dumps(direct))
-    # The seed changes the plan, so equal plans show that code mode reads it.
     assert len(plans) > 1
 
 
@@ -284,7 +283,6 @@ def test_citations_read_only_program_output_lines() -> None:
     )
     assert citation_ids(text) == {5, 105}
     assert citation_ids("[5] Title without an execution header") == set()
-    # Prose-only JSON results stay ignored in direct mode.
     assert citation_ids('{"results": [{"content": "[3] x"}]}') == set()
 
 

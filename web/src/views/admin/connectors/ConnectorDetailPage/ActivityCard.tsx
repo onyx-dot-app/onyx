@@ -68,7 +68,6 @@ import {
   runWarnings,
 } from "@/views/admin/connectors/ConnectorDetailPage/RunRow";
 
-// A Badge is clickable only with an onClick, and the popover trigger around it handles the click.
 const NOOP = () => {};
 
 interface SectionStyle {
@@ -375,11 +374,7 @@ export default function ActivityCard({
   const frameRef = useRef<HTMLDivElement>(null);
   const traceChipRef = useRef<HTMLButtonElement>(null);
   const [traceAnchor, setTraceAnchor] = useState<CSSProperties>();
-  // A popover hangs from a span, not from its pill: below, a span covering
-  // the card; beside, the trace's line at the side panel's edge. It sits
-  // after the trigger in each popover so its ref registers last and stays the anchor.
   function anchorFor(at: PopoverPlacement, beside?: CSSProperties) {
-    // Without a measured line a beside popover hangs from its pill.
     if (at === "beside" && beside === undefined) return null;
     return (
       <Popover.Anchor asChild>
@@ -409,7 +404,6 @@ export default function ActivityCard({
   }, [focused, focusRequest]);
   const selected = openPopover !== null;
   const traceBeside = openPopover === "trace" && placement.trace === "beside";
-  // Measured on open, when a resize moves the trace beside, and while beside whenever the card resizes, since a polled run can reword its message and move the chip.
   useLayoutEffect(() => {
     if (!traceBeside) return;
     const measure = () =>
@@ -429,7 +423,6 @@ export default function ActivityCard({
     reportPanelOpen(true);
     return () => reportPanelOpen(false);
   }, [selected]);
-  // Reported from the hover state, so a card that unmounts under the pointer (resolved out of its feed) still ends its hover.
   const reportHover = useEffectEvent((on: boolean) => onHoverChange?.(on));
   useEffect(() => {
     if (!hovered) return;
@@ -451,13 +444,11 @@ export default function ActivityCard({
   const openable = sectionResolves(section);
   const openDocs =
     run.kind === "indexing" ? run.attempt.open_doc_error_count : 0;
-  // Only an index run resolves while running, since other kinds count failures without a time and the server refuses them until they finish.
   const resolvesRun =
     openable &&
     !closed &&
     canResolveRuns &&
     (!active || run.kind === "indexing");
-  // A run still going can fail the same documents again, so only a finished one retries them.
   const retriesDocs =
     openable && !closed && !active && canResolve && openDocs > 0;
   const showsActions = resolvesRun || retriesDocs;
@@ -465,7 +456,6 @@ export default function ActivityCard({
   const revealed = hovered || focusWithin || selected;
   const edged = hovered || selected || outlined;
   const lifted = selected || focused;
-  // A popover that unmounts never reports its close, so the card would stay selected. Only a checks run can lose its list: index and group sync counts never drop.
   const openGone =
     openPopover === "trace"
       ? trace === null
@@ -476,7 +466,6 @@ export default function ActivityCard({
   }, [openGone]);
   const mutedColor = closed ? "text-02" : "text-03";
 
-  // A failure, superseded or not, titles with the error's first sentence and describes with the rest. A run with errors reports what it still did.
   let description: string | null = null;
   let title = t(`title.${run.kind}.${state}`);
   if (section === "failures") {
@@ -499,7 +488,6 @@ export default function ActivityCard({
   const chipIconColor = closed ? undefined : "warning";
   const ClosedIcon = superseded ? SvgHistory : SvgCheckSquare;
 
-  // A pruning run records how many documents failed, not which, so its chip opens nothing.
   function entityPopover(kind: EntityKind): React.ReactNode | null {
     switch (run.kind) {
       case "indexing":
@@ -567,7 +555,6 @@ export default function ActivityCard({
     </Button>
   );
 
-  // The outline draws the edge inside the card, so hovering does not shift the list.
   return (
     <Section
       ref={rootRef}
@@ -657,113 +644,110 @@ export default function ActivityCard({
               </Section>
             </Section>
           </Section>
-          {openable &&
-            (hasChips || showsActions || closed) && (
-              // A card with no chips shows its footer only with its actions, so it draws no empty band. Clipped, the actions stay in the tab order.
+          {openable && (hasChips || showsActions || closed) && (
+            <Section
+              alignItems="stretch"
+              height="fit"
+              className={cn(
+                !hasChips &&
+                  !closed &&
+                  !revealed &&
+                  "max-h-0 overflow-hidden no-hover:max-h-none"
+              )}
+            >
               <Section
-                alignItems="stretch"
+                flexDirection="row"
+                justifyContent="between"
+                gap={1}
+                padding={0.5}
                 height="fit"
-                className={cn(
-                  !hasChips &&
-                    !closed &&
-                    !revealed &&
-                    "max-h-0 overflow-hidden no-hover:max-h-none"
-                )}
               >
                 <Section
                   flexDirection="row"
-                  justifyContent="between"
+                  justifyContent="start"
                   gap={1}
-                  padding={0.5}
                   height="fit"
+                  className={cn("min-w-0 flex-1", closed && "opacity-60")}
+                  wrap
                 >
+                  {trace !== null && (
+                    <PopoverChip
+                      icon={SvgTextLines}
+                      ref={traceChipRef}
+                      title={t("tags.stackTrace")}
+                      anchor={anchorFor(placement.trace, traceAnchor)}
+                      open={openPopover === "trace"}
+                      onOpenChange={togglePopover("trace")}
+                      popover={
+                        <StackTracePopoverContent
+                          runId={run.attempt.id}
+                          trace={trace}
+                          placement={placement.trace}
+                        />
+                      }
+                    />
+                  )}
+                  {chips.map((chip) => (
+                    <PopoverChip
+                      key={chip.kind}
+                      icon={ENTITY_CHIP_ICONS[chip.kind]}
+                      iconColor={chipIconColor}
+                      title={t(entityLabelKey(run, chip.kind), {
+                        count: chip.count,
+                      })}
+                      anchor={anchorFor(
+                        run.kind === "checks"
+                          ? placement.checks
+                          : placement.docs
+                      )}
+                      open={openPopover === chip.kind}
+                      onOpenChange={togglePopover(chip.kind)}
+                      popover={entityPopover(chip.kind)}
+                    />
+                  ))}
+                </Section>
+                {closed ? (
                   <Section
                     flexDirection="row"
-                    justifyContent="start"
-                    gap={1}
+                    gap={0.5}
+                    width="fit"
                     height="fit"
-                    className={cn("min-w-0 flex-1", closed && "opacity-60")}
-                    wrap
                   >
-                    {trace !== null && (
-                      <PopoverChip
-                        icon={SvgTextLines}
-                        ref={traceChipRef}
-                        title={t("tags.stackTrace")}
-                        anchor={anchorFor(placement.trace, traceAnchor)}
-                        open={openPopover === "trace"}
-                        onOpenChange={togglePopover("trace")}
-                        popover={
-                          <StackTracePopoverContent
-                            runId={run.attempt.id}
-                            trace={trace}
-                            placement={placement.trace}
-                          />
-                        }
-                      />
-                    )}
-                    {chips.map((chip) => (
-                      <PopoverChip
-                        key={chip.kind}
-                        icon={ENTITY_CHIP_ICONS[chip.kind]}
-                        iconColor={chipIconColor}
-                        title={t(entityLabelKey(run, chip.kind), {
-                          count: chip.count,
-                        })}
-                        anchor={anchorFor(
-                          run.kind === "checks"
-                            ? placement.checks
-                            : placement.docs
-                        )}
-                        open={openPopover === chip.kind}
-                        onOpenChange={togglePopover(chip.kind)}
-                        popover={entityPopover(chip.kind)}
-                      />
-                    ))}
+                    <Text font="secondary-action" color="text-03">
+                      {t(superseded ? "tags.superseded" : "tags.resolved")}
+                    </Text>
+                    <ClosedIcon size={16} className="stroke-text-03" />
                   </Section>
-                  {closed ? (
+                ) : (
+                  showsActions && (
                     <Section
                       flexDirection="row"
                       gap={0.5}
                       width="fit"
                       height="fit"
+                      className={cn(
+                        "transition-opacity no-hover:opacity-100",
+                        !revealed && "opacity-0"
+                      )}
                     >
-                      <Text font="secondary-action" color="text-03">
-                        {t(superseded ? "tags.superseded" : "tags.resolved")}
-                      </Text>
-                      <ClosedIcon size={16} className="stroke-text-03" />
+                      {retriesDocs && (
+                        <Button
+                          rightIcon={SvgRefreshCw}
+                          prominence="internal"
+                          size="sm"
+                          disabled={resolving}
+                          onClick={() => onResolve(null)}
+                        >
+                          {t("actions.retryDocs")}
+                        </Button>
+                      )}
+                      {resolvesRun && resolveButton}
                     </Section>
-                  ) : (
-                    showsActions && (
-                      // Only on hover, focus or an open pill, so an open list reads as its runs. Opacity keeps them in the tab order.
-                      <Section
-                        flexDirection="row"
-                        gap={0.5}
-                        width="fit"
-                        height="fit"
-                        className={cn(
-                          "transition-opacity no-hover:opacity-100",
-                          !revealed && "opacity-0"
-                        )}
-                      >
-                        {retriesDocs && (
-                          <Button
-                            rightIcon={SvgRefreshCw}
-                            prominence="internal"
-                            size="sm"
-                            disabled={resolving}
-                            onClick={() => onResolve(null)}
-                          >
-                            {t("actions.retryDocs")}
-                          </Button>
-                        )}
-                        {resolvesRun && resolveButton}
-                      </Section>
-                    )
-                  )}
-                </Section>
+                  )
+                )}
               </Section>
-            )}
+            </Section>
+          )}
         </Section>
       </Card>
     </Section>
@@ -813,7 +797,6 @@ function ActivityIdentity({
     );
   }
   const KindIcon = runKindIcon(run);
-  // The kind shrinks before the timestamp, so a long label truncates.
   return (
     <Section
       flexDirection="row"

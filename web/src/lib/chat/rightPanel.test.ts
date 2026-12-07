@@ -19,7 +19,6 @@ function apply(...actions: ChatRightPanelAction[]): ChatRightPanelState {
   return actions.reduce(rightPanelReducer, INITIAL_RIGHT_PANEL);
 }
 
-// Version `version` of artifact `artifactId`
 function file(artifactId: string, version = 1): PublishedFile {
   return {
     file_id: version === 1 ? artifactId : `${artifactId}-v${version}`,
@@ -59,7 +58,6 @@ const fileTabs = (state: ChatRightPanelState) =>
   state.tabs.filter((tab) => typeof tab === "object");
 const tabIds = (state: ChatRightPanelState): string[] =>
   fileTabs(state).map(contentTabId);
-// The open tabs in strip order, content tabs by tab ID
 const stripIds = (state: ChatRightPanelState): string[] =>
   state.tabs.map((tab) => (typeof tab === "string" ? tab : contentTabId(tab)));
 
@@ -116,7 +114,6 @@ describe("rightPanelReducer", () => {
     state = rightPanelReducer(state, openFile("a"));
     expect(stripIds(state)).toEqual(order);
     expect(state.activeId).toBe(FILE_A);
-    // A closed tab opens again at the end
     state = rightPanelReducer(state, closeTab(RIGHT_PANEL_FILES_TAB));
     state = rightPanelReducer(state, showFiles);
     state = rightPanelReducer(state, {
@@ -160,12 +157,10 @@ describe("rightPanelReducer", () => {
 
   test("an artifact has one tab, which takes the version that opens it", () => {
     let state = apply(openFile("a", 1), openFile("b"));
-    // An older card pins the tab to its version, in the tab's place
     state = rightPanelReducer(state, openFile("a", 2, true));
     expect(tabIds(state)).toEqual([FILE_A, FILE_B]);
     expect(state.activeId).toBe(FILE_A);
     expect(fileTabs(state)[0]).toEqual({ file: file("a", 2), pinned: true });
-    // A tile follows the newest again
     state = rightPanelReducer(state, openFile("a", 3));
     expect(fileTabs(state)[0]).toEqual({ file: file("a", 3), pinned: false });
     expect(state.seenFileIds).toEqual(["a", "b", "a-v2", "a-v3"]);
@@ -201,9 +196,7 @@ describe("rightPanelReducer", () => {
   test("a card saved without an artifact opens the tab of its listed file", () => {
     const files = [file("a"), file("b")];
     const card = { ...file("a"), artifact_id: null, version: null };
-    // The card shares the tile's tab
     expect(openCardFileAction(card, files)).toEqual(openFile("a"));
-    // A file that the list leaves out has its own tab
     const unlisted = { ...file("c"), artifact_id: null, version: null };
     expect(openCardFileAction(unlisted, files)).toEqual({
       type: "openFile",
@@ -240,12 +233,10 @@ describe("rightPanelReducer", () => {
     expect(tabIds(state)).toEqual([FILE_A, contentTabId({ document })]);
     expect(state.activeId).toBe(contentTabId({ document }));
     expect(showsFiles(state)).toBe(true);
-    // Opening it again shows the same tab
     state = rightPanelReducer(state, { type: "showTab", tabId: FILE_A });
     state = rightPanelReducer(state, { type: "openDocument", document });
     expect(tabIds(state)).toEqual([FILE_A, contentTabId({ document })]);
     expect(state.activeId).toBe(contentTabId({ document }));
-    // Closing it returns to the tab used before it
     state = rightPanelReducer(state, closeTab(contentTabId({ document })));
     expect(state.activeId).toBe(FILE_A);
   });
@@ -270,14 +261,12 @@ describe("rightPanelReducer", () => {
   test("a file tab moves to the place of the tab it drops on", () => {
     const state = apply(openFile("a"), openFile("b"), openFile("c"));
 
-    // Forward: A takes B's place, after B
     const forward = rightPanelReducer(state, {
       type: "reorderTab",
       tabId: FILE_A,
       overTabId: FILE_B,
     });
     expect(tabIds(forward)).toEqual([FILE_B, FILE_A, FILE_C]);
-    // Back: C takes B's place, before B
     const back = rightPanelReducer(forward, {
       type: "reorderTab",
       tabId: FILE_C,
@@ -287,7 +276,6 @@ describe("rightPanelReducer", () => {
   });
 
   test("the files listed when the panel first shows files are seen; later ones once opened", () => {
-    // A card opens a file before the panel lists the others
     let state = apply(openFile("b"));
     expect(state.seenFileIds).toEqual(["b"]);
     state = rightPanelReducer(state, {
@@ -295,7 +283,6 @@ describe("rightPanelReducer", () => {
       fileIds: ["a", "b", "c"],
     });
     expect(state.seenFileIds).toEqual(["b", "a", "c"]);
-    // Only the first showing marks the listed files
     expect(
       rightPanelReducer(state, {
         type: "initializeSeen",
@@ -408,7 +395,6 @@ describe("rightPanelReducer", () => {
 
       state = apply(showFiles, closeTab(RIGHT_PANEL_FILES_TAB));
       expect(state.mode).toBe("closed");
-      // The panel toggle opens the Files list again
       state = rightPanelReducer(state, showFiles);
       expect(state.tabs.includes(RIGHT_PANEL_FILES_TAB)).toBe(true);
       expect(state.activeId).toBe(RIGHT_PANEL_FILES_TAB);

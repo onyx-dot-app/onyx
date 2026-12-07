@@ -313,7 +313,6 @@ class RuntimeTests(unittest.TestCase):
         ) as kube:
             self.assertTrue(Cluster(Path.cwd()).agent_session_rejected(since))
         self.assertIn("--since-time=2026-01-01T12:00:05Z", kube.call_args.args)
-        # kubectl reads only 10 lines per pod for a selector unless --tail is set.
         self.assertIn("--tail=-1", kube.call_args.args)
 
     def test_failed_stale_agent_query_does_not_block_the_intercept(self) -> None:

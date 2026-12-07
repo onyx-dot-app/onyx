@@ -5,34 +5,25 @@ dotenv.config({ path: ".vscode/.env" });
 
 export default defineConfig({
   globalSetup: require.resolve("./tests/e2e/global-setup"),
-  timeout: 100000, // 100 seconds timeout
+  timeout: 100000,
   expect: {
-    timeout: 15000, // 15 seconds timeout for all assertions to reduce flakiness
+    timeout: 15000,
     toHaveScreenshot: {
-      // Allow up to 1% of pixels to differ (accounts for anti-aliasing, subpixel rendering)
       maxDiffPixelRatio: 0.01,
-      // Threshold per-channel (0-1): how different a pixel can be before it counts as changed
       threshold: 0.2,
     },
   },
-  retries: process.env.CI ? 2 : 0, // Retry failed tests 2 times in CI, 0 locally
+  retries: process.env.CI ? 2 : 0,
 
-  // When debugging, comment out the first `workers` line and uncomment the second one.
-  // The second one runs the tests in serial, which helps when using the playwright-debugger to step through each test-step.
-  // - @raunakab
   workers: process.env.CI ? 4 : undefined,
-  // workers: 1,
 
   reporter: process.env.GITHUB_STEP_SUMMARY
     ? [["list"], ["./tests/e2e/utils/flakyReporter.ts"]]
     : [["list"]],
-  // Only run Playwright tests from tests/e2e directory (ignore Jest tests in src/)
   testMatch: /.*\/tests\/e2e\/.*\.spec\.ts/,
   outputDir: "output/playwright",
   use: {
-    // Base URL for the application, can be overridden via BASE_URL environment variable
     baseURL: process.env.BASE_URL || "http://localhost:3000",
-    // Capture trace on failure
     trace: "retain-on-failure",
   },
   projects: [
@@ -46,8 +37,6 @@ export default defineConfig({
       grepInvert: [/@exclusive/, /@lite/],
     },
     {
-      // this suite runs independently and serially + slower
-      // we should be cautious about bloating this suite
       name: "exclusive",
       use: {
         ...devices["Desktop Chrome"],
@@ -58,7 +47,6 @@ export default defineConfig({
       workers: 1,
     },
     {
-      // runs against the Onyx Lite stack (DISABLE_VECTOR_DB=true, no OpenSearch/Redis)
       name: "lite",
       use: {
         ...devices["Desktop Chrome"],
@@ -68,8 +56,6 @@ export default defineConfig({
       grep: /@lite/,
     },
     {
-      // Runs the @code-mode specs against a backend with CODE_MODE_ENABLED=true.
-      // The admin project runs them with code mode off.
       name: "code-mode",
       use: {
         ...devices["Desktop Chrome"],

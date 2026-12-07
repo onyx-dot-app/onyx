@@ -91,7 +91,6 @@ test("a settled card that takes over an open step mounts open, also under text",
 });
 
 test("a scroll that the browser clamps at the end keeps the list following", async () => {
-  // jsdom never resizes: the test calls the list's observer itself.
   let resized = () => {};
   jest.spyOn(global, "ResizeObserver").mockImplementation((callback) => {
     resized = () => callback([], {} as ResizeObserver);
@@ -130,7 +129,6 @@ test("a scroll that the browser clamps at the end keeps the list following", asy
     list.scrollTop = 200;
     fireEvent.scroll(list);
 
-    // The content grows: the list follows it to the end.
     scrollHeight = 600;
     resized();
     expect(list.scrollTop).toBe(600);
@@ -140,7 +138,6 @@ test("a scroll that the browser clamps at the end keeps the list following", asy
 });
 
 test("closing a step at the end of a short list follows new steps again", async () => {
-  // Titles observe their size too, so every observer is called.
   const observers: ResizeObserverCallback[] = [];
   const resized = () =>
     observers.forEach((callback) => callback([], {} as ResizeObserver));
@@ -172,7 +169,6 @@ test("closing a step at the end of a short list follows new steps again", async 
     const row = await screen.findByRole("button", { name: /Step a/ });
     const list = row.closest(".overflow-y-auto");
     if (!(list instanceof HTMLElement)) throw new Error("no step list");
-    // The list is below its height cap: it has no room to scroll.
     let scrollHeight = 100;
     Object.defineProperty(list, "clientHeight", { value: 100 });
     Object.defineProperty(list, "scrollHeight", { get: () => scrollHeight });
@@ -181,7 +177,6 @@ test("closing a step at the end of a short list follows new steps again", async 
     await user.click(row);
     expect(row).toHaveAttribute("aria-expanded", "false");
 
-    // New steps grow past the cap: the list follows them.
     scrollHeight = 600;
     resized();
     expect(list.scrollTop).toBe(600);

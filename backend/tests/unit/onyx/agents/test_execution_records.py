@@ -228,8 +228,6 @@ def test_replay_drops_a_reasoning_item_whose_tool_call_was_lost() -> None:
             ToolCall(id="call-2", name="search", arguments={}),
         ]
     )
-    # An interrupted answer can leave text that is empty, which is no
-    # following item either.
     silent = AssistantMessage(
         content=[ThinkingContent(text="Plan.", blocks=[item]), TextContent(text="")],
         stop_reason="aborted",

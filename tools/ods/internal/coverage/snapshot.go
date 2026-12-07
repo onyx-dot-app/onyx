@@ -15,14 +15,11 @@ import (
 // refuses a version it does not know, so a format change fails loudly.
 const SnapshotVersion = 1
 
-// snapshotHeader is written above the generated content so a reader of the
-// file knows how it is maintained.
 const snapshotHeader = `# Statement coverage recorded by ` + "`ods coverage --publish`" + ` for one commit.
 #
 # Generated file: do not edit by hand.
 `
 
-// commitPattern is a full git object name, which is what a snapshot is keyed by.
 var commitPattern = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
 // SnapshotPackage holds the exact statement counts for one package.

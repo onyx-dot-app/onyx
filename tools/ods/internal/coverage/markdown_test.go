@@ -7,9 +7,9 @@ import (
 
 func TestWriteMarkdown_showsEachStatus(t *testing.T) {
 	profile := profileOf(map[string][2]int{
-		"cmd":            {1, 4}, // 25%, below its 50 floor
-		"internal/audit": {3, 4}, // 75%, above its 50 floor
-		"internal/new":   {1, 2}, // no floor
+		"cmd":            {1, 4},
+		"internal/audit": {3, 4},
+		"internal/new":   {1, 2},
 	})
 	baseline := &Baseline{
 		Total:    50,
@@ -92,8 +92,8 @@ func TestWriteMarkdown_noBaseline(t *testing.T) {
 
 func TestWriteMarkdown_typeScriptWording(t *testing.T) {
 	profile := profileOf(map[string][2]int{
-		"src/app": {1, 4}, // 25%, below its 50 floor
-		"src/lib": {1, 2}, // holds at its 50 floor
+		"src/app": {1, 4},
+		"src/lib": {1, 2},
 	})
 	baseline := &Baseline{Total: 50, Packages: map[string]float64{"src/app": 50, "src/lib": 50}}
 

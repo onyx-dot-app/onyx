@@ -67,7 +67,6 @@ def test_second_gmail_credential_preserves_first(
     db_session: Session,
     created_gmail_credentials_cleanup: CreatedGmailCredentialState,
 ) -> None:
-    # Gmail creation enforces the EE creation hook unless the user is ADMIN.
     admin = create_test_user(
         db_session,
         "gmail_multi_credential_admin",
@@ -78,7 +77,6 @@ def test_second_gmail_credential_preserves_first(
     baseline_gmail_credential_ids = _current_gmail_credential_ids(db_session)
     unique_suffix = uuid4().hex[:8]
 
-    # Exercise the endpoint handler directly to cover the real creation path.
     first_response = create_credential_from_model(
         _gmail_credential_request(
             name=f"gmail-multi-first-{unique_suffix}",

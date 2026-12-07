@@ -3,7 +3,6 @@
  */
 import type * as WindowPlacesModule from "@/lib/sidebar/windowPlaces";
 
-// The store reads storage once per page; a fresh module is a fresh page.
 function freshStore(): typeof WindowPlacesModule {
   jest.resetModules();
   return jest.requireActual<typeof WindowPlacesModule>(

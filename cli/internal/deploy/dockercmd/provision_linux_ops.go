@@ -13,11 +13,6 @@ import (
 	"time"
 )
 
-// Linux provisioning (also used inside WSL). Mirrors install.sh: Docker
-// Engine via get.docker.com (package manager on Amazon Linux), the compose
-// plugin from the docker/compose releases, and docker group membership with
-// the sudo fallback covering the current run.
-
 const composePluginDir = "/usr/local/lib/docker/cli-plugins"
 
 // InstallDockerLinux installs Docker Engine and starts/enables the service.
@@ -47,8 +42,6 @@ func InstallDockerLinux(ctx context.Context, r Runner, progress io.Writer) error
 		}
 	}
 
-	// Best effort, matching install.sh: systemd hosts start via systemctl,
-	// others via service; enable so Docker survives reboots.
 	if _, err := r.Run(ctx, Command{Name: "sudo", Args: []string{"systemctl", "start", "docker"}}); err != nil {
 		_, _ = r.Run(ctx, Command{Name: "sudo", Args: []string{"service", "docker", "start"}})
 	}
@@ -133,7 +126,6 @@ func distroID() string {
 	return ""
 }
 
-// downloadTo streams url into f and closes it.
 func downloadTo(ctx context.Context, url string, f *os.File) error {
 	defer func() { _ = f.Close() }()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)

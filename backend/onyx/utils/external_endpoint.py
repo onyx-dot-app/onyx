@@ -50,7 +50,6 @@ class ExternalEndpointConfig(BaseModel):
     endpoint_url: str
     api_key: str | None = None
     timeout_seconds: float
-    # The destinations delivery may reach; the policy the URL was validated with.
     ssrf_policy: OutboundSSRFParams
 
 
@@ -96,7 +95,7 @@ def _process_response(
             logger.warning(msg)
             return ExternalEndpointOutcome(
                 is_success=False,
-                reachability_signal=None,  # timeout doesn't indicate unreachability
+                reachability_signal=None,
                 status_code=None,
                 error_message=msg,
                 response_payload=None,
@@ -106,7 +105,7 @@ def _process_response(
         logger.error(msg, exc_info=exc)
         return ExternalEndpointOutcome(
             is_success=False,
-            reachability_signal=None,  # unknown error — don't make assumptions
+            reachability_signal=None,
             status_code=None,
             error_message=msg,
             response_payload=None,
@@ -122,9 +121,6 @@ def _process_response(
     try:
         response.raise_for_status()
     except httpx.HTTPStatusError as e:
-        # Deliberately omit the response body — endpoints can echo request
-        # data, secrets, or huge diagnostic pages, and this message flows into
-        # logs, hook execution records, and user-facing error details.
         msg = f"External endpoint returned HTTP {e.response.status_code}"
         logger.warning(msg)
         # 401/403 means the api_key has been revoked or is invalid — signal
@@ -254,8 +250,6 @@ def post_json_to_endpoint(
                 "External endpoint response failed validation against "
                 f"{response_type.__name__}: {error_summary}"
             )
-            # Log here like every other failure branch — fire-and-forget
-            # callers discard the outcome and rely on the client's logging.
             logger.warning(msg)
             outcome = outcome.model_copy(
                 update={

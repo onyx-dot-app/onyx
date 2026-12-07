@@ -46,7 +46,6 @@ function VercelAIGatewayModalInternals({
   const t = useTranslations("admin.languageModels.modals");
   const formikProps = useFormikContext<VercelAIGatewayModalValues>();
 
-  // The catalog is public, so models list before a key is entered.
   const canFetch = !!formikProps.values.api_base;
 
   const handleFetchModels = async (signal: AbortSignal) => {

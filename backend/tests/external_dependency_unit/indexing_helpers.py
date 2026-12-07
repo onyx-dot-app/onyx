@@ -269,8 +269,6 @@ def make_future_search_settings(
     tests that must not collide with concurrent FUTUREs.
     """
     present = get_current_search_settings(db_session)
-    # create_search_settings only falls back to its kwarg when the model's value is
-    # None, so set the flag here too or the value cloned from PRESENT wins.
     saved = SavedSearchSettings.from_db_model(present).model_copy(
         update={
             "index_name": f"test_future_{uuid4().hex[:8]}",
@@ -341,9 +339,6 @@ def cleanup_cc_pair_and_future(
     """
     db_session.rollback()
     if doc_prefix is not None:
-        # Drop link rows first: document_by_connector_credential_pair.id -> document.id
-        # has no ON DELETE cascade, so a linked prefixed doc can't be deleted while
-        # its join row survives.
         db_session.query(DocumentByConnectorCredentialPair).filter(
             DocumentByConnectorCredentialPair.id.like(f"{doc_prefix}%")
         ).delete(synchronize_session="fetch")

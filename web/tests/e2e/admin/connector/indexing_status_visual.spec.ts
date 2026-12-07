@@ -41,7 +41,6 @@ test.describe("Connector status page: visual @exclusive", () => {
     const idToDelete = ccPairId;
     ccPairId = null;
 
-    // The next theme reuses the connector name.
     await apiClient.deleteCCPair(idToDelete, {
       waitForConnectorDeletion: true,
     });
@@ -55,7 +54,6 @@ test.describe("Connector status page: visual @exclusive", () => {
       await statusPage.hidePanelBeforeNavigation();
       await statusPage.goto();
       await statusPage.waitForConnector(CONNECTOR_NAME);
-      // An admin manages connectors, so the header carries Add Connector.
       await expect(statusPage.addConnectorLink).toBeVisible();
       await statusPage.expectScreenshot(`admin-${theme}-indexing--status`);
     });

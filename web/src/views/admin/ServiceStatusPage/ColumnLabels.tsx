@@ -4,8 +4,6 @@ import type { RichStr } from "@opal/types";
 import { Spacer, Text } from "@opal/components";
 import { Section } from "@opal/layouts";
 
-// A row card's padding (3, 0.75rem) plus its 1px border, so each label sits
-// above the column it names.
 const ROW_INSET_REM = 0.8125;
 
 interface ColumnLabelsProps {
@@ -18,7 +16,6 @@ export default function ColumnLabels({ title, labels }: ColumnLabelsProps) {
   return (
     <Section flexDirection="row" gap={0} width="full" padding={0}>
       <Spacer orientation="horizontal" rem={ROW_INSET_REM} />
-      {/* Bottom-aligned, so the larger title and the labels share a baseline. */}
       <Section
         flexDirection="row"
         gap={2}

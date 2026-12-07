@@ -165,5 +165,4 @@ def test_a_stored_result_keeps_its_result_and_its_plugin() -> None:
     assert (plan.create, plan.add_version, plan.delete_plugin_ids) == ([], {}, [])
     assert plan.results == kept
 
-    # A ready entry whose plugin is gone needs a bundle the sync did not store.
     assert _plan(kept, []).create == ["ready"]

@@ -56,7 +56,6 @@ def test_sweep_drains_again_when_a_skip_lands_mid_drain(
     db_session: Session, r: TenantRedisClient
 ) -> None:
     def drain_then_flag(_session: Session) -> int:
-        # The first drain sees a skip arrive after its last query.
         if drain.call_count == 1:
             r.set(PENDING, 1)
         return 0

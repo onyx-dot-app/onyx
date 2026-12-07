@@ -1,8 +1,5 @@
 name: Docs Publish
 
-# Publishes documentation/ to docs.onyx.app. Mintlify deploys the docs/live branch, and only
-# this workflow moves it: to the latest stable release tag, plus the generated logos and
-# openapi.json. deployment.yml calls it when a tag is the latest stable release.
 on:
   workflow_call:
     inputs:

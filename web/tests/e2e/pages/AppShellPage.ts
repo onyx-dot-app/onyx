@@ -36,7 +36,6 @@ export class AppShellPage {
     this.closeSidebarButton = page.getByRole("button", {
       name: "Close Sidebar",
     });
-    // Holds the fold state; under a rail the panel itself never folds.
     this.sidebarColumn = page.locator(".opal-sidebar-root__column");
   }
 

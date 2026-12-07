@@ -123,9 +123,6 @@ def _step(plan: EditPlan, kind: EditStepKind) -> EditStep:
     return next(step for step in plan.steps if step.kind == kind)
 
 
-# Field classes
-
-
 def test_identity_change_reindexes_then_prunes() -> None:
     current = _current(DocumentSource.GITHUB, {"repo_owner": "onyx"})
     plan = _plan(current, connector_specific_config={"repo_owner": "other"})
@@ -213,9 +210,6 @@ def test_gmail_group_removed_reindexes() -> None:
     assert _kinds(plan) == [EditStepKind.FULL_REINDEX]
 
 
-# Scope directions
-
-
 def test_slack_channel_added_is_a_scoped_backfill() -> None:
     current = _current(config={"channels": ["a"]})
     plan = _plan(current, connector_specific_config={"channels": ["a", "b"]})
@@ -288,7 +282,6 @@ def test_widen_and_narrow_on_two_fields() -> None:
         },
     )
 
-    # The narrowing blocks the delta config, so the widening is a re-index.
     assert _kinds(plan) == [EditStepKind.FULL_REINDEX_THEN_PRUNE]
 
 
@@ -332,9 +325,6 @@ def test_opaque_and_directed_changes_together() -> None:
 
     assert _kinds(plan) == [EditStepKind.FULL_REINDEX]
     assert plan.reconciliation_choice is not None
-
-
-# indexing_start
 
 
 def test_indexing_start_earlier_is_a_window_backfill() -> None:
@@ -460,9 +450,6 @@ def test_scoped_and_window_backfills_together() -> None:
     assert scoped.window_start == _EARLIER_START
 
 
-# Credential
-
-
 @pytest.mark.parametrize(
     "source, config, expect_note",
     [
@@ -487,9 +474,6 @@ def test_credential_change_offers_a_choice(
 
 def test_no_credential_choice_without_a_credential_change() -> None:
     assert _plan(_current(), name="renamed").credential_choice is None
-
-
-# Access
 
 
 @pytest.mark.parametrize(
@@ -589,9 +573,6 @@ def test_leaving_sync_without_enforce_warns_of_stale_acls() -> None:
         EditNoteKind.ACCESS_AFTER_METADATA_SYNC,
         EditNoteKind.STALE_SYNCED_ACLS,
     ]
-
-
-# Subsumption
 
 
 def _raw(kind: EditStepKind, *, required: bool = False) -> EditStep:
@@ -698,9 +679,6 @@ def test_identity_and_narrowing_merge_into_one_step() -> None:
     assert plan.steps[0].field_names == ["repo_owner", "repositories"]
 
 
-# Pair state
-
-
 def test_running_attempt_restarts_on_a_config_change() -> None:
     current = _current(config={"channels": ["a", "b"]})
     plan = _plan(
@@ -717,9 +695,7 @@ def test_running_attempt_restarts_on_a_config_change() -> None:
 @pytest.mark.parametrize(
     "old_config, new_config",
     [
-        # Cosmetic only.
         ({"channels": ["a"]}, {"channels": ["a"], "batch_size": 5}),
-        # The same scope: reordered items, a default written out.
         ({"channels": ["a", "b"]}, {"channels": ["b", "a"]}),
         ({"channels": ["a"]}, {"channels": ["a"], "include_bot_messages": False}),
     ],
@@ -761,7 +737,6 @@ def test_paused_note() -> None:
     "validation, expected_notes",
     [
         (ProposedPairingValidation(), [EditNoteKind.INVALID_CLEARED_BY_VALIDATION]),
-        # Nothing that validation checks changed, so apply does not validate.
         (None, []),
         (ProposedPairingValidation(validation_error="bad token"), []),
     ],
@@ -810,9 +785,6 @@ def test_settings_changes_have_no_steps() -> None:
 
     assert plan.steps == []
     assert plan.changed_settings == ["name", "refresh_freq", "prune_freq"]
-
-
-# Validation
 
 
 def _check_result(
@@ -900,9 +872,6 @@ def test_base_state_hash_covers_source_and_input_type(changes: dict[str, Any]) -
     )
 
 
-# Planning rule steps
-
-
 class _RuleData(PlanningData):
     backfill_repositories: str
 
@@ -975,8 +944,6 @@ def test_fields_outside_the_rule_steps_keep_the_default_steps(
         connector_specific_config={"repo_owner": "acme", "repositories": "a,b"},
     )
 
-    # The default widening has no delta config while repo_owner changes, so
-    # it is a full re-index, which also covers the rule's backfill.
     assert _kinds(plan) == [EditStepKind.FULL_REINDEX_THEN_PRUNE]
 
 

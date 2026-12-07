@@ -72,17 +72,10 @@ class SandboxTurn:
         self._chat_session_id = chat_session_id
         self.vm_chat_files = vm_chat_files
         self._copy_vm_chat_files = copy_vm_chat_files
-        # The shell shape of the model's tool family, which the turn's tools
-        # call and name.
         self.shell = shell
         self._lock = threading.Lock()
-        # A call ran.
         self._called = False
-        # The user's sandbox, resolved once, by a call or a copy.
         self._ref: HarnessSandboxRef | None = None
-        # The turn's copy generation (the Generations rule in
-        # file_copies.py). None: the turn takes no generation, or the cache
-        # failed, and the turn copies nothing.
         self._generation: int | None = None
         if takes_copy_generation:
             try:
@@ -104,7 +97,6 @@ class SandboxTurn:
 
     @property
     def sandbox(self) -> HarnessSandbox:
-        # Deferred: the sandbox client stack loads only when a tool runs.
         from onyx.server.features.sandbox.harness_factory import (
             get_harness_sandbox,
         )
@@ -117,7 +109,6 @@ class SandboxTurn:
             ref = self._ref
         if ref is not None:
             return ref
-        # Outside the lock: concurrent first uses get the same row.
         with get_session_with_tenant(tenant_id=self._tenant_id) as db_session:
             sandbox_id = get_or_create_sandbox(db_session, self._user_id).id
         with self._lock:
@@ -143,8 +134,6 @@ class SandboxTurn:
         with self._lock:
             first = not self._called
             self._called = True
-        # The mark expires on its own, so a failed renewal only lets a
-        # turn-end save run sooner; the call still runs.
         try:
             self.sandbox.begin_turn(ref)
         except Exception:
@@ -154,7 +143,6 @@ class SandboxTurn:
                 ref.session_id,
             )
         if first and self._copy_vm_chat_files:
-            # A copy that fails to start leaves the files to the next turn.
             try:
                 target = self.copy_target()
                 self.file_copies = TurnFileCopies(
@@ -177,8 +165,6 @@ class SandboxTurn:
             ref = self._ref if self._called else None
         if ref is None:
             return
-        # The turn mark expires on its own, so a failure only delays the
-        # turn-end save.
         try:
             self.sandbox.end_turn(ref)
         except Exception:

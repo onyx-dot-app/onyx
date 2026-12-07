@@ -1,6 +1,5 @@
 "use client";
 
-// Adapted from T3 Code (MIT, github.com/pingdotgg/t3code).
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { useTranslations } from "next-intl";
@@ -53,7 +52,6 @@ export default function ChatFind() {
     shouldHandle: () => !isModalOpen(),
   });
   useEffect(() => mountChatFind(), []);
-  // Find belongs to the chat it was opened in.
   useEffect(() => () => closeChatFind(), [sessionId]);
 
   return open ? <ChatFindBar /> : null;
@@ -79,7 +77,6 @@ function ChatFindBar() {
   const focusRequestId = useChatFindStore((state) => state.focusRequestId);
   const messages = useCurrentMessageHistory();
   const messageTree = useCurrentMessageTree();
-  // Older messages are missing: not loaded yet, or a page failed to load.
   const hasOlderMessages = useHasOlderMessages();
   const olderMessagesFailed = useOlderMessagesFailed();
   const olderMissing = hasOlderMessages || olderMessagesFailed;
@@ -96,13 +93,11 @@ function ChatFindBar() {
     [messages, messageTree, searchedQuery]
   );
 
-  // The first search loads the older pages, so the counts cover the chat.
   const [olderPages, setOlderPages] = useState<
     "idle" | "loading" | "done" | "capped"
   >("idle");
   const olderLoadStartedRef = useRef(false);
   const unmountedRef = useRef(false);
-  // Set in setup too: Strict Mode runs setup again after a cleanup.
   useEffect(() => {
     unmountedRef.current = false;
     return () => {
@@ -121,8 +116,6 @@ function ChatFindBar() {
     );
   }, [searchedQuery, olderMissing, sessionId]);
 
-  // A new search starts at the view; a step picks a match. Each one gets a
-  // new id, so its match is brought into view even when it is the same one.
   const [selection, setSelection] = useState<{
     /** The row at the top of the view when the search started. */
     fromRowId: string | null;
@@ -130,7 +123,6 @@ function ChatFindBar() {
     picked: { scopeKey: string; occurrence: number } | null;
     id: number;
   }>({ fromRowId: null, picked: null, id: 0 });
-  // By row id: older pages that load add messages above it.
   const fromMessage = Math.max(
     0,
     messages.findIndex(
@@ -156,8 +148,6 @@ function ChatFindBar() {
         ? pickedEntry.start + picked.occurrence - pickedEntry.occurrenceStart
         : Math.min(startIndex, results.total - 1);
   const match = chatFindMatchAt(results.entries, activeIndex);
-  // While a typed query waits for its search, the old results show but are
-  // not brought into view.
   const searchPending = searchedQuery !== query.trim();
   const matchKey =
     match && !searchPending
@@ -222,7 +212,6 @@ function ChatFindBar() {
     step(event.shiftKey ? -1 : 1);
   }
 
-  // On the bar, so Escape closes it from its buttons too.
   function handleBarKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.nativeEvent.isComposing || event.key !== "Escape") return;
     event.preventDefault();

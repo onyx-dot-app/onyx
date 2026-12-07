@@ -1,4 +1,3 @@
-/* Content */
 export {
   Content,
   ContentIndent,
@@ -10,31 +9,25 @@ export {
   type ContentEditHandle,
 } from "@opal/layouts/content/components";
 
-/* ReverseContent */
 export {
   ReverseContent,
   type ReverseContentProps,
 } from "@opal/layouts/reverse-content/components";
 
-/* ContentAction */
 export {
   ContentAction,
   type ContentActionProps,
 } from "@opal/layouts/content-action/components";
 
-/* Toolbar */
 export { Toolbar, type ToolbarProps } from "@opal/layouts/toolbar/components";
 
-/* SplitCard */
 export {
   SplitCard,
   type SplitCardProps,
 } from "@opal/layouts/split-card/components";
 
-/* Card */
 export { Card, type CardHeaderProps } from "@opal/layouts/cards/components";
 
-/* Input */
 export {
   Label,
   type LabelProps,
@@ -50,7 +43,6 @@ export {
   type InputPadderProps,
 } from "@opal/layouts/inputs/components";
 
-/* StickyBox */
 export {
   StickyBox,
   type StickyBoxItemHandle,
@@ -59,19 +51,16 @@ export {
   type StickyEdge,
 } from "@opal/layouts/sticky-box/components";
 
-/* IllustrationContent */
 export {
   IllustrationContent,
   type IllustrationContentProps,
 } from "@opal/layouts/illustration-content/components";
 
-/* CardGrid */
 export {
   CardGrid,
   type CardGridProps,
 } from "@opal/layouts/card-grid/components";
 
-/* Section (general layout primitive) */
 export {
   Section,
   widthClassmap,
@@ -83,14 +72,12 @@ export {
   type Length,
 } from "@opal/layouts/general/components";
 
-/* SettingsLayouts */
 export * as SettingsLayouts from "@opal/layouts/settings/components";
 export type {
   SettingsHeaderProps,
   SettingsLoadingProps,
 } from "@opal/layouts/settings/components";
 
-/* RootLayout */
 export * as RootLayout from "@opal/layouts/root/components";
 export {
   useSidebarState,
@@ -102,7 +89,6 @@ export type {
   RightPanelSlotSetter,
 } from "@opal/layouts/root/components";
 
-/* SidebarLayouts */
 export * as SidebarLayouts from "@opal/layouts/sidebar/components";
 export {
   type SidebarRootProps,
@@ -110,7 +96,6 @@ export {
 } from "@opal/layouts/sidebar/components";
 export { useSidebarFolded } from "@opal/layouts/sidebar/context";
 
-/* AuthLayouts */
 export * as AuthLayouts from "@opal/layouts/auth/components";
 export type {
   CardProps as AuthCardProps,
@@ -119,22 +104,18 @@ export type {
   SubmitProps as AuthSubmitProps,
 } from "@opal/layouts/auth/components";
 
-/* TagList */
 export { TagList, type TagListProps } from "@opal/layouts/tag-list/components";
 
-/* States: a body that failed to load */
 export {
   ErrorState,
   type ErrorStateProps,
 } from "@opal/layouts/states/components";
 
-/* KeyValue */
 export {
   KeyValue,
   type KeyValueProps,
 } from "@opal/layouts/key-value/components";
 
-/* Toast */
 export {
   ToastProvider,
   type ToastProviderProps,
@@ -152,13 +133,11 @@ export {
   type UseErrorToastOptions,
 } from "@opal/layouts/toast/store";
 
-/* ConfirmationModalLayout */
 export {
   ConfirmationModalLayout,
   type ConfirmationModalProps,
 } from "@opal/layouts/modal/components";
 
-/* PageCenter */
 export {
   PageCenter,
   type PageCenterProps,

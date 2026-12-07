@@ -105,7 +105,6 @@ func (s Stats) SliceOOMKills() (uint64, error) {
 	return statValue(string(raw), "oom_kill")
 }
 
-// statValue returns the value of key in a cgroup "key value" file.
 func statValue(body, key string) (uint64, error) {
 	for _, line := range strings.Split(body, "\n") {
 		k, v, ok := strings.Cut(line, " ")
@@ -173,7 +172,6 @@ func (s Stats) DiskFreeBytes() (uint64, error) {
 	return min(free, aboveEviction(avail, total)), nil
 }
 
-// aboveEviction is avail minus 10% of total, or 0.
 func aboveEviction(avail, total uint64) uint64 {
 	if reserve := total / 10; avail > reserve {
 		return avail - reserve
@@ -239,7 +237,6 @@ func parseAnonymous(r io.Reader) (uint64, error) {
 		return 0, err
 	}
 	if lines == 0 {
-		// A zombie process has an empty smaps_rollup and no memory.
 		return 0, nil
 	}
 	return 0, fmt.Errorf("smaps_rollup has no Anonymous line")

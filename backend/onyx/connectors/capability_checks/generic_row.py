@@ -31,7 +31,6 @@ _UNAUTHORIZED = 401
 _FORBIDDEN = 403
 _NOT_FOUND = 404
 _TOO_MANY_REQUESTS = 429
-# No answer from the source: the connection failed or timed out.
 _UNREACHABLE_ERRORS: tuple[type[Exception], ...] = (
     requests.ConnectionError,
     requests.Timeout,
@@ -116,7 +115,6 @@ def http_response_in_chain(
     """The first source error with response data, or HTTP response, in the
     chain."""
     for current in _exception_chain(error):
-        # A source error without response data can wrap the HTTP error.
         if isinstance(current, SourceApiError) and (
             current.status_code is not None or current.url is not None or current.body
         ):
@@ -160,7 +158,6 @@ _ROW_BY_TYPED_CLASS: tuple[tuple[type[ValidationError], CheckRowText], ...] = (
 )
 
 
-# The class and row an HTTP status maps to, as the named checks map them.
 _TYPED_BY_STATUS: dict[int, tuple[type[ValidationError], CheckRowText]] = {
     _TOO_MANY_REQUESTS: (RateLimitedValidationError, _RATE_LIMITED_ROW),
     _UNAUTHORIZED: (CredentialInvalidError, _REJECTED_ROW),

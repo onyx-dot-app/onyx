@@ -14,8 +14,6 @@ import {
 } from "@/lib/filePreview/fileName";
 
 const MB = 1024 * 1024;
-// The most bytes a preview of a stored file reads. A larger file shows a
-// download instead.
 const PREVIEW_BYTE_LIMITS = {
   text: 5 * MB,
   pdf: 100 * MB,
@@ -23,11 +21,9 @@ const PREVIEW_BYTE_LIMITS = {
 
 // The server cannot make a PDF of a Word or PowerPoint file
 const PREVIEW_UNAVAILABLE_ERROR_CODE = "PREVIEW_UNAVAILABLE";
-// The server has not stored a PDF of the file yet, and can make one
 const PREVIEW_NOT_READY_ERROR_CODE = "PREVIEW_NOT_READY";
 
 interface ChatFileIdentity {
-  // The stored name from the response, with an extension for its MIME type
   name: string;
   mimeType: string;
 }
@@ -44,11 +40,9 @@ export type ChatFilePreviewData = ChatFileIdentity &
         lineCount: number;
       }
     | { kind: "markdown"; text: string; size: number }
-    // A CSV is one sheet, in the form the server parses a workbook into
     | { kind: "csv"; sheets: [SpreadsheetSheet] }
     | { kind: "pdf"; blob: Blob }
     | { kind: "spreadsheet"; sheets: SpreadsheetSheet[] }
-    // `unavailable`: the server has no preview of the file
     | { kind: "image" | "unsupported" | "unavailable" }
     | { kind: "tooLarge"; limitMB: number }
   );
@@ -117,8 +111,6 @@ async function readBody(
     return { ...identity, kind: "tooLarge", limitMB: maxBytes / MB };
   const { chunks, size } =
     body.kind === "chunks" ? body : { chunks: [], size: 0 };
-  // PDF.js takes ownership of an ArrayBuffer it is given, so a PDF stays a
-  // Blob, built from the chunks without a joined copy
   if (format.kind === "pdf")
     return {
       ...identity,

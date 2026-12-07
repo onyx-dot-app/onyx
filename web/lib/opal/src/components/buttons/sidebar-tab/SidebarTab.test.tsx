@@ -85,7 +85,6 @@ it("does not show the folded tooltip for a tab the pointer already left", async 
   }
 
   render(
-    // Open on the first hover, so the test does not wait out the default delay.
     <TooltipPrimitive.Provider delayDuration={0}>
       <SidebarStateProvider>
         <FoldableSidebar />
@@ -93,8 +92,6 @@ it("does not show the folded tooltip for a tab the pointer already left", async 
     </TooltipPrimitive.Provider>
   );
 
-  // Hover the tab while the sidebar is open, then leave it. An open sidebar
-  // shows its labels, so the tooltip stays closed the whole time.
   const tab = screen.getByLabelText("Settings");
   await user.hover(tab);
   await user.unhover(tab);
@@ -109,7 +106,6 @@ it("does not show the folded tooltip for a tab the pointer already left", async 
 
 it("names the tab for assistive technology in both states", () => {
   render(<FoldedSidebar foldable />);
-  // The label is hidden by CSS while folded, so the name comes from the link.
   expect(screen.getByLabelText("Settings")).toBeInTheDocument();
 });
 
@@ -133,8 +129,6 @@ it("gives a loading title's line box the same font as the plain title", () => {
 });
 
 it("keeps the same DOM node when children switch from a label to an element", () => {
-  // An inline rename swaps the string label for an input and drops `href`.
-  // A remount here would unmount that input before it could take focus.
   const { rerender } = render(
     <SidebarTab href="/app?chatId=1" onClick={() => {}}>
       My chat
@@ -168,7 +162,6 @@ it("shows the folded label tooltip from the tab's control", async () => {
 });
 
 it("shows an explicit tooltip on a disabled tab", async () => {
-  // A disabled tab has no control, so an inert overlay is the trigger.
   const user = userEvent.setup();
   render(
     <TooltipPrimitive.Provider delayDuration={0}>
@@ -180,8 +173,6 @@ it("shows an explicit tooltip on a disabled tab", async () => {
   const tab = screen.getByText("Groups").closest(".opal-sidebar-tab")!;
   const overlay = tab.querySelector('[aria-hidden="true"].inset-0');
   expect(overlay).not.toBeNull();
-  // Disabled is `aria-disabled` on a div, never a native disabled control:
-  // browsers drop pointer events inside one, which would mute the trigger.
   expect(tab.querySelector("button[disabled]")).toBeNull();
   await user.hover(overlay!);
   await waitFor(() => {

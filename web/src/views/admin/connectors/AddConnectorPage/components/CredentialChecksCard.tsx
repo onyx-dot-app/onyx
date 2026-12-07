@@ -63,10 +63,6 @@ import {
 } from "@/lib/connectors/checks/hooks";
 import { useSettings } from "@/lib/settings/hooks";
 
-// ---------------------------------------------------------------------------
-// Check lines
-// ---------------------------------------------------------------------------
-
 type CheckLineState = Exclude<DraftCheckStateKind, "not_applicable">;
 
 /** One check as a line of the card, finished or not. */
@@ -83,9 +79,6 @@ export type CheckLine = Pick<
   | "docs_link"
 > & { state: CheckLineState };
 
-// Outcomes that need reading (passed, failed, incomplete) show their details
-// in the primary text colour; the rest stay muted. Only a required failure is
-// red and heavy, in `CheckLog`.
 const OUTCOME = { font: "main-ui-body", color: "text-04" } as const;
 const MUTED = { font: "secondary-body", color: "text-03" } as const;
 
@@ -112,7 +105,6 @@ const CHECK_LOGS = {
     ...OUTCOME,
   },
   incomplete: INCOMPLETE_LOG,
-  // Legacy: an incomplete check in an older stored result.
   indeterminate: INCOMPLETE_LOG,
   skipped: {
     variant: "default",
@@ -120,8 +112,6 @@ const CHECK_LOGS = {
     detail: "status.skipped",
     ...MUTED,
   },
-  // A required check the admin skipped. It holds Create, so `CheckLog`
-  // shows it as blocking.
   stopped: {
     variant: "default",
     icon: SvgXCircle,
@@ -178,8 +168,6 @@ interface CheckActions {
   onRunCheck?: (checkId: string) => void;
 }
 
-// Each row is its own hover group: hover is CSS `:hover`, so rows do not
-// reveal each other's buttons.
 const ROW_HOVER_GROUP = "check-log";
 
 interface CheckLogProps extends CheckActions {
@@ -196,16 +184,13 @@ function CheckLog({
   const t = useTranslations("admin.connectorChecks");
   const [expanded, setExpanded] = useState(false);
   const { variant, icon, detail, font, color } = CHECK_LOGS[check.state];
-  // A failed required check blocks the form or Create, so its line is heavy.
   const blocking =
     (check.state === "failed" || check.state === "stopped") && check.required;
-  // A finished check with details or docs opens to show them.
   const finished: boolean =
     check.state === "passed" ||
     check.state === "failed" ||
     check.state === "incomplete" ||
     check.state === "indeterminate";
-  // What happened and how to repair it: separate texts, unless they match.
   const detailTexts: string[] = [
     ...new Set(
       [check.description, check.remediation].filter(
@@ -217,7 +202,6 @@ function CheckLog({
     withDetails &&
     finished &&
     (detailTexts.length > 0 || check.docs_link !== null);
-  // Expected: queued, or waiting on a field.
   const expected: boolean =
     check.state === "pending" || check.state === "waiting";
 
@@ -234,12 +218,10 @@ function CheckLog({
     (check.state === "running" || (expected && !check.required)) &&
     onSkipCheck !== undefined;
   const runnable: boolean =
-    // A waiting check runs once its field is set, so it offers no Run.
     (check.state === "skipped" ||
       check.state === "stopped" ||
       check.state === "pending") &&
     onRunCheck !== undefined;
-  // A finished check, whatever its outcome, can run again.
   const rerunnable: boolean = finished && onRunCheck !== undefined;
   const skipButton = (
     <Button
@@ -262,7 +244,6 @@ function CheckLog({
     />
   );
   const chevron = (
-    // Its click reaches the line's, which toggles the details.
     <FoldButton
       open={expanded}
       size="md"
@@ -276,8 +257,6 @@ function CheckLog({
     </Hoverable.Item>
   );
 
-  // A row has at most two action buttons, both in the end slot. The slot has
-  // one minimum width on every row, so "Required" always sits in one column.
   const endButtonNode: React.ReactNode = expandable
     ? chevron
     : runnable
@@ -307,7 +286,6 @@ function CheckLog({
     </Section>
   );
 
-  // The docs link sits under the title, the fix under the message.
   const details = (
     <Section
       flexDirection="row"
@@ -339,7 +317,6 @@ function CheckLog({
     variant: logVariant,
     icon,
     title: check.display_name,
-    // The message at the start, "Required" at the end.
     centerChildren: (
       <Section
         flexDirection="row"
@@ -375,10 +352,8 @@ function CheckLog({
           expandedContent={details}
         />
       ) : (runnable || rerunnable) && onRunCheck ? (
-        // A row does what its right-most button does: here, Run or Re-run.
         <LogLine {...line} onClick={() => onRunCheck(check.check_id)} />
       ) : skippable && onSkipCheck ? (
-        // A running check's right-most button is Skip.
         <LogLine {...line} onClick={() => onSkipCheck(check.check_id)} />
       ) : (
         <LogLine {...line} />
@@ -401,7 +376,6 @@ function CheckGroup({
   const t = useTranslations("admin.connectorChecks");
   return (
     <Divider title={t(label, { count: checks.length })} foldable defaultOpen>
-      {/* Inside the fold, so a folded group adds no space. */}
       <Section
         justifyContent="start"
         alignItems="stretch"
@@ -410,8 +384,6 @@ function CheckGroup({
         className="mt-1"
       >
         {checks.map((check) => (
-          // The backend repeats some checks across capabilities under the
-          // same ID, so the capability keeps the key unique.
           <CheckLog
             key={`${check.capability}:${check.check_id}`}
             check={check}
@@ -511,16 +483,11 @@ export function CheckCardView({
   stickyWhenFolded = false,
 }: CheckCardViewProps) {
   const t = useTranslations("admin.connectorChecks");
-  // The same "Re-run Checks" label the saved account cards use.
   const tAccount = useTranslations("admin.connectorsList.add.account");
   const format = useFormatter();
   const [collapsed, setCollapsed] = useState(defaultCollapsed);
   const cardRef = useRef<HTMLDivElement>(null);
   const stickyRef = useRef<StickyBoxItemHandle>(null);
-  // Pinned, the card first scrolls back to its place in the form, so it
-  // opens there instead of jumping out of the pin.
-  // The fold button's click also reaches the card; one scroll runs at a time,
-  // and a second caller waits for it.
   const expanding = useRef<Promise<void> | null>(null);
   const expand = useCallback((): Promise<void> => {
     expanding.current ??= (async () => {
@@ -533,8 +500,6 @@ export function CheckCardView({
     })();
     return expanding.current;
   }, []);
-  // The card can outgrow the viewport. Centered, its failed rows still show.
-  // It centers once the opened card has rendered, not the folded one.
   const [centerRequest, setCenterRequest] = useState(0);
   useEffect(() => {
     if (expandRequest === 0) return;
@@ -556,7 +521,6 @@ export function CheckCardView({
     ],
     [results, openChecks]
   );
-  // Failed required checks block the form or Create.
   const requiredFailed: number = lines.filter(
     (line) => line.state === "failed" && line.required
   ).length;
@@ -567,29 +531,21 @@ export function CheckCardView({
   );
   const incompleteCount: number = count("incomplete") + count("indeterminate");
   const isRunning: boolean = status === "running";
-  // A broken run outranks the counts.
   const notice: string | undefined =
     status === "failedToRun" ? (failureReason ?? t("failedToRun")) : undefined;
   const hasResults: boolean = results.length > 0;
-  // A run that broke can still list checks: some finished first, or an
-  // earlier run's results stay after a failed re-run.
   const hasRows: boolean = hasResults || openChecks.length > 0;
-  // A stopped check is still open and holds Create, so it counts.
   const total: number =
     results.length + inProgressCount + expectedCount + stateCounts.stopped;
   const hasChecks: boolean = total > 0;
 
-  // What the fold hides, as one comma-separated line in a fixed order, e.g.
-  // "2 failed, 1 skipped, 5 successful". Zero counts are left out.
   const summary = useMemo(() => {
     if (notice) return notice;
     if (!hasChecks) return isRunning ? t("state.inProgress") : t("empty.label");
-    // The groups' order.
     const parts: Array<[string, number]> = [
       [t("summary.failed", { count: count("failed") }), count("failed")],
       [t("summary.unverified", { count: incompleteCount }), incompleteCount],
       [t("summary.successful", { count: count("passed") }), count("passed")],
-      // A stopped check is still open, so it is counted from the run's states.
       [
         t("summary.skipped", {
           count: count("skipped") + stateCounts.stopped,
@@ -624,8 +580,6 @@ export function CheckCardView({
   const header = (
     <ContentAction
       font="main-content-emphasis"
-      // A run that broke has no counts, so the ring would read as complete;
-      // a red X stands in, without dimming the title.
       icon={notice ? ChecksFailedIcon : progress.icon}
       title={t("title")}
       suffix={progress.suffix}
@@ -640,7 +594,6 @@ export function CheckCardView({
           )}
           {onRerun !== undefined &&
             (notice ? (
-              // The way to try again, so it says what it does.
               <Button
                 rightIcon={SvgRefreshCw}
                 prominence="internal"
@@ -668,12 +621,9 @@ export function CheckCardView({
               color="error"
             />
           )}
-          {/* Shown unless a run that broke left no rows to fold. */}
           {(!notice || hasRows) && (
             <Button
               icon={collapsed ? SvgExpand : SvgFold}
-              // Folded, the card hovers grey itself; tertiary matches that
-              // grey, where internal would paint a white square on it.
               prominence={collapsed ? "tertiary" : "internal"}
               tooltip={
                 collapsed ? t("foldButton.expand") : t("foldButton.fold")
@@ -682,7 +632,6 @@ export function CheckCardView({
                 collapsed ? t("foldButton.expand") : t("foldButton.fold")
               }
               aria-expanded={!collapsed}
-              // Folded, it repeats the card's own action.
               tabIndex={collapsed ? -1 : undefined}
               onClick={() => (collapsed ? void expand() : setCollapsed(true))}
             />
@@ -692,12 +641,7 @@ export function CheckCardView({
     />
   );
 
-  // One card in both states, so folding animates instead of swapping
-  // elements. Folded, the whole card is a target that opens it; open, it is
-  // passive: no hover, and only its buttons act.
   return (
-    // Folded, the live card pins 1rem under the page header while the form
-    // scrolls, so the checks' state stays in view.
     <StickyBox.Item
       stick="top"
       inset={4}
@@ -706,7 +650,6 @@ export function CheckCardView({
       handleRef={stickyRef}
     >
       <SelectCard
-        // Filled rests on white.
         state="filled"
         border="solid"
         rounding={4}
@@ -723,7 +666,6 @@ export function CheckCardView({
           gap={0}
         >
           {header}
-          {/* The header shows the failure; this announces it. */}
           {notice && (
             <span role="alert" className="sr-only">
               {notice}
@@ -731,8 +673,6 @@ export function CheckCardView({
           )}
 
           <Fold open={!collapsed}>
-            {/* The space below the header lives inside the fold, so a closed
-                fold takes none. */}
             <Section
               justifyContent="start"
               alignItems="stretch"
@@ -759,10 +699,6 @@ export function CheckCardView({
     </StickyBox.Item>
   );
 }
-
-// ---------------------------------------------------------------------------
-// CredentialChecksCard
-// ---------------------------------------------------------------------------
 
 /**
  * The capability checks for the connector being set up. Reads the shared
@@ -804,7 +740,6 @@ export default function CredentialChecksCard({
       : checks.failure.kind === "refused"
         ? checks.failure.detail
         : t("runLost");
-  // No check applies to this source and access type: nothing to start.
   if (checks.plan?.checks.every((check) => check.state === "not_applicable")) {
     return null;
   }
@@ -821,7 +756,6 @@ export default function CredentialChecksCard({
             <Button
               icon={SvgPlay}
               disabled={locked}
-              // Locked until the form has a usable account to check.
               tooltip={
                 locked ? promptT("startButton.disabledTooltip") : undefined
               }

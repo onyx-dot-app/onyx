@@ -42,10 +42,7 @@ LITELLM_URL = (
 OPENROUTER_URL = "https://openrouter.ai/api/v1/models"
 OUTPUT_DIR = Path(__file__).resolve().parent.parent / "onyx" / "llm" / "price_table"
 
-# Onyx provider key -> models.dev provider slugs, in preference order.
-# Later slugs fill gaps; earlier entries win on model-id collisions.
 PROVIDER_MAP: dict[str, list[str]] = {
-    # Well-known providers (onyx/llm/constants.py LlmProviderNames)
     "openai": ["openai"],
     "anthropic": ["anthropic"],
     "google": ["google"],
@@ -54,12 +51,9 @@ PROVIDER_MAP: dict[str, list[str]] = {
     "bedrock_converse": ["amazon-bedrock"],
     "openrouter": ["openrouter"],
     "azure": ["azure", "azure-cognitive-services"],
-    # ollama_chat is deliberately unmapped: self-hosted Ollama has no API bill,
-    # and mapping it to ollama-cloud would price local inference at cloud rates.
     "lm_studio": ["lmstudio"],
     "mistral": ["mistral"],
     "nebius_tokenfactory": ["nebius"],
-    # Custom-provider keys (onyx/llm/constants.py PROVIDER_DISPLAY_NAMES)
     "azure_ai": ["azure", "azure-cognitive-services"],
     "cohere_chat": ["cohere"],
     "deepinfra": ["deepinfra"],
@@ -94,8 +88,6 @@ PROVIDER_MAP: dict[str, list[str]] = {
     "zhipuai": ["zhipuai"],
 }
 
-# Scalar fields kept from each models.dev model entry. cost/limit/modalities
-# subdicts are copied verbatim — already the shape consumers need.
 _SCALAR_FIELDS = (
     "name",
     "family",
@@ -110,13 +102,9 @@ _SCALAR_FIELDS = (
 )
 _DICT_FIELDS = ("cost", "limit", "modalities")
 
-# Bedrock cross-region inference-profile prefixes (us., eu., global., apac., ...).
 _REGION_PREFIX_RE = re.compile(r"^(us|eu|global|apac|ap|ca|au|jp|sa|af|me)\.")
-# Vertex-style revision suffix: claude-sonnet-4@20250514
 _AT_SUFFIX_RE = re.compile(r"@[^@]+$")
-# Bedrock version suffix: ...-v1:0
 _VERSION_SUFFIX_RE = re.compile(r"-v\d+:\d+$")
-# Dated model variant: ...-20250929
 _DATE_SUFFIX_RE = re.compile(r"-\d{8}$")
 
 
@@ -199,10 +187,6 @@ _IGNORED_ENTRY_FIELDS = {
     "experimental",
 }
 
-# Minimum fraction of entries expected to carry each field, measured against
-# the real feed (~95% cost, ~100% limit). If models.dev renames or drops a
-# field the coverage collapses and the sync fails rather than vendoring a
-# gutted table.
 _MIN_FIELD_COVERAGE = {
     ("cost", "input"): 0.80,
     ("cost", "output"): 0.80,
@@ -264,9 +248,6 @@ def _build_provider_section(
     if not models:
         return None
 
-    # Alias -> canonical model id. Candidates that are themselves real model
-    # ids need no alias. An alias claimed by more than one canonical id is
-    # ambiguous — drop it and let lookups fall back rather than mis-price.
     claims: dict[str, set[str]] = {}
     for model_id in models:
         for alias in _alias_candidates(model_id):
@@ -313,18 +294,6 @@ def build_price_table(api: dict[str, Any]) -> dict[str, Any]:
     return dict(sorted(providers.items()))
 
 
-# ---------------------------------------------------------------------------
-# Secondary source: litellm model_prices_and_context_window.json
-#
-# litellm covers modalities models.dev ignores (embedding, image, audio,
-# rerank) and is the only public source for Anthropic's 1h cache-write rate.
-# It enriches existing entries in place. Chat-mode models it alone knows are
-# added only for first-party providers, where litellm often lists a new
-# flagship before models.dev does.
-# ---------------------------------------------------------------------------
-
-# litellm_provider tag -> Onyx provider keys it should enrich. Vertex uses a
-# zoo of suffixed tags handled by prefix match.
 _LITELLM_PROVIDER_MAP: dict[str, tuple[str, ...]] = {
     "openai": ("openai",),
     "azure": ("azure", "azure_ai"),
@@ -358,7 +327,6 @@ _LITELLM_PROVIDER_MAP: dict[str, tuple[str, ...]] = {
     "minimax": ("minimax",),
 }
 
-# Per-token litellm cost fields -> our per-Mtok cost keys.
 _LITELLM_TOKEN_COST_FIELDS = {
     "input_cost_per_token": "input",
     "output_cost_per_token": "output",
@@ -367,7 +335,6 @@ _LITELLM_TOKEN_COST_FIELDS = {
     "cache_creation_input_token_cost_above_1hr": "cache_write_above_1hr",
 }
 
-# Per-unit litellm cost fields -> our cost keys, USD per unit (image, second).
 _LITELLM_UNIT_COST_FIELDS = {
     "output_cost_per_image": "image",
     "input_cost_per_image": "image_input",
@@ -375,10 +342,8 @@ _LITELLM_UNIT_COST_FIELDS = {
     "input_cost_per_second": "second_input",
 }
 
-# litellm modes that are chat-shaped; models.dev stays canonical for these.
 _LITELLM_CHAT_MODES = {"chat", "responses", "completion"}
 
-# litellm_provider tags whose litellm-only chat models are added to the catalog.
 _LITELLM_CHAT_GAP_FILL_TAGS = frozenset(
     {
         "openai",
@@ -487,7 +452,6 @@ def merge_litellm(providers: dict[str, Any], litellm_map: dict[str, Any]) -> Non
         if not onyx_keys:
             continue
 
-        # litellm keys are bare model ids or "<litellm_provider>/<id>".
         model_id = model_key
         provider_tag = entry.get("litellm_provider") or ""
         if model_key.startswith(f"{provider_tag}/"):
@@ -521,7 +485,6 @@ def merge_litellm(providers: dict[str, Any], litellm_map: dict[str, Any]) -> Non
             litellm_cost = _litellm_cost(entry)
             if litellm_cost:
                 cost = existing.setdefault("cost", {})
-                # models.dev rates win; litellm only supplies fields it lacks.
                 for key, value in litellm_cost.items():
                     cost.setdefault(key, value)
                 enriched += 1
@@ -579,7 +542,6 @@ def _openrouter_entry(raw: dict[str, Any]) -> dict[str, Any] | None:
                     cost[dst_key] = amount * 1_000_000
         except (TypeError, ValueError):
             continue
-    # pricing.image is USD per image, not per token.
     try:
         if pricing.get("image") is not None:
             amount = float(pricing["image"])
@@ -633,8 +595,6 @@ def merge_openrouter(
         existing = models.get(model_id)
         if existing is None:
             existing = models.get(section["aliases"].get(model_id, ""))
-        # Router status is independent of pricing — a free router still has
-        # no declared endpoint.
         if existing is not None:
             if _is_unbounded_router(raw):
                 existing["unbounded"] = True
@@ -665,7 +625,6 @@ def _preserve_unbounded_flags(providers: dict[str, Any], output_dir: Path) -> No
     try:
         vendored_text: str = (output_dir / "openrouter.json").read_text()
     except FileNotFoundError:
-        # First sync has no vendored file to carry flags over from.
         return
     # Anything else (unreadable or corrupt file) must surface, not silently
     # drop the flags — the sync is about to rewrite this file.
@@ -764,7 +723,6 @@ def _check_openrouter_schema(models: list[Any]) -> None:
 
 def _fetch_json(url: str, timeout: int = 60) -> Any:
     assert url.startswith("https://"), f"refusing non-https source: {url}"
-    # models.dev's edge blocks the default Python-urllib UA with a 403.
     req = urllib.request.Request(  # noqa: S310
         url, headers={"User-Agent": "onyx-price-sync"}
     )
@@ -858,9 +816,6 @@ def main() -> int:
     existing: dict[str, str] = {}
     if args.output_dir.exists():
         for path in args.output_dir.glob("*.json"):
-            # Files prefixed with "_" are hand-maintained (e.g.
-            # _supplement.json) and never owned by the sync — except
-            # _meta.json, which the sync writes itself.
             if not path.name.startswith("_") or path.name == "_meta.json":
                 existing[path.name] = path.read_text()
 

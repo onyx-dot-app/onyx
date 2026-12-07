@@ -102,7 +102,6 @@ def test_include_all(
     )
     output = load_connector_outputs(connector)
 
-    # Should get everything
     expected_file_ids = (
         ADMIN_FILE_IDS
         + ADMIN_FOLDER_3_FILE_IDS
@@ -154,7 +153,6 @@ def test_include_all(
             *PARTIAL_VISIBILITY_FIXTURE_NODE_IDS,
         )
     )
-    # Reached without resolving test_user_1's My Drive root, so the parent is unset.
     expected_nodes = _clear_parents(expected_nodes, LIMITED_ACCESS_MY_DRIVE_FOLDER_ID)
     assert_hierarchy_nodes_match_expected(
         retrieved_nodes=output.hierarchy_nodes,
@@ -181,7 +179,6 @@ def test_include_shared_drives_only_with_size_threshold(
         my_drive_emails=None,
     )
 
-    # this threshold will skip one file
     connector.size_threshold = 16384
 
     output = load_connector_outputs(connector)
@@ -206,10 +203,6 @@ def test_include_shared_drives_only_with_size_threshold(
     for name in retrieved_file_names - expected_file_names:
         print(f"retrieved but did not expect: {name}")
 
-    # 2 extra files from shared drive owned by non-admin and not shared with admin.
-    # Each drive is listed by an organizer, so the restricted-folder file is
-    # always included. Also includes the group-organizer drive sentinel and the
-    # folder_1 shortcut target.
     assert len(output.documents) == 55
 
 
@@ -234,7 +227,6 @@ def test_include_shared_drives_only(
 
     output = load_connector_outputs(connector)
 
-    # Should only get shared drives
     expected_file_ids = (
         SHARED_DRIVE_1_FILE_IDS
         + FOLDER_1_FILE_IDS
@@ -252,9 +244,6 @@ def test_include_shared_drives_only(
         expected_file_ids=expected_file_ids,
     )
 
-    # 2 extra files from shared drive owned by non-admin and not shared with admin,
-    # the restricted-folder file (listed by the organizer), the group-organizer
-    # drive sentinel, and the folder_1 shortcut target.
     assert len(output.documents) == 56
 
     expected_nodes = get_expected_hierarchy_for_shared_drives(
@@ -273,7 +262,6 @@ def test_include_shared_drives_only(
             TEST_USER_1_EXTRA_DRIVE_2_ID,
             RESTRICTED_ACCESS_FOLDER_ID,
             GROUP_ORGANIZER_DRIVE_ID,
-            # No organizer, so its content manager lists it as a fallback.
             NO_ORGANIZER_DRIVE_ID,
         )
     )
@@ -303,7 +291,6 @@ def test_include_my_drives_only(
     )
     output = load_connector_outputs(connector)
 
-    # Should only get everyone's My Drives
     expected_file_ids = (
         ADMIN_FILE_IDS
         + ADMIN_FOLDER_3_FILE_IDS
@@ -334,7 +321,6 @@ def test_include_my_drives_only(
         LIMITED_ACCESS_MY_DRIVE_FOLDER_ID,
         LIMITED_ACCESS_MY_DRIVE_CHILD_ID,
     )
-    # Reached without resolving test_user_1's My Drive root, so the parent is unset.
     expected_nodes = _clear_parents(expected_nodes, LIMITED_ACCESS_MY_DRIVE_FOLDER_ID)
     assert_hierarchy_nodes_match_expected(
         retrieved_nodes=output.hierarchy_nodes,
@@ -364,7 +350,6 @@ def test_drive_one_only(
     )
     output = load_connector_outputs(connector)
 
-    # We ignore shared_drive_urls if include_shared_drives is False
     expected_file_ids = (
         SHARED_DRIVE_1_FILE_IDS
         + FOLDER_1_FILE_IDS
@@ -375,8 +360,6 @@ def test_drive_one_only(
         retrieved_docs=output.documents,
         expected_file_ids=expected_file_ids,
     )
-    # Every file has a type. Uploaded files always list a size, and Google
-    # editor files may or may not.
     for doc in output.documents:
         assert doc.source_mime_type, doc.semantic_identifier
         if not doc.source_mime_type.startswith("application/vnd.google-apps."):
@@ -415,7 +398,6 @@ def test_folder_and_shared_drive(
     )
     output = load_connector_outputs(connector)
 
-    # Should get everything except for the top level files in drive 2
     expected_file_ids = (
         SHARED_DRIVE_1_FILE_IDS
         + FOLDER_1_FILE_IDS
@@ -457,7 +439,6 @@ def test_folders_only(
         FOLDER_2_2_URL,
         FOLDER_3_URL,
     ]
-    # This should get converted to a drive request and spit out a warning in the logs
     shared_drive_urls = [
         FOLDER_1_1_URL,
     ]
@@ -514,9 +495,6 @@ def test_shared_folder_owned_by_external_user(
 
     expected_docs = EXTERNAL_SHARED_DOCS_IN_FOLDER
 
-    # Plus a sentinel in each of the two limited-access fixture folders. Neither
-    # admin nor test_user_1 can read both, so retrieving both is what proves the
-    # connector unioned over users rather than settling for one principal.
     assert len(output.documents) == len(expected_docs) + 2
     retrieved_ids = [doc.id for doc in output.documents]
     for expected_id in (
@@ -641,7 +619,6 @@ def test_specific_user_emails_restricted_folder(
 ) -> None:
     print("\n\nRunning test_specific_user_emails_restricted_folder")
 
-    # Test with admin email - should get 1 doc
     admin_connector = google_drive_service_acct_connector_factory(
         primary_admin_email=ADMIN_EMAIL,
         include_shared_drives=False,
@@ -655,7 +632,6 @@ def test_specific_user_emails_restricted_folder(
     admin_output = load_connector_outputs(admin_connector)
     assert len(admin_output.documents) == 1
 
-    # Test with test users - should get 0 docs
     test_users = [TEST_USER_1_EMAIL, TEST_USER_2_EMAIL, TEST_USER_3_EMAIL]
     test_connector = google_drive_service_acct_connector_factory(
         primary_admin_email=ADMIN_EMAIL,
@@ -681,12 +657,11 @@ def test_specific_user_email_shared_with_me(
 ) -> None:
     print("\n\nRunning test_specific_user_email_shared_with_me")
 
-    # Test with admin email - should get 1 doc
     connector = google_drive_service_acct_connector_factory(
         primary_admin_email=ADMIN_EMAIL,
         include_shared_drives=False,
         include_my_drives=True,
-        include_files_shared_with_me=False,  # This is what is set in the UI unfortunately
+        include_files_shared_with_me=False,
         shared_folder_urls=None,
         shared_drive_urls=None,
         my_drive_emails=None,
@@ -694,18 +669,12 @@ def test_specific_user_email_shared_with_me(
     )
     output = load_connector_outputs(connector)
     expected = [id_to_name(file_id) for file_id in TEST_USER_1_FILE_IDS]
-    expected += ["private_file", "shared_file"]  # in My Drive
-    expected += ["read only users can't download"]  # Shared with me
+    expected += ["private_file", "shared_file"]
+    expected += ["read only users can't download"]
 
     expected += [id_to_name(file_id) for file_id in [0, 1] + ADMIN_FOLDER_3_FILE_IDS]
 
-    # test_user_1 holds a direct grant inside the externally owned folder, so its
-    # contents and the limited-access fixture docs are reachable.
     expected += ["Food preferences ", FIXTURE_SENTINEL_DOC_NAME]
-
-    # these are in shared drives
-    # expected += ['perm_sync_doc_0ACOrCU1EMD1hUk9PVA_ab63b976-effb-49af-84e7-423d17a17dd7']
-    # expected += ['file_22.txt'] # Shared drive
 
     doc_titles = {doc.semantic_identifier for doc in output.documents}
     assert doc_titles == set(expected)

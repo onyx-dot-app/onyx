@@ -1,4 +1,3 @@
-// Web sets the token CSS vars here; mobile bakes them as constants, so this is just the column + left gutter.
 import type { ReactNode } from "react";
 import { View } from "react-native";
 

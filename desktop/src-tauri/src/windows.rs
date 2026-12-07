@@ -56,10 +56,6 @@ fn local_window(
     size: (f64, f64),
 ) -> Result<WebviewWindow, String> {
     if let Some(window) = app.get_webview_window(label) {
-        // A window that waits to close is wanted again: it stays (its
-        // pending replies still reach it). Its page shows the end of the
-        // command that hid it, so it reloads, but only once no reply is on
-        // its way (`release` reloads it after the last one).
         if with_retire(label, Retire::reopen) == Reopened::ReloadNow {
             let _ = window.eval("location.reload()");
         }
@@ -73,7 +69,6 @@ fn local_window(
         .resizable(false)
         .center()
         .focused(true)
-        // The first click also acts on the control, not only on the window.
         .accept_first_mouse(true)
         .on_navigation(move |url| local_navigation_allowed(&nav_app, url))
         .on_new_window(local_new_window(app));
@@ -85,14 +80,10 @@ fn local_window(
     #[cfg(not(target_os = "macos"))]
     let builder = builder.maximizable(false);
     let window = builder.build().map_err(|e| e.to_string())?;
-    // A new window starts with no pending call, whatever an earlier window
-    // with this label left behind.
     RETIRE
         .lock()
         .unwrap_or_else(|p| p.into_inner())
         .remove(label);
-    // The close button while a reply is on its way: hide it instead, and
-    // let the last reply destroy it.
     let close_label = label.to_string();
     let close_window = window.clone();
     window.on_window_event(move |event| {
@@ -111,7 +102,6 @@ fn local_window(
 /// the app: from the tray or the launcher, the window would open behind the
 /// app in front.
 pub fn bring_forward(app: &AppHandle, window: &WebviewWindow) {
-    // Queued on the main thread ahead of the focus change below.
     crate::launcher::keep_app_shown(app);
     let _ = window.show();
     let _ = window.unminimize();
@@ -187,7 +177,6 @@ pub(crate) fn failed_window_for(label: &str, server_set: bool) -> Option<FailedW
         ONBOARDING => Some(FailedWindow::Onboarding),
         LOGIN => Some(FailedWindow::Login),
         PREFERENCES => Some(FailedWindow::Preferences),
-        // The offline window has its own fallback dialog (`show_offline`).
         _ => None,
     }
 }
@@ -285,15 +274,11 @@ pub(crate) fn window_failed(app: &AppHandle, window: FailedWindow, error: &str) 
                     match retry {
                         Retry::Route => route(app),
                         Retry::ChangeServer => {
-                            // A policy read can lock the server while the
-                            // dialog is open: say so. A window error has
-                            // its own dialog from `open_local`.
                             if let Some(reason) = crate::commands::server_lock_now(app) {
                                 notify(app, "Server locked", reason);
                             } else if let Err(e) = crate::commands::open_change_server(app, None) {
                                 log::warn!("could not open Change server: {e}");
                             } else if let Some(prefs) = app.get_webview_window(PREFERENCES) {
-                                // Its error line was about this window.
                                 let _ = prefs
                                     .eval("window.dispatchEvent(new Event('onyx-clear-error'))");
                             }
@@ -343,8 +328,6 @@ pub(crate) fn webview_failed(app: &AppHandle, error: &str) -> bool {
         }
         if !SHOWN.swap(true, Ordering::SeqCst) {
             log::warn!("a window could not start its web view: {error}");
-            // The app has no window it can show: OK quits, so the next
-            // launch is a new process, not this hidden one.
             let dialog = rfd::MessageDialog::new()
                 .set_title("Onyx could not open")
                 .set_description(crate::dialog::text(
@@ -619,7 +602,6 @@ pub(crate) fn defers_close(label: &str, caller: Option<&str>) -> bool {
 /// has arrived (`release`).
 pub fn close_from(app: &AppHandle, label: &str, caller: Option<&str>) {
     if defers_close(label, caller) {
-        // The caller's own call is pending, also if it did not register.
         with_retire(label, |r| {
             if r.pending == 0 {
                 r.begin();
@@ -648,7 +630,6 @@ pub fn release(app: &AppHandle, label: &str) {
     tauri::async_runtime::spawn(async move {
         let handle = app.clone();
         let _ = app.run_on_main_thread(move || {
-            // Reopened, or a new call started meanwhile: keep it.
             let ready = RETIRE
                 .lock()
                 .unwrap_or_else(|p| p.into_inner())
@@ -677,8 +658,6 @@ fn destroy(app: &AppHandle, label: &str) {
         .unwrap_or_else(|p| p.into_inner())
         .remove(label);
     if let Some(window) = app.get_webview_window(label) {
-        // Closes the WebView2 page first: a destroyed window can leave it
-        // running.
         #[cfg(windows)]
         let _ = window.with_webview(|webview| {
             // SAFETY: runs on the UI thread with the live controller.
@@ -754,8 +733,6 @@ pub fn route_to(app: &AppHandle, path: &str) {
         return;
     };
     let Some(token) = state.token(&server) else {
-        // A keyring that could not be read (locked, cancelled unlock) is
-        // not signed out: say so, and let the user try again.
         match state.read_failure(&server) {
             Some(error) => open_failed(app, "Could not read your session", &error),
             None => show_sign_in(app),
@@ -768,23 +745,15 @@ pub fn route_to(app: &AppHandle, path: &str) {
         let state = app.state::<AppState>();
         match state.api.session_valid(&server, &token).await {
             Ok(true) => {
-                // Renewed before the window opens: the web UI reads the
-                // session's expiry when it loads, and a page that sees the
-                // old expiry pass signs the session out on the server.
                 let renewal = tokio::time::timeout(
                     RENEWAL_WAIT,
                     main_window::renew_session(&app, &server, &token),
                 )
                 .await;
-                // `None` is also a renewal that lost to another one, which
-                // stored a newer token: the session is still on.
                 let renewed = renewal.is_ok();
-                // A sign-out or server change during the wait wins.
                 if state.epoch() != epoch || state.server().ok().as_deref() != Some(&server) {
                     return;
                 }
-                // The stored token, read now: another renewal may have
-                // replaced it, or a rejection cleared it.
                 let Some(token) = state.token(&server) else {
                     return;
                 };
@@ -798,15 +767,11 @@ pub fn route_to(app: &AppHandle, path: &str) {
                         Ok(()) => open_failed(&app, "Could not open Onyx", &e),
                     }
                 }
-                // A slow renewal does not delay the window; it finishes
-                // here, and the renewed token reaches the window.
                 if !renewed {
                     main_window::renew_session(&app, &server, &token).await;
                 }
             }
             Ok(false) => end_rejected_session(&app, &server, &token),
-            // Unreachable is not signed out: the session is kept, and
-            // Sign in is only for a rejected session or the user's choice.
             Err(reason) => show_offline(&app, &server, &path, choice, reason, epoch),
         }
     });
@@ -842,7 +807,6 @@ pub(crate) fn show_offline(
 ) {
     if let Err(e) = crate::offline::show(app, path, choice, reason, epoch) {
         log::warn!("showing the dialog instead of the offline window: {e}");
-        // The earlier app blocks web views: say that, not the connection.
         if !webview_failed(app, &e) {
             open_failed(app, "Could not open Onyx", &reason.message(server));
         }
@@ -882,7 +846,6 @@ pub fn show_primary(app: &AppHandle) {
 /// Like `show_primary`, but never brings `closing` forward: a window that is
 /// being closed can still be found for a moment.
 pub fn show_primary_except(app: &AppHandle, closing: &str) {
-    // A window that waits to close is skipped; `route` reopens it if needed.
     for label in PRIMARY
         .into_iter()
         .filter(|label| *label != closing && !is_retiring(label))
@@ -903,7 +866,6 @@ mod tests {
     fn a_window_closes_only_after_its_last_reply() {
         use super::{Released, Reopened, Retire};
         let mut r = Retire::default();
-        // Sign out, then Change server, from the same window.
         r.begin();
         r.begin();
         assert!(!r.close(), "two replies are on their way");
@@ -914,18 +876,14 @@ mod tests {
         );
         assert_eq!(r.release(), Released::Destroy, "the last reply arrived");
 
-        // No call pending: it closes at once.
         assert!(Retire::default().close());
 
-        // Reopened while a reply is pending: it stays as it is, and the page
-        // reloads only after that reply.
         let mut r = Retire::default();
         r.begin();
         assert!(!r.close());
         assert_eq!(r.reopen(), Reopened::ReloadLater);
         assert_eq!(r.release(), Released::Reload);
         assert!(r.idle());
-        // Reopened with no reply pending: it reloads at once.
         let mut r = Retire {
             retiring: true,
             ..Retire::default()
@@ -933,7 +891,6 @@ mod tests {
         assert_eq!(r.reopen(), Reopened::ReloadNow);
         assert_eq!(Retire::default().reopen(), Reopened::Nothing);
 
-        // The close button during a call waits for its reply.
         let mut r = Retire::default();
         assert!(!r.close_requested(), "no call: it closes as usual");
         r.begin();
@@ -956,7 +913,6 @@ mod tests {
             window_failure(W::Preferences, true, true, false),
             F::OlderVersion
         );
-        // A fresh install: the usual dialog, and Try Again opens the same window.
         assert_eq!(
             window_failure(W::Onboarding, true, false, false),
             F::CouldNotOpen(Retry::Route)
@@ -977,10 +933,7 @@ mod tests {
             window_failure(W::ChangeServer, true, false, false),
             F::CouldNotOpen(Retry::ChangeServer)
         );
-        // Only while a dialog is open are other failures logged only.
         assert_eq!(window_failure(W::Onboarding, true, false, true), F::LogOnly);
-        // The hidden launcher at startup is never a dialog, also with
-        // evidence of the earlier app.
         assert_eq!(
             window_failure(W::LauncherPreload, true, true, false),
             F::LogOnly
@@ -1020,17 +973,14 @@ mod tests {
 
     #[test]
     fn a_large_window_shrinks_to_the_work_area() {
-        // 1600x1200 at 150% with a 48px taskbar.
         assert_eq!(
             fit_size((1600, 1128), 1.5, (1280.0, 840.0), (800.0, 600.0)),
             (1050.0, 672.0)
         );
-        // It fits: no change.
         assert_eq!(
             fit_size((1920, 1032), 1.0, (1280.0, 840.0), (800.0, 600.0)),
             (1280.0, 840.0)
         );
-        // Never below the minimum size.
         assert_eq!(
             fit_size((1024, 728), 1.5, (1280.0, 840.0), (800.0, 600.0)),
             (800.0, 600.0)
@@ -1051,10 +1001,8 @@ mod tests {
 
     #[test]
     fn tall_content_on_a_small_screen_is_clamped_and_moved_on_screen() {
-        // Preferences on a 1024x768 screen, centered at its first size.
         let fit = fit_in_work_area((0, 0, 1024, 768), 1.0, (232, 84), 560.0, 900.0);
         assert_eq!(fit.height, 768.0 - SCREEN_MARGIN);
-        // The window and its title bar fit between the top and bottom edges.
         let (x, y) = fit.position.expect("moved");
         assert_eq!(x, 232);
         assert!(y >= 0 && f64::from(y) + fit.height + TITLE_BAR <= 768.0);
@@ -1070,10 +1018,8 @@ mod tests {
 
     #[test]
     fn a_window_past_the_bottom_edge_is_centered_vertically() {
-        // A second monitor to the right, below a top panel.
         let fit = fit_in_work_area((1920, 32, 1920, 1048), 1.0, (2650, 900), 460.0, 300.0);
         assert_eq!(fit.position, Some((2650, 32 + 354)));
-        // Off the left edge too: centered on both axes.
         let fit = fit_in_work_area((1920, 32, 1920, 1048), 1.0, (100, 900), 460.0, 300.0);
         assert_eq!(fit.position, Some((1920 + 730, 32 + 354)));
     }

@@ -105,7 +105,6 @@ def test_retention_purges_the_saves_it_no_longer_keeps(
 
         db_session.expire_all()
         assert db_session.get(ChatSession, expired_chat) is None
-        # The sweep runs on the sandbox queue, after the deletes commit.
         send_task.assert_called_once()
         assert send_task.call_args.args == (
             OnyxCeleryTask.PURGE_EXPIRED_HARNESS_SESSIONS,
@@ -118,7 +117,6 @@ def test_retention_purges_the_saves_it_no_longer_keeps(
             return_value=Settings(maximum_chat_retention_days=_RETENTION_DAYS),
         ):
             sweep(**send_task.call_args.kwargs["kwargs"])
-        # Retention turned off while the sweep waited in the queue.
         with patch(
             "onyx.background.celery.tasks.sandbox.tasks.load_settings",
             return_value=Settings(maximum_chat_retention_days=None),
@@ -128,7 +126,6 @@ def test_retention_purges_the_saves_it_no_longer_keeps(
         assert sorted(purged) == sorted(
             [(sandbox_id, expired_chat), (sandbox_id, orphan)]
         )
-        # A retention purge leaves no mark, so the session can save new work.
         assert not is_purged(tenant_cache, sandbox_id, orphan)
 
         # A save in flight keeps the mark, so it cannot bring the files back.
@@ -141,7 +138,6 @@ def test_retention_purges_the_saves_it_no_longer_keeps(
         assert (sandbox_id, orphan) in purged
         assert is_purged(tenant_cache, sandbox_id, orphan)
 
-        # A session delete's mark stays: only the retention mark goes.
         tenant_cache.delete(PURGED_SESSION_PREFIX + str(orphan))
         mark_purged(tenant_cache, session_id=orphan)
         purge_module.purge_expired_harness_sessions(
@@ -213,7 +209,6 @@ def test_a_session_used_again_during_the_sweep_keeps_its_save(
     try:
         sandbox_id = make_sandbox(db_session, user, status=SandboxStatus.SLEEPING).id
         db_session.commit()
-        # Two saves whose chats are gone when the sweep scans.
         sessions = [uuid4(), uuid4()]
         for session_id in sessions:
             add_id(tenant_cache, SAVED_SESSIONS_PREFIX, sandbox_id, str(session_id))
@@ -224,7 +219,6 @@ def test_a_session_used_again_during_the_sweep_keeps_its_save(
         ) -> None:
             assert retention
             purged.append(session_id)
-            # The other session's chat exists again before its purge.
             for other in sessions:
                 if other != session_id:
                     create_chat_session__no_commit(

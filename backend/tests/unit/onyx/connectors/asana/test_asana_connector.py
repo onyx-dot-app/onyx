@@ -146,8 +146,6 @@ def test_get_tasks_dedupes_task_appearing_in_multiple_projects() -> None:
 
     assert [t.id for t in yielded] == ["X", "Y", "Z"]
     assert setup.api.task_count == 3
-    # Comments fetched only for unique tasks; the duplicate X is skipped before
-    # `_fetch_and_add_comments` runs.
     assert setup.ops.iterate_task_stories.call_count == 3
     fetched_gids = [
         call.kwargs["task_gid"]

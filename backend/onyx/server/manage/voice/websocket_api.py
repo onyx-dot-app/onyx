@@ -36,7 +36,6 @@ logger = setup_logger()
 router = APIRouter(prefix="/voice")
 
 
-# Byte threshold for non-PCM formats, where the audio can't be analyzed server-side
 MIN_CHUNK_BYTES = 1500
 
 # The browser recorder sends raw PCM16 mono at 24kHz
@@ -49,22 +48,12 @@ PCM_BYTES_PER_SECOND = PCM_SAMPLE_RATE * 2
 # are dropped without calling the provider.
 PCM_TRANSCRIBE_WINDOW_BYTES = PCM_BYTES_PER_SECOND * 3
 
-# int16 RMS below this (~-46 dBFS) is treated as silence. Speech is typically
-# an order of magnitude above; quiet-room mic noise well below.
 SILENCE_RMS_THRESHOLD = 150.0
 
-# Absolute floor (~-61 dBFS) for the low-gain fallback in
-# _speech_rms_threshold — audio quieter than this everywhere is silence.
 MIN_SPEECH_RMS = 30.0
 
-# Low-gain fallback: quiet audio counts as speech only when its loudest
-# frames stand at least this far (~8dB) above the recording's own noise
-# floor. Speech has strong dynamics (pauses between words); steady mic noise
-# stays near 1x. Below this, an empty transcript (visible, recoverable) is
-# deliberately preferred over risking hallucinated text.
 SPEECH_DYNAMICS_RATIO = 2.5
 
-# Audio kept around detected speech when trimming silence off a full recording
 SILENCE_TRIM_PADDING_SECONDS = 0.5
 
 
@@ -92,9 +81,7 @@ def _speech_rms_threshold(frame_rms_values: list[float]) -> float | None:
         return SILENCE_RMS_THRESHOLD
     if peak < MIN_SPEECH_RMS:
         return None
-    noise_floor = max(
-        sorted(frame_rms_values)[len(frame_rms_values) // 10], 1.0
-    )  # 10th percentile
+    noise_floor = max(sorted(frame_rms_values)[len(frame_rms_values) // 10], 1.0)
     if peak >= SPEECH_DYNAMICS_RATIO * noise_floor:
         return max(MIN_SPEECH_RMS, peak / SPEECH_DYNAMICS_RATIO)
     return None
@@ -130,7 +117,6 @@ def trim_pcm16_silence(audio: bytes) -> bytes:
     padding_bytes = int(PCM_BYTES_PER_SECOND * SILENCE_TRIM_PADDING_SECONDS)
     start = max(0, speech_frame_indices[0] - padding_bytes)
     end = min(len(audio), speech_frame_indices[-1] + frame_bytes + padding_bytes)
-    # Keep sample alignment
     start -= start % 2
     return audio[start:end]
 
@@ -138,25 +124,20 @@ def trim_pcm16_silence(audio: bytes) -> bytes:
 VOICE_DISABLE_STREAMING_FALLBACK = (
     os.environ.get("VOICE_DISABLE_STREAMING_FALLBACK", "").lower() == "true"
 )
-# Force STT onto the chunked/REST path where a provider's native streaming SDK
-# transport is unavailable in the runtime (else it yields empty transcripts).
 VOICE_DISABLE_STREAMING_STT = (
     os.environ.get("VOICE_DISABLE_STREAMING_STT", "").lower() == "true"
 )
 
-# WebSocket size limits to prevent memory exhaustion attacks
-WS_MAX_MESSAGE_SIZE = 64 * 1024  # 64KB per message (OWASP recommendation)
-WS_MAX_TOTAL_BYTES = 25 * 1024 * 1024  # 25MB total per connection (matches REST API)
-WS_MAX_TEXT_MESSAGE_SIZE = 16 * 1024  # 16KB for text/JSON messages
-WS_MAX_TTS_TEXT_LENGTH = 4096  # Max text length per synthesize call (matches REST API)
+WS_MAX_MESSAGE_SIZE = 64 * 1024
+WS_MAX_TOTAL_BYTES = 25 * 1024 * 1024
+WS_MAX_TEXT_MESSAGE_SIZE = 16 * 1024
+WS_MAX_TTS_TEXT_LENGTH = 4096
 WS_SERVER_ERROR_CLOSE_CODE = 1011
 # A client that stops sending without disconnecting must not hold the handler
 # and the provider session open forever.
 WS_CLIENT_IDLE_TIMEOUT_SECONDS = 120
 WS_SESSION_TIMEOUT_SECONDS = 30 * 60
 SESSION_TIMEOUT_ERROR = "Transcription session reached its maximum duration"
-# After close(), the transcript pump gets this long to drain results the
-# provider queued while closing, so a failure reported there is not lost.
 TRANSCRIPT_DRAIN_SECONDS = 0.5
 # Provider SDK teardown must not hold a session past its limit.
 TRANSCRIBER_CLOSE_TIMEOUT_SECONDS = 10
@@ -307,7 +288,6 @@ class _ClientStreamState(BaseModel):
     total_bytes: int = 0
     transcriber_closed: bool = False
     client_ended: bool = False
-    # Kept for the fallback path, and bounded by WS_MAX_TOTAL_BYTES.
     streamed_audio: bytearray = Field(default_factory=bytearray)
     provider_failed: asyncio.Event = Field(default_factory=asyncio.Event)
 
@@ -370,7 +350,6 @@ async def _send_audio_chunk(
     """Forward one audio chunk. False when a size limit ends the session."""
     chunk_size = len(chunk)
 
-    # Enforce per-message size limit
     if chunk_size > WS_MAX_MESSAGE_SIZE:
         logger.warning(
             "Streaming transcription: message too large (%s bytes)", chunk_size
@@ -378,7 +357,6 @@ async def _send_audio_chunk(
         await websocket.send_json({"type": "error", "message": "Message too large"})
         return False
 
-    # Enforce total connection size limit
     if state.total_bytes + chunk_size > WS_MAX_TOTAL_BYTES:
         logger.warning(
             "Streaming transcription: total size limit exceeded (%s bytes)",
@@ -420,8 +398,6 @@ async def _handle_control_message(
     if data.get("type") == "end":
         state.client_ended = True
         logger.info("Streaming transcription: end signal received, closing transcriber")
-        # A stalled close raises here, so the handler takes the fallback path
-        # with the recording instead of holding the session open.
         final_transcript = await asyncio.wait_for(
             transcriber.close(), timeout=TRANSCRIBER_CLOSE_TIMEOUT_SECONDS
         )
@@ -429,8 +405,6 @@ async def _handle_control_message(
         await asyncio.wait({transcript_task}, timeout=TRANSCRIPT_DRAIN_SECONDS)
         transcript_task.cancel()
         if state.provider_failed.is_set():
-            # The handler raises for the fallback; a final transcript sent here
-            # would reach the client twice.
             logger.warning(
                 "Streaming transcription: provider failed while closing, skipping final transcript"
             )
@@ -445,7 +419,6 @@ async def _handle_control_message(
         return True
 
     if data.get("type") == "reset":
-        # Reset accumulated transcript after auto-send
         logger.info(
             "Streaming transcription: reset signal received, clearing transcript"
         )
@@ -506,9 +479,6 @@ async def handle_streaming_transcription(
     state = _ClientStreamState()
     receiver_failed = state.provider_failed
 
-    # The client loop blocks on websocket.receive(), so a provider failure has to
-    # unblock it. Otherwise a client that never disconnects keeps the handler and
-    # the provider session alive.
     receive_task = asyncio.create_task(
         _receive_transcripts(websocket, transcriber, receiver_failed)
     )
@@ -524,9 +494,6 @@ async def handle_streaming_transcription(
             return_when=asyncio.FIRST_COMPLETED,
         )
         if receiver_failed.is_set():
-            # A provider failure wins over a client result that arrives with it,
-            # so the caller always applies its fallback policy. The socket stays
-            # open for that decision.
             raise StreamingTranscriptionFailed(
                 STREAM_FAILED_ERROR,
                 buffered_audio=bytes(state.streamed_audio),
@@ -541,8 +508,6 @@ async def handle_streaming_transcription(
                 {"type": "error", "message": SESSION_TIMEOUT_ERROR}
             )
             return
-        # The client loop finished the session, so its outcome wins.
-        # A failure here re-raises for the caller's fallback logic.
         client_task.result()
     except WebSocketDisconnect:
         raise
@@ -550,8 +515,6 @@ async def handle_streaming_transcription(
         logger.error("Streaming transcription: error: %s", e, exc_info=True)
         if isinstance(e, StreamingTranscriptionFailed):
             raise
-        # Every streaming failure carries the audio and end state, so the
-        # caller's fallback can still transcribe the whole recording.
         raise StreamingTranscriptionFailed(
             STREAM_FAILED_ERROR,
             buffered_audio=bytes(state.streamed_audio),
@@ -618,8 +581,6 @@ async def handle_chunked_transcription(
     """
     if deadline is None:
         deadline = _session_deadline()
-    # The bound covers the replay of recovered audio and every provider call,
-    # not only the wait for client messages.
     try:
         async with asyncio.timeout_at(deadline):
             await _run_chunked_transcription(
@@ -643,8 +604,6 @@ async def _run_chunked_transcription(
     chunk_count = 0
     total_bytes = 0
 
-    # Replay in the transcriber's window size, so recovered audio keeps the same
-    # request sizes and silence detection as audio that arrives live.
     for offset in range(0, len(initial_audio), transcriber.window_bytes):
         window = initial_audio[offset : offset + transcriber.window_bytes]
         chunk_count += 1
@@ -679,7 +638,6 @@ async def _run_chunked_transcription(
         if "bytes" in message:
             chunk_size = len(message["bytes"])
 
-            # Enforce per-message size limit
             if chunk_size > WS_MAX_MESSAGE_SIZE:
                 logger.warning(
                     "Chunked transcription: message too large (%s bytes)", chunk_size
@@ -689,7 +647,6 @@ async def _run_chunked_transcription(
                 )
                 break
 
-            # Enforce total connection size limit
             if total_bytes + chunk_size > WS_MAX_TOTAL_BYTES:
                 logger.warning(
                     "Chunked transcription: total size limit exceeded (%s bytes)",
@@ -788,7 +745,6 @@ async def websocket_transcribe(
     session_user_id = str(_user.id)
 
     try:
-        # Get STT provider
         logger.info("WebSocket transcribe: fetching STT provider from database")
         with get_session_with_current_tenant() as db_session:
             provider_db = fetch_default_stt_provider(db_session, _user)
@@ -833,13 +789,10 @@ async def websocket_transcribe(
                 await websocket.send_json({"type": "error", "message": str(e)})
                 return
 
-        # Prefer native streaming; use the chunked/REST path when the provider
-        # lacks it or it's disabled via VOICE_DISABLE_STREAMING_STT.
         use_streaming = (
             provider.supports_streaming_stt() and not VOICE_DISABLE_STREAMING_STT
         )
 
-        # One budget for the whole connection, shared with the chunked fallback.
         session_deadline = _session_deadline()
         session_policy = provider.session_policy()
         if session_policy is not None:
@@ -884,8 +837,6 @@ async def websocket_transcribe(
                     await websocket.close(code=WS_SERVER_ERROR_CLOSE_CODE)
                     return
                 if isinstance(e, StreamingTranscriptionFailed):
-                    # Replay the audio native streaming already consumed, so the
-                    # fallback transcript covers the whole recording.
                     recovered_audio = e.buffered_audio
                     recording_ended = e.client_ended
                 else:
@@ -902,7 +853,6 @@ async def websocket_transcribe(
                 )
                 return
         elif VOICE_DISABLE_STREAMING_FALLBACK and not VOICE_DISABLE_STREAMING_STT:
-            # Provider can't stream and chunked fallback is disabled.
             await websocket.send_json(
                 {"type": "error", "message": "Provider doesn't support streaming STT"}
             )
@@ -924,7 +874,6 @@ async def websocket_transcribe(
     except Exception as e:
         logger.error("WebSocket transcribe: unhandled error: %s", e, exc_info=True)
         try:
-            # Send generic error to avoid leaking sensitive details
             await websocket.send_json(
                 {"type": "error", "message": "An unexpected error occurred"}
             )
@@ -980,7 +929,7 @@ async def handle_streaming_synthesis(
                             "Streaming synthesis: failed to send audio_done: %s", e
                         )
                     break
-                if audio_chunk:  # Skip empty chunks
+                if audio_chunk:
                     chunk_count += 1
                     total_bytes += len(audio_chunk)
                     try:
@@ -1016,7 +965,6 @@ async def handle_streaming_synthesis(
                 break
 
             if "text" in message:
-                # Enforce text message size limit
                 msg_size = len(message["text"])
                 if msg_size > WS_MAX_TEXT_MESSAGE_SIZE:
                     logger.warning(
@@ -1033,7 +981,6 @@ async def handle_streaming_synthesis(
 
                     if data.get("type") == "synthesize":
                         text = data.get("text", "")
-                        # Enforce per-text size limit
                         if len(text) > WS_MAX_TTS_TEXT_LENGTH:
                             logger.warning(
                                 "Streaming synthesis: text too long (%s chars)",
@@ -1044,8 +991,6 @@ async def handle_streaming_synthesis(
                             )
                             continue
                         if text:
-                            # Start audio receiver on first text chunk so playback
-                            # can begin before the full assistant response completes.
                             if send_task is None:
                                 send_task = asyncio.create_task(send_audio())
                             logger.debug(
@@ -1057,7 +1002,6 @@ async def handle_streaming_synthesis(
                     elif data.get("type") == "end":
                         logger.info("Streaming synthesis: end signal received")
 
-                        # Ensure receiver is active even if no prior text chunks arrived.
                         if send_task is None:
                             send_task = asyncio.create_task(send_audio())
 
@@ -1065,7 +1009,6 @@ async def handle_streaming_synthesis(
                         if hasattr(synthesizer, "flush"):
                             await synthesizer.flush()
 
-                        # Wait for all audio to be sent
                         logger.info(
                             "Streaming synthesis: waiting for audio stream to complete"
                         )
@@ -1122,7 +1065,6 @@ async def handle_chunked_synthesis(
     voice: str | None = None
     speed = 1.0
 
-    # Process pre-received message if provided
     pending_message = first_message
 
     try:
@@ -1141,7 +1083,6 @@ async def handle_chunked_synthesis(
             if "text" not in message:
                 continue
 
-            # Enforce text message size limit
             msg_size = len(message["text"])
             if msg_size > WS_MAX_TEXT_MESSAGE_SIZE:
                 logger.warning(
@@ -1164,7 +1105,6 @@ async def handle_chunked_synthesis(
             msg_data_type = data.get("type")
             if msg_data_type == "synthesize":
                 text = data.get("text", "")
-                # Enforce per-text size limit
                 if len(text) > WS_MAX_TTS_TEXT_LENGTH:
                     logger.warning(
                         "Chunked synthesis: text too long (%s chars)", len(text)
@@ -1252,7 +1192,6 @@ async def websocket_synthesize(
     provider = None
 
     try:
-        # Get TTS provider
         logger.info("WebSocket synthesize: fetching TTS provider from database")
         with get_session_with_current_tenant() as db_session:
             provider_db = fetch_default_tts_provider(db_session, _user)
@@ -1297,12 +1236,10 @@ async def websocket_synthesize(
                 await websocket.send_json({"type": "error", "message": str(e)})
                 return
 
-        # Use native streaming if provider supports it
         if provider.supports_streaming_tts():
             logger.info("WebSocket synthesize: using native streaming TTS")
-            message = None  # Initialize to avoid UnboundLocalError in except block
+            message = None
             try:
-                # Wait for initial config message with voice/speed
                 message = await websocket.receive()
                 voice = None
                 speed = 1.0
@@ -1334,7 +1271,6 @@ async def websocket_synthesize(
                 logger.info(
                     "WebSocket synthesize: falling back to chunked TTS synthesis"
                 )
-                # Pass the first message so it's not lost in the fallback
                 await handle_chunked_synthesis(
                     websocket, provider, first_message=message
                 )
@@ -1357,7 +1293,6 @@ async def websocket_synthesize(
     except Exception as e:
         logger.error("WebSocket synthesize: unhandled error: %s", e, exc_info=True)
         try:
-            # Send generic error to avoid leaking sensitive details
             await websocket.send_json(
                 {"type": "error", "message": "An unexpected error occurred"}
             )

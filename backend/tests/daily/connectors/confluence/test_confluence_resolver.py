@@ -20,11 +20,6 @@ from onyx.connectors.models import (
 from tests.daily.connectors.utils import load_all_from_connector
 from tests.utils.secret_names import TestSecret
 
-# Confluence's full crawl yields some documents whose `_links.webui`
-# points at a space-level URL (e.g. /spaces/KEY/overview) rather than a
-# /pages/<id>/<title> path. Targeted reindex parses page ids out of doc
-# URLs, so those non-page docs are out of scope and the test inputs
-# filter them out.
 _PAGE_DOC_ID_RE = re.compile(r"/pages/\d+(?:/|$)")
 
 pytestmark = pytest.mark.secrets(TestSecret.CONFLUENCE_ACCESS_TOKEN)
@@ -108,7 +103,6 @@ def test_reindex_single_page(
     assert len(docs) == 1
     assert docs[0].id == target
     assert len(failures) == 0
-    # Space hierarchy node should always be yielded.
     assert len(nodes) >= 1
 
 

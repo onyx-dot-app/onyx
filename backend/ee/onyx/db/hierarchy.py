@@ -66,7 +66,6 @@ def build_hierarchy_access_filter(
             )
         )
     acl_match = or_(*acl_filters)
-    # The guard's per-row EXISTS checks can only matter once a guarded pair exists.
     if has_guarded_cc_pairs(db_session):
         acl_match = and_(
             acl_match, build_restricted_acl_guard(user_id, _node_has_cc_pair)

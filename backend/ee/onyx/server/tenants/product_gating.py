@@ -12,14 +12,12 @@ from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 
 logger = setup_logger()
 
-# Bound for one read of the gated set. The cache API needs an explicit limit.
 _MAX_GATED_TENANTS = 1_000_000
 
 
 def update_tenant_gating(tenant_id: str, status: ApplicationStatus) -> None:
     cache = get_cache_backend(tenant_id=ONYX_CLOUD_TENANT_ID)
 
-    # Maintain the GATED_ACCESS set
     if status == ApplicationStatus.GATED_ACCESS:
         cache.set_add(GATED_TENANTS_KEY, tenant_id)
     else:
@@ -36,7 +34,6 @@ def store_product_gating(tenant_id: str, application_status: ApplicationStatus) 
             settings.application_status = application_status
             store_settings(settings)
 
-        # Store gated tenant information in the cache
         update_tenant_gating(tenant_id, application_status)
     finally:
         CURRENT_TENANT_ID_CONTEXTVAR.reset(token)

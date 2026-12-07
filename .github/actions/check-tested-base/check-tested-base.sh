@@ -27,8 +27,6 @@ set -euo pipefail
 
 : "${CONTEXT:?}" "${REPO:?}" "${MERGE_GROUP_HEAD_REF:?}" "${MERGE_GROUP_BASE_REF:?}" "${GH_TOKEN:?}"
 
-# refs/heads/gh-readonly-queue/<target>/pr-<N>-<base sha>. The target can
-# contain slashes (release/vX.Y), so anchor on the trailing "pr-<N>-<sha>".
 if [[ "${MERGE_GROUP_HEAD_REF}" =~ /pr-([0-9]+)-[0-9a-f]{40}$ ]]; then
   PR_NUMBER="${BASH_REMATCH[1]}"
 elif [[ "${MERGE_GROUP_HEAD_COMMIT_MESSAGE:-}" =~ \(#([0-9]+)\) ]]; then
@@ -39,8 +37,6 @@ else
 fi
 TARGET="${MERGE_GROUP_BASE_REF#refs/heads/}"
 
-# The job times out at 29 minutes. Retries and merge queue polls stop at this
-# deadline, so the script fails with a reason instead of a timeout.
 DEADLINE=$((SECONDS + 26 * 60))
 
 # Runs a read-only gh command and prints its output. A failed read is tried
@@ -53,7 +49,6 @@ gh_read() {
   local try output
   for ((try = 1; try <= GH_TRIES; try++)); do
     if output="$(gh "$@")"; then
-      # The command substitution removed the trailing newline.
       printf '%s\n' "${output}"
       return 0
     fi
@@ -83,7 +78,6 @@ if [[ "${IS_CROSS_REPO}" == "true" || "${AUTHOR}" == "app/dependabot" ]]; then
   exit 0
 fi
 
-# PR numbers in the merge queue of TARGET, space separated, in QUEUED.
 QUEUED=""
 QUEUE_LOADED=false
 load_queue() {
@@ -123,15 +117,6 @@ too_deep() {
   return 1
 }
 
-# Waits until the merge queue entries of the PRs in $1 pass their checks. $1
-# lists "number:head sha" pairs, space separated; a PR whose head changed since
-# the check counts as failed. GitHub merges the lower PRs of a stack even when
-# an entry above them fails, and the stack tip's entry can pass while a PR
-# below it fails. So a lower PR that relies on the tip's verdict waits for
-# every PR up to the tip. The waits clear from the top down, one poll for each
-# level. All waits poll every 20 seconds until DEADLINE. A failure counts only
-# when the next poll shows it again, so one bad answer does not eject the
-# stack. Sets WAIT_FAILURE when it returns 1.
 WAIT_FAILURE=""
 wait_for_entries() {
   local pairs="$1" entries line pending="" pair pr sha failure seen_failure=""
@@ -218,7 +203,6 @@ stack_snapshot() {
   jq -r '.entries.nodes[].pullRequest | select(.state == "OPEN") | "\(.number):\(.id):\(.headRefOid):\(.mergeQueueEntry.id // "")"'
 }
 stack_json="$(read_stack)"
-# Open PRs of the GitHub stack, bottom to top, as "number:PR ID:head SHA:queue entry ID" lines.
 STACK_PRS=""
 if [[ -n "${stack_json}" && "${stack_json}" != "null" ]]; then
   STACK_NUMBER="$(jq -r '.number' <<<"${stack_json}")"
@@ -249,18 +233,11 @@ same_stack_attempt() {
   done
 }
 
-# Takes every open PR of the stack that is still in the merge queue out of it,
-# top PR first. Call it only on a final failure. GitHub acts on a stack only
-# through the stack tip's entry: when the tip never builds, the failed lower
-# entries stay queued and block the queue. Both jobs of merge-group.yml, and
-# the runs of each lower PR, can call this, so a PR that is no longer in the
-# queue is skipped and a failed dequeue is only a warning.
 dequeue_stack() {
   local reason="$1" pr id sha entry current out removed=""
   [[ -z "${STACK_PRS}" ]] && return 0
   while IFS=: read -r pr id sha entry; do
     [[ -z "${entry}" ]] && continue
-    # Stop if GitHub replaced this merge group or requeued this PR.
     if ! current="$(gh_read api "repos/${REPO}/git/ref/${MERGE_GROUP_HEAD_REF#refs/}" --jq '.object.sha')" ||
       [[ "${current}" != "${GITHUB_SHA}" ]]; then
       echo "::warning::The merge group changed or could not be read. Stopping stack removal."
@@ -286,16 +263,12 @@ dequeue_stack() {
   fi
 }
 
-# Verdict record of CONTEXT on commit $1: "<tested base sha> <tested base ref>".
-# gh --jq has no --arg, so the context goes in as a JSON string literal.
 CONTEXT_JSON="$(jq -n --arg ctx "${CONTEXT}" '$ctx')"
 verdict_on() {
   gh_read api "repos/${REPO}/commits/${1}/status" \
     --jq ".statuses[] | select(.context == ${CONTEXT_JSON}) | .description"
 }
 
-# True when $1 is in the history of $2. The compare API reports base...head as
-# "ahead" or "identical" only when base is an ancestor of head.
 is_ancestor() {
   local status
   if ! status="$(gh_read api "repos/${REPO}/compare/${1}...${2}" --jq '.status')"; then
@@ -305,15 +278,11 @@ is_ancestor() {
   [[ "${status}" == "ahead" || "${status}" == "identical" ]]
 }
 
-# Open same-repo PRs, read once. Stacks can be dozens of PRs deep, so the walks
-# below use this list instead of one API call for each level.
 OPEN_PRS="$(gh_read pr list --repo "${REPO}" --state open --limit 2000 \
   --json number,headRefName,baseRefName,headRefOid,isCrossRepository \
   --jq '[.[] | select(.isCrossRepository == false)]')"
 MAX_CHAIN_DEPTH=500
 
-# True when a chain of open same-repo PRs leads from head branch $1 to TARGET.
-# A branch can have open PRs against more than one base, so try every route.
 reaches_target() {
   local queue=("$1") seen=" " ref next steps=0
   while ((${#queue[@]} > 0 && steps < MAX_CHAIN_DEPTH)); do
@@ -332,8 +301,6 @@ reaches_target() {
   return 1
 }
 
-# True when verdict record $1 ("<base sha> <base ref>") used a base that landed
-# in TARGET, directly or through a parent PR.
 base_landed() {
   local tested_base="${1%% *}" tested_ref="${1#* }" parents number state base head merge
   if is_ancestor "${tested_base}" "${TARGET}"; then
@@ -375,8 +342,6 @@ if [[ -n "${own_record}" ]] && base_landed "${own_record}"; then
   exit 0
 fi
 
-# Open descendants of this PR, nearest first, as "number<TAB>head sha<TAB>chain",
-# where chain lists the PR numbers from this PR's child down to the descendant.
 descendants() {
   local refs=("${HEAD_REF}") chains=("") ref chain children number head_ref head_sha
   local seen=0
@@ -396,9 +361,6 @@ descendants() {
   done
 }
 
-# A descendant's verdict tested this PR together with every PR up to that
-# descendant, so it covers this PR only when all of them are in the queue. This
-# also covers a chain of PRs that is not a GitHub stack.
 not_queued=""
 not_passed=""
 while IFS=$'\t' read -r number head_sha chain; do
@@ -429,7 +391,6 @@ while IFS=$'\t' read -r number head_sha chain; do
   if ! wait_for_entries "${pairs}"; then
     echo "PR #${number} tested this PR, but ${WAIT_FAILURE}"
     not_passed+=" ${WAIT_FAILURE}"
-    # The queue changed during the wait.
     QUEUE_LOADED=false
     continue
   fi

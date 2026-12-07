@@ -26,7 +26,6 @@ class GitHubMarketplaceAdapter:
         self.authorization = authorization
 
     def _source(self) -> GitHubSource:
-        # One tail part keeps a branch with "/" in its name whole.
         return GitHubSource(
             owner=self.config.owner,
             repo=self.config.repo,

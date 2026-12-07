@@ -1,30 +1,5 @@
 package release
 
-// Build routing matrix. The fixture repo holds stable tags v4.9.0, v4.10.0 and
-// v4.10.1, so v4.10.1 is the only "latest" tag.
-//
-//	R1 highest stable tag        -> stable, latest, web + desktop
-//	R2 older stable tag          -> stable, not latest
-//	R3 beta tag                  -> beta, web, no desktop
-//	R4 legacy bare "-beta" tag   -> beta (routing accepts what policy rejects)
-//	R5 cloud tag                 -> cloud web image only
-//	R6 non-suffix "cloud" name   -> cloud web image (substring match)
-//	R7 nightly tag               -> web, no desktop, never a test run
-//	R8 branch on workflow_dispatch -> test run
-//	R9 branch on push            -> not a test run
-//	R10 name with a slash        -> sanitized for Docker
-//	R11 edge tag                 -> web + sandbox
-//	R12 dev-build tag            -> web + sandbox, not a test run
-//	R13 dev-build with "cloud"   -> never a cloud tag
-//	R14 dev-build in mixed case  -> dev build, as GitHub's startsWith matches it
-//	R15 dated nightly-latest tag -> Craft Firecracker images
-//	R16 cloud tag with no counter -> cloud web image, no Craft Firecracker images
-//
-// Every tag that deploys a full stack builds the sandbox image: test runs,
-// stable, beta, cloud, nightly, edge and dev builds. Only stable, beta, dated
-// nightly-latest and well-formed cloud tags publish the Craft Firecracker
-// images, because a deployment pins them by that tag.
-
 import (
 	"strings"
 	"testing"
@@ -33,7 +8,6 @@ import (
 )
 
 func TestClassify_routesTagsToBuilds(t *testing.T) {
-	// Precondition: a repo whose highest stable tag is v4.10.1.
 	_, work := gittest.InitOriginAndWork(t)
 	sha := gittest.Commit(t, work, "a.txt")
 	for _, tag := range []string{"v4.9.0", "v4.10.0", "v4.10.1"} {
@@ -41,7 +15,6 @@ func TestClassify_routesTagsToBuilds(t *testing.T) {
 	}
 	t.Chdir(work)
 
-	// Under test and postcondition.
 	cases := []struct {
 		name  string
 		ref   string
@@ -94,9 +67,8 @@ func TestClassify_routesTagsToBuilds(t *testing.T) {
 			want: Classification{BuildWebCloud: true, BuildSandbox: true, IsCloudTag: true},
 		},
 		{
-			name: "R7 nightly on workflow_dispatch",
-			ref:  "nightly-latest",
-			// A nightly is a production tag, so dispatching it is a real run.
+			name:  "R7 nightly on workflow_dispatch",
+			ref:   "nightly-latest",
 			event: "workflow_dispatch",
 			want:  Classification{BuildWeb: true, BuildSandbox: true},
 		},
@@ -147,8 +119,6 @@ func TestClassify_routesTagsToBuilds(t *testing.T) {
 		{
 			name: "R16 cloud tag with no counter",
 			ref:  "v4.11.0-cloud",
-			// The cloud web image routes on the substring, but no deployment
-			// pins Firecracker images to a tag that ods release cloud never cuts.
 			want: Classification{BuildWebCloud: true, BuildSandbox: true, IsCloudTag: true},
 		},
 	}
@@ -164,8 +134,6 @@ func TestClassify_routesTagsToBuilds(t *testing.T) {
 				t.Fatalf("unexpected error: %v", err)
 			}
 
-			// The backend, model server, and derived names hold for every
-			// case, so the table only spells out what varies.
 			want := tc.want
 			want.BuildBackend = true
 			want.BuildModelServer = true
@@ -180,17 +148,14 @@ func TestClassify_routesTagsToBuilds(t *testing.T) {
 }
 
 func TestClassification_gitHubOutputRendersEveryKey(t *testing.T) {
-	// Precondition: a classification with a mix of set and unset flags.
 	c := Classification{
 		BuildWeb: true, BuildBackend: true, BuildModelServer: true,
 		IsStable: true, IsLatest: true,
 		SanitizedTag: "v4.10.1", ShortSHA: "abcdef1",
 	}
 
-	// Under test.
 	got := c.GitHubOutput()
 
-	// Postcondition: the exact lines deployment.yml appends to $GITHUB_OUTPUT.
 	want := strings.Join([]string{
 		"build-desktop=false",
 		"build-web=true",
@@ -215,11 +180,9 @@ func TestClassification_gitHubOutputRendersEveryKey(t *testing.T) {
 }
 
 func TestClassify_shortSHAHandlesAShortInput(t *testing.T) {
-	// Precondition: a SHA shorter than the 7 characters image tags use.
 	_, work := gittest.InitOriginAndWork(t)
 	t.Chdir(work)
 
-	// Under test.
 	got, err := Classify("my-branch", "abc", "push")
 
 	// Postcondition: truncation must not panic on a short input.

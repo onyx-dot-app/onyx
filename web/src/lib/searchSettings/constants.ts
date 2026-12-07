@@ -18,15 +18,6 @@ import {
 } from "@/lib/searchSettings/types";
 import { DOCS_ADMINS_PATH } from "@/lib/constants";
 
-// ═══════════════════════════════════════════════════════════════════════════
-// Embedding
-//
-// Mirrors backend/shared_configs/embedding_models.py, and
-// test_web_embedding_model_registry_parity.py pins the two together. Never
-// remove or rename an entry: mark it `legacy`. List selectable models first in
-// each group.
-// ═══════════════════════════════════════════════════════════════════════════
-
 export const CLOUD_BASED_PROVIDERS: EmbeddingProvider[] = [
   {
     providerName: EmbeddingProviderName.COHERE,
@@ -220,8 +211,6 @@ export const CLOUD_BASED_PROVIDERS: EmbeddingProvider[] = [
       },
     ],
   },
-  // Bring-your-own providers: no registry models. The admin enters the model
-  // spec in the connect modal. See `isBringYourOwnProvider`.
   {
     providerName: EmbeddingProviderName.LITELLM,
     displayName: "LiteLLM",
@@ -399,10 +388,6 @@ export const CUSTOM_PROVIDER: EmbeddingProvider = {
   icon: SvgHardDrive,
   embeddingModels: [],
 };
-
-// ═══════════════════════════════════════════════════════════════════════════
-// Embedding rate limit
-// ═══════════════════════════════════════════════════════════════════════════
 
 /** Mirror the `*EMBEDDING_RATE_LIMIT*` constants on the backend. */
 export const DEFAULT_EMBEDDING_RATE_LIMIT_PERIOD_SECONDS = 60;

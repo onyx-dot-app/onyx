@@ -33,7 +33,6 @@ logger = setup_logger()
 
 _POINTER_PREFIX = "chatagentstream"
 _FLUSH_INTERVAL_S = 0.25
-# The pointer lives as long as the buffer; the ticker renews it this often.
 _POINTER_RENEW_INTERVAL_S = 60.0
 
 
@@ -112,9 +111,6 @@ class BackgroundRunStream:
                     claimed=True,
                     root_session_id=self._root_session_id,
                 )
-            # The claim already marked the response running, but this stream
-            # continues it as the suspended run it was: its unfinished calls
-            # stay open for their live progress and results.
             response = execution.response.model_copy(
                 update={"status": RunStatus.SUSPENDED}
             )
@@ -142,7 +138,6 @@ class BackgroundRunStream:
             self._activity_tool = event.tool_call.name
             self._write_pointer()
         elif isinstance(event, AgentEndEvent):
-            # The presenter ends only top-level responses; this run has a parent.
             self._write(
                 Packet(
                     placement=Placement(turn_index=0),

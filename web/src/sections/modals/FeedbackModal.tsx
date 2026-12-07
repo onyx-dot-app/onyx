@@ -50,7 +50,6 @@ export default function FeedbackModal({
       undefined
     );
 
-    // Only close modal if submission was successful
     if (success) {
       modal.toggle(false);
     }

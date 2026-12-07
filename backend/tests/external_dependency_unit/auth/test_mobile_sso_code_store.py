@@ -31,7 +31,6 @@ async def test_code_is_single_use() -> None:
     code = await store_sso_code("tok_single_use", challenge)
 
     assert await consume_sso_code(code, verifier) == "tok_single_use"
-    # The atomic GETDEL burned the code on first read.
     assert await consume_sso_code(code, verifier) is None
 
 
@@ -41,7 +40,6 @@ async def test_wrong_verifier_rejected_and_burns_code() -> None:
     wrong_verifier, _ = generate_pkce_pair()
     code = await store_sso_code("tok_wrong_verifier", challenge)
 
-    # A code without the matching verifier is useless (PKCE) ...
     assert await consume_sso_code(code, wrong_verifier) is None
     # ... and the failed attempt still burned the code, so even the correct
     # verifier cannot redeem it afterwards (no retry oracle).
@@ -60,8 +58,6 @@ async def test_store_sets_bounded_ttl() -> None:
     code = await store_sso_code("tok_ttl", challenge)
 
     ttl = get_shared_cache_backend().ttl(f"{MOBILE_SSO_CODE_PREFIX}{code}")
-    # Positive TTL that never exceeds the configured ceiling -> the code self-
-    # expires even if it is never redeemed.
     assert 0 < ttl <= MOBILE_SSO_CODE_TTL_SECONDS
 
 
@@ -78,7 +74,6 @@ async def test_code_expires_after_ttl(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_users_pkce_generator_uses_shared_s256_transform() -> None:
-    # Keep the app-facing import bound to the shared PKCE helpers.
     verifier, challenge = generate_pkce_pair()
     assert compute_s256_challenge(verifier) == challenge
 
@@ -104,8 +99,6 @@ async def test_non_ascii_verifier_fails_closed_as_generic_miss() -> None:
 
 @pytest.mark.asyncio
 async def test_malformed_record_fails_closed_as_generic_miss() -> None:
-    # A record with a non-str challenge would make compare_digest raise; it must
-    # instead fail closed as the same generic miss (fail-closed contract).
     verifier, _ = generate_pkce_pair()
     code = "manually-planted-malformed-code"
     get_shared_cache_backend().set(

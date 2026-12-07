@@ -28,12 +28,9 @@ import pytest
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 
-# (method, path, json body or None)
 Endpoint = tuple[str, str, dict[str, Any] | None]
 
 
-# User-kind + expected-outcome pairs parametrized into every test file.
-# Each test file's local ``holder_user`` fixture supplies the "holder" kind.
 USER_KINDS: list[tuple[str, str]] = [
     ("admin", "allowed"),
     ("holder", "allowed"),
@@ -53,9 +50,6 @@ def call_endpoint(
     headers: dict[str, str] | None,
     cookies: Any = None,
 ) -> httpx.Response:
-    # Go through the shared client, not `requests` — it resolves to the in-process
-    # TestClient locally and a real httpx.Client in the docker e2e. Raw requests only
-    # ever reaches a live server on :8080, so it can't run in-process.
     kwargs: dict[str, Any] = {"headers": headers or {}, "timeout": 30}
     if cookies is not None:
         kwargs["cookies"] = cookies
@@ -101,24 +95,19 @@ class Gate(str, Enum):
     tells them apart, and a manager denied at GATE 1 vs GATE 2 means opposite
     things (route forgot allow_scope vs scope check working)."""
 
-    GATE_1 = "gate_1"  # require_permission
-    GATE_2 = "gate_2"  # assert_within_scope / assert_manages_group
-    ADMIN_ONLY = "admin_only"  # assert_global, or a handler doing the same test inline
-    LIMITED_USER = "limited_user"  # current_user, empty effective_permissions
-    NOT_A_GATE = "not_a_gate"  # handler-level 403, or not a 403 at all
+    GATE_1 = "gate_1"
+    GATE_2 = "gate_2"
+    ADMIN_ONLY = "admin_only"
+    LIMITED_USER = "limited_user"
+    NOT_A_GATE = "not_a_gate"
 
 
-# Prefixes, not equality, so rewording a message can't silently reclassify the layer.
 _GATE_BY_DETAIL_PREFIX: list[tuple[str, Gate]] = [
     ("You do not have the required permissions", Gate.GATE_1),
     ("Group managers can only act", Gate.GATE_2),
     ("This action is restricted to administrators", Gate.ADMIN_ONLY),
-    # delete_document_set can't call assert_global — it exempts a groupless set's
-    # creator — so it tests PermissionAuthority.GLOBAL inline and needs its own entry.
     ("Deleting a shared document set is restricted to administrators", Gate.ADMIN_ONLY),
     (_LIMITED_USER_DETAIL, Gate.LIMITED_USER),
-    # Handler-level checks reusing INSUFFICIENT_PERMISSIONS — listed so the fallback
-    # below doesn't file them as GATE 1. The caller cleared every gate.
     ("You can only delete agents you created", Gate.NOT_A_GATE),
     ("Query history has been disabled", Gate.NOT_A_GATE),
 ]
@@ -140,7 +129,6 @@ def gate_of(resp: httpx.Response) -> Gate:
         for prefix, gate in _GATE_BY_DETAIL_PREFIX:
             if detail.startswith(prefix):
                 return gate
-    # Unrecognised detail is still an auth denial; fall back rather than lose it.
     if body.get("error_code") == "INSUFFICIENT_PERMISSIONS":
         return Gate.GATE_1
     return Gate.NOT_A_GATE
@@ -167,7 +155,6 @@ def assert_response(
     """``expected``: allowed | denied (any auth layer) | denied_gate1 |
     denied_gate2 | denied_admin_only | anon_denied (401 or 403)."""
     if expected == "allowed":
-        # Tolerates a handler-level 403 (bogus ids reuse 403); only the gate matters.
         assert resp.status_code != 401 and not _is_gate_denial(resp), (
             f"{user_kind} should not be blocked by permission gate on "
             f"{method} {path}, got {resp.status_code} "
@@ -195,13 +182,6 @@ def assert_response(
         raise ValueError(f"Unknown expected value: {expected}")
 
 
-# Scope vocabulary, for the permissions in SCOPED_MANAGER_PERMISSIONS. Separate
-# from USER_KINDS because scope asks "may this principal act on THIS resource",
-# which needs a resource and a managed/unmanaged group pair.
-
-# (kind, expectation in the managed group, expectation outside it). A manager
-# clears GATE 1 either way — a GATE 1 denial would mean the route forgot
-# allow_scope — and is stopped by GATE 2 only out of scope.
 SCOPE_USER_KINDS: list[tuple[str, str, str]] = [
     ("admin", "allowed", "allowed"),
     ("holder", "allowed", "allowed"),

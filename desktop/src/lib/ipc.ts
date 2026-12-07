@@ -10,20 +10,16 @@ export interface Prefs {
   serverUrl: string | null;
   hotkey: string;
   signedIn: boolean;
-  // Why the launcher shortcut may not work, or null.
   shortcutNotice: string | null;
   launchAtLogin: boolean;
-  // Settings that managed policy (MDM or Group Policy) sets.
   serverManaged: boolean;
   serverLocked: boolean;
-  // Policy locks another server, which Onyx uses after a restart.
   serverNextLaunch: boolean;
   hotkeyManaged: boolean;
   launcherDisabled: boolean;
   launchAtLoginManaged: boolean;
   autoUpdateDisabled: boolean;
   notificationsDisabled: boolean;
-  // Set when a managed policy exists but is not valid.
   policyNotice: string | null;
   notifyAnswers: boolean;
 }
@@ -37,25 +33,19 @@ export interface SearchHit {
 }
 
 export interface Citation {
-  // The number the answer text uses, e.g. 3 for "[3]".
   number: number;
   title: string;
   link: string | null;
 }
 
 export type AskEvent =
-  // Sent just before the question goes to the server: an error before it
-  // means the question was not sent.
   | { kind: "session"; chatSessionId: string }
   | { kind: "delta"; text: string }
-  // What the answer is doing while no text streams.
   | { kind: "status"; text: string }
-  // The text so far was narration before a tool step; the answer restarts.
   | { kind: "restart"; text: string }
   | { kind: "citations"; docs: Citation[] }
   | { kind: "needsApproval"; tool: string | null }
   | { kind: "done" }
-  // The server surely did not take the question; an error follows.
   | { kind: "notSent" }
   | { kind: "error"; message: string };
 
@@ -76,11 +66,8 @@ export const saveServer = (url: string): Promise<void> =>
   thenRelease(invoke("save_server", { url }));
 
 export interface ServerSetup {
-  // Why managed policy stops the user from setting the server, or null.
   lock: string | null;
-  // Set when the server can be set but the managed policy is not valid.
   policyNotice: string | null;
-  // The server in use, or null on first run.
   current: string | null;
 }
 
@@ -91,9 +78,7 @@ export interface SsoOption {
   // Sign-in in the system browser; otherwise the server's login page in an
   // app window.
   browser: boolean;
-  // The provider row the button starts; null for the legacy Google sign-in.
   provider: string | null;
-  // Google sign-in, which shows the Google logo.
   google: boolean;
 }
 
@@ -127,7 +112,6 @@ export const changeServer = (): Promise<void> => thenRelease(invoke("change_serv
 
 export const signOut = (): Promise<void> => thenRelease(invoke("sign_out"));
 
-// The server's built-in default agent.
 export const DEFAULT_AGENT_ID = 0;
 
 export interface Agent {
@@ -138,10 +122,7 @@ export interface Agent {
 
 export interface LauncherAgents {
   agents: Agent[];
-  // The saved agent for this server; null is the default agent.
   selected: number | null;
-  // "Always Start with an Agent": the list has no default agent, so a new
-  // chat needs one of the listed agents.
   defaultAgentDisabled: boolean;
 }
 
@@ -150,7 +131,6 @@ export const listAgents = (): Promise<LauncherAgents> => invoke("list_agents");
 export const setLauncherAgent = (agentId: number | null): Promise<void> =>
   invoke("set_launcher_agent", { agentId });
 
-// A file uploaded and processed by the server, ready to send with a question.
 export interface AttachedFile {
   userFileId: string;
   fileId: string;
@@ -193,9 +173,7 @@ export const deleteUserFile = (userFileId: string): Promise<void> =>
   invoke("delete_user_file", { userFileId });
 
 export interface AskOptions {
-  // Continues that chat with a follow-up; null starts a new one.
   chatSessionId: string | null;
-  // The agent of a new chat; null is the default agent.
   agentId: number | null;
   files: AttachedFile[];
 }
@@ -222,10 +200,8 @@ export const openExternal = (url: string): Promise<void> =>
 
 export const hideLauncher = (): Promise<void> => invoke("hide_launcher");
 
-// Tells Rust the launcher dropped its answer, so that answer does not notify.
 export const discardAnswer = (): Promise<void> => invoke("discard_answer");
 
-// Why the server could not be reached (reachability.rs).
 export type Unreachable =
   | { kind: "noNetwork" }
   | { kind: "dns" }
@@ -241,11 +217,8 @@ export interface OfflineStatus {
   host: string;
   reason: Unreachable;
   checking: boolean;
-  // Milliseconds until the next automatic check.
   nextRetryMs: number | null;
-  // Managed policy locks the server, so Change server is hidden.
   serverLocked: boolean;
-  // No automatic checks: only Retry checks again.
   retryByHand: boolean;
 }
 

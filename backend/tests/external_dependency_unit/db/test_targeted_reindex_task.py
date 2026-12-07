@@ -131,8 +131,6 @@ def test_task_transitions_synthetic_attempts_to_success(
         .filter(IndexAttempt.targeted_reindex_job_id == result.targeted_reindex_job_id)
         .all()
     )
-    # One synthetic attempt per (cc_pair × active SearchSettings); CI may
-    # run with PRESENT+FUTURE active. Assert all of them transitioned.
     assert len(attempts) >= 1
     assert all(a.status == IndexingStatus.SUCCESS for a in attempts)
     assert all(a.time_finished is not None for a in attempts)
@@ -242,14 +240,13 @@ def test_task_does_not_resolve_errors_when_doc_failed_to_land(
         db_session=db_session, requested_by_user_id=None, targets=derived
     )
 
-    # Doc didn't land — connector or pipeline failed.
     with _patch_processor(failed_doc_ids={"still-broken"}):
         _run_task(result.targeted_reindex_job_id)
 
     db_session.expire_all()
     err_after = db_session.get(IndexAttemptError, err.id)
     assert err_after is not None
-    assert err_after.is_resolved is False  # NOT resolved; doc still failing
+    assert err_after.is_resolved is False
 
     job = db_session.get(TargetedReindexJob, result.targeted_reindex_job_id)
     assert job is not None
@@ -268,7 +265,6 @@ def test_task_does_not_resolve_error_when_doc_landed_for_other_cc_pair(
     second = make_cc_pair(db_session)
     settings = get_current_search_settings(db_session)
     try:
-        # Failure-derived target on cc_pair B (the one that won't land)
         parent_b = IndexAttempt(
             connector_credential_pair_id=second.id,
             search_settings_id=settings.id,
@@ -290,8 +286,6 @@ def test_task_does_not_resolve_error_when_doc_landed_for_other_cc_pair(
         db_session.commit()
         db_session.refresh(err_b)
 
-        # Same shared-doc on cc_pair A as an arbitrary target
-        # (no source_error_id; landing it should not affect cc_pair B's err).
         derived_b, _ = resolve_error_ids_to_targets(db_session, [err_b.id])
         arbitrary_a = [TargetSpec(cc_pair_id=cc_pair.id, document_id="shared-doc")]
         result = create_targeted_reindex_job(
@@ -300,7 +294,6 @@ def test_task_does_not_resolve_error_when_doc_landed_for_other_cc_pair(
             targets=[*derived_b, *arbitrary_a],
         )
 
-        # Processor lands shared-doc for cc_pair A, fails it for cc_pair B.
         def _by_cc_pair(*_args, **kwargs):
             from onyx.background.indexing.run_targeted_reindex import (
                 CCPairReindexResult,
@@ -325,9 +318,8 @@ def test_task_does_not_resolve_error_when_doc_landed_for_other_cc_pair(
         db_session.expire_all()
         err_after = db_session.get(IndexAttemptError, err_b.id)
         assert err_after is not None
-        assert err_after.is_resolved is False  # NOT resolved — failed for B
+        assert err_after.is_resolved is False
     finally:
-        # Per-test cleanup of the second cc_pair's rows.
         db_session.query(TargetedReindexJobTarget).delete(synchronize_session="fetch")
         db_session.query(IndexAttemptError).delete(synchronize_session="fetch")
         db_session.query(IndexAttempt).filter(
@@ -354,8 +346,6 @@ def test_task_skips_already_terminal_job(
 
     _run_task(result.targeted_reindex_job_id)
 
-    # synthetic attempt should NOT have been transitioned, since we
-    # bailed early.
     db_session.expire_all()
     attempts = (
         db_session.query(IndexAttempt)
@@ -400,8 +390,6 @@ def test_task_handles_mix_of_failure_derived_and_arbitrary(
         targets=[*derived, *arbitrary],
     )
 
-    # Both docs land. Failure-derived → resolved; arbitrary contributes
-    # to runtime_skipped (no error linkage to record against).
     with _patch_processor(landed_doc_ids={"failed-doc", "arb-1"}):
         _run_task(result.targeted_reindex_job_id)
 
@@ -409,7 +397,7 @@ def test_task_handles_mix_of_failure_derived_and_arbitrary(
     job = db_session.get(TargetedReindexJob, result.targeted_reindex_job_id)
     assert job is not None
     assert job.resolved_count == 1
-    assert job.skipped_count == 1  # the arbitrary target had no error to clear
+    assert job.skipped_count == 1
 
 
 def test_task_marks_job_failed_on_mid_task_exception(
@@ -422,8 +410,6 @@ def test_task_marks_job_failed_on_mid_task_exception(
         db_session=db_session, requested_by_user_id=None, targets=targets
     )
 
-    # Force the resolution-tracking helper to blow up after the
-    # IN_PROGRESS commit but before the SUCCESS commit.
     with (
         _patch_processor(landed_doc_ids={"doc-1"}),
         patch(

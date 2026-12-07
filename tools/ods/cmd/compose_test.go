@@ -11,14 +11,11 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// composeDockerScript answers "docker port <container> <port>" with host port
-// 2<port> and records IMAGE_TAG and the working directory of every other call.
 func composeDockerScript(bin string) string {
 	return `if [ "$1" = port ]; then echo "0.0.0.0:2$3"; exit 0; fi
 echo "IMAGE_TAG=${IMAGE_TAG-unset} PWD=$(pwd)" >> "` + filepath.Join(bin, "docker.env") + `"`
 }
 
-// composeEnvFile parses KEY=VALUE lines, failing on blank or duplicate lines.
 func composeEnvFile(t *testing.T, content string) map[string]string {
 	t.Helper()
 	if !strings.HasSuffix(content, "\n") {

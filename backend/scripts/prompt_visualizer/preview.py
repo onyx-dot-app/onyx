@@ -131,7 +131,6 @@ MCP_LOOKUP = "MCP release lookup"
 WEB_THEN_IMAGE = "Web search → generated image"
 
 
-# The first option supplies the default for a new walkthrough.
 STAGES = (
     (
         "Instructions",
@@ -418,7 +417,6 @@ def sample_tools(
         tools.append(SearchTool(2, Mock(), Mock(), llm, Mock(), None, None))
     indexed_only = configured == "Open URL · indexed only"
     if WebSearchTool in selected and not indexed_only:
-        # Supply the fixture provider at the storage and client boundaries.
         owner = "onyx.tools.tool_implementations.web_search.web_search_tool"
         with (
             patch(f"{owner}.get_session_with_current_tenant"),
@@ -462,7 +460,6 @@ def sample_tools(
     sandbox = choices["Firecracker VMs"] == "On"
     if sandbox:
         toolset = SANDBOX_TOOLS[family]
-        # Only the tool schemas are rendered. A live turn reserves a cache generation.
         turn = Mock(
             spec=SandboxTurn, shell=toolset.shell, workdir=session_workspace(session_id)
         )
@@ -905,7 +902,6 @@ def preview(
                 skill_messages=[],
             )
         )
-    # Stage cuts display increasingly complete inputs to the same assembler.
     fixed_files = (
         files if stage >= 3 else files.model_copy(update={"file_metadata_for_tool": []})
     )

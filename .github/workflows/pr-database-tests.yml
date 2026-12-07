@@ -15,7 +15,6 @@ permissions:
 
 jobs:
   cancel-superseded:
-    # Keeps only the newest run for a same-repo PR (see the called workflow).
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       actions: write
@@ -25,7 +24,6 @@ jobs:
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # paths-filter needs pull-requests:read to list PR files on private repos (no-op on public).
     permissions:
       contents: read
       pull-requests: read
@@ -100,10 +98,6 @@ jobs:
           --ignore=tests/integration/tests/migrations/test_alembic_tenants.py
           tests/integration/tests/migrations/
 
-  # Keeps the pull request in the merge queue while RunsOn reruns database-tests
-  # after an EC2 Spot interruption. The gate fails when database-tests fails for
-  # any other reason. Require "database-tests-gate / pass" in the main ruleset,
-  # not "database-tests".
   database-tests-gate:
     if: ${{ always() && needs.changes.outputs.db == 'true' }}
     needs: [changes, database-tests]

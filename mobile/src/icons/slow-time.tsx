@@ -2,7 +2,6 @@ import Svg, { Path } from "react-native-svg";
 
 import type { IconProps } from "@/icons/types";
 
-// The web original's clipPath is dropped: every stroke already sits inside the viewBox.
 const SvgSlowTime = ({ size = 16, ...props }: IconProps) => (
   <Svg
     width={size}

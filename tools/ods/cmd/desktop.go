@@ -50,8 +50,6 @@ func runDesktopScript(args []string) error {
 		return fatalErrorf("Failed to find desktop directory: %v", err)
 	}
 
-	// desktop/ has its own bun.lock, and its Vite build reads Opal and React
-	// from web/, so both get their dependencies before the script runs.
 	root, err := paths.GitRoot()
 	if err != nil {
 		return fatalErrorf("Failed to find repo root: %v", err)
@@ -79,7 +77,6 @@ func runDesktopScript(args []string) error {
 
 	npmArgs := []string{"run", scriptName}
 	if len(scriptArgs) > 0 {
-		// npm requires "--" to forward flags to the underlying script.
 		npmArgs = append(npmArgs, "--")
 		npmArgs = append(npmArgs, scriptArgs...)
 	}
@@ -92,8 +89,6 @@ func runDesktopScript(args []string) error {
 	desktopCmd.Stdin = os.Stdin
 
 	if err := desktopCmd.Run(); err != nil {
-		// For wrapped commands, preserve the child process's exit code and
-		// avoid duplicating already-printed stderr output.
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) {
 			if code := exitErr.ExitCode(); code != -1 {

@@ -102,8 +102,6 @@ _RunT = TypeVar(
 )
 
 
-# A queued or running run has not finished, so it stays in every window and
-# has nothing to resolve or supersede yet.
 _ACTIVE_GROUPS = frozenset(
     {CCPairRunStatusGroup.RUNNING, CCPairRunStatusGroup.SCHEDULED}
 )
@@ -121,11 +119,8 @@ def _resolvable_groups(kind: CCPairRunKind) -> frozenset[CCPairRunStatusGroup]:
     return _SETTLED_GROUPS
 
 
-# Bounds each resolve statement on a fleet-wide resolve-matching.
 _RESOLVE_BATCH_SIZE = 1000
 
-# A run supersedes the runs before it once it succeeded or failed. A
-# canceled or interrupted run, like one still going, leaves them open.
 _SUPERSEDING_GROUPS = frozenset(
     {CCPairRunStatusGroup.SUCCEEDED, CCPairRunStatusGroup.FAILED}
 )
@@ -160,7 +155,6 @@ def _runs_with_no_newer_success_or_failure(
         .over(
             partition_by=history,
             order_by=(time_created.desc(), run_id.desc()),
-            # Every run newer than this one, so the newest has none.
             rows=(None, -1),
         )
     )
@@ -169,7 +163,6 @@ def _runs_with_no_newer_success_or_failure(
         .where(*scope)
         .subquery()
     )
-    # An equality keeps Postgres's row estimate low enough to hash the NOT IN.
     return select(runs.c.id).where(runs.c.newer == 0)
 
 
@@ -195,9 +188,6 @@ def _narrowed(
 ) -> Select:
     """Applies the filter's shared axes. ``matches_errors`` is the kind's
     ``errors`` filter and ``is_resolved`` says an admin resolved the run."""
-    # True when a newer succeeded or failed run of the kind follows the run on its
-    # history, and the run failed or ended with item_errors. Index attempts pass none,
-    # so their document errors stay open until they index or an admin resolves the run.
     superseded = and_(
         has_newer_run,
         or_(
@@ -208,7 +198,6 @@ def _narrowed(
             ),
         ),
     )
-    # A True closed-item axis widens what ``errors`` keeps, a False one narrows it.
     widened = [] if matches_errors is None else [matches_errors]
     narrowed: list[ColumnElement[bool]] = []
     for wanted, clause in (
@@ -223,7 +212,6 @@ def _narrowed(
         stmt = stmt.where(or_(*widened))
     if narrowed:
         stmt = stmt.where(*narrowed)
-    # A run queued or still going belongs to any window or slice, whenever it began.
     active = status.in_(_statuses_in(statuses, _ACTIVE_GROUPS))
     if run_filter.since is not None:
         stmt = stmt.where(or_(time_created >= run_filter.since, active))
@@ -309,8 +297,6 @@ def _group_sync_has_newer_run(run_filter: CCPairRunFilter) -> ColumnElement[bool
     )
     if not shared:
         return ~run.id.in_(no_newer_on_pair)
-    # Own aliases: the feed already joins the pair and connector tables, and an
-    # unaliased reference would correlate this set to the outer row's pair.
     pair = aliased(ConnectorCredentialPair)
     connector = aliased(Connector)
     no_newer_on_source = _runs_with_no_newer_success_or_failure(
@@ -335,8 +321,6 @@ def _group_sync_has_newer_run(run_filter: CCPairRunFilter) -> ColumnElement[bool
 def _index_attempt_runs(
     run_filter: CCPairRunFilter, with_status_filter: bool
 ) -> Select:
-    # The feed also lists a model switch's runs, so their document errors
-    # are visible before the swap.
     stmt = _index_runs(
         run_filter.cc_pair_ids,
         (IndexModelStatus.PRESENT, IndexModelStatus.FUTURE),
@@ -354,8 +338,6 @@ def _index_attempt_runs(
             matches_errors = ~own_errors
         case None:
             matches_errors = None
-    # A run under another model or a targeted reindex leaves this model's
-    # failure open. A full run supersedes a retry before it.
     newest = aliased(IndexAttempt)
     has_newer_run = ~IndexAttempt.id.in_(
         _runs_with_no_newer_success_or_failure(
@@ -369,8 +351,6 @@ def _index_attempt_runs(
         )
     )
 
-    # A search also reads the attempt's document errors, which carry the
-    # message when the attempt itself finished without one.
     def matches_error(query: str) -> ColumnElement[bool]:
         return or_(
             IndexAttempt.error_msg.icontains(query, autoescape=True),
@@ -402,8 +382,6 @@ def _doc_permission_sync_runs(
             run_filter.cc_pair_ids
         )
     )
-    # A sync counts the documents it could not read. Only a resolution or a
-    # newer sync closes them.
     unreadable = func.coalesce(DocPermissionSyncAttempt.docs_with_permission_errors, 0)
     matches_errors: ColumnElement[bool] | None
     match run_filter.errors:
@@ -462,10 +440,6 @@ def _group_sync_runs(run_filter: CCPairRunFilter, with_status_filter: bool) -> S
     stmt = select(ExternalGroupPermissionSyncAttempt).where(
         _group_sync_scope(run_filter)
     )
-    # The users and groups the sync could not read. They stay open until an
-    # admin resolves them, so a newer sync does not supersede a run that has
-    # them, failed or not, and the Errors level agrees with the row list and
-    # the open count.
     own_errors = exists().where(
         SyncAttemptError.external_group_sync_attempt_id
         == ExternalGroupPermissionSyncAttempt.id
@@ -482,7 +456,6 @@ def _group_sync_runs(run_filter: CCPairRunFilter, with_status_filter: bool) -> S
         case None:
             matches_errors = None
 
-    # A search also reads who the sync failed on.
     def matches_error(query: str) -> ColumnElement[bool]:
         return or_(
             ExternalGroupPermissionSyncAttempt.error_message.icontains(
@@ -580,9 +553,6 @@ def _check_runs(run_filter: CCPairRunFilter, with_status_filter: bool) -> Select
         stmt,
         run_filter,
         CapabilityCheckRun.time_created,
-        # A completed run keeps its check messages in the report, not in
-        # error_message. Only the names and messages of the checks that apply
-        # are searched: the response leaves out the rest and may hide findings.
         lambda query: or_(
             CapabilityCheckRun.error_message.icontains(query, autoescape=True),
             _report_text(
@@ -695,7 +665,6 @@ def get_cc_pair_run_page(
         CCPairRunKind.CHECKS: check_runs.keys(),
     }
     return CCPairRunPage(
-        # A deletion between the id query and the row loads leaves an id with no row.
         order=[(kind, run_id) for kind, run_id in order if run_id in loaded[kind]],
         index_attempts=index_attempts,
         doc_permission_syncs=doc_permission_syncs,
@@ -727,7 +696,6 @@ def _id_and_pair_columns(
         case CCPairRunKind.PRUNING:
             return SyncRecord.id, SyncRecord.entity_id
         case CCPairRunKind.CHECKS:
-            # The check runs' query joins the pair on credential and connector.
             return CapabilityCheckRun.id, ConnectorCredentialPair.id
 
 

@@ -61,21 +61,12 @@ if TYPE_CHECKING:
 
 logger = setup_logger()
 
-# On a copied object, the MinIO ETag the copy came from.
 LEGACY_COPIED_FROM_METADATA_KEY = "onyx-legacy-etag"
-# Objects up to this size are buffered in memory, larger ones on local disk.
 _SPOOL_MAX_BYTES = 16 * 1024 * 1024
 _CHUNK_BYTES = 8 * 1024 * 1024
 _PASS_INTERVAL_SECONDS = 60
-# A release before the object store writes to MinIO alone, and a pass after this
-# long without such a write shows that none still runs.
 _RETIRE_QUIET_SECONDS = 60
-# A MinIO write can fail after the copy completes, and a rollback needs that
-# file in MinIO, so the marker is replayed this often until MinIO is retired.
 _REPLAY_INTERVAL_SECONDS = 300
-# A store that stops answering fails every key. Past this many failures in a
-# row the pass gives up, so the retry in a few minutes finds the store back
-# instead of timing out on every remaining object.
 _MAX_CONSECUTIVE_FAILURES = 32
 _REPLAY_ATTEMPTS = 3
 
@@ -88,9 +79,7 @@ class _Condition(TypedDict, total=False):
 class CopyOutcome(str, Enum):
     COPIED = "copied"
     PRESENT = "present"
-    # Deleted from the legacy store after it was listed.
     VANISHED = "vanished"
-    # Changed in the legacy store during the copy, so the next pass decides.
     RETRY = "retry"
     FAILED = "failed"
 
@@ -102,8 +91,6 @@ class PassStats(BaseModel):
     vanished: int = 0
     retry: int = 0
     failed: int = 0
-    # Objects no file record points at, such as a deleted file whose MinIO copy
-    # outlived a failed delete. They are never copied.
     unreferenced: int = 0
     copied_bytes: int = 0
     failed_in_a_row: int = 0
@@ -160,19 +147,14 @@ def _needs_refresh(
 ) -> bool:
     if source_head["ETag"] == target_head["ETag"]:
         return False
-    # The copy wrote the target, so a legacy version it did not copy is newer.
     copied_from = target_head["Metadata"].get(LEGACY_COPIED_FROM_METADATA_KEY)
     if copied_from is not None:
         return source_head["ETag"] != copied_from
     if DUAL_WRITE_METADATA_KEY in source_head["Metadata"]:
         return False
-    # An unmarked source newer than an app write came from a rollback. A tie
-    # means two releases wrote the key in one second, and the app's write stays.
     return source_head["LastModified"] > target_head["LastModified"]
 
 
-# A one-part multipart upload gets an ETag that no plain upload of the same bytes
-# has, so the cleanup delete in copy_object never matches a later app write.
 def _put_new_object(
     target: "S3Client",
     bucket: str,
@@ -205,8 +187,6 @@ def _put_new_object(
         raise
 
 
-# A file record is what makes an object live. Bundled MinIO installs are single
-# tenant, so records live in the default schema.
 def _keys_with_records(bucket: str, keys: list[str]) -> set[str]:
     if LEGACY_COPY_ALL_OBJECTS:
         return set(keys)
@@ -243,7 +223,6 @@ def copy_object(
 
     content_type = _content_type(obj)
     metadata = {LEGACY_COPIED_FROM_METADATA_KEY: obj["ETag"]}
-    # Set only for a new object, the case that can outlive a racing delete.
     written_etag: str | None = None
     with _spooled_body(obj) as (buffer, size):
         try:
@@ -261,14 +240,10 @@ def copy_object(
                     IfMatch=target_head["ETag"],
                 )
         except ClientError as e:
-            # The app wrote or deleted this key after the head check above.
             if _precondition_failed(e):
                 return CopyOutcome.PRESENT, 0
             raise
 
-    # A delete between the record check and the put above would leave this
-    # copy behind with no file record. The If-Match keeps a file the app wrote
-    # again since.
     if written_etag is not None and not _key_has_record(bucket, key):
         try:
             target.delete_object(Bucket=bucket, Key=key, IfMatch=written_etag)
@@ -300,23 +275,16 @@ def _resync_key(
     marker: "ObjectTypeDef",
 ) -> None:
     source_head = _head(source, bucket, key)
-    # A legacy object newer than the marker came from an older release writing
-    # it again, and the forward copy takes it.
     if source_head is not None and source_head["LastModified"] > marker["LastModified"]:
         return
-    # An app save can land between the read and the put. MinIO ignores
-    # conditional puts, so the mirror is repeated until the target holds still.
     for _ in range(_REPLAY_ATTEMPTS):
         try:
             obj = target.get_object(Bucket=bucket, Key=key)
         except ClientError as e:
-            # Deleted since the write failed, so there is nothing to mirror.
             if is_missing_object(e):
                 return
             raise
         with _spooled_body(obj) as (buffer, _):
-            # The dual-write mark stops the forward copy from treating this as a
-            # newer legacy version.
             source.put_object(
                 Bucket=bucket,
                 Key=key,
@@ -354,9 +322,6 @@ def _resync_out_of_sync(source: "S3Client", target: "S3Client", bucket: str) -> 
     return failed
 
 
-# Only the copy uses multipart uploads, so one open at pass start is a copy that
-# died mid-put, holding disk. A retire run during the copy fails both passes'
-# puts in flight, and the next pass repeats them.
 def _abort_stale_uploads(target: "S3Client", bucket: str) -> None:
     aborted = 0
     paginator = target.get_paginator("list_multipart_uploads")
@@ -397,7 +362,6 @@ def run_pass(
                     stats.add(outcome, size)
                     if stats.failed_in_a_row < _MAX_CONSECUTIVE_FAILURES:
                         continue
-                    # Only the copies in flight finish, not the rest of the page.
                     pool.shutdown(wait=False, cancel_futures=True)
                     raise RuntimeError(
                         f"{stats.failed_in_a_row} objects in a row failed to copy "
@@ -500,8 +464,6 @@ def replay_legacy_writes() -> None:
     while not _retired(target):
         time.sleep(_REPLAY_INTERVAL_SECONDS)
         try:
-            # The markers live in the object store, so its buckets are the ones
-            # to replay, including a bucket first created while MinIO was down.
             for bucket in _list_and_ensure_buckets(target, source, ensured):
                 _resync_out_of_sync(source, target, bucket)
         except Exception:
@@ -532,7 +494,6 @@ def retire_legacy_store() -> None:
             "those pods are gone."
         )
     ensure_bucket(target, S3_FILE_STORE_BUCKET_NAME)
-    # An empty PUT stalls the next request on its connection.
     target.put_object(
         Bucket=S3_FILE_STORE_BUCKET_NAME,
         Key=LEGACY_RETIRED_MARKER_KEY,

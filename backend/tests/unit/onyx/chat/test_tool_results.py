@@ -73,7 +73,6 @@ def test_program_results_merge_the_documents_of_their_searches() -> None:
     )
     assert sources is not None
     assert sources.documents == [DOC_A, DOC_B, DOC_C]
-    # Each search shows its own selection; an empty selection shows none.
     assert sources.displayed == [DOC_B]
     assert sources.citations == {1: DOC_A}
 
@@ -102,7 +101,6 @@ def test_saved_program_results_restore_the_documents_their_searches_showed() -> 
     restored = restored_result_details(
         saved, {doc.document_id: doc for doc in (DOC_A, DOC_B, DOC_C)}
     )
-    # A search that selected nothing showed all its documents, cited or not.
     assert [
         call.details.displayed_docs
         for call in restored.calls

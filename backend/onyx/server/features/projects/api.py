@@ -66,8 +66,6 @@ router = APIRouter(prefix="/user/projects")
 
 _TEMP_IDS = TypeAdapter(list[str])
 
-# `user_project.name` and `user_project.description` are both varchar(255). Longer
-# values make Postgres reject the write, which surfaces as a 500.
 _MAX_PROJECT_FIELD_LENGTH = 255
 
 
@@ -97,8 +95,6 @@ def _claim_upload_if_session_ended(
     if incognito_session_id is None:
         return
     try:
-        # The caller may be unwinding a failed statement, which would refuse
-        # any further query on this session.
         db_session.rollback()
         if not incognito_session_torn_down(incognito_session_id):
             return
@@ -209,16 +205,12 @@ def upload_user_files(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> CategorizedFilesSnapshot:
-    # The file names its session before that session exists, so it is private
-    # from the moment it lands and the id is what teardown finds it by.
     if incognito_session_id is not None:
         if not incognito_allowed_for_user(user, db_session, cached=False):
             raise OnyxError(
                 OnyxErrorCode.UNAUTHORIZED,
                 "Incognito chat is not enabled for this user.",
             )
-        # Teardown marks the rows that exist when it runs, so an upload landing
-        # after it would otherwise sit until the orphan sweep.
         if incognito_session_torn_down(incognito_session_id):
             raise OnyxError(
                 OnyxErrorCode.INVALID_INPUT,
@@ -241,14 +233,12 @@ def upload_user_files(
             try:
                 parsed = json.loads(temp_id_map)
                 if isinstance(parsed, dict):
-                    # Ensure all keys/values are strings
                     parsed_temp_id_map = {str(k): str(v) for k, v in parsed.items()}
                 else:
                     parsed_temp_id_map = None
             except json.JSONDecodeError:
                 parsed_temp_id_map = None
 
-        # Use our consolidated function that handles indexing properly
         categorized_files_result = upload_files_to_user_files_with_indexing(
             files=files,
             project_id=project_id,
@@ -269,8 +259,6 @@ def upload_user_files(
             "Failed to upload files. Please try again or contact support if the issue persists.",
         )
     finally:
-        # Rows are committed before the indexing hand-off, which can still
-        # fail, so this runs on every exit.
         _claim_upload_if_session_ended(db_session, incognito_session_id, user.id)
 
 
@@ -294,7 +282,6 @@ def get_files_in_project(
     db_session: Session = Depends(get_session),
 ) -> list[UserFileSnapshot]:
     user_id = user.id
-    # filtering files by owner alone 200s an empty list, leaking that the id exists
     if not check_project_ownership(project_id, user_id, db_session):
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Project not found")
 
@@ -325,7 +312,6 @@ def unlink_user_file_from_project(
     if user_file is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "File not found")
 
-    # Remove the association if it exists
     if user_file in project.user_files:
         project.user_files.remove(user_file)
         user_file.needs_project_sync = True
@@ -410,7 +396,6 @@ def upsert_project_instructions(
     db_session: Session = Depends(get_session),
 ) -> ProjectInstructionsResponse:
     """Create or update this project's instructions stored on the project itself."""
-    # Ensure the project exists and belongs to the user
     user_id = user.id
     project = get_owned_user_project(project_id, user_id, db_session)
     if project is None:
@@ -492,11 +477,9 @@ def delete_project(
     if project is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Project not found")
 
-    # Unlink chat sessions from this project
     for chat in project.chat_sessions:
         chat.project_id = None
 
-    # Unlink many-to-many user files association (Project__UserFile)
     for uf in list(project.user_files):
         project.user_files.remove(uf)
 
@@ -521,7 +504,6 @@ def delete_user_file(
     if user_file is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "File not found")
 
-    # Check associations with projects and assistants (personas)
     project_names = [project.name for project in user_file.projects]
     assistant_names = [assistant.name for assistant in user_file.assistants]
 
@@ -532,7 +514,6 @@ def delete_user_file(
             assistant_names=assistant_names,
         )
 
-    # No associations found; mark as DELETING and enqueue delete task
     user_file.status = UserFileStatus.DELETING
     db_session.commit()
 
@@ -697,7 +678,6 @@ def get_project_total_token_count(
 ) -> TokenCountResponse:
     """Return sum of token_count for all user files in the given project for the current user."""
 
-    # Verify the project belongs to the current user
     user_id = user.id
     project = get_owned_user_project(project_id, user_id, db_session)
     if project is None:

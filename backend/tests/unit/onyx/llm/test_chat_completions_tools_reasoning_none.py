@@ -68,8 +68,6 @@ def _sent_kwargs(
     return dict(completion.call_args.kwargs)
 
 
-# LiteLLM's bridge matches only bare "gpt-5.N" names, so this one stays on
-# chat completions.
 _UNBRIDGED_MODEL = "openai.gpt-5.6-sol"
 
 

@@ -27,7 +27,6 @@ On first run, an interactive setup wizard will guide you through configuration.`
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := config.Load()
 
-			// CLI flag overrides config/env
 			if cmd.Flags().Changed("no-stream-markdown") {
 				v := !noStreamMarkdown
 				cfg.Features.StreamMarkdown = &v
@@ -66,7 +65,6 @@ On first run, an interactive setup wizard will guide you through configuration.`
 				m = tui.NewModel(cfg, api.NewClient(cfg))
 			}
 			if sessionAgentSet {
-				// Session-only override; do not persist (unlike /agent in the TUI).
 				m = m.WithSessionAgent(sessionAgentID)
 			}
 

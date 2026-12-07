@@ -69,8 +69,6 @@ def _looks_like_vertex_credentials_payload(
     if normalized_type not in {"service_account", "external_account"}:
         return False
 
-    # Service account JSON usually includes private_key/client_email, while external
-    # account JSON includes credential_source. Either shape should be accepted.
     has_service_account_markers = any(
         key in normalized_keys for key in {"private_key", "client_email"}
     )
@@ -241,7 +239,6 @@ def assert_integration_mode_enabled() -> None:
 
 
 def _seed_connector_for_search_tool(admin_user: DATestUser) -> None:
-    # SearchTool is only exposed when at least one non-default connector exists.
     CCPairManager.create_from_scratch(
         source=DocumentSource.INGESTION_API,
         user_performing_action=admin_user,
@@ -260,7 +257,6 @@ def default_api_base_for_provider(provider: str) -> str | None:
     if provider == "openrouter":
         return "https://openrouter.ai/api/v1"
     if provider == "ollama_chat":
-        # host.docker.internal works when tests are running inside the integration test container.
         return "http://host.docker.internal:11434"
     return None
 
@@ -319,7 +315,6 @@ def _run_chat_assertions(
     model_name: str,
 ) -> None:
     last_error: str | None = None
-    # Retry once to reduce transient nightly flakes due provider-side blips.
     for attempt in range(1, 3):
         chat_session = ChatSessionManager.create(user_performing_action=admin_user)
 

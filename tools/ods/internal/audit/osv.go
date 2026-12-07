@@ -15,15 +15,9 @@ import (
 )
 
 func init() {
-	// osv-scanner logs via slog. Route it to stderr at Warn+ so failures it only
-	// reports through its logger (e.g. the docker stderr behind a "failed to run
-	// docker command" image-pull error) stay visible, while findings still flow
-	// to stdout via our own reporters. Warn+ keeps routine Info scan chatter out
-	// and never collides with a --format=json/sarif report on stdout.
 	osvscanner.SetLogger(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
 }
 
-// osvBaseURL is the canonical OSV.dev vulnerability page prefix.
 const osvBaseURL = "https://osv.dev/vulnerability/"
 
 // scanLockfiles runs osv-scanner (as a library) over the given lockfiles and
@@ -38,8 +32,6 @@ func scanLockfiles(lockfiles []string, strict bool) ([]Finding, error) {
 		LockfilePaths: lockfiles,
 	})
 	if err != nil {
-		// ErrVulnerabilitiesFound is the normal "found something" path; results
-		// are still populated. ErrNoPackagesFound means nothing to scan.
 		if errors.Is(err, osvscanner.ErrNoPackagesFound) && !strict {
 			return nil, nil
 		}
@@ -50,8 +42,6 @@ func scanLockfiles(lockfiles []string, strict bool) ([]Finding, error) {
 	return findingsFromResults(res), nil
 }
 
-// findingsFromResults maps osv-scanner's VulnerabilityResults into Findings.
-// It is pure (no I/O) so it can be unit tested against fixtures.
 func findingsFromResults(res models.VulnerabilityResults) []Finding {
 	var findings []Finding
 	for _, src := range res.Results {
@@ -85,11 +75,6 @@ func findingFromGroup(group models.GroupInfo, pkg models.PackageVulns) Finding {
 	return f
 }
 
-// fixedFor returns the lowest version above the installed one that no record
-// in the group still lists as affected, so a bump to it ends every advisory
-// of the finding. Candidates are the records' fixed versions for the package
-// in its own ecosystem. Empty when no record names one the comparator can
-// place.
 func fixedFor(vulns []*osvschema.Vulnerability, ids []string, pkg models.PackageInfo) string {
 	installed, err := semantic.Parse(pkg.Version, pkg.Ecosystem)
 	if err != nil {
@@ -130,8 +115,6 @@ func fixedFor(vulns []*osvschema.Vulnerability, ids []string, pkg models.Package
 	return ""
 }
 
-// compareVersions orders two versions in the ecosystem's order, with an
-// unparsable one first.
 func compareVersions(a, b, ecosystem string) int {
 	av, err := semantic.Parse(a, ecosystem)
 	if err != nil {
@@ -144,10 +127,6 @@ func compareVersions(a, b, ecosystem string) int {
 	return c
 }
 
-// affectedAt reports whether the entry holds version: listed among its
-// versions, or inside a range it sits below the limits of, where each
-// "introduced" opens an interval that the next "fixed" closes exclusively or
-// the next "last_affected" closes inclusively, and an open interval runs on.
 func affectedAt(aff *osvschema.Affected, version, ecosystem string) bool {
 	v, err := semantic.Parse(version, ecosystem)
 	if err != nil {
@@ -208,18 +187,12 @@ func beforeLimits(r *osvschema.Range, v semantic.Version) bool {
 	return !limited
 }
 
-// sameEcosystem compares OSV ecosystem names: equal release suffixes match,
-// and a name without one ("Debian") matches any release of it, while
-// "Debian:12" and "Debian:13" stay apart so one release's ranges never
-// decide another's fix.
 func sameEcosystem(a, b string) bool {
 	an, ar, _ := strings.Cut(strings.ToLower(a), ":")
 	bn, br, _ := strings.Cut(strings.ToLower(b), ":")
 	return an == bn && (ar == "" || br == "" || ar == br)
 }
 
-// vulnTitle returns a one-line title for an advisory, preferring the summary
-// and falling back to the first line of the details.
 func vulnTitle(vuln *osvschema.Vulnerability) string {
 	if summary := strings.TrimSpace(vuln.GetSummary()); summary != "" {
 		return summary
@@ -234,9 +207,6 @@ func vulnTitle(vuln *osvschema.Vulnerability) string {
 	return details
 }
 
-// severityForGroup derives a Severity, preferring the CVSS-based MaxSeverity
-// osv-scanner computes for the group, and falling back to the GHSA-style
-// database_specific.severity label when no CVSS vector is available.
 func severityForGroup(group models.GroupInfo, pkg models.PackageVulns) Severity {
 	if group.MaxSeverity != "" {
 		if score, err := strconv.ParseFloat(group.MaxSeverity, 64); err == nil {
@@ -253,8 +223,6 @@ func severityForGroup(group models.GroupInfo, pkg models.PackageVulns) Severity 
 	return SeverityUnknown
 }
 
-// databaseSpecificSeverity extracts a "severity" string (e.g. "CRITICAL") from
-// the advisory's database_specific block, when present.
 func databaseSpecificSeverity(vuln *osvschema.Vulnerability) string {
 	ds := vuln.GetDatabaseSpecific()
 	if ds == nil {
@@ -266,7 +234,6 @@ func databaseSpecificSeverity(vuln *osvschema.Vulnerability) string {
 	return ""
 }
 
-// representativeID picks a stable display id for a group of aliased advisories.
 func representativeID(ids []string) string {
 	if len(ids) == 0 {
 		return ""
@@ -274,7 +241,6 @@ func representativeID(ids []string) string {
 	return ids[0]
 }
 
-// findVuln returns the first vulnerability record whose id is in ids.
 func findVuln(vulns []*osvschema.Vulnerability, ids []string) *osvschema.Vulnerability {
 	idset := make(map[string]bool, len(ids))
 	for _, id := range ids {

@@ -21,7 +21,6 @@ function BadgeButton({
   titleColor,
   ...badge
 }: BadgeButtonProps) {
-  // The focus ring follows the pill's corners.
   const container = (
     <Interactive.Container
       type="button"

@@ -168,14 +168,11 @@ export interface MockPublishedFile {
   name: string;
   title: string | null;
   path: string;
-  // The path the backend shows, relative to the chat's working directory
   displayPath: string;
   size: number;
   mimeType: string;
-  // Null for a file saved without an artifact
   artifactId: string | null;
   version: number | null;
-  // The JPEG of a document's first page; none when it did not render
   thumbnailFileId?: string;
 }
 
@@ -354,8 +351,6 @@ export function buildMockCodeModeCellStream({
     },
     { placement: wait, obj: { type: "section_end" } },
   ];
-  // The closing record: the calls that ended after the observation, then the
-  // final status.
   const closing = [
     ...callEnd(cell),
     {
@@ -386,8 +381,6 @@ export function buildMockCodeModeCellStream({
         final_documents: null,
       },
     },
-    // The closing record of a running cell follows the answer, live and on
-    // reload.
     ...(waits ? [] : closing),
     { placement: answer, obj: { type: "stop", stop_reason: "finished" } },
     { message_id: agentMessageId, citations: {}, files: [] },
@@ -428,8 +421,6 @@ export function buildMockSearchStream(options: SearchMockOptions): string {
     updated_at: null,
   }));
 
-  // Turn 0: search tool
-  // Turn 1: answer + citations
   const packets: Record<string, unknown>[] = [
     {
       user_message_id: userMessageId,

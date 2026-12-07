@@ -9,7 +9,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// slashCommand defines a slash command with its description.
 type slashCommand struct {
 	command     string
 	description string
@@ -29,12 +28,10 @@ var slashCommands = []slashCommand{
 	{"/quit", "Exit Onyx CLI"},
 }
 
-// Commands that take arguments (filled in with trailing space on Tab/Enter).
 var argCommands = map[string]bool{
 	"/attach": true,
 }
 
-// inputModel manages the text input and slash command menu.
 type inputModel struct {
 	textInput     textinput.Model
 	menuItems     []slashCommand
@@ -47,11 +44,9 @@ type inputModel struct {
 
 func newInputModel() inputModel {
 	ti := textinput.New()
-	ti.Prompt = "" // We render our own prompt in viewInput()
+	ti.Prompt = ""
 	ti.Placeholder = "Send a message…"
 	ti.CharLimit = 10000
-	// Don't focus here — focus after first WindowSizeMsg to avoid
-	// capturing terminal init escape sequences as input.
 
 	return inputModel{
 		textInput: ti,
@@ -103,7 +98,6 @@ func (m inputModel) handleKey(msg tea.KeyPressMsg) (inputModel, tea.Cmd) {
 				m.menuVisible = false
 				return m, nil
 			}
-			// Execute immediately
 			m.textInput.SetValue("")
 			m.menuVisible = false
 			return m, func() tea.Msg { return submitMsg{text: cmd} }
@@ -114,7 +108,6 @@ func (m inputModel) handleKey(msg tea.KeyPressMsg) (inputModel, tea.Cmd) {
 			return m, nil
 		}
 
-		// Check for file path (drag-and-drop)
 		if dropped := detectFileDrop(text); dropped != "" {
 			m.textInput.SetValue("")
 			return m, func() tea.Msg { return fileDropMsg{path: dropped} }
@@ -194,18 +187,14 @@ func (m *inputModel) resetForChat() {
 	m.textInput.SetValue("")
 }
 
-// submitMsg is sent when user submits text.
 type submitMsg struct {
 	text string
 }
 
-// fileDropMsg is sent when a file path is detected.
 type fileDropMsg struct {
 	path string
 }
 
-// detectFileDrop checks if the text looks like a file path. It never matches
-// in remote mode, where the path would resolve on the server host.
 func detectFileDrop(text string) string {
 	if RemoteMode {
 		return ""
@@ -214,12 +203,10 @@ func detectFileDrop(text string) string {
 	if cleaned == "" {
 		return ""
 	}
-	// Only treat as a file drop if it looks explicitly path-like
 	if !strings.HasPrefix(cleaned, "/") && !strings.HasPrefix(cleaned, "~") &&
 		!strings.HasPrefix(cleaned, "./") && !strings.HasPrefix(cleaned, "../") {
 		return ""
 	}
-	// Expand ~ to home dir
 	if strings.HasPrefix(cleaned, "~") {
 		home, err := os.UserHomeDir()
 		if err == nil {
@@ -240,7 +227,6 @@ func detectFileDrop(text string) string {
 	return abs
 }
 
-// viewMenu renders the slash command menu.
 func (m inputModel) viewMenu(width int) string {
 	if !m.menuVisible || len(m.menuItems) == 0 {
 		return ""
@@ -258,7 +244,6 @@ func (m inputModel) viewMenu(width int) string {
 	return strings.Join(lines, "\n")
 }
 
-// viewInput renders the input line with prompt and optional file badges.
 func (m inputModel) viewInput() string {
 	var parts []string
 

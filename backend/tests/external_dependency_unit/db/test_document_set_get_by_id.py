@@ -39,7 +39,6 @@ def test_an_admin_reads_one_set_by_id(db_session: Session) -> None:
     )
 
     assert read.id == document_set_id
-    # The shape matches the listing, so clients parse one model.
     assert read.is_public is True
     assert read.is_up_to_date is not None
 
@@ -64,9 +63,6 @@ def test_a_private_set_stays_hidden_from_a_basic_user(db_session: Session) -> No
 
 
 def test_a_creators_groupless_set_is_found(db_session: Session) -> None:
-    # The readable filter needs a public set or group membership, so this set
-    # is reachable only through the editable scope. Reading with one scope
-    # would answer not-found for a set its own creator manages.
     creator = create_test_user(db_session, "docset-get-creator")
     document_set_id = _document_set(db_session, is_public=False, owner=creator)
 

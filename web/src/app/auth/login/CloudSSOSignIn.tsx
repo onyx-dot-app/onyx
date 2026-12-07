@@ -35,9 +35,6 @@ export default function CloudSSOSignIn({ nextUrl }: CloudSSOSignInProps) {
   const [providers, setProviders] = useState<SSOProviderOption[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // Deliberately the same copy for "no such workspace", "several
-  // workspaces" and "workspace without SSO". The endpoint does not
-  // distinguish them either.
   const noProvidersMessage = t("login.noSsoProviders.error");
 
   const lookupSchema = Yup.object({

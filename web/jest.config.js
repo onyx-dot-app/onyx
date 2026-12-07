@@ -13,45 +13,38 @@
 // Add packages here when you encounter: "SyntaxError: Unexpected token 'export'".
 // Entries are regex fragments matched against the package name.
 const esmPackages = [
-  // Auth & Security
   "jose",
-  // i18n
   "next-intl",
   "use-intl",
   "intl-messageformat",
   "@formatjs",
   "tslib",
-  // UI Libraries
   "@radix-ui",
   "@floating-ui",
-  // Testing & Mocking
   "msw",
   "until-async",
-  // Language Detection
   "linguist-languages",
-  // Markdown & Syntax Highlighting
   "react-markdown",
-  "remark-.*", // All remark packages
-  "rehype-.*", // All rehype packages
+  "remark-.*",
+  "rehype-.*",
   "unified",
   "shiki",
   "@shikijs",
   "oniguruma-.*",
   "regex",
   "regex-.*",
-  // Markdown Utilities
   "bail",
   "is-plain-obj",
   "trough",
   "vfile",
-  "vfile-.*", // All vfile packages
-  "unist-.*", // All unist packages
-  "mdast-.*", // All mdast packages
-  "hast-.*", // All hast packages
+  "vfile-.*",
+  "unist-.*",
+  "mdast-.*",
+  "hast-.*",
   "hastscript",
-  "micromark.*", // All micromark packages
+  "micromark.*",
   "decode-named-character-reference",
-  "character-entities.*", // All character-entities packages (incl. -html4, -legacy)
+  "character-entities.*",
   "devlop",
   "comma-separated-tokens",
   "property-information",
@@ -70,24 +63,16 @@ const esmPackages = [
   "zwitch",
   "trim-lines",
   "stringify-entities",
-  "estree-.*", // All estree packages
+  "estree-.*",
   "mime",
 ];
 
-// Match the ESM packages in both bun layouts:
-//   hoisted:  node_modules/<pkg>/...
-//   isolated: node_modules/.bun/<pkg>@<version>/node_modules/<pkg>/...  (configVersion 1+)
-// In the isolated layout the scope separator "/" is encoded as "+"
-// (e.g. @radix-ui/react-dialog -> @radix-ui+react-dialog@1.1.17), so the
-// package name is followed by "@", "+", or "/" depending on position.
 const esmPackagesPattern =
   "/node_modules/(?!(\\.bun/)?(" + esmPackages.join("|") + ")[@/+])";
 
-// Shared configuration
 const sharedConfig = {
   setupFilesAfterEnv: ["<rootDir>/tests/setup/jest.setup.ts"],
 
-  // Performance: Use 50% of CPU cores for parallel execution
   maxWorkers: "50%",
 
   moduleNameMapper: {
@@ -96,10 +81,8 @@ const sharedConfig = {
     "^@/.*\\.(css|less|scss|sass)$": "<rootDir>/tests/setup/mocks/cssMock.js",
     "^katex/dist/katex.min.css$": "<rootDir>/tests/setup/mocks/cssMock.js",
     "\\.(css|less|scss|sass)$": "<rootDir>/tests/setup/mocks/cssMock.js",
-    // Mock static file imports
     "\\.(jpg|jpeg|png|gif|svg|woff|woff2|ttf|eot)$":
       "<rootDir>/tests/setup/fileMock.js",
-    // Mock specific components that have complex dependencies
     "^@/providers/UserProvider$":
       "<rootDir>/tests/setup/mocks/components/UserProvider.tsx",
     // Path aliases (must come after specific mocks)
@@ -115,7 +98,6 @@ const sharedConfig = {
   // See `esmPackages` above to add packages.
   transformIgnorePatterns: [esmPackagesPattern],
 
-  // Transpile-only (no type-checking; types are checked separately via `types:check`).
   transform: {
     "^.+\\.(m?js|jsx|tsx?)$": [
       "@swc/jest",
@@ -134,18 +116,12 @@ const sharedConfig = {
         },
         module: {
           type: "commonjs",
-          // Opal's internal barrel self-imports (components importing sibling
-          // primitives from their own public barrel) create circular requires.
-          // SWC's default eager reexport codegen throws a TDZ error in that case;
-          // lazy-initializing just these barrels (not all deps) avoids it without
-          // perturbing execution order of everything else.
           lazy: ["@opal/components", "@opal/layouts", "@opal/core"],
         },
       },
     ],
   },
 
-  // Performance: Cache results between runs
   cache: true,
   cacheDirectory: "<rootDir>/.jest-cache",
 
@@ -153,7 +129,6 @@ const sharedConfig = {
 
   coveragePathIgnorePatterns: ["/node_modules/", "/tests/", "/.next/"],
 
-  // Performance: Clear mocks automatically between tests
   clearMocks: true,
   resetMocks: false,
   restoreMocks: false,
@@ -168,7 +143,6 @@ module.exports = {
       ...sharedConfig,
       testEnvironment: "node",
       testMatch: [
-        // Pure unit tests that don't need DOM
         "**/src/lib/**/*.test.ts",
         "**/src/app/**/*.test.ts",
         "**/src/hooks/**/*.test.ts",
@@ -181,7 +155,6 @@ module.exports = {
         "**/lib/opal/**/*.test.ts",
         "**/lib/shared/tests/**/*.test.ts",
         "**/tools/oxlint/**/*.test.ts",
-        // Add more patterns here as you add more unit tests
       ],
     },
     {
@@ -189,7 +162,6 @@ module.exports = {
       ...sharedConfig,
       testEnvironment: "jsdom",
       testMatch: [
-        // React component integration tests
         "**/src/app/**/*.test.tsx",
         "**/src/components/**/*.test.tsx",
         "**/src/lib/**/*.test.tsx",
@@ -201,7 +173,6 @@ module.exports = {
         "**/src/views/**/*.test.tsx",
         "**/lib/opal/**/*.test.tsx",
         "**/src/i18n/**/*.test.tsx",
-        // Add more patterns here as you add more integration tests
       ],
     },
   ],

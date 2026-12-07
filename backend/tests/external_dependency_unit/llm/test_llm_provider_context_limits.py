@@ -29,7 +29,6 @@ from onyx.server.manage.llm.models import (
     ModelConfigurationUpsertRequest,
 )
 
-# A deployment name LiteLLM does not know, so the lookup lands on the fallback.
 _UNKNOWN_MODEL = "gpt-6.1-sol-not-a-real-deployment"
 _FALLBACK_RESOLVED = (
     GEN_AI_MODEL_FALLBACK_MAX_TOKENS - GEN_AI_NUM_RESERVED_OUTPUT_TOKENS
@@ -195,9 +194,7 @@ def test_stored_override_is_not_nulled_by_a_save_matching_the_lookup(
     )
 
     stored = _stored(db_session, provider_name, model)
-    # The override survives as an override. This is what the guard buys.
     assert stored is not None
-    # And the submitted value is honoured — an admin editing the field means it.
     assert stored == resolved
 
 

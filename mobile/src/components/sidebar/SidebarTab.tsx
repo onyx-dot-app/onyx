@@ -29,7 +29,6 @@ function resolveColors(
       icon: "text-text-02",
     };
   }
-  // sidebar-heavy
   if (selected) {
     return {
       bg: "bg-background-tint-00",
@@ -49,7 +48,6 @@ interface SidebarTabProps {
   onPress?: () => void;
   href?: Href;
   icon?: IconFunctionComponent;
-  // Leading-slot node (e.g. an agent avatar), used instead of `icon`.
   leading?: React.ReactNode;
   rightChildren?: React.ReactNode;
   tooltip?: string;
@@ -72,7 +70,6 @@ function SidebarTab({
   const colors = resolveColors(variant, selected, disabled);
 
   function handlePress() {
-    // `disabled` Pressable already blocks onPress, so no guard needed here.
     onPress?.();
     if (href != null) router.navigate(href);
   }
@@ -88,7 +85,6 @@ function SidebarTab({
         disabled && "opacity-50",
       )}
     >
-      {/* Leading icon/avatar/spacer; explicit `mr-0.5` instead of `gap` (unreliable in RN/NativeWind). */}
       {nested ? (
         <View className="mr-0.5 w-5" aria-hidden />
       ) : leading ? (

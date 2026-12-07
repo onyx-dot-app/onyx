@@ -7,7 +7,6 @@
 interface PanelTabsState<T> {
   tabs: T[];
   activeId: string | null;
-  // Most recent first; only open tabs
   history: string[];
 }
 
@@ -80,8 +79,6 @@ export function movePanelTab<T>(
   return moved;
 }
 
-// An output panel keeps this many file viewers mounted, so switching back to
-// a recent file tab does not load its file again
 const MAX_RETAINED_FILE_VIEWERS = 5;
 
 /** The file tabs whose viewers stay mounted, from file tab IDs by recent use. */

@@ -14,7 +14,6 @@ import (
 // remote does not serve, so the fetch must name the resolved SHA.
 func TestLocateBaseSnapshotInShallowClone(t *testing.T) {
 	origin, work := gittest.InitOriginAndWork(t)
-	// A local bare origin only serves an arbitrary SHA with this set.
 	gittest.Git(t, origin, "config", "uploadpack.allowAnySHA1InWant", "true")
 	gittest.Git(t, origin, "config", "commit.gpgsign", "false")
 
@@ -27,7 +26,6 @@ func TestLocateBaseSnapshotInShallowClone(t *testing.T) {
 	for name, rev := range map[string]string{"by sha": tipSHA, "by remote-tracking name": "origin/main"} {
 		t.Run(name, func(t *testing.T) {
 			clone := filepath.Join(t.TempDir(), "shallow")
-			// Depth flags are ignored for plain local-path clones, hence file://.
 			gittest.Git(t, t.TempDir(), "clone", "--quiet", "--depth", "1", "file://"+origin, clone)
 			gittest.Git(t, clone, "config", "commit.gpgsign", "false")
 			t.Chdir(clone)

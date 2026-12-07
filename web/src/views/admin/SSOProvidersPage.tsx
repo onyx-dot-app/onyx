@@ -98,7 +98,6 @@ export default function SSOProvidersPage() {
     SWR_KEYS.adminSsoProviders,
     errorHandlingFetcher
   );
-  // Counts for the delete confirmation, fetched only while a target is picked.
   const {
     data: handoff,
     error: handoffError,
@@ -108,8 +107,6 @@ export default function SSOProvidersPage() {
     errorHandlingFetcher
   );
 
-  // Mirrors the backend gate: below Business, adding is blocked only while
-  // another provider is enabled (new providers are created enabled).
   const addGated =
     !tierAtLeast(settings?.tier, Tier.BUSINESS) &&
     Boolean(providers?.some((provider) => provider.enabled));

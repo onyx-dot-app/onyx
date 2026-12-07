@@ -1,5 +1,3 @@
-// Web `timeline/primitives/tokens.ts` values baked to px (rem × 16): RN can't use rem/CSS vars for
-// dimensions, so these are plain numbers applied via inline `style` (colors/rounding stay classes).
 export const timelineTokens = {
   railWidth: 36,
   headerRowHeight: 36,

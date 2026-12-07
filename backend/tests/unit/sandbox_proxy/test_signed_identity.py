@@ -32,7 +32,6 @@ from onyx.sandbox_proxy.sandbox_identity.signed import (
 
 _VECTORS_PATH = Path(__file__).parent / "signed_identity_vectors.json"
 
-# Test-only seeds; low entropy on purpose.
 _NODE_SEED = bytes(range(32))
 _OTHER_SEED = bytes(range(32, 64))
 _NOW = 1_800_000_000
@@ -84,7 +83,6 @@ def _claims(**overrides: Any) -> dict[str, Any]:
         "iat": _NOW,
         "exp": _NOW + 60,
         "jti": "jti-0001",
-        # Last, matching the Go relay's claim order.
         "aud": "sandbox-proxy",
     }
     claims.update(overrides)

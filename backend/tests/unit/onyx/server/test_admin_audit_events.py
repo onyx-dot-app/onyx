@@ -21,7 +21,6 @@ from onyx.server.api_key.api import (
 from onyx.server.manage.llm.api import delete_llm_provider
 from tests.utils.audit import audit_events
 
-# Audit emission needs EE and the Enterprise tier.
 pytestmark = pytest.mark.usefixtures("enterprise_audit")
 
 
@@ -114,7 +113,6 @@ def test_delete_llm_provider_emits_event(
     user = MagicMock(id="admin-1", email="admin@example.com")
 
     with caplog.at_level(logging.INFO, logger="onyx.audit"):
-        # force=True skips the default-provider lookup so no DB is needed.
         delete_llm_provider(
             provider_id=5, force=True, user=user, db_session=MagicMock()
         )

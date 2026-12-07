@@ -33,9 +33,7 @@ class GenerationContext(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True, extra="forbid")
 
     cancellation: CancellationSignal | None = None
-    # Streaming idle reads only; invoke uses its total deadline.
     stall_timeout_s: int | None = Field(default=None, gt=0)
-    # Invoke defaults to LLM_INVOKE_TIMEOUT_S; streams have no default deadline.
     total_timeout_s: float | None = Field(default=None, gt=0)
     user_identity: LLMUserIdentity | None = None
     flow: LLMFlow | None = None
@@ -63,16 +61,11 @@ class LLMConfig(BaseModel):
     custom_config: dict[str, str] | None = None
     max_input_tokens: int
     supports_images: bool | None = None
-    # Here rather than in the chat loop, so every invoke path gets it.
     reasoning_effort_default: ReasoningEffort | None = None
     reasoning_effort_user_default: ReasoningEffort | None = None
     reasoning_effort_max: ReasoningEffort | None = None
-    # Admin-configured flag, for models the catalog does not know.
     supports_reasoning: bool = False
-    # The saved model configuration this LLM runs, when there is one. Admin
-    # cost overrides are keyed on it.
     model_configuration_id: int | None = None
-    # This disables the "model_" protected namespace for pydantic
     model_config = ConfigDict(protected_namespaces=())
 
     @property

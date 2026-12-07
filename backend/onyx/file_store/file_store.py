@@ -78,9 +78,6 @@ if TYPE_CHECKING:
 logger = setup_logger()
 
 
-# Persisted in file_record.file_size when the backing object is confirmed
-# missing, so listings stop re-probing the object store for it. Rendered as
-# "unknown" (None) in API responses.
 FILE_SIZE_MISSING_SENTINEL = -1
 
 
@@ -129,8 +126,6 @@ def record_uploaded_object(
             session.commit()
     except Exception:
         try:
-            # The caller's session can stay bound to its connection after the
-            # rollback, so the lookup reuses it instead of waiting on the pool.
             if db_session is not None:
                 db_session.rollback()
             with get_session_with_current_tenant_if_none(db_session) as cleanup_session:
@@ -174,7 +169,6 @@ class PresignedUploadVerificationError(Exception):
 
 _SHA256_HEX = re.compile(r"[0-9a-f]{64}")
 PRESIGN_READ_CHUNK_BYTES = 8 * 1024 * 1024
-# How long after its URL expires a presigned upload can still be finalized.
 _PENDING_UPLOAD_GRACE_SECONDS = 5 * 60
 
 
@@ -201,9 +195,6 @@ def pending_upload_lock_name(pending_upload_id: str) -> str:
     return f"file_store_presigned_upload_finalize:{pending_upload_id}"
 
 
-# Covers hashing the largest allowed object on stores that keep no SHA-256.
-# A Redis lock expires after this; the Postgres cache backend's advisory lock
-# holds its connection until finalize ends.
 _FINALIZE_LOCK_TIMEOUT_SECONDS = 30 * 60
 
 
@@ -211,9 +202,6 @@ class S3PutKwargs(TypedDict):
     ChecksumSHA256: NotRequired[str]
 
 
-# Marks legacy objects this release writes. The object store already holds that
-# version or a newer one, so a later copy of MinIO into the object store must
-# never let a marked object replace an app write.
 DUAL_WRITE_METADATA_KEY = "onyx-dual-write"
 
 
@@ -225,17 +213,11 @@ def is_missing_object(e: ClientError) -> bool:
     return s3_error_code(e) in ("404", "NoSuchKey", "NotFound")
 
 
-# A failed legacy write leaves a marker at this prefix plus the key in the
-# object store, for a later copy of MinIO to replay the write into MinIO.
 LEGACY_OUT_OF_SYNC_PREFIX = "onyx-legacy-out-of-sync/"
 
 
-# Retiring MinIO writes this object once MinIO holds nothing the object store
-# lacks, so running processes stop writing to MinIO without a restart.
 LEGACY_RETIRED_MARKER_KEY = "onyx-legacy-minio-retired"
 LEGACY_RETIRED_RECHECK_SECONDS = 60
-# Module level because a store is built per request. Two threads that check at
-# once both HEAD the marker, which is harmless, so the dict is unguarded.
 _legacy_retired: dict[tuple[str, str], tuple[float, bool]] = {}
 
 
@@ -273,7 +255,6 @@ def build_s3_client(
     signs_urls: bool = False,
 ) -> "S3Client":
     try:
-        # Imported here: boto3 costs ~16 MB and most workers never build an S3 client.
         import boto3
         from botocore.config import Config
 
@@ -281,13 +262,9 @@ def build_s3_client(
             "service_name": "s3",
             "region_name": region_name,
         }
-        # AWS keeps boto3's defaults, so a Config is passed only when one applies.
         configs: list[Config] = []
-        # One connection per concurrent caller, or the pool opens and drops a
-        # connection for every request beyond boto3's default of ten.
         if max_pool_connections is not None:
             configs.append(Config(max_pool_connections=max_pool_connections))
-        # An endpoint URL means a self-hosted store, which needs path-style addressing.
         if endpoint_url:
             client_kwargs["endpoint_url"] = endpoint_url
             configs.append(
@@ -307,8 +284,6 @@ def build_s3_client(
 
                 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
                 client_kwargs["verify"] = False
-        # On AWS a signed URL needs SigV4, which also signs its headers, and a
-        # regional host, since the global host can redirect a PUT.
         elif signs_urls:
             configs.append(
                 Config(signature_version="s3v4", s3={"addressing_style": "virtual"})
@@ -316,7 +291,6 @@ def build_s3_client(
         if configs:
             client_kwargs["config"] = reduce(Config.merge, configs)
 
-        # Without explicit keys, boto3 uses the IAM role or default credentials.
         if access_key_id and secret_access_key:
             client_kwargs.update(
                 {
@@ -349,12 +323,10 @@ def ensure_bucket(s3_client: "S3Client", bucket_name: str) -> None:
 
     logger.info("Creating S3 bucket '%s'", bucket_name)
     region = s3_client.meta.region_name
-    # AWS needs a LocationConstraint outside us-east-1.
     if region and region != "us-east-1":
         s3_client.create_bucket(
             Bucket=bucket_name,
             CreateBucketConfiguration={
-                # The stub wants the region Literal, and meta.region_name is a str.
                 "LocationConstraint": cast("BucketLocationConstraintType", region)
             },
         )
@@ -513,7 +485,6 @@ class FileStore(ABC):
         return False
 
 
-# HTTP statuses of an object store that throttled or failed for a moment.
 TRANSIENT_STORAGE_STATUS = frozenset({429, 500, 502, 503, 504})
 
 
@@ -523,7 +494,6 @@ class PresignableFileStore(FileStore):
     presigned URLs. The hooks take the bucket, so a store for another bucket can
     reuse the signer."""
 
-    # The largest object one presigned PUT can write.
     _presign_max_upload_bytes = FILE_STORE_PRESIGN_MAX_UPLOAD_BYTES
 
     @abstractmethod
@@ -664,7 +634,6 @@ class PresignableFileStore(FileStore):
         pending = PendingPresignedUpload.model_validate_json(raw)
 
         stat = self._stat_object(pending.bucket_name, pending.object_key)
-        # The pending upload stays, so finalize can run again after the upload.
         if stat is None:
             raise PresignedUploadVerificationError(
                 f"File {pending.file_id} has not been uploaded"
@@ -705,7 +674,6 @@ class PresignableFileStore(FileStore):
         if stat.size != pending.size:
             return f"has {stat.size} bytes, expected {pending.size}"
         sha256 = stat.sha256
-        # A store that keeps no SHA-256 (GCS, Azure) has the object read once.
         if sha256 is None:
             digest = hashlib.sha256()
             for chunk in self._read_object_chunks(
@@ -722,8 +690,6 @@ class S3BackedFileStore(PresignableFileStore):
     """Isn't necessarily S3, but is any S3-compatible storage (e.g. MinIO)"""
 
     def is_transient_error(self, error: Exception) -> bool:
-        # A connection error retries; an error response retries as botocore's
-        # retry checks decide.
         if not isinstance(error, ClientError):
             return isinstance(error, BotoCoreError)
         context = RetryContext(attempt_number=1, parsed_response=error.response)
@@ -750,8 +716,6 @@ class S3BackedFileStore(PresignableFileStore):
         self._s3_client: "S3Client | None" = None
         self._presign_s3_client: "S3Client | None" = None
         self._legacy_s3_client: "S3Client | None" = None
-        # The store is shared across threads and its clients are built lazily,
-        # so the first operations of several threads build each client once.
         self._client_lock = threading.Lock()
         self._bucket_name = bucket_name
         self._aws_access_key_id = aws_access_key_id
@@ -804,8 +768,6 @@ class S3BackedFileStore(PresignableFileStore):
                 )
             return self._legacy_s3_client
 
-    # Writes and deletes skip a retired legacy store. Reads still fall back to
-    # it while MinIO runs, so a late write of an older release stays readable.
     def _get_legacy_write_client(self) -> "S3Client | None":
         legacy_client = self._get_legacy_s3_client()
         if legacy_client is None or self._legacy_store_retired():
@@ -815,8 +777,6 @@ class S3BackedFileStore(PresignableFileStore):
     def _legacy_store_retired(self) -> bool:
         return legacy_store_retired(self._get_s3_client(), self._get_bucket_name())
 
-    # Objects written before the bundled object store stay in the legacy
-    # MinIO until they are copied across, so a miss falls back there.
     def _with_legacy_fallback(self, call: Callable[["S3Client"], _T]) -> _T:
         try:
             return call(self._get_s3_client())
@@ -827,19 +787,14 @@ class S3BackedFileStore(PresignableFileStore):
             try:
                 return call(legacy_client)
             except ClientError as legacy_error:
-                # A legacy bucket no write has created yet holds nothing.
                 if s3_error_code(legacy_error) == "NoSuchBucket":
                     raise e from legacy_error
                 raise
             except Exception as legacy_error:
-                # A retired MinIO may be stopped, so the object store's miss stands.
                 if self._legacy_store_retired():
                     raise e from legacy_error
                 raise
 
-    # A rollback to a release that reads only the legacy store still finds
-    # files written since the upgrade. The primary write already succeeded,
-    # so a legacy failure logs and marks the key for a later replay into MinIO.
     def _put_legacy_object(
         self,
         bucket: str,
@@ -864,7 +819,6 @@ class S3BackedFileStore(PresignableFileStore):
             try:
                 put()
             except ClientError as e:
-                # A fresh install's MinIO starts without the bucket.
                 if s3_error_code(e) != "NoSuchBucket":
                     raise
                 ensure_bucket(legacy_client, bucket)
@@ -875,8 +829,6 @@ class S3BackedFileStore(PresignableFileStore):
             )
             self._mark_legacy_out_of_sync(bucket, key)
 
-    # A copy of MinIO into the object store takes only objects a file record
-    # points at, so an object a failed delete leaves in MinIO never comes back.
     def _delete_legacy_object(self, bucket: str, key: str) -> None:
         try:
             legacy_client = self._get_legacy_write_client()
@@ -890,8 +842,6 @@ class S3BackedFileStore(PresignableFileStore):
 
     def _mark_legacy_out_of_sync(self, bucket: str, key: str) -> None:
         try:
-            # A unique body gives each marker its own ETag, so a replay removes
-            # only the marker it resynced.
             self._get_s3_client().put_object(
                 Bucket=bucket,
                 Key=LEGACY_OUT_OF_SYNC_PREFIX + key,
@@ -921,7 +871,6 @@ class S3BackedFileStore(PresignableFileStore):
             max_key_length=1024,
         )
 
-        # Log if truncation occurred (when the key is exactly at the limit)
         if len(s3_key) == 1024:
             logger.info("File name was too long and was truncated: %s", file_name)
 
@@ -969,13 +918,9 @@ class S3BackedFileStore(PresignableFileStore):
         sha256_hash = hashlib.sha256()
         kwargs: S3PutKwargs = {}
 
-        # FIX: Optimize checksum generation to avoid creating extra copies in memory
-        # Read content from IO object
         if hasattr(content, "read"):
             file_content = content.read()
             if S3_GENERATE_LOCAL_CHECKSUM:
-                # FIX: Don't convert to string first (creates unnecessary copy)
-                # Work directly with bytes
                 if isinstance(file_content, bytes):
                     sha256_hash.update(file_content)
                 else:
@@ -983,11 +928,9 @@ class S3BackedFileStore(PresignableFileStore):
                 hash256 = sha256_hash.hexdigest()
                 kwargs["ChecksumSHA256"] = hash256
             if hasattr(content, "seek"):
-                content.seek(0)  # Reset position for potential re-reads
+                content.seek(0)
         else:
             file_content = content
-
-        # Upload to S3
 
         s3_client.put_object(
             Bucket=bucket_name,
@@ -1039,19 +982,13 @@ class S3BackedFileStore(PresignableFileStore):
             logger.error("Failed to read file %s from S3", file_id)
             raise
 
-        # FIX: Stream file content instead of loading entire file into memory
-        # This prevents OOM issues with large files (500MB+ PDFs, etc.)
         if use_tempfile:
-            # Stream directly to temp file to avoid holding entire file in memory
             temp_file = tempfile.NamedTemporaryFile(mode="w+b", delete=True)
-            # Stream in 8MB chunks to reduce memory footprint
             for chunk in response["Body"].iter_chunks(chunk_size=8 * 1024 * 1024):
                 temp_file.write(chunk)
             temp_file.seek(0)
             return temp_file
         else:
-            # For BytesIO, we still need to read into memory (legacy behavior)
-            # but at least we're not creating duplicate copies
             file_content = response["Body"].read()
             return BytesIO(file_content)
 
@@ -1101,8 +1038,6 @@ class S3BackedFileStore(PresignableFileStore):
     ) -> None:
         with get_session_with_current_tenant_if_none(db_session) as db_session:
             try:
-                # The lock makes a concurrent rename either finish first (the
-                # record is then gone here) or wait until this delete commits.
                 file_record = get_filerecord_by_file_id_for_update(
                     file_id=file_id, db_session=db_session
                 )
@@ -1122,7 +1057,6 @@ class S3BackedFileStore(PresignableFileStore):
                     db_session.commit()
                     return
 
-                # Delete from external storage
                 self._delete_legacy_object(
                     file_record.bucket_name, file_record.object_key
                 )
@@ -1132,8 +1066,6 @@ class S3BackedFileStore(PresignableFileStore):
                         Bucket=file_record.bucket_name, Key=file_record.object_key
                     )
                 except ClientError as e:
-                    # If the object doesn't exist in file store, treat it as success
-                    # since the end goal (object not existing) is achieved
                     if is_missing_object(e):
                         logger.warning(
                             "delete_file: File %s not found in file store (key: %s), cleaning up database record.",
@@ -1231,8 +1163,6 @@ class S3BackedFileStore(PresignableFileStore):
     def _sign_upload(
         self, pending: PendingPresignedUpload, ttl_seconds: int
     ) -> PresignedRequest:
-        # The signature covers the length and checksum, so the URL can only
-        # ever write the expected bytes.
         checksum = base64.b64encode(bytes.fromhex(pending.sha256)).decode()
         expires_at = presign_expiry(ttl_seconds)
         url = self._get_presign_s3_client().generate_presigned_url(
@@ -1269,7 +1199,6 @@ class S3BackedFileStore(PresignableFileStore):
                 return None
             raise
         checksum = head.get("ChecksumSHA256")
-        # A multipart checksum ends in "-<parts>" and is not the content hash.
         sha256 = (
             base64.b64decode(checksum).hex()
             if checksum is not None and "-" not in checksum
@@ -1289,8 +1218,6 @@ class S3BackedFileStore(PresignableFileStore):
     def _delete_object(self, bucket_name: str, object_key: str) -> None:
         self._get_s3_client().delete_object(Bucket=bucket_name, Key=object_key)
 
-    # A presigned PUT skips the dual write, so the object is marked out of
-    # sync, and the legacy replay loop copies it into MinIO.
     def _on_presigned_upload_finalized(self, bucket_name: str, object_key: str) -> None:
         try:
             if self._get_legacy_write_client() is None:
@@ -1309,7 +1236,6 @@ def get_s3_file_store() -> S3BackedFileStore:
     Returns the S3 file store implementation.
     """
 
-    # Get bucket name - this is required
     bucket_name = S3_FILE_STORE_BUCKET_NAME
     if not bucket_name:
         raise RuntimeError(
@@ -1382,9 +1308,6 @@ def get_azure_file_store() -> "AzureBlobBackedFileStore":
     )
 
 
-# Built once per process: a store carries no tenant or request state (keys take
-# the tenant from the context at call time) and its client is safe to share,
-# while building one costs tens of milliseconds, mostly the S3 client.
 _DEFAULT_FILE_STORE: FileStore | None = None
 _DEFAULT_FILE_STORE_LOCK: threading.Lock = threading.Lock()
 

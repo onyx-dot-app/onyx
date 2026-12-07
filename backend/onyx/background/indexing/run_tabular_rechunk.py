@@ -69,11 +69,8 @@ from onyx.utils.middleware import make_randomized_onyx_request_id
 
 logger = setup_logger()
 
-# After this the run returns its cursor and the next tick resumes from it.
 TABULAR_RECHUNK_TIME_BUDGET_S = 4 * 60
 
-# Per-workbook cap plus the large chunks multipass derives from it. Counting
-# those when multipass is off only loosens the bound.
 TABULAR_CHUNK_CEILING = TABULAR_MAX_CHUNKS_PER_WORKBOOK + (
     TABULAR_MAX_CHUNKS_PER_WORKBOOK // LARGE_CHUNK_RATIO
 )
@@ -129,17 +126,12 @@ def _rebuild_document(
         id=db_doc.id,
         source=head.source_type,
         semantic_identifier=db_doc.semantic_id,
-        # None would fall back to semantic_identifier, giving a title to a
-        # document that was indexed without one.
         title=head.title if head.title is not None else "",
         metadata=head.metadata,
         sections=sections,
-        # post_index writes these two back.
         doc_updated_at=db_doc.doc_updated_at,
         doc_created_at=db_doc.doc_created_at,
-        # Chunk enrichment resolves the document's ancestors from this.
         parent_hierarchy_node_id=db_doc.parent_hierarchy_node_id,
-        # The chunk writer reads owners off the document, not off the row.
         primary_owners=experts_from_stores_representations(db_doc.primary_owners),
         secondary_owners=experts_from_stores_representations(db_doc.secondary_owners),
     )
@@ -158,7 +150,6 @@ def _chunk_heads(
             )
             for document_id in document_ids
         ],
-        # A migration reads for no user, so nothing is filtered out by access.
         filters=IndexFilters(access_control_list=None),
     )
     return {chunk.document_id: chunk for chunk in chunks}
@@ -216,9 +207,7 @@ class _RechunkAdapter(DocumentIndexingBatchAdapter):
         self, documents: list[Document]
     ) -> Generator[BatchTransactionOpener, None, None]:
         with super().lock_context(documents) as open_transaction:
-            # A read: as a step of its own it would count as part of the write.
             with get_session_with_current_tenant() as db_session:
-                # The scan checks this once a page; a batch embeds for minutes.
                 if (
                     get_current_search_settings(db_session).index_name
                     != self.index_name
@@ -239,8 +228,6 @@ class _RechunkAdapter(DocumentIndexingBatchAdapter):
                 if live.get(document.id) != self.scanned_versions[document.id]
             ]
             if rewritten:
-                # The pipeline retries a raising batch one document at a time,
-                # so the rest are still re-chunked.
                 raise DocumentChangedError(f"a crawl rewrote {rewritten}")
             yield open_transaction
 
@@ -259,7 +246,6 @@ def _rechunk_batch(
     """Re-chunks one cc-pair's worth of documents. Returns (indexed, failed)."""
     heads = _chunk_heads(document_index, [target.document.id for target in targets])
 
-    # No index attempt here for the standard staging reapers to key on.
     stage, staged_csv_ids = build_tracking_raw_file_callback(
         metadata={"connector_id": str(connector_id), "tenant_id": tenant_id}
     )
@@ -271,7 +257,6 @@ def _rechunk_batch(
             db_doc = target.document
             head = heads.get(db_doc.id)
             if head is None:
-                # Nothing to preserve and nothing to replace; a crawl owns it.
                 logger.warning(
                     "tabular re-chunk: %s has no chunks, skipping", db_doc.id
                 )
@@ -302,7 +287,6 @@ def _rechunk_batch(
             # never moves, because content_hash() ignores TabularSections.
             ignore_time_skip=True,
             force_update=True,
-            # Nothing re-fetched the document, so its row has nothing newer.
             skip_document_row_writes=True,
             tenant_id=tenant_id,
             document_batch=documents,
@@ -357,14 +341,11 @@ def run_tabular_rechunk(
             search_settings=search_settings, callback=None
         )
         document_index = build_opensearch_document_index(search_settings)
-        index_name = search_settings.index_name  # read while attached
+        index_name = search_settings.index_name
         search_settings_id = search_settings.id
 
     while time.monotonic() - start < time_budget_s:
         with get_session_with_current_tenant() as db_session:
-            # An INSTANT swap retires the index this run holds: writing on
-            # would lower chunk_count while the new live index keeps the old
-            # chunks, stranding it. The cursor is kept for the next tick.
             if get_current_search_settings(db_session).index_name != index_name:
                 logger.info("tabular re-chunk: the live index changed, stopping")
                 break
@@ -374,10 +355,8 @@ def run_tabular_rechunk(
                 after_doc_id=cursor,
                 limit=INDEX_BATCH_SIZE,
             )
-        # A short page means no further matches before the end of the table.
         finished = len(targets) < INDEX_BATCH_SIZE
 
-        # The pipeline adapter is per connector + credential.
         grouped: dict[tuple[int, int], list[TabularRechunkTarget]] = defaultdict(list)
         for target in targets:
             grouped[(target.connector_id, target.credential_id)].append(target)
@@ -400,8 +379,6 @@ def run_tabular_rechunk(
                 batch_num += 1
                 on_batch()
         except IndexSwappedError:
-            # The cursor stays on the last finished page. Re-reading this one
-            # costs nothing: what it re-chunked is under the ceiling already.
             logger.info("tabular re-chunk: the live index changed mid-batch, stopping")
             finished = False
             break

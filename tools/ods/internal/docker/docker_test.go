@@ -9,9 +9,6 @@ import (
 	"testing"
 )
 
-// fakeDocker puts a shell script named docker first on PATH. The script
-// appends each invocation's argv, one call per line, to the returned calls
-// file and then runs body.
 func fakeDocker(t *testing.T, body string) string {
 	t.Helper()
 	if runtime.GOOS == "windows" {

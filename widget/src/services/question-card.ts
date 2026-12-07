@@ -167,11 +167,7 @@ export function renderQuestionCard(
                             note: (e.target as HTMLInputElement).value,
                           })}
                         @keydown=${(e: KeyboardEvent) => {
-                          // As in the chat input: the host page sees only
-                          // Escape.
                           if (e.key !== "Escape") e.stopPropagation();
-                          // Enter that confirms an IME candidate is not a
-                          // submit.
                           if (e.key !== "Enter" || e.isComposing) return;
                           e.preventDefault();
                           if (!last) onPage(request, page + 1);

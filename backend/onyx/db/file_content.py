@@ -46,7 +46,6 @@ def upsert_file_content(
     )
     db_session.execute(stmt)
 
-    # Return the merged ORM instance so callers can inspect the result
     return db_session.get(FileContent, file_id)  # ty: ignore[invalid-return-type]
 
 

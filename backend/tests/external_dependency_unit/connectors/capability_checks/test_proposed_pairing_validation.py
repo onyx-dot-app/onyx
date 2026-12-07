@@ -76,7 +76,6 @@ class _Harness:
         )
         for module in (creation, runner):
             monkeypatch.setattr(module, "get_capability_checks", self.checks)
-        # The early return would skip validation entirely.
         monkeypatch.setattr(factory, "INTEGRATION_TESTS_MODE", False)
         monkeypatch.setattr(creation, "CREATION_BLOCKING_BUDGET_SECONDS", 1.0)
 
@@ -102,7 +101,6 @@ class _Harness:
 def harness(monkeypatch: pytest.MonkeyPatch) -> Generator[_Harness, None, None]:
     harness = _Harness(monkeypatch)
     yield harness
-    # Ends the abandoned probe threads.
     for release in harness.slow.values():
         release.set()
 
@@ -143,7 +141,6 @@ def test_named_checks_run_on_the_proposed_config_without_writes(
 
     result = _validate(db_session, slack_pair)
 
-    # A failed required check is returned, not raised.
     assert result.validation_error is None
     assert {r.check_id: r.status for r in result.check_results} == {
         _TOKEN: CapabilityCheckStatus.PASSED,
@@ -164,7 +161,6 @@ def test_a_slow_check_is_unfinished_and_not_enqueued(
 
     assert [r.check_id for r in result.check_results] == [_CHANNELS]
     assert result.unfinished_check_ids == frozenset({_TOKEN})
-    # The unfinished check is described by its definition, not a cached result.
     assert result.unfinished_checks == [
         PendingCheck(
             capability=CredentialCapability.INDEXING,
@@ -186,7 +182,6 @@ def test_a_check_waits_for_its_unfinished_dependency(
 
     result = _validate(db_session, slack_pair)
 
-    # The failure came before its dependency's result, so it does not block.
     assert not result.blocks_pairing
     assert result.check_results == []
     assert result.unfinished_check_ids == frozenset({_TOKEN, _CHANNELS})

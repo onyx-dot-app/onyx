@@ -86,15 +86,12 @@ class TestWorkerHeartbeatMonitor:
 
     def test_start_is_idempotent(self) -> None:
         monitor = WorkerHeartbeatMonitor(MagicMock())
-        # Mock the thread so we don't actually start one
         mock_thread = MagicMock()
         mock_thread.is_alive.return_value = True
         monitor._thread = mock_thread
         monitor._running = True
 
-        # Second start should be a no-op
         monitor.start()
-        # Thread constructor should not have been called again
         assert monitor._thread is mock_thread
 
     def test_thread_safety(self) -> None:

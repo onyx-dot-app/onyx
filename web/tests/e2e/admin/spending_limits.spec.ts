@@ -22,7 +22,6 @@ async function clearPerUserCard(page: Page): Promise<void> {
 }
 
 test.describe("spending limits block chat @exclusive", () => {
-  // The test starts from an empty card, whatever an earlier run left.
   test.beforeEach(async ({ page }) => clearPerUserCard(page));
   test.afterEach(async ({ page }) => clearPerUserCard(page));
 
@@ -31,7 +30,6 @@ test.describe("spending limits block chat @exclusive", () => {
   }) => {
     const limits = new AdminSpendingLimitsPage(page);
     await limits.goto();
-    // 1 => 1,000 tokens enforced.
     await limits.addTokenLimit(PER_USER_CARD, 1);
     await limits.save(PER_USER_CARD);
     await limits.reload();

@@ -377,7 +377,6 @@ def test_a_stop_kills_the_running_step_and_raises(
             signal.cancel("user")
         yield _STARTED
         signal.cancel("user")
-        # The daemon ends the command once it is killed.
         yield _result(ExecCompletion.CANCELED, 0)
 
     render = _Render(monkeypatch, steps={"soffice": stopped})

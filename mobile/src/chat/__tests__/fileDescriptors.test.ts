@@ -19,10 +19,10 @@ describe("projectFileToFileDescriptor", () => {
     });
 
     expect(projectFileToFileDescriptor(file)).toEqual({
-      id: "blob-abc", // file_id → id
-      type: ChatFileType.DOCUMENT, // chat_file_type → type
+      id: "blob-abc",
+      type: ChatFileType.DOCUMENT,
       name: "report.pdf",
-      user_file_id: "user-file-9", // id → user_file_id
+      user_file_id: "user-file-9",
     });
   });
 
@@ -49,7 +49,7 @@ describe("fileDescriptorToDisplayFile", () => {
 
     expect(display).toMatchObject({
       id: "user-file-9",
-      file_id: "blob-abc", // thumbnail is fetched from /chat/file/{file_id}
+      file_id: "blob-abc",
       name: "pic.png",
       chat_file_type: ChatFileType.IMAGE,
       status: UserFileStatus.COMPLETED,
@@ -63,6 +63,6 @@ describe("fileDescriptorToDisplayFile", () => {
       name: null,
     });
     expect(display.name).toBe("File");
-    expect(display.id).toBe("blob-x"); // user_file_id ?? id
+    expect(display.id).toBe("blob-x");
   });
 });

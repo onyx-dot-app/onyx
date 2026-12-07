@@ -34,21 +34,16 @@ import { PDF_DOCUMENT_OPTIONS } from "@/lib/filePreview/pdfjs";
 const ZOOM_LEVELS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 3;
-// The thumbnail column's starting width
 const THUMBNAIL_COLUMN_WIDTH = 144;
 
 type Zoom = "width" | "page" | number;
 
 interface PdfThumbnailProps {
   page: number;
-  // The box's width, which the page draws at; 0 until measured
   width: number;
-  // Measures the box, on one thumbnail of the column
   observeBox?: (box: HTMLDivElement | null) => void;
-  // Width over height, until the page loads its own: the first page's
   defaultAspectRatio: number;
   active: boolean;
-  // The thumbnail column, which scrolls
   column: RefObject<HTMLDivElement | null>;
   onSelect: (page: number) => void;
 }
@@ -78,14 +73,12 @@ const PdfThumbnail = memo(function PdfThumbnail({
   const [aspectRatio, setAspectRatio] = useState<number | null>(null);
 
   useEffect(() => {
-    // A hidden column reports every thumbnail out of view
     if (!near && column.current?.checkVisibility()) setDrawn(false);
   }, [near, column]);
 
   useEffect(() => {
     if (!active) return;
     ref.current?.scrollIntoView({ block: "nearest" });
-    // Focus follows the arrow keys in the column
     if (column.current?.contains(document.activeElement))
       ref.current?.focus({ preventScroll: true });
   }, [active, column]);
@@ -94,7 +87,6 @@ const PdfThumbnail = memo(function PdfThumbnail({
     <SelectCard
       ref={ref}
       role="button"
-      // One tab stop: the current page; the arrows move it
       tabIndex={active ? 0 : -1}
       aria-label={t("pdf.page.select", { page })}
       aria-current={active ? "page" : undefined}
@@ -117,7 +109,6 @@ const PdfThumbnail = memo(function PdfThumbnail({
               renderTextLayer={false}
               renderAnnotationLayer={false}
               onLoadSuccess={(loaded) => {
-                // The viewport applies the page's rotation
                 const viewport = loaded.getViewport({ scale: 1 });
                 setAspectRatio(viewport.width / viewport.height);
               }}
@@ -136,7 +127,6 @@ const PdfThumbnail = memo(function PdfThumbnail({
 
 interface PdfViewerProps {
   blob: Blob;
-  // The file is password-protected or broken
   onError: () => void;
 }
 
@@ -150,13 +140,10 @@ export default function PdfViewer({ blob, onError }: PdfViewerProps) {
   const format = useFormatter();
   const rtl = useDirection() === "rtl";
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
-  // The first page's width over height, the shape of a thumbnail whose page
-  // has not loaded
   const [firstPageAspectRatio, setFirstPageAspectRatio] = useState(1);
   const [pageNumber, setPageNumber] = useState(1);
   const [pageSize, setPageSize] = useState({ width: 612, height: 792 });
   const [zoom, setZoom] = useState<Zoom>("width");
-  // Destructured: the compiler reads an object holding a ref callback as a ref
   const {
     observePreview,
     previewWidth,
@@ -202,7 +189,6 @@ export default function PdfViewer({ blob, onError }: PdfViewerProps) {
     viewportRef.current?.scrollTo({ top: 0, left: 0 });
   }, [pageNumber]);
 
-  // Stable, so a page change renders only the thumbnails that change
   const selectPage = useCallback(
     (page: number) =>
       setPageNumber(Math.max(1, Math.min(page, pageCount || 1))),
@@ -258,7 +244,6 @@ export default function PdfViewer({ blob, onError }: PdfViewerProps) {
       loading={loader}
       error={null}
     >
-      {/* The loader stays until the first page's shape loads too */}
       {pageCount === 0 ? (
         loader
       ) : (
@@ -344,13 +329,10 @@ export default function PdfViewer({ blob, onError }: PdfViewerProps) {
                 ref={thumbnailColumn}
                 role="toolbar"
                 aria-orientation="vertical"
-                // Not a tab stop: its current page is
                 tabIndex={-1}
                 className="h-full overflow-y-auto overscroll-contain p-2"
                 aria-label={t("pdf.thumbnails.label")}
                 onKeyDown={(event) => {
-                  // Up and the reading direction's back arrow go back one
-                  // page; Down and its forward arrow go on one
                   const back = rtl ? "ArrowRight" : "ArrowLeft";
                   const forward = rtl ? "ArrowLeft" : "ArrowRight";
                   const step =
@@ -384,7 +366,6 @@ export default function PdfViewer({ blob, onError }: PdfViewerProps) {
             </PreviewSidebar>
             <div
               ref={observeViewport}
-              // A stable gutter keeps fit-width from changing with the scrollbar
               className="min-w-0 flex-1 overflow-auto bg-background-neutral-02 p-4 pb-16 [scrollbar-gutter:stable]"
               role="region"
               // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Focus lets keyboard users scroll the page.

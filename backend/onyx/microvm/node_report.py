@@ -57,10 +57,8 @@ from onyx.utils.logger import setup_logger
 logger = setup_logger()
 
 NODE_REPORT_AUDIENCE = "onyx-api-server-node-report"
-# A deregistration token never passes as a report token, and the reverse.
 NODE_DEREGISTER_AUDIENCE = "onyx-api-server-node-deregister"
 _REQUIRED_CLAIMS = ["node", "iat", "exp", "jti", "aud", "body_sha256"]
-# One report pass ends after this long; the agent's next report starts again.
 NODE_REPORT_DEADLINE_SECONDS = 20.0
 _LEASE_SECONDS = NODE_REPORT_DEADLINE_SECONDS + 30
 
@@ -139,7 +137,6 @@ def verify_node_token(
         body_sha256.encode(), hashlib.sha256(body).hexdigest().encode()
     ):
         raise NodeReportAuthError("body_mismatch")
-    # Last, so a rejected token does not use up its jti.
     ttl = max(1, int(expires_at + CLOCK_SKEW_SECONDS - now) + 1)
     if not claim_node_report_token(
         shared_cache, node_id=node_id, jti=jti, ttl_seconds=ttl
@@ -175,7 +172,6 @@ def _read_node_info(
         try:
             clear_node_info(shared_cache, node_id, registration=registration)
         except CacheLockAcquisitionError:
-            # A registration holds the lock and replaces the record.
             pass
         return None
     try:
@@ -208,10 +204,7 @@ def reconcile_node_report(
     node = get_registered_node(shared_cache, report.node_id)
     if node is None:
         raise NodeNotRegisteredError(report.node_id)
-    # Placement counts a node whose reports stop as dead.
     record_node_report(shared_cache, node.node_id, now)
-    # Deferred: the harness sandbox imports this package. Built before the
-    # lease, so a failure here never holds it.
     from onyx.server.features.sandbox.harness_factory import (
         get_eviction_policy,
     )
@@ -226,8 +219,6 @@ def reconcile_node_report(
         info = _read_node_info(
             shared_cache, client_factory, node.node_id, node.address, registration
         )
-        # The drain state is recorded for background stops. A failed read
-        # counts as not draining and keeps the last record.
         draining = checkpointer.supported and info is not None and info.draining
         if checkpointer.supported and info is not None:
             set_node_draining(shared_cache, node.node_id, info.draining)
@@ -250,7 +241,6 @@ def reconcile_node_report(
         )
         return NodeStateReportResult(reconciled=False)
     except HostAgentConfigError as e:
-        # Adopt, clear and orphan steps need the agent.
         logger.error(
             "sandbox_fc_node_report_pass_ended node=%s: agent mTLS is not configured: %s",
             node.node_id,

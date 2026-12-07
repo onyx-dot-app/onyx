@@ -109,8 +109,6 @@ function AppearanceSelect<K extends AppearanceSelectPreference>({
         placeholder={t(placeholderKey)}
         aria-label={title}
         options={values.map((option) => {
-          // TypeScript does not tie `option` to `preference`; the pair comes
-          // from APPEARANCE_SELECT_VALUES, so the key is one of the union.
           const optionKey =
             `${preference}.${option}` as AppearanceSelectOptionKey;
           return { value: option, title: t(optionKey) };
@@ -224,8 +222,6 @@ export default function AppearanceSettings() {
               const label = bgLabels.get(bg.id) ?? bg.label;
 
               return (
-                // SelectCard fills its parent, so a fit-width Section sizes
-                // each tile to its thumbnail.
                 <Section key={bg.id} width="fit" height="fit">
                   <SelectCard
                     padding={0}
@@ -267,7 +263,6 @@ export default function AppearanceSettings() {
           </Section>
         </InputVertical>
 
-        {/* Chat is always full width on mobile widths. */}
         {!isMobile && (
           <AppearanceSelect
             preference="transcriptWidth"
@@ -309,7 +304,6 @@ export default function AppearanceSettings() {
           preference="interfaceFont"
           value={interfaceFont}
           onValueChange={(font) => {
-            // The response also refreshes the appearance cookie.
             void updatePreferences(
               { interface_font: font },
               "/api/user/appearance"

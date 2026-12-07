@@ -29,8 +29,6 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# Viewer Only users preview files in Egnyte without downloading them, so they
-# read the content too.
 READ_PERMISSIONS: frozenset[str] = frozenset(
     {"Viewer Only", "Viewer", "Editor", "Full", "Owner"}
 )
@@ -88,7 +86,6 @@ def folder_access(
             continue
         email = directory.emails_by_username.get(grant.subject)
         if email is None:
-            # Inactive and deleted users read nothing.
             logger.info("Skipping Egnyte grant to inactive user %s", grant.subject)
             continue
         emails.add(email)

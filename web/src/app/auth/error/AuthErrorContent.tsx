@@ -12,10 +12,6 @@ import { loginPath, signupPath } from "@/lib/auth/paths";
 import { MagicLinkRefusal } from "@/lib/auth/types";
 import { isStaleSsoStateError } from "@/lib/auth/utils";
 
-// Raw IdP/OAuth error codes that map to a friendlier translated message.
-// Stale-state codes get their own message. Any other code is shown as-is.
-// PLAYGROUND_* codes are not errors: the playground refused a sign-up and
-// this page tells the person what to do next.
 const KNOWN_ERROR_CODES = [
   "OAUTH_USER_ALREADY_EXISTS",
   "LOGIN_BAD_CREDENTIALS",
@@ -36,7 +32,6 @@ const KNOWN_ERROR_CODES = [
   "MAGIC_LINK_USE_SSO",
 ] as const;
 
-// A team from the domain has a running trial: join it, or start a new one.
 const TEAM_CHOICE_CODE = "PLAYGROUND_ACTIVE_TENANT";
 
 type KnownErrorCode = (typeof KNOWN_ERROR_CODES)[number];
@@ -62,7 +57,6 @@ interface AuthErrorContentProps {
 function AuthErrorContent({ message: rawMessage }: AuthErrorContentProps) {
   const t = useTranslations("auth");
   const navigation = useNavigation();
-  // "Join your team" swaps the question for its next step.
   const [joinChosen, setJoinChosen] = useState(false);
   const errorCodeMessages = {
     OAUTH_USER_ALREADY_EXISTS: t("error.code.oauthUserAlreadyExists"),
@@ -85,7 +79,6 @@ function AuthErrorContent({ message: rawMessage }: AuthErrorContentProps) {
   } satisfies Record<KnownErrorCode, string>;
   const isPlayground = rawMessage?.startsWith("PLAYGROUND_") ?? false;
   const isTeamChoice = rawMessage === TEAM_CHOICE_CODE && !joinChosen;
-  // Every other playground page points to sales.
   const isContactSales = isPlayground && rawMessage !== TEAM_CHOICE_CODE;
 
   let message: string | null;
@@ -110,7 +103,6 @@ function AuthErrorContent({ message: rawMessage }: AuthErrorContentProps) {
             {t("error.heading.description")}
           </Text>
         )}
-        {/* TODO: Error card component */}
         <div
           className={cn(
             "w-full rounded-12 border p-4",
@@ -187,12 +179,10 @@ function AuthErrorContent({ message: rawMessage }: AuthErrorContentProps) {
             {t("error.newLinkButton.label")}
           </Button>
         ) : rawMessage === MagicLinkRefusal.USE_SSO ? (
-          /* SSO is the way in here, so the login page may start it at once. */
           <Button {...navigation.linkTo(loginPath())} width="full">
             {t("login.ssoSignInButton.label")}
           </Button>
         ) : (
-          /* Held on the button: the IdP just failed, so no bounce back to it. */
           <Button
             {...navigation.linkTo(loginPath({ autoRedirectToSso: false }))}
             width="full"

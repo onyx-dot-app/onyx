@@ -10,7 +10,6 @@ import { indentJson } from "@/lib/filePreview/indentJson";
 
 interface CodeFilePreviewProps {
   text: string;
-  // A linguist language name or Shiki id; `plaintext` wraps lines
   language: string;
 }
 

@@ -1,18 +1,11 @@
-// Paced "typewriter" reveal: decouples what's shown from how bursty tokens actually arrive by
-// revealing `target` a few chars per frame. Platform swap from web: AppState (RN) replaces
-// document.visibilitychange for the return-to-foreground snap.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AppState } from "react-native";
 
-// Mid-stream reveal rate, in chars per 60fps frame. 3 ≈ 180 cps.
 const CHARS_PER_FRAME = 3;
-// Once the stream finishes the rate goes adaptive to drain a long backlog within ~CATCHUP_FRAMES
-// frames — bursty rendering after the final packet is fine (user is reading, not watching new content).
 const CATCHUP_FRAMES = 30;
 
 export interface UseTypewriterResult {
   displayed: string;
-  // True while the post-finish adaptive drain runs (callers can pause auto-scroll).
   isDraining: boolean;
 }
 
@@ -26,8 +19,6 @@ export function useTypewriter(
   enabled: boolean,
   streamFinished: boolean = false,
 ): UseTypewriterResult {
-  // Latest inputs mirrored so the long-lived rAF loop reads them without restarting. Synced in an
-  // effect (not written during render) to satisfy react-hooks/refs; a one-frame lag is invisible.
   const targetRef = useRef(target);
   const enabledRef = useRef(enabled);
   const streamFinishedRef = useRef(streamFinished);
@@ -37,8 +28,6 @@ export function useTypewriter(
     streamFinishedRef.current = streamFinished;
   });
 
-  // Captured once when the drain begins so the step stays constant instead of decaying with the
-  // shrinking backlog (re-dividing the backlog each tick overshoots).
   const drainStepRef = useRef<number | null>(null);
 
   const [isDraining, setIsDraining] = useState(false);
@@ -49,7 +38,6 @@ export function useTypewriter(
   );
   const displayedLengthRef = useRef(displayedLength);
 
-  // Clamp (not reset) on target shrink — preserves already-revealed chars across cancel/regenerate.
   const prevTargetLengthRef = useRef(target.length);
   useEffect(() => {
     if (target.length < prevTargetLengthRef.current) {
@@ -60,7 +48,6 @@ export function useTypewriter(
     prevTargetLengthRef.current = target.length;
   }, [target.length]);
 
-  // Self-scheduling rAF loop; pauses when caught up so idle/historical messages don't run forever.
   const rafIdRef = useRef<number | null>(null);
   const runningRef = useRef(false);
   const startLoopRef = useRef<(() => void) | null>(null);
@@ -103,7 +90,6 @@ export function useTypewriter(
 
     const start = () => {
       if (runningRef.current) return;
-      // Animation disabled — snap to full and stay idle (history/hydrated messages).
       if (!enabledRef.current) {
         const targetLen = targetRef.current.length;
         if (displayedLengthRef.current !== targetLen) {
@@ -138,7 +124,6 @@ export function useTypewriter(
     }
   }, [target.length, displayedLength]);
 
-  // Returning to foreground snaps to full so the user sees the whole response immediately.
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => {
       if (state === "active") {

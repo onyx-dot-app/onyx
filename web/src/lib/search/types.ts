@@ -166,10 +166,6 @@ export interface ValidQuestionResponse {
   error: string | null;
 }
 
-// ============================================================================
-// Classification API
-// ============================================================================
-
 /**
  * Request to classify a query as search or chat flow
  * POST /api/search/search-flow-classification
@@ -185,10 +181,6 @@ export interface SearchFlowClassificationResponse {
   is_search_flow: boolean;
 }
 
-// ============================================================================
-// Search API (Unified Search + Chat)
-// ============================================================================
-
 /**
  * Base filters for search queries
  * Matches backend/onyx/context/search/models.py BaseFilters
@@ -196,7 +188,6 @@ export interface SearchFlowClassificationResponse {
 export interface BaseFilters {
   source_type?: ValidSources[] | null;
   document_set?: string[] | null;
-  // Bounds are ISO date strings.
   updated_at_range?: { start: string | null; end: string | null } | null;
   tags?: Array<{ tag_key: string; tag_value: string }> | null;
 }
@@ -210,7 +201,7 @@ export interface SendSearchQueryRequest {
   filters?: BaseFilters | null;
   num_docs_fed_to_llm_selection?: number | null;
   run_query_expansion?: boolean;
-  num_hits?: number; // default 30
+  num_hits?: number;
   include_content?: boolean;
   stream?: boolean;
 }
@@ -234,7 +225,7 @@ export interface SearchDocWithContent {
   is_relevant?: boolean | null;
   relevance_explanation?: string | null;
   match_highlights: string[];
-  updated_at: string | null; // ISO date string
+  updated_at: string | null;
   primary_owners?: string[] | null;
   secondary_owners?: string[] | null;
   is_internet: boolean;
@@ -253,17 +244,13 @@ export interface SearchFullResponse {
   error?: string | null;
 }
 
-// ============================================================================
-// Search History API
-// ============================================================================
-
 /**
  * Single search query in history
  */
 export interface SearchQueryResponse {
   query: string;
   query_expansions: string[] | null;
-  created_at: string; // ISO date string
+  created_at: string;
 }
 
 /**
@@ -273,10 +260,6 @@ export interface SearchQueryResponse {
 export interface SearchHistoryResponse {
   search_queries: SearchQueryResponse[];
 }
-
-// ============================================================================
-// Streaming Packets (for stream=true)
-// ============================================================================
 
 export interface SearchDocsPacket {
   type: "search_docs";

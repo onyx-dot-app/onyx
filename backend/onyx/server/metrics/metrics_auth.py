@@ -35,8 +35,6 @@ def verify_metrics_token(request: Request) -> None:
 
     expected = METRICS_AUTH_TOKEN
     if not expected:
-        # Fail secure: auth is required but no token is configured, so there is
-        # no valid credential. Lock the endpoint rather than exposing it.
         raise OnyxError(
             OnyxErrorCode.UNAUTHENTICATED,
             "/metrics auth not configured; set METRICS_AUTH_TOKEN or "

@@ -37,7 +37,6 @@ function call(end: End): FileReaderToolPacket[] {
   return packets;
 }
 
-// The step's row, as the timeline composes it for a step with that status.
 function renderRow(
   packets: FileReaderToolPacket[],
   status: TimelineEntryStatus
@@ -65,7 +64,6 @@ function renderRow(
 
 test.each<{ end: End; title: string }>([
   { end: "running", title: "Reading file..." },
-  // Rejected or stopped: the packets do not tell which.
   { end: "ended", title: "File not read" },
   { end: "error", title: "Could not read file" },
 ])("a $end file read is titled $title", ({ end, title }) => {

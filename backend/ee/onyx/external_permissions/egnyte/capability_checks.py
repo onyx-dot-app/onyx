@@ -27,11 +27,7 @@ _REMEDIATION: str = (
     "Connect the Egnyte account again as an administrator, and allow the "
     "permission, user and group access that Onyx asks for."
 )
-# Egnyte refuses to list the permissions of "/" and "/Private", so a check of
-# the whole domain reads those of "/Shared".
 _PERMISSIONS_PROBE_FALLBACK: str = "/Shared"
-# These checks also run before every permission-synced indexing attempt, so
-# each one makes a single small call against the daily quota.
 _PROBE_LIMIT: int = 1
 
 
@@ -41,7 +37,6 @@ class _AdministratorCheck(CapabilityCheck[EgnyteConnectorConfig]):
     def __init__(self, capability: CredentialCapability) -> None:
         super().__init__(
             capability=capability,
-            # One id for both capabilities, so the runner reads it once.
             check_id="egnyte_administrator",
             display_name="The connected user is an Egnyte administrator",
             requires_connector_instance=False,

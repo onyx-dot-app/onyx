@@ -8,9 +8,6 @@ import (
 	"testing"
 )
 
-// newCountingServer answers with statuses in order, repeating the last one,
-// and reports how many requests it received. The counter is atomic because the
-// handler runs on the server's goroutine while the test reads it on its own.
 func newCountingServer(t *testing.T, statuses ...int) (*Client, *atomic.Int64) {
 	t.Helper()
 	attempts := &atomic.Int64{}
@@ -48,7 +45,6 @@ func TestNeverReplaysPostOnServerError(t *testing.T) {
 	if err == nil {
 		t.Fatal("a failed POST must surface, not be replayed")
 	}
-	// Replaying a POST could create a second object server-side.
 	if attempts.Load() != 1 {
 		t.Errorf("got %d attempts, want 1", attempts.Load())
 	}
@@ -133,7 +129,6 @@ func TestNeverReplaysGatedUserGroupWrites(t *testing.T) {
 
 func TestRetriesRateLimitsOnWrites(t *testing.T) {
 	c, attempts := newCountingServer(t, http.StatusTooManyRequests, http.StatusOK)
-	// A 429 is rejected before the handler runs, so replaying is safe.
 	if _, err := c.CreateAPIKey(context.Background(), APIKeyArgs{GroupIDs: []int64{}}); err != nil {
 		t.Fatalf("a rate-limited POST should be retried: %v", err)
 	}
@@ -158,7 +153,6 @@ func TestUserAgentIsVersioned(t *testing.T) {
 }
 
 func TestAPIErrorMessageShape(t *testing.T) {
-	// The ValueError handler answers {"message": ...} with no detail field.
 	c, _ := newTestServer(t, http.StatusBadRequest, `{"message": "Credential is tied to a connector"}`)
 	err := c.DeleteCredential(context.Background(), 12)
 	apiErr, ok := err.(*APIError)
@@ -171,7 +165,6 @@ func TestAPIErrorMessageShape(t *testing.T) {
 }
 
 func TestAPIErrorValidationShape(t *testing.T) {
-	// 422s answer {"status_code", "message", "data"}.
 	c, _ := newTestServer(t, http.StatusUnprocessableEntity,
 		`{"status_code": 422, "message": "1 validation error for ConnectorUpdateRequest", "data": null}`)
 	err := c.DeleteCredential(context.Background(), 12)

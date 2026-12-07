@@ -355,8 +355,6 @@ def test_workspace_pin_round_trips_and_rejects_another_signer() -> None:
         token = generate_sso_tenant_token(tenant_id)
         assert decode_sso_tenant_token(token) == tenant_id
 
-    # Same token, a different signing secret. Flipping a character instead would
-    # be flaky: base64url characters can differ while the decoded bytes match.
     with patch("onyx.auth.sso_tenant_token.USER_AUTH_SECRET", _TEST_SECRET + "x"):
         with pytest.raises(OnyxError):
             decode_sso_tenant_token(token)
@@ -398,7 +396,6 @@ def test_resolved_workspace_authorize_urls_carry_a_workspace_pin(
     [provider] = response.json()["providers"]
     assert provider["authorize_url"].startswith("/api/auth/oidc/okta/authorize?")
     assert "workspace_token=" in provider["authorize_url"]
-    # An OIDC row's authorize URL takes the native-app SSO parameters.
     assert provider["native_app_sso"] is True
 
 
@@ -419,10 +416,7 @@ def test_is_email_domain_verified_only_after_verification(
         mark_domain_verified(tenant_id, domain)
         assert is_email_domain_verified(tenant_id, f"user@{domain}") is True
 
-        # Verification belongs to the workspace that proved control, not to any
-        # workspace that merely lists the domain.
         assert is_email_domain_verified(other_tenant, f"user@{domain}") is False
-        # An unknown domain and a malformed address are both unverified.
         assert is_email_domain_verified(tenant_id, "user@unclaimed.example") is False
         assert is_email_domain_verified(tenant_id, "no-at-sign") is False
     finally:
@@ -470,8 +464,6 @@ def test_is_active_member_only_for_a_current_active_membership(
         _add_mapping(catalog_with_oauth, email, tenant_id, active=True)
         assert is_active_member(tenant_id, email, oauth_name, account_id) is True
 
-        # A subject linked to the active membership also identifies the member,
-        # even after the provider renames their address.
         catalog_with_oauth.add(
             UserTenantMappingOAuthAccount(
                 oauth_name=oauth_name,

@@ -8,9 +8,6 @@ locals {
   postgres_name = "${var.name}-postgres-${local.workspace}"
   redis_name    = "${var.name}-redis-${local.workspace}"
 
-  # Storage account names are globally unique and allow only 24 lowercase
-  # alphanumeric characters, so the readable prefix is truncated and a short
-  # digest of the full identity is appended to keep collisions unlikely.
   storage_name_digest    = substr(sha1("${var.name}-${local.workspace}-${var.location}-${local.resource_group_name_desired}"), 0, 6)
   storage_name_sanitized = replace(lower("${var.name}${local.workspace}files"), "/[^a-z0-9]/", "")
   storage_name_prefix    = substr(local.storage_name_sanitized, 0, 18)
@@ -18,7 +15,6 @@ locals {
     var.storage_account_name,
     "${local.storage_name_prefix}${local.storage_name_digest}",
   )
-  # 15 + len("log") + 6 = 24, so the digest survives in full here too.
   flow_log_storage_account_name = "${substr(local.storage_name_sanitized, 0, 15)}log${local.storage_name_digest}"
   sandbox_archive_storage_account_name = coalesce(
     var.sandbox_archive_storage_account_name,
@@ -30,8 +26,6 @@ locals {
   postgres_subnet_id         = var.create_virtual_network ? module.vnet[0].postgres_subnet_id : var.postgres_subnet_id
   private_endpoint_subnet_id = var.create_virtual_network ? module.vnet[0].private_endpoint_subnet_id : var.private_endpoint_subnet_id
 
-  # A supplied subnet may already carry a NAT gateway, which only the caller
-  # knows about, so the derived value is a default rather than a decision.
   aks_outbound_type = coalesce(
     var.aks_outbound_type,
     var.create_virtual_network && var.enable_nat_gateway ? "userAssignedNATGateway" : "loadBalancer",
@@ -41,15 +35,6 @@ locals {
   trusted_nat_ips   = var.waf_trust_nat_gateway_ip ? local.nat_gateway_ips : []
   nat_gateway_cidrs = [for ip in local.nat_gateway_ips : "${ip}/32"]
 
-  # A cluster whose API server allowlist excludes the cluster's own egress is
-  # broken, not locked down. With outbound_type = userAssignedNATGateway, AKS
-  # does not add the egress address for you the way it does when it manages
-  # outbound, so anything in the cluster that reaches the API server through the
-  # public endpoint is refused: node bootstrap, and every in-cluster client that
-  # uses its service account.
-  #
-  # Empty stays empty. An empty list means "no restriction", and adding an
-  # address to it would silently turn that into a restriction.
   api_server_authorized_ip_ranges = length(var.api_server_authorized_ip_ranges) == 0 ? [] : distinct(concat(
     var.api_server_authorized_ip_ranges,
     var.trust_nat_gateway_ip_on_api_server ? local.nat_gateway_cidrs : [],
@@ -58,10 +43,6 @@ locals {
   waf_allowed_ip_cidrs           = distinct(concat(var.waf_allowed_ip_cidrs, local.trusted_nat_ips))
   waf_rate_limit_exempt_ip_cidrs = distinct(concat(var.waf_rate_limit_exempt_ip_cidrs, local.trusted_nat_ips))
 
-  # T-shirt size defaults, chosen so each tier lands on the Azure size closest
-  # to what the AWS composition picks. The index pool is memory-optimised
-  # because on Azure it carries the document index itself: there is no managed
-  # OpenSearch to move that load off the cluster.
   size_defaults = {
     small = {
       main_node_vm_size       = "Standard_D8ds_v5"
@@ -96,7 +77,6 @@ locals {
   }
   sizing = local.size_defaults[var.size]
 
-  # An explicitly set variable always wins over its tier default.
   main_node_vm_size       = coalesce(var.main_node_vm_size, local.sizing.main_node_vm_size)
   main_node_min_count     = coalesce(var.main_node_min_count, local.sizing.main_node_min_count)
   main_node_max_count     = coalesce(var.main_node_max_count, local.sizing.main_node_max_count)
@@ -136,8 +116,6 @@ resource "azurerm_resource_group" "this" {
 }
 
 locals {
-  # Reading the name back off the resource is what orders every module after
-  # the group, without each one needing its own depends_on.
   resource_group_name = var.create_resource_group ? azurerm_resource_group.this[0].name : local.resource_group_name_desired
 }
 
@@ -158,9 +136,6 @@ module "vnet" {
   network_watcher_resource_group_name = var.network_watcher_resource_group_name
 }
 
-# A separate account for flow logs. It takes no subnets, which is what keeps
-# the dependency one-way: this account, then the network, then the file store
-# account that restricts itself to the network's subnets.
 module "storage_flow_logs" {
   source = "../storage"
   count  = var.enable_flow_logs ? 1 : 0
@@ -304,8 +279,6 @@ module "aks" {
   allow_unrestricted_api_server_access = var.allow_unrestricted_api_server_access
   network_policy                       = var.network_policy
 
-  # The vnet module puts a NAT gateway on the node subnet, so the cluster keeps
-  # one egress address. Without that gateway AKS has to manage outbound itself.
   outbound_type = local.aks_outbound_type
 
   storage_account_ids                       = [module.storage.storage_account_id]

@@ -68,7 +68,6 @@ func TestEnsureConfigDir_createsTheDirectory(t *testing.T) {
 	skipUnlessXDG(t)
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 
-	// Twice, because an existing directory is not an error.
 	for i := 0; i < 2; i++ {
 		if err := EnsureConfigDir(); err != nil {
 			t.Fatalf("EnsureConfigDir failed: %v", err)
@@ -119,7 +118,6 @@ func TestBackendDir_sitsInTheRepositoryRoot(t *testing.T) {
 
 func TestBackendDir_failsOutsideAGitRepository(t *testing.T) {
 	dir := t.TempDir()
-	// Stop git from finding a repository that encloses the temp directory.
 	t.Setenv("GIT_CEILING_DIRECTORIES", filepath.Dir(dir))
 	t.Chdir(dir)
 

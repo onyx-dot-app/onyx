@@ -41,7 +41,6 @@ if TYPE_CHECKING:
 
 logger = setup_logger()
 
-# An admin watches a spinner while this runs, and test_llm makes two attempts.
 LLM_PROBE_TIMEOUT_S = 10
 
 MAX_CONTEXT_TOKENS = 100
@@ -112,10 +111,6 @@ def check_number_of_tokens(
     return len(encode_fn(text))
 
 
-# Substrings that mark a `custom_config` key as containing credential material.
-# Source of truth shared by:
-#   - response masking in `onyx.server.manage.llm.api`
-#   - error-message scrubbing in `scrub_sensitive_values`
 SENSITIVE_CUSTOM_CONFIG_KEY_FRAGMENTS: frozenset[str] = frozenset(
     {
         "vertex_credentials",
@@ -163,7 +158,6 @@ def test_llm(llm: LLM, total_timeout_s: float = LLM_PROBE_TIMEOUT_S) -> str | No
     The full raw error is still logged at WARNING for ops debugging.
     """
     error_msg: str | None = None
-    # Two attempts, so the caller waits at most 2 * total_timeout_s.
     for _ in range(2):
         try:
             llm.invoke(
@@ -200,12 +194,9 @@ def get_llm_contextual_cost(
     which do not get contextualized.
     """
 
-    # calculate input costs
     num_tokens = ONE_MILLION
     num_input_chunks = num_tokens // DOC_EMBEDDING_CONTEXT_SIZE
 
-    # We assume that the documents are MAX_TOKENS_FOR_FULL_INCLUSION tokens long
-    # on average.
     num_docs = num_tokens // MAX_TOKENS_FOR_FULL_INCLUSION
 
     num_input_tokens = 0
@@ -215,28 +206,14 @@ def get_llm_contextual_cost(
         return 0
 
     if USE_CHUNK_SUMMARY:
-        # Each per-chunk prompt includes:
-        # - The prompt tokens
-        # - the document tokens
-        # - the chunk tokens
-
-        # for each chunk, we prompt the LLM with the contextual RAG prompt
-        # and the full document content (or the doc summary, so this is an overestimate)
         num_input_tokens += num_input_chunks * (
             CONTEXTUAL_RAG_TOKEN_ESTIMATE + MAX_TOKENS_FOR_FULL_INCLUSION
         )
 
-        # in aggregate, each chunk content is used as a prompt input once
-        # so the full input size is covered
         num_input_tokens += num_tokens
 
-        # A single MAX_CONTEXT_TOKENS worth of output is generated per chunk
         num_output_tokens += num_input_chunks * MAX_CONTEXT_TOKENS
 
-    # going over each doc once means all the tokens, plus the prompt tokens for
-    # the summary prompt. This CAN happen even when USE_DOCUMENT_SUMMARY is false,
-    # since doc summaries are used for longer documents when USE_CHUNK_SUMMARY is true.
-    # So, we include this unconditionally to overestimate.
     num_input_tokens += num_tokens + num_docs * DOCUMENT_SUMMARY_TOKEN_ESTIMATE
     num_output_tokens += num_docs * MAX_CONTEXT_TOKENS
 
@@ -256,7 +233,6 @@ def get_llm_contextual_cost(
         )
         return 0
 
-    # compute_cost_cents returns cents; contextual cost UI expects USD.
     return (input_cents + output_cents) / 100.0
 
 
@@ -292,8 +268,6 @@ def model_supports_image_input(
     model_provider: str,
     deployment_name: str | None = None,
 ) -> bool:
-    # First, try to read an explicit configuration from the model_configuration
-    # table, keyed by the admin's configured row name (not the deployment alias).
     try:
         with get_session_with_current_tenant() as db_session:
             model_config = fetch_model_configuration_by_name_and_provider(
@@ -312,9 +286,6 @@ def model_supports_image_input(
             e,
         )
 
-    # Fallback to looking up the model in the model catalog. A
-    # custom provider (e.g. Azure AI Foundry) may carry the real model
-    # identity only in the deployment alias.
     return any(
         catalog_model_supports_image_input(name, model_provider)
         for name in model_identity_names(model_name, deployment_name)

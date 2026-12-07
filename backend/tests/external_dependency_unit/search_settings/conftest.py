@@ -16,8 +16,6 @@ def restore_search_settings(db_session: Session) -> Generator[None, None, None]:
     yield
     db_session.rollback()
     rows = list(db_session.scalars(select(SearchSettings)))
-    # Unique indexes allow one FUTURE row, so free each status before a row
-    # takes it back: delete the new rows, then demote, then promote.
     for row in rows:
         if row.id not in before:
             db_session.delete(row)

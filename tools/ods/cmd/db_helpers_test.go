@@ -15,16 +15,10 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/gittest"
 )
 
-// dbCallSeparator ends the argv of one recorded fake-binary invocation.
 const dbCallSeparator = "--end-of-call--"
 
-// dbPostgresEnv lists every POSTGRES_* variable the db commands read. The dev
-// container exports them, so each test clears them first.
 var dbPostgresEnv = []string{"POSTGRES_HOST", "POSTGRES_PORT", "POSTGRES_USER", "POSTGRES_PASSWORD", "POSTGRES_DB"}
 
-// dbSetup isolates a db command test: fake binaries only on PATH, no
-// POSTGRES_* variables, and data and config directories in a temp dir. It
-// returns the directory on PATH.
 func dbSetup(t *testing.T) string {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -47,9 +41,6 @@ func dbSetup(t *testing.T) string {
 	return binDir
 }
 
-// dbFakeBinary writes a shell script called name to binDir. The script records
-// its argv, one argument per line, then runs behaviour. It returns a function
-// that reads the recorded invocations.
 func dbFakeBinary(t *testing.T, binDir, name, behaviour string) func() [][]string {
 	t.Helper()
 	record := filepath.Join(binDir, name+".calls")
@@ -82,10 +73,6 @@ func dbFakeBinary(t *testing.T, binDir, name, behaviour string) func() [][]strin
 	}
 }
 
-// dbFakeDocker installs a fake docker that reports every container as
-// running. behaviour runs first and can exit early to override that. It
-// returns the name the commands pick for the PostgreSQL container and a
-// function that reads the recorded invocations.
 func dbFakeDocker(t *testing.T, binDir, behaviour string) (string, func() [][]string) {
 	t.Helper()
 	calls := dbFakeBinary(t, binDir, "docker", behaviour+"\n"+
@@ -97,8 +84,6 @@ func dbFakeDocker(t *testing.T, binDir, behaviour string) (string, func() [][]st
 	return docker.ContainerName(target.Project, "relational_db"), calls
 }
 
-// dbDockerExecs keeps only the `docker exec` and `docker cp` invocations,
-// dropping the container lookups.
 func dbDockerExecs(calls [][]string) [][]string {
 	var kept [][]string
 	for _, call := range calls {
@@ -109,7 +94,6 @@ func dbDockerExecs(calls [][]string) [][]string {
 	return kept
 }
 
-// dbCaptureLog sends logrus output to a buffer for the rest of the test.
 func dbCaptureLog(t *testing.T) *bytes.Buffer {
 	t.Helper()
 	var buf bytes.Buffer
@@ -119,7 +103,6 @@ func dbCaptureLog(t *testing.T) *bytes.Buffer {
 	return &buf
 }
 
-// dbAssertCalls fails the test unless got equals want, call by call.
 func dbAssertCalls(t *testing.T, got, want [][]string) {
 	t.Helper()
 	if len(got) != len(want) {
@@ -140,7 +123,6 @@ func dbFormatCalls(calls [][]string) string {
 	return strings.Join(lines, "\n")
 }
 
-// dbGitPath returns the real git binary. Call it before dbSetup replaces PATH.
 func dbGitPath(t *testing.T) string {
 	t.Helper()
 	gitPath, err := exec.LookPath("git")
@@ -150,9 +132,6 @@ func dbGitPath(t *testing.T) string {
 	return gitPath
 }
 
-// dbFakeRepo creates a git repository with a backend directory, makes it the
-// working directory, and links git into binDir so the code under test can
-// find the repository. It returns the repository root.
 func dbFakeRepo(t *testing.T, binDir, gitPath string) string {
 	t.Helper()
 	if err := os.Symlink(gitPath, filepath.Join(binDir, "git")); err != nil {

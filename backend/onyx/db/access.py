@@ -105,7 +105,6 @@ def get_chat_output_file_row(
                 ChatArtifact.chat_session_id,
             )
             .select_from(FileRecord)
-            # On the literal, so each column's unique index serves the match.
             .outerjoin(
                 ChatArtifactVersion,
                 or_(

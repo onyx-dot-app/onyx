@@ -20,8 +20,6 @@ class Pcm16Resampler:
         self._input_sample_rate = input_sample_rate
         self._target_sample_rate = target_sample_rate
         self._passthrough = input_sample_rate == target_sample_rate
-        # Number of output samples produced and input samples consumed so far.
-        # Output sample n reads input position n * input_rate / target_rate.
         self._output_count = 0
         self._input_count = 0
         self._previous_sample = 0
@@ -51,8 +49,6 @@ class Pcm16Resampler:
         last_index = first_index + num_samples - 1
 
         resampled: list[int] = []
-        # An output sample needs the input samples on both sides of its read
-        # position, so stop when the right side is in the next chunk.
         while True:
             index, frac = self._source_position()
             if index + 1 > last_index:

@@ -15,9 +15,6 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/paths"
 )
 
-// The Python launchers hold the craft-dev logic; these commands only build
-// their argv. Unset flags are not forwarded, so the launchers keep their own
-// defaults and read CRAFT_DEV_PROFILE, CRAFT_DEV_CONTEXT and CRAFT_DEV_USER.
 const (
 	craftDevTarget   = "craft-dev"
 	craftDevLauncher = "deployment/helm/dev/launch.py"
@@ -151,9 +148,6 @@ func newCraftDevSkillsCommand(opts *craftDevOptions) *cobra.Command {
 	return cmd
 }
 
-// newCraftDevVMCommand completes a craft_fc_vm.py subcommand. The command path
-// below "craft-dev" becomes the launcher subcommand, and set local flags are
-// forwarded by name.
 func newCraftDevVMCommand(opts *craftDevOptions, cmd *cobra.Command, flags func(*pflag.FlagSet)) *cobra.Command {
 	if flags != nil {
 		flags(cmd.Flags())
@@ -206,8 +200,6 @@ func (o *craftDevOptions) vmArgs() []string {
 	return args
 }
 
-// craftDevSubcommand returns the words between "craft-dev" and the flags, for
-// example "skills push".
 func craftDevSubcommand(c *cobra.Command) string {
 	name := c.Name()
 	for p := c.Parent(); p != nil && p.Name() != craftDevTarget; p = p.Parent() {
@@ -218,8 +210,6 @@ func craftDevSubcommand(c *cobra.Command) string {
 
 var craftDevGlobalFlags = map[string]bool{"user": true, "tenant": true, "verbose": true}
 
-// craftDevVMRest forwards the set subcommand flags, then the positional
-// arguments. exec keeps its "--" so the command reaches the VM unchanged.
 func craftDevVMRest(c *cobra.Command, args []string) []string {
 	var rest []string
 	c.LocalNonPersistentFlags().VisitAll(func(f *pflag.Flag) {
@@ -247,9 +237,6 @@ func withSeparator(args []string) []string {
 	return append([]string{"--"}, args...)
 }
 
-// craftDevArgv builds the uv argv: global launcher flags go before the
-// subcommand, as argparse needs. uv finds the project with --project, so the
-// caller's working directory stays and relative paths keep their meaning.
 func craftDevArgv(root, script string, global []string, subcommand string, rest ...string) []string {
 	argv := []string{"run", "--project", root, "--frozen", "python", filepath.Join(root, script)}
 	argv = append(argv, global...)

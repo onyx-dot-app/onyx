@@ -1,4 +1,3 @@
-// Adapted from T3 Code (MIT, github.com/pingdotgg/t3code).
 import type { CSSProperties } from "react";
 import { ANSI_ESCAPE } from "@/lib/sandbox/ansi";
 
@@ -30,7 +29,6 @@ interface Pen {
 
 const BASE_COLORS = 16;
 const SGR = /^\u001b\[([0-9;:]*)m$/u; // oxlint-disable-line no-control-regex -- matches the SGR escape
-// The cap bounds DOM nodes; output past it shows as one plain span.
 const MAX_SPANS = 2000;
 
 function baseColor(index: number): string {
@@ -74,7 +72,6 @@ function newPen(): Pen {
 }
 
 function applySgr(pen: Pen, params: string): Pen {
-  // Semicolons split parameters; colons split one parameter's subparameters.
   const groups = (params === "" ? "0" : params)
     .split(";")
     .map((group) => group.split(":").map(Number));
@@ -105,7 +102,6 @@ function applySgr(pen: Pen, params: string): Pen {
     else if (code === 38 || code === 48) {
       let args = group.slice(1);
       if (group.length === 1) {
-        // Semicolon form: the arguments are the next parameters.
         const count = groups[i + 1]?.[0] === 5 ? 2 : 4;
         args = groups.slice(i + 1, i + 1 + count).map((g) => g[0] ?? 0);
         i += count;
@@ -181,8 +177,6 @@ function parseSegment(text: string, budget: number): TerminalSpan[] {
   return spans;
 }
 
-// `truncation_marker` in backend/onyx/tools/tool_implementations/utils.py, and
-// the gap note in backend/onyx/server/features/sandbox/exec_output.py.
 const OMISSION =
   /\.\.\. \[output truncated, \d+ characters omitted\](?: \.\.\.)?|\[\.\.\. \d+ bytes of (?:stdout|stderr) lost \.\.\.\]/g;
 

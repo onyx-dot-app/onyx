@@ -76,7 +76,6 @@ import { removeThinkingTokens } from "@/app/app/services/thinkingTokens";
 import { useTranslations } from "next-intl";
 import { GALLERY_ROOT_ATTR } from "@/app/app/components/files/images/gallery";
 
-// Type for the regeneration factory function passed from ChatUI
 export type RegenerationFactory = (regenerationRequest: {
   messageId: number;
   parentMessage: Message;
@@ -85,7 +84,7 @@ export type RegenerationFactory = (regenerationRequest: {
 export interface AgentMessageProps {
   rawPackets: Packet[];
   restoredPacketCount?: number;
-  packetCount?: number; // Tracked separately for React memo comparison (avoids reading from mutated array)
+  packetCount?: number;
   chatState: FullChatState;
   nodeId: number;
   messageId?: number;
@@ -93,11 +92,8 @@ export interface AgentMessageProps {
   llmManager: LlmManager | null;
   otherMessagesCanSwitchTo?: number[];
   onMessageSelection?: (nodeId: number) => void;
-  // Stable regeneration callback - takes (parentMessage) and returns a function that takes (modelOverride)
   onRegenerate?: RegenerationFactory;
-  // Parent message needed to construct regeneration request
   parentMessage?: Message | null;
-  // Duration in seconds for processing this message (agent messages only)
   processingDurationSeconds?: number;
   timeSent?: string;
   /** Hide the feedback/toolbar footer (used in multi-model non-preferred panels) */
@@ -121,10 +117,6 @@ interface ResponseSection {
   toolRequests: ToolRequestRecord[];
 }
 
-// TODO: Consider more robust comparisons:
-// - `chatState.docs`, `chatState.citations`, and `otherMessagesCanSwitchTo` use
-//   reference equality. Shallow array/object comparison would be more robust if
-//   these are recreated with the same values.
 function arePropsEqual(
   prev: AgentMessageProps,
   next: AgentMessageProps
@@ -133,10 +125,7 @@ function arePropsEqual(
     prev.nodeId === next.nodeId &&
     prev.messageId === next.messageId &&
     prev.currentFeedback === next.currentFeedback &&
-    // Compare packetCount (primitive) instead of rawPackets.length
-    // The array is mutated in place, so reading .length from prev and next would return same value
     prev.packetCount === next.packetCount &&
-    // A replay or reload replaces the array, possibly at the same length.
     prev.rawPackets === next.rawPackets &&
     prev.restoredPacketCount === next.restoredPacketCount &&
     prev.chatState.agent?.id === next.chatState.agent?.id &&
@@ -154,8 +143,6 @@ function arePropsEqual(
     prev.hideFooter === next.hideFooter &&
     prev.alwaysShowFooter === next.alwaysShowFooter &&
     prev.disableTTS === next.disableTTS
-    // Skip: chatState.regenerate, chatState.setPresentingDocument,
-    //       most of llmManager, onMessageSelection (function/object props)
   );
 }
 
@@ -178,7 +165,6 @@ const AgentMessage = React.memo(function AgentMessage({
   alwaysShowFooter,
   disableTTS,
 }: AgentMessageProps) {
-  // Returning to a mounted session restores its retained output immediately.
   const [mountedPrefix, setMountedPrefix] = useState(() => ({
     nodeId,
     count: rawPackets.length,
@@ -192,8 +178,6 @@ const AgentMessage = React.memo(function AgentMessage({
   const t = useTranslations("chat.messages");
   const answerRefs = useRef<(HTMLDivElement | null)[]>([]);
 
-  // Process streaming packets: returns data and callbacks
-  // Hook handles all state internally, exposes clean API
   const {
     citations,
     citationMap,
@@ -214,11 +198,9 @@ const AgentMessage = React.memo(function AgentMessage({
     acceptedPacketCount,
   } = usePacketProcessor(rawPackets, nodeId);
 
-  // Show preceding output in full before revealing an accepted user message.
   const visiblePacketCount = Math.max(restoredPacketCount, acceptedPacketCount);
   const lastVisiblePacket =
     rawPackets[Math.min(visiblePacketCount, rawPackets.length) - 1];
-  // Kept until the last visible packet changes, so its identity is stable.
   const [visiblePrefix, setVisiblePrefix] = useState<{
     nodeId: number;
     lastPacket: Packet | undefined;
@@ -241,7 +223,6 @@ const AgentMessage = React.memo(function AgentMessage({
     });
   }
 
-  // Apply pacing delays between different tool types for smoother visual transitions
   const { pacedTurnGroups, pacedDisplayGroups, pacedFinalAnswerComing } =
     usePacedTurnGroups(
       toolTurnGroups,
@@ -254,8 +235,6 @@ const AgentMessage = React.memo(function AgentMessage({
 
   const authErrors = useAuthErrors(rawPackets);
   const toolRequests = useToolRequests(rawPackets);
-  // One set for all runs: an image or a record can move an open step to a
-  // new run.
   const stepOpenState = useRunStepOpenState();
 
   const sections = useMemo(() => {
@@ -292,10 +271,6 @@ const AgentMessage = React.memo(function AgentMessage({
         current.displayGroups.push(group);
       }
     }
-    // A message that the user typed to answer questions shows as the user's
-    // message after the questions' records; later output follows it. One
-    // message answers every question that waits, and those were asked in
-    // one turn.
     for (const record of toolRequests.records) {
       if (
         record.kind !== "question" ||
@@ -332,7 +307,6 @@ const AgentMessage = React.memo(function AgentMessage({
     }
     let index = 0;
     for (const group of pacedTurnGroups) {
-      // Timeline turns are renumbered; compare the packet turn of the step.
       const packetTurn = parseToolKey(group.steps[0]!.groupKey).turn_index;
       while (
         index + 1 < sections.length &&
@@ -379,10 +353,6 @@ const AgentMessage = React.memo(function AgentMessage({
   ]);
   const lastAnswerGroup = sections.at(-1)!.displayGroups.at(-1);
 
-  // Merge streaming citation/document data with chatState props.
-  // NOTE: citationMap and documentMap from usePacketProcessor are mutated in
-  // place (same object reference), so we use citations.length / documentMap.size
-  // as change-detection proxies to bust the memo cache when new data arrives.
   const mergedCitations = useMemo(
     () => ({
       ...chatState.citations,
@@ -391,8 +361,6 @@ const AgentMessage = React.memo(function AgentMessage({
     [chatState.citations, citationMap, citations.length]
   );
 
-  // Merge streaming documentMap into chatState.docs so inline citation chips
-  // can resolve [1] → document even when chatState.docs is empty (multi-model).
   const mergedDocs = useMemo(() => {
     const propDocs = chatState.docs ?? [];
     if (documentMap.size === 0) return propDocs;
@@ -434,7 +402,6 @@ const AgentMessage = React.memo(function AgentMessage({
     onMessageSelection,
   });
 
-  // Streaming TTS integration
   const { streamTTS, resetTTS, stopTTS, activeMessageNodeId } = useVoiceMode();
   const activeTTSNodeIdRef = useRef(activeMessageNodeId);
   useEffect(() => {
@@ -446,14 +413,10 @@ const AgentMessage = React.memo(function AgentMessage({
   const lastSeenPacketCountRef = useRef(packetCount ?? rawPackets.length);
   const streamTTSRef = useRef(streamTTS);
 
-  // Keep streamTTS ref in sync without triggering effect re-runs
   useEffect(() => {
     streamTTSRef.current = streamTTS;
   }, [streamTTS]);
 
-  // Stream TTS as text content arrives - only for messages still streaming
-  // Uses ref for streamTTS to avoid re-triggering when its identity changes
-  // Note: packetCount is used instead of rawPackets because the array is mutated in place
   useLayoutEffect(() => {
     const effectivePacketCount = packetCount ?? rawPackets.length;
     if (effectivePacketCount > lastSeenPacketCountRef.current) {
@@ -461,7 +424,6 @@ const AgentMessage = React.memo(function AgentMessage({
     }
     lastSeenPacketCountRef.current = effectivePacketCount;
 
-    // Skip if we've already finished TTS for this message
     if (ttsCompletedRef.current) return;
 
     // A failed answer must close any autoplay session it already started.
@@ -472,10 +434,8 @@ const AgentMessage = React.memo(function AgentMessage({
       }
       return;
     }
-    // Autoplay belongs to locally started answers, not restored history.
     if (replayPacketCount > 0) return;
 
-    // If user cancelled generation, do not send more text to TTS.
     if (stopPacketSeen && stopReason === StopReason.USER_CANCELLED) {
       ttsCompletedRef.current = true;
       return;
@@ -484,8 +444,6 @@ const AgentMessage = React.memo(function AgentMessage({
     const textContent = removeThinkingTokens(getTextContent(rawPackets));
     if (!(typeof textContent === "string" && textContent.length > 0)) return;
 
-    // Only autoplay messages that were observed streaming in this lifecycle.
-    // Prevents historical, already-complete chats from re-triggering read-aloud on mount.
     if (!isComplete) {
       if (!hasObservedPacketGrowthRef.current) {
         return;
@@ -509,16 +467,14 @@ const AgentMessage = React.memo(function AgentMessage({
     nodeId,
     stopPacketSeen,
     stopReason,
-  ]); // packetCount triggers on new packets since rawPackets is mutated in place
+  ]);
 
-  // Stop TTS immediately when user cancels generation.
   useEffect(() => {
     if (stopPacketSeen && stopReason === StopReason.USER_CANCELLED) {
       stopTTS({ manual: true });
     }
   }, [stopPacketSeen, stopReason, stopTTS]);
 
-  // Reset TTS completed flag when nodeId changes (new message)
   useEffect(() => {
     ttsCompletedRef.current = false;
     hasStreamedIncompleteRef.current = false;
@@ -526,16 +482,12 @@ const AgentMessage = React.memo(function AgentMessage({
     lastSeenPacketCountRef.current = packetCount ?? rawPackets.length;
   }, [nodeId]);
 
-  // Reset TTS when this message unmounts or its nodeId changes, if it is the
-  // one speaking. A chat unmounts rows far from the viewport, and that must
-  // not stop another message's audio.
   useEffect(() => {
     return () => {
       if (activeTTSNodeIdRef.current === nodeId) resetTTS();
     };
   }, [nodeId, resetTTS]);
 
-  // The last section's closing line when the user stopped it or it timed out.
   const statusLines = (isLastSection: boolean): ResponseItem[] => {
     if (!isLastSection) return [];
     const lines: ResponseItem[] = [];
@@ -578,12 +530,8 @@ const AgentMessage = React.memo(function AgentMessage({
     return lines;
   };
 
-  // Copy joins the text blocks of every section, in order.
   let nextAnswerRef = 0;
 
-  // A step runs while its row still streams. Answer text that streams takes
-  // the cursor back, also over a step that never got its end packet.
-  // Citations arrive between the deltas of the text they cite.
   const latestType = rawPackets.findLast(
     (packet) => packet.obj.type !== PacketType.CITATION_INFO
   )?.obj.type;
@@ -601,9 +549,6 @@ const AgentMessage = React.memo(function AgentMessage({
 
   return (
     <div className="group/message w-full" {...{ [GALLERY_ROOT_ATTR]: "" }}>
-      {/* One cursor for the whole turn, across its sections. It stays until
-          the answer has finished. It hides while a step runs, whose own row
-          shows the work, and while the turn waits for the user. */}
       <ResponseCursorScope
         working={!isComplete}
         hidden={toolRequests.awaiting !== null || stepRunning}
@@ -665,7 +610,6 @@ const AgentMessage = React.memo(function AgentMessage({
                                       section.toolGroups.length > 0
                                     }
                                     onComplete={() => {
-                                      // The hook checks finalAnswerComing itself.
                                       if (group === lastAnswerGroup)
                                         onRenderComplete();
                                     }}
@@ -691,7 +635,6 @@ const AgentMessage = React.memo(function AgentMessage({
                           case "record":
                             return {
                               kind: "card",
-                              // A decided request is a step row, as in T3 Code.
                               flush:
                                 segment.record.kind === "approval"
                                   ? segment.record.status !== "pending"
@@ -746,15 +689,11 @@ const AgentMessage = React.memo(function AgentMessage({
                             const awaitingUser = isLastSection
                               ? toolRequests.awaiting
                               : null;
-                            // Before its first step, a working response shows
-                            // the cursor. A wait for the user and a
-                            // running program keep their card.
                             if (
                               segment.turnGroups.length === 0 &&
                               awaitingUser === null &&
                               !(isLastSection && codeModeWorking)
                             ) {
-                              // After images, the trailing cursor is the one.
                               const working =
                                 isLastSection &&
                                 !stopPacketSeen &&
@@ -767,10 +706,6 @@ const AgentMessage = React.memo(function AgentMessage({
                                 (s) => s.kind === "run"
                               ) === index;
                             if (!isLiveRun) {
-                              // A run that text follows has settled. A run that
-                              // an image or a record split off can still have a
-                              // running parallel step, which keeps its own
-                              // status. Only the live run's header works.
                               const settled =
                                 !isLastSection ||
                                 segments
@@ -784,8 +719,6 @@ const AgentMessage = React.memo(function AgentMessage({
                                     turnGroups={segment.turnGroups}
                                     chatState={effectiveChatState}
                                     stopPacketSeen={stopPacketSeen || settled}
-                                    // A stop also ends the split-off run's
-                                    // unfinished steps.
                                     stopReason={
                                       settled ? undefined : stopReason
                                     }
@@ -809,8 +742,6 @@ const AgentMessage = React.memo(function AgentMessage({
                                   stopReason={
                                     isLastSection ? stopReason : undefined
                                   }
-                                  // The empty run of a text-only section comes after
-                                  // the text, which still counts.
                                   hasDisplayContent={(segment.turnGroups
                                     .length === 0
                                     ? segments
@@ -860,11 +791,8 @@ const AgentMessage = React.memo(function AgentMessage({
             );
           })}
 
-          {/* Time and actions, once the answer has finished rendering */}
           {isComplete && (!hideFooter || timeSent) && (
             <ResponseInset>
-              {/* Icons sit 4px inside their buttons and answer text 2px inside
-                  its paragraph, so the row moves back 2px to line them up. */}
               <Section
                 flexDirection="row"
                 justifyContent="start"
@@ -944,15 +872,10 @@ function countVisibleText(
  * image instead of fading out over it.
  */
 function endsWithRun(segments: SectionSegment[]): boolean {
-  // Auth cards that arrive before the answer sit after the run; the run
-  // still ends the section, so the cursor keeps its slot under them.
-  // An empty run renders nothing once text or images precede it.
   const last = segments.findLast(
     (s) =>
       s.kind !== "extras" && !(s.kind === "run" && s.turnGroups.length === 0)
   );
-  // A record ends its run: a decided approval is a step row of its own, and
-  // a question is a tool call with no step. A pending one hides the cursor.
   return (
     last?.kind === "images" ||
     last?.kind === "record" ||
@@ -1002,8 +925,6 @@ function buildSectionSegments(
   const revealed = new Set(
     section.toolGroups.flatMap((group) => group.steps.map((step) => step.key))
   );
-  // Text between steps shows once every earlier step of the section is
-  // revealed. An earlier section's steps never gate it.
   const interim = section.interimGroups.filter((text) =>
     allTurnGroups.every(
       (group) =>
@@ -1013,10 +934,6 @@ function buildSectionSegments(
     )
   );
 
-  // Each image follows the step that made it: a direct call's step is keyed
-  // by its turn and tab, a code mode program's call by the program's key and
-  // the call's sub-turn. An image whose step is not shown yet follows its
-  // turn instead.
   const stepKeys = new Set(
     section.toolGroups.flatMap((group) => group.steps.map((step) => step.key))
   );
@@ -1033,8 +950,6 @@ function buildSectionSegments(
       ]);
     }
   }
-  // An approval record follows the step of its call the same way. A question
-  // call has no step, so its record always follows its turn.
   const recordsByStep = new Map<string, ToolRequestRecord[]>();
   const recordsByTurn: ToolRequestRecord[] = [];
   for (const record of section.toolRequests) {
@@ -1049,8 +964,6 @@ function buildSectionSegments(
     }
   }
 
-  // At one turn, the steps come first, each with its images and records, then
-  // the turn's other images, its text, and its other records.
   type Item =
     | { turn: number; rank: 0; group: TurnGroup }
     | { turn: number; rank: 1; images: GeneratedImage[] }
@@ -1102,17 +1015,12 @@ function buildSectionSegments(
         else
           segments.push({
             kind: "run",
-            // The first run keeps the waiting card's key, so a wait for the
-            // user becomes that run's card instead of being replaced by a
-            // new one.
             key: segments.some((s) => s.kind === "run")
               ? (group.steps[0]?.key ?? String(item.turn))
               : LIVE_RUN_KEY,
             turnGroups: [group],
           });
       };
-      // A step with images or records ends its run there: they follow it,
-      // and the group's later steps start a new run.
       let steps: TransformedStep[] = [];
       for (const step of item.group.steps) {
         steps.push(step);
@@ -1131,7 +1039,6 @@ function buildSectionSegments(
   }
 
   if (section.authErrors.length > 0) {
-    // The extras lead the answer: the text after the last run.
     const lastRun = segments.findLastIndex((s) => s.kind === "run");
     const answer = segments.findIndex(
       (s, i) => i > lastRun && s.kind === "text"
@@ -1140,14 +1047,9 @@ function buildSectionSegments(
       kind: "extras",
     });
   }
-  // The last run holds the live header. Without a run, an empty one shows the
-  // cursor while the response works, and a card while a program runs or the
-  // response waits for the user.
   if (!segments.some((s) => s.kind === "run")) {
     segments.push({ kind: "run", key: LIVE_RUN_KEY, turnGroups: [] });
   }
-  // `ended`: the response stopped and its answer rendered, or a later section
-  // began.
   if (ended && section.publishedFiles.length > 0) {
     segments.push({ kind: "files" });
   }

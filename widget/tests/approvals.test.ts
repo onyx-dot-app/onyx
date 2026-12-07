@@ -356,7 +356,6 @@ describe("approval arguments from the model", () => {
   });
 
   it("offer only the wider approval that the server allows", () => {
-    // Each button's click handler, called with a recording onDecide
     function decisions(approval: ApprovalEntry): string[] {
       const sent: string[] = [];
       const card = renderApprovalCard(approval, "pending", {
@@ -530,7 +529,6 @@ describe("approval decisions", () => {
       streamId: 1,
       cursor: 2,
     })) {
-      // drained
     }
     expect(urls).toEqual([
       "https://onyx.test/api/chat/chat-session/s/resume-stream?cursor=0",
@@ -566,7 +564,6 @@ describe("approval decisions", () => {
         message = processPacket(packet, message).message;
     }
     expect(message?.approvals).toEqual([entry("a")]);
-    // It starts no answer, sets no status and ends nothing.
     expect(processPacket({ obj: { type: "replay_end" } }, null)).toEqual({
       message: null,
     });
@@ -661,7 +658,6 @@ describe("widget while a request waits", () => {
         awaitingUser: true,
       },
     ];
-    // The suspended response has no running stream.
     api.resumeStream = mock(async function* (): AsyncGenerator<
       Packet | StreamCursor,
       ResumeEnd
@@ -687,7 +683,6 @@ describe("widget while a request waits", () => {
 
   it("follows the continuation the decision names from its start, while a sibling still shows as waiting", async () => {
     const { widget, api } = waitingWidget();
-    // "Approve for this chat" also approved b on the server.
     api.submitApprovalDecision = mock(async () => ({
       ...continuation(9),
       decided_via: "SESSION_GRANT",
@@ -753,7 +748,6 @@ describe("widget while a request waits", () => {
         awaitingUser: true,
       },
     ];
-    // Another turn held the chat when the decision landed.
     api.submitApprovalDecision = mock(async () => ({
       decision: "APPROVED" as const,
       decided_via: "USER",
@@ -815,8 +809,6 @@ describe("widget while a request waits", () => {
       continuation: null,
     }));
     let reads = 0;
-    // The read after the stop sees another turn until the decision, then an
-    // idle session: the resume ran and saved its answer.
     api.waitForSessionIdle = mock(async () => {
       reads += 1;
       if (reads === 2) await decisionDone;
@@ -924,7 +916,6 @@ describe("widget while a request waits", () => {
         calls.push("create");
         return "session";
       });
-      // A background agent can ask before the new chat's first read.
       api.waitForSessionIdle = mock(async () => {
         calls.push("status");
         return idle({ approvals_version: version });
@@ -965,7 +956,6 @@ describe("widget while a request waits", () => {
 
     expect(widget["isStreaming"]).toBe(false);
     expect(pendingApproval(widget)?.request.approval_id).toBe("a");
-    // The new chat's baseline read, then the read after the stop.
     expect(attachables).toHaveLength(2);
     const attachable = attachables[1] ?? (() => true);
     expect(attachable(chatStream(2, [2]))).toBe(false);
@@ -981,15 +971,12 @@ describe("widget while a request waits", () => {
       let release!: () => void;
       const released = new Promise<void>((done) => (release = done));
       const { widget, api } = sendingWidget(() => released);
-      // The decision found the live response: it names no continuation, or
-      // the stream the widget reads.
       api.submitApprovalDecision = mock(async () => ({
         decision: "APPROVED" as const,
         decided_via: "USER",
         continuation: named === null ? null : chatStream(named, [2]),
       }));
       let reads = 0;
-      // The run parks after the decision and resumes in stream 9.
       api.waitForSessionIdle = mock(
         async (
           _session: string,
@@ -1189,7 +1176,6 @@ describe("widget while a request waits", () => {
         isStreaming: false,
       },
     ];
-    // The version of the load that showed the transcript.
     widget["approvalsVersion"] = "v0";
     let version = "v1";
     api.waitForSessionIdle = mock(async () =>
@@ -1277,7 +1263,6 @@ describe("widget while a request waits", () => {
     });
     const getChatSession = mock(async (): Promise<ChatSessionDetail> => {
       await loading;
-      // The snapshot from before the decision
       return {
         messages: [
           { message_id: 6, message_type: "user", latest_child_message: 7 },
@@ -1307,7 +1292,6 @@ describe("widget while a request waits", () => {
       },
     ];
     widget["approvalsVersion"] = "v0";
-    // The decision moves the version from v1 to v2.
     let version = "v1";
     api.waitForSessionIdle = mock(async () =>
       idle({ approvals_version: version })
@@ -1359,7 +1343,6 @@ describe("widget while a request waits", () => {
   it("follows the root turn that a finished agent's unread result starts", async () => {
     const { widget, api } = waitingWidget();
     widget["messages"] = [{ ...streamingMessage([]), isStreaming: false }];
-    // The agent finished; its unread result starts the root's turn later.
     const statuses = [
       idle({ has_startable_input: true }),
       runs(chatStream(12, [9])),
@@ -1393,7 +1376,6 @@ describe("widget while a request waits", () => {
       { id: 6, role: "user", content: "Research it", timestamp: 0 },
       { ...streamingMessage([]), isStreaming: false },
     ];
-    // The agent's result started answer 9, which finished before this read.
     api.waitForSessionIdle = mock(async () => idle({ latest_response_id: 9 }));
     api.getChatSession = mock(async (): Promise<ChatSessionDetail> => ({
       messages: [
@@ -1445,7 +1427,6 @@ describe("widget while a request waits", () => {
       yield { obj: { type: "stop" } };
       throw new TypeError("network connection lost");
     });
-    // The stopped turn started a background agent.
     const statuses = [idle({ has_active_subagents: true }), idle()];
     const waitForSessionIdle = mock(async () => statuses.shift() ?? idle());
     api.waitForSessionIdle = waitForSessionIdle;
@@ -1531,7 +1512,6 @@ describe("widget while a request waits", () => {
       if (url.endsWith("/status"))
         return Response.json({ is_processing: false });
       if (url.includes("/get-chat-session/"))
-        // Answer 2 has the abandoned question 3 and the selected question 5.
         return Response.json({
           messages: [
             { message_id: 1, message_type: "user", latest_child_message: 2 },
@@ -1752,7 +1732,6 @@ describe("widget while a request waits", () => {
 
   it("polls the status after an agent decision while agents run, reloading on each version", async () => {
     const { restore } = fakeSessionStorage();
-    // The decided agent counts as active at once; it then opens d and parks.
     const { widget, count } = agentWidget([
       agentStatus(true, "v1"),
       agentStatus(true, "v1"),
@@ -1808,7 +1787,6 @@ describe("widget while a request waits", () => {
 
   it("sends while it polls for running agents, and the send's follow polls on", async () => {
     const { restore } = fakeSessionStorage();
-    // The agents run until the sent answer is done.
     let answered = false;
     const { widget, count } = agentWidget([], () => !answered);
     const streamMessage = mock(async function* (): AsyncGenerator<Packet> {
@@ -1865,7 +1843,6 @@ describe("widget while a request waits", () => {
         ],
       ],
     }));
-    // Saved before the request was; a restore replays the latest answer.
     widget["messages"] = [];
     widget["approvalsChanged"] = true;
 
@@ -1886,7 +1863,6 @@ describe("widget while a request waits", () => {
       "https://onyx.test/api",
       async () => "key"
     );
-    // Saved while the request waited
     widget["messages"] = [streamingMessage([entry("a")])];
     return widget;
   }
@@ -2021,7 +1997,6 @@ describe("widget while a request waits", () => {
     widget["currentIdentity"] = async () => "shared";
     try {
       widget["restoreSession"]();
-      // The saved session replaces the stored transcript.
       await waitUntil(() => stored.get("onyx-widget-session") !== initial);
     } finally {
       restore();
@@ -2272,7 +2247,6 @@ describe("widget while a request waits", () => {
     ];
     widget["inputValue"] = "Next";
     const api = widget["apiService"];
-    // The agent's result started answer 9, which finished before the send.
     let sent = false;
     api.waitForSessionIdle = mock(async () =>
       idle({ latest_response_id: sent ? 11 : 9 })
@@ -2441,7 +2415,6 @@ describe("widget while a request waits", () => {
     widget["messages"] = [];
     const api = widget["apiService"];
     widget["currentIdentity"] = async () => "shared";
-    // Read while the stream waits, before the saved session loads
     const seen: { pending: ApprovalEntry | null } = { pending: null };
     api.resumeStream = mock(async function* (): AsyncGenerator<
       Packet | StreamCursor,
@@ -2460,7 +2433,6 @@ describe("widget while a request waits", () => {
 
     try {
       widget["restoreSession"]();
-      // The follow ends at the saved session.
       await waitUntil(() => getChatSession.mock.calls.length > 0);
     } finally {
       restore();
@@ -2511,7 +2483,6 @@ describe("widget while a request waits", () => {
 
     try {
       widget["restoreSession"]();
-      // The follow ends at the saved session, which finishes the answer.
       await waitUntil(() => getChatSession.mock.calls.length > 0);
       await waitUntil(() => saved()?.at(-1)?.isStreaming === false);
     } finally {
@@ -2535,7 +2506,6 @@ describe("widget while a request waits", () => {
     widget["config"] = { backendUrl: "https://onyx.test/api", apiKey: "key" };
     const api = new ApiService("https://onyx.test/api", async () => "key");
     api.createChatSession = mock(async () => "session");
-    // The status reports the sent stream 2 while it runs.
     api.waitForSessionIdle = mock(
       async (
         _session: string,

@@ -151,7 +151,6 @@ _EDITOR_ACTIONS: dict[str, _Action] = {
         f"/manage/admin/connector/{pair.connector_id}",
         _connector_body(pair),
     ),
-    # an unknown credential gets past the Editor gate and then 404s
     "swap_credential": lambda user, pair: _call(
         user,
         "PUT",
@@ -247,7 +246,6 @@ def test_manager_cannot_publish(env: _RolesEnv) -> None:
     resp = _call(
         env.editor,
         "PUT",
-        # the scope gate runs before the ids are looked up
         "/manage/connector/999999/credential/999999",
         {
             "name": f"pub-{uuid4()}",
@@ -340,7 +338,6 @@ def test_manage_access_lists_fixed_admin_rows(env: _RolesEnv) -> None:
     fixed = [row for row in rows if row.is_fixed]
     assert "Admin" in {row.group_name for row in fixed}
     assert all(row.role is ConnectorManageRole.EDITOR for row in fixed)
-    # The operator sees only the stored rows of groups they can see.
     assert {row.group_id: row.role for row in rows if not row.is_fixed} == {
         env.operator_group.id: ConnectorManageRole.OPERATOR,
     }
@@ -458,7 +455,6 @@ def test_editor_changes_only_groups_they_can_see(env: _RolesEnv) -> None:
         env.operator_group.id: ConnectorManageRole.OPERATOR,
     }, "a refused write changed the rows"
 
-    # their own group, with the other row echoed: allowed, and it takes effect now
     resp = put(
         {
             env.editor_group.id: ConnectorManageRole.OPERATOR,
@@ -486,8 +482,6 @@ def test_group_side_sets_roles(env: _RolesEnv) -> None:
     assert not _denied(_OPERATOR_ACTIONS["pause"](env.no_role, cc_pair))
     assert _denied(_EDITOR_ACTIONS["edit_config"](env.no_role, cc_pair))
 
-    # The group side keeps the group-edit authorization, but a manager can't give a
-    # group a role they don't hold: this Operator can't make their group an Editor.
     path = f"/manage/admin/user-group/{env.no_role_group.id}/managed-cc-pairs"
     resp = _call(env.no_role, "PUT", path, {"cc_pairs": [{"cc_pair_id": cc_pair.id}]})
     assert resp.status_code == 403, resp.text
@@ -500,7 +494,6 @@ def test_group_side_sets_roles(env: _RolesEnv) -> None:
     assert resp.status_code == 200, resp.text
     assert resp.json() == [{"cc_pair_id": cc_pair.id, "role": "operator"}]
 
-    # ...but not on a group they don't manage
     resp = _call(
         env.no_role,
         "PUT",

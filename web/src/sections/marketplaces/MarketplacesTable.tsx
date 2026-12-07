@@ -217,7 +217,6 @@ export default function MarketplacesTable({
       weight: 50,
       cell: (_name, row) => {
         const source = marketplaceSource(row);
-        // The Attention cards give the reason only for rows the user manages.
         const failure =
           !row.can_manage && marketplaceSyncState(row) === "failed"
             ? row.last_error
@@ -226,7 +225,6 @@ export default function MarketplacesTable({
           <AdminNameCell
             icon={SvgGitHub}
             title={row.name}
-            // The source repeats the name of a marketplace named after its repository.
             description={failure ?? (source === row.name ? undefined : source)}
           />
         );

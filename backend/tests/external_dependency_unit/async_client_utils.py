@@ -24,8 +24,6 @@ async def dispose_loop_async_clients() -> None:
     from a FastAPI lifespan shutdown (see `dispose_async_clients_lifespan`).
     """
     await async_sql_engine.reset_sqlalchemy_async_engine()
-    # Close the loop's cached Redis client only when one exists — creating one
-    # just to close it would add a Redis dependency to tests that never use it.
     loop = asyncio.get_running_loop()
     redis = redis_pool._async_redis_connections.pop(loop, None)
     if redis is not None:

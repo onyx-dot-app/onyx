@@ -30,7 +30,6 @@ def build_displayable_pat(token: str) -> str:
 
     Example: onyx_pat_abc1****xyz9
     """
-    # Show first 12 chars (onyx_pat_ + 4 random chars) and last 4 chars
     return f"{token[:12]}****{token[-4:]}"
 
 
@@ -43,7 +42,7 @@ def get_hashed_pat_from_request(request: Request) -> str | None:
         request,
         valid_prefixes=[PAT_PREFIX],
         hash_fn=hash_pat,
-        allow_non_bearer=False,  # PATs require Bearer prefix
+        allow_non_bearer=False,
     )
 
 

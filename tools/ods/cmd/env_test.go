@@ -74,8 +74,6 @@ func TestQueryContainerPorts_usesRunningContainersOnly(t *testing.T) {
 	}
 }
 
-// composeAppEnv is the .vscode/.env content for containers whose host ports
-// are the container ports prefixed with 1.
 var composeAppEnv = map[string]string{
 	"POSTGRES_PORT":            "15432",
 	"REDIS_PORT":               "16379",
@@ -107,7 +105,6 @@ func TestEnvCommand_updatesVSCodeEnvInPlace(t *testing.T) {
 	if !strings.HasPrefix(content, "CUSTOM_SETTING=x\nPOSTGRES_PORT=15432\n") {
 		t.Fatalf("expected existing lines to stay in place, got %q", content)
 	}
-	// The legacy endpoint is dropped: dev runs the object store only.
 	want := maps.Clone(composeAppEnv)
 	want["CUSTOM_SETTING"] = "x"
 	if got := composeEnvFile(t, content); !maps.Equal(got, want) {

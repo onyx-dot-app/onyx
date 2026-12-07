@@ -7,7 +7,6 @@ import (
 	"github.com/onyx-dot-app/onyx/cli/internal/deploy/ui"
 )
 
-// checklistSink collects what a tracker would push to the wizard.
 type checklistSink struct {
 	rows  []ui.ServiceRow
 	extra string
@@ -17,8 +16,6 @@ func (s *checklistSink) hooks() (func([]ui.ServiceRow), func(string)) {
 	return func(r []ui.ServiceRow) { s.rows = r }, func(e string) { s.extra = e }
 }
 
-// render flattens the checklist the way the pane shows it, so assertions read
-// like the screen: "name state" per row, ✓ for finished.
 func (s *checklistSink) render() string {
 	out := make([]string, 0, len(s.rows))
 	for _, r := range s.rows {
@@ -49,8 +46,6 @@ func TestPullProgressPlainTracksImages(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// An image that was already on the host reads as pulled: the row answers
-	// "is this image here", not "did bytes move".
 	if got := sink.render(); got != "✓backend pulled, relational_db,✓cache pulled" {
 		t.Errorf("rows = %q", got)
 	}
@@ -77,8 +72,6 @@ func TestPullProgressReportsCachedLayers(t *testing.T) {
 		t.Errorf("rows = %q", got)
 	}
 
-	// Downloaded layers still have to be unpacked, which is the other phase
-	// with no bytes left to count.
 	p.line(`{"id":"5f8e4a1b2c3d","parent_id":"cache","text":"Extracting","current":2,"total":4}`)
 	p.publish()
 	if got := sink.render(); got != " cache extracting" {
@@ -97,13 +90,12 @@ func TestPullProgressReportsDownloadedBytes(t *testing.T) {
 		`{"id":"9d8e18e5f8e4","parent_id":"backend","text":"Downloading","current":1048576,"total":1048576,"percent":100}`,
 		// Completed layers report no counters at all: the total must not drop.
 		`{"id":"9d8e18e5f8e4","parent_id":"backend","text":"Download complete","percent":100}`,
-		// Extraction reports the uncompressed size — not a download.
 		`{"id":"9d8e18e5f8e4","parent_id":"backend","text":"Extracting","current":4194304,"total":8388608}`,
 		`{"id":"relational_db","text":"Pulling"}`,
 	} {
 		p.line(line)
 	}
-	p.publish() // byte updates are rate-limited; render what has accumulated
+	p.publish()
 
 	if got := sink.render(); got != " backend 50%  1.6 MB / 3.1 MB, relational_db" {
 		t.Errorf("rows = %q", got)
@@ -136,8 +128,6 @@ func TestFailureTailRendersEvents(t *testing.T) {
 		t.Errorf("tail = %q, want %q", got, want)
 	}
 
-	// The tail is the end of the output, so the error that ended the run is
-	// what survives the cut.
 	if got := failureTail(captured, 1); len(got) != 1 || got[0] != want[len(want)-1] {
 		t.Errorf("capped tail = %q", got)
 	}
@@ -165,7 +155,6 @@ func TestStartProgressSeparatesStoppingFromStarting(t *testing.T) {
 	}
 	p.publish()
 
-	// --wait is in play, so a started container is not done until healthy.
 	if got := sink.render(); got != "✓relational_db healthy, api_server started" {
 		t.Errorf("rows = %q", got)
 	}
@@ -181,8 +170,6 @@ func TestStartProgressBacksOffOnceComposeSpeaks(t *testing.T) {
 	services, extra := sink.hooks()
 	p := newStartProgress(services, extra, true, "onyx")
 
-	// Networks and volumes are not the rollout: until a container is named,
-	// the checklist is still empty and the poll is what fills it.
 	p.line(`{"id":"Network onyx_default","status":"Created"}`)
 	if p.reporting() {
 		t.Error("a network event is not a per-service report")
@@ -192,7 +179,6 @@ func TestStartProgressBacksOffOnceComposeSpeaks(t *testing.T) {
 		t.Error("a container event should hand the checklist to the event stream")
 	}
 
-	// Whichever side fills the checklist, a row reads the same.
 	for _, tc := range []struct{ status, want string }{
 		{"Up 2 minutes (healthy)", "healthy"},
 		{"Up 3 seconds (health: starting)", "waiting"},
@@ -221,7 +207,6 @@ func TestWatchRowsTellsReplacedFromPending(t *testing.T) {
 		recreate: true,
 		project:  "onyx",
 	}
-	// background's container is gone from the list: it is between the two.
 	ps := strings.Join([]string{
 		"onyx-relational_db-1\tcccc3333\tUp 2 hours (healthy)",
 		"onyx-api_server-1\t9999eeee\tUp 4 seconds (health: starting)",
@@ -239,8 +224,6 @@ func TestWatchRowsTellsReplacedFromPending(t *testing.T) {
 		t.Errorf("ready = %d, want 1", ready)
 	}
 
-	// Without a recreate, compose is free to leave a container alone, so the
-	// one it kept is done rather than pending.
 	w.recreate = false
 	if _, ready := watchRows(ps, w); ready != 2 {
 		t.Errorf("ready = %d, want 2", ready)
@@ -258,7 +241,6 @@ func TestStartProgressPlainLines(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// No --wait: started is as far as this run goes.
 	if got := sink.render(); got != "✓cache started" {
 		t.Errorf("rows = %q", got)
 	}

@@ -28,7 +28,6 @@ def _indexed_documents(exclude_ids: set[str]) -> Select[tuple[str, datetime | No
 
 
 def _public_document_ids(db_session: Session) -> Select[tuple[str]]:
-    # With no user, the access filter keeps only what everyone can see.
     return apply_document_access_filter(
         db_session, select(Document.id), user_email=None, external_group_ids=[]
     )
@@ -56,7 +55,6 @@ def _skip_read_time_access(
 def _newest_ids(
     db_session: Session, stmt: Select[tuple[str, datetime | None]], limit: int
 ) -> list[str]:
-    # The access filter joins one row per connector pair, so de-duplicate.
     stmt = stmt.distinct().order_by(Document.last_synced.desc()).limit(limit)
     return [document_id for document_id, _ in db_session.execute(stmt).tuples()]
 

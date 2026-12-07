@@ -73,8 +73,6 @@ export const ConnectorMultiSelect = ({
 
   const isInputDisabled = disabled;
 
-  // One message row when there is nothing to pick; else the unpicked
-  // connectors, each a custom row since its title is a component.
   const message = allConnectorsSelected
     ? t("allSelected.description")
     : unselectedConnectors.length === 0
@@ -152,7 +150,6 @@ export const ConnectorMultiSelect = ({
             onChange={(e) => {
               if (allConnectorsSelected) return;
               setSearchQuery(e.target.value);
-              // Typing opens the list, as a type-in does.
               setOpen(true);
             }}
             data-testid="connector-search-input"

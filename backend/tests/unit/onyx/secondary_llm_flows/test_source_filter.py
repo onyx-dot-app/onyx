@@ -142,8 +142,6 @@ def test_only_the_last_five_user_turns_reach_the_prompt() -> None:
     _scope, prompt = _run_decision(history, [A, B], [], "[]")
 
     text = prompt[-1].content
-    # msg 7 is the current query (query reminder); msgs 3-6 are recent history;
-    # msgs 0-2 are dropped.
     assert "msg 7" in text and "msg 3" in text
     assert "msg 2" not in text
     assert "msg 0" not in text

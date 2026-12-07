@@ -73,8 +73,6 @@ type Metrics struct {
 	imageGCRemoved  *prometheus.CounterVec
 }
 
-// transferMethods move a session over the network or disk; they get the
-// transfer histogram as well as rpc_duration_seconds.
 var transferMethods = map[string]bool{"CaptureSession": true, "UploadCapture": true, "RestoreSession": true}
 
 // Results of the node state report and the key registration.
@@ -332,19 +330,15 @@ func (m *Metrics) GuestLog(stream string, shipped, dropped int) {
 	}
 }
 
-// stateCollector reads the VM table and the node at scrape time.
 type stateCollector struct {
-	src        Source
-	vms        *prometheus.Desc
-	memTotal   *prometheus.Desc
-	memAvail   *prometheus.Desc
-	diskFree   *prometheus.Desc
-	memAlloc   *prometheus.Desc
-	memPrivate *prometheus.Desc
-	oomKills   *prometheus.Desc
-	// oomLast is the slice's last oom_kill read (first: when the agent
-	// started), and oomTotal the kills counted since then. A recreated slice
-	// cgroup starts again at 0, so a lower raw value is all new kills.
+	src         Source
+	vms         *prometheus.Desc
+	memTotal    *prometheus.Desc
+	memAvail    *prometheus.Desc
+	diskFree    *prometheus.Desc
+	memAlloc    *prometheus.Desc
+	memPrivate  *prometheus.Desc
+	oomKills    *prometheus.Desc
 	oomMu       sync.Mutex
 	oomLast     *uint64
 	oomTotal    uint64
@@ -396,7 +390,6 @@ func (c *stateCollector) Describe(ch chan<- *prometheus.Desc) {
 	}
 }
 
-// stateLabel is the VMState name without the prefix, in lower case.
 func stateLabel(s pb.VMState) string {
 	return strings.ToLower(strings.TrimPrefix(s.String(), "VM_STATE_"))
 }
@@ -425,18 +418,15 @@ func (c *stateCollector) Collect(ch chan<- prometheus.Metric) {
 			case err == nil:
 				private += b
 			case !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ESRCH):
-				// A VM that exits during the scrape is not an error.
 				privateFailed = true
 			}
 		}
-		// Every state is reported, also at 0, so the series do not vanish.
 		for _, s := range []pb.VMState{pb.VMState_VM_STATE_STARTING, pb.VMState_VM_STATE_RUNNING, pb.VMState_VM_STATE_EXITED} {
 			gauge(c.vms, float64(counts[s]), stateLabel(s))
 		}
 		gauge(c.memAlloc, float64(mem))
 		gauge(c.vcpuAlloc, float64(vcpus))
 		if c.src.PrivateMem != nil {
-			// A partial sum would look like reclaimed memory.
 			if !privateFailed {
 				gauge(c.memPrivate, float64(private))
 			}
@@ -469,9 +459,6 @@ func (c *stateCollector) Collect(ch chan<- prometheus.Metric) {
 	}
 }
 
-// oomCount reads the slice's oom_kill and returns the kills since the agent
-// started. The read is under oomMu, so overlapping scrapes apply their reads
-// in the order they made them.
 func (c *stateCollector) oomCount() (uint64, error) {
 	c.oomMu.Lock()
 	defer c.oomMu.Unlock()

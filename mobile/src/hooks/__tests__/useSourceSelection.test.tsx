@@ -78,7 +78,6 @@ describe("useSourceSelection", () => {
     const { result, rerender } = render(["notion", "web"]);
     act(() => result.current.toggleSource("notion"));
 
-    // An agent scoped to other sources — the old pick can't leak into the new list.
     rerender(["jira"]);
     expect(result.current.selectedSources).toEqual(["jira"]);
 
@@ -124,11 +123,6 @@ describe("useSourceSelection", () => {
   });
 
   it("keeps the session's choice when the write fails, rather than throwing at the caller", () => {
-    /*
-     * `commit` runs from an `onPress` handler and from the search coupling, and neither catches —
-     * a throw here would reach the global error handler. The choice still holds for this session;
-     * only its persistence is lost.
-     */
     const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
     const failure = new Error("mmkv: no space left on device");
     const setSpy = jest.spyOn(appStorage, "set").mockImplementation(() => {
@@ -149,7 +143,6 @@ describe("useSourceSelection", () => {
   });
 
   it("still initializes when the saved snapshot can't be read", () => {
-    // The read runs during render, so a throw would take the composer down with it.
     const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
     const getSpy = jest
       .spyOn(appStorage, "getString")

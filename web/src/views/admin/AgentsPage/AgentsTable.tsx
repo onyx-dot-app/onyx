@@ -18,10 +18,6 @@ import { DEFAULT_PAGE_SIZE } from "@/lib/constants";
 import { useAgentsFilters } from "@/sections/agents/AgentsFilters";
 import { can } from "@/lib/permissions/resource-actions";
 
-// ---------------------------------------------------------------------------
-// Columns
-// ---------------------------------------------------------------------------
-
 /** Typographic placeholder for a blank cell. */
 const BLANK_CELL = "—";
 
@@ -60,10 +56,6 @@ function buildDisplayPriorityMap(
   return changed;
 }
 
-// ---------------------------------------------------------------------------
-// Component
-// ---------------------------------------------------------------------------
-
 export default function AgentsTable() {
   const t = useTranslations("admin.agents");
   const [searchTerm, setSearchTerm] = useState("");
@@ -91,7 +83,6 @@ export default function AgentsTable() {
 
     function getAccessTitle(row: Agent): string {
       if (row.is_public) return t("table.access.public.label");
-      // Group ownership counts as shared even with an empty share list
       if (row.groups.length > 0 || row.users.length > 0 || row.owner_group) {
         return t("table.access.shared.label");
       }
@@ -194,7 +185,6 @@ export default function AgentsTable() {
     const priorityMap = buildDisplayPriorityMap(nonBuiltinAgents, orderedIds);
     if (Object.keys(priorityMap).length === 0) return;
 
-    // Apply the new order locally so the row does not snap back while saving.
     void refresh(
       (current) =>
         Array.isArray(current)

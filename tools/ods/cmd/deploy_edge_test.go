@@ -39,11 +39,10 @@ func TestDeployEdge(t *testing.T) {
 		opts          DeployEdgeOptions
 		corruptConfig bool
 		rejectPushes  bool
-		// override replaces the default replies for a gh subcommand.
-		override  map[string][]deployGHReply
-		wantErr   string
-		wantCalls int
-		wantPush  bool
+		override      map[string][]deployGHReply
+		wantErr       string
+		wantCalls     int
+		wantPush      bool
 	}{
 		{name: "builds and deploys", wantCalls: 8, wantPush: true},
 		{name: "ref main moves the edge tag", opts: DeployEdgeOptions{Ref: "main"}, wantCalls: 8, wantPush: true},
@@ -178,8 +177,6 @@ func TestDeployEdge_forcePushMovesAnExistingEdgeTag(t *testing.T) {
 	}
 }
 
-// deployCompactRunListPolls collapses consecutive identical "run list" calls,
-// which come from discovery polling. Other repeated calls stay visible.
 func deployCompactRunListPolls(calls []string) []string {
 	var out []string
 	for i, call := range calls {
@@ -253,7 +250,6 @@ func TestValidateDevBuildTag(t *testing.T) {
 
 const edgeTestBranch = "user/feat-x"
 
-// edgeBranchRepo is an origin and work clone with edgeTestBranch pushed.
 type edgeBranchRepo struct {
 	origin string
 	work   string
@@ -394,8 +390,6 @@ func TestDeployEdge_branchReusesATagAlreadyAtTheCommit(t *testing.T) {
 	repo := setupEdgeBranchRepo(t)
 	gittest.Git(t, repo.work, "tag", repo.tag, repo.sha)
 	gittest.Git(t, repo.work, "push", "--quiet", "origin", repo.tag)
-	// The newest run of the tag built another commit, and the run for this
-	// commit is not listed yet on the first poll.
 	gh := deployNewFakeGH(t, map[string][]deployGHReply{
 		"run-list": {
 			deployRuns(t, workflowRun{DatabaseID: 101, HeadSHA: "0ld"}),

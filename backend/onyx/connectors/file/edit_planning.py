@@ -41,7 +41,6 @@ _FILE_LOCATIONS = "file_locations"
 _FILE_NAMES = "file_names"
 _ZIP_METADATA_FILE_ID = "zip_metadata_file_id"
 _ZIP_METADATA = "zip_metadata"
-# file_names is display-only; the default rules keep it COSMETIC.
 _PLANNED_FIELDS = frozenset({_FILE_LOCATIONS, _ZIP_METADATA_FILE_ID, _ZIP_METADATA})
 
 
@@ -92,7 +91,6 @@ def _group_is_unchanged(new: list[FileDocument], old: list[FileDocument]) -> boo
 def _backfill_config(
     new: LocalFileConnectorConfig, file_ids: list[str]
 ) -> dict[str, Any]:
-    # Missing names fall back to the file id, as the file list endpoint does.
     names = dict(zip(new.file_locations, new.file_names or [], strict=False))
     return new.model_copy(
         update={

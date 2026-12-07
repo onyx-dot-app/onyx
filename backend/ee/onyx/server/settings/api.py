@@ -15,7 +15,6 @@ from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 
-# Only GATED_ACCESS actually blocks access - other statuses are for notifications
 _BLOCKING_STATUS = ApplicationStatus.GATED_ACCESS
 
 
@@ -51,8 +50,6 @@ def apply_license_status_to_settings(settings: Settings) -> Settings:
     from the control plane, so no override is needed.
     """
     if MULTI_TENANT:
-        # Cloud mode - EE features always available (gating handled by is_tenant_gated)
-        # Cloud tier lives in a separate Redis hash, fetched via get_tier().
         settings.tier = get_tier()
         settings.ee_features_enabled = True
         return settings
@@ -61,9 +58,6 @@ def apply_license_status_to_settings(settings: Settings) -> Settings:
     try:
         metadata = get_cached_license_metadata(tenant_id)
         if not metadata:
-            # Cache miss (e.g. after TTL expiry). Fall back to DB so
-            # the /settings request doesn't falsely return GATED_ACCESS
-            # while the cache is cold.
             try:
                 with get_session_with_current_tenant() as db_session:
                     metadata = refresh_license_cache(db_session, tenant_id)
@@ -73,24 +67,20 @@ def apply_license_status_to_settings(settings: Settings) -> Settings:
                 )
 
         if is_access_gated(metadata):
-            # The UI stays locked until a license or a downgrade.
             settings.application_status = _BLOCKING_STATUS
             settings.ee_features_enabled = False
         elif metadata is None:
             settings.ee_features_enabled = False
         elif metadata.used_seats > metadata.seats:
-            # License is valid but seat limit exceeded
             settings.application_status = ApplicationStatus.SEAT_LIMIT_EXCEEDED
             settings.seat_count = metadata.seats
             settings.used_seats = metadata.used_seats
             settings.ee_features_enabled = True
         else:
-            # Has a valid license (GRACE_PERIOD/PAYMENT_REMINDER still allow EE features)
             settings.ee_features_enabled = True
         settings.tier = tier_from_license_metadata(metadata)
     except CACHE_TRANSIENT_ERRORS as e:
         logger.warning("Failed to check license metadata for settings: %s", e)
-        # Fail closed - disable EE features if we can't verify license
         settings.ee_features_enabled = False
         settings.tier = Tier.COMMUNITY
 

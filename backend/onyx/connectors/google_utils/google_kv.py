@@ -100,8 +100,6 @@ def _get_current_oauth_user(creds: OAuthCredentials, source: DocumentSource) -> 
     return email
 
 
-# Bounds how long an unused handshake row survives, standing in for the TTL the
-# cache-fronted KV store used to provide.
 _HANDSHAKE_TTL = timedelta(hours=1)
 
 
@@ -112,7 +110,6 @@ def _load_handshake_state(credential_id: int) -> dict[str, Any]:
     try:
         payload = load_encrypted_kv(key)
     except KvKeyNotFoundError:
-        # No row: never started, already consumed, or expired-and-dropped.
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
             "No Google authorization flow is in progress. Restart the authorization.",
@@ -167,17 +164,11 @@ def update_credential_access_tokens(
     code_verifier = kv_payload.get("code_verifier")
     if isinstance(code_verifier, str):
         flow.code_verifier = code_verifier
-    # Accept the scopes the user granted: Google's consent screen lets them
-    # untick some, e.g. to use a shared credential for Drive only. Without this,
-    # oauthlib fails the exchange on any scope change; missing scopes surface in
-    # capability checks instead.
     flow.oauth2session.scope = None
     flow.fetch_token(code=auth_code)
     creds = flow.credentials
     token_json_str = creds.to_json()
 
-    # Get user email from Google API so we know who
-    # the primary admin is for this connector
     try:
         email = _get_current_oauth_user(creds, source)
     except Exception as e:
@@ -188,7 +179,6 @@ def update_credential_access_tokens(
         raise e
 
     new_creds_dict = {
-        # update_credential_json replaces the row's json, so keep the app cred here
         DB_CREDENTIALS_DICT_APP_CREDENTIAL_KEY: app_credentials,
         DB_CREDENTIALS_DICT_TOKEN_KEY: token_json_str,
         DB_CREDENTIALS_PRIMARY_ADMIN_KEY: email,
@@ -197,7 +187,6 @@ def update_credential_access_tokens(
 
     if not update_credential_json(credential_id, new_creds_dict, user, db_session):
         return None
-    # The handshake state is one-time use; drop it so captured values expire here.
     try:
         delete_encrypted_kv(KV_CRED_KEY.format(str(credential_id)))
     except KvKeyNotFoundError:
@@ -291,8 +280,6 @@ def _app_cred_on_row(
             "token_uri": GOOGLE_TOKEN_URI,
         }
     }
-    # get_value returns SensitiveValue's cached dict, so build a new one rather
-    # than mutating it in place.
     updated_json = {
         **existing_json,
         DB_CREDENTIALS_DICT_APP_CREDENTIAL_KEY: reconstructed,
@@ -336,8 +323,6 @@ def get_auth_url(
         KV_CRED_KEY.format(credential_id),
         {
             "value": params.get("state", [None])[0],
-            # authorization_url() autogenerates a PKCE verifier. Persist it for
-            # the callback's token exchange, which runs in a separate request.
             "code_verifier": flow.code_verifier,
             "issued_at": datetime.now(timezone.utc).isoformat(),
         },

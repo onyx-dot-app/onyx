@@ -10,10 +10,6 @@ import type { AgentPreferences } from "@/api/chat/agentPreferences";
 import { useAgentPreferences } from "@/hooks/useAgentPreferences";
 
 jest.mock("@/api/client");
-/*
- * The hook reads the live session identity when a queued write finally runs, so the mock needs a
- * `getState` a test can move underneath it.
- */
 let mockServerUrl: string | null = "https://example.test";
 jest.mock("@/state/session", () => {
   const useSession = (selector: (s: { serverUrl: string | null }) => unknown) =>
@@ -29,10 +25,6 @@ const apiFetchMock = apiFetch as unknown as Mock<
 
 const SERVER_URL = "https://example.test";
 
-/*
- * The PATCH invalidates and refetches, so a static mock would answer that refetch with stale data
- * and mask the very races these tests exist to catch.
- */
 function fakeServer(
   initial: AgentPreferences,
   {
@@ -49,10 +41,6 @@ function fakeServer(
         disabled_tool_ids: number[];
         disabled_plugin_ids: string[];
       };
-      /*
-       * Committing a tick late lets a second toggle start before the first lands — the only way
-       * to observe the concurrent path the UI actually takes.
-       */
       const delay = patchDelaysMs[patchCount++];
       if (delay !== undefined) {
         await new Promise((resolve) => setTimeout(resolve, delay));
@@ -191,10 +179,6 @@ describe("useAgentPreferences", () => {
   });
 
   it("writes nothing when the tool is already in the state asked for", async () => {
-    /*
-     * The coupling effect re-asks whenever the source count moves, so asking twice has to be the
-     * same as asking once — a flip would invert the record it just wrote.
-     */
     fakeServer({ "5": { disabled_tool_ids: [7] } });
 
     const { result, settle } = renderPreferences();
@@ -261,7 +245,6 @@ describe("useAgentPreferences", () => {
   it("loads the record before PATCHing so a pre-load tap can't wipe other clients' choices", async () => {
     const server = fakeServer({ "5": { disabled_tool_ids: [2, 4] } });
 
-    // No waitFor: the tap lands while the initial GET is still in flight, so the cache is empty.
     const { result, settle } = renderPreferences();
     await act(async () => {
       await result.current.setToolDisabled(5, 7, true);

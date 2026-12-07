@@ -173,7 +173,6 @@ function readResponse(url: RequestInfo | URL): Response {
 
 type ComposerProps = Omit<AppInputBarProps, "queue">;
 
-// Each render has its own SWR cache; tests revalidate keys through it.
 let swrMutate: ScopedMutator;
 
 /** The composer as chat pages mount it, with the session-level queue. */
@@ -283,7 +282,6 @@ beforeEach(() => {
   }));
   useChatSessionStore.setState({ sessions: new Map(), currentSessionId: null });
   const store = useChatSessionStore.getState();
-  // The chat's load showed the requests of the status's version.
   store.createSession("session", { approvalsVersion: "1" });
   store.setCurrentSession("session");
   const history = new Map<number, Message>([
@@ -727,7 +725,6 @@ test("a server refusal for an approval this tab does not show loads the server's
     "Answer the pending approval requests or questions first."
   );
   expect(error).not.toHaveBeenCalled();
-  // This tab has no card for the other tab's turn, so it loads the session.
   expect(useToolRequestUi.getState().nudge).toBeNull();
   await waitFor(() => expect(fetchSettledChatSession).toHaveBeenCalled());
 });
@@ -817,8 +814,6 @@ describe("while a question waits", () => {
       expect(inputProps.onSubmit).not.toHaveBeenCalled();
       expect(pending).toHaveLength(1);
       expect(textbox).toHaveTextContent("");
-      // The card shows the answer until the resolution arrives, so later
-      // text starts a turn again.
       await waitFor(() =>
         expect(
           useToolRequestUi.getState().localAnswers.get("question-1")
@@ -977,7 +972,6 @@ describe("while a question waits", () => {
         ).toEqual({ kind: "closed" })
       );
       await waitFor(() => expect(textbox).toHaveTextContent("Keep this draft"));
-      // Another answer can have continued the reply.
       expect(readChatSessionStatus).toHaveBeenCalledWith("session");
     }
   );
@@ -1110,8 +1104,6 @@ test.each([true, false])(
             )
           : readResponse(url)
       );
-      // An accepted "Send now" leaves the list before its turn starts; a
-      // paused queue keeps its messages.
       if (startable) pending = [];
       render(<ChatInput {...props("input")} />);
       await act(async () => jest.advanceTimersByTimeAsync(0));
@@ -1171,8 +1163,6 @@ test("a turn found by a readiness check during completion loads once the chat is
         )
       : readResponse(url)
   );
-  // Readiness checks share their reads through the default SWR cache, so only
-  // this test renders on it.
   await act(async () => {
     await mutate(() => true, undefined, { revalidate: false });
   });
@@ -1219,7 +1209,6 @@ test.each([
   if (!send) throw new Error("Send button is missing");
   expect(send).toBeEnabled();
 
-  // The reader has the stop packet while the answer still renders.
   const tree = new Map(
     useChatSessionStore.getState().sessions.get("session")!.messageTree
   );
@@ -1233,7 +1222,6 @@ test.each([
   await user.click(send);
   expect(inputProps.stopGenerating).not.toHaveBeenCalled();
 
-  // Text typed now still reaches the server as pending input.
   await user.click(screen.getByRole("textbox", { name: "Message input" }));
   await user.keyboard("Next{Enter}");
   await waitFor(() => expect(pending).toHaveLength(2));
@@ -1365,7 +1353,6 @@ test("Send now works after a keyboard highlight", async () => {
     screen.getByRole("button", { name: "Send now: Queued follow-up" })
   );
   await waitFor(() => expect(interruptRequests()).toHaveLength(1));
-  // The interrupted message leaves the queue.
   await waitFor(() =>
     expect(screen.queryByTestId("queued-message-bar")).not.toBeInTheDocument()
   );
@@ -1390,7 +1377,6 @@ test("Enter on a highlighted message that left the queue does not reach the next
     "Queued follow-up"
   );
 
-  // A turn takes the highlighted head.
   pending = pending.slice(1);
   await act(async () => {
     await swrMutate(SWR_KEYS.pendingChatMessages("session"));
@@ -1429,7 +1415,6 @@ test("an edited queued message is saved as the draft before the composer shows i
   );
   const textbox = screen.getByRole("textbox", { name: "Message input" });
   await waitFor(() => expect(textbox).toHaveTextContent(/^Queued follow-up$/));
-  // A chat switch cancels the composer's delayed save, so the text is saved now.
   expect(mockWriteDraft).toHaveBeenCalledWith(
     "chat::test-user:session",
     expect.objectContaining({ message: "Queued follow-up", mentions: [] }),
@@ -1544,7 +1529,6 @@ test("a failed submission that ends after the composer closes goes to the chat's
   fetchSpy.mockImplementation(async (url, init) =>
     init?.method === "POST" ? submission.promise : readResponse(url)
   );
-  // The page keeps the chat's queue while the composer closes.
   function Page({ composerOpen }: { composerOpen: boolean }) {
     const queue = useChatSessionQueue(true);
     return composerOpen ? (
@@ -1604,14 +1588,12 @@ describe("approvals version in the status", () => {
     render(<ChatInput {...props("input")} initialMessage="" />);
     await waitFor(() => expect(statusReads()).toBe(1));
 
-    // The same version again: the chat already shows every request.
     await act(async () => {
       await swrMutate(SWR_KEYS.chatSessionStatus("session"));
     });
     expect(statusReads()).toBe(2);
     expect(fetchSettledChatSession).not.toHaveBeenCalled();
 
-    // A background agent opened or resolved a request.
     chatStatus = { ...IDLE_STATUS, approvals_version: "2" };
     await act(async () => {
       await swrMutate(SWR_KEYS.chatSessionStatus("session"));
@@ -1619,7 +1601,6 @@ describe("approvals version in the status", () => {
     await waitFor(() =>
       expect(fetchSettledChatSession).toHaveBeenCalledTimes(1)
     );
-    // The reload's version is the chat's new baseline.
     await waitFor(() =>
       expect(
         useChatSessionStore.getState().sessions.get("session")?.approvalsVersion

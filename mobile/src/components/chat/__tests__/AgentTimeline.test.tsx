@@ -14,7 +14,6 @@ import { ExpandedTimelineContent } from "@/components/chat/timeline/ExpandedTime
 import type { FullChatState } from "@/components/chat/renderers/timelineContract";
 import type { AwaitingUser } from "@/hooks/timeline/useTimelineHeader";
 
-// StreamingMarkdown pulls a native markdown module; render its text so bodies stay assertable.
 jest.mock("@/components/chat/StreamingMarkdown", () => {
   const { Text } = jest.requireActual<typeof import("@/components/ui/text")>(
     "@/components/ui/text",
@@ -26,11 +25,8 @@ jest.mock("@/components/chat/StreamingMarkdown", () => {
   };
 });
 
-// Buttons navigate via expo-router's `router`; stub it so the import resolves under jest.
 jest.mock("expo-router", () => ({ router: { navigate: jest.fn() } }));
 
-// The avatar reaches MMKV through its bearer-image path, which has no native binary under jest.
-// These tests pass `agent: null`, so it never renders anyway.
 jest.mock("@/components/avatars/AgentAvatar", () => ({
   AgentAvatar: () => null,
 }));
@@ -45,7 +41,6 @@ const sectionEnd = (turn = 0) => makePacket({ type: "section_end" }, turn);
 const overallStop = (stopReason?: StopReason) =>
   makePacket({ type: "stop", stop_reason: stopReason });
 
-// Mirrors what MessageRow feeds the timeline.
 function turnGroupsFor(packets: Packet[]) {
   const state = processPackets(createInitialState(1), packets);
   const { steps, codeModeWorking } = expandCodeModeSteps(
@@ -186,7 +181,6 @@ describe("AgentTimeline", () => {
       />,
     );
 
-    // Collapsed by default; the terminal Stopped row only exists in the expanded body.
     expect(screen.getByText("Interrupted Thinking")).toBeTruthy();
     expect(screen.queryByText("Stopped")).toBeNull();
 
@@ -221,7 +215,6 @@ describe("AgentTimeline", () => {
     renderTimeline([start, ...search(true)]);
     expect(screen.getByText("Working")).toBeTruthy();
 
-    // A program that yields runs on, but the model acts next.
     renderTimeline([
       start,
       ...search(true),
@@ -276,10 +269,8 @@ describe("AgentTimeline", () => {
     const view = render(expanded(packets));
     const direct = screen.getByText("direct thinking");
 
-    // The new call takes the turn index that the direct step had.
     view.rerender(expanded([...packets, ...call("lookup_refunds", 1)]));
 
-    // The same node: React kept the step and its state, such as expanded.
     expect(screen.getByText("direct thinking")).toBe(direct);
   });
 
@@ -306,7 +297,6 @@ describe("AgentTimeline", () => {
       const { turnGroups } = turnGroupsFor(parallelPackets);
       render(<AgentTimeline turnGroups={turnGroups} chatState={chatState} />);
 
-      // "Thinking" also appears as the collapsed preview's status, so assert on the unique label.
       expect(screen.getByText("Web Search")).toBeTruthy();
       expect(screen.getAllByText("Thinking").length).toBeGreaterThan(0);
     });
@@ -327,7 +317,6 @@ describe("AgentTimeline", () => {
       fireEvent.press(screen.getByText("2 steps"));
 
       expect(screen.getByText("Web Search")).toBeTruthy();
-      // The first branch is selected, so its reasoning body renders below the tabs.
       expect(screen.getByText("branch one thinking")).toBeTruthy();
     });
 
@@ -346,7 +335,6 @@ describe("AgentTimeline", () => {
       expect(screen.getByText("branch one thinking")).toBeTruthy();
 
       fireEvent.press(screen.getByText("Web Search"));
-      // No search renderer is registered yet, so the branch body is empty rather than reasoning.
       expect(screen.queryByText("branch one thinking")).toBeNull();
     });
 

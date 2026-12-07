@@ -40,10 +40,6 @@ export default function ConnectorSourceCard({
   const navigation = useNavigation();
   const navigate = () => navigation.go(navigationUrl);
   const SourceIcon = sourceMetadata.icon;
-  // The catalog shows its logos a step larger than `main-ui` content does:
-  // 20px instead of 16px. The size is fixed here, so the 16px that Content
-  // asks for is ignored; the negative margin keeps the 16px footprint, so
-  // the title does not move.
   const icon: IconFunctionComponent = useMemo(() => {
     function CatalogSourceIcon({ className }: IconProps) {
       return <SourceIcon size={20} className={cn(className, "-m-0.5")} />;
@@ -56,10 +52,7 @@ export default function ConnectorSourceCard({
       state="empty"
       padding={2}
       rounding={4}
-      // Lets the catalog find the first card to focus from the search field.
       data-source-card=""
-      // The add button inside is labelled "Connect <name>", so an exact
-      // match on the bare name reaches the card alone.
       aria-label={sourceMetadata.displayName}
       disabled={disabled}
       onClick={disabled ? undefined : navigate}
@@ -67,12 +60,9 @@ export default function ConnectorSourceCard({
       <ContentAction
         font="main-ui-action"
         icon={icon}
-        // Logos read small at 16px; they fill the 20px line instead.
         enlargedIcon
         title={sourceMetadata.displayName}
         description={description}
-        // One line keeps the cards even; a cut title or description shows in
-        // a tooltip.
         titleMaxLines={1}
         descriptionMaxLines={1}
         padding={2}
@@ -83,8 +73,6 @@ export default function ConnectorSourceCard({
             prominence="tertiary"
             disabled={disabled}
             tooltip={disabled ? disabledReason : undefined}
-            // The card is the tab stop; the button repeats its action for
-            // pointer users only.
             tabIndex={-1}
             aria-label={t("sourceCard.connectButton.ariaLabel", {
               source: sourceMetadata.displayName,

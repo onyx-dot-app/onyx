@@ -58,75 +58,41 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# The refused share is measured over the requests of about this long.
 REFUSAL_WINDOW_SECONDS = 30.0
-# A cut needs this share of refused requests, and at least this many. One
-# stray refusal among many requests does not cut.
 CUT_THRESHOLD = 0.02
 MIN_REFUSALS_TO_CUT = 10
-# A refused share from this one up is a storm: the cut can be hard.
 STORM_SHARE = 0.10
-# A cut multiplies the share by GENTLE_CUT, or in a storm by the lower of
-# HARD_CUT and the share of requests that the service accepted. The cut does
-# not go below (1 - CUT_MARGIN) of the accepted share, and it takes at least
-# (1 - SMALLEST_CUT) off the share.
 GENTLE_CUT = 0.8
 HARD_CUT = 0.5
 CUT_MARGIN = 0.1
 SMALLEST_CUT = 0.95
-# At a cut, the ceiling keeps at least this share of the last ceiling. A
-# second cut in a storm can see a low accepted share while the service still
-# refuses after the burst; the ceiling then remembers the rate before it.
 CEILING_KEEP = 0.8
-# The lowest share of its limit that a cut can leave a window.
 MIN_BUDGET_FACTOR = 0.1
-# After a cut, hold the lower share this long before it grows or a gentle
-# cut applies.
 CUT_HOLD_SECONDS = 60.0
-# In a hold, a storm of refusals for requests sent after the cut can cut
-# again after this long.
 STORM_RECUT_SECONDS = 10.0
-# The share grows by GROW_STEP each interval after the hold, and by
-# SLOW_GROW_STEP from SLOW_ZONE times the ceiling up.
 GROW_STEP = 0.05
 SLOW_GROW_STEP = 0.005
 SLOW_ZONE = 0.8
 GROW_INTERVAL_SECONDS = 10.0
-# Bulk callers leave this share of each window to priority callers.
 PRIORITY_RESERVE = 0.05
-# A waiter that has not tried again for this long leaves the queue, for
-# example when its process died. A waiting caller tries at least every
-# WAITER_STALE_SECONDS / 2.
 WAITER_STALE_SECONDS = 20.0
 # While Redis cannot be reached, log one warning in each interval.
 _UNREACHABLE_WARNING_INTERVAL_SECONDS = 60.0
-# The adaptive state outlives an idle window by this long.
 _META_TTL_SECONDS = 600
-# A stored share outlives its last change by this long.
 STORED_SHARE_TTL_SECONDS = 7 * 24 * 3600
-# Bulk waiters sort after every priority waiter: the place of a waiter is the
-# time of its first try in ms, plus this for a bulk waiter.
 _BULK_RANK_OFFSET_MS = 10**13
-# One try reads at most this many waiters before its place. The calls of one
-# process wait behind one waiter (see the source-API limiter), so a queue
-# holds about one waiter for each process and class.
 _MAX_SCAN = 128
 
 
 class WindowStart(int, Enum):
     """Where a window's share came from, when a try found it with no state."""
 
-    # The window had state, or it does not store its share.
     NONE = 0
-    # The share that the window stored.
     STORED = 1
-    # No share was stored: the window's start share.
     COLD = 2
 
 
 class AcquireResult(BaseModel):
-    # 0 when the request took its units, or the seconds until the window
-    # that is full can have room for it.
     wait_seconds: float
     # The share of its limit that each window allows, in the order of the
     # windows. Empty when Redis cannot be reached.
@@ -137,28 +103,16 @@ class AcquireResult(BaseModel):
     # For each window, True when the request did not fit it. Empty when Redis
     # cannot be reached.
     blocked: list[bool] = []
-    # For each window, where its share came from when this try found it with
-    # no state.
     starts: list[WindowStart] = []
-    # The number of waiters in the queue of each window after this try.
     queued: list[int] = []
 
 
 class RefusalResult(BaseModel):
-    # The share of its limit that the window allows, from MIN_BUDGET_FACTOR
-    # to 1.
     share: float
-    # True when this report cut the share.
     applied: bool
-    # True when the cut was a storm cut.
     hard: bool
-    # The refused share of the requests of this epoch, with this report.
     refused_share: float
-    # True when the refused requests took their units before the last cut.
-    # Such a report does not count toward a cut.
     late: bool = False
-    # At a cut, the share of its limit that the service accepted, and the
-    # ceiling from it.
     accepted_share: float = 0.0
     ceiling: float = 0.0
 
@@ -171,9 +125,6 @@ class RateWindow(BaseModel):
     key: str
     limit: int
     period_seconds: float
-    # With a start share, the window stores its share, and a window with no
-    # state starts from the stored share, or from this share when none is
-    # stored. None starts at the full limit and stores nothing.
     start_share: float | None = None
 
 
@@ -184,21 +135,9 @@ class WaitTurn(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     token: str
-    # A bulk caller goes after every priority caller.
     bulk: bool = False
 
 
-# Each window has a log (a sorted set of requests by start time; the member
-# holds the units of the log up to the request and the request's cost), a
-# meta hash (the running total and the adaptive state), a queue (a sorted set
-# of waiters by place, with the cost in the member), a seen set (the waiters
-# by the time of their last try) and the stored share. The scripts read the
-# Redis clock, so clock skew between pods has no effect.
-#
-# The meta hash counts the requests and the refusals of the current epoch for
-# the refused share, in two buckets of the refusal window: the current one and
-# the one before. The estimate weighs the bucket before by the part of it that
-# is still inside the window.
 _ROLL_FUNCTIONS = """
 local function roll(meta, now, window_ms)
   local at = tonumber(redis.call('HGET', meta, 'bucket_at') or '0')
@@ -236,23 +175,6 @@ local function store_share(stored, factor, ttl)
 end
 """
 
-# Returns a list: first 0 when the request took its units from every window,
-# or the ms until the window that is full can have room for it (it then takes
-# nothing). Then five values for each window: the share of its limit that it
-# allows in thousandths, its epoch, 1 when the request did not fit it, its
-# WindowStart, and the number of waiters in its queue. A request that took
-# its units counts ``requests`` toward the refused share of each window.
-#
-# A caller fits a window when its cost and the costs of the waiters before it
-# fit the room in the window; a bulk caller does not use the reserve of the
-# priority callers. A caller with no place yet goes after every waiter of its
-# class. A caller that does not fit gets a place in the queue
-# of each window that it did not fit. ``force`` takes the units with no
-# check.
-#
-# The wait is until enough units leave the window. The units of the log up
-# to each request rise with its rank, so a binary search over the ranks finds
-# the request whose exit frees them, in O(log n) reads.
 _ACQUIRE_SCRIPT = (
     _ROLL_FUNCTIONS
     + """
@@ -486,7 +408,6 @@ return result()
 """
 )
 
-# Removes a waiter from the queue and the seen set of each window.
 _LEAVE_SCRIPT = """
 for i = 1, #KEYS, 2 do
   redis.call('ZREM', KEYS[i], ARGV[1])
@@ -495,15 +416,6 @@ end
 return 0
 """
 
-# Counts ``count`` refused requests, and cuts the window's share when the
-# refused share of the requests of this epoch passes the threshold. A refusal
-# of a request from an earlier epoch is late: it does not count. A gentle cut
-# waits for the hold of the last cut; a storm cut waits only for the storm
-# re-cut time. A cut starts a new epoch and resets the counts. Returns the
-# share in thousandths, 0 (no cut), 1 (gentle cut) or 2 (storm cut), the
-# refused share in thousandths, 1 when the report was late, and the accepted
-# share and the ceiling in thousandths (0 with no cut). A window that stores
-# its share stores the share after a cut.
 _REPORT_SCRIPT = (
     _ROLL_FUNCTIONS
     + """
@@ -585,8 +497,6 @@ return {math.floor(factor * 1000 + 0.5), applied,
 """
 )
 
-# The day budget keeps the units of each hour for the current hour and the
-# 24 hours before it, plus one hour of margin.
 _DAY_KEY_TTL_SECONDS = 26 * 3600
 _SECONDS_PER_HOUR = 3600
 _DAY_HOURS = 24
@@ -632,8 +542,6 @@ def stored_share_key(window: RateWindow) -> str:
 
 
 def _member(turn: WaitTurn, cost: int) -> str:
-    # The member carries the cost, so that the callers after it know the
-    # units that it waits for.
     return f"{turn.token}:{max(1, cost)}"
 
 
@@ -816,7 +724,6 @@ class RedisRateWindows:
         except RedisError as error:
             _warn_redis_unreachable(error)
             return 0.0
-        # PTTL is -2 with no key and -1 with no TTL. A pause always has one.
         return max(0, left_ms) / 1000
 
     def try_take_from_day(self, key: str, cost: int, limit: int) -> float:

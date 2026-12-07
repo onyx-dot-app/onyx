@@ -37,9 +37,7 @@ from onyx.server.features.sandbox.kubernetes.k8s_client import (
 from onyx.server.metrics.sandbox_node_demand_metrics import observe_node_demand
 from onyx.server.settings.store import load_settings
 
-# Saves purged per retention run; the hourly chain end takes the rest.
 HARNESS_RETENTION_PURGE_BATCH_SIZE = 100
-# An idle stop that waits longer than this in the queue is dropped.
 HARNESS_IDLE_STOP_EXPIRES_SECONDS = 5 * 60
 
 
@@ -87,7 +85,6 @@ def sweep_harness_containers_task(
             kwargs={"tenant_id": key.tenant_id, "sandbox_id": str(key.sandbox_id)},
             queue=OnyxCeleryQueues.SANDBOX,
             priority=OnyxCeleryPriority.LOW,
-            # The next sweep sends it again.
             expires=HARNESS_IDLE_STOP_EXPIRES_SECONDS,
         )
 

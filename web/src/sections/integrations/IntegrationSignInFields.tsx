@@ -80,7 +80,6 @@ export function SignInModeField({
       <InputSingleSelect
         placeholder={t("mode.title")}
         value={draft.authMode}
-        // A default makes a re-pick close the list instead of unselecting.
         defaultOption={authModes[0]}
         disabled={disabled}
         options={authModes.map((mode) => ({
@@ -150,7 +149,6 @@ export function SignInMethodFields({
   };
 
   if (draft.authMode === "none") return null;
-  // A saved method outside the list keeps the selector, so it can be changed.
   const choosable =
     fitting.length > 1 ||
     (draft.authMethod !== null && draft.authMethod !== fitting[0]);
@@ -362,7 +360,6 @@ export function SignInMethodFields({
           </InputVertical>
         </>
       )}
-      {/* A preset's setup panel lists its scopes. */}
       {(draft.authMethod === "client_credentials" ||
         (draft.authMethod === "oauth2" && draft.providerMode !== "preset")) && (
         <InputVertical

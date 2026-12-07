@@ -48,7 +48,6 @@ def test_checkpoint_publish_claim_release_and_finalize(db_session: Session) -> N
         input_messages=[],
         input_payloads=[],
     )
-    # A first checkpoint replaces no program dumps.
     assert (
         publish_checkpoint__no_commit(
             db_session,
@@ -72,7 +71,6 @@ def test_checkpoint_publish_claim_release_and_finalize(db_session: Session) -> N
     db_session.flush()
     claim = claim_checkpoint__no_commit(db_session, response.id)
     assert claim is not None and claim.ownership_version == 3
-    # The checkpoint that replaces it returns the dumps that only the old one held.
     assert publish_checkpoint__no_commit(
         db_session,
         response.id,

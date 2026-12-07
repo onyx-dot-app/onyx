@@ -55,7 +55,6 @@ _HARD_REJECT_REASONS: frozenset[str] = frozenset(
     }
 )
 
-# Matches Google's own ~2 minute token validity window.
 _TOKEN_MAX_AGE_SECONDS = 120
 
 _REPLAY_CACHE_TTL_SECONDS = 120
@@ -229,8 +228,6 @@ async def verify_captcha_token(token: str, action: CaptchaAction) -> None:
     if not token:
         raise CaptchaVerificationError("Captcha token is required")
 
-    # Claim before the Google round-trip so a concurrent replay of the
-    # same token is rejected without both callers hitting the API.
     await _reserve_token_or_raise(token)
 
     try:

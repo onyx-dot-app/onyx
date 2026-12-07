@@ -118,7 +118,6 @@ type directive struct {
 	text     string
 }
 
-// parseDirective parses the text after the "#!" sentinel.
 func parseDirective(body string, lineNo int) (directive, error) {
 	switch {
 	case strings.HasPrefix(body, "#"):
@@ -175,8 +174,6 @@ func Render(templateLines []string, variant string) ([]string, error) {
 	openForLine := 0
 	var onlyVariants map[string]bool
 	onlyLine := 0
-	// Stacked #!value directives waiting for their base line, plus the union of
-	// variants they claim (to reject double claims / fully-claimed base lines).
 	var values []pendingValue
 	claimed := map[string]bool{}
 
@@ -246,7 +243,6 @@ func Render(templateLines []string, variant string) ([]string, error) {
 			continue
 		}
 
-		// Content line.
 		switch {
 		case onlyVariants != nil:
 			include := onlyVariants[variant] && inScope()

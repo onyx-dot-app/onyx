@@ -21,7 +21,6 @@ document.addEventListener("DOMContentLoaded", function () {
   let domainManaged = false;
   let newTabManaged = false;
 
-  // Initialize theme based on system preference or stored value
   function initTheme() {
     chrome.storage.local.get(
       { [CHROME_SPECIFIC_STORAGE_KEYS.THEME]: null },
@@ -30,7 +29,6 @@ document.addEventListener("DOMContentLoaded", function () {
         if (storedTheme) {
           currentTheme = storedTheme;
         } else {
-          // Check system preference
           currentTheme = window.matchMedia("(prefers-color-scheme: light)")
             .matches
             ? "light"
@@ -94,7 +92,6 @@ document.addEventListener("DOMContentLoaded", function () {
     currentStep = step;
   }
 
-  // Validate domain input
   function validateDomain(domain) {
     if (!domain) return false;
     try {
@@ -140,7 +137,6 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     chrome.storage.local.set(values, () => {
-      // Open a new tab if they enabled the new tab feature, otherwise just close
       if (useOnyxAsDefault) {
         chrome.tabs.create({}, () => {
           window.close();
@@ -151,8 +147,6 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   }
 
-  // Lock controls that are set by policy. Unmanaged controls keep whatever
-  // the user has entered so far.
   async function applyManagedSettings() {
     const managed = await getManagedSettings();
     const managedDomain = managed[CHROME_SPECIFIC_STORAGE_KEYS.ONYX_DOMAIN];
@@ -174,7 +168,6 @@ document.addEventListener("DOMContentLoaded", function () {
     }
   }
 
-  // Load any existing values (in case user returns to this page)
   async function loadStoredValues() {
     const result = await chrome.storage.local.get({
       [CHROME_SPECIFIC_STORAGE_KEYS.ONYX_DOMAIN]: "",
@@ -212,7 +205,6 @@ document.addEventListener("DOMContentLoaded", function () {
     finishBtn.addEventListener("click", handleFinish);
   }
 
-  // Allow Enter key to proceed
   if (domainInput) {
     domainInput.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {

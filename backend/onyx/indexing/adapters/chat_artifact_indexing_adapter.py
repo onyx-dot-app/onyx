@@ -68,7 +68,7 @@ class ChatArtifactIndexingAdapter(IndexingBatchAdapter):
     ) -> Generator[BatchTransactionOpener, None, None]:
         """Lock the artifact row in one transaction that spans the write, so a
         delete or publish waits for the write. Every step runs in it."""
-        self.db_session.commit()  # ensure that we're not in a transaction
+        self.db_session.commit()
         with self.db_session.begin():
             try:
                 locked = lock_chat_artifact_for_indexing_nowait(
@@ -130,8 +130,6 @@ class ChatArtifactChunkEnricher(ChunkEnrichmentContext):
     ) -> None:
         self._access = access
         self._tenant_id = tenant_id
-        # Required by ChunkEnrichmentContext. Always empty: the write deletes
-        # every chunk of the document first, so no old count is needed.
         self.doc_id_to_previous_chunk_cnt: dict[str, int] = {}
         self.doc_id_to_new_chunk_cnt = doc_id_to_new_chunk_cnt
 

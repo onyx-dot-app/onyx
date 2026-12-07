@@ -21,8 +21,6 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# Directory the custom CA Secret/ConfigMap is mounted at; each key becomes a file.
-# Set by the Helm model-server templates when customCACerts is enabled.
 CUSTOM_CA_CERTS_DIR_ENV = "ONYX_CUSTOM_CA_CERTS_DIR"
 
 _MERGED_BUNDLE_NAME = "onyx-model-server-ca-bundle.crt"
@@ -78,9 +76,6 @@ def configure_trusted_ca_bundle() -> None:
         bundle_path = Path(tempfile.gettempdir()) / _MERGED_BUNDLE_NAME
         bundle_path.write_bytes(merged)
     except OSError:
-        # The operator explicitly configured custom CA roots. If we can't assemble
-        # the bundle, fail fast rather than boot into a state that passes health
-        # checks but silently can't verify TLS to their private-CA endpoints.
         logger.exception(
             "Failed to assemble the custom CA bundle from %s.",
             certs_dir_value,

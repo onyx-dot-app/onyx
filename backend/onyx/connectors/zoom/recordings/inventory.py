@@ -35,14 +35,8 @@ from onyx.utils.logger import setup_logger
 logger = setup_logger()
 
 _MAX_DOCUMENTS_PER_BATCH = 500
-# Bounds the ids remembered to skip a recording listed twice, at about 30 MB.
-# Past it a repeat listing costs one more access call, and nothing is lost.
 _MAX_REMEMBERED_IDS = 250_000
-# listing_windows runs a day past the end it is given, so 28 is the widest
-# trailing pass that still fits in one Zoom call per host.
 _TRAILING_WINDOW_DAYS = 28
-# Resolving a scope makes Zoom calls but produces no documents, so without this
-# a long list of meeting numbers would run past the prune's hour-long lock.
 _SCOPES_PER_HEARTBEAT = 25
 
 
@@ -89,17 +83,12 @@ def _slim_batches(
         yield proven
 
     hosts = _merged(scopes)
-    # The same walk serves pruning and the permission sync.
     job, consequence = (
         ("pruning", "delete every document it has indexed")
         if resolve_access is None
         else ("permission sync", "make every document it has indexed private")
     )
     if unrecognised and not hosts and not anchors:
-        # Zoom answers the same not-found for a user or session that was deleted
-        # and for one in another account, so a credential pointed at the wrong
-        # account makes everything look deleted and would wipe the connector.
-        # One recording Zoom did answer for proves the account is right.
         raise ConnectorValidationError(
             "Zoom recognised none of the hosts or sessions this connector names, "
             f"so {job} stopped rather than {consequence}. Either they were all "
@@ -207,8 +196,6 @@ def _slim_documents_for(
         if recording.type is not None
         else None
     )
-    # Warn once per code. The same recording comes round in every window of every
-    # prune, so warning per recording buries the log.
     if derived is None and str(recording.type) not in unrecognised_types:
         unrecognised_types.add(str(recording.type))
         logger.warning(

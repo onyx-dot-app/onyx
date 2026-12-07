@@ -1,6 +1,3 @@
-# The descriptions of the scheduled task tools that the model reads, for each
-# tool family (tools/tool_implementations/scheduled_tasks/shapes.py).
-
 _RUN_FACTS = (
     "Each run starts a new chat with the prompt, uses the default agent with "
     "the user's integrations, and shows its results on the task page, where "
@@ -98,8 +95,6 @@ AUTOMATIONS_UPDATE_DESCRIPTION = (
     "whose schedule has no more runs becomes finished. Each argument that you "
     "leave out keeps its value."
 )
-# The update takes the create's arguments; their descriptions are on
-# automations_create, which keeps each turn's tool definitions small.
 AUTOMATIONS_UPDATE_PROMPT_DESCRIPTION = "New prompt for each run."
 AUTOMATIONS_UPDATE_SCHEDULE_DESCRIPTION = (
     "New schedule, in the form that automations_create takes."

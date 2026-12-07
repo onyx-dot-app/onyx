@@ -1,9 +1,7 @@
-// Auto-applied to every test (node module manual mock); keychain semantics over an in-memory Map.
 import { jest } from "@jest/globals";
 
 const store = new Map<string, string>();
 
-// Readable sentinel; the mock ignores the options arg.
 export const WHEN_UNLOCKED_THIS_DEVICE_ONLY = "WHEN_UNLOCKED_THIS_DEVICE_ONLY";
 
 export const getItemAsync = jest.fn((key: string): Promise<string | null> =>
@@ -24,7 +22,6 @@ export const deleteItemAsync = jest.fn(
   },
 );
 
-// Test-only helper: wipe the in-memory keychain.
 export function __resetSecureStore(): void {
   store.clear();
 }

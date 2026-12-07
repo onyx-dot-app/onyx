@@ -80,7 +80,6 @@ def test_group_join_past_500_mb_lists_the_user_past_the_write_limit(
     for name in names:
         skill = SkillManager.create_custom(author, name=name, auto_enable=False)
         _set_size(skill.id, SKILL_RUNTIME_MAX_BYTES * 3 // 10)
-        # The group is empty, so the write check passes.
         client.patch(
             f"{API_SERVER_URL}/plugins/{skill.id}/share",
             json={
@@ -93,14 +92,12 @@ def test_group_join_past_500_mb_lists_the_user_past_the_write_limit(
         ).raise_for_status()
     assert member.id not in _over_limit(admin_user)
 
-    # A membership change is never refused.
     UserGroupManager.wait_for_sync(admin_user, [group])
     UserGroupManager.add_users(group, [member.id], admin_user)
 
     listed = _over_limit(admin_user)[member.id]
     assert listed["usage"]["bytes"] > SKILL_WRITE_MAX_BYTES
 
-    # Only admins who manage plugins read the list.
     response = client.get(
         f"{API_SERVER_URL}/plugins/users-over-limit", headers=member.headers
     )

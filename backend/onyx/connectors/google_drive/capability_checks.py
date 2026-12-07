@@ -120,36 +120,26 @@ _DOCS_API = "Google Docs API"
 
 _ID_FIELDS = "nextPageToken, files(id)"
 _SAMPLE_FIELDS = "nextPageToken, files(id, name, mimeType, size)"
-# Files sampled when a probe needs a file to download.
 _SAMPLE_FILES = 20
-# The download probe reads at most this much of a file.
 _MAX_PROBE_BYTES = 5 * 1024 * 1024
-# Users impersonated when a check probes listed users one by one.
 _MAX_PROBED_USERS = 25
-# Users read when a check needs the Workspace user list, as indexing reads it.
 _MAX_LISTED_USERS = 5000
 _ERROR_DETAIL_CHARS = 300
 _SHARED_DRIVE_FIELD = "shared_drive_urls"
-# The URL form of a shared drive or folder that the config fields take.
 _FOLDER_URL = "https://drive.google.com/drive/folders/{}"
 
 _SCOPE_REASONS = frozenset(
     {"insufficientPermissions", "ACCESS_TOKEN_SCOPE_INSUFFICIENT"}
 )
 _DOWNLOAD_BLOCKED_REASONS = frozenset({"cannotDownloadFile", "cannotExportFile"})
-# What Google's token endpoint says when the service account's key is deleted
-# or not the account's: the key, not domain-wide delegation, is the problem.
 _BAD_KEY_TEXTS = ("Invalid JWT Signature", "invalid_client")
 
 _WORKSPACE_USERS_CHECK_ID = "google_drive_workspace_users"
 _SHARED_DRIVES_CHECK_ID = "google_drive_shared_drives"
-# check_id to the checks it runs after, in run order. A listed check that does
-# not apply (another credential kind, a scope not in use) is left out.
 _DEPENDS_ON: dict[str, tuple[str, ...]] = {
     _WORKSPACE_USERS_CHECK_ID: ("google_drive_auth",),
     "google_drive_user_count": (_WORKSPACE_USERS_CHECK_ID,),
     "google_drive_directory_users": ("google_drive_auth",),
-    # Sign-in is listed too: Workspace users do not apply with selected users.
     "google_drive_specific_users": ("google_drive_auth", _WORKSPACE_USERS_CHECK_ID),
     "google_drive_configured_my_drives": (
         "google_drive_auth",
@@ -171,7 +161,6 @@ _DEPENDS_ON: dict[str, tuple[str, ...]] = {
         "google_drive_directory_admin",
     ),
 }
-# Checks that show on another check's row.
 _ROW_IDS: dict[str, str] = {
     "google_drive_user_count": _WORKSPACE_USERS_CHECK_ID,
     "google_drive_directory_users": _WORKSPACE_USERS_CHECK_ID,
@@ -310,7 +299,6 @@ def _raise_google_error(
                 ),
             ) from e
         if any(text in message for text in _BAD_KEY_TEXTS):
-            # A deleted or wrong key, not a delegation problem.
             raise CredentialInvalidError(
                 f"Google refused the service account's key ({_detail(e)}). Upload "
                 "a new JSON key for the service account.",
@@ -384,8 +372,6 @@ def _raise_google_error(
                 description=denied_row.description if denied_row else None,
             ) from e
         if e.status_code == 404:
-            # A 404 is what the check asked for not existing: a clear failure,
-            # not an unexpected answer.
             raise ConnectorValidationError(
                 f"{not_found or 'Google found nothing at the requested ID'} "
                 "(HTTP 404).",
@@ -406,8 +392,6 @@ def _raise_google_error(
             ),
         ) from e
     except PermissionError as e:
-        # get_google_creds: an invalid key, an unknown credential shape, or an
-        # OAuth token that no longer refreshes.
         raise CredentialInvalidError(
             f"Google rejected the credential: {_detail(e)}",
             summary="Google no longer accepts the account",
@@ -717,7 +701,6 @@ def _impersonation_failures(
                         ),
                     ),
                 )
-            # Indexing skips a user without Drive the same way.
             failures.append(f"{email} (has no Google Drive access)")
     return failures
 
@@ -862,8 +845,6 @@ class _SharedDrivesCheck(_GoogleDriveCheck):
             )
         if first_drive is not None:
             return CheckOutput(summary="Shared drives visible")
-        # Not FAILED: the domain can have no shared drive yet, and the indexed
-        # users can see selected drives that the primary admin does not.
         return CheckOutput(
             summary="No shared drives visible",
             advisories=[
@@ -976,7 +957,6 @@ class _ConfiguredSharedDrivesCheck(_GoogleDriveCheck):
                 elif found[1].get("mimeType") != DRIVE_FOLDER_TYPE:
                     not_folders.append(drive_id)
         if not_folders:
-            # The crawl lists the children of the id, so a file indexes nothing.
             raise ConnectorValidationError(
                 "These IDs are files, not shared drives or folders, so Onyx "
                 f"indexes nothing from them: {', '.join(not_folders)}.",
@@ -1064,7 +1044,6 @@ class _ConfiguredFoldersCheck(_GoogleDriveCheck):
             listed: bool = False
             for folder_id in folder_ids:
                 if folder_id in visible_drives:
-                    # The connector drops a drive id from the folders.
                     if folder_id not in requested_drives:
                         raise ConnectorValidationError(
                             f"Onyx cannot index the folder {folder_id}: it is a "
@@ -1096,7 +1075,6 @@ class _ConfiguredFoldersCheck(_GoogleDriveCheck):
                         ),
                     )
                 if not listed:
-                    # The crawl lists each folder's children as its viewer.
                     next(
                         ops.list_files(
                             variant=DriveCorpus.ALL_DRIVES,
@@ -1596,7 +1574,6 @@ class _ContentReadCheck(_GoogleDriveCheck):
                     size_threshold=_MAX_PROBE_BYTES,
                 )
         except ExportSizeThresholdExceeded:
-            # The download started, so the credential can read the file.
             return
         except GoogleDriveHttpError as e:
             if _DOWNLOAD_BLOCKED_REASONS.intersection(e.reasons):
@@ -1711,19 +1688,11 @@ def build_google_drive_indexing_checks() -> list[CapabilityCheck]:
     ]
 
 
-# Permission sync. The EE registry registers these checks. Doc sync re-lists
-# the files with their permissions and reads the permissions Drive gives only
-# by id (shared drive files, folders). Group sync reads the Workspace
-# directory (users, groups and their members), the members of each shared
-# drive, and the permissions of each folder. Both kinds of credential need a
-# primary admin who is a Workspace admin.
-
 _PERMISSION_SAMPLE_FIELDS = (
     "nextPageToken, files(id, name, permissionIds, "
     "permissions(id, emailAddress, type, domain))"
 )
 _PERMISSION_FIELDS = "permissions(id, emailAddress, type),nextPageToken"
-# Permission reads the file check makes before it gives up.
 _MAX_PERMISSION_READS = 3
 _DIRECTORY_HINT = (
     "Make the primary admin a Google Workspace admin. Service account: give it "
@@ -2115,7 +2084,6 @@ class _FolderPermissionsCheck(_GoogleDriveCheck):
             ),
         ):
             auth: GoogleDriveAuth = ops.authenticate()
-            # The sync ends the listing quietly on a denial; the check reports it.
             folder: GoogleDriveFileType | None = next(
                 ops.list_folders_with_permissions(
                     user_email=auth.primary_admin_email, continue_on_404_or_403=False

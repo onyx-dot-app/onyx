@@ -69,7 +69,6 @@ from onyx.tracing.flows import LLMFlow
 from tests.unit.onyx.agents.fakes import FakeModelClient
 
 CALL = ToolCall(id="send-call", name="send_email", arguments={"to": "team"})
-# The integration of the call's action, which the card names.
 APP_NAME = "Mail"
 
 
@@ -121,9 +120,7 @@ def _saved(
     ("saved", "ends"),
     [
         (_saved(ApprovalDecision.REJECTED, ApprovalDecidedVia.POLICY), "disabled"),
-        # The request's row was deleted with its tool's server.
         (None, "disabled"),
-        # The request ended undecided, which no resume answers.
         (_saved(ApprovalDecision.EXPIRED), "disabled"),
     ],
 )
@@ -185,7 +182,6 @@ def test_a_program_call_that_ends_without_a_decision_reports_how(
         run.cancel()
         assert run.wait_for_idle(5)
 
-    # The program's call waits and ends inside the program's card.
     approval = [
         packet
         for packet in live
@@ -282,7 +278,6 @@ _REQUEST = ToolApprovalRequest(
         ),
         (_saved(ApprovalDecision.REJECTED, ApprovalDecidedVia.USER), "rejected"),
         (_saved(ApprovalDecision.REJECTED, ApprovalDecidedVia.POLICY), "disabled"),
-        # The call stopped waiting, or the response ended while it waited.
         (_saved(ApprovalDecision.EXPIRED), "cancelled"),
     ],
     ids=["approved", "approved_for_chat", "rejected", "disabled", "withdrawn"],
@@ -382,7 +377,6 @@ def test_a_non_streaming_response_returns_the_requests_that_wait() -> None:
             user_message_id=None, reserved_assistant_message_id=1, mentions=[]
         )
         yield request(approval_ids[0])
-        # A program's request that ended when its program stopped.
         yield request(ended)
         yield Packet(
             placement=Placement(turn_index=0),

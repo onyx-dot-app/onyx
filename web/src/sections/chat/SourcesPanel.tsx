@@ -29,14 +29,12 @@ import { documentIcon, isWebResult } from "@/refresh-components/WebResultIcon";
 
 const UPDATED_OPTIONS: TimeFilter[] = ["day", "week", "month", "year"];
 
-// The connectors a document came from; web results count as one
 function documentSources(document: OnyxDocument): ValidSources[] {
   return isWebResult(document)
     ? [ValidSources.Web]
     : getDocumentSourceTypes(document);
 }
 
-// Up to three of the connector's metadata entries, as the connector names them
 const SHOWN_METADATA = 3;
 
 function documentMetadata(document: OnyxDocument): string[] {
@@ -45,7 +43,6 @@ function documentMetadata(document: OnyxDocument): string[] {
     .map(([key, value]) => `${key}: ${[value].flat().join(", ")}`);
 }
 
-// The row's title: the document's name, else its ID
 function documentTitle(document: OnyxDocument): string {
   return document.semantic_identifier || document.document_id;
 }
@@ -58,7 +55,6 @@ function documentOrigin(document: OnyxDocument): string {
   ).displayName;
 }
 
-// The row's details line: the connector or site, the age and the metadata
 function documentDetails(document: OnyxDocument, locale: string): string {
   return [
     documentOrigin(document),
@@ -71,12 +67,10 @@ function documentDetails(document: OnyxDocument, locale: string): string {
 
 interface SourceRowProps {
   document: OnyxDocument;
-  // The details line, which the search matches too
   details: string | RichStr;
   onPresent: (document: MinimalOnyxDocument) => void;
 }
 
-// Memoized: the panel renders again as answers stream
 const SourceRow = memo(function SourceRow({
   document,
   details,
@@ -87,7 +81,6 @@ const SourceRow = memo(function SourceRow({
       icon={documentIcon(document)}
       title={documentTitle(document)}
       titleMaxLines={2}
-      // Plain text, so an address or URL in it is no link inside the button
       description={details}
       onClick={() => openDocument(document, onPresent)}
     />
@@ -114,10 +107,7 @@ function SourcesSection({ title, children }: SourcesSectionProps) {
 
 interface SourcesPanelProps {
   setPresentingDocument: (document: MinimalOnyxDocument) => void;
-  // The element ID that the toolbar's Sources button controls, where no
-  // panel tab carries it
   id?: string;
-  // Without it, the panel's host draws its frame and close button
   onClose?: () => void;
 }
 
@@ -152,7 +142,6 @@ export const SourcesPanel = memo(function SourcesPanel({
       }),
       others: [...byId.values()].filter((d) => !citedIds.has(d.document_id)),
     };
-    // Packets stream into the same array, so their count marks a change
   }, [answer?.documents, answer?.packets, packetCount]);
 
   const filters = useCurrentSourcesFilters();
@@ -165,7 +154,6 @@ export const SourcesPanel = memo(function SourcesPanel({
     () => [...new Set([...cited, ...others].flatMap(documentSources))],
     [cited, others]
   );
-  // Only this answer's connectors filter it
   const sources = new Set<string>(
     filters.connectors.filter((connector) =>
       available.some((source) => source === connector)
@@ -174,7 +162,6 @@ export const SourcesPanel = memo(function SourcesPanel({
   const [onlySource] = available.filter((source) => sources.has(source));
   const singleSource = sources.size === 1 ? onlySource : undefined;
   const cutoff = time ? getTimeFilterDate(time) : null;
-  // One details line per document and render, for its row and the search
   const details = new Map(
     [...cited, ...others].map((document) => [
       document.document_id,

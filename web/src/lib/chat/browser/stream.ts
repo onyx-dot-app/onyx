@@ -21,12 +21,9 @@ import type {
   BrowserViewport,
 } from "@/lib/chat/browser/types";
 
-// Close codes of the api_server's websocket route
 const BROWSER_CLOSE_FORBIDDEN = 4403;
 const BROWSER_CLOSE_NOT_FOUND = 4404;
 const BROWSER_CLOSE_UNAVAILABLE = 4503;
-// A refused handshake, such as for a signed-out user, closes with 1006 and
-// no code of its own, so the client stops after this many in a row
 const MAX_REFUSED_CONNECTS = 6;
 
 // The tool whose start opens the Browser tab
@@ -114,7 +111,6 @@ export function browserStreamUrl(
   )}/browser/ws${search}`;
 }
 
-// The service's limit on one `text` message, in UTF-16 units
 const BROWSER_TEXT_MAX = 10_000;
 
 /** Text in `text` messages the service accepts, without a split surrogate pair. */
@@ -150,10 +146,6 @@ export function browserModifiers(event: {
 export function reconnectDelayMs(failures: number): number {
   return Math.min(500 * 2 ** failures, 10_000);
 }
-
-// ---------------------------------------------------------------------------
-// Message parsing
-// ---------------------------------------------------------------------------
 
 function isFiniteNumber(value: JsonValue | undefined): value is number {
   return typeof value === "number" && Number.isFinite(value);
@@ -291,10 +283,6 @@ export function parseBrowserServerMessage(
   }
 }
 
-// ---------------------------------------------------------------------------
-// Coordinates
-// ---------------------------------------------------------------------------
-
 interface Size {
   width: number;
   height: number;
@@ -375,7 +363,6 @@ export function wheelDeltaUnit(
   deltaMode: number,
   viewportHeight: number
 ): number {
-  // WheelEvent.DOM_DELTA_LINE and DOM_DELTA_PAGE
   if (deltaMode === 1) return WHEEL_LINE_PX;
   if (deltaMode === 2) return viewportHeight;
   return 1;
@@ -432,10 +419,6 @@ export function historyDeltaOf(button: number): -1 | 1 | null {
   return button === 3 ? -1 : button === 4 ? 1 : null;
 }
 
-// ---------------------------------------------------------------------------
-// Stream client
-// ---------------------------------------------------------------------------
-
 /** The socket's state; the viewer adds `starting` and `live` from messages. */
 export type BrowserSocketState =
   | "connecting"
@@ -451,20 +434,17 @@ interface BrowserStreamEvents {
 }
 
 export interface BrowserStreamClient {
-  // Sends a message; false when the socket is not open
   send: (message: BrowserViewerMessage) => boolean;
   stop: () => void;
 }
 
 interface BrowserStreamOptions {
-  // Each connect's URL, as a one-use token in it is good for one connect
   url: () => Promise<string>;
   events: BrowserStreamEvents;
   createSocket?: (url: string) => WebSocket;
 }
 
 const ACK_MESSAGE = JSON.stringify({ type: "ack" });
-// WebSocket.OPEN
 const SOCKET_OPEN = 1;
 
 /**
@@ -483,7 +463,6 @@ export function createBrowserStreamClient({
   let failures = 0;
   let refusals = 0;
 
-  // A connect that did not open; true when the connects stop
   const refused = () => {
     if (++refusals < MAX_REFUSED_CONNECTS) return false;
     stopped = true;
@@ -574,7 +553,6 @@ export function createBrowserStreamClient({
   };
 }
 
-// A resumed view lists its pages soon after it connects
 const RESUME_TIMEOUT_MS = 15_000;
 
 /**
@@ -624,13 +602,8 @@ export async function countRunningBrowserPages(
   });
 }
 
-// ---------------------------------------------------------------------------
-// Frame painter
-// ---------------------------------------------------------------------------
-
 interface BrowserFramePainter {
   paint: (jpeg: ArrayBuffer) => void;
-  // Blanks the canvas and drops the frames still on their way to it
   clear: () => void;
   stop: () => void;
 }

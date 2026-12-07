@@ -70,7 +70,6 @@ def test_reindex_pull_request_and_issue(
 
     assert failed_ids == []
     assert sorted(d.id for d in docs) == sorted([pr.html_url, issue.html_url])
-    # One repository read serves both targets.
     assert mock_source_operations.get_repository.call_count == 1
 
 
@@ -150,8 +149,6 @@ def test_reindex_skips_private_user_repo_without_repo_list(
     create_repo: Callable[..., GitHubRepository],
     create_pr: Callable[..., GitHubPullRequest],
 ) -> None:
-    # The crawl lists a user's repositories through an endpoint that returns
-    # only public ones.
     mock_source_operations.get_repository.return_value = create_repo().model_copy(
         update={"private": True, "visibility": "private", "organization": None}
     )
@@ -184,7 +181,6 @@ def test_reindex_files_apply_the_crawl_file_filters(
         f"{_REPO_URL}/blob/main/docs/huge.md",
         f"{_REPO_URL}/blob/main/node_modules/pkg/README.md",
         f"{_REPO_URL}/blob/main/src/main.py",
-        # Not the indexed branch.
         f"{_REPO_URL}/blob/feature/docs/guide.md",
     ]
     connector = build_github_connector(include_files=True)
@@ -209,26 +205,19 @@ def _file_content(
 @pytest.mark.parametrize(
     "doc_id",
     [
-        # Dot segments that the HTTP client resolves into another repository.
         f"{_REPO_URL}/blob/main/x/../../../../test-org/private-repo/contents/README.md",
         f"{_REPO_URL}/blob/main/./README.md",
-        # Escaped dot segments.
         f"{_REPO_URL}/blob/main/x/%2e%2e/%2E%2E/README.md",
-        # An escaped denylisted segment.
         f"{_REPO_URL}/blob/main/node%5Fmodules/pkg/README.md",
-        # Empty segments.
         f"{_REPO_URL}/blob/main/docs//README.md",
         f"{_REPO_URL}/blob/main/docs/README.md/",
-        # Backslash and control characters.
         f"{_REPO_URL}/blob/main/docs\\..\\README.md",
         f"{_REPO_URL}/blob/main/docs/READ\nME.md",
         # Unsafe owner or repository names.
         "https://github.com/test-org/../private-repo/pull/1",
         "https://github.com/test-org/test%2Drepo/issues/1",
-        # A query or fragment on a pull request or issue id.
         f"{_REPO_URL}/pull/1?x=1",
         f"{_REPO_URL}/issues/1#issuecomment-1",
-        # Traversal after a '#' or '?', which urlparse would hide.
         f"{_REPO_URL}/blob/main/docs/a#/../../../other/README.md",
         f"{_REPO_URL}/blob/main/docs/a?/../../README.md",
     ],
@@ -260,7 +249,6 @@ def test_reindex_keeps_url_characters_in_file_name(
     create_repo: Callable[..., GitHubRepository],
     path: str,
 ) -> None:
-    # The crawl writes tree paths unescaped, so an id may hold '%', '#' or '?'.
     mock_source_operations.get_repository.return_value = create_repo()
     mock_source_operations.get_file_content.return_value = _file_content(path, b"x")
     doc_id = f"{_REPO_URL}/blob/main/{path}"
@@ -285,7 +273,6 @@ def test_reindex_file_stop_errors_end_the_run(
     create_repo: Callable[..., GitHubRepository],
     error: GitHubApiError,
 ) -> None:
-    # The repository read succeeds; the file read then fails for the run.
     mock_source_operations.get_repository.return_value = create_repo()
     mock_source_operations.get_file_content.side_effect = error
     targets = [
@@ -299,8 +286,6 @@ def test_reindex_file_stop_errors_end_the_run(
     ):
         _run(build_github_connector(include_files=True), targets)
 
-    # The run stops at the first file. A rate limit makes one call and five
-    # retries for that file only.
     expected_calls = 6 if isinstance(error, GitHubRateLimitError) else 1
     assert mock_source_operations.get_file_content.call_count == expected_calls
 

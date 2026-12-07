@@ -20,11 +20,9 @@ from onyx.tools.tool_name import sanitize_tool_name
 if TYPE_CHECKING:
     from onyx.llm.interfaces import LLMConfig
 
-# Specifically for OpenAI models, this prefix needs to be in place for the model to output markdown and correct styling
 CODE_BLOCK_MARKDOWN = "Formatting re-enabled. "
 
 
-# Tool call structures
 class RequestFunctionCall(BaseModel):
     """Complete function call sent in conversation history."""
 
@@ -38,16 +36,8 @@ class ToolCall(BaseModel):
     function: RequestFunctionCall
 
 
-# Message types
-
-
-# Base class for all cacheable messages
 class CacheableMessage(BaseModel):
-    # Some providers support prompt caching controls at the message level (passed through via LiteLLM).
     cache_control: dict[str, JsonValue] | None = None
-    # Where a provider that places its own markers (OpenAI's
-    # prompt_cache_breakpoint) ends a cached prefix. Excluded from model_dump;
-    # the LiteLLM wrapper carries it on the serialized message.
     cache_breakpoint: bool = Field(default=False, exclude=True)
 
 
@@ -79,9 +69,7 @@ class AssistantMessage(CacheableMessage):
     role: Literal["assistant"] = "assistant"
     content: str | None = None
     tool_calls: list[ToolCall] | None = None
-    # Anthropic signed thinking; replayed through `thinking_blocks`.
     thinking_blocks: list[AnyThinkingBlock] | None = None
-    # OpenAI reasoning items; replayed through the responses bridge.
     reasoning_items: list[ReasoningItem] | None = None
 
 
@@ -91,7 +79,6 @@ class ToolMessage(CacheableMessage):
     tool_call_id: str
 
 
-# Union type for all OpenAI Chat Completions messages
 ChatCompletionMessage = SystemMessage | UserMessage | AssistantMessage | ToolMessage
 
 
@@ -104,9 +91,6 @@ def cacheable_message_count(messages: Sequence[app.Message]) -> int:
     )
 
 
-# custom_config keys that hold credentials: a name segment such as key, token
-# or credentials (api_key, AWS_SECRET_ACCESS_KEY, vertex_credentials), not a
-# routing key that only contains one (portkey_api_mode).
 _CREDENTIAL_CONFIG_KEY = re.compile(
     r"(^|_)(key|secret|token|credentials?|password)(_|$)", re.IGNORECASE
 )
@@ -132,8 +116,6 @@ def prompt_cache_digest(request: app.GenerationRequest, config: LLMConfig) -> st
     )
     payload = json.dumps(
         [
-            # Every setting that shapes the provider request, without
-            # credentials and the settings that do not key the cache.
             config.model_dump(
                 mode="json",
                 exclude={"api_key", "custom_config", "temperature", "max_input_tokens"},
@@ -144,7 +126,6 @@ def prompt_cache_digest(request: app.GenerationRequest, config: LLMConfig) -> st
                 if not _CREDENTIAL_CONFIG_KEY.search(key)
             },
             request.system_prompt,
-            # Identities are not sent to the provider.
             [message.model_dump(mode="json", exclude={"id"}) for message in head],
             [tool.model_dump(mode="json") for tool in request.tools],
             sorted(request.allowed_tool_names)
@@ -298,7 +279,6 @@ def cache_split_stats(
     """Describe the serialized prefix using already resolved image/token estimates."""
     stats = {
         "cacheable_prefix_msgs": str(prefix_length),
-        # Counts prepared messages, including notices added during image selection.
         "history_msgs": str(len(request.messages) + bool(request.system_prompt)),
     }
     prefix_tokens = 0
@@ -314,7 +294,6 @@ def cache_split_stats(
             or isinstance(message, app.AssistantMessage)
             and any(not isinstance(part, app.TextContent) for part in message.content)
         ):
-            # A text-only estimate would hide image, reasoning, or tool-call costs.
             return stats
         prefix_tokens += (
             message.estimated_tokens

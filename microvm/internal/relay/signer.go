@@ -66,7 +66,6 @@ type tokenHeader struct {
 	Kid string `json:"kid"`
 }
 
-// Field order matches the shared test vectors.
 type tokenClaims struct {
 	Sub  string `json:"sub"`
 	Gen  uint64 `json:"gen"`

@@ -195,16 +195,9 @@ def run_capability_checks_task(
     connector_id: int | None,
     connector_specific_config: dict[str, Any] | None,
     tenant_id: str | None,
-    # Serialized UUID; None only for tasks enqueued before the fence deployed,
-    # whose terminal writes then match only their own pre-migration NULL marks.
     run_id: str | None = None,
-    # What started the run. Defaults to MANUAL for tasks enqueued before this
-    # argument existed.
     trigger: str = CapabilityCheckTrigger.MANUAL.value,
-    # The pair's access type, for a run started before the pair exists.
     access_type: str | None = None,
-    # Limits the run to these checks; ``prior_results`` hold the results of
-    # the others, which the stored report includes.
     check_ids: list[str] | None = None,
     prior_results: list[dict[str, Any]] | None = None,
 ) -> None:
@@ -219,14 +212,9 @@ def run_capability_checks_task(
     parsed_run_id = UUID(run_id) if run_id is not None else None
     parsed_trigger = CapabilityCheckTrigger(trigger)
     try:
-        # Setup reads use a short-lived session: the probes below can run for
-        # hours, and an open transaction would hold its connection and read
-        # locks for the whole run. ``credential`` stays readable after the close
-        # because its columns are already loaded.
         with get_session_with_current_tenant() as db_session:
             credential = fetch_credential_by_id(credential_id, db_session)
             if credential is None:
-                # Deleted since the trigger; its report rows cascaded with it.
                 task_logger.info(
                     f"Skipping capability checks for deleted credential "
                     f"{credential_id} (tenant {tenant_id})."
@@ -237,14 +225,10 @@ def run_capability_checks_task(
                 AccessType(access_type) if access_type is not None else None
             )
             config = connector_specific_config
-            # A family credential can serve connectors of other sources, so a
-            # connector-scoped run checks the connector's source.
             source = credential.source
             if connector_id is not None:
                 connector = fetch_connector_by_id(connector_id, db_session)
                 if connector is None:
-                    # Deleted since the trigger; its report row cascaded with
-                    # it.
                     task_logger.info(
                         f"Skipping capability checks for deleted connector "
                         f"{connector_id} (tenant {tenant_id})."
@@ -254,15 +238,11 @@ def run_capability_checks_task(
                 source = connector.source
                 if config is None:
                     config = connector.connector_specific_config
-                # Checks outside the pair's access type are skipped as not
-                # applicable. A run before the pair exists runs them all.
                 cc_pair = get_connector_credential_pair(
                     db_session, connector_id, credential_id
                 )
                 if cc_pair is not None and parsed_access_type is None:
                     parsed_access_type = cc_pair.access_type
-        # A run of the checks creation left unfinished first waits for the
-        # ones a draft run of the same form is still running.
         awaited_results: list[CapabilityCheckResult] = []
         run_check_ids = check_ids
         if check_ids is not None:
@@ -340,7 +320,6 @@ def run_capability_checks_task(
                 ),
                 run_id=parsed_run_id,
             )
-            # The accessors leave the transaction to the caller.
             db_session.commit()
         if completed_row is None:
             task_logger.info(
@@ -355,9 +334,6 @@ def run_capability_checks_task(
             f"{tenant_id})."
         )
     except Exception as e:
-        # The worker is alive, so record the failure now: without this the scope
-        # would read RUNNING until its deadline passes. Hard kills still rely
-        # on the deadline.
         with get_session_with_current_tenant() as db_session:
             mark_capability_run_failed(
                 db_session,
@@ -407,9 +383,6 @@ def run_draft_capability_checks_task(
             )
         ) is not None:
             next_check.state = DraftCheckStateKind.RUNNING
-        # Checks run side by side, so the lease covers the longest hang guard
-        # of the checks without a result, plus the guard of a connector
-        # instantiation that can run before them.
         if unfinished := [
             timeout_by_check_id[c.check_id]
             for c in pending
@@ -438,22 +411,14 @@ def run_draft_capability_checks_task(
         save_draft_run(run)
 
     try:
-        # Inside the try, so a failure here marks the run FAILED_TO_RUN rather
-        # than leaving it RUNNING until its lease runs out.
         registered_checks = get_capability_checks(snapshot.source)
         checks_by_id = {check.check_id: check for check in registered_checks}
         pending = pending_in_run_order(snapshot, registered_checks, run.first_check_id)
-        # A check an older run of this draft is still running lands in the
-        # cache, so this run waits for that result, last, instead of running
-        # the check again. Only a check no other pending check needs, so the
-        # dependency order holds.
         needed = {
             dependency
             for check in pending
             for dependency in checks_by_id[check.check_id].dependency_ids
         }
-        # A cached result may predate that run (a forced rerun skips the cache
-        # without clearing it), so a check with one runs here instead.
         adopted = [
             check
             for check in pending
@@ -490,8 +455,6 @@ def run_draft_capability_checks_task(
             snapshot.status = DraftRunStatus.FAILED_TO_RUN
             save_draft_run(run)
             return
-        # A validation of the same form waits for these results instead of
-        # running the checks again.
         mark_draft_results_in_flight(pending_result_keys, DRAFT_RUN_TTL_SECONDS)
         mark_next_running()
         save_draft_run(run)
@@ -519,12 +482,9 @@ def run_draft_capability_checks_task(
             check.check_id for check in pending if check.check_id not in adopted_ids
         ):
             run_checks(own_ids)
-        # The older run's results; a check whose result does not come (that
-        # run stopped first) runs here after all.
         not_adopted: list[str] = []
         for check_state in adopted:
             check = checks_by_id[check_state.check_id]
-            # The waits run one after another, so the lease covers each.
             run.renew_lease(
                 timeout_by_check_id[check.check_id]
                 + min(CAPABILITY_CHECK_TIMEOUT_SECONDS, DRAFT_CHECK_TIMEOUT_SECONDS)
@@ -557,7 +517,6 @@ def run_draft_capability_checks_task(
         save_draft_run(run)
         raise
     finally:
-        # A check the run did not finish is not coming.
         for result_key in pending_result_keys:
             clear_draft_result_in_flight(result_key)
 
@@ -587,7 +546,6 @@ def check_for_stale_capability_runs(
                     f"Retired {retired} stale capability run(s) for source "
                     f"{source.value} to FAILED_TO_RUN (tenant {tenant_id})."
                 )
-        # The accessors leave the transaction to the caller.
         db_session.commit()
 
 
@@ -650,9 +608,7 @@ def check_for_scheduled_capability_checks(
                 )
 
 
-# Far longer than any form session: a draft is changed on every edit.
 DRAFT_CREDENTIAL_MAX_AGE = timedelta(days=7)
-# How long a finished connector check run stays in the run history.
 CHECK_RUN_RETENTION = timedelta(days=90)
 
 

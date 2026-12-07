@@ -36,7 +36,6 @@ func TestCreateCCPairRequest(t *testing.T) {
 	if _, ok := body["groups"]; !ok {
 		t.Error("groups must be present in the request body")
 	}
-	// data_access is new in Onyx v5.0, so an unset value stays off the wire.
 	if _, ok := body["data_access"]; ok {
 		t.Error("data_access must be omitted when unset")
 	}

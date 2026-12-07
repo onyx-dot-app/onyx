@@ -77,7 +77,6 @@ func TestSliceCgroupDir(t *testing.T) {
 
 func TestSliceRoom(t *testing.T) {
 	stat := "anon 100\nfile 3221225472\nactive_file 1073741824\ninactive_file 2147483648\nshmem 0\n"
-	// 10 GiB limit, 7 GiB in use of which 3 GiB is page cache: 6 GiB left.
 	room, limited, err := sliceRoom("10737418240\n", "7516192768\n", stat)
 	if err != nil || !limited || room != 6<<10 {
 		t.Fatalf("room %d limited %v err %v", room, limited, err)
@@ -85,7 +84,6 @@ func TestSliceRoom(t *testing.T) {
 	if _, limited, err := sliceRoom("max\n", "1", stat); err != nil || limited {
 		t.Fatalf("no limit: limited %v err %v", limited, err)
 	}
-	// Over the limit (the kernel is reclaiming): no room.
 	if room, limited, err := sliceRoom("1073741824", "8589934592", stat); err != nil || !limited || room != 0 {
 		t.Fatalf("over the limit: room %d limited %v err %v", room, limited, err)
 	}
@@ -113,7 +111,6 @@ func TestSliceFiles(t *testing.T) {
 	if n, err := s.SliceOOMKills(); err != nil || n != 2 {
 		t.Fatalf("oom kills %d %v", n, err)
 	}
-	// Another missing file fails closed.
 	partial := filepath.Join(dir, "partial.slice")
 	if err := os.MkdirAll(partial, 0o700); err != nil {
 		t.Fatal(err)
@@ -125,7 +122,6 @@ func TestSliceFiles(t *testing.T) {
 		t.Fatal("a slice without memory.current read as fine")
 	}
 	missing := filepath.Join(dir, "not-started.slice")
-	// Before the first VM scope, the room is the limit that the agent set.
 	if room, limited, err := (Stats{SliceDir: missing, SliceLimitBytes: 8 << 30}).SliceRoomMiB(); err != nil || !limited || room != 8<<10 {
 		t.Fatalf("no cgroup yet: room %d limited %v err %v", room, limited, err)
 	}

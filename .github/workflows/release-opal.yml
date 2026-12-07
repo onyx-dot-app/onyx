@@ -8,12 +8,6 @@ on:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    # Pin Node by image digest. The container ships with Node baked in, so npm publish
-    # and its OIDC trusted-publishing flow work without any toolcache restore —
-    # mitigates zizmor's cache-poisoning class of finding at the source rather than
-    # suppressing it. Bumping Node = bump the digest. Use the slim Debian 13 image
-    # the web and sandbox images pin: the full image carries hundreds of OS
-    # packages that the nightly CVE scan flags.
     container:
       image: node:24-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4
     environment:
@@ -30,7 +24,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # setup-bun extracts the bun zip with `unzip`, which the slim image lacks.
       - name: Install unzip
         run: apt-get update && apt-get install -y --no-install-recommends unzip
 
@@ -47,12 +40,6 @@ jobs:
         run: bun install --frozen-lockfile
         working-directory: web
 
-      # The repo keeps web/lib/opal/package.json at 0.0.0; the opal/v* tag is the
-      # source of truth. Stamp the version from the tag here — after the frozen
-      # install (which expects the committed 0.0.0) and before build/publish.
-      # `npm pkg set` edits package.json only; `npm version` reifies the tree via
-      # arborist, which crashes (null Link.matches) on the bun-installed
-      # node_modules with the file:../shared link.
       - name: Set version from tag
         run: |
           TAG_VERSION="${GITHUB_REF_NAME#opal/v}"

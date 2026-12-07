@@ -55,27 +55,14 @@ from onyx.utils.fleet_telemetry import (
 from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
 from shared_configs.configs import MULTI_TENANT
 
-# The first run reads one hour back. After a long pause, a run reads one day back.
 _FIRST_WINDOW: timedelta = timedelta(hours=1)
 _MAX_WINDOW: timedelta = timedelta(days=1)
-# Each run reads the last minutes of the previous run again, for rows that
-# committed late. Their event IDs repeat, so the service drops the copies.
 _OVERLAP: timedelta = timedelta(minutes=5)
-# Each connector, signup domain, the license, and the user count goes out when it
-# changes, and again six hours after its own last send. The fleet service relies
-# on that bound to tell a deleted connector from a quiet one.
 _INVENTORY_SECONDS: int = 6 * 3600
-# Where the next run starts reading.
 _CURSOR_KEY: str = "fleet_telemetry_cursor"
-# Each inventory item's fingerprint and last send time.
 _INVENTORY_ITEMS_KEY: str = "fleet_telemetry_inventory_items"
 _CACHE_SECONDS: int = 7 * 24 * 3600
-# Finished attempts and jobs that ended longer ago are not sent. The service rejects
-# attempt and job events more than 190 days old, also when it processes them days
-# after receipt, and it deletes their states after six months. Do not raise this
-# toward either.
 _FINISHED_HORIZON: timedelta = timedelta(days=180)
-# Connector configuration lists that select what to index. Only their sizes leave.
 _SELECTION_LISTS: tuple[str, ...] = (
     "folder_ids",
     "folder_paths",
@@ -116,16 +103,9 @@ _ERROR_STAGES: dict[str, str] = {
     "index_write": "write",
     "parse": "prepare",
 }
-# Usage and setup counts go out about once an hour. Cloud runs a pass for each
-# tenant, so each tenant's first read waits a random part of the hour, and each
-# later read a random part of the jitter, to spread them out.
 _USAGE_SECONDS: float = 3600
 _USAGE_JITTER_SECONDS: float = 600
 _USAGE_DUE_KEY: str = "fleet_telemetry_usage_due"
-# The weekly history goes out a few weeks per read, with a random gap between
-# reads, from the first question to the last completed week. About every 30 days
-# it starts again from the first week, so a lost or changed week is corrected.
-# The service replaces each week, so sending a week again never adds to it.
 _HISTORY_KEY: str = "fleet_telemetry_usage_history"
 _HISTORY_WEEKS_PER_READ: int = 4
 _HISTORY_GAP_SECONDS: tuple[float, float] = (600, 1800)
@@ -136,7 +116,6 @@ _HISTORY_CACHE_SECONDS: int = 2 * int(_HISTORY_REFRESH.total_seconds())
 # Onyx chat history cannot start earlier. Bounds the weeks a wrong clock can add.
 _EARLIEST_WEEK: date = date(2023, 1, 2)
 _LLM_PROVIDER_TYPES: frozenset[str] = frozenset(name.value for name in LlmProviderNames)
-# A public DNS name. Addresses, single labels, and paths do not match.
 _EMAIL_DOMAIN: re.Pattern[str] = re.compile(
     r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?\Z"
 )
@@ -175,7 +154,6 @@ def _is_count(value: object) -> TypeIs[int | float]:
     )
 
 
-# Seconds between a pair's doc permission syncs and between its group syncs.
 SyncCadences = tuple[int | None, int | None]
 
 
@@ -197,8 +175,6 @@ def permission_sync_cadence_reader() -> Callable[[dict[str, Any]], SyncCadences]
         "onyx.external_permissions.sync_params", "external_group_sync_seconds"
     )
 
-    # The doc sync scheduler stretches its period by this runtime setting. Read
-    # once per pass, and only where a permission-synced pair's doc sync can run.
     @lru_cache(maxsize=1)
     def doc_multiplier() -> int:
         return int(OnyxRuntime.get_doc_permission_sync_multiplier())
@@ -254,8 +230,6 @@ def connector_data(row: dict[str, Any], *, cadences: SyncCadences) -> dict[str, 
         "metadata": metadata,
     }
     if row["permission_sync_enabled"]:
-        # The doc sync time is the end of the window of source changes it covered;
-        # the group sync time is when it finished.
         for key in (
             "last_permission_sync_at",
             "last_group_sync_at",
@@ -279,7 +253,6 @@ def attempt_data(row: dict[str, Any]) -> dict[str, Any]:
         "cc_pair_id": row["cc_pair_id"],
         "connector_type": connector_type,
         "state": row["status"].value.lower(),
-        # An attempt that has not started a batch has no counts yet.
         "docs_indexed": row["docs_indexed"] or 0,
         "chunks_indexed": row["chunks_indexed"] or 0,
         "total_batches": row["total_batches"] or 0,
@@ -324,13 +297,10 @@ def job_data(row: dict[str, Any]) -> dict[str, Any]:
         data["cc_pair_id"] = row["cc_pair_id"]
     data["started_at"] = _iso(row["started_at"])
     data["ended_at"] = _iso(row["ended_at"])
-    # Only permission and group sync attempts track these.
     for key in ("last_progress_at", "last_heartbeat_at"):
         if row[key] is not None:
             data[key] = _iso(row[key])
     data["error_count"] = max(row["error_count"], int(row["state"] == "failed"))
-    # Only a failed run's message says why it failed. A canceled run's message names
-    # its internal cause, and a partial doc sync has none.
     if row["state"] == "failed" and row["error_sample"] is not None:
         data["error_code"] = classify_local_error(row["error_sample"])
     if row["started_at"] and row["ended_at"]:
@@ -380,12 +350,9 @@ def _send(
     of one entity by revision, then by event time, which is `revision_at` unless
     `occurred_at` is given."""
     identity: str = f"{tenant_id}:{entity}:{revision_at.isoformat()}"
-    # Revision 0 adds nothing, so these events keep the IDs that older versions
-    # gave them, and the service drops their repeats across an upgrade.
     if revision:
         identity += f":{revision}"
     if occurred_at is not None:
-        # A running job changes its counters without a new revision time.
         identity += ":" + fingerprint(json.dumps(data, sort_keys=True))
     return _queue(
         sender,
@@ -523,14 +490,12 @@ def _send_inventory(
             sent[item] = last
             continue
         if not _queue(sender, event_type, data, tenant_id):
-            # This item and the rest go out in the next run, changed or due.
             for later_type, later_data in inventory[position:]:
                 later: str = _inventory_item(later_type, later_data)
                 if later in previous:
                     sent[later] = previous[later]
             break
         sent[item] = {"digest": digest, "sent_at": now.timestamp()}
-    # Items no longer in the inventory drop out.
     cache.set(_INVENTORY_ITEMS_KEY, json.dumps(sent), ex=_CACHE_SECONDS)
 
 
@@ -549,7 +514,6 @@ def _send_in_order(
             return point if point >= since else None
     if len(rows) < ROW_LIMIT or rows[-1][changed_at] < since:
         return None
-    # A capped read moves forward, even when all its rows have the same time.
     return max(rows[-1][changed_at], since + timedelta(microseconds=1))
 
 
@@ -606,19 +570,15 @@ def setup_data(
     return {
         **counts,
         "llm_providers": by_type,
-        # Cloud's Google login is the same for every tenant, so only rows count there.
         "sso_configured": counts["sso_providers"] > 0
         or (OAUTH_ENABLED and not MULTI_TENANT),
     }
 
 
 class _HistoryState(TypedDict):
-    # The oldest week not sent yet in this cycle; None until the first question is read.
     next_week: str | None
     cycle_started_at: float
     due_at: float
-    # The earliest week ever sent. Each cycle starts there, so a week whose chats
-    # were deleted after it was sent goes out again, as zero.
     first_week: NotRequired[str | None]
 
 
@@ -639,7 +599,6 @@ def _send_usage_history(
         if first is None:
             ok = False
         else:
-            # Without a question, the first one is in this week or later.
             found: date = (
                 current_week
                 if first[0] is None
@@ -675,7 +634,6 @@ def _send_usage_history(
                     if sent_first is None or week.isoformat() < sent_first:
                         state["first_week"] = week.isoformat()
                     week += timedelta(weeks=1)
-                # A full queue stops here; the next read resumes at this week.
                 state["next_week"] = week.isoformat()
     cache.set(_HISTORY_KEY, json.dumps(state), ex=_HISTORY_CACHE_SECONDS)
     return ok
@@ -750,7 +708,6 @@ def collect_usage(
 def collect_snapshots(tenant_id: str) -> None:
     """One collection pass for one tenant. Never raises."""
     sender: BoundedTelemetry | None = get_sender()
-    # Event IDs live in the namespace that enrollment assigns.
     if sender is None or sender.customer_uuid is None:
         return
     started: datetime = datetime.now(timezone.utc)
@@ -811,7 +768,6 @@ def collect_snapshots(tenant_id: str) -> None:
                 "time_updated",
                 lambda row: _send_attempt(sender, tenant_id, row),
             ),
-            # The service requires the event time to equal the summary's last update.
             _send_in_order(
                 since,
                 stages,
@@ -826,7 +782,6 @@ def collect_snapshots(tenant_id: str) -> None:
                 ),
             ),
         ]
-        # Each job table is a separate capped read.
         for _, table in groupby(jobs, key=lambda row: row["job_id"].split(":")[0]):
             resume.append(
                 _send_in_order(
@@ -840,7 +795,6 @@ def collect_snapshots(tenant_id: str) -> None:
         sender.emit(
             "heartbeat",
             {
-                # Workers can have different Lite settings from the API.
                 **(
                     {"deployment_type": DEPLOYMENT_TYPE.value}
                     if sender.service == "api"
@@ -862,7 +816,6 @@ def collect_snapshots(tenant_id: str) -> None:
         except Exception:
             sender.health["usage_errors"] = sender.health.get("usage_errors", 0) + 1
     except Exception:
-        # No SQL, identifiers, or exception text leave the process.
         sender.health["source_errors"] = sender.health.get("source_errors", 0) + 1
         sender.health["source_consecutive_errors"] = (
             sender.health.get("source_consecutive_errors", 0) + 1

@@ -11,8 +11,6 @@ import {
   type WithoutStyles,
 } from "@opal/types";
 import { spacingToRem } from "@opal/shared";
-// The scroll arrows are physical controls, so they use the raw chevrons
-// instead of the barrel's RTL-mirrored wrappers.
 import SvgChevronLeft from "@opal/icons/chevron-left";
 import SvgChevronRight from "@opal/icons/chevron-right";
 import { Tooltip, Button, type TooltipSide } from "@opal/components";
@@ -27,11 +25,6 @@ import {
 } from "@opal/components/tabs/hooks";
 import { useOpalStrings } from "@opal/strings";
 
-/* =============================================================================
-   TABS ROOT
-   ============================================================================= */
-
-// Tabs are laid out horizontally only, so the Radix `orientation` is omitted.
 interface TabsRootProps extends WithoutStyles<
   Omit<React.ComponentProps<typeof TabsPrimitive.Root>, "orientation">
 > {
@@ -60,8 +53,6 @@ function TabsRoot({
   activationMode = "manual",
   ...props
 }: TabsRootProps) {
-  // Tracked here as well as in Radix, so each trigger knows whether it is
-  // the selected one.
   const [uncontrolledValue, setUncontrolledValue] = useState(defaultValue);
   const activeValue = value ?? uncontrolledValue;
   const contextValue = useMemo(
@@ -72,8 +63,6 @@ function TabsRoot({
     <TabsContext.Provider value={contextValue}>
       <TabsPrimitive.Root
         {...props}
-        // Arrows only move focus, which paints the hover state; Enter or
-        // Space selects.
         activationMode={activationMode}
         value={activeValue}
         onValueChange={(next) => {
@@ -86,10 +75,6 @@ function TabsRoot({
     </TabsContext.Provider>
   );
 }
-
-/* =============================================================================
-   TABS LIST
-   ============================================================================= */
 
 interface TabsListProps extends WithoutStyles<
   React.ComponentProps<typeof TabsPrimitive.List>
@@ -111,8 +96,6 @@ function TabsList({
   ...props
 }: TabsListProps) {
   const listRef = useRef<HTMLDivElement>(null);
-  // The row of tabs. On pill/underline the surface and indicator live in it,
-  // so they scroll, clip and overscroll with the tabs.
   const rowRef = useRef<HTMLDivElement>(null);
   const scrollArrowsRef = useRef<HTMLDivElement>(null);
   const rightChildrenRef = useRef<HTMLDivElement>(null);
@@ -121,8 +104,6 @@ function TabsList({
   // focus leaving the list. The browser's `:focus-visible` cannot follow
   // this: after a click it keeps the ring hidden for the arrows too.
   const [keyboardFocus, setKeyboardFocus] = useState(false);
-  // Radix moves focus after the key, so the ring waits for that focus and
-  // appears on the next tab, not first on this one.
   const keyMovedFocusRef = useRef(false);
   const strings = useOpalStrings();
   const { variant } = useTabsContext() ?? { variant: "contained" as const };
@@ -132,7 +113,6 @@ function TabsList({
     listRef,
     isPill ? rowRef : listRef
   );
-  // The indicators slide between tabs, but not on their first placement.
   const indicatorState = { "data-measured": measured || undefined };
   const {
     canScrollLeft,
@@ -141,7 +121,6 @@ function TabsList({
     scrollRight: handleScrollRight,
   } = useHorizontalScroll(rowRef, isPill && enableScrollArrows);
 
-  // Centred in the 2.25rem underline bar; pill keeps its smaller arrows.
   const arrowSize = variant === "underline" ? "md" : "sm";
 
   const showScrollArrows =
@@ -173,8 +152,6 @@ function TabsList({
     return () => resizeObserver.disconnect();
   }, [isPill, rightChildren, showScrollArrows]);
 
-  // The active tab's surface. It slides from tab to tab behind the triggers,
-  // which only change their text colour. Underline has none.
   const surface = variant !== "underline" && (
     <div
       className="opal-tabs-surface"
@@ -213,7 +190,6 @@ function TabsList({
           event.target instanceof HTMLElement &&
           event.target.getAttribute("role") === "tab"
         ) {
-          // Escape leaves the tabs: the tab loses focus, and its ring.
           keyMovedFocusRef.current = false;
           setKeyboardFocus(false);
           event.target.blur();
@@ -321,10 +297,6 @@ function TabsList({
   );
 }
 
-/* =============================================================================
-   TABS TRIGGER
-   ============================================================================= */
-
 interface TabsTriggerProps extends WithoutStyles<
   Omit<React.ComponentProps<typeof TabsPrimitive.Trigger>, "children">
 > {
@@ -366,7 +338,6 @@ function TabsTrigger({
   };
   const isActive = props.value === activeValue;
   const contained = variant === "contained";
-  // Only contained tabs have room for a description.
   const shownDescription = variant === "contained" ? description : undefined;
 
   useEffect(() => {
@@ -381,10 +352,6 @@ function TabsTrigger({
     }
   }, [description, variant]);
 
-  // The label is always a Content, which takes its title and icon colours
-  // from this trigger's interactive foregrounds (set per state in styles.css)
-  // and its font from the variant's size. Fit, so the trigger's
-  // justify-center centres it.
   const inner = (
     <>
       {shownDescription === undefined ? (
@@ -406,8 +373,6 @@ function TabsTrigger({
         />
       )}
       {isLoading && (
-        // Sized and spaced like the label's own icon: 1rem on contained
-        // (main-ui), 0.75rem otherwise (secondary), 0.25rem from the title.
         <IconLoader
           className={cn(
             "ms-1 interactive-foreground-icon",
@@ -425,9 +390,6 @@ function TabsTrigger({
     </>
   );
 
-  // An Interactive surface: hover, pressed and disabled text colours come
-  // from the default tertiary styles (styles.css drops their backgrounds).
-  // The selected tab holds the hover state.
   const trigger = (
     <Interactive.Stateless
       variant="default"
@@ -470,8 +432,6 @@ function TabsTrigger({
     </Interactive.Stateless>
   );
 
-  // Disabled buttons don't emit pointer events so tooltips won't fire.
-  // Wrap only when disabled to preserve layout for the enabled case.
   if (tooltip && disabled) {
     return (
       <Tooltip tooltip={tooltip} side={tooltipSide}>
@@ -485,9 +445,6 @@ function TabsTrigger({
   return trigger;
 }
 
-/* =============================================================================
-   TABS CONTENT
-   ============================================================================= */
 interface TabsContentProps extends WithoutStyles<
   React.ComponentProps<typeof TabsPrimitive.Content>
 > {
@@ -517,10 +474,6 @@ function TabsContent({
     </TabsPrimitive.Content>
   );
 }
-
-/* =============================================================================
-   EXPORTS
-   ============================================================================= */
 
 const Tabs = Object.assign(TabsRoot, {
   List: TabsList,

@@ -73,7 +73,6 @@ describe("userFileStore", () => {
       UserFileStatus.COMPLETED,
     );
     expect(state.tasksById["tmp-1"]!.status).toBe("succeeded");
-    // The identity index now resolves the server id back to the temp clientId.
     expect(state.serverIdToClientId["srv-1"]).toBe("tmp-1");
   });
 
@@ -132,13 +131,11 @@ describe("userFileStore", () => {
     const cancel = jest.fn();
     setUploadCancel("tmp-1", cancel);
 
-    // non-owner (recent-attached elsewhere) removes it → no-op
     useUserFileStore.getState().removeFile("tmp-1", draftB);
     expect(cancel).not.toHaveBeenCalled();
     expect(useUserFileStore.getState().filesById["tmp-1"]).toBeDefined();
     expect(useUserFileStore.getState().tasksById["tmp-1"]).toBeDefined();
 
-    // owner removes it → cancels + drops
     useUserFileStore.getState().removeFile("tmp-1", DRAFT);
     expect(cancel).toHaveBeenCalledTimes(1);
     expect(useUserFileStore.getState().filesById["tmp-1"]).toBeUndefined();
@@ -156,7 +153,6 @@ describe("userFileStore", () => {
   });
 
   it("registerExisting references an already-resident file, never duplicating it", () => {
-    // Upload a file (record keyed by temp id), reconciled to server id "srv-1".
     const epoch = useUserFileStore.getState().beginUpload(DRAFT, [record()]);
     useUserFileStore.getState().reconcile(
       [
@@ -205,7 +201,6 @@ describe("userFileStore", () => {
       ],
       epoch,
     );
-    // Project-details returns the same file keyed by its server id; upsert scopes the task clear.
     useUserFileStore
       .getState()
       .upsert([file({ id: "srv-1", status: UserFileStatus.INDEXING })], {
@@ -213,11 +208,9 @@ describe("userFileStore", () => {
         projectId: 5,
       });
     const state = useUserFileStore.getState();
-    // The record stays keyed by the temp clientId; no separate "srv-1" record is created.
     expect(state.serverIdToClientId["srv-1"]).toBe("tmp-1");
     expect(state.filesById["srv-1"]).toBeUndefined();
     expect(Object.keys(state.filesById)).toEqual(["tmp-1"]);
-    // The succeeded task is cleared once committed (no phantom optimistic row on unlink).
     expect(state.tasksById["tmp-1"]).toBeUndefined();
   });
 

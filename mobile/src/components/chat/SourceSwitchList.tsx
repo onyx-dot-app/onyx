@@ -1,4 +1,3 @@
-// Web's source list has a filter box; this one is short enough to go without.
 import { getSourceMeta, type DocumentSource } from "@/chat/sources";
 import { ConnectorSourceIcon } from "@/components/chat/ConnectorSourceIcon";
 import { LineItemButton } from "@/components/ui/line-item-button";
@@ -45,7 +44,6 @@ export function SourceSwitchList() {
             titleMaxLines={1}
             sizePreset="main-ui"
             variant="section"
-            // Web reacts to the switch alone; 32×18 is a small touch target, so the row does too.
             onPress={() => toggleSource(source)}
             rightChildren={
               <Switch

@@ -6,7 +6,6 @@ import CommandMenu, {
   useCommandMenuContext,
 } from "@/refresh-components/commandmenu/CommandMenu";
 
-// Mock Radix Dialog portal to render inline for testing
 jest.mock("@radix-ui/react-dialog", () => {
   const actual = jest.requireActual("@radix-ui/react-dialog");
   return {
@@ -15,10 +14,8 @@ jest.mock("@radix-ui/react-dialog", () => {
   };
 });
 
-// Mock scrollIntoView which is not available in jsdom
 Element.prototype.scrollIntoView = jest.fn();
 
-// Mock requestAnimationFrame for highlight updates
 const originalRAF = global.requestAnimationFrame;
 beforeAll(() => {
   global.requestAnimationFrame = (cb: FrameRequestCallback) => {
@@ -144,7 +141,6 @@ describe("CommandMenu", () => {
     test("renders children when open", () => {
       render(<TestCommandMenu open={true} />);
       expect(screen.getByPlaceholderText("Search...")).toBeInTheDocument();
-      // Use getAllByText since Truncated component creates visible + hidden measurement elements
       expect(screen.getAllByText("Action 1").length).toBeGreaterThan(0);
       expect(screen.getAllByText("Item 1").length).toBeGreaterThan(0);
       expect(screen.getAllByText("Item 2").length).toBeGreaterThan(0);
@@ -172,9 +168,7 @@ describe("CommandMenu", () => {
 
     test("renders action items", () => {
       render(<TestCommandMenu open={true} />);
-      // Use getAllByText since Truncated component creates visible + hidden measurement elements
       expect(screen.getAllByText("Action 1").length).toBeGreaterThan(0);
-      // Verify the item is registered
       expect(
         document.querySelector('[data-command-item="action-1"]')
       ).toBeInTheDocument();
@@ -182,10 +176,8 @@ describe("CommandMenu", () => {
 
     test("renders regular items", () => {
       render(<TestCommandMenu open={true} />);
-      // Use getAllByText since Truncated component creates visible + hidden measurement elements
       expect(screen.getAllByText("Item 1").length).toBeGreaterThan(0);
       expect(screen.getAllByText("Item 2").length).toBeGreaterThan(0);
-      // Verify the items are registered
       expect(
         document.querySelector('[data-command-item="item-1"]')
       ).toBeInTheDocument();
@@ -205,7 +197,6 @@ describe("CommandMenu", () => {
       const user = setupUser();
       render(<TestCommandMenuWithContext open={true} />);
 
-      // Wait for initial highlight
       await waitFor(() => {
         expect(screen.getByTestId("highlighted-value")).toHaveTextContent(
           "action-1"
@@ -225,7 +216,6 @@ describe("CommandMenu", () => {
       const user = setupUser();
       render(<TestCommandMenuWithContext open={true} />);
 
-      // Move down first
       await waitFor(() => {
         expect(screen.getByTestId("highlighted-value")).toHaveTextContent(
           "action-1"
@@ -257,7 +247,6 @@ describe("CommandMenu", () => {
         );
       });
 
-      // Move through all items
       await user.keyboard("{ArrowDown}");
       await waitFor(() => {
         expect(screen.getByTestId("highlighted-value")).toHaveTextContent(
@@ -265,7 +254,6 @@ describe("CommandMenu", () => {
         );
       });
 
-      // Should wrap back to action-1
       await user.keyboard("{ArrowDown}");
       await waitFor(() => {
         expect(screen.getByTestId("highlighted-value")).toHaveTextContent(
@@ -284,7 +272,6 @@ describe("CommandMenu", () => {
         );
       });
 
-      // Going up from first should wrap to last
       await user.keyboard("{ArrowUp}");
       await waitFor(() => {
         expect(screen.getByTestId("highlighted-value")).toHaveTextContent(
@@ -298,16 +285,14 @@ describe("CommandMenu", () => {
       const onOpenChange = jest.fn();
       render(<TestCommandMenu open={true} onOpenChange={onOpenChange} />);
 
-      // Wait for initial highlight and then press Enter
       await waitFor(() => {
         const items = document.querySelectorAll("[data-command-item]");
         expect(items.length).toBeGreaterThan(0);
       });
 
-      await user.keyboard("{ArrowDown}"); // Move to item-1
+      await user.keyboard("{ArrowDown}");
       await user.keyboard("{Enter}");
 
-      // Menu should close after selecting a non-filter item
       await waitFor(() => {
         expect(onOpenChange).toHaveBeenCalledWith(false);
       });
@@ -334,22 +319,18 @@ describe("CommandMenu", () => {
         />
       );
 
-      // Navigate to filter
       await waitFor(() => {
         const items = document.querySelectorAll("[data-command-item]");
         expect(items.length).toBeGreaterThan(0);
       });
 
-      await user.keyboard("{ArrowDown}"); // Move to filter-1
+      await user.keyboard("{ArrowDown}");
       await user.keyboard("{Enter}");
 
-      // Menu should NOT close after selecting a filter
       await waitFor(() => {
-        // Give it time to potentially call onOpenChange incorrectly
         return new Promise((r) => setTimeout(r, 100));
       });
 
-      // onOpenChange should not have been called with false for filter selection
       const closeCalls = onOpenChange.mock.calls.filter(
         (call) => call[0] === false
       );
@@ -361,13 +342,11 @@ describe("CommandMenu", () => {
     test("Mouse hover highlights item", async () => {
       render(<TestCommandMenuWithContext open={true} />);
 
-      // Use data-command-item selector directly
       const itemContainer = document.querySelector(
         '[data-command-item="item-1"]'
       );
       expect(itemContainer).toBeInTheDocument();
 
-      // The LineItem component has a button inside that handles click events
       const button = itemContainer!.querySelector('[role="button"]');
       expect(button).toBeInTheDocument();
       fireEvent.mouseEnter(button!);
@@ -384,13 +363,11 @@ describe("CommandMenu", () => {
       const onOpenChange = jest.fn();
       render(<TestCommandMenu open={true} onOpenChange={onOpenChange} />);
 
-      // Use data-command-item selector to find the clickable item container
       const itemContainer = document.querySelector(
         '[data-command-item="item-1"]'
       );
       expect(itemContainer).toBeInTheDocument();
 
-      // The LineItem component has a button inside that handles click events
       const button = itemContainer!.querySelector('[role="button"]');
       expect(button).toBeInTheDocument();
       await user.click(button!);
@@ -411,19 +388,16 @@ describe("CommandMenu", () => {
         />
       );
 
-      // Use data-command-item selector directly
       const filterContainer = document.querySelector(
         '[data-command-item="filter-1"]'
       );
       expect(filterContainer).toBeInTheDocument();
       await user.click(filterContainer!);
 
-      // Give it time to potentially call onOpenChange incorrectly
       await waitFor(() => {
         return new Promise((r) => setTimeout(r, 100));
       });
 
-      // onOpenChange should not have been called with false for filter click
       const closeCalls = onOpenChange.mock.calls.filter(
         (call) => call[0] === false
       );
@@ -435,7 +409,6 @@ describe("CommandMenu", () => {
     test("Items with defaultHighlight=false are skipped in initial highlight", async () => {
       render(<TestCommandMenuWithContext open={true} />);
 
-      // The first selectable item (action-1) should be highlighted initially
       await waitFor(() => {
         expect(screen.getByTestId("highlighted-value")).toHaveTextContent(
           "action-1"
@@ -454,16 +427,13 @@ describe("CommandMenu", () => {
     });
 
     test("Non-default-highlight action is skipped for initial highlight", async () => {
-      // Render with defaultHighlightAction=false, so action-1 should be skipped
       render(<TestCommandMenu open={true} defaultHighlightAction={false} />);
 
-      // The item-1 should be highlighted instead (first item with defaultHighlight=true)
       await waitFor(() => {
         const highlightedItems = document.querySelectorAll(
           '[aria-selected="true"]'
         );
         expect(highlightedItems.length).toBeGreaterThan(0);
-        // Check that the highlighted item is item-1, not action-1
         const highlightedValues = Array.from(highlightedItems).map((el) =>
           el.getAttribute("data-command-item")
         );
@@ -492,7 +462,6 @@ describe("CommandMenu", () => {
         );
       });
 
-      // Navigate to regular item
       const user = setupUser();
       await user.keyboard("{ArrowDown}");
 
@@ -504,7 +473,6 @@ describe("CommandMenu", () => {
     });
 
     test("useCommandMenuContext throws when used outside CommandMenu", () => {
-      // Suppress console.error for this test since we expect an error
       const consoleSpy = jest
         .spyOn(console, "error")
         .mockImplementation(() => {});
@@ -522,7 +490,6 @@ describe("CommandMenu", () => {
       const user = setupUser();
       render(<TestCommandMenuWithContext open={true} />);
 
-      // Initially should not be keyboard nav
       expect(screen.getByTestId("is-keyboard-nav")).toHaveTextContent("false");
 
       await user.keyboard("{ArrowDown}");
@@ -537,14 +504,12 @@ describe("CommandMenu", () => {
     test("highlight resets when menu closes and reopens", async () => {
       const { rerender } = render(<TestCommandMenuWithContext open={true} />);
 
-      // Wait for initial highlight
       await waitFor(() => {
         expect(screen.getByTestId("highlighted-value")).toHaveTextContent(
           "action-1"
         );
       });
 
-      // Navigate to item-1
       const user = setupUser();
       await user.keyboard("{ArrowDown}");
       await waitFor(() => {
@@ -553,13 +518,10 @@ describe("CommandMenu", () => {
         );
       });
 
-      // Close menu
       rerender(<TestCommandMenuWithContext open={false} />);
 
-      // Reopen menu
       rerender(<TestCommandMenuWithContext open={true} />);
 
-      // Should reset to first item
       await waitFor(() => {
         expect(screen.getByTestId("highlighted-value")).toHaveTextContent(
           "action-1"

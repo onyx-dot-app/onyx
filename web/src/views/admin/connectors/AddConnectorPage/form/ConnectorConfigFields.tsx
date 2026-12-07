@@ -49,7 +49,7 @@ export default function ConnectorConfigFields({
   currentCredential,
   reportScope,
 }: ConnectorConfigFieldsProps) {
-  const { setFieldValue } = useFormikContext<any>(); // Get Formik's context functions
+  const { setFieldValue } = useFormikContext<any>();
 
   const [connectorNameInitialized, setConnectorNameInitialized] =
     useState(false);

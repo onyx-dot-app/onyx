@@ -1,11 +1,3 @@
-// 200ms staggered reveal of timeline steps during streaming, for visual breathing room.
-//
-// Restructured from web (which reads pacing refs during render): mobile's react-hooks/refs lint
-// forbids that, so the render-relevant fields (revealedStepKeys, toolPacingComplete) are useState
-// PUBLISHED by the effect/callback (replacing web's revealTrigger bump), while the internal
-// bookkeeping (pending queue, timer, flags) stays in a ref touched only in effects/callbacks.
-// Behavior-preserving; web's prevPacedRef stabilization is dropped.
-
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { GroupedPacket } from "@/chat/messageProcessor";
@@ -37,7 +29,6 @@ function getStepPacketType(step: TransformedStep): PacketType | null {
   return null;
 }
 
-// Internal pacing bookkeeping — lives in a ref, touched only inside effects/callbacks.
 interface PacingState {
   revealedStepKeys: Set<string>;
   lastRevealedPacketType: PacketType | null;
@@ -75,10 +66,8 @@ export function usePacedTurnGroups(
 ): UsePacedTurnGroupsResult {
   const stateRef = useRef<PacingState>(createInitialPacingState());
 
-  // Track previous finalAnswerComing to detect tool-after-message transitions (effect-only ref).
   const prevFinalAnswerComingRef = useRef(finalAnswerComing);
 
-  // Published mirrors of the ref's render-relevant fields (web read the ref during render).
   const [revealedStepKeys, setRevealedStepKeys] = useState<Set<string>>(
     () => new Set(),
   );
@@ -86,9 +75,6 @@ export function usePacedTurnGroups(
 
   const nodeIdStr = String(nodeId);
 
-  // Message switch: reset the published mirrors synchronously during render (React re-renders before
-  // commit), so the transition frame can't flash the previous node's revealed steps or answer. The
-  // ref + timer reset and reprocessing happen in the effect below.
   const [prevNodeIdStr, setPrevNodeIdStr] = useState(nodeIdStr);
   if (prevNodeIdStr !== nodeIdStr) {
     setPrevNodeIdStr(nodeIdStr);
@@ -96,18 +82,14 @@ export function usePacedTurnGroups(
     setToolPacingComplete(false);
   }
 
-  // Publish the ref's working set/flag to state so the next render reflects them.
   const publish = useCallback(() => {
     const state = stateRef.current;
     setRevealedStepKeys(new Set(state.revealedStepKeys));
     setToolPacingComplete(state.toolPacingComplete);
   }, []);
 
-  // Holds the latest reveal fn so the recursive timer can call it without a forward self-reference
-  // (mobile's react-hooks lint forbids referencing a value before it's declared).
   const revealNextPendingStepRef = useRef<() => void>(() => {});
 
-  // Reveal one queued step per fire, then reschedule if more remain.
   const revealNextPendingStep = useCallback(() => {
     const state = stateRef.current;
 
@@ -135,15 +117,10 @@ export function usePacedTurnGroups(
     revealNextPendingStepRef.current = revealNextPendingStep;
   }, [revealNextPendingStep]);
 
-  // History reload: a message already complete on first render (stop seen, nothing revealed, steps
-  // exist) reveals everything at once and stays bypassed.
   const shouldBypassPacing =
     stopPacketSeen && revealedStepKeys.size === 0 && toolTurnGroups.length > 0;
 
-  // Process incoming turn groups (reset → transition → stop-flush → reveal/queue).
   useEffect(() => {
-    // Reset the ref bookkeeping + timer on a message switch (the published mirrors were already
-    // cleared synchronously during render, above).
     if (stateRef.current.nodeId !== nodeIdStr) {
       if (stateRef.current.pacingTimer) {
         clearTimeout(stateRef.current.pacingTimer);
@@ -154,22 +131,18 @@ export function usePacedTurnGroups(
 
     const state = stateRef.current;
 
-    // Recompute bypass from the (post-reset) ref rather than the render-time published value.
     const bypassNow =
       stopPacketSeen &&
       state.revealedStepKeys.size === 0 &&
       toolTurnGroups.length > 0;
     if (bypassNow) return;
 
-    // Tool-after-message: hide the answer until the new tools finish pacing. Publish the flag, or the
-    // mirror lags the ref and the answer shows through the pacing gap (web re-reads the live ref).
     if (prevFinalAnswerComingRef.current && !finalAnswerComing) {
       state.toolPacingComplete = false;
       setToolPacingComplete(false);
     }
     prevFinalAnswerComingRef.current = finalAnswerComing;
 
-    // STOP: flush every pending step immediately.
     if (stopPacketSeen && !state.stopPacketSeen) {
       state.stopPacketSeen = true;
 
@@ -194,7 +167,6 @@ export function usePacedTurnGroups(
       }
     }
 
-    // New = not yet revealed and not already queued.
     const pendingKeys = new Set(state.pendingSteps.map((s) => s.key));
     const newSteps: TransformedStep[] = [];
     for (const step of allSteps) {
@@ -204,14 +176,12 @@ export function usePacedTurnGroups(
     }
 
     if (newSteps.length === 0) {
-      // No tool steps — complete immediately so a tool-less answer can render.
       if (allSteps.length === 0 && !state.toolPacingComplete) {
         state.toolPacingComplete = true;
         publish();
         return;
       }
 
-      // All steps revealed, nothing pending or timing — pacing complete.
       if (
         state.pendingSteps.length === 0 &&
         !state.pacingTimer &&
@@ -231,7 +201,6 @@ export function usePacedTurnGroups(
     for (const step of newSteps) {
       const stepType = getStepPacketType(step);
 
-      // First step ever — reveal immediately.
       if (
         state.revealedStepKeys.size === 0 &&
         state.pendingSteps.length === 0
@@ -249,8 +218,6 @@ export function usePacedTurnGroups(
     }
 
     if (state.pendingSteps.length > 0 || state.pacingTimer) {
-      // Steps still queued — publish the flag so the mirror doesn't lag the ref and show the answer
-      // through the pacing gap.
       state.toolPacingComplete = false;
       setToolPacingComplete(false);
     }

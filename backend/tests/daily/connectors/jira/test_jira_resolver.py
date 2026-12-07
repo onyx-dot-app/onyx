@@ -113,7 +113,6 @@ def test_reindex_matches_crawl(
         docs[0].parent_hierarchy_raw_node_id
         == crawled[_STORY_ID].parent_hierarchy_raw_node_id
     )
-    # The project and the parent Epic, parents before the document.
     assert [n.raw_node_id for n in nodes] == [_PROJECT, "AS-4"]
     assert docs[0].external_access is None
 
@@ -129,7 +128,6 @@ def test_reindex_multiple_issues(
     scoped_token: bool,
 ) -> None:
     connector = _make_connector(test_secrets, scoped_token=scoped_token)
-    # Duplicate ids are fetched once.
     docs, failures, nodes = _split(
         list(connector.reindex(_build_failures([_STORY_ID, _EPIC_ID, _STORY_ID])))
     )

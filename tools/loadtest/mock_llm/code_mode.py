@@ -18,26 +18,17 @@ from collections.abc import Sequence
 
 from mock_llm.models import ChatMessage, ToolDefinition, content_text
 
-# The run tool of every tool family, and each family's tool that waits on its
-# cells. Onyx picks the family from the model's names (LLMConfig.tool_family in
-# backend/onyx/llm/interfaces.py, model_capabilities.is_claude_model); keep in
-# sync with backend code_mode/shapes.py.
 RUN_TOOL = "execute_code"
 WAIT_TOOLS = ("wait", "poll")
-# A planned program failure raises this message; the load client does not
-# count it as a failed turn (onyx_client/stream_parser.py).
 PLANNED_FAILURE = "mock_planned_failure"
-# Text that programs without searches print.
 _FILLER_LINE = "Synthetic program output for load testing.\n"
 
-# Retrieval functions that take `queries` and return numbered search results.
 QUERY_FUNCTIONS = ("internal_search", "web_search")
 
 _FUNCTION_RE = re.compile(r"async def (\w+)\(")
 _ENVELOPE_RE = re.compile(r"^Execution [a-z ]+ in cell (\d+) ", re.MULTILINE)
 _RUNNING_RE = re.compile(r"^Execution running in cell (\d+) ", re.MULTILINE)
 _OUTPUT_RE = re.compile(r"(?:^|\n\n)Output:\n(.*?)(?:\n\n|\Z)", re.DOTALL)
-# One line per result that search_program prints.
 _DOCUMENT_LINE_RE = re.compile(r"^\[(\d+)\] ", re.MULTILINE)
 
 

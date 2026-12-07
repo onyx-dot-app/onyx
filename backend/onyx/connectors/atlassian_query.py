@@ -5,7 +5,6 @@ import re
 
 _LAST_MODIFIED_PATTERN = re.compile(r"\blastmodified\b", re.IGNORECASE)
 _ORDER_BY_PATTERN = re.compile(r"\border\s+by\b", re.IGNORECASE)
-# A quoted CQL or JQL value; a backslash escapes the next character.
 _QUOTED_PATTERN = re.compile(r"\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'")
 
 

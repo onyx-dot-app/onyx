@@ -31,7 +31,6 @@ from onyx.utils.logger import setup_logger
 logger = setup_logger()
 
 _PREFIX = "chatstream"
-# Idle flushes bound latency below the chunk-size threshold.
 _FLUSH_THRESHOLD_BYTES = 32 * 1024
 _REPLAY_BACKLOG_MAX_BYTES = 4 * 1024 * 1024
 _TRUNCATION_RETRY_INTERVAL_S = 1.0
@@ -82,13 +81,7 @@ class StreamBufferWriter:
         self._cache = cache
         self._chat_session_id = chat_session_id
         self._stream_id = stream_id
-        # Content-free incognito runs: completion deletes the run's keys, so a
-        # flush racing the session teardown still cleans itself up. Costs
-        # post-completion resume.
         self._delete_on_done = delete_on_done
-        # Teardown scans the session's keys once. Without this the run keeps
-        # writing answer chunks behind it, which then live out the buffer TTL
-        # if the run never reaches completion.
         self._session_ended = session_ended
         self._meta = StreamBufferMeta()
         self._truncation_persisted = False
@@ -454,7 +447,6 @@ class ChatDelivery:
         with self._publish_lock:
             if self.finished.done():
                 return
-            # Seal publication before taking the final replay batch.
             if final:
                 self._finish_live()
             lines = self._pending_replay

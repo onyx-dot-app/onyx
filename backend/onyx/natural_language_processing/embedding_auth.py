@@ -19,7 +19,6 @@ from shared_configs.enums import EmbeddingProvider
 
 CredentialsT = TypeVar("CredentialsT", covariant=True)
 
-# Gateways can front models without auth of their own.
 _OPTIONAL_API_KEY_PROVIDERS: frozenset[EmbeddingProvider] = frozenset(
     {EmbeddingProvider.BIFROST, EmbeddingProvider.LITELLM}
 )
@@ -50,7 +49,6 @@ class ApiKeyEmbeddingConfig(BaseModel):
 
 
 class ApiKeyEmbeddingCredentials(BaseModel):
-    # None only for providers in _OPTIONAL_API_KEY_PROVIDERS.
     api_key: SecretStr | None
 
 

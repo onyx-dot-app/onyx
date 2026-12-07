@@ -7,9 +7,6 @@ import (
 	"time"
 )
 
-// userGroupBasePath is the Enterprise Edition group router. The routes live in
-// ee/onyx/main.py and simply do not exist on Community Edition, where every
-// call here answers 404.
 const userGroupBasePath = "/manage/admin/user-group"
 
 // UserGroupMember is one member of a group, trimmed to what the provider reads.
@@ -70,8 +67,6 @@ type UserGroupCreate struct {
 	CCPairIDs []int64  `json:"cc_pair_ids"`
 }
 
-// userGroupUpdate mirrors UserGroupUpdate. user_ids is a full replace. A null
-// cc_pair_ids keeps the connector links, which belong to onyx_cc_pair.
 type userGroupUpdate struct {
 	UserIDs   []string `json:"user_ids"`
 	CCPairIDs *[]int64 `json:"cc_pair_ids"`
@@ -149,9 +144,6 @@ func (c *Client) SetUserGroupMembers(ctx context.Context, id int64, userIDs []st
 	req := userGroupUpdate{UserIDs: userIDs}
 	var group UserGroup
 	path := fmt.Sprintf("%s/%d", userGroupBasePath, id)
-	// Not replayed: a write that commits leaves the group syncing, so a replay
-	// trips the gate the first attempt set and reports a failure for a change
-	// that actually landed.
 	if err := c.doJSON(nonReplayable(ctx), http.MethodPatch, path, req, &group); err != nil {
 		return nil, err
 	}
@@ -267,8 +259,6 @@ func (c *Client) WaitForUserGroupDeleted(ctx context.Context, id int64, timeout 
 			if !found {
 				return true, "", nil
 			}
-			// The two cases need different answers from whoever reads the
-			// timeout, so say which one it is rather than assuming the usual.
 			if group.IsUpForDeletion {
 				return false, "the group is marked for deletion and waiting on the background sync", nil
 			}

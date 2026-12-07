@@ -138,8 +138,6 @@ def restore_response_sources(
 
 
 def _saved_message[T: Message](message: T) -> T:
-    # Input provenance and input context are saved; the runtime already dropped
-    # the content metadata of input.
     update: dict[str, BaseModel | None] = (
         {}
         if isinstance(message.metadata, InputMessageMetadata)

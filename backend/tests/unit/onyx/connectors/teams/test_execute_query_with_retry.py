@@ -19,7 +19,6 @@ from onyx.connectors.microsoft_utils.graph_client import (
 )
 from onyx.connectors.teams.utils import execute_query_with_retry
 
-# The sleep lives in the shared loop, not in the Teams wrapper.
 _SLEEP = "onyx.connectors.microsoft_utils.graph_client.time.sleep"
 
 
@@ -83,7 +82,6 @@ def test_does_not_retry_non_retryable_status(status: int) -> None:
 
 
 def test_reraises_after_exhausting_retries() -> None:
-    # Always fails with a retryable status.
     query = MagicMock()
     query.execute_query = MagicMock(
         side_effect=_client_request_exception(502),
@@ -93,15 +91,11 @@ def test_reraises_after_exhausting_retries() -> None:
         with pytest.raises(ClientRequestException):
             execute_query_with_retry(lambda: query, method_name="test", max_retries=2)
 
-    # max_retries=2 => 3 total attempts, sleeping between each of the first two.
     assert query.execute_query.call_count == 3
     assert mock_sleep.call_count == 2
 
 
 def test_does_not_retry_when_response_is_missing() -> None:
-    # A ClientRequestException with no response is not retryable unless a
-    # transport error is chained as its cause. (The office365 ctor dereferences
-    # response.headers, so build it normally then null the response.)
     exc = _client_request_exception(502)
     exc.response = None
     query = _query_returning(exc)
@@ -130,31 +124,25 @@ def test_retries_transport_drop_then_succeeds() -> None:
 
 
 def test_backoff_honors_numeric_retry_after() -> None:
-    # An explicit Retry-After is used verbatim, not jittered.
     assert backoff_seconds(attempt=0, retry_after="7") == 7.0
 
 
 def test_backoff_falls_back_to_capped_jittered_exponential() -> None:
-    # Without a Retry-After, sleep stays within [base/2, base] for base=min(30, 5*2^n).
     for attempt, base in [(0, 5), (1, 10), (2, 20), (3, 30), (10, 30)]:
         delay = backoff_seconds(attempt=attempt, retry_after=None)
         assert base / 2 <= delay <= base
 
 
 def test_backoff_honors_http_date_retry_after() -> None:
-    # An already-elapsed HTTP-date Retry-After is honored verbatim (0s wait),
-    # not treated as unparseable.
     assert backoff_seconds(attempt=0, retry_after="Wed, 21 Oct 2015 07:28:00 GMT") == 0
 
 
 def test_backoff_ignores_unparseable_retry_after() -> None:
-    # Genuinely unparseable values fall through to jittered exponential backoff.
     delay = backoff_seconds(attempt=0, retry_after="not-a-date")
     assert 2.5 <= delay <= 5
 
 
 def test_each_attempt_runs_a_query_built_for_it() -> None:
-    # The SDK drops a query once it is sent, so a retry needs a new one.
     sentinel = object()
     first = _query_returning(_client_request_exception(429))
     second = _query_returning(sentinel)

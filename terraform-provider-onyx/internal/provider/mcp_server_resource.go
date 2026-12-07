@@ -238,10 +238,6 @@ func (r *mcpServerResource) ValidateConfig(ctx context.Context, req resource.Val
 		return
 	}
 
-	// auth_performer is checked before auth_type, because the checks below
-	// return while the type is still unknown. A performer Onyx does not
-	// recognise is wrong whatever the type resolves to, and leaving it until
-	// after those returns let it reach the API and fail the apply instead.
 	performerKnown := !config.AuthPerformer.IsUnknown()
 	performer := client.MCPPerformerAdmin
 	if performerKnown && config.AuthPerformer.ValueString() != "" {
@@ -262,8 +258,6 @@ func (r *mcpServerResource) ValidateConfig(ctx context.Context, req resource.Val
 	if config.AuthType.IsUnknown() {
 		return
 	}
-	// Null when the configuration leaves it out: the schema default applies to
-	// the plan, not to the configuration this reads.
 	authType := config.AuthType.ValueString()
 	if authType == "" {
 		authType = client.MCPAuthNone
@@ -287,8 +281,6 @@ func (r *mcpServerResource) ValidateConfig(ctx context.Context, req resource.Val
 		return
 	}
 
-	// The credential matrix below is decided by the performer, so it can only be
-	// checked once that is known.
 	if !performerKnown {
 		return
 	}
@@ -350,8 +342,6 @@ func (r *mcpServerResource) ValidateConfig(ctx context.Context, req resource.Val
 		return
 	}
 
-	// PER_USER: the template names the fields, and the applying admin supplies
-	// their own values for them.
 	if headersKnown && !headersSet {
 		resp.Diagnostics.AddAttributeError(
 			path.Root("auth_template_headers"),
@@ -377,8 +367,6 @@ func (r *mcpServerResource) ValidateConfig(ctx context.Context, req resource.Val
 	}
 }
 
-// attributeIsSet reports whether an optional attribute carries a value, and
-// whether that is knowable while the plan is built.
 func attributeIsSet(value interface {
 	IsNull() bool
 	IsUnknown() bool
@@ -389,15 +377,11 @@ func attributeIsSet(value interface {
 	return !value.IsNull(), true
 }
 
-// mcpServerSecrets carries the secret values in force for one apply, each
-// resolved from either the stored attribute or its write-only twin.
 type mcpServerSecrets struct {
 	apiToken         types.String
 	adminCredentials types.Map
 }
 
-// resolveMCPServerSecrets reads the write-only twins, which live in
-// configuration only.
 func resolveMCPServerSecrets(ctx context.Context, config tfsdk.Config, plan mcpServerResourceModel, diags *diag.Diagnostics) mcpServerSecrets {
 	return mcpServerSecrets{
 		apiToken:         resolveWriteOnly(ctx, config, path.Root("api_token_wo"), plan.APIToken, diags),
@@ -405,12 +389,6 @@ func resolveMCPServerSecrets(ctx context.Context, config tfsdk.Config, plan mcpS
 	}
 }
 
-// writeFromModel converts a plan into the upsert body.
-//
-// The changed flags follow the LLM provider: Terraform state holds the real
-// secret, never the masked one Onyx returns, so re-asserting the configured
-// value is always safe. Onyx rejects a masked value outright, which is what
-// makes that safe rather than merely conventional.
 func (r *mcpServerResource) writeFromModel(
 	ctx context.Context,
 	plan mcpServerResourceModel,
@@ -431,14 +409,6 @@ func (r *mcpServerResource) writeFromModel(
 		IsPublic:         plan.IsPublic.ValueBoolPointer(),
 	}
 
-	// Only a per-user server states its own template; Onyx writes the shared one
-	// itself. The attribute is computed, so on a shared-token server the plan
-	// holds whatever Onyx last stored, and echoing that back would put a value
-	// Terraform never had in its configuration into the write body.
-	//
-	// This does not decide what the server ends up with. Onyx preserves the
-	// stored template whenever the request omits one, so a server switched from
-	// per-user to a shared token keeps the headers it already had either way.
 	perUser := plan.AuthPerformer.ValueString() == client.MCPPerformerPerUser
 	if perUser && !plan.AuthTemplateHeaders.IsNull() && !plan.AuthTemplateHeaders.IsUnknown() {
 		headers := map[string]string{}
@@ -456,11 +426,6 @@ func (r *mcpServerResource) writeFromModel(
 		write.AdminCredentialsChanged = changed
 	}
 
-	// Onyx reads a missing access list as "leave the stored one alone", but in a
-	// configuration a missing list means there is no access list. Send an empty
-	// one so the configuration stays authoritative: without this a list removed
-	// from the configuration survives on the server and comes back on the next
-	// read, disagreeing with the plan that had already dropped it.
 	groups := []int64{}
 	if !plan.Groups.IsNull() && !plan.Groups.IsUnknown() {
 		configured, groupDiags := int64SetValues(ctx, plan.Groups)
@@ -483,11 +448,6 @@ func (r *mcpServerResource) writeFromModel(
 	return write, true
 }
 
-// applyRemoteMCPServer copies the stored server over the model.
-//
-// api_token and admin_credentials are skipped on purpose: Onyx returns them
-// masked, so the configured value is the only true record and overwriting it
-// here would write a row of bullets into state.
 func applyRemoteMCPServer(ctx context.Context, model *mcpServerResourceModel, remote *client.MCPServer, diags *diag.Diagnostics) {
 	model.ID = types.StringValue(strconv.FormatInt(remote.ID, 10))
 	model.Name = types.StringValue(remote.Name)
@@ -512,11 +472,6 @@ func applyRemoteMCPServer(ctx context.Context, model *mcpServerResourceModel, re
 		model.LastRefreshedAt = types.StringValue(*remote.LastRefreshedAt)
 	}
 
-	// Only fill the template in when the model holds none, which is the shared
-	// one Onyx writes for itself. A header value may be a literal rather than a
-	// placeholder, and Onyx masks those on the way out (`lite...-123`), so
-	// refreshing over a configured template would store the mask and leave a
-	// difference that never settles.
 	if model.AuthTemplateHeaders.IsNull() || model.AuthTemplateHeaders.IsUnknown() {
 		if remote.AuthTemplate == nil || len(remote.AuthTemplate.Headers) == 0 {
 			model.AuthTemplateHeaders = types.MapNull(types.StringType)
@@ -531,9 +486,6 @@ func applyRemoteMCPServer(ctx context.Context, model *mcpServerResourceModel, re
 	model.Users = mcpStringSet(ctx, model.Users, remote.Users, diags)
 }
 
-// mcpInt64Set refreshes an optional id set, leaving an unset attribute unset
-// when the server holds nothing either. Rewriting null as an empty set would
-// report a change on every plan.
 func mcpInt64Set(ctx context.Context, current types.Set, ids []int64, diags *diag.Diagnostics) types.Set {
 	if len(ids) == 0 && current.IsNull() {
 		return current
@@ -581,8 +533,6 @@ func (r *mcpServerResource) Create(ctx context.Context, req resource.CreateReque
 		return
 	}
 
-	// Everything from here on can fail with the server already created. Record
-	// the id first so a failure leaves it tracked rather than orphaned.
 	plan.ID = types.StringValue(strconv.FormatInt(id, 10))
 
 	remote, err := r.client.GetMCPServer(ctx, id)
@@ -675,8 +625,6 @@ func (r *mcpServerResource) Delete(ctx context.Context, req resource.DeleteReque
 		return
 	}
 
-	// The delete is real, and a server already gone answers 404 like any other
-	// missing id, so there is no tombstone to check for.
 	if err := r.client.DeleteMCPServer(ctx, id); err != nil && !client.IsNotFound(err) {
 		resp.Diagnostics.AddError("Failed to delete Onyx MCP server", err.Error())
 	}

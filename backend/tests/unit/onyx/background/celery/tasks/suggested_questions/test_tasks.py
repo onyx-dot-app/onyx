@@ -68,7 +68,6 @@ def run(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     set_(tasks, "save_pool", lambda pool: state.update(saved=pool))
     set_(tasks, "get_session_with_current_tenant", MagicMock())
     set_(tasks, "get_live_document_ids", lambda _s, ids: set(ids))
-    # The person who asked for a run, and what they may open: everything.
     set_(
         tasks,
         "fetch_user_by_id",
@@ -116,7 +115,6 @@ def run(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
 
 
 def _pool_task() -> None:
-    # Typed loosely: celery's stubs do not know the task's keyword arguments.
     pool_task: Any = tasks.generate_suggested_questions_pool
     pool_task.run(tenant_id="tenant", reason="growth")
 
@@ -129,7 +127,7 @@ def test_pool_run_saves_the_merged_pool_and_records_the_run(
     saved: QuestionPool = run["saved"]
     assert {q.document_id for q in saved.questions} == {"old", "new"}
     assert len(saved.runs) == 1
-    assert run["search_user"] is None  # a pool run searches the whole index
+    assert run["search_user"] is None
     assert run["released"] == [("pool", "tenant")]
 
 
@@ -158,7 +156,6 @@ def test_questions_the_requester_may_not_open_do_not_count(
     run["pool"] = QuestionPool(
         questions=[_question(f"s-{n}") for n in range(tasks.SQ_SHARED_REFRESH_AT + 1)]
     )
-    # One question's document became private: the person is short again.
     monkeypatch.setattr(
         tasks,
         "get_visible_document_ids",
@@ -254,7 +251,7 @@ def test_pool_run_does_nothing_when_disabled(
     _pool_task()
 
     assert run["saved"] is None
-    assert run["released"] == [("pool", "tenant")]  # the flag is still freed
+    assert run["released"] == [("pool", "tenant")]
 
 
 def test_pool_run_retries_when_writing_fails(
@@ -289,7 +286,6 @@ def test_pool_run_retries_when_its_documents_are_not_searchable_yet(
 
     assert retry.call_args.kwargs["countdown"] == tasks.SQ_RUN_RETRY_DELAY_S
     run["write"].assert_not_called()
-    # No run is recorded, so a first run stays a first run.
     assert run["saved"] is None
 
 
@@ -313,7 +309,6 @@ def test_unsearchable_documents_on_the_last_retry_record_no_run(
 def test_a_run_whose_chunks_were_all_junk_is_recorded(
     run: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # The index answered, so retrying would read the same junk again.
     monkeypatch.setattr(tasks, "fetch_chunks", lambda *_a: [])
 
     _pool_task()
@@ -322,7 +317,6 @@ def test_a_run_whose_chunks_were_all_junk_is_recorded(
 
 
 def test_a_retry_leaves_the_queued_flag_alone(run: dict[str, Any]) -> None:
-    # The first delivery freed it; a flag set now belongs to a newer request.
     task: Any = tasks.generate_suggested_questions_pool
     task.push_request(retries=1)
     try:
@@ -359,7 +353,6 @@ def test_topup_searches_as_the_person_and_records_the_topup(
 
     assert run["search_user"] is person
     assert run["topups"] == [person.id]
-    # A top-up fills the person's private shelf; the shared shelf is untouched.
     assert run["private_saved"] == {person.id: ["new"]}
     assert run["saved"] is None
 
@@ -528,7 +521,6 @@ def test_a_failed_private_save_leaves_the_run_unrecorded(
     with pytest.raises(Retry):
         _pool_task()
 
-    # The pool, with this run's record, is not saved, so the retry may run.
     assert run["saved"] is None
 
 
@@ -565,7 +557,6 @@ def test_passages_keep_the_candidates_order(run: dict[str, Any]) -> None:
 
     written = run["write"].call_args.args[0]
     assert [chunk.document_id for chunk in written] == ["private", "shared"]
-    # The writing calls leave the search test its share of the budget.
     write_timeout = run["write"].call_args.kwargs["timeout_s"]
     assert 0 < write_timeout <= tasks.SQ_RUN_BUDGET_S - tasks.SQ_SEARCH_TEST_RESERVE_S
     assert run["search_timeout"] is not None
@@ -615,13 +606,12 @@ def test_the_lease_is_checked_before_each_private_write(
 def test_a_retry_finishes_its_recorded_topup(
     run: dict[str, Any], person: User, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # The first attempt recorded the top-up, so the gap check would refuse it.
     monkeypatch.setattr(tasks, "topup_allowed", lambda *_a: False)
     topup_task: Any = tasks.generate_suggested_questions_for_user
 
     topup_task.run(tenant_id="tenant", user_id=str(person.id), recorded=True)
 
-    assert run["topups"] == []  # not counted twice
+    assert run["topups"] == []
     assert run["private_saved"] == {person.id: ["new"]}
 
 

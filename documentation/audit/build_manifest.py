@@ -15,9 +15,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(ROOT)
 
-# docs path prefix -> feature-map components (.agents/feature-map/components/*.md in onyx)
 COMPONENT_MAP = [
-    # Source pages first: the first matching prefix wins.
     (
         "admins/connectors/official/google_drive",
         ["google-drive", "connectors", "cc-pairs-and-creds", "permission-sync"],

@@ -34,10 +34,10 @@ type Relay struct {
 	Log         *slog.Logger
 
 	mu      sync.Mutex
-	slots   int // clients being served, including ones still dialing
+	slots   int
 	live    map[*pair]struct{}
 	dialing map[*pendingDial]struct{}
-	resets  uint64 // number of Reset calls
+	resets  uint64
 }
 
 // pendingDial is a client whose upstream connection is still opening.
@@ -50,10 +50,9 @@ type pair struct {
 	client net.Conn
 	up     net.Conn
 	once   sync.Once
-	last   atomic.Int64 // unix nanos of the last byte
+	last   atomic.Int64
 }
 
-// close closes both sides. With rst, a TCP client gets RST, not FIN.
 func (p *pair) close(rst bool) {
 	p.once.Do(func() {
 		if rst {
@@ -65,7 +64,6 @@ func (p *pair) close(rst bool) {
 	})
 }
 
-// resetConn closes c; a TCP client gets RST, not FIN.
 func resetConn(c net.Conn) {
 	if tc, ok := c.(*net.TCPConn); ok {
 		_ = tc.SetLinger(0)
@@ -201,7 +199,6 @@ func (r *Relay) handle(c net.Conn) {
 	done := make(chan struct{}, 2)
 	pump := func(dst, src net.Conn) {
 		_, _ = io.Copy(activity{dst, p}, src)
-		// Firecracker vsock has no half-close: when one side ends, close both.
 		p.close(false)
 		done <- struct{}{}
 	}
@@ -211,7 +208,6 @@ func (r *Relay) handle(c net.Conn) {
 	<-done
 }
 
-// activity records the time of each write.
 type activity struct {
 	w io.Writer
 	p *pair

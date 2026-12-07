@@ -11,7 +11,6 @@ export function formatRunLength(
     { unit: "minute", value: Math.floor(total / 60) % 60 },
     { unit: "second", value: total % 60 },
   ];
-  // From the largest nonzero unit, or seconds for an instant run. A zero trailing unit is dropped, as in "2 min" or "1 hr".
   const first = units.findIndex((part) => part.value > 0);
   const from = first === -1 ? units.length - 1 : first;
   return format.list(

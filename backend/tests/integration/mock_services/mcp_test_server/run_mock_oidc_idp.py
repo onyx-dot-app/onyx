@@ -1,13 +1,3 @@
-# /// script
-# requires-python = ">=3.13"
-# dependencies = [
-#   "fastapi>=0.110",
-#   "uvicorn>=0.29",
-#   "pyjwt[crypto]>=2.8",
-#   "cryptography>=42",
-#   "python-multipart>=0.0.9",
-# ]
-# ///
 """Self-contained mock OIDC / OAuth2 authorization server for MCP e2e tests.
 
 Run it with no external setup::
@@ -144,7 +134,6 @@ class MockOidc:
             format=serialization.PrivateFormat.PKCS8,
             encryption_algorithm=serialization.NoEncryption(),
         )
-        # code -> {code_challenge, redirect_uri, scope}
         self._codes: dict[str, dict[str, str]] = {}
 
     def validate_client_metadata(self, client_id: str, redirect_uri: str) -> None:
@@ -221,9 +210,7 @@ class MockOidc:
             "iat": now,
             "exp": now + 3600,
             "client_id": client_id,
-            # Okta-style array scopes; JWTVerifier checks `scp`.
             "scp": scopes,
-            # Space-delimited form too, for verifiers that read `scope`.
             "scope": " ".join(scopes),
         }
         return jwt.encode(

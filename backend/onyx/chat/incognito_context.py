@@ -134,8 +134,6 @@ def _retained_state(
     while (
         size > _MAX_CONTEXT_BYTES or len(state.messages) > _MAX_CONTEXT_MESSAGES
     ) and len(state.messages) > required_messages:
-        # Keep each question, its attachments and skills, and all its responses
-        # together: remove everything before the second input group.
         remove_count = 0
         for index, message in enumerate(state.messages):
             if isinstance(message, UserMessage) and not is_input_context(message):
@@ -364,7 +362,6 @@ def _finish_incognito_teardown(chat_session_id: UUID, *, blocking: bool = True) 
 def teardown_incognito_session(chat_session_id: UUID) -> None:
     """Fence access immediately and retain failed cleanup for worker retries."""
     cache = _cache()
-    # Register before fencing so a busy session or failed cleanup remains discoverable.
     cache.set_add(_PENDING_TEARDOWNS_KEY, str(chat_session_id))
     cache.set(_tombstone_key(chat_session_id), 1, ex=_TOMBSTONE_TTL_SECONDS)
     try:

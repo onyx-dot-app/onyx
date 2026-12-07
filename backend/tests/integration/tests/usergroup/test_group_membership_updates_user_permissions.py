@@ -53,19 +53,16 @@ def _set_members(
 def test_user_gets_permissions_when_added_to_group(admin_user: DATestUser) -> None:
     basic_user: DATestUser = UserManager.create()
 
-    # basic_user starts with only "basic" from the default group
     initial_permissions = UserManager.get_permissions(basic_user)
     assert "basic" in initial_permissions
     assert "add:agents" not in initial_permissions
 
-    # Create a new group and add basic_user
     group = UserGroupManager.create(
         name="perm-test-group",
         user_ids=[admin_user.id, basic_user.id],
         user_performing_action=admin_user,
     )
 
-    # Grant a non-basic permission to the group and recompute
     with get_session_with_current_tenant() as db_session:
         db_group = db_session.get(UserGroupModel, group.id)
         assert db_group is not None
@@ -107,11 +104,9 @@ def test_group_permission_change_propagates_to_all_members(
         user_performing_action=admin_user,
     )
 
-    # Neither user should have add:agents yet
     for u in (user_a, user_b):
         assert "add:agents" not in UserManager.get_permissions(u)
 
-    # Grant add:agents to the group, then batch-recompute
     with get_session_with_current_tenant() as db_session:
         grant = PermissionGrant(
             group_id=group.id,
@@ -129,7 +124,6 @@ def test_group_permission_change_propagates_to_all_members(
         assert "add:agents" in perms, f"{u.id} missing add:agents: {perms}"
         assert "read:agents" not in perms, f"{u.id} must not gain see-all: {perms}"
 
-    # Soft-delete the grant and recompute — permission should be removed
     with get_session_with_current_tenant() as db_session:
         db_grant = (
             db_session.query(PermissionGrant)
@@ -227,7 +221,6 @@ def test_removing_a_users_last_group_is_rejected(admin_user: DATestUser) -> None
     )
     assert response.status_code == 200, response.text
 
-    # the new group is now their only one
     response = _set_members(group.id, [], admin_user)
     assert response.status_code == 400, response.text
     assert member.email in response.text
@@ -255,7 +248,6 @@ def test_removal_allowed_while_another_group_survives(admin_user: DATestUser) ->
         user_performing_action=admin_user, user_groups_to_check=[group]
     )
 
-    # basic still holds the member, so this group can let them go
     response = _set_members(group.id, [], admin_user)
     assert response.status_code == 200, response.text
 

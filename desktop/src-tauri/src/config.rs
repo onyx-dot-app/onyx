@@ -115,7 +115,6 @@ fn rejected_tokens_from(value: serde_json::Value) -> BTreeMap<String, BTreeSet<S
     for (server, value) in entries {
         let set: Option<BTreeSet<String>> = match value {
             Value::String(one) => Some(BTreeSet::from([one])),
-            // A list keeps its valid fingerprints; only bad items go.
             Value::Array(items) => {
                 let mut skipped_invalid = false;
                 let set: BTreeSet<String> = items
@@ -221,8 +220,6 @@ impl ConfigStore {
             fs::create_dir_all(parent).map_err(|e| format!("Could not create config dir: {e}"))?;
         }
         let raw = serde_json::to_string_pretty(&next).map_err(|e| e.to_string())?;
-        // Written beside the file, then renamed over it, so a failed write
-        // never leaves a truncated settings file.
         let tmp = self.path.with_extension("json.tmp");
         fs::write(&tmp, raw).map_err(|e| format!("Could not save config: {e}"))?;
         fs::rename(&tmp, &self.path).map_err(|e| format!("Could not save config: {e}"))?;
@@ -310,7 +307,6 @@ mod tests {
             config.rejected_tokens.get("https://b.example.com"),
             Some(&BTreeSet::from(["bb".to_string(), "cc".to_string()]))
         );
-        // Written in the list format only.
         let raw = serde_json::to_string(&config).unwrap();
         assert!(raw.contains(r#""https://a.example.com":["aa"]"#));
     }
@@ -336,7 +332,6 @@ mod tests {
         )
         .unwrap();
         assert_eq!(mixed.rejected_tokens.len(), 1);
-        // The valid fingerprints of a list stay when one item is bad.
         let partly: Config = serde_json::from_str(
             r#"{"rejectedTokens": {"https://a.example.com": ["aa", 1, "bb"]}}"#,
         )

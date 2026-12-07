@@ -11,23 +11,19 @@ import CardSection from "@/components/admin/CardSection";
 import { Button } from "@opal/components";
 
 interface OAuthCallbackConfig {
-  // UI customization
   processingMessage?: string;
   processingDetails?: string;
   successMessage?: string;
-  successDetailsTemplate?: string; // Template with {serviceName} placeholder
+  successDetailsTemplate?: string;
   errorMessage?: string;
   backButtonText?: string;
   redirectingMessage?: string;
 
-  // Behavior
-  autoRedirectDelay?: number; // milliseconds
+  autoRedirectDelay?: number;
   defaultRedirectPath?: string;
 
-  // API integration - all flows now use the same pattern
-  callbackApiUrl: string; // Required - API endpoint to call
+  callbackApiUrl: string;
 
-  // Error message mapping
   errorMessageMap?: Record<string, string>;
 }
 
@@ -59,13 +55,11 @@ function OAuthCallbackPageContent({ config }: OAuthCallbackPageProps) {
   // double-invoke or re-renders) that race the first request and 400.
   const hasProcessedRef = useRef(false);
 
-  // Extract query parameters
   const code = searchParams.get("code");
   const state = searchParams.get("state");
   const error = searchParams.get("error");
   const errorDescription = searchParams.get("error_description");
 
-  // Auto-redirect for success cases (with countdown)
   useEffect(() => {
     if (!isSuccess) return;
 
@@ -98,7 +92,6 @@ function OAuthCallbackPageContent({ config }: OAuthCallbackPageProps) {
     hasProcessedRef.current = true;
 
     const handleOAuthCallback = async () => {
-      // Handle OAuth error from provider
       if (error) {
         const failure = {
           title: config.errorMessage || t("authorizationFailed.title"),
@@ -113,7 +106,6 @@ function OAuthCallbackPageContent({ config }: OAuthCallbackPageProps) {
         return;
       }
 
-      // Validate required parameters
       if (!code || !state) {
         setStatusMessage(t("invalidRequest.title"));
         setStatusDetails(t("invalidRequest.description"));
@@ -123,7 +115,6 @@ function OAuthCallbackPageContent({ config }: OAuthCallbackPageProps) {
       }
 
       try {
-        // Make API call to process callback - all flows use this pattern now
         const url = `${config.callbackApiUrl}?code=${encodeURIComponent(
           code
         )}&state=${encodeURIComponent(state)}`;
@@ -141,7 +132,6 @@ function OAuthCallbackPageContent({ config }: OAuthCallbackPageProps) {
           try {
             const errorData = await response.json();
             if (errorData.detail && config.errorMessageMap) {
-              // Use custom error mapping
               for (const [pattern, message] of Object.entries(
                 config.errorMessageMap
               )) {
@@ -159,7 +149,6 @@ function OAuthCallbackPageContent({ config }: OAuthCallbackPageProps) {
           throw new Error(errorMessage);
         }
 
-        // Parse the response to get service and redirect information
         const responseData = await response.json();
         if (reportOAuthCallback(state, true)) return;
         const result = {
@@ -171,8 +160,6 @@ function OAuthCallbackPageContent({ config }: OAuthCallbackPageProps) {
         };
 
         setServiceName(result.serviceName || "");
-        // Respect backend-provided redirect path (from state.return_path)
-        // Sanitize to prevent open redirects (e.g. "//evil.com")
         const rawPath =
           responseData.redirect_url ||
           searchParams.get("return_path") ||

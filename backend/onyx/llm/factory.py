@@ -69,7 +69,6 @@ def _build_provider_extra_headers(
             )
         }
 
-    # Passing these will put Onyx on the OpenRouter leaderboard
     elif provider == LlmProviderNames.OPENROUTER:
         return {
             "HTTP-Referer": "https://onyx.app",
@@ -117,10 +116,6 @@ def _resolve_provider_and_model(
     Returns None when the override provider doesn't exist or the persona's
     configured model config is missing; the caller falls back to the default.
     """
-    # Provider display names are not unique, so an explicit model
-    # configuration id beats name-based resolution. A stale id (deleted
-    # configuration) falls back to the default LLM — never to a name lookup,
-    # which could silently pick a different same-named provider.
     if model_configuration_override_id is not None:
         mc = fetch_model_configuration_by_id(
             db_session, model_configuration_override_id
@@ -253,9 +248,6 @@ def get_llm_for_persona(
                 user_defaults=user_defaults,
             )
 
-        # Checked after access so a caller without access learns nothing about
-        # the provider's models. A name with no saved configuration runs outside
-        # visibility, price overrides and usage attribution.
         if model_version_override and model_config is None:
             raise OnyxError(
                 OnyxErrorCode.INVALID_INPUT,
@@ -370,8 +362,6 @@ def llm_from_provider(
             llm_provider=llm_provider, model_name=model_name
         )
     )
-    # Session override wins, else the admin's model default, else the user's
-    # own default, else GEN_AI_TEMPERATURE.
     if temperature is None and model_configuration:
         temperature = model_configuration.temperature_default
     if temperature is None and user_defaults:
@@ -582,7 +572,6 @@ def get_llm(
     if policy_headers:
         extra_headers.update(policy_headers)
 
-    # Same precedence rule for body params (e.g. store=False).
     merged_model_kwargs = dict(model_kwargs or {})
     if policy_model_kwargs:
         merged_model_kwargs.update(policy_model_kwargs)
@@ -631,7 +620,6 @@ def get_llm_tokenizer_encode_func(llm: LLM) -> Callable[[str], list[int]]:
 def get_llm_token_counter(llm: LLM) -> Callable[[str], int]:
     tokenizer_encode_func: Callable[[str], list[int]] | None = None
 
-    # Keep prompt content local to this counter, never in a process-wide cache.
     @lru_cache(maxsize=TOKEN_COUNT_CACHE_SIZE)
     def count(text: str) -> int:
         nonlocal tokenizer_encode_func

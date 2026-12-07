@@ -39,8 +39,6 @@ THEME_PAGE = (
     / "page.tsx"
 )
 
-# The announcement fields are the admin banner, which is a separate endpoint
-# and model from the enterprise settings blob.
 BACKEND_LIMITS = {
     "application_name": MAX_APPLICATION_NAME_LEN,
     "custom_greeting_message": MAX_GREETING_MESSAGE_LEN,
@@ -66,7 +64,6 @@ def _frontend_limits() -> dict[str, int]:
 
 
 def test_theme_page_is_readable() -> None:
-    # A moved or renamed file would otherwise make every case below vacuous.
     assert THEME_PAGE.is_file(), f"{THEME_PAGE} not found"
     assert _frontend_limits(), "CHAR_LIMITS parsed as empty"
 
@@ -83,12 +80,6 @@ def test_frontend_limit_matches_backend(field: str) -> None:
     )
 
 
-# The comparison above only proves the two sets of numbers agree. It would keep
-# passing with every `max_length=` deleted, so the enforcement those numbers are
-# supposed to describe needs its own coverage.
-# `model_validate` rather than kwargs, and `model_dump` rather than `getattr`:
-# the field name is a parameter here, and both keep that dynamic access
-# something the type checker can still follow.
 @pytest.mark.parametrize("field,limit", sorted(APPEARANCE_FIELD_MAX_LENGTHS.items()))
 def test_field_accepts_its_limit(field: str, limit: int) -> None:
     settings = EnterpriseSettings.model_validate({field: "x" * limit})

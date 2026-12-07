@@ -49,13 +49,8 @@ import type {
 
 const route = ADMIN_ROUTES.SECURITY_HARDENING;
 
-// Technical literal, not copy — the characters the password policy accepts.
 const SPECIAL_PASSWORD_CHARACTERS = "!@#$%^&*()_+-=[]{}|;:,.<>?";
 
-// Write shape: a partial patch. The backend treats only the keys present in the
-// PUT body as explicit overrides; absent keys keep their stored value, while an
-// explicit `null` clears an override back to the env default (see
-// `SecuritySettingsOverrides` + `present_keys` in the backend).
 type SecuritySettingsUpdate = {
   [K in keyof SecuritySettings]?: SecuritySettings[K] | null;
 };
@@ -109,20 +104,14 @@ function JwtTextRow({
 }: JwtTextRowProps) {
   const t = useTranslations("admin.security");
   const [text, setText] = useState(value);
-  // The revision bump resyncs after a commit settles even when `value` did not
-  // move, e.g. a failed clear where the optimistic patch drops nulls. A focused
-  // field is being edited, so the resync waits for the next blur.
   const [revision, setRevision] = useState(0);
   const [focused, setFocused] = useState(false);
-  // Commit only text the user typed this focus. A frozen unedited field must
-  // not overwrite a value that moved underneath it (another tab, env change).
   const dirty = useRef(false);
   useEffect(() => {
     if (!focused) setText(value);
   }, [value, revision, focused]);
 
   if (pinned) {
-    // An input promises editability. A pinned value is display-only.
     return (
       <InputVertical
         title={title}
@@ -170,18 +159,13 @@ export default function SecurityHardeningPage() {
   const tInputSelect = useTranslations("common.inputSelect");
   const adminRouteTitle = useAdminRouteTitle();
   const isMultiTenant = NEXT_PUBLIC_CLOUD_ENABLED;
-  // Groups and perm sync are Business+, so the restriction is meaningless below.
   const businessTier = useTierAtLeast(Tier.BUSINESS);
   const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
   const plans = usePlans();
   const { authTypeMetadata, isLoading: authTypeLoading } =
     useAuthTypeMetadata();
-  // Single-tenant at runtime, not just by build flag. The explicit === false
-  // waits for the fetch, metadata is undefined while loading or unreachable.
   const isSingleTenantRuntime =
     !authTypeLoading && authTypeMetadata?.multiTenant === false;
-  // The kill switch only enforces on single-tenant deployments, so the
-  // card hides where the backend would refuse the save.
   const showPasswordLockdown = !isMultiTenant && isSingleTenantRuntime;
 
   const { data: settings, isLoading: settingsLoading } =
@@ -190,8 +174,6 @@ export default function SecurityHardeningPage() {
       errorHandlingFetcher
     );
 
-  // Invite-only lives in workspace settings, not SecuritySettings, so it has
-  // its own save path.
   const workspaceSettings = useSettings();
   const anonymousAccess = usePlaygroundRestriction(
     PlaygroundRestrictedFeature.ANONYMOUS_ACCESS
@@ -233,13 +215,8 @@ export default function SecurityHardeningPage() {
     errorHandlingFetcher
   );
 
-  // Local state mirrors the loaded settings. We save on every committed change.
   const [draft, setDraft] = useState<SecuritySettings | null>(null);
   const [domainInput, setDomainInput] = useState("");
-  // The "Restrict Email Domains" toggle has no backing field — restriction is
-  // active iff the allowlist is non-empty. This lets an admin turn the toggle on
-  // and reveal the (still empty) input before typing the first domain. It stays
-  // independent of `draft` so unrelated saves don't collapse the open input.
   const [forceShowDomains, setForceShowDomains] = useState(false);
   // Saves are serialized through a promise chain: overlapping PUTs cannot
   // exist. Only the last queued save adopts the server response, so a
@@ -260,18 +237,12 @@ export default function SecurityHardeningPage() {
         const response = await fetch(SWR_KEYS.adminSecuritySettings, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          // Send ONLY the changed fields. The backend persists each present key
-          // as an explicit override and lets absent keys fall back to env
-          // defaults. Sending the full settings would freeze every env default
-          // as an override and 403 on operator-locked fields in multi-tenant.
           body: JSON.stringify(updates),
         });
         if (!response.ok) {
           const errorMsg = (await response.json()).detail;
           throw new Error(errorMsg);
         }
-        // PUT returns the new effective settings — adopt them as the source of
-        // truth so the UI matches what was actually persisted/merged.
         const effective: SecuritySettings = await response.json();
         if (savesQueued.current === 1) {
           setDraft(effective);
@@ -288,14 +259,9 @@ export default function SecurityHardeningPage() {
             const fresh = await mutate<SecuritySettings>(
               SWR_KEYS.adminSecuritySettings
             );
-            // Re-checked after the await: an edit queued during the fetch owns
-            // the draft now.
             if (fresh && savesQueued.current === 1) setDraft(fresh);
           }
-        } catch {
-          // If revalidation also fails (e.g. network down), the optimistic
-          // update stays until the next successful SWR refresh (e.g. focus).
-        }
+        } catch {}
         const message =
           error instanceof Error
             ? error.message
@@ -308,9 +274,6 @@ export default function SecurityHardeningPage() {
 
   const saveSettings = useCallback(
     (updates: SecuritySettingsUpdate) => {
-      // Applied at enqueue so a full-value edit (the domain list) reads every
-      // queued change off `draft`. A null keeps the current value, its env
-      // default only arrives with the PUT response.
       setDraft((prev) => {
         if (!prev) return prev;
         const concrete = Object.fromEntries(
@@ -324,7 +287,6 @@ export default function SecurityHardeningPage() {
         .finally(() => {
           savesQueued.current -= 1;
         });
-      // doSave never rejects, the catch keeps the chain alive regardless.
       saveQueue.current = run.catch(() => undefined);
       return run;
     },
@@ -349,8 +311,6 @@ export default function SecurityHardeningPage() {
     label: domain,
   }));
 
-  // Show the domain allowlist when it's populated, or when the admin has
-  // explicitly turned the restriction on but not yet added a domain.
   const showDomains = forceShowDomains || draft.valid_email_domains.length > 0;
 
   function addDomain(value: string) {
@@ -382,7 +342,6 @@ export default function SecurityHardeningPage() {
       />
 
       <SettingsLayouts.Body>
-        {/* Authentication */}
         <div className="flex w-full flex-col gap-3">
           <Content
             font="main-content-emphasis"
@@ -420,8 +379,6 @@ export default function SecurityHardeningPage() {
                 }
               />
 
-              {/* The reason sits outside the dimmed row, so it keeps its
-                  contrast and a keyboard user reads it without the tooltip. */}
               {anonymousAccess.restricted && (
                 <MessageCard
                   icon={SvgLock}
@@ -429,8 +386,6 @@ export default function SecurityHardeningPage() {
                   description={anonymousAccess.description}
                 />
               )}
-              {/* The row appears once the setting is known, so it never
-                  shows a value it does not have. */}
               {anonymousAccess.known && (
                 <ToggleRow
                   title={t("authentication.anonymousUsers.title")}
@@ -478,7 +433,6 @@ export default function SecurityHardeningPage() {
                       if (checked) {
                         setForceShowDomains(true);
                       } else {
-                        // Clearing the allowlist disables the restriction.
                         setForceShowDomains(false);
                         void saveSettings({ valid_email_domains: [] });
                       }
@@ -521,7 +475,6 @@ export default function SecurityHardeningPage() {
             </Section>
           </Card>
 
-          {/* Password policy (single-tenant only) */}
           {!isMultiTenant && (
             <Card border="solid" rounding={4}>
               <Section>
@@ -599,8 +552,6 @@ export default function SecurityHardeningPage() {
                 <ToggleRow
                   title={t("passwordPolicy.requireSpecialChar.title")}
                   description={markdown(
-                    // Kept as an argument: the literal contains `{}`, which ICU
-                    // would otherwise parse as a message argument.
                     t("passwordPolicy.requireSpecialChar.description", {
                       characters: SPECIAL_PASSWORD_CHARACTERS,
                     })
@@ -664,7 +615,6 @@ export default function SecurityHardeningPage() {
           )}
         </div>
 
-        {/* Admin Controls */}
         <div className="flex w-full flex-col gap-3">
           <Content
             font="main-content-emphasis"
@@ -846,7 +796,6 @@ export default function SecurityHardeningPage() {
                 </div>
               </InputHorizontal>
 
-              {/* Below Enterprise only the dropdown is locked. */}
               <InputHorizontal
                 title={t("adminControls.retention.title")}
                 description={t("adminControls.retention.description", {
@@ -932,9 +881,6 @@ export default function SecurityHardeningPage() {
           </Card>
         </div>
 
-        {/* Network Safety. The env-injection toggle is always shown but locked
-            off in multi-tenant cloud; the SSRF policy is single-tenant only
-            (operator-controlled, env-driven in multi-tenant cloud). */}
         <div className="flex w-full flex-col gap-3">
           <Content
             font="main-content-emphasis"
@@ -1016,8 +962,6 @@ export default function SecurityHardeningPage() {
           </Card>
         </div>
 
-        {/* Audit logs reach a SIEM through the deployment's own log shipper,
-            so the section is self-hosted only, by build flag and at runtime. */}
         {!isMultiTenant && isSingleTenantRuntime && (
           <AuditLogsSection
             categories={draft.audit_event_categories}

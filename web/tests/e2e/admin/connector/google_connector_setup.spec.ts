@@ -6,7 +6,6 @@ import {
 } from "@tests/e2e/pages/GoogleConnectorSetupPage";
 import { MOCK_DRAFT_CREDENTIAL_ID } from "@tests/e2e/utils/connectorChecks";
 
-// Gmail and Google Drive share one account form.
 const SOURCES: { source: GoogleSource; name: string }[] = [
   { source: "google_drive", name: "Google Drive" },
   { source: "gmail", name: "Gmail" },
@@ -20,7 +19,6 @@ for (const { source, name } of SOURCES) {
       await setup.goto();
       await setup.openAccountForm();
 
-      // The email starts empty: nothing fills it in.
       await setup.expectPrimaryAdminEmpty();
 
       await setup.fillServiceAccount("admin@example.com");
@@ -33,13 +31,11 @@ for (const { source, name } of SOURCES) {
         google_primary_admin: "admin@example.com",
         google_service_account_key: SERVICE_ACCOUNT_KEY,
       });
-      // Drive reads the account's kind into its config; Gmail has no config.
       if (source === "google_drive") {
         expect(setup.connectorConfigs[0]).toMatchObject({
           credential_kind: "service_account",
         });
       }
-      // Create names the draft the check run saved.
       expect(setup.createCredentials).toHaveLength(1);
       expect(setup.createCredentials[0]?.credential_id).toBe(
         MOCK_DRAFT_CREDENTIAL_ID
@@ -57,7 +53,6 @@ for (const { source, name } of SOURCES) {
       await setup.openAccountForm();
       await setup.openOAuthTab();
 
-      // The sign-in saves the account itself, so the tab has no Create step.
       await setup.expectOAuthSetup();
     });
   });

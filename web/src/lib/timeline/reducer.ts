@@ -86,8 +86,6 @@ function settleChunks(
 }
 
 function toolEntryStatus(toolCall: AcpToolCall): TimelineEntryStatus {
-  // A call that completes after a Stop request completed; the request may
-  // have failed while the turn went on.
   if (toolCall.status === "completed") return "done";
   if (toolCall._meta?.onyx?.cancelled) return "stopped";
   switch (toolCall.status) {
@@ -103,7 +101,6 @@ function toolEntry(toolCall: AcpToolCall): AcpTimelineEntry {
   return {
     id: toolCall.toolCallId,
     status: toolEntryStatus(toolCall),
-    // The timeline is linear: concurrent tool calls are separate entries.
     groupId: null,
     payload: { kind: "tool", toolCall },
   };
@@ -240,7 +237,6 @@ function appendChunk(
 ): AcpTimelineEntry[] {
   const partId = meta?.onyx?.partId;
   const snapshot = meta?.onyx?.snapshotText;
-  // Thoughts are text; other block types carry nothing to show.
   if (kind === "thinking" && block.type !== "text" && snapshot === undefined) {
     return entries;
   }
@@ -280,8 +276,6 @@ function appendChunk(
     payload: chunkPayload(kind, content),
   };
   const next = entries.map((entry, i) => (i === index ? updated : entry));
-  // A snapshot that repairs a settled part changes only that part; the part
-  // that still streams goes on.
   return target.status === "streaming" ? settleChunks(next, updated.id) : next;
 }
 
@@ -317,8 +311,6 @@ function appendNotification(
         }),
       ];
     case "_onyx/connect_app_request": {
-      // A request is shown once, even when the stream repeats it. A repeat
-      // changes nothing, so open text goes on.
       const { requestId } = notification.params;
       const repeated = entries.some(
         (entry) =>
@@ -351,7 +343,6 @@ export function reduceTimeline(
     };
   }
   if (event.type === "error") {
-    // The same error right after itself is shown once.
     const last = state.entries[state.entries.length - 1];
     if (
       !event.rateLimit &&

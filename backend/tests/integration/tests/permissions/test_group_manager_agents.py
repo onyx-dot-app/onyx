@@ -65,8 +65,6 @@ def _promote_to_manager(user_id: str, group_id: int) -> None:
             )
             .update({User__UserGroup.is_manager: True})
         )
-        # A missing edge updates nothing and every test then runs against a plain member —
-        # the denial cases would still pass, for the wrong reason.
         assert updated == 1, (
             f"no User__UserGroup edge for user {user_id} in group {group_id}"
         )
@@ -92,8 +90,6 @@ def env(permission_admin_user: DATestUser) -> _ScopedEnv:
     other_group = UserGroupManager.create(
         name="unmanaged", user_performing_action=admin_user
     )
-    # A newly created group is not up to date yet, and every group-edit route
-    # rejects it until the sync finishes.
     UserGroupManager.wait_for_sync(
         user_performing_action=admin_user,
         user_groups_to_check=[managed_group, other_group],
@@ -106,8 +102,6 @@ def _tool_body(oauth_config_id: int | None = None) -> dict[str, Any]:
     return {
         "name": f"tool-{uuid4()}",
         "description": "escalation test",
-        # validate_openapi_schema needs info.description, exactly one server URL, and at
-        # least one method — an empty `paths` is rejected.
         "definition": {
             "openapi": "3.0.0",
             "info": {"title": "t", "description": "t", "version": "1.0.0"},
@@ -193,7 +187,6 @@ def test_manager_cannot_grant_skill_to_unmanaged_group(env: _ScopedEnv) -> None:
 
 
 def test_manager_cannot_publish_skill(env: _ScopedEnv) -> None:
-    # _ensure_can_edit_org_visibility admits only the owner or a global holder.
     skill = SkillManager.create_custom(
         env.admin, is_public=False, group_ids=[env.managed_group.id]
     )
@@ -215,7 +208,6 @@ def test_manager_cannot_publish_skill(env: _ScopedEnv) -> None:
     "— so the manager currently succeeds. Drop this marker when D6 lands.",
 )
 def test_manager_cannot_delete_skill_it_does_not_own(env: _ScopedEnv) -> None:
-    # Manager can edit it (managed group), but delete should stay admin-only.
     skill = SkillManager.create_custom(
         env.admin, is_public=False, group_ids=[env.managed_group.id]
     )
@@ -276,14 +268,11 @@ def test_manager_publishes_own_agent(env: _ScopedEnv) -> None:
         "allowed",
         _persona_upsert_body(is_public=True, groups=[env.managed_group.id]),
     )
-    # upsert_persona drops an unauthorized is_public silently, so 200 proves nothing.
     assert resp.status_code == 200, resp.text
     assert resp.json()["is_public"] is True
 
 
 def test_manager_unpublishes_own_agent(env: _ScopedEnv) -> None:
-    # The direction the group-share gate used to block: the manager pulls their own
-    # published agent back to private, keeping the group share. Ownership authorizes it.
     agent = PersonaManager.create(
         user_performing_action=env.manager,
         is_public=False,
@@ -312,9 +301,6 @@ def test_manager_unpublishes_own_agent(env: _ScopedEnv) -> None:
 
 
 def test_manager_cannot_delete_unowned_agent(env: _ScopedEnv) -> None:
-    # Delete follows ownership: a manager may edit an admin-owned agent shared into a group
-    # they manage, but not delete it (mark_persona_as_deleted → get_persona_by_id is_for_edit
-    # admits only the owner or owner-group, not a shared-group manager).
     agent = PersonaManager.create(
         user_performing_action=env.admin,
         is_public=False,
@@ -349,8 +335,6 @@ def test_manager_cannot_publish_unowned_agent(env: _ScopedEnv) -> None:
 
 
 def test_manager_cannot_capture_public_agent_via_share(env: _ScopedEnv) -> None:
-    # A PUBLIC agent sits in nobody's managed scope, so sharing it into a managed group
-    # captures it — rejected even for the owner. Ownership buys publishing, not scope.
     agent = PersonaManager.create(
         user_performing_action=env.manager, is_public=True, groups=[]
     )
@@ -364,8 +348,6 @@ def test_manager_cannot_capture_public_agent_via_share(env: _ScopedEnv) -> None:
 
 
 def test_manager_creates_personal_agent(env: _ScopedEnv) -> None:
-    # A scoped manager may create a private no-group personal agent like any
-    # ADD_AGENTS user; the managed-group gate applies only once a group is involved.
     _assert_manager(
         env,
         "POST",
@@ -446,9 +428,6 @@ def test_add_agents_owner_saves_agent_group_shared_by_admin(env: _ScopedEnv) -> 
 
 
 def test_manager_rosters_agent_shared_to_managed_group(env: _ScopedEnv) -> None:
-    # A private agent shared to the manager's group but owned by the admin can be
-    # rostered out of that group by the manager: the scope-aware lookup admits them
-    # so the MANAGE_AGENTS gate (not an owner-only lookup) authorizes the change.
     agent = PersonaManager.create(
         user_performing_action=env.admin,
         is_public=False,
@@ -465,7 +444,6 @@ def test_manager_rosters_agent_shared_to_managed_group(env: _ScopedEnv) -> None:
     assert resp.status_code == 200, resp.text
 
 
-# Custom actions: owner-or-admin gating (not group-scoped like skills/agents).
 def test_manager_creates_own_action(env: _ScopedEnv) -> None:
     _create_custom_tool(env.manager)
 
@@ -483,8 +461,6 @@ def test_manager_deletes_own_action(env: _ScopedEnv) -> None:
 
 
 def test_manager_cannot_edit_unowned_action(env: _ScopedEnv) -> None:
-    # Owner-or-admin: a manager can't edit an admin-created action, even one used by an agent
-    # in a group they manage (managers get read visibility + their own, not others').
     tool_id = _create_custom_tool(env.admin)
     PersonaManager.create(
         user_performing_action=env.admin,
@@ -500,10 +476,6 @@ def test_manager_cannot_delete_unowned_action(env: _ScopedEnv) -> None:
     _assert_manager(env, "DELETE", f"/admin/tool/custom/{tool_id}", "denied")
 
 
-# MCP servers: owner-or-admin gating (not group-scoped like skills/agents).
-
-
-# Disabled: these tests check the permission gate, not enforcement.
 _SPENDING_LIMIT_CARD: dict[str, Any] = {
     "enabled": False,
     "limits": [{"period": "MONTHLY", "cost_budget_cents": 500}],
@@ -583,6 +555,4 @@ def test_manager_cannot_read_agent_of_unmanaged_group(env: _ScopedEnv) -> None:
         env.manager.headers,
         env.manager.cookies,
     )
-    # get_persona_by_id raises a bare ValueError, which the global handler renders as
-    # 400 — the denial holds, the code just isn't the 403/404 the shape suggests
     assert resp.status_code in (400, 403, 404), resp.text

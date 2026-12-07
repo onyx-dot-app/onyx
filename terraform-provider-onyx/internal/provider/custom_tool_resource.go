@@ -215,12 +215,6 @@ func (r *customToolResource) ValidateConfig(ctx context.Context, req resource.Va
 	}
 }
 
-// authorizationHeaderKey reports whether the headers carry an Authorization
-// header, matching the server's case-insensitive check, and returns the key as
-// it was written so the diagnostic can quote it.
-//
-// Only the key decides this, on the server as here, so a header whose value is
-// still unknown at plan time is reported like any other.
 func authorizationHeaderKey(headers types.Map) (string, bool) {
 	if headers.IsNull() || headers.IsUnknown() {
 		return "", false
@@ -233,8 +227,6 @@ func authorizationHeaderKey(headers types.Map) (string, bool) {
 	return "", false
 }
 
-// headersFromModel turns the header map into the list the API takes. The order
-// is fixed so a request body does not churn between applies.
 func headersFromModel(ctx context.Context, headers types.Map, diags *diag.Diagnostics) ([]client.Header, bool) {
 	result := []client.Header{}
 	if headers.IsNull() || headers.IsUnknown() {
@@ -256,8 +248,6 @@ func headersFromModel(ctx context.Context, headers types.Map, diags *diag.Diagno
 	return result, true
 }
 
-// writeFromModel builds the body shared by create and update. Both replace the
-// whole action, so every field is always sent.
 func (r *customToolResource) writeFromModel(
 	ctx context.Context,
 	model customToolResourceModel,
@@ -293,17 +283,8 @@ func (r *customToolResource) writeFromModel(
 	}, true
 }
 
-// customToolHeadersWriteOnlyKey records, in private state, that custom_headers
-// came from the write-only twin. Read has no configuration to consult and Onyx
-// returns header values in full, so without this marker the refresh would write
-// the secret into state.
 const customToolHeadersWriteOnlyKey = "custom_headers_write_only"
 
-// applyRemoteCustomTool copies the server's view into the model.
-//
-// Headers are read back from the server like everything else. Onyx returns
-// their values in full, so a change made outside Terraform is visible rather
-// than silently kept.
 func applyRemoteCustomTool(ctx context.Context, model *customToolResourceModel, remote *client.CustomTool, headersAreWriteOnly bool, diags *diag.Diagnostics) bool {
 	definition, ok := normalizedFromJSONObject(remote.Definition, "definition", diags)
 	if !ok {
@@ -331,8 +312,6 @@ func applyRemoteCustomTool(ctx context.Context, model *customToolResourceModel, 
 		model.OAuthConfigID = types.StringValue(strconv.FormatInt(*remote.OAuthConfigID, 10))
 	}
 	if remote.DefaultChatEnabled == nil {
-		// Onyx before v5.0. Its global flag can only stand in for the default,
-		// an action that is on everywhere.
 		if remote.Enabled && (model.Enabled.IsNull() || model.Enabled.ValueBool()) {
 			model.Enabled = types.BoolValue(true)
 			return true
@@ -345,16 +324,12 @@ func applyRemoteCustomTool(ctx context.Context, model *customToolResourceModel, 
 	return true
 }
 
-// isMaskedHeaderValue mirrors the backend's is_masked_credential: a bullet
-// mask for short values, or the first4...last4 shape for longer ones.
 func isMaskedHeaderValue(value string) bool {
 	return strings.ContainsRune(value, '\u2022') || maskedLongRE.MatchString(value)
 }
 
 var maskedLongRE = regexp.MustCompile(`^.{4}\.{3}.{4}$`)
 
-// maskHeaderValue mirrors the backend's mask_string, which slices
-// characters, so the comparison works on runes rather than bytes.
 func maskHeaderValue(value string) string {
 	runes := []rune(value)
 	if len(runes) < 14 {
@@ -363,15 +338,6 @@ func maskHeaderValue(value string) string {
 	return string(runes[:4]) + "..." + string(runes[len(runes)-4:])
 }
 
-// headersFromRemote rebuilds the header map from the server's list. A repeated
-// key keeps its last value, which is all a map can hold. An action with no
-// headers reads back as null only when nothing was configured.
-//
-// Onyx masks values on reads: a mask matching the state value keeps the
-// known value, an unmatched mask stays in state and surfaces as drift.
-// Colliding masks (all short values share one) make an out-of-band
-// rotation invisible, which only a changed-flag in the API could fix;
-// rotate through custom_headers_wo and its version instead.
 func headersFromRemote(ctx context.Context, current types.Map, remote *client.CustomTool, diags *diag.Diagnostics) types.Map {
 	if len(remote.CustomHeaders) == 0 && current.IsNull() {
 		return types.MapNull(types.StringType)
@@ -429,7 +395,6 @@ func (r *customToolResource) Create(ctx context.Context, req resource.CreateRequ
 	}
 
 	if !applyRemoteCustomTool(ctx, &plan, remote, headersAreWriteOnly, &resp.Diagnostics) {
-		// Keep the created ID even when an older server omits availability.
 		plan.ID = types.StringValue(strconv.FormatInt(remote.ID, 10))
 		resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 		return
@@ -458,9 +423,6 @@ func (r *customToolResource) Read(ctx context.Context, req resource.ReadRequest,
 		resp.Diagnostics.AddError("Failed to read Onyx action", err.Error())
 		return
 	}
-	// The read endpoint answers for built-in actions too, but every write
-	// endpoint refuses them. Catching it here fails an import that named one,
-	// rather than recording state that can be neither updated nor destroyed.
 	if remote.InCodeToolID != nil {
 		resp.Diagnostics.AddError(
 			"Not a custom Onyx action",

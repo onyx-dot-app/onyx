@@ -181,9 +181,6 @@ def handle_message(
         else None
     )
 
-    # Resolve the allowlist once. Drives both the invocation gate (who can
-    # trigger the bot) and the response-visibility scope (who sees responses).
-    # `None` means no allowlist configured -> no gate, no visibility scoping.
     allowed_user_ids, missing_allowlist_entries = _resolve_allowlist_user_ids(
         channel_conf, client
     )
@@ -193,18 +190,11 @@ def handle_message(
             missing_allowlist_entries,
         )
         if allowed_user_ids is not None and not allowed_user_ids:
-            # Allowlist is configured but every entry failed to resolve — bot is
-            # silent to everyone until lookups recover. Surface at ERROR so it
-            # alerts instead of hiding in WARN noise.
             logger.error(
                 "respond_member_group_list is configured but no entries resolved; "
                 "OnyxBot will be silent in this channel until lookups recover"
             )
 
-    # Invocation gate: drop non-allowlisted senders before emitting telemetry or
-    # creating a Slack-user account row (which would consume a license seat).
-    # Applies even to direct @-tags / DMs — this is a license-seat gate, not a
-    # content filter.
     if allowed_user_ids is not None and (
         sender_id is None or sender_id not in allowed_user_ids
     ):
@@ -234,18 +224,14 @@ def handle_message(
 
         respond_tag_only = channel_conf.get("respond_tag_only") or False
 
-    # Only default config can be disabled.
-    # If channel config is disabled, bot should not respond to this message (including DMs)
     if slack_channel_config.channel_config.get("disabled"):
         logger.info("Skipping message: OnyxBot is disabled for this channel")
         return False
 
-    # If bot should only respond to tags and is not tagged nor in a DM, skip message
     if respond_tag_only and not bypass_filters and not is_bot_dm:
         logger.info("Skipping message: OnyxBot only responds to tags in this channel")
         return False
 
-    # Reuses the resolved allowlist as the ephemeral response-visibility scope.
     send_to: list[str] | None = allowed_user_ids
 
     # If configured to respond to team members only, then cannot be used with a /OnyxBot command
@@ -272,8 +258,6 @@ def handle_message(
             client=client,
             channel=channel,
             thread_ts=message_info.msg_to_respond,
-            # Ephemeral for denials about the sender, so they never post
-            # publicly in the channel.
             receiver_ids=(
                 [message_info.sender_id]
                 if ephemeral and message_info.sender_id
@@ -288,16 +272,10 @@ def handle_message(
         with get_session_with_current_tenant() as db_session:
             existing_user = get_user_by_email(message_info.email, db_session)
 
-            # True when this message provisions an account (new user or
-            # EXT_PERM_USER promotion). Read before add_slack_user_if_not_exists
-            # promotes in place, else the cache invalidation below is skipped.
             provisions_account: bool = existing_user is None or (
                 existing_user.account_type == AccountType.EXT_PERM_USER
             )
 
-            # Invite-only and email-domain policies gate provisioning like any
-            # self-serve signup (JWT and OAuth pair the same checks). BOT
-            # accounts were provisioned by the bot itself, never re-checked.
             if provisions_account:
                 try:
                     verify_email_is_invited(message_info.email)
@@ -329,13 +307,11 @@ def handle_message(
 
             if denial is None:
                 if existing_user is None:
-                    # New user — check seat availability before creating
                     check_seat_fn = fetch_ee_implementation_or_noop(
                         "onyx.db.license",
                         "check_seat_availability",
                         None,
                     )
-                    # noop returns None when called; real function returns SeatAvailabilityResult
                     seat_result = check_seat_fn(db_session=db_session)
                     if seat_result is not None and not seat_result.available:
                         denial = _Denial(
@@ -354,7 +330,6 @@ def handle_message(
                     not existing_user.is_active
                     and existing_user.account_type == AccountType.BOT
                 ):
-                    # Lock + check on the same session that commits activate_user.
                     acquire_lock_fn = fetch_ee_implementation_or_noop(
                         "onyx.db.license",
                         "acquire_seat_lock",
@@ -392,8 +367,6 @@ def handle_message(
                         )
 
                 elif existing_user.account_type == AccountType.EXT_PERM_USER:
-                    # Pre-check so the user gets a Slack-side message; the
-                    # locked enforcer below is defense-in-depth.
                     check_seat_fn = fetch_ee_implementation_or_noop(
                         "onyx.db.license",
                         "check_seat_availability",
@@ -407,8 +380,6 @@ def handle_message(
                             _SEAT_LIMIT_TEXT,
                         )
 
-            # Defense-in-depth: locks + checks on the same session that
-            # commits the EXT_PERM_USER -> BOT promotion.
             def _slack_seat_enforcer(session: Session, seats_needed: int) -> None:
                 acquire_lock_fn = fetch_ee_implementation_or_noop(
                     "onyx.db.license",
@@ -455,8 +426,6 @@ def handle_message(
         log_msg, text, ephemeral = denial
         return _deny(log_msg, text, ephemeral=ephemeral)
 
-    # first check if we need to respond with a standard answer
-    # standard answers should be published in a thread
     used_standard_answer = handle_standard_answers(
         message_info=message_info,
         receiver_ids=send_to,
@@ -467,7 +436,6 @@ def handle_message(
     if used_standard_answer:
         return False
 
-    # if no standard answer applies, try a regular answer
     issue_with_regular_answer = handle_regular_answer(
         message_info=message_info,
         slack_channel_config=slack_channel_config,

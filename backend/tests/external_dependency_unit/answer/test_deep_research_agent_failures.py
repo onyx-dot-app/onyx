@@ -118,7 +118,6 @@ class DeepResearchScriptLLM(FakeModelClient):
                 ]
             )
         if recorded.mentions(SLOW_TASK):
-            # Only the deadline ends this call; any other failure leaves it unset.
             with signal.on_cancel(self.slow_task_cancelled.set):
                 self.slow_task_cancelled.wait(10)
             signal.check()
@@ -174,7 +173,6 @@ def test_timed_out_research_agent_is_a_failed_call(
     assert not errors, errors
     assert llm.slow_task_cancelled.is_set(), "The research deadline did not cancel"
 
-    # The orchestrator's next request answers the timed-out call with the failure message.
     orchestrator_follow_ups = [
         recorded.tool_responses()
         for recorded in llm.requests
@@ -189,7 +187,6 @@ def test_timed_out_research_agent_is_a_failed_call(
         SLOW_CALL_ID: "Research failed. Continue with other sources or try a different task.",
     }
 
-    # Both calls retain their result, including the recoverable failure.
     [id_info] = [part for part in parts if isinstance(part, MessageResponseIDInfo)]
     db_session.expire_all()
     messages = get_chat_messages_by_session(
@@ -207,7 +204,6 @@ def test_timed_out_research_agent_is_a_failed_call(
     research_agent_tool_id = get_tool_by_name(
         tool_name=RESEARCH_AGENT_TOOL_NAME, db_session=db_session
     ).id
-    # The relationship has no order; history replay sorts the same way.
     saved_research_calls = sorted(
         (
             tool_call

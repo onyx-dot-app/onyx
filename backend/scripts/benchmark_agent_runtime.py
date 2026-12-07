@@ -74,7 +74,6 @@ from onyx.tools.ordering import ToolRank
 
 DOCUMENT_POOL = 4000
 DOCUMENTS_PER_SEARCH = 15
-# The serialized passages without content take about 1,600 characters.
 MIN_RESULT_CHARS = 3_000
 THINKING_CHARS = 1_500
 ANSWER_CHARS = 3_000
@@ -244,7 +243,6 @@ class BenchSearchTool(Tool):
                 for offset, document in enumerate(documents)
             ]
         )
-        # Budget the serialized result: keys, numbers and titles count too.
         passage_chars = (
             self.result_chars - len(passages.model_dump_json())
         ) // DOCUMENTS_PER_SEARCH

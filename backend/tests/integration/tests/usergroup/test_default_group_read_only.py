@@ -79,7 +79,6 @@ def test_default_group_rejects_every_non_membership_write(
             json={"id": group.id, "name": "Renamed"},
             headers=headers,
         ),
-        # outside the Basic allowlist, so still refused
         "permissions": client.put(
             f"{GROUP_URL}/{group.id}/permissions",
             json={"permissions": [Permission.MANAGE_LLMS.value]},
@@ -105,7 +104,6 @@ def test_default_group_rejects_every_non_membership_write(
             json={"user_id": admin_user.id, "is_manager": True},
             headers=headers,
         ),
-        # a default group holds no connectors, so any id here is refused
         "connectors": client.patch(
             f"{GROUP_URL}/{group.id}",
             json={
@@ -120,7 +118,6 @@ def test_default_group_rejects_every_non_membership_write(
             headers=headers,
         ),
         "delete": client.delete(f"{GROUP_URL}/{group.id}", headers=headers),
-        # spending limits live on their own router, so they need their own guard
         "spending_limit_pool": client.put(
             f"{SPENDING_LIMITS_URL}/groups/{group.id}/pool",
             json=_SPENDING_LIMIT_CARD,
@@ -216,8 +213,6 @@ def test_resources_cannot_be_shared_with_a_default_group(
     assert credential.status_code == 400, credential.text
     assert "Basic" in credential.text
 
-    # a real connector, or the route rejects the set for being empty before it ever
-    # reaches the share guard
     cc_pair = CCPairManager.create_from_scratch(user_performing_action=admin_user)
     document_set = client.post(
         f"{API_SERVER_URL}/manage/admin/document-set",

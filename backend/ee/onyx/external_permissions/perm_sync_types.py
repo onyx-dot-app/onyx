@@ -50,7 +50,6 @@ class FetchAllDocumentsIdsFunction(Protocol):
         ...
 
 
-# Defining the input/output types for the sync functions
 DocSyncFuncType = Callable[
     [
         ConnectorCredentialPair,
@@ -82,7 +81,6 @@ class DocSyncCheckpointer(ABC):
         been yielded and written. May skip writes to bound their frequency."""
 
 
-# Resumable variant of DocSyncFuncType
 CheckpointedDocSyncFuncType = Callable[
     [
         ConnectorCredentialPair,
@@ -96,11 +94,10 @@ CheckpointedDocSyncFuncType = Callable[
 
 GroupSyncFuncType = Callable[
     [
-        str,  # tenant_id
-        ConnectorCredentialPair,  # cc_pair
+        str,
+        ConnectorCredentialPair,
     ],
     Generator[ExternalUserGroup | SyncEntityFailure, None, None],
 ]
 
-# list of chunks to be censored and the user email. returns censored chunks
 CensoringFuncType = Callable[[list[InferenceChunk], str], list[InferenceChunk]]

@@ -96,15 +96,11 @@ def _command_choice(
     if recheck is ApprovalRecheck.BLOCKED:
         return choice, True
     if choice == ApprovalChoice.APPROVE_SESSION:
-        # Clients that know no command scope offer a chat approval; the proxy
-        # keeps no chat grants, so it is a single approval.
         return ApprovalChoice.APPROVE_ONCE, False
     if (
         choice == ApprovalChoice.APPROVE_COMMAND
         and recheck is ApprovalRecheck.ASKS_MORE
     ):
-        # The proxy refuses a command grant that misses a current Ask action,
-        # so the request is approved once and grants nothing.
         return ApprovalChoice.APPROVE_ONCE, False
     return choice, False
 
@@ -118,13 +114,10 @@ def _save_command_grant(
     cache: CacheBackend,
 ) -> None:
     try:
-        # A request that misses the grant committed its row before the scan
-        # of the command's other requests reads it.
         approval_cache.grant_command_actions(
             command_id, chat_session_id, integration_id, granted, cache
         )
     except CACHE_TRANSIENT_ERRORS as error:
-        # Later requests of the command ask again.
         logger.warning(
             "command_approval_grant_failed approval_id=%s error=%s",
             approval_id,
@@ -150,7 +143,6 @@ def _grant_command_to_pending_requests(
         command_id=command_id,
         created_after=cutoff,
     ):
-        # This grant with the earlier ones, as the proxy checks them.
         try:
             covered = (
                 other.integration_id == integration_id
@@ -166,9 +158,6 @@ def _grant_command_to_pending_requests(
             covered = False
         if covered:
             covered_rows.append(other)
-    # The grant covers only the Ask actions, and an admin may have blocked
-    # another action of a request, or made it ask, while it waited. A request
-    # with a new Ask action keeps its card.
     policies = (
         current_chat_action_policies(
             db_session,
@@ -180,7 +169,6 @@ def _grant_command_to_pending_requests(
         if covered_rows
         else None
     )
-    # After the policy lookup, so a request that expires during it stays undecided.
     write_cutoff = action_approval.waiting_cutoff()
     approved_ids: list[UUID] = []
     blocked_ids: list[UUID] = []
@@ -198,7 +186,6 @@ def _grant_command_to_pending_requests(
             created_after=write_cutoff,
         ):
             (blocked_ids if blocked else approved_ids).append(other.approval_id)
-    # Commit the decisions before the proxy wakes and reads them.
     db_session.commit()
     return approved_ids, blocked_ids
 
@@ -269,16 +256,11 @@ def decide_command_approval(
         db_session, row, choice, user_id
     )
     if granted is None:
-        # A retry repeats the wakes and the scan that the first call may have
-        # missed, and keeps the grant that it saved.
         db_session.refresh(row)
         decision, decided_via = saved_answer_or_conflict(
             choice, row.decision, row.decided_via
         )
     else:
-        # A grant is saved only for a committed approval. The commit also
-        # comes before the scan below locks other rows of the command, so two
-        # decisions of one command never wait on each other's rows.
         db_session.commit()
         if granted and integration_id is not None:
             _save_command_grant(

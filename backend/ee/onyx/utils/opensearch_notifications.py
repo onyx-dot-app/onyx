@@ -46,20 +46,14 @@ from shared_configs.configs import MULTI_TENANT
 logger = setup_logger()
 
 SERVICE_STATUS_LINK = "/admin/service-status"
-# A node name OpenSearch generated from the host, as the page detects it.
 GENERATED_NODE_NAME = re.compile(r"[0-9a-f]{12,}", re.IGNORECASE)
 STATE_KEY = "opensearch_cluster_issue_state"
 LEASE_KEY = "opensearch_cluster_issue_lease"
-# Long enough to outlive a few skipped checks; a stale state only delays a
-# sustained issue by one check.
 STATE_TTL_SECONDS = 24 * 60 * 60
-# Not reached by a check: OpenSearch did not answer at all.
 UNREACHABLE = "unreachable"
-# Search is broken now, so the first check that sees these notifies.
 IMMEDIATE: frozenset[str] = frozenset(
     {ClusterIssueKind.CLUSTER_RED.value, ClusterIssueKind.INDEX_MISSING.value}
 )
-# One slow or partial read can show these, so two checks in a row must.
 SUSTAINED: frozenset[str] = frozenset(
     {
         ClusterIssueKind.NODES_UNANSWERED.value,
@@ -153,7 +147,6 @@ def notify_admins_of_cluster_issues() -> None:
     if not tier_at_least(get_tier(), Tier.BUSINESS):
         return
     cache: CacheBackend = get_shared_cache_backend()
-    # Half the interval: a retried task skips, the next scheduled one runs.
     if not cache.set_if_absent(LEASE_KEY, "1", ex=RESOURCE_CHECK_INTERVAL_SECONDS // 2):
         return
 
@@ -161,8 +154,6 @@ def notify_admins_of_cluster_issues() -> None:
     previous: ClusterIssueState = _read_state(cache)
     with get_session_with_current_tenant() as db_session:
         issues: dict[str, ClusterIssue] | None = _read_issues(db_session)
-        # The open notifications are the record of what admins were told, so
-        # a lost cache neither strands a banner nor repeats a notification.
         open_rows: list[dict] = get_undismissed_additional_data(
             NotificationType.OPENSEARCH_CLUSTER_ISSUE, db_session
         )
@@ -174,8 +165,6 @@ def notify_admins_of_cluster_issues() -> None:
 
         current: dict[str, ClusterIssue | None]
         if issues is None:
-            # A failed read proves nothing about the known issues: keep them
-            # open and only count toward "unreachable".
             current = dict.fromkeys(previous.first_seen)
             current[UNREACHABLE] = None
         else:
@@ -189,8 +178,6 @@ def notify_admins_of_cluster_issues() -> None:
         )
 
         if issues is not None:
-            # Only a successful read clears: any open notification for an
-            # issue it no longer sees, or for an earlier occurrence.
             for row in open_rows:
                 kind = str(row.get("issue"))
                 if (
@@ -200,9 +187,6 @@ def notify_admins_of_cluster_issues() -> None:
                     dismiss_notifications_by_additional_data(
                         NotificationType.OPENSEARCH_CLUSTER_ISSUE, row, db_session
                     )
-        # The state first: if saving it fails, the dismissals roll back with
-        # the session. If the commit then fails, the rows stay open and the
-        # next successful read dismisses them.
         cache.set(STATE_KEY, state.model_dump_json(), ex=STATE_TTL_SECONDS)
         db_session.commit()
 
@@ -212,11 +196,8 @@ def notify_admins_of_cluster_issues() -> None:
             if kind in SUSTAINED and not seen_before:
                 continue
             if issue is None and kind != UNREACHABLE:
-                # Kept from before a failed read; already told, or not yet due.
                 continue
             title, description = _copy(kind, issue)
-            # One row per admin and occurrence: a returning issue has a new
-            # first_seen, so it notifies again.
             batch_create_notifications(
                 user_ids=admin_ids,
                 notif_type=NotificationType.OPENSEARCH_CLUSTER_ISSUE,

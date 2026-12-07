@@ -21,13 +21,11 @@ interface FilePickerSheetProps {
   onClose: () => void;
   onUploadDocuments: () => void;
   onUploadPhotos: () => void;
-  // Recent library files not already linked to this project.
   recentFiles: ProjectFile[];
   onPickRecent: (fileId: string) => void;
   isLoadingRecent: boolean;
 }
 
-// Mirrors web's FilePickerPopover, as a bottom sheet instead of a hover popover.
 export function FilePickerSheet({
   visible,
   onClose,
@@ -37,8 +35,6 @@ export function FilePickerSheet({
   onPickRecent,
   isLoadingRecent,
 }: FilePickerSheetProps) {
-  // iOS drops a picker presented while this Modal is still dismissing, so defer the action to
-  // onDismiss (after the sheet is gone); Android has no such conflict and runs immediately.
   const pendingRef = useRef<(() => void) | null>(null);
   const choose = (action: () => void) => {
     onClose();

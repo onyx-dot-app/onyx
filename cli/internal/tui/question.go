@@ -19,47 +19,28 @@ import (
 	"github.com/onyx-dot-app/onyx/cli/internal/sanitize"
 )
 
-// questionCard is a question request whose outcome the server has not
-// reported yet. The user answers its questions one at a time.
 type questionCard struct {
-	request models.ToolQuestionRequestEvent
-	// responseID is the response that waits for the answers, or 0 when
-	// unknown.
+	request    models.ToolQuestionRequestEvent
 	responseID int
-	// step is the question that the user answers now.
-	step int
-	// selected is the row of the step: an option, or Other after them.
-	selected int
-	// noting marks Other chosen: the next line typed in the input answers
-	// the step.
-	noting bool
-	// answers holds the answers to the questions before step.
-	answers []models.ToolQuestionAnswer
-	sending bool
-	// decided describes the outcome of this client's answer, and message is
-	// the text that it typed. The card shows them until the server's
-	// resolution or a session load replaces them.
-	decided string
-	message string
+	step       int
+	selected   int
+	noting     bool
+	answers    []models.ToolQuestionAnswer
+	sending    bool
+	decided    string
+	message    string
 }
 
-// questionsAnsweredMsg carries the server's reply to answers.
 type questionsAnsweredMsg struct {
-	// sessionID is the chat that showed the request, or empty.
-	sessionID string
-	// responseID is the response that waits for the answers.
+	sessionID  string
 	responseID int
-	// streams is the model's stream count when the answers were sent.
-	streams int
-	// requestIDs are the cards that wait for this reply.
+	streams    int
 	requestIDs []string
 	answers    models.QuestionAnswers
 	result     models.QuestionAnswersResult
 	err        error
 }
 
-// renderQuestionCard renders a question request. Only the active card takes
-// input. stoppable offers Stop for the running response that waits.
 func renderQuestionCard(card questionCard, active, stoppable bool, width int) string {
 	if card.decided != "" {
 		return questionRecord(card.decided, card.message)
@@ -87,9 +68,7 @@ func renderQuestionCard(card questionCard, active, stoppable bool, width int) st
 		rows = append(rows, strconv.Itoa(i+1)+". "+question.Option(option))
 	}
 	rows = append(rows, "Other: type your own answer")
-	// Choices wrap under their text, so no part of a choice is hidden.
 	rowLines := func(row string) []string {
-		// A continuation row has a 7-column indent and keeps a 1-column margin.
 		return strings.Split(ansi.Wrap(row, max(width-8, 14), ""), "\n")
 	}
 	switch {
@@ -137,8 +116,6 @@ func renderQuestionCard(card questionCard, active, stoppable bool, width int) st
 	return strings.Join(lines, "\n")
 }
 
-// questionRecord is the record of how a request ended. A typed answer shows
-// as the user's message under it.
 func questionRecord(outcome, message string) string {
 	record := infoStyle.Render("● " + outcome)
 	if message != "" {
@@ -156,10 +133,6 @@ func (m Model) questionIndex(questionRequestID string) int {
 	return -1
 }
 
-// activeQuestion is the index of the oldest card that waits for this
-// client's answer, or -1. An undecided approval request of the chat's own
-// agent for the same response takes input first; a background agent's
-// request does not.
 func (m Model) activeQuestion() int {
 	for i, card := range m.questions {
 		if card.decided != "" {
@@ -184,7 +157,6 @@ func (m Model) renderQuestions() {
 	}
 }
 
-// resolveQuestion replaces a card with the record of how it ended.
 func (m Model) resolveQuestion(index int, outcome, message string) Model {
 	id := m.questions[index].request.QuestionRequestID
 	resolved := maps.Clone(m.resolvedRequests)
@@ -199,8 +171,6 @@ func (m Model) resolveQuestion(index int, outcome, message string) Model {
 	return m
 }
 
-// answerStep records the answer to the active card's current question, and
-// sends the card's answers after its last question.
 func (m Model) answerStep(index int, answer models.ToolQuestionAnswer) (Model, tea.Cmd) {
 	card := &m.questions[index]
 	card.answers = append(card.answers[:card.step:card.step], answer)
@@ -213,8 +183,6 @@ func (m Model) answerStep(index int, answer models.ToolQuestionAnswer) (Model, t
 	return m.sendAnswers(index, models.QuestionAnswers{Answers: card.answers})
 }
 
-// sendAnswers sends the answers of a card. A message answers every card of
-// the card's response, so each of them waits for the reply.
 func (m Model) sendAnswers(index int, answers models.QuestionAnswers) (Model, tea.Cmd) {
 	responseID := m.questions[index].responseID
 	var requestIDs []string
@@ -238,9 +206,6 @@ func (m Model) sendAnswers(index int, answers models.QuestionAnswers) (Model, te
 	}
 }
 
-// takesOwnAnswer reports whether the active question takes an answer after
-// Other. The draft is then the answer as typed, also when it starts with a
-// slash, so no command menu opens and no approval shortcut applies.
 func (m Model) takesOwnAnswer() bool {
 	index := m.activeQuestion()
 	return index >= 0 && m.questions[index].noting
@@ -248,8 +213,6 @@ func (m Model) takesOwnAnswer() bool {
 
 func (m Model) handleQuestionsAnswered(msg questionsAnsweredMsg) (tea.Model, tea.Cmd) {
 	noLongerWaiting := api.IsNoLongerWaiting(msg.err)
-	// Only the cards that sent the reply change; a reply whose cards are
-	// gone, for example after the user opened another chat, shows nothing.
 	matched := false
 	for i := range m.questions {
 		card := &m.questions[i]
@@ -267,7 +230,6 @@ func (m Model) handleQuestionsAnswered(msg questionsAnsweredMsg) (tea.Model, tea
 		case noLongerWaiting:
 			card.decided = approval.NoLongerWaiting + ": " + question.Title(card.request)
 		default:
-			// The user answers the card again from its first question.
 			card.step, card.selected, card.noting, card.answers = 0, 0, false, nil
 		}
 	}
@@ -285,11 +247,6 @@ func (m Model) handleQuestionsAnswered(msg questionsAnsweredMsg) (tea.Model, tea
 	return m.continueAfterAnswer(msg.sessionID, msg.responseID, msg.streams, false, msg.result.Continuation, msg.err)
 }
 
-// handleQuestionKey applies a key to the active card. Enter with a draft
-// that is an option's number chooses the option. Other drafts are the
-// answer to the current question after Other, and otherwise the reply to
-// the response's questions. Slash commands keep working, except after
-// Other, where the draft is the answer as typed.
 func (m Model) handleQuestionKey(msg tea.KeyPressMsg) (Model, tea.Cmd, bool) {
 	index := m.activeQuestion()
 	if index < 0 {

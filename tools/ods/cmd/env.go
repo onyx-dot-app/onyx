@@ -100,8 +100,6 @@ func runEnv(dryRun bool) error {
 	if err := devstack.UpsertEnvFile(envPath, appEnv); err != nil {
 		return fatalErrorf("Failed to update %s: %w", envPath, err)
 	}
-	// Dev runs the object store only, so a legacy endpoint left by an earlier
-	// ods would only make the app fail over to a MinIO that never starts.
 	if err := removeEnvKey(envPath, legacyEndpointVar); err != nil {
 		return fatalErrorf("Failed to update %s: %w", envPath, err)
 	}
@@ -113,10 +111,6 @@ func runEnv(dryRun bool) error {
 	return nil
 }
 
-// queryContainerPorts discovers the actual host ports of running containers by
-// calling "docker port" for each port spec in InfraServices. Container names
-// follow the Docker Compose convention "<project>-<service>-1". Missing
-// containers are excluded.
 func queryContainerPorts(projName string) *docker.ResolvedPorts {
 	resolved := docker.NewResolvedPorts()
 
@@ -135,7 +129,6 @@ func queryContainerPorts(projName string) *docker.ResolvedPorts {
 	return resolved
 }
 
-// removeEnvKey drops every "KEY=" line from a dotenv file.
 func removeEnvKey(envPath, key string) error {
 	data, err := os.ReadFile(envPath)
 	if err != nil {

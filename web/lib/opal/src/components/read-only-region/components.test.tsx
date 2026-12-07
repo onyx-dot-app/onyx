@@ -20,7 +20,6 @@ test("a read-only region disables form controls and is inert", () => {
   );
 
   expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
-  // The disabled fieldset does not reach a focusable div; inert does.
   expect(screen.getByTestId("card").closest("[inert]")).not.toBeNull();
 });
 

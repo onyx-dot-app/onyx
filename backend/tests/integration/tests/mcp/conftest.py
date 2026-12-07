@@ -16,8 +16,6 @@ from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.test_models import DATestUser
 
-# The client tests do not use the Onyx MCP server, so the mock keeps its own
-# port (MOCK_MCP_SERVER_PORT, default 8010) instead of 8090.
 NO_AUTH_MCP_SERVER_HOST = os.getenv("TEST_WEB_HOSTNAME", "127.0.0.1")
 NO_AUTH_MCP_SERVER_PORT = int(os.getenv("MOCK_MCP_SERVER_PORT", "8010"))
 NO_AUTH_MCP_SERVER_URL = (
@@ -40,7 +38,6 @@ def release_hold(key: str) -> None:
 
 class ConnectedMCPServer(BaseModel):
     name: str
-    # The integration of the server.
     integration_id: int
 
     def callable_name(self, tool_name: str) -> str:

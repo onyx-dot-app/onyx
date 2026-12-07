@@ -13,9 +13,7 @@ class Header(str, Enum):
     SUBJECT_HEADER = "subject"
     FROM_HEADER = "from"
     TO_HEADER = "to"
-    DELIVERED_TO_HEADER = (
-        "Delivered-To"  # Used in mailing lists instead of the "to" header.
-    )
+    DELIVERED_TO_HEADER = "Delivered-To"
     DATE_HEADER = "date"
     MESSAGE_ID_HEADER = "Message-ID"
 
@@ -30,7 +28,6 @@ def _decode_header(email_msg: Message, header: str) -> str | None:
         if isinstance(decoded_value, bytes):
             return decoded_value.decode(encoding or "utf-8", errors="replace")
     except (LookupError, ValueError, email.errors.HeaderParseError):
-        # Unknown charset or broken encoded-word: keep the raw header text.
         return str(value)
     if isinstance(decoded_value, str):
         return decoded_value
@@ -77,7 +74,6 @@ class EmailHeaders(BaseModel):
             except (TypeError, ValueError):
                 return None
 
-        # It's possible for the subject line to not exist or be an empty string.
         subject = _decode_header(email_msg, Header.SUBJECT_HEADER) or "Unknown Subject"
         to = _decode_header(email_msg, Header.TO_HEADER) or _decode_header(
             email_msg, Header.DELIVERED_TO_HEADER

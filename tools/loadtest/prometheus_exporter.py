@@ -29,16 +29,11 @@ _started = False
 
 def _start_prometheus(environment: Any, **_kwargs: Any) -> None:
     global _started
-    # Workers don't hold aggregated stats; only export from master/standalone.
     if isinstance(environment.runner, WorkerRunner) or _started:
         return
     REGISTRY.register(LocustCollector(environment))
     start_http_server(METRICS_PORT)
     _started = True
-
-
-# Cumulative workload metrics survive Locust's statistics reset. Start a new
-# test to reset them; compare interval deltas when excluding warmup.
 
 
 def _reset_workload(**_kwargs: Any) -> None:

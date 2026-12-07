@@ -6,7 +6,6 @@ from sqlalchemy.orm import Session
 
 from onyx.db.engine.sql_engine import get_sqlalchemy_engine
 
-# makes it so `PYTHONPATH=.` is not required when running this script
 parent_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.append(parent_dir)
 
@@ -30,10 +29,8 @@ def wipe_all_rows(database: str) -> None:
     )
     cur = conn.cursor()
 
-    # Disable triggers to prevent foreign key constraints from being checked
     cur.execute("SET session_replication_role = 'replica';")
 
-    # Fetch all table names in the current database
     cur.execute("""
         SELECT tablename
         FROM pg_tables
@@ -45,14 +42,12 @@ def wipe_all_rows(database: str) -> None:
     for table in tables:
         table_name = table[0]
 
-        # Don't touch migration history
         if table_name == "alembic_version":
             continue
 
         print(f"Deleting all rows from {table_name}...")
         cur.execute(f'DELETE FROM "{table_name}"')
 
-    # Re-enable triggers
     cur.execute("SET session_replication_role = 'origin';")
 
     conn.commit()

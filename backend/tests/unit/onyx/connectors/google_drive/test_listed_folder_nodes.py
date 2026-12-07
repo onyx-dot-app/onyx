@@ -95,7 +95,6 @@ def test_a_later_copy_gives_a_parentless_folder_its_parent() -> None:
     listing = checkpoint.listing
     assert listing is not None
     assert listing.parentless_folder_emails == {}
-    # The parent is read after the listing.
     assert _readers(listing) == {"top": [_LISTER]}
 
 
@@ -148,7 +147,6 @@ def test_a_link_only_folder_is_a_node_only_as_a_parent() -> None:
     assert [node.raw_node_id for node in nodes] == ["child"]
     listing = checkpoint.listing
     assert listing is not None
-    # The read after the listing yields it, as the parent of "child".
     assert "link_only" in listing.unresolved_parents
     assert "link_only" not in checkpoint.seen_hierarchy_node_raw_ids
 
@@ -234,7 +232,6 @@ def test_a_checkpoint_with_emails_for_each_parent_still_loads(
 
     assert _readers(state) == {"top": [_LISTER], "other": [_LISTER]}
     assert state.reader_emails == [_LISTER]
-    # It saves in the new form and loads back the same.
     again = DriveListingState.model_validate_json(state.model_dump_json())
     assert _readers(again) == _readers(state)
 
@@ -433,7 +430,6 @@ def test_a_folder_read_with_no_parent_is_read_again_as_the_next_reader(
     ]
     assert nodes[0] == ("P", "top")
     assert reads[:2] == [("P", "user_a@x.com"), ("P", "user_b@x.com")]
-    # The parent is read next, first as the user who saw it.
     assert ("top", "user_b@x.com") in reads
 
 
@@ -476,7 +472,6 @@ def test_a_folder_read_with_no_parent_is_read_again_for_a_later_child(
         (node.raw_node_id, node.raw_parent_id) for batch in batches for node in batch
     ]
     assert ("C", "P") in nodes
-    # The last node yielded for P has its parent.
     assert [node for node in nodes if node[0] == "P"][-1] == ("P", "top")
 
 

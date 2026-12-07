@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from onyx.server.manage.llm.api import _resolve_api_key
 
 _STORED = "v1.Crealsecretkeyda0A"
-_MASKED = "v1.C****da0A"  # _mask_string(_STORED)
+_MASKED = "v1.C****da0A"
 _BASE = "https://api.tokenfactory.nebius.com/v1"
 
 

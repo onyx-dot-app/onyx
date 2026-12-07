@@ -35,8 +35,6 @@ ADMIN_EMAIL = f"admin@{COMPANY_DOMAIN}"
 
 
 def _mock_ops() -> GoogleDriveSourceOperations:
-    # Tests take inline permissions or patch the permission fetch, so no
-    # gateway operation runs.
     return MagicMock(spec=GoogleDriveSourceOperations)
 
 
@@ -322,7 +320,6 @@ def test_group_sync_domain_group_uses_real_roster() -> None:
     from ee.onyx.external_permissions.google_drive import group_sync
 
     ops = MagicMock(spec=GoogleDriveSourceOperations)
-    # The gateway drops directory rows without a primaryEmail.
     ops.list_user_emails.return_value = iter(
         ["alice@companya.com", "bob@companya.com", "alice@companya.com"]
     )

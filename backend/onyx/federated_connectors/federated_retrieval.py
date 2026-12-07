@@ -54,11 +54,9 @@ def get_federated_retrieval_functions(
             pair
         )
 
-    # At this point, user_id is guaranteed to be not None since we're in the else branch
     if user_id is None:
         raise RuntimeError("Federated retrieval needs a user ID on this path.")
 
-    # If no source types are specified, don't use any federated connectors
     if source_types is None:
         logger.debug("No source types specified, skipping all federated connectors")
         return []
@@ -66,7 +64,6 @@ def get_federated_retrieval_functions(
     federated_retrieval_infos: list[FederatedRetrievalInfo] = []
     federated_oauth_tokens = list_federated_connector_oauth_tokens(db_session, user_id)
     for oauth_token in federated_oauth_tokens:
-        # Slack is handled separately inside SearchTool
         if (
             oauth_token.federated_connector.source
             == FederatedConnectorSource.FEDERATED_SLACK
@@ -86,12 +83,9 @@ def get_federated_retrieval_functions(
             oauth_token.federated_connector_id
         ]
 
-        # if document set names are specified by the user, skip federated connectors that are
-        # not associated with any of the document sets
         if document_set_names and not document_set_associations:
             continue
 
-        # Only use connector-level config (no junction table entities)
         entities = oauth_token.federated_connector.config or {}
 
         connector = get_federated_connector(
@@ -99,7 +93,6 @@ def get_federated_retrieval_functions(
             oauth_token.federated_connector.credentials.get_value(apply_mask=False),
         )
 
-        # Capture variables by value to avoid lambda closure issues
         access_token = oauth_token.token.get_value(apply_mask=False)
 
         def create_retrieval_function(
@@ -107,13 +100,11 @@ def get_federated_retrieval_functions(
             ent: dict[str, Any],
             token: str,
         ) -> Callable[[ChunkIndexRequest], list[InferenceChunk]]:
-            return (
-                lambda query: conn.search(
-                    query,
-                    ent,
-                    access_token=token,
-                    limit=None,  # Let connector use its own max_messages_per_query config
-                )
+            return lambda query: conn.search(
+                query,
+                ent,
+                access_token=token,
+                limit=None,
             )
 
         federated_retrieval_infos.append(

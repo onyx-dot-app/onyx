@@ -55,9 +55,6 @@ interface ShortcutBindingProps {
   whileTyping?: boolean;
 }
 
-// Most chat shortcuts have a modifier that types no text, so they also work
-// from the chat input. No chat shortcut runs while a modal is open; the modal
-// keeps its own keys.
 function ShortcutBinding({
   hotkey,
   onPress,

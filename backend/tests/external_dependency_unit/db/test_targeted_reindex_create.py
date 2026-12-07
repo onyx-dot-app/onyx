@@ -46,7 +46,6 @@ def cc_pair(
     try:
         yield pair
     finally:
-        # FK order: targets → errors → attempts → job
         db_session.query(TargetedReindexJobTarget).delete(synchronize_session="fetch")
         db_session.query(IndexAttemptError).delete(synchronize_session="fetch")
         db_session.query(IndexAttempt).filter(
@@ -71,11 +70,7 @@ def test_create_job_writes_rows_and_synthetic_attempt(
 
     assert result.queued_count == 2
     assert result.skipped_count == 0
-    assert result.celery_task_id  # non-empty UUID
-    # One synthetic attempt per (cc_pair × active search settings). Test env
-    # may have PRESENT only or PRESENT+FUTURE, so just assert all attempts
-    # belong to our cc_pair and the (cc_pair, search_settings) tuples are
-    # unique.
+    assert result.celery_task_id
     assert len(result.synthetic_attempt_ids) >= 1
     assert {p[0] for p in result.cc_pair_search_settings_pairs} == {cc_pair.id}
     assert len(set(result.cc_pair_search_settings_pairs)) == len(
@@ -124,8 +119,6 @@ def test_create_job_dedups_duplicate_targets(
     assert result.queued_count == 2
     assert result.skipped_count == 1
 
-    # GET endpoint reads from job row, so the create-time skip count must
-    # be persisted there too.
     job = get_targeted_reindex_job(db_session, result.targeted_reindex_job_id)
     assert job is not None
     assert job.skipped_count == 1
@@ -139,14 +132,14 @@ def test_create_job_persists_upstream_skipped_count(
     and must end up on the job row so GET returns it before the task runs."""
     targets = [
         TargetSpec(cc_pair_id=cc_pair.id, document_id="doc-1"),
-        TargetSpec(cc_pair_id=cc_pair.id, document_id="doc-1"),  # 1 dedup skip
+        TargetSpec(cc_pair_id=cc_pair.id, document_id="doc-1"),
     ]
 
     result = create_targeted_reindex_job(
         db_session=db_session,
         requested_by_user_id=None,
         targets=targets,
-        upstream_skipped_count=3,  # e.g. 3 unresolvable error_ids
+        upstream_skipped_count=3,
     )
 
     # 1 dedup + 3 upstream
@@ -220,7 +213,7 @@ def test_resolve_error_ids_to_targets(
     entity_level = IndexAttemptError(
         index_attempt_id=parent_attempt.id,
         connector_credential_pair_id=cc_pair.id,
-        document_id=None,  # entity-level, no doc_id
+        document_id=None,
         entity_id="some-entity",
         failure_message="boom",
         is_resolved=False,
@@ -239,7 +232,6 @@ def test_resolve_error_ids_to_targets(
     assert len(targets) == 1
     assert targets[0].document_id == "actionable-doc"
     assert targets[0].source_error_id == actionable.id
-    # 1 already-resolved + 1 entity-level + 1 invalid id = 3 skipped
     assert skipped == 3
 
 
@@ -322,7 +314,6 @@ def test_create_job_dedup_keeps_source_error_id_when_overlapping(
     )
     manual_dup = TargetSpec(cc_pair_id=cc_pair.id, document_id="dup-doc")
 
-    # Pass derived first.
     result = create_targeted_reindex_job(
         db_session=db_session,
         requested_by_user_id=None,

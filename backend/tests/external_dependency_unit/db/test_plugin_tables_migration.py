@@ -37,8 +37,6 @@ from tests.external_dependency_unit.craft.db_helpers import make_group, make_use
 
 _VERSIONS = Path(__file__).parents[3] / "alembic/versions"
 _MIGRATION_FILE = "cdec9dd9ca3d_add_plugin_tables_and_backfill.py"
-# Later migrations that depend on the plugin tables, newest first. The test
-# downgrades them before it drops the tables.
 _LATER_MIGRATION_FILES = (
     "730bce2814a0_add_integration_tables.py",
     "414dfccc5e24_drop_deferrable_foreign_keys.py",
@@ -47,7 +45,6 @@ _LATER_MIGRATION_FILES = (
 _ORGANIZATION_LIBRARY_ID = UUID("00000000-0000-4000-8000-00000000011b")
 _T0 = datetime.datetime(2026, 1, 1, tzinfo=datetime.timezone.utc)
 
-# The legacy skill storage, which the ORM no longer maps.
 _skill = table(
     "skill",
     column("id", PGUUID(as_uuid=True)),
@@ -278,7 +275,6 @@ def _assert_backfilled(
             ),
             {"id": skill.id},
         ).all()
-        # The skill name never changes, also when the plugin name does.
         assert [tuple(row) for row in plugin_skills] == [
             (
                 skill.id,
@@ -402,13 +398,9 @@ def test_backfill_maps_each_custom_skill_to_one_plugin(
             public_permission=SkillSharePermission.VIEWER,
             installation_policy="REQUIRED",
         )
-        # One user with two skills named deploy and one named deploy-2. The
-        # deploy-2 skill is the newest and still keeps its name.
         deploy_oldest = _add_skill(db_session, name=deploy, minutes=1, author=alice)
         deploy_newer = _add_skill(db_session, name=deploy, minutes=3, author=alice)
         deploy_2 = _add_skill(db_session, name=f"{deploy}-2", minutes=4, author=alice)
-        # Two public skills named deploy from two users, the newer one with
-        # organization-wide edit: both go to the Organization library.
         public_deploy_bob = _add_skill(
             db_session,
             name=deploy,
@@ -430,7 +422,6 @@ def test_backfill_maps_each_custom_skill_to_one_plugin(
             author=None,
             public_permission=SkillSharePermission.VIEWER,
         )
-        # A full-length duplicate name is cut to fit the suffix.
         long_name = f"{tag}-" + "x" * (64 - len(tag) - 1)
         long_first = _add_skill(db_session, name=long_name, minutes=7, author=bob)
         long_second = _add_skill(db_session, name=long_name, minutes=8, author=bob)
@@ -516,8 +507,6 @@ def test_backfill_maps_each_custom_skill_to_one_plugin(
         _check_deferred_constraints(db_session)
         _assert_backfilled(db_session, expected, built_in_id, authors, seeded_ids)
         assert _skill_table_shape(db_session) == skill_shape
-        # Organization-wide edit becomes view only: the plugin is published
-        # and no share gives anyone edit access.
         assert not db_session.execute(
             text(
                 "SELECT 1 FROM plugin__user WHERE plugin_id = :id "
@@ -537,8 +526,6 @@ def test_backfill_maps_each_custom_skill_to_one_plugin(
         _check_deferred_constraints(db_session)
         _assert_backfilled(db_session, expected, built_in_id, authors, seeded_ids)
 
-        # A second run (as a re-sync migration does) adds only skills that have
-        # no plugin yet and gives a new duplicate the first free name.
         late_deploy = _add_skill(db_session, name=deploy, minutes=20, author=alice)
         with _migration_ops(db_session):
             migration.backfill_plugins_from_skills()

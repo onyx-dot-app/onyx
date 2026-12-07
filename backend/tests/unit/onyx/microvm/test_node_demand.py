@@ -51,7 +51,6 @@ def _desired(
 @pytest.mark.parametrize(
     ("used", "headroom", "expected"),
     [
-        # ceil((used + headroom) / 60)
         ([0], 30, 1),
         ([30], 30, 1),
         ([31], 30, 2),
@@ -74,8 +73,6 @@ def test_min_and_max_clamp_the_headroom_count() -> None:
 
 
 def test_nodes_with_vms_are_never_released() -> None:
-    # Five nodes with one VM each fit on one node, but each keeps its node,
-    # even over the max.
     nodes = [_node(f"n{i}", used=1) for i in range(5)]
     assert _desired(nodes, headroom=0, max_nodes=3) == 5
 
@@ -127,7 +124,6 @@ def test_smallest_reported_cap_sets_the_slots_per_node() -> None:
 def test_fallback_cap_without_reports() -> None:
     assert _desired([], headroom=30, fallback=60) == 1
     assert _desired([], headroom=90, fallback=60) == 2
-    # No cap from a node or the settings: the demand is unknown.
     assert _desired([], fallback=0) is None
     assert _desired([_node("a", max_vms=0)], fallback=0) is None
 
@@ -147,15 +143,10 @@ def test_stale_nodes_block_only_scale_down() -> None:
 
 
 def test_pause_pods_on_nodes_without_new_vms_add_replicas() -> None:
-    # One node, drained and cordoned: its pause pod stays, so the count must
-    # go above it for the autoscaler to add a node.
     draining = [_node("a", used=5, draining=True)]
     assert _desired(draining, pause_pod_nodes=["a"]) == 2
     assert _desired(draining) == 1
-    # A stale node's pause pod holds a replica too.
     stale = [_node("a", used=10), _node("b", used=10, live=False)]
     assert _desired(stale, pause_pod_nodes=["a", "b"]) == 2
-    # An empty draining node is about to go, and a node that has not
-    # registered yet is a new node.
     empty = [_node("a"), _node("b", draining=True)]
     assert _desired(empty, pause_pod_nodes=["a", "b", "new"]) == 1

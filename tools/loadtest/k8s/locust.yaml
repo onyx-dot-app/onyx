@@ -33,8 +33,6 @@ spec:
       labels:
         app: onyx-loadtest
         role: master
-      # Scrape Locust milestone metrics (Phase 4 correlation). Drop these if
-      # your Prometheus uses ServiceMonitor/PodMonitor CRDs instead.
       annotations:
         prometheus.io/scrape: "true"
         prometheus.io/port: "9646"
@@ -51,10 +49,6 @@ spec:
             - containerPort: 8089 # web UI
             - containerPort: 5557 # worker communication
             - containerPort: 9646 # Prometheus /metrics
-          # No ONYX_API_KEY here: the master only coordinates — user
-          # greenlets (and API calls) run on the workers. The master assigns
-          # users to classes, so set ONYX_LONGCONV_USERS here as well as on
-          # the workers.
           env:
             - name: LOCUST_HOST
               value: "https://<your-onyx-url>"
@@ -96,7 +90,6 @@ metadata:
     app: onyx-loadtest
     role: worker
 spec:
-  # One worker handles hundreds of concurrent streams; scale for bigger runs.
   replicas: 2
   selector:
     matchLabels:
@@ -108,10 +101,6 @@ spec:
         app: onyx-loadtest
         role: worker
     spec:
-      # If the cluster has a dedicated load-generator nodegroup, pin workers
-      # to it so the generator never competes with the system under test:
-      # nodeSelector: { workload: loadtest }
-      # tolerations: [{ key: loadtest, operator: Exists, effect: NoSchedule }]
       containers:
         - name: locust-worker
           image: <your-registry>/onyx-loadtest:v0.1.0
@@ -131,10 +120,6 @@ spec:
               value: "0.5"
             - name: ONYX_START_STAGGER_SECONDS
               value: "15"
-            # Mount a corpus and set ONYX_MESSAGES_FILE for representative search.
-            # Optional scenario tuning (see ../README.md):
-            # ONYX_LLM_PROVIDER, ONYX_SEARCH_MODEL, ONYX_DR_MODEL,
-            # ONYX_WAIT_SECONDS, ONYX_STREAM_READ_TIMEOUT, ...
           resources:
             requests:
               cpu: 500m
@@ -142,29 +127,3 @@ spec:
             limits:
               cpu: "2"
               memory: 1Gi
-# Metrics discovery:
-#   - Annotation-based Prometheus scrapes the master pod via the
-#     prometheus.io/* annotations above (no extra object needed).
-#   - Prometheus Operator (kube-prometheus-stack) ignores those annotations —
-#     it needs a ServiceMonitor. Uncomment below and set the `release` label to
-#     whatever your Prometheus's serviceMonitorSelector matches. Requires the
-#     monitoring.coreos.com CRDs, so it's left commented to keep this manifest
-#     applyable on clusters without the operator.
-#
-# ---
-# apiVersion: monitoring.coreos.com/v1
-# kind: ServiceMonitor
-# metadata:
-#   name: onyx-loadtest
-#   labels:
-#     release: <your-prometheus-release>
-# spec:
-#   namespaceSelector:
-#     matchNames: [<onyx-namespace>]
-#   selector:
-#     matchLabels:
-#       app: onyx-loadtest
-#   endpoints:
-#     - port: metrics
-#       path: /metrics
-#       interval: 15s

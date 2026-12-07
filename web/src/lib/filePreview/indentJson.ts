@@ -1,9 +1,5 @@
-// A string, a number or literal, or one punctuation character. The text has
-// passed JSON.parse, so whitespace between tokens is all that the search skips.
 const JSON_TOKEN = /"(?:[^"\\]+|\\.)*"|[^\s"{}[\],:]+|\S/g;
 
-// Indentation grows with the square of the nesting depth, so a small, deeply
-// nested file could become a huge text. Past this size the source shows.
 const MAX_INDENTED_CHARACTERS = 20_000_000;
 
 /**
@@ -26,7 +22,6 @@ export function indentJson(text: string): string {
     size += piece.length;
   };
   let depth = 0;
-  // An empty object or array stays on one line
   let afterOpen = false;
   for (const token of text.match(JSON_TOKEN) ?? []) {
     if (token === "}" || token === "]") {

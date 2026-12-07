@@ -71,7 +71,6 @@ export function useMultiDropdownField(
 
   const commit = useCallback(
     (next: string[]) => {
-      // See useSingleDropdownField: touch without a second validation.
       void helpers.setValue(next);
       void helpers.setTouched(true, false);
     },
@@ -99,7 +98,6 @@ export function useMultiDropdownField(
     add,
     remove,
     onSelectOption,
-    // A touched field with a Formik error: the chrome shows the error variant.
     isError: meta.touched && meta.error !== undefined,
   };
 }

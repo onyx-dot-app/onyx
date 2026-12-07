@@ -61,11 +61,8 @@ _ZOOM_CREDS = {
     "zoom_client_secret": "secret",
 }
 
-# The id every recording builder defaults to.
 _NUMBER = "6840331990"
 
-# What the access stub's default share settings resolve to: the owner, and
-# public because the recording is shared with the account and the box is on.
 _ACCOUNT_SHARE = ExternalAccess(
     external_user_emails={"owner@example.com"},
     external_user_group_ids=set(),
@@ -107,7 +104,6 @@ def _recording(uuid: str, **overrides: Any) -> ZoomRecordingEntry:
 
 
 def _recording_page(*recordings: ZoomRecordingEntry) -> ZoomRecordingPage:
-    # A listing with no total_records is failed as one Zoom may have cut short.
     return ZoomRecordingPage(recordings=list(recordings), total_records=len(recordings))
 
 
@@ -186,8 +182,6 @@ class TestPruningUsesTheSlimPath:
     def test_a_connector_with_nothing_in_scope_refuses_to_enumerate(
         self, blank_config: dict[str, Any]
     ) -> None:
-        # A blank config never reaches validate_connector_settings on this path,
-        # and enumerating nothing deletes everything.
         connector, _ = _connector(**blank_config)
 
         with pytest.raises(ConnectorValidationError):
@@ -201,9 +195,6 @@ class TestTheWalkIgnoresThePollWindow:
             # The bug this feature exists for. The meeting-id crawl cannot see
             # past Zoom's 15-month instances cap, so pruning deleted these.
             "2016-02-01T10:00:00Z",
-            # Discovery drops a recording dated after the poll window so a poll
-            # does not download it twice. The same trim here would delete the
-            # newest documents in the index.
             "2099-01-01T10:00:00Z",
         ],
     )
@@ -223,10 +214,7 @@ class TestTheWalkIgnoresThePollWindow:
     def test_every_host_gets_its_newest_window_again_after_the_whole_walk(
         self,
     ) -> None:
-        # Re-asking per host would run a minute into a half-hour walk, so the
-        # catch-up pass has to come after every host.
         connector, client = _connector(group_id="group-1")
-        # Distinct emails, or the walk merges them into one host.
         client.list_group_members.return_value = _user_page(
             user(id="u1", email="u1@example.com"), user(id="u2", email="u2@example.com")
         )
@@ -251,11 +239,11 @@ class TestSlimFailuresNeverDeleteAnything:
     @pytest.mark.parametrize(
         "error",
         [
-            http_error(500),  # Zoom is broken
-            http_error(429),  # throttled past the client's own retries
-            http_error(400, 12702),  # too old to describe, not proof of absence
-            http_error(404, 3301),  # "no recording", which is not "no such user"
-            http_error(404),  # a 404 with no code at all, such as from a proxy
+            http_error(500),
+            http_error(429),
+            http_error(400, 12702),
+            http_error(404, 3301),
+            http_error(404),
             InsufficientPermissionsError("the scope was revoked"),
         ],
     )
@@ -282,7 +270,6 @@ class TestSlimFailuresNeverDeleteAnything:
         )
 
         assert _ids(connector) == {"ZOOM_MEETING_uuid-1"}
-        # Asked about once, then left out of the walk.
         asked = [
             call.kwargs["user_id"]
             for call in client.list_user_recordings.call_args_list
@@ -301,8 +288,6 @@ class TestSlimFailuresNeverDeleteAnything:
     def test_a_credential_that_recognises_nobody_stops_the_walk(
         self, walk: Callable[[ZoomConnector], object], consequence: str
     ) -> None:
-        # Zoom answers the same 1001 for a deleted user and for one in another
-        # account, so a credential pointed elsewhere would delete everything.
         connector, client = _connector(host_emails=["jill@example.com"])
         client.list_user_recordings.side_effect = _listing_by_host({})
 
@@ -313,8 +298,6 @@ class TestSlimFailuresNeverDeleteAnything:
         "error",
         [
             InsufficientPermissionsError("missing group:read:admin"),
-            # Indexing reports this one and carries on with no hosts. Doing the
-            # same here would enumerate nothing and delete the whole Group.
             http_error(400),
         ],
     )
@@ -326,7 +309,6 @@ class TestSlimFailuresNeverDeleteAnything:
             list(connector.retrieve_all_slim_docs())
 
     def test_a_group_member_zoom_just_named_but_cannot_list_raises(self) -> None:
-        # A 404 on an id Zoom handed us in the same breath is not absence.
         connector, client = _connector(group_id="group-1")
         client.list_group_members.return_value = _user_page(user(id="u1"))
         client.list_user_recordings.side_effect = http_error(404, 1001)
@@ -339,24 +321,18 @@ class TestSessionTypeComesFromTheConfiguredField:
     @pytest.mark.parametrize(
         ("config", "recording_type", "expected"),
         [
-            # Indexing writes one document per field, so enumerating one of
-            # them would delete the other on every prune.
             pytest.param(
                 {"meeting_ids": [_NUMBER], "webinar_ids": [_NUMBER]},
                 "2",
                 {"ZOOM_MEETING_uuid-1", "ZOOM_WEBINAR_uuid-1"},
                 id="a number in both id fields yields both documents",
             ),
-            # Zoom's meeting and webinar numbers look identical, so the field
-            # the admin chose is the only thing both paths can agree on.
             pytest.param(
                 {"meeting_ids": [_NUMBER]},
                 "6",
                 {"ZOOM_MEETING_uuid-1"},
                 id="a number in the wrong field keeps the id indexing wrote",
             ),
-            # Raising would block all pruning for the connector forever, and an
-            # id the index never held costs nothing.
             pytest.param(
                 {"host_emails": ["jill@example.com"]},
                 "4242",
@@ -369,7 +345,6 @@ class TestSessionTypeComesFromTheConfiguredField:
                 set(),
                 id="a portal upload is skipped",
             ),
-            # Documented sharp edge: narrowing the configuration prunes.
             pytest.param(
                 {"host_emails": ["jill@example.com"], "include_webinars": False},
                 "6",
@@ -394,8 +369,6 @@ class TestTheIdAllowlistFindsItsHost:
     def _nothing_answers(client: MagicMock) -> None:
         client.get_recording.side_effect = http_error(404, 3301)
         client.get_meeting_details.side_effect = http_error(404)
-        # Code 12702 means Zoom will not say. Treating it as fatal would wedge
-        # pruning for good on any account with a recording retention policy.
         client.get_past_meeting_details.side_effect = http_error(400, 12702)
         client.list_past_meeting_occurrences.return_value = []
 
@@ -404,7 +377,6 @@ class TestTheIdAllowlistFindsItsHost:
         client.get_recording.return_value = _recording("uuid-1")
         _listing(client, _recording("uuid-1"), _recording("uuid-other", id=999))
 
-        # The host's other meetings stay out: only the listed number is in scope.
         assert _ids(connector) == {"ZOOM_MEETING_uuid-1"}
         client.get_meeting_details.assert_not_called()
         client.get_past_meeting_details.assert_not_called()
@@ -432,8 +404,6 @@ class TestTheIdAllowlistFindsItsHost:
     def test_any_past_run_that_still_has_a_recording_can_name_the_host(
         self,
     ) -> None:
-        # Only the oldest run was recorded. Giving up after the newest few
-        # would call the series unknown and prune its documents.
         connector, client = _connector(meeting_ids=[_NUMBER])
         self._nothing_answers(client)
         client.list_past_meeting_occurrences.return_value = [
@@ -456,8 +426,6 @@ class TestTheIdAllowlistFindsItsHost:
     def test_a_number_zoom_has_no_record_of_anywhere_loses_its_documents(
         self,
     ) -> None:
-        # Only while something else proves the credential still sees the
-        # account: on its own an unrecognised number stops the prune instead.
         connector, client = _connector(meeting_ids=[_NUMBER, "222"])
         self._nothing_answers(client)
 
@@ -474,8 +442,6 @@ class TestTheIdAllowlistFindsItsHost:
     def test_a_connector_whose_numbers_zoom_all_disowns_stops_the_prune(
         self,
     ) -> None:
-        # Zoom answers the same not-found for a deleted session and a foreign
-        # one, so this is where a rotated credential would wipe the connector.
         connector, client = _connector(meeting_ids=[_NUMBER])
         self._nothing_answers(client)
 
@@ -503,11 +469,7 @@ class TestTheIdAllowlistFindsItsHost:
     @pytest.mark.parametrize(
         "listing",
         [
-            # The listing can leave out a recording Zoom still holds, such as
-            # one recorded on-premise.
             _recording_page(),
-            # Zoom no longer has the host it named. Raising would block the
-            # prune for the whole connector until somebody edited the config.
             http_error(404, 1001),
         ],
     )
@@ -534,15 +496,10 @@ class TestOneHostIsListedOnce:
             _recording("uuid-webinar", id=999, type="6"),
         )
 
-        # The id list keeps its own number whatever the checkboxes say. The
-        # Group keeps webinars only, because meetings were unticked.
         assert _ids(connector) == {"ZOOM_MEETING_uuid-1", "ZOOM_WEBINAR_uuid-webinar"}
-        # One walk and one trailing pass, however many mechanisms name the host.
         assert _walked(client).count("u1") == _windows_per_host() + 1
 
     def test_a_host_named_by_email_and_by_group_is_walked_once(self) -> None:
-        # The host list knows the person by email and the Group by Zoom's id,
-        # and the member entry is the only thing that carries both.
         connector, client = _connector(
             host_emails=["jill@example.com"], group_id="group-1"
         )
@@ -558,8 +515,6 @@ class TestOneHostIsListedOnce:
 
 class TestBatchingKeepsThePruneAlive:
     def test_a_host_with_nothing_still_yields_a_batch(self) -> None:
-        # The caller reacquires its Redis lock on every batch it receives, and
-        # it passes no callback, so batches are the only heartbeat.
         connector, client = _connector(host_emails=["jill@example.com"])
         _listing(client)
 
@@ -569,8 +524,6 @@ class TestBatchingKeepsThePruneAlive:
         assert all(batch == [] for batch in batches)
 
     def test_resolving_many_numbers_yields_before_any_host_is_walked(self) -> None:
-        # Each number costs several calls, and a long list would otherwise
-        # outlast the lock before the first host produced a batch.
         numbers = [str(n) for n in range(1000, 1000 + _SCOPES_PER_HEARTBEAT)]
         connector, client = _connector(meeting_ids=numbers)
         for lookup in (
@@ -579,7 +532,6 @@ class TestBatchingKeepsThePruneAlive:
             client.list_past_meeting_occurrences,
         ):
             lookup.side_effect = http_error(404, 3001)
-        # One number has to be recognised, or the prune stops instead of walking.
 
         def details_for(number: str) -> ZoomMeetingDetails:
             if number == numbers[-1]:
@@ -627,8 +579,6 @@ class TestThePermSyncWalk:
         assert set(synced) == _ids(connector)
 
     def test_a_domain_share_is_synced_with_the_bare_group_id(self) -> None:
-        # upsert_document_external_perms adds the source prefix itself; added
-        # here too, the id would match no group the group sync filled.
         connector, client = _connector(host_emails=["jill@example.com"])
         rule = domain_rule(domains="example.com")
         with_recording_access(
@@ -656,8 +606,6 @@ class TestThePermSyncWalk:
         client.get_recording_settings.assert_not_called()
 
     def test_a_recording_listed_again_costs_no_second_access_call(self) -> None:
-        # The stub answers every window and the trailing pass with the same
-        # recording, so the walk lists it many times over.
         connector, client = _connector(host_emails=["jill@example.com"])
         with_recording_access(client)
         _listing(client, _recording("uuid-1"))
@@ -676,7 +624,6 @@ class TestThePermSyncWalk:
             synced = _synced(connector)
 
         assert set(synced) == {"ZOOM_MEETING_uuid-1", "ZOOM_MEETING_uuid-2"}
-        # The second recording was not remembered, so each listing resolved it.
         assert client.get_recording_settings.call_count > 2
 
     def test_a_recording_nobody_can_be_named_for_is_private(self) -> None:
@@ -734,7 +681,6 @@ class TestThePermSyncWalk:
     def test_a_404_from_any_other_call_fails_the_sync(
         self, refuse: Callable[[MagicMock], MagicMock]
     ) -> None:
-        # Only the recording's own settings answering 404 means it was deleted.
         connector, client = _connector(host_emails=["jill@example.com"])
         with_recording_access(client)
         refuse(client).side_effect = http_error(404)

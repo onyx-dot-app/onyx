@@ -84,8 +84,6 @@ function IntegrationGrid({
 }: IntegrationGridProps) {
   const t = useTranslations("actionPolicies");
   const [editingId, setEditingId] = useState<number | null>(null);
-  // The settings of an integration the user turned off, so turning it on
-  // again restores them.
   const [turnedOff, setTurnedOff] = useState<
     Record<number, TaskActionSettings>
   >({});
@@ -154,7 +152,6 @@ function IntegrationGrid({
             }
             onClose={() => actionsModal.toggle(false)}
             onSave={(settings) => {
-              // Setting actions turns the integration on for the task.
               save(editing.id, settings);
               actionsModal.toggle(false);
             }}

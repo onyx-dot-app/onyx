@@ -21,14 +21,10 @@ const (
 	owner          = "onyx-dot-app"
 	repo           = "onyx"
 
-	// fetchAttempts bounds retries for raw-file downloads (mirrors
-	// install.sh's `curl --retry`).
 	fetchAttempts     = 3
 	defaultRetryDelay = 2 * time.Second
 )
 
-// appTagPattern matches Onyx app release tags (vX.Y.Z, optionally suffixed
-// like v4.4.6-beta.1), as opposed to tool releases such as cli/v1.2.3.
 var appTagPattern = regexp.MustCompile(`^v\d+\.\d+\.\d+`)
 
 // refPattern bounds what may be interpolated into a raw.githubusercontent
@@ -44,23 +40,10 @@ func checkRef(ref string) error {
 	return nil
 }
 
-// releaseVersionPattern matches a release version as a user would type it,
-// with or without the conventional "v" prefix. Image tags that are not git
-// refs (beta, nightly, locally built tags) deliberately don't match: they are
-// pullable but can't be looked up in the repo.
 var releaseVersionPattern = regexp.MustCompile(`^v?\d+\.\d+\.\d+$`)
 
-// devSuffix marks the -dev twin of an image tag. CI publishes every tag set
-// twice from the same git ref — vX.Y.Z and vX.Y.Z-dev, edge and edge-dev —
-// with the twin adding a shell and debugging tools to the backend image. The
-// suffix names an image variant, never a git ref of its own.
 const devSuffix = "-dev"
 
-// releaseShapedPattern matches a whole tag that names a release, pre-release
-// forms included (v4.7.0-beta.1, v4.7.0-cloud.3), with or without the "v"
-// prefix. It bounds which -dev tags count as twins: the repo also carries
-// unrelated refs that happen to end in -dev, and a hand-built tag may start
-// with a version (v4.7.1.2-dev) without naming one.
 var releaseShapedPattern = regexp.MustCompile(`^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$`)
 
 // SplitDevSuffix separates a -dev twin into its plain tag and a flag. Only

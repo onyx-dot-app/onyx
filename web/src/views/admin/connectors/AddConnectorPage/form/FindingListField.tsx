@@ -43,13 +43,11 @@ export default function FindingListField({
         value: option.value,
         title: option.label,
         description: option.detail ?? undefined,
-        // A search by the stored value finds the row too.
         keywords: [option.value],
       })),
     [findingOptions]
   );
 
-  // A plain list takes names, so a picked id becomes its label.
   useEffect(() => {
     if (!plain) return;
     const labels = new Map(

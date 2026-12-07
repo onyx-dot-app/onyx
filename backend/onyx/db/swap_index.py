@@ -95,24 +95,19 @@ def _perform_index_swap(
         kv_store = get_kv_store()
         kv_store.store(KV_REINDEX_KEY, False)
 
-        # Expire jobs for the now past index/embedding model
         cancel_indexing_attempts_for_search_settings(
             search_settings_id=current_search_settings.id,
             db_session=db_session,
         )
 
-        # Recount aggregates
         for cc_pair in all_cc_pairs:
             resync_cc_pair(
                 cc_pair=cc_pair,
-                # sync based on the new search settings
                 search_settings_id=new_search_settings.id,
                 db_session=db_session,
             )
 
         if cleanup_documents:
-            # clean up all DocumentByConnectorCredentialPair / Document rows, since we're
-            # doing an instant swap and no documents will exist in the new index.
             for cc_pair in all_cc_pairs:
                 delete_all_documents_for_connector_credential_pair(
                     db_session=db_session,
@@ -120,18 +115,12 @@ def _perform_index_swap(
                     credential_id=cc_pair.credential_id,
                 )
 
-    # Record the index being promoted-from so the INSTANT post-swap port keeps
-    # reading it once it becomes PAST. Only INSTANT backfills after the swap; setting
-    # this for a non-INSTANT swap wrongly keeps the old index un-deletable, since a
-    # lingering FAILED port row keeps is_active_port_backfill_source True forever.
     if (
         new_search_settings.use_port_flow
         and new_search_settings.switchover_type == SwitchoverType.INSTANT
     ):
         new_search_settings.port_backfill_source_id = current_search_settings.id
 
-    # Swap both statuses (and the backfill pin above) in one commit. Two commits leave
-    # a window with no PRESENT row, and readers such as run_port_attempt fail in it.
     update_search_settings_status__no_commit(
         search_settings=current_search_settings,
         new_status=IndexModelStatus.PAST,
@@ -142,8 +131,6 @@ def _perform_index_swap(
         new_status=IndexModelStatus.PRESENT,
         db_session=db_session,
     )
-    # Published files are not ported: the indexing beat writes them into the
-    # new index after the swap.
     flag_chat_artifacts_for_reindex__no_commit(db_session)
     if clear_for_cc_pairs is not None:
         # After the status updates, in the same transaction: every stamp that
@@ -155,16 +142,11 @@ def _perform_index_swap(
         )
     db_session.commit()
     if clear_for_cc_pairs is not None:
-        # Once more after the commit, for the rows that were skipped: they are
-        # free now, and nothing can stamp into the old index anymore.
         _clear_what_future_missed__no_commit(
             db_session, new_search_settings, clear_for_cc_pairs, skip_locked=False
         )
         db_session.commit()
 
-    # FUTURE is now live: cancel stragglers that dropped out of the required set
-    # (paused/INVALID) so they stop writing into the live index. Skip for INSTANT —
-    # there the swap is deliberately mid-port and the ports keep backfilling.
     if (
         new_search_settings.use_port_flow
         and new_search_settings.switchover_type != SwitchoverType.INSTANT
@@ -175,9 +157,6 @@ def _perform_index_swap(
             reason="Canceled: FUTURE promoted by index swap",
         )
 
-    # Check for and possibly create the index for the new search settings. On a
-    # new deployment this creates the first index, for the default model's
-    # FUTURE row from the migrations.
     set_new_deployment_vector_quantization(db_session, new_search_settings)
     document_index = get_default_document_index(new_search_settings, None)
 
@@ -277,7 +256,6 @@ def _ported_documents_present_in_new_index(
         return True
 
     def hold_and_back_off() -> bool:
-        # The cache rejects ex=0, and a delay of 0 means retry on the next tick anyway.
         if PORT_SWAP_VERIFY_RETRY_DELAY_S > 0:
             cache.set(backoff_key, "1", ex=PORT_SWAP_VERIFY_RETRY_DELAY_S)
         return False
@@ -293,9 +271,6 @@ def _ported_documents_present_in_new_index(
         )
         return hold_and_back_off()
 
-    # Drop documents deleted since the sample, which are rightly missing. User files
-    # live in their own table; checking them in `document` would report all of them
-    # as deleted.
     if missing_document_ids:
         sampled_user_file_ids = set(user_file_ids)
         still_exist = filter_existing_document_ids(
@@ -311,8 +286,6 @@ def _ported_documents_present_in_new_index(
             if document_id in still_exist
         ]
 
-    # A document with no chunks in the source index was never copied by the port, so
-    # it is not a loss. Without this check it would hold the swap forever.
     if missing_document_ids:
         try:
             absent_from_source = set(
@@ -368,10 +341,6 @@ def _no_writer_left_in_flight(
         )
         return False
 
-    # Waiting on this flag is safe because new files dual-write to FUTURE and the
-    # reconciler supplies the content on a 404, so every pending flag eventually clears.
-    # Connector documents pending for FUTURE do not hold the swap: the swap turns
-    # their flag into a plain needs-sync (_clear_what_future_missed__no_commit).
     return not any_user_file_reconcile_pending_for_users(db_session, required_user_ids)
 
 
@@ -454,9 +423,6 @@ def _port_swap_ready(
     for cc_pair in required_cc_pairs:
         if get_active_port_attempt(db_session, cc_pair.id, ss_id) is not None:
             return False
-        # Only a SUCCESS clears the gate; PAUSED (awaiting operator Resume), FAILED, or a
-        # missing latest all block. A paused unit thus holds the swap until it's resumed
-        # and succeeds.
         latest_port = get_latest_port_attempt(db_session, cc_pair.id, ss_id)
         if latest_port is None or not latest_port.status.is_successful():
             return False
@@ -481,8 +447,6 @@ def _port_swap_ready(
         for user_id in required_user_ids
     ]
 
-    # Keep this after the Postgres checks so the OpenSearch call only runs once every
-    # port has finished.
     if not _ported_documents_present_in_new_index(
         db_session, new_search_settings, cc_pair_scopes, user_scopes
     ):
@@ -491,8 +455,6 @@ def _port_swap_ready(
     if not pre_swap_warmup_finished(new_search_settings):
         return False
 
-    # The OpenSearch calls above took long enough for an index attempt to start, so
-    # check the writers again.
     return _no_writer_left_in_flight(
         db_session, ss_id, required_cc_pairs, required_user_ids
     )
@@ -515,25 +477,19 @@ def check_and_perform_index_swap(db_session: Session) -> SearchSettings | None:
         return None
 
     all_cc_pairs = get_connector_credential_pairs(db_session, eager_load_connector=True)
-    # User Library pairs are never indexed, so they never count as complete.
     swap_counted_cc_pairs = [
         cc_pair
         for cc_pair in all_cc_pairs
         if cc_pair.connector.source != DocumentSource.CRAFT_FILE
     ]
-    # Default CC-pair created for Ingestion API unused here
     cc_pair_count = max(len(swap_counted_cc_pairs) - 1, 0)
 
-    # Handle switchover based on switchover_type
     switchover_type = new_search_settings.switchover_type
 
     # Port-flow FUTURE: swap on the port-aware criterion, not the legacy
     # successful-index count (a broken connector must not block the swap).
     if new_search_settings.use_port_flow:
         if switchover_type == SwitchoverType.INSTANT:
-            # Swap now and let the port keep backfilling old data into the now-live
-            # index in the background — no wait, and no wipe (the port populates it,
-            # so cleanup_documents would destroy live data).
             return _perform_index_swap(
                 db_session=db_session,
                 new_search_settings=new_search_settings,
@@ -556,30 +512,23 @@ def check_and_perform_index_swap(db_session: Session) -> SearchSettings | None:
             )
         return None
 
-    # INSTANT: Swap immediately without waiting
     if switchover_type == SwitchoverType.INSTANT:
         return _perform_index_swap(
             db_session=db_session,
             new_search_settings=new_search_settings,
             all_cc_pairs=all_cc_pairs,
-            # clean up all DocumentByConnectorCredentialPair / Document rows, since we're
-            # doing an instant swap.
             cleanup_documents=True,
         )
 
-    # REINDEX: Wait for all connectors to complete
     elif switchover_type == SwitchoverType.REINDEX:
         unique_cc_indexings = count_unique_cc_pairs_with_successful_index_attempts(
             search_settings_id=new_search_settings.id, db_session=db_session
         )
 
-        # Index Attempts are cleaned up as well when the cc-pair is deleted so the logic in this
-        # function is correct. The unique_cc_indexings are specifically for the existing cc-pairs
         if unique_cc_indexings > cc_pair_count:
             logger.error("More unique indexings than cc pairs, should not occur")
 
         if cc_pair_count == 0 or cc_pair_count == unique_cc_indexings:
-            # Swap indices
             return _perform_index_swap(
                 db_session=db_session,
                 new_search_settings=new_search_settings,
@@ -588,9 +537,7 @@ def check_and_perform_index_swap(db_session: Session) -> SearchSettings | None:
 
         return None
 
-    # ACTIVE_ONLY: Wait for only non-paused connectors to complete
     elif switchover_type == SwitchoverType.ACTIVE_ONLY:
-        # Count non-paused cc_pairs (excluding the default Ingestion API cc_pair)
         active_cc_pairs = [
             cc_pair
             for cc_pair in swap_counted_cc_pairs
@@ -613,7 +560,6 @@ def check_and_perform_index_swap(db_session: Session) -> SearchSettings | None:
             active_cc_pair_count == 0
             or active_cc_pair_count == unique_active_cc_indexings
         ):
-            # Swap indices
             return _perform_index_swap(
                 db_session=db_session,
                 new_search_settings=new_search_settings,
@@ -622,6 +568,5 @@ def check_and_perform_index_swap(db_session: Session) -> SearchSettings | None:
 
         return None
 
-    # Should not reach here, but handle gracefully
     logger.error("Unknown switchover_type: %s", switchover_type)
     return None

@@ -1,5 +1,3 @@
-// The cited-sources surface: a "Sources · N" button under a completed answer, and the bottom-sheet
-// list it opens (mirrors web's mobile DocumentsSidebar). Sections: Cited / More / User Files.
 import { Pressable, ScrollView, View } from "react-native";
 
 import { SelectedSources } from "@/chat/citations";

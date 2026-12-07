@@ -90,7 +90,6 @@ def marketplace_ids(db_session: Session) -> Iterator[list[UUID]]:
         db_session.commit()
         for file_id in file_ids:
             delete_bundle_blob(file_store, file_id)
-    # After the rows, so a cache failure does not leave them behind.
     cache = get_cache_backend()
     for marketplace_id in ids:
         for key in ("sync_cursor", "sync_queued", "syncing"):

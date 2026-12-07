@@ -94,8 +94,6 @@ PLANNING_RULES: dict[DocumentSource, PlanningRule] = {
     DocumentSource.ZOOM: planning_rule(ZoomConnectorConfig, zoom_planning_rule),
 }
 
-# Sources where a new credential usually sees different content (e.g. a
-# scoped token), so a credential swap usually needs a full re-index and prune.
 CREDENTIAL_SWAP_FULL_PATH_SOURCES: frozenset[DocumentSource] = frozenset(
     {DocumentSource.CONFLUENCE, DocumentSource.JIRA}
 )

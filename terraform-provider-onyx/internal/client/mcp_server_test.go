@@ -47,8 +47,6 @@ func TestUpsertMCPServerAlwaysSendsDescription(t *testing.T) {
 	}
 
 	body := bodyAsMap(t, captured.Body)
-	// Onyx preserves the stored description when the field is missing, so an
-	// empty one has to travel as "" for a cleared description to clear.
 	description, ok := body["description"]
 	if !ok {
 		t.Fatal("description must be sent even when empty, or clearing it silently keeps the old value")
@@ -59,8 +57,6 @@ func TestUpsertMCPServerAlwaysSendsDescription(t *testing.T) {
 	if _, ok := body["existing_server_id"]; ok {
 		t.Error("a create must not name an existing server")
 	}
-	// Absent means "leave the stored access alone", which is not the same as
-	// an empty list.
 	for _, field := range []string{"groups", "users"} {
 		if _, ok := body[field]; ok {
 			t.Errorf("%s must be omitted when the configuration does not state it", field)
@@ -154,7 +150,6 @@ func TestDeleteMCPServerReportsAMissingServerAsNotFound(t *testing.T) {
 	if err == nil {
 		t.Fatal("want an error for a missing server")
 	}
-	// The destroy tolerates this, so it has to be recognisable.
 	if !IsNotFound(err) {
 		t.Errorf("want a not-found error, got %v", err)
 	}

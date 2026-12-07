@@ -2,7 +2,6 @@ package audit
 
 import "testing"
 
-// ecoVuln builds a GitHub Actions advisory with a single ECOSYSTEM range.
 func ecoVuln(id string, events ...map[string]string) osvVuln {
 	return osvVuln{
 		ID: id,
@@ -14,17 +13,16 @@ func ecoVuln(id string, events ...map[string]string) osvVuln {
 }
 
 func TestAffectedByAdvisoryFixedRange(t *testing.T) {
-	// introduced: 0, fixed: 46.0.1  (mirrors GHSA-mrrh-fwg8-r2c3)
 	v := ecoVuln("GHSA-x", map[string]string{"introduced": "0"}, map[string]string{"fixed": "46.0.1"})
 	cases := []struct {
 		version string
 		want    bool
 	}{
-		{"45.0.7", true},  // below fix
-		{"46.0.0", true},  // still below fix
-		{"46.0.1", false}, // exactly the fix -> patched
-		{"46.0.2", false}, // above fix
-		{"41", true},      // major-only tag below fix
+		{"45.0.7", true},
+		{"46.0.0", true},
+		{"46.0.1", false},
+		{"46.0.2", false},
+		{"41", true},
 	}
 	for _, tc := range cases {
 		if got := affectedByAdvisory(tc.version, v); got != tc.want {
@@ -77,7 +75,6 @@ func TestFirstFixed(t *testing.T) {
 	if got := firstFixed(v); got != "46.0.1" {
 		t.Errorf("firstFixed = %q, want 46.0.1", got)
 	}
-	// No fixed event -> empty.
 	v2 := ecoVuln("GHSA-y", map[string]string{"introduced": "0"}, map[string]string{"last_affected": "45.0.7"})
 	if got := firstFixed(v2); got != "" {
 		t.Errorf("firstFixed = %q, want empty", got)
@@ -88,9 +85,9 @@ func TestVersionForSHA(t *testing.T) {
 	const sha = "de0fac2e4500dabe0009e67214ff5f5447ce83dd"
 	tags := []ghTag{
 		mkTag("v6", sha),
-		mkTag("v6.0.2", sha),    // more specific tag on the same commit
-		mkTag("v5.9.9", "othr"), // different commit
-		mkTag("nightly", sha),   // non-semver, must be ignored
+		mkTag("v6.0.2", sha),
+		mkTag("v5.9.9", "othr"),
+		mkTag("nightly", sha), // non-semver, must be ignored
 	}
 	got, ok := versionForSHA(tags, sha)
 	if !ok || got != "6.0.2" {
@@ -104,12 +101,10 @@ func TestVersionForSHA(t *testing.T) {
 
 func TestActionVersionTagPin(t *testing.T) {
 	cache := map[string][]ghTag{}
-	// A semver tag pin resolves directly without touching the cache/network.
 	got, ok := actionVersion(actionRef{Name: "a/b", Ref: "v4.2.1", IsSHA: false}, cache)
 	if !ok || got != "4.2.1" {
 		t.Errorf("actionVersion(tag) = (%q, %v), want (4.2.1, true)", got, ok)
 	}
-	// A branch/floating ref is not comparable.
 	if _, ok := actionVersion(actionRef{Name: "a/b", Ref: "main", IsSHA: false}, cache); ok {
 		t.Error("branch ref should be unresolvable")
 	}
@@ -159,7 +154,6 @@ func TestActionFindingIndeterminate(t *testing.T) {
 	if f.Severity != SeverityUnknown {
 		t.Errorf("severity = %q, want unknown for unverified pin", f.Severity)
 	}
-	// ...and the title flags why.
 	if f.Title != "unverified pin — changed-files leaks secrets" {
 		t.Errorf("title = %q", f.Title)
 	}
@@ -181,7 +175,6 @@ runs:
 		t.Fatalf("compositeSteps = (%d steps, %v), want (2, nil)", len(steps), err)
 	}
 
-	// Docker/JavaScript actions reference no other actions: a clean skip.
 	docker := []byte("name: x\nruns:\n  using: docker\n  image: Dockerfile\n")
 	if steps, err := compositeSteps(docker); err != nil || steps != nil {
 		t.Errorf("docker action = (%v, %v), want (nil, nil)", steps, err)
@@ -194,14 +187,12 @@ runs:
 }
 
 func TestParseTagPages(t *testing.T) {
-	// Modern gh --paginate merges pages into one array.
 	single := []byte(`[{"name":"v1","commit":{"sha":"aaa"}},{"name":"v2","commit":{"sha":"bbb"}}]`)
 	tags, err := parseTagPages(single)
 	if err != nil || len(tags) != 2 {
 		t.Fatalf("single: (%d tags, %v), want 2 tags", len(tags), err)
 	}
 
-	// Older gh --paginate concatenates one array per page without a wrapper.
 	concat := []byte(`[{"name":"v1","commit":{"sha":"aaa"}}][{"name":"v2","commit":{"sha":"bbb"}}]`)
 	tags, err = parseTagPages(concat)
 	if err != nil || len(tags) != 2 {
@@ -235,7 +226,6 @@ func mkTag(name, sha string) ghTag {
 }
 
 func TestAffectedByAdvisoryReopenedRangeOutOfOrder(t *testing.T) {
-	// Events arrive unsorted: the range is [1.0.0, 2.0.0) plus [3.0.0, 3.1.0).
 	v := ecoVuln("GHSA-w",
 		map[string]string{"introduced": "3.0.0"},
 		map[string]string{"fixed": "2.0.0"},

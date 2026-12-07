@@ -57,7 +57,6 @@ impl Unreachable {
                     _ => {}
                 }
             }
-            // hyper-util's connect error type is private; its message names the step.
             let text = cause.to_string().to_ascii_lowercase();
             if text == "dns error" {
                 found = found.or(Some(Self::Dns));
@@ -175,7 +174,6 @@ mod tests {
 
     fn get(url: &str, timeout: Duration) -> reqwest::Error {
         let client = reqwest::Client::builder().timeout(timeout).build().unwrap();
-        // The request's timer needs the runtime, so the future is made inside it.
         tauri::async_runtime::block_on(async { client.get(url).send().await }).unwrap_err()
     }
 

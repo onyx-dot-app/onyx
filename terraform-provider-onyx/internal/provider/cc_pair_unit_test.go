@@ -15,8 +15,6 @@ import (
 	"github.com/onyx-dot-app/onyx/terraform-provider-onyx/internal/client"
 )
 
-// ccPairConfig builds an onyx_cc_pair configuration with every attribute
-// null except access_type and data_access_group_ids.
 func ccPairConfig(t *testing.T, accessType *string, dataAccess []int64) tfsdk.Config {
 	t.Helper()
 	ctx := context.Background()
@@ -103,7 +101,6 @@ func TestApplyRemoteCCPairRefreshesCreateFields(t *testing.T) {
 		t.Errorf("processing_mode = %s", model.ProcessingMode.ValueString())
 	}
 
-	// A pair with no groups and no sync options reads as an empty set and null.
 	applyRemoteCCPair(ctx, &model, &client.CCPair{ID: 77, ProcessingMode: "REGULAR"}, &diags)
 	if model.Groups.IsNull() || len(model.Groups.Elements()) != 0 {
 		t.Errorf("want an empty groups set, got %v", model.Groups)

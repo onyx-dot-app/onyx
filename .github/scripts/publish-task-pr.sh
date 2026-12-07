@@ -26,7 +26,6 @@ if [ -n "${FAILED_SHA:-}" ] && [ "$lease" != "$FAILED_SHA" ]; then
   echo 'Repair target changed during task execution' >&2
   exit 1
 fi
-# Tasks may stage their own edits; rebuild the index from approved paths.
 git reset --quiet HEAD
 paths=()
 for path in "${files[@]}"; do

@@ -13,7 +13,7 @@ export interface WebConfig {
 
 export interface GithubConfig {
   repo_owner: string;
-  repositories: string; // Comma-separated list of repository names
+  repositories: string;
   include_prs: boolean;
   include_issues: boolean;
   include_files: boolean;

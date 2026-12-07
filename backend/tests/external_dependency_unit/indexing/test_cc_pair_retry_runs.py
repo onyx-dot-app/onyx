@@ -30,7 +30,6 @@ from tests.external_dependency_unit.indexing.run_feed_records import (
 )
 from tests.external_dependency_unit.indexing_helpers import make_future_search_settings
 
-# The perm sync kinds come from the EE-only sync_params helpers.
 pytestmark = pytest.mark.usefixtures("enable_ee")
 
 _T0 = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -148,7 +147,6 @@ def test_a_retry_attempt_honors_the_feed_filters(
         db_session, admin, cc_pair, status_groups=[CCPairRunStatusGroup.SUCCEEDED]
     )
     assert _ids(succeeded) == [full.id]
-    # The counts ignore the status filter and include the retry.
     assert succeeded.status_counts[CCPairRunStatusGroup.FAILED] == 1
 
 
@@ -203,11 +201,9 @@ def test_a_running_retry_leaves_the_indexing_count_and_bucket_alone(
 
     feed = read_pair_feed(db_session, admin, cc_pair)
 
-    # The retry is listed and counted as running in the feed.
     assert _ids(feed) == [retry.id, full.id]
     assert feed.status_counts[CCPairRunStatusGroup.RUNNING] == 1
 
-    # It is not the pair's own run: the overview, bucket and latest attempt skip it.
     assert count_pairs_indexing(db_session, [cc_pair.id]) == 0
     rows = get_indexing_connectors(
         page_num=0,
@@ -233,7 +229,6 @@ def test_a_retry_during_a_model_switch_is_listed_once(
     future = make_future_search_settings(db_session)
     made.settings_ids.append(future.id)
     job = made.job()
-    # The job makes one attempt per active search settings.
     current_retry = make_index_attempt(
         db_session, cc_pair, _minutes(0), IndexingStatus.FAILED, mark, job
     )

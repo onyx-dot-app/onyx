@@ -30,10 +30,7 @@ class SSOProviderEnabledRequest(BaseModel):
 class SSOLoginDomainStatus(BaseModel):
     domain: str
     verified: bool
-    # Whether the provider holding this domain is saved. Verification needs a
-    # saved claim, so the record shows first and verifying unlocks on save.
     claimed: bool = False
-    # The TXT record to publish to prove control. Unset once verified.
     record_host: str | None = None
     record_value: str | None = None
 
@@ -67,8 +64,6 @@ class SSOProviderResponse(BaseModel):
 
     @classmethod
     def from_model(cls, provider: SSOProvider, web_domain: str) -> SSOProviderResponse:
-        # Only secrets are masked, so the URI computed below matches what the
-        # flow sends.
         config = (
             mask_secret_config_values(
                 provider.provider_type, provider.config.get_value(apply_mask=False)

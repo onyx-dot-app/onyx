@@ -7,8 +7,6 @@ from onyx.db.models import ModelConfiguration, ModelCostOverride
 
 
 def _check_rates(*rates: float | None) -> None:
-    # Defense in depth behind the request model's ge=0: a negative rate would
-    # credit usage and corrupt budget enforcement.
     if any(rate is not None and rate < 0 for rate in rates):
         raise ValueError("cost override rates must be non-negative")
 

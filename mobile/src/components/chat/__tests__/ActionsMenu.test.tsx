@@ -9,7 +9,6 @@ import {
 } from "@/state/ComposerToolsProvider";
 import { makeComposerTools } from "@/state/__tests__/fixtures";
 
-// These reach MMKV, which jest can't load; the suite only needs the context the provider supplies.
 jest.mock("@/state/storage");
 jest.mock("@/api/settings", () => ({ useWorkspaceSettings: jest.fn() }));
 jest.mock("@/hooks/useAgentPreferences", () => ({
@@ -112,7 +111,6 @@ describe("ActionsMenu", () => {
     const value = renderMenu({ disabledToolIds: [2] });
     fireEvent.press(screen.getByLabelText("Manage Actions"));
 
-    // Search is on → "Disable"; Generate Image is off → "Enable".
     fireEvent.press(screen.getByLabelText("Enable"));
     expect(value.toggleToolEnabled).toHaveBeenCalledWith(2);
   });
@@ -150,7 +148,6 @@ describe("ActionsMenu", () => {
   });
 
   it("marks the preferred row and counts its sources", () => {
-    // The leaf takes these as props; only the menu can prove it derives them the right way round.
     renderMenu({
       preferredToolId: 1,
       sourceToolId: 1,

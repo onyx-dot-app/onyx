@@ -15,7 +15,6 @@ from onyx.utils.logger import setup_logger
 logger = setup_logger()
 
 
-# (content, content_type) -> file_id
 RawFileCallback = Callable[[IO[bytes], str], str]
 
 
@@ -119,18 +118,6 @@ def promote_staged_file(db_session: Session, file_id: str) -> None:
         to_origin=FileOrigin.CONNECTOR,
         db_session=db_session,
     )
-
-
-# ---------------------------------------------------------------------------
-# STAGING orphan reaping
-# ---------------------------------------------------------------------------
-# Two lifecycle seams in the docfetching flow cover every non-catastrophic
-# orphan case for STAGING files:
-#
-#   Boundary                                Helper
-#   --------------------------------------  ---------------------------------
-#   attempt ends (success or failure)       cleanup_staged_files_for_attempt
-#   attempt starts; prior attempt crashed   reap_prior_attempt_staged_files
 
 
 def cleanup_staged_files_for_attempt(

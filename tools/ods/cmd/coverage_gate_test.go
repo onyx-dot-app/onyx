@@ -43,7 +43,7 @@ func TestRunCoverageGate_missingBaseline(t *testing.T) {
 // against the base, and the report says so against the base.
 func TestRunCoverageGate_reportsAgainstTheBaseAndGatesOnTheFloors(t *testing.T) {
 	profile := &coverage.Profile{Packages: []coverage.PackageCoverage{
-		{Package: "cmd", Covered: 1, Total: 4}, // 25%, below its 50 floor
+		{Package: "cmd", Covered: 1, Total: 4},
 	}}
 	baselinePath := filepath.Join(t.TempDir(), coverage.GoTests.BaselineFile)
 	floors := &coverage.Baseline{Total: 50, Packages: map[string]float64{"cmd": 50}}

@@ -20,7 +20,6 @@ const NO_SOURCES: DocumentSource[] = [];
  * kept out of persisted storage to begin with.
  */
 function sourcesOf(data: unknown, endpoint: string): DocumentSource[] {
-  // `undefined` is the query before it resolves, not a bad answer.
   if (data === undefined) return NO_SOURCES;
   if (!Array.isArray(data)) {
     console.warn(
@@ -41,13 +40,6 @@ export interface ConnectorSources {
 export function useConnectorSources(): ConnectorSources {
   const serverUrl = useSession((state) => state.serverUrl);
   const { settings, isPending: settingsPending } = useWorkspaceSettings();
-  /*
-   * Held until the setting is known: the whole `/manage` router answers 501 without a vector DB
-   * (connector.py's router dependency), and the retry doubles it, so guessing costs every such
-   * deployment two failed requests per launch. Only the *pending* case waits — if `/settings`
-   * fails outright the optimistic default still applies, or one settings outage would leave the
-   * picker empty everywhere.
-   */
   const indexedEnabled =
     serverUrl !== null && settings.vector_db_enabled && !settingsPending;
 
@@ -57,7 +49,6 @@ export function useConnectorSources(): ConnectorSources {
     queryFn: ({ signal }) => getConnectorSources(signal),
   });
 
-  // Not gated on the vector DB — a federated connector is queried live, indexed or not.
   const federated = useQuery({
     queryKey: QUERY_KEYS.federatedSources(serverUrl),
     enabled: serverUrl !== null,

@@ -48,8 +48,6 @@ function CollapsibleSection({
   disabled = false,
   ...props
 }: CollapsibleProps) {
-  // No root element: the layout's own element is the section's root, so it
-  // fills the width of a flex parent.
   return (
     <CollapsibleProvider
       open={open}
@@ -77,8 +75,6 @@ function CollapsibleSectionLayout({
 }: CollapsibleSectionLayoutProps) {
   const ancestorDims = useAncestorDims();
   const { open, disabled } = useCollapsibleContext("Section");
-  // The body renders from the first open and then stays mounted, so a closed
-  // section does no work until it is opened and later closes still animate.
   const [hasOpened, setHasOpened] = useState(open);
   if (open && !hasOpened) setHasOpened(true);
 
@@ -102,10 +98,6 @@ function CollapsibleSectionLayout({
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Composable parts
-// ---------------------------------------------------------------------------
 
 interface CollapsibleContextValue {
   open: boolean;
@@ -207,8 +199,6 @@ function CollapsibleTrigger({
   const Component = asChild ? Slot : "button";
   return (
     <Component
-      // A native trigger is disabled; another element says so, since it
-      // has no `disabled` of its own.
       {...(asChild
         ? { "aria-disabled": disabled || undefined }
         : { type: "button" as const, disabled })}
@@ -217,8 +207,6 @@ function CollapsibleTrigger({
       aria-controls={contentId}
       data-state={open ? "open" : "closed"}
       data-disabled={(disabled && !ancestorDims) || undefined}
-      // A disabled native button gets no clicks. Another element does, so
-      // the click stops here, before any handler on it or its child runs.
       onClickCapture={(event: React.MouseEvent<HTMLButtonElement>) => {
         if (disabled) {
           event.preventDefault();
@@ -305,8 +293,6 @@ function CollapsibleHeader({
     foldButton !== "none";
 
   return (
-    // Pointer convenience only: the whole row toggles. The Button is the
-    // keyboard control and toggles itself, as its wrapper stops clicks.
     <div
       role="presentation"
       className="opal-collapsible-header"
@@ -323,8 +309,6 @@ function CollapsibleHeader({
         height="fit"
       >
         <div className="opal-collapsible-header-content">{children}</div>
-        {/* Only when it holds something: an empty section would still take
-            the row's gap, short of the header's end. */}
         {hasEnd && (
           <Section
             flexDirection="row"
@@ -333,7 +317,6 @@ function CollapsibleHeader({
             gap={1}
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Its own controls, so the fold button does not light up. */}
             {rightChildren !== undefined && rightChildren !== false && (
               <Section
                 flexDirection="row"
@@ -346,7 +329,6 @@ function CollapsibleHeader({
                 {rightChildren}
               </Section>
             )}
-            {/* The one control whose keyboard focus shows as hover. */}
             {foldButton !== "none" && (
               <Section
                 width="fit"
@@ -374,7 +356,6 @@ function CollapsibleHeader({
                     onBlur={() => setFocusVisible(false)}
                   />
                 ) : foldLabel !== undefined ? (
-                  // A labelled fold button: its label is its name.
                   <Button
                     rightIcon={open ? SvgFold : SvgExpand}
                     prominence="internal"

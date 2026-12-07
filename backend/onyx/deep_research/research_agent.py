@@ -116,9 +116,6 @@ class ResearchFeature(AgentFeature):
         self.token_counter = token_counter
         self.language_section = language_section
         self.reasoning_effort = reasoning_effort
-        # Preserve citation markers in intermediate reports so the parent can
-        # renumber them when it combines reports from multiple research agents.
-        # Each step's deduplicated search results, for later requests.
         self.search_passage_cache: SearchPassageCache = {}
         self.citation_processor = DynamicCitationProcessor(
             citation_mode=CitationMode.KEEP_MARKERS
@@ -284,7 +281,6 @@ class ResearchFeature(AgentFeature):
         output_metadata = ResearchMessageMetadata(
             phase=ResearchPhase.REPORT if is_final_step else ResearchPhase.RESEARCH,
             is_intermediate=True,
-            # The parent reads the report step's sources alone.
             sources=dict(self.citation_processor.citation_to_doc)
             if is_final_step
             else new_sources(self.citation_processor.citation_to_doc, state.messages),
@@ -318,7 +314,6 @@ class ResearchFeature(AgentFeature):
         )
         for tool_result in result.tool_results:
             self._update_sources(tool_result)
-        # Research steps continue; the runtime ends the report step.
         return True
 
     def _update_sources(self, result: ToolResultMessage) -> None:

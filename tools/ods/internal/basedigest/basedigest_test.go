@@ -11,7 +11,6 @@ const digestA = "sha256:" + "aa" + "00000000000000000000000000000000000000000000
 const digestB = "sha256:" + "bb" + "00000000000000000000000000000000000000000000000000000000000000"
 const digestC = "sha256:" + "cc" + "00000000000000000000000000000000000000000000000000000000000000"
 
-// writeFile creates a file under a temporary root and returns the root.
 func writeFile(t *testing.T, name, content string) string {
 	t.Helper()
 	root := t.TempDir()
@@ -149,9 +148,9 @@ func TestStaleAndFamilyHelpers(t *testing.T) {
 		{Name: "oven/bun", Tag: "1", Digest: digestC},
 	}
 	resolved := map[string]string{
-		"library/python:3.13-slim":    digestC, // moved
-		"dhi.io/python:3.13-debian13": digestB, // current
-		"oven/bun:1":                  digestC, // current
+		"library/python:3.13-slim":    digestC,
+		"dhi.io/python:3.13-debian13": digestB,
+		"oven/bun:1":                  digestC,
 	}
 
 	stale := Stale(refs, resolved)

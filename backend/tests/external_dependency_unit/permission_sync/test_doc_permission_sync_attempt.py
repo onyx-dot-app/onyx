@@ -37,7 +37,6 @@ class TestDocPermissionSyncAttempt:
         assert attempt_id is not None
         assert isinstance(attempt_id, int)
 
-        # Verify the attempt was created with correct defaults
         attempt = get_doc_permission_sync_attempt(db_session, attempt_id)
         assert attempt is not None
         assert attempt.connector_credential_pair_id == cc_pair.id
@@ -53,12 +52,10 @@ class TestDocPermissionSyncAttempt:
         cc_pair = create_test_connector_credential_pair(db_session)
         attempt_id = create_doc_permission_sync_attempt(cc_pair.id, db_session)
 
-        # Test basic retrieval
         attempt = get_doc_permission_sync_attempt(db_session, attempt_id)
         assert attempt is not None
         assert attempt.id == attempt_id
 
-        # Test with eager loading
         attempt_with_connector = get_doc_permission_sync_attempt(
             db_session, attempt_id, eager_load_connector=True
         )
@@ -66,7 +63,6 @@ class TestDocPermissionSyncAttempt:
         assert attempt_with_connector.connector_credential_pair is not None
         assert attempt_with_connector.connector_credential_pair.id == cc_pair.id
 
-        # Test non-existent ID
         non_existent_attempt = get_doc_permission_sync_attempt(db_session, 99999)
         assert non_existent_attempt is None
 
@@ -77,7 +73,6 @@ class TestDocPermissionSyncAttempt:
         cc_pair = create_test_connector_credential_pair(db_session)
         attempt_id = create_doc_permission_sync_attempt(cc_pair.id, db_session)
 
-        # Mark as in progress
         updated_attempt = mark_doc_permission_sync_attempt_in_progress(
             attempt_id, db_session
         )
@@ -86,7 +81,6 @@ class TestDocPermissionSyncAttempt:
         assert updated_attempt.time_started is not None
         assert updated_attempt.time_finished is None
 
-        # Verify it fails if already in progress
         with pytest.raises(RuntimeError, match="not in NOT_STARTED status"):
             mark_doc_permission_sync_attempt_in_progress(attempt_id, db_session)
 
@@ -95,22 +89,17 @@ class TestDocPermissionSyncAttempt:
         cc_pair = create_test_connector_credential_pair(db_session)
         attempt_id = create_doc_permission_sync_attempt(cc_pair.id, db_session)
 
-        # Mark as failed with error message (should work even without starting)
         error_msg = "Sync process crashed unexpectedly"
         mark_doc_permission_sync_attempt_failed(
             attempt_id, db_session, error_message=error_msg
         )
 
-        # Verify the status and timestamps
         attempt = get_doc_permission_sync_attempt(db_session, attempt_id)
         assert attempt is not None
         assert attempt.status == PermissionSyncStatus.FAILED
         assert attempt.time_started is not None
         assert attempt.time_finished is not None
         assert attempt.error_message == error_msg
-        # Default-omitted full_exception_trace should be None — guards
-        # the optional-kwarg signature so synthesized-string callers
-        # (e.g. ``_fail_doc_permission_sync_attempt``) keep working.
         assert attempt.full_exception_trace is None
 
     def test_mark_doc_permission_sync_attempt_failed_persists_traceback(
@@ -178,20 +167,17 @@ class TestDocPermissionSyncAttempt:
         cc_pair = create_test_connector_credential_pair(db_session)
         attempt_id = create_doc_permission_sync_attempt(cc_pair.id, db_session)
 
-        # Test NOT_STARTED status
         attempt = get_doc_permission_sync_attempt(db_session, attempt_id)
         assert attempt is not None
         assert not attempt.status.is_terminal()
         assert not attempt.status.is_successful()
 
-        # Test IN_PROGRESS status
         mark_doc_permission_sync_attempt_in_progress(attempt_id, db_session)
         attempt = get_doc_permission_sync_attempt(db_session, attempt_id)
         assert attempt is not None
         assert not attempt.status.is_terminal()
         assert not attempt.status.is_successful()
 
-        # Test SUCCESS status via complete function
         complete_doc_permission_sync_attempt(
             db_session=db_session,
             attempt_id=attempt_id,
@@ -203,7 +189,6 @@ class TestDocPermissionSyncAttempt:
         assert attempt.status.is_terminal()
         assert attempt.status.is_successful()
 
-        # Test FAILED status (create new attempt)
         failed_attempt_id = create_doc_permission_sync_attempt(cc_pair.id, db_session)
         mark_doc_permission_sync_attempt_failed(
             failed_attempt_id, db_session, error_message="Test failure"
@@ -213,7 +198,6 @@ class TestDocPermissionSyncAttempt:
         assert failed_attempt.status.is_terminal()
         assert not failed_attempt.status.is_successful()
 
-        # Test COMPLETED_WITH_ERRORS status via complete function (create new attempt)
         error_attempt_id = create_doc_permission_sync_attempt(cc_pair.id, db_session)
         mark_doc_permission_sync_attempt_in_progress(error_attempt_id, db_session)
         complete_doc_permission_sync_attempt(
@@ -225,9 +209,7 @@ class TestDocPermissionSyncAttempt:
         error_attempt = get_doc_permission_sync_attempt(db_session, error_attempt_id)
         assert error_attempt is not None
         assert error_attempt.status.is_terminal()
-        assert (
-            error_attempt.status.is_successful()
-        )  # Completed with errors is still "successful"
+        assert error_attempt.status.is_successful()
 
     def test_complete_doc_permission_sync_attempt_success(
         self, db_session: Session
@@ -236,10 +218,8 @@ class TestDocPermissionSyncAttempt:
         cc_pair = create_test_connector_credential_pair(db_session)
         attempt_id = create_doc_permission_sync_attempt(cc_pair.id, db_session)
 
-        # Mark as in progress first
         mark_doc_permission_sync_attempt_in_progress(attempt_id, db_session)
 
-        # Complete without errors
         completed_attempt = complete_doc_permission_sync_attempt(
             db_session=db_session,
             attempt_id=attempt_id,
@@ -259,10 +239,8 @@ class TestDocPermissionSyncAttempt:
         cc_pair = create_test_connector_credential_pair(db_session)
         attempt_id = create_doc_permission_sync_attempt(cc_pair.id, db_session)
 
-        # Mark as in progress first
         mark_doc_permission_sync_attempt_in_progress(attempt_id, db_session)
 
-        # Complete with errors
         completed_attempt = complete_doc_permission_sync_attempt(
             db_session=db_session,
             attempt_id=attempt_id,

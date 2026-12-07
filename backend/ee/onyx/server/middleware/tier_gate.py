@@ -36,8 +36,6 @@ from onyx.server.settings.models import Tier
 from onyx.server.settings.tier_order import tier_at_least
 from shared_configs.contextvars import get_current_tenant_id
 
-# Sorted longest-first so `/admin/enterprise-settings/scim` matches
-# before `/admin/enterprise-settings`.
 _SORTED_GATES: list[tuple[str, Tier]] = sorted(
     PATH_PREFIX_MIN_TIER.items(),
     key=lambda item: len(item[0]),
@@ -82,9 +80,6 @@ def tier_gate_middleware(app: ASGIApp, logger: logging.LoggerAdapter) -> ASGIApp
             await app(scope, receive, send)
             return
 
-        # `get_tier` is sync: Redis read on every request, plus a blocking
-        # CP round-trip on cache miss. Offload to a worker so the event loop
-        # is not held while serving other requests.
         tenant_id = get_current_tenant_id()
         try:
             current_tier = await asyncio.to_thread(get_tier, tenant_id)
@@ -94,8 +89,6 @@ def tier_gate_middleware(app: ASGIApp, logger: logging.LoggerAdapter) -> ASGIApp
                 path,
                 e,
             )
-            # Fail closed: on any tier resolution error, treat as COMMUNITY (most restrictive)
-            # to prevent authorization bypass. The request will be gated below if required > COMMUNITY.
             current_tier = Tier.COMMUNITY
 
         if tier_at_least(current_tier, required):

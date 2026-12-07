@@ -7,10 +7,6 @@ import type { Route } from "next";
 
 import type { RichStr } from "@opal/types";
 
-// ---------------------------------------------------------------------------
-// InlineMarkdown
-// ---------------------------------------------------------------------------
-
 const sanitizeSchema = {
   ...defaultSchema,
   protocols: {
@@ -33,8 +29,6 @@ const ALLOWED_ELEMENTS = [
 ];
 
 const INLINE_COMPONENTS = {
-  // dir="auto" isolates each block's direction so LTR technical copy
-  // inside an RTL page keeps its own reading order.
   p: ({ children }: { children?: ReactNode }) => (
     <span dir="auto" className="block">
       {children}
@@ -90,9 +84,6 @@ interface InlineMarkdownProps {
 }
 
 export default function InlineMarkdown({ content }: InlineMarkdownProps) {
-  // Convert \n to CommonMark hard line breaks (two trailing spaces + newline).
-  // react-markdown renders these as <br />, which inherits the parent's
-  // line-height for font-appropriate spacing.
   const normalized = content.replace(/\n/g, "  \n");
 
   return (
@@ -107,10 +98,6 @@ export default function InlineMarkdown({ content }: InlineMarkdownProps) {
     </ReactMarkdown>
   );
 }
-
-// ---------------------------------------------------------------------------
-// RichStr helpers
-// ---------------------------------------------------------------------------
 
 export function isRichStr(value: unknown): value is RichStr {
   return (

@@ -127,10 +127,8 @@ test("the Other note is one of the choices and the answer follows the continuati
 
   const submit = screen.getByRole("button", { name: "Submit" });
   expect(submit).toBeDisabled();
-  // One question needs no pages.
   expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
   expect(screen.queryByText(/^Question \d of/)).toBeNull();
-  // Options keep the model's order, recommended first.
   expect(
     screen.getAllByRole("radio").map((option) => option.textContent)
   ).toEqual(["All files (Recommended)Every file.", "DocsOnly the docs."]);
@@ -139,7 +137,6 @@ test("the Other note is one of the choices and the answer follows the continuati
   const other = screen.getByRole("textbox", { name: "Other answer to Scope" });
   await user.click(docs);
   await user.type(other, "Docs and the README");
-  // Typing in Other clears the option, and picking an option clears Other.
   expect(docs).toHaveAttribute("aria-checked", "false");
   await user.click(docs);
   expect(other).toHaveValue("");
@@ -207,7 +204,6 @@ test("a multi-select question takes several options and a note", async () => {
   await user.click(wiki);
   await user.click(slack);
   await user.click(email);
-  // A second click clears an option; the note keeps the others.
   await user.click(slack);
   await user.type(
     screen.getByRole("textbox", { name: "Other answer to Channels" }),
@@ -220,7 +216,6 @@ test("a multi-select question takes several options and a note", async () => {
 
   await waitFor(() => expect(followChatStream).toHaveBeenCalled());
   const [, init] = fetchSpy.mock.calls[0]!;
-  // The chosen options keep the question's order.
   expect(JSON.parse(String(init?.body))).toEqual({
     answers: [
       {
@@ -264,7 +259,6 @@ test("each option of a multi-select question shows whether it is chosen with a m
   const unchecked = mark();
   expect(unchecked).toBeDefined();
   await user.click(email);
-  // Not color alone: the mark changes when the option is chosen.
   expect(mark()).toBeDefined();
   expect(mark()).not.toEqual(unchecked);
 });
@@ -308,7 +302,6 @@ test("a saved question that repeats a label sends that label once", async () => 
       { question_id: "cadence", option_labels: ["Weekly"], user_note: null },
     ],
   });
-  // Each option row has its own React key.
   expect(consoleError.mock.calls.flat().join("\n")).not.toMatch(/same key/);
 });
 
@@ -348,13 +341,11 @@ test("each checkbox of a multi-select question is a tab stop that Space or Enter
   expect(
     [email, slack].map((option) => option.getAttribute("aria-checked"))
   ).toEqual(["true", "true"]);
-  // Arrow keys move no choice in a group of checkboxes.
   await user.keyboard("{ArrowUp}");
   expect(slack).toHaveFocus();
   await user.keyboard(" ");
   expect(slack).toHaveAttribute("aria-checked", "false");
   expect(email).toHaveAttribute("aria-checked", "true");
-  // A held key toggles once: its repeats change nothing.
   for (const key of ["Enter", " "]) {
     fireEvent.keyDown(slack, { key, repeat: true });
     expect(slack).toHaveAttribute("aria-checked", "false");
@@ -395,7 +386,6 @@ test("the options are one tab stop that arrow keys and Space choose from", async
   render(<Harness />);
   const [first, second] = screen.getAllByRole("radio");
 
-  // Without a choice, the first option is the group's one tab stop.
   expect(first).toHaveAttribute("tabindex", "0");
   expect(second).toHaveAttribute("tabindex", "-1");
   await user.tab();
@@ -420,8 +410,6 @@ test("the options are one tab stop that arrow keys and Space choose from", async
   expect(first).toHaveAttribute("aria-checked", "true");
   expect(screen.getByRole("button", { name: "Submit" })).toBeEnabled();
 
-  // Tab leaves the group for Other and then for Submit; only typing in
-  // Other clears the option.
   await user.tab();
   expect(
     screen.getByRole("textbox", { name: "Other answer to Scope" })
@@ -447,7 +435,6 @@ test("each question has its own page, and the choices stay across pages", async 
   expect(back).toBeDisabled();
   await user.click(screen.getByRole("radio", { name: /^Docs/ }));
 
-  // Next moves on without an answer; it does not submit.
   await user.click(screen.getByRole("button", { name: "Next" }));
   expect(screen.getByText("Question 2 of 3")).toBeInTheDocument();
   expect(screen.getByText("How should the notes look?")).toBeInTheDocument();
@@ -455,14 +442,12 @@ test("each question has its own page, and the choices stay across pages", async 
   expect(screen.queryByText("Which files should I change?")).toBeNull();
   await user.click(screen.getByRole("button", { name: "Next" }));
 
-  // The last page submits, but only once every question has an answer.
   expect(screen.getByText("Question 3 of 3")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
   expect(screen.getByRole("button", { name: "Submit" })).toBeDisabled();
   expect(
     screen.getByText("Answer questions 2 and 3 to submit.")
   ).toBeInTheDocument();
-  // Each page change gives the focus to the new page.
   expect(screen.getByRole("group", { name: "Tone" })).toHaveFocus();
   expect(
     screen.getByRole("button", { name: "Submit" })
@@ -503,7 +488,6 @@ test("each question has its own page, and the choices stay across pages", async 
       { question_id: "tone", option_labels: ["Formal"], user_note: null },
     ],
   });
-  // The record's title counts the answers; its body pairs each with its question.
   await user.click(
     screen.getByRole("button", { name: "Expand Answered 3 questions" })
   );
@@ -571,7 +555,6 @@ describe("record", () => {
 
       expect(screen.getByRole("status")).toHaveTextContent(outcome);
       const toggle = screen.getByRole("button", { name: `Expand ${outcome}` });
-      // Only an answered question shows the question icon of a done step.
       expect(expectedIcon).toBeTruthy();
       expect(
         screen.getByTestId("tool-question-card").querySelector("svg")?.innerHTML

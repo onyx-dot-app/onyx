@@ -192,7 +192,6 @@ test("Manage marketplaces opens the marketplaces page under a Plugins breadcrumb
   });
   render(<CustomizePluginsPage />);
 
-  // The page lists no marketplaces itself.
   expect(
     screen.queryByRole("table", { name: "Marketplaces" })
   ).not.toBeInTheDocument();
@@ -302,8 +301,6 @@ test("a sync that changes a marketplace refreshes the plugins once", async () =>
   );
   await user.click(await screen.findByRole("menuitem", { name: /Sync now/ }));
   await screen.findByText(/3 plugins/);
-  // Every subscriber refreshes in the same effect pass, so the first refetch
-  // means all of them ran.
   await waitFor(() => expect(skillFetches()).toBeGreaterThan(before));
   expect(skillFetches()).toBe(before + 1);
 });
@@ -361,7 +358,6 @@ describe("admin page", () => {
     expect(await screen.findByText("my-kit")).toBeInTheDocument();
     expect(screen.getByText("their-kit")).toBeInTheDocument();
     expect(screen.queryByText("lone-skill")).not.toBeInTheDocument();
-    // The marketplaces open in the drawer, as on the Customize tab.
     expect(
       await screen.findByRole("button", { name: "Manage marketplaces" })
     ).toBeInTheDocument();
@@ -439,8 +435,6 @@ describe("admin page", () => {
     const user = setupUser();
 
     await screen.findByRole("row", { name: "Open orphan-kit" });
-    // The source shows only in the pills: All, the organization, then each
-    // marketplace. No row repeats it.
     expect(
       screen.queryByRole("button", { name: "Created by you" })
     ).not.toBeInTheDocument();

@@ -93,7 +93,6 @@ func TestInstallSkillCmd_UpToDate(t *testing.T) {
 		}
 	})
 
-	// First install.
 	ios1, _, _ := testutil.TestIOStreams()
 	cmd1 := newInstallSkillCmd(ios1)
 	cmd1.SilenceErrors = true
@@ -102,7 +101,6 @@ func TestInstallSkillCmd_UpToDate(t *testing.T) {
 		t.Fatalf("first install failed: %v", err)
 	}
 
-	// Second install should report "Up to date".
 	ios2, out2, _ := testutil.TestIOStreams()
 	cmd2 := newInstallSkillCmd(ios2)
 	cmd2.SilenceErrors = true
@@ -142,7 +140,6 @@ func TestInstallSkillCmd_CopyMode(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	// Verify canonical copy exists.
 	canonicalPath := filepath.Join(tmpDir, ".agents", "skills", "onyx-cli", "SKILL.md")
 	content, err := os.ReadFile(canonicalPath)
 	if err != nil {
@@ -152,7 +149,6 @@ func TestInstallSkillCmd_CopyMode(t *testing.T) {
 		t.Fatalf("canonical file content does not match embedded SKILL.md")
 	}
 
-	// Verify claude-code agent copy exists and is a real file, not a symlink.
 	claudePath := filepath.Join(tmpDir, ".claude", "skills", "onyx-cli", "SKILL.md")
 	info, err := os.Lstat(claudePath)
 	if err != nil {
@@ -243,7 +239,6 @@ func TestInstallSkillCmd_CommittedAgentDirLink(t *testing.T) {
 }
 
 func testCommittedAgentDirLink(t *testing.T, args []string) {
-	// The Onyx repo commits .claude/skills -> ../.agents/skills.
 	base := t.TempDir()
 	t.Chdir(base)
 	if err := os.MkdirAll(filepath.Join(base, ".agents", "skills"), 0o755); err != nil {
@@ -287,7 +282,6 @@ func TestInstallSkillCmd_RefusesAgentDirLinkedOutside(t *testing.T) {
 			base := t.TempDir()
 			t.Chdir(base)
 			outside := t.TempDir()
-			// An existing entry there that a link step would remove.
 			victim := filepath.Join(outside, "skills", "onyx-cli")
 			writeTestFileMkdir(t, victim, "original")
 			linkTestFile(t, outside, filepath.Join(base, ".claude"))

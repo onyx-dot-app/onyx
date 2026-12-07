@@ -13,10 +13,6 @@ variable "container_name" {
   description = "Blob container that holds the Onyx file store. Maps to AZURE_FILE_STORE_CONTAINER_NAME."
   default     = "onyx-file-store"
 
-  # Azure rejects consecutive hyphens, and anything shorter than three
-  # characters. The pattern allows at most one hyphen between runs of
-  # alphanumerics, which is the rule Azure actually applies; the length check is
-  # separate because folding 3-63 into the same expression obscures it.
   validation {
     condition = (
       length(var.container_name) >= 3 &&
@@ -133,9 +129,6 @@ variable "transition_to_cool" {
   }
 }
 
-# Azure has no equivalent of S3 Intelligent-Tiering, so the AWS modules'
-# 7-day transition does not carry over: Cool bills a minimum of 30 days per
-# blob, and moving earlier costs more than it saves.
 variable "transition_to_cool_days" {
   type        = number
   description = "Days since last modification before a blob moves to the Cool tier. Below 30 the early-deletion charge outweighs the storage saving."

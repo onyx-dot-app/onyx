@@ -63,10 +63,7 @@ async def leave_organization(
         logger.info(
             "Last admin user is leaving the organization. Deleting tenant from control plane."
         )
-        # The tenant goes: purge every harness sandbox after the commit.
         purge_targets = get_sandbox_purge_targets(db_session)
-        # Validate and stage local cleanup before the irreversible remote call.
-        # Keep it uncommitted so a remote failure preserves the local account.
         try:
             cleanup = delete_user_from_db__no_commit(user_to_delete, db_session)
         except Exception:

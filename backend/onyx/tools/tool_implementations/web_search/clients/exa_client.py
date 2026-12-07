@@ -23,7 +23,6 @@ from onyx.utils.retry_wrapper import retry_builder
 
 logger = setup_logger()
 
-# 1 minute timeout for Exa API requests to prevent indefinite hangs
 EXA_REQUEST_TIMEOUT_SECONDS = 60
 
 
@@ -117,7 +116,6 @@ class ExaClient(WebSearchProvider, WebContentProvider):
         results: list[WebSearchResult] = []
         for result in response.results:
             title = (result.title or "").strip()
-            # library type stub issue
             snippet = (result.highlights[0] if result.highlights else "").strip()
             results.append(
                 WebSearchResult(
@@ -142,13 +140,11 @@ class ExaClient(WebSearchProvider, WebContentProvider):
         full_domains = site_operators.include_domains
 
         if full_domains:
-            # Try with include_domains using base domains (e.g., ["reddit.com"])
             base_domains = [d.split("/")[0].removeprefix("www.") for d in full_domains]
             results = self._search_exa(cleaned_query, include_domains=base_domains)
             if results:
                 return results
 
-        # Fallback: add full domains as keywords
         query_with_domains = f"{cleaned_query} {' '.join(full_domains)}".strip()
         return self._search_exa(query_with_domains)
 
@@ -187,8 +183,6 @@ class ExaClient(WebSearchProvider, WebContentProvider):
             livecrawl="preferred",
         )
 
-        # Exa can return partial/empty content entries; skip those to avoid
-        # downstream prompt + UI pollution.
         contents: list[WebContent] = []
         for result in response.results:
             title = (result.title or "").strip()

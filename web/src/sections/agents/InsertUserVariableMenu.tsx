@@ -13,14 +13,9 @@ import {
 } from "@/lib/agents/userPlaceholders";
 
 interface InsertUserVariableMenuProps {
-  // Formik field name of the target textarea. Doubles as the textarea DOM id
-  // (InputTextAreaField sets `id={name}`), which lets us insert at the caret.
   fieldName: string;
 }
 
-// A compact "insert variable" affordance for agent prompt textareas. Lists the
-// available `{{user.<key>}}` placeholders and splices the chosen token at the
-// current caret position of the associated textarea.
 export default function InsertUserVariableMenu({
   fieldName,
 }: InsertUserVariableMenuProps) {
@@ -40,8 +35,6 @@ export default function InsertUserVariableMenu({
       const next =
         textarea.value.slice(0, start) + token + textarea.value.slice(end);
       setFieldValue(fieldName, next);
-      // Restore focus and place the caret right after the inserted token, once
-      // the controlled value has been applied.
       requestAnimationFrame(() => {
         textarea.focus();
         const caret = start + token.length;

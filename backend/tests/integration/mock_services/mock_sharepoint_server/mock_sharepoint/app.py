@@ -330,7 +330,6 @@ async def credentials(request: Request) -> dict[str, Any]:
 
 
 async def _microsoft(request: Request, surface: Surface, prefix: str) -> Response:
-    # The raw path keeps an encoded slash inside a path segment.
     raw_path: bytes = request.scope.get("raw_path") or request.url.path.encode()
     path = unquote(raw_path.decode().split("?", 1)[0])[len(prefix) :]
     host = ""

@@ -17,9 +17,6 @@ import {
 import SvgChevronRight from "@opal/icons/chevron-right";
 import { Section } from "@opal/layouts/general/components";
 
-// How long a toast lingers after the user expands it. Long enough to read a
-// multi-line stack trace or API error without forcing a manual dismiss.
-// Piled layers that peek out as edges; deeper ones are out of sight.
 const MAX_PILE_DEPTH_SHOWN = 2;
 const EXPANDED_DURATION_MS = 30000;
 
@@ -89,8 +86,6 @@ function ToastCard({
   onClose,
 }: ToastCardProps) {
   const strings = useOpalStrings();
-  // The title lives inside MessageCard; ContentMd marks it so it can be
-  // measured from here.
   const [title, setTitle] = useState<HTMLElement | null>(null);
   const ref = useCallback((node: HTMLDivElement | null) => {
     setTitle(
@@ -191,22 +186,14 @@ function ToastContainer({ errorAppendix }: ToastContainerProps) {
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
 
   const strings = useOpalStrings();
-  // Newest first. The toasts holding the stack's slots are on show; older
-  // ones pile below. A leaving toast holds its slot until its space starts to
-  // close, so the next one rises out of the pile as the stack moves up.
   const shownIds = new Set(shownToasts(allToasts).map((t) => t.id));
-  // A leaving toast keeps the place it left from until it is gone: one that
-  // slid off a slot never joins the pile, so the pile's layers hold still.
   const piled = allToasts.filter((t) => !t.leaving && !shownIds.has(t.id));
   const pileCount = piled.length;
-  // Each piled toast's layer, newest first: the newest piled toast sits just
-  // behind the stack.
   const pileDepths = new Map(
     [...piled].reverse().map((t, index) => [t.id, index + 1])
   );
   const DEEP = MAX_PILE_DEPTH_SHOWN + 1;
 
-  // A gone toast leaves no expanded state behind for a later one with its id.
   useEffect(() => {
     setExpandedIds((prev) => {
       const live = new Set(allToasts.map((t) => t.id));
@@ -226,15 +213,11 @@ function ToastContainer({ errorAppendix }: ToastContainerProps) {
       else next.add(t.id);
       return next;
     });
-    // Restart auto-dismiss with reading time for the full message. Persistent
-    // toasts stay persistent.
     if (t.duration !== Infinity) {
       toast.setAutoDismiss(t.id, EXPANDED_DURATION_MS);
     }
   }, []);
 
-  // Stays mounted while empty: a screen reader announces only changes to a
-  // live region that already exists.
   return (
     <div
       data-testid="toast-container"
@@ -245,8 +228,6 @@ function ToastContainer({ errorAppendix }: ToastContainerProps) {
           <ToastCard
             key={t.id}
             toast={t}
-            // Layered by place, top highest: piling and rising never change
-            // the order, so a card stays behind the one above it throughout.
             layer={allToasts.length - index}
             pileDepth={
               t.leaving
@@ -262,8 +243,6 @@ function ToastContainer({ errorAppendix }: ToastContainerProps) {
           />
         ))}
       </div>
-      {/* The count is not a control: the pile does not expand (see the
-          README's design decisions). */}
       {pileCount > 0 && (
         <div className="opal-toast-pile-count">
           <Section flexDirection="row" gap={0.5}>

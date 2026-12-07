@@ -17,12 +17,9 @@ export function initPostHog(key: string, host?: string | null): void {
     person_profiles: "identified_only",
     capture_pageview: false,
     cross_subdomain_cookie: false,
-    // Sign-in, verification and reset links carry a token in the URL.
     before_send: redactEventUrls,
     session_recording: {
-      // Sensitive inputs should use data-ph-no-capture attribute
       maskAllInputs: false,
-      // Replays record the page URL too, which can carry those tokens.
       maskCapturedNetworkRequestFn: redactCapturedRequest,
     },
   });
@@ -34,7 +31,6 @@ interface PHProviderProps {
 
 export function PHProvider({ children }: PHProviderProps) {
   useEffect(() => {
-    // Build-time key (Onyx Cloud); otherwise PostHogRuntimeInitializer handles it.
     const buildTimeKey = process.env.NEXT_PUBLIC_POSTHOG_KEY;
     if (buildTimeKey) {
       initPostHog(buildTimeKey, process.env.NEXT_PUBLIC_POSTHOG_HOST);

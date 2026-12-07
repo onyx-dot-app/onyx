@@ -146,7 +146,6 @@ test("saves only the default row and the actions that changed", async () => {
   expect(
     within(rowOf("Get issue")).getByText(copy.setByAdmin)
   ).toBeInTheDocument();
-  // An action with no setting follows the new default.
   expect(
     within(rowOf("List issues")).getByRole("button", {
       name: labels.ask.label,
@@ -163,7 +162,6 @@ test("saves only the default row and the actions that changed", async () => {
 });
 
 test("a save after a revalidation keeps the newer values of rows it did not change", async () => {
-  // Another admin blocked Get issue and allowed Create issue.
   const newerPolicy = { get_issue: "blocked", create_issue: "allow" } as const;
   const newer = actions.map((action) =>
     action.key === "get_issue" || action.key === "create_issue"
@@ -444,7 +442,6 @@ test("locks Allow for an action that always asks, with the reason", async () => 
   );
   expect(other.getByRole("button", { name: labels.deny.label })).toBeEnabled();
 
-  // Allow for the whole group skips the locked action.
   await u.click(
     screen.getByRole("combobox", {
       name: messages.actionPolicies.setPermissions,

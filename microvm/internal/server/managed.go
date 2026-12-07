@@ -24,7 +24,6 @@ import (
 	sbpb "github.com/onyx-dot-app/onyx/microvm/proto/sandboxd/v1"
 )
 
-// maxSwapTargets caps the VMs of one SwapManaged call.
 const maxSwapTargets = 1000
 
 // DaemonManaged implements agent.ManagedGuest: it calls the guest daemon's
@@ -57,8 +56,6 @@ func (d DaemonManaged) call(ctx context.Context, t agent.GuestTarget, key string
 	return guestErr(f(ctx, sbpb.NewSandboxdClient(conn)))
 }
 
-// guestErr maps a guest daemon error to a host agent reason. The message
-// keeps the daemon's text.
 func guestErr(err error) error {
 	if err == nil {
 		return nil
@@ -89,7 +86,6 @@ func guestErr(err error) error {
 	}
 }
 
-// guestReason is the ErrorInfo reason of a guest daemon status, or "".
 func guestReason(err error) string {
 	st, ok := status.FromError(err)
 	if !ok || err == nil {
@@ -103,8 +99,6 @@ func guestReason(err error) string {
 	return ""
 }
 
-// checkMountEcho refuses a ManagedStatus answer for another mount. A daemon
-// from before named mounts leaves the mount empty and answers for skills.
 func checkMountEcho(got, want string) error {
 	if got == want || (got == "" && want == template.SkillsMount) {
 		return nil
@@ -134,7 +128,6 @@ func (d DaemonManaged) Status(ctx context.Context, t agent.GuestTarget, key, mou
 	err := d.call(ctx, t, key, func(ctx context.Context, c sbpb.SandboxdClient) error {
 		r, err := c.ManagedStatus(ctx, &sbpb.ManagedStatusRequest{Mount: mount})
 		if guestReason(err) == sbpb.ErrorReason_INVALID_ARGUMENT.String() {
-			// The only argument is the mount: the daemon does not have it.
 			return apierr.New(pb.ErrorReason_MANAGED_SWAP_UNSUPPORTED, "guest daemon: %s", status.Convert(err).Message())
 		}
 		if err != nil {
@@ -192,7 +185,6 @@ func (s *Service) gcManaged() []string {
 	return removed
 }
 
-// bundleReader reads the data parts of a PutManagedImage stream.
 type bundleReader struct {
 	stream pb.HostAgent_PutManagedImageServer
 	buf    []byte
@@ -283,7 +275,6 @@ func (s *Service) SwapManaged(ctx context.Context, r *pb.SwapManagedRequest) (*p
 			SandboxID: t.GetSandboxId(), Attempt: t.GetAttempt(), Generation: t.GetGeneration(), Key: t.GetSandboxdKey(),
 		})
 	}
-	// The pin keeps GC away until every target recorded the image.
 	unpin := mi.Store.Pin(r.GetImageId())
 	defer unpin()
 	img, err := mi.Store.Get(r.GetImageId())

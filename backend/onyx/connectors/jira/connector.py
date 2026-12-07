@@ -73,7 +73,6 @@ ONE_HOUR = 3600
 
 _JIRA_FULL_PAGE_SIZE = 50
 
-# Constants for Jira field names
 _FIELD_REPORTER = "reporter"
 _FIELD_ASSIGNEE = "assignee"
 _FIELD_PRIORITY = "priority"
@@ -93,13 +92,10 @@ _FIELD_UPDATED = "updated"
 _FIELD_RESOLUTION_DATE = "resolutiondate"
 _FIELD_RESOLUTION_DATE_KEY = "resolution_date"
 
-# A raw issue as the Jira REST API returns it.
 JiraIssue = dict[str, Any]
 
-# Jira issue keys: a project key (uppercase letter first) and a number.
 _ISSUE_KEY_RE = re.compile(r"[A-Z][A-Z0-9_]*-[0-9]+")
 
-# Unauthorized, forbidden, rate limited.
 _RUN_FAILING_STATUS_CODES = frozenset({401, 403, 429})
 
 
@@ -189,11 +185,9 @@ def build_jql_query(
 
 def scope_jql(*, project_key: str | None, jql_query: str | None, clause: str) -> str:
     """JQL that limits ``clause`` to the configured project or query."""
-    # If custom JQL query is provided, use it and combine with the clause
     if jql_query:
         return f"({jql_query}) AND {clause}"
 
-    # Otherwise, use project key if provided. Quote it to handle reserved words.
     if project_key:
         return f'project = "{project_key}" AND {clause}'
 
@@ -250,7 +244,6 @@ def _handle_jira_search_error(e: JiraApiError, jql: str) -> None:
             f"Insufficient permissions to execute JQL query. JQL: {jql}"
         )
 
-    # Re-raise for other error types
     raise e
 
 
@@ -278,8 +271,6 @@ def _perform_jql_search_v3(
     If all_issue_ids is not None, we use it to bulk fetch issues.
     """
 
-    # with some careful synchronization these steps can be done in parallel,
-    # leaving that out for now to avoid rate limit issues
     if not ids_done:
         try:
             page: JiraIssueIdPage = source_operations.search_issue_ids(
@@ -287,14 +278,12 @@ def _perform_jql_search_v3(
             )
         except JiraApiError as e:
             _handle_jira_search_error(e, jql)
-            raise  # Explicitly re-raise for type checker, should never reach here
+            raise
         if checkpoint_callback is not None:
             checkpoint_callback(
                 chunked(page.issue_ids, max_results), page.next_page_token
             )
 
-    # bulk fetch issues from ids. Note that the above callback MAY mutate all_issue_ids,
-    # but this fetch always just takes the last id batch.
     if all_issue_ids:
         yield from source_operations.bulk_fetch_issues(
             issue_ids=all_issue_ids.pop(), fields=fields
@@ -317,7 +306,7 @@ def _perform_jql_search_v2(
         )
     except JiraApiError as e:
         _handle_jira_search_error(e, jql)
-        raise  # Explicitly re-raise for type checker, should never reach here
+        raise
 
     yield from issues
 
@@ -379,7 +368,6 @@ def process_jira_issue(
         [f"Comment: {comment}" for comment in comments if comment]
     )
 
-    # Check ticket size
     if len(ticket_content.encode("utf-8")) > JIRA_CONNECTOR_MAX_TICKET_SIZE:
         logger.info(
             "Skipping %s because it exceeds the maximum size of %s bytes.",
@@ -450,7 +438,6 @@ def process_jira_issue(
         semantic_identifier=f"{issue_key}: {summary}",
         title=f"{issue_key} {summary}",
         doc_updated_at=time_str_to_utc(get_issue_field(issue, _FIELD_UPDATED)),
-        # NOTE: doc_created_at population not yet verified against live data
         doc_created_at=time_str_to_utc(get_issue_field(issue, _FIELD_CREATED)),
         primary_owners=list(people) or None,
         metadata=metadata_dict,
@@ -459,14 +446,12 @@ def process_jira_issue(
 
 
 class JiraConnectorCheckpoint(ConnectorCheckpoint):
-    # used for v3 (cloud) endpoint
     all_issue_ids: list[list[str]] = []
     ids_done: bool = False
     cursor: str | None = None
     # deprecated
     # Used for v2 endpoint (server/data center)
     offset: int | None = None
-    # Track hierarchy nodes we've already yielded to avoid duplicates across restarts
     seen_hierarchy_node_ids: list[str] = []
 
 
@@ -484,29 +469,19 @@ class JiraConnector(
         project_key: str | None = None,
         comment_email_blacklist: list[str] | None = None,
         batch_size: int = INDEX_BATCH_SIZE,
-        # if a ticket has one of the labels specified in this list, we will just
-        # skip it. This is generally used to avoid indexing extra sensitive
-        # tickets.
         labels_to_skip: list[str] = JIRA_CONNECTOR_LABELS_TO_SKIP,
-        # Custom JQL query to filter Jira issues
         jql_query: str | None = None,
         scoped_token: bool = False,
     ) -> None:
         self.batch_size = batch_size
 
-        # dealing with scoped tokens is a bit tricky becasue we need to hit api.atlassian.net
-        # when making jira requests but still want correct links to issues in the UI.
-        # So, the user's base url is stored here, but converted to a scoped url when passed
-        # to the jira client.
-        self.jira_base = jira_base_url.rstrip("/")  # Remove trailing slash if present
-        # Blank scope fields mean "not set", as on the create form.
+        self.jira_base = jira_base_url.rstrip("/")
         self.jira_project = (project_key or "").strip() or None
         self._comment_email_blacklist = comment_email_blacklist or []
         self.labels_to_skip = set(labels_to_skip)
         self.jql_query = (jql_query or "").strip() or None
         self.scoped_token = scoped_token
         self._source_operations: JiraSourceOperations | None = None
-        # Cache project permissions to avoid fetching them repeatedly across runs
         self._project_permissions_cache: dict[str, Any] = {}
 
     @property
@@ -555,7 +530,7 @@ class JiraConnector(
 
         yield HierarchyNode(
             raw_node_id=project_key,
-            raw_parent_id=None,  # Parent is SOURCE
+            raw_parent_id=None,
             display_name=project_name or project_key,
             link=f"{self.jira_base}/projects/{project_key}",
             node_type=HierarchyNodeType.PROJECT,
@@ -579,7 +554,7 @@ class JiraConnector(
             raw_parent_id=project_key,
             display_name=f"{issue_key}: {get_issue_field(issue, 'summary')}",
             link=build_jira_url(self.jira_base, issue_key),
-            node_type=HierarchyNodeType.FOLDER,  # don't have a separate epic node type
+            node_type=HierarchyNodeType.FOLDER,
         )
 
     def _yield_parent_hierarchy_node_if_epic(
@@ -594,12 +569,10 @@ class JiraConnector(
             return
 
         if not self._is_epic(parent):
-            # Not an epic, don't create hierarchy node for it
             return
 
         seen_hierarchy_node_ids.add(parent_key)
 
-        # Get summary if available
         parent_summary: Any = get_issue_field(parent, "summary")
         display_name = (
             f"{parent_key}: {parent_summary}" if parent_summary else parent_key
@@ -610,7 +583,7 @@ class JiraConnector(
             raw_parent_id=project_key,
             display_name=display_name,
             link=build_jira_url(self.jira_base, parent_key),
-            node_type=HierarchyNodeType.FOLDER,  # don't have a separate epic node type
+            node_type=HierarchyNodeType.FOLDER,
         )
 
     def _get_parent_hierarchy_raw_node_id(
@@ -624,14 +597,11 @@ class JiraConnector(
         """
         parent: Any = get_issue_field(issue, _FIELD_PARENT)
         if parent is None:
-            # No parent, directly under project
             return project_key
 
         if self._is_epic(parent):
             return _issue_key(parent)
 
-        # For non-epic parents (e.g., story with subtasks),
-        # the document belongs directly under the project in the hierarchy
         return project_key
 
     def load_credentials(self, credentials: dict[str, Any]) -> dict[str, Any] | None:
@@ -716,12 +686,10 @@ class JiraConnector(
     def _load_from_checkpoint(
         self, jql: str, checkpoint: JiraConnectorCheckpoint, include_permissions: bool
     ) -> CheckpointOutput[JiraConnectorCheckpoint]:
-        # Get the current offset from checkpoint or start at 0
         starting_offset = checkpoint.offset or 0
         current_offset = starting_offset
         new_checkpoint = copy.deepcopy(checkpoint)
 
-        # Convert checkpoint list to set for efficient lookups
         seen_hierarchy_node_ids = set(new_checkpoint.seen_hierarchy_node_ids)
 
         checkpoint_callback = make_checkpoint_callback(new_checkpoint)
@@ -753,10 +721,8 @@ class JiraConnector(
 
             current_offset += 1
 
-        # Update checkpoint with seen hierarchy nodes
         new_checkpoint.seen_hierarchy_node_ids = list(seen_hierarchy_node_ids)
 
-        # Update checkpoint
         self.update_checkpoint_for_next_run(
             new_checkpoint, current_offset, starting_offset, _JIRA_FULL_PAGE_SIZE
         )
@@ -776,25 +742,21 @@ class JiraConnector(
         project_name = project.get("name") if project else None
 
         if project_key:
-            # 1. Yield project hierarchy node (if not already yielded)
             yield from self._yield_project_hierarchy_node(
                 project_key, project_name, seen_hierarchy_node_ids
             )
 
-            # 2. If parent is an Epic, yield hierarchy node for it
             parent = get_issue_field(issue, _FIELD_PARENT)
             if parent:
                 yield from self._yield_parent_hierarchy_node_if_epic(
                     parent, project_key, seen_hierarchy_node_ids
                 )
 
-            # 3. If this issue IS an Epic, yield it as hierarchy node
             if self._is_epic(issue):
                 yield from self._yield_epic_hierarchy_node(
                     issue, project_key, seen_hierarchy_node_ids
                 )
 
-        # Determine parent hierarchy node ID for the document
         parent_hierarchy_raw_node_id = (
             self._get_parent_hierarchy_raw_node_id(issue, project_key)
             if project_key
@@ -808,7 +770,6 @@ class JiraConnector(
             labels_to_skip=self.labels_to_skip,
             parent_hierarchy_raw_node_id=parent_hierarchy_raw_node_id,
         ):
-            # Add permission information to the document if requested
             if include_permissions:
                 document.external_access = self._get_project_permissions(
                     project_key,  # ty: ignore[invalid-argument-type]
@@ -888,7 +849,6 @@ class JiraConnector(
         errors: list[ConnectorFailure],
         include_permissions: bool = False,
     ) -> Generator[Document | ConnectorFailure | HierarchyNode, None, None]:
-        # Document id -> issue key, for the ids the crawl writes.
         key_by_doc_id: dict[str, str] = {}
         for failure in errors:
             if failure.failed_document is None:
@@ -967,13 +927,11 @@ class JiraConnector(
         page_size: int,
     ) -> None:
         if is_cloud_gateway(self.source_operations):
-            # other updates done in the checkpoint callback
             checkpoint.has_more = (
                 len(checkpoint.all_issue_ids) > 0 or not checkpoint.ids_done
             )
         else:
             checkpoint.offset = current_offset
-            # if we didn't retrieve a full batch, we're done
             checkpoint.has_more = current_offset - starting_offset == page_size
 
     def retrieve_all_slim_docs(
@@ -982,8 +940,6 @@ class JiraConnector(
         end: SecondsSinceUnixEpoch | None = None,
         callback: IndexingHeartbeatInterface | None = None,
     ) -> GenerateSlimDocumentOutput:
-        # ID-only path (e.g. pruning): pruning diffs document IDs and never consumes
-        # permission data, so skip the admin-gated per-project permission resolution.
         yield from self._retrieve_all_slim_docs(
             start=start, end=end, callback=callback, include_permissions=False
         )
@@ -1020,7 +976,6 @@ class JiraConnector(
         current_offset = 0
         slim_doc_batch: list[SlimDocument | HierarchyNode] = []
 
-        # Track seen hierarchy nodes within this sync run
         seen_hierarchy_node_ids: set[str] = set()
 
         while checkpoint.has_more:
@@ -1034,7 +989,6 @@ class JiraConnector(
                 nextPageToken=checkpoint.cursor,
                 ids_done=checkpoint.ids_done,
             ):
-                # Get project info
                 project = get_issue_field(issue, _FIELD_PROJECT)
                 project_key = project[_FIELD_KEY] if project else None
                 project_name = project.get("name") if project else None
@@ -1042,15 +996,12 @@ class JiraConnector(
                 if not project_key:
                     continue
 
-                # Yield hierarchy nodes BEFORE the slim document (parent-before-child)
-                # 1. Yield project hierarchy node (if not already yielded)
                 slim_doc_batch.extend(
                     self._yield_project_hierarchy_node(
                         project_key, project_name, seen_hierarchy_node_ids
                     )
                 )
 
-                # 2. If parent is an Epic, yield hierarchy node for it
                 parent = get_issue_field(issue, _FIELD_PARENT)
                 if parent:
                     slim_doc_batch.extend(
@@ -1059,7 +1010,6 @@ class JiraConnector(
                         )
                     )
 
-                # 3. If this issue IS an Epic, yield it as hierarchy node
                 if self._is_epic(issue):
                     slim_doc_batch.extend(
                         self._yield_epic_hierarchy_node(
@@ -1067,7 +1017,6 @@ class JiraConnector(
                         )
                     )
 
-                # Now add the slim document
                 doc_id = build_jira_url(self.jira_base, _issue_key(issue))
 
                 created = get_issue_field(issue, _FIELD_CREATED)
@@ -1085,7 +1034,6 @@ class JiraConnector(
                             if project_key
                             else None
                         ),
-                        # NOTE: doc_created_at population not yet verified against live data
                         doc_created_at=time_str_to_utc(created) if created else None,
                     )
                 )
@@ -1105,12 +1053,8 @@ class JiraConnector(
         if self._source_operations is None:
             raise ConnectorMissingCredentialError("Jira")
 
-        # If a custom JQL query is set, validate it's valid
         if self.jql_query:
             try:
-                # Try to execute the JQL query with a small limit to validate its syntax
-                # Use next(iter(...), None) to get just the first result without
-                # forcing evaluation of all results
                 next(
                     iter(
                         _perform_jql_search(
@@ -1126,16 +1070,13 @@ class JiraConnector(
             except Exception as e:
                 self._handle_jira_connector_settings_error(e)
 
-        # If a specific project is set, validate it exists
         elif self.jira_project:
             try:
                 self.source_operations.get_project(project_key=self.jira_project)
             except Exception as e:
                 self._handle_jira_connector_settings_error(e)
         else:
-            # If neither JQL nor project specified, validate we can access the Jira API
             try:
-                # Try to list projects to validate access
                 self.source_operations.list_projects()
             except Exception as e:
                 self._handle_jira_connector_settings_error(e)
@@ -1159,7 +1100,6 @@ class JiraConnector(
             e.body[:1000] if isinstance(e, JiraApiError) and e.body else None,
         )
 
-        # Handle specific status codes with appropriate exceptions
         if status_code == 401:
             raise CredentialExpiredError(
                 "Jira credential appears to be expired or invalid (HTTP 401)."
@@ -1202,7 +1142,6 @@ def make_checkpoint_callback(
         for id_batch in issue_ids:
             checkpoint.all_issue_ids.append(id_batch)
         checkpoint.cursor = pageToken
-        # pageToken starts out as None and is only None once we've fetched all the issue ids
         checkpoint.ids_done = pageToken is None
 
     return checkpoint_callback
@@ -1214,7 +1153,6 @@ if __name__ == "__main__":
     from onyx.connectors.load_all import load_all_from_connector
     from onyx.utils.variable_functionality import global_version
 
-    # For connector permission testing, set EE to true.
     global_version.set_ee()
 
     connector = JiraConnector(

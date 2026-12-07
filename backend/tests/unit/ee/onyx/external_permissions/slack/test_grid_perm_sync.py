@@ -64,7 +64,6 @@ class TestFetchUserIdToEmailMap:
         result = fetch_user_id_to_email_map(slack_client)
         assert result == {"U1": "u1@x.com"}
         assert slack_client.list_users.call_count == 1
-        # The operation omits a None team_id from the API call.
         assert slack_client.list_users.call_args.kwargs == {"team_id": None}
 
     def test_grid_iterates_each_team_with_team_id(self) -> None:
@@ -144,7 +143,7 @@ class TestFetchChannelPermissionsGrid:
         with patch(
             "ee.onyx.external_permissions.slack.doc_sync.get_channels_across_teams"
         ) as mock_get:
-            mock_get.side_effect = [[ch_w1, ch_w2], []]  # public, private
+            mock_get.side_effect = [[ch_w1, ch_w2], []]
             workspace_perm = _fetch_workspace_permissions({"U1": "a@x.com"})
             result = _fetch_channel_permissions(
                 slack_client=slack_client,
@@ -243,11 +242,11 @@ class TestFetchChannelPermissionsGrid:
         channels are intentionally absent so the ingest value wins.
         """
         slack_client = MagicMock()
-        ch = _channel("C1")  # no team field, non-Grid
+        ch = _channel("C1")
         with patch(
             "ee.onyx.external_permissions.slack.doc_sync.get_channels"
         ) as mock_get:
-            mock_get.side_effect = [[ch], []]  # public, private
+            mock_get.side_effect = [[ch], []]
             workspace_perm = _fetch_workspace_permissions(
                 {"U1": "a@x.com", "U2": "b@x.com"}
             )
@@ -267,7 +266,7 @@ class TestFetchChannelPermissionsGrid:
         with patch(
             "ee.onyx.external_permissions.slack.doc_sync.get_channels"
         ) as mock_get:
-            mock_get.side_effect = [[], [included, excluded]]  # public, private
+            mock_get.side_effect = [[], [included, excluded]]
             slack_client.list_channel_members.return_value = iter(
                 [SlackChannelMembersPage(members=["U1"])]
             )
@@ -294,12 +293,11 @@ class TestFetchChannelPermissionsGrid:
         with patch(
             "ee.onyx.external_permissions.slack.doc_sync.get_channels"
         ) as mock_get:
-            mock_get.side_effect = [[], [included, excluded]]  # public, private
+            mock_get.side_effect = [[], [included, excluded]]
             slack_client.list_channel_members.return_value = iter(
                 [SlackChannelMembersPage(members=["U1"])]
             )
             workspace_perm = _fetch_workspace_permissions({"U1": "u1@x.com"})
-            # The typed name keeps its case: an id is matched as given.
             result = _fetch_channel_permissions(
                 slack_client=slack_client,
                 workspace_permissions=workspace_perm,
@@ -320,7 +318,7 @@ class TestFetchChannelPermissionsGrid:
         with patch(
             "ee.onyx.external_permissions.slack.doc_sync.get_channels"
         ) as mock_get:
-            mock_get.side_effect = [[], [included]]  # public, private
+            mock_get.side_effect = [[], [included]]
             slack_client.list_channel_members.return_value = iter(
                 [SlackChannelMembersPage(members=["U1"])]
             )
@@ -347,7 +345,7 @@ class TestFetchChannelPermissionsGrid:
         with patch(
             "ee.onyx.external_permissions.slack.doc_sync.get_channels_across_teams"
         ) as mock_get:
-            mock_get.side_effect = [[], [included, excluded]]  # public, private
+            mock_get.side_effect = [[], [included, excluded]]
             slack_client.list_channel_members.return_value = iter(
                 [SlackChannelMembersPage(members=["U1"])]
             )
@@ -422,7 +420,7 @@ class TestEEGetChannelAccessGrid:
     def test_public_channel_grid_falls_back_to_is_public_when_channel_team_ids_empty(
         self,
     ) -> None:
-        ch = _channel("C1", is_private=False)  # no team / context_team_id
+        ch = _channel("C1", is_private=False)
         access = ee_get_channel_access(
             MagicMock(),
             ch,

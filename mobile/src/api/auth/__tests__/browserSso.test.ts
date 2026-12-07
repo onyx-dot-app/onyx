@@ -1,4 +1,3 @@
-// digestStringAsync delegates to node's real SHA-256 so the S256-match assertion is meaningful.
 import { createHash } from "crypto";
 
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
@@ -8,7 +7,6 @@ import { runBrowserSso, BrowserSsoCancelledError } from "@/api/auth/browserSso";
 import type { ProviderDescriptor } from "@/api/auth/providers";
 import { openAuthSessionAsync } from "expo-web-browser";
 
-// `jest.mock` is hoisted above the imports by babel-jest.
 jest.mock("@/api/config", () => ({ getApiPrefix: () => "/api" }));
 jest.mock("@/state/session", () => ({
   getStoredServerUrl: () => "https://acme.onyx.app",
@@ -17,13 +15,11 @@ jest.mock("@/state/session", () => ({
 jest.mock("expo-crypto", () => ({
   CryptoDigestAlgorithm: { SHA256: "SHA-256" },
   CryptoEncoding: { BASE64: "base64", HEX: "hex" },
-  // Deterministic bytes so the verifier is stable across a run.
   getRandomBytesAsync: jest.fn((n: number) =>
     Promise.resolve(
       Uint8Array.from({ length: n }, (_, i) => (i * 31 + 7) & 0xff),
     ),
   ),
-  // Real SHA-256, standard-base64 (what expo returns); `require` since jest forbids out-of-scope imports here.
   digestStringAsync: jest.fn((_algo: string, data: string) =>
     Promise.resolve(
       // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -46,7 +42,6 @@ jest.mock("expo-web-browser", () => ({
 }));
 
 jest.mock("expo-linking", () => ({
-  // Mirror expo-linking's parse for a custom-scheme URL: pull the query string.
   parse: (url: string) => ({
     queryParams: Object.fromEntries(new URL(url).searchParams.entries()),
   }),
@@ -79,7 +74,6 @@ beforeEach(() => {
 
 describe("runBrowserSso", () => {
   it("opens the authorize URL with redirect=true + PKCE challenge, and returns the code", async () => {
-    // Echo app_state back, like the backend's 302.
     let openedUrl = "";
     mockOpen.mockImplementation((url) => {
       openedUrl = url;
@@ -105,7 +99,6 @@ describe("runBrowserSso", () => {
     );
     expect(mockOpen.mock.calls[0][1]).toBe("onyx://auth/callback");
 
-    // Challenge on the wire == S256(verifier); the backend recomputes the same.
     const expectedChallenge = toBase64Url(
       createHash("sha256").update(result.codeVerifier).digest("base64"),
     );

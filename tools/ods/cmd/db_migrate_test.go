@@ -12,9 +12,6 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/devstack"
 )
 
-// dbFakeAlembic sets up a repository whose venv holds a fake alembic that
-// runs behaviour, and pins POSTGRES_HOST so alembic runs locally. It returns
-// a function that reads the recorded alembic invocations.
 func dbFakeAlembic(t *testing.T, behaviour string) func() [][]string {
 	t.Helper()
 	dbSetup(t)

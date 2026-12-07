@@ -49,20 +49,11 @@ _STAGE_QUEUES = {
 
 
 class ConversionChainState(str, Enum):
-    # The attempt does not use the conversion stage, or no stub batch waits.
     IDLE = "idle"
-    # A task dispatched a short time ago, or the last task that dispatched
-    # is still in the queue.
     HEALTHY = "healthy"
-    # Conversion tasks of the attempt exist. Each one dispatches when it ends.
     BUSY = "busy"
-    # No stub batch waits, and docprocessing tasks of the attempt can exist.
-    # A killed docprocessing worker also leaves this state, so it is no proof
-    # of live work.
     PROCESSING = "processing"
-    # The chain was broken, and this check sent batches.
     RECOVERED = "recovered"
-    # Stub batches wait, no task exists, and nothing could be sent.
     STUCK = "stuck"
 
 
@@ -161,7 +152,6 @@ def restart_conversion_chain(
     count is corrected for a task that stopped before it counted. A document
     batch in the store with no docprocessing task was never sent on: send it.
     Then dispatch the stub batches that were never sent."""
-    # No conversion task runs, so the in-flight count is from killed workers.
     RedisDocprocessing(
         index_attempt_id,
         get_redis_client(tenant_id=tenant_id),
@@ -177,7 +167,6 @@ def restart_conversion_chain(
         cc_pair_id, index_attempt_id, is_backfill=is_backfill
     )
     stored_sent = sorted(n for n in stub_storage.stored_batch_nums() if n < sent)
-    # A claimed batch converts in a run that the checks above did not see.
     redis_client = get_redis_client(tenant_id=tenant_id)
     lost = [
         batch_num
@@ -196,7 +185,6 @@ def restart_conversion_chain(
     sends = len(lost)
 
     if not stored_sent:
-        # Not a send: it only lets the dispatch below claim again.
         with get_session_with_current_tenant() as db_session:
             IndexingCoordination.settle_stub_batches_converted(
                 db_session, index_attempt_id
@@ -243,9 +231,6 @@ def check_conversion_chain(
             attempt.stub_batches_stored > attempt.stub_batches_sent
             or attempt.stub_batches_sent > attempt.stub_batches_converted
         )
-        # Each converted batch reaches docprocessing, which counts it complete.
-        # A worker that stopped after it counted the batch converted, and
-        # before it sent the batch on, leaves a document batch with no task.
         documents_waiting = (
             attempt.completed_batches or 0
         ) < attempt.stub_batches_converted
@@ -268,8 +253,6 @@ def check_conversion_chain(
     ):
         return ConversionChainState.HEALTHY
     if not stubs_waiting:
-        # Only document batches can wait. Docprocessing tasks that exist
-        # count them, and nothing found to send is no sign of a dead chain.
         if _stage_has_tasks(
             BatchStage.DOCPROCESSING, index_attempt_id, tenant_id, broker
         ):

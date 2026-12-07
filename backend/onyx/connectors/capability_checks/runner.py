@@ -60,17 +60,8 @@ from onyx.utils.threadpool_concurrency import run_with_timeout, start_thread_fut
 
 logger = setup_logger()
 
-# Default per-check hang guard. Deliberately long: checks run async with no
-# total budget, and a slow probe is vastly cheaper than a failed indexing run.
-# Its sole purpose is to stop a stuck probe from blocking a worker thread
-# forever. Known-slow probes override it via
-# ``CapabilityCheck.timeout_seconds``.
 CAPABILITY_CHECK_TIMEOUT_SECONDS = 600
-# Checks of one run that execute at once. Small: the checks share one
-# credential, and source APIs rate limit.
 MAX_PARALLEL_CHECKS = 4
-# How long past its hang guard a check's worker thread may take to return
-# before the runner treats it as a bug.
 _THREAD_RETURN_SLACK_SECONDS = 60
 
 _SKIP_NEEDS_INSTANCE_MESSAGE = (
@@ -108,9 +99,6 @@ _DEFAULT_ROW_TEXT_BY_KIND: dict[CheckErrorKind, tuple[str, str]] = {
     ),
 }
 
-# Receives the results recorded so far, newest last, after each result row is
-# appended. The runner calls it on the calling thread, one call at a time,
-# never on a worker or an abandoned probe thread.
 CapabilityCheckProgressCallback = Callable[[Sequence[CapabilityCheckResult]], None]
 
 
@@ -155,8 +143,6 @@ def _safe_error_detail(
     """The error's detail, or None when building it fails: a detail is for
     support, and must never fail the run."""
     try:
-        # A fallback check's row text is inferred from an untyped legacy
-        # error, so its stack trace stays available whatever the kind.
         return check_error_detail(
             error,
             error_kind,
@@ -287,8 +273,6 @@ def _execute_check(
             duration_ms=elapsed_ms(),
         )
     except NothingToCheckError as e:
-        # Unlike a check that does not apply, it keeps its row: the scope is
-        # what the admin should know about.
         return CheckOutcome(
             status=CapabilityCheckStatus.SKIPPED,
             message=str(e),
@@ -481,7 +465,6 @@ def run_order(
         if first_check_id is not None
         else set()
     )
-    # A stable sort, so the given order holds within each group.
     remaining: list[CapabilityCheck] = sorted(
         checks, key=lambda check: (check.check_id not in first_ids, check.discovery)
     )
@@ -502,7 +485,6 @@ def run_order(
                 "Capability check dependencies form a cycle among: "
                 + ", ".join(sorted({check.check_id for check in remaining}))
             )
-        # One check at a time keeps the given order wherever it is free.
         first = ready[0]
         ordered.append(first)
         ordered_ids.add(first.check_id)
@@ -520,8 +502,6 @@ _NOT_RUN_LINE_BY_REASON: dict[CheckNotRunReason, str] = {
     CheckNotRunReason.DEPENDENCY_INCOMPLETE: "Not run: {name} incomplete",
     CheckNotRunReason.DEPENDENCY_SKIPPED: "Not run: {name} did not run",
 }
-# The line of a check whose dependency did not run for a reason of its own
-# (not a gate of the run). The reason stays the dependency's.
 _DEPENDENCY_NOT_RUN_LINE_BY_REASON: dict[CheckNotRunReason, str] = {
     CheckNotRunReason.NOTHING_IN_SCOPE: "Not run: {name} found nothing to test",
     CheckNotRunReason.SKIPPED_BY_USER: "Not run: {name} skipped",
@@ -552,7 +532,6 @@ def _stop_outcome(dependency: CapabilityCheckResult) -> CheckOutcome | None:
             blocked_by=dependency.blocked_by,
         )
     reason = _NOT_RUN_REASON_BY_DEPENDENCY_STATUS.get(dependency.status)
-    # A partial result lets its dependents run on what it found.
     if reason is None or dependency.partial:
         return None
     line = _NOT_RUN_LINE_BY_REASON[reason].format(name=dependency.display_name)
@@ -686,9 +665,6 @@ def run_capability_checks(
     start after every required validation check has a result: only a required
     failure skips them, so an optional check does not hold them back.
     """
-    # A check_id may repeat only as one check mirrored across capabilities;
-    # anything else is a registration bug, caught before it silently collapses
-    # distinct checks into one execution.
     check_class_by_id: dict[str, type[CapabilityCheck]] = {}
     seen_capability_ids: set[tuple[str, CredentialCapability]] = set()
     for check in checks:
@@ -736,11 +712,9 @@ class _CheckRun:
         self._timeout_cap_seconds = timeout_cap_seconds
         self._prior_results = prior_results
         self._form_run = form_run
-        # The checks surfaced under each check_id, in run order.
         self._checks_by_id: dict[str, list[CapabilityCheck]] = {}
         for check in self._ordered:
             self._checks_by_id.setdefault(check.check_id, []).append(check)
-        # The checks whose failure skips the discovery checks.
         self._required_validation_ids: set[str] = {
             check.check_id
             for check in self._ordered
@@ -815,8 +789,6 @@ class _CheckRun:
             to_execute = []
         if to_execute and len(self._running) >= MAX_PARALLEL_CHECKS:
             return False
-        # Connectors are not thread safe, unlike gateways: checks that call the
-        # connector instance run one at a time.
         if (
             to_execute
             and to_execute[0].requires_connector_instance
@@ -876,8 +848,6 @@ class _CheckRun:
         return unrunnable
 
     def _record_finished_checks(self) -> None:
-        # Each worker returns within its check's hang guard; the wait's
-        # timeout only catches a worker that never returns.
         wait_seconds = _THREAD_RETURN_SLACK_SECONDS + max(
             _capped(
                 effective_check_timeout_seconds(checks[0]), self._timeout_cap_seconds
@@ -889,7 +859,6 @@ class _CheckRun:
             raise RuntimeError(
                 "Capability check threads did not return within their hang guards."
             )
-        # In start order, so checks that finish together record in a fixed order.
         for future in [future for future in self._running if future in done]:
             checks = self._running.pop(future)
             outcome = future.result()
@@ -901,8 +870,6 @@ class _CheckRun:
             self._settled_ids.add(checks[0].check_id)
 
     def _record(self, check: CapabilityCheck, outcome: CheckOutcome) -> None:
-        # Read per result: a run can take minutes, and the setting can be
-        # turned off meanwhile.
         if outcome.findings and not check_findings_enabled():
             outcome = outcome.model_copy(update={"findings": []})
         result = _build_result(check, outcome)
@@ -1062,14 +1029,8 @@ def generate_capability_report(
     checks = run_order(get_capability_checks(source), first_check_id)
     if check_ids is not None:
         checks = [check for check in checks if check.check_id in check_ids]
-    # Fail loudly for programmer errors (a source with no connector class)
-    # rather than degrading them to skips in the guarded instantiation below.
     identify_connector_class(source, input_type)
 
-    # Config-less runs attempt instantiation with an empty config: some
-    # connectors happen to construct with one, giving unmigrated sources a basic
-    # credential-time probe. There is deliberately no per-connector extension
-    # point for this.
     instantiation_config = (
         connector_specific_config if connector_specific_config is not None else {}
     )
@@ -1081,9 +1042,6 @@ def generate_capability_report(
     )
     if should_instantiate:
         try:
-            # Under the guard the run lease budgets for it: construction and
-            # ``load_credentials`` can probe the source with no timeout of their
-            # own, and the stale-run sweep trusts the lease.
             connector, fresh_credential_json = run_with_timeout(
                 _capped(CAPABILITY_CHECK_TIMEOUT_SECONDS, timeout_cap_seconds),
                 instantiate_connector_isolated,
@@ -1093,9 +1051,6 @@ def generate_capability_report(
                 credential_id=credential.id,
             )
         except Exception as e:
-            # A config-less probe construction fails routinely and stays a
-            # skip; a failure with the real config is actionable and is
-            # surfaced on instance-requiring checks.
             if connector_specific_config is not None:
                 instantiation_error = e
             logger.warning(
@@ -1104,9 +1059,6 @@ def generate_capability_report(
                 e,
             )
 
-    # Migrated sources always get their gateway constructed: construction is
-    # lazy (no client build or decrypt until an operation runs), and checks
-    # treat a registered-but-missing gateway as a programmer error.
     source_operations: SourceOperations | None = None
     source_operations_class = get_source_operations_class(source)
     if source_operations_class is not None:
@@ -1116,17 +1068,11 @@ def generate_capability_report(
         )
 
     if credential.credential_json:
-        # Audits the run's own decrypt of the material (the isolated
-        # instantiation's post-load read, or the fallback below), a distinct
-        # site from ``instantiate_connector``'s paths. Best-effort, never
-        # raises.
         emit_credential_access(
             credential_type="connector",
             provider=str(source),
             row_id=credential.id,
         )
-    # The isolated instantiation reports the material as loaded after a possible
-    # token refresh; the caller's copy is the pre-refresh fallback.
     credential_json = (
         fresh_credential_json
         if fresh_credential_json is not None

@@ -100,11 +100,11 @@ describe("useChatAutoScroll", () => {
   // that follow firing must NOT be yanked back. (Regression guard for the reintroduced race.)
   it("does not follow if the user scrolls up between the flush and the deferred scroll", () => {
     const { result, rerender, scrollToEnd } = setup();
-    act(() => result.current.onScroll(scrollEvent(400))); // parked at bottom
+    act(() => result.current.onScroll(scrollEvent(400)));
     scrollToEnd.mockClear();
 
-    act(() => rerender({ enabled: true, contentSignature: "1" })); // schedules the follow rAF
-    act(() => result.current.onScroll(scrollEvent(200))); // user drags up in the gap → unpin
+    act(() => rerender({ enabled: true, contentSignature: "1" }));
+    act(() => result.current.onScroll(scrollEvent(200)));
     act(() => flushRaf()); // rAF fires — must re-check the pin and bail
 
     expect(scrollToEnd).not.toHaveBeenCalled();
@@ -112,7 +112,7 @@ describe("useChatAutoScroll", () => {
 
   it("stops following after the user scrolls up, and resumes at the bottom", () => {
     const { result, rerender, scrollToEnd } = setup();
-    act(() => result.current.onScroll(scrollEvent(200))); // unpin
+    act(() => result.current.onScroll(scrollEvent(200)));
     expect(result.current.showScrollButton).toBe(true);
 
     scrollToEnd.mockClear();
@@ -120,22 +120,19 @@ describe("useChatAutoScroll", () => {
     act(() => flushRaf());
     expect(scrollToEnd).not.toHaveBeenCalled();
 
-    act(() => result.current.onScroll(scrollEvent(360))); // back within the 48px band → re-pin
+    act(() => result.current.onScroll(scrollEvent(360)));
     expect(result.current.showScrollButton).toBe(false);
     act(() => rerender({ enabled: true, contentSignature: "2" }));
     act(() => flushRaf());
     expect(scrollToEnd).toHaveBeenCalledWith({ animated: false });
   });
 
-  // Absolute-distance pin, not per-event direction: the band-crossing step here is only 4px, which a
-  // direction check (unpin on a >4px up-move) would miss — so it stays pinned there — while the
-  // absolute pin unpins. This is the case that actually distinguishes the two.
   it("unpins when a small step crosses the band (a direction epsilon would miss it)", () => {
     const { result } = setup();
-    act(() => result.current.onScroll(scrollEvent(400))); // at bottom, pinned
-    act(() => result.current.onScroll(scrollEvent(354))); // 46px up → still within the band
+    act(() => result.current.onScroll(scrollEvent(400)));
+    act(() => result.current.onScroll(scrollEvent(354)));
     expect(result.current.showScrollButton).toBe(false);
-    act(() => result.current.onScroll(scrollEvent(350))); // +4px → 50px, just past the band
+    act(() => result.current.onScroll(scrollEvent(350)));
     expect(result.current.showScrollButton).toBe(true);
   });
 
@@ -164,11 +161,11 @@ describe("useChatAutoScroll", () => {
   // even though the user never scrolled (content growth fires no onScroll). onContentSizeChange does.
   it("reveals the jump button when content grows to overflow while not following", () => {
     const { result } = setup({ enabled: false, contentSignature: "0" });
-    act(() => result.current.onLoad()); // marks the initial scroll done
-    act(() => result.current.onLayout(layoutEvent(600))); // viewport known
-    act(() => result.current.onContentSizeChange(0, 500)); // still fits → hidden
+    act(() => result.current.onLoad());
+    act(() => result.current.onLayout(layoutEvent(600)));
+    act(() => result.current.onContentSizeChange(0, 500));
     expect(result.current.showScrollButton).toBe(false);
-    act(() => result.current.onContentSizeChange(0, 1000)); // overflows at offset 0 → shown
+    act(() => result.current.onContentSizeChange(0, 1000));
     expect(result.current.showScrollButton).toBe(true);
   });
 
@@ -176,7 +173,7 @@ describe("useChatAutoScroll", () => {
     const { result } = setup({ enabled: false, contentSignature: "0" });
     act(() => result.current.onLoad());
     act(() => result.current.onLayout(layoutEvent(600)));
-    act(() => result.current.onContentSizeChange(0, 400)); // fits
+    act(() => result.current.onContentSizeChange(0, 400));
     expect(result.current.showScrollButton).toBe(false);
   });
 
@@ -184,13 +181,13 @@ describe("useChatAutoScroll", () => {
     const { result } = setup({ enabled: true, contentSignature: "0" });
     act(() => result.current.onLoad());
     act(() => result.current.onLayout(layoutEvent(600)));
-    act(() => result.current.onContentSizeChange(0, 1000)); // following → button untouched
+    act(() => result.current.onContentSizeChange(0, 1000));
     expect(result.current.showScrollButton).toBe(false);
   });
 
   it("ignores content-size changes before the initial scroll or before layout", () => {
     const { result } = setup({ enabled: false, contentSignature: "0" });
-    act(() => result.current.onContentSizeChange(0, 1000)); // no onLoad / onLayout yet
+    act(() => result.current.onContentSizeChange(0, 1000));
     expect(result.current.showScrollButton).toBe(false);
   });
 
@@ -200,17 +197,17 @@ describe("useChatAutoScroll", () => {
     const { result } = setup({ enabled: false, contentSignature: "0" });
     act(() => result.current.onLoad());
     act(() => result.current.onLayout(layoutEvent(600)));
-    act(() => result.current.onContentSizeChange(0, 640)); // 40px over → within band → hidden
+    act(() => result.current.onContentSizeChange(0, 640));
     expect(result.current.showScrollButton).toBe(false);
-    act(() => result.current.onLayout(layoutEvent(400))); // shrinks (keyboard) → 240px below → shown
+    act(() => result.current.onLayout(layoutEvent(400)));
     expect(result.current.showScrollButton).toBe(true);
-    act(() => result.current.onLayout(layoutEvent(600))); // restored → back within band → hidden
+    act(() => result.current.onLayout(layoutEvent(600)));
     expect(result.current.showScrollButton).toBe(false);
   });
 
   it("scrollToBottom re-pins, jumps animated, and keeps the button hidden through the settle", () => {
     const { result, rerender, scrollToEnd } = setup();
-    act(() => result.current.onScroll(scrollEvent(200))); // unpin, button shows
+    act(() => result.current.onScroll(scrollEvent(200)));
     expect(result.current.showScrollButton).toBe(true);
 
     scrollToEnd.mockClear();
@@ -221,7 +218,6 @@ describe("useChatAutoScroll", () => {
     // mid-animation scroll frames (still far from bottom) must NOT re-show the button
     act(() => result.current.onScroll(scrollEvent(200)));
     expect(result.current.showScrollButton).toBe(false);
-    // arriving at the bottom clears the guard, and following resumes on the next flush
     act(() => result.current.onScroll(scrollEvent(400)));
     scrollToEnd.mockClear();
     act(() => rerender({ enabled: true, contentSignature: "1" }));
@@ -245,12 +241,12 @@ describe("useChatAutoScroll", () => {
   // re-followed by the next streaming flush.
   it("releases the jump guard when the user grabs the list mid-settle", () => {
     const { result, rerender, scrollToEnd } = setup();
-    act(() => result.current.onScroll(scrollEvent(200))); // scrolled up
-    act(() => result.current.scrollToBottom()); // jump: guard on, pinned, button hidden
+    act(() => result.current.onScroll(scrollEvent(200)));
+    act(() => result.current.scrollToBottom());
     expect(result.current.showScrollButton).toBe(false);
 
-    act(() => result.current.onScrollBeginDrag()); // user grabs the list
-    act(() => result.current.onScroll(scrollEvent(200))); // drag up now honored → unpin
+    act(() => result.current.onScrollBeginDrag());
+    act(() => result.current.onScroll(scrollEvent(200)));
     expect(result.current.showScrollButton).toBe(true);
 
     scrollToEnd.mockClear();
@@ -259,8 +255,6 @@ describe("useChatAutoScroll", () => {
     expect(scrollToEnd).not.toHaveBeenCalled();
   });
 
-  // Re-enabling auto-scroll while at the bottom should catch up to the latest (and hide the button),
-  // not blindly hide a button that reflects real content grown below while auto-scroll was off.
   it("catches up to the bottom when auto-scroll is re-enabled while pinned", () => {
     const { result, rerender, scrollToEnd } = setup({
       enabled: false,
@@ -268,12 +262,12 @@ describe("useChatAutoScroll", () => {
     });
     act(() => result.current.onLoad());
     act(() => result.current.onLayout(layoutEvent(600)));
-    act(() => result.current.onScroll(scrollEvent(400))); // at bottom → pinned
-    act(() => result.current.onContentSizeChange(0, 2000)); // grew below → button shows
+    act(() => result.current.onScroll(scrollEvent(400)));
+    act(() => result.current.onContentSizeChange(0, 2000));
     expect(result.current.showScrollButton).toBe(true);
 
     scrollToEnd.mockClear();
-    act(() => rerender({ enabled: true, contentSignature: "0" })); // re-enable, no content change
+    act(() => rerender({ enabled: true, contentSignature: "0" }));
     expect(scrollToEnd).toHaveBeenCalledWith({ animated: true });
     expect(result.current.showScrollButton).toBe(false);
   });
@@ -283,7 +277,7 @@ describe("useChatAutoScroll", () => {
       enabled: false,
       contentSignature: "0",
     });
-    act(() => result.current.onScroll(scrollEvent(200))); // scrolled up → not pinned
+    act(() => result.current.onScroll(scrollEvent(200)));
     scrollToEnd.mockClear();
     act(() => rerender({ enabled: true, contentSignature: "0" }));
     expect(scrollToEnd).not.toHaveBeenCalled();

@@ -28,7 +28,6 @@ import { AuthGate } from "@/components/auth/AuthGate";
 
 SplashScreen.preventAutoHideAsync();
 
-// RN can't flip CSS vars like web, so the active palette is supplied via NativeWind vars() and swapped on system scheme.
 const lightTheme = vars(varsLight);
 const darkTheme = vars(varsDark);
 
@@ -40,7 +39,6 @@ export default function RootLayout() {
     const unbindOnline = bindOnlineManager();
     const unbindFocus = bindAppStateFocus();
 
-    // Fonts are embedded at build time (no runtime useFonts gate), so nothing to await before the first frame.
     void SplashScreen.hideAsync();
 
     return () => {
@@ -61,7 +59,6 @@ export default function RootLayout() {
               dehydrateOptions,
             }}
           >
-            {/* PortalHost is the last child of the themed root so the sidebar overlay renders above all screens while inheriting the vars() theme + insets. */}
             <SidebarProvider>
               <StatusBar style="auto" />
               <AuthGate>

@@ -30,8 +30,6 @@ class TestGetSessionTypeHandler:
         assert handler.session_type == ZoomSessionType.WEBINAR
 
     def test_every_session_type_has_a_handler(self) -> None:
-        # A type with no entry raises KeyError deep inside discovery, so catch
-        # a new one here instead.
         for session_type in ZoomSessionType:
             assert get_session_type_handler(session_type) is not None
 
@@ -81,7 +79,6 @@ class TestWebinarSessionType:
             datetime(2026, 1, 31, tzinfo=timezone.utc),
         )
 
-        # The webinar endpoint takes no date scope, so the window is dropped.
         mock_client.list_past_webinar_occurrences.assert_called_once_with("222")
         mock_client.list_past_meeting_occurrences.assert_not_called()
         assert result == [occurrence(uuid="uuid-1")]
@@ -112,7 +109,6 @@ class TestSessionTypeForRecording:
         assert session_type_for_recording(code) == ZoomSessionType.WEBINAR
 
     def test_an_integer_code_is_read_the_same_as_a_string_one(self) -> None:
-        # Zoom documents these as strings and sends them as integers.
         assert session_type_for_recording(5) == ZoomSessionType.WEBINAR
         assert session_type_for_recording(2) == ZoomSessionType.MEETING
 
@@ -121,10 +117,7 @@ class TestSessionTypeForRecording:
         assert is_portal_upload("99") is True
 
     def test_an_unknown_code_is_no_session_either(self) -> None:
-        # A document id freezes the session type, and the details endpoint is
-        # picked from it, so a wrong guess can never be undone.
         assert session_type_for_recording("42") is None
 
     def test_an_unknown_code_is_not_mistaken_for_a_portal_upload(self) -> None:
-        # The two skip for different reasons and only one of them is expected.
         assert is_portal_upload("42") is False

@@ -41,7 +41,6 @@ def test_api_persists_report_before_dispatch(
     assert row.status == "PENDING"
     assert send.call_args.kwargs["task_id"] == report_id
     assert send.call_args.kwargs["expires"] == 3600
-    # Workers still on the earlier release accept only these arguments.
     assert set(send.call_args.kwargs["kwargs"]) <= {
         "tenant_id",
         "user_id",

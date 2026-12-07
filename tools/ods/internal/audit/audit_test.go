@@ -11,7 +11,6 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/gittest"
 )
 
-// fakeDependabot installs a gh that prints alertsJSON, and returns its args log.
 func fakeDependabot(t *testing.T, bin, alertsJSON string) func() [][]string {
 	t.Helper()
 	writeFixture(t, bin, "alerts.json", alertsJSON)
@@ -29,7 +28,6 @@ func findingIDs(findings []Finding) []string {
 func TestRun_combinesBackendsAndAppliesTheAllowlist(t *testing.T) {
 	bin := fakeBinDir(t)
 	root := chdirNewRepo(t)
-	// An empty lockfile scans cleanly without querying OSV.dev.
 	writeFixture(t, root, "uv.lock", "")
 	writeFixture(t, root, "pyproject.toml", "")
 	ghArgs := fakeDependabot(t, bin, dependabotFixture)
@@ -60,7 +58,6 @@ func TestRun_combinesBackendsAndAppliesTheAllowlist(t *testing.T) {
 		t.Fatalf("expected manifest %q, got %q", "pyproject.toml", got)
 	}
 
-	// The lone json format goes to stdout and round-trips the result.
 	var decoded Result
 	if err := json.Unmarshal(stdout.Bytes(), &decoded); err != nil {
 		t.Fatalf("stdout is not a JSON result: %v\n%s", err, stdout.String())
@@ -111,7 +108,6 @@ func TestRun_lockfileScanDowngradesOtherBackendFailures(t *testing.T) {
 	root := chdirNewRepo(t)
 	writeFixture(t, root, "uv.lock", "")
 	writeFakeCommand(t, bin, "gh", "echo 'gh: Not Found (HTTP 404)' >&2\nexit 1")
-	// A file where the workflows directory belongs makes the actions scan fail.
 	writeFixture(t, root, ".github/workflows", "not a directory")
 
 	var stdout bytes.Buffer
@@ -196,7 +192,6 @@ func TestLockfilePaths_selectsExistingLockfiles(t *testing.T) {
 	root := chdirNewRepo(t)
 	writeFixture(t, root, "web/bun.lock", "")
 	writeFixture(t, root, "uv.lock", "")
-	// A directory named like a lockfile is not a lockfile.
 	writeFixture(t, root, "bun.lock/placeholder", "")
 
 	cases := []struct {
@@ -228,15 +223,12 @@ func TestLockfilePaths_allKeepsTrackedLockfilesBesideTheirManifest(t *testing.T)
 		"bun.lock", "package.json",
 		"uv.lock", "pyproject.toml",
 		"web/bun.lock", "web/package.json",
-		// A lockfile whose project is gone.
 		"stale/uv.lock",
-		// Only the exact name counts.
 		"tools/notbun.lock", "tools/package.json",
 	} {
 		writeFixture(t, root, name, "")
 	}
 	gittest.Git(t, root, "add", ".")
-	// An untracked lockfile is not part of the repo.
 	writeFixture(t, root, "scratch/bun.lock", "")
 	writeFixture(t, root, "scratch/package.json", "")
 

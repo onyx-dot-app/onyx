@@ -6,10 +6,6 @@ import { useTimelineExpansion } from "@/hooks/timeline/useTimelineExpansion";
 
 import { makeStep, makeTurn } from "./testHelpers";
 
-// Only handleToggle can expand (and it sets userHasToggled), so auto-collapse (which only sets
-// isExpanded=false) is a no-op from the collapsed default — its observable job is to not fight a
-// user who manually expanded.
-
 const parallelTurn = makeTurn(0, [makeStep(0, 0, []), makeStep(0, 1, [])]);
 const parallelTurnB = makeTurn(1, [makeStep(1, 0, []), makeStep(1, 1, [])]);
 

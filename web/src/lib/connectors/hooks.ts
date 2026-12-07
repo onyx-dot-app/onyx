@@ -76,9 +76,6 @@ export function useAvailableSources(): {
   settled: boolean;
   error: unknown;
 } {
-  // `vectorDbEnabled` reads false while settings load, which would make
-  // `useCCPairs` skip its fetch and report ready. Wait for settings first, or
-  // a cached federated list alone would look like the complete set.
   const { vectorDbEnabled, isLoading: settingsLoading } = useSettings();
   const {
     ccPairs,
@@ -137,7 +134,6 @@ export function useFederatedConnector(
         setIsLoading(true);
         setError(null);
 
-        // First, fetch connector details to get the source type
         const connectorResponse = await fetch(`/api/federated/${connectorId}`);
 
         if (!connectorResponse.ok) {
@@ -149,22 +145,18 @@ export function useFederatedConnector(
         const connectorData: FederatedConnectorDetail =
           await connectorResponse.json();
 
-        // Extract source type from the federated source string (remove 'federated_' prefix)
         const extractedSourceType = connectorData.source.replace(
           /^federated_/,
           ""
         ) as ConfigurableSources;
 
-        // Now fetch credential schema and set state in parallel
         const schemaPromise = fetch(
           `/api/federated/sources/federated_${extractedSourceType}/credentials/schema`
         );
 
-        // Set the data we already have
         setConnectorData(connectorData);
         setSourceType(extractedSourceType);
 
-        // Wait for schema fetch to complete
         const schemaResponse = await schemaPromise;
 
         if (!schemaResponse.ok) {
@@ -270,19 +262,13 @@ export function useBoundFieldsGate({
   extra,
 }: UseBoundFieldsGateParams): UseBoundFieldsGateResult {
   const { savedDraft } = useSavedDraftCredential(source);
-  // The check sends no values: a typed account goes by its saved draft, so it
-  // waits until a check run saves its current values.
   const credentialId: number | null =
     credential === null
       ? null
       : bindingCheckCredentialId(credential, savedDraft);
   const awaitingRun: boolean = credential !== null && credentialId === null;
-  // A string, so effects follow the credential rather than the object. The
-  // values are part of it: a draft keeps its id when they change.
   const credentialKey: string | null =
     credentialId === null ? null : JSON.stringify([credential, credentialId]);
-  // Form-only bound fields (the realm) are never sent, so a source with only
-  // those has nothing for the backend to check.
   const formOnly: ReadonlySet<string> = new Set(formOnlyFieldNames(source));
   const checksBinding: boolean = boundFieldNames.some(
     (name) => !formOnly.has(name)
@@ -293,8 +279,6 @@ export function useBoundFieldsGate({
     boundFieldNames,
     values
   );
-  // A result for another source or an older version of the credential is
-  // stale too.
   const key = JSON.stringify({ source, inputKey, credentialUpdatedAt });
   const ready =
     checksBinding &&
@@ -309,8 +293,6 @@ export function useBoundFieldsGate({
     latestRef.current = { key, config, credentialId, ready };
   });
 
-  // Bumped by every scheduled check and on unmount; an older response is
-  // ignored.
   const generationRef = useRef(0);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -349,7 +331,6 @@ export function useBoundFieldsGate({
       const latest = latestRef.current;
       if (timerRef.current !== null) clearTimeout(timerRef.current);
       if (latest.ready) {
-        // Shown at once; a response for an older input is dropped.
         generationRef.current += 1;
         setResultFor(latest.key, { kind: "checking" });
       }
@@ -451,10 +432,8 @@ export function useHierarchyBreakdown(ccPairId: number) {
   );
 }
 
-// A throughput chart polls this often.
 export const THROUGHPUT_POLL_MS = 30_000;
 
-// A window drag resizes every frame, and each new bar count is a fetch.
 const RESIZE_SETTLE_MS = 200;
 
 interface ChartBins {

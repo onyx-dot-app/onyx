@@ -65,8 +65,7 @@ func NewClient(cfg config.OnyxCliConfig) *Client {
 			Timeout:   5 * time.Minute,
 			Transport: transport,
 		},
-		streamHTTPClient: &http.Client{Transport: transport},
-		// The server sends a heartbeat every 15 seconds while a turn has no output.
+		streamHTTPClient:  &http.Client{Transport: transport},
 		streamIdleTimeout: 2 * time.Minute,
 		// Must exceed the server's 5-minute image-generation stream ceiling,
 		// or the client gives up before the server's timeout envelope arrives.
@@ -102,7 +101,6 @@ func checkResponse(resp *http.Response) error {
 		}
 	}
 	apiErr := &OnyxAPIError{StatusCode: resp.StatusCode, Detail: string(body)}
-	// Onyx errors carry {"error_code", "detail"}; other errors keep the raw body.
 	var structured struct {
 		ErrorCode string `json:"error_code"`
 		Detail    any    `json:"detail"`
@@ -217,7 +215,6 @@ func (c *Client) GenerateImage(ctx context.Context, req models.ImageGenerationRe
 // TestConnection checks if the server is reachable and credentials are valid.
 // Returns nil on success, or an error with a descriptive message on failure.
 func (c *Client) TestConnection(ctx context.Context) error {
-	// Step 1: Basic reachability
 	req, err := c.newRequest(ctx, "GET", "/", nil)
 	if err != nil {
 		return fmt.Errorf("cannot connect to %s: %w", c.baseURL, err)
@@ -238,7 +235,6 @@ func (c *Client) TestConnection(ctx context.Context) error {
 		return &AuthError{Message: "HTTP 403 on base URL — the server is blocking all traffic.\n  This is likely a firewall, WAF, or IP allowlist restriction"}
 	}
 
-	// Step 2: Authenticated check
 	req2, err := c.newRequest(ctx, "GET", "/me", nil)
 	if err != nil {
 		return fmt.Errorf("server reachable but API error: %w", err)

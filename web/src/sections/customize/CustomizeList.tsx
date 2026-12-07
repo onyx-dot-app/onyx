@@ -60,8 +60,6 @@ export function CustomizeGroup({ title, children }: CustomizeGroupProps) {
         <Badge title={String(rows.length)} />
       </Section>
       <Section gap={0} alignItems="stretch" height="auto">
-        {/* Each wrapper takes its row's key, so filtering does not remount
-            the rows that stay. */}
         {rows.map((row, index) => (
           <Section
             key={isValidElement(row) && row.key !== null ? row.key : index}
@@ -104,8 +102,6 @@ function CatalogPills({
 }: CatalogPillsProps) {
   const t = useTranslations("customize.catalog");
   const scroller = useRef<HTMLDivElement>(null);
-  // With one source there is nothing to pick; the trailing control still
-  // shows.
   const options =
     sources.length > 0 || installed
       ? [
@@ -114,8 +110,6 @@ function CatalogPills({
           ...(installed ? [{ value: INSTALLED_TAB, title: installed }] : []),
         ]
       : [];
-  // Pills cut off at the right edge fade out, so the row reads as one that
-  // scrolls.
   const [moreRight, setMoreRight] = useState(false);
   useEffect(() => {
     const element = scroller.current;
@@ -137,7 +131,6 @@ function CatalogPills({
   const selected = installed ? INSTALLED_TAB : (value ?? ALL_TAB);
   return (
     <Section flexDirection="row" alignItems="center" height="auto" gap={1}>
-      {/* The pills scroll sideways; the trailing control stays at the end. */}
       <div
         ref={scroller}
         className="min-w-0 grow basis-0 overflow-x-auto no-scrollbar"
@@ -342,8 +335,6 @@ export function CustomizeCatalog({
   const [chosenFilter, setFilter] = useState("all");
   const sources = available.filter((group) => group.items.length > 0);
   const groups = installed.filter((group) => group.items.length > 0);
-  // A source or group that a search or an install empties shows All, not a
-  // blank page.
   const source = sources.some((group) => group.title === chosenSource)
     ? chosenSource
     : null;
@@ -368,8 +359,6 @@ export function CustomizeCatalog({
             setSource(next);
             if (showInstalled) navigation.go(customizeTabHref(tab));
           }}
-          // The Installed view opens from View all in the sidebar; there
-          // its pill shows where the user is.
           installed={
             showInstalled
               ? t("installed.link", {
@@ -417,8 +406,6 @@ export function CustomizeCatalog({
         )
       ) : (
         shownGroups.map((group) => {
-          // Under All, each source's title opens it, and it shows its first
-          // items only.
           const preview = !showInstalled && source === null;
           return (
             <Section

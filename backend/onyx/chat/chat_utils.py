@@ -124,8 +124,6 @@ def create_chat_session_from_request(
             )
         incognito_mode = resolve_incognito_record_mode()
 
-    # A caller-supplied title is conversation-derived, so a content-free
-    # session stores none of it.
     description = (
         chat_session_request.description or ""
         if record_mode_persists_content(incognito_mode)
@@ -153,11 +151,9 @@ def convert_chat_history_basic(
     max_total_tokens: int | None = None,
 ) -> list[Message]:
     """Read user and assistant text, keeping the latest messages within the token budget."""
-    # Defensive: treat a non-positive total budget as "no history".
     if max_total_tokens is not None and max_total_tokens <= 0:
         return []
 
-    # Convert only the core USER/ASSISTANT messages; omit files and tool calls.
     converted: list[Message] = []
     for chat_message in chat_history:
         if chat_message.message_type not in (MessageType.USER, MessageType.ASSISTANT):
@@ -168,7 +164,6 @@ def convert_chat_history_basic(
         if token_count is None:
             token_count = token_counter(message)
 
-        # Drop any single message that would dominate the context window.
         if (
             max_individual_message_tokens is not None
             and token_count > max_individual_message_tokens
@@ -189,7 +184,6 @@ def convert_chat_history_basic(
     if max_total_tokens is None:
         return converted
 
-    # Enforce a max total budget by keeping a contiguous suffix of the conversation.
     trimmed_reversed: list[Message] = []
     total_tokens = 0
     for msg in reversed(converted):
@@ -240,7 +234,6 @@ def _legacy_tool_messages(
 ) -> list[Message]:
     """Reconstruct tool steps for responses saved without response items."""
     messages: list[Message] = []
-    # Saved call order; a call that no tool row ran has no tool_id.
     calls = sorted(
         message.tool_calls or [],
         key=lambda call: (call.turn_number, call.tab_index, call.id),
@@ -337,8 +330,6 @@ def capture_chat_history(
                 token_count=message.token_count,
                 files=message.files or [],
                 is_clarification=message.is_clarification,
-                # A row that keeps no conversation content keeps no skill
-                # messages; temporary history holds them.
                 skill_messages=picked_skill_messages(
                     f"chat:{message.id}", message.mentions, message.skill_messages
                 )
@@ -371,13 +362,11 @@ def convert_chat_history(
     all_injected_file_metadata: dict[str, FileToolMetadata] = {}
     input_start = 0
 
-    # Create a mapping of file IDs to loaded files for quick lookup
     file_map = {str(f.file_id): f for f in files}
 
     for chat_message in chat_history:
         if chat_message.message_type == MessageType.USER:
             input_start = len(messages)
-            # Process files attached to this message
             text_files: list[tuple[ChatLoadedFile, FileDescriptor]] = []
             image_files: list[ChatLoadedFile] = []
 
@@ -389,15 +378,9 @@ def convert_chat_history(
                         if loaded_file.file_type == ChatFileType.IMAGE:
                             image_files.append(loaded_file)
                         else:
-                            # Text files (DOC, PLAIN_TEXT, TABULAR) are added as separate messages
                             text_files.append((loaded_file, file_descriptor))
 
-            # Add text files as separate messages before the user message.
-            # Each message is tagged with ``file_id`` so that forgotten files
-            # can be detected after context-window truncation.
             for text_file, fd in text_files:
-                # Use user_file_id as the FileReaderTool accepts that.
-                # Fall back to the file-store path id.
                 tool_id = fd.get("user_file_id") or text_file.file_id
                 filename = text_file.filename or "unknown"
                 ctx = build_file_context(
@@ -431,12 +414,10 @@ def convert_chat_history(
                     )
                 )
 
-            # Count the images attached to this user message.
             image_token_count = (
                 sum(img.token_count for img in image_files) if image_files else 0
             )
 
-            # User attachments remain attached to their original message.
             messages.append(
                 UserMessage(
                     id=f"chat:{chat_message.id}",
@@ -448,13 +429,11 @@ def convert_chat_history(
                     ),
                 )
             )
-            # The SKILL.md of each picked skill follows its question.
             messages.extend(chat_message.skill_messages)
 
         elif chat_message.message_type == MessageType.ASSISTANT:
             messages.extend(chat_message.response_messages)
         elif chat_message.message_type == MessageType.AGENT_RESULTS:
-            # Results reach the model as the next response's accepted step inputs.
             input_start = len(messages)
         else:
             raise ValueError(

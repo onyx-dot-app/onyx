@@ -178,7 +178,6 @@ def test_match_tools_call_uses_action_defaults(
                 read_only=True,
                 default_policy=IntegrationActionPolicyValue.ALLOW,
             ),
-            # A migrated row has no default policy; read_only decides.
             IntegrationAction(key="legacy_read", read_only=True, default_policy=None),
         ],
     )
@@ -224,7 +223,6 @@ def test_match_tools_call_uses_action_defaults(
     assert all(m.integration_id == integration.id for m in matched.actions)
     search = next(m for m in matched.actions if m.action_key == "search")
     assert "invokes it 2 times" in search.description
-    # The integration name, not the old copy on the server row.
     assert "Linear" in search.description
 
 
@@ -285,7 +283,6 @@ def test_match_upgrade_request_is_blocked(
         "https://mcp.example.com/github/mcp",
         "http://mcp.example.com/linear/mcp",
         "https://mcp.example.com:8443/linear/mcp",
-        # Traversal out of the prefix does not count as the server.
         "https://mcp.example.com/linear/mcp/../../admin",
     ],
 )
@@ -341,7 +338,6 @@ def test_build_chat_tools_sets_approval_and_schemas(
     search, create = tools
     assert search.approval is None
     assert create.approval == scope
-    # An integration action has no tool row; its name has the integration id.
     assert search.id is None
     assert search.name.startswith(f"mcp__{integration.id}__")
     assert search.tool_definition().parameters["properties"] == {

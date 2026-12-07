@@ -43,7 +43,6 @@ pytestmark = pytest.mark.usefixtures(
 
 TITLE = "Q2 revenue.csv"
 EXCERPT = "region,revenue"
-# The next chunk of the document: a result without the sentence shows both.
 REST = "west,10"
 
 
@@ -89,7 +88,6 @@ def _chat_searches(
     )
     with (
         use_mock_search_pipeline([DocumentSource.GOOGLE_DRIVE]) as internal,
-        # The mocked pipeline has no Document rows; keep the chunk's file.
         patch(
             "onyx.tools.tool_implementations.search.search_tool.populate_file_ids_on_sections"
         ),
@@ -138,7 +136,6 @@ def _search_result(
             ]
         ],
     )
-    # The search's documents and the answer's documents.
     streamed = [
         document.file_id
         for part in parts

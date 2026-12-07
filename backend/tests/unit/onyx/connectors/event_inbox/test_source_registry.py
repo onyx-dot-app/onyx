@@ -46,9 +46,6 @@ def clean_registry() -> Generator[None, None, None]:
             unregister_webhook_source(spec.slug)
         for spec in before:
             register_webhook_source(spec)
-        # A source registers as a side effect of being imported, and an
-        # import happens once per process. Dropping the module lets each
-        # test exercise a first load rather than a cache hit.
         sys.modules.pop(STUB_MODULE, None)
 
 

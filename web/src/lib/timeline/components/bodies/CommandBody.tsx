@@ -54,8 +54,6 @@ export function CommandBody({
     commentLine ? `${commentLine}\n${command}` : command,
     language
   );
-  // A shell prompt leads the command's first line (after any comment), in
-  // place of line numbers.
   const promptLine = commentLine ? 1 : 0;
   const lines = prompt
     ? codeLines.map((line, index) =>

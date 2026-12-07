@@ -135,7 +135,6 @@ export function runWarnings(run: CCPairRun): number {
       return run.attempt.error_count;
     case "doc_permission_sync":
       return run.attempt.docs_with_permission_errors;
-    // The run line leaves failed users and groups to the activity card, so a group sync either fails or succeeds.
     case "group_sync":
       return 0;
     case "pruning":
@@ -204,7 +203,6 @@ function rateCount(run: CCPairRun): number | null {
       return run.attempt.total_docs_indexed;
     case "doc_permission_sync":
       return run.attempt.total_docs_synced;
-    // Memberships, not groups, measure a group sync's work.
     case "group_sync":
       return run.attempt.total_group_memberships_synced;
     case "pruning":
@@ -359,7 +357,6 @@ interface CountProps {
 /** A small count with its icon after it, such as new or removed documents. */
 function Count({ icon: Icon, value, tooltip }: CountProps) {
   const format = useFormatter();
-  // A run line's sub-counts say only what moved.
   if (value === 0) return null;
   return (
     <Tooltip tooltip={tooltip} side="top">
@@ -440,7 +437,6 @@ interface RunFiguresProps {
 function RunFigures({ run }: RunFiguresProps) {
   const t = useTranslations("admin.connector.runs");
   switch (run.kind) {
-    // The figure already says how many were removed, and the warning pill carries the failures.
     case "pruning":
       return (
         <Figure value={run.attempt.docs_removed} label={t("figures.removed")} />
@@ -589,12 +585,9 @@ export default function RunRow({
     run.kind === "checks" && shownCheckResults(run.attempt).length > 0;
 
   const finished = finishedAt(run);
-  // The detail no longer carries the finish time, so the tooltip does.
   const finishedTime =
     finished === null ? undefined : formatDateTimeLog(finished);
 
-  // Before it ends: the live rate, Starting sync until a run with a rate has one, else Running.
-  // Once it ends: the rate and how long it took, or only how long for a run with no rate or one that moved nothing.
   function detail(): string {
     if (finished === null) return liveDetail(run) ?? t("detail.running");
     const ms = runDurationMs(run);
@@ -608,14 +601,12 @@ export default function RunRow({
   const warnings = runWarnings(run);
   const emphasized = active || failed || warnings > 0;
   const hasLogs = runErrorText(run) !== null;
-  // Logs stay a hover action on a clean run and show outright once something went wrong.
   const logsShown = failed || warnings > 0 || hasLogs;
 
   function toggle() {
     onOpenChange(!open);
   }
 
-  // Focus goes back to the hint, as it did when a popover closed.
   function close() {
     onOpenChange(false);
     hintRef.current?.focus();
@@ -637,7 +628,6 @@ export default function RunRow({
         <LineLayout
           variant="run"
           a={
-            // Below 640 px the wrapped line sets the time before the type on one line.
             <Section
               alignItems="start"
               gap={1}
@@ -713,7 +703,6 @@ export default function RunRow({
                     "opacity-0 transition-opacity focus-within:opacity-100 group-hover/run-line:opacity-100 no-hover:opacity-100"
                 )}
               >
-                {/* Every line has the action, and a run that recorded no trace or message has nothing to open. */}
                 <Button
                   icon={SvgDocFile}
                   prominence="internal"

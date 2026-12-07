@@ -220,8 +220,6 @@ def user(
 ) -> Generator[User, None, None]:
     user = make_test_user("artifact_tools")
     yield user
-    # A turn's last calls and saves, and a copy's write after a timeout or
-    # a Stop, run on their own threads.
     assert chat_turn_work.wait_idle(timeout=30)
     _wait_until(idle)
     _forget_sandboxes(db_session, tenant_cache, user.id)
@@ -363,11 +361,8 @@ def test_a_copy_lands_in_the_calling_chats_attachments_and_is_then_cached(
         }
     ]
     assert _vm_file(node, ref, path) == data
-    # Nothing lands in the chat that published the file.
     assert _vm_file(node, _ref(db_session, user, source), path) is None
 
-    # A regular file of the record's size is in place: nothing is written,
-    # under every policy.
     for policy in ("dedupe", "overwrite", "error"):
         [item] = _items(
             _copy(tool, [{"file_id": file_id}], {"conflict_policy": policy})
@@ -375,7 +370,6 @@ def test_a_copy_lands_in_the_calling_chats_attachments_and_is_then_cached(
         assert (item["status"], item["path"]) == ("cached", path)
     assert node.agent.write_paths.count(path) == 1
 
-    # A file of another size at the file's own name is written over.
     _put_vm_file(node, ref, path, b"x")
     [item] = _items(_copy(tool, [{"file_id": file_id}], {"conflict_policy": "error"}))
     assert item["status"] == "written"
@@ -405,7 +399,6 @@ def test_a_library_file_id_copies_its_newest_version_and_a_file_id_its_own(
     assert _vm_file(node, ref, _landed(second, "notes.md")) == b"second version"
     assert _vm_file(node, ref, _landed(first, "notes.md")) == b"first"
 
-    # An item gives exactly one of them.
     for item in ({}, {"file_id": first, "library_file_id": str(artifact_id)}):
         result = _copy(tool, [item])
         assert result.is_error
@@ -422,13 +415,10 @@ def test_each_conflict_policy_outside_the_default_names(
     file_id = _publish(source, "report.csv", b"new")
     turn = _turn(user, calling)
     tool = LibraryPrepareMaterializeTool(turn)
-    # The VM starts empty, so the file goes in after it starts.
     ref = turn.start_call()
     turn.sandbox.ensure_running(ref)
     _put_vm_file(node, ref, "work/report.csv", b"old")
 
-    # dedupe, the default, takes the first free name, also against the
-    # names that the call itself wrote.
     first, second = _items(
         _copy(tool, [{"file_id": file_id}] * 2, {"directory": "work"})
     )
@@ -456,8 +446,6 @@ def test_each_conflict_policy_outside_the_default_names(
     assert (item["path"], item["status"]) == ("work/report.csv", "written")
     assert _vm_file(node, ref, "work/report.csv") == b"new"
 
-    # file_name and relative_directory choose the place; parents are made,
-    # and a name keeps only its last part, in its shell-safe form.
     [named] = _items(
         _copy(
             tool,
@@ -473,11 +461,9 @@ def test_each_conflict_policy_outside_the_default_names(
     )
     assert named["path"] == "a/b/Q3 _report.csv"
     assert _vm_file(node, ref, "a/b/Q3 _report.csv") == b"new"
-    # A subdirectory of the default directory is not the default naming.
     [nested] = _items(_copy(tool, [{"file_id": file_id, "relative_directory": "x"}]))
     assert nested["path"] == f"{ARTIFACT_FILES_DIR}/x/report.csv"
 
-    # An absolute directory in the working directory is that directory.
     [absolute] = _items(
         _copy(
             tool,
@@ -538,7 +524,6 @@ def test_the_conflict_check_sees_hidden_files_and_a_cut_listing(
     assert hidden.content == "No file was copied:\n- work/.env already exists"
     assert _vm_file(node, ref, "work/.env") == b"secret"
 
-    # A listing cut before the name may miss a file there.
     _put_vm_file(node, ref, "work/a.txt", b"a")
     monkeypatch.setattr(file_copies, "MAX_LISTED", 1)
     cut = _copy(
@@ -713,7 +698,6 @@ def test_bad_destinations_and_refused_files_never_start_the_vm(
         assert result.content.startswith(f"{directory!r} "), result.content
         assert refusal in result.content
 
-    # In the working directory, attachments/ is refused below it too.
     inside = _copy(
         tool,
         [{"file_id": file_id, "relative_directory": "attachments/project"}],
@@ -749,7 +733,6 @@ def test_bad_destinations_and_refused_files_never_start_the_vm(
         f"is outside the working directory {session_workspace(calling)}; use "
         "a shell command elsewhere",
     ]
-    # Listing reads the database only.
     assert not _call(LibraryListTool(_turn(user, calling)), {}).is_error
     assert node.agent.create_calls == 0
 
@@ -846,7 +829,6 @@ def test_a_stop_ends_the_wait_and_the_write_lands_on_its_own(
         gate.set()
     ref = _ref(db_session, user, calling)
     _wait_until(lambda: _vm_file(node, ref, path) == b"slow")
-    # The Stop came before the next item.
     assert _vm_file(node, ref, _landed(later, "later.txt")) is None
     [item] = _items(_copy(tool, [{"file_id": file_id}]))
     assert item["status"] == "cached"
@@ -1131,7 +1113,6 @@ def test_parallel_copies_take_the_vms_write_slots(
     for thread in threads:
         thread.start()
     try:
-        # Every copy got past its checks; two hold the slots.
         _wait_until(
             lambda: (
                 node.agent.list_requests.count((ARTIFACT_FILES_DIR, False)) == 5
@@ -1216,7 +1197,6 @@ def test_a_queued_copy_waits_for_its_slot_until_pod_shutdown(
     threads.append(queued_thread)
     try:
         _wait_until(lambda: queued in queued_writes)
-        # Longer than twice the queued write's timeout.
         time.sleep(1.0)  # test-flakes: allow the wait must outlast a timeout
         assert queued not in results
         release.set()
@@ -1224,7 +1204,6 @@ def test_a_queued_copy_waits_for_its_slot_until_pod_shutdown(
             thread.join(timeout=30)
         assert [results[file_id].is_error for file_id in (*held, queued)] == [False] * 3
 
-        # Two new copies hold the slots, and pod shutdown drops the queued one.
         release.clear()
         reading.clear()
         held[:] = [_publish(source, f"again{index}.txt", b"x") for index in range(2)]
@@ -1242,7 +1221,6 @@ def test_a_queued_copy_waits_for_its_slot_until_pod_shutdown(
             "No file was copied:\n- The copy stopped: the server is shutting "
             "down; try again"
         )
-        # The held copies stop on the shutdown while their reads still wait.
         _wait_until(lambda: all(file_id in results for file_id in held))
         assert [results[file_id].content for file_id in held] == [
             results[dropped].content
@@ -1270,7 +1248,6 @@ def test_the_chat_file_copies_leave_copied_artifacts_alone(
         [{"file_id": file_id}],
     )
     ref = _ref(db_session, user, calling)
-    # A project file that left the chat, which the cleanup deletes.
     _put_vm_file(node, ref, "attachments/project/x.txt", b"left")
 
     store = get_default_file_store()
@@ -1286,9 +1263,6 @@ def test_the_chat_file_copies_leave_copied_artifacts_alone(
     assert _vm_file(node, ref, "attachments/project/x.txt") is None
     assert _vm_file(node, ref, _landed(file_id, "kept.txt")) == b"kept"
     assert store.read_file(file_id).read() == b"kept"
-
-
-# The chat flow
 
 
 def _card_packets(parts: Sequence[object]) -> list[packets.PacketObj]:
@@ -1355,7 +1329,6 @@ def test_a_chat_lists_and_copies_files_published_in_other_chats(
     )
     sandbox.write_file(chat_b.ref(db_session), "report-notes.md", b"# Notes\n")
 
-    # A subagent of chat B publishes the notes.
     def generate(
         request: GenerationRequest, _signal: CancellationSignal
     ) -> AssistantMessage:
@@ -1531,7 +1504,6 @@ def test_a_program_finds_the_publish_tool_with_tool_search(
         if tool["function"]["name"] == OPENAI_CODE_MODE.run_name
     ]
     assert "library__create_library_file" not in description
-    # It is among the three best matches.
     assert "'library__create_library_file'" in last_tool_text(llm, "code")
 
 
@@ -1564,10 +1536,6 @@ def test_only_the_chats_owner_gets_the_sandbox_tools(
         db_session.rollback()
         db_session.execute(delete(ChatSession).where(ChatSession.id == ownerless))
         db_session.commit()
-
-
-# Both tool families, the library tools and the artifact tool of Claude
-# models, run the same operations, so each case runs through both.
 
 
 class _Family:
@@ -2086,7 +2054,6 @@ def test_a_publish_gives_the_same_card_rows_and_message_files_in_both_families(
     assert isinstance(first_end, packets.PublishFilesEnd)
     assert isinstance(second_end, packets.PublishFilesEnd)
     assert first_end.error is None and second_end.error is None
-    # Each card lists only the files that its own call published.
     assert [(file.name, file.title, file.version) for file in first_end.files] == [
         ("report.csv", "Report", 1)
     ]
@@ -2102,7 +2069,6 @@ def test_a_publish_gives_the_same_card_rows_and_message_files_in_both_families(
         assert file.artifact_id is not None and file.version is not None
         artifact = db_session.get_one(ChatArtifact, file.artifact_id)
         assert artifact.chat_session_id == chat.chat_session_id
-        # Each result links the version that it published.
         assert artifact_url(file.artifact_id, file.version) in last_tool_text(
             llm, call_id
         )
@@ -2185,7 +2151,6 @@ def test_a_list_filters_pages_and_links_in_both_families(
     assert [entry.file_name for entry in rest.files] == ["report.pdf"]
     assert rest.next_cursor is None
     assert last_tool_text(llm, "bad").startswith("The cursor is not a next_cursor")
-    # A failed list ends on the generic card, never a publish card.
     assert _publish_packets(parts) == []
     calls: dict[tuple[int, int], list[packets.PacketObj]] = {}
     for part in parts:
@@ -2344,7 +2309,6 @@ def test_a_claude_program_finds_the_artifact_tool_and_publishes_with_it(
     text = last_tool_text(llm, "code")
     assert "'artifact__artifact'" in text
     assert artifact_url(artifact.id, 1) in text
-    # The program's publish shows the publish card.
     assert any(
         isinstance(part, packets.Packet)
         and isinstance(part.obj, packets.PublishFilesEnd)
@@ -2379,7 +2343,6 @@ def test_a_replace_from_another_chat_versions_its_artifact_in_both_families(
     )
     assert first.artifact_id is not None
     chat_b = _sandbox_chat(db_session, user, monkeypatch, "Today")
-    # The extension matches in any case.
     sandbox.write_file(chat_b.ref(db_session), "draft-v2.MD", b"v2")
     llm = family.llm(
         [
@@ -2395,7 +2358,6 @@ def test_a_replace_from_another_chat_versions_its_artifact_in_both_families(
     )
     assert isinstance(end, packets.PublishFilesEnd) and end.error is None
     [second] = end.files
-    # The live packet names the owning chat, A, not the calling chat.
     assert (
         second.artifact_id,
         second.version,
@@ -2411,7 +2373,6 @@ def test_a_replace_from_another_chat_versions_its_artifact_in_both_families(
     assert isinstance(replayed_end, packets.PublishFilesEnd)
     assert replayed_end.files[0].chat_id == chat_a
     assert artifact_url(first.artifact_id, 2) in last_tool_text(llm, "replace")
-    # Chat A's panel lists the new version; chat B's answer holds it.
     db_session.expire_all()
     [listed] = get_chat_published_files(chat_a, db_session)
     assert (listed.file_id, listed.version) == (second.file_id, 2)
@@ -2484,7 +2445,6 @@ def test_a_stale_replace_writes_nothing_and_force_adds_the_version(
     )
     parts = chat.send(llm)
 
-    # Each family words a conflict one way, for replace and manage alike.
     assert last_tool_text(llm, "stale") == (
         _LIBRARY_CONFLICT if isinstance(family, _Library) else _ARTIFACT_CONFLICT
     )
@@ -2495,7 +2455,6 @@ def test_a_stale_replace_writes_nothing_and_force_adds_the_version(
         .order_by(ChatArtifactVersion.version)
     ).all()
     assert versions == [1, 2, 3]
-    # The stale call left no file record; the forced one added its file.
     assert (
         db_session.scalars(select(func.count(FileRecord.file_id))).one() == records + 1
     )
@@ -2561,7 +2520,6 @@ def test_a_replace_of_a_file_that_is_not_yours_never_starts_the_vm(
         assert result.is_error
         assert result.content == f"No published file {artifact_id} in your chats"
 
-    # A file of another type is refused too, in both families.
     mine = _publish(_chat(db_session, user), "report.md", b"v1")
     refusal = (
         "draft.txt is not a file of the type of report.md; a new version keeps "
@@ -2651,7 +2609,6 @@ def test_a_delete_from_another_chat_asks_then_removes_every_version(
     artifact_id = first.artifact_id
     chat = _sandbox_chat(db_session, user, monkeypatch, "Today")
     llm = family.llm([family.delete("delete", artifact_id), Delta(content="Done.")])
-    # The resumed response runs after the send returns.
     monkeypatch.setattr(
         "onyx.chat.process_message.get_llm_for_persona", lambda **_kwargs: llm
     )
@@ -2819,8 +2776,6 @@ def test_a_publish_during_a_delete_makes_a_new_file(
     def publish_meanwhile(
         file_ids: Sequence[str],
     ) -> None:
-        # The publish starts while the versions still exist, so only the
-        # delete's row lock can keep it from adding a version to the artifact.
         if not publishes:
             publish = threading.Thread(
                 target=lambda: published.append(_publish(source, "a.md", b"v2"))
@@ -3543,7 +3498,6 @@ def test_a_rename_names_the_file_everywhere_and_later_publishes_keep_it(
     assert '"file_name":"a-summary.md"' in last_tool_text(llm, "rename")
     listed = ArtifactList.model_validate_json(last_tool_text(llm, "list")).files
     assert [entry.file_name for entry in listed] == ["a-summary.md", "b.md"]
-    # A rename bumps the artifact's modified_at, as a publish does.
     assert listed[0].modified_at > published_at
     [copied] = MaterializedItems.model_validate_json(last_tool_text(llm, "read")).items
     assert copied.path == "work/a-summary.md"
@@ -3726,7 +3680,6 @@ def test_a_restore_and_an_update_copy_a_version_and_its_thumbnail(
         select(FileRecord.display_name).where(FileRecord.file_id.in_(file_ids[2:4]))
     ).all()
     assert names == ["report.md", "report.md"]
-    # Only the replace shows the publish card.
     start, end, section_end = _publish_packets(parts)
     assert start == packets.PublishFilesStart(
         files=[PublishFileArgument(path="merged.md")]
@@ -3867,16 +3820,11 @@ def test_a_stale_or_foreign_update_writes_nothing(
             llm, "missing"
         )
         assert _versions(db_session, artifact_id) == before
-        # The stale copy left no file record or thumbnail behind.
         assert (
             db_session.scalars(select(func.count(FileRecord.file_id))).one() == records
         )
     finally:
         get_default_file_store().delete_file(upload)
-
-
-# Reading and finding text: library_read, library_find and the artifact
-# tool's read without out_dir
 
 
 def _birds_pdf() -> bytes:
@@ -3954,7 +3902,6 @@ def test_a_page_read_that_the_limit_cuts_resumes_at_its_next_start_line(
     whole = _call(tool, {"read": [pages]}).content
     text = ArtifactsRead.model_validate_json(whole).items[0].text
     page_two = text[text.index("--- page 2 ---") :]
-    # Room for page 1 only.
     monkeypatch.setattr(
         artifact_operations,
         "ARTIFACT_RESULT_MAX_CHARS",
@@ -4065,7 +4012,6 @@ def test_a_find_matches_literal_text_in_any_case_and_pages_in_both_families(
 
     assert found("all") == ([2, 4, 5], 3, None)
     assert found("page") == ([4], 3, 2)
-    # Literal text: the dot matches only a dot.
     assert found("literal") == ([5], 1, None)
 
 
@@ -4219,9 +4165,6 @@ def test_read_and_find_results_stay_within_their_limit_at_worst_case_sizes(
     )
 
 
-# Searching published files
-
-
 Index = Callable[[Sequence[str]], list[UUID]]
 
 
@@ -4242,7 +4185,6 @@ def index() -> Generator[Index, None, None]:
             )
         with get_session_with_current_tenant() as db_session:
             search_settings = get_current_search_settings(db_session)
-        # The lookup refreshes the index first.
         build_opensearch_document_index(search_settings).get_documents_with_any_chunk(
             [str(artifact_id) for artifact_id in artifact_ids]
         )
@@ -4368,7 +4310,6 @@ def test_content_matches_need_the_index_and_names_match_without_it(
     word = f"wombat{uuid4().hex[:8]}"
     survey = _publish(source, "survey.md", f"Counting {word} at dusk.".encode())
     index([survey])
-    # Published, and not indexed yet.
     plan = f"{word}-plan.md"
     _publish(source, plan, b"Nothing to see.")
 
@@ -4386,13 +4327,10 @@ def test_content_matches_need_the_index_and_names_match_without_it(
     ]
     assert found.results[0].snippets and word in found.results[0].snippets[0]
     assert found.results[1].snippets == []
-    # Title only: every word in the name, the title or the chat title.
     assert _names(search(word, title_only=True)) == [plan]
     assert _names(search("REPORTS survey", title_only=True)) == ["survey.md"]
     assert _names(search("reports elephant", title_only=True)) == []
 
-    # A new version waits for the index: the result shows it, and its
-    # content still matches the version before it.
     newer = _publish(source, "survey.md", b"Rewritten without the animal.")
     [hit] = [hit for hit in search(word).results if hit.file.file_name == "survey.md"]
     assert (hit.file.file_id, hit.file.version_number, hit.content_indexed) == (
@@ -4405,7 +4343,6 @@ def test_content_matches_need_the_index_and_names_match_without_it(
     [hit] = [hit for hit in search(word).results if hit.file.file_name == "survey.md"]
     assert hit.content_indexed
     assert word not in " ".join(hit.snippets or [])
-    # Search reads the database and the index only.
     assert node.agent.create_calls == 0
 
 
@@ -4478,8 +4415,6 @@ def test_a_long_file_never_hides_the_shorter_files_that_match(
     ]
     with get_session_with_current_tenant() as db_session:
         settings = get_current_search_settings(db_session)
-    # Not needed once the indexing tokenizer counts without truncation: a
-    # tokenizer that cuts at 128 tokens leaves the long file one chunk.
     tokenizer = get_tokenizer(settings.model_name, settings.provider_type)
     assert isinstance(tokenizer, HuggingFaceTokenizer)
     truncation = tokenizer.encoder.truncation
@@ -4600,7 +4535,6 @@ def test_each_sort_orders_the_matches_and_pages_never_overlap(
     source, calling = chats
     word = f"kiwi{uuid4().hex[:8]}"
     now = datetime.now(timezone.utc)
-    # (name, size, days since the first publish, days since the latest)
     shapes = [
         ("b", 30, 5, 1),
         ("d", 10, 4, 3),
@@ -4618,7 +4552,6 @@ def test_each_sort_orders_the_matches_and_pages_never_overlap(
         name: (size, created, updated) for name, size, created, updated in shapes
     }
     expected = {
-        # The name matches rank by the latest change (publish or rename).
         "relevance": sorted(by_name, key=lambda name: by_name[name][2]),
         "created_at": sorted(by_name, key=lambda name: -by_name[name][1]),
         "modified_at": sorted(by_name, key=lambda name: -by_name[name][2]),
@@ -4629,7 +4562,6 @@ def test_each_sort_orders_the_matches_and_pages_never_overlap(
     for sort, order in product(expected, ("asc", "desc")):
         seen: list[str] = []
         cursor: str | None = None
-        # Five files, two a page.
         for _ in range(3):
             page = _search(
                 user,

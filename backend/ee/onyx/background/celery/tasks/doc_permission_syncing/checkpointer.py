@@ -18,7 +18,6 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# Bounds file store writes. A stopped attempt loses at most this much crawl.
 CHECKPOINT_SAVE_INTERVAL_SECONDS = 5 * 60
 _CHECKPOINT_FILE_TYPE = "application/json"
 
@@ -131,7 +130,6 @@ class FileStoreDocSyncCheckpointer(DocSyncCheckpointer):
             return
         self._last_save_monotonic = now
 
-        # A failed write in the flush freezes this checkpointer
         self._flush_pending_writes()
         if self._frozen:
             return

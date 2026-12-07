@@ -66,7 +66,6 @@ describe("CredentialFileField as base64", () => {
       container.querySelector<HTMLInputElement>('input[type="file"]');
     if (!picker) throw new Error("no file input");
 
-    // Bytes that are not valid text, as a .pfx's are.
     await user.upload(
       picker,
       new File([new Uint8Array([0x30, 0x82, 0xff, 0x00, 0x01])], "app.pfx")

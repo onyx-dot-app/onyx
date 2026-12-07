@@ -142,7 +142,6 @@ def test_documents_hang_under_their_directory_and_the_prefix() -> None:
 
 
 def test_the_slim_listing_yields_the_nodes_indexing_yields() -> None:
-    # A full prune keeps only the hierarchy nodes the slim listing yields.
     connector, _ = _connector(
         {
             None: AzureDataLakePathPage(
@@ -184,7 +183,6 @@ def test_window_type_size_and_image_rules_match_the_slim_listing() -> None:
     assert [item.id for item in items if isinstance(item, Document)] == [
         f"{ID_PREFIX}:new.txt"
     ]
-    # The slim listing ignores the window, so it also lists the old file.
     assert slim_ids == {f"{ID_PREFIX}:new.txt", f"{ID_PREFIX}:old.txt"}
 
 

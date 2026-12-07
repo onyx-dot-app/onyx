@@ -25,18 +25,12 @@ class SSRFProtectionLevel(str, Enum):
     MCP_SERVER_ALLOW_PRIVATE_NETWORK, MCP_SERVER_ALLOW_LOOPBACK) and the
     web connector's former WEB_CONNECTOR_VALIDATE_URLS toggle."""
 
-    # Default. Most restrictive: every outbound path (incl. web connectors)
-    # blocks private/internal IPs, except self-hosted custom tools, which may
-    # reach private ranges (accepted risk, ENG-4421).
     VALIDATE_ALL = "validate_all"
-    # LLM-initiated fetches (open_url, MCP, OAuth) are validated; admin-configured
-    # connectors may still reach private IPs.
     VALIDATE_LLM = "validate_llm"
     # Like VALIDATE_LLM, but admin-configured MCP/OAuth endpoints may also reach
     # RFC1918 LAN hosts. Loopback (the app host itself) and cloud-metadata stay
     # blocked; open_url and web connectors behave exactly as at VALIDATE_LLM.
     ALLOW_PRIVATE_NETWORK = "allow_private_network"
-    # Allow all outbound requests (trusted networks / local LLM backends).
     DISABLED = "disabled"
 
 
@@ -104,8 +98,6 @@ def ssrf_error_hint(url: str, error: Exception) -> str:
         return ""
     if ip.is_unspecified or ip.is_link_local:
         return _SSRF_HINT_NEVER_ALLOWED
-    # Loopback reaches the app host itself, so it needs the Disabled level; other
-    # private/reserved targets open one notch lower, at Allow Private Network.
     if ip.is_loopback:
         return _SSRF_HINT_SET_DISABLED
     if not ip.is_global:
@@ -162,8 +154,6 @@ def connector_ssrf_enforced(level: SSRFProtectionLevel) -> bool:
 
 
 PASSWORD_LENGTH_CAP = 256
-# 4 = one char per required character class; lower would lock out signups
-# once all four require_* flags are on.
 PASSWORD_MAX_LENGTH_FLOOR = 4
 
 
@@ -195,16 +185,12 @@ class IncognitoAvailability(str, Enum):
 
     OFF = "off"
     EVERYONE = "everyone"
-    # Only members of user groups whose incognito_enabled flag is set.
     GROUPS = "groups"
 
 
 class SecuritySettingsOverrides(BaseModel):
     """Wire/storage shape. Absent / None on any field means "use env default"."""
 
-    # hide_input_in_errors strips offending input_value from ValidationError
-    # messages — they surface back through the PUT envelope and would otherwise
-    # leak any sensitive value an admin sends (any future secret-shaped field).
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
 
     user_directory_admin_only: bool | None = Field(
@@ -213,11 +199,9 @@ class SecuritySettingsOverrides(BaseModel):
     track_external_idp_expiry: bool | None = Field(
         default=None, json_schema_extra=_tenant_editable()
     )
-    # Relink window for an IdP client change. KV-backed, see KV_BACKED_OVERRIDE_KEYS.
     allow_same_provider_subject_relink: bool | None = Field(
         default=None, json_schema_extra=_tenant_editable()
     )
-    # Claim window for renamed accounts after an SSO provider delete. KV-backed.
     allow_renamed_account_claim: bool | None = Field(
         default=None, json_schema_extra=_tenant_editable()
     )
@@ -233,12 +217,9 @@ class SecuritySettingsOverrides(BaseModel):
     allow_connector_check_findings: bool | None = Field(
         default=None, json_schema_extra=_tenant_editable()
     )
-    # Which audit event categories Onyx writes. Enterprise only. Operator
-    # locked: on multi-tenant the stream goes to Onyx's logs, not the tenant's.
     audit_event_categories: list[AuditEventCategory] | None = Field(
         default=None, json_schema_extra=_operator_locked()
     )
-    # Add user-written query text to activity events. Enterprise only.
     audit_include_query_text: bool | None = Field(
         default=None, json_schema_extra=_operator_locked()
     )
@@ -272,9 +253,6 @@ class SecuritySettingsOverrides(BaseModel):
     password_require_special_char: bool | None = Field(
         default=None, json_schema_extra=_operator_locked()
     )
-    # Single-tenant kill switch: off refuses password login and public signup,
-    # SSO is unaffected. KV-backed (no security_settings column) so it
-    # backports without a schema migration.
     password_auth_enabled: bool | None = Field(
         default=None, json_schema_extra=_operator_locked()
     )
@@ -370,7 +348,6 @@ class SecuritySettings(BaseModel):
     password_require_digit: bool
     password_require_special_char: bool
     password_auth_enabled: bool
-    # None disables JWT bearer auth / the corresponding claim check entirely.
     jwt_public_key_url: str | None
     jwt_expected_audience: str | None
     jwt_expected_issuer: str | None

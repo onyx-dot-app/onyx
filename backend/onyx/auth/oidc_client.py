@@ -236,8 +236,6 @@ class VerifiedEmailOpenID(OpenID):
                         "Identity provider marked the email as unverified",
                         response=response,
                     )
-                # Only a genuinely absent claim is tolerable. Any present
-                # value, including null or a stringly-typed one, rejects.
                 if "email_verified" in data or self.require_verified_email:
                     raise GetIdEmailError(
                         "Identity provider did not mark the email as verified",

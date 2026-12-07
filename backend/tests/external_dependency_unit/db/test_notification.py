@@ -418,8 +418,6 @@ def test_get_notifications_api_filters_by_type_and_skips_generic_checks(
     assert [n.notif_type for n in response.notifications] == [
         NotificationType.LICENSE_EXPIRY_WARNING
     ]
-    # Generic create-checks are skipped for the targeted read, but the license
-    # filter still ensures the current admin's warning exists.
     assert calls == []
     assert ensure_license_calls == [user.id]
 
@@ -544,8 +542,6 @@ def test_delete_notifications_by_additional_data_clears_all_admins_for_cc_pair(
     db_session: Session,
     tenant_context: None,  # noqa: ARG001
 ) -> None:
-    # Mirrors the connector-error flow: an alert is fanned out to every admin
-    # on error, then cleared for all of them when the connector recovers.
     admin_one = create_test_user(db_session, "notif_delete_admin_one")
     admin_two = create_test_user(db_session, "notif_delete_admin_two")
 
@@ -575,8 +571,6 @@ def test_delete_notifications_by_additional_data_clears_all_admins_for_cc_pair(
     admin_ids = [admin_one.id, admin_two.id]
 
     def rows_for(notif_type: NotificationType) -> list[Notification]:
-        # Scope to the users this test created — the shared DB carries committed
-        # rows from other tests, so a global query by type is not isolated.
         return list(
             db_session.scalars(
                 select(Notification).where(
@@ -586,7 +580,6 @@ def test_delete_notifications_by_additional_data_clears_all_admins_for_cc_pair(
             ).all()
         )
 
-    # Both admins start with a cc_pair_id=1 error notification.
     assert (
         len(
             [
@@ -615,11 +608,9 @@ def test_delete_notifications_by_additional_data_clears_all_admins_for_cc_pair(
     )
     db_session.commit()
 
-    # Every admin's cc_pair_id=1 row is gone; the cc_pair_id=2 row is untouched.
     assert [
         n.additional_data for n in rows_for(NotificationType.CONNECTOR_REPEATED_ERRORS)
     ] == [{"cc_pair_id": 2}]
-    # A different notif_type with the same cc_pair_id is not affected.
     assert len(rows_for(NotificationType.SCHEDULED_TASK_FAILED)) == 1
 
 
@@ -664,7 +655,6 @@ def test_get_notifications_filters_by_min_severity(
             )
         }
 
-    # No filter returns everything; min_severity is exact-or-above.
     assert severities(None) == set(NotificationSeverity)
     assert severities(NotificationSeverity.WARNING) == {
         NotificationSeverity.WARNING,
@@ -813,7 +803,6 @@ def test_connector_alert_lifecycle_producer_and_recovery_agree(
             ).all()
         )
 
-    # Incident: one ERROR row per admin; a repeat produce is a no-op.
     produce()
     produce()
     incident_rows = rows()
@@ -823,7 +812,6 @@ def test_connector_alert_lifecycle_producer_and_recovery_agree(
         f"/admin/connector/{cc_pair_id}"
     }
 
-    # Recovery: cleanup deletes by the same helper-built key.
     clear_connector_alerts__no_commit(
         db_session=db_session,
         cc_pair_id=cc_pair_id,
@@ -832,6 +820,5 @@ def test_connector_alert_lifecycle_producer_and_recovery_agree(
     db_session.commit()
     assert rows() == []
 
-    # Next incident re-creates fresh undismissed rows.
     produce()
     assert len(rows()) == 2

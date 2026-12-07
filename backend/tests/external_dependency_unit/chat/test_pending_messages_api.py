@@ -103,7 +103,6 @@ from onyx.utils.threadpool_concurrency import start_thread_future
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.unit.onyx.agents.fakes import FakeModelClient
 
-# A status request without pass-through headers.
 _NO_HEADERS = Request({"type": "http", "headers": []})
 
 
@@ -357,8 +356,6 @@ def test_send_targets_a_current_response(
     db_session.flush()
     question.latest_child_message_id = sibling.id
     db_session.commit()
-    # Several models answer the same question; a send without a target goes to
-    # the selected one.
     untargeted = client.post(path, json={"message": "Selected", "delivery": "send"})
     assert untargeted.status_code == 200, untargeted.text
     assert untargeted.json()["target_response_id"] == sibling.id
@@ -396,7 +393,6 @@ def test_interrupt_rejects_a_finished_response_on_another_branch(
     question.latest_child_message_id = selected.id
     db_session.commit()
     path = f"/chat/chat-session/{response.chat_session_id}/pending-messages"
-    # The earlier answer is no longer on the selected branch.
     stale = client.post(
         path,
         json={
@@ -578,7 +574,6 @@ def test_interrupt_saves_partial_response_and_starts_before_queued_messages(
                 },
             )
             assert additional.status_code == 200, additional.text
-        # Cancellation does not release admission until the existing worker exits.
         assert len(requests) == 1
         assert len(client.get(path).json()) == (4 if promote else 3)
         release.set()
@@ -615,7 +610,6 @@ def test_interrupt_saves_partial_response_and_starts_before_queued_messages(
         ) == [
             "Initial question",
             "Change direction now",
-            # Interrupting messages start before queued ones.
             *(["Another instruction"] if promote else []),
             "Apply this next",
             "Do this later",
@@ -645,7 +639,6 @@ def test_submitted_messages_process_once_and_execute_without_a_browser(
     path = f"/chat/chat-session/{chat.id}/pending-messages"
     entered, release, waiting = Event(), Event(), Event()
     requests: list[GenerationRequest] = []
-    # Steps of the first response before the one that reads the send.
     steps = 2 if code_mode else 1
     monkeypatch.setattr("onyx.chat.agent.CODE_MODE_ENABLED", code_mode)
     store = ProgramStore.store
@@ -796,7 +789,6 @@ def test_submitted_messages_process_once_and_execute_without_a_browser(
             ]
             for packets in replayed
         ] == [[(submitted[0].id, "Accepted Use the latest source")], [], []]
-        # The step that read the send saves it; earlier steps saved none.
         assert [
             [accepted.content for accepted in item.inputs]
             for item in sorted(
@@ -804,8 +796,6 @@ def test_submitted_messages_process_once_and_execute_without_a_browser(
             )
         ] == [[]] * steps + [["Accepted Use the latest source"]]
         assert len(requests) == steps + 3
-        # The live step and the next turn's saved history both read the send
-        # after everything the steps before it produced.
         for request in (requests[steps], requests[steps + 1]):
             texts = [
                 message.text if isinstance(message, UserMessage) else None
@@ -820,7 +810,6 @@ def test_submitted_messages_process_once_and_execute_without_a_browser(
             else:
                 assert isinstance(before, AssistantMessage)
         if code_mode:
-            # Replay shows the send after the program and before the answer.
             positions = [
                 type(packet.obj).__name__
                 for packet in replayed[0]
@@ -982,7 +971,6 @@ def test_send_now_starts_after_a_send_fails_during_preparation(
         )
     ).all()
     assert failed.response_status == RunStatus.ERROR
-    # The client learns the saved turn's IDs before its error.
     ids, error = packets
     assert ids == MessageResponseIDInfo(
         mentions=[],
@@ -1240,7 +1228,6 @@ def test_a_send_after_a_failed_turn_continues_the_conversation(
     )
 
 
-# Each failure point follows the response reservation in turn preparation.
 @pytest.mark.parametrize(
     ("work", "failure"),
     [
@@ -1306,7 +1293,6 @@ def test_queued_start_failure_saves_error_and_pauses_queue(
         raise RuntimeError("Service unavailable")
 
     if failure == "write_access":
-        # Write access can end while the message waits; read access remains.
         monkeypatch.setattr(
             "onyx.chat.process_message.has_global_permission",
             lambda _user, _permission: False,
@@ -1347,7 +1333,6 @@ def test_queued_start_failure_saves_error_and_pauses_queue(
         assert question.message_type == MessageType.AGENT_RESULTS
         assert question.message == ""
     assert client.get(path).json() == []
-    # The error pauses the queue, so later queued input waits for the user.
     second = client.post(path, json={"message": "Second", "delivery": "queue"})
     assert second.status_code == 200, second.text
     assert chat_turn_work.wait_idle(timeout=30)
@@ -1397,7 +1382,6 @@ def test_late_send_after_a_finished_response_starts_the_next_turn(
     admission = ChatTurnAdmission(get_cache_backend())
     if admission_held:
         admission.claim(chat_id)
-        # The finished turn published its stream before it releases the chat.
         admission.publish(1, [])
     try:
         sent = client.post(
@@ -1418,7 +1402,6 @@ def test_late_send_after_a_finished_response_starts_the_next_turn(
     finally:
         admission.release()
     if admission_held:
-        # The finished turn dispatches after it releases the chat.
         dispatch_pending_chat_messages(chat_id, owner.id)
     assert chat_turn_work.wait_idle(timeout=30)
     db_session.expire_all()
@@ -1445,7 +1428,6 @@ def test_a_send_right_after_the_stream_ends_is_admitted(
     monkeypatch.setattr(
         "onyx.chat.process_message.get_llm_for_persona", lambda **_kwargs: model
     )
-    # Hold the last replay write, which runs after the reader sees the end.
     replay_done = Event()
     mark_done = StreamBufferWriter.mark_done
 
@@ -1559,7 +1541,6 @@ def test_status_recovers_queued_message_after_previous_dispatcher_exits(
     )
     monkeypatch.setattr(chat_backend, "LITELLM_PASS_THROUGH_HEADERS", ["x-proxy-user"])
     tasks = BackgroundTasks()
-    # The status poll that recovers the queue passes on its own request's headers.
     status = chat_backend.get_chat_session_processing_status(
         response.chat_session_id,
         tasks,
@@ -1682,7 +1663,6 @@ def test_stop_after_the_answer_finishes_pauses_the_queue(
         requests.append(request)
         entered.set()
         assert release.wait(30)
-        # The answer finishes before the turn's control thread reads Stop.
         return AssistantMessage(content=[TextContent(text="Full answer")])
 
     model = QueueTestLLM(generate)
@@ -1723,12 +1703,10 @@ def test_stop_after_the_answer_finishes_pauses_the_queue(
         db_session.expire_all()
         stopped = db_session.get(ChatMessage, response.id)
         assert stopped is not None
-        # The finished answer keeps its status; Stop pauses the queue instead.
         assert stopped.response_status == RunStatus.COMPLETE
         assert stopped.message == "Full answer"
         db_session.refresh(chat)
         assert chat.queue_paused_at is not None
-        # Stop pauses the queue; the queued message waits for the user.
         assert len(requests) == 1
         assert [message["id"] for message in client.get(path).json()] == [
             queued.json()["id"]
@@ -1795,14 +1773,12 @@ def test_stop_after_the_last_stop_check_pauses_the_queue(
         def stop_after_the_check(*args: Any, **kwargs: Any) -> bool:
             requested = read_stop(*args, **kwargs)
             if not stops:
-                # The user presses Stop right after the turn's last Stop check.
                 stops.append(start_thread_future(stop, name="late-stop"))
             return requested
 
         claim = ChatTurnAdmission.claim
 
         def claim_after_stop(admission: ChatTurnAdmission, session_id: UUID) -> None:
-            # The queued turn claims the chat only after Stop was recorded.
             if stops:
                 stops[0].result(timeout=30)
             claim(admission, session_id)
@@ -1871,7 +1847,6 @@ def test_interrupt_does_not_stop_the_turn_it_starts(
     stop_turn = chat_backend.stop_current_turn
 
     def stop_after_the_interrupt_starts(*args: Any, **kwargs: Any) -> None:
-        # The first turn finishes and starts the interrupt before its Stop runs.
         release.set()
         assert interrupt_started.wait(30)
         stop_turn(*args, **kwargs)
@@ -2006,7 +1981,6 @@ def test_status_repairs_a_running_root_whose_owner_is_gone(
     repaired = db_session.get(ChatMessage, response.id)
     assert repaired is not None
     assert repaired.response_status == RunStatus.ERROR
-    # An error pauses the queue until the user resumes it.
     assert [message["id"] for message in client.get(path).json()] == [
         queued.json()["id"]
     ]
@@ -2025,7 +1999,6 @@ def test_idle_stop_pauses_the_queue_and_keeps_the_answer(
     response.response_status = status
     db_session.commit()
     monkeypatch.setattr(chat_backend, "dispatch_pending_chat_messages", lambda *_: None)
-    # With nothing queued, Stop still pauses the queue the next message joins.
     chat_backend.stop_chat_session(chat_id, None, owner, db_session)
     queued = client.post(
         f"/chat/chat-session/{chat_id}/pending-messages",
@@ -2040,7 +2013,6 @@ def test_idle_stop_pauses_the_queue_and_keeps_the_answer(
         chat_id, BackgroundTasks(), _NO_HEADERS, owner
     ).has_startable_input
 
-    # A new turn resumes the queue.
     reserve_chat_response_ids(db_session, chat_id, response.id, ["Model"])
     db_session.commit()
     paused_chat = db_session.get(ChatSession, chat_id)
@@ -2073,7 +2045,6 @@ def test_stop_of_a_multi_model_turn_pauses_the_queue(
     monkeypatch.setattr(
         "onyx.chat.process_message.get_llm_for_persona", lambda **_kwargs: model
     )
-    # The answers finish before the turn's control thread reads Stop.
     monkeypatch.setattr("onyx.chat.execution._CANCEL_POLL_INTERVAL_S", 30)
     stream = handle_multi_model_stream(
         new_msg_req=SendMessageRequest(
@@ -2152,7 +2123,6 @@ def test_pending_message_over_the_byte_limit_is_rejected(
     client: TestClient, response: ChatMessage
 ) -> None:
     path = f"/chat/chat-session/{response.chat_session_id}/pending-messages"
-    # Each character takes two bytes, so the text is under the limit in characters.
     message = "é" * (MAX_PENDING_MESSAGE_BYTES // 2 + 1)
     rejected = client.post(path, json={"message": message, "delivery": "queue"})
     assert rejected.status_code == 413, rejected.text
@@ -2174,7 +2144,6 @@ def test_interrupt_during_preparation_stops_the_turn_when_it_publishes(
         def stream(
             self, request: GenerationRequest, context: GenerationContext | None = None
         ) -> Generator[GenerationEvent, None, None]:
-            # The first answer runs until the interrupt's Stop reaches its stream.
             assert context is not None and context.cancellation is not None
             stopped = Event()
             yield GenerationStartEvent()
@@ -2460,7 +2429,6 @@ def _idle_worker_with_queued_message(
             ]
         )
 
-    # Agent tools come from the chat agent; persona tools play no part here.
     monkeypatch.setattr("onyx.chat.execution.construct_tools", lambda **_kwargs: [])
     model = QueueTestLLM(generate)
     monkeypatch.setattr(
@@ -2486,7 +2454,6 @@ def _idle_worker_with_queued_message(
         )
     )
     assert finished is not None and finished.response_status == RunStatus.COMPLETE
-    # A message queued for the idle worker, left by a store that has exited.
     db_session.add(
         ChatInput(
             recipient_session_id=worker.id,
@@ -2551,7 +2518,6 @@ def test_status_starts_child_work_when_no_turn_hosts_it(
         bind = execution.bind_run_store
 
         def stop_while_hosting(*args: Any, **kwargs: Any) -> Any:
-            # The host holds chat admission here; a message and a Stop arrive.
             with get_session_with_current_tenant() as session:
                 queued_ids.append(
                     submit_human_message__no_commit(
@@ -2574,7 +2540,6 @@ def test_status_starts_child_work_when_no_turn_hosts_it(
         bind = execution.bind_run_store
 
         def finish_child_during_first_scan(*args: Any, **kwargs: Any) -> Any:
-            # Only the host's store; later turns bind their own stores.
             monkeypatch.setattr(execution, "bind_run_store", bind)
             released = Event()
             on_released = kwargs["on_child_released"]
@@ -2588,7 +2553,6 @@ def test_status_starts_child_work_when_no_turn_hosts_it(
             first_scan = store.poll_control
 
             def scan_until_the_child_is_released() -> None:
-                # The child finishes while the host still holds chat admission.
                 monkeypatch.setattr(store, "poll_control", first_scan)
                 deadline = time.monotonic() + 30
                 while not released.is_set():
@@ -2613,7 +2577,6 @@ def test_status_starts_child_work_when_no_turn_hosts_it(
         assert queued_ids
         stopped = db_session.get(ChatSession, chat.id)
         assert stopped is not None and stopped.queue_paused_at is not None
-        # The paused queue starts nothing after the host ends.
         assert [
             message.id for message in list_human_messages(db_session, chat.id)
         ] == queued_ids
@@ -2648,7 +2611,6 @@ def test_status_starts_child_work_when_no_turn_hosts_it(
     )
     assert not status.has_active_subagents
     if host_event == "release_while_scanning":
-        # The result started a root follow-up after the host released the chat.
         assert _root_result_count(db_session, chat.id) == root_results_before + 1
 
 
@@ -2665,7 +2627,6 @@ def test_one_shot_turns_offer_no_agent_tools(
         offered.append({tool.name for tool in request.tools or []})
         return AssistantMessage(content=[TextContent(text="Done")])
 
-    # Agent tools come from the chat agent; persona tools play no part here.
     monkeypatch.setattr("onyx.chat.execution.construct_tools", lambda **_kwargs: [])
     model = QueueTestLLM(generate)
     monkeypatch.setattr(
@@ -2725,7 +2686,6 @@ def test_stop_subagents_interrupts_unfinished_agents_without_waking_the_root(
             return AssistantMessage(content=[TextContent(text="Noted")])
         if "Long task" in texts:
             started.set()
-            # The worker runs until its Stop arrives.
             with signal.on_cancel(release.set):
                 assert release.wait(30)
             return AssistantMessage(content=[TextContent(text="Too late")])
@@ -2778,7 +2738,6 @@ def test_stop_subagents_interrupts_unfinished_agents_without_waking_the_root(
     assert worker.response_status == RunStatus.CANCELLED
     assert worker.response_failure is not None
     assert worker.response_failure.kind == RunFailureKind.STOPPED_BY_USER
-    # The stopped run wakes no agent, so the root gets no follow-up.
     assert (
         db_session.scalar(
             select(ChatMessage.id).where(
@@ -2792,7 +2751,6 @@ def test_stop_subagents_interrupts_unfinished_agents_without_waking_the_root(
     assert client.post(f"/chat/chat-session/{chat.id}/stop-subagents").json() == {
         "stopped_count": 0
     }
-    # A suspended agent waits for its children and would resume; Stop ends it too.
     worker.response_status = RunStatus.SUSPENDED
     db_session.commit()
     assert client.post(f"/chat/chat-session/{chat.id}/stop-subagents").json() == {
@@ -2800,7 +2758,6 @@ def test_stop_subagents_interrupts_unfinished_agents_without_waking_the_root(
     }
     db_session.expire_all()
     assert worker.response_status == RunStatus.CANCELLED
-    # The root's next step reads the stop as a notice.
     _stream_turn(chat, owner, "What happened?")
     assert any("The user stopped this agent." in text for text in seen)
 
@@ -2834,7 +2791,6 @@ def test_stop_subagents_wins_over_a_finish_before_control_reads_it(
         poll_control = store.poll_control
 
         def held_poll_control() -> None:
-            # Control reads Stop here; holding it lets the agent finish first.
             if not control_free.is_set():
                 control_held.set()
                 assert control_free.wait(30)
@@ -3025,7 +2981,6 @@ def test_a_background_agent_streams_live_and_its_history_and_activity_show(
     (agent,) = client.get(f"/chat/chat-session/{chat.id}/agents").json()
     assert agent["status"] == "complete"
     assert agent["stream_id"] is None
-    # A child runs on its spawner's model, and its saved run gives its time
     db_session.expire_all()
     root_models = set(
         db_session.scalars(
@@ -3040,7 +2995,6 @@ def test_a_background_agent_streams_live_and_its_history_and_activity_show(
     assert agent["duration_seconds"] is not None
     finished = client.get(f"/chat/chat-session/{chat.id}/agents/{agent['id']}/history")
     assert finished.json()["stream"] is None
-    # The saved reply ends, as a root's replay does
     assert finished.json()["packets"][-1][-1]["obj"] == {
         "type": "stop",
         "stop_reason": "finished",
@@ -3049,8 +3003,6 @@ def test_a_background_agent_streams_live_and_its_history_and_activity_show(
         "Worker result" in message["message"] for message in finished.json()["messages"]
     )
 
-    # A worker that dies leaves its pointer behind; the ended run's view does
-    # not follow it.
     get_cache_backend().set(
         _pointer_key(int(agent["latest_run_id"])),
         AgentStreamPointer(stream_id=999).model_dump_json(),
@@ -3143,7 +3095,6 @@ def test_stop_subagents_with_an_agent_id_stops_only_that_agent(
             chat.id, BackgroundTasks(), _NO_HEADERS, owner
         )
         assert status.has_active_subagents
-        # Without a body, Stop ends the rest.
         assert client.post(f"/chat/chat-session/{chat.id}/stop-subagents").json() == {
             "stopped_count": 1
         }

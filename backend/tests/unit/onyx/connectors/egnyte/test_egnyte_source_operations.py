@@ -33,7 +33,6 @@ def _response(
     response.status_code = status
     response.headers.update(headers or {})
     content = body if isinstance(body, bytes) else json.dumps(body).encode()
-    # Served from raw, so both .json() and iter_content can read it.
     response.raw = io.BytesIO(b"" if body is None else content)
     return response
 

@@ -36,7 +36,6 @@ router = APIRouter(prefix="/tenants")
 
 
 def invite_self_to_tenant(email: str, tenant_id: str) -> None:
-    # The pending list lives in the target tenant's KV store, not the caller's.
     token = CURRENT_TENANT_ID_CONTEXTVAR.set(tenant_id)
     try:
         pending_users = get_pending_users()
@@ -50,7 +49,6 @@ def invite_self_to_tenant(email: str, tenant_id: str) -> None:
 def _assert_tenant_is_joinable(email: str, tenant_id: str) -> None:
     """Re-derive the same-domain gate the join flow shows in the UI. Without it the
     body's tenant_id is an unchecked write into any tenant's pending list."""
-    # Case-folded: the forbidden list is lower case, so GMAIL.com would pass it.
     domain = email.split("@")[-1].casefold()
     tenant: TenantByDomainResponse | None = None
     if not any(substring in domain for substring in FORBIDDEN_COMMON_EMAIL_SUBSTRINGS):
@@ -91,8 +89,6 @@ async def approve_user(
     approve_user_request: ApproveUserRequest,
     _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
 ) -> None:
-    # Approving rewrites the catalog row for this email in every tenant, so only
-    # act on an address that asked to join this one.
     email = approve_user_request.email.lower()
     if email not in {pending.lower() for pending in get_pending_users()}:
         raise OnyxError(

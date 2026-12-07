@@ -33,7 +33,6 @@ def _matches(count: int, old: str) -> str:
             id="crlf_kept",
         ),
         pytest.param(
-            # Unchanged text keeps its own line breaks.
             "a\r\nb\nc\r\n",
             "b\nc",
             "B\nC",
@@ -50,7 +49,6 @@ def _matches(count: int, old: str) -> str:
             id="removed_line_takes_its_break",
         ),
         pytest.param(
-            # Text removed from inside a line leaves the line break.
             "a = b; x = 1\nc\n",
             "; x = 1",
             "",
@@ -59,7 +57,6 @@ def _matches(count: int, old: str) -> str:
             id="removed_text_keeps_the_break",
         ),
         pytest.param(
-            # A match that starts with a line break takes the whole CRLF.
             "a\r\nb\r\n",
             "\nb",
             "B",
@@ -83,7 +80,6 @@ def test_edit_text(
         pytest.param("a\n", "b", "c", NOT_FOUND + "b", id="not_found"),
         pytest.param("x x\n", "x", "y", _matches(2, "x"), id="not_unique"),
         pytest.param(
-            # Trailing whitespace is text: no match, never a wrong edit.
             "x = 10\n",
             "x = 1 ",
             "x = 2",
@@ -91,7 +87,6 @@ def test_edit_text(
             id="trailing_whitespace_is_exact",
         ),
         pytest.param(
-            # Two line breaks never match one CRLF.
             "a\r\nb\r\n",
             "a\n\nb",
             "X",

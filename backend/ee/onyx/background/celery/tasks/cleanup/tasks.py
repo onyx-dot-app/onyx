@@ -26,10 +26,7 @@ def export_query_history_cleanup_task(*, tenant_id: str) -> None:
         expired = get_expired_failed_task_ids(
             db_session, QUERY_HISTORY_TASK_NAME_PREFIX
         )
-        # End the read, so no transaction stays open during file deletes.
         db_session.commit()
-        # A worker that stopped after its upload leaves an unpublished file.
-        # Purge a failure only after its file is gone: the row hides the file.
         file_store = get_default_file_store()
         deleted: list[str] = []
         for task_id in expired:
@@ -51,7 +48,6 @@ def export_query_history_cleanup_task(*, tenant_id: str) -> None:
             started_timeout=JOB_TIMEOUT + USER_JOB_LOST_TASK_GRACE,
             expired_failed_task_ids=deleted,
         )
-        # Usage reports list report rows, not files, so no file can leak.
         cleanup_stale_tasks(
             db_session,
             OnyxCeleryTask.GENERATE_USAGE_REPORT_TASK,

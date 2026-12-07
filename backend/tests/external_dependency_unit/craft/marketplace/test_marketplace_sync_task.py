@@ -82,7 +82,6 @@ def test_sync_now_during_a_sync_does_nothing(
     ) -> MarketplaceSyncResult:
         result = real_sync(marketplace_id, lock, full=full)
         if not during:
-            # A newer commit lands, and the user clicks Sync now.
             fake_github.push(OWNER, REPO, plugin_files("alpha", "beta"))
             view = api.sync_marketplace_now(
                 http_request(), marketplace_id, BackgroundTasks(), owner, db_session
@@ -129,7 +128,6 @@ def test_syncing_flag_lives_as_long_as_the_lock_lease(
     with patch.object(sync, "sync_marketplace", sync_and_read_ttl):
         sync.run_marketplace_sync(marketplace.id, full=True)
     assert len(ttls) == 1
-    # A dead worker leaves the flag for minutes, not for the whole sync limit.
     assert 0 < ttls[0] <= 5 * 60
 
 
@@ -442,8 +440,6 @@ def test_a_chain_of_limited_syncs_ends_as_one_sync_without_limits(
         _limit_bytes(monkeypatch, value)
     else:
         _tick_clock(monkeypatch, value)
-        # A fetch batch is built in full, so one repository per batch lets
-        # the time limit fall between remote entries.
         monkeypatch.setattr(reader, "REMOTE_REPOSITORY_FETCH_WORKERS", 1)
     monkeypatch.setattr(sync, "DISABLE_VECTOR_DB", True)
     runs: list[bool] = []
@@ -499,14 +495,12 @@ def test_a_user_sync_reads_a_remote_branch_that_moved(
     )
     sync.sync_marketplace(marketplace.id, full=True)
     first = synced_plugins(db_session, marketplace.id)["remote"].current_version_id
-    # The remote's default branch moves; the marketplace commit does not.
     fake_github.push(
         "upstream",
         "remote",
         {"skills/remote/SKILL.md": skill_md("remote"), "skills/remote/new.md": b"new"},
     )
 
-    # A continuation trusts the results stored for this marketplace commit.
     sync.sync_marketplace(marketplace.id, full=False)
     assert (
         synced_plugins(db_session, marketplace.id)["remote"].current_version_id == first
@@ -576,7 +570,6 @@ def test_a_sync_that_reads_no_entry_ends_the_chain(
     sync.run_marketplace_sync(marketplace.id, full=True)
 
     assert synced_plugins(db_session, marketplace.id) == {}
-    # Each entry shows that the sync limit stopped it.
     assert [
         (item["key"], item["status"], item["reason_code"])
         for item in reload(db_session, marketplace).last_sync_result or []
@@ -631,7 +624,6 @@ def test_entries_past_the_budget_are_not_fetched_or_built(
         db_session, marketplace_ids, login=owner, owner=owner
     )
     _limit_bytes(monkeypatch, 15_000)
-    # One repository per fetch batch.
     monkeypatch.setattr(reader, "REMOTE_REPOSITORY_FETCH_WORKERS", 1)
     fetched: list[str] = []
     built: list[str] = []
@@ -651,7 +643,6 @@ def test_entries_past_the_budget_are_not_fetched_or_built(
 
     assert sync.sync_marketplace(marketplace.id, full=True).more_to_store
 
-    # two passes the limit, so three is neither fetched nor built.
     assert built == ["one", "two"]
     assert fetched == (["one", "two"] if remote else [])
     assert [
@@ -716,7 +707,6 @@ def test_the_next_sync_is_queued_before_the_lock_is_released(
     )
 
     sync.run_marketplace_sync(marketplace.id, full=True)
-    # Each of the two continuations reads the next plugin.
     for queued in range(2):
         assert send_task.call_count == queued + 1
         sync_marketplace_task.run(**send_task.call_args_list[queued].kwargs["kwargs"])

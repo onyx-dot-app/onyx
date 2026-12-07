@@ -29,7 +29,6 @@ def mark_cc_pair_ids_backfill_complete() -> None:
     lock = get_redis_client().lock(
         OnyxRedisLocks.CC_PAIR_IDS_BACKFILL_LOCK, timeout=_BACKFILL_LOCK_TIMEOUT_S
     )
-    # A backfill run holds the lock for at most its time budget.
     if not lock.acquire(blocking=True, blocking_timeout=_BACKFILL_LOCK_TIMEOUT_S):
         raise TimeoutError("The cc_pair_ids backfill lock was not released")
     try:

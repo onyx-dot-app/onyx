@@ -132,9 +132,7 @@ def test_table_renders_as_vertical_cards() -> None:
 
     assert "*Auth*\n  • Status: Done\n  • Owner: Alice" in formatted
     assert "*Search*\n  • Status: In Progress\n  • Owner: Bob" in formatted
-    # Cards separated by blank line
     assert "Owner: Alice\n\n*Search*" in formatted
-    # No raw pipe-and-dash table syntax
     assert "---|" not in formatted
 
 
@@ -162,7 +160,6 @@ def test_table_with_formatted_cells() -> None:
 
     formatted = format_slack_message(message)
 
-    # Bold cell should not double-wrap: *Alice* not **Alice**
     assert "*Alice*" in formatted
     assert "**Alice**" not in formatted
     assert "<https://example.com|profile>" in formatted
@@ -190,7 +187,6 @@ def test_table_empty_first_column_no_bare_asterisks() -> None:
 
     formatted = format_slack_message(message)
 
-    # Empty title should not produce "**" (bare asterisks)
     assert "**" not in formatted
     assert "  • Status: Done" in formatted
 
@@ -207,8 +203,6 @@ def test_bold_url_delimiters_stay_outside_the_link() -> None:
 
 
 def test_unlinked_email_is_still_not_split_by_zero_width_space() -> None:
-    # Rejected as a truncated local part, so it stays plain text and the
-    # mention defanging is the only thing left that could corrupt it
     assert "a *support@onyx.app" == _render("a *support@onyx.app")
 
 
@@ -292,16 +286,12 @@ def test_urls_and_emails_in_code_are_left_alone() -> None:
 
 
 def test_ordered_list_resumes_numbering_after_a_fenced_block() -> None:
-    # The fence closes the list, so the tail arrives as a separate list that
-    # has to pick up where the first one stopped
     message = "1. one\n2. two:\n\n```\ncode\n```\n\n3. three"
 
     assert message == format_slack_message(message)
 
 
 def test_blockquoted_list_is_not_treated_as_nested() -> None:
-    # mistune counts every block container in attrs["depth"], so only list
-    # ancestry may indent
     assert ">1. alpha\n>2. beta" == format_slack_message("> 1. alpha\n> 2. beta")
     assert ">• a\n>• b" == format_slack_message("> - a\n> - b")
 
@@ -313,8 +303,6 @@ def test_nested_list_opens_an_indented_line_of_its_own() -> None:
 
 
 def test_code_is_left_literal_by_every_pre_parse_transform() -> None:
-    # Link conversion, HTML stripping and destination normalization all run
-    # before mistune sees the text, so each has to honor the code guard
     for snippet in (
         "`<mailto:admin@onyx.app|admin@onyx.app>`",
         "`<https://onyx.app/docs|onyx.app/docs>`",
@@ -332,7 +320,6 @@ def test_url_link_drops_redundant_label() -> None:
 
 
 def test_link_label_text_is_not_autolinked() -> None:
-    # A nested <...> would terminate the citation link that wraps this title
     title = _clean_markdown_link_text("Runbook for https://onyx.app/docs")
 
     assert "Runbook for https://onyx.app/docs" == title

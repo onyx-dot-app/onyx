@@ -78,7 +78,6 @@ def test_ticket_with_internal_note_grants_agents_only() -> None:
         "acme:group:10",
         "acme:org_agents:20",
     }
-    # The suspended follower and the end users get nothing.
     assert access.external_user_emails == {"agent@acme.com"}
     assert not access.is_public
 
@@ -126,7 +125,6 @@ def test_grants_end_users() -> None:
 def test_has_internal_note() -> None:
     assert not has_internal_note([{"public": True}])
     assert has_internal_note([{"public": True}, {"public": False}])
-    # Missing flags fail closed.
     assert has_internal_note([{}])
 
 
@@ -213,7 +211,6 @@ def test_perm_sync_indexing_uses_the_comments_it_read(
     make_request = MagicMock(side_effect=lambda endpoint, _params: responses[endpoint])
     connector = ZendeskConnector(content_type="tickets", grant_end_users=True)
     set_request_function(monkeypatch, connector, make_request)
-    # The helper drives load_from_checkpoint; point it at the perm-sync path.
     monkeypatch.setattr(
         connector, "load_from_checkpoint", connector.load_from_checkpoint_with_perm_sync
     )
@@ -254,7 +251,6 @@ def test_slim_walks_skip_what_indexing_skips(monkeypatch: pytest.MonkeyPatch) ->
         connector.retrieve_all_slim_docs_perm_sync,
     ):
         assert [doc for batch in walk() for doc in batch] == []
-    # The deleted ticket's comments are never read.
     assert all(
         c.args[0] == "incremental/tickets.json" for c in make_request.call_args_list
     )
@@ -316,7 +312,6 @@ def test_end_users_are_not_granted_by_default(monkeypatch: pytest.MonkeyPatch) -
         doc for batch in connector.retrieve_all_slim_docs_perm_sync() for doc in batch
     ]
 
-    # No comment read, and only agents are granted.
     assert all(
         c.args[0] == "incremental/tickets.json" for c in make_request.call_args_list
     )

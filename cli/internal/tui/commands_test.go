@@ -188,7 +188,6 @@ func TestFormatPickerLabelAlignsDetail(t *testing.T) {
 		}
 	}
 
-	// A long label truncates so its detail stays on the shared column.
 	longRow := pickerItem{label: strings.Repeat("x", 60), detail: "Ollama"}
 	col = pickerDetailCol(append(rows[:len(rows):len(rows)], longRow), avail)
 	got := formatPickerLabel(longRow, avail, col)

@@ -85,8 +85,6 @@ how it gates deploys.`,
 	return cmd
 }
 
-// blockingError reports unignored findings at or above the --fail-on threshold.
-// It exits 1 like any other failure, but logs at error rather than fatal level.
 type blockingError struct {
 	count  int
 	failOn audit.Severity
@@ -96,8 +94,6 @@ func (e *blockingError) Error() string {
 	return fmt.Sprintf("%d finding(s) at or above %s severity must be resolved or suppressed", e.count, e.failOn)
 }
 
-// commandError is a command failure whose text is the exact line logged on
-// exit, so it may start with a capital letter.
 type commandError struct {
 	msg string
 }
@@ -110,7 +106,6 @@ func failf(format string, args ...any) error {
 	return &commandError{msg: fmt.Sprintf(format, args...)}
 }
 
-// exitOnError ends the process when a command body returns an error.
 func exitOnError(err error) {
 	if err == nil {
 		return

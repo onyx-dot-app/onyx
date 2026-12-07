@@ -42,16 +42,13 @@ def test_parser_coverage_fixture() -> None:
     """Real API response that exercises every supported block type."""
     text = _extract_text_from_document(_load_fixture())
 
-    # ordered lists, including nesting
     assert "1. Create a parser fixture." in text
     assert "* This nested list item has bold text." in text
     assert "1. This ordered item is nested twice." in text
 
-    # blockquote keeps non-paragraph children
     assert '> print("quoted code must remain")' in text
     assert "> * A quoted list must also remain." in text
 
-    # GitBook-specific containers
     assert "This callout includes an important parsing warning." in text
     assert 'console.log("tab content");' in text
     assert 'print("tab content")' in text
@@ -59,18 +56,15 @@ def test_parser_coverage_fixture() -> None:
     assert "Column text remains indexed." in text
     assert "This is the second column." in text
 
-    # void blocks with data payloads
     assert "https://www.youtube.com/watch?v=dQw4w9WgXcQ" in text
     assert "E = mc^2" in text
 
-    # image caption and inline links (text and URL)
     assert "A blue placeholder image" in text
     assert (
         "[Download the parser fixture](https://example.com/parser-fixture.pdf)" in text
     )
     assert "[documentation link](https://example.com/docs)" in text
 
-    # table with a text fragment cell
     assert "| Fixture card | Target |" in text
     assert "A card description" in text
 
@@ -258,7 +252,6 @@ def test_page_description_prepended_once() -> None:
     assert text.startswith("A short description\n\nbody text")
     assert text.count("A short description") == 1
 
-    # no description -> body only, no stray separator
     client.get_page_content.return_value = _document([_paragraph("body text")])
     bare = _convert_page_to_document(client, "space1", {"id": "page2", "title": "T"})
     assert bare.sections[0].text is not None

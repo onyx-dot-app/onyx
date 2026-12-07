@@ -167,7 +167,6 @@ def run_targeted_reindex(
             log.info("Job already terminal, dropping task")
             return
 
-        # 1. transition synthetic IndexAttempts + job to IN_PROGRESS.
         attempts = get_index_attempts_for_targeted_reindex_job(
             db_session, targeted_reindex_job_id
         )
@@ -177,15 +176,12 @@ def run_targeted_reindex(
         job.status = IndexingStatus.IN_PROGRESS
         db_session.commit()
         tenant_id = get_current_tenant_id()
-        # Keeps check_for_indexing, which runs the stale-job validator,
-        # scheduled for this tenant while the job is open.
         maybe_mark_tenant_active(tenant_id, caller="targeted_reindex")
 
         resolved_count = 0
         still_failing_count = 0
         runtime_skipped = 0
         try:
-            # 2. group targets by cc_pair (the unit of connector invocation).
             target_rows = get_targets_for_job(db_session, targeted_reindex_job_id)
             by_cc_pair = group_targets_by_cc_pair(target_rows)
 
@@ -204,13 +200,9 @@ def run_targeted_reindex(
             failed_keys: set[tuple[int, str]] = set()
             pair_ends: dict[int, _PairEnd] = {}
             for cc_pair_id, cc_targets in by_cc_pair.items():
-                # The stale-job validator can fail the job while a pair runs.
-                # Index no more pairs after that.
                 db_session.refresh(job, ["status"])
                 if job.status.is_terminal():
                     break
-                # A Cancel stops the pairs not yet fetched. One that arrives
-                # while a pair runs ends that pair's attempts CANCELED after it.
                 if cc_pair_id in _canceled_pair_ids(db_session, attempts):
                     continue
                 try:
@@ -245,7 +237,6 @@ def run_targeted_reindex(
                         cc_pair_id,
                     )
 
-            # Do not overwrite a job that the stale-job validator failed.
             job = get_targeted_reindex_job(
                 db_session, targeted_reindex_job_id, for_update=True
             )
@@ -253,18 +244,12 @@ def run_targeted_reindex(
                 db_session.rollback()
                 return
 
-            # 4. resolution tracking: clear error rows only for the
-            #    (cc_pair, doc) pairs that actually landed. Errors
-            #    whose target failed to land stay open so the admin can
-            #    retry.
             retry_attempt_ids = get_retry_attempt_ids_by_cc_pair(
                 db_session, targeted_reindex_job_id
             )
             resolved_count, summary = resolve_failure_derived_targets(
                 db_session, targeted_reindex_job_id, landed_keys, retry_attempt_ids
             )
-            # A landed document closes every open error it has on the pair as a
-            # retry, including those an earlier retry filed.
             for cc_pair_id in by_cc_pair:
                 landed_doc_ids = [
                     doc_id for pair_id, doc_id in landed_keys if pair_id == cc_pair_id
@@ -282,8 +267,6 @@ def run_targeted_reindex(
             still_failing_count = len(failed_keys)
             total_attempted = len(target_rows)
 
-            # 5. terminal state and the errors of documents that failed
-            # again on the synthetic IndexAttempts, committed with the job.
             now = datetime.datetime.now(datetime.timezone.utc)
             _end_attempts__no_commit(db_session, attempts, pair_ends, now)
 
@@ -305,15 +288,6 @@ def run_targeted_reindex(
 
             db_session.commit()
         except Exception:
-            # Recover from any mid-task failure: roll back uncommitted
-            # work, then mark the job + synthetic IndexAttempts FAILED so
-            # the FE poll surfaces the failure instead of waiting on a
-            # row stuck in IN_PROGRESS forever.
-            #
-            # The cleanup itself is wrapped so a secondary failure (e.g.
-            # connection reset during the FAILED-state commit) does not
-            # mask the original exception: we always re-raise the root
-            # cause so celery records the right error.
             log.exception("Targeted reindex task failed; marking job FAILED")
             try:
                 db_session.rollback()

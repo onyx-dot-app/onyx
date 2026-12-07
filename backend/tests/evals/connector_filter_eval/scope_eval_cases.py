@@ -34,15 +34,10 @@ ZENDESK = DocumentSource.ZENDESK
 
 class ScopeEvalCase(BaseModel):
     name: str
-    # Reporting bucket: "unscoped" | "false-positive" | "combined" |
-    # "backoff" | "multi-turn".
     category: str
-    # User-side turns, oldest first; the last one is the current user query.
     user_turns: list[str]
     connected_sources: list[DocumentSource]
-    # This cycle's search queries.
     current_queries: list[str]
-    # Earlier cycles of this same user turn (queries + sources searched).
     previous_cycles: list[SearchCycle] = Field(default_factory=list)
     # Exact scope the flow must return; None == unscoped (search everything).
     expected: set[DocumentSource] | None
@@ -105,7 +100,6 @@ SCOPE_EVAL_CASES: list[ScopeEvalCase] = [
     # --- FALSE-POSITIVE TRAPS: a CONNECTED source is named, but as the topic
     # --- of the question, not as where to look. Must stay unscoped. --------
     ScopeEvalCase(
-        # Taken from a real user query.
         name="connector-as-topic-not-directive",
         category="false-positive",
         user_turns=[
@@ -151,7 +145,6 @@ SCOPE_EVAL_CASES: list[ScopeEvalCase] = [
         current_queries=["Slack retention policy private channels"],
         expected=None,
     ),
-    # --- COMBINED: named set held, every cycle -------------------------------
     ScopeEvalCase(
         name="single-named-source",
         category="combined",
@@ -161,7 +154,6 @@ SCOPE_EVAL_CASES: list[ScopeEvalCase] = [
         expected={CONFLUENCE},
     ),
     ScopeEvalCase(
-        # One source is where to look, the other is only the subject.
         name="where-source-with-subject-source",
         category="combined",
         user_turns=["Search Confluence for our policy on sending emails from Gmail."],
@@ -213,7 +205,6 @@ SCOPE_EVAL_CASES: list[ScopeEvalCase] = [
         current_queries=["launch announcement"],
         expected={SLACK},
     ),
-    # --- BACKOFF: one source per cycle; advance, re-search, exhaust ----------
     ScopeEvalCase(
         name="backoff-first-cycle-picks-first-source",
         category="backoff",
@@ -290,7 +281,6 @@ SCOPE_EVAL_CASES: list[ScopeEvalCase] = [
         current_queries=["reset customer 2FA"],
         expected={ZENDESK},
     ),
-    # --- MULTI-TURN: directives carrying (or not) across turns ---------------
     ScopeEvalCase(
         name="single-source-persists-across-followup",
         category="multi-turn",

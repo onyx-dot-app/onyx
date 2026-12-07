@@ -221,10 +221,8 @@ def test_onyx_login_uses_and_refreshes_login_token(
         assert render_headers(integration.header_template, resolved.secret) == {
             "Authorization": "Bearer login-token"
         }
-        # No row: onyx_login stores nothing.
         assert get_connection(db_session, integration.id, user.id) is None
 
-        # Near expiry: refreshed with no web request.
         account.expires_at = now + 10
         db_session.commit()
         name = integration.name
@@ -258,7 +256,6 @@ def test_onyx_login_uses_and_refreshes_login_token(
         assert refresh_call.await_count == 1
         assert resolved.secret is not None
         assert resolved.secret.access_token == "refreshed-login"
-        # The refresh does not commit the work of the caller.
         db_session.rollback()
         assert integration.name == name
         db_session.refresh(account)
@@ -289,8 +286,6 @@ def test_onyx_login_reports_the_expiry_of_the_refreshed_token(
             db_session, user, expires_at=now + 10, refresh_token="login-refresh"
         )
         new_expiry = now + int(timedelta(hours=1).total_seconds())
-        # The user of a request comes from the auth session, so its login
-        # account keeps the old expiry after the refresh.
         with get_session_with_current_tenant() as auth_session:
             request_user = auth_session.get(User, user.id)
             assert request_user is not None
@@ -395,7 +390,6 @@ def test_onyx_login_account_deleted_during_the_lock_wait_needs_reconnect(
     user = make_test_user("onyx_login_deleted")
     try:
         now = int(datetime.now(timezone.utc).timestamp())
-        # Near expiry, but not expired: the old token would still pass.
         _add_login_account(
             db_session, user, expires_at=now + 30, refresh_token="login-refresh"
         )

@@ -48,7 +48,6 @@ async def authorization_request_accepted(authorization_url: str) -> bool | None:
         async with (
             asyncio.timeout(AUTHORIZATION_CHECK_TIMEOUT_SECONDS),
             mcp_ssrf_httpx_client_factory() as client,
-            # Only the status matters, so the page body is never read.
             client.stream("GET", authorization_url, follow_redirects=False) as response,
         ):
             status_code = response.status_code
@@ -57,7 +56,6 @@ async def authorization_request_accepted(authorization_url: str) -> bool | None:
         return None
     if status_code == httpx.codes.TOO_MANY_REQUESTS:
         return None
-    # 5xx counts too: Sentry and Canva answer 500 for an unreadable document.
     return status_code < 400
 
 
@@ -87,7 +85,6 @@ async def _discover_oauth_capabilities(
     saw_server_error = False
     async with mcp_ssrf_httpx_client_factory(timeout=httpx.Timeout(5)) as client:
         if challenge_url is None:
-            # An SSE endpoint can keep a GET body open forever.
             async with client.stream("GET", server_url) as response:
                 challenge_url = extract_resource_metadata_from_www_auth(response)
         auth_server_url: str | None = None

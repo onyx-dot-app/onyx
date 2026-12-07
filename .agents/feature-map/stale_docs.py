@@ -76,16 +76,13 @@ from check_feature_map import (
     resolve_token,
 )
 
-# Changes here never alter what a map document states.
 _IGNORED_PREFIXES = (".agents/", "backend/tests/", "web/tests/", "mobile/e2e/")
 _IGNORED_MARKERS = ("/tests/", "/__tests__/", ".test.", ".spec.")
-# Files with no behaviour of their own.
 _NO_BEHAVIOUR = re.compile(
     r"(^|/)(py\.typed|\.gitkeep|\.keep|(LICEN[CS]E|NOTICE|COPYING)[^/]*)$"
 )
 _JUDGMENT = ".agents/feature-map/README.md#editing-judgment"
 _PR_DEFAULT_BASE = "origin/main"
-# `--pr` names at most this many documents, so the list stays short enough to read.
 MAX_PR_DOCUMENTS = 15
 
 
@@ -122,8 +119,6 @@ class Reminder:
     """(place, section, matched by symbol) for each cited section or key."""
 
 
-# --- changed symbols -------------------------------------------------------
-
 _PY_DEF = re.compile(r"^(\s*)(?:async\s+def|def|class)\s+([A-Za-z_]\w*)")
 _PY_ASSIGN = re.compile(r"^(\s*)([A-Za-z_]\w*)\s*(?::[^=]*)?=(?!=)")
 _TS_DEF = re.compile(
@@ -131,12 +126,10 @@ _TS_DEF = re.compile(
     r"(?:async\s+)?(?:function\*?|class|interface|type|enum|const|let|var)\s+"
     r"([A-Za-z_$][\w$]*)"
 )
-# A method whose signature ends on this line with `{`, or continues on later lines.
 _TS_METHOD = re.compile(
     r"^(\s+)(?:(?:public|private|protected|static|readonly|async|override|get|set)"
     r"\s+)*([A-Za-z_$][\w$]*)\s*(?:<[^>]*>)?\((?:.*\)\s*(?::[^{]*)?\{|[^)]*)\s*$"
 )
-# The value of a local `const` or `let` that names a function.
 _TS_FUNCTION_VALUE = re.compile(
     r"=\s*(?:async\s+)?(?:function\b|\(|[A-Za-z_$][\w$]*\s*=>|useCallback\s*\()"
 )
@@ -151,9 +144,6 @@ _LANGUAGES = {
     ".jsx": "typescript",
     ".mjs": "typescript",
 }
-# A path or `path:symbol` token in a fenced block, such as a diagram.
-# Parentheses stay in a token so a route group such as `(app)/` survives; the
-# path reader drops unbalanced ones. The words between parentheses count too.
 _FENCE_TOKEN = re.compile(r"[\w./():-]+")
 _FENCE_WORD = re.compile(r"[\w./:-]+")
 _BACKTICK = re.compile(r"(?<!\\)`")
@@ -164,7 +154,6 @@ def _definition(line: str, language: str, parent: str | None) -> tuple[int, str]
     """(indent, name) when the line opens a definition."""
     if language == "python":
         match = _PY_DEF.match(line)
-        # A module constant or a class attribute, such as a model column.
         if match is None and parent in (None, "class"):
             match = _PY_ASSIGN.match(line)
     else:
@@ -175,7 +164,7 @@ def _definition(line: str, language: str, parent: str | None) -> tuple[int, str]
             and line.split()[0] in ("const", "let", "var")
             and not _TS_FUNCTION_VALUE.search(line, match.end())
         ):
-            match = None  # A local variable that is not a function.
+            match = None
         if match is None and parent == "class":
             match = _TS_METHOD.match(line)
             if match and match.group(2) in _TS_KEYWORDS:
@@ -230,7 +219,6 @@ def _python_spans(
         elif not in_function and (names := _assigned_names(child)):
             yield from ((prefix + name, child.lineno, end) for name in names)
         else:
-            # A block such as `if` or `try`: its definitions keep the scope.
             yield from _python_spans(child, prefix, in_function)
 
 
@@ -246,7 +234,7 @@ def enclosing_names(text: str, wanted: set[int], language: str) -> set[str]:
         try:
             tree = ast.parse(text)
         except (SyntaxError, ValueError):
-            pass  # Text that does not parse uses the line patterns below.
+            pass
         else:
             return {
                 name
@@ -259,11 +247,9 @@ def enclosing_names(text: str, wanted: set[int], language: str) -> set[str]:
 def _names_by_indent(lines: list[str], wanted: set[int], language: str) -> set[str]:
     """`enclosing_names` from line patterns and indentation."""
     comment = "#" if language == "python" else "//"
-    stack: list[tuple[int, str, str]] = []  # (indent, name, kind)
+    stack: list[tuple[int, str, str]] = []
     found: set[str] = set()
     decorated = False
-    # A line inside a multiline template literal is text, not code: it keeps the
-    # enclosing definition open whatever its indent.
     in_template = False
     for number, line in enumerate(lines, start=1):
         body = line.lstrip()
@@ -271,7 +257,6 @@ def _names_by_indent(lines: list[str], wanted: set[int], language: str) -> set[s
             pass
         elif body and not body.startswith((comment, "*", "/*")):
             indent = len(line) - len(body)
-            # A closing bracket at the indent of its opener stays inside it.
             closing = body[0] in ")]}"
             while stack and (
                 stack[-1][0] > indent or (stack[-1][0] == indent and not closing)
@@ -308,7 +293,6 @@ def _hunk_lines(diff: str) -> tuple[set[int], set[int]]:
             (match.group(1), match.group(2), old),
             (match.group(3), match.group(4), new),
         ):
-            # An empty side (a pure insertion or deletion) touches no line there.
             first, size = int(start), int(1 if count is None else count)
             lines.update(range(first, first + size))
     return old, new
@@ -395,7 +379,7 @@ def changed_symbols(
             return None
         old_text = _old_text(repo_root, ref, path)
         if old_text is None:
-            return None  # A new file.
+            return None
         diff = _run_git(repo_root, "diff", "-U0", ref, "--", path)
         if diff.returncode != 0:
             return None
@@ -429,9 +413,6 @@ def symbol_matches(symbol: str, names: Iterable[str]) -> bool:
     return any(name == symbol or name.endswith("." + symbol) for name in names)
 
 
-# --- ownership and citations -----------------------------------------------
-
-
 def _has_code(text: str) -> bool:
     return any(
         line.strip() and not line.lstrip().startswith("#") for line in text.splitlines()
@@ -450,7 +431,6 @@ def is_ignored(
         return True
     if _NO_BEHAVIOUR.search(path):
         return True
-    # A package marker: an `__init__.py` with no code before or after the change.
     if Path(path).name == "__init__.py":
         file = repo_root / path
         new = file.read_text(errors="ignore") if file.is_file() else ""
@@ -552,7 +532,6 @@ def _add_place(reminder: Reminder, citation: Citation, by_symbol: bool) -> Remin
     if citation.place in known:
         if not by_symbol:
             return reminder
-        # A symbol match outranks an earlier file match of the same place.
         kept = tuple(p for p in reminder.places if p[0] != citation.place)
         return replace(reminder, places=kept + (place,))
     return replace(reminder, places=reminder.places + (place,))
@@ -592,7 +571,6 @@ def find(
         if is_ignored(path, repo_root, ref, start_blob):
             continue
         owner = owner_of(path, owned)
-        # A deleted file needs no row.
         if owner is None and (repo_root / path).is_file():
             result.unmapped.append(path)
         elif owner is not None and not owner.components:
@@ -610,20 +588,16 @@ def find(
                 if symbol_matches(citation.symbol, symbols.changed):
                     by_symbol = True
                 elif symbol_matches(citation.symbol, symbols.defined):
-                    continue  # The parser found the symbol; the change is outside it.
+                    continue
             current = found.get(citation.doc.rel, Reminder(citation.doc))
             found[citation.doc.rel] = _add_place(current, citation, by_symbol)
     kept = [
         r for rel, r in sorted(found.items()) if include_updated or rel not in updated
     ]
-    # Documents with symbol matches first: they are the most likely to need an edit.
     result.reminders.extend(
         sorted(kept, key=lambda r: not any(by_symbol for _, _, by_symbol in r.places))
     )
     return result
-
-
-# --- output ----------------------------------------------------------------
 
 
 def branch_growth(repo_root: Path, base: str | None, scope: str) -> dict[str, int]:
@@ -631,7 +605,6 @@ def branch_growth(repo_root: Path, base: str | None, scope: str) -> dict[str, in
     if base is None:
         return {}
     result = _run_git(repo_root, "diff", "-M", "--numstat", "-z", base, "--", scope)
-    # -z gives `added\tdeleted\tpath`, or `added\tdeleted\t` then old and new path.
     entries = iter(result.stdout.split("\0"))
     growth: dict[str, int] = {}
     for entry in entries:
@@ -654,7 +627,6 @@ def format_reminder(
     head = f"- {reminder.doc.name} ({repo_rel}; {size} lines"
     head += f", {growth:+d} on this branch" if growth else ""
     head += "; edited in this PR)" if edited else ")"
-    # Symbol matches first: they are the most likely to need an edit.
     places = sorted(reminder.places, key=lambda p: not p[2])
     by_section: dict[str, list[str]] = {}
     for place, section, _ in places:
@@ -709,8 +681,6 @@ def pr_text(
     map_prefix = map_dir.relative_to(repo_root).as_posix() + "/"
     edited = {p.removeprefix(map_prefix) for p in changed if p.startswith(map_prefix)}
     findings = find(changed, map_dir, repo_root, fork, include_updated=True)
-    # Documents the PR edited first: they hold the claims the PR wrote. Ownership
-    # alone asks for no recheck, so the list leaves it out.
     cited = sorted(
         (replace(r, owned=()) for r in findings.reminders if r.places),
         key=lambda r: r.doc.rel not in edited,
@@ -801,8 +771,6 @@ def reminder_text(
         findings = _filter_session(findings, _already_reminded(session)[1])
     cited = [r for r in findings.reminders if r.places]
     if not cited and not findings.unmapped:
-        # Ownership or a Not-mapped reason is context for a brief, not a reason to
-        # stop the agent.
         return ""
     if session:
         _record_session(findings, session)

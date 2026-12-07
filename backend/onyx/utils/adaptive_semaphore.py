@@ -29,7 +29,6 @@ class AdaptiveSemaphore:
         self._decrease_cooldown = decrease_cooldown_seconds
         self._in_flight = 0
         self._in_slow_start = True
-        # The clock can start below the cooldown, so 0 could hide the first cut.
         self._last_decrease = float("-inf")
         self._waiters: deque[tuple[asyncio.AbstractEventLoop, asyncio.Future[None]]] = (
             deque()
@@ -57,7 +56,7 @@ class AdaptiveSemaphore:
             with self._lock:
                 try:
                     self._waiters.remove((loop, future))
-                except ValueError:  # already granted
+                except ValueError:
                     if future.done() and not future.cancelled():
                         self._release_locked()
             raise
@@ -91,7 +90,7 @@ class AdaptiveSemaphore:
             self._in_flight += 1
             try:
                 loop.call_soon_threadsafe(self._grant_on_waiter_loop, future)
-            except RuntimeError:  # the waiter's loop is closed
+            except RuntimeError:
                 self._in_flight -= 1
 
     def _grant_on_waiter_loop(self, future: asyncio.Future[None]) -> None:

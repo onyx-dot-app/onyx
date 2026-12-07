@@ -40,8 +40,6 @@ ZOOM_HANDSHAKE_TIMEOUT_SECONDS = 10.0
 ZOOM_CLOSE_DRAIN_SECONDS = 3.0
 # Teardown after a cancelled or failed transcribe must not outlive the session cap.
 ZOOM_CLOSE_TIMEOUT_SECONDS: float = 10.0
-# Zoom limits concurrent Scribe sessions per account, so Onyx admits sessions
-# locally and caps their duration. The cap stays under the Redis member TTL.
 ZOOM_VOICE_SESSION_MAX_SECONDS: int = 10 * 60
 ZOOM_VOICE_SESSION_TENANT_LIMIT: int = 16
 ZOOM_VOICE_SESSION_USER_LIMIT: int = 2
@@ -159,8 +157,6 @@ class ZoomStreamingTranscriber(StreamingTranscriberProtocol):
         ws_base = _http_to_ws_url(self.api_base.rstrip("/"))
         token = build_zoom_scribe_jwt(self.api_key, self.api_secret)
         try:
-            # Bound TCP, TLS and the upgrade too; aiohttp's default network
-            # timeout is far longer than a voice connection should wait.
             self._ws = await asyncio.wait_for(
                 self._session.ws_connect(
                     f"{ws_base}{ZOOM_SCRIBE_LIVE_PATH}",
@@ -224,7 +220,6 @@ class ZoomStreamingTranscriber(StreamingTranscriberProtocol):
                     await self._signal_error("Zoom Scribe stream failed.")
                     break
             else:
-                # The socket ended without a close frame or session.closed.
                 if not self._closed and not self._error_signaled:
                     await self._signal_error("Zoom Scribe closed the stream.")
         except asyncio.CancelledError:
@@ -286,8 +281,6 @@ class ZoomStreamingTranscriber(StreamingTranscriberProtocol):
             return True
         if msg_type == ZoomScribeMessageType.SESSION_CLOSED:
             if not self._closed and not self._error_signaled:
-                # Only the client ends a session normally; a server-initiated
-                # close cuts the recording short.
                 await self._signal_error("Zoom Scribe closed the stream.")
             self._close_event.set()
             return True
@@ -350,14 +343,10 @@ class ZoomStreamingTranscriber(StreamingTranscriberProtocol):
             if not self._ws:
                 return self._accumulated_transcript
             if self._ws.closed:
-                # Zoom dropped the socket before the client asked to close, so
-                # the recording is cut short even if no close frame arrived.
                 if not self._error_signaled:
                     await self._signal_error("Zoom Scribe closed the stream.")
                 return self._accumulated_transcript
             try:
-                # The resampler holds back the samples that read past the last
-                # input sample, so the tail only exists after a flush.
                 self._buffer.extend(self._resampler.flush())
                 if self._buffer:
                     await self._ws.send_bytes(bytes(self._buffer))
@@ -367,13 +356,9 @@ class ZoomStreamingTranscriber(StreamingTranscriberProtocol):
                     self._close_event.wait(), timeout=ZOOM_CLOSE_DRAIN_SECONDS
                 )
             except asyncio.TimeoutError:
-                # Zoom never confirmed the session, so the audio it still held
-                # may be missing from the transcript.
                 logger.warning("Timed out waiting for Zoom Scribe session close.")
                 await self._signal_error("Zoom Scribe stream failed.")
             except Exception:
-                # Zoom never finalized the in-flight audio, so the caller must
-                # not treat the partial transcript as a successful result.
                 logger.warning(
                     "Zoom Scribe session close request failed", exc_info=True
                 )
@@ -459,7 +444,6 @@ class ZoomVoiceProvider(VoiceProviderInterface):
                 )
                 closed = True
                 if transcriber.failed:
-                    # A partial transcript is not a successful result.
                     raise RuntimeError("Zoom Scribe stream failed.")
                 return transcript
             finally:

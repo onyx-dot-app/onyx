@@ -84,7 +84,6 @@ def test_matching_site_is_valid(
         db_session,
         admin,
         oauth_credential,
-        # Other config keys are ignored.
         {"wiki_base": _AUTHORIZED_SITE, "is_cloud": True, "space": "ENG"},
     )
 
@@ -188,7 +187,6 @@ def test_a_new_account_is_checked_as_its_owners_draft(
     db_session: Session, users: tuple[User, User]
 ) -> None:
     admin, other = users
-    # Typed values as a save takes them: an access token binds to no site.
     values = {"confluence_access_token": "fake_token"}
     config = {"wiki_base": _AUTHORIZED_SITE, "is_cloud": True}
 
@@ -215,7 +213,6 @@ def test_a_new_account_is_checked_as_its_owners_draft(
         assert draft.is_draft and not draft.admin_public
         assert draft.user_id == admin.id
 
-        # The same draft again: by id with values, and by id alone.
         assert check_values(admin, first.credential_id).credential_id == draft.id
         assert _check(db_session, admin, draft, config) == (
             CredentialBindingCheckResponse(field_errors={}, rejection=None)

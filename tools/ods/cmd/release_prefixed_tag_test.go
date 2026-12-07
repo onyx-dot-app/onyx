@@ -1,16 +1,5 @@
 package cmd
 
-// Command states for the prefixed-tag releases (cli, ods, opal, tf-provider).
-// Origin holds the release tags; the work clone has never fetched them, so a
-// correct next version proves the targeted tag fetch.
-//
-//	P1 each target, --bump or --version      -> next tag on origin at HEAD      TestReleasePrefixedTag_pushesNextTag
-//	P2 --dry-run                             -> no tag locally or on origin     TestReleasePrefixedTag_dryRunCreatesNothing
-//	P3 no origin remote                      -> local tags used, push fails,
-//	                                            local tag rolled back           TestReleasePrefixedTag_pushFailureRollsBackLocalTag
-//	P4 --verify with a failing pre-push hook -> push fails, tag rolled back     TestReleasePrefixedTag_verifyRunsPrePushHook
-//	P5 bad flags, no tags, existing tag      -> error, nothing created          TestReleasePrefixedTag_refusals
-
 import (
 	"io"
 	"strings"
@@ -25,8 +14,6 @@ type gitrelTagRepo struct {
 	Head   string
 }
 
-// gitrelSetupTagRepo publishes main and pushes tags to origin only, then
-// chdirs into the work clone.
 func gitrelSetupTagRepo(t *testing.T, originTags ...string) gitrelTagRepo {
 	t.Helper()
 	origin, work := gittest.InitOriginAndWork(t)
@@ -64,10 +51,8 @@ func TestReleasePrefixedTag_pushesNextTag(t *testing.T) {
 			cmd.SetOut(io.Discard)
 			cmd.SetErr(io.Discard)
 
-			// Under test.
 			err := cmd.Execute()
 
-			// Postcondition.
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
@@ -79,13 +64,10 @@ func TestReleasePrefixedTag_pushesNextTag(t *testing.T) {
 }
 
 func TestReleasePrefixedTag_dryRunCreatesNothing(t *testing.T) {
-	// Precondition.
 	repo := gitrelSetupTagRepo(t, "opal/v1.0.0")
 
-	// Under test.
 	err := opalRelease.run(&prefixedTagOptions{Bump: "patch", DryRun: true})
 
-	// Postcondition.
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -95,7 +77,6 @@ func TestReleasePrefixedTag_dryRunCreatesNothing(t *testing.T) {
 }
 
 func TestReleasePrefixedTag_pushFailureRollsBackLocalTag(t *testing.T) {
-	// Precondition: no origin, so the fetch warns and the push fails.
 	work := t.TempDir()
 	gittest.Git(t, work, "init", "--quiet", "-b", "main")
 	gittest.Git(t, work, "config", "user.email", "test@test.com")
@@ -107,10 +88,8 @@ func TestReleasePrefixedTag_pushFailureRollsBackLocalTag(t *testing.T) {
 	gittest.Git(t, work, "tag", "cli/v1.0.0")
 	t.Chdir(work)
 
-	// Under test.
 	err := cliRelease.run(&prefixedTagOptions{Bump: "patch", Yes: true})
 
-	// Postcondition: the version came from the local tag.
 	if err == nil || !strings.HasPrefix(err.Error(), "Failed to push tag cli/v1.0.1: ") {
 		t.Fatalf("expected a push failure for cli/v1.0.1, got %v", err)
 	}
@@ -120,14 +99,11 @@ func TestReleasePrefixedTag_pushFailureRollsBackLocalTag(t *testing.T) {
 }
 
 func TestReleasePrefixedTag_verifyRunsPrePushHook(t *testing.T) {
-	// Precondition.
 	repo := gitrelSetupTagRepo(t, "ods/v1.0.0")
 	gitrelHooks(t, repo.Work, map[string]string{"pre-push": "#!/bin/sh\nexit 1\n"})
 
-	// Under test.
 	err := odsRelease.run(&prefixedTagOptions{Bump: "patch", Yes: true, Verify: true})
 
-	// Postcondition.
 	if err == nil || !strings.HasPrefix(err.Error(), "Failed to push tag ods/v1.0.1: ") {
 		t.Fatalf("expected the hook to fail the push, got %v", err)
 	}
@@ -168,13 +144,10 @@ func TestReleasePrefixedTag_refusals(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			// Precondition.
 			repo := gitrelSetupTagRepo(t, c.tags...)
 
-			// Under test.
 			err := tfProviderRelease.run(&c.opts)
 
-			// Postcondition.
 			if err == nil || err.Error() != c.wantErr {
 				t.Fatalf("expected %q, got %v", c.wantErr, err)
 			}

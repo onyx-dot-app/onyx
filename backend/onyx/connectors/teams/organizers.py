@@ -38,20 +38,10 @@ from onyx.utils.threadpool_concurrency import drain
 
 logger = setup_logger()
 
-# Graph lists per organizer and a listing costs the same with or without
-# content, so a tenant is walked several organizers at a time. Eight measured 7
-# times faster with no throttling, sixteen only 9 with slower calls.
 ORGANIZER_WORKERS = 8
-# Organizers a step takes off the checkpoint. The workers drain them from a
-# queue, so a slow organizer holds back only its own worker, and a resumed
-# attempt repeats at most one batch.
 ORGANIZER_BATCH = 32
 
-# A page of organizers rides in the indexing checkpoint, so pages stay small.
 USER_PAGE_SIZE = 100
-# Only a user with a Teams plan can organize a meeting, and a tenant can hold
-# thousands of accounts without one. Graph filters on assigned plans only as an
-# advanced query, which is a count and this header on every page.
 ADVANCED_QUERY = {"ConsistencyLevel": "eventual"}
 ORGANIZER_SELECT = "$select=id,userPrincipalName,mail,displayName"
 ORGANIZERS_URL = (
@@ -114,9 +104,6 @@ def fetch_organizer_page(
 def _resolve_organizers(
     graph_client: GraphClient, principal_names: list[str]
 ) -> list[Organizer]:
-    # Eager on purpose: every configured name is resolved even when the caller
-    # wants one, so a misspelled name fails at setup and not at index time. A
-    # name goes into an OData string literal, so its apostrophes double.
     return [
         Organizer.from_graph(
             get_json_with_retry(
@@ -145,10 +132,7 @@ def organizer_expert(organizer: Organizer) -> list[BasicExpertInfo]:
 class OrganizerSource(abc.ABC):
     """One content type Graph lists per meeting organizer."""
 
-    # The form option that turns the source on, for setup messages.
     option: str
-    # What every document id of the source starts with, so the connector can
-    # tell its documents from a thread's bare id.
     document_id_prefix: str
 
     @abc.abstractmethod
@@ -185,8 +169,6 @@ class OrganizerStage:
         self._session = session
         self._principal_names = principal_names
         self._sources = sources
-        # A saved page url Graph rejects recovers once per attempt, or a token
-        # it always rejects would list the first page for ever.
         self._restarted_listing = False
 
     def validate(self) -> None:
@@ -228,7 +210,6 @@ class OrganizerStage:
                 graph_client, self._principal_names, page_url
             )
         except requests.HTTPError as e:
-            # Graph answers a skip token it no longer honors with 400 or 410.
             if (
                 page_url is None
                 or self._restarted_listing

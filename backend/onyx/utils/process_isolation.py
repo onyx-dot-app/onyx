@@ -66,7 +66,6 @@ def run_in_isolated_process(
             timeout=timeout,
         )
     except subprocess.TimeoutExpired:
-        # run() has already killed and reaped the child by the time this raises.
         raise IsolatedProcessTimeout(timeout)
     except OSError as e:
         raise IsolatedProcessError(f"could not start isolated process: {e}") from e
@@ -78,7 +77,6 @@ def run_in_isolated_process(
             f"isolated process exited with code {result.returncode}"
         )
 
-    # Trusted input: our own child's result, not external data.
     status, value = pickle.loads(result.stdout)  # noqa: S301
     if status == STATUS_OK:
         return value

@@ -42,9 +42,7 @@ def test_connector_deletion(
 
     is_ee = os.environ.get("RUN_EE_TESTS", "").lower() == "true"
 
-    # Creating an admin user (first user created is automatically an admin)
     admin_user: DATestUser = UserManager.create(name="admin_user")
-    # create api key with admin scope so it can hit the ingestion API
     admin_group = UserGroupManager.get_default(
         user_performing_action=admin_user, name="Admin"
     )
@@ -53,7 +51,6 @@ def test_connector_deletion(
         group_ids=[admin_group.id],
     )
 
-    # create connectors
     cc_pair_1 = CCPairManager.create_from_scratch(
         source=DocumentSource.INGESTION_API,
         user_performing_action=admin_user,
@@ -63,7 +60,6 @@ def test_connector_deletion(
         user_performing_action=admin_user,
     )
 
-    # seed documents
     cc_pair_1.documents = DocumentManager.seed_dummy_docs(
         cc_pair=cc_pair_1,
         num_docs=NUM_DOCS,
@@ -75,7 +71,6 @@ def test_connector_deletion(
         api_key=api_key,
     )
 
-    # create document sets
     doc_set_1 = DocumentSetManager.create(
         name="Test Document Set 1",
         cc_pair_ids=[cc_pair_1.id],
@@ -87,13 +82,11 @@ def test_connector_deletion(
         user_performing_action=admin_user,
     )
 
-    # wait for document sets to be synced
     DocumentSetManager.wait_for_sync(user_performing_action=admin_user)
 
     print("Document sets created and synced")
 
     if is_ee:
-        # create user groups
         user_group_1 = UserGroupManager.create(
             cc_pair_ids=[cc_pair_1.id],
             user_performing_action=admin_user,
@@ -104,7 +97,6 @@ def test_connector_deletion(
         )
         UserGroupManager.wait_for_sync(user_performing_action=admin_user)
 
-    # inject a finished index attempt and index attempt error (exercises foreign key errors)
     with Session(get_sqlalchemy_engine()) as db_session:
         primary_search_settings = get_current_search_settings(db_session)
         new_attempt = IndexAttempt(
@@ -130,7 +122,6 @@ def test_connector_deletion(
             db_session=db_session,
         )
 
-    # delete connector 1
     CCPairManager.pause_cc_pair(
         cc_pair=cc_pair_1,
         user_performing_action=admin_user,
@@ -140,7 +131,6 @@ def test_connector_deletion(
         user_performing_action=admin_user,
     )
 
-    # inject an index attempt and index attempt error (exercises foreign key errors)
     with Session(get_sqlalchemy_engine()) as db_session:
         attempt_id = create_index_attempt(
             connector_credential_pair_id=cc_pair_1.id,
@@ -161,7 +151,6 @@ def test_connector_deletion(
             db_session=db_session,
         )
 
-    # Update local records to match the database for later comparison
     doc_set_1.cc_pair_ids = []
     doc_set_2.cc_pair_ids = [cc_pair_2.id]
     cc_pair_1.groups = []
@@ -176,7 +165,6 @@ def test_connector_deletion(
         cc_pair_id=cc_pair_1.id, user_performing_action=admin_user
     )
 
-    # validate documents in the document index
     DocumentManager.verify(
         document_index_client=document_index_client,
         cc_pair=cc_pair_1,
@@ -201,13 +189,11 @@ def test_connector_deletion(
         verify_deleted=False,
     )
 
-    # check that only connector 1 is deleted
     CCPairManager.verify(
         cc_pair=cc_pair_2,
         user_performing_action=admin_user,
     )
 
-    # validate document sets
     DocumentSetManager.verify(
         document_set=doc_set_1,
         user_performing_action=admin_user,
@@ -223,7 +209,6 @@ def test_connector_deletion(
             cc_pair_2.id
         ]
 
-        # validate user groups
         UserGroupManager.verify(
             user_group=user_group_1,  # ty: ignore[possibly-unresolved-reference]
             user_performing_action=admin_user,
@@ -246,9 +231,7 @@ def test_connector_deletion_for_overlapping_connectors(
 
     is_ee = os.environ.get("RUN_EE_TESTS", "").lower() == "true"
 
-    # Creating an admin user (first user created is automatically an admin)
     admin_user: DATestUser = UserManager.create(name="admin_user")
-    # create api key with admin scope so it can hit the ingestion API
     admin_group = UserGroupManager.get_default(
         user_performing_action=admin_user, name="Admin"
     )
@@ -257,7 +240,6 @@ def test_connector_deletion_for_overlapping_connectors(
         group_ids=[admin_group.id],
     )
 
-    # create connectors
     cc_pair_1 = CCPairManager.create_from_scratch(
         source=DocumentSource.INGESTION_API,
         user_performing_action=admin_user,
@@ -279,8 +261,6 @@ def test_connector_deletion_for_overlapping_connectors(
         api_key=api_key,
     )
 
-    # verify the indexed document exists and that it is not in any document sets
-    # or groups
     DocumentManager.verify(
         document_index_client=document_index_client,
         cc_pair=cc_pair_1,
@@ -296,7 +276,6 @@ def test_connector_deletion_for_overlapping_connectors(
         doc_creating_user=admin_user,
     )
 
-    # create document set
     doc_set_1 = DocumentSetManager.create(
         name="Test Document Set 1",
         cc_pair_ids=[cc_pair_1.id],
@@ -309,7 +288,6 @@ def test_connector_deletion_for_overlapping_connectors(
 
     print("Document set 1 created and synced")
 
-    # verify the indexed document is in the document set
     DocumentManager.verify(
         document_index_client=document_index_client,
         cc_pair=cc_pair_1,
@@ -323,7 +301,6 @@ def test_connector_deletion_for_overlapping_connectors(
     )
 
     if is_ee:
-        # create a user group and attach it to connector 1
         user_group_1 = UserGroupManager.create(
             name="Test User Group 1",
             cc_pair_ids=[cc_pair_1.id],
@@ -337,7 +314,6 @@ def test_connector_deletion_for_overlapping_connectors(
 
         print("User group 1 created and synced")
 
-        # create a user group and attach it to connector 2
         user_group_2 = UserGroupManager.create(
             name="Test User Group 2",
             cc_pair_ids=[cc_pair_2.id],
@@ -351,7 +327,6 @@ def test_connector_deletion_for_overlapping_connectors(
 
         print("User group 2 created and synced")
 
-        # verify the indexed document is in the user group
         DocumentManager.verify(
             document_index_client=document_index_client,
             cc_pair=cc_pair_1,
@@ -365,7 +340,6 @@ def test_connector_deletion_for_overlapping_connectors(
             doc_creating_user=admin_user,
         )
 
-    # delete connector 1
     CCPairManager.pause_cc_pair(
         cc_pair=cc_pair_1,
         user_performing_action=admin_user,
@@ -375,15 +349,12 @@ def test_connector_deletion_for_overlapping_connectors(
         user_performing_action=admin_user,
     )
 
-    # wait for deletion to finish
     CCPairManager.wait_for_deletion_completion(
         cc_pair_id=cc_pair_1.id, user_performing_action=admin_user
     )
 
     print("Connector 1 deleted")
 
-    # check that only connector 1 is deleted
-    # TODO: check for the CC pair rather than the connector once the refactor is done
     CCPairManager.verify(
         cc_pair=cc_pair_1,
         verify_deleted=True,
@@ -394,8 +365,6 @@ def test_connector_deletion_for_overlapping_connectors(
         user_performing_action=admin_user,
     )
 
-    # verify the document is not in any document sets
-    # verify the document is only in user group 2
     group_names_expected = []
     if is_ee:
         group_names_expected = [

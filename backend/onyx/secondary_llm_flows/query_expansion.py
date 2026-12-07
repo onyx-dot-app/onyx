@@ -97,7 +97,6 @@ def semantic_query_rephrase(
     if not history:
         raise ValueError("History cannot be empty for query rephrasing")
 
-    # Find the last user message in the history
     last_user_message_idx = None
     for i in range(len(history) - 1, -1, -1):
         if history[i].message_type == MessageType.USER:
@@ -107,28 +106,23 @@ def semantic_query_rephrase(
     if last_user_message_idx is None:
         raise ValueError("History must contain at least one user message")
 
-    # Extract the last user query
     user_query = history[last_user_message_idx].message
 
-    # Build additional context section
     additional_context = _build_additional_context(user_info, memories)
 
     current_datetime_str = get_current_llm_day_time(
         include_day_of_week=True, full_sentence=False
     )
 
-    # Build system message with current date
     system_msg = SystemMessage(
         content=SEMANTIC_QUERY_REPHRASE_SYSTEM_PROMPT.format(
             current_date=current_datetime_str
         )
     )
 
-    # Convert chat history to message format (excluding the last user message and everything after it)
     messages: list[Message] = [system_msg]
     messages.extend(_build_message_history(history[:last_user_message_idx]))
 
-    # Add the last message as the user prompt with instructions
     final_user_msg = UserMessage(
         content=SEMANTIC_QUERY_REPHRASE_USER_PROMPT.format(
             additional_context=additional_context, user_query=user_query
@@ -146,8 +140,6 @@ def semantic_query_rephrase(
     final_query = response.text
 
     if not final_query:
-        # It's ok if some other queries fail, this one is likely the best one
-        # It also can't fail in parsing so we should be able to guarantee a valid query here.
         raise RuntimeError("LLM failed to generate a rephrased query")
 
     return final_query
@@ -180,7 +172,6 @@ def keyword_query_expansion(
     if not history:
         raise ValueError("History cannot be empty for keyword query expansion")
 
-    # Find the last user message in the history
     last_user_message_idx = None
     for i in range(len(history) - 1, -1, -1):
         if history[i].message_type == MessageType.USER:
@@ -190,26 +181,21 @@ def keyword_query_expansion(
     if last_user_message_idx is None:
         raise ValueError("History must contain at least one user message")
 
-    # Extract the last user query
     user_query = history[last_user_message_idx].message
 
-    # Build additional context section
     additional_context = _build_additional_context(user_info, memories)
 
     current_datetime_str = get_current_llm_day_time(
         include_day_of_week=True, full_sentence=False
     )
 
-    # Build system message with current date
     system_msg = SystemMessage(
         content=KEYWORD_REPHRASE_SYSTEM_PROMPT.format(current_date=current_datetime_str)
     )
 
-    # Convert chat history to message format (excluding the last user message and everything after it)
     messages: list[Message] = [system_msg]
     messages.extend(_build_message_history(history[:last_user_message_idx]))
 
-    # Add the last message as the user prompt with instructions
     final_user_msg = UserMessage(
         content=KEYWORD_REPHRASE_USER_PROMPT.format(
             additional_context=additional_context, user_query=user_query
@@ -226,7 +212,6 @@ def keyword_query_expansion(
     )
     content = response.text
 
-    # Parse the response - each line is a separate keyword query
     if not content:
         return []
 

@@ -23,10 +23,6 @@ import (
 
 const testID = "11111111-1111-4111-8111-111111111111"
 
-// fakeHost puts fake systemd-run, systemctl and jailer scripts first in PATH.
-// The jailer starts a sleep (the "VM") and writes pidFile as its PID file.
-// systemctl logs its calls, kills the sleep on "kill", and fails while the
-// file "fail" exists.
 type fakeHost struct {
 	dir string
 	l   *Launcher
@@ -74,7 +70,6 @@ func (h *fakeHost) systemctlCalls(t *testing.T) []string {
 	return strings.Fields(strings.ReplaceAll(strings.TrimSpace(string(raw)), " ", "_"))
 }
 
-// vmAlive reports whether the fake VM still runs (a zombie counts as gone).
 func (h *fakeHost) vmAlive(t *testing.T) bool {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(h.dir, "vm.pid"))
@@ -159,7 +154,6 @@ func TestKillCanBeRetried(t *testing.T) {
 	if err := os.MkdirAll(chroot, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	// No watcher yet: the first Kill times out waiting for the exit.
 	p := &Proc{ID: testID, pid: vm.Process.Pid, pidfd: pidfd, done: make(chan struct{}), l: h.l}
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()

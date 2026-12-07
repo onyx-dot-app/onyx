@@ -154,11 +154,6 @@ def _search_selection_model() -> Generator[MagicMock, None, None]:
         yield resolve
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
 def _make_request(**kwargs: Any) -> SendMessageRequest:
     defaults: dict[str, Any] = {
         "message": "hello",
@@ -182,11 +177,6 @@ def _first_from_stream(req: SendMessageRequest, overrides: list[LLMOverride]) ->
 
     gen = handle_multi_model_stream(req, user, overrides)
     return next(gen)
-
-
-# ---------------------------------------------------------------------------
-# handle_multi_model_stream — validation
-# ---------------------------------------------------------------------------
 
 
 class TestRunMultiModelStreamValidation:
@@ -247,12 +237,7 @@ class TestRunMultiModelStreamValidation:
                     f"2 overrides should pass validation, got StreamingError: {result2.error}"
                 )
         except Exception:
-            pass  # Any non-validation error means validation passed
-
-
-# ---------------------------------------------------------------------------
-# set_preferred_response — validation (mocked db)
-# ---------------------------------------------------------------------------
+            pass
 
 
 class TestSetPreferredResponseValidation:
@@ -269,7 +254,7 @@ class TestSetPreferredResponseValidation:
         """Cannot set preferred response on a non-USER message."""
         db = MagicMock()
         user_msg = MagicMock()
-        user_msg.message_type = MessageType.ASSISTANT  # wrong type
+        user_msg.message_type = MessageType.ASSISTANT
 
         db.get.return_value = user_msg
 
@@ -286,7 +271,6 @@ class TestSetPreferredResponseValidation:
             chat_session=ChatSession(spawned_by_message_id=None),
         )
 
-        # First call returns user_msg, second call (for assistant) returns None
         db.get.side_effect = [user_msg, None]
 
         with pytest.raises(ValueError, match="not found"):
@@ -364,11 +348,6 @@ class TestSetPreferredResponseValidation:
         db.commit.assert_called_once_with()
 
 
-# ---------------------------------------------------------------------------
-# LLMOverride — display_name field
-# ---------------------------------------------------------------------------
-
-
 class TestLLMOverrideDisplayName:
     def test_display_name_defaults_none(self) -> None:
         override = LLMOverride(model_provider="openai", model_version="gpt-4")
@@ -390,11 +369,6 @@ class TestLLMOverrideDisplayName:
         )
         d = override.model_dump()
         assert d["display_name"] == "Claude Opus"
-
-
-# ---------------------------------------------------------------------------
-# Chat turn delivery
-# ---------------------------------------------------------------------------
 
 
 def _make_setup(n_models: int = 1) -> MagicMock:
@@ -702,7 +676,6 @@ class TestRunModels:
         assert dispatched.kwargs["retry_resume"] is (message is None)
         [published] = [p for p in packets if isinstance(p, StreamingError)]
         if message is not None:
-            # The stream shows the failure that the response is saved with.
             assert (
                 published.error,
                 published.error_code,
@@ -803,7 +776,6 @@ class TestRunModels:
         [root] = restored
         [feature] = built
         assert root.feature is feature
-        # The saved response records the calls of the tools the root offers.
         [response] = responses
         assert response.tool_ids == {
             tool.name: tool.id for tool in feature.application_tools
@@ -879,7 +851,6 @@ class TestRunModels:
         """Multi-model path: packets from model 0 get index=0, model 1 gets index=1."""
 
         def emit_one(**kwargs: Any) -> None:
-            # _model_idx is set by _run_model based on position in setup.responses
             emitter = kwargs["emitter"]
             emitter.emit(
                 Packet(
@@ -1325,8 +1296,6 @@ class TestRunModels:
         completion_called = threading.Event()
 
         def emit_and_return_immediately(**kwargs: Any) -> None:
-            # Emit one packet so the drain loop has something to yield, then return
-            # immediately — no blocking.  The worker will be done in microseconds.
             kwargs["emitter"].emit(
                 Packet(
                     placement=Placement(turn_index=0),
@@ -1481,8 +1450,6 @@ class TestRunModels:
         buffered = "".join(
             call.args[0] for call in stream_buffer.append_line.call_args_list
         )
-        # Both packets reached the buffer — including the one emitted after the
-        # client was gone.
         assert buffered.count("reasoning_start") == 2
 
     def test_stop_preserves_failed_and_cancelled_model_snapshots(self) -> None:
@@ -2874,7 +2841,6 @@ def test_stop_after_suspension_retains_root_cancellation_and_saves_once(
             "onyx.chat.execution.ChatRunStore",
             side_effect=lambda **kwargs: MagicMock(
                 has_owned_work=False,
-                # The run waits for a person's answer that is not an approval.
                 may_park=lambda _run: False,
                 bind=lambda *_args, **_kwargs: coordinator.view(
                     store=kwargs["root_response"],
@@ -3599,14 +3565,12 @@ def test_execution_deadline_cancels_work_but_waits_for_preparation_to_drain(
             assert not chat_workers[0].done()
             assert not outcome.done()
             release.set()
-            # The response run starts past its deadline, so it ends at once.
             response = outcome.result(timeout=5).response
             assert response.cancelled
             assert response.response is not None
             assert response.response.failure is not None
             assert response.response.failure.kind == RunFailureKind.DEADLINE
             _wait_for_chat_workers(chat_workers)
-            # The run reports its own deadline; the turn adds no second stop.
             assert _stop_reasons(list(turn.delivery.reader)) == ["timed_out"]
         finally:
             release.set()
@@ -3637,7 +3601,6 @@ def test_preparation_that_outlives_the_deadline_ends_the_turn_as_timed_out(
         _auto_filters: bool,
         **_kwargs: object,
     ) -> tuple[Agent, ChatFeature]:
-        # Preparation that never starts a run, e.g. a slow tool server.
         stopped = threading.Event()
         with cancellation.on_cancel(stopped.set):
             assert stopped.wait(5)
@@ -3685,7 +3648,6 @@ def test_a_run_that_ends_at_the_deadline_but_saves_past_the_backstop_stops_once(
     )
 
     def slow_save(*_args: object, **_kwargs: object) -> None:
-        # The run already sent its stop; its save outlives the backstop.
         time.sleep(0.5)
 
     with (

@@ -38,8 +38,6 @@ class EmptyLLMResponseError(ClassifiedLLMError):
         self.model = model
 
 
-# LiteLLM maps these native policy blocks to content_filter, but gateways may
-# forward the provider value unchanged.
 _REFUSAL_FINISH_REASONS = {
     "BLOCKLIST",
     "CONTENT_BLOCKED",
@@ -72,9 +70,6 @@ def build_empty_llm_response_error(
     model = llm.config.model_name
     finish_reason = message.stop_reason
 
-    # A refusal/content-filter stop is a deliberate model decision (HTTP 200
-    # with no content), not a transport failure — retrying the same request
-    # against the same model will not help.
     if finish_reason in _REFUSAL_FINISH_REASONS:
         model_suggestion = (
             " (e.g. Claude Opus 4.8)" if provider == LlmProviderNames.ANTHROPIC else ""
@@ -94,9 +89,6 @@ def build_empty_llm_response_error(
             finish_reason=finish_reason,
         )
 
-    # OpenAI quota exhaustion has reached us as a streamed "stop" with zero content.
-    # When the stream is completely empty and there is no reasoning/tool output, surface
-    # the likely account-level cause instead of a generic tool-calling error.
     if (
         not message.thinking
         and provider == LlmProviderNames.OPENAI

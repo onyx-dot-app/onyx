@@ -4,12 +4,10 @@ import {
   replaceFencedCodeBlocks,
 } from "@/lib/timeline/chat/message/codeUtils";
 
-// Private-use characters: no math or markdown rewrite matches them.
 const PLACEHOLDER_OPEN = "\uE000";
 const PLACEHOLDER_CLOSE = "\uE001";
 const PLACEHOLDER_REGEX = /\uE000(\d+)\uE001/g;
 const LIST_ITEM_REGEX = /^[ \t]*([-*+]|\d{1,9}[.)])[ \t]+\S/;
-// A whole line that a kept span (e.g. a fenced block) replaced.
 const KEPT_LINE_REGEX = /^\uE000\d+\uE001$/;
 const HEADING_REGEX = /^ {0,3}#{1,6}(?:[ \t]|$)/;
 const QUOTE_PREFIX_REGEX = /^(?: {0,3}> ?)+/;
@@ -38,15 +36,11 @@ function replaceIndentedCode(
   const out: string[] = [];
   let block: string[] | null = null;
   let blockIndent = 0;
-  // The content column of the open list item, 0 outside a list.
   let listColumn = 0;
-  // Whether the previous line can be continued as a paragraph.
   let inParagraph = false;
-  // The block quote depth of the previous line.
   let quoteDepth = 0;
   const flush = () => {
     if (block === null) return;
-    // Trailing blank lines belong after the block.
     const trailing: string[] = [];
     while (block.length > 0 && (block[block.length - 1] ?? "").trim() === "") {
       trailing.unshift(block.pop() ?? "");
@@ -58,8 +52,6 @@ function replaceIndentedCode(
     const prefix = QUOTE_PREFIX_REGEX.exec(line)?.[0] ?? "";
     const rest = line.slice(prefix.length);
     const blank = rest.trim() === "";
-    // A deeper quote opens a new container: no paragraph or list to continue.
-    // A shallower line can still continue the quote's paragraph lazily.
     const depth = prefix.split(">").length - 1;
     if (depth > quoteDepth) {
       inParagraph = false;
@@ -84,14 +76,11 @@ function replaceIndentedCode(
       blockIndent = listColumn + 4;
       continue;
     }
-    // A kept block (a fence's placeholder) is a block of its own.
     if (KEPT_LINE_REGEX.test(rest.trim())) {
       out.push(line);
       inParagraph = false;
       continue;
     }
-    // A list item can interrupt a paragraph only as a bullet or an ordered
-    // list starting at 1.
     const marker = LIST_ITEM_REGEX.exec(rest);
     const opensList =
       marker !== null &&
@@ -127,13 +116,11 @@ export function prepareAnswerMarkdown(content: string): string {
   };
   let text = replaceFencedCodeBlocks(content, keep);
   text = replaceIndentedCode(text, keep);
-  // A code span opens at the start of a backtick run, never inside one.
   text = text.replace(/(?<!`)(`+)(?!`)[\s\S]*?[^`]\1(?!`)/g, keep);
   text = text.replace(/\$\$[\s\S]+?\$\$/g, keep);
 
   text = preprocessLaTeX(escapeIncompleteBlockMath(text));
 
-  // A kept span can hold another (e.g. inline code inside math).
   for (let pass = 0; pass < 3 && PLACEHOLDER_REGEX.test(text); pass++) {
     PLACEHOLDER_REGEX.lastIndex = 0;
     text = text.replace(

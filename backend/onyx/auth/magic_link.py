@@ -32,10 +32,7 @@ from shared_configs.configs import MULTI_TENANT
 
 logger = setup_logger()
 
-# The web sends the person to their SSO provider for this error detail.
 MAGIC_LINK_USE_SSO_CODE = "MAGIC_LINK_USE_SSO"
-# The address typed to confirm a link opened elsewhere was not the one it went
-# to. The link is used up, so the web offers a new one.
 MAGIC_LINK_WRONG_EMAIL_CODE = "MAGIC_LINK_WRONG_EMAIL"
 
 # Holds a secret that ties a link to the browser that asked for it. Without
@@ -43,7 +40,6 @@ MAGIC_LINK_WRONG_EMAIL_CODE = "MAGIC_LINK_WRONG_EMAIL"
 # account. Opened elsewhere, the link asks for the address it was sent to.
 MAGIC_LINK_BROWSER_COOKIE = "onyx_magic_link_browser"
 
-# One email per address in this window, whoever asks.
 MAGIC_LINK_RESEND_SECONDS = 60
 _SEND_KEY_PREFIX = "magic_link_send:"
 
@@ -52,16 +48,11 @@ class MagicLinkRecord(BaseModel):
     """What a click on the link signs in, and where it lands."""
 
     email: str
-    # Playground: the person chose "start a new team" although a team from
-    # their domain has a running trial. Rides the token the way the signed
-    # OAuth state carries it for Google sign-in.
     start_new_team: bool = False
     next_url: str | None = None
     referral_source: str | None = None
     # SHA-256 of the secret in the requesting browser's cookie.
     browser_hash: str | None = None
-    # The holder already proved the link: a token the redeem route returned to
-    # that same page, never mailed. A record with neither needs the address.
     proven: bool = False
 
 
@@ -171,6 +162,5 @@ def _parse_record(raw: bytes | None) -> MagicLinkRecord | None:
     try:
         return MagicLinkRecord.model_validate_json(raw)
     except ValidationError as exc:
-        # The type only: the record holds the address.
         logger.error("Malformed magic link record (%s); rejecting", type(exc).__name__)
         return None

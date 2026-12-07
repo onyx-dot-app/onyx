@@ -39,7 +39,6 @@ class DynamicTenantScheduler(PersistentScheduler):
         )
         self._last_reload = self.app.now() - self._reload_interval
 
-        # Let the parent class handle store initialization
         self.setup_schedule()
         task_logger.info(
             "DynamicTenantScheduler initialized: reload_interval=%s",
@@ -47,12 +46,6 @@ class DynamicTenantScheduler(PersistentScheduler):
         )
 
         self._liveness_probe_path = make_probe_path("liveness", "beat@hostname")
-
-        # do not set the initial schedule here because we don't have db access yet.
-        # do it in beat_init after the db engine is initialized
-
-        # An initial schedule is required ... otherwise, the scheduler will delay
-        # for 5 minutes before calling tick()
 
     def setup_schedule(self) -> None:
         super().setup_schedule()
@@ -85,8 +78,6 @@ class DynamicTenantScheduler(PersistentScheduler):
         new_schedule: dict[str, dict[str, Any]] = {}
 
         if MULTI_TENANT:
-            # cloud tasks are system wide and thus only need to be on the beat schedule
-            # once for all tenants
             get_cloud_tasks_to_schedule = fetch_versioned_implementation(
                 "onyx.background.celery.tasks.beat_schedule",
                 "get_cloud_tasks_to_schedule",
@@ -109,10 +100,6 @@ class DynamicTenantScheduler(PersistentScheduler):
                     cloud_task["options"] = options
                 new_schedule[task_name] = cloud_task
 
-        # regular task beats are multiplied across all tenants
-        # note that currently this just schedules for a single tenant in self hosted
-        # and doesn't do anything in the cloud because it's much more scalable
-        # to schedule a single cloud beat task to dispatch per tenant tasks.
         get_tasks_to_schedule = fetch_versioned_implementation(
             "onyx.background.celery.tasks.beat_schedule", "get_tasks_to_schedule"
         )
@@ -160,10 +147,8 @@ class DynamicTenantScheduler(PersistentScheduler):
         tenant_ids = get_all_tenant_ids()
         task_logger.debug("Found %s IDs", len(tenant_ids))
 
-        # get current schedule and extract current tenants
         current_schedule = self.schedule.items()
 
-        # get potential new state
         try:
             beat_multiplier = OnyxRuntime.get_beat_multiplier()
         except Exception:
@@ -171,7 +156,6 @@ class DynamicTenantScheduler(PersistentScheduler):
 
         new_schedule = self._generate_schedule(tenant_ids, beat_multiplier)
 
-        # if the schedule or beat multiplier has changed, update
         while True:
             if beat_multiplier != self.last_beat_multiplier:
                 do_update = True
@@ -186,7 +170,6 @@ class DynamicTenantScheduler(PersistentScheduler):
             break
 
         if not do_update:
-            # exit early if nothing changed
             task_logger.info(
                 "_try_updating_schedule - Schedule unchanged: tasks=%s beat_multiplier=%s",
                 len(new_schedule),
@@ -194,7 +177,6 @@ class DynamicTenantScheduler(PersistentScheduler):
             )
             return
 
-        # schedule needs updating
         task_logger.debug(
             "Schedule update required",
             extra={
@@ -203,7 +185,6 @@ class DynamicTenantScheduler(PersistentScheduler):
             },
         )
 
-        # Create schedule entries
         entries = {}
         for name, entry in new_schedule.items():
             entries[name] = self.Entry(
@@ -215,11 +196,9 @@ class DynamicTenantScheduler(PersistentScheduler):
                 kwargs=entry.get("kwargs", {}),
             )
 
-        # Update the schedule using the scheduler's methods
         self.schedule.clear()
         self.schedule.update(entries)
 
-        # Ensure changes are persisted
         self.sync()
 
         task_logger.info(
@@ -253,7 +232,6 @@ def on_beat_init(sender: Any, **kwargs: Any) -> None:
 
     app_base.validate_encryption_configuration_or_exit()
 
-    # Celery beat shouldn't touch the db at all. But just setting a low minimum here.
     SqlEngine.set_app_name(POSTGRES_CELERY_BEAT_APP_NAME)
     SqlEngine.init_engine(pool_size=2, max_overflow=0)
 
@@ -262,7 +240,6 @@ def on_beat_init(sender: Any, **kwargs: Any) -> None:
     path.touch()
     task_logger.info("Readiness signal touched at %s.", path)
 
-    # first time init of the scheduler after db has been init'ed
     scheduler: DynamicTenantScheduler = sender.scheduler
     scheduler._try_updating_schedule()
 

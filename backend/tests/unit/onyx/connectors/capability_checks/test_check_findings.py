@@ -191,5 +191,4 @@ def test_findings_reach_the_draft_state_and_back_from_the_cache() -> None:
     )
     apply_cached_result(state, cached)
     assert state.findings == [_USERS]
-    # Creation writes the pair's report from cached draft results.
     assert cached_check_result(check, cached).findings == [_USERS]

@@ -240,8 +240,6 @@ export class SettingsAppearancePage {
     return this.interfaceFontTitle.evaluate(async (title) => {
       const style = getComputedStyle(title);
       await document.fonts.ready;
-      // Load only the face under test. A fallback in the list, such as a
-      // local() face for a font the machine lacks, would reject the load.
       const face = style.fontFamily.split(",")[0]!.trim();
       await document.fonts.load(
         `${style.fontWeight} ${style.fontSize} ${face}`,

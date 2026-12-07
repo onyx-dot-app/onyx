@@ -112,7 +112,6 @@ async function renderTaskModels(): Promise<void> {
   await screen.findByText("Chat Naming Model");
 }
 
-// Rows render in order: chat naming, then search decision model.
 function taskSelector(row: 0 | 1): HTMLElement {
   const selector = screen.getAllByRole("combobox")[row];
   if (!selector) throw new Error(`Missing task model selector ${row}`);

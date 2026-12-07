@@ -41,7 +41,6 @@ def test_gemini_embedding_2_sends_one_text_per_request() -> None:
 
 
 def test_text_embedding_batches_stay_under_the_token_limit() -> None:
-    # About 2,000 estimated tokens each, so ten fit in 20,000.
     texts = ["x" * 5000] * 25
     assert _sizes(vertex_batches(texts, "text-embedding-005")) == [10, 10, 5]
 
@@ -189,5 +188,4 @@ def test_batch_contents_are_built_only_when_the_batch_is_sent() -> None:
         patch.object(vertex, "VERTEX_SCHEDULER", one_slot),
     ):
         _embed("gemini-embedding-001", ["a", "bb", "ccc"], client)
-    # With one slot, each batch builds its contents just before it is sent.
     assert built_when_sent == [1, 2, 3]

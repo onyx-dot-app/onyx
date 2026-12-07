@@ -1,5 +1,3 @@
-// Types matching backend Pydantic models
-
 export interface DiscordBotConfig {
   configured: boolean;
   created_at: string | null;
@@ -16,7 +14,7 @@ export interface DiscordGuildConfig {
 
 export interface DiscordGuildConfigCreateResponse {
   id: number;
-  registration_key: string; // Shown once!
+  registration_key: string;
 }
 
 export type DiscordChannelType = "text" | "forum";

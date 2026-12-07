@@ -1,5 +1,3 @@
-# Plans the module against a mocked provider, so these run without an Azure
-# subscription or credentials. Run with `terraform test` from the module directory.
 
 mock_provider "azurerm" {}
 
@@ -200,8 +198,6 @@ run "rejects_an_override_for_a_rule_set_that_does_not_exist" {
 run "rejects_a_bot_override_when_bot_protection_is_off" {
   command = plan
 
-  # Without this the override is silently dropped and the rule keeps doing
-  # exactly what the caller meant to change.
   variables {
     enable_bot_protection = false
     managed_rule_overrides = [
@@ -215,7 +211,6 @@ run "rejects_a_bot_override_when_bot_protection_is_off" {
 run "rejects_a_group_from_the_wrong_rule_set" {
   command = plan
 
-  # UnknownBots belongs to the bot manager set, not to OWASP.
   variables {
     managed_rule_overrides = [
       { rule_group_name = "UnknownBots", rule_id = "300700", action = "Log", rule_set_type = "OWASP" },

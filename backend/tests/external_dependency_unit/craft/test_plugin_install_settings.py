@@ -217,7 +217,6 @@ def test_direct_share_gives_available_also_past_a_group_not_available(
     assert _setting(states.get((direct_in_a.id, hidden_company.id))) == AVAILABLE
     assert _setting(states.get((direct_only.id, hidden_company.id))) == AVAILABLE
     assert _setting(states.get((a_only.id, hidden_company.id))) is None
-    # The owner still sees the plugin and can turn it on.
     assert _setting(states.get((owner.id, hidden_company.id))) == AVAILABLE
 
     private = make_skill(db_session, author_user_id=owner.id)
@@ -228,7 +227,6 @@ def test_direct_share_gives_available_also_past_a_group_not_available(
     )
     assert (member_g.id, private.id) in _states(db_session, [member_g], [private])
 
-    # A group row with no permission holds only a setting.
     share_plugin_with_group(db_session, private.id, group_g.id, None, REQUIRED)
     assert not _states(db_session, [member_g], [private])
 
@@ -277,7 +275,6 @@ def test_choices_under_each_setting(
     }
     saved = db_session.get(UserPluginPreference, (user.id, skills[NOT_AVAILABLE].id))
     assert saved is not None and saved.enabled
-    # The saved choice counts again once the plugin is not hidden.
     _set_company_setting(db_session, skills[NOT_AVAILABLE], AVAILABLE)
     assert enabled()[NOT_AVAILABLE]
 
@@ -361,7 +358,6 @@ def test_version_each_kind_of_user_runs(
         state = states[(user.id, skill.id)]
         expected = draft_id if user.id in newest else published_id
         assert state.version_id == expected, user.email
-        # The skills come from the version the user runs.
         assert state.skill_names == (
             (f"{skill.name}-draft",) if user.id in newest else (skill.name,)
         ), user.email
@@ -372,7 +368,6 @@ def test_version_each_kind_of_user_runs(
     assert states[(setting_member.id, skill.id)].installation_policy == DEFAULT
     assert states[(setting_member.id, skill.id)].enabled
 
-    # An empty published pointer means the newest version.
     db_session.execute(
         update(Plugin).where(Plugin.id == skill.id).values(published_version_id=None)
     )
@@ -416,7 +411,6 @@ def test_a_name_clash_after_the_source_prefix_keeps_the_company_copy(
         marketplace_id=personal_marketplace.id,
     )
     own = make_skill(db_session, name=name, author_user_id=user.id)
-    # The personal copy is older, but the company copy comes first.
     set_plugin_created_at(db_session, personal.id, datetime(2025, 1, 1, tzinfo=UTC))
     set_plugin_preferences__no_commit(
         user.id, [company.id, personal.id, own.id], True, db_session
@@ -647,7 +641,6 @@ def _chat_vm_files(user: User, db_session: Session) -> dict[str, bytes]:
     ).files
 
 
-# The enabled value of each setting for each choice ("none": no choice).
 _ENABLED_BY_CHOICE = {
     REQUIRED: {"on": True, "off": True, "none": True},
     DEFAULT: {"on": True, "off": False, "none": True},

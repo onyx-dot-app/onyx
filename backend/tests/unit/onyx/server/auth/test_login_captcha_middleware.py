@@ -191,14 +191,10 @@ def test_health_check_bypass_disabled_when_env_empty_is_fail_closed() -> None:
             ),
         ) as verify_mock,
     ):
-        # Empty client header: hits `if not provided` guard.
         res_empty = client.post(
             "/auth/login",
             headers={"X-Healthcheck-Token": ""},
         )
-        # Non-empty client header: exercises the `if not expected` guard
-        # specifically — confirms an unset server secret never accidentally
-        # matches an arbitrary client-supplied token.
         res_nonempty = client.post(
             "/auth/login",
             headers={"X-Healthcheck-Token": "attacker-guess-12345"},

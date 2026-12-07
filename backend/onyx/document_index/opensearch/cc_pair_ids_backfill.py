@@ -21,15 +21,8 @@ logger = setup_logger()
 class CCPairIdsBackfillProgress(BaseModel):
     search_settings_id: int
     index_name: str
-    # cc-pairs that existed when the backfill started and are not done yet.
-    # None until the first run takes the snapshot. cc-pairs created later get
-    # cc_pair_ids at index time, so they are never added.
     pending_cc_pair_ids: list[int] | None = None
-    # Every cc-pair in the snapshot, for progress reporting. None for progress
-    # stored before this field was added.
     snapshot_cc_pair_ids: list[int] | None = None
-    # Cursor in the first pending cc-pair: every document with an ID <= this
-    # one is done.
     last_document_id: str | None = None
 
     @property
@@ -53,8 +46,6 @@ def load_cc_pair_ids_backfill_progress(
     try:
         progress = CCPairIdsBackfillProgress.model_validate(stored)
     except ValidationError as e:
-        # Progress stored before a field was added does not validate. The
-        # backfill restarts, which only repeats idempotent writes.
         logger.warning(
             "cc_pair_ids backfill: stored progress does not validate, restarting: %s",
             e,

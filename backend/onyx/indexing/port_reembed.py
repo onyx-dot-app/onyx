@@ -69,13 +69,8 @@ CONTEXTUAL_RAG_REEMBED_TRACE_NAME = "contextual_rag_reembed"
 
 
 class ReembedStrategy(enum.Enum):
-    # Only the embedder changed; re-embed the same enriched text (tail swapped).
     MODEL_ONLY = "model_only"
-    # The contextual-RAG enrichment changed; rebuild the text, then re-embed.
     AUGMENTATION = "augmentation"
-    # No setting that shapes the content vector changed (e.g. only the vector
-    # quantization did): the stored vector is what re-embedding would produce,
-    # so copy it.
     COPY_VECTORS = "copy_vectors"
 
 
@@ -142,9 +137,6 @@ VECTOR_NEUTRAL_SEARCH_SETTINGS_COLUMNS: frozenset[str] = frozenset(
         "reclaim_last_error",
         "pending_cc_pair_deletions",
         "vector_quantization",
-        # Multipass adds mini/large chunk embeddings, which OpenSearch does not
-        # store. Large chunks also raise the embed trim limit, so
-        # _stored_vectors_reusable compares large_chunks_enabled.
         "multipass_indexing",
         "enable_contextual_rag",
         "contextual_rag_model_configuration_id",
@@ -242,8 +234,6 @@ def recover_embedding_input(
     if not keyword_metadata:
         return chunk.content
     without_metadata = chunk.content.removesuffix(keyword_metadata)
-    # If nothing was removed, content didn't end with the stored metadata, so
-    # return it unchanged rather than appending a second metadata block.
     if without_metadata == chunk.content:
         return chunk.content
     semantic_tail = rebuild_semantic_tail(chunk)
@@ -275,10 +265,6 @@ def _stored_chunk_to_doc_aware(
         id=chunk.document_id,
         source=DocumentSource(chunk.source_type),
         semantic_identifier=chunk.semantic_identifier,
-        # A stored title of None means the source title was empty, which at index
-        # time produced NO title embedding. Pass "" (not None) so
-        # get_title_for_document_index returns None and reproduces that; passing
-        # None would wrongly fall back to semantic_identifier and add a title vector.
         title=chunk.title if chunk.title is not None else "",
         sections=[],
         metadata={},
@@ -385,9 +371,7 @@ def re_embed_chunks(
         for chunk, embed_input in zip(stored_chunks, embed_inputs, strict=True)
     ]
     embedded = embedder.embed_chunks(doc_aware_chunks)
-    # Pair each stored chunk with its OWN vector by identity, not list position.
     matched = _match_embeddings_by_identity(stored_chunks, embedded)
-    # Whole stored chunk + the new vector; everything else copied through.
     return [
         DocumentChunk(
             **dict(stored),
@@ -415,8 +399,6 @@ def _strip_stored_context(
     if chunk.chunk_context and content.endswith(chunk.chunk_context):
         content = content.removesuffix(chunk.chunk_context)
     if chunk.doc_summary:
-        # The summary starts right after the title prefix, whose separator a
-        # title never contains, so the first separator marks that spot.
         separator_at = content.find(RETURN_SEPARATOR) if chunk.title else -1
         summary_at = separator_at + len(RETURN_SEPARATOR) if separator_at >= 0 else 0
         if content.startswith(chunk.doc_summary, summary_at):
@@ -431,8 +413,6 @@ def _strip_stored_context(
 def _bare_contents(stored_chunks: list[DocumentChunkWithoutVectors]) -> list[str]:
     """Strip every stored chunk back to its original (un-augmented) text via the
     canonical inverse of the indexing-time enrichment."""
-    # Lazy import: opensearch_document_index is a heavy module and only needed on
-    # the AUGMENTATION path; keeps port_reembed's import surface light + cycle-free.
     from onyx.document_index.opensearch.opensearch_document_index import (
         convert_retrieved_opensearch_chunk_to_inference_chunk_uncleaned,
     )
@@ -506,9 +486,6 @@ def _augmentation_reembed(
         for doc_id, pairs in pairs_by_doc.items()
     }
 
-    # Rebuild each chunk from its bare content under FUTURE enrichment settings.
-    # title_prefix + metadata are unchanged by a RAG toggle, so they are restored;
-    # doc_summary/chunk_context start empty and are filled below when RAG is on.
     doc_aware_chunks = [
         DocAwareChunk(
             chunk_id=chunk.chunk_index,
@@ -538,10 +515,8 @@ def _augmentation_reembed(
             raise ValueError(
                 "contextual-RAG-on re-embed requires an LLM + tokenizer in the context"
             )
-        # Lazy import to avoid an import cycle with the indexing pipeline.
         from onyx.indexing.indexing_pipeline import add_contextual_summaries
 
-        # Groups by source_document.id internally, so the mixed-doc input is fine.
         with ensure_trace(
             CONTEXTUAL_RAG_REEMBED_TRACE_NAME,
             content_mode=TraceContentMode.METADATA_ONLY,
@@ -554,7 +529,6 @@ def _augmentation_reembed(
             )
 
     embedded = embedder.embed_chunks(doc_aware_chunks)
-    # Pair each stored chunk with its OWN vector by identity, not list position.
     matched = _match_embeddings_by_identity(stored_chunks, embedded)
 
     results: list[DocumentChunk] = []
@@ -562,7 +536,6 @@ def _augmentation_reembed(
         stored_chunks, doc_aware_chunks, matched, strict=True
     ):
         fields = dict(stored)
-        # The stored (BM25) content, rebuilt under FUTURE enrichment.
         fields["content"] = generate_enriched_content_for_chunk_text(doc_aware)
         fields["doc_summary"] = doc_aware.doc_summary
         fields["chunk_context"] = doc_aware.chunk_context

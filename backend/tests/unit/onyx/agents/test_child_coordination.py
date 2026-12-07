@@ -657,7 +657,6 @@ def test_failed_child_settlement_retains_accepted_partial_output(
         return original_finish(coordination, cancel)
 
     monkeypatch.setattr(RunCoordination, "finish", fail_parent_finish)
-    # Force the settlement failure path instead of suspending for this live child.
     monkeypatch.setattr(RunCoordination, "pending_children", lambda _coordination: [])
     coordinator = AgentCoordinator()
     run = parent.start(max_steps=2, coordinator=coordinator)
@@ -742,7 +741,6 @@ def test_background_child_outlives_parent_and_reports_to_application() -> None:
     try:
         run.result(3)
         assert run.wait_for_idle(3)
-        # The finished parent neither waits for nor cancels its background child.
         assert run.snapshot().child_runs == []
         child_run = coordinator.child_run(spawned[0].run_id, parent.id)
         assert child_run is not None
@@ -1565,7 +1563,6 @@ def test_cold_parent_restores_archived_handled_child_failure() -> None:
         owner = AgentCoordinator()
         run = parent.start(max_steps=3, coordinator=owner)
         try:
-            # An intermediate suspension may wait for the child before asking the question.
             deadline = time.monotonic() + 3
             while True:
                 record = run.wait_until_settled(max(0, deadline - time.monotonic()))
@@ -2070,19 +2067,15 @@ def test_parent_hands_off_after_its_waiting_child_hands_off(
         with pytest.raises(RunNotTransferable, match="must finish or hand off"):
             run.handoff()
         child_saved = child_run.handoff()
-        # The waiting parent observes the released child until it hands off too.
         deadline = time.monotonic() + 10
         while not status_reads and time.monotonic() < deadline:
             time.sleep(0.01)
         assert status_reads
         saved = run.handoff()
-        # The release stops the observer at once; a read in flight can end.
         reads_at_release = len(status_reads)
         time.sleep(20 * agent_coordination.REMOTE_POLL_SECONDS)
         assert len(status_reads) <= reads_at_release + 1
 
-        # The child resumes elsewhere with its answer and finishes; then the
-        # parent resumes in a fresh coordinator and reads the child from storage.
         child_owner = AgentCoordinator()
         for info in owner.registrations():
             child_owner.register(info)

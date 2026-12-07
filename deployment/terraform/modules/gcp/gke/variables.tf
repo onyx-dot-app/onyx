@@ -28,8 +28,6 @@ variable "region" {
   }
 }
 
-# A regional control plane is replicated across three zones and carries an SLA;
-# a zonal one does not. Zonal is cheaper for throwaway clusters only.
 variable "zonal_location" {
   type        = string
   description = "Zone for a zonal cluster, for example \"us-east1-b\". Null builds a regional cluster in region."
@@ -52,8 +50,6 @@ variable "kubernetes_version" {
   }
 }
 
-# UNSPECIFIED is left out: it turns off auto-upgrade, and a cluster that never
-# upgrades ages out of support and is then force-upgraded on Google's schedule.
 variable "release_channel" {
   type        = string
   description = "GKE release channel. REGULAR is the default GKE picks for new clusters."
@@ -71,7 +67,6 @@ variable "deletion_protection" {
   default     = true
 }
 
-# --- Networking --------------------------------------------------------------
 
 variable "network_id" {
   type        = string
@@ -108,8 +103,6 @@ variable "services_range_name" {
   }
 }
 
-# Nodes always reach the control plane privately, so, unlike the Azure module,
-# restricting the public endpoint never cuts the cluster off from itself.
 variable "private_endpoint_enabled" {
   type        = bool
   description = "Serve the API server on its private address only. Reaching it then needs a host inside the network, a VPN or Interconnect."
@@ -130,10 +123,6 @@ variable "master_authorized_networks" {
   }
 }
 
-# Leaving the control plane open has to be something a caller writes down, not
-# something they get by not reading. The rule lives on this variable rather than
-# on the two it reads, because validations that reference each other form a
-# cycle Terraform rejects.
 variable "allow_unrestricted_api_server_access" {
   type        = bool
   description = "Accept a public API server reachable from any address. Only for throwaway clusters; set master_authorized_networks or private_endpoint_enabled instead."
@@ -144,7 +133,6 @@ variable "allow_unrestricted_api_server_access" {
     error_message = "A public API server with no authorized networks is reachable from every address on the internet. Set master_authorized_networks, or private_endpoint_enabled, or allow_unrestricted_api_server_access to record that the exposure is intended."
   }
 
-  # A /0 entry opens the API server as wide as an empty list does.
   validation {
     condition = var.allow_unrestricted_api_server_access || !anytrue([
       for n in var.master_authorized_networks : try(split("/", n.cidr_block)[1] == "0", false)
@@ -153,10 +141,7 @@ variable "allow_unrestricted_api_server_access" {
   }
 }
 
-# --- Node pools --------------------------------------------------------------
 
-# Every key becomes a pool. The key is the pool name prefix, and GKE appends a
-# 26-character suffix so a changed pool can be built before the old one goes.
 variable "node_pools" {
   type = map(object({
     machine_type = optional(string, "n2-standard-8")
@@ -180,9 +165,6 @@ variable "node_pools" {
       max_count    = 5
       disk_size_gb = 100
     }
-    # Onyx runs its document index in the cluster on GCP, because GCP has no
-    # managed OpenSearch. The label and taint match the Azure module so one
-    # set of chart values places the index on either cloud.
     index = {
       machine_type = "n2-highmem-4"
       min_count    = 1
@@ -198,8 +180,6 @@ variable "node_pools" {
     error_message = "node_pools must contain a \"main\" key for system workloads."
   }
 
-  # The key is a name prefix. GKE caps a pool name at 40 characters and the
-  # generated suffix takes 26 of them plus the joining hyphen.
   validation {
     condition     = alltrue([for k in keys(var.node_pools) : can(regex("^[a-z][a-z0-9]{0,12}$", k))])
     error_message = "Node pool keys must be 1-13 characters, start with a lowercase letter, and contain only lowercase letters and digits."
@@ -230,8 +210,6 @@ variable "node_pools" {
     error_message = "Every node_locations entry must be a zone inside region, for example \"us-east1-b\"."
   }
 
-  # kube-dns, metrics-server and the other system pods tolerate no custom
-  # taint, so a tainted main pool leaves them nowhere to run.
   validation {
     condition     = length(try(var.node_pools["main"].taints, [])) == 0
     error_message = "The \"main\" pool carries system workloads, which tolerate no custom taint. Move the workloads that need a taint to a pool of their own."
@@ -244,8 +222,6 @@ variable "index_node_pool_enabled" {
   default     = true
 }
 
-# GKE surges one node at a time by default. Declaring it keeps a stray apply
-# from changing how upgrades behave without anyone asking.
 variable "node_pool_max_surge" {
   type        = number
   description = "Extra nodes GKE may add in each zone while upgrading a pool. On a regional cluster a pool in three zones can surge three times this. The machine family's CPU quota has to cover the pool and that surge."
@@ -307,8 +283,6 @@ variable "gpu_driver_version" {
   }
 }
 
-# Not every zone in a region stocks every GPU. A regional pool asks for a node
-# in each zone it spans, so a zone without the accelerator fails the pool.
 variable "gpu_node_locations" {
   type        = list(string)
   description = "Zones for the GPU pool. Empty uses every zone of the cluster; list only zones that stock gpu_accelerator_type."
@@ -370,10 +344,6 @@ variable "sandbox_node_disk_size_gb" {
   }
 }
 
-# Off by default. GKE taints a gVisor pool sandbox.gke.io/runtime=gvisor, and
-# only pods with runtimeClassName: gvisor tolerate it. The chart's sandbox
-# PodTemplate sets no runtime class, so turning this on without a chart change
-# leaves every sandbox pod pending.
 variable "sandbox_gvisor_enabled" {
   type        = bool
   description = "Run the sandbox pool under GKE Sandbox (gVisor). Needs sandbox pods to set runtimeClassName: gvisor, which the Onyx chart does not do yet."
@@ -390,14 +360,11 @@ variable "craft_sandbox_runtime" {
     error_message = "craft_sandbox_runtime must be \"auto\", \"pod\" or \"firecracker\"."
   }
 
-  # GCP offers nested virtualization on Intel types only. n2d, c2d, t2d and
-  # t2a (AMD and Arm) and e2 have none, and c3d is AMD.
   validation {
     condition     = var.craft_sandbox_runtime != "firecracker" || can(regex("^(n2|c3)-", var.sandbox_node_machine_type))
     error_message = "craft_sandbox_runtime = \"firecracker\" needs an Intel n2 or c3 sandbox_node_machine_type, such as n2-standard-8. Other types have no /dev/kvm; keep craft_sandbox_runtime = \"pod\" on them."
   }
 
-  # A gVisor pool runs pods under its own kernel, which gives them no /dev/kvm.
   validation {
     condition     = var.craft_sandbox_runtime != "firecracker" || !var.sandbox_gvisor_enabled
     error_message = "craft_sandbox_runtime = \"firecracker\" cannot be used with sandbox_gvisor_enabled. Turn one of them off."
@@ -448,11 +415,6 @@ variable "craft_pod_sandbox_node_max_count" {
   }
 }
 
-# --- Workload identity -------------------------------------------------------
-# GKE federates a Kubernetes service account straight to IAM, so by default
-# there is no Google service account to impersonate. The Firecracker runtime
-# adds one, because GCS signed URLs need it. Either way, grant roles to the
-# workload_identity_principal output.
 
 variable "workload_namespace" {
   type        = string

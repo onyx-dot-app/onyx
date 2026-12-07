@@ -13,8 +13,6 @@ import (
 // root of the module it describes.
 const BaselineFile = ".coverage-baseline.yaml"
 
-// baselineHeader is written above a generated Go baseline so a reader of the
-// file knows how it is maintained.
 const baselineHeader = `# Minimum statement coverage per package, in percent.
 #
 # ` + "`ods coverage <suite> --check`" + ` fails when a package drops below its floor,
@@ -135,14 +133,10 @@ func (b *Baseline) Save(path string, kind Kind) error {
 	return nil
 }
 
-// floorPercent rounds a percentage down to a multiple of step. A step of zero
-// or below 0.1 rounds down to one decimal place.
 func floorPercent(percent, step float64) float64 {
 	if step < 0.1 {
 		step = 0.1
 	}
-	// Work in tenths so a step such as 0.1 has no binary rounding error. The
-	// percent itself is not rounded: a floor above it would fail the same run.
 	tenths := math.Round(step * 10)
 	return math.Floor(percent*10/tenths) * tenths / 10
 }

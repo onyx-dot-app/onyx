@@ -5,11 +5,9 @@ import { OnyxLoader, Text } from "@opal/components";
 import { Section } from "@opal/layouts";
 import type { RichStr } from "@opal/types";
 
-// A fast load shows nothing; a slower one shows the loader
 const LOADER_DELAY_MS = 300;
 
 interface FilePreviewLoadingProps {
-  // A line under the loader, read out by screen readers
   status?: string | RichStr;
 }
 

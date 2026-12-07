@@ -1,7 +1,3 @@
-// The approval body for an agent's request to create a scheduled task or to resume a paused one.
-// The server sends a typed payload with kind "scheduled_task_create" or "scheduled_task_resume"; any
-// other payload shows the generic ApprovalPayload. A resume payload describes the task as it will
-// run after the update.
 import {
   SCHEDULE_TOOLS,
   type ScheduleToolKind,
@@ -28,15 +24,10 @@ import SvgNotion from "@/logos/notion";
 import SvgSlack from "@/logos/slack";
 import SvgZendesk from "@/logos/zendesk";
 
-// The meta line stacks at most this many integration logos.
 const MAX_STACKED_LOGOS = 3;
-// The prompt preview shows this many lines. A longer prompt offers Show more.
 const PROMPT_PREVIEW_LINES = 2;
-// The sheet lists scroll past this height.
 const SHEET_LIST_MAX_HEIGHT = 400;
 
-// The built-in values of the backend's ExternalAppType. CUSTOM, a type this app does not know,
-// and an integration with no app show the plug.
 const APP_TYPE_LOGOS: Partial<Record<string, IconFunctionComponent>> = {
   SLACK: SvgSlack,
   GOOGLE_CALENDAR: SvgGoogleCalendar,
@@ -52,13 +43,11 @@ const APP_TYPE_LOGOS: Partial<Record<string, IconFunctionComponent>> = {
 interface ApprovalIntegration {
   id: number;
   name: string;
-  // An uppercase app type, such as "GOOGLE_DRIVE"; null for an integration with no app.
   app_type: string | null;
   needs_sign_in: boolean;
 }
 
 interface ApprovalSkill {
-  // A built-in skill's row id or a custom skill's plugin id; two skills can share a name.
   id: string;
   source: "builtin" | "custom";
   name: string;
@@ -71,9 +60,7 @@ interface ScheduledTaskFields {
   // The server's description of the schedule in the task timezone.
   schedule: string;
   timezone: string;
-  // Up to 3 ISO 8601 UTC instants.
   next_runs: string[];
-  // null when the server could not look them up.
   integrations: ApprovalIntegration[] | null;
   skills: ApprovalSkill[] | null;
 }
@@ -81,7 +68,6 @@ interface ScheduledTaskFields {
 export type ScheduledTaskApproval = ScheduledTaskFields &
   (
     | { kind: "scheduled_task_create" }
-    // The paused task that the agent turns on again.
     | { kind: "scheduled_task_resume"; task_id: string }
   );
 
@@ -117,9 +103,6 @@ function isListOf(
   );
 }
 
-// The payload kind that each built-in task tool asks approval for. The variant needs the server's
-// tool name as well as the payload kind, so that another tool (an MCP tool, say) whose arguments
-// look like a task payload keeps the generic card.
 const APPROVAL_KINDS: Partial<
   Record<ScheduleToolKind, ScheduledTaskApproval["kind"]>
 > = {
@@ -177,7 +160,6 @@ export function scheduledTaskApproval(
   ) {
     return null;
   }
-  // The model and the user write these strings, so they show without bidi controls.
   const task = args as unknown as ScheduledTaskApproval;
   return {
     ...task,
@@ -238,7 +220,6 @@ function SheetRow({
   );
 }
 
-// One part of the meta line: a quiet button that opens its list in a bottom sheet.
 function MetaPart({
   label,
   accessibilityLabel,
@@ -261,7 +242,6 @@ function MetaPart({
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel}
         accessibilityHint={`Shows the ${sheetTitle.toLowerCase()}`}
-        // A real 44pt box, since RN clips a hit slop to the parent's bounds.
         style={{ minHeight: 44 }}
         onPress={() => setOpen(true)}
         className="flex-row items-center gap-4 rounded-04 active:bg-background-tint-02"
@@ -378,11 +358,8 @@ function SkillsPart({ skills }: { skills: ApprovalSkill[] | null }) {
   );
 }
 
-// The task's prompt as a short preview that expands in place.
 export function ScheduledTaskPrompt({ prompt }: { prompt: string }) {
   const [promptExpanded, setPromptExpanded] = useState(false);
-  // The heights of the two-line preview and of the full prompt at the card's width. Layout events
-  // work on every platform, so the preview knows when it cuts the prompt.
   const [previewHeight, setPreviewHeight] = useState(0);
   const [fullHeight, setFullHeight] = useState(0);
   return (
@@ -401,7 +378,6 @@ export function ScheduledTaskPrompt({ prompt }: { prompt: string }) {
         >
           {prompt}
         </Text>
-        {/* An invisible copy with no line limit measures the full prompt. */}
         <Text
           testID="scheduled-task-prompt-measure"
           font="secondary-body"
@@ -433,8 +409,6 @@ export function ScheduledTaskPrompt({ prompt }: { prompt: string }) {
   );
 }
 
-// One quiet line with the integrations and the skills, then any `children` (such as a link).
-// Each part opens its list in a bottom sheet.
 export function ScheduledTaskMeta({
   task,
   children,

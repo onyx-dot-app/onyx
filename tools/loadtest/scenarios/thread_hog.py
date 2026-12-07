@@ -30,7 +30,5 @@ class ThreadHogUser(OnyxChatUser):
         "ONYX_HOG_MODEL", "mock-ttft1000-itl200-len600"
     )
 
-    # Each turn already holds a thread for ~2 min; minimal think time keeps the
-    # thread occupied so concurrency maps directly to pool pressure.
     wait_time = constant(env_float("ONYX_HOG_WAIT_SECONDS", 1.0))
     stream_read_timeout: float = env_float("ONYX_HOG_STREAM_READ_TIMEOUT", 600.0)

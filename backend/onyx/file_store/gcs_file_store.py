@@ -57,8 +57,6 @@ _CLOUD_PLATFORM_SCOPE = "https://www.googleapis.com/auth/cloud-platform"
 
 
 def _is_permission_denied(error: Exception) -> bool:
-    # google-auth reports a failed signBlob call as TransportError with the
-    # HTTP response in the message.
     message = str(error)
     return "403" in message or "PERMISSION_DENIED" in message
 
@@ -86,10 +84,7 @@ class GCSBackedFileStore(PresignableFileStore):
         service_account_key_json: str | None = None,
     ) -> None:
         self._gcs_client: GCSClient | None = None
-        # The credentials that sign URLs, owned here rather than read from the
-        # client.
         self._signing_credentials: GoogleCredentials | None = None
-        # Shared across threads, so the first operations build one client.
         self._client_lock = threading.Lock()
         self._bucket_name = bucket_name
         self._gcs_prefix = gcs_prefix or "onyx-files"
@@ -112,8 +107,6 @@ class GCSBackedFileStore(PresignableFileStore):
             try:
                 from google.cloud import storage
 
-                # Only pass project= when explicitly configured; otherwise let
-                # the client auto-detect from credentials / metadata server.
                 client_kwargs: dict[str, Any] = {}
                 if self._project_id:
                     client_kwargs["project"] = self._project_id
@@ -134,15 +127,12 @@ class GCSBackedFileStore(PresignableFileStore):
                     credentials = service_account.Credentials.from_service_account_info(
                         info
                     )
-                    # Fall back to the project_id embedded in the SA JSON
                     if "project" not in client_kwargs and info.get("project_id"):
                         client_kwargs["project"] = info["project_id"]
                     self._gcs_client = storage.Client(
                         credentials=credentials, **client_kwargs
                     )
                 else:
-                    # ADC: Workload Identity, metadata server, or gcloud CLI.
-                    # Project ID is resolved from the environment automatically.
                     self._gcs_client = storage.Client(**client_kwargs)
 
             except ImportError as e:
@@ -225,7 +215,6 @@ class GCSBackedFileStore(PresignableFileStore):
         object_key = self._get_object_key(file_id)
         blob = bucket.blob(object_key)
 
-        # Read content from IO object
         if hasattr(content, "read"):
             file_content = content.read()
             if hasattr(content, "seek"):
@@ -320,8 +309,6 @@ class GCSBackedFileStore(PresignableFileStore):
     ) -> None:
         with get_session_with_current_tenant_if_none(db_session) as db_session:
             try:
-                # The lock makes a concurrent rename either finish first (the
-                # record is then gone here) or wait until this delete commits.
                 file_record = get_filerecord_by_file_id_for_update(
                     file_id=file_id, db_session=db_session
                 )
@@ -462,14 +449,11 @@ class GCSBackedFileStore(PresignableFileStore):
         credentials = self._get_signing_credentials()
         if isinstance(credentials, Signing):
             return None
-        # Workload Identity and the metadata server give these credentials.
         if not isinstance(credentials, compute_engine.Credentials):
             raise PresignedUrlsNotSupportedError(
                 "GCS signed URLs need service account credentials, not "
                 f"{type(credentials).__name__}"
             )
-        # A refresh also replaces the "default" email with the real one. A
-        # failed refresh is a metadata server problem, so it is raised as is.
         if not credentials.valid:
             credentials.refresh(Request())
         if credentials.token is None:
@@ -495,7 +479,6 @@ class GCSBackedFileStore(PresignableFileStore):
                 expiration=timedelta(seconds=ttl_seconds),
                 method=method,
                 content_type=content_type,
-                # The library adds headers to the dict it gets.
                 headers=dict(headers) if headers is not None else None,
                 service_account_email=signer[0] if signer else None,
                 access_token=signer[1] if signer else None,

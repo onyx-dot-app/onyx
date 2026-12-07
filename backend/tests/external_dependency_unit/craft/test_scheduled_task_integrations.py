@@ -113,7 +113,6 @@ def test_a_task_stores_and_replaces_its_integrations(
     views = _views(db_session, owner, task_id)
     assert views[first.id].enabled is True
     assert views[first.id].action_settings == ActionSettings(actions=allow)
-    # The catalog also has each integration that is on for the owner.
     assert views[second.id].enabled is False
     assert views[second.id].action_settings is None
 
@@ -169,7 +168,6 @@ def test_a_save_keeps_a_link_the_owner_lost_access_to(
 
     integration.installation_policy = PluginInstallationPolicy.NOT_AVAILABLE
     db_session.commit()
-    # The catalog leaves the link out, so the editor saves without it.
     assert integration.id not in _views(db_session, owner, task_id)
     update_scheduled_task(
         db_session=db_session,

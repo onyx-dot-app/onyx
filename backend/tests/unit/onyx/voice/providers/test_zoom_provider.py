@@ -163,7 +163,6 @@ async def test_streaming_handler_raises_on_provider_error() -> None:
             cast(Any, ErrorResultTranscriber()),
         )
 
-    # The route owns the error response and close, so the socket stays open.
     assert websocket.sent_json == []
     assert websocket.close_code is None
 
@@ -309,8 +308,6 @@ async def test_send_audio_keeps_resampler_phase_across_chunks() -> None:
     transcriber._ws = cast(Any, ws)
     transcriber._close_event.set()
 
-    # Chunk sizes that do not divide evenly by the 24-to-16 kHz ratio, so a
-    # per-chunk resampler would restart interpolation at every boundary.
     audio = bytes(range(256)) * 120
     for offset in range(0, len(audio), 2500):
         await transcriber.send_audio(audio[offset : offset + 2500])
@@ -425,7 +422,7 @@ async def test_receive_loop_accumulates_transcription_turns() -> None:
     transcriber = ZoomStreamingTranscriber(api_key="key", api_secret="x" * 32)
     transcriber._ws = cast(Any, ws)
 
-    transcriber._closed = True  # client already requested session.close
+    transcriber._closed = True
     await transcriber._receive_loop()
 
     assert await transcriber.receive_transcript() == zoom.TranscriptResult(
@@ -449,7 +446,7 @@ async def test_receive_loop_ignores_binary_and_unknown_event_types() -> None:
     )
     transcriber = ZoomStreamingTranscriber(api_key="key", api_secret="x" * 32)
     transcriber._ws = cast(Any, ws)
-    transcriber._closed = True  # client already requested session.close
+    transcriber._closed = True
 
     await transcriber._receive_loop()
 
@@ -478,7 +475,7 @@ async def test_receive_loop_fails_on_protocol_violations(raw: str) -> None:
     assert failure is not None
     assert failure.error is not None
     assert await transcriber.receive_transcript() is None
-    assert ws.messages  # loop stopped at the bad frame
+    assert ws.messages
 
 
 @pytest.mark.asyncio
@@ -533,7 +530,7 @@ async def test_receive_loop_logs_nonfatal_errors_and_continues() -> None:
     transcriber = ZoomStreamingTranscriber(api_key="key", api_secret="x" * 32)
     transcriber._ws = cast(Any, ws)
 
-    transcriber._closed = True  # client already requested session.close
+    transcriber._closed = True
     await transcriber._receive_loop()
 
     assert await transcriber.receive_transcript() == zoom.TranscriptResult(
@@ -891,7 +888,6 @@ def test_factory_extracts_key_and_secret_and_uses_fixed_api_base() -> None:
     assert provider.api_secret == "secret"
     assert provider.language == "es-ES"
     assert provider.stt_model == ZOOM_STT_MODEL
-    # The row's api_base is dropped; sessions always target ZOOM_API_BASE.
     assert "api_base" not in vars(provider)
     assert ZoomStreamingTranscriber(api_key="key", api_secret="secret").api_base == (
         ZOOM_API_BASE

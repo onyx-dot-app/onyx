@@ -90,7 +90,6 @@ def _make_api_key(db_session: Session, name: str, owner: User | None) -> ApiKey:
 @pytest.mark.usefixtures("tenant_context")
 def test_paid_features_are_switched_off(db_session: Session) -> None:
     try:
-        # Only one live hook per hook point may exist.
         db_session.execute(update(Hook).values(deleted=True))
         creator = _make_user(db_session, AccountType.STANDARD)
         hook = Hook(
@@ -131,13 +130,10 @@ def test_paid_features_are_switched_off(db_session: Session) -> None:
         db_session.add(scim_token)
         db_session.flush()
         key = _make_api_key(db_session, "downgrade", owner=creator)
-        # Made through the first key, so that key's user owns it.
         nested_key = _make_api_key(db_session, "downgrade-nested", owner=key.user)
-        # The bot creates its key with no owner.
         discord_key = _make_api_key(
             db_session, DISCORD_SERVICE_API_KEY_NAME, owner=None
         )
-        # An admin's key that only shares the bot key's name.
         namesake_key = _make_api_key(
             db_session, DISCORD_SERVICE_API_KEY_NAME, owner=creator
         )
@@ -150,7 +146,6 @@ def test_paid_features_are_switched_off(db_session: Session) -> None:
 
         cleanup = disable_paid_features__no_commit(db_session)
 
-        # The caller deletes the removed users' files after its commit.
         assert photo_file_id in cleanup.file_ids
 
         db_session.expire_all()
@@ -170,15 +165,12 @@ def test_paid_features_are_switched_off(db_session: Session) -> None:
         assert not db_session.scalars(
             select(ApiKey.id).where(ApiKey.id.in_(removed_key_ids))
         ).all()
-        # The Discord bot keeps its service key.
         assert db_session.scalars(
             select(ApiKey.id).where(ApiKey.id == discord_key_id)
         ).all()
-        # The synthetic user behind a key goes with it.
         assert not db_session.scalars(
             select(User.__table__.c.id).where(User.__table__.c.id.in_(removed_user_ids))
         ).all()
-        # Their uploads stay, with no owner.
         assert len(
             db_session.scalars(
                 select(UserFile.id).where(
@@ -192,7 +184,6 @@ def test_paid_features_are_switched_off(db_session: Session) -> None:
 
 @pytest.fixture
 def restore_settings(
-    # Initializes the engine the stores read through.
     db_session: Session,  # noqa: ARG001
 ) -> Generator[None, None, None]:
     """The settings stores commit on their own, so put back what was there.
@@ -239,5 +230,4 @@ def test_branding_is_reset() -> None:
     assert load_analytics_script() is None
     for file_id in logo_ids:
         assert not file_store.has_file(file_id, FileOrigin.OTHER, "image/png")
-    # Nothing left to remove is not an error.
     reset_branding()

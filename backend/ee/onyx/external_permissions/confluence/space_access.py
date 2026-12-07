@@ -32,17 +32,8 @@ def _resolve_anonymous_access(
             space_key=space_key
         )
     except InsufficientPermissionsError:
-        # CONFSERVER-99908: HTTP 500 from the anonymous endpoint means the
-        # bot lacks Confluence/space-admin rights. The main probe in
-        # validate_confluence_perm_sync only checks the bulk endpoint, so
-        # this can pass validation but fail here on every sync. Surface it
-        # loudly instead of silently flagging every space as "no anonymous
-        # access" -- otherwise public spaces would be hidden from users.
         raise
     except Exception as e:
-        # Don't fail the whole sync over an anonymous-permissions hiccup.
-        # The bulk-permissions response covers explicit grants; we only
-        # lose anonymous-access detection on this one space.
         logger.warning(
             "Failed to fetch anonymous space permissions for %s: %s. "
             "Treating as 'no anonymous access' for this run.",
@@ -82,14 +73,6 @@ def _get_server_space_permissions(
         )
         group_names.update(extra_groups)
     else:
-        # It seems that if anonymous access is turned on for the site and space,
-        # then the space is publicly accessible.
-        # For confluence server, we make a group that contains all users
-        # that exist in confluence and then just add that group to the space permissions
-        # if anonymous access is turned on for the site and space or we set is_public = True
-        # if they set the env variable CONFLUENCE_ANONYMOUS_ACCESS_IS_PUBLIC to True so
-        # that we can support confluence server deployments that want anonymous access
-        # to be public (we cant test this because its paywalled)
         is_public = (
             subjects.has_anonymous_entry and CONFLUENCE_ANONYMOUS_ACCESS_IS_PUBLIC
         )
@@ -136,18 +119,14 @@ def _get_cloud_space_permissions(
     for permission in space_permissions:
         subs = permission.get("subjects")
         if subs:
-            # If there are subjects, then there are explicit users or groups with access
             if email := subs.get("user", {}).get("results", [{}])[0].get("email"):
                 user_emails.add(email)
             if group_name := subs.get("group", {}).get("results", [{}])[0].get("name"):
                 group_names.add(group_name)
         else:
-            # If there are no subjects, then the permission is for everyone
             if permission.get("operation", {}).get(
                 "operation"
             ) == "read" and permission.get("anonymousAccess", False):
-                # If the permission specifies read access for anonymous users, then
-                # the space is publicly accessible
                 is_externally_public = True
 
     return ExternalAccess(
@@ -190,20 +169,17 @@ def get_all_space_permissions(
 ) -> dict[str, ExternalAccess]:
     """Get access permissions for all spaces in Confluence."""
     logger.debug("Getting space permissions")
-    # Gets all the spaces in the Confluence instance
     all_space_keys = [
         key
         for space in source_operations.list_spaces(limit=REQUEST_PAGINATION_LIMIT)
         if (key := space.get("key"))
     ]
 
-    # Gets the permissions for each space
     logger.debug("Got %s spaces from confluence", len(all_space_keys))
     space_permissions_by_space_key: dict[str, ExternalAccess] = {}
     for space_key in all_space_keys:
         space_permissions = get_space_permission(source_operations, space_key, is_cloud)
 
-        # Stores the permissions for each space
         space_permissions_by_space_key[space_key] = space_permissions
 
     return space_permissions_by_space_key

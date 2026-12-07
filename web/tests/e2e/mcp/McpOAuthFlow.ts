@@ -102,13 +102,6 @@ function parseSelectorList(
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// Cap every IdP form interaction. Playwright's default action timeout is
-// unbounded, so a field/button that never becomes actionable — e.g. a real Okta
-// org re-rendering its "Sign in" button mid-submit — makes `click()`/`fill()`
-// hang until the whole test times out (observed: a submit click eating the full
-// 300s budget). Bounding each action lets it fail fast so the password-retry
-// loop and Enter-key fallback can recover, and so per-test retries get real
-// budget instead of one long hang.
 const IDP_ACTION_TIMEOUT_MS = Number(
   process.env.MCP_OAUTH_IDP_ACTION_TIMEOUT_MS || 15_000
 );
@@ -154,10 +147,6 @@ export class McpOAuthFlow {
   private isOnIdpHost(url: string): boolean {
     return this.isOnHost(url, this.config.idpHost);
   }
-
-  // ---------------------------------------------------------------------------
-  // Low-level form helpers
-  // ---------------------------------------------------------------------------
 
   private async fillFirstVisible(
     selectors: string[],
@@ -264,10 +253,6 @@ export class McpOAuthFlow {
     this.log(`${context}: url changed=${changed}`);
   }
 
-  // ---------------------------------------------------------------------------
-  // IdP login
-  // ---------------------------------------------------------------------------
-
   async performIdpLogin(): Promise<void> {
     const usernameSelectors = parseSelectorList(
       process.env.MCP_OAUTH_TEST_USERNAME_SELECTOR,
@@ -298,11 +283,6 @@ export class McpOAuthFlow {
     const sawLoginForm = await this.waitForAnySelector(usernameSelectors, {
       timeout: 1000,
     });
-    // The mock OIDC IdP has no login page — /authorize auto-issues a code and
-    // bounces straight back to the app. If no username field appeared and we've
-    // already left the IdP host, there's nothing to drive; return so the caller
-    // proceeds to wait for the OAuth callback instead of timing out on a form
-    // that will never render. The real-IdP path (form present) is unchanged.
     if (!sawLoginForm && !this.isOnIdpHost(this.page.url())) {
       this.log("performIdpLogin: no login form (auto-issued); skipping");
       return;
@@ -330,7 +310,6 @@ export class McpOAuthFlow {
       const clickedSubmit = await this.clickFirstVisible(submitSelectors, {
         optional: true,
       });
-      // A submit can land back on the app; a stray Enter there acts on app controls.
       if (!clickedSubmit && this.isOnIdpHost(this.page.url())) {
         const passwordLocator = this.page
           .locator(passwordSelectorString)
@@ -382,16 +361,11 @@ export class McpOAuthFlow {
       .catch(() => {});
   }
 
-  // ---------------------------------------------------------------------------
-  // Full connect → callback → return-path flow
-  // ---------------------------------------------------------------------------
-
   async completeFlow(options: CompleteFlowOptions): Promise<void> {
     const returnSubstring = options.expectReturnPathContains;
     const matchesReturnPath = (url: string): boolean => {
       if (!this.isOnAppHost(url)) return false;
       if (url.includes(returnSubstring)) return true;
-      // Re-auth flows can land on a chat-session URL instead of agentId URL.
       return (
         returnSubstring.includes("/app?agentId=") &&
         url.includes("/app?chatId=")
@@ -453,9 +427,6 @@ export class McpOAuthFlow {
     };
 
     if (matchesReturnPath(this.page.url())) {
-      // Already on the return path. With no confirmConnected check there is
-      // nothing left to wait for, so a finished round-trip can exit here
-      // instead of waiting out the (now-impossible) IdP redirect.
       if (!options.confirmConnected) {
         return;
       }

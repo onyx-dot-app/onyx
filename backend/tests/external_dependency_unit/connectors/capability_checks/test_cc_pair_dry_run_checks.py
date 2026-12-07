@@ -100,7 +100,6 @@ class _Harness:
         )
         for module in (capability_check_runs, capability_check_tasks, creation, runner):
             monkeypatch.setattr(module, "get_capability_checks", self.checks)
-        # The early return would skip validation entirely.
         monkeypatch.setattr(factory, "INTEGRATION_TESTS_MODE", False)
         monkeypatch.setattr(creation, "CREATION_BLOCKING_BUDGET_SECONDS", 5.0)
         self.report_kwargs: list[dict[str, Any]] = []
@@ -116,7 +115,6 @@ class _Harness:
 
     def checks(self, source: DocumentSource) -> list[CapabilityCheck[Any]]:
         assert source == DocumentSource.SLACK
-        # Like a real source, the channels check runs after sign-in.
         return [
             _FakeCheck(self, _TOKEN),
             _FakeConfigCheck(self, _CHANNELS, depends_on=(_TOKEN,)),
@@ -193,7 +191,6 @@ def test_dry_run_uses_the_proposed_state_and_the_pairs_connector(
     assert started.status == DraftRunStatus.RUNNING
     harness.run_last_task()
 
-    # The proposed config reaches the checks, never the stored one.
     assert harness.configs == [_PROPOSED_CONFIG, _PROPOSED_CONFIG]
     assert harness.report_kwargs[-1]["connector_id"] == slack_pair.connector_id
     assert harness.report_kwargs[-1]["input_type"] == InputType.POLL
@@ -204,7 +201,6 @@ def test_dry_run_uses_the_proposed_state_and_the_pairs_connector(
         _TOKEN: DraftCheckStateKind.PASSED,
         _CHANNELS: DraftCheckStateKind.PASSED,
     }
-    # A dry run writes no report row.
     db_session.expire_all()
     assert (
         get_capability_report_row(
@@ -221,7 +217,6 @@ def test_dry_run_of_an_all_default_config_runs_the_config_checks(
     harness: _Harness,
     slack_pair: ConnectorCredentialPair,
 ) -> None:
-    # {} is a complete Slack config: every field takes its default.
     user_id = admin.id
     started = _dry_run(db_session, slack_pair, admin, config={})
     assert _states(started) == {
@@ -247,7 +242,6 @@ def test_dry_run_results_are_cached_apart_from_create_forms_and_other_pairs(
     slack_pair: ConnectorCredentialPair,
     other_slack_pair: ConnectorCredentialPair,
 ) -> None:
-    # A create-form draft run with the same credential, access type and form.
     start_draft_capability_check_run(
         db_session,
         user=admin,
@@ -261,19 +255,16 @@ def test_dry_run_results_are_cached_apart_from_create_forms_and_other_pairs(
     harness.run_last_task()
     assert harness.runs == [_TOKEN, _CHANNELS]
 
-    # The pair's dry run does not reuse the create-form results.
     harness.send_task.reset_mock()
     _dry_run(db_session, slack_pair, admin)
     harness.run_last_task()
     assert harness.runs == [_TOKEN, _CHANNELS] * 2
 
-    # Another pair with the same proposed credential does not reuse them.
     harness.send_task.reset_mock()
     _dry_run(db_session, other_slack_pair, admin, credential=slack_pair.credential)
     harness.run_last_task()
     assert harness.runs == [_TOKEN, _CHANNELS] * 3
 
-    # The same pair and proposed state reuses its own results.
     harness.send_task.reset_mock()
     cached = _dry_run(db_session, slack_pair, admin)
     assert cached.status == DraftRunStatus.COMPLETED
@@ -296,7 +287,6 @@ def test_a_newer_dry_run_of_the_pair_supersedes_the_earlier(
     first_read = read_draft_run_for_user(first.run_id, user_id)
     assert first_read is not None
     assert first_read.status == DraftRunStatus.SUPERSEDED
-    # The superseded task stops before it runs a check.
     run_draft_capability_checks_task(**first_task_kwargs)
     assert harness.runs == []
 
@@ -331,8 +321,6 @@ def test_edit_validations_read_the_pairs_dry_run_results(
         _CHANNELS: CapabilityCheckStatus.FAILED,
     }
 
-    # The plan's validation reuses the passed result and runs the failed check
-    # again.
     del harness.errors[_CHANNELS]
     validation = validate_proposed_pairing(
         db_session,
@@ -377,14 +365,12 @@ def test_connector_config_update_runs_the_named_checks(
     harness: _Harness,
     slack_pair: ConnectorCredentialPair,
 ) -> None:
-    # Apply validates the proposed config before it writes it.
     _dry_run(db_session, slack_pair, admin)
     harness.run_last_task()
     harness.runs.clear()
 
     assert _validate_proposed_for_edit(db_session, slack_pair, _PROPOSED_CONFIG)
 
-    # The dry run's results are reused, and the report keeps the trigger.
     assert harness.runs == []
     db_session.expire_all()
     row = get_capability_report_row(
@@ -398,7 +384,6 @@ def test_connector_config_update_runs_the_named_checks(
         result["check_id"]: result["status"] for result in row.report["check_results"]
     } == {_TOKEN: "passed", _CHANNELS: "passed"}
 
-    # A failed required check blocks the edit, as it blocks a pairing.
     harness.errors[_CHANNELS] = ConnectorValidationError("bot not in channel")
     with pytest.raises(ConnectorValidationError, match="bot not in channel"):
         _validate_proposed_for_edit(db_session, slack_pair, {"channels": ["other"]})

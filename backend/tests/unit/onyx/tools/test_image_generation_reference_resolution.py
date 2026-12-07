@@ -88,7 +88,6 @@ class TestResolveReferenceImageFileIds:
     def test_passes_llm_supplied_ids_through(self) -> None:
         tool = _make_tool()
         result = tool._resolve_reference_image_file_ids(["upload-1", "gen-1"])
-        # Order preserved — first entry is the primary edit source.
         assert result == ["upload-1", "gen-1"]
 
     @pytest.mark.parametrize("reference_ids", ["not-a-list", ["ok", 123]])
@@ -293,8 +292,6 @@ def test_image_schema_accepts_null_defaults_and_rejects_invalid_shape() -> None:
     validator.validate(arguments)
     assert not validator.is_valid({**arguments, "shape": "unsupported"})
 
-
-# The playground's per-user image limit, checked before the tool generates.
 
 _USER = UUID("00000000-0000-0000-0000-000000000001")
 

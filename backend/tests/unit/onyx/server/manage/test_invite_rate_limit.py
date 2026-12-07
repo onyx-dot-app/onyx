@@ -34,7 +34,6 @@ class _StubCache(FakeCache):
     def set_if_absent(
         self, key: str, value: str | bytes | int | float, ex: int | None = None
     ) -> bool:
-        # An expired counter is absent, as it is in a real backend.
         if self.expiries.get(key) == -2:
             self.store.pop(key, None)
         return super().set_if_absent(key, value, ex)
@@ -252,7 +251,6 @@ def test_invite_tenant_bucket_is_isolated_across_tenants() -> None:
         patch("onyx.server.manage.invite_rate_limit._INVITE_ADMIN_PER_DAY", 1000),
         patch("onyx.server.manage.invite_rate_limit._INVITE_TENANT_PER_DAY", 10),
     ):
-        # Tenant A exhausts its own cap.
         enforce_invite_rate_limit(
             redis_client, user_id, num_invites=10, tenant_id="tenant_a"
         )
@@ -394,9 +392,9 @@ def test_lock_is_released_after_a_rejection() -> None:
 @pytest.mark.parametrize(
     ("ttl", "expected_count", "expected_ttl"),
     [
-        (0, 3, 1),  # under a second left: keep the window, do not restart it
-        (-2, 1, 24 * 60 * 60),  # window ended after the read: restart the count
-        (-1, 3, 24 * 60 * 60),  # counter without a TTL gets one
+        (0, 3, 1),
+        (-2, 1, 24 * 60 * 60),
+        (-1, 3, 24 * 60 * 60),
         (500, 3, 500),
     ],
 )

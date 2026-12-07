@@ -46,7 +46,6 @@ def skewed_pairs(
             {
                 "prefix": f"{prefix}{pair.id}-",
                 "size": _LARGE_PAIR_DOCS if pair is large else _SMALL_PAIR_DOCS,
-                # Only the large pair has recent documents.
                 "recent": _RECENT_DOCS if pair is large else 0,
                 "connector_id": pair.connector_id,
                 "credential_id": pair.credential_id,
@@ -64,9 +63,6 @@ def skewed_pairs(
                 ),
                 params,
             )
-        # The pair rows below check their foreign key to document once per row.
-        # A connection that an earlier test used can hold a plan for that check
-        # from when the table was small: a sequential scan. ANALYZE drops the plan.
         db_session.execute(text("ANALYZE document"))
         for params in params_by_pair:
             db_session.execute(
@@ -81,7 +77,6 @@ def skewed_pairs(
         db_session.commit()
         db_session.execute(text("ANALYZE document"))
         db_session.execute(text("ANALYZE document_by_connector_credential_pair"))
-        # Statistics are transactional: a rollback would drop them.
         db_session.commit()
         yield large, prefix
     finally:
@@ -153,8 +148,6 @@ def test_planner_sees_the_size_of_a_large_pair(
     finally:
         raw.close()
         db_session.rollback()
-    # Joined to the pair table, each pair was estimated from the two key
-    # columns alone, about 40x below the large pair's size.
     ratios = _pair_row_underestimates(plan)
     assert ratios
     assert max(ratios) < 10

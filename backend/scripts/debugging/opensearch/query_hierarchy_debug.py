@@ -36,7 +36,7 @@ def get_client() -> OpenSearch:  # ty: ignore[possibly-unresolved-reference]
     port = int(os.environ.get("OPENSEARCH_PORT", "9200"))
     return OpenSearch(
         hosts=[{"host": host, "port": port}],
-        http_auth=None,  # Add auth if needed
+        http_auth=None,
         use_ssl=False,
     )
 
@@ -110,7 +110,7 @@ def list_indices(
     indices = client.indices.get_alias(index="*")
     print("Available indices:")
     for index_name in sorted(indices.keys()):
-        if not index_name.startswith("."):  # Skip system indices
+        if not index_name.startswith("."):
             print(f"  - {index_name}")
 
 

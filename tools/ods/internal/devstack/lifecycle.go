@@ -105,7 +105,6 @@ func (s *Stack) run(ctx context.Context, p Provider, opts Options, infra bool) (
 	return s.runLocked(ctx, p, opts, infra, false)
 }
 
-// runLocked is run with the lifecycle lock already held.
 func (s *Stack) runLocked(ctx context.Context, p Provider, opts Options, infra, restart bool) (*Status, error) {
 	st, err := s.ReadState()
 	if err != nil {
@@ -356,8 +355,6 @@ func (s *Stack) fail(st *State, err error) error {
 	return err
 }
 
-// leasePorts leases requests. A port that one of this stack's own running
-// services holds is kept as is; the registry rechecks every other lease.
 func (s *Stack) leasePorts(st *State, requests []PortRequest) error {
 	if s.Registry == nil {
 		return errors.New("no port registry")
@@ -374,8 +371,6 @@ func (s *Stack) leasePorts(st *State, requests []PortRequest) error {
 			case rec.Slug + "-metrics":
 				port = st.Ports[req.Name]
 			}
-			// A port stays fixed only while this stack's own process group
-			// holds it; a port lost to another process is leased again.
 			if port > 0 {
 				requests[i].Running = true
 				if portHeldByGroup(port, rec.PGID) {
@@ -394,8 +389,6 @@ func (s *Stack) leasePorts(st *State, requests []PortRequest) error {
 	return s.WriteState(st)
 }
 
-// leaseRoot is the owner key of the stack's port leases: the checkout for
-// an isolated stack, the state directory otherwise.
 func (s *Stack) leaseRoot() string {
 	if s.Mode == Isolated {
 		return s.Root
@@ -403,8 +396,6 @@ func (s *Stack) leaseRoot() string {
 	return s.StateDir
 }
 
-// releaseLeases drops the stack's application port leases, and with infra
-// also its Compose host port leases.
 func (s *Stack) releaseLeases(st *State, infra bool) error {
 	if s.Registry == nil {
 		return nil
@@ -415,8 +406,6 @@ func (s *Stack) releaseLeases(st *State, infra bool) error {
 	return s.Registry.ReleaseNames(s.leaseRoot(), appLeaseNames(st))
 }
 
-// appLeaseNames lists the leased application ports of st, such as web, api
-// and *-metrics, without the Compose host ports.
 func appLeaseNames(st *State) []string {
 	if st == nil {
 		return nil
@@ -449,9 +438,6 @@ func (e Env) With(layers ...[]string) []string {
 	return MergeEnv(env, e.Overrides)
 }
 
-// serviceEnv builds the environment every service inherits, and returns the
-// entries of .vscode/.env separately. The infrastructure port variables are
-// also written to .vscode/.env for commands run by hand.
 func (s *Stack) serviceEnv(p Provider, ports map[string]int, opts Options) (Env, []string, error) {
 	values := p.InfraEnv(ports)
 	envPath := filepath.Join(s.Root, ".vscode", ".env")
@@ -472,10 +458,6 @@ func (s *Stack) serviceEnv(p Provider, ports map[string]int, opts Options) (Env,
 	return env, fileEnv, nil
 }
 
-// reconcile makes the running services match specs. A record whose process
-// is current and whose spec hash is unchanged is kept; every other record is
-// stopped and its spec started. It returns the names of ports that a new
-// service could not bind because the port is busy.
 func (s *Stack) reconcile(st *State, specs []Spec, stopTimeout time.Duration, prepare func(Spec) error) ([]string, error) {
 	wanted := map[string]Spec{}
 	for _, sp := range specs {
@@ -715,8 +697,6 @@ type Status struct {
 	Errors   []string          `json:"errors"`
 	StateDir string            `json:"state_dir"`
 
-	// healthyNow is Ready without the phase condition, for the readiness
-	// wait while the phase is still starting.
 	healthyNow bool
 }
 
@@ -730,13 +710,10 @@ func (s *Stack) Status() (*Status, error) {
 	return s.status(st, true), nil
 }
 
-// status is statusCtx without a deadline, for calls outside a readiness
-// wait.
 func (s *Stack) status(st *State, probe bool) *Status {
 	return s.statusCtx(context.Background(), st, probe)
 }
 
-// statusCtx computes the live status. Health probes are bounded by ctx.
 func (s *Stack) statusCtx(ctx context.Context, st *State, probe bool) *Status {
 	out := &Status{
 		Root:     st.Root,
@@ -786,14 +763,10 @@ func (s *Stack) statusCtx(ctx context.Context, st *State, probe bool) *Status {
 		settle = Options{}.WithDefaults().SettleTime
 	}
 	out.healthyNow = ready && settled(st.Services, settle)
-	// A stack is ready only after a reconcile finished: an interrupted
-	// start may have saved just part of the profile.
 	out.Ready = out.healthyNow && (st.Phase == PhaseReady || st.Phase == PhaseDegraded)
 	return out
 }
 
-// settled reports whether every required service without a health check
-// has been alive for at least settle.
 func settled(recs []ServiceRecord, settle time.Duration) bool {
 	for _, rec := range recs {
 		if rec.Skipped != "" || rec.Optional || rec.Health != "" {
@@ -818,7 +791,6 @@ func URLs(ports map[string]int) map[string]string {
 	return urls
 }
 
-// logTailLines is how many log lines a failing service reports.
 const logTailLines = 30
 
 const maxLogTailBytes = 64 * 1024
@@ -841,7 +813,6 @@ func readLogTail(path string) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(file, maxLogTailBytes))
 }
 
-// logTail returns the last n lines of a log file, or "" when unreadable.
 func logTail(path string, n int) string {
 	if path == "" || n <= 0 {
 		return ""
@@ -857,8 +828,6 @@ func logTail(path string, n int) string {
 	return strings.Join(lines, "\n")
 }
 
-// healthy reports whether url answers 200 within 3 seconds and before ctx
-// ends, whichever comes first.
 func healthy(ctx context.Context, url string) bool {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
@@ -874,12 +843,8 @@ func healthy(ctx context.Context, url string) bool {
 	return resp.StatusCode == http.StatusOK
 }
 
-// waitReady polls the services until every required one is running and
-// healthy and has been alive for settle, or a required one exited, or the
-// timeout passes.
 func (s *Stack) waitReady(ctx context.Context, st *State, timeout, settle time.Duration) (*Status, error) {
 	deadline := time.Now().Add(timeout)
-	// Health probes never run past the deadline.
 	probeCtx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
 	for {
@@ -890,7 +855,6 @@ func (s *Stack) waitReady(ctx context.Context, st *State, timeout, settle time.D
 			return nil, err
 		}
 		status := s.statusCtx(probeCtx, st, true)
-		// A child can log a bind failure and exit during the health probes.
 		var conflicts []string
 		for _, rec := range st.Services {
 			if failedBind(rec) {
@@ -915,8 +879,6 @@ func (s *Stack) waitReady(ctx context.Context, st *State, timeout, settle time.D
 			if err := s.WriteState(st); err != nil {
 				return status, err
 			}
-			// Return the snapshot that passed, not a fresh probe that could
-			// disagree with the nil error.
 			status.Phase = PhaseReady
 			status.Ready = true
 			return status, nil
@@ -928,7 +890,6 @@ func (s *Stack) waitReady(ctx context.Context, st *State, timeout, settle time.D
 			if werr := s.WriteState(st); werr != nil {
 				return status, werr
 			}
-			// Report the probe that timed out; do not probe again.
 			status.Phase = PhaseDegraded
 			status.Errors = st.Errors
 			return status, err

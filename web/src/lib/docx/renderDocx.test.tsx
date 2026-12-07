@@ -50,7 +50,6 @@ describe("document sanitization", () => {
     );
 
     const anchor = parse(clean).querySelector("a");
-    // The anchor text survives, but the dangerous href is dropped.
     expect(anchor?.getAttribute("href") ?? "").not.toMatch(/javascript:/i);
     expect(clean.toLowerCase()).not.toContain("javascript:");
   });

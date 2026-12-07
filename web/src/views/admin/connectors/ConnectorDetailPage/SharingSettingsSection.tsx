@@ -108,11 +108,8 @@ export default function SharingSettingsSection({
     usesGroups ? SWR_KEYS.ccPairDataAccess(ccPair.id) : null,
     errorHandlingFetcher
   );
-  // Below the Business tier groups do not exist, so neither request is sent
-  // and admins alone manage the pair.
   const businessTier = useTierAtLeast(Tier.BUSINESS);
   const { data: userGroups } = useUserGroups(businessTier);
-  // Who manages a pair is management data: a reader is refused it.
   const { data: manageRows, error: manageError } = useSWR<
     CCPairManageAccessRow[]
   >(
@@ -120,7 +117,6 @@ export default function SharingSettingsSection({
     errorHandlingFetcher
   );
   const manageKnown = !businessTier || manageRows !== undefined;
-  // The data-access tiles count from the groups list; the manage rows carry their own counts.
   const memberCountOf = (groupId: number): string | undefined => {
     const group = userGroups?.find((candidate) => candidate.id === groupId);
     return group === undefined
@@ -133,7 +129,6 @@ export default function SharingSettingsSection({
   const fixedRows = (manageRows ?? []).filter((row) => row.is_fixed);
   const storedRows = (manageRows ?? []).filter((row) => !row.is_fixed);
 
-  // Until the groups load, the summary names them without a count.
   const groupCount = dataAccess?.groups.length ?? null;
   const access: DocumentAccess =
     ccPair.access_type === "sync_restricted"
@@ -177,8 +172,6 @@ export default function SharingSettingsSection({
       ? t("summary.managedByAdmins")
       : t("summary.managedByGroups", { count: storedRows.length });
 
-  // The groups with a global grant, else the admins they stand for. The
-  // default (Admin) group shows as the admins.
   const manageItems: ManageAccessItem[] = [
     ...(fixedRows.length === 0
       ? [
@@ -291,7 +284,6 @@ export default function SharingSettingsSection({
       )}
       open={open}
       onOpenChange={setOpen}
-      // The edit action shows with the content it edits.
       rightChildren={
         open &&
         onEdit !== null && (
@@ -346,7 +338,6 @@ export default function SharingSettingsSection({
                 wrap
               >
                 {dataAccess.groups.map((group) => (
-                  // Two tiles a row; each gives up half the gap.
                   <div
                     key={group.id}
                     className="min-w-0 basis-[calc(50%-0.125rem)] grow"

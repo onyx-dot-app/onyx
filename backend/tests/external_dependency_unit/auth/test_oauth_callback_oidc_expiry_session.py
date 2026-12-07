@@ -30,7 +30,6 @@ from tests.external_dependency_unit.conftest import create_test_user, delete_tes
 _CALLBACK_TIMEOUT_SECONDS = 5
 _POLL_INTERVAL_SECONDS = 0.2
 _OAUTH_NAME = "oidc"
-# The wedge is unbounded, so this only has to outrun a healthy callback.
 _UPGRADE_TIMEOUT_SECONDS = 30
 
 
@@ -266,7 +265,6 @@ def test_ext_perm_user_first_web_login_does_not_wedge(
     monkeypatch.setattr(
         users_module,
         "get_security_settings",
-        # Off by default, and the setting that would otherwise commit first.
         lambda: _build_env_defaults().model_copy(
             update={"track_external_idp_expiry": False}
         ),
@@ -276,8 +274,6 @@ def test_ext_perm_user_first_web_login_does_not_wedge(
         db_session, "ext_perm_upgrade", account_type=AccountType.EXT_PERM_USER
     )
     user_id = user.id
-    # A permission-synced placeholder has never logged in, so it carries no
-    # OAuth link. The IdP subject below is therefore new to this row.
     account_id = f"entra-{uuid4().hex}"
     sync_pid = int(db_session.execute(text("SELECT pg_backend_pid()")).scalar())
 

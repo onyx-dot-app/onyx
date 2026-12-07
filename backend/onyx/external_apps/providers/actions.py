@@ -38,8 +38,6 @@ class RestRoute(BaseModel):
     @field_validator("path")
     @classmethod
     def _wildcard_must_be_trailing(cls, path: str) -> str:
-        # `path_matches` only honours a `{name...}` wildcard in the last segment;
-        # reject it elsewhere at catalog-load time instead of mis-matching silently.
         if any(seg.endswith("...}") for seg in path.rstrip("/").split("/")[:-1]):
             raise ValueError(
                 f"'{{name...}}' wildcard must be the last segment: {path!r}"
@@ -51,7 +49,7 @@ def _segment_matches(expected: str, actual: str) -> bool:
     """One template segment vs one path segment: a ``{name}`` placeholder
     matches any single non-empty segment, a literal must match exactly."""
     if expected.startswith("{") and expected.endswith("}"):
-        return bool(actual)  # a placeholder requires a non-empty segment
+        return bool(actual)
     return expected == actual
 
 
@@ -101,7 +99,6 @@ class GraphQLOp(BaseModel):
     resource_type: str | None = None
 
 
-# A request matches an action when any of the action's rules fires.
 MatchRule = Annotated[RestRoute | GraphQLOp, Field(discriminator="kind")]
 
 
@@ -111,17 +108,9 @@ class EndpointSpec(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    # Stable, namespaced id as a provider-specific enum member (e.g.
-    # ``SlackAction.MESSAGES_READ`` → "slack.messages.read"). ``InstanceOf``
-    # accepts any ``ExternalAppAction`` subclass member while rejecting bare
-    # strings, so catalogs can't drift onto untyped ids.
     id: InstanceOf[ExternalAppAction]
     normalised_name: str
     description: str
     matches: tuple[MatchRule, ...]
-    # The policy a freshly-created built-in app starts this action at, unless the
-    # admin overrides it.
     default_policy: ActionPolicy = ActionPolicy.ASK
-    # Set when the action needs a scope only a self-hosted deployment requests,
-    # which drops it from the cloud catalog (``registry.get_endpoint_catalog``).
     requires_self_hosted_scope: bool = False

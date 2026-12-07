@@ -32,7 +32,6 @@ func TestSearch_NoQuery(t *testing.T) {
 	cmd := newSearchCmd(ios)
 	cmd.SetArgs([]string{})
 
-	// Stub RunE so we don't need a real client, but keep the arg check.
 	origRunE := cmd.RunE
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		if len(args) == 0 {
@@ -71,11 +70,8 @@ func TestBuildSearchRequest(t *testing.T) {
 		noQueryExpansion bool
 		documentSets     []string
 
-		wantSources      []string
-		wantDocumentSets []string
-		// wantDaysAgo is the expected "N days ago" cutoff; buildSearchRequest
-		// converts this to an ISO timestamp ~N*24h before now, asserted
-		// within a 10s tolerance below.
+		wantSources            []string
+		wantDocumentSets       []string
 		wantDaysAgo            *int
 		wantPersonaID          *int
 		wantSkipQueryExpansion bool
@@ -181,7 +177,6 @@ func TestBuildSearchRequest(t *testing.T) {
 				t.Errorf("Query = %q, want %q", req.Query, tt.query)
 			}
 
-			// Sources
 			if tt.wantSources == nil {
 				if req.Sources != nil {
 					t.Errorf("Sources = %v, want nil", req.Sources)
@@ -197,8 +192,6 @@ func TestBuildSearchRequest(t *testing.T) {
 				}
 			}
 
-			// TimeCutoff: when days is set, expect an ISO timestamp roughly
-			// `days` days before now.
 			if tt.wantDaysAgo == nil {
 				if req.TimeCutoff != nil {
 					t.Errorf("TimeCutoff = %v, want nil", *req.TimeCutoff)
@@ -218,7 +211,6 @@ func TestBuildSearchRequest(t *testing.T) {
 				}
 			}
 
-			// PersonaID
 			if tt.wantPersonaID == nil {
 				if req.PersonaID != nil {
 					t.Errorf("PersonaID = %d, want nil", *req.PersonaID)
@@ -236,7 +228,6 @@ func TestBuildSearchRequest(t *testing.T) {
 				t.Errorf("DocumentSets = %v, want %v", req.DocumentSets, tt.wantDocumentSets)
 			}
 
-			// SkipQueryExpansion
 			if req.SkipQueryExpansion != tt.wantSkipQueryExpansion {
 				t.Errorf("SkipQueryExpansion = %v, want %v", req.SkipQueryExpansion, tt.wantSkipQueryExpansion)
 			}
@@ -259,10 +250,6 @@ func TestToSearchOutput(t *testing.T) {
 				UpdatedAt:  strPtr("2026-01-15T09:00:00Z"),
 			},
 			{
-				// Defensive case: the API contract guarantees every result is
-				// LLM-selected, but we still verify the projection handles
-				// nullable fields (CitationID, Link, UpdatedAt) cleanly when
-				// they happen to be nil.
 				CitationID: nil,
 				Title:      "Stale draft",
 				Content:    "Blurb for doc B",
@@ -279,7 +266,6 @@ func TestToSearchOutput(t *testing.T) {
 		t.Fatalf("Results length = %d, want 2", len(out.Results))
 	}
 
-	// Fully-populated result: every field should round-trip.
 	selected := out.Results[0]
 	if selected.Title != "Onboarding guide" {
 		t.Errorf("Results[0].Title = %q, want %q", selected.Title, "Onboarding guide")
@@ -297,7 +283,6 @@ func TestToSearchOutput(t *testing.T) {
 		t.Errorf("Results[0].UpdatedAt = %v, want 2026-01-15T09:00:00Z", selected.UpdatedAt)
 	}
 
-	// Nullable fields should round-trip as nil without panic.
 	withNils := out.Results[1]
 	if withNils.Title != "Stale draft" {
 		t.Errorf("Results[1].Title = %q, want Stale draft", withNils.Title)
@@ -316,7 +301,6 @@ func TestToSearchOutput(t *testing.T) {
 	}
 }
 
-// makeSearchResults builds n results with roughly equal-size content chunks.
 func makeSearchResults(n int, contentSize int) []searchOutputResult {
 	results := make([]searchOutputResult, 0, n)
 	for i := 0; i < n; i++ {
@@ -375,7 +359,7 @@ func TestWriteSearchJSON_OverLimitIsValidJSON(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &parsed); err != nil {
 		t.Fatalf("stdout is not valid JSON: %v\n%s", err, out.String())
 	}
-	if len(out.Bytes()) > limit+1 { // +1 for trailing newline
+	if len(out.Bytes()) > limit+1 {
 		t.Fatalf("stdout is %d bytes, want <= %d", out.Len(), limit+1)
 	}
 
@@ -421,7 +405,6 @@ func TestWriteSearchJSON_OverLimitIsValidJSON(t *testing.T) {
 		t.Error("full response file does not match the full payload")
 	}
 
-	// Human note goes to stderr, not stdout.
 	if !strings.Contains(errOut.String(), "response truncated") {
 		t.Errorf("stderr should mention truncation, got %q", errOut.String())
 	}
@@ -454,8 +437,6 @@ func TestWriteSearchJSON_TempSaveFailureEmitsFullResponse(t *testing.T) {
 	}
 }
 
-// renderTruncated runs truncateSearchOutput and marshals the envelope the
-// way writeSearchJSON does, so size assertions match real stdout bytes.
 func renderTruncated(
 	t *testing.T, output searchOutput, limit, totalBytes int, fullPath string,
 ) []byte {
@@ -472,7 +453,6 @@ func renderTruncated(
 }
 
 func TestTruncateSearchOutput_SingleOversizedResult(t *testing.T) {
-	// Multibyte runes verify the trim lands on a rune boundary.
 	content := strings.Repeat("héllo→wörld ", 500)
 	output := searchOutput{Results: []searchOutputResult{{
 		Title:      "Big doc",
@@ -633,7 +613,6 @@ func TestWriteMultiSearchJSON_OverLimitTruncatesPerQuery(t *testing.T) {
 		t.Fatalf("Searches length = %d, want all 4 entries", len(parsed.Searches))
 	}
 
-	// Both oversized entries are reduced and carry truncation metadata.
 	big, big2 := parsed.Searches[0], parsed.Searches[1]
 	tr := big.Truncation
 	if tr == nil || big2.Truncation == nil {
@@ -647,19 +626,16 @@ func TestWriteMultiSearchJSON_OverLimitTruncatesPerQuery(t *testing.T) {
 		t.Errorf("ShownResults = %d with %d results, want a reduced prefix",
 			tr.ShownResults, len(big.Results))
 	}
-	// The cap is uniform; the oracle test pins that survivors are the
-	// relevance-ordered prefix.
 	if big2.Truncation.ShownResults != tr.ShownResults || len(big2.Results) != len(big.Results) {
 		t.Errorf("caps differ: %d vs %d results, want uniform",
 			len(big.Results), len(big2.Results))
 	}
 
 	// The combined envelope must actually respect the byte bound.
-	if out.Len() > limit+1 { // +1 for trailing newline
+	if out.Len() > limit+1 {
 		t.Errorf("stdout is %d bytes, want <= %d", out.Len(), limit+1)
 	}
 
-	// Entries under the uniform result cap pass through untouched.
 	small := parsed.Searches[2]
 	if small.Truncation != nil || len(small.Results) != 1 {
 		t.Errorf("small entry: truncation=%v results=%d, want untouched", small.Truncation, len(small.Results))
@@ -686,12 +662,6 @@ func TestWriteMultiSearchJSON_OverLimitTruncatesPerQuery(t *testing.T) {
 }
 
 func TestTruncateMultiSearchOutput_LargestFittingCapDespiteNonMonotoneSizes(t *testing.T) {
-	// Envelope size is not monotone in the uniform cap k (an entry sheds its
-	// truncation metadata once k reaches its result count); a binary search
-	// over k once shipped an over-limit k=0 render despite a fitting k.
-	// Oracle: for every limit where some k-envelope fits, the reducer must
-	// return exactly the largest fitting k's envelope. Unique titles make
-	// the byte comparison also pin the relevance-ordered prefix.
 	mini := func(n int) []searchOutputResult {
 		results := make([]searchOutputResult, n)
 		for i := range results {
@@ -712,7 +682,6 @@ func TestTruncateMultiSearchOutput_LargestFittingCapDespiteNonMonotoneSizes(t *t
 	}
 	fullPath := "/tmp/" + strings.Repeat("x", 120) + "/onyx-search-full.json"
 
-	// Oracle: the documented envelope for a given uniform cap k.
 	capAt := func(k int) multiSearchOutput {
 		out := multiSearchOutput{}
 		for _, entry := range output.Searches {
@@ -745,8 +714,6 @@ func TestTruncateMultiSearchOutput_LargestFittingCapDespiteNonMonotoneSizes(t *t
 		sizes[k] = len(data)
 		minSize = min(minSize, sizes[k])
 	}
-	// The scenario only exercises the dip when some mid k renders smaller
-	// than k=0; guard so fixture drift can't silently weaken the test.
 	if minSize >= sizes[0] {
 		t.Fatalf("fixture no longer non-monotone: sizes=%v", sizes)
 	}

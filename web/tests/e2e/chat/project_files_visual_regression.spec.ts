@@ -154,9 +154,6 @@ test.describe("Project Files visual regression", () => {
     const fileTitle = files.fileTitle(LONG_FILE_NAME);
     await expect(fileTitle).toBeVisible();
 
-    // Wait for deterministic post-processing state before geometry
-    // checks/screenshot. Title and description are separate elements now, so
-    // the state text is asserted on the whole files section.
     await expect(files.section).not.toContainText("Processing...", {
       timeout: 30_000,
     });

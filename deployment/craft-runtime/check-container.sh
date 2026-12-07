@@ -27,7 +27,6 @@ trap cleanup EXIT
 
 log() { echo "[check-container] $*" >&2; }
 
-# The container user (uid 1000) reads these through a read-only mount.
 chmod 0755 "${work}"
 mkdir -m 0755 "${work}/daemon" "${work}/ca"
 openssl rand -hex 32 >"${work}/daemon/key"
@@ -78,8 +77,6 @@ check() {
 }
 
 log "the entrypoint refuses root"
-# A bad --listen makes a daemon that the guard lets through exit at once;
-# only the guard prints the diagnostic.
 if out=$(docker run --rm "${runtime_args[@]}" --user 0:0 "${image}" --listen none 2>&1); then
   log "FAIL: the entrypoint started as root"
   exit 1
@@ -91,7 +88,6 @@ fi
 
 check pod 0 --user 1000:1000 "${image}" "${daemon_args[@]}"
 
-# 192.0.2.1 (TEST-NET-1) stands in for the sandbox proxy: nothing answers.
 check docker 1 --user 0:0 --cap-add NET_ADMIN --cap-add SETPCAP --cap-add SETUID \
   --cap-add SETGID --cap-add CHOWN "${extra_caps[@]}" \
   --env SANDBOX_PROXY_HOST=192.0.2.1 --env SANDBOX_PROXY_PORT=3128 \

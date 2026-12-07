@@ -44,7 +44,6 @@ export function useEscapeInterrupt({
   onInterrupt,
   within,
 }: UseEscapeInterruptArgs): void {
-  // Held in a ref so the listener doesn't tear down on onInterrupt identity churn.
   const onInterruptRef = useRef(onInterrupt);
 
   useEffect(() => {
@@ -65,9 +64,7 @@ export function useEscapeInterrupt({
 
     function onKeyDown(event: KeyboardEvent) {
       if (event.key !== "Escape") return;
-      // Holding Esc should only interrupt once.
       if (event.repeat) return;
-      // A popover/dialog already handled Esc (e.g. closed a menu) — leave it alone.
       if (event.defaultPrevented || event.isComposing) return;
       if (reservedLayerEvents.has(event) || hasVisibleEscapeReservedLayer()) {
         return;

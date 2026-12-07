@@ -12,8 +12,6 @@ func TestAccLLMProvidersDataSource(t *testing.T) {
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				// Create a provider in the same config so at least one row is
-				// guaranteed to exist.
 				Config: `
 resource "onyx_llm_provider" "ds_seed" {
   name          = "tf-acc-ds-seed"
@@ -85,7 +83,6 @@ func TestAccToolsDataSource(t *testing.T) {
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				// Onyx seeds built-in actions, so the list is never empty.
 				Config: `data "onyx_tools" "all" {}`,
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttrSet("data.onyx_tools.all", "tools.0.id"),
@@ -105,7 +102,6 @@ func TestAccUserGroupsDataSource(t *testing.T) {
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
 			{
-				// Onyx seeds the Admin and Basic groups.
 				Config: `data "onyx_user_groups" "all" {}`,
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttrSet("data.onyx_user_groups.all", "groups.0.id"),

@@ -148,7 +148,6 @@ export interface AppInputBarProps {
   llmManager: LlmManager;
   chatState: ChatState;
 
-  // agents
   activeAgent: MinimalAgent | undefined;
 
   handleFileUpload: (files: File[]) => void;
@@ -164,7 +163,6 @@ export interface AppInputBarProps {
   toolConfiguration: ToolConfigurationHandle;
   persistDraft?: boolean;
   ref?: React.Ref<AppInputBarHandle>;
-  // Side panel tab reading
   tabReadingEnabled?: boolean;
   currentTabUrl?: string | null;
   onToggleTabReading?: () => void;
@@ -173,7 +171,6 @@ export interface AppInputBarProps {
 }
 
 interface ChatDraft extends ComposedMessage {
-  // Uploaded files only; a file still uploading has no stable id.
   files?: ProjectFile[];
   /** The sent question this draft edits, and the draft set aside for it. */
   edit?: DraftEdit;
@@ -184,7 +181,6 @@ interface DraftEdit {
   stash: ChatDraft;
 }
 
-// Older drafts are plain text, or have mentions without an `index`.
 type StoredChatDraft = ChatDraft | string;
 
 function toChatDraft(draft: StoredChatDraft): ChatDraft {
@@ -264,20 +260,17 @@ const AppInputBar = React.memo(function AppInputBar({
   const isCheckingCompletion =
     currentSessionId !== null && checkingSessions.has(currentSessionId);
   const responding = chatState === "loading" || chatState === "streaming";
-  // Once the stop packet arrives, Stop would reach a finished stream.
   const responseStopped = useCurrentResponseStopped();
   const canStopGeneration = responding && !responseStopped;
   const tReadiness = useTranslations("chat.readiness");
   const tAdminModels = useTranslations("admin.languageModels");
   const queuedMessages = queue.messages;
-  // Typing during an edit's withdrawal would collide with the returned text.
   const [editWithdrawalSession, setEditWithdrawalSession] = useState<
     string | null
   >(null);
   const withdrawingForEdit =
     editWithdrawalSession !== null &&
     editWithdrawalSession === currentSessionId;
-  // A sent question edited in the composer. It is part of the chat's draft.
   const [editing, setEditing] = useState<DraftEdit | null>(null);
   const editingRef = useRef(editing);
   useEffect(() => {
@@ -316,19 +309,13 @@ const AppInputBar = React.memo(function AppInputBar({
     pasteTilesEnabled: user?.preferences?.paste_as_tile ?? true,
   });
 
-  // Something is mentioned only when picked from the `@` menu, which puts a
-  // mention tile in the input. The tiles are the mentions: undo, cut and
-  // code that replaces the text all change them with the text.
   const composed = useMemo(
     (): ComposedMessage => ({ message, mentions }),
     [message, mentions]
   );
-  // Built-ins need the sandbox tools, which these turns do not get.
   const chatSkills = useChatSkills({
     builtIns: !deepResearchEnabled && !isMultiModelActive && !incognitoEnabled,
   });
-  // At the limit of distinct mentions, the `@` menu offers only the skills
-  // already picked; a menu with no match stays closed.
   const mentionEntries = useMemo(() => {
     const picked = new Set(mentions.map((mention) => mention.name));
     return picked.size < MAX_MENTIONS_PER_MESSAGE
@@ -342,13 +329,11 @@ const AppInputBar = React.memo(function AppInputBar({
   }, [chatSkills.entries, mentions]);
   const insertMention = useCallback(
     (entry: PickerEntry, token: CaretText) => {
-      // Each mention kind maps its picker entry kind; chat mentions skills.
       if (entry.kind === "skill")
         insertMentionTile({ type: "skill", name: entry.name }, token);
     },
     [insertMentionTile]
   );
-  // While open, the mention picker wins over the `/` prompt shortcuts popover.
   const mentionPicker = useEntryPicker({
     trigger: MENTION_TRIGGER,
     entries: mentionEntries,
@@ -356,7 +341,6 @@ const AppInputBar = React.memo(function AppInputBar({
     onSelect: insertMention,
   });
 
-  // Clearing or replacing the input in code fires no input event.
   useEffect(() => {
     if (!message) mentionPicker.reset();
   }, [message, mentionPicker.reset]);
@@ -378,7 +362,6 @@ const AppInputBar = React.memo(function AppInputBar({
     toggleTTSMute,
   } = useVoiceMode();
   const { sttEnabled } = useVoiceStatus();
-  // Show mic button: always if STT configured, or greyed-out for admins to prompt setup
   const showMicButton = sttEnabled || isAdmin;
   const isVoicePlaybackActive =
     isTTSPlaying || isTTSLoading || isAwaitingAutoPlaybackStart;
@@ -390,15 +373,11 @@ const AppInputBar = React.memo(function AppInputBar({
   const appMode = state.phase === "idle" ? state.appMode : undefined;
   const isSearchMode = (isNewSession && appMode === "search") || isSearchActive;
   const combinedSettingsData = useSettings();
-  // Without a model the composer is locked; its tooltip says who can fix it.
   const providerAuthority = usePermissionAuthority(Permission.MANAGE_LLMS);
   const noModels = !llmManager.isLoadingProviders && !llmManager.hasAnyProvider;
-  // Always given, so the lock's tooltip stays mounted and a change of
-  // state never remounts the composer; it shows only without models.
   const lockedTooltip =
     providerAuthority.isGlobalHolder || providerAuthority.isScopedManager
       ? markdown(
-          // The same reason Default Models' Chat section gives.
           tAdminModels("sections.chat.empty", {
             url: ADMIN_ROUTES.AI_PROVIDERS.path,
           })
@@ -459,14 +438,10 @@ const AppInputBar = React.memo(function AppInputBar({
   const draftSeededRef = useRef(false);
   const skipNextDraftSaveRef = useRef(false);
   const previousScopeRef = useRef(editorScope);
-  // Snapshot of the input, read non-reactively in the restore effect so
-  // seeding doesn't re-run on every keystroke, and after awaits.
   const composedRef = useRef(composed);
   const [heldSendKey, setHeldSendKey] = useState<string | null>(null);
-  // One typed answer at a time.
   const answeringRef = useRef(false);
   const isRecordingRef = useRef(isRecording);
-  // Text returned after an unmount goes to the chat's draft instead.
   const mountedRef = useRef(true);
   useEffect(() => {
     mountedRef.current = true;
@@ -495,16 +470,12 @@ const AppInputBar = React.memo(function AppInputBar({
     setCurrentMessageFiles([]);
   }, [editorScope, clearMessage, setCurrentMessageFiles]);
 
-  // Restore once read: a URL prompt wins and a non-empty input is never
-  // clobbered.
   useEffect(() => {
     if (!chatDraftLoaded || draftSeededRef.current) return;
     draftSeededRef.current = true;
     const draft = chatDraft === null ? null : toChatDraft(chatDraft);
     const hasMessage = Boolean(composedRef.current.message.trim());
     skipNextDraftSaveRef.current = !hasMessage;
-    // Files left by a composer of another chat (e.g. before a visit to
-    // Settings) give way to this chat's draft files.
     const ownsFiles = attachmentsScope === editorScope;
     attachmentsScope = editorScope;
     setCurrentMessageFiles((files) =>
@@ -555,9 +526,6 @@ const AppInputBar = React.memo(function AppInputBar({
     setIsRecording(nextIsRecording);
   }, []);
 
-  // While the agent's questions wait, typed text answers them instead of
-  // starting a turn, also while a foreground part of the response runs.
-  // An answer takes no files, so the composer holds a message with files.
   const waitingQuestionIds = useWaitingQuestionIds();
   const answerWithMessage = useAnswerWithMessage();
   const questionWaits = waitingQuestionIds.length > 0;
@@ -572,7 +540,6 @@ const AppInputBar = React.memo(function AppInputBar({
     setHeldSendKey(null);
     setEditing({
       messageId,
-      // Files still uploading or processing come back with the draft.
       stash: editing?.stash ?? {
         ...composedRef.current,
         files: currentMessageFiles,
@@ -583,8 +550,6 @@ const AppInputBar = React.memo(function AppInputBar({
     setCursorToEnd();
   }
 
-  // An upload of the set-aside draft that settles updates the draft, so the
-  // saved draft keeps the uploaded file.
   const heldUploadsSettled = useHeldUploadsSettled();
   useEffect(() => {
     if (
@@ -604,10 +569,6 @@ const AppInputBar = React.memo(function AppInputBar({
     setCurrentMessageFiles(releaseUploads(stash.files ?? []));
   }
 
-  // A switch to another version hides the edited message, and a resend of a
-  // hidden message fails, so the edit ends and the draft comes back. A
-  // message not loaded yet, such as one older than the first page, counts
-  // as shown.
   const messageTree = useCurrentMessageTree();
   const messageHistory = useCurrentMessageHistory();
   const editedMessageId = editing?.messageId;
@@ -636,7 +597,6 @@ const AppInputBar = React.memo(function AppInputBar({
       setHeldSendKey(submitScope);
       return;
     }
-    // Stop TTS first to prevent overlapping voices.
     stopTTS();
     if (editing) {
       onSubmit({ ...submitted, messageIdToResend: editing.messageId });
@@ -647,7 +607,6 @@ const AppInputBar = React.memo(function AppInputBar({
     clearChatDraft();
   }
 
-  // Expose reset and focus methods to parent via ref
   React.useImperativeHandle(ref, () => ({
     reset: () => {
       dropHeldUploads(editing?.stash.files ?? []);
@@ -656,19 +615,14 @@ const AppInputBar = React.memo(function AppInputBar({
       clearChatDraft();
     },
     restore: (unsent: UnsentMessage) => {
-      // A rejected edit stays an edit, and the draft goes aside again.
       if (unsent.messageIdToResend !== undefined) {
         beginEdit(unsent.messageIdToResend, unsent, unsent.files);
         return;
       }
-      // Keep a draft the user started while the failed send was pending.
       if (message.trim() || currentMessageFiles.length > 0) return;
       setMessage(unsent.message, unsent.mentions);
       setCurrentMessageFiles(unsent.files);
       setCursorToEnd();
-      // A send that created the chat moved to its URL, so the composer
-      // switches to that chat's draft next and clears the input. The
-      // message goes into that draft too.
       const sessionId = useChatSessionStore.getState().currentSessionId;
       if (
         composerScope &&
@@ -704,9 +658,6 @@ const AppInputBar = React.memo(function AppInputBar({
     },
   }));
 
-  // Sync non-empty prop changes to internal state (e.g. NRFPage reads URL params
-  // after mount). Intentionally skips empty strings — clearing is handled via the
-  // imperative ref.reset() method, not by passing initialMessage="".
   useEffect(() => {
     if (initialMessage) {
       setMessage(initialMessage);
@@ -735,13 +686,11 @@ const AppInputBar = React.memo(function AppInputBar({
   const { isLoading: isLoadingProjects } = useProjects();
   const activeProject = useActiveProject();
 
-  // A file isn't queryable until processing completes, so gate send on it.
   const hasPendingFiles = useMemo(
     () => currentMessageFiles.some((file) => isFilePending(file.status)),
     [currentMessageFiles]
   );
 
-  // The composer sends a normal message; tests read this as idle.
   const acceptsSend =
     chatState === "input" && !disabled && !isClassifying && !hasPendingFiles;
 
@@ -763,8 +712,6 @@ const AppInputBar = React.memo(function AppInputBar({
     disabled,
   ]);
 
-  // Text typed while Onyx responds becomes pending input, unless it
-  // answers the agent's questions.
   const hasPendingInput =
     responding && Boolean(message.trim()) && !questionWaits && !editing;
   const canSubmitPending =
@@ -773,7 +720,6 @@ const AppInputBar = React.memo(function AppInputBar({
     responding &&
     !isSearchMode &&
     !queue.needsResponseSelection &&
-    // A queued message keeps one model; a comparison has none to keep.
     !isMultiModelActive &&
     currentMessageFiles.length === 0;
 
@@ -793,8 +739,6 @@ const AppInputBar = React.memo(function AppInputBar({
                 : "appInputBar.pendingMessages.sendHint"
   );
 
-  // Returned text goes before any newer text, in the composer or, for a chat
-  // that is no longer open, in that chat's own draft.
   function returnText(sessionId: string, returned: ComposedMessage) {
     if (draftGeneration !== getChatDraftGeneration()) return;
     const isOpen =
@@ -837,8 +781,6 @@ const AppInputBar = React.memo(function AppInputBar({
     setCursorToEnd();
   }
 
-  // The text leaves the composer while it is sent, and comes back when the
-  // server does not take it.
   async function answerQuestion(submitted: ComposedMessage) {
     const sessionId = currentSessionId;
     if (sessionId === null || disabled || answeringRef.current) return;
@@ -872,7 +814,6 @@ const AppInputBar = React.memo(function AppInputBar({
         delivery,
         {
           deepResearch: deepResearchEnabled && showDeepResearch,
-          // The turn uses the model the picker shows, as a normal send does.
           llmOverride: {
             model_provider: llmManager.currentLlm.name,
             model_version: llmManager.currentLlm.modelName,
@@ -926,7 +867,6 @@ const AppInputBar = React.memo(function AppInputBar({
     onSendNow: interruptWithQueuedMessage,
   });
 
-  // Convert ProjectFile to MinimalOnyxDocument format for viewing
   const handleFileClick = useCallback(
     (file: ProjectFile) => {
       if (!setPresentingDocument) return;
@@ -952,8 +892,6 @@ const AppInputBar = React.memo(function AppInputBar({
     [handleFileUpload]
   );
 
-  // Animate attached files wrapper to its content height so CSS transitions
-  // can interpolate between concrete pixel values (0px ↔ Npx).
   const showFiles = !isSearchMode && currentMessageFiles.length > 0;
   useEffect(() => {
     const wrapper = filesWrapperRef.current;
@@ -961,7 +899,6 @@ const AppInputBar = React.memo(function AppInputBar({
     if (!wrapper || !content) return;
 
     if (showFiles) {
-      // Measure the inner content's actual height, then add padding (p-1 = 8px total)
       const PADDING = 8;
       wrapper.style.height = `${content.offsetHeight + PADDING}px`;
     } else {
@@ -994,11 +931,8 @@ const AppInputBar = React.memo(function AppInputBar({
   );
 
   const { activePromptShortcuts } = usePromptShortcuts();
-  // The list itself belongs to ToolsPopover, which reads it directly; only
-  // the loading flag is wanted here, to hold the controls back.
   const { isLoading: sourcesLoading } = useAvailableSources();
 
-  // Bottom controls are hidden until all data is loaded
   const controlsLoading =
     sourcesLoading || !activeAgent || llmManager.isLoadingProviders;
   const [showPrompts, setShowPrompts] = useState(false);
@@ -1023,13 +957,11 @@ const AppInputBar = React.memo(function AppInputBar({
   const { filtered: filteredPrompts, setQuery: setPromptFilterQuery } =
     useFilter(activePromptShortcuts, (prompt) => prompt.prompt);
 
-  // Memoize sorted prompts to avoid re-sorting on every render
   const sortedFilteredPrompts = useMemo(
     () => [...filteredPrompts].sort((a, b) => a.id - b.id),
     [filteredPrompts]
   );
 
-  // Reset tabbingIconIndex when filtered prompts change to avoid out-of-bounds
   useEffect(() => {
     setTabbingIconIndex(0);
   }, [filteredPrompts]);
@@ -1053,19 +985,10 @@ const AppInputBar = React.memo(function AppInputBar({
     return currentMessageFiles.length > 1;
   }, [currentMessageFiles]);
 
-  // Check if the agent has search tools available (internal search or web search)
-  // AND if deep research is globally enabled in admin settings
   const showDeepResearch = useMemo(() => {
     const deepResearchGloballyEnabled =
       combinedSettingsData?.deep_research_enabled ?? true;
 
-    // Resolved from the chat, not the URL. `projectId` is dropped once a chat
-    // opens (`PARAMS_TO_SKIP` in `app/app/services/lib.tsx`), so a project
-    // chat carries no project context in its URL — reading the search param
-    // hid the toggle on the project page and left it showing in the one place
-    // it actually breaks.
-    // Loading counts as "unknown", and unknown withholds: an unloaded
-    // projects list makes a project chat look like a normal one.
     const isProjectWorkflow = isLoadingProjects || activeProject !== null;
 
     // TODO(@yuhong): Re-enable Deep Research in Projects workflow once it is fully supported.
@@ -1095,7 +1018,6 @@ const AppInputBar = React.memo(function AppInputBar({
     if (e.key === "Enter") {
       e.preventDefault();
       if (tabbingIconIndex === sortedFilteredPrompts.length) {
-        // "Create a new prompt" is selected
         window.open("/app/settings/chat-preferences", "_self");
       } else {
         const selectedPrompt = sortedFilteredPrompts[tabbingIconIndex];
@@ -1104,11 +1026,9 @@ const AppInputBar = React.memo(function AppInputBar({
         }
       }
     } else if (e.key === "Tab" && e.shiftKey) {
-      // Shift+Tab: cycle backward
       e.preventDefault();
       setTabbingIconIndex((prev) => Math.max(prev - 1, 0));
     } else if (e.key === "Tab") {
-      // Tab: cycle forward
       e.preventDefault();
       setTabbingIconIndex((prev) =>
         Math.min(prev + 1, sortedFilteredPrompts.length)
@@ -1128,8 +1048,6 @@ const AppInputBar = React.memo(function AppInputBar({
     <div
       {...(isSearchMode ? { inert: true } : {})}
       className={cn(
-        // A container, so controls can narrow with the composer, such as
-        // beside an open output panel, not only with the window
         "@container/composer-controls relative flex justify-between items-center w-full",
         isSearchMode
           ? "opacity-0 p-0 h-0 overflow-hidden pointer-events-none"
@@ -1137,13 +1055,10 @@ const AppInputBar = React.memo(function AppInputBar({
         "transition-all duration-150"
       )}
     >
-      {/* Bottom left controls */}
       <div className="flex flex-row items-center">
-        {/* (+) button - always visible */}
         <FilePickerPopover
           onFileClick={handleFileClick}
           onPickRecent={(file: ProjectFile) => {
-            // Check if file with same ID already exists
             if (
               !currentMessageFiles.some(
                 (existingFile) => existingFile.file_id === file.file_id
@@ -1172,7 +1087,6 @@ const AppInputBar = React.memo(function AppInputBar({
           selectedFileIds={currentMessageFiles.map((f) => f.id)}
         />
 
-        {/* Controls that load in when data is ready */}
         <div
           data-testid="actions-container"
           className={cn(
@@ -1181,8 +1095,6 @@ const AppInputBar = React.memo(function AppInputBar({
           )}
         >
           {activeAgent && (
-            // Keyed, so switching agents starts clean rather than carrying
-            // the previous agent's open panel and search term across.
             <ToolsPopover
               key={activeAgent.id}
               agent={activeAgent}
@@ -1336,14 +1248,10 @@ const AppInputBar = React.memo(function AppInputBar({
         </Section>
       )}
 
-      {/* Bottom right controls */}
       <div className="flex flex-row items-center gap-1">
         {showMicButton &&
           (sttEnabled ? (
             <MicrophoneButton
-              // The transcript follows the text that was there when
-              // recording started, so the tiles in that text keep their
-              // places.
               onTranscription={(text) =>
                 setMessage(text, composedRef.current.mentions)
               }
@@ -1356,8 +1264,6 @@ const AppInputBar = React.memo(function AppInputBar({
               stopRecordingRef={stopRecordingRef}
               currentMessage={message}
               onRecordingStart={() => {}}
-              // Like `setMessage`, keep only the mentions whose `@name`
-              // is still in the text.
               onAutoSend={(text) =>
                 submitMessage({
                   message: text,
@@ -1378,7 +1284,6 @@ const AppInputBar = React.memo(function AppInputBar({
             />
           ))}
 
-        {/* The main button sends the text, so Stop stays here. */}
         {canStopGeneration &&
           (hasPendingInput || (questionWaits && Boolean(message.trim()))) && (
             <Button
@@ -1520,19 +1425,8 @@ const AppInputBar = React.memo(function AppInputBar({
           data-accepts-send={acceptsSend}
           className={cn(
             "relative w-full flex flex-col shadow-box-01 bg-background-neutral-00 rounded-16"
-            // # Note (from @raunakab):
-            //
-            // `shadow-box-01` extends ~14px below the element (2px offset + 12px blur).
-            // Because the content area in `Root` (app-layouts.tsx) uses `overflow-auto`,
-            // shadows that exceed the container bounds are clipped.
-            //
-            // The 14px breathing room is now applied externally via animated spacer
-            // divs in `AppPage.tsx` (above and below the AppInputBar) so that the
-            // spacing can transition smoothly when switching between search and chat
-            // modes. See the corresponding note there for details.
           )}
         >
-          {/* Voice waveform overlay (positioned outside normal flow to avoid resizing input) */}
           {isTTSActuallySpeaking ? (
             <div className="absolute bottom-full mb-1 start-1 z-10">
               <Waveform
@@ -1558,7 +1452,6 @@ const AppInputBar = React.memo(function AppInputBar({
             </div>
           ) : null}
 
-          {/* Attached Files */}
           <div
             ref={filesWrapperRef}
             {...(!showFiles ? { inert: true } : {})}
@@ -1596,9 +1489,6 @@ const AppInputBar = React.memo(function AppInputBar({
                     role="textbox"
                     aria-label={t("appInputBar.input.ariaLabel")}
                     contentEditable={!disabled && !withdrawingForEdit}
-                    // Direction follows what the user types. While empty
-                    // it follows the placeholder so its punctuation sits
-                    // on the correct side in every locale.
                     dir={
                       message
                         ? "auto"
@@ -1758,7 +1648,6 @@ const AppInputBar = React.memo(function AppInputBar({
 
           {chatControls}
 
-          {/* First recording cycle waveform below input */}
           {shouldShowRecordingWaveformBelow && (
             <div className="absolute top-full mt-1 start-1 end-1 z-10">
               <Waveform
@@ -1794,8 +1683,6 @@ const AppInputBar = React.memo(function AppInputBar({
           />
         </div>
       </Disabled>
-      {/* Stays for the whole session: the warning is most relevant
-            once the user is actually chatting. */}
       {incognitoEnabled && (
         <Section
           flexDirection="column"

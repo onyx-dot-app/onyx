@@ -19,9 +19,7 @@ import { hasToolError } from "@/lib/timeline/chat/message/messageComponents/tool
 import { isFailedExitCode } from "@/lib/timeline/chat/transformers";
 import { ShadowDiv } from "@opal/components";
 
-// Helper function to construct current Python execution state
 function constructCurrentPythonState(packets: PythonToolPacket[]) {
-  // Accumulate streaming code from argument deltas (arrives before PythonToolStart)
   const streamingCode = packets
     .filter(
       (packet) =>
@@ -46,7 +44,6 @@ function constructCurrentPythonState(packets: PythonToolPacket[]) {
       packet.obj.type === PacketType.ERROR
   )?.obj as SectionEnd | null;
 
-  // Use complete code from PythonToolStart if available, else use streamed code.
   const code = pythonStart?.code || streamingCode;
   const stdout = pythonDeltas
     .map((delta) => delta?.stdout || "")
@@ -103,17 +100,13 @@ export const PythonToolRenderer: MessageRenderer<PythonToolPacket, {}> = ({
   }, [isComplete, onComplete]);
 
   const status = t("python.running.status");
-  // Error output or an error packet marks the step failed, so its title
-  // says so too.
   const doneStatus =
     hasError || hasToolError(packets)
       ? t("python.failed.status")
       : t("python.ran.status");
 
-  // Nothing to open until the code starts streaming in.
   const hasBody = code.trim().length > 0 || !!stdout || !!stderr || isComplete;
 
-  // Shared content for all states - used by both FULL and compact modes
   const content = (
     <div className="flex flex-col space-y-2">
       <CommandBody
@@ -128,14 +121,10 @@ export const PythonToolRenderer: MessageRenderer<PythonToolPacket, {}> = ({
             ? t("sandbox.exitCode.label", { exitCode })
             : undefined
         }
-        // A finished run already carries its no-output text; before then,
-        // empty means the code is still being written.
         emptyLabel=""
-        // Running: the output panel waits with a loading shimmer.
         outputLoading={Boolean(isExecuting)}
       />
 
-      {/* File count */}
       {fileIds.length > 0 && (
         <div className="text-sm text-text-03">
           {t("python.generatedFiles.label", { count: fileIds.length })}
@@ -144,7 +133,6 @@ export const PythonToolRenderer: MessageRenderer<PythonToolPacket, {}> = ({
     </div>
   );
 
-  // FULL mode: render content directly
   if (renderType === RenderType.FULL) {
     return children([
       {
@@ -158,7 +146,6 @@ export const PythonToolRenderer: MessageRenderer<PythonToolPacket, {}> = ({
     ]);
   }
 
-  // Compact mode: wrap content in FadeDiv
   return children([
     {
       icon: STEP_ICONS.execute,

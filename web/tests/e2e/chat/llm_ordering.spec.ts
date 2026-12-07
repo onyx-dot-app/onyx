@@ -13,7 +13,6 @@ test.describe("LLM Ordering", () => {
 
     const apiClient = new OnyxApiClient(page.request);
 
-    // Create image generation config so the checkbox appears
     try {
       imageGenConfigId = await apiClient.createImageGenerationConfig(
         `test-image-gen-${Date.now()}`
@@ -50,7 +49,6 @@ test.describe("LLM Ordering", () => {
     await chatPage.openModelList();
     await expect(chatPage.modelOptions.first()).toBeVisible({ timeout: 5000 });
 
-    // Pick the first non-selected model so the pill text changes after the switch
     const nonSelectedItem = chatPage.unselectedModelOptions.first();
     const hasNonSelected = (await nonSelectedItem.count()) > 0;
     const targetItem = hasNonSelected
@@ -58,7 +56,6 @@ test.describe("LLM Ordering", () => {
       : chatPage.modelOptions.first();
 
     await expect(targetItem).toBeVisible();
-    // Waits until the first pill shows the picked row's model.
     await chatPage.chooseModelOption(targetItem);
     await expect(chatPage.modelPills).toHaveCount(1);
 

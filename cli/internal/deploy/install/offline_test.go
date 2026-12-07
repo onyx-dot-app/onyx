@@ -10,8 +10,6 @@ import (
 	"github.com/onyx-dot-app/onyx/cli/internal/deploy/dockercmd"
 )
 
-// offlineDockerHandler answers like a healthy host that already holds images
-// for two releases (and a floating tag, which names nothing reproducible).
 func offlineDockerHandler(c dockercmd.Command) (dockercmd.Result, error) {
 	if strings.Contains(argv(c), "images --format") {
 		return dockercmd.Result{Stdout: "edge\nv4.4.6\nv4.2.0\n"}, nil
@@ -26,9 +24,9 @@ func TestOfflineInstallOffersAVersionOnTheHost(t *testing.T) {
 	isolateEnv(t)
 	shimDockerOnPath(t)
 	runner := &fakeRunner{handler: offlineDockerHandler}
-	deps := testDeps(t, runner, notFoundServer(t)) // release lookup 404s
+	deps := testDeps(t, runner, notFoundServer(t))
 	deps.IOS.IsStdinTTY, deps.IOS.IsStdoutTTY = true, true
-	deps.IOS.In = bytes.NewBufferString(strings.Repeat("\n", 8)) // accept every default
+	deps.IOS.In = bytes.NewBufferString(strings.Repeat("\n", 8))
 
 	err := RunInstall(context.Background(), deps, Options{Dir: t.TempDir(), NoWait: true})
 	if err != nil {
@@ -43,9 +41,6 @@ func TestOfflineInstallOffersAVersionOnTheHost(t *testing.T) {
 		t.Errorf("output doesn't say why that version was offered:\n%s", out)
 	}
 
-	// The point of offering it: a released tag is a fixed image, so compose is
-	// allowed to use the copy already here instead of going back to the
-	// registry — which is what an offline install depends on.
 	var pull, up string
 	for _, c := range runner.calls {
 		switch {
@@ -97,7 +92,6 @@ func TestOfflineInstallNeverReachesTheRegistry(t *testing.T) {
 		}
 		return offlineDockerHandler(c)
 	}}
-	// The release server would answer, and is still never asked.
 	deps := testDeps(t, runner, rawServer(t, "fetched"))
 
 	err := RunInstall(context.Background(), deps, Options{
@@ -120,8 +114,6 @@ func TestOfflineInstallNeverReachesTheRegistry(t *testing.T) {
 	if !strings.Contains(up, "--pull never") {
 		t.Errorf("up may still consult the registry: %s", up)
 	}
-	// Config files come from the embedded copies, so the fetch server that
-	// would have answered is left alone.
 	if out := outBuf(deps).String(); !strings.Contains(out, "v4.4.6") {
 		t.Errorf("expected the host's own version to be deployed:\n%s", out)
 	}
@@ -165,8 +157,8 @@ func TestOfflineInstallNamesTheMissingImage(t *testing.T) {
 func TestLocalAppTagPicksTheNewestRelease(t *testing.T) {
 	shimDockerOnPath(t)
 	cases := map[string]string{
-		"v4.2.0\nv4.4.6\nv4.10.0\n":  "v4.10.0", // ordered as versions, not text
-		"edge\nlatest\nv4.4.6-dev\n": "",        // nothing reproducible on disk
+		"v4.2.0\nv4.4.6\nv4.10.0\n":  "v4.10.0",
+		"edge\nlatest\nv4.4.6-dev\n": "",
 		"":                           "",
 		"v4.4.6\n":                   "v4.4.6",
 	}

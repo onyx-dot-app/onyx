@@ -11,7 +11,6 @@ import { Permission, type IndexAttemptSnapshot } from "@/lib/types";
 import { makeConnectorRow } from "@tests/setup/indexingConnectorTestUtils";
 
 const NOW = "2026-11-03T08:00:00Z";
-// A row whose error count counts its latest run's open errors.
 const ERRORED_RUN: IndexAttemptSnapshot = {
   id: 77,
   status: "completed_with_errors",
@@ -36,7 +35,6 @@ const ROW_WITH_ERRORS = makeConnectorRow({
   open_error_count: 3,
   latest_index_attempt: ERRORED_RUN,
 });
-// Open prune or check runs count on the row, but its latest run has no open errors.
 const ROW_WITH_RUN_ERRORS = makeConnectorRow({
   cc_pair_id: 6,
   open_error_count: 2,
@@ -53,7 +51,6 @@ const ROW_WITHOUT_RUN = makeConnectorRow({
   open_error_count: 1,
 });
 
-// The list and the panel stand in as their props, so the page's wiring is what the cases see.
 jest.mock("@/views/admin/connectors/IndexingStatusPage/ConnectorList", () => ({
   __esModule: true,
   default: ({ onFocusError }: ConnectorListProps) => (
@@ -78,7 +75,6 @@ jest.mock("@/views/admin/connectors/ConnectorDetailPage/ActivityPanel", () => ({
   ),
 }));
 
-// The one permission the viewer holds globally, so a gate on any other permission fails the cases below.
 let mockHeldPermission: Permission | null = null;
 jest.mock("@/lib/permissions/hooks", () => ({
   ...jest.requireActual("@/lib/permissions/hooks"),
@@ -115,7 +111,6 @@ describe("revealHistory", () => {
   it("scrolls the panel into view where the body row stacks", () => {
     const element = panel("column");
     revealHistory(element);
-    // The Jest setup reports reduced motion, so the scroll is instant.
     expect(element.scrollIntoView).toHaveBeenCalledWith({
       block: "start",
       behavior: "auto",
@@ -140,7 +135,6 @@ describe("Add Connector", () => {
   });
 
   beforeEach(() => {
-    // Pending forever, so the page stays on its loaders and only the header matters.
     global.fetch = jest.fn(
       () => new Promise<Response>(() => {})
     ) as typeof fetch;
@@ -167,7 +161,6 @@ describe("View Errors", () => {
   const originalFetch = global.fetch;
   beforeEach(() => {
     window.sessionStorage.clear();
-    // Pending forever, so the fleet panel stays closed until the page opens it.
     global.fetch = jest.fn(
       () => new Promise<Response>(() => {})
     ) as typeof fetch;

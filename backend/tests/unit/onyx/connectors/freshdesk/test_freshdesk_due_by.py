@@ -50,7 +50,6 @@ class TestNullDueBy:
 
     def test_metadata_includes_overdue_when_due_by_is_present(self) -> None:
         metadata = _create_metadata_from_ticket(_ticket(due_by="2024-01-15T11:30:00Z"))
-        # 2024-01-15 is in the past, so the ticket is overdue
         assert metadata["overdue"] == "True"
 
     def test_doc_creation_does_not_crash_on_null_due_by(self) -> None:

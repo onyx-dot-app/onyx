@@ -31,7 +31,6 @@ from tests.integration.common_utils.managers.user import UserManager
 from tests.integration.common_utils.managers.user_group import UserGroupManager
 from tests.integration.common_utils.test_models import DATestCCPair, DATestUser
 
-# Constants
 MCP_SEARCH_TOOL = "search_indexed_documents"
 INDEXED_SOURCES_RESOURCE_URI = "resource://indexed_sources"
 DOCUMENT_SETS_RESOURCE_URI = "resource://document_sets"
@@ -120,7 +119,6 @@ def test_mcp_document_search_flow(
     admin_user: DATestUser,
 ) -> None:
     """Test the complete MCP search flow: initialization, resources, tools, and search."""
-    # LLM provider is required for the document-search endpoint
     LLMProviderManager.create(user_performing_action=admin_user)
 
     api_key = APIKeyManager.create(user_performing_action=admin_user)
@@ -145,24 +143,19 @@ def test_mcp_document_search_flow(
         headers, _full_flow
     )
 
-    # Verify resources are available
     resource_uris = {str(resource.uri) for resource in resources_result.resources}
     assert INDEXED_SOURCES_RESOURCE_URI in resource_uris
 
-    # Verify tools are available
     tool_names = {tool.name for tool in tools_result.tools}
     assert MCP_SEARCH_TOOL in tool_names
 
-    # Verify search results
     payload = _extract_tool_payload(search_result)
     assert isinstance(payload["results"], list)
     assert len(payload["results"]) > 0
     assert any(doc_text in (doc.get("content") or "") for doc in payload["results"])
 
-    # Verify document structure
     for doc in payload["results"]:
         assert isinstance(doc, dict)
-        # Verify expected fields exist (may be None)
         assert "content" in doc
         assert "title" in doc
         assert "source_type" in doc
@@ -176,7 +169,6 @@ def test_mcp_search_respects_acl_filters(
     admin_user: DATestUser,
 ) -> None:
     """Test that search respects ACL filters - privileged users can access, others cannot."""
-    # LLM provider is required for the document-search endpoint
     LLMProviderManager.create(user_performing_action=admin_user)
 
     user_without_access = UserManager.create(name="mcp-acl-user-a")
@@ -187,9 +179,6 @@ def test_mcp_search_respects_acl_filters(
         user_ids=[privileged_user.id],
         user_performing_action=admin_user,
     )
-    # A second, public source so the blocked user has *some* visible source —
-    # otherwise the MCP tool hits the "no indexed sources" early-exit and the
-    # assertion below would pass for the wrong reason.
     public_cc_pair = CCPairManager.create_from_scratch(
         user_performing_action=admin_user,
     )
@@ -214,7 +203,6 @@ def test_mcp_search_respects_acl_filters(
     privileged_headers = auth_headers(privileged_user, "mcp-acl-allowed")
     restricted_headers = auth_headers(user_without_access, "mcp-acl-blocked")
 
-    # Privileged user should find the document
     allowed_result = _call_search_tool(privileged_headers, restricted_doc_content)
     allowed_payload = _extract_tool_payload(allowed_result)
     assert len(allowed_payload["results"]) >= 1
@@ -223,8 +211,6 @@ def test_mcp_search_respects_acl_filters(
         for doc in allowed_payload["results"]
     )
 
-    # User without access should not find the document. Guard against the
-    # no-sources early-exit by also asserting search actually ran (no error).
     blocked_result = _call_search_tool(restricted_headers, restricted_doc_content)
     blocked_payload = _extract_tool_payload(blocked_result)
     assert "error" not in blocked_payload, blocked_payload
@@ -265,8 +251,6 @@ def test_mcp_search_filters_by_document_set(
 
     headers = auth_headers(admin_user, name="mcp-doc-set-filter")
 
-    # The document_sets resource should surface the newly created set so MCP
-    # clients can discover which values to pass to document_set_names.
     async def _list_resources(session: ClientSession) -> Any:
         await session.initialize()
         resources = await session.list_resources()
@@ -280,7 +264,6 @@ def test_mcp_search_filters_by_document_set(
     exposed_names = {entry["name"] for entry in doc_sets_payload}
     assert doc_set.name in exposed_names
 
-    # Without the filter both documents are visible.
     unfiltered_payload = _extract_tool_payload(
         _call_search_tool(headers, shared_phrase)
     )
@@ -290,7 +273,6 @@ def test_mcp_search_filters_by_document_set(
     assert any(in_set_content in content for content in unfiltered_contents)
     assert any(out_of_set_content in content for content in unfiltered_contents)
 
-    # With the document set filter only the in-set document is returned.
     filtered_payload = _extract_tool_payload(
         _call_search_tool(
             headers,
@@ -317,8 +299,6 @@ def test_mcp_search_filters_by_document_set(
     assert unknown_payload["results"] == []
     assert doc_set.name in unknown_payload["error"]
 
-    # An empty document_set_names should behave like "no filter" (normalized
-    # to None), not "match zero sets".
     empty_list_payload = _extract_tool_payload(
         _call_search_tool(
             headers,
@@ -372,8 +352,6 @@ def test_mcp_search_scopes_to_agent(
 
     headers = auth_headers(admin_user, name="mcp-agent-scope")
 
-    # The agents resource should surface the new agent so clients can browse
-    # the names accepted by the `agent` filter.
     async def _read_agents(session: ClientSession) -> Any:
         await session.initialize()
         resources = await session.list_resources()
@@ -386,7 +364,6 @@ def test_mcp_search_scopes_to_agent(
     agents_payload = json.loads(agents_contents.contents[0].text)
     assert persona.name in {entry["name"] for entry in agents_payload}
 
-    # Without the agent both documents are visible.
     unfiltered_payload = _extract_tool_payload(
         _call_search_tool(headers, shared_phrase)
     )
@@ -396,7 +373,6 @@ def test_mcp_search_scopes_to_agent(
     assert any(in_scope_content in content for content in unfiltered_contents)
     assert any(out_of_scope_content in content for content in unfiltered_contents)
 
-    # Scoped to the agent, only its document set is searched.
     scoped_payload = _extract_tool_payload(
         _call_search_tool(headers, shared_phrase, agent=persona.name)
     )

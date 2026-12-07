@@ -14,11 +14,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// kubeFakeTools replaces PATH with a directory holding one shell script per
-// key. Scripts only have shell builtins (plus absolute paths such as
-// /bin/mkdir), so a missing fake can never fall through to a real tool. Every
-// call appends its argv, tool name first, to a log that the returned function
-// reads back.
 func kubeFakeTools(t *testing.T, scripts map[string]string) func() [][]string {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -53,9 +48,6 @@ func kubeFakeTools(t *testing.T, scripts map[string]string) func() [][]string {
 	}
 }
 
-// kubeGitScript is a fake git that reports root as the repository top level
-// and branch as the current branch. The values reach the script through the
-// environment.
 func kubeGitScript(t *testing.T, root, branch string) string {
 	t.Setenv("ODS_TEST_GIT_ROOT", root)
 	t.Setenv("ODS_TEST_GIT_BRANCH", branch)
@@ -66,7 +58,6 @@ esac
 `
 }
 
-// kubeCallsTo returns the calls made to one tool, without the tool name.
 func kubeCallsTo(calls [][]string, tool string) [][]string {
 	var out [][]string
 	for _, c := range calls {
@@ -84,7 +75,6 @@ func kubeAssertCalls(t *testing.T, got, want [][]string) {
 	}
 }
 
-// kubeExecute runs cmd with args and returns what it wrote to stdout.
 func kubeExecute(t *testing.T, cmd *cobra.Command, args ...string) string {
 	t.Helper()
 	var out bytes.Buffer
@@ -96,7 +86,6 @@ func kubeExecute(t *testing.T, cmd *cobra.Command, args ...string) string {
 	return out.String()
 }
 
-// kubeCaptureLogs records logrus entries for the rest of the test.
 func kubeCaptureLogs(t *testing.T) *logtest.Hook {
 	t.Helper()
 	logger := log.StandardLogger()

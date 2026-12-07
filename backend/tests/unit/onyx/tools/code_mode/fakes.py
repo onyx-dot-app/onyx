@@ -106,7 +106,6 @@ class FakeTool(Tool):
         return self._run_function(invocation, context)
 
 
-# Sandbox limits for tests that run real programs.
 LIMITS = SandboxLimits(
     lifetime_seconds=10,
     max_tool_calls=20,

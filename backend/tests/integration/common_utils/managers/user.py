@@ -90,7 +90,6 @@ class UserManager:
             email=email,
             password=password,
             headers=deepcopy(GENERAL_HEADERS),
-            # `login_as_user` will refresh this from /me after login
             is_admin=False,
             is_active=True,
         )
@@ -100,9 +99,6 @@ class UserManager:
 
     @staticmethod
     def login_as_user(test_user: DATestUser) -> DATestUser:
-        # httpx encodes dict-shaped `data=` as form-urlencoded itself and sets
-        # the Content-Type header automatically — no need to urlencode by hand
-        # the way the old `requests`-based flow did.
         headers = test_user.headers.copy()
         headers.pop("Content-Type", None)
 
@@ -119,22 +115,13 @@ class UserManager:
         if not session_cookie:
             raise Exception("Failed to login")
 
-        # Set cookies in the headers. No trailing "; " -- httpx rejects it as an
-        # illegal header value; TestClient is lenient about both.
         test_user.headers["Cookie"] = (
             f"{FASTAPI_USERS_AUTH_COOKIE_NAME}={session_cookie}"
         )
         test_user.cookies = {FASTAPI_USERS_AUTH_COOKIE_NAME: session_cookie}
 
-        # TestClient shares a single cookie jar across the whole session.
-        # Without this, the most recently logged-in user's auth cookie would
-        # leak into subsequent requests made with explicit per-user headers
-        # (e.g. API-key auth), making cookie-based auth always win over the
-        # Bearer header. Clear the jar so each request authenticates via
-        # whatever `headers=...` the caller passes.
         client.cookies.clear()
 
-        # Get user info from /me endpoint.
         me_response = client.get(
             url=f"{API_SERVER_URL}/me",
             headers=test_user.headers,
@@ -213,7 +200,6 @@ class UserManager:
             cookies=user_to_promote.cookies,
         )
 
-    # TODO: Add a way to check invited status
     @staticmethod
     def is_status(user_to_verify: DATestUser, target_status: bool) -> bool:
         response = client.get(

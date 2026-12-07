@@ -6,7 +6,6 @@ from onyx.connectors.field_policy import FieldClass, FieldPolicy, ScopeInclude
 
 
 class EgnyteConnectorConfig(ConnectorConfig):
-    # Empty indexes from the root folder.
     folder_path: Annotated[
         str | None,
         FieldPolicy(

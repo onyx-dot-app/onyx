@@ -132,7 +132,6 @@ async def _probe_transport(
     sse_established = False
 
     async def record_challenge(response: httpx.Response) -> None:
-        # The SSE SDK logs message-POST errors instead of propagating them.
         nonlocal sse_established
         if (
             transport == MCPTransport.SSE

@@ -105,11 +105,8 @@ def generate_suggested_questions_pool(
         with pool_lock(0):
             _run_pool(tenant_id, reason, UUID(requester_id) if requester_id else None)
     except CacheLockAcquisitionError:
-        # Try again later rather than drop the request: the running run may
-        # not cover it. The run rules decide then.
         _retry_later(self, SQ_POOL_BUSY_RETRY_S, kwargs, "pool still busy")
     except NothingSearchableYet:
-        # Not recorded as a run, so a first run stays a first run.
         _retry_later(self, SQ_RUN_RETRY_DELAY_S, kwargs, "documents not searchable yet")
     except Exception as e:
         task_logger.exception("Suggested questions: pool run failed (%s)", reason)
@@ -135,7 +132,6 @@ def generate_suggested_questions_for_user(
         with pool_lock(0):
             _run_topup(tenant_id, UUID(user_id), attempt)
     except CacheLockAcquisitionError:
-        # The person is waiting, so try again soon.
         _retry_later(
             self,
             SQ_LOCK_BUSY_RETRY_S,
@@ -194,7 +190,6 @@ def _run_pool(tenant_id: str, reason: str, requester_id: UUID | None) -> None:
     clock = _RunClock()
     stored = load_pool(refresh_cache=True)
     pool = stored or QuestionPool()
-    # Documents whose question expired may get a new one.
     covered = fresh_document_ids(pool.questions, started)
     with get_session_with_current_tenant() as db_session:
         decision = worth_running(
@@ -207,7 +202,6 @@ def _run_pool(tenant_id: str, reason: str, requester_id: UUID | None) -> None:
                 decision = RunDecision(
                     run=False, reason="the person is no longer short"
                 )
-            # A full shelf drops the questions they used before older ones.
             evict_first = set(requester.used)
         if not decision.run:
             task_logger.info(
@@ -217,7 +211,6 @@ def _run_pool(tenant_id: str, reason: str, requester_id: UUID | None) -> None:
             )
             return
         people = get_recently_active_users(db_session, started)
-        # Each person's private shelf skips the documents already on it.
         private_covered = {
             person.id: fresh_document_ids(
                 load_user_record(person.id, refresh_cache=True).questions, started
@@ -284,7 +277,6 @@ def _run_topup(tenant_id: str, user_id: UUID, attempt: dict[str, bool]) -> None:
     started = datetime.now(UTC)
     clock = _RunClock()
     record = load_user_record(user_id, refresh_cache=True)
-    # Checked again under the lock, unless this retry's attempt already counts.
     if not attempt["recorded"] and not topup_allowed(record, started):
         return
     with get_session_with_current_tenant() as db_session:
@@ -296,7 +288,6 @@ def _run_topup(tenant_id: str, user_id: UUID, attempt: dict[str, bool]) -> None:
         if count_usable_questions(unused, visible, started) > SQ_PRIVATE_REFILL_AT:
             task_logger.info("Suggested questions: %s has enough questions", user_id)
             return
-        # The person's own documents only: pool runs fill the shared shelf.
         candidates = choose_documents(
             db_session,
             [user],
@@ -329,13 +320,9 @@ def _write_and_test(
     passes no user; a top-up passes the person."""
     with get_session_with_current_tenant() as db_session:
         chunks = fetch_chunks(db_session, candidates, tenant_id)
-    # Keep the candidates' order (a top-up's private documents first), so the
-    # writing call's passage limit drops the least wanted ones.
     rank = {c.document_id: i for i, c in enumerate(candidates)}
     chunks.sort(key=lambda chunk: rank.get(chunk.document_id, len(rank)))
     clock.check()
-    # Usage tracking only sees model calls inside a trace. Metadata only: the
-    # passages come from people's documents.
     with ensure_trace(
         "suggested_questions",
         metadata={"run": "pool" if user is None else "top-up"},
@@ -383,7 +370,6 @@ def _save(
     }
     with get_session_with_current_tenant() as db_session:
         live = get_live_document_ids(db_session, list(ids))
-    # Checked before each write: a write can wait for a person's record lock.
     for owner_id, questions in private_added.items():
         clock.check_lock()
         save_private_questions(owner_id, questions, live, now)
@@ -415,6 +401,5 @@ class _RunClock:
             raise RunOutOfTime("Suggested-questions run used its time budget")
 
     def check_lock(self) -> None:
-        # The Redis lease expires SQ_POOL_LOCK_HELD_S after the lock was taken.
         if time.monotonic() - self._started > SQ_POOL_LOCK_HELD_S - SQ_SAVE_MARGIN_S:
             raise RunOutOfTime("The pool lock may have expired; not saving")

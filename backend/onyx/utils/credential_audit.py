@@ -34,7 +34,6 @@ def emit_credential_access(
             "Failed to load the credential audit emitter", exc_info=True
         )
         return
-    # A missing EE module resolves to this CE function; calling it would recurse.
     if emit is emit_credential_access:
         return
     emit(

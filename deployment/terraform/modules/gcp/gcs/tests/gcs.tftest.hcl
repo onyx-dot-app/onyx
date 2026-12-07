@@ -1,5 +1,3 @@
-# Plans the module against a mocked provider, so these run without a GCP
-# project or credentials. Run with `terraform test` from the module directory.
 
 mock_provider "google" {
   override_data {
@@ -175,7 +173,6 @@ run "each_member_can_use_the_bucket_as_onyx_does" {
     error_message = "Each member needs objectAdmin for the file store's object operations."
   }
 
-  # objectAdmin lacks storage.buckets.get, which api_server startup needs.
   assert {
     condition     = length([for g in google_storage_bucket_iam_member.members : g if g.role == "roles/storage.legacyBucketReader"]) == 2
     error_message = "Each member needs storage.buckets.get, or FileStore.initialize() fails at startup."

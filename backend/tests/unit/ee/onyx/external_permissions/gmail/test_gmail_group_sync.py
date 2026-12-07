@@ -144,8 +144,6 @@ class _Directory:
     [
         ("ALL_OWNERS_CAN_VIEW", [_OWNER]),
         ("ALL_MANAGERS_CAN_VIEW", [_MANAGER, _OWNER]),
-        # A nested member from outside the account does not get the group's
-        # mail from Google, so the partner in the nested group is left out.
         ("ALL_MEMBERS_CAN_VIEW", [_MANAGER, _MEMBER, _NESTED_MEMBER, _OWNER, _PARTNER]),
         ("ALL_IN_DOMAIN_CAN_VIEW", sorted(_ACCOUNT_USERS)),
         ("ANYONE_CAN_VIEW", sorted(_ACCOUNT_USERS)),
@@ -222,7 +220,6 @@ def test_a_group_that_stopped_qualifying_has_no_readers(
 
 
 def _assert_failed_alone(groups: list[ExternalUserGroup | SyncEntityFailure]) -> None:
-    # The connector config keeps its groups sorted.
     assert groups[:2] == [
         ExternalUserGroup(id=_OTHER_GROUP, user_emails=[_OWNER]),
         ExternalUserGroup(id=_THIRD_GROUP, user_emails=[_OWNER]),

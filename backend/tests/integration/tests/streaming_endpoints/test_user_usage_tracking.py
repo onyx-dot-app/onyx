@@ -22,7 +22,6 @@ from tests.integration.common_utils.managers.chat import ChatSessionManager
 from tests.integration.common_utils.managers.llm_provider import LLMProviderManager
 from tests.integration.common_utils.test_models import DATestUser
 
-# Drain thread flushes on a ~2s interval; give it generous headroom.
 _POLL_TIMEOUT_SECONDS = 45
 
 
@@ -55,7 +54,6 @@ def _recorded_model_configuration_ids(user: DATestUser) -> set[int | None]:
 
 
 def test_streamed_chat_records_per_user_usage(new_admin_user: DATestUser) -> None:
-    # The resetting fixture leaves no other usage rows for the id check to see.
     provider = LLMProviderManager.create(user_performing_action=new_admin_user)
 
     baseline_tokens = _usage_token_total(new_admin_user)

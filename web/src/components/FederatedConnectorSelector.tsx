@@ -58,7 +58,6 @@ export const FederatedConnectorSelector = ({
   const allConnectorsSelected = unselectedConnectors.length === 0;
 
   const selectConnector = (connectorId: number) => {
-    // Add connector with empty entities configuration
     const newConfig: FederatedConnectorConfig = {
       federated_connector_id: connectorId,
       entities: {},
@@ -82,8 +81,6 @@ export const FederatedConnectorSelector = ({
 
   const isInputDisabled = disabled || allConnectorsSelected;
 
-  // The unpicked connectors, each a custom row since its title carries an
-  // icon; one message row when there is nothing left to pick.
   const items: DropdownMenuItem[] =
     unselectedConnectors.length === 0
       ? [
@@ -149,7 +146,6 @@ export const FederatedConnectorSelector = ({
             variant={isInputDisabled ? "disabled" : undefined}
             onChange={(e) => {
               setSearchQuery(e.target.value);
-              // Typing opens the list, as a type-in does.
               setOpen(true);
             }}
           />

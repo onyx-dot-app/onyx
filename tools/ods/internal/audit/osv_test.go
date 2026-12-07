@@ -52,14 +52,9 @@ func TestFindingsFromResults(t *testing.T) {
 							{IDs: []string{"GHSA-aaaa", "GHSA-bbbb", "GHSA-cccc"}, Aliases: []string{"GHSA-aaaa", "CVE-2020-1"}, MaxSeverity: "9.8"},
 						},
 						Vulnerabilities: []*osvschema.Vulnerability{
-							// The first record of the group names no range; the fix
-							// comes from the second.
 							{Id: "GHSA-aaaa", Summary: "Prototype pollution"},
 							{
 								Id: "GHSA-bbbb",
-								// Two lines fixed, one below the install, one for another
-								// package and one for another ecosystem; the lowest above
-								// the install for this package is the pin.
 								Affected: []*osvschema.Affected{
 									{
 										Package: &osvschema.Package{Name: "lodash", Ecosystem: "npm"},
@@ -79,8 +74,6 @@ func TestFindingsFromResults(t *testing.T) {
 									},
 								},
 							},
-							// A third record fixed later: every record needs its fix, so
-							// the group's version is the highest.
 							{
 								Id: "GHSA-cccc",
 								Affected: []*osvschema.Affected{{
@@ -98,7 +91,6 @@ func TestFindingsFromResults(t *testing.T) {
 					{
 						Package: models.PackageInfo{Name: "torch", Version: "2.9.1", Ecosystem: "PyPI"},
 						Groups: []models.GroupInfo{
-							// No CVSS score -> fall back to database_specific.severity.
 							{IDs: []string{"PYSEC-2026-1"}, Aliases: []string{"PYSEC-2026-1"}, MaxSeverity: ""},
 						},
 						Vulnerabilities: []*osvschema.Vulnerability{
@@ -152,8 +144,6 @@ func TestFindingsFromResults(t *testing.T) {
 }
 
 func TestFixedFor_skipsVersionsAnotherRecordStillLists(t *testing.T) {
-	// The first advisory came back in 3.0 and was fixed again in 4.0, so the
-	// second advisory's 3.5 is no fix for the group.
 	vulns := []*osvschema.Vulnerability{
 		{Id: "GHSA-1", Affected: []*osvschema.Affected{{
 			Package: &osvschema.Package{Name: "pkg", Ecosystem: "npm"},
@@ -165,7 +155,6 @@ func TestFixedFor_skipsVersionsAnotherRecordStillLists(t *testing.T) {
 			Package: &osvschema.Package{Name: "pkg", Ecosystem: "npm"},
 			Ranges:  []*osvschema.Range{{Type: osvschema.Range_ECOSYSTEM, Events: []*osvschema.Event{{Introduced: "0"}, {Fixed: "3.5.0"}}}},
 		}}},
-		// An interval closed by last_affected below the install.
 		{Id: "GHSA-3", Affected: []*osvschema.Affected{{
 			Package: &osvschema.Package{Name: "pkg", Ecosystem: "npm"},
 			Ranges:  []*osvschema.Range{{Type: osvschema.Range_ECOSYSTEM, Events: []*osvschema.Event{{Introduced: "0.5.0"}, {LastAffected: "0.9.0"}}}},
@@ -178,7 +167,6 @@ func TestFixedFor_skipsVersionsAnotherRecordStillLists(t *testing.T) {
 	if got := fixedFor(vulns, []string{"GHSA-1", "GHSA-2", "GHSA-3"}, models.PackageInfo{Name: "pkg", Version: "1.0.0", Ecosystem: "Nope"}); got != "" {
 		t.Fatalf("fixedFor = %q, want none for an ecosystem the comparator cannot place", got)
 	}
-	// A record that lists 4.0.0 among its affected versions rules it out too.
 	vulns = append(vulns, &osvschema.Vulnerability{Id: "GHSA-5", Affected: []*osvschema.Affected{{
 		Package:  &osvschema.Package{Name: "pkg", Ecosystem: "npm"},
 		Versions: []string{"1.0.0", "4.0.0"},
@@ -186,7 +174,6 @@ func TestFixedFor_skipsVersionsAnotherRecordStillLists(t *testing.T) {
 	if got := fixedFor(vulns, []string{"GHSA-1", "GHSA-2", "GHSA-3", "GHSA-5"}, pkg); got != "" {
 		t.Fatalf("fixedFor = %q, want none once a record lists the only candidate as affected", got)
 	}
-	// A range still open at the candidate keeps it affected.
 	open := []*osvschema.Vulnerability{{Id: "GHSA-4", Affected: []*osvschema.Affected{{
 		Package: &osvschema.Package{Name: "pkg", Ecosystem: "npm"},
 		Ranges: []*osvschema.Range{
@@ -197,7 +184,6 @@ func TestFixedFor_skipsVersionsAnotherRecordStillLists(t *testing.T) {
 	if got := fixedFor(open, []string{"GHSA-4"}, pkg); got != "" {
 		t.Fatalf("fixedFor = %q, want none while a range stays open past every fix", got)
 	}
-	// A limit caps a range, so a fix past it stands; "*" caps nothing.
 	limited := func(limit string) []*osvschema.Vulnerability {
 		return []*osvschema.Vulnerability{
 			{Id: "GHSA-6", Affected: []*osvschema.Affected{{
@@ -219,9 +205,6 @@ func TestFixedFor_skipsVersionsAnotherRecordStillLists(t *testing.T) {
 }
 
 func TestFixedFor_keepsDistributionReleasesApart(t *testing.T) {
-	// Debian:12 fixed the package in 1.5; Debian:13 has only an open range,
-	// so the Debian:13 install has no fix, and a bare "Debian" entry counts
-	// for either release.
 	vulns := []*osvschema.Vulnerability{{Id: "DEBIAN-CVE-1", Affected: []*osvschema.Affected{
 		{
 			Package: &osvschema.Package{Name: "pkg", Ecosystem: "Debian:12"},
@@ -248,7 +231,6 @@ func TestFixedFor_keepsDistributionReleasesApart(t *testing.T) {
 }
 
 func TestSeverityForGroupPrefersCVSS(t *testing.T) {
-	// CVSS present -> used even when database_specific differs.
 	pkg := models.PackageVulns{
 		Vulnerabilities: []*osvschema.Vulnerability{
 			{Id: "GHSA-x", DatabaseSpecific: dbSpecificSeverity(t, "LOW")},

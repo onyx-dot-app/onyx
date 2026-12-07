@@ -50,8 +50,6 @@ def test_gong_basic(
         except StopIteration as e:
             checkpoint = e.value
 
-    # Gong deletes calls after the workspace's retention period. The test
-    # call is kept in a company library folder, which is exempt.
     assert len(docs) == 1
 
     assert docs[0].semantic_identifier == "test with chris"

@@ -15,8 +15,6 @@ from onyx.connectors.linear.models import (
     WorkspaceUsers,
 )
 
-# Sub-issues nest a few levels, so this only stops a cycle in the data from
-# looping forever.
 _MAX_ANCESTOR_DEPTH = 100
 
 

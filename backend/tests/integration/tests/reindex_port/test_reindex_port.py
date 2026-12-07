@@ -205,8 +205,6 @@ def test_reindex_port_multiple_connectors(
     ]
     ReindexPortManager.start_reindex(admin_user)
 
-    # The progress total counts every portable cc_pair, including the default
-    # ingestion pair alongside the N we just created.
     initial = ReindexPortManager.get_progress(admin_user)
     assert initial.total >= num_connectors
 
@@ -239,7 +237,6 @@ def test_cancel_reindex_during_port(
 
     ReindexPortManager.cancel_reindex(admin_user)
 
-    # With the FUTURE gone there is no active port target left, so no swap can follow.
     assert ReindexPortManager.get_secondary_settings(admin_user) is None
     assert ReindexPortManager.get_progress(admin_user).total == 0
     assert (
@@ -247,7 +244,6 @@ def test_cancel_reindex_during_port(
         == original_index_name
     )
 
-    # Sleep past the swap-check interval to rule out a swap that fires late after cancel.
     time.sleep(5)
     assert (
         ReindexPortManager.get_current_settings(admin_user)["index_name"]
@@ -255,8 +251,6 @@ def test_cancel_reindex_during_port(
     )
     assert _search_finds(content, admin_user)
 
-    # The canceled FUTURE's index held partial-port data. Cancel reclaims it, so a retry
-    # takes that name back instead of being refused forever by the name-reuse guard.
     ReindexPortManager.wait_for_reindex_accepted(admin_user)
     retried = ReindexPortManager.get_secondary_settings(admin_user)
     assert retried is not None
@@ -324,8 +318,6 @@ def test_connector_deletion_during_reindex(
     ]
     ReindexPortManager.start_reindex(admin_user)
 
-    # Deleting a connector triggers request_port_cancel on its running port attempt,
-    # so the deletion below is not left blocked waiting on it.
     CCPairManager.delete(delete_cc_pair, user_performing_action=admin_user)
     CCPairManager.wait_for_deletion_completion(
         user_performing_action=admin_user, cc_pair_id=delete_cc_pair.id
@@ -384,18 +376,12 @@ def test_reindex_port_instant_switchover(
     new_settings = ReindexPortManager.wait_for_swap(original_index_name, admin_user)
     assert new_settings["index_name"] != original_index_name
 
-    # This call is not a no-op here: the promoted PRESENT carries port_backfill_source_id,
-    # so /reindex-progress keeps reporting the INSTANT backfill's progress, and this blocks
-    # until it drains (still failing fast on a FAILED/PAUSED unit). _wait_for_backfill_unpin
-    # then waits out the final tick that clears the source pin.
     ReindexPortManager.wait_for_reindex_completion(admin_user)
     _wait_for_backfill_unpin()
 
     for content in contents:
         assert _search_finds(content, admin_user)
 
-    # Cancel is a no-op here: INSTANT already promoted the new model instead of staging
-    # it, so once the backfill drains there is nothing left to revert.
     ReindexPortManager.cancel_reindex(admin_user)
     assert (
         ReindexPortManager.get_current_settings(admin_user)["index_name"]

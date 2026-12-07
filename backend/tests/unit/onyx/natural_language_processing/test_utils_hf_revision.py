@@ -27,7 +27,6 @@ def _pinned_revision(model_name: str) -> str | None:
             {"revision": _pinned_revision(DEFAULT_DOCUMENT_ENCODER_MODEL)},
         ),
         (_NOMIC, {}),
-        # Only the exact registry name is pinned; a variant keeps the plain call.
         (DEFAULT_DOCUMENT_ENCODER_MODEL.upper(), {}),
     ],
     ids=["registry-model", "legacy-model", "registry-name-variant"],

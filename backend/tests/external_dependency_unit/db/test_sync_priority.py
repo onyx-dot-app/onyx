@@ -64,7 +64,7 @@ def _make_doc(db_session: Session, doc_id: str) -> None:
         DbDocument(id=doc_id, semantic_id=doc_id, kg_stage=KGStage.NOT_STARTED)
     )
     db_session.commit()
-    mark_document_as_modified(doc_id, db_session)  # needs_sync
+    mark_document_as_modified(doc_id, db_session)
 
 
 def _run_generate(db_session: Session) -> dict[str, dict[str, int]]:
@@ -72,11 +72,11 @@ def _run_generate(db_session: Session) -> dict[str, dict[str, int]]:
     for this test's docs only (the select is tenant-global)."""
     celery_app = MagicMock()
     generate_document_sync_tasks(
-        MagicMock(),  # redis client
-        10**9,  # max_tasks (process everything)
+        MagicMock(),
+        10**9,
         celery_app,
         db_session,
-        MagicMock(),  # lock
+        MagicMock(),
         "test-tenant",
     )
     captured: dict[str, dict[str, int]] = {}
@@ -94,9 +94,9 @@ def _run_generate(db_session: Session) -> dict[str, dict[str, int]]:
 def test_select_needs_sync_or_secondary_pending_surfaces_both(
     db_session: Session,
 ) -> None:
-    _make_doc(db_session, f"{_DOC_PREFIX}A")  # needs_sync
+    _make_doc(db_session, f"{_DOC_PREFIX}A")
     _make_doc(db_session, f"{_DOC_PREFIX}B")
-    mark_document_synced_secondary_pending(f"{_DOC_PREFIX}B", db_session)  # deferred
+    mark_document_synced_secondary_pending(f"{_DOC_PREFIX}B", db_session)
 
     stmt = construct_document_id_select_by_needs_sync_or_secondary_pending()
     rows = {
@@ -104,8 +104,8 @@ def test_select_needs_sync_or_secondary_pending_surfaces_both(
         for doc_id, flag in db_session.execute(stmt)
         if doc_id.startswith(_DOC_PREFIX)
     }
-    assert (f"{_DOC_PREFIX}A", False) in rows  # needs_sync leg, self-tagged False
-    assert (f"{_DOC_PREFIX}B", True) in rows  # deferred leg, self-tagged True
+    assert (f"{_DOC_PREFIX}A", False) in rows
+    assert (f"{_DOC_PREFIX}B", True) in rows
 
 
 @pytest.mark.usefixtures("cc_pair_and_future")
@@ -113,11 +113,9 @@ def test_needs_sync_and_deferred_doc_tags_false(db_session: Session) -> None:
     """A doc that is BOTH needs_sync and deferred surfaces once via the needs_sync
     leg (tag False) -> real work wins, never under-prioritized to LOW."""
     doc_id = f"{_DOC_PREFIX}C"
-    _make_doc(db_session, doc_id)  # needs_sync
-    mark_document_synced_secondary_pending(
-        doc_id, db_session
-    )  # deferred (needs_sync cleared)
-    mark_document_as_modified(doc_id, db_session)  # re-dirty -> needs_sync AND deferred
+    _make_doc(db_session, doc_id)
+    mark_document_synced_secondary_pending(doc_id, db_session)
+    mark_document_as_modified(doc_id, db_session)
 
     stmt = construct_document_id_select_by_needs_sync_or_secondary_pending()
     rows = {(d, f) for d, f in db_session.execute(stmt) if d.startswith(_DOC_PREFIX)}
@@ -133,9 +131,8 @@ def test_count_or_includes_deferred_only(
     before_needs_sync = count_documents_by_needs_sync(db_session)
 
     _make_doc(db_session, f"{_DOC_PREFIX}B")
-    mark_document_synced_secondary_pending(f"{_DOC_PREFIX}B", db_session)  # deferred
+    mark_document_synced_secondary_pending(f"{_DOC_PREFIX}B", db_session)
 
-    # the OR-count sees the deferred doc; the plain needs_sync count does not
     assert (
         count_documents_by_needs_sync_or_secondary_pending(db_session) == before_or + 1
     )
@@ -206,11 +203,10 @@ def test_sync_priority_across_three_states(
     db_session: Session, cc_pair_and_future: tuple[ConnectorCredentialPair, int]
 ) -> None:
     cc_pair, future_id = cc_pair_and_future
-    _make_doc(db_session, f"{_DOC_PREFIX}A")  # needs_sync
+    _make_doc(db_session, f"{_DOC_PREFIX}A")
     _make_doc(db_session, f"{_DOC_PREFIX}B")
-    mark_document_synced_secondary_pending(f"{_DOC_PREFIX}B", db_session)  # deferred
+    mark_document_synced_secondary_pending(f"{_DOC_PREFIX}B", db_session)
 
-    # port running: needs_sync stays MEDIUM, deferred drops to LOW
     attempt = create_port_attempt(db_session, cc_pair.id, future_id)
     mark_port_in_progress(db_session, attempt.id)
     captured = _run_generate(db_session)
@@ -219,8 +215,6 @@ def test_sync_priority_across_three_states(
     assert captured[f"{_DOC_PREFIX}A"]["expires"] > 0
     assert captured[f"{_DOC_PREFIX}B"]["expires"] > 0
 
-    # port stopped with a deferred backlog still pending: that drain is the swap
-    # gate, so the deferred doc goes HIGH and needs_sync yields to LOW
     mark_port_terminal(db_session, attempt.id, PortAttemptStatus.SUCCESS)
     captured = _run_generate(db_session)
     assert captured[f"{_DOC_PREFIX}B"]["priority"] == OnyxCeleryPriority.HIGH

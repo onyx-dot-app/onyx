@@ -1,4 +1,3 @@
-// Rail-width cell (agent avatar) + header slot, so the header aligns with the step rail below it.
 import type { ReactNode } from "react";
 import { View } from "react-native";
 

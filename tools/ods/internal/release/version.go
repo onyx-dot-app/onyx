@@ -17,8 +17,6 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/git"
 )
 
-// bareSemverRe matches a bare X.Y.Z version (no leading v). Leading zeroes are
-// rejected per SemVer 2.0.0 item 2.
 var bareSemverRe = regexp.MustCompile(`^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$`)
 
 // IsBareVersion reports whether s is a bare X.Y.Z version (no leading v).
@@ -26,8 +24,6 @@ func IsBareVersion(s string) bool {
 	return bareSemverRe.MatchString(s)
 }
 
-// branchRe matches maintained release branch names, e.g. "release/v4.5".
-// Ad-hoc branches such as "release/v3.0-qa-f1df36e" are deliberately excluded.
 var branchRe = regexp.MustCompile(`^release/v(\d+)\.(\d+)$`)
 
 // BranchRefspec returns a forced fetch refspec that creates or updates the
@@ -61,9 +57,6 @@ func (v Version) NextMinorBase() string {
 	return fmt.Sprintf("%s.0", v.NextMinor())
 }
 
-// parseVersions extracts "release/vX.Y" versions from branch names and
-// returns them sorted newest first. Names that do not match the pattern are
-// ignored.
 func parseVersions(branchNames []string) []Version {
 	versions := []Version{}
 	for _, name := range branchNames {
@@ -90,8 +83,6 @@ func parseVersions(branchNames []string) []Version {
 	return versions
 }
 
-// listRemoteBranches returns the names (e.g. "release/v4.5") of all release
-// branches on origin.
 func listRemoteBranches() ([]string, error) {
 	cmd := exec.Command("git", "ls-remote", "--heads", "origin", "release/*")
 	output, err := cmd.Output()
@@ -104,7 +95,6 @@ func listRemoteBranches() ([]string, error) {
 
 	branches := []string{}
 	for _, line := range strings.Split(string(output), "\n") {
-		// Each line is "<sha>\trefs/heads/<branch>".
 		_, ref, found := strings.Cut(line, "\t")
 		if !found {
 			continue
@@ -145,7 +135,6 @@ func FindTargetVersion(commitSHA string) (Version, error) {
 
 	for _, version := range versions {
 		releaseBranch := fmt.Sprintf("release/%s", version)
-		// Fetch so the ancestry check runs against the branch's current tip.
 		if err := git.RunCommand("fetch", "--quiet", "origin", BranchRefspec(releaseBranch)); err != nil {
 			return Version{}, fmt.Errorf("failed to fetch %s: %w", releaseBranch, err)
 		}

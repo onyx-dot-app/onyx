@@ -29,7 +29,6 @@ def _build_xlsx() -> bytes:
     first_sheet.title = "Revenue"
     first_sheet.append(["Region", "Quarter", "Amount"])
     first_sheet.append(["EMEA", "Q1", 1250.5])
-    # Value with a comma + quote to exercise CSV escaping
     first_sheet.append(['APAC, "South"', "Q2", 900])
 
     second_sheet = workbook.create_sheet("Notes")
@@ -95,13 +94,11 @@ def test_parse_spreadsheet_for_preview_truncates_large_sheets() -> None:
     big_sheet = preview.sheets[0]
     assert big_sheet.truncated
     assert len(big_sheet.csv) <= 200
-    # Still valid CSV, cut on a row boundary
     rows = list(csv.reader(io.StringIO(big_sheet.csv)))
     assert rows
     assert all(len(row) == 2 for row in rows)
     assert rows[0] == ["row-0", "x" * 20]
 
-    # A first row larger than the cap yields empty CSV (never a mid-row slice)
     buf.seek(0)
     with patch("onyx.server.query_and_chat.chat_utils.MAX_PREVIEW_CHARS_PER_SHEET", 5):
         preview = parse_spreadsheet_for_preview(buf, "big.xlsx")
@@ -116,7 +113,6 @@ def test_truncation_skips_newlines_inside_quoted_cells() -> None:
     sheet = cast(Worksheet, workbook.active)
     sheet.title = "Quoted"
     sheet.append(["col_a", "col_b"])
-    # Second row's cell is a quoted multi-line value far larger than the cap
     sheet.append(["a", "line\n" * 500])
     buf = io.BytesIO()
     workbook.save(buf)
@@ -127,7 +123,6 @@ def test_truncation_skips_newlines_inside_quoted_cells() -> None:
 
     quoted_sheet = preview.sheets[0]
     assert quoted_sheet.truncated
-    # Only the complete header row survives; no partial quoted field leaks out
     rows = list(csv.reader(io.StringIO(quoted_sheet.csv)))
     assert rows == [["col_a", "col_b"]]
 

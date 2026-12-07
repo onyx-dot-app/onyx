@@ -99,18 +99,15 @@ def test_scoped_manager_changes_only_groups_they_can_see(
         data_access=[scoped_managed_group.id, scoped_other_group.id],
     )
 
-    # The manager sees only the group they manage.
     assert CCPairManager.get_data_access_group_ids(pair.id, manager) == {
         scoped_managed_group.id
     }
 
-    # Removing everything they can see keeps the group they can't see.
     CCPairManager.set_data_access(pair.id, [], manager).raise_for_status()
     assert CCPairManager.get_data_access_group_ids(pair.id, admin) == {
         scoped_other_group.id
     }
 
-    # They can't add a group they can't see.
     CCPairManager.set_data_access(pair.id, [], admin).raise_for_status()
     response = CCPairManager.set_data_access(pair.id, [scoped_other_group.id], manager)
     assert response.status_code == _FORBIDDEN
@@ -132,7 +129,6 @@ def test_data_access_needs_editor(
     scoped_other_group: DATestUserGroup,
 ) -> None:
     admin = permission_admin_user
-    # Managed only by a group the manager does not manage, so not editable.
     unmanaged_pair = _private_pair(admin, groups=[scoped_other_group.id])
     for user in (scoped_manager_user, permission_basic_user):
         response = CCPairManager.set_data_access(
@@ -140,7 +136,6 @@ def test_data_access_needs_editor(
         )
         assert response.status_code == _FORBIDDEN, user.email
 
-    # An Operator of the pair may not change its data access; an Editor may.
     pair = _private_pair(admin, groups=[], data_access=[])
     CCPairManager.set_manage_access(
         pair.id,
@@ -190,13 +185,11 @@ def test_group_side_data_access(
         scoped_other_group.id
     }
 
-    # The manager can't change a group they don't manage.
     response = UserGroupManager.set_data_access_cc_pairs(
         scoped_other_group, [], scoped_manager_user
     )
     assert response.status_code == _FORBIDDEN
 
-    # Nor attach a pair they can't edit to a group they do manage.
     unmanaged_pair = _private_pair(admin, groups=[scoped_other_group.id])
     response = UserGroupManager.set_data_access_cc_pairs(
         scoped_managed_group, [unmanaged_pair.id], scoped_manager_user
@@ -211,7 +204,6 @@ def test_group_side_data_access(
         scoped_other_group.id,
     }
 
-    # A pair the manager can't edit stays when their request leaves it out.
     UserGroupManager.set_data_access_cc_pairs(
         scoped_managed_group, [pair.id, unmanaged_pair.id], admin
     ).raise_for_status()
@@ -239,9 +231,6 @@ def test_legacy_group_patch_writes_manage_and_data_access(
     group.cc_pair_ids = []
     UserGroupManager.edit(group, user_performing_action=admin)
     assert CCPairManager.get_data_access_group_ids(pair.id, admin) == set()
-
-
-# --- SYNC_RESTRICTED --------------------------------------------------------
 
 
 def _set_group_restrictions(enabled: bool | None, admin: DATestUser) -> None:
@@ -287,7 +276,6 @@ def test_restricted_create_needs_workspace_toggle_and_a_group(
 
     _set_group_restrictions(True, admin)
     try:
-        # With no data-access group the connector would be visible to nobody.
         with pytest.raises(httpx.HTTPStatusError) as error:
             _restricted_pair(admin, data_access=[])
         assert error.value.response.status_code == _BAD_REQUEST
@@ -307,7 +295,6 @@ def test_restricted_data_access_keeps_a_group(
     scoped_other_group: DATestUserGroup,
 ) -> None:
     admin = permission_admin_user
-    # A syncing group refuses group-side writes.
     UserGroupManager.wait_for_sync(
         user_performing_action=admin,
         user_groups_to_check=[scoped_managed_group, scoped_other_group],
@@ -329,8 +316,6 @@ def test_restricted_data_access_keeps_a_group(
         scoped_other_group.id
     }
 
-    # The group side can add a restricted pair too. A fresh group has no other
-    # pairs, so the PUT's full list is just this one.
     new_group = UserGroupManager.create(admin, name="restricted-group-side")
     UserGroupManager.wait_for_sync(
         user_performing_action=admin, user_groups_to_check=[new_group]

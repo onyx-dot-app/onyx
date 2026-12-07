@@ -59,7 +59,6 @@ class GraphQLOpMatcher(RuleMatcher[GraphQLOp]):
         )
 
 
-# Registry: rule kind -> the (stateless) strategy that evaluates it.
 _MATCHERS: dict[type, RuleMatcher[Any]] = {
     RestRoute: RestRouteMatcher(),
     GraphQLOp: GraphQLOpMatcher(),
@@ -82,8 +81,6 @@ def rule_matches(rule: MatchRule, context: MatchContext) -> bool:
 def _assert_registry_complete() -> None:
     """Guard at import time that every ``MatchRule`` union member has a matcher,
     so a new rule kind can't ship without one."""
-    # MatchRule = Annotated[RestRoute | GraphQLOp, Field(...)]: the first arg is
-    # the union, whose args are the concrete rule classes.
     annotated_args = get_args(MatchRule)
     union_members = get_args(annotated_args[0]) if annotated_args else ()
     missing = [member for member in union_members if member not in _MATCHERS]

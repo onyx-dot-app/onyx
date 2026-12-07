@@ -30,9 +30,6 @@ logger = setup_logger()
 
 _VERSION_KEY = "llm_provider_listing:version"
 _ENTRY_KEY_PREFIX = "llm_provider_listing:entry"
-# Staleness bound only for changes that bypass explicit invalidation (see module
-# docstring); user-facing mutations rewrite the version token immediately. Keep
-# this high enough that steady-state traffic rarely rebuilds the payload cold.
 ENTRY_TTL_SECONDS = 600
 
 
@@ -64,9 +61,6 @@ def _current_version(cache: CacheBackend) -> str:
     if version is not None:
         return version
 
-    # Missing or corrupted token: mint one, then re-read so concurrent
-    # initialisers converge on the winning write (CacheBackend has no NX set;
-    # entries filled under a losing token just expire via TTL).
     minted = uuid.uuid4().hex
     cache.set(_VERSION_KEY, minted)
     raw = cache.get(_VERSION_KEY)

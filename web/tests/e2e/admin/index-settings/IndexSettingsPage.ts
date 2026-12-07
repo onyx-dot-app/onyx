@@ -34,9 +34,6 @@ export class IndexSettingsPage {
   readonly imageProcessingSwitch: Locator;
   readonly noModelSelectedWarning: Locator;
 
-  // The provider setup modal opened via `openProviderSetup`. Held so the
-  // credential / model-spec fill methods scope their fields to the right
-  // dialog without the spec passing the provider name around.
   private currentSetupModal: Locator | null = null;
 
   constructor(page: Page) {
@@ -60,8 +57,6 @@ export class IndexSettingsPage {
       name: "Apply without Re-index",
     });
     this.revertButton = page.getByRole("button", { name: "Revert" });
-    // Opal's select is a combobox named by its placeholder; its value is
-    // the chosen option's title.
     this.strategySelect = page.getByRole("combobox", {
       name: "Select a switchover strategy",
     });
@@ -73,10 +68,6 @@ export class IndexSettingsPage {
     });
     this.noModelSelectedWarning = page.getByText("No model selected");
   }
-
-  // ---------------------------------------------------------------------------
-  // Navigation
-  // ---------------------------------------------------------------------------
 
   async goto(): Promise<void> {
     await this.page.goto(INDEX_SETTINGS_URL);
@@ -93,11 +84,6 @@ export class IndexSettingsPage {
     await expect(this.cloudTab).toBeVisible({ timeout: 10000 });
     await this.cloudTab.click();
   }
-
-  // ---------------------------------------------------------------------------
-  // Cloud-provider setup modal (LiteLLM / Azure — providers with no
-  // pre-registered models render an "Add Configuration" card)
-  // ---------------------------------------------------------------------------
 
   private setupModalFor(displayName: string): Locator {
     return this.page.getByRole("dialog", {
@@ -148,11 +134,6 @@ export class IndexSettingsPage {
       .getByLabel(/Google Cloud Region Name/)
       .fill(location);
   }
-
-  // Fields are targeted by input id (which equals the Formik field name) rather
-  // than by label: Opal's InputVertical folds each field's subDescription into
-  // its accessible name, so a label match like "Deployment Name" also matches
-  // the Model Name field whose description mentions "deployment name".
 
   async fillLiteLLMCredentials(creds: {
     apiBaseUrl: string;
@@ -212,10 +193,6 @@ export class IndexSettingsPage {
     this.currentSetupModal = null;
   }
 
-  // ---------------------------------------------------------------------------
-  // Model cards
-  // ---------------------------------------------------------------------------
-
   private modelCard(providerType: string, modelName: string): Locator {
     return this.page.getByTestId(
       `embedding-model-card:${providerType}:${modelName}`
@@ -232,10 +209,6 @@ export class IndexSettingsPage {
     await expect(card).toBeVisible({ timeout: 10000 });
     await expect(card.getByRole("button", { name: stateLabel })).toBeVisible();
   }
-
-  // ---------------------------------------------------------------------------
-  // Staging / apply
-  // ---------------------------------------------------------------------------
 
   /** Assert a model has been staged into the form (Apply & Re-index appears). */
   async expectModelStaged(): Promise<void> {
@@ -306,10 +279,6 @@ export class IndexSettingsPage {
     return this.page.getByRole("listbox", { name: "Select model" });
   }
 
-  // ---------------------------------------------------------------------------
-  // Vector quantization
-  // ---------------------------------------------------------------------------
-
   /** The staged-change banner calls a quantization-only change a rebuild. */
   async expectQuantizationRebuildBanner(): Promise<void> {
     await expect(
@@ -360,10 +329,6 @@ export class IndexSettingsPage {
       .getByRole("option", { name: label })
       .click();
   }
-
-  // ---------------------------------------------------------------------------
-  // Apply strategy
-  // ---------------------------------------------------------------------------
 
   async selectStrategy(label: string): Promise<void> {
     await this.strategySelect.click();

@@ -59,11 +59,8 @@ def need_views(
     for need in needs:
         url_problem = mcp_server_url_problem(need.url) if need.url else None
         if url_problem is not None:
-            # A version saved before a URL rule existed still holds that URL.
             need = need.model_copy(update={"url": None, "url_problem": url_problem})
         key = mcp_server_match_key(need.url) if need.url is not None else None
-        # Several integrations can share a server URL; the need uses the one
-        # that is closest to usable.
         match = min(
             by_url.get(key, []) if key is not None else [],
             key=lambda integration: _STATE_RANK[integration.access.state],
@@ -100,7 +97,6 @@ def integrations_for_needs(user: User, db_session: Session) -> list[MemberIntegr
         ],
         db_session,
     )
-    # A no-access row carries no linked URLs either; load them to match.
     linked = get_extra_server_urls(
         [
             integration.id
@@ -133,8 +129,6 @@ def requested_servers(user: User, db_session: Session) -> list[RequestedServer]:
     needs = get_versions_needs([plugin.version_id for plugin in plugins], db_session)
     if not needs:
         return []
-    # A request is met by an integration the organization offers, not by one
-    # that only the viewer (or its owner) can use.
     offered = organization_integration_ids(db_session)
     integrations = [
         integration
@@ -210,8 +204,6 @@ def turn_on_needed_integrations__no_commit(
         for view in need_views(needs, integrations)
         if view.state is PluginNeedState.TURN_ON and view.integration_id in connected
     }
-    # Access can change after the integrations load: skip the ones the user
-    # lost, so that one change does not fail every enable of the request.
     still_accessible = [
         state.integration_id
         for state in load_user_integration_states([user.id], db_session, to_turn_on)

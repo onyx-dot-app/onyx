@@ -13,7 +13,6 @@ export class AdminServiceStatusPage {
 
   async goto(): Promise<void> {
     await this.page.goto("/admin/service-status");
-    // A healthy cluster has no issues, so the issues panel stays closed.
     await expect(this.nodes.first()).toBeVisible();
   }
 

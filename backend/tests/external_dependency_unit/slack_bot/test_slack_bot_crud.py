@@ -40,9 +40,8 @@ def test_insert_slack_bot_returns_sensitive_values(db_session: Session) -> None:
     assert slack_bot.app_token.get_value(apply_mask=False) == app_token
     assert slack_bot.user_token.get_value(apply_mask=False) == user_token
 
-    # Verify from_model works without error
     pydantic_bot = SlackBot.from_model(slack_bot)
-    assert pydantic_bot.bot_token  # masked, but not empty
+    assert pydantic_bot.bot_token
     assert pydantic_bot.app_token
 
 
@@ -77,7 +76,6 @@ def test_update_slack_bot_returns_sensitive_values(db_session: Session) -> None:
     assert updated.app_token.get_value(apply_mask=False) == new_app_token
     assert updated.user_token.get_value(apply_mask=False) == new_user_token
 
-    # Verify from_model works without error
     pydantic_bot = SlackBot.from_model(updated)
     assert pydantic_bot.bot_token
     assert pydantic_bot.app_token

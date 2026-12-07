@@ -9,8 +9,6 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/gittest"
 )
 
-// pullFixture builds a "remote" skills repo and a clone of it to install
-// from, then lands one more skill on the remote only. Returns the clone.
 func pullFixture(t *testing.T) (clone string) {
 	t.Helper()
 	remote := t.TempDir()
@@ -40,7 +38,6 @@ func TestInstallSkill_pullsTheSourceByDefault(t *testing.T) {
 	if !strings.Contains(out, "Pulled  "+clone) {
 		t.Fatalf("expected a pull line, got %q", out)
 	}
-	// The skill that only existed on the remote was installed.
 	if _, err := os.Readlink(filepath.Join(repoRoot, projectSkillsDir, "fresh")); err != nil {
 		t.Fatalf("expected the pulled skill to be installed: %v", err)
 	}
@@ -96,8 +93,6 @@ func TestInstallSkill_plainDirectorySourceInstallsWithoutUpdateNoise(t *testing.
 	if err != nil {
 		t.Fatalf("install-skill: %v", err)
 	}
-	// "Pulled  " and "Warning:" are the update lines; a bare "Pulled" would
-	// also match temp paths carrying the test name.
 	if strings.Contains(out, "Pulled  ") || strings.Contains(out, "Warning:") {
 		t.Fatalf("a plain directory must install without update noise, got %q", out)
 	}
@@ -106,8 +101,6 @@ func TestInstallSkill_plainDirectorySourceInstallsWithoutUpdateNoise(t *testing.
 func TestInstallSkill_pullRefusesToOverwriteUncommittedEdits(t *testing.T) {
 	skillEnv(t)
 	clone := pullFixture(t)
-	// The remote's newer commit touches skills/fresh/SKILL.md; so does this
-	// uncommitted local edit, so git refuses the fast-forward.
 	deployWriteFile(t, filepath.Join(clone, "skills", "fresh", "SKILL.md"), "local uncommitted")
 
 	out, err := skillRun(t, "--source", clone)
@@ -126,8 +119,6 @@ func TestInstallSkill_pullRefusesToOverwriteUncommittedEdits(t *testing.T) {
 func TestInstallSkill_pullCarriesNonConflictingLocalEditsForward(t *testing.T) {
 	_, repoRoot := skillEnv(t)
 	clone := pullFixture(t)
-	// A dirty file the remote never touched: the fast-forward proceeds and
-	// the local edit survives it.
 	scratch := filepath.Join(clone, "skills", "review", "notes.md")
 	deployWriteFile(t, scratch, "my scratch notes")
 

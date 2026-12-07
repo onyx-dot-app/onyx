@@ -25,8 +25,6 @@ class SalesforceConnectorConfig(ConnectorConfig):
             depends_on=("custom_query_config",),
         ),
     ] = None
-    # JSON that sets the object types and the fields of each document, so a
-    # change can both change scope and rewrite documents.
     custom_query_config: Annotated[
         str | None, FieldPolicy(FieldClass.SCOPE, scope=ScopeOpaque())
     ] = None
@@ -36,14 +34,11 @@ def salesforce_planning_rule(
     old: SalesforceConnectorConfig, new: SalesforceConnectorConfig
 ) -> ConnectorChangeOverride | None:
     if old.custom_query_config and new.custom_query_config:
-        # The connector ignores requested_objects while a custom query is set.
         return ConnectorChangeOverride(
             scope_directions={_REQUESTED_OBJECTS: ScopeDirection.NONE}
         )
     if old.custom_query_config or new.custom_query_config:
         return None
-    # An empty list means the default types, and the connector
-    # normalizes the case of each type.
     old_types: list[str] = resolve_parent_object_types(old.requested_objects)
     new_types: list[str] = resolve_parent_object_types(new.requested_objects)
     added: list[str] = list(dict.fromkeys(t for t in new_types if t not in old_types))

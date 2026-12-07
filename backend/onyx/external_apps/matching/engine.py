@@ -44,8 +44,6 @@ class GatedTarget(BaseModel):
     integration_id: int
     kind: IntegrationKind
     app_name: str
-    # The shape of an API integration; None for an MCP server. The chat tool
-    # hint of the gate reads it (``kinds/api.py:chat_tool_name``).
     api_shape: ApiShape | None = None
 
 

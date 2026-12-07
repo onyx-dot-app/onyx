@@ -75,12 +75,9 @@ export const FileReaderToolRenderer: MessageRenderer<
   };
 
   const statusText = t("fileReader.reading.status");
-  // A call that ended with no result was rejected or stopped: the packets
-  // do not tell which, so its title only says the file was not read.
   const unreadStatusText = hasToolError(packets)
     ? t("fileReader.failed.status")
     : t("fileReader.notRead.status");
-  // The file name reads as code.
   const doneStatusText = state.fileName
     ? markdown(
         t("fileReader.read.status", {
@@ -114,9 +111,6 @@ export const FileReaderToolRenderer: MessageRenderer<
       doneStatus: doneStatusText,
       supportsCollapsible: true,
       timelineLayout: "timeline",
-      // Nothing to show until the file's preview arrives; until then a
-      // running step shows a loading shimmer. The panel's title row names
-      // the file; the step's title gives the character range.
       content:
         state.fileName && hasPreview ? (
           <FileBody

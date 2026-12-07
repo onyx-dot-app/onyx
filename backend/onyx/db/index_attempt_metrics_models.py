@@ -25,7 +25,6 @@ class IndexAttemptStage(str, PyEnum):
     serialization and the frontend's stage list rely on this.
     """
 
-    # --- Docfetching (one process per attempt) ---
     CONNECTOR_VALIDATION = "CONNECTOR_VALIDATION"
     PERMISSION_VALIDATION = "PERMISSION_VALIDATION"
     CHECKPOINT_LOAD = "CHECKPOINT_LOAD"
@@ -34,15 +33,12 @@ class IndexAttemptStage(str, PyEnum):
     DOC_BATCH_STORE = "DOC_BATCH_STORE"
     DOC_BATCH_ENQUEUE = "DOC_BATCH_ENQUEUE"
 
-    # --- Docconversion (one task per stub batch; only with the conversion
-    # stage on) ---
     CONVERSION_QUEUE_WAIT = "CONVERSION_QUEUE_WAIT"
     STUB_BATCH_LOAD = "STUB_BATCH_LOAD"
     CONVERSION = "CONVERSION"
     CONVERSION_DOC_BATCH_STORE = "CONVERSION_DOC_BATCH_STORE"
     CONVERSION_DISPATCH = "CONVERSION_DISPATCH"
 
-    # --- Docprocessing (one task per batch, many tasks per attempt) ---
     QUEUE_WAIT = "QUEUE_WAIT"
     DOCPROCESSING_SETUP = "DOCPROCESSING_SETUP"
     BATCH_LOAD = "BATCH_LOAD"
@@ -51,23 +47,19 @@ class IndexAttemptStage(str, PyEnum):
     CHUNKING = "CHUNKING"
     CONTEXTUAL_RAG = "CONTEXTUAL_RAG"
     EMBEDDING = "EMBEDDING"
-    # Parts of EMBEDDING, summed over embedding threads, so they can exceed it.
     EMBEDDING_RATE_LIMIT_WAIT = "EMBEDDING_RATE_LIMIT_WAIT"
     EMBEDDING_PROVIDER_THROTTLE_WAIT = "EMBEDDING_PROVIDER_THROTTLE_WAIT"
     DOC_LOCK_ACQUIRE_WAIT = "DOC_LOCK_ACQUIRE_WAIT"
     ENRICHMENT_PREP = "ENRICHMENT_PREP"
     VECTOR_DB_WRITE = "VECTOR_DB_WRITE"
     POST_INDEX_DB_UPDATE = "POST_INDEX_DB_UPDATE"
-    # No longer recorded; kept so stored rows from older attempts still load.
     COORD_LOCK_ACQUIRE_WAIT = "COORD_LOCK_ACQUIRE_WAIT"
     COORDINATION_UPDATE = "COORDINATION_UPDATE"
     FINALIZATION = "FINALIZATION"
     GC_COLLECT = "GC_COLLECT"
 
-    # Residual (BATCH_TOTAL minus in-span stages); read-time, never written.
     BATCH_UNACCOUNTED = "BATCH_UNACCOUNTED"
 
-    # --- Aggregate ---
     BATCH_TOTAL = "BATCH_TOTAL"
 
 
@@ -86,8 +78,6 @@ class StageScope(str, PyEnum):
     BATCH_LEVEL = "BATCH_LEVEL"
 
 
-# Single source of truth for stage scope. The API serializes this onto each
-# row so the frontend never has to duplicate the mapping.
 STAGE_SCOPE: dict[IndexAttemptStage, StageScope] = {
     IndexAttemptStage.CONNECTOR_VALIDATION: StageScope.ATTEMPT_LEVEL,
     IndexAttemptStage.PERMISSION_VALIDATION: StageScope.ATTEMPT_LEVEL,

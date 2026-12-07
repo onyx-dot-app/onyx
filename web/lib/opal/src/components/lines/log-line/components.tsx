@@ -48,8 +48,6 @@ function LogLine({
   expanded,
   expandedContent,
 }: LogLineProps) {
-  // The open state and the fold are Collapsible's; the hover surface and the
-  // row-only toggle are the line's own, so it looks and behaves as before.
   const content = (
     <Collapsible.Root open={!!expandable && expanded}>
       <LineRow padding={padding} icon={icon} rightChildren={rightChildren}>

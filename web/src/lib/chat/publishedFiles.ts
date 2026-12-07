@@ -162,7 +162,6 @@ export function chatPublishedFiles(
             (file) => !loaded.coveredFileIds.has(file.file_id)
           ),
         ];
-  // An artifact keeps the place of its first file
   const newestByArtifact = new Map<string, PublishedFile>();
   for (const file of files) {
     const key = artifactKey(file);
@@ -232,8 +231,6 @@ export interface ArtifactLink {
   version: number | null;
 }
 
-// The path of an artifact link, `/app/artifacts/<artifact_id>[/v<N>]`, which
-// the artifact tools give the model (backend `artifact_url`).
 const ARTIFACT_LINK_PATH =
   /^\/app\/artifacts\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\/v(\d+))?\/?$/i;
 

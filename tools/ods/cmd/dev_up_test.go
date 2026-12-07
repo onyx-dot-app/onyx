@@ -18,8 +18,6 @@ func composeSkipUnlessLinux(t *testing.T) {
 	}
 }
 
-// composeDevEnv clears the variables that the devcontainer helpers read and
-// write, so that the test restores them when it ends.
 func composeDevEnv(t *testing.T) {
 	t.Helper()
 	for _, key := range []string{"DOCKER_HOST", "DOCKER_SOCK", "DEVCONTAINER_REMOTE_USER", "SSH_AUTH_SOCK"} {
@@ -40,7 +38,7 @@ func TestDetectDockerSock(t *testing.T) {
 		name       string
 		dockerHost string
 		xdgSock    bool
-		want       string // "XDG" means the socket in XDG_RUNTIME_DIR
+		want       string
 		wantWarn   bool
 	}{
 		{name: "unix scheme", dockerHost: "unix:///run/user/5/docker.sock", xdgSock: true, want: "/run/user/5/docker.sock"},
@@ -220,8 +218,6 @@ func TestSSHAgentMount(t *testing.T) {
 	})
 }
 
-// composeFakeDevcontainer installs a devcontainer fake that records its argv
-// and the remote user it receives, then runs body.
 func composeFakeDevcontainer(t *testing.T, body string) string {
 	t.Helper()
 	bin := composeFakeBin(t)
@@ -325,7 +321,7 @@ func TestRunDevcontainer_errors(t *testing.T) {
 func TestDevcontainerImage(t *testing.T) {
 	tests := []struct {
 		name       string
-		config     string // "" means no devcontainer.json
+		config     string
 		want       string
 		wantPrefix string
 	}{

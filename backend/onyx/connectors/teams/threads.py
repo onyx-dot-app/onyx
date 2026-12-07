@@ -114,10 +114,8 @@ def _convert_thread_to_document(
         sections=sections,
         source=DocumentSource.TEAMS,
         semantic_identifier=_construct_semantic_identifier(channel, root),
-        title="",  # teams threads don't really have a "title"
+        title="",
         doc_created_at=root.created_date_time,
-        # Indexing skips a document whose update time has not moved, and an
-        # edit or a deleted reply moves a message's modified time, not its creation.
         doc_updated_at=max(modified_at(message) for message in messages),
         primary_owners=message_authors(messages),
         metadata=({IMAGES_NOT_INDEXED: str(missed_images)} if missed_images else {}),
@@ -191,8 +189,6 @@ class ThreadSource:
         start: SecondsSinceUnixEpoch,
     ) -> Iterator[Document | ConnectorFailure]:
         """One thread, its replies fetched when the caller has none in hand."""
-        # A thread is its root message. A deleted or system root drops the
-        # whole thread, which is what the slim walk lists for pruning too.
         if not root.is_indexable:
             if _deleted_since(root, start):
                 yield _convert_thread_to_document(channel, root, [], None)
@@ -226,7 +222,6 @@ class ThreadSource:
         )
 
     def slim(self, channel: ChannelRef, walk: SlimWalk) -> Iterator[SlimDocument]:
-        # A thread names its channel's group, so readers cost no call.
         external_access = channel_access(channel) if walk.with_readers else None
         messages = fetch_messages(
             graph_client=self._session.graph(),
@@ -239,11 +234,8 @@ class ThreadSource:
             SlimDocument(
                 id=message.id,
                 external_access=external_access,
-                # NOTE: doc_created_at population not yet verified against live data
                 doc_created_at=message.created_date_time,
             )
-            # The indexing walk skips these roots, so listing them here would
-            # keep their stale documents out of pruning.
             for message in messages
             if message.is_indexable
         )

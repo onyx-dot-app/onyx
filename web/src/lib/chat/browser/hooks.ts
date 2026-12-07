@@ -48,10 +48,8 @@ interface BrowserViewState {
   tabs: BrowserTab[];
   selectedTabId: string | null;
   viewport: BrowserViewport | null;
-  // Who drives the selected tab; null until the service says
   control: BrowserViewerControl | null;
   fileChooser: BrowserFileChooser | null;
-  // The agent's last cursor, on the tab that was selected when it came
   agentPointer: { tab: string | null; pointer: BrowserPointer } | null;
 }
 
@@ -69,9 +67,7 @@ type BrowserViewAction =
   | { type: "socket"; state: BrowserSocketState }
   | { type: "message"; message: BrowserServerMessage }
   | { type: "answeredFileChooser"; id: string }
-  // The viewer closed its connection, to open a new one
   | { type: "reset" }
-  // The viewer moved to another chat
   | { type: "clear" };
 
 /** The view's state after a socket change or a message. */
@@ -83,7 +79,6 @@ function browserViewReducer(
     case "socket":
       switch (action.state) {
         case "connecting":
-          // Retries stay "disconnected" until the service answers
           return state.connection === "disconnected"
             ? state
             : { ...state, connection: "connecting" };
@@ -91,7 +86,6 @@ function browserViewReducer(
         case "disabled":
         case "unreachable":
         case "error":
-          // The service releases a closed viewer's control and file chooser
           return {
             ...state,
             connection: action.state,
@@ -124,7 +118,6 @@ function browserViewReducer(
             connection: "live",
             tabs: message.tabs,
             selectedTabId: message.selected,
-            // The service offers the newly selected tab's chooser again
             fileChooser:
               message.selected === state.selectedTabId
                 ? state.fileChooser
@@ -178,8 +171,6 @@ function browserViewReducer(
 
 interface UseBrowserStreamOptions {
   sessionId: string | null;
-  // Connects while true and the canvas is mounted; the api_server keeps the
-  // VM awake for a viewer
   active: boolean;
   // `sessionId` is the chat whose browser downloaded the file
   onDownload: (download: BrowserDownload, sessionId: string) => void;
@@ -188,17 +179,11 @@ interface UseBrowserStreamOptions {
 
 export interface BrowserStream {
   state: BrowserViewState;
-  // The canvas that the frames paint on
   canvasRef: RefObject<HTMLCanvasElement | null>;
-  // Whether the canvas holds a frame of this connection
   hasFrame: boolean;
   send: (message: BrowserViewerMessage) => boolean;
-  // Connects again after the connection stopped
   retry: () => void;
-  // False when the answer was not sent; the prompt then stays
   answerFileChooser: (id: string, paths: string[]) => boolean;
-  // The surface's drop of its queued mouse moves and wheels, which belong
-  // to the page that was selected when they were queued
   dropInputRef: RefObject<(() => void) | null>;
 }
 
@@ -218,7 +203,6 @@ export function useBrowserStream({
     INITIAL_BROWSER_VIEW
   );
   const [hasFrame, setHasFrame] = useState(false);
-  // Another chat's tabs are not this chat's
   const [viewedSessionId, setViewedSessionId] = useState(sessionId);
   if (viewedSessionId !== sessionId) {
     setViewedSessionId(sessionId);
@@ -239,7 +223,6 @@ export function useBrowserStream({
     const canvas = canvasRef.current;
     if (!active || sessionId === null || !canvas) return;
     const painter = createFramePainter(canvas, () => setHasFrame(true));
-    // Undefined until this connection's first tab list
     let selected: string | null | undefined;
     const client = createBrowserStreamClient({
       url: () => browserViewUrl(sessionId, false),
@@ -254,8 +237,6 @@ export function useBrowserStream({
           if (message.type === "download") download(message, sessionId);
           else if (message.type === "error") error(message.message);
           else if (message.type === "tabs") {
-            // The old page's frame stays hidden, and takes no clicks, until
-            // the new page's first frame
             if (selected !== undefined && message.selected !== selected) {
               dropInputRef.current?.();
               painter.clear();
@@ -278,7 +259,6 @@ export function useBrowserStream({
     };
   }, [active, sessionId, generation]);
 
-  // Another chat's connection, before its effect stops it, takes nothing
   const send = useCallback(
     (message: BrowserViewerMessage) => {
       const connection = clientRef.current;
@@ -327,15 +307,12 @@ function browserPageTab(pageId: string): string {
 }
 
 interface UseChatBrowserTabsOptions {
-  // The chat whose panel this is
   sessionId: string | null;
-  // The panel is open
   open: boolean;
   // The user may use the chat's browser
   available: boolean;
   state: ChatRightPanelState;
   dispatch: (action: ChatRightPanelAction) => void;
-  // Called before the hook changes the panel's tab itself
   onInsideChange: () => void;
 }
 
@@ -344,7 +321,6 @@ export interface ChatBrowserTab {
   // The page's title or host. Null for a page with neither, and for the tab
   // that stands for the browser until the stream lists its pages.
   title: string | null;
-  // The agent drives the page
   agent: boolean;
 }
 
@@ -361,7 +337,6 @@ export interface ChatBrowserTabs {
   selectTab: (tabId: string) => boolean;
   // False when the tab is not the browser's, for the panel to close itself
   closeTab: (tabId: string) => boolean;
-  // As T3 Code's "+" menu: each opening adds a new page and shows it
   openPage: () => void;
 }
 
@@ -392,7 +367,6 @@ export function useChatBrowserTabs({
         action: {
           icon: SvgDownload,
           label: tb("download.action"),
-          // An attachment link starts the download without leaving the page
           onClick: () =>
             downloadFile(shownName, {
               url: browserDownloadUrl(downloadSessionId, fileName),
@@ -461,8 +435,6 @@ export function useChatBrowserTabs({
     const pending = newTabPendingRef.current;
     newTabPendingRef.current = null;
     if (pending !== null && pending.sessionId === browserSessionId) {
-      // A socket that closed since the render keeps the rest for the next
-      // live render
       let count = pending.count;
       while (count > 0 && send({ type: "newTab" })) count--;
       if (count > 0) newTabPendingRef.current = { ...pending, count };
@@ -491,9 +463,6 @@ export function useChatBrowserTabs({
     if (show) insideChange();
     dispatch({ type: "resumeBrowser", show });
   });
-  // The panel's last open state and chat, so that the check below tells an
-  // opening by the user from a panel that was already open, such as one
-  // restored by a reload or a chat that the user comes back to
   const lastOpenRef = useRef({ open, sessionId });
   // Once per opening of the panel on a chat whose browser is closed in the
   // panel. The browser shows when the user opened the panel and did not

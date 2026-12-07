@@ -184,7 +184,7 @@ describe("buildAgentRail", () => {
 
 describe("splitAgentsForGallery", () => {
   const agents = [
-    defaultAgent, // builtin → excluded
+    defaultAgent,
     agent({ id: 1, name: "Writer", is_featured: true }),
     agent({ id: 4, name: "Coder", is_featured: true }),
     agent({ id: 2, name: "Analyst", is_featured: false }),

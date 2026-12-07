@@ -12,9 +12,6 @@ import (
 	log "github.com/sirupsen/logrus"
 )
 
-// kubeGHDownloadScript fakes gh: --version succeeds, `run list` prints runs,
-// and `run download <id> --dir <dir> ...` creates a trace.zip for each
-// "<artifact>/<test>" entry.
 func kubeGHDownloadScript(runs string, traces ...string) string {
 	var download strings.Builder
 	for _, tr := range traces {
@@ -27,7 +24,6 @@ esac
 `
 }
 
-// kubeTraceDir creates a trace.zip at each relative directory under root.
 func kubeTraceDir(t *testing.T, root string, dirs ...string) {
 	t.Helper()
 	for _, d := range dirs {
@@ -171,7 +167,6 @@ func TestFindTraceInfos_groupsAndSortsTraces(t *testing.T) {
 		{Path: filepath.Join(root, "playwright-test-results-admin-42/test-a/trace.zip"), Project: "admin", TestDir: "test-a"},
 		{Path: filepath.Join(root, "playwright-test-results-admin-42/test-z/trace.zip"), Project: "admin", TestDir: "test-z"},
 		{Path: filepath.Join(root, "playwright-test-results-lite-42/test-b/trace.zip"), Project: "lite", TestDir: "test-b"},
-		// A trace outside any artifact directory is named after its parent.
 		{Path: filepath.Join(root, "trace.zip"), Project: "", TestDir: filepath.Base(root)},
 	}
 	if !slices.Equal(got, want) {

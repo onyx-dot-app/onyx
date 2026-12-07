@@ -1,7 +1,5 @@
 import type { AccessType } from "@/lib/types";
 
-// Perm sync, narrowed to members of the connector's data-access groups. The
-// groups are sent as the create request's `data_access`.
 export const SYNC_RESTRICTED_ACCESS_TYPE =
   "sync_restricted" satisfies AccessType;
 
@@ -18,9 +16,6 @@ export interface ManageAccessEntry {
   role: ConnectorManageRole;
 }
 
-// Who reads the documents (access_type, plus data_access_group_ids for
-// private) and who manages the connector (groups, each with a role in
-// group_roles; a group without one is an Editor).
 export interface ConnectorAccessFormValues {
   access_type: AccessType;
   groups: number[];
@@ -49,8 +44,6 @@ export interface WireAccess {
   restriction_group_ids: number[];
 }
 
-// The form keeps "sync" plus a restriction flag, so the dropdown never sees the
-// fourth value. Validation refuses Restrict with no groups, so it never saves.
 export function toWireAccess(
   accessType: AccessType,
   restriction: ConnectorGroupRestrictionFormValues

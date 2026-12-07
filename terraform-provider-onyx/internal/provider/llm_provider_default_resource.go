@@ -47,7 +47,6 @@ type llmProviderDefaultResourceModel struct {
 	SearchSelectionModelName  types.String `tfsdk:"search_selection_model_name"`
 }
 
-// clearableDefault is a default model pair that Onyx can also unset.
 type clearableDefault struct {
 	label      string
 	providerID func(*llmProviderDefaultResourceModel) *types.String
@@ -57,8 +56,6 @@ type clearableDefault struct {
 	clear      func(*client.Client, context.Context) error
 }
 
-// clearableDefaults are applied, read and cleared the same way: setting the
-// pair writes it, and removing a managed pair clears it.
 var clearableDefaults = []clearableDefault{
 	{
 		label:      "chat auto-naming model",
@@ -167,10 +164,6 @@ func (r *llmProviderDefaultResource) Configure(_ context.Context, req resource.C
 	r.client = clientFromResourceConfigure(req, resp)
 }
 
-// apply writes each configured default, overlaying each success onto base.
-// It clears a clearable default that state manages and plan does not. On
-// failure it returns the partial result plus whether anything was written,
-// so callers persist exactly what changed server-side.
 func (r *llmProviderDefaultResource) apply(ctx context.Context, plan, base llmProviderDefaultResourceModel, diags *diag.Diagnostics) (llmProviderDefaultResourceModel, bool) {
 	result := base
 	result.ID = types.StringValue(llmProviderDefaultResourceID)
@@ -192,7 +185,6 @@ func (r *llmProviderDefaultResource) apply(ctx context.Context, plan, base llmPr
 	result.CraftModelName = plan.CraftModelName
 
 	if plan.VisionProviderID.IsNull() {
-		// No server write: the vision default just stops being managed.
 		result.VisionProviderID = types.StringNull()
 		result.VisionModelName = types.StringNull()
 	} else {
@@ -211,8 +203,6 @@ func (r *llmProviderDefaultResource) apply(ctx context.Context, plan, base llmPr
 		result.VisionModelName = plan.VisionModelName
 	}
 
-	// Unlike text/vision, these defaults have an unset endpoint, so removing
-	// a pair from configuration clears the server value.
 	for _, d := range clearableDefaults {
 		planProvider, planModel := d.providerID(&plan), d.modelName(&plan)
 		resultProvider, resultModel := d.providerID(&result), d.modelName(&result)
@@ -251,7 +241,6 @@ func (r *llmProviderDefaultResource) Create(ctx context.Context, req resource.Cr
 	if resp.Diagnostics.HasError() && !wrote {
 		return
 	}
-	// Set state even on partial failure so the server-side change is tracked.
 	resp.Diagnostics.Append(resp.State.Set(ctx, model)...)
 }
 
@@ -276,8 +265,6 @@ func (r *llmProviderDefaultResource) Read(ctx context.Context, req resource.Read
 	state.ProviderID = types.StringValue(strconv.FormatInt(list.DefaultText.ProviderID, 10))
 	state.ModelName = types.StringValue(list.DefaultText.ModelName)
 
-	// The optional defaults are only refreshed when managed (set in state):
-	// unmanaged, they stay null even if configured server-side.
 	if !state.VisionProviderID.IsNull() {
 		if list.DefaultVision == nil {
 			state.VisionProviderID = types.StringNull()
@@ -345,7 +332,5 @@ func (r *llmProviderDefaultResource) ImportState(ctx context.Context, req resour
 		)
 		return
 	}
-	// The follow-up Read always refreshes provider_id/model_name from the
-	// server; the optional pairs stay null until configured.
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
 }

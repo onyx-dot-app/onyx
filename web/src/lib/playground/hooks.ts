@@ -55,9 +55,6 @@ export function usePlaygroundRestriction(
   const t = useTranslations("common.playground");
   const { playground_restrictions } = useSettings();
   const restrictions = usePlaygroundRestrictions();
-  // The server always sends the list, so its absence means the core settings
-  // have not arrived: still loading, or failed and retrying. The branding
-  // request does not change this, unlike the settings hook's own flags.
   const known = playground_restrictions !== undefined;
   const restricted = featureKey !== undefined && restrictions.has(featureKey);
   const reason =
@@ -66,7 +63,6 @@ export function usePlaygroundRestriction(
       : undefined;
   return useMemo(() => {
     const args = { salesUrl: CONTACT_SALES_URL };
-    // Literal keys, so the message ids stay statically checkable.
     const description =
       reason === PlaygroundRestrictionReason.OWN_KEYS
         ? t("restricted.ownKeys.description", args)

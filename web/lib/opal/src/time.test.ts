@@ -28,7 +28,6 @@ describe("timeAgo", () => {
   });
 
   it("follows the locale", () => {
-    // Digit shaping for bare "ar" differs between ICU builds, so only the words are asserted.
     expect(timeAgo(daysAgo(3), "ar")).toMatch(/^قبل .* أيام$/);
     expect(timeAgo(daysAgo(3), "de")).toBe("vor 3 Tagen");
   });

@@ -47,7 +47,6 @@ def test_failure_message_dedupes_same_url() -> None:
         FailedFetch(url="https://x.com/", failure_reason="reason B"),
     ]
     msg = _build_failure_message(missing_document_ids=[], failed_web_fetches=failures)
-    # Should mention the URL once, with the first-seen reason.
     assert msg.count("https://x.com/") == 1
     assert "(reason A)" in msg
 
@@ -60,7 +59,6 @@ def test_failure_message_combines_documents_and_urls() -> None:
         missing_document_ids=["doc-1", "doc-2"],
         failed_web_fetches=[failure],
     )
-    # Sorted: doc-1, doc-2 / single URL.
     assert "documents doc-1, doc-2" in msg
     assert "URLs https://x.com/ (upstream returned HTTP 500)" in msg
     assert " and " in msg
@@ -73,7 +71,6 @@ def test_failure_message_skips_urls_with_blank_url_field() -> None:
     ]
     msg = _build_failure_message(missing_document_ids=[], failed_web_fetches=failures)
     assert "https://real.com/" in msg
-    # Empty URL should not show up as ", ()" or similar oddity.
     assert msg.count("(reason)") == 1
 
 
@@ -82,13 +79,6 @@ def test_failure_message_url_without_reason_omits_parens() -> None:
     msg = _build_failure_message(missing_document_ids=[], failed_web_fetches=[failure])
     assert "https://x.com/" in msg
     assert "(" not in msg
-
-
-# ---------------------------------------------------------------------------
-# CF challenge body detector — used by the OnyxWebCrawler fallback to decide
-# whether a successful Playwright render actually contains the real page or
-# just the CF interstitial.
-# ---------------------------------------------------------------------------
 
 
 def test_looks_like_cloudflare_challenge_detects_script_src() -> None:

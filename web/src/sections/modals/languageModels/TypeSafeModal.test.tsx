@@ -8,7 +8,6 @@ jest.mock("@/lib/languageModels/hooks", () => ({
   useAdminLanguageModels: () => ({ defaultText: undefined }),
 }));
 
-// The modal's own requests are the only fetches; lists it reads load empty.
 jest.mock("swr", () => ({
   ...jest.requireActual("swr"),
   __esModule: true,
@@ -225,8 +224,6 @@ describe("TypeSafe provider setup", () => {
     expect(fetchSpy).toHaveBeenCalledWith(
       "/api/admin/llm/typesafe/available-models",
       expect.objectContaining({
-        // The key as the backend masks it; the backend swaps the stored key
-        // back in.
         body: JSON.stringify({ api_key: "tsk-****wxyz", provider_id: 42 }),
       })
     );

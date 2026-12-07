@@ -50,10 +50,6 @@ import type {
 } from "@/lib/targeted_reindex";
 import { ConfirmEntityModal } from "@/sections/modals/ConfirmEntityModal";
 
-// ---------------------------------------------------------------------------
-// useStatusChange
-// ---------------------------------------------------------------------------
-
 /** Pauses, resumes, or re-enables a cc-pair, confirming first when it is invalid. */
 export function useStatusChange(
   ccPair: Pick<CCPairFullInfo, "id" | "name" | "status"> | null
@@ -68,10 +64,8 @@ export function useStatusChange(
     setIsUpdating(true);
 
     try {
-      // Call the backend to update the status
       await setCCPairStatus(ccPair.id, newStatus);
 
-      // The status page lists the pair's state too.
       await Promise.all([
         mutate(buildCCPairInfoUrl(ccPair.id)),
         mutate(
@@ -83,7 +77,6 @@ export function useStatusChange(
     } catch (error) {
       console.error("Failed to update status", error);
     } finally {
-      // Reset local updating state and button text after mutation
       setIsUpdating(false);
     }
 
@@ -93,7 +86,7 @@ export function useStatusChange(
   const handleStatusChange = async (
     newStatus: ConnectorCredentialPairStatus
   ) => {
-    if (isUpdating || !ccPair) return false; // Prevent double-clicks or multiple requests
+    if (isUpdating || !ccPair) return false;
 
     if (
       ccPair.status === ConnectorCredentialPairStatus.INVALID &&
@@ -127,10 +120,6 @@ export function useStatusChange(
     ConfirmModal,
   };
 }
-
-// ---------------------------------------------------------------------------
-// useActivityItems
-// ---------------------------------------------------------------------------
 
 /** Which section of an activity panel a run sits in. A queued run has nothing to report yet, so it sits in none. */
 export type ActivitySection =
@@ -273,7 +262,6 @@ function itemOf(
       canResolveRuns: run.cc_pair.can_resolve_runs,
     };
   }
-  // A bare run only comes from a pair's own feed.
   const pair = scope === "fleet" ? null : scope;
   if (pair === null)
     throw new Error("A fleet feed returned a run without its pair");
@@ -291,7 +279,6 @@ interface ActivityFeed {
   revalidate: () => Promise<void>;
 }
 
-// SWR's key-filter mutate skips useSWRInfinite keys, so each mounted feed registers its own revalidate.
 const activityFeeds = new Set<ActivityFeed>();
 
 /** The creation times an activity feed keeps, as ISO times. `until` is exclusive. */
@@ -336,7 +323,6 @@ function activityFeedKey(
     kinds: null,
     q: narrowing.q,
     ...filter,
-    // A search finds superseded runs too, under their open section. The closed feed keeps its superseded ones.
     superseded: narrowing.q && !closed ? null : filter.superseded,
   };
   return ccPairId === null
@@ -362,7 +348,6 @@ export function useActivityItems(
 ): ActivitySectionState {
   const ccPairId = scopePairId(scope);
   const pair = scope === "fleet" ? null : scope;
-  // Primitives, so a scope rebuilt every render does not remap the runs.
   const canResolve = pair?.canResolve ?? null;
   const canResolveRuns = pair?.canResolveRuns ?? null;
   const sectionFilter =
@@ -424,7 +409,6 @@ function activityKey(item: ActivityItem): string {
   return `${item.ccPairId}-${item.run.kind}-${item.run.attempt.id}`;
 }
 
-// The open feeds drop a run once nothing of it is open, so a held copy reads no open errors.
 function withNothingOpen(item: ActivityItem): ActivityItem {
   if (item.run.kind !== "indexing") return item;
   const attempt = {
@@ -449,7 +433,6 @@ export function useHeldOpenRun(sections: ActivitySectionState[]) {
   const [held, setHeld] = useState<HeldRun | null>(null);
   const key = held === null ? null : activityKey(held.item);
   const isHeld = (item: ActivityItem) => activityKey(item) === key;
-  // A run that moved to another section (a running run that failed) keeps its card and its latest counts.
   const latest = sections.flatMap((state) => state.runs).find(isHeld);
   const heldState =
     held === null
@@ -464,7 +447,6 @@ export function useHeldOpenRun(sections: ActivitySectionState[]) {
         : { ...current, item: latest, total: heldTotal }
     );
   }, [latest, heldTotal]);
-  // Gone from the loaded pages: newer runs that grew the section may have pushed it onto a page not loaded, so it keeps its last counts. Otherwise its last open error closed.
   const pushedPast =
     held !== null &&
     heldState !== undefined &&
@@ -537,7 +519,6 @@ export function useLoadMorePages<Item>(
   useEffect(() => {
     void setSize(1);
   }, [firstKey, setSize]);
-  // Polling shifts the offsets, so an item can land on two pages.
   const items = useMemo(() => {
     const seen = new Set<string | number>();
     return (data ?? []).flatMap((page) =>
@@ -633,7 +614,6 @@ function refreshFeeds(ccPairIds: number[]) {
   ]);
 }
 
-// The connectors route's largest page.
 const CONNECTOR_CHOICES_PAGE_SIZE = 100;
 
 export interface ConnectorChoices {
@@ -670,7 +650,6 @@ export function useConnectorChoices(q: string): ConnectorChoices {
   useEffect(() => {
     void setSize(1);
   }, [q, setSize]);
-  // The list sorts by status, so a pair whose status moves between two page reads can land on both.
   const connectors = useMemo(() => {
     const seen = new Set<number>();
     return (data ?? []).flatMap((page) =>
@@ -738,12 +717,6 @@ export function useResolvableRunsCount(
   return { count: data?.count ?? 0, isLoading };
 }
 
-// ---------------------------------------------------------------------------
-// useResolveRunErrors
-// ---------------------------------------------------------------------------
-
-// Error ids with a retry in flight per run, or "all" for a run-wide retry.
-// Module-level, so a remounted panel still sees them.
 const retryingByRun = new Map<number, Set<number> | "all">();
 
 function isRetrying(runId: number, errorIds: number[] | null): boolean {
@@ -775,11 +748,8 @@ export function useResolveRunErrors() {
   const tToasts = useTranslations("admin.connector.toasts");
   const [resolving, setResolving] = useState(false);
 
-  // Holds the buttons only for the submit. A progress toast follows the jobs
-  // and is replaced by their outcome, so other runs can be retried meanwhile.
   async function resolve(item: ActivityItem, errorIds: number[] | null) {
     const runId = item.run.attempt.id;
-    // Retrying errors already in flight would only resolve nothing.
     if (resolving || isRetrying(runId, errorIds)) return;
     setResolving(true);
     let submitted: ResolveAllSubmitted;
@@ -832,7 +802,6 @@ export function useResolveRunErrors() {
     await refreshFeeds([item.ccPairId]);
   }
 
-  // Marks the run resolved without a targeted reindex: it keeps its status.
   async function resolveRun(item: ActivityItem) {
     if (resolving) return;
     setResolving(true);
@@ -850,7 +819,6 @@ export function useResolveRunErrors() {
     }
   }
 
-  // Closes these errors without a reindex. Retry Doc still takes an index error.
   async function resolveWithoutRetry(
     ccPairId: number,
     errorIds: number[],
@@ -869,7 +837,6 @@ export function useResolveRunErrors() {
     }
   }
 
-  // Marks every open run of the level, or of every level, the panel lists under the narrowing and status groups resolved.
   async function resolveMatching(
     scope: ActivityScope,
     narrowing: ActivityNarrowing,
@@ -910,10 +877,6 @@ export function useResolveRunErrors() {
     resolveMatching,
   };
 }
-
-// ---------------------------------------------------------------------------
-// useLatestCCPairRun
-// ---------------------------------------------------------------------------
 
 /** The pair's newest run of one kind. The response's `kinds` lists every kind the pair runs. */
 export function useLatestCCPairRun(
@@ -964,12 +927,10 @@ export interface ActivityPanelOpen {
 /** Whether the scope's activity panel shows: the admin's choice this session, else open once the default level holds an open item, running runs with errors included. */
 export function useActivityPanelOpen(scope: ActivityScope): ActivityPanelOpen {
   const key = panelOpenKey(scope);
-  // Read after mount: the server renders without storage, so a first render that read it would not hydrate.
   const [choice, setChoice] = useState<boolean | null>(null);
   useEffect(() => {
     setChoice(readPanelChoice(key));
   }, [key]);
-  // Settled once from the first count, so a revalidation never opens or closes the panel under the admin.
   const [byDefault, setByDefault] = useState<boolean | null>(null);
   const count = useActivityRunsCount(
     scope,
@@ -984,9 +945,7 @@ export function useActivityPanelOpen(scope: ActivityScope): ActivityPanelOpen {
     setChoice(open);
     try {
       window.sessionStorage.setItem(key, String(open));
-    } catch {
-      // Without storage the choice holds until the page unloads.
-    }
+    } catch {}
   }
   return { open: choice ?? byDefault ?? false, setOpen };
 }
@@ -1026,7 +985,6 @@ export function useActivityChartLinks({
   const [focusAttemptId, setFocusAttemptId] = useState<number | null>(null);
   const [focusRequest, setFocusRequest] = useState(0);
   const [outlinedAttemptIds, setOutlinedAttemptIds] = useState<number[]>([]);
-  // Apart, so leaving a hovered card keeps a focused card's lift.
   const [hoveredPairId, setHoveredPairId] = useState<number | null>(null);
   const [focusedPairId, setFocusedPairId] = useState<number | null>(null);
   function focusAttempt(attemptId: number) {
@@ -1044,7 +1002,6 @@ export function useActivityChartLinks({
     panel: {
       onHoverAttempt: (attemptId: number | null) => {
         setHoveredAttemptId(attemptId);
-        // The focus lift ends once the pointer leaves a card, so it does not hold for the page's life.
         if (attemptId === null) setFocusAttemptId(null);
       },
       focusAttemptId,
@@ -1058,11 +1015,6 @@ export function useActivityChartLinks({
   };
 }
 
-// ---------------------------------------------------------------------------
-// useLatestIndexAttempt
-// ---------------------------------------------------------------------------
-
-// The connector page's poll of the pair and its newest attempts.
 export const CC_PAIR_STATUS_POLL_MS = 5000;
 
 /** The pair's newest index attempt. */
@@ -1074,7 +1026,6 @@ export function useLatestIndexAttempt(ccPairId: number) {
   );
 }
 
-// The breakdown reads every document of the pair, so it refreshes far slower than the status poll.
 const DOCUMENT_TYPES_POLL_MS = 60_000;
 
 /** The pair's indexed documents per source MIME type. */
@@ -1085,10 +1036,6 @@ export function useCCPairDocumentTypes(ccPairId: number) {
     { refreshInterval: DOCUMENT_TYPES_POLL_MS }
   );
 }
-
-// ---------------------------------------------------------------------------
-// useCCPairThroughput
-// ---------------------------------------------------------------------------
 
 /** One pair's throughput over the window, in as many bars as the measured chart fits. */
 export function useCCPairThroughput(

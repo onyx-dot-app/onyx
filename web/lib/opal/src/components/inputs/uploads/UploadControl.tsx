@@ -114,8 +114,6 @@ export default function UploadControl({
       focusTarget: () => triggerRef.current?.focus(),
     });
 
-  // Over the page, a held value keeps its label; over the control, the copy
-  // says what a drop does to it.
   const shownLabel: string | null =
     drag === null
       ? label
@@ -134,14 +132,10 @@ export default function UploadControl({
         {fileInput}
         <InputContainer
           variant={variant}
-          // Focus moving to the picker is not the user leaving the field.
           onFieldBlur={(e) => {
             if (!pickerOpenRef.current) onBlur?.(e);
           }}
         >
-          {/* The whole field picks files, as a button a label can point at;
-        the × beside it is its own button. Its name is the label, else its
-        text. Enter and Space open the picker, as on any button. */}
           {/* oxlint-disable-next-line jsx-a11y/control-has-associated-label -- its text is the label inside InputTitleLine; an aria-label would override the <label> name */}
           <button
             id={id}
@@ -149,20 +143,15 @@ export default function UploadControl({
             disabled={isNonEditable}
             data-testid={rest["data-testid"]}
             className="opal-input-upload-trigger"
-            // A click only focuses, as some browsers do not focus a clicked
-            // button, so a copied file can be pasted next.
             onClick={() => triggerRef.current?.focus()}
             onDoubleClick={openFilePicker}
             ref={triggerRef}
             onKeyDown={(e) => {
-              // Enter and Space open the picker: the click they would send
-              // only focuses.
               if (e.key === "Enter" || e.key === " ") {
                 e.preventDefault();
                 openFilePicker();
                 return;
               }
-              // Delete or Backspace clears the value, as the × does.
               if (e.key !== "Delete" && e.key !== "Backspace") return;
               if (!hasValue) return;
               e.preventDefault();
@@ -197,7 +186,6 @@ export default function UploadControl({
               onClick={(event) =>
                 noProp(() => {
                   onClear();
-                  // The × goes with the value, so focus returns to the control.
                   triggerRef.current?.focus();
                 })(event)
               }

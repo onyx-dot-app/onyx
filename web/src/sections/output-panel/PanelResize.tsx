@@ -25,7 +25,6 @@ import {
 
 interface ResizeGesture {
   pointerId: number;
-  // Where the press began, and the pointer's last known position
   startX: number;
   clientX: number;
   proportion: number;
@@ -33,14 +32,10 @@ interface ResizeGesture {
 }
 
 interface UsePanelResizeOptions {
-  // The workspace that the panel shares with the chat
   workspaceRef: RefObject<HTMLElement | null>;
   workspaceWidth: number;
-  // The panel's medium width now, within the limits
   mediumWidth: number;
-  // Saves a new proportion, when the drag or key press ends
   onResize: (proportion: number) => void;
-  // A change cancels a drag in progress (a size or layout change)
   resetKey: string;
 }
 
@@ -125,7 +120,6 @@ function usePanelResize({
   }
 
   return {
-    // The drag's proportion while it runs, else null
     previewProportion,
     dragging,
     handleProps: {
@@ -153,8 +147,6 @@ function usePanelResize({
         finishDrag(event, false),
       onLostPointerCapture: (event: PointerEvent<HTMLDivElement>) =>
         finishDrag(event, false),
-      // The system counts quick presses as a double click even when the
-      // second one drags the edge: that drag keeps its width
       onDoubleClick: () => {
         if (!lastPressDraggedRef.current) onResize(DEFAULT_PANEL_PROPORTION);
       },
@@ -181,9 +173,7 @@ interface PanelResizeHandleProps {
   label: string;
   workspaceWidth: number;
   mediumWidth: number;
-  // Shown and focusable only while the panel is open at medium size
   active: boolean;
-  // The handle's distance from the workspace's end edge
   insetInlineEnd: string;
   transitions: boolean;
   handleProps: ReturnType<typeof usePanelResize>["handleProps"];
@@ -214,8 +204,6 @@ export function PanelResizeHandle({
       )}
       aria-valuenow={Math.round(mediumWidth)}
       className={cn(
-        // An 8px grab area; only the panel's edge line, at its start, shows
-        // the handle: blue while hovered, held or focused
         "absolute inset-y-0 z-30 w-2 cursor-col-resize touch-none outline-none",
         "before:absolute before:inset-y-0 before:start-0 before:w-0.5 before:transition-colors before:duration-150",
         "hover:before:bg-action-selection-05 active:before:bg-action-selection-05 focus-visible:before:bg-action-selection-05",
@@ -280,23 +268,14 @@ function useRestoreFullPanelOnEscape(full: boolean, restore: () => void): void {
 }
 
 interface UseOutputPanelWorkspaceOptions {
-  // The workspace that the panel shares with the page
   workspaceRef: RefObject<HTMLElement | null>;
-  // The page beside the panel, inert while the panel covers it
   pageRef: RefObject<HTMLElement | null>;
-  // Takes focus from the page when the panel covers it
   coverFocusRef: RefObject<HTMLElement | null>;
   mode: OutputPanelMode;
-  // The saved share of the workspace at medium size
   proportion: number;
-  // Saves a proportion from a drag or a key press
   onResize: (proportion: number) => void;
-  // Restores a full panel to medium size
   onRestore: () => void;
-  // Keeps measuring the workspace while the panel is closed
   measureWhileClosed?: boolean;
-  // The panel's session: a change cancels a drag, whose width belongs to the
-  // session it started in
   sessionId: string | null;
 }
 
@@ -318,8 +297,6 @@ export function useOutputPanelWorkspace({
   sessionId,
 }: UseOutputPanelWorkspaceOptions) {
   const [workspaceWidth, setWorkspaceWidth] = useState(0);
-  // Measures again on opening: a closed panel keeps its last width, and a
-  // panel inside the workspace mounts before the workspace's ref is set
   const open = mode !== "closed";
   const measures = open || measureWhileClosed;
   useLayoutEffect(() => {
@@ -361,11 +338,8 @@ export function useOutputPanelWorkspace({
 
   return {
     workspaceWidth,
-    // Too narrow for the page and the panel side by side
     narrow: saved.narrow,
-    // The panel covers the page: full size, or a narrow workspace
     covers,
-    // The medium panel's share and width, with a drag's preview
     proportion: shown.proportion,
     mediumWidth: shown.mediumWidth,
     dragging: resize.dragging,

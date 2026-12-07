@@ -10,8 +10,6 @@ import { ChatIntegrationsPopover } from "@tests/e2e/pages/ChatIntegrationsPopove
 import { IntegrationConnectPrompt } from "@tests/e2e/pages/IntegrationConnectPrompt";
 import { CustomizeIntegrationPage } from "@tests/e2e/pages/CustomizeIntegrationPage";
 
-// API keys baked into run_mcp_server_per_user_key.py. Launched with
-// `--require-header X-Username`, the server also needs that header.
 const ADMIN_API_KEY =
   process.env.MCP_PER_USER_KEY_ADMIN_KEY ||
   "mcp_live-kid_alice_001-S3cr3tAlice";
@@ -79,16 +77,12 @@ test.describe("MCP per-user API key auth (two credential fields)", () => {
       },
     });
     integrationId = created.id;
-    // MCP actions load after a connection: the admin connects their own account.
     const connect = await adminContext.request.put(
       `/api/integrations/${integrationId}/connection`,
       { data: { fields: { api_key: ADMIN_API_KEY, username: "admin-pw" } } }
     );
     expect(connect.ok(), await connect.text()).toBeTruthy();
     await adminClient.refreshIntegrationActions(integrationId);
-    // The connect prompt test chats with an agent that links the
-    // integration. The default agent runs only the integrations that a member
-    // turned on.
     agentId = await adminClient.createAgentWithIntegrations(
       `PW Per-User Key Agent ${Date.now()}`,
       [integrationId],

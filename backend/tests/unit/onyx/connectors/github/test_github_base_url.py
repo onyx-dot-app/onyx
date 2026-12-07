@@ -31,15 +31,12 @@ def _ssrf_env(
         (None, None),
         ("", None),
         ("   ", None),
-        # bare host gets the scheme and the GHES API root
         ("github.example.com", "https://github.example.com/api/v3"),
         ("https://github.example.com", "https://github.example.com/api/v3"),
         ("https://github.example.com/", "https://github.example.com/api/v3"),
         ("  https://github.example.com  ", "https://github.example.com/api/v3"),
-        # an explicit API root is left alone
         ("https://github.example.com/api/v3", "https://github.example.com/api/v3"),
         ("https://github.example.com/api/v3/", "https://github.example.com/api/v3"),
-        # non-standard paths and ports are preserved
         ("https://example.com/github/api/v3", "https://example.com/github/api/v3"),
         ("https://github.example.com:8443", "https://github.example.com:8443/api/v3"),
     ],
@@ -135,11 +132,11 @@ class TestCredentialBaseUrlSSRF:
     @pytest.mark.parametrize(
         "url",
         [
-            "http://github.example.com",  # plaintext would leak the token
+            "http://github.example.com",
             "https://10.0.0.1",  # RFC1918
             "https://192.168.1.1",
-            "https://127.0.0.1",  # loopback
-            "https://169.254.169.254",  # cloud metadata
+            "https://127.0.0.1",
+            "https://169.254.169.254",
             "https://[::1]",
             "https://metadata.google.internal",
             "https://kubernetes.default.svc",

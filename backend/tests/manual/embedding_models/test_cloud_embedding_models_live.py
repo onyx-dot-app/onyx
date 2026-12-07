@@ -55,12 +55,8 @@ QUERY_ANSWERS: dict[str, str] = {
     "how do I access internal tools while working remotely": "vpn",
     "how do we add more machines when pods can't be scheduled": "k8s",
     "does my employer match my retirement savings": "retirement",
-    # German: "How do I connect to the company VPN from home?"
     "Wie verbinde ich mich von zu Hause mit dem Firmen-VPN?": "vpn",
 }
-# Filler first, so the topical passages come after the first provider request
-# (Cohere takes 96 texts, Voyage 128, Gemini 2 one). If Onyx joins the provider
-# responses in the wrong order, the ranking check fails.
 PASSAGES = [
     f"Cafeteria note #{i}: the kitchen serves soup, salad and dessert number {i % 7}."
     for i in range(122)
@@ -74,7 +70,6 @@ def test_embeds_in_order_with_registry_dim(spec: EmbeddingModelSpec) -> None:
     provider = spec.provider_type
     assert provider is not None
     model = EmbeddingModel(
-        # Not used: cloud models do not call the model server.
         server_host="localhost",
         server_port=9000,
         model_name=spec.model_name,

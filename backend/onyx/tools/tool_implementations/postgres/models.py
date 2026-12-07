@@ -18,7 +18,6 @@ class PostgresToolTable(str, Enum):
     SEARCH_DOC = "search_doc"
 
 
-# The user's own chat history, as opposed to indexed knowledge.
 CHAT_HISTORY_TABLES = frozenset(
     {
         PostgresToolTable.CHAT_SESSION,
@@ -33,12 +32,9 @@ class PostgresQueryArgs(BaseModel):
     count: bool = False
     group_by: str | None = None
     limit: int = POSTGRES_TOOL_DEFAULT_LIMIT
-    # A `next_cursor` token from the previous document page.
     cursor: str | None = None
-    # Document listings only.
     order_by: DocumentOrder = DocumentOrder.UPDATED_DESC
 
-    # Text and id filters hold any of several values; filters are ANDed.
     source_type: list[DocumentSource] | None = None
     title_contains: list[str] | None = None
     updated_after: datetime | None = None

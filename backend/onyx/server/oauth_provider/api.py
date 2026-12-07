@@ -71,7 +71,6 @@ def _session_hash(request: Request, user: User) -> str:
         or not isinstance(credential, UsageCredentialIdentity)
         or credential.credential_type
         not in {UsageCredentialType.SESSION, UsageCredentialType.JWT}
-        # JWT passthrough does not bind the request to a tenant.
         or (MULTI_TENANT and credential.credential_type == UsageCredentialType.JWT)
     ):
         raise OnyxError(

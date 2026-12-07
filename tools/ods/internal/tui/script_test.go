@@ -8,11 +8,8 @@ import (
 	"github.com/gdamore/tcell/v2"
 )
 
-// step produces the next event for a scripted screen. It runs on the loop's
-// goroutine at the moment the loop polls, so it can change the screen first.
 type step func(s tcell.SimulationScreen) tcell.Event
 
-// script is an ordered list of events, built with the chainable helpers below.
 type script []step
 
 func (sc script) key(k tcell.Key) script {
@@ -41,7 +38,6 @@ func (sc script) event(ev tcell.Event) script {
 	return append(sc, func(tcell.SimulationScreen) tcell.Event { return ev })
 }
 
-// frame is what the screen showed while the loop waited for an event.
 type frame struct {
 	lines         []string
 	styles        [][]tcell.Style
@@ -50,7 +46,6 @@ type frame struct {
 	cursorVisible bool
 }
 
-// row returns line y without trailing spaces.
 func (f frame) row(y int) string {
 	return strings.TrimRight(f.lines[y], " ")
 }
@@ -59,9 +54,6 @@ func (f frame) style(x, y int) tcell.Style {
 	return f.styles[y][x]
 }
 
-// scriptedScreen feeds a script to the loop instead of a real input queue, and
-// records a frame before each event. Events never go through the simulation
-// screen's own channel, so no goroutine has to pace the input.
 type scriptedScreen struct {
 	tcell.SimulationScreen
 	steps   script
@@ -72,8 +64,6 @@ type scriptedScreen struct {
 func (s *scriptedScreen) PollEvent() tcell.Event {
 	s.frames = append(s.frames, s.snapshot())
 	if len(s.steps) == 0 {
-		// Escape unwinds every loop, so a script that ends too early fails
-		// the test instead of hanging it.
 		s.overrun = true
 		return tcell.NewEventKey(tcell.KeyEscape, 0, tcell.ModNone)
 	}

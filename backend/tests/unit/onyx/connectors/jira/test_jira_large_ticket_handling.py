@@ -40,17 +40,15 @@ def test_fetch_jira_issues_batch_small_ticket(
 ) -> None:
     mock_source_operations.search_issues.return_value = [mock_issue_small]
 
-    # First get the issues via pagination
     issues = list(_perform_jql_search(mock_source_operations, "project = TEST", 0, 50))
     assert len(issues) == 1
 
-    # Then process each issue
     docs = [process_jira_issue("test.com", issue) for issue in issues]
-    docs = [doc for doc in docs if doc is not None]  # Filter out None values
+    docs = [doc for doc in docs if doc is not None]
 
     assert len(docs) == 1
     doc = docs[0]
-    assert doc is not None  # for type-checking
+    assert doc is not None
     assert doc.id.endswith("/SMALL-1")
     assert doc.sections[0].text is not None
     assert "Small description" in doc.sections[0].text
@@ -64,15 +62,13 @@ def test_fetch_jira_issues_batch_large_ticket(
 ) -> None:
     mock_source_operations.search_issues.return_value = [mock_issue_large]
 
-    # First get the issues via pagination
     issues = list(_perform_jql_search(mock_source_operations, "project = TEST", 0, 50))
     assert len(issues) == 1
 
-    # Then process each issue
     docs = [process_jira_issue("test.com", issue) for issue in issues]
-    docs = [doc for doc in docs if doc is not None]  # Filter out None values
+    docs = [doc for doc in docs if doc is not None]
 
-    assert len(docs) == 0  # The large ticket should be skipped
+    assert len(docs) == 0
 
 
 def test_fetch_jira_issues_batch_mixed_tickets(
@@ -85,17 +81,15 @@ def test_fetch_jira_issues_batch_mixed_tickets(
         mock_issue_large,
     ]
 
-    # First get the issues via pagination
     issues = list(_perform_jql_search(mock_source_operations, "project = TEST", 0, 50))
     assert len(issues) == 2
 
-    # Then process each issue
     docs = [process_jira_issue("test.com", issue) for issue in issues]
-    docs = [doc for doc in docs if doc is not None]  # Filter out None values
+    docs = [doc for doc in docs if doc is not None]
 
-    assert len(docs) == 1  # Only the small ticket should be included
+    assert len(docs) == 1
     doc = docs[0]
-    assert doc is not None  # for type-checking
+    assert doc is not None
     assert doc.id.endswith("/SMALL-1")
 
 
@@ -110,12 +104,10 @@ def test_fetch_jira_issues_batch_custom_size_limit(
         mock_issue_large,
     ]
 
-    # First get the issues via pagination
     issues = list(_perform_jql_search(mock_source_operations, "project = TEST", 0, 50))
     assert len(issues) == 2
 
-    # Then process each issue
     docs = [process_jira_issue("test.com", issue) for issue in issues]
-    docs = [doc for doc in docs if doc is not None]  # Filter out None values
+    docs = [doc for doc in docs if doc is not None]
 
-    assert len(docs) == 0  # Both tickets should be skipped due to the low size limit
+    assert len(docs) == 0

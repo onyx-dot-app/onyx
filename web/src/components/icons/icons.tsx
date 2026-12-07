@@ -37,7 +37,6 @@ export const LogoIcon = ({
   );
 };
 
-// Helper to create simple icon components from react-icon libraries
 export function createIcon(
   IconComponent: React.ComponentType<{ size?: number; className?: string }>
 ) {
@@ -95,15 +94,11 @@ const createLogoIcon = (
   }: IconProps) => {
     const adjustedSize = size + sizeAdjustment;
 
-    // Build className dynamically (only apply monochromatic if no darkSrc)
     const monochromaticClass = !darkSrc && monochromatic ? "dark:invert" : "";
     const finalClassName = [className, classNameAddition, monochromaticClass]
       .filter(Boolean)
       .join(" ");
 
-    // If darkSrc is provided, use CSS-based dark mode switching
-    // This avoids hydration issues and content flashing since next-themes
-    // sets the .dark class before React hydrates
     if (darkSrc) {
       return (
         <>
@@ -130,9 +125,6 @@ const createLogoIcon = (
   return LogoIconWrapper;
 };
 
-// ============================================================================
-// GENERIC SVG COMPONENTS (sorted alphabetically)
-// ============================================================================
 export const MacIcon = ({
   size = 16,
   className = "my-auto flex shrink-0 ",
@@ -157,8 +149,8 @@ export const OnyxLogoTypeIcon = ({
   size = 16,
   className = defaultTailwindCSS,
 }: IconProps) => {
-  const aspectRatio = 2640 / 733; // Calculate the aspect ratio of the original SVG
-  const height = size / aspectRatio; // Calculate the height based on the aspect ratio
+  const aspectRatio = 2640 / 733;
+  const height = size / aspectRatio;
 
   return (
     <svg
@@ -229,10 +221,6 @@ export const WindowsIcon = ({
   );
 };
 
-// ============================================================================
-// THIRD-PARTY / COMPANY ICONS (Alphabetically)
-// Only icons that don't yet have opal logo equivalents remain here.
-// ============================================================================
 export const OpenSourceIcon = createLogoIcon(openSourceIcon);
 export const ServiceNowIcon = createLogoIcon(serviceNowIcon);
 export const TrelloIcon = createLogoIcon(trelloIcon);

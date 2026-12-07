@@ -11,8 +11,6 @@ import { NO_CHECKS } from "@/lib/connectors/checks/hooks";
 import { applicableResults } from "@/lib/connectors/checks/results";
 import { CheckCardView } from "@/views/admin/connectors/AddConnectorPage/components/CredentialChecksCard";
 
-// The card reads only whether a run is going or broke. A stored report is
-// otherwise complete, and its results say what failed.
 const RUN_STATUS: Record<CredentialCheckRunStatus, ConnectorChecksStatus> = {
   running: "running",
   completed: "passed",
@@ -58,7 +56,6 @@ export default function PairChecksCard({
 
   return (
     <CheckCardView
-      // Remount when a run starts or ends, so the card opens while it runs.
       key={running ? "running" : "settled"}
       status={RUN_STATUS[report.run_status]}
       results={results}

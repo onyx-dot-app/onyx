@@ -101,8 +101,6 @@ class EventInboxConnector(CheckpointedConnector[EventInboxCheckpoint]):
 
         drained = checkpoint.drained
 
-        # Close the session before any handler runs: a handler can fetch over
-        # the network, and the generator suspends at every yield.
         with get_session_with_current_tenant() as db_session:
             settle_events_from_finished_attempts(db_session, self._cc_pair_id)
             events, claimed_ids = claim_events(
@@ -153,7 +151,6 @@ class EventInboxConnector(CheckpointedConnector[EventInboxCheckpoint]):
 
         drained += len(claimed_ids)
         return EventInboxCheckpoint(
-            # A claim can exceed the limit, since it takes whole documents.
             has_more=len(claimed_ids) >= self.batch_size,
             drained=drained,
         )

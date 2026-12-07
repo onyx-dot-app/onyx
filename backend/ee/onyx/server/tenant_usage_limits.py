@@ -14,13 +14,11 @@ from onyx.utils.logger import setup_logger
 logger = setup_logger()
 
 
-# In-memory storage for tenant overrides (populated at startup)
 _tenant_usage_limit_overrides: dict[str, TenantUsageLimitOverrides] | None = None
 _last_fetch_time: float = 0.0
-_FETCH_INTERVAL = 60 * 60 * 24  # 24 hours
-_ERROR_FETCH_INTERVAL = 30 * 60  # 30 minutes (if the last fetch failed)
+_FETCH_INTERVAL = 60 * 60 * 24
+_ERROR_FETCH_INTERVAL = 30 * 60
 
-# Short, because a cache miss waits for this call inside a user request.
 _TENANT_FETCH_TIMEOUT_S = 5
 
 
@@ -59,7 +57,6 @@ def fetch_usage_limit_overrides() -> dict[str, TenantUsageLimitOverrides] | None
 
         tenant_overrides = response.json()
 
-        # Parse each tenant's overrides
         result: dict[str, TenantUsageLimitOverrides] = {}
         for override_data in tenant_overrides:
             tenant_id = override_data["tenant_id"]
@@ -72,9 +69,7 @@ def fetch_usage_limit_overrides() -> dict[str, TenantUsageLimitOverrides] | None
                     e,
                 )
 
-        return (
-            result or None
-        )  # if empty dictionary, something went wrong and we shouldn't enforce limits
+        return result or None
 
     except requests.exceptions.RequestException as e:
         logger.warning(
@@ -98,8 +93,6 @@ def load_usage_limit_overrides() -> None:
 
     _last_fetch_time = time.time()
 
-    # use the new result if it exists, otherwise use the old result
-    # (prevents us from updating to a failed fetch result)
     _tenant_usage_limit_overrides = overrides or _tenant_usage_limit_overrides
 
     if overrides:
@@ -135,7 +128,7 @@ def get_tenant_usage_limit_overrides(
         TenantUsageLimitOverrides if the tenant has overrides, None otherwise.
     """
 
-    if DEV_MODE:  # in dev mode, we return unlimited limits for all tenants
+    if DEV_MODE:
         return unlimited(tenant_id)
 
     global _tenant_usage_limit_overrides
@@ -151,7 +144,6 @@ def get_tenant_usage_limit_overrides(
 
         load_usage_limit_overrides()
 
-    # If we have failed to fetch from the control plane or we're in dev mode, don't usage limit anyone.
     if _tenant_usage_limit_overrides is None or DEV_MODE:
         return unlimited(tenant_id)
     return _tenant_usage_limit_overrides.get(tenant_id)

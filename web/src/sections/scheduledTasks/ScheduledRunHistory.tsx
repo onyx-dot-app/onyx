@@ -47,8 +47,6 @@ function closedReason(run: ScheduledRunSummary): ClosedReason | null {
   if (run.status === "QUEUED" || run.status === "RUNNING") return "queued";
   if (run.status === "SKIPPED") return "skipped";
   if (run.error_class === "chat_deleted") return "deleted";
-  // A chat run can end before its chat starts, but it never succeeds without
-  // one: a succeeded run with no chat ran before scheduled tasks moved to chat.
   return run.status === "SUCCEEDED" ? "retired" : "noChat";
 }
 
@@ -64,8 +62,6 @@ function ClosedCell({ run, children }: ClosedCellProps) {
   const [hovered, setHovered] = useState(false);
   const [tapped, setTapped] = useState(false);
 
-  // A touch screen has no hover: a tap opens the reason and a tap anywhere
-  // else closes it.
   useEffect(() => {
     if (!tapped) return;
     function closeOnOutsidePress(event: PointerEvent) {
@@ -78,9 +74,6 @@ function ClosedCell({ run, children }: ClosedCellProps) {
 
   if (!reason) return <>{children}</>;
   return (
-    // Not dimmed: a run without a chat (queued, skipped or older) is still a
-    // run to read. The tooltip says why it does not open. The cell tracks its
-    // own hover, so the whole cell shows it, and a tap shows it on touch.
     <Tooltip tooltip={t(reason)} side="top" open={hovered || tapped}>
       <div
         ref={cellRef}
@@ -117,8 +110,6 @@ export default function ScheduledRunHistory({
   const [markingViewed, setMarkingViewed] = useState(false);
   const unviewedSignature = useRef<string | null>(null);
 
-  // Every refresh refetches each loaded page in cursor order, so a run
-  // pushed off the first page stays listed and keeps updating.
   const {
     data: pages,
     error,
@@ -142,7 +133,6 @@ export default function ScheduledRunHistory({
     {
       refreshInterval: REFRESH_INTERVAL_MS,
       revalidateAll: true,
-      // The sidebar polls slowly, so tell it when a run turns unviewed.
       onSuccess: (loaded) => {
         const unviewed = loaded
           .flatMap((page) => page.items)
@@ -186,7 +176,6 @@ export default function ScheduledRunHistory({
     setMarkingViewed(true);
     let marked = false;
     try {
-      // A marked run leaves the unviewed filter, so each pass reads the next batch.
       for (;;) {
         const page = await listScheduledTaskRuns(taskId, {
           limit: RUNS_MAX_PAGE_SIZE,
@@ -203,20 +192,15 @@ export default function ScheduledRunHistory({
       if (marked) {
         await revalidateScheduledRunViews(taskId).catch(() => undefined);
       }
-      // Also when nothing was left to mark: another tab may have viewed a
-      // loaded row.
       await refreshRuns().catch(() => undefined);
       setMarkingViewed(false);
     }
   }
 
   function runDetail(run: ScheduledRunSummary): string {
-    // The summary is the answer's markdown; one line of it reads as text.
-    // One of only images or citations has none, so the rest still apply.
     const summary = run.summary ? answerPlainText(run.summary) : "";
     if (summary) return summary;
     if (closedReason(run) === "retired") return t("retiredDetail");
-    // A generic failure says more with the reason the server saved.
     if (run.error_class === "agent_exception" && run.error_detail)
       return t("errorDetail", { detail: run.error_detail });
     if (run.error_class)
@@ -224,7 +208,6 @@ export default function ScheduledRunHistory({
     return run.skip_reason ?? "";
   }
 
-  // Phone screens drop these, so the table fits the screen width.
   const secondaryColumns: TableColumn<ScheduledRunSummary>[] = [
     {
       kind: "display",

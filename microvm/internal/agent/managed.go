@@ -58,7 +58,6 @@ func (s ManagedState) record() *journal.Managed {
 	return r
 }
 
-// mountsRecord is the journal form of the mounts other than skills.
 func mountsRecord(ms map[string]ManagedState) map[string]*journal.Managed {
 	if len(ms) == 0 {
 		return nil
@@ -81,7 +80,6 @@ func mountsFromRecord(rs map[string]*journal.Managed) map[string]ManagedState {
 	return out
 }
 
-// newMounts is the state of a new VM's mounts other than skills.
 func newMounts(mounts []string) map[string]ManagedState {
 	var out map[string]ManagedState
 	for _, name := range mounts {
@@ -123,7 +121,6 @@ func SlotDrive(mount string, slot pb.ManagedSlot) (driveID, file string, ok bool
 	return md.A.ID, md.A.File, true
 }
 
-// mountName maps the empty mount name to skills.
 func mountName(mount string) string {
 	if mount == "" {
 		return template.SkillsMount
@@ -243,8 +240,6 @@ func (m *Manager) SwapManaged(ctx context.Context, mount string, img ManagedImag
 	return out
 }
 
-// beginSwap marks the VM as swapping. Create and Stop of the sandbox wait
-// for the swap to end.
 func (m *Manager) beginSwap(ctx context.Context, mount string, t SwapTarget) (*entry, error) {
 	if !sandboxIDRE.MatchString(t.SandboxID) {
 		return nil, apierr.New(pb.ErrorReason_INVALID_ARGUMENT, "sandbox_id %q is not a lowercase UUID", t.SandboxID)
@@ -295,8 +290,6 @@ func (m *Manager) endSwap(e *entry) {
 	e.swap = nil
 }
 
-// setManaged updates the slots of one mount and writes the journal record.
-// The Mounts map is copied, not changed: VM copies share it.
 func (m *Manager) setManaged(e *entry, mount string, f func(*ManagedState)) error {
 	m.mu.Lock()
 	if mount == template.SkillsMount {
@@ -343,8 +336,6 @@ func (m *Manager) swapOne(ctx context.Context, mount string, img ManagedImage, t
 		return SwapResult{Err: apierr.New(pb.ErrorReason_MANAGED_SWAP_UNSUPPORTED, "the VM process cannot change drives")}
 	}
 
-	// The guest is the truth for which slot is mounted: a swap that an agent
-	// restart cut short may have finished in the guest.
 	gs, err := m.managedGuest.Status(ctx, target, t.Key, mount)
 	if err != nil {
 		return SwapResult{Err: err}
@@ -352,7 +343,6 @@ func (m *Manager) swapOne(ctx context.Context, mount string, img ManagedImage, t
 	active := gs.Active
 	res := SwapResult{Active: active}
 	if active != pb.ManagedSlot_MANAGED_SLOT_UNSPECIFIED && gs.Slots[active].UUID == img.UUID {
-		// Already active. Fix the record if a cut-short swap left it behind.
 		err := m.setManaged(e, mount, func(s *ManagedState) {
 			s.Active = active
 			s.setImage(active, img.ID)
@@ -366,17 +356,12 @@ func (m *Manager) swapOne(ctx context.Context, mount string, img ManagedImage, t
 		res.Err = apierr.New(pb.ErrorReason_MANAGED_SWAP_UNSUPPORTED, "the guest has no device for managed mount %s slot %s", mount, idle)
 		return res
 	}
-	// A busy idle slot that already holds this image is a swap that stopped
-	// after its guest mount: the guest Mount finishes it, with no drive
-	// change. Another busy slot still holds the drive of an older swap.
 	resume := gs.Slots[idle].InUse && gs.Slots[idle].UUID == img.UUID
 	if gs.Slots[idle].InUse && !resume {
 		res.Err = apierr.New(pb.ErrorReason_MANAGED_SLOT_BUSY,
 			"slot %s still holds the drive before the last swap: a guest process has a file open on it", idle)
 		return res
 	}
-	// Record the swap before the drive changes, so a restarted agent knows
-	// the slot content is not the recorded one.
 	if err := m.setManaged(e, mount, func(s *ManagedState) {
 		s.Active = active
 		s.PendingSlot, s.PendingImage = idle, img.ID

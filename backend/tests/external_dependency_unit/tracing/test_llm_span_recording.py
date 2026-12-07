@@ -136,7 +136,6 @@ class TestRecordLlmResponse:
 
         record_llm_response(mock_span, response)
 
-        # Content should not be in output dict when None
         assert mock_span.span_data.output == [{"role": "assistant"}]
 
     def test_handles_no_usage(self, mock_span: MagicMock) -> None:
@@ -152,7 +151,6 @@ class TestRecordLlmResponse:
 
         record_llm_response(mock_span, response)
 
-        # Usage should remain None/unset
         assert mock_span.span_data.usage is None
 
     def test_records_all_fields_together(self, mock_span: MagicMock) -> None:
@@ -186,19 +184,16 @@ class TestRecordLlmResponse:
 
         record_llm_response(mock_span, response)
 
-        # Check output
         output = mock_span.span_data.output
         assert len(output) == 1
         assert output[0]["role"] == "assistant"
         assert output[0]["content"] == "Here's my analysis:"
         assert len(output[0]["tool_calls"]) == 1
 
-        # Check reasoning
         assert (
             mock_span.span_data.reasoning == "I need to think about this carefully..."
         )
 
-        # Check usage
         assert mock_span.span_data.usage["input_tokens"] == 200
         assert mock_span.span_data.usage["output_tokens"] == 100
 
@@ -324,7 +319,6 @@ class TestRecordLlmSpanOutput:
             tool_calls=tool_calls,
         )
 
-        # Check all fields
         output = mock_span.span_data.output
         assert output[0]["content"] == "Computing..."
         assert len(output[0]["tool_calls"]) == 1

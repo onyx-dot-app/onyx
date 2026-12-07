@@ -14,9 +14,6 @@ test("opening a chat loads its history once and writes nothing", async ({
   });
 
   try {
-    // The open is settled once the chat's history and the session list are
-    // loaded and its model resolved: every request the open makes follows
-    // from these.
     const historyLoaded = chatPage.page.waitForResponse(
       (response) =>
         new URL(response.url()).pathname ===
@@ -39,8 +36,6 @@ test("opening a chat loads its history once and writes nothing", async ({
             (method === undefined || request.method() === method)
         )
         .map((request) => `${request.method()} ${request.url()}`);
-    // React StrictMode in development mounts twice and aborts the first
-    // load, so only loads that completed count.
     expect
       .soft(
         requests

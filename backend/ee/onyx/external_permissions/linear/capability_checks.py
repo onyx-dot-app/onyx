@@ -38,7 +38,6 @@ from onyx.connectors.linear.models import (
 _GUEST_REMEDIATION: str = (
     "Connect as a workspace member who belongs to every private team to index."
 )
-# One row for the member check of both sync capabilities: the same probe.
 _MEMBER_ROW_ID: str = "linear_workspace_member"
 _DOC_SYNC_MEMBER_CHECK_ID: str = (
     f"{_MEMBER_ROW_ID}_{CredentialCapability.DOC_PERMISSION_SYNC.value}"
@@ -49,8 +48,6 @@ _GROUP_SYNC_MEMBER_CHECK_ID: str = (
 _ISSUE_ACCESS_CHECK_ID: str = "linear_issue_access"
 _WORKSPACE_USERS_CHECK_ID: str = "linear_workspace_users"
 _TEAM_MEMBERS_CHECK_ID: str = "linear_team_members"
-# check_id to the checks it runs after. Each capability's checks follow its
-# own member check.
 _DEPENDS_ON: dict[str, tuple[str, ...]] = {
     _DOC_SYNC_MEMBER_CHECK_ID: (SIGN_IN_CHECK_ID,),
     _GROUP_SYNC_MEMBER_CHECK_ID: (SIGN_IN_CHECK_ID,),
@@ -129,8 +126,6 @@ class _IssueAccessCheck(_LinearSyncCheck):
         failed: str = "The credential cannot read issue access."
         page: IssueAccessPage | None = probe(lambda: next(pages, None), failed, context)
         if page is None or not page.issues:
-            # Sample issues FAILS an empty scope; reaching here empty means
-            # the issues changed between the two reads.
             raise InconclusiveValidationError(
                 "Linear returned no issue in scope, so Onyx cannot read who may "
                 "see one.",

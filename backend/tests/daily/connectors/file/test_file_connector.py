@@ -26,7 +26,6 @@ def mock_filestore_record() -> MagicMock:
     record = MagicMock()
     record.file_id = uuid4()
     record.display_name = "test.txt"
-    # Real columns: Document validates the MIME type and size read from them.
     record.file_type = "text/plain"
     record.file_size = 20
     record.created_at = datetime(2020, 1, 1, tzinfo=timezone.utc)

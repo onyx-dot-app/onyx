@@ -32,8 +32,6 @@ function measure(
     x: rect.left + rect.width / 2,
     y: rect.top + rect.height / 2,
     left: rect.left,
-    // Distance from the inline-start viewport edge, for consumers that
-    // position with logical properties.
     inlineStart:
       getComputedStyle(el).direction === "rtl"
         ? window.innerWidth - rect.right
@@ -86,9 +84,6 @@ export default function useContainerCenter(): ContainerCenter {
       if (!el) setRect(NULL_MEASURE);
     };
     sync();
-    // The container can mount after this hook (e.g. a root-level consumer
-    // renders before the auth shell reveals the chrome), and a navigation to
-    // another chrome replaces it. Check once per frame of DOM changes.
     const mutationObserver = new MutationObserver(() => {
       if (frame === 0) frame = requestAnimationFrame(sync);
     });

@@ -43,9 +43,8 @@ export interface UserFileDeleteResult {
 }
 
 export enum UserFileStatus {
-  UPLOADING = "UPLOADING", //UI only
+  UPLOADING = "UPLOADING",
   PROCESSING = "PROCESSING",
-  // Lite mode (no vector DB) equivalent of PROCESSING.
   INDEXING = "INDEXING",
   COMPLETED = "COMPLETED",
   SKIPPED = "SKIPPED",

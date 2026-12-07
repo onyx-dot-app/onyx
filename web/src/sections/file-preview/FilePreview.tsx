@@ -27,15 +27,10 @@ import { ImagePreview } from "@/sections/file-preview/ImagePreview";
 const HTML_PREVIEW_POLICY =
   "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; form-action 'none'";
 
-// A fixed prologue, so no text in the file can move the policy: before any
-// of the file's content, the parser puts the meta in the document's head.
-// Its own doctype keeps the page out of quirks mode; a later doctype in the
-// file is ignored.
 const HTML_PREVIEW_PROLOGUE = `<!DOCTYPE html><meta http-equiv="Content-Security-Policy" content="${HTML_PREVIEW_POLICY}">`;
 
 const MAX_RENDERED_MARKDOWN_CHARACTERS = 200_000;
 
-// PDF.js loads only when a PDF opens
 const PdfViewer = dynamic(() => import("@/sections/file-preview/PdfViewer"), {
   ssr: false,
   loading: () => <FilePreviewLoading />,
@@ -76,8 +71,6 @@ export const FilePreviewBody = memo(function FilePreviewBody({
   let content: ReactNode;
   let footer: ReactNode = null;
   if (isLoading || (!data && !error)) {
-    // The server converts a Word or PowerPoint file on its first preview,
-    // which can take much longer than a download
     content = (
       <FilePreviewLoading
         status={
@@ -126,7 +119,6 @@ export const FilePreviewBody = memo(function FilePreviewBody({
     const textActions = (text: string, rendered = false) => (
       <Section flexDirection="row" width="fit" gap={0}>
         {rendered && (
-          // Names the view it switches to: the source, or back to the preview
           <Button
             icon={showSource ? SvgEye : SvgCode}
             prominence="tertiary"
@@ -159,8 +151,6 @@ export const FilePreviewBody = memo(function FilePreviewBody({
             />
           );
         } else if (data.render === "html" && !showSource) {
-          // An empty sandbox: an opaque origin, no scripts, no forms, popups
-          // or navigation of the chat page
           content = (
             <iframe
               title={data.name}
@@ -190,7 +180,6 @@ export const FilePreviewBody = memo(function FilePreviewBody({
         break;
       }
       case "markdown": {
-        // Long markdown shows as source, which renders in linear time
         const tooLong = data.text.length > MAX_RENDERED_MARKDOWN_CHARACTERS;
         const source = tooLong || showSource;
         content = source ? (
@@ -257,8 +246,6 @@ export const FilePreviewBody = memo(function FilePreviewBody({
       gap={0}
       justifyContent="start"
       alignItems="stretch"
-      // Its own stacking context, so no preview paints over the host's
-      // controls, such as the panel's resize handle
       className="relative isolate min-h-0 flex-1 overflow-hidden"
     >
       {content}

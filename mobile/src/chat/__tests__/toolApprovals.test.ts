@@ -77,7 +77,6 @@ describe("toolApprovalStatus", () => {
     expect(statusOf([request("a")], "approved")).toBe("approved");
   });
 
-  // A subagent's request outlives the root's stop; the server resolves the root's own requests.
   it.each<[string, Packet]>([
     [
       "ends the response",

@@ -31,8 +31,6 @@ def test_spreadsheet_preview_caps_the_text_of_all_sheets(
 ) -> None:
     monkeypatch.setattr(chat_utils, "MAX_PREVIEW_CHARS_PER_SHEET", 50)
     monkeypatch.setattr(chat_utils, "MAX_PREVIEW_CHARS_TOTAL", 120)
-    # Ten sheets of 59 characters each; the sheet cap cuts each to 49, and the
-    # 22 characters left cut the third to 19.
     sheet = "a,bc\n" * 11 + "z,zz"
     monkeypatch.setattr(
         chat_utils,
@@ -43,7 +41,6 @@ def test_spreadsheet_preview_caps_the_text_of_all_sheets(
     assert [len(sheet.csv) for sheet in preview.sheets] == [49, 49, 19]
     assert [sheet.name for sheet in preview.sheets] == ["Sheet0", "Sheet1", "Sheet2"]
     assert all(sheet.truncated for sheet in preview.sheets)
-    # Each sheet ends on a row boundary.
     assert all(sheet.csv.endswith("a,bc") for sheet in preview.sheets)
 
 
@@ -66,8 +63,6 @@ def test_spreadsheet_preview_marks_left_out_sheets(
 def test_a_sheet_that_the_sheet_cap_cuts_uses_only_the_text_it_keeps(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # A first sheet over the whole budget keeps the sheet cap's 500,000
-    # characters, which leaves budget for the next sheet.
     big = "a,b\n" * 750_000
     monkeypatch.setattr(
         chat_utils,

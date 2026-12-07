@@ -22,7 +22,6 @@ _WRITE_LOCK_RENEW_INTERVAL_S = 15
 _WRITE_LOCK_WAIT_S = 90
 _WRITE_LOCK_POLL_S = 0.2
 
-# The (tenant, lock key) pairs that the current context holds.
 _held_locks: contextvars.ContextVar[frozenset[tuple[str, str]]] = (
     contextvars.ContextVar("document_write_locks_held", default=frozenset())
 )
@@ -62,13 +61,9 @@ def document_write_lock(
     ]
     held: list[str] = []
     one_lost = threading.Event()
-    # A Redis renewal fails when another renewal of the key runs at once, so
-    # the heartbeat and confirm_held take turns.
     renewing = threading.Lock()
 
     def renew_held() -> bool:
-        # A lost lock does not stop the renewals: the write in flight still
-        # needs the others.
         with renewing:
             renewed = [
                 cache.renew_if_value(key, token, _WRITE_LOCK_LEASE_S)
@@ -108,7 +103,6 @@ def document_write_lock(
                         )
                     time.sleep(_WRITE_LOCK_POLL_S)
                 held.append(key)
-            # A lock taken early may have expired while the batch waited.
             confirm_held()
             context_token = _held_locks.set(
                 held_by_context | {(tenant_id, key) for key in held}

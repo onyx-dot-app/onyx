@@ -75,7 +75,6 @@ from onyx.skills.models import (
     PluginVersionContent,
 )
 
-# Same fixed id as the migration that made the plugin tables.
 ORGANIZATION_LIBRARY_ID = UUID("00000000-0000-4000-8000-00000000011b")
 
 _PLUGIN_NAME_INDEX = "uq_plugin_marketplace_name"
@@ -106,7 +105,6 @@ def get_or_create_user_uploads__no_commit(user_id: UUID, db_session: Session) ->
     db_session.execute(
         insert(Marketplace)
         .values(
-            # Same id as SQL md5('user_uploads:' || user_id)::uuid.
             id=UUID(
                 hashlib.md5(
                     f"user_uploads:{user_id}".encode(), usedforsecurity=False
@@ -336,7 +334,6 @@ def _version_matches(
         files_match = current.bundle_sha256 == bundle_sha256
     elif current.file_manifest is not None:
         files_match = current.file_manifest == new_manifest
-    # A version from before file lists were written has none.
     elif previous_manifest is not None:
         files_match = [
             entry.model_dump() for entry in previous_manifest()
@@ -510,7 +507,6 @@ class StoredVersionContent(BaseModel):
     model_config = ConfigDict(strict=True, frozen=True, arbitrary_types_allowed=True)
 
     bundle_file_id: str | None
-    # Name and description in the frontmatter of the skill at the bundle root.
     name: str | None
     description: str | None
     file_manifest: list[PluginFileEntry] | None
@@ -703,9 +699,6 @@ def get_plugin_current_version_id(plugin_id: UUID, db_session: Session) -> UUID 
     )
 
 
-# --- Skill plugins and their access ----------------------------------------
-
-
 def create_plugin__no_commit(
     plugin_id: UUID,
     name: str,
@@ -815,8 +808,6 @@ def _move_plugin__no_commit(
 ) -> None:
     """Move the plugin, under ``name`` when given, else under its own name."""
     preferred = name or plugin.name
-    # A concurrent writer can take the chosen name before this move commits.
-    # "rename" then picks the next free name again.
     for attempt in range(1, _RENAME_ATTEMPTS + 1):
         name = preferred
         if plugin_name_taken(marketplace_id, name, db_session, plugin.id):
@@ -1001,9 +992,6 @@ def set_plugin_preferences__no_commit(
     )
 
 
-# --- Access changes ----------------------------------------------------------
-
-
 class PluginAccessMode(str, Enum):
     """REPLACE: the supplied grants are the new set. ADD_ONLY: the supplied
     grants are added to the current ones or change their level; no grant is
@@ -1076,11 +1064,9 @@ class AccessRows(BaseModel):
 
     model_config = ConfigDict(strict=True, arbitrary_types_allowed=True)
 
-    # For an integration: its company setting is above NOT_AVAILABLE.
     published: bool
     user_grants: dict[UUID, SkillSharePermission]
     group_rows: dict[int, PluginGroupRow]
-    # The grants and rows after the change; None when they do not change.
     new_user_grants: dict[UUID, SkillSharePermission] | None = None
     new_group_rows: dict[int, PluginGroupRow] | None = None
 
@@ -1245,8 +1231,6 @@ def check_access_change(
                 OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
                 f"Only an organization-wide {manager} can set a group install setting.",
             )
-        # With the admin Sharing setting off, only an organization-wide manager
-        # adds a share or changes its level. Removing a share stays allowed.
         adds_share = any(
             locked.user_grants.get(user_id) != permission
             for locked in items

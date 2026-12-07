@@ -71,11 +71,9 @@ def test_get_all_folders_streams_without_materializing(
 
     first = next(generator)
 
-    # One folder pulled => only the first user has been enumerated.
     assert first.id == "a1"
     assert mock_get_modified_folders.call_count == 1
 
-    # Draining the rest reaches the remaining users.
     remaining = [folder.id for folder in generator]
     assert remaining == ["a2", "b1", "c1"]
     assert mock_get_modified_folders.call_count == 3
@@ -151,8 +149,6 @@ def test_get_all_folders_enforces_crawl_deadline(
             )
         )
 
-    # Only the first user was touched: the deadline ends the whole sync
-    # instead of counting as a per-user failure and moving on.
     assert mock_get_modified_folders.call_count == 1
     mock_get_modified_folders.assert_called_once_with(
         ops=connector.ops, user_email="a@example.com"

@@ -199,10 +199,8 @@ def test_a_container_sandbox_stays_in_its_container_when_a_node_comes(
     assert _backend(selector, ref) == "container"
     _container_record(tenant_cache, ref.sandbox_id)
     report_node()
-    # The choice mark is gone; the container record keeps the sandbox.
     tenant_cache.delete(harness_selection._CHOICE_PREFIX + str(ref.sandbox_id))
     assert _backend(selector, ref) == "container"
-    # After it stops, the next start picks again.
     clear_container_record(tenant_cache, ref.sandbox_id)
     tenant_cache.delete(harness_selection._CHOICE_PREFIX + str(ref.sandbox_id))
     assert _backend(selector, ref) == "firecracker"
@@ -218,13 +216,10 @@ def test_a_firecracker_sandbox_stays_on_firecracker_while_its_node_serves(
     report_node(node_id=node_id)
     ref = new_ref()
     _placement(tenant_cache, ref.sandbox_id, node_id)
-    # A cached "no node serves" answer does not move it: its own node still
-    # reports.
     cached_no = SelectingHarnessSandbox(
         firecracker=_fake(), container=_fake(), firecracker_available=lambda: False
     )
     assert _backend(cached_no, ref) == "firecracker"
-    # A drain blocks only new VMs: the placed sandbox keeps its node.
     registry.set_node_draining(shared_cache, node_id, True)
     assert _backend(_selector(), ref) == "firecracker"
     # Its node stopped reporting: the VM cannot serve, so the sandbox starts
@@ -246,7 +241,6 @@ def test_calls_that_see_different_node_states_agree(
     ref = new_ref()
     _placement(tenant_cache, ref.sandbox_id, node_id)
     registry.record_node_report(shared_cache, node_id, int(time.time()) - 3600)
-    # An earlier start chose Firecracker before the placement existed.
     tenant_cache.set(
         harness_selection._CHOICE_PREFIX + str(ref.sandbox_id), "firecracker"
     )
@@ -254,11 +248,7 @@ def test_calls_that_see_different_node_states_agree(
         firecracker=_fake(), container=_fake(), firecracker_available=lambda: False
     )
     assert _backend(cached_no, ref) == "container"
-    # The VM on the down node is no longer this sandbox's: when the node
-    # comes back, its report stops the VM as an orphan.
     assert registry.get_sandbox_placement(tenant_cache, ref.sandbox_id) is None
-    # Another call also sees the node down, with a different cached answer:
-    # it keeps the first choice, it does not replace it.
     cached_yes = SelectingHarnessSandbox(
         firecracker=_fake(), container=_fake(), firecracker_available=lambda: True
     )
@@ -277,7 +267,6 @@ def test_a_draining_node_takes_no_new_sandbox(
     report_node(node_id=node_id)
     registry.set_node_draining(shared_cache, node_id, True)
     assert _backend(_selector(), new_ref()) == "container"
-    # The tools stay: sandboxes on the draining node still serve.
     assert availability.firecracker_available()
     monkeypatch.setattr(availability, "CONTAINER_HARNESS_ENABLED", True)
     status = availability.get_sandbox_status()
@@ -300,8 +289,6 @@ def test_concurrent_first_calls_agree_on_one_backend(
     first = _backend(_selector(), ref)
     assert first == "container"
     report_node()
-    # Within the choice window, another API pod sees the node but keeps the
-    # first choice.
     assert _backend(_selector(), ref) == "container"
 
 
@@ -343,7 +330,6 @@ def test_activity_calls_never_choose_and_purges_reach_both(
     order.attach_mock(firecracker.purge_sandbox, "firecracker")
     order.attach_mock(container.purge_sandbox, "container")
     selector.purge_sandbox(tenant_id=ref.tenant_id, sandbox_id=ref.sandbox_id)
-    # Nothing runs: the container backend goes first.
     assert [c[0] for c in order.mock_calls] == ["container", "firecracker"]
     firecracker.purge_session.side_effect = RuntimeError("down")
     with pytest.raises(RuntimeError, match="down"):
@@ -352,7 +338,6 @@ def test_activity_calls_never_choose_and_purges_reach_both(
             sandbox_id=ref.sandbox_id,
             session_id=ref.session_id,
         )
-    # One failed backend does not skip the other.
     container.purge_session.assert_called_once()
 
 

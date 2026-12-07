@@ -53,16 +53,6 @@ class CurrentMailbox(BaseModel):
     todo_email_ids: list[str]
 
 
-# An email has a list of mailboxes.
-# Each mailbox has a list of email-ids inside of it.
-#
-# Usage:
-# To use this checkpointer, first fetch all the mailboxes.
-# Then, pop a mailbox and fetch all of its email-ids.
-# Then, pop each email-id and fetch its content (and parse it, etc..).
-# When you have popped all email-ids for this mailbox, pop the next mailbox and repeat the above process until you're done.
-#
-# For initial checkpointing, set both fields to `None`.
 class ImapCheckpoint(ConnectorCheckpoint):
     todo_mailboxes: list[str] | None = None
     current_mailbox: CurrentMailbox | None = None
@@ -128,8 +118,6 @@ class ImapConnector(
         username = get_or_raise(_USERNAME_KEY)
         password = get_or_raise(_PASSWORD_KEY)
 
-        # imaplib defaults to an unverified context; pass an explicit one so the
-        # certificate and hostname are checked before credentials are sent.
         mail_client = imaplib.IMAP4_SSL(
             host=self._host,
             port=self._port,
@@ -155,8 +143,6 @@ class ImapConnector(
         mail_client = self._get_mail_client()
 
         if checkpoint.todo_mailboxes is None:
-            # This is the dummy checkpoint.
-            # Fill it with mailboxes first.
             if self._mailboxes:
                 checkpoint.todo_mailboxes = _sanitize_mailbox_names(self._mailboxes)
             else:
@@ -231,22 +217,16 @@ class ImapConnector(
 
         return checkpoint
 
-    # impls for BaseConnector
-
     def load_credentials(self, credentials: dict[str, Any]) -> dict[str, Any] | None:
         raise NotImplementedError("Use `set_credentials_provider` instead")
 
     def validate_connector_settings(self) -> None:
         self._get_mail_client()
 
-    # impls for CredentialsConnector
-
     def set_credentials_provider(
         self, credentials_provider: CredentialsProviderInterface
     ) -> None:
         self._credentials = credentials_provider.get_credentials()
-
-    # impls for CheckpointedConnector
 
     def load_from_checkpoint(
         self,
@@ -263,8 +243,6 @@ class ImapConnector(
 
     def validate_checkpoint_json(self, checkpoint_json: str) -> ImapCheckpoint:
         return ImapCheckpoint.model_validate_json(json_data=checkpoint_json)
-
-    # impls for CheckpointedConnectorWithPermSync
 
     def load_from_checkpoint_with_perm_sync(
         self,
@@ -357,7 +335,6 @@ def _fetch_email_ids_in_mailbox(
     internal_dates = _fetch_internal_dates(
         mail_client=mail_client, email_ids=candidate_ids
     )
-    # Keep a message whose INTERNALDATE is unknown; the document id dedups it.
     return [
         email_id
         for email_id in candidate_ids
@@ -367,7 +344,6 @@ def _fetch_email_ids_in_mailbox(
 
 
 def _format_imap_date(day: date) -> str:
-    # Time2Internaldate gives '"dd-Mon-yyyy HH:MM:SS +zzzz"'; SEARCH takes the date.
     midnight = datetime(day.year, day.month, day.day, tzinfo=timezone.utc)
     return imaplib.Time2Internaldate(midnight).strip('"').split(" ")[0]
 
@@ -417,7 +393,6 @@ def _parse_internaldate_line(line: bytes) -> tuple[str, float] | None:
     if local_time is None or local_time.tm_gmtoff is None:
         return None
     seq = line.split(b" ", 1)[0].decode()
-    # Local struct_time back to an epoch without a mktime round trip.
     return seq, float(calendar.timegm(local_time) - local_time.tm_gmtoff)
 
 
@@ -427,7 +402,6 @@ def _fetch_email(mail_client: imaplib.IMAP4_SSL, email_id: str) -> Message | Non
         return None
 
     data = msg_data[0]
-    # Not a tuple when the message was expunged after the search.
     if not isinstance(data, tuple):
         return None
 
@@ -501,8 +475,6 @@ def _parse_email_body(
     body = None
     for part in email_msg.walk():
         if part.is_multipart():
-            # Multipart parts are *containers* for other parts, not the actual content itself.
-            # Therefore, we skip until we find the individual parts instead.
             continue
 
         charset = part.get_content_charset() or "utf-8"

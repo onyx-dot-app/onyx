@@ -1,7 +1,3 @@
-// Memory-only extraction for the timeline. Port of web's useTimelineStepState, DORMANT in 9b: only
-// isMemoryOnly is derived (the shell uses it for collapse gating); the memory text/operation/id/index
-// stay null until the memory renderer phase wires constructCurrentMemoryState (03 §8(g)).
-
 import { useMemo } from "react";
 
 import { isMemoryToolPackets } from "@/chat/timeline/packetHelpers";

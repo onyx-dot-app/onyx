@@ -32,12 +32,11 @@ export type IntervalUnit = "minutes" | "hours" | "days";
 export interface IntervalPayload {
   unit: IntervalUnit;
   every: number;
-  time_of_day?: string | null; // "HH:MM" — required when unit=days
+  time_of_day?: string | null;
 }
 
 export interface DailyWeeklyPayload {
-  time_of_day: string; // "HH:MM"
-  // 0=Sunday .. 6=Saturday (cron convention).
+  time_of_day: string;
   weekdays: number[];
 }
 

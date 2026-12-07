@@ -26,9 +26,6 @@ import { SvgChevronLeft, SvgProgressCircle, SvgX } from "@opal/icons";
 import { Section } from "@opal/layouts";
 import type { IconProps } from "@opal/types";
 
-// The progress icon is one stable component that reads its value from
-// context. An inline icon function would remount the svg on each render, and
-// the pie would not animate.
 const ProgressContext = createContext(0);
 
 function ProgressIcon(props: IconProps) {
@@ -54,17 +51,13 @@ function OnboardingHeader({
   const progress = stepProgress(steps, currentStep);
   const currentNumber = stepNumber(steps, currentStep);
   const isPostStep = onboardingState.currentStep === OnboardingStep.PostStep;
-  // The main button reads Next on every step but the post-step.
   const stepButtonText = isPostStep
     ? t("header.finishButton.label")
     : t("header.nextButton.label");
-  // The counter shows on the numbered steps only. While it fades out on the
-  // pre-step or post-step, it keeps the last number it showed.
   const [counterNumber, setCounterNumber] = useState(currentNumber ?? 1);
   if (currentNumber !== null && currentNumber !== counterNumber) {
     setCounterNumber(currentNumber);
   }
-  // The prompt swaps in the direction of the step change.
   const [lastStep, setLastStep] = useState(onboardingState.currentStep);
   const [direction, setDirection] = useState<PresenceSwapDirection>("forward");
   if (onboardingState.currentStep !== lastStep) {
@@ -97,8 +90,6 @@ function OnboardingHeader({
         gap={2}
         height="fit"
       >
-        {/* The prompt: the step's progress and one sentence, which comes in
-            again on each step. */}
         <Section
           flexDirection="row"
           justifyContent="start"
@@ -110,8 +101,6 @@ function OnboardingHeader({
           <ProgressContext value={progress}>
             <IconContainer icon={ProgressIcon} />
           </ProgressContext>
-          {/* Block axis: a long prompt wraps instead of pushing the buttons
-              off a narrow header. */}
           <Presence.Swap
             swapKey={onboardingState.currentStep}
             direction={direction}
@@ -123,7 +112,6 @@ function OnboardingHeader({
         </Section>
         {stepButtonText ? (
           <Section flexDirection="row" justifyContent="end" width="fit">
-            {/* The step counter shows on the numbered steps only. */}
             <Presence show={currentNumber !== null} from="end" width="fit">
               <Text as="p" font="main-ui-body" color="text-03">
                 {t("header.progress.label", {
@@ -142,8 +130,6 @@ function OnboardingHeader({
                   onClick={onboardingActions.prevStep}
                 />
               </Presence>
-              {/* Next turns into Finish Setup on the final step; the
-                  button animates its own label and width. */}
               <Button
                 disabled={!onboardingState.isButtonActive}
                 onClick={handleButtonClick}

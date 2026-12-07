@@ -108,8 +108,6 @@ def _card(
     user_group_id: int | None = None,
 ) -> SpendingLimitCard:
     all_limits = fetch_card_token_rate_limits(db_session, scope, user_group_id)
-    # One switch per card. Any enabled row makes the card enabled and hides
-    # disabled leftovers; a card with no rows reads as enabled.
     enabled_limits = [limit for limit in all_limits if limit.enabled]
     enabled = bool(enabled_limits) or not all_limits
     limits = enabled_limits if enabled else all_limits
@@ -181,7 +179,6 @@ def _replace_card(
 
 
 def _authorize_group_write(user: User, db_session: Session, group_id: int) -> None:
-    # Spending limits have no privacy dimension, so is_non_public=True.
     assert_within_scope(
         user,
         db_session,
@@ -269,8 +266,6 @@ def put_group_pool(
     return _card(db_session, TokenRateLimitScope.USER_GROUP, group_id)
 
 
-# Full admin only: a group allowance beats the workspace per-user default in
-# both directions, so a scoped manager could lift their own limit with it.
 @router.put("/groups/{group_id}/per-member")
 def put_group_per_member(
     group_id: int,
@@ -283,8 +278,6 @@ def put_group_per_member(
     return _card(db_session, TokenRateLimitScope.USER_GROUP_MEMBER, group_id)
 
 
-# Full admin only: it also removes per-member allowances (see above). A scoped
-# manager clears their group's pool with an empty pool PUT.
 @router.delete("/groups/{group_id}")
 def delete_group_spending_limits(
     group_id: int,
@@ -386,7 +379,6 @@ def get_effective_spending_limits(
     if target is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "User not found")
 
-    # Shared principals answer only to the workspace pool, as in enforcement.
     shared = is_shared_spend_principal(target)
     limits = [
         limit
@@ -410,7 +402,7 @@ def get_effective_spending_limits(
         if limit.scope == TokenRateLimitScope.USER:
             defaults[model_id].append(limit)
         elif limit.scope == TokenRateLimitScope.USER_GROUP_MEMBER:
-            group_id = cast(int, limit.user_group_id)  # set for group scopes
+            group_id = cast(int, limit.user_group_id)
             members[model_id].setdefault(group_id, []).append(limit)
         else:
             pools.extend(

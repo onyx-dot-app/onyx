@@ -9,11 +9,8 @@ class RedisConnectorStop:
 
     PREFIX = "connectorstop"
     FENCE_PREFIX = f"{PREFIX}_fence"
-    FENCE_TTL = 7 * 24 * 60 * 60  # 7 days - defensive TTL to prevent memory leaks
+    FENCE_TTL = 7 * 24 * 60 * 60
 
-    # if this timeout is exceeded, the caller may decide to take more
-    # drastic measures. Older code reads only this key's presence, so it keeps
-    # its short TTL; the deadline key carries the wait.
     TIMEOUT_PREFIX = f"{PREFIX}_timeout"
     TIMEOUT_TTL = 300
     DEADLINE_PREFIX = f"{PREFIX}_deadline"

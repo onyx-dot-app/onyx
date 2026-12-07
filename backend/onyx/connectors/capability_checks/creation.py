@@ -70,8 +70,6 @@ from onyx.utils.threadpool_concurrency import run_functions_tuples_in_parallel
 
 logger = setup_logger()
 
-# The longest time creation waits for its checks. A check that is still running
-# then does not block the pairing.
 CREATION_BLOCKING_BUDGET_SECONDS = 3.0
 
 _REJECTED_MESSAGE = "Did not finish before the connector was rejected."
@@ -289,8 +287,6 @@ def _run_checks_within_budget(
         credential = fetch_credential_by_id(credential_id, db_session)
         if credential is None:
             raise RuntimeError(f"Credential {credential_id} was deleted.")
-    # A check a draft run of this form is still running is awaited, not run
-    # again: its result lands in the draft cache.
     awaited_ids: list[str] = list(awaited)
     # TODO(evan-onyx): concurrent creation checks can add load on rate-limited
     # sources; they may need a concurrency cap.
@@ -365,7 +361,6 @@ def _unfinished_results(
     INCOMPLETE: their result never arrives, so they time out."""
     result_by_check_id = {result.check_id: result for result in finished}
     result_by_key: dict[tuple[str, CredentialCapability], CapabilityCheckResult] = {}
-    # In run order, so a row built here stops the unfinished checks after it.
     for check in run_order(checks):
         if check.check_id not in unfinished:
             continue
@@ -522,7 +517,6 @@ def run_named_checks_within_budget(
         cc_pair_id=cc_pair_id,
         user_id=user_id,
     )
-    # Discovery checks are not run at creation, so they are not awaited either.
     to_check: list[str] = list(
         dict.fromkeys(
             check.check_id
@@ -565,8 +559,6 @@ def run_named_checks_within_budget(
         if check.discovery and check.check_id not in reused
     )
     finished, unfinished = _defer_dependents_of_unfinished(checks, finished, unfinished)
-    # The checks ran side by side, so a check whose dependency failed ran
-    # anyway: it reports its dependency, not its own failure.
     return NamedCheckRun(
         finished_results=stop_blocked_results(checks, finished),
         unfinished_checks=[
@@ -638,8 +630,6 @@ def validate_pairing_with_named_checks(
         source=source,
         trigger=trigger,
     )
-    # Every write after the claim is in this block, so a failure anywhere
-    # retires the RUNNING mark instead of leaving it until the stale sweep.
     try:
         run = run_named_checks_within_budget(
             connector_id=connector_id,

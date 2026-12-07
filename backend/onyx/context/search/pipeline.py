@@ -58,28 +58,19 @@ def apply_search_start_floor(
 @log_function_time()
 def _build_index_filters(
     user_provided_filters: BaseFilters | None,
-    user: User,  # Used for ACLs, anonymous users only see public docs
+    user: User,
     project_id_filter: int | None,
     persona_id_filter: int | None,
     persona_document_sets: list[str] | None,
     persona_time_cutoff: datetime | None,
     db_session: Session | None = None,
-    # Assistant knowledge filters
     attached_document_ids: list[str] | None = None,
     hierarchy_node_ids: list[int] | None = None,
-    # Pre-fetched ACL filters (skips DB query when provided)
     acl_filters: UserAccessFilters | None = None,
-    # Search UI only: the operator-forced document-set scope
-    # (get_forced_document_set_names), applied as a hard AND restriction. None for
-    # chat and every other caller, so they are unaffected.
     forced_document_set: list[str] | None = None,
 ) -> IndexFilters:
     base_filters = user_provided_filters or BaseFilters()
 
-    # When the caller supplies document set names, enforce that the user has view
-    # access to each one. This closes the API-layer bypass where a user could
-    # override the persona's configured document sets with arbitrary names.
-    # Skipped when no db_session is available for the lookup.
     if db_session is not None:
         require_document_set_access(db_session, base_filters.document_set, user)
 
@@ -113,10 +104,8 @@ def _build_index_filters(
         access_control_list=user_access_filters.access_control_list,
         cc_pair_access=user_access_filters.cc_pair_access,
         tenant_id=get_current_tenant_id() if MULTI_TENANT else None,
-        # Assistant knowledge filters
         attached_document_ids=attached_document_ids,
         hierarchy_node_ids=hierarchy_node_ids,
-        # Enforced downstream as an AND clause in _get_search_filters.
         forced_document_set=forced_document_set,
     )
 
@@ -135,44 +124,32 @@ def merge_individual_chunks(
     if not chunks:
         return []
 
-    # Create a mapping from (document_id, chunk_id) to original index
-    # This helps us find the chunk that appears first in the original list
     chunk_to_original_index: dict[tuple[str, int], int] = {}
     for idx, chunk in enumerate(chunks):
         chunk_to_original_index[(chunk.document_id, chunk.chunk_id)] = idx
 
-    # Group chunks by document_id
     doc_chunks: dict[str, list[InferenceChunk]] = defaultdict(list)
     for chunk in chunks:
         doc_chunks[chunk.document_id].append(chunk)
 
-    # For each document, sort chunks by chunk_id to identify adjacent chunks
     for doc_id in doc_chunks:
         doc_chunks[doc_id].sort(key=lambda c: c.chunk_id)
 
-    # Create a mapping from (document_id, chunk_id) to the section it belongs to
-    # This helps us maintain the original order
     chunk_to_section: dict[tuple[str, int], InferenceSection] = {}
 
-    # Process each document's chunks
     for doc_chunk_list in doc_chunks.values():
         if not doc_chunk_list:
             continue
 
-        # Group adjacent chunks into sections
         current_section_chunks = [doc_chunk_list[0]]
 
         for i in range(1, len(doc_chunk_list)):
             prev_chunk = doc_chunk_list[i - 1]
             curr_chunk = doc_chunk_list[i]
 
-            # Check if chunks are adjacent (chunk_id difference is 1)
             if curr_chunk.chunk_id == prev_chunk.chunk_id + 1:
-                # Add to current section
                 current_section_chunks.append(curr_chunk)
             else:
-                # Create section from previous chunks
-                # Find the chunk that appears first in the original list
                 center_chunk = min(
                     current_section_chunks,
                     key=lambda c: chunk_to_original_index.get(
@@ -187,12 +164,9 @@ def merge_individual_chunks(
                     for chunk in current_section_chunks:
                         chunk_to_section[(chunk.document_id, chunk.chunk_id)] = section
 
-                # Start new section
                 current_section_chunks = [curr_chunk]
 
-        # Create section for the last group
         if current_section_chunks:
-            # Find the chunk that appears first in the original list
             center_chunk = min(
                 current_section_chunks,
                 key=lambda c: chunk_to_original_index.get(
@@ -207,8 +181,6 @@ def merge_individual_chunks(
                 for chunk in current_section_chunks:
                     chunk_to_section[(chunk.document_id, chunk.chunk_id)] = section
 
-    # Build result list maintaining original order
-    # Use (document_id, chunk_id) of center_chunk as unique identifier for sections
     seen_section_ids: set[tuple[str, int]] = set()
     result: list[InferenceSection] = []
 
@@ -223,7 +195,6 @@ def merge_individual_chunks(
                 seen_section_ids.add(section_id)
                 result.append(section)
         else:
-            # Chunk wasn't part of any merged section, create a single-chunk section
             single_section = inference_section_from_chunks(
                 center_chunk=chunk,
                 chunks=[chunk],
@@ -242,27 +213,16 @@ def merge_individual_chunks(
 
 @log_function_time(debug_only=True)
 def search_pipeline(
-    # Query and settings
     chunk_search_request: ChunkSearchRequest,
-    # Document index to search over
-    # Note that federated sources will also be used (not related to this arg)
     document_index: DocumentIndex,
-    # Used for ACLs and federated search, anonymous users only see public docs
     user: User,
-    # Pre-extracted persona search configuration (None when no persona)
     persona_search_info: PersonaSearchInfo | None,
     db_session: Session | None = None,
-    # Document index metadata filters for overflowing user files.  NOT the raw IDs
-    # of the current project/persona — only set when user files couldn't fit
-    # in the LLM context and need to be searched via vector DB.
     project_id_filter: int | None = None,
     persona_id_filter: int | None = None,
-    # Pre-fetched data — when provided, avoids DB queries (no session needed)
     acl_filters: UserAccessFilters | None = None,
     embedding_model: EmbeddingModel | None = None,
     prefetched_federated_retrieval_infos: list[FederatedRetrievalInfo] | None = None,
-    # Search UI only: the operator-forced document-set scope
-    # (get_forced_document_set_names). Chat and other callers leave this None.
     forced_document_set: list[str] | None = None,
 ) -> list[InferenceChunk]:
     persona_document_sets: list[str] | None = (

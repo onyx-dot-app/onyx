@@ -1,16 +1,7 @@
-# Memorystore for Redis, not Memorystore for Redis Cluster or Valkey. Onyx
-# needs one endpoint with numbered databases: it keeps app state in DB 0, the
-# Celery result backend in DB 14 and the Celery broker in DB 15. The cluster
-# products shard keys and only have DB 0, so Celery's first multi-key publish
-# fails with CROSSSLOT. That is the same reason Azure has to run Managed Redis
-# on the NoCluster policy. Memorystore for Redis is a primary with an optional
-# replica, and has the default 16 databases.
 
 locals {
   alert_count = var.enable_alerts ? 1 : 0
 
-  # Match both the full instance path and the bare instance ID, so a change in
-  # which form the metric carries does not make every alert silent.
   instance_filter = join(" AND ", [
     "resource.type = \"redis_instance\"",
     "resource.labels.project_id = \"${var.project_id}\"",
@@ -27,19 +18,14 @@ resource "google_redis_instance" "this" {
   memory_size_gb = var.memory_size_gb
   redis_version  = var.redis_version
 
-  # Private Service Access puts the instance in the VPC's peered service range,
-  # the same path Cloud SQL uses, instead of a peering per instance.
   connect_mode       = "PRIVATE_SERVICE_ACCESS"
   authorized_network = var.network_id
   reserved_ip_range  = var.reserved_ip_range
 
-  # Not a variable. Without AUTH, any pod or VM in the network can read and
-  # flush the broker.
   auth_enabled = true
 
   transit_encryption_mode = var.transit_encryption_enabled ? "SERVER_AUTHENTICATION" : "DISABLED"
 
-  # Onyx sends all traffic to the primary. The mode can only be set at creation.
   read_replicas_mode = "READ_REPLICAS_DISABLED"
 
   redis_configs = {
@@ -133,9 +119,6 @@ resource "google_monitoring_alert_policy" "memory_critical" {
   }
 }
 
-# Redis runs commands on one thread, so the main thread saturates long before
-# the node does. The metric is CPU-seconds, so its rate is the fraction of one
-# core, summed across the user/system and parent/child series.
 resource "google_monitoring_alert_policy" "cpu" {
   count = local.alert_count
 
@@ -223,7 +206,6 @@ resource "google_monitoring_alert_policy" "evicted_keys" {
       threshold_value = var.evicted_keys_threshold
       duration        = "0s"
 
-      # A count over the window, not an average.
       aggregations {
         alignment_period   = "300s"
         per_series_aligner = "ALIGN_SUM"

@@ -2,9 +2,6 @@ package template
 
 import "os"
 
-// fingerprint identifies one version of a file without reading it. A write,
-// truncate, chmod, chown or replace changes it (ctime), so a changed file is
-// hashed again before its next use.
 type fingerprint struct {
 	dev, ino     uint64
 	size         int64

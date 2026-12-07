@@ -52,8 +52,6 @@ _server_duration = Histogram(
     buckets=_SEARCH_LATENCY_BUCKETS,
 )
 
-# Tighter than the latency buckets because true network + serialization overhead
-# is almost always sub-second.
 _OVERHEAD_BUCKETS = (
     0.001,
     0.0025,

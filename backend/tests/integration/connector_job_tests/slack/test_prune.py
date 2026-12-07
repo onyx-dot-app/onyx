@@ -32,12 +32,10 @@ def test_slack_prune(
 ) -> None:
     public_channel, private_channel = slack_test_setup
 
-    # Creating an admin user (first user created is automatically an admin)
     admin_user: DATestUser = UserManager.create(
         email="admin@example.com",
     )
 
-    # Creating a non-admin user
     test_user_1: DATestUser = UserManager.create(
         email="test_user_1@example.com",
     )
@@ -79,8 +77,6 @@ def test_slack_prune(
         user_performing_action=admin_user,
     )
 
-    # ----------------------SETUP INITIAL SLACK STATE--------------------------
-    # Add test_user_1 and admin_user to the private channel
     desired_channel_members = [admin_user, test_user_1]
     SlackManager.set_channel_members(
         slack_client=slack_client,
@@ -112,7 +108,6 @@ def test_slack_prune(
         message=message_to_delete,
     )
 
-    # Run indexing
     before = datetime.now(timezone.utc)
     CCPairManager.run_once(
         cc_pair, from_beginning=True, user_performing_action=admin_user
@@ -123,7 +118,6 @@ def test_slack_prune(
         user_performing_action=admin_user,
     )
 
-    # Run permission sync
     before = datetime.now(timezone.utc)
     CCPairManager.sync(
         cc_pair=cc_pair,
@@ -135,8 +129,6 @@ def test_slack_prune(
         user_performing_action=admin_user,
     )
 
-    # ----------------------TEST THE SETUP--------------------------
-    # Search as admin with access to both channels
     onyx_doc_message_strings = DocumentSearchManager.search_documents(
         query="favorite number",
         user_performing_action=admin_user,
@@ -146,12 +138,10 @@ def test_slack_prune(
         onyx_doc_message_strings,
     )
 
-    # Ensure admin user can see all messages
     assert public_message in onyx_doc_message_strings
     assert private_message in onyx_doc_message_strings
     assert message_to_delete in onyx_doc_message_strings
 
-    # Search as test_user_1 with access to both channels
     onyx_doc_message_strings = DocumentSearchManager.search_documents(
         query="favorite number",
         user_performing_action=test_user_1,
@@ -161,13 +151,10 @@ def test_slack_prune(
         onyx_doc_message_strings,
     )
 
-    # Ensure test_user_1 can see all messages
     assert public_message in onyx_doc_message_strings
     assert private_message in onyx_doc_message_strings
     assert message_to_delete in onyx_doc_message_strings
 
-    # ----------------------MAKE THE CHANGES--------------------------
-    # Delete messages
     print("\nDeleting message: ", message_to_delete)
     SlackManager.remove_message_from_channel(
         slack_client=slack_client,
@@ -175,14 +162,10 @@ def test_slack_prune(
         message=message_to_delete,
     )
 
-    # Prune the cc_pair
     now = datetime.now(timezone.utc)
     CCPairManager.prune(cc_pair, user_performing_action=admin_user)
     CCPairManager.wait_for_prune(cc_pair, now, user_performing_action=admin_user)
 
-    # ----------------------------VERIFY THE CHANGES---------------------------
-    # Ensure admin user can't see deleted messages
-    # Search as admin user with access to only the public channel
     onyx_doc_message_strings = DocumentSearchManager.search_documents(
         query="favorite number",
         user_performing_action=admin_user,
@@ -192,13 +175,10 @@ def test_slack_prune(
         onyx_doc_message_strings,
     )
 
-    # Ensure admin can't see deleted messages
     assert public_message in onyx_doc_message_strings
     assert private_message in onyx_doc_message_strings
     assert message_to_delete not in onyx_doc_message_strings
 
-    # Ensure test_user_1 can't see deleted messages
-    # Search as test_user_1 with access to only the public channel
     onyx_doc_message_strings = DocumentSearchManager.search_documents(
         query="favorite number",
         user_performing_action=test_user_1,
@@ -208,7 +188,6 @@ def test_slack_prune(
         onyx_doc_message_strings,
     )
 
-    # Ensure test_user_1 can't see deleted messages
     assert public_message in onyx_doc_message_strings
     assert private_message in onyx_doc_message_strings
     assert message_to_delete not in onyx_doc_message_strings

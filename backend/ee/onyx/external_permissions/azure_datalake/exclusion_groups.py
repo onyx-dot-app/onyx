@@ -18,7 +18,6 @@ from ee.onyx.external_permissions.azure_datalake.principals import (
 )
 
 EXCLUSION_GROUP_PREFIX = "entra_except"
-# Bounds the id, which every chunk of the document stores.
 MAX_EXCLUDED_PRINCIPALS = 50
 _TENANT_BASE_PREFIX = "tenant."
 _FIELD_SEPARATOR = ":"

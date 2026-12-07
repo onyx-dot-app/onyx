@@ -82,13 +82,9 @@ function LineCardTitle({
 }) {
   const text = typeof title === "string" ? title : title.raw;
   return (
-    // The title font on the row: the text's line boxes (a shimmer's span is
-    // inline) then match the icon box, one title line tall. Block wrappers:
-    // the icon, the swap and the loader render divs.
     <div className="opal-line-title opal-line-card-title font-main-ui-action">
       {Icon && <ContentIcon icon={Icon} font="main-ui-action" />}
       <Presence.Swap swapKey={titleKey ?? text} axis="inline">
-        {/* One line: a long title truncates, shimmering or settled. */}
         <div className="opal-line-card-title-text">
           {shimmer ? (
             <TextLoader font="main-ui-action">{title}</TextLoader>
@@ -145,14 +141,7 @@ function Line({
         // A card without `onClick` (e.g. a run with no steps yet) cannot fold.
         disabled={!onClick}
       >
-        {/* Always the same header, foldable or not, so the header's content
-            (e.g. a title in Presence.Swap) keeps its place when the card
-            becomes foldable, and swaps instead of remounting. Its fold
-            button carries the label (e.g. "N steps") and lights up while the
-            header is hovered. */}
         <Collapsible.Header
-          // The fold button is named after the card, e.g. "Expand Searched
-          // the web".
           name={title}
           rightChildren={rightChildren}
           size="md"
@@ -177,7 +166,6 @@ function Line({
             <div
               className="opal-line-body"
               data-opal-line-body-inset={bodyInset}
-              // `title` passes the icon only when the header shows one.
               data-opal-line-has-icon={icon !== undefined || undefined}
             >
               {expandedContent}

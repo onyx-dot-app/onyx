@@ -53,8 +53,6 @@ def test_without_attachments_the_thread_groups_sync_and_no_site_is_opened() -> N
     ):
         groups = list(teams_group_sync("tenant", _cc_pair(include_attachments=False)))
 
-    # Threads name these groups with or without attachments, and an unsynced
-    # group would leave its threads readable by no one.
     assert groups == THREAD_GROUPS
     connector.load_credentials.assert_called_once_with({"teams_client_id": "x"})
     connector.channel_site_urls.assert_not_called()

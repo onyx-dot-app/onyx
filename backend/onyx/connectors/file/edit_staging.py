@@ -23,14 +23,10 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.staging import delete_files_best_effort
 
 _STAGED_FILE_PLANNABLE = timedelta(seconds=EDIT_PLAN_TTL_SECONDS)
-# A plan made at the end of the plannable window can be applied until it
-# expires.
 _STAGED_FILE_CLAIMABLE = _STAGED_FILE_PLANNABLE + timedelta(
     seconds=EDIT_PLAN_TTL_SECONDS
 )
-# Longer than any claim, so cleanup never deletes a file that apply claims.
 _STAGED_FILE_RETENTION = _STAGED_FILE_CLAIMABLE + timedelta(hours=1)
-# Bounds one cleanup pass; a backlog clears over later passes.
 _CLEANUP_BATCH_SIZE = 500
 
 

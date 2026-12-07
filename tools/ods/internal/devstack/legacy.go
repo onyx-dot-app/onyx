@@ -152,10 +152,6 @@ func (s *Stack) selectLegacyProject() error {
 	return nil
 }
 
-// releaseLegacyLeases drops the port leases of the stopped legacy isolated
-// stacks of this repository when shared mode adopts their data. A stack
-// with a live process group keeps every lease; one whose containers still
-// run keeps its Compose host port leases.
 func (s *Stack) releaseLegacyLeases() error {
 	if s.Registry == nil {
 		return nil

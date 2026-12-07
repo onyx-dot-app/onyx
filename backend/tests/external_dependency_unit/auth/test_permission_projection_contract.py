@@ -312,7 +312,6 @@ def test_cc_pair_scope_ignores_stale_group_links(db_session: Session) -> None:
     link(detached, managed, current=False)
     assert editable(detached) is False
 
-    # Attached, plus a stale link to a group they don't manage: stays editable.
     attached = _make_cc_pair(
         db_session,
         is_public=False,
@@ -321,7 +320,6 @@ def test_cc_pair_scope_ignores_stale_group_links(db_session: Session) -> None:
     link(attached, unmanaged, current=False)
     assert editable(attached) is True
 
-    # A live co-manager group no longer removes it from scope: the role decides.
     link(attached, unmanaged, current=True)
     assert editable(attached) is True
 
@@ -352,11 +350,8 @@ def test_cc_pair_creator_exception_is_bounded_to_groupless_private(
     def editable(cc_pair: ConnectorCredentialPair) -> bool:
         return _has_access(db_session, cc_pair, creator, CCPairAccessLevel.EDIT)
 
-    # The case the carve-out is for: theirs, private, in no group.
     assert editable(own(False, [])) is True
-    # Published org-wide: the carve-out stops.
     assert editable(own(True, [])) is False
-    # Given a manage group they don't manage.
     assert editable(own(False, [(unmanaged, ConnectorManageRole.EDITOR)])) is False
 
 
@@ -486,7 +481,6 @@ def test_persona_projection_matches_gates(db_session: Session) -> None:
         )
 
     for actor in (in_scope, out_scope, owner, admin):
-        # read bool == the real write guard's managed-scope decision
         assert persona_edit_within_scope(
             actor,
             db_session,
@@ -494,11 +488,9 @@ def test_persona_projection_matches_gates(db_session: Session) -> None:
             is_public=persona.is_public,
             is_owner=can_delete_persona(actor, persona, db_session),
         ) == (not edit_guard_raises(actor)), actor.email
-        # view_stats == the real owner-or-admin stats gate
         assert can_view_persona_stats(
             actor, persona, db_session
         ) == user_can_view_assistant_stats(db_session, actor, persona.id), actor.email
-        # delete == the real delete handler's ownership gate (get_persona_by_id is_for_edit)
         try:
             get_persona_by_id(persona_id=persona.id, user=actor, db_session=db_session)
             delete_allowed = True
@@ -508,8 +500,6 @@ def test_persona_projection_matches_gates(db_session: Session) -> None:
             actor.email
         )
 
-    # A scoped manager who owns the agent keeps the edit right they'd hold as a plain owner,
-    # even though the agent's group is outside their scope — and the read bool agrees.
     owned_out_of_scope = _make_persona(
         db_session, owner=out_scope, is_public=False, groups=[managed]
     )
@@ -522,12 +512,10 @@ def test_persona_projection_matches_gates(db_session: Session) -> None:
         is_public=owned_out_of_scope.is_public,
         is_owner=can_delete_persona(out_scope, owned_out_of_scope, db_session),
     )
-    # The exemption covers leaving the groups alone, not widening them.
     assert edit_guard_raises(
         out_scope, owned_out_of_scope, owned_group_ids + [unmanaged.id]
     )
 
-    # concrete: an in-scope manager can edit/share but not view_stats/delete/feature/reorder
     in_scope_editable = is_persona_editable_by_user(db_session, persona.id, in_scope)
     mgr_map = persona_permissions(
         can_edit=can_edit_persona(
@@ -571,10 +559,8 @@ def test_persona_scope_guard_rereads_groups_after_concurrent_reassign(
     db_session.commit()
 
     persona = _make_persona(db_session, owner=owner, is_public=False, groups=[managed])
-    # Load the collection, so a stale read has something to serve.
     assert [group.id for group in persona.groups] == [managed.id]
 
-    # groups=None: the request leaves the shares alone.
     request = PersonaUpsertRequest(
         name=persona.name,
         description=persona.description or "",
@@ -595,7 +581,6 @@ def test_persona_scope_guard_rereads_groups_after_concurrent_reassign(
         )
         other_session.commit()
 
-    # Still the loaded collection — only a fresh in-txn read flips the decision.
     assert [group.id for group in persona.groups] == [managed.id]
     assert _guard_raises(
         _assert_persona_update_within_managed_scope,
@@ -621,7 +606,6 @@ def test_group_share_gate_anchors_on_pre_update_public_state(
     db_session.commit()
 
     persona = _make_persona(db_session, owner=manager, is_public=True, groups=[])
-    # What upsert_persona stages before update_persona_access runs.
     persona.is_public = False
 
     assert _guard_raises(
@@ -650,8 +634,6 @@ def test_delete_persona_route_admits_scoped_owner(
     manager.effective_permissions = []
     db_session.commit()
 
-    # Premise: if the manager ever holds ADD_AGENTS globally, the route check below tests
-    # nothing — fail loudly here instead of passing vacuously.
     assert (
         has_permission(manager, Permission.ADD_AGENTS) is PermissionAuthority.SCOPED
     ), "manager should hold ADD_AGENTS only by scope"
@@ -689,7 +671,6 @@ def test_persona_share_projection_tracks_share_guard_not_edit(
     managed = _make_group(db_session)
     unmanaged = _make_group(db_session)
 
-    # Manager of `unmanaged`, EDITOR-shared on an agent grouped in `managed` (out of scope).
     editor = create_test_user(db_session, "share-editor")
     _manage(db_session, editor, unmanaged)
     editor.effective_permissions = []
@@ -711,7 +692,6 @@ def test_persona_share_projection_tracks_share_guard_not_edit(
     is_editable = is_persona_editable_by_user(db_session, persona.id, editor)
     can_edit = can_edit_persona(editor, persona, db_session, is_editable=is_editable)
 
-    # The real share-endpoint gate: does the editable fetch admit them?
     try:
         fetch_persona_by_id_for_user(
             db_session=db_session, persona_id=persona.id, user=editor, get_editable=True
@@ -720,9 +700,9 @@ def test_persona_share_projection_tracks_share_guard_not_edit(
     except OnyxError:
         share_allowed = False
 
-    assert is_editable is True  # EDITOR-shared → in the editable set
-    assert can_edit is False  # ...but out of managed scope → can't update
-    assert share_allowed is True  # ...yet the share endpoint admits them
+    assert is_editable is True
+    assert can_edit is False
+    assert share_allowed is True
 
     tags = persona_permissions(
         can_edit=can_edit,
@@ -734,8 +714,8 @@ def test_persona_share_projection_tracks_share_guard_not_edit(
         is_manage_agents_admin=has_global_permission(editor, Permission.MANAGE_AGENTS),
         is_full_admin=has_global_permission(editor, Permission.FULL_ADMIN_PANEL_ACCESS),
     )
-    assert tags["share"] == share_allowed  # share tracks the share guard...
-    assert tags["edit"] is False  # ...not the stricter edit guard
+    assert tags["share"] == share_allowed
+    assert tags["edit"] is False
 
 
 def test_persona_edit_share_editable_without_add_agents(
@@ -747,7 +727,6 @@ def test_persona_edit_share_editable_without_add_agents(
     because CE auto-grants ADD_AGENTS, which would mask that they need no create permission."""
     owner = create_test_user(db_session, "add-share-owner")
     owner.effective_permissions = []
-    # EDITOR-shared, but no ADD_AGENTS authority: not a manager, empty permissions.
     editor = create_test_user(db_session, "add-share-editor")
     editor.effective_permissions = []
     db_session.commit()
@@ -766,8 +745,8 @@ def test_persona_edit_share_editable_without_add_agents(
     holds_add_agents = (
         has_permission(editor, Permission.ADD_AGENTS) is not PermissionAuthority.NONE
     )
-    assert is_editable is True  # EDITOR-shared → editable
-    assert holds_add_agents is False  # ...but no ADD_AGENTS authority under EE
+    assert is_editable is True
+    assert holds_add_agents is False
 
     tags = persona_permissions(
         can_edit=can_edit_persona(editor, persona, db_session, is_editable=is_editable),
@@ -778,10 +757,8 @@ def test_persona_edit_share_editable_without_add_agents(
         is_manage_agents_admin=has_global_permission(editor, Permission.MANAGE_AGENTS),
         is_full_admin=has_global_permission(editor, Permission.FULL_ADMIN_PANEL_ACCESS),
     )
-    assert tags["share"] is True  # editable is enough to share (no ADD_AGENTS needed)
-    assert (
-        tags["edit"] is True
-    )  # ...and to edit — both routes gate on editable, not ADD_AGENTS
+    assert tags["share"] is True
+    assert tags["edit"] is True
 
 
 def test_persona_publish_projection_is_owner_not_add_agents(
@@ -800,7 +777,7 @@ def test_persona_publish_projection_is_owner_not_add_agents(
     holds_add_agents = (
         has_permission(owner, Permission.ADD_AGENTS) is not PermissionAuthority.NONE
     )
-    assert holds_add_agents is False  # owner holds no ADD_AGENTS authority under EE
+    assert holds_add_agents is False
 
     tags = persona_permissions(
         can_edit=can_edit_persona(owner, persona, db_session, is_editable=is_editable),
@@ -811,10 +788,8 @@ def test_persona_publish_projection_is_owner_not_add_agents(
         is_manage_agents_admin=has_global_permission(owner, Permission.MANAGE_AGENTS),
         is_full_admin=has_global_permission(owner, Permission.FULL_ADMIN_PANEL_ACCESS),
     )
-    assert (
-        tags["publish"] is True
-    )  # owner may publish via the share route (no ADD_AGENTS)
-    assert tags["delete"] is False  # ...but delete's route requires ADD_AGENTS
+    assert tags["publish"] is True
+    assert tags["delete"] is False
 
 
 def test_document_set_projection_matches_gates(db_session: Session) -> None:
@@ -843,7 +818,6 @@ def test_document_set_projection_matches_gates(db_session: Session) -> None:
             )
         }
         is_editable = doc_set.id in editable_ids
-        # the editable filter equals the write guard's scope decision
         scope_decision = within_scope(
             actor,
             db_session,
@@ -858,13 +832,10 @@ def test_document_set_projection_matches_gates(db_session: Session) -> None:
         tags = document_set_permissions(
             is_editable=is_editable, is_document_sets_admin=is_ds_admin
         )
-        # delete: GATE 1 (allow_scope) narrowed by its GATE 2, which admits a non-admin
-        # only for a groupless set they created
         delete_admits = _route_admits(delete_document_set_route, "user", actor) and (
             is_ds_admin or user_owns_groupless_document_set(doc_set, actor)
         )
 
-        # publish: org-wide, so the PATCH gate for the PUBLIC state — global-only
         publish_enforced = not _guard_raises(
             assert_within_scope,
             actor,
@@ -986,7 +957,6 @@ def test_skill_projection_matches_gates(db_session: Session) -> None:
             requested_group_ids=group_ids,
             is_non_public=is_non_public,
         )
-        # publish drives the same guard with the requested public state
         publish_enforced = not _guard_raises(
             assert_within_scope,
             actor,
@@ -1015,9 +985,8 @@ def test_skill_projection_matches_gates(db_session: Session) -> None:
         assert tags["edit"] == edit_enforced
         assert tags["manage_access"] == edit_enforced
         assert tags["delete"] == is_full_admin
-        assert tags["publish"] == publish_enforced  # global MANAGE_PLUGINS
+        assert tags["publish"] == publish_enforced
 
-    # in-scope manager edits/re-grants but can't delete or publish
     assert custom_skill_permissions(
         can_edit=within_scope(
             in_scope,
@@ -1069,7 +1038,6 @@ def test_user_group_projection_matches_gates(db_session: Session) -> None:
         manage_enforced = not _guard_raises(
             assert_manages_group, actor, db_session, group_id=managed.id
         )
-        # the group spending-limit write guard is the same managed-scope decision
         token_create_enforced = not _guard_raises(
             assert_within_scope,
             actor,
@@ -1102,8 +1070,6 @@ def test_user_group_projection_matches_gates(db_session: Session) -> None:
         assert tags["edit_permissions"] == _route_admits(
             set_user_group_permissions, "user", actor
         ), actor.email
-        # edit_token_limits rides the group spending-limit read route: GATE 1 admits
-        # scope, GATE 2 is assert_manages_group — net per-group decision, so AND the two.
         token_read_gate1 = _route_admits(get_group_spending_limits, "user", actor)
         assert tags["edit_token_limits"] == (token_read_gate1 and manage_enforced), (
             actor.email
@@ -1124,12 +1090,9 @@ def test_user_group_projection_matches_gates(db_session: Session) -> None:
         "manage_members": True,
         "delete": False,
         "edit_permissions": False,
-        # scoped manager now fully manages its group's token limits
         "edit_token_limits": True,
     }
 
-    # groups_admin (global MANAGE_USER_GROUPS, not full admin): manages token limits and
-    # deletes the group, but can't edit permissions (FULL_ADMIN).
     assert user_group_permissions(
         can_manage=manages_group(groups_admin, db_session, group_id=managed.id),
         is_user_groups_admin=has_global_permission(
@@ -1181,7 +1144,6 @@ def test_default_user_group_projection_is_membership_only(db_session: Session) -
         "edit_permissions": False,
         "edit_token_limits": False,
     }
-    # global MANAGE_USER_GROUPS is not enough — default groups are full-admin only
     assert _tags(groups_admin) == {
         "manage": False,
         "manage_members": False,
@@ -1190,7 +1152,6 @@ def test_default_user_group_projection_is_membership_only(db_session: Session) -
         "edit_token_limits": False,
     }
 
-    # Basic is the one default group that offers permission toggles, full admin only.
     assert user_group_permissions(
         can_manage=False,
         is_user_groups_admin=True,

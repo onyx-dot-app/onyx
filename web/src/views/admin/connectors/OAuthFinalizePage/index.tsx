@@ -17,7 +17,6 @@ import { ErrorMessage, Field, Form, Formik, useFormikContext } from "formik";
 import * as Yup from "yup";
 import { SvgKey } from "@opal/icons";
 import { useTranslations } from "next-intl";
-// Helper component to keep the effect logic clean:
 function UpdateCloudURLOnCloudIdChange({
   accessibleResources,
 }: {
@@ -30,7 +29,6 @@ function UpdateCloudURLOnCloudIdChange({
   }>();
 
   useEffect(() => {
-    // Whenever cloud_id changes, find the matching resource and update cloud_url
     if (values.cloud_id) {
       const selectedResource = accessibleResources.find(
         (resource) => resource.id === values.cloud_id
@@ -49,7 +47,6 @@ function UpdateCloudURLOnCloudIdChange({
     }
   }, [values.cloud_id, accessibleResources, setFieldValue]);
 
-  // This component doesn't render anything visible:
   return null;
 }
 
@@ -66,24 +63,19 @@ export default function OAuthFinalizePage() {
   );
   const [redirectUrl, setRedirectUrl] = useState<string | null>(null);
   const [isError, setIsError] = useState(false);
-  const [isSubmitted, setIsSubmitted] = useState(false); // New state
+  const [isSubmitted, setIsSubmitted] = useState(false);
   const [pageTitle, setPageTitle] = useState(t("oauthFinalize.page.title"));
 
   const [accessibleResources, setAccessibleResources] = useState<
     ConfluenceAccessibleResource[]
   >([]);
 
-  // Extract query parameters
   const credentialParam = searchParams.get("credential");
   const credential = credentialParam ? parseInt(credentialParam, 10) : NaN;
   const connector = pathname.split("/")[3];
 
   useEffect(() => {
     const onFirstLoad = async () => {
-      // Examples
-      // connector (url segment)= "google-drive"
-      // sourceType (for looking up metadata) = "google_drive"
-
       if (isNaN(credential) || !connector) {
         setStatusMessage(t("oauthFinalize.malformed.title"));
         setStatusDetails(t("oauthFinalize.malformed.description"));
@@ -112,7 +104,7 @@ export default function OAuthFinalizePage() {
 
       setStatusMessage(t("oauth.processing.title"));
       setStatusDetails(t("oauthFinalize.loadingSites.description"));
-      setIsError(false); // Ensure no error state during loading
+      setIsError(false);
 
       try {
         const response = await handleOAuthPrepareFinalization(
@@ -202,7 +194,7 @@ export default function OAuthFinalizePage() {
                   setStatusMessage(t("oauthFinalize.finalized.title"));
                 }
 
-                setIsSubmitted(true); // Mark as submitted
+                setIsSubmitted(true);
               } catch (error) {
                 console.error(error);
                 setStatusMessage(t("oauthFinalize.submitError.title"));
@@ -214,16 +206,6 @@ export default function OAuthFinalizePage() {
           >
             {({ isSubmitting, isValid, setFieldValue }) => (
               <Form>
-                {/* Debug info
-                <div className="mb-4 p-2 bg-gray-100 rounded-sm text-xs">
-                  <pre>
-                    isValid: {String(isValid)}
-                    errors: {JSON.stringify(errors, null, 2)}
-                    values: {JSON.stringify(values, null, 2)}
-                  </pre>
-                </div> */}
-
-                {/* Our helper component that reacts to changes in cloud_id */}
                 <UpdateCloudURLOnCloudIdChange
                   accessibleResources={accessibleResources}
                 />

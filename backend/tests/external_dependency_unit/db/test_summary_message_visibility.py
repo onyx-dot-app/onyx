@@ -71,7 +71,6 @@ def _session_with_summary(
         message_type=MessageType.ASSISTANT,
         db_session=db_session,
     )
-    # Written the same way compression writes it: no latest-child update.
     summary = ChatMessage(
         chat_session_id=chat_session.id,
         message_type=MessageType.SUMMARY,
@@ -101,7 +100,6 @@ def test_session_message_listings_exclude_summaries(
     )
     assert {message.id for message in by_sessions} == visible_ids
 
-    # Compression still reads its summary directly.
     found = find_summary_for_branch(db_session, list(by_session))
     assert found is not None and found.id == summary.id
 
@@ -187,13 +185,11 @@ def test_find_summary_for_branch_uses_nearest_ancestor_on_branch(
     )
     assert on_branch is not None and on_branch.id == nearer_summary.id
 
-    # The newer summary belongs to a sibling branch, so the shared ancestor's applies.
     off_branch = find_summary_for_branch(
         db_session, [root, user_message, answer, other_branch]
     )
     assert off_branch is not None and off_branch.id == first_summary.id
 
-    # A later summary on the same ancestor replaces the earlier one.
     replacement = ChatMessage(
         chat_session_id=chat_session.id,
         message_type=MessageType.SUMMARY,

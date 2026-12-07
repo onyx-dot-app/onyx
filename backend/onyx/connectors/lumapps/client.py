@@ -10,12 +10,11 @@ from onyx.utils.retry_after import parse_retry_after_seconds
 
 logger = setup_logger()
 
-# The documented public API lives under the legacy lumsites path on the customer cell.
 LEGACY_PREFIX = "/_ah/api/lumsites/v1"
 
 _MAX_RETRIES = 5
 _MAX_BACKOFF_SECONDS = 60.0
-_TOKEN_REFRESH_SKEW_SECONDS = 60  # mint a new token this long before it expires
+_TOKEN_REFRESH_SKEW_SECONDS = 60
 
 
 class LumAppsClientError(Exception):
@@ -26,8 +25,6 @@ class LumAppsClientError(Exception):
 
 
 def _backoff_seconds(response: requests.Response, attempt: int) -> float:
-    # Honor Retry-After in both delay-seconds and HTTP-date forms (and reject
-    # nan/inf) via the shared parser; otherwise fall back to exponential backoff.
     retry_after = parse_retry_after_seconds(response.headers.get("Retry-After"))
     if retry_after is not None:
         return min(max(retry_after, 1.0), _MAX_BACKOFF_SECONDS)
@@ -63,7 +60,6 @@ class OnyxLumApps:
         self._token: str | None = None
         self._token_expiry_monotonic: float = 0.0
 
-    # ------------------------------------------------------------------ auth
     def _basic_header(self) -> str:
         raw = f"{self.application_id}:{self.api_key}".encode()
         return "Basic " + base64.b64encode(raw).decode()
@@ -94,9 +90,6 @@ class OnyxLumApps:
                 response.text[:500],
             )
             raise LumAppsClientError(response.status_code, "Token request failed")
-        # A 200 with an empty/HTML body or a payload missing access_token must
-        # surface as LumAppsClientError so validate_connector_settings() can
-        # translate it, not as a raw JSONDecodeError/KeyError.
         try:
             body = response.json()
             self._token = body["access_token"]
@@ -116,7 +109,6 @@ class OnyxLumApps:
             raise RuntimeError("LumApps token is missing after minting.")
         return self._token
 
-    # --------------------------------------------------------------- request
     def _request(
         self,
         method: str,
@@ -145,8 +137,6 @@ class OnyxLumApps:
                     timeout=self.timeout,
                 )
             except requests.RequestException as e:
-                # Connection resets / timeouts are as transient as a 5xx —
-                # back off and retry instead of aborting the indexing attempt.
                 last_network_error = e
                 if not is_last_attempt:
                     delay = min(2.0**attempt, _MAX_BACKOFF_SECONDS)
@@ -163,7 +153,7 @@ class OnyxLumApps:
             # lands on (a 401 after an earlier transient retry must still refresh).
             if response.status_code == 401 and not token_refreshed:
                 token_refreshed = True
-                self._token = None  # expired/invalid; next _bearer() re-mints
+                self._token = None
                 continue
             if response.status_code == 429 or response.status_code >= 500:
                 last_http_status = response.status_code
@@ -206,7 +196,6 @@ class OnyxLumApps:
         detail = f": {last_network_error}" if last_network_error else ""
         raise LumAppsClientError(503, f"Exhausted retries calling {path}{detail}")
 
-    # ---------------------------------------------------------------- methods
     def list_content(self, body: dict[str, Any]) -> dict[str, Any]:
         return self._request("POST", f"{LEGACY_PREFIX}/content/list", json_body=body)
 

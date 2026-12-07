@@ -1,8 +1,6 @@
 name: Assign Dependabot PR
 
 on:
-  # A Dependabot pull_request run gets a read-only token unless the job asks for
-  # more with `permissions`, as below.
   pull_request:
     types:
       - opened

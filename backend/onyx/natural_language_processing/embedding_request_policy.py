@@ -44,8 +44,6 @@ class EmbeddingRequestPolicy(BaseModel):
     retry_tries: int
     rate_limiter: EmbeddingRateLimiter | None = None
     should_stop: Callable[[], bool] | None = None
-    # Indexing blocks on a provider rate limit until the request goes
-    # through, so rate limits never fail documents.
     block_on_provider_rate_limit: bool = False
     wait_totals: EmbeddingWaitTotals | None = None
 

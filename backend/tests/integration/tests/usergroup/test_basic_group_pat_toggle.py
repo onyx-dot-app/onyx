@@ -28,7 +28,6 @@ def test_basic_group_pat_toggle(new_admin_user: DATestUser) -> None:
     )
     member: DATestUser = UserManager.create(name="basic_pat_toggle_member")
 
-    # On by default, so a fresh basic user mints a token.
     assert PAT_PERMISSION in UserGroupManager.get_permissions_by_id(
         basic.id, new_admin_user
     )
@@ -56,8 +55,6 @@ def test_basic_group_pat_toggle(new_admin_user: DATestUser) -> None:
     )
     assert restored.token is not None
 
-    # add:agents is allowlisted on Basic but off by default. An admin can switch it on
-    # next to the token grant, and it is removed again when left out of the next PUT.
     assert AGENTS_PERMISSION not in UserGroupManager.get_permissions_by_id(
         basic.id, new_admin_user
     )
@@ -76,7 +73,6 @@ def test_basic_group_pat_toggle(new_admin_user: DATestUser) -> None:
         basic.id, new_admin_user
     )
 
-    # Only the allowlisted toggles exist on Basic, and Admin takes none.
     refused: httpx.Response = UserGroupManager.set_permissions_by_id(
         basic.id,
         [PAT_PERMISSION, AGENTS_PERMISSION, Permission.MANAGE_LLMS.value],

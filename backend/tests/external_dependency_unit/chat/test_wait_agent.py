@@ -66,7 +66,6 @@ from tests.unit.onyx.agents.fakes import TEST_MODEL_NAMES, FakeModelClient
 WAIT_TIMEOUT_S = 30
 WAITING = "Waiting for the workers."
 QUESTION = "Ask the workers"
-# A status request without pass-through headers.
 _NO_HEADERS = Request({"type": "http", "headers": []})
 
 
@@ -103,15 +102,11 @@ class Workers:
         family: ToolFamily = ToolFamily.OPENAI,
     ) -> None:
         self.names = names
-        # The root's tool family; the Claude shape has no wait tool, so its
-        # root ends its first turn with text.
         self.family = family
-        # None waits for all workers.
         self.wait_for = wait_for
         self.failing = failing
         self.spawn_and_wait = spawn_and_wait
         self.before_wait = before_wait
-        # False answers the first turn with text and no wait call.
         self.wait = wait
         self.started = {name: Event() for name in self.names}
         self.release = {name: Event() for name in self.names}
@@ -221,7 +216,6 @@ def _start(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Run the root's first turn; it ends while every worker still runs."""
-    # Agent tools come from the chat agent; persona tools play no part here.
     monkeypatch.setattr("onyx.chat.execution.construct_tools", lambda **_kwargs: [])
     model = ScriptedLLM(workers.generate, family=workers.family)
     monkeypatch.setattr(
@@ -388,7 +382,6 @@ class _DroppedDispatches:
     def __init__(self) -> None:
         self.dropping = Event()
         self.dropped = 0
-        # A run's release callback runs after its owner key is gone.
         self.callbacks = 0
 
     def keep_next[T](self, finish: Callable[[], T]) -> T:
@@ -445,14 +438,12 @@ def test_the_root_waits_for_staggered_agents_and_answers_once(
     [waiting] = _root_answers(db_session, chat.id)
     assert waiting.response_status == RunStatus.COMPLETE
     assert waiting.message == WAITING
-    # The wait ended the turn: one model call started the workers, one waited.
     assert len(workers.root_requests) == 2
     assert chat_backend.get_chat_session_processing_status(
         chat.id, BackgroundTasks(), _NO_HEADERS, owner
     ).has_active_subagents
 
     finished = [_finish(db_session, chat, workers, name) for name in names[:2]]
-    # Each release dispatched; the wait holds both results, the failure too.
     assert finished[1].response_status == RunStatus.ERROR
     assert read_chat_inbox(db_session, chat.id).next_turn is None
     assert _follow_ups(db_session, chat.id) == []
@@ -462,7 +453,6 @@ def test_the_root_waits_for_staggered_agents_and_answers_once(
     assert _accepted_results(db_session, follow_up) == sorted(
         response.id for response in finished
     )
-    # The wait answers once all three finished, as each result says.
     assert _still_running(workers.root_requests[-1]) == [[], [], []]
     # The follow-up read the results, so the wait cannot wake the root again.
     assert read_chat_inbox(db_session, chat.id).next_turn is None
@@ -595,15 +585,12 @@ def test_a_user_turn_reads_awaited_results_whose_wake_never_fired(
     workers = Workers(names)
     dropped = _drop_dispatches(monkeypatch)
     _start(chat, owner, workers, monkeypatch)
-    # A user turn while both agents run answers normally.
     _send(chat, owner, "First question")
     _settled(db_session, chat.id, 2)
     assert _root_answers(db_session, chat.id)[-1].message == "Answer with nothing"
-    # The wait is still open after that turn: alpha's result waits for beta.
     alpha = dropped.keep_next(lambda: _finish(db_session, chat, workers, "alpha"))
     assert read_chat_inbox(db_session, chat.id).next_turn is None
     beta = dropped.drop_next(lambda: _finish(db_session, chat, workers, "beta"))
-    # The wait is ready, but its wake was lost.
     assert read_chat_inbox(db_session, chat.id).next_turn is not None
     assert _follow_ups(db_session, chat.id) == []
     _send(chat, owner, "Second question")
@@ -613,7 +600,6 @@ def test_a_user_turn_reads_awaited_results_whose_wake_never_fired(
     assert answer.parent_message.message == "Second question"
     assert answer.message == "Answer with alpha, beta"
     assert _accepted_results(db_session, answer) == sorted([alpha.id, beta.id])
-    # The turn read the awaited results, so the wait wakes nobody later.
     assert read_chat_inbox(db_session, chat.id).next_turn is None
     assert chat_turn_work.wait_idle(timeout=WAIT_TIMEOUT_S)
     assert _follow_ups(db_session, chat.id) == []
@@ -669,7 +655,6 @@ def test_a_message_that_will_start_a_run_holds_the_wait(
     dropped = _drop_dispatches(monkeypatch)
     _start(chat, owner, workers, monkeypatch)
     alpha = dropped.drop_next(lambda: _finish(db_session, chat, workers, "alpha"))
-    # Nothing scans once every run has released.
     assert chat_turn_work.wait_idle(timeout=WAIT_TIMEOUT_S)
     assert read_chat_inbox(db_session, chat.id).next_turn is not None
     queued = _message_agent(db_session, chat, alpha, MessageDelivery.QUEUE)
@@ -703,7 +688,6 @@ def test_agents_of_the_current_user_turn(
     for name in workers.names:
         _finish(db_session, chat, workers, name)
     _settled(db_session, chat.id, 2)
-    # The follow-up still belongs to the user turn that started the agents.
     assert current() == {"/root": True, "/root/alpha": True, "/root/beta": True}
     assert chat_turn_work.wait_idle(timeout=WAIT_TIMEOUT_S)
     _send(chat, owner, "Next question")
@@ -742,7 +726,6 @@ def test_a_claude_root_answers_each_agent_as_it_finishes(
         _finish(db_session, chat, workers, name)
         _settled(db_session, chat.id, count + 1)
         assert _still_running(workers.root_requests[-1])[-1] == expected[count - 1]
-    # Beta failed, so its result has no answer text.
     assert [answer.message for answer in _follow_ups(db_session, chat.id)] == [
         "Answer with alpha",
         "Answer with alpha",

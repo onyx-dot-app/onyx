@@ -198,7 +198,6 @@ def read_chat_skills_md(
                 text = resolve_skill_dir_placeholder(text, folder)
                 paths = bundle_paths.get(key)
                 prefix = f"{skill.path}/" if skill.path else ""
-                # A version with no file list may have files: keep the line.
                 if paths is None or _has_other_files(
                     path.removeprefix(prefix)
                     for path in paths

@@ -97,7 +97,6 @@ function indexRun(
   } as CCPairRun;
 }
 
-// One long run started before the nine newest finished runs, so the newest page alone would miss it.
 const RUNNING = indexRun(100, 5 * HOUR_MS, "in_progress");
 const FINISHED = Array.from({ length: 9 }, (_, index) =>
   indexRun(200 + index, (index + 1) * 10 * MINUTE_MS)
@@ -305,7 +304,6 @@ describe("ConnectorRow expanded", () => {
         )
       ).toBe(true)
     );
-    // The stub has no permission syncs, so a spinner could only be the running indexing run leaking past the filter.
     await waitFor(() =>
       expect(
         screen
@@ -365,7 +363,6 @@ describe("ConnectorRow expanded", () => {
     const logs = screen.getAllByRole("button", {
       name: copy(`${RUNS}.actions.logs`),
     });
-    // The header's View Logs is the one outside the run lines.
     const headerLogs = logs.filter(
       (button) => button.closest('[data-testid="run-row"]') === null
     );

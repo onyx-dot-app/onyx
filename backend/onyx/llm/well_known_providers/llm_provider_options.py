@@ -67,19 +67,19 @@ def _get_provider_to_models_map() -> dict[str, list[str]]:
         LlmProviderNames.TYPESAFE: iter_models(LlmProviderNames.TYPESAFE),
         LlmProviderNames.ZOOM_AI: iter_models(LlmProviderNames.ZOOM_AI),
         OPENAI_PROVIDER_NAME: get_openai_model_names(),
-        BEDROCK_PROVIDER_NAME: [],  # Dynamic - fetched from AWS API
+        BEDROCK_PROVIDER_NAME: [],
         ANTHROPIC_PROVIDER_NAME: get_anthropic_model_names(),
         VERTEXAI_PROVIDER_NAME: get_vertexai_model_names(),
-        OLLAMA_PROVIDER_NAME: [],  # Dynamic - fetched from Ollama API
-        LM_STUDIO_PROVIDER_NAME: [],  # Dynamic - fetched from LM Studio API
-        OPENROUTER_PROVIDER_NAME: [],  # Dynamic - fetched from OpenRouter API
-        LITELLM_PROXY_PROVIDER_NAME: [],  # Dynamic - fetched from LiteLLM proxy API
-        BIFROST_PROVIDER_NAME: [],  # Dynamic - fetched from Bifrost API
-        OPENAI_COMPATIBLE_PROVIDER_NAME: [],  # Dynamic - fetched from OpenAI-compatible API
-        NEBIUS_TOKENFACTORY_PROVIDER_NAME: [],  # Dynamic - fetched from /v1/models
-        PORTKEY_PROVIDER_NAME: [],  # Dynamic - fetched from the Portkey gateway
-        VERCEL_AI_GATEWAY_PROVIDER_NAME: [],  # Dynamic - fetched from the public catalog
-        TRUEFOUNDRY_PROVIDER_NAME: [],  # Dynamic - fetched from the gateway's /models
+        OLLAMA_PROVIDER_NAME: [],
+        LM_STUDIO_PROVIDER_NAME: [],
+        OPENROUTER_PROVIDER_NAME: [],
+        LITELLM_PROXY_PROVIDER_NAME: [],
+        BIFROST_PROVIDER_NAME: [],
+        OPENAI_COMPATIBLE_PROVIDER_NAME: [],
+        NEBIUS_TOKENFACTORY_PROVIDER_NAME: [],
+        PORTKEY_PROVIDER_NAME: [],
+        VERCEL_AI_GATEWAY_PROVIDER_NAME: [],
+        TRUEFOUNDRY_PROVIDER_NAME: [],
     }
 
 
@@ -103,7 +103,6 @@ def get_recommendations() -> LLMRecommendations:
         return _cached_recommendations
 
     with _recommendations_cache_lock:
-        # Double-check after acquiring lock
         if (
             _cached_recommendations is not None
             and (time.monotonic() - _cached_recommendations_time)
@@ -142,9 +141,6 @@ def get_openai_model_names(chat_models: list[str] | None = None) -> list[str]:
         "container",
     }
 
-    # NOTE: We are explicitly excluding all "timestamped" models
-    # because they are mostly just noise in the admin configuration panel
-    # e.g. gpt-6-sol-2025-07-16, gpt-3.5-turbo-0613, etc.
     date_pattern = re.compile(r"-\d{4}")
 
     def is_valid_model(model: str) -> bool:
@@ -199,13 +195,13 @@ def get_vertexai_model_names(chat_models: list[str] | None = None) -> list[str]:
             and "image" not in model.lower()
             and "video" not in model.lower()
             and "code" not in model.lower()
-            and "veo" not in model.lower()  # video generation
-            and "live" not in model.lower()  # live/streaming models
-            and "tts" not in model.lower()  # text-to-speech
-            and "native-audio" not in model.lower()  # audio models
-            and "/" not in model  # filter out prefixed models like openai/gpt-oss
-            and "search_api" not in model.lower()  # not a model
-            and "-maas" not in model.lower()  # marketplace models
+            and "veo" not in model.lower()
+            and "live" not in model.lower()
+            and "tts" not in model.lower()
+            and "native-audio" not in model.lower()
+            and "/" not in model
+            and "search_api" not in model.lower()
+            and "-maas" not in model.lower()
         ],
         reverse=True,
     )
@@ -222,7 +218,6 @@ def model_configurations_for_provider(
     default_model = llm_recommendations.get_default_model(provider_name)
     default_model_name = default_model.name if default_model else None
 
-    # Preserve provider-defined ordering while de-duplicating.
     model_names: list[str] = []
     seen_model_names: set[str] = set()
     for model_name in (
@@ -242,8 +237,6 @@ def model_configurations_for_provider(
         supports_chat = model_supports_chat(provider_name, model_name)
         supports_decisions = model_supports_decisions(provider_name, model_name)
         display_name = display_name_by_name.get(model_name)
-        # A decision-only model has no recommendation entry; its catalog name
-        # matches the one a saved row shows.
         if display_name is None and supports_decisions and not supports_chat:
             display_name = catalog_display_name(provider_name, model_name)
         return ModelConfigurationView(
@@ -254,7 +247,6 @@ def model_configurations_for_provider(
             supports_image_input=model_supports_image_input(model_name, provider_name),
             supports_chat=supports_chat,
             supports_decisions=supports_decisions,
-            # No provider row exists yet, so the surface is the provider default.
             supported_reasoning_efforts=supported_reasoning_efforts(
                 provider_name,
                 [model_name],
@@ -348,8 +340,6 @@ def get_provider_display_name(provider_name: str) -> str:
     First checks Onyx-specific display names, then falls back to
     PROVIDER_DISPLAY_NAMES from constants.
     """
-    # Display names for Onyx-supported LLM providers (used in admin UI provider selection).
-    # These override PROVIDER_DISPLAY_NAMES for Onyx-specific branding.
     _ONYX_PROVIDER_DISPLAY_NAMES: dict[str, str] = {
         OPENAI_PROVIDER_NAME: "ChatGPT (OpenAI)",
         OLLAMA_PROVIDER_NAME: "Ollama",

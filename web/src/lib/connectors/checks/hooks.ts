@@ -61,8 +61,6 @@ import type { ConfigurableSources } from "@/lib/connectors/types/source";
 import type { AccessType } from "@/lib/types";
 
 const RUNNING_POLL_INTERVAL_MS = 1500;
-// The server keeps a draft run for 30 minutes (`DRAFT_RUN_TTL_SECONDS`); a
-// run still "running" after that, plus a margin, has stopped responding.
 export const DRAFT_RUN_CLIENT_DEADLINE_MS = 31 * 60 * 1000;
 // A poll that has not settled by then ends, so a hung request cannot spin.
 export const DRAFT_RUN_POLL_TIMEOUT_MS = 60 * 1000;
@@ -155,7 +153,6 @@ function toCheckResult(
     description: check.description,
     error_kind: check.error_kind,
     not_run_reason: check.not_run_reason,
-    // A draft check that does not apply is `not_applicable`, never finished.
     applicable: true,
     remediation: check.remediation,
     docs_link: check.docs_link,
@@ -183,7 +180,6 @@ function countStates(
 ): Record<DraftCheckStateKind, number> {
   const counts = { ...NO_CHECKS };
   for (const check of checks) counts[check.state] += 1;
-  // A run that broke will not finish its open checks.
   if (broken) {
     counts.pending = 0;
     counts.running = 0;
@@ -302,7 +298,6 @@ export function useConnectorChecks({
   credential,
   ccPairId = null,
 }: UseConnectorChecksInput): UseConnectorChecksResult {
-  // Names the credential; effects follow it rather than the object.
   const credentialKey: string | null = credentialKeyOf(credential);
   const { values } = useFormikContext<Record<string, unknown>>();
   const configuration = useConnectorConfiguration(source);
@@ -315,7 +310,6 @@ export function useConnectorChecks({
     () => connectorFormState(source, configuration, values),
     [source, configuration, values]
   );
-  // The credential and its bound fields: what a result is valid for.
   const bindingKey: string = useMemo(() => {
     const bound = splitCredentialBoundFields(source, configuration);
     const boundValues: unknown[] = [...bound.values, ...bound.advancedValues]
@@ -325,13 +319,11 @@ export function useConnectorChecks({
     return JSON.stringify([credentialKey, boundValues]);
   }, [source, configuration, values, credentialKey]);
   const accessType: AccessType = formAccessType(values);
-  // The whole form a run checks: what Create's result is valid for.
   const formKey: string = useMemo(
     () => JSON.stringify([accessType, formState]),
     [accessType, formState]
   );
   const { data: plan } = useConnectorCheckPlan(source, accessType, formState);
-  // A row action's start in flight; see `skipCheck`.
   const actionInFlight = useRef<boolean>(false);
 
   const runId: string | null = session?.runId ?? null;
@@ -342,8 +334,6 @@ export function useConnectorChecks({
       const latest = await errorHandlingFetchWith<DraftCheckRunSnapshot>(url, {
         signal: AbortSignal.timeout(DRAFT_RUN_POLL_TIMEOUT_MS),
       });
-      // Judged after the fetch, so a run that finished while the tab slept
-      // past the deadline still shows its results.
       if (
         latest.status === "running" &&
         startedAt !== null &&
@@ -354,14 +344,11 @@ export function useConnectorChecks({
       return latest;
     },
     {
-      // An error (e.g. the expired run's 404) keeps the last snapshot, so
-      // polling and retries stop there instead of spinning on it.
       refreshInterval: (latest) =>
         latest?.status === "running" ? RUNNING_POLL_INTERVAL_MS : 0,
       shouldRetryOnError: false,
     }
   );
-  // Polling broke while the run still read as running.
   const runLost: boolean =
     runId !== null &&
     runError !== undefined &&
@@ -376,8 +363,6 @@ export function useConnectorChecks({
       const skipped: string[] = actions.skip ?? session?.skippedCheckIds ?? [];
       const checkActions: DraftCheckActions = {};
       if (skipped.length > 0) checkActions.skip_check_ids = skipped;
-      // A run of every check takes no single-check run; it runs that check
-      // anyway.
       if (actions.run !== undefined && mode === "none") {
         checkActions.check_ids = [actions.run];
       }
@@ -402,8 +387,6 @@ export function useConnectorChecks({
         },
         { revalidate: false }
       );
-      // Only the newest start request may write its outcome. Resolves to
-      // whether this one still was.
       const settle = async (
         update: (current: ConnectorChecksSession) => ConnectorChecksSession
       ): Promise<boolean> => {
@@ -420,8 +403,6 @@ export function useConnectorChecks({
         return applied;
       };
       try {
-        // A typed account's values go only with a run, which saves them in
-        // the user's draft; later requests name the draft.
         const accepted: DraftCheckRunSnapshot =
           ccPairId !== null && "credential_id" in credential
             ? await startPairEditCheckRun(ccPairId, {
@@ -446,7 +427,6 @@ export function useConnectorChecks({
             credential.credential_json
           );
         }
-        // Seed the run first, so readers show it at once and poll from it.
         await mutate(SWR_KEYS.connectorCheckRun(accepted.run_id), accepted, {
           revalidate: false,
         });
@@ -457,8 +437,6 @@ export function useConnectorChecks({
           requesting: false,
         }));
         if (!current) {
-          // The form moved on (e.g. to another account) while this run
-          // started, so nothing reads it and no reset could cancel it.
           cancelDraftCheckRun(accepted.run_id).catch(() => undefined);
         }
       } catch (error) {
@@ -471,7 +449,6 @@ export function useConnectorChecks({
       }
     },
     [
-      // The key, not the object: callers may build a new one each render.
       credentialKey,
       ccPairId,
       savedDraft,
@@ -487,9 +464,7 @@ export function useConnectorChecks({
     ]
   );
 
-  // Results count only for the credential and bound fields they ran with.
   const current: boolean = !!session && session.ranWith === bindingKey;
-  // A superseded snapshot belongs to an older run.
   const snapshot: DraftCheckRunSnapshot | null =
     current && run && run.run_id === runId && run.status !== "superseded"
       ? run
@@ -501,8 +476,6 @@ export function useConnectorChecks({
     if (session.requesting) return "running";
     if (session.startFailed) return "failedToRun";
     if (!runId) return "notStarted";
-    // Another tab started a run that replaced this one (a pair's dry runs
-    // share one key per user): this run stopped, so it can start again.
     if (run && run.run_id === runId && run.status === "superseded") {
       return "notStarted";
     }
@@ -519,10 +492,6 @@ export function useConnectorChecks({
   const applicable: DraftCheckState[] = (plan?.checks ?? []).filter(
     (check) => check.state !== "not_applicable"
   );
-  // Which checks validate the binding can depend on the form (e.g. a scoped
-  // token picks its own sign-in check). A current run worked them out from
-  // the form it ran on, so it decides; before one, the plan does, and the
-  // form waits for a run while any apply.
   const formUnlocked: boolean = snapshot
     ? checks.every(
         (check) =>
@@ -532,10 +501,6 @@ export function useConnectorChecks({
       )
     : plan !== undefined &&
       !applicable.some((check) => check.validates_binding);
-  // A current run of this form that started fine. It need not be finished:
-  // `createReady` waits only on required checks (see `blocks`), so a slow
-  // optional check such as discovery does not hold Create back. A failed
-  // start keeps the previous run, which checked other settings.
   const ranThisForm: boolean =
     !!session &&
     !session.requesting &&
@@ -555,11 +520,9 @@ export function useConnectorChecks({
     try {
       await cancelDraftCheckRun(runId);
     } catch (error) {
-      // The run may have ended meanwhile; show what it holds now.
       await mutate(SWR_KEYS.connectorCheckRun(runId));
       throw error;
     }
-    // Drops the run; a newer start request still applies its own.
     await mutate<ConnectorChecksSession>(
       sessionKey,
       (latest) =>
@@ -594,15 +557,12 @@ export function useConnectorChecks({
     results: checks.flatMap((check) =>
       isFinished(check) ? [toCheckResult(check)] : []
     ),
-    // A run that broke will not finish its queued or running checks.
-    // A stopped check stays listed: it holds Create until it runs.
     openChecks: checks.filter((check) =>
       check.state === "waiting" || check.state === "stopped"
         ? true
         : (check.state === "pending" || check.state === "running") &&
           status !== "failedToRun"
     ),
-    // A run that broke will not finish its open checks, so none count.
     inProgressCount:
       status === "failedToRun"
         ? 0
@@ -614,8 +574,6 @@ export function useConnectorChecks({
     begin: () => void start("none"),
     rerun: () => void start("all"),
     refresh: () => void start("none"),
-    // A row action waits for the one in flight: two starts racing could
-    // supersede each other. The ref is set at once, before any re-render.
     skipCheck: (checkId) => {
       if (actionInFlight.current || session?.requesting) return;
       const skipped = session?.skippedCheckIds ?? [];
@@ -636,7 +594,6 @@ export function useConnectorChecks({
           (check.state === "pending" || check.state === "waiting")
       );
       actionInFlight.current = true;
-      // Either way it starts now, ahead of any check the new run redoes.
       void start(
         "none",
         queued
@@ -676,7 +633,6 @@ export function useResetChecksOnCredentialChange({
   useEffect(() => {
     if (!stale) return;
     if (staleRunId !== null) {
-      // Best effort: a run that already ended or expired needs no stop.
       cancelDraftCheckRun(staleRunId).catch(() => undefined);
     }
     void mutate<ConnectorChecksSession>(
@@ -704,8 +660,6 @@ export function useOptionsFinding(
   source: ConfigurableSources,
   key: CheckFindingKey,
   scope: StoredReportScope | null,
-  // The latest run's empty listing is its answer (nothing found), not a
-  // reason to read an older stored report.
   keepEmpty: boolean = false
 ): OptionsFinding | null {
   const { data: session } = useSWR<ConnectorChecksSession>(
@@ -719,8 +673,6 @@ export function useOptionsFinding(
   );
   const { reportFor } = useCredentialCheckReports(source);
   const { savedDraft } = useSavedDraftCredential(source);
-  // The form's account: a saved credential, else the draft a run saved the
-  // typed account as. A run of another account is stale until the reset.
   const accountId: number | null =
     scope?.credentialId ?? savedDraft?.credential_id ?? null;
   return useMemo(() => {

@@ -71,12 +71,9 @@ class FinishHook:
         wait_until: datetime | None = None,
     ) -> None:
         self.calls: list[list[ToolResultMessage]] = []
-        # Raised instead of returning amendments.
         self.error = error
         self.call_id = call_id
-        # The call returns only after this time passes.
         self.wait_until = wait_until
-        # When each call started and returned.
         self.spans: list[tuple[datetime, datetime]] = []
 
     def __call__(self, results: list[ToolResultMessage]) -> list[ToolResultAmendment]:
@@ -169,7 +166,6 @@ def _assert_amended(
     end = next(event for event in events if isinstance(event, AgentEndEvent))
     assert events.index(amended[0]) < events.index(end)
     assert end.outcome == outcome
-    # The response is saved with the amended result.
     assert len(saved) == 1
     for state in (saved[0], run.snapshot()):
         result = state.steps[0].tools[CALL_ID].result
@@ -206,7 +202,6 @@ def test_finish_hook_amends_result_when_model_fails() -> None:
 
 @pytest.mark.parametrize("stop", ["user", "user_then_deadline_passes", "deadline"])
 def test_finish_hook_amends_result_when_run_is_cancelled(stop: str) -> None:
-    # A Stop wins over a deadline that passes while the run finishes.
     hook = FinishHook()
     second_step = threading.Event()
     cancellation = CancellationSignal()
@@ -241,8 +236,6 @@ def test_finish_hook_amends_result_when_run_is_cancelled(stop: str) -> None:
             target=lambda: second_step.wait(10) and cancellation.cancel(), daemon=True
         ).start()
         if stop == "user_then_deadline_passes":
-            # The Stop comes at the second step, within milliseconds; the deadline
-            # passes while the finish hook runs.
             deadline_at = datetime.now(timezone.utc) + timedelta(seconds=1.5)
             hook.wait_until = deadline_at
         run, events, saved = _run(
@@ -259,7 +252,6 @@ def test_finish_hook_amends_result_when_run_is_cancelled(stop: str) -> None:
     assert run.status == RunStatus.CANCELLED
     assert len(hook.calls) == 1
     _assert_amended(run, events, saved, RunStatus.CANCELLED)
-    # A deadline is reported as such; a requested stop has no failure.
     end = next(event for event in events if isinstance(event, AgentEndEvent))
     failure = saved[0].failure
     if stop != "deadline":
@@ -267,7 +259,6 @@ def test_finish_hook_amends_result_when_run_is_cancelled(stop: str) -> None:
     else:
         assert failure is not None and failure.kind == RunFailureKind.DEADLINE
         assert end.failure == failure
-    # The partial answer ends before the amendment, as the saved order has it.
     partial_end = next(
         index
         for index, event in enumerate(events)
@@ -303,7 +294,6 @@ def test_finish_hook_stopped_by_cancellation_still_ends_the_run() -> None:
         request: GenerationRequest, signal: CancellationSignal
     ) -> AssistantMessage:
         if request.messages and isinstance(request.messages[-1], ToolResultMessage):
-            # The user stops the run at its second step.
             cancellation.cancel()
             signal.check()
         return AssistantMessage(
@@ -423,7 +413,6 @@ def test_finish_hook_sets_the_result_of_a_call_that_stop_interrupted() -> None:
     ).start()
     run, events, saved = _run(agent, cancellation=cancellation)
     assert run.status == RunStatus.CANCELLED
-    # The hook sees no recorded result for the interrupted call.
     assert hook.calls == [[]]
     _assert_amended(run, events, saved, RunStatus.CANCELLED)
     assert saved[0].steps[0].tools[CALL_ID].status == ExecutionStatus.CANCELLED
@@ -476,7 +465,6 @@ def test_suspend_hook_amends_results_before_the_run_suspends() -> None:
         assert [(e.tool_call.id, e.result.text) for e in amended] == [
             (CALL_ID, "closed")
         ]
-        # The captured state holds the amended result.
         result = run.snapshot().steps[0].tools[CALL_ID].result
         assert result is not None and result.text == "closed"
     finally:
@@ -590,7 +578,6 @@ def test_a_suspend_hook_failure_fails_the_run_unless_the_user_stopped_it(
 
     def suspend(_results: list[ToolResultMessage]) -> list[ToolResultAmendment]:
         if stopped:
-            # The user stops the run while the hook runs.
             cancellation.cancel()
         raise _release_failed()
 
@@ -749,7 +736,6 @@ def test_a_failing_on_drained_hook_still_leaves_the_run_idle_and_reusable(
         run.cancel()
         assert run.wait_for_idle(3)
         assert coordinator.close(3)
-    # Two finishes, the suspension, and the finish of the cancelled run.
     assert len(drained) == 4
 
 
@@ -908,7 +894,6 @@ def test_amended_and_recorded_results_go_through_prepare_tool_result() -> None:
     )
     run, events, saved = _run(agent)
 
-    # Amendments do not count toward a step budget.
     assert prepared == [("running", False, 0), ("closed", True, 0)]
     amended = [event for event in events if isinstance(event, ToolResultAmendedEvent)]
     assert [event.result.text for event in amended] == ["prepared closed"]

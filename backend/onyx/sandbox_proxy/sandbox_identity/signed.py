@@ -32,7 +32,6 @@ SIGNED_IDENTITY_AUTH_SCHEME = "bearer"
 SESSION_HINT_HEADER = "X-Onyx-Session-Hint"
 MAX_TOKEN_LIFETIME_SECONDS = 60
 CLOCK_SKEW_SECONDS = 5
-# Bounds header parsing work before any signature check.
 _MAX_TOKEN_BYTES = 4096
 
 _SUBJECT_PATTERN = re.compile(
@@ -125,7 +124,6 @@ def _parse_subject(subject: object) -> tuple[str, UUID]:
         sandbox_id = UUID(match["sandbox"])
     except ValueError:
         raise SignedIdentityError(SignedIdentityRejection.MALFORMED)
-    # Only the canonical form, so one sandbox has exactly one subject string.
     if str(sandbox_id) != match["sandbox"]:
         raise SignedIdentityError(SignedIdentityRejection.MALFORMED)
     return match["tenant"], sandbox_id
@@ -216,7 +214,6 @@ def decode_node_token(
         raise SignedIdentityError(SignedIdentityRejection.UNKNOWN_SIGNING_KEY)
 
     try:
-        # The caller checks the time claims against its own clock.
         payload = jwt.decode(
             token,
             key=signing_key.public_key,

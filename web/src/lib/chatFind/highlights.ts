@@ -1,4 +1,3 @@
-// Adapted from T3 Code (MIT, github.com/pingdotgg/t3code).
 import { findOccurrences } from "@/lib/chatFind/match";
 
 /** Marks the searchable text of one message; its value is `chatFindTextKey`. */
@@ -15,22 +14,18 @@ const CHAT_FIND_ACTIVE_HIGHLIGHT = "onyx-chat-find-active";
  */
 export const CHAT_FIND_UNFOLD_EVENT = "chatfindunfold";
 
-// Rendered text that the searched message text does not hold.
 const IGNORE_SELECTOR = [
   `[${CHAT_FIND_IGNORE_ATTRIBUTE}]`,
   "svg",
-  // The searched text splits at an image.
   "img",
   ".katex",
   ".opal-code-panel-header",
   ".opal-code-panel-copy",
   '[role="toolbar"]',
-  // Footnotes: the answer's searched text leaves them out.
   'a[href^="#user-content-fn-"]',
   "[data-footnotes]",
 ].join(", ");
 
-// A match never spans these: the searched text splits at them too.
 const BLOCK_TAGS = new Set([
   "address",
   "article",
@@ -86,8 +81,6 @@ export function collectChatFindRanges(
     ranges.set(key, scopeRanges);
 
     let text = "";
-    // `map` turns a node's offset in `text` into its offset in the node:
-    // a CRLF is one space in `text` but two characters in the node.
     let nodes: { node: Node; start: number; end: number; map: number[] }[] = [];
     const flush = () => {
       let startIndex = 0;

@@ -10,8 +10,6 @@ import type { ErrorResponseBody } from "@/lib/fetcher";
 
 const BASE_URL = "/api/manage/admin/discord-bot";
 
-// === Bot Config (Self-hosted only) ===
-
 export async function fetchBotConfig(): Promise<DiscordBotConfig> {
   const response = await fetch(`${BASE_URL}/config`);
   if (!response.ok) {
@@ -41,8 +39,6 @@ export async function deleteBotConfig(): Promise<void> {
     throw new Error("Failed to delete bot config");
   }
 }
-
-// === Guild Config ===
 
 export async function fetchGuildConfigs(): Promise<DiscordGuildConfig[]> {
   const response = await fetch(`${BASE_URL}/guilds`);
@@ -95,8 +91,6 @@ export async function deleteGuildConfig(configId: number): Promise<void> {
     throw new Error("Failed to delete guild config");
   }
 }
-
-// === Channel Config ===
 
 export async function fetchChannelConfigs(
   guildConfigId: number

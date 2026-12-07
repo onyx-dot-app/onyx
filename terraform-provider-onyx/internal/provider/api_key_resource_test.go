@@ -12,7 +12,6 @@ import (
 )
 
 func TestAccAPIKeyResource(t *testing.T) {
-	// Configs are built before PreCheck runs, so bootstrap here to get a real group id.
 	testAccPreCheck(t)
 	adminGroupID := strconv.FormatInt(testAccAdminGroupID(t), 10)
 
@@ -39,10 +38,9 @@ resource "onyx_api_key" "test" {
 				),
 			},
 			{
-				ResourceName:      "onyx_api_key.test",
-				ImportState:       true,
-				ImportStateVerify: true,
-				// plaintext key is write-once and never re-read, so import leaves it null
+				ResourceName:            "onyx_api_key.test",
+				ImportState:             true,
+				ImportStateVerify:       true,
 				ImportStateVerifyIgnore: []string{"api_key"},
 			},
 			{
@@ -68,7 +66,6 @@ resource "onyx_api_key" "test" {
 }
 `,
 				Check: resource.ComposeAggregateTestCheckFunc(
-					// Dropping group_ids clears the groups rather than leaving them.
 					resource.TestCheckResourceAttr("onyx_api_key.test", "group_ids.#", "0"),
 				),
 			},

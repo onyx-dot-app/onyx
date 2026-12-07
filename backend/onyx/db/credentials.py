@@ -44,8 +44,6 @@ from onyx.utils.variable_functionality import fetch_versioned_implementation
 
 logger = setup_logger()
 
-# The credentials for these sources are not real so
-# permissions are not enforced for them
 CREDENTIAL_PERMISSIONS_TO_IGNORE = {
     DocumentSource.FILE,
     DocumentSource.WEB,
@@ -107,8 +105,6 @@ def _add_user_filters(
     authority = has_permission(user, Permission.MANAGE_CONNECTORS)
     access_clauses: list[ColumnElement[bool]] = [Credential.user_id == user.id]
     if access_level is CredentialAccessLevel.DELETE:
-        # An ownerless credential has no owner to delete it. The seeded
-        # public credential stays: sources that need no auth use it.
         if authority is PermissionAuthority.GLOBAL:
             access_clauses.append(
                 and_(
@@ -188,7 +184,6 @@ def _relate_credential_to_user_groups__no_commit(
             credential_id=credential_id,
             user_group_id=group_id,
         )
-        # A repeated group would break the link table's primary key.
         for group_id in dict.fromkeys(user_group_ids)
     ]
     db_session.add_all(credential_user_groups)
@@ -373,7 +368,6 @@ def swap_cc_pair_credential__no_commit(
 def swap_credentials_connector(
     new_credential_id: int, connector_id: int, user: User, db_session: Session
 ) -> ConnectorCredentialPair:
-    # Check if the user has permission to use the new credential
     new_credential = fetch_credential_by_id_for_user(
         new_credential_id, user, db_session
     )
@@ -382,7 +376,6 @@ def swap_credentials_connector(
             f"No Credential found with id {new_credential_id} or user doesn't have permission to use it"
         )
 
-    # Existing pair
     existing_pair = db_session.execute(
         select(ConnectorCredentialPair).where(
             ConnectorCredentialPair.connector_id == connector_id
@@ -394,7 +387,6 @@ def swap_credentials_connector(
             f"No ConnectorCredentialPair found for connector_id {connector_id}"
         )
 
-    # Check if the new credential is compatible with the connector
     if not credential_usable_for_source(new_credential, existing_pair.connector.source):
         raise ValueError(
             f"New credential source {new_credential.source} cannot be used by connector source {existing_pair.connector.source}"
@@ -402,7 +394,6 @@ def swap_credentials_connector(
 
     swap_cc_pair_credential__no_commit(db_session, existing_pair, new_credential)
 
-    # Update ccpair status if it's in INVALID state
     if existing_pair.status == ConnectorCredentialPairStatus.INVALID:
         existing_pair.status = ConnectorCredentialPairStatus.ACTIVE
         clear_connector_alerts__no_commit(
@@ -411,10 +402,8 @@ def swap_credentials_connector(
             notif_type=NotificationType.CONNECTOR_INVALID,
         )
 
-    # Commit the changes
     db_session.commit()
 
-    # Refresh the object to ensure all relationships are up-to-date
     db_session.refresh(existing_pair)
     return existing_pair
 
@@ -443,7 +432,7 @@ def create_credential(
         curator_public=credential_data.curator_public,
     )
     db_session.add(credential)
-    db_session.flush()  # This ensures the credential gets an ID
+    db_session.flush()
     _relate_credential_to_user_groups__no_commit(
         db_session=db_session,
         credential_id=credential.id,
@@ -451,7 +440,6 @@ def create_credential(
     )
 
     db_session.commit()
-    # Expire to ensure credential_json is reloaded as SensitiveValue from DB
     db_session.expire(credential)
     return credential
 
@@ -474,7 +462,6 @@ def create_draft_credential(
     )
     db_session.add(credential)
     db_session.commit()
-    # Expire to ensure credential_json is reloaded as SensitiveValue from DB
     db_session.expire(credential)
     return credential
 
@@ -495,7 +482,6 @@ def update_draft_credential_json(
         return
     credential.credential_json = stored_json  # ty: ignore[invalid-assignment]
     db_session.commit()
-    # Expire to ensure credential_json is reloaded as SensitiveValue from DB
     db_session.expire(credential)
 
 
@@ -551,7 +537,6 @@ def update_credential_sharing(
         db_session=db_session, credential_id=credential.id, user_group_ids=groups
     )
     db_session.commit()
-    # Expire to ensure credential_json is reloaded as SensitiveValue from DB
     db_session.expire(credential)
 
 
@@ -611,7 +596,6 @@ def _set_draft_state__no_commit(
             admin_public=admin_public,
             curator_public=curator_public,
             name=name,
-            # Setting the column skips its ``onupdate``.
             time_updated=Credential.time_updated,
         )
         .execution_options(synchronize_session=False)
@@ -672,14 +656,11 @@ def alter_credential(
 
     credential.name = name
 
-    # Get existing credential_json and merge with new values
     existing_json = (
         credential.credential_json.get_value(apply_mask=False)
         if credential.credential_json
         else {}
     )
-    # Merge in the credential's own source keys; a family credential is stored
-    # in its family's shape.
     source = credential.source or DocumentSource.NOT_APPLICABLE
     credential.credential_json = (  # ty: ignore[invalid-assignment]
         to_stored_credential_json(
@@ -690,7 +671,6 @@ def alter_credential(
     )
 
     db_session.commit()
-    # Expire to ensure credential_json is reloaded as SensitiveValue from DB
     db_session.expire(credential)
     return credential
 
@@ -708,8 +688,6 @@ def update_credential(
         return None
 
     current_stored_json = _stored_json(credential)
-    # A family credential is written in its own source's keys: another member
-    # source's shape would drop state only the own source keeps (e.g. OAuth).
     if (
         stored_credential_family(current_stored_json) is not None
         and credential_data.source != credential.source
@@ -725,7 +703,6 @@ def update_credential(
         )
     )
     db_session.commit()
-    # Expire to ensure credential_json is reloaded as SensitiveValue from DB
     db_session.expire(credential)
     return credential
 
@@ -750,7 +727,6 @@ def update_credential_json(
         )
     )
     db_session.commit()
-    # Expire to ensure credential_json is reloaded as SensitiveValue from DB
     db_session.expire(credential)
     return credential
 
@@ -797,15 +773,12 @@ def _delete_credential_internal(
                 "Force deleting credential %s and its associated records", credential_id
             )
 
-            # Delete DocumentByConnectorCredentialPair records first
             for doc_cc_pair in associated_doc_cc_pairs:
                 db_session.delete(doc_cc_pair)
 
-            # Then delete ConnectorCredentialPair records
             for connector in associated_connectors:
                 db_session.delete(connector)
 
-            # Commit these deletions before deleting the credential
             db_session.flush()
         else:
             raise OnyxError(

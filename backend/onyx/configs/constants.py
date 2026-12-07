@@ -11,30 +11,18 @@ ONYX_UTM_SOURCE = "onyx_app"
 SLACK_USER_TOKEN_PREFIX = "xoxp-"
 ONYX_EMAILABLE_LOGO_MAX_DIM = 512
 
-# The mask_string() function in encryption.py uses "•" (U+2022 BULLET) to mask secrets.
 MASK_CREDENTIAL_CHAR = "\u2022"
-# What mask_string returns for strings < 14 chars: twelve bullets.
 MASK_CREDENTIAL_SHORT = MASK_CREDENTIAL_CHAR * 12
-# Pattern produced by mask_string for strings >= 14 chars: "abcd...wxyz" (exactly 11 chars)
 MASK_CREDENTIAL_LONG_RE = re.compile(r"^.{4}\.{3}.{4}$")
 
 SOURCE_TYPE = "source_type"
-# stored in the `metadata` of a chunk. Used to signify that this chunk should
-# not be used for QA. For example, Google Drive file types which can't be parsed
-# are still useful as a search result but not for QA.
 IGNORE_FOR_QA = "ignore_for_qa"
 PUBLIC_DOC_PAT = "PUBLIC"
 ID_SEPARATOR = ":;:"
 DEFAULT_BOOST = 0
 
-# Tag for endpoints that should be included in the public API documentation
 PUBLIC_API_TAGS: list[str | Enum] = ["public"]
 
-# Cookies
-# Configurable via env so multiple deployments sharing a hostname (e.g. parallel
-# local worktrees on different ports of localhost) can keep their auth cookies
-# separate — cookies are scoped by host, not port. The frontend reads the same
-# AUTH_COOKIE_NAME so the Next proxy / auth checks look for the matching cookie.
 FASTAPI_USERS_AUTH_COOKIE_NAME = (
     os.environ.get("AUTH_COOKIE_NAME") or "fastapiusersauth"
 )
@@ -49,28 +37,18 @@ NEXT_LOCALE_COOKIE_NAME = "NEXT_LOCALE"
 # web/src/lib/appearance/preferences.ts.
 APPEARANCE_COOKIE_NAME = "onyx_appearance"
 
-# ID used in UserInfo API responses for anonymous users (not a UUID, just a string identifier)
 ANONYMOUS_USER_INFO_ID = "__anonymous_user__"
-# Placeholder user for migrating no-auth data to first registered user
 NO_AUTH_PLACEHOLDER_USER_UUID = "00000000-0000-0000-0000-000000000001"
 NO_AUTH_PLACEHOLDER_USER_EMAIL = "no-auth-placeholder@onyx.app"
-# Real anonymous user in DB for anonymous access feature
 ANONYMOUS_USER_UUID = "00000000-0000-0000-0000-000000000002"
 ANONYMOUS_USER_EMAIL = "anonymous@onyx.app"
 
-# For chunking/processing chunks
 RETURN_SEPARATOR = "\n\r\n"
 SECTION_SEPARATOR = "\n\n"
-# For combining attributes, doesn't have to be unique/perfect to work
 INDEX_SEPARATOR = "==="
 
-# For File Connector Metadata override file
 ONYX_METADATA_FILENAME = ".onyx_metadata.json"
 
-#####
-# Version Pattern Configs
-#####
-# Version patterns for Docker image tags
 STABLE_VERSION_PATTERN = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
 DEV_VERSION_PATTERN = re.compile(r"^v(\d+)\.(\d+)\.(\d+)-beta\.(\d+)$")
 
@@ -79,7 +57,6 @@ DEFAULT_PERSONA_ID = 0
 DEFAULT_CC_PAIR_ID = 1
 
 
-# Postgres connection constants for application_name
 POSTGRES_WEB_APP_NAME = "web"
 POSTGRES_CELERY_BEAT_APP_NAME = "celery_beat"
 POSTGRES_CELERY_WORKER_PRIMARY_APP_NAME = "celery_worker_primary"
@@ -97,7 +74,6 @@ POSTGRES_CELERY_WORKER_SCHEDULED_TASKS_APP_NAME = "celery_worker_scheduled_tasks
 POSTGRES_UNKNOWN_APP_NAME = "unknown"
 
 SSL_CERT_FILE = "bundle.pem"
-# API Keys
 DANSWER_API_KEY_PREFIX = "API_KEY__"
 DANSWER_API_KEY_DUMMY_EMAIL_DOMAIN = "onyxapikey.ai"
 UNNAMED_KEY_PLACEHOLDER = "Unnamed"
@@ -108,7 +84,6 @@ SLACK_SERVICE_ACCOUNT_EMAIL = (
     f"@{DANSWER_API_KEY_DUMMY_EMAIL_DOMAIN}"
 ).lower()
 
-# Key-Value store keys
 KV_PASSWORD_AUTH_ENABLED_KEY = "password_auth_enabled_override"
 KV_DEFAULT_PASSWORD_LOCKDOWN_PENDING_KEY = "default_password_lockdown_pending"
 KV_ALLOW_SAME_PROVIDER_SUBJECT_RELINK_KEY = (
@@ -134,10 +109,6 @@ KV_TABULAR_RECHUNK_PROGRESS_KEY = "tabular_rechunk_progress"
 KV_SUGGESTED_QUESTIONS_POOL_KEY = "suggested_questions_pool"
 KV_SUGGESTED_QUESTIONS_USER_KEY = "suggested_questions_user:{}"
 
-# NOTE: we use this timeout / 4 in various places to refresh a lock
-# might be worth separating this timeout into separate timeouts for each situation
-# One pass of the incognito cleanup sweep. Leftovers wait for the next pass
-# rather than holding the beat lock past its timeout.
 INCOGNITO_FILE_CLEANUP_BATCH = 200
 
 
@@ -170,9 +141,6 @@ def lock_timeout_from_env(name: str, default: int, minimum: int = 1) -> int:
 
 CELERY_GENERIC_BEAT_LOCK_TIMEOUT = 120
 
-# Beat lock for one document-index sync pass, reacquired every quarter of its
-# TTL. A step that outruns it loses the lock and aborts the pass, so large
-# tenants raise it.
 CELERY_DOCUMENT_SYNC_BEAT_LOCK_TIMEOUT: int = lock_timeout_from_env(
     "CELERY_DOCUMENT_SYNC_BEAT_LOCK_TIMEOUT", 120
 )
@@ -181,124 +149,62 @@ CELERY_DOCUMENT_SYNC_BEAT_LOCK_TIMEOUT: int = lock_timeout_from_env(
 CELERY_PRIMARY_WORKER_LOCK_TIMEOUT = 120
 
 
-# hard timeout applied by the watchdog to the indexing connector run
-# to handle hung connectors
-CELERY_INDEXING_WATCHDOG_CONNECTOR_TIMEOUT = 3 * 60 * 60  # 3 hours (in seconds)
+CELERY_INDEXING_WATCHDOG_CONNECTOR_TIMEOUT = 3 * 60 * 60
 
-# how long the indexing watchdog waits for a spawned subprocess to exit after
-# SIGTERM before escalating to SIGKILL. Kept short because we only fall into this
-# code path once we have already decided the process needs to die.
-CELERY_INDEXING_WATCHDOG_SIGTERM_GRACE_SECONDS = 10  # seconds
+CELERY_INDEXING_WATCHDOG_SIGTERM_GRACE_SECONDS = 10
 
-# The indexing beat runs every 15 s, so a late kick of its check has no value.
 CHECK_FOR_INDEXING_EXPIRES_SECONDS = 60
 
-# Heartbeat interval for indexing worker liveness detection
-INDEXING_WORKER_HEARTBEAT_INTERVAL = 30  # seconds
+INDEXING_WORKER_HEARTBEAT_INTERVAL = 30
 
-# Permission and group sync attempts hold a lease in Postgres: the worker renews
-# heartbeat_at on this interval, and the beat reaper fails attempts whose lease
-# is older than the timeout.
-PERMISSION_SYNC_HEARTBEAT_INTERVAL = 60  # seconds
-PERMISSION_SYNC_LEASE_TIMEOUT = 15 * 60  # seconds
-# A group sync still running this long past PERMISSION_SYNC_TIMEOUT is hung (its
-# own timeout check never ran), so its lease stops renewing and the reaper
-# frees its row.
-PERMISSION_SYNC_LEASE_OVERRUN = 10 * 60  # seconds
-# A worker that could not renew for this long stops writing, before the reaper
-# can fail its attempt and let a replacement start.
+PERMISSION_SYNC_HEARTBEAT_INTERVAL = 60
+PERMISSION_SYNC_LEASE_TIMEOUT = 15 * 60
+PERMISSION_SYNC_LEASE_OVERRUN = 10 * 60
 PERMISSION_SYNC_LEASE_SELF_EXPIRY = (
     PERMISSION_SYNC_LEASE_TIMEOUT - 2 * PERMISSION_SYNC_HEARTBEAT_INTERVAL
 )
-# A doc permission sync has no time limit: a crawl that keeps yielding may run
-# for days. One with no progress for this long is stuck, so the reaper fails
-# its attempt, which stops the worker and lets a replacement start.
-PERMISSION_SYNC_STALL_TIMEOUT = 60 * 60  # seconds
-# Celery drops a doc permission sync task that waited longer than this in the
-# queue. The reaper fails its NOT_STARTED attempt once the task can no longer run.
-PERMISSION_SYNC_TASK_EXPIRES = 6 * 60 * 60  # seconds
-# A NOT_STARTED attempt this old whose task is not in the broker queue lost its
-# task (e.g. a Redis restart without persistence), so the reaper fails it.
-PERMISSION_SYNC_LOST_TASK_GRACE = 10 * 60  # seconds
-# Celery drops a targeted reindex task that waited longer than this in the
-# queue. The stale-job validator then fails its NOT_STARTED job.
-TARGETED_REINDEX_TASK_EXPIRES = 10 * 60  # seconds
-TARGETED_REINDEX_TIMEOUT = 30 * 60  # seconds
+PERMISSION_SYNC_STALL_TIMEOUT = 60 * 60
+PERMISSION_SYNC_TASK_EXPIRES = 6 * 60 * 60
+PERMISSION_SYNC_LOST_TASK_GRACE = 10 * 60
+TARGETED_REINDEX_TASK_EXPIRES = 10 * 60
+TARGETED_REINDEX_TIMEOUT = 30 * 60
 
-# Celery drops a user-started export task that waited longer than this. The
-# hourly export cleanup fails its job once the expiry and the grace have passed.
-USER_EXPORT_TASK_EXPIRES = 60 * 60  # seconds
-USER_JOB_LOST_TASK_GRACE = 5 * 60  # seconds
+USER_EXPORT_TASK_EXPIRES = 60 * 60
+USER_JOB_LOST_TASK_GRACE = 5 * 60
 
-PRUNING_GENERATOR_TASK_EXPIRES = 10 * 60  # seconds
+PRUNING_GENERATOR_TASK_EXPIRES = 10 * 60
 
-# needs to be long enough to cover the maximum time it takes to download an object
-# if we can get callbacks as object bytes download, we could lower this a lot.
-CELERY_PRUNING_LOCK_TIMEOUT = 3600  # 1 hour (in seconds)
+CELERY_PRUNING_LOCK_TIMEOUT = 3600
 
-CELERY_USER_FILE_PROCESSING_LOCK_TIMEOUT = 30 * 60  # 30 minutes (in seconds)
+CELERY_USER_FILE_PROCESSING_LOCK_TIMEOUT = 30 * 60
 
-# How long a queued user-file task is valid before workers discard it.
-# Should be longer than the beat interval (20 s) but short enough to prevent
-# indefinite queue growth.  Workers drop tasks older than this without touching
-# the DB, so a shorter value = faster drain of stale duplicates.
-CELERY_USER_FILE_PROCESSING_TASK_EXPIRES = 60  # 1 minute (in seconds)
+CELERY_USER_FILE_PROCESSING_TASK_EXPIRES = 60
 
-# Maximum number of tasks allowed in the user-file-processing queue before the
-# beat generator stops adding more.  Prevents unbounded queue growth when workers
-# fall behind.
 USER_FILE_PROCESSING_MAX_QUEUE_DEPTH = 500
 
-# Pickups a user file gets before it is marked FAILED. A worker killed
-# mid-file (OOM) leaves the row PROCESSING, and the beat task would
-# otherwise re-enqueue it forever.
 USER_FILE_PROCESSING_MAX_ATTEMPTS = 3
 
-# Pickups a published file's indexing gets before its artifact is marked
-# FAILED, for the same reason.
 CHAT_ARTIFACT_INDEX_MAX_ATTEMPTS = 3
 
-# How long a queued user-file-project-sync task remains valid.
-# Should be short enough to discard stale queue entries under load while still
-# allowing workers enough time to pick up new tasks.
-CELERY_USER_FILE_PROJECT_SYNC_TASK_EXPIRES = 60  # 1 minute (in seconds)
+CELERY_USER_FILE_PROJECT_SYNC_TASK_EXPIRES = 60
 
-# Max queue depth before user-file-project-sync producers stop enqueuing.
-# This applies backpressure when workers are falling behind.
 USER_FILE_PROJECT_SYNC_MAX_QUEUE_DEPTH = 500
 
-CELERY_USER_FILE_PROJECT_SYNC_LOCK_TIMEOUT = 5 * 60  # 5 minutes (in seconds)
+CELERY_USER_FILE_PROJECT_SYNC_LOCK_TIMEOUT = 5 * 60
 
-# How long a queued user-file-delete task is valid before workers discard it.
-# Mirrors the processing task expiry to prevent indefinite queue growth when
-# files are stuck in DELETING status and the beat keeps re-enqueuing them.
-CELERY_USER_FILE_DELETE_TASK_EXPIRES = 60  # 1 minute (in seconds)
+CELERY_USER_FILE_DELETE_TASK_EXPIRES = 60
 
-# Per-doc metadata-sync task expiry: bounds queue growth if consumers stall. An
-# expired task's doc stays needs_sync / secondary_only_sync_pending and is
-# re-enqueued on the next document index sync beat pass, so dropping it is safe.
-CELERY_DOCUMENT_SYNC_TASK_EXPIRES = 60 * 60  # 1 hour (in seconds)
+CELERY_DOCUMENT_SYNC_TASK_EXPIRES = 60 * 60
 
-# Generous: a big prune can queue thousands of cleanup tasks on a busy fleet.
-CELERY_DOCUMENT_CLEANUP_TASK_EXPIRES = 6 * 60 * 60  # 6 hours (in seconds)
+CELERY_DOCUMENT_CLEANUP_TASK_EXPIRES = 6 * 60 * 60
 
-# The cleanup checks send a task for every stale row on each run and do not
-# track what is queued. A worker drops a copy older than the check interval
-# when it takes it: the next run has sent the row again.
-CELERY_CHECKPOINT_CLEANUP_TASK_EXPIRES = 60 * 60  # 1 hour (in seconds)
-CELERY_INDEX_ATTEMPT_CLEANUP_TASK_EXPIRES = 30 * 60  # 30 minutes (in seconds)
+CELERY_CHECKPOINT_CLEANUP_TASK_EXPIRES = 60 * 60
+CELERY_INDEX_ATTEMPT_CLEANUP_TASK_EXPIRES = 30 * 60
 
-# Max queue depth before the delete beat stops enqueuing more delete tasks.
 USER_FILE_DELETE_MAX_QUEUE_DEPTH = 500
 
-# Chat-retention (TTL) cleanup tuning. Each delete task removes the oldest
-# CHAT_TTL_DELETE_BATCH_SIZE expired sessions and chains the next task, so
-# deletion drains one batch at a time on the light queue and interleaves with
-# the other light-queue work instead of running as one long task.
 CHAT_TTL_DELETE_BATCH_SIZE = 100
-# How long a queued delete task is valid before workers discard it. Bounds queue
-# growth; if a task expires the beat starts a fresh chain on its next run.
-CELERY_CHAT_TTL_DELETE_TASK_EXPIRES = 60 * 60  # 1 hour (in seconds)
+CELERY_CHAT_TTL_DELETE_TASK_EXPIRES = 60 * 60
 
 DANSWER_REDIS_FUNCTION_LOCK_PREFIX = "da_function_lock:"
 
@@ -306,7 +212,6 @@ TMP_DRALPHA_PERSONA_NAME = "KG Beta"
 
 
 class DocumentSource(str, Enum):
-    # Special case, document passed in via Onyx APIs without specifying a source type
     INGESTION_API = "ingestion_api"
     SLACK = "slack"
     WEB = "web"
@@ -370,15 +275,9 @@ class DocumentSource(str, Enum):
     YOUTRACK = "youtrack"
     AZURE_DATALAKE = "azure_datalake"
 
-    # Special case just for integration tests
     MOCK_CONNECTOR = "mock_connector"
-    # Special case for user files
     USER_FILE = "user_file"
-    # Files the model published in a chat (chat_artifact), each indexed as one
-    # document visible only to the chat's owner
     CHAT_ARTIFACT = "chat_artifact"
-    # Raw files for Craft sandbox access (xlsx, pptx, docx, etc.)
-    # Uses RAW_BINARY processing mode - no text extraction
     CRAFT_FILE = "craft_file"
 
 
@@ -394,18 +293,17 @@ class FederatedConnectorSource(str, Enum):
 class NotificationType(str, Enum):
     REINDEX = "reindex"
     PERSONA_SHARED = "persona_shared"
-    TRIAL_ENDS_TWO_DAYS = "two_day_trial_ending"  # 2 days left in trial
+    TRIAL_ENDS_TWO_DAYS = "two_day_trial_ending"
     RELEASE_NOTES = "release_notes"
     ASSISTANT_FILES_READY = "assistant_files_ready"
     FEATURE_ANNOUNCEMENT = "feature_announcement"
-    SYSTEM_ANNOUNCEMENT = "system_announcement"  # admin-authored site-wide banner
+    SYSTEM_ANNOUNCEMENT = "system_announcement"
     CONNECTOR_REPEATED_ERRORS = "connector_repeated_errors"
     CONNECTOR_INVALID = "connector_invalid"
     LICENSE_EXPIRY_WARNING = "license_expiry_warning"
     SCHEDULED_TASK_FAILED = "scheduled_task_failed"
     SCHEDULED_TASK_AWAITING_APPROVAL = "scheduled_task_awaiting_approval"
     SCHEDULED_TASK_PRE_APPROVED_ACTION = "scheduled_task_pre_approved_action"
-    # A critical issue on the OpenSearch cluster, for full admins.
     OPENSEARCH_CLUSTER_ISSUE = "opensearch_cluster_issue"
 
 
@@ -422,7 +320,6 @@ class QueryHistoryType(str, Enum):
     NORMAL = "normal"
 
 
-# Special characters for password validation
 PASSWORD_SPECIAL_CHARS = "!@#$%^&*()_+-=[]{}|;:,.<>?"
 
 
@@ -433,28 +330,25 @@ class SessionType(str, Enum):
 
 
 class QAFeedbackType(str, Enum):
-    LIKE = "like"  # User likes the answer, used for metrics
-    DISLIKE = "dislike"  # User dislikes the answer, used for metrics
-    MIXED = "mixed"  # User likes some answers and dislikes other, used for chat session metrics
+    LIKE = "like"
+    DISLIKE = "dislike"
+    MIXED = "mixed"
 
 
 class SearchFeedbackType(str, Enum):
-    ENDORSE = "endorse"  # boost this document for all future queries
-    REJECT = "reject"  # down-boost this document for all future queries
-    HIDE = "hide"  # mark this document as untrusted, hide from LLM
+    ENDORSE = "endorse"
+    REJECT = "reject"
+    HIDE = "hide"
     UNHIDE = "unhide"
 
 
 class MessageType(str, Enum):
-    # Using OpenAI standards, Langchain equivalent shown in comment
-    # System message is always constructed on the fly, not saved
-    SYSTEM = "system"  # SystemMessage
-    USER = "user"  # HumanMessage
-    ASSISTANT = "assistant"  # AIMessage - Can include tool_calls field for parallel tool calling
+    SYSTEM = "system"
+    USER = "user"
+    ASSISTANT = "assistant"
     SUMMARY = "summary"
     TOOL_CALL_RESPONSE = "tool_call_response"
-    USER_REMINDER = "user_reminder"  # Custom Onyx message type which is translated into a USER message when passed to the LLM
-    # Hidden question of an automatic follow-up; its response's first step accepts the results.
+    USER_REMINDER = "user_reminder"
     AGENT_RESULTS = "agent_results"
 
 
@@ -493,26 +387,16 @@ class FileStoreType(str, Enum):
     AZURE = "azure"
 
 
-# Key in FileRecord.file_metadata naming the chat session that produced a
-# generated image (FileOrigin.CHAT_IMAGE_GEN). user_can_access_chat_file gives
-# the file to the session's readers. A published file's chat is its
-# artifact's (ChatArtifact).
 CHAT_SESSION_ID_FILE_METADATA_KEY = "chat_session_id"
 
-# Display name of each image the chat image tool saves. Code interpreter
-# outputs share FileOrigin.CHAT_IMAGE_GEN but keep their own file names.
 GENERATED_IMAGE_DISPLAY_NAME = "GeneratedImage"
 
 
 class FileOrigin(str, Enum):
     CHAT_UPLOAD = "chat_upload"
     CHAT_IMAGE_GEN = "chat_image_gen"
-    # A file that the model published from its sandbox (artifact_operations).
     CHAT_ARTIFACT = "chat_artifact"
-    # A JPEG of a published file's first page (ChatArtifactVersion).
     CHAT_ARTIFACT_THUMBNAIL = "chat_artifact_thumbnail"
-    # The PDF of a PowerPoint or Word chat file, for its preview
-    # (ChatArtifactVersion.preview_file_id, UserFile.preview_file_id).
     CHAT_FILE_PREVIEW = "chat_file_preview"
     CONNECTOR = "connector"
     CONNECTOR_FILE_UPLOAD = "connector_file_upload"
@@ -531,9 +415,6 @@ class FileOrigin(str, Enum):
     USER_PROFILE_IMAGE = "user_profile_image"
 
 
-# Files that a chat produced for its readers: generated images and code
-# interpreter outputs, and the files that the model published from its sandbox
-# with their thumbnails.
 CHAT_OUTPUT_FILE_ORIGINS = frozenset(
     {
         FileOrigin.CHAT_IMAGE_GEN,
@@ -541,7 +422,6 @@ CHAT_OUTPUT_FILE_ORIGINS = frozenset(
         FileOrigin.CHAT_ARTIFACT_THUMBNAIL,
     }
 )
-# Chat output files whose chat is their artifact's (ChatArtifact).
 CHAT_ARTIFACT_FILE_ORIGINS = frozenset(
     {FileOrigin.CHAT_ARTIFACT, FileOrigin.CHAT_ARTIFACT_THUMBNAIL}
 )
@@ -563,75 +443,45 @@ class MilestoneRecordType(str, Enum):
     CREATED_ASSISTANT = "created_assistant"
     CREATED_ONYX_BOT = "created_onyx_bot"
     REQUESTED_CONNECTOR = "requested_connector"
-    # Playground usage limits (onyx/server/usage_limits.py): one event per
-    # refusal, and one the first time a tenant or user is refused in a period.
     USAGE_LIMIT_REFUSED = "usage_limit_refused"
     USAGE_LIMIT_ENTERED = "usage_limit_entered"
 
 
 class OnyxCeleryQueues:
-    # "celery" is the default queue defined by celery and also the queue
-    # we are running in the primary worker to run system tasks
-    # Tasks running in this queue should be designed specifically to run quickly
     PRIMARY = "celery"
 
-    # Light queue
     VESPA_METADATA_SYNC = "vespa_metadata_sync"
     DOC_PERMISSIONS_UPSERT = "doc_permissions_upsert"
     CONNECTOR_DELETION = "connector_deletion"
     CHECKPOINT_CLEANUP = "checkpoint_cleanup"
     INDEX_ATTEMPT_CLEANUP = "index_attempt_cleanup"
-    # Post-reindex old-index deletion (bounded delete_by_query drains; kept off the
-    # shared cleanup lanes so a whale drain can't starve connector deletions)
     INDEX_RECLAIM = "index_reclaim"
-    # Heavy queue
     CONNECTOR_PRUNING = "connector_pruning"
     CONNECTOR_DOC_PERMISSIONS_SYNC = "connector_doc_permissions_sync"
     CONNECTOR_EXTERNAL_GROUP_SYNC = "connector_external_group_sync"
     CONNECTOR_HIERARCHY_FETCHING = "connector_hierarchy_fetching"
     CSV_GENERATION = "csv_generation"
-    # Manual credential capability check runs; probes may legitimately hang up
-    # to their per-check guard, so they live with the long-running work.
     CAPABILITY_CHECKS = "capability_checks"
-    # Draft runs for an unsaved connector form. The form waits on them, so they
-    # do not share a queue with the long-running perm and group syncs. Draft
-    # checks are capped at DRAFT_CHECK_TIMEOUT_SECONDS so they fit the light
-    # worker.
     CAPABILITY_CHECKS_DRAFT = "capability_checks_draft"
 
-    # Chat retention (TTL) hard-deletion queue, consumed by the light worker.
-    # Kept off the primary "celery" queue so cleanup never starves check_for_indexing.
     CHAT_TTL_DELETION = "chat_ttl_deletion"
 
-    # User file processing queue
     USER_FILE_PROCESSING = "user_file_processing"
     USER_FILE_PROJECT_SYNC = "user_file_project_sync"
     USER_FILE_DELETE = "user_file_delete"
-    # Document processing pipeline queue
     DOCPROCESSING = "docprocessing"
-    # Stub batches that the conversion stage fetches and parses.
     DOCCONVERSION = "docconversion"
     CONNECTOR_DOC_FETCHING = "connector_doc_fetching"
 
-    # Reindex port queue (heavy PRESENT -> FUTURE re-embed; kept off the
-    # docprocessing queue so a migration doesn't starve live indexing)
     PORT = "port"
-    # User-file reindex port; runs on the user-file worker with its own budget, so it
-    # never competes with the connector port or docprocessing.
     USER_FILE_PORT = "user_file_port"
 
-    # Monitoring queue
     MONITORING = "monitoring"
 
-    # Sandbox processing queue
     SANDBOX = "sandbox"
 
-    # Scheduled tasks queue (Craft scheduled-task executor)
     SCHEDULED_TASKS = "scheduled_tasks"
 
-    # Playground suggested questions, consumed by the light worker. Runs take
-    # seconds (a decision call, an LLM call and a few searches), so they stay
-    # off the primary queue.
     SUGGESTED_QUESTIONS = "suggested_questions"
 
     # Chat compaction before the prompt cache expires, consumed by the light
@@ -655,10 +505,6 @@ class OnyxCeleryWorker(StrEnum):
     MONITORING = "monitoring"
 
 
-# The queues that each Celery worker consumes. A worker started without -Q
-# reads its entry from its config. Each OnyxCeleryQueues value belongs to
-# exactly one worker; backend/lint/check_celery_queue_consumers.py enforces
-# this and keeps the Helm worker templates equal to this map.
 CELERY_WORKER_QUEUES: dict[OnyxCeleryWorker, tuple[str, ...]] = {
     OnyxCeleryWorker.PRIMARY: (OnyxCeleryQueues.PRIMARY,),
     OnyxCeleryWorker.LIGHT: (
@@ -723,8 +569,6 @@ class OnyxRedisLocks:
 
     SECURITY_SETTINGS = "da_lock:security_settings"
 
-    # In-flight marker: set while a chat-TTL cleanup chain is active (spanning
-    # its chained tasks) so the beat won't start a second chain per tenant.
     CHAT_TTL_CHAIN_ACTIVE = "da_lock:chat_ttl_chain_active"
     CHECK_AVAILABLE_TENANTS_LOCK = "da_lock:check_available_tenants"
     CLOUD_PRE_PROVISION_TENANT_LOCK = "da_lock:pre_provision_tenant"
@@ -740,11 +584,8 @@ class OnyxRedisLocks:
     CLOUD_BEAT_TASK_GENERATOR_LOCK = "da_lock:cloud_beat_task_generator"
     CLOUD_CHECK_ALEMBIC_BEAT_LOCK = "da_lock:cloud_check_alembic"
 
-    # User file processing
     USER_FILE_PROCESSING_BEAT_LOCK = "da_lock:check_user_file_processing_beat"
     USER_FILE_PROCESSING_LOCK_PREFIX = "da_lock:user_file_processing"
-    # Short-lived key set when a task is enqueued; cleared when the worker picks it up.
-    # Prevents the beat from re-enqueuing the same file while a task is already queued.
     USER_FILE_QUEUED_PREFIX = "da_lock:user_file_queued"
     USER_FILE_PROJECT_SYNC_BEAT_LOCK = "da_lock:check_user_file_project_sync_beat"
     USER_FILE_PROJECT_SYNC_LOCK_PREFIX = "da_lock:user_file_project_sync"
@@ -755,25 +596,18 @@ class OnyxRedisLocks:
         "da_lock:check_staged_connector_file_cleanup_beat"
     )
     USER_FILE_DELETE_LOCK_PREFIX = "da_lock:user_file_delete"
-    # Short-lived key set when a delete task is enqueued; cleared when the worker picks it up.
-    # Prevents the beat from re-enqueuing the same file while a delete task is already queued.
     USER_FILE_DELETE_QUEUED_PREFIX = "da_lock:user_file_delete_queued"
 
-    # Published file indexing: the beat's lock, each artifact's lock while a
-    # task indexes it, and the key that a queued task holds until a worker
-    # takes it.
     CHAT_ARTIFACT_INDEXING_BEAT_LOCK = "da_lock:check_chat_artifact_indexing_beat"
     CHAT_ARTIFACT_INDEXING_LOCK_PREFIX = "da_lock:chat_artifact_indexing"
     CHAT_ARTIFACT_INDEXING_QUEUED_PREFIX = "da_lock:chat_artifact_indexing_queued"
 
-    # Release notes
     RELEASE_NOTES_FETCH_LOCK = "da_lock:release_notes_fetch"
 
 
 class OnyxRedisSignals:
     BLOCK_VALIDATE_INDEXING_FENCES = "signal:block_validate_indexing_fences"
     BLOCK_PRUNING = "signal:block_pruning"
-    # Set by a sweep that skipped because another one held the lock.
     ORPHAN_TAG_SWEEP_PENDING = "signal:orphan_tag_sweep_pending"
     BLOCK_VALIDATE_PRUNING_FENCES = "signal:block_validate_pruning_fences"
     BLOCK_BUILD_FENCE_LOOKUP_TABLE = "signal:block_build_fence_lookup_table"
@@ -794,13 +628,10 @@ class OnyxCeleryPriority(int, Enum):
     LOWEST = auto()
 
 
-# a prefix used to distinguish system wide tasks in the cloud
 ONYX_CLOUD_CELERY_TASK_PREFIX = "cloud"
 
-# the tenant id we use for system level redis operations
 ONYX_CLOUD_TENANT_ID = "cloud"
 
-# the redis namespace for runtime variables
 ONYX_CLOUD_REDIS_RUNTIME = "runtime"
 CLOUD_BUILD_FENCE_LOOKUP_TABLE_INTERVAL_DEFAULT = 600
 
@@ -829,7 +660,6 @@ class OnyxCeleryTask:
     CHECK_FOR_EXTERNAL_GROUP_SYNC = "check_for_external_group_sync"
     CHECK_FOR_AUTO_LLM_UPDATE = "check_for_auto_llm_update"
 
-    # User file processing
     CHECK_FOR_USER_FILE_PROCESSING = "check_for_user_file_processing"
     PROCESS_SINGLE_USER_FILE = "process_single_user_file"
     CHECK_FOR_USER_FILE_PROJECT_SYNC = "check_for_user_file_project_sync"
@@ -838,38 +668,30 @@ class OnyxCeleryTask:
     DELETE_SINGLE_USER_FILE = "delete_single_user_file"
     CHECK_FOR_INCOGNITO_FILE_CLEANUP = "check_for_incognito_file_cleanup"
 
-    # Chat compaction before the prompt cache expires
     COMPACT_CHAT_BEFORE_CACHE_EXPIRY = "compact_chat_before_cache_expiry"
 
-    # Playground suggested questions
     GENERATE_SUGGESTED_QUESTIONS_POOL = "generate_suggested_questions_pool"
     GENERATE_SUGGESTED_QUESTIONS_FOR_USER = "generate_suggested_questions_for_user"
 
-    # Published file indexing
     CHECK_FOR_CHAT_ARTIFACT_INDEXING = "check_for_chat_artifact_indexing"
     PROCESS_SINGLE_CHAT_ARTIFACT = "process_single_chat_artifact"
 
-    # Targeted reindex
     TARGETED_REINDEX_TASK = "targeted_reindex_task"
 
-    # Reindex port (PRESENT -> FUTURE chunk copy)
     RUN_PORT_ATTEMPT = "run_port_attempt"
     RUN_USER_FILE_PORT_ATTEMPT = "run_user_file_port_attempt"
     CHECK_FOR_PORT = "check_for_port"
     WARM_INDEX_BEFORE_SWAP = "warm_index_before_swap"
 
-    # Connector checkpoint cleanup
     CHECK_FOR_CHECKPOINT_CLEANUP = "check_for_checkpoint_cleanup"
     CLEANUP_CHECKPOINT = "cleanup_checkpoint"
 
-    # Connector index attempt cleanup
     CHECK_FOR_INDEX_ATTEMPT_CLEANUP = "check_for_index_attempt_cleanup"
     CLEANUP_INDEX_ATTEMPT = "cleanup_index_attempt"
 
     CLEANUP_OAUTH_PROVIDER_GRANTS = "cleanup_oauth_provider_grants"
     CLEANUP_OAUTH_PROVIDER_CLIENTS = "cleanup_oauth_provider_clients"
 
-    # Old-index reclamation (post-reindex deletion of the now-PAST index)
     CHECK_FOR_OLD_INDEX_RECLAIM = "check_for_old_index_reclaim"
     RUN_OLD_INDEX_RECLAIM = "run_old_index_reclaim"
 
@@ -889,7 +711,6 @@ class OnyxCeleryTask:
         "connector_external_group_sync_generator_task"
     )
 
-    # New split indexing tasks
     CONNECTOR_DOC_FETCHING_TASK = "connector_doc_fetching_task"
     DOCPROCESSING_TASK = "docprocessing_task"
     DOCCONVERSION_TASK = "docconversion_task"
@@ -900,26 +721,21 @@ class OnyxCeleryTask:
     DOCUMENT_BATCH_BY_CC_PAIR_CLEANUP_TASK = "document_batch_by_cc_pair_cleanup_task"
     DOCUMENT_INDEX_METADATA_SYNC_TASK = "document_index_metadata_sync_task"
 
-    # Credential capability checks (granular runs of the registered checks)
     RUN_CAPABILITY_CHECKS = "run_capability_checks"
     RUN_DRAFT_CAPABILITY_CHECKS = "run_draft_capability_checks"
     CHECK_FOR_STALE_CAPABILITY_RUNS = "check_for_stale_capability_runs"
     CHECK_FOR_SCHEDULED_CAPABILITY_CHECKS = "check_for_scheduled_capability_checks"
 
-    # Draft credentials of connector forms that were never submitted
     CLEANUP_STALE_DRAFT_CREDENTIALS = "cleanup_stale_draft_credentials"
     CLEANUP_OLD_CAPABILITY_CHECK_RUNS = "cleanup_old_capability_check_runs"
 
-    # Files uploaded for a connector edit that no applied plan claimed
     CHECK_FOR_STAGED_CONNECTOR_FILE_CLEANUP = "check_for_staged_connector_file_cleanup"
 
-    # chat retention
     CHECK_TTL_MANAGEMENT_TASK = "check_ttl_management_task"
     PERFORM_TTL_MANAGEMENT_TASK = "perform_ttl_management_task"
 
     GENERATE_USAGE_REPORT_TASK = "generate_usage_report_task"
 
-    # cloud SSO: re-resolve verified domains' DNS proof and re-project routing
     REVALIDATE_SSO_DOMAINS_TASK = "revalidate_sso_domains_task"
 
     EVAL_RUN_TASK = "eval_run_task"
@@ -928,25 +744,20 @@ class OnyxCeleryTask:
     EXPORT_QUERY_HISTORY_TASK = "export_query_history_task"
     EXPORT_QUERY_HISTORY_CLEANUP_TASK = "export_query_history_cleanup_task"
 
-    # Admin log export
     EXPORT_LOGS_COLLECT_TASK = "export_logs_collect_task"
     EXPORT_LOGS_CLEANUP_TASK = "export_logs_cleanup_task"
 
-    # Hook execution log retention
     HOOK_EXECUTION_LOG_CLEANUP_TASK = "hook_execution_log_cleanup_task"
 
-    # License expiry monitoring and renewal
     CHECK_LICENSE_EXPIRY_NOTIFICATIONS = "check_license_expiry_notifications"
     RECLAIM_LICENSE = "reclaim_license"
 
-    # Sandbox cleanup
     PURGE_EXPIRED_HARNESS_SESSIONS = "purge_expired_harness_sessions"
     SWEEP_HARNESS_CONTAINERS = "sweep_harness_containers"
     STOP_IDLE_HARNESS_CONTAINER = "stop_idle_harness_container"
     SCALE_SANDBOX_FC_NODE_DEMAND = "scale_sandbox_fc_node_demand"
     SYNC_MARKETPLACE = "sync_marketplace"
 
-    # Scheduled tasks (Craft)
     SCHEDULED_TASKS_DISPATCH_DUE = "scheduled_tasks_dispatch_due"
     SCHEDULED_TASKS_RUN = "scheduled_tasks_run"
     SCHEDULED_TASKS_CLEANUP_STUCK = "scheduled_tasks_cleanup_stuck"
@@ -956,18 +767,12 @@ class OnyxCeleryTask:
     TABULAR_RECHUNK_TASK = "tabular_rechunk_task"
 
 
-# this needs to correspond to the matching entry in supervisord
 ONYX_CELERY_BEAT_HEARTBEAT_KEY = "onyx:celery:beat:heartbeat"
 
 REDIS_SOCKET_KEEPALIVE_OPTIONS = {}
 REDIS_SOCKET_KEEPALIVE_OPTIONS[socket.TCP_KEEPINTVL] = 15
 REDIS_SOCKET_KEEPALIVE_OPTIONS[socket.TCP_KEEPCNT] = 3
 
-# TCP_KEEPALIVE only exists on Darwin and TCP_KEEPIDLE only exists on Linux/BSD.
-# getattr keeps both branches type-checkable on either platform; any per-line
-# ty suppression (scoped or bare) would itself be flagged as unused on the
-# platform where the attribute actually resolves, since ty analyzes one
-# platform at a time and can't model cross-platform conditional unused-ignores.
 if platform.system() == "Darwin":
     REDIS_SOCKET_KEEPALIVE_OPTIONS[getattr(socket, "TCP_KEEPALIVE")] = 60  # noqa: B009  # ods: ignore[getattr]
 else:
@@ -975,10 +780,8 @@ else:
 
 
 NUM_DAYS_TO_KEEP_CHECKPOINTS = 7
-# checkpoints are queried based on index attempts, so we need to keep index attempts for one more day
 NUM_DAYS_TO_KEEP_INDEX_ATTEMPTS = NUM_DAYS_TO_KEEP_CHECKPOINTS + 1
 
-# TODO: this should be stored likely in database
 DocumentSourceDescription: dict[DocumentSource, str] = {
     DocumentSource.INGESTION_API: "Documents ingested via API",
     DocumentSource.SLACK: "Team messages and channel discussions",
@@ -1042,13 +845,10 @@ DocumentSourceDescription: dict[DocumentSource, str] = {
     DocumentSource.AZURE_DATALAKE: "Files in Azure Data Lake Storage containers",
 }
 
-# Prefix of the file id of a query-history report in the file store.
 QUERY_REPORT_NAME_PREFIX = "query-history"
-# Prefix of the task name of a query-history export.
 QUERY_HISTORY_TASK_NAME_PREFIX = OnyxCeleryTask.EXPORT_QUERY_HISTORY_TASK
 
 
-# Values of settings in app_configs.py.
 class AuthBackend(str, Enum):
     REDIS = "redis"
     POSTGRES = "postgres"
@@ -1074,7 +874,5 @@ class OpenSearchAuthMethod(str, Enum):
 
 
 class HtmlBasedConnectorTransformLinksStrategy(str, Enum):
-    # remove links entirely
     STRIP = "strip"
-    # turn HTML links into markdown links
     MARKDOWN = "markdown"

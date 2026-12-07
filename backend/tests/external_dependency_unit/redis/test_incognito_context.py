@@ -124,7 +124,6 @@ def test_pre_upgrade_history_expires_without_blocking_new_turns(
     session_id = uuid4()
     admission = ChatTurnAdmission(get_cache_backend())
     admission.claim(session_id)
-    # The deployed v2 schema has no root output IDs.
     payload = {
         "messages": [
             {"role": "user", "id": "chat:1", "content": "Old question"},
@@ -247,7 +246,6 @@ def test_ttl_is_set_and_slides_on_save() -> None:
         session_id, [UserMessage(content="second")], admission=admission
     )
     ttl_after_second = client.ttl(_context_key(session_id))
-    # A non-sliding TTL would have decayed by the sleep. A fresh save restarts it.
     assert ttl_after_second > INCOGNITO_CONTEXT_TTL_SECONDS - 2
 
 
@@ -261,7 +259,6 @@ def test_teardown_ends_the_context_and_fences_writers() -> None:
 
     teardown_incognito_session(session_id)
 
-    # Loads empty, and the tombstone refuses any save from an in-flight turn.
     assert load_incognito_context(session_id).messages == []
     with pytest.raises(RuntimeError, match="Could not save"):
         save_incognito_user_messages(
@@ -576,7 +573,6 @@ def test_terminal_write_waiting_on_teardown_cannot_restore_replay_state() -> Non
                 )
                 assert acquire_started.wait(timeout=2)
                 assert not future.done()
-                # Commit teardown while the writer waits for the same session lock.
                 get_cache_backend().set(_tombstone_key(session_id), 1)
                 get_cache_backend().delete(_context_key(session_id))
         with pytest.raises(RuntimeError, match="session ended"):
@@ -1074,7 +1070,6 @@ def test_new_turn_rejects_previous_owner_history_writes() -> None:
     incognito_context.save_incognito_user_messages(
         session_id, [question], admission=old
     )
-    # Losing the lease does not stop a tool that is already executing.
     cache.delete(f"chatprocessing_owner_{session_id}")
     current = ChatTurnAdmission(cache)
     current.claim(session_id)
@@ -1457,7 +1452,6 @@ def test_temporary_filenames_survive_compaction_without_restoring_old_availabili
         message.id not in {"chat:2:file", "chat:2"} for message in restored.messages
     )
 
-    # Compaction omits the attachment body; its notice still needs the saved name.
     prompt = prepare_prompt(
         working_messages(
             [

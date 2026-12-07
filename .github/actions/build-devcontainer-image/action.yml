@@ -43,19 +43,13 @@ runs:
         build-args: |
           BASE_IMAGE_REGISTRY=${{ env.BASE_IMAGE_REGISTRY }}
         tags: ${{ inputs.runs-on-ecr-cache }}:${{ inputs.tag-prefix }}-${{ inputs.run-id }}
-        # Reproducible builds would otherwise retag one digest every run and hit ECR's 1000-tags-per-image cap.
         labels: ci.run-id=${{ inputs.run-id }}
-        # Attestations attach as ECR referrers to the image digest, which is
-        # stable across runs and caps out at 100 per subject.
         provenance: false
         sbom: false
-        # Any pull_request job can push to the RunsOn ECR cache, so only fork PR runs,
-        # which get no secrets, import it. Other runs import only the published image.
         cache-from: |
           ${{ github.event.pull_request.head.repo.fork && format('type=registry,ref={0}:devcontainer-cache-{1}', inputs.runs-on-ecr-cache, runner.arch) || '' }}
           ${{ github.event.pull_request.head.repo.fork && format('type=registry,ref={0}:devcontainer-cache', inputs.runs-on-ecr-cache) || '' }}
           type=registry,ref=${{ env.BASE_IMAGE_REGISTRY }}/onyxdotapp/onyx-devcontainer:latest
-        # A stable cache digest can collect 1000 SHA/PR tags. Bound exports to one tag per architecture.
         cache-to: |
           type=registry,ref=${{ inputs.runs-on-ecr-cache }}:devcontainer-cache-${{ runner.arch }},mode=max
         no-cache: ${{ inputs.docker-no-cache == 'true' }}

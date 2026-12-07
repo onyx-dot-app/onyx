@@ -238,7 +238,6 @@ fn is_file_id(id: &str) -> bool {
 
 /// `multipart/form-data` with one `files` part, as a browser sends it.
 fn multipart_body(boundary: &str, name: &str, mime: &str, bytes: &[u8]) -> Vec<u8> {
-    // Browsers percent-encode these in a part's file name.
     let safe_name = name
         .replace('"', "%22")
         .replace('\r', "%0D")
@@ -252,7 +251,6 @@ fn multipart_body(boundary: &str, name: &str, mime: &str, bytes: &[u8]) -> Vec<u
         "--{boundary}\r\nContent-Disposition: form-data; name=\"files\"; filename=\"{safe_name}\"\r\nContent-Type: {safe_mime}\r\n\r\n"
     );
     let tail = format!("\r\n--{boundary}--\r\n");
-    // Sized once, so a large file is copied only one time.
     let mut body = Vec::with_capacity(head.len() + bytes.len() + tail.len());
     body.extend_from_slice(head.as_bytes());
     body.extend_from_slice(bytes);
@@ -342,15 +340,11 @@ struct AuthTypeResponse {
 
 /// The SSO buttons for a server's `GET /api/auth/type` answer.
 fn sso_options(parsed: &AuthTypeResponse) -> Vec<SsoOption> {
-    // Cloud (multi-tenant) servers can require a CAPTCHA before the OAuth
-    // callback, which only their login page can pass, so cloud sign-in
-    // always uses that page in an app window.
     let browser_allowed = !parsed.multi_tenant;
     let mut sso: Vec<SsoOption> = parsed
         .sso_providers
         .iter()
         .map(|p| {
-            // Only the OIDC router's authorize path takes the app parameters.
             let browser = browser_allowed
                 && p.native_app_sso
                 && p.authorize_url.starts_with("/api/auth/oidc/");
@@ -363,8 +357,6 @@ fn sso_options(parsed: &AuthTypeResponse) -> Vec<SsoOption> {
             }
         })
         .collect();
-    // `oauth_enabled` is the legacy built-in Google sign-in. Servers that
-    // list provider rows serve Google through a row instead.
     if browser_allowed && parsed.oauth_enabled && parsed.sso_providers.is_empty() {
         sso.push(SsoOption {
             label: "Continue with Google".into(),
@@ -374,9 +366,6 @@ fn sso_options(parsed: &AuthTypeResponse) -> Vec<SsoOption> {
             authorize_path: Some(LEGACY_OAUTH_AUTHORIZE.into()),
         });
     }
-    // Cloud workspaces list no providers here; the server's login page
-    // offers Google and finds a workspace's OIDC or SAML sign-in from the
-    // email address.
     if parsed.multi_tenant {
         sso.push(SsoOption {
             label: "Continue with Google or SSO".into(),
@@ -463,7 +452,6 @@ fn normalize(input: &str, allow_any_http: bool) -> Result<String, String> {
     let Some(host) = url.host_str() else {
         return Err("The server URL must include a host.".into());
     };
-    // Only the origin is kept, so credentials in the URL would be lost.
     if !url.username().is_empty() || url.password().is_some() {
         return Err("Remove the user name and password from the server URL.".into());
     }
@@ -474,8 +462,6 @@ fn normalize(input: &str, allow_any_http: bool) -> Result<String, String> {
                 .into(),
         );
     }
-    // Passwords and session tokens cross this connection: plain http is only
-    // for a server on this computer.
     if url.scheme() == "http" && !allow_any_http && !is_loopback_host(host) {
         return Err(
             "Use https:// for this server. http:// only works for a server on this computer."
@@ -679,7 +665,6 @@ impl Api {
             .await
             .map_err(|e| request_failed(&e))?;
         let status = response.status();
-        // A 5xx is the answer, whatever its body does.
         if let Some(reason) = Unreachable::from_status(status) {
             return Err(reason);
         }
@@ -804,7 +789,6 @@ impl Api {
             .http
             .get(format!("{server}/api/me"))
             .bearer_auth(token)
-            // At launch the app waits for this before showing a window.
             .timeout(Duration::from_secs(5))
             .send()
             .await
@@ -1035,7 +1019,6 @@ impl Api {
                         .find(|r| r.id == row.id)
                         .ok_or_else(|| format!("{} was removed from your files.", row.name))?;
                 }
-                // A short network problem does not fail the file.
                 Err(e) => {
                     failed_polls += 1;
                     if failed_polls >= 5 {
@@ -1077,7 +1060,6 @@ impl Api {
         token: &str,
         chat_session_id: &str,
         message: &str,
-        // A follow-up goes after the chat's latest message (-1); a new chat starts at the root.
         follow_up: bool,
         files: &[AttachedFile],
     ) -> Result<Response, SendError> {
@@ -1092,8 +1074,6 @@ impl Api {
             "origin": ORIGIN,
         });
         let response = self.post_message(server, token, &body).await?;
-        // Servers older than the desktop origin reject it before they take the
-        // question; ask again as an unknown client.
         let response = if response.status() == StatusCode::UNPROCESSABLE_ENTITY {
             body["origin"] = json!(FALLBACK_ORIGIN);
             self.post_message(server, token, &body).await?
@@ -1101,7 +1081,6 @@ impl Api {
             response
         };
         if !response.status().is_success() {
-            // The server answered and refused the question (for example a usage limit).
             return Err(SendError {
                 message: error_detail(server, response).await,
                 not_sent: true,
@@ -1116,8 +1095,6 @@ impl Api {
         token: &str,
         body: &serde_json::Value,
     ) -> Result<Response, SendError> {
-        // Bounds the wait for the response headers only; the streamed answer
-        // that follows has its own idle timeout in `ask::run`.
         let request = self
             .http
             .post(format!("{server}/api/chat/send-chat-message"))
@@ -1132,7 +1109,6 @@ impl Api {
             })?
             .map_err(|e| SendError {
                 message: reachability::describe(server, &e),
-                // A connection that never opened carried no question.
                 not_sent: e.is_connect(),
             })
     }
@@ -1142,7 +1118,6 @@ impl Api {
         server: &str,
         token: &str,
         query: &str,
-        // Source types (`google_drive`, `slack`); empty searches every source.
         sources: &[String],
     ) -> Result<Vec<SearchHit>, String> {
         let filters = if sources.is_empty() {
@@ -1231,7 +1206,6 @@ mod tests {
                 let mut request_line = String::new();
                 let _ = reader.read_line(&mut request_line);
                 let path = request_line.split(' ').nth(1).unwrap_or("/").to_string();
-                // The headers end at the first empty line; the body is not needed.
                 let mut line = String::new();
                 while reader.read_line(&mut line).is_ok_and(|n| n > 2) {
                     line.clear();
@@ -1425,7 +1399,6 @@ mod tests {
             }
         );
         assert_eq!(upload_limit(Some(&settings)), 10 * 1024 * 1024);
-        // No limit (0) or a limit above the app's: the app's limit applies.
         let unlimited = parse_settings(r#"{"user_file_max_upload_size_mb": 0}"#).unwrap();
         assert_eq!(unlimited, ServerSettings::default());
         assert_eq!(upload_limit(Some(&unlimited)), MAX_UPLOAD_BYTES);
@@ -1539,7 +1512,6 @@ mod tests {
                 Some("/api/auth/oidc/google/authorize".into())
             )]
         );
-        // An older server: its provider routes ignore the app parameters.
         assert_eq!(
             options(&row("")),
             vec![("Continue with Google".into(), false, None)]
@@ -1604,7 +1576,6 @@ mod tests {
         );
         assert!(normalize_managed_server_url("ftp://onyx.corp.internal").is_err());
         assert!(normalize_server_url("  ").is_err());
-        // A page URL reduces to the server; credentials are refused.
         assert_eq!(
             normalize_managed_server_url("  HTTPS://Onyx.Example.com/some/path/?q=1#x  ").unwrap(),
             "https://onyx.example.com"
@@ -1639,7 +1610,6 @@ mod tests {
                 "{input}"
             );
         }
-        // Onboarding accepts an internal single-label host; the server check tests it.
         assert_eq!(normalize_server_url("onyx").unwrap(), "https://onyx");
     }
 
@@ -1763,9 +1733,7 @@ mod tests {
 
     #[test]
     fn a_long_answer_is_not_onyx_and_is_not_read_to_the_end() {
-        // Chunked, so there is no Content-Length to reject it early.
         let (server, _) = serve(|_| {
-            // Valid version JSON, made long with whitespace.
             let json = r#"{"backend_version":"5.1.0"}"#;
             let chunk = " ".repeat(16 * 1024);
             let mut response = format!(
@@ -1844,7 +1812,6 @@ mod tests {
         assert_eq!(health(|| OK.to_string()), Ok(()));
         assert_eq!(health(|| redirect_to("/app")), Ok(()));
         assert_eq!(health(|| status("404 Not Found")), Ok(()));
-        // A redirect to another site (cloud landing page) is not followed.
         let (other, other_hits) = serve(|_| status("500 Internal Server Error"));
         assert_eq!(health(move || redirect_to(&other)), Ok(()));
         assert_eq!(other_hits.load(Ordering::SeqCst), 0);

@@ -211,7 +211,6 @@ def test_execution_metadata_upgrade_retry_downgrade_upgrade(
                 assert "chat_response_item" in inspect(connection).get_table_names(
                     schema=schema
                 )
-                # An older writer blocks concurrent construction and leaves an invalid index.
                 connection.execute(
                     text("DROP INDEX ix_chat_session_spawned_by_message_id")
                 )
@@ -294,7 +293,6 @@ def test_execution_metadata_upgrade_retry_downgrade_upgrade(
                     INSERT INTO chat_response_checkpoint (chat_message_id, state) VALUES (42, '{}');
                 """)
                 )
-                # Invocation records provenance; only the owning message deletes a child session.
                 assert (
                     connection.scalar(
                         text("""
@@ -353,7 +351,6 @@ def test_execution_metadata_upgrade_retry_downgrade_upgrade(
                         )
                     deletion.rollback()
                 with connection.begin_nested() as deletion:
-                    # Remove the separate summary that references the owning answer.
                     connection.execute(text("DELETE FROM chat_message WHERE id=43"))
                     connection.execute(text("DELETE FROM chat_message WHERE id=42"))
                     connection.execute(

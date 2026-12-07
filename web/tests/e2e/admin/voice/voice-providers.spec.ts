@@ -10,7 +10,6 @@ import {
   type RequestBody,
 } from "@tests/e2e/admin/voice/voiceMocks";
 
-// OpenAI's voice provider: a row apart from its chat provider.
 const OPENAI_PROVIDER: MockProvider = {
   id: 5,
   name: "OpenAI (Voice)",
@@ -86,7 +85,6 @@ test.describe("Voice providers", () => {
     await voicePage.goto();
     await voicePage.openAddModal("ElevenLabs", "ElevenLabs");
     await voicePage.fillCredentials({ apiKey: "el-raw-key" });
-    // A new provider starts on the first voice.
     await expect(
       voicePage.modal.getByRole("combobox", { name: "Voice" })
     ).toHaveValue("Voice A");
@@ -132,13 +130,11 @@ test.describe("Voice providers", () => {
 
     const voicePage = new AdminVoiceProvidersPage(page);
     await voicePage.goto();
-    // The provider card lists the capabilities it holds defaults for.
     const card = voicePage.providerCard("OpenAI (Voice)");
     await expect(card).toContainText("Default provider for:");
     await expect(card).toContainText("Speech to Text");
     await expect(card).toContainText("Text to Speech");
 
-    // The voice row opens the voice modal: voice models only.
     await voicePage.openEditModal("OpenAI (Voice)");
     await expect(voicePage.modelCheckbox("TTS-1")).toBeChecked();
     await expect(voicePage.modal.getByText("GPT-6 Sol")).toHaveCount(0);
@@ -155,7 +151,6 @@ test.describe("Voice providers", () => {
         expect.objectContaining({ name: "whisper-1", is_visible: true }),
       ])
     );
-    // A voice row holds no chat models.
     expect(
       models.every((model) => model.supports_stt || model.supports_tts)
     ).toBe(true);

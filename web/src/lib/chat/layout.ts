@@ -1,10 +1,5 @@
 import { cn } from "@opal/utils";
 
-// The chat column's width comes from the page (`--app-chat-column-width`, set
-// by AppPage for its reading and wide widths). A page that does not set it
-// gets the reading width. The cap only applies at md and up —
-// below that the window is too narrow for it to matter, so chat is always full
-// width (and the Transcript Width setting is hidden).
 const CHAT_COLUMN_MAX_WIDTH =
   "md:max-w-[var(--app-chat-column-width,var(--width-chat-message-max))]";
 

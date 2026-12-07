@@ -103,7 +103,6 @@ def _query_salesforce_user_id(sf_client: OnyxSalesforce, user_email: str) -> str
     if len(result["records"]) > 0:
         return result["records"][0]["Id"]
 
-    # Salesforce usernames and emails can differ.
     query = format_soql(
         "SELECT Id FROM User WHERE Email = {email} AND IsActive = true",
         email=user_email,
@@ -145,7 +144,6 @@ def get_objects_access_for_user_id(
 ) -> dict[str, bool]:
     """Return access for up to Salesforce's 200 record ID query limit."""
     truncated_record_ids = record_ids[:_MAX_RECORD_IDS_PER_QUERY]
-    # SOQL `IN ()` with an empty list is a malformed query, so short-circuit.
     if not truncated_record_ids:
         return {}
     access_query = format_soql(

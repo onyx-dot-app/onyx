@@ -453,7 +453,6 @@ class TestProxyCheckoutSessionWithSeats:
                 license_payload=license_payload,
             )
 
-            # Verify seats was included in the body
             call_kwargs = mock_post.call_args[1]
             body = call_kwargs["json"]
             assert body["seats"] == 25
@@ -495,7 +494,6 @@ class TestProxyCheckoutSessionWithSeats:
                 license_payload=license_payload,
             )
 
-            # Verify seats was NOT included in the body
             call_kwargs = mock_post.call_args[1]
             body = call_kwargs["json"]
             assert "seats" not in body
@@ -531,13 +529,11 @@ class TestProxyCheckoutSessionWithSeats:
                 billing_period="monthly",
                 seats=10,
             )
-            # New customer has no license
             await proxy_create_checkout_session(
                 request_body=request,
                 license_payload=None,
             )
 
-            # Verify seats was included but no tenant_id
             call_kwargs = mock_post.call_args[1]
             body = call_kwargs["json"]
             assert body["seats"] == 10
@@ -548,8 +544,6 @@ class TestProxyLicenseFetch:
     """Tests for proxy_license_fetch."""
 
     def test_route_authenticates_with_expired_licenses_allowed(self) -> None:
-        # Direct handler calls bypass Depends, so guard the wiring itself:
-        # renewal delivery breaks if this route requires an unexpired license.
         dep = (
             inspect.signature(proxy_license_fetch).parameters["license_payload"].default
         )

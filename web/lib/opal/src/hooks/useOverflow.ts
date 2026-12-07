@@ -44,8 +44,6 @@ export default function useOverflow(element: HTMLElement | null): boolean {
       characterData: true,
       subtree: true,
     });
-    // Absent without the Font Loading API (e.g. jsdom in tests); the
-    // resize observer still measures.
     const fonts: FontFaceSet | undefined = document.fonts;
     fonts?.addEventListener("loadingdone", measure);
     return () => {

@@ -18,17 +18,14 @@ async function createFederatedSlackConnector(page: Page) {
     throw new Error("SLACK_CLIENT_ID and SLACK_CLIENT_SECRET must be set");
   }
 
-  // Fill in the client ID and client secret
   await page.getByLabel(/client id/i).fill(SLACK_CLIENT_ID);
   await page.getByLabel(/client secret/i).fill(SLACK_CLIENT_SECRET);
 
-  // Submit the form to create or update the federated connector
   const createOrUpdateButton = await page.getByRole("button", {
     name: /create|update/i,
   });
   await createOrUpdateButton.click();
 
-  // Wait for success message or redirect
   await page.waitForTimeout(2000);
 }
 
@@ -37,38 +34,28 @@ async function createFederatedSlackConnector(page: Page) {
  * This ensures test isolation by removing any test data created during the test
  */
 async function deleteFederatedSlackConnector(page: Page) {
-  // Navigate to admin indexing status page
   await page.goto("/admin/indexing-status");
   await page.waitForLoadState("networkidle");
 
-  // Expand the Slack section first (summary row toggles open on click)
   const slackSummaryRow = page.locator("tr").filter({
     has: page.locator("text=/^\\s*Slack\\s*$/i"),
   });
   if ((await slackSummaryRow.count()) > 0) {
     await slackSummaryRow.first().click();
-    // Wait a moment for rows to render
     await page.waitForTimeout(500);
   }
 
-  // Look for the Slack federated connector row inside the expanded section
-  // The federated connectors have a "Federated Access" badge
   const slackRow = page.locator("tr", { hasText: /federated access/i });
 
-  // Check if the connector exists
   const rowCount = await slackRow.count();
   if (rowCount === 0) {
-    // No federated Slack connector found, nothing to delete
     console.log("No federated Slack connector found to delete");
     return;
   }
 
-  // Click on the row to navigate to the detail page
   await slackRow.first().click();
   await page.waitForLoadState("networkidle");
 
-  // Look for and click the delete button
-  // Open the Manage menu and click Delete
   const manageButton = page.getByRole("button", { name: /manage/i });
   await manageButton
     .waitFor({ state: "visible", timeout: 5000 })
@@ -78,7 +65,6 @@ async function deleteFederatedSlackConnector(page: Page) {
     return;
   }
   await manageButton.click();
-  // Wait for the dropdown menu to appear and settle (Radix animation)
   await page
     .getByRole("menu")
     .waitFor({ state: "visible", timeout: 3000 })
@@ -89,7 +75,6 @@ async function deleteFederatedSlackConnector(page: Page) {
   const deleteMenuItem = page.getByRole("menuitem", { name: /^Delete$/ });
   await expect(deleteMenuItem).toBeVisible({ timeout: 5000 });
   await deleteMenuItem.click({ force: true });
-  // Wait for deletion to complete and redirect
   await page.waitForURL("**/admin/indexing-status*", { timeout: 15000 });
   await page.waitForLoadState("networkidle");
 }
@@ -100,36 +85,28 @@ test.skip("Federated Slack Connector - Create, OAuth Modal, and User Settings Fl
   page,
 }) => {
   try {
-    // Setup: Clear cookies and log in as admin
     await page.context().clearCookies();
     await loginAs(page, "admin");
 
-    // Create a federated Slack connector in admin panel
     await createFederatedSlackConnector(page);
 
-    // Log in as a random user
     await page.context().clearCookies();
     await loginAsRandomUser(page);
 
-    // Navigate back to main page and verify OAuth modal appears
     await page.goto("/app");
     await page.waitForLoadState("networkidle");
 
-    // Check if the OAuth modal appears
     await expect(
       page.getByText(/improve answer quality by letting/i)
     ).toBeVisible({ timeout: 10000 });
     await expect(page.getByText(/slack/i)).toBeVisible();
 
-    // Decline the OAuth connection
     await page.getByRole("button", { name: "Skip for now" }).click();
 
-    // Wait for modal to disappear
     await expect(
       page.getByText(/improve answer quality by letting/i)
     ).not.toBeVisible();
 
-    // Federated connectors are listed under Settings > 3rd Party Access
     const thirdPartyAccessPage = new SettingsThirdPartyAccessPage(page);
     await thirdPartyAccessPage.load();
     await thirdPartyAccessPage.expectFederatedConnector(
@@ -138,8 +115,6 @@ test.skip("Federated Slack Connector - Create, OAuth Modal, and User Settings Fl
     );
     await expect(thirdPartyAccessPage.connectButton).toBeVisible();
   } finally {
-    // Cleanup: Delete the federated Slack connector
-    // Log back in as admin to delete the connector
     await page.context().clearCookies();
     await loginAs(page, "admin");
     await deleteFederatedSlackConnector(page);

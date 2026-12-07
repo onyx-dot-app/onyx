@@ -14,7 +14,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { cn } from "@/lib/utils";
 
-// Mirrors web's `shadow-box-02` token, flattened to the single shadow layer RN can draw.
 const SHADOW_BOX_02 = {
   shadowColor: "#000000",
   shadowOffset: { width: 0, height: 2 },
@@ -44,11 +43,6 @@ interface PopoverTriggerProps {
   accessibilityLabel?: string;
 }
 
-/*
- * Pass presentational children only. The trigger is itself the pressable, so handing it another
- * one (a Button, a SelectButton) means the inner control swallows the press and the panel never
- * opens. It also has to stay a real pressable for the primitive to measure it and anchor to it.
- */
 function PopoverTrigger({
   children,
   className,
@@ -68,7 +62,6 @@ interface PopoverCloseProps {
   children: ReactNode;
 }
 
-// `asChild` keeps the caller's own row as the pressable; wrapping would nest two of them.
 function PopoverClose({ children }: PopoverCloseProps) {
   return <PopoverPrimitive.Close asChild>{children}</PopoverPrimitive.Close>;
 }
@@ -92,8 +85,6 @@ function PopoverContent({
 
   return (
     <PopoverPrimitive.Portal>
-      {/* The overlay has to be absolutely positioned: the portal host sits in the root layout, so
-          a flex-sized one would take real space there and squeeze the screen underneath it. */}
       <PopoverPrimitive.Overlay style={StyleSheet.absoluteFill}>
         <PopoverPrimitive.Content
           side={side}
@@ -106,7 +97,6 @@ function PopoverContent({
             right: insets.right + EDGE_PADDING,
           }}
           style={SHADOW_BOX_02}
-          // Roomier than Opal's 4px inset, because these rows are touch targets, not hover targets.
           className={cn(
             "rounded-12 border border-border-01 bg-background-neutral-00 p-8",
             className,

@@ -11,8 +11,6 @@ from openai.types.responses.response_function_tool_call import ResponseFunctionT
 from openai.types.responses.response_output_message import ResponseOutputMessage
 from openai.types.responses.response_output_text import ResponseOutputText
 
-# Via the singleton, so importing this module applies Onyx's litellm config and
-# monkey patches rather than leaving a bare litellm for the rest of the session.
 from onyx.llm.litellm_singleton import litellm
 from onyx.llm.model_response import from_litellm_model_response
 
@@ -85,8 +83,6 @@ def test_parallel_tool_calls_all_survive() -> None:
     raw = _bridge_response(
         [
             _text("Checking both."),
-            # Not "call_<digits>": litellm treats those as degenerate and
-            # substitutes the output item's own id.
             _tool_call("call_aaa", "search", "{}"),
             _tool_call("call_bbb", "lookup", "{}"),
         ]

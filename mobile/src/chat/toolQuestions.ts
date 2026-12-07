@@ -1,7 +1,3 @@
-// The questions that the agent asks the user: what a response's packets say about each request, and
-// the resolutions this device learned before the server's resolution packets arrive. The card
-// answers each question with one option or an "Other" note; a message that the user types in the
-// chat while a question waits answers every question of that response.
 import { create } from "zustand";
 
 import type { Message } from "@/chat/interfaces";
@@ -21,18 +17,15 @@ export type QuestionResolution = Pick<
 export interface ToolQuestionEntry {
   turnIndex: number;
   request: ToolQuestionRequest;
-  // Null until the resolution packet arrives.
   resolved: ToolQuestionResolved | null;
 }
 
 export interface ToolQuestion {
   turnIndex: number;
   request: ToolQuestionRequest;
-  // Null while the question waits.
   resolution: QuestionResolution | null;
 }
 
-// A question that no longer waits for an answer from this device (404 or 409).
 export const CLOSED_QUESTION: QuestionResolution = { outcome: "cancelled" };
 
 const OUTCOMES: ReadonlySet<string> = new Set<ToolQuestionResolved["outcome"]>([
@@ -40,7 +33,6 @@ const OUTCOMES: ReadonlySet<string> = new Set<ToolQuestionResolved["outcome"]>([
   "cancelled",
 ]);
 
-// A resolution without a known outcome counts as no resolution.
 export function readToolQuestions(packets: Packet[]): ToolQuestionEntry[] {
   const entries = new Map<string, ToolQuestionEntry>();
   const resolutions = new Map<string, ToolQuestionResolved>();
@@ -64,8 +56,6 @@ export function readToolQuestions(packets: Packet[]): ToolQuestionEntry[] {
   }));
 }
 
-// The IDs of the questions that the last reply of a message chain shows waiting. A message sent
-// from the composer answers them.
 export function waitingQuestionIds(
   chain: Message[],
   localStatuses: ReadonlyMap<string, QuestionResolution>,
@@ -81,8 +71,6 @@ export function waitingQuestionIds(
     .map((entry) => entry.request.question_request_id);
 }
 
-// One typed message answers every waiting question of the response, so calls of one turn that it
-// answered show it once, after the last of them.
 export function typedAnswerShownBy(questions: ToolQuestion[]): Set<string> {
   const shown = new Set<string>();
   questions.forEach((question, index) => {
@@ -109,9 +97,7 @@ interface ToolQuestionUiState {
     questionRequestIds: string[],
     resolution: QuestionResolution,
   ) => void;
-  // Drops resolutions that resolution packets now report.
   forgetStatuses: (questionRequestIds: string[]) => void;
-  // Drops every resolution, with the answers it holds, when the account changes.
   reset: () => void;
 }
 
@@ -140,7 +126,6 @@ export const useToolQuestionUi = create<ToolQuestionUiState>()((set) => ({
   reset: () => set({ localStatuses: new Map() }),
 }));
 
-// The server's resolution wins; before it arrives, an answer from this device resolves it.
 export const QUESTION_CARDS: ToolCardSpec<
   ToolQuestionEntry,
   QuestionResolution,

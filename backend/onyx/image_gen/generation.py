@@ -107,7 +107,6 @@ def resolve_image_model(config: ImageGenerationConfig | None) -> ImageModelTarge
         ),
         api_base=llm_provider.api_base,
         api_version=llm_provider.api_version,
-        # A linked provider's deployment serves its chat model, not this one.
         deployment_name=(
             llm_provider.deployment_name if config.llm_provider_owned else None
         ),
@@ -143,9 +142,6 @@ def generate_images_with_default_config(
     quality: str | None = None,
     reference_images: list[ReferenceImage] | None = None,
 ) -> list[GeneratedImageData]:
-    # Resolve provider/model/credentials in a short-lived session and release it
-    # before the (slow, minutes-long) provider call, so a pooled DB connection
-    # isn't pinned for the whole generation round-trip.
     with get_session_with_current_tenant() as db_session:
         target = _default_image_model(db_session)
     return generate_images_with_model(

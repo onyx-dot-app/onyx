@@ -35,9 +35,7 @@ async function waitForServer(baseURL: string): Promise<void> {
         return;
       }
       console.log(`[global-setup] Server returned ${res.status}, retrying ...`);
-    } catch {
-      // Connection refused / DNS error — server not up yet.
-    }
+    } catch {}
 
     if (!warned && Date.now() - startTime >= PREFLIGHT_WARN_AFTER_MS) {
       warned = true;
@@ -81,7 +79,6 @@ async function ensureUserExists(
       console.log(`[global-setup] Registered user ${email}`);
     } else {
       const body = await res.text();
-      // "REGISTER_USER_ALREADY_EXISTS" is the standard FastAPI-Users error code
       if (
         res.status() === 400 &&
         body.includes("REGISTER_USER_ALREADY_EXISTS")
@@ -243,15 +240,10 @@ async function promoteToAdmin(
 }
 
 async function globalSetup(config: FullConfig) {
-  // Get baseURL from config, fallback to localhost:3000
   const baseURL = config.projects[0]?.use?.baseURL || "http://localhost:3000";
 
-  // ── Preflight check ──────────────────────────────────────────────────
   await waitForServer(baseURL);
 
-  // ── Provision test users via API ─────────────────────────────────────
-  // The first user registered becomes the admin automatically.
-  // Order matters: admin first, then admin2, then worker users.
   await ensureUserExists(
     baseURL,
     TEST_ADMIN_CREDENTIALS.email,
@@ -268,7 +260,6 @@ async function globalSetup(config: FullConfig) {
     await ensureUserExists(baseURL, email, password);
   }
 
-  // ── Login via API and save storage state ───────────────────────────
   await apiLoginAndSaveState(
     baseURL,
     TEST_ADMIN_CREDENTIALS.email,
@@ -278,7 +269,6 @@ async function globalSetup(config: FullConfig) {
 
   await setDisplayName(baseURL, "admin_auth.json", "Admin");
 
-  // Promote admin2 now that we have an admin session
   await promoteToAdmin(
     baseURL,
     "admin_auth.json",
@@ -300,9 +290,6 @@ async function globalSetup(config: FullConfig) {
     await setDisplayName(baseURL, storageStatePath, "worker");
   }
 
-  // ── Register the mock LLM script and make its provider the default ─
-  // Many tests depend on a default LLM being configured (file uploads,
-  // assistant creation, etc.).  Re-use the admin session we just saved.
   await waitForMockLlmServer();
   await putMockLlmDefaultScript();
   const adminCtx = await request.newContext({

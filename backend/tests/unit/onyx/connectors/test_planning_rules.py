@@ -53,7 +53,6 @@ def test_every_rule_reads_the_config_class_of_its_source() -> None:
 @pytest.mark.parametrize(
     "source, old, new, expected",
     [
-        # Slack
         (
             DocumentSource.SLACK,
             {"include_bot_messages": False},
@@ -75,7 +74,6 @@ def test_every_rule_reads_the_config_class_of_its_source() -> None:
                 "channel_regex_enabled": ScopeDirection.UNKNOWN,
             },
         ),
-        # Confluence
         (
             DocumentSource.CONFLUENCE,
             _CONFLUENCE_SITE,
@@ -94,7 +92,6 @@ def test_every_rule_reads_the_config_class_of_its_source() -> None:
             _CONFLUENCE_SITE | {"page_id": "1", "index_recursively": True},
             {"index_recursively": ScopeDirection.WIDEN},
         ),
-        # A space change has no effect while a CQL query is set.
         (
             DocumentSource.CONFLUENCE,
             _CONFLUENCE_SITE | {"cql_query": "a", "space": "X"},
@@ -113,7 +110,6 @@ def test_every_rule_reads_the_config_class_of_its_source() -> None:
             _CONFLUENCE_SITE | {"labels_to_skip": ["a"]},
             {"labels_to_skip": ScopeDirection.WIDEN},
         ),
-        # Google Drive
         (
             DocumentSource.GOOGLE_DRIVE,
             {"include_shared_drives": True},
@@ -135,7 +131,6 @@ def test_every_rule_reads_the_config_class_of_its_source() -> None:
             {"include_shared_drives": True, "include_my_drives": True},
             {"include_my_drives": ScopeDirection.WIDEN},
         ),
-        # Bitbucket
         (
             DocumentSource.BITBUCKET,
             _BITBUCKET_WORKSPACE | {"repositories": "a", "projects": "p"},
@@ -154,7 +149,6 @@ def test_every_rule_reads_the_config_class_of_its_source() -> None:
             _BITBUCKET_WORKSPACE | {"repositories": "a,b"},
             {"repositories": ScopeDirection.WIDEN},
         ),
-        # Teams
         (
             DocumentSource.TEAMS,
             {"meeting_organizers": ["a"], "transcript_organizers": ["x"]},
@@ -167,7 +161,6 @@ def test_every_rule_reads_the_config_class_of_its_source() -> None:
             {"meeting_organizers": ["a", "b"]},
             {"meeting_organizers": ScopeDirection.WIDEN},
         ),
-        # Outlook
         (
             DocumentSource.OUTLOOK,
             {"include_calendar": True},
@@ -181,7 +174,6 @@ def test_every_rule_reads_the_config_class_of_its_source() -> None:
             {"calendar_future_days": ScopeDirection.NARROW},
         ),
         (DocumentSource.OUTLOOK, {}, {"calendar_past_days": 400}, {}),
-        # Salesforce
         (
             DocumentSource.SALESFORCE,
             {"requested_objects": ["Account"]},
@@ -209,7 +201,6 @@ def test_every_rule_reads_the_config_class_of_its_source() -> None:
                 "custom_query_config": ScopeDirection.UNKNOWN,
             },
         ),
-        # Zoom
         (
             DocumentSource.ZOOM,
             {},
@@ -228,7 +219,6 @@ def test_every_rule_reads_the_config_class_of_its_source() -> None:
             {},
             {"include_webinars": ScopeDirection.WIDEN},
         ),
-        # Drupal Wiki
         (
             DocumentSource.DRUPAL_WIKI,
             _DRUPAL_SITE,
@@ -247,7 +237,6 @@ def test_every_rule_reads_the_config_class_of_its_source() -> None:
             _DRUPAL_SITE | {"spaces": ["1"]},
             {"spaces": ScopeDirection.WIDEN, "pages": ScopeDirection.NARROW},
         ),
-        # Asana: the team filter applies only without project ids.
         (
             DocumentSource.ASANA,
             _ASANA_WORKSPACE | {"asana_project_ids": "1", "asana_team_id": "a"},
@@ -260,7 +249,6 @@ def test_every_rule_reads_the_config_class_of_its_source() -> None:
             _ASANA_WORKSPACE | {"asana_team_id": "b"},
             {"asana_team_id": ScopeDirection.BOTH},
         ),
-        # Jira: a JQL query replaces the project key.
         (
             DocumentSource.JIRA,
             _JIRA_SITE | {"jql_query": "q", "project_key": "A"},
@@ -273,7 +261,6 @@ def test_every_rule_reads_the_config_class_of_its_source() -> None:
             _JIRA_SITE | {"project_key": "B"},
             {"project_key": ScopeDirection.BOTH},
         ),
-        # ClickUp: a workspace connector sends no container filter.
         (
             DocumentSource.CLICKUP,
             {"connector_ids": ["1"]},
@@ -286,7 +273,6 @@ def test_every_rule_reads_the_config_class_of_its_source() -> None:
             {"connector_type": "list", "connector_ids": ["1", "2"]},
             {"connector_ids": ScopeDirection.WIDEN},
         ),
-        # Notion: a root page is always followed recursively.
         (
             DocumentSource.NOTION,
             {"root_page_id": _NOTION_PAGE_ID, "recursive_index_enabled": False},
@@ -299,11 +285,7 @@ def test_every_rule_reads_the_config_class_of_its_source() -> None:
             {"recursive_index_enabled": True},
             {"recursive_index_enabled": ScopeDirection.WIDEN},
         ),
-        # Outlook matches excluded folder names without case.
-        # Two unbounded values are the same scope.
         (DocumentSource.DISCORD, {"start_date": None}, {"start_date": ""}, {}),
-        # TestRail: 0 and blank are the default limit, and only None or a
-        # blank string fetches every project.
         (
             DocumentSource.TESTRAIL,
             {"max_pages": 100},
@@ -329,7 +311,6 @@ def test_every_rule_reads_the_config_class_of_its_source() -> None:
             {"project_ids": "1"},
             {"project_ids": ScopeDirection.WIDEN},
         ),
-        # HubSpot: None fetches every type, [] none.
         (
             DocumentSource.HUBSPOT,
             {},
@@ -342,7 +323,6 @@ def test_every_rule_reads_the_config_class_of_its_source() -> None:
             {"object_types": ["tickets"]},
             {"object_types": ScopeDirection.WIDEN},
         ),
-        # Xenforo: the crawled URL is not part of document ids.
         (
             DocumentSource.XENFORO,
             {"base_url": "https://a.example.com/threads/1/"},
@@ -401,7 +381,6 @@ def test_github_scoped_backfill_for_added_repositories() -> None:
 
 
 def test_salesforce_scoped_backfill_holds_only_added_types() -> None:
-    # {} resolves to Account, so only Contact is new.
     delta = _scoped_backfill_config(
         DocumentSource.SALESFORCE, {}, {"requested_objects": ["Account", "Contact"]}
     )
@@ -420,7 +399,6 @@ def test_testrail_zero_and_blank_limits_are_none() -> None:
 
 
 def test_rule_direction_blocks_scoped_backfill() -> None:
-    # The default rules would widen meeting_organizers by one item.
     assert (
         _scoped_backfill_config(
             DocumentSource.TEAMS,

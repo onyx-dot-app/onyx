@@ -62,7 +62,6 @@ def test_root_alias_lists_the_my_drive_root(mock_drive: MockDrive) -> None:
     admin = connector.primary_admin_email
     root_id = connector.ops.get_root_folder_id(user_email=admin)
 
-    # A listing with no page limit yields no page token.
     children = [
         child
         for child in connector.ops.list_files(

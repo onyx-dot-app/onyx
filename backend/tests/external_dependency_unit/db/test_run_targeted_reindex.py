@@ -99,7 +99,6 @@ class _StubResolver(Resolver):
         del errors, include_permissions
         yield from self._yields
 
-    # Required by BaseConnector but not exercised by the processor.
     def load_credentials(self, credentials: dict[str, Any]) -> dict[str, Any] | None:
         del credentials
         return None
@@ -304,7 +303,6 @@ def test_doc_never_yielded_is_marked_failed(
             TargetSpec(cc_pair_id=cc_pair.id, document_id="d2"),
         ],
     )
-    # Stub yields only d1.
     stub = _StubResolver(yields=[_doc("d1")])
     fake_pipeline_result = MagicMock(
         failures=[], total_docs=1, new_docs=1, total_chunks=1
@@ -369,14 +367,12 @@ def test_targets_to_connector_failures_rehydrates_error_context(
         for f in failures
         if f.failed_document is not None
     }
-    # Failure-derived target carries the original error's link + message.
     rehydrated = by_doc["from-error"]
     assert rehydrated.failure_message == "403 forbidden"
     assert (
         rehydrated.failed_document is not None
         and rehydrated.failed_document.document_link == "https://example/x"
     )
-    # Arbitrary target gets a synthesized message; no link.
     synth = by_doc["arbitrary"]
     assert "Targeted reindex requested by admin" in synth.failure_message
     assert (
@@ -547,7 +543,6 @@ def test_targets_to_connector_failures_hints_the_error_readers_first(
         assert [
             f.failed_document.reader_hints for f in hinted if f.failed_document
         ] == [["lister@example.com", "viewer@example.com", "owner@example.com"]]
-        # A failure filed from these keeps the saved readers.
         assert [
             f.failed_document.reader_hints for f in unhinted if f.failed_document
         ] == [["lister@example.com", "viewer@example.com"]]
@@ -748,7 +743,5 @@ def test_a_pipeline_error_during_progress_fails_the_pair(
             raise RuntimeError("index write failed")
         return MagicMock(failures=[], total_docs=1, new_docs=1, total_chunks=1)
 
-    # Only the progress report's batch fails, so only that error can fail
-    # the pair.
     with pytest.raises(RuntimeError, match="index write failed"):
         _patched_run(stub, pipeline, target_rows, attempts, cc_pair, db_session)

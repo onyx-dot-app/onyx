@@ -38,11 +38,8 @@ def _configured(values: list[str] | None) -> list[str]:
     return [value.strip() for value in values or [] if value and value.strip()]
 
 
-# Zoom caps a recordings listing at 30 days per request. A quiet host may have
-# nothing in the latest window, so a few earlier ones are tried before giving up.
 _SAMPLE_WINDOW_DAYS = 30
 _SAMPLE_WINDOWS = 3
-# An occurrence need not have been recorded, so several are tried in turn.
 _SAMPLE_CANDIDATES = 5
 
 
@@ -118,7 +115,6 @@ def probe_recording_access_scopes(client: ZoomClient, sample: ProbeSample) -> No
         _probe(
             f"the share settings of {uuid}", lambda: client.get_recording_settings(uuid)
         )
-        # One registrant is enough to see the scope; the list could run to pages.
         _probe(
             f"the registered viewers of {uuid}",
             lambda: client.list_recording_registrants(
@@ -131,7 +127,6 @@ def probe_recording_access_scopes(client: ZoomClient, sample: ProbeSample) -> No
         (u.id for u in (page.users if page else []) if u.id), None
     )
     if user_id is not None:
-        # A recording's owner is looked up one at a time, behind its own scope.
         _probe(f"user {user_id}", partial(client.get_user, user_id))
         _probe(
             f"the sign-in rules of user {user_id}",
@@ -164,8 +159,6 @@ def probe_zoom(
         )
         occurrence_uuids += [o.uuid for o in occurrences or []]
     if webinar_ids:
-        # Runs even when a meeting already gave a sample, because this call is
-        # also what finds a missing Webinar add-on.
         first_webinar = webinar_ids[0]
         occurrences = _probe(
             f"webinar {first_webinar}",
@@ -203,8 +196,6 @@ def probe_zoom(
                 break
             window_end = window_start
 
-    # A recording listing only returns sessions that have one, so those go
-    # first. An occurrence may have no recording at all.
     entry = _probe_transcript_scope(client, recording_uuids + occurrence_uuids)
     if entry is None:
         return ProbeSample(recording_uuid=None, user_id=sample_user)

@@ -53,7 +53,7 @@ CUSTOM_MODEL_OVERRIDES: dict[str, dict[str, Any]] = {
 }
 
 
-@lru_cache(maxsize=1)  # the copy.deepcopy is expensive, so we cache the result
+@lru_cache(maxsize=1)
 def get_model_map() -> dict:
     """The catalog rendered in the legacy model-map shape. Provider-scoped
     keys ({provider}/{model}) plus bare model keys, extras, and enrichments
@@ -66,12 +66,6 @@ def get_model_map() -> dict:
             continue
         starting_map[model_name] = copy.deepcopy(model_metadata)
 
-    # NOTE: outside of the explicit CUSTOM_MODEL_OVERRIDES, we avoid
-    # hard-coding additional models here. Ollama, for example, allows the
-    # user to specify their desired max context window, and it's unlikely
-    # to be standard across users even for the same model (it heavily
-    # depends on their hardware). For those cases, we rely on
-    # GEN_AI_MODEL_FALLBACK_MAX_TOKENS to cover this.
     return starting_map
 
 
@@ -82,7 +76,6 @@ def model_requires_auto_tool_choice(model_names: Sequence[str]) -> bool:
     )
 
 
-# Bedrock Converse has no "none" tool choice, and Ollama has no tool choice.
 PROVIDERS_WITHOUT_NONE_TOOL_CHOICE = frozenset(
     {
         LlmProviderNames.BEDROCK,
@@ -140,20 +133,12 @@ def find_model_obj(
     model_names = [
         model_name,
         _strip_extra_provider_from_model_name(model_name),
-        # Remove leading extra provider. Usually for cases where user has a
-        # customer model proxy which appends another prefix
-        # remove :XXXX from the end, if present. Needed for ollama.
         _strip_colon_from_model_name(model_name),
         _strip_colon_from_model_name(stripped_model_name),
     ]
 
-    # Filter out None values and deduplicate model names
     filtered_model_names = [name for name in model_names if name]
 
-    # Remote first: the provider's catalog file on main is fresher than the
-    # release-frozen vendored copy. On a hit, stamp it into the map — additive
-    # only, so a later remote failure falls back to vendored, never to a
-    # stale remote copy.
     from onyx.llm.model_catalog import find_remote_model_obj
 
     remote: dict[str, Any] | None = find_remote_model_obj(
@@ -165,14 +150,11 @@ def find_model_obj(
             model_map.setdefault(name, remote)
         return remote
 
-    # Vendored floor: offline/air-gapped or the model isn't in remote's file.
-    # First try all model names with provider prefix
     for model_name in filtered_model_names:
         model_obj = model_map.get(f"{provider}/{model_name}")
         if model_obj and not (chat_only and not _is_chat_entry(model_obj)):
             return model_obj
 
-    # Then try all model names without provider prefix
     for model_name in filtered_model_names:
         model_obj = model_map.get(model_name)
         if model_obj and not (chat_only and not _is_chat_entry(model_obj)):
@@ -181,8 +163,6 @@ def find_model_obj(
     return None
 
 
-# litellm modes that are chat-shaped for token-budget purposes; mirrors the
-# sync script's classification (image/embedding/audio modes stay excluded).
 def _is_chat_entry(model_obj: dict) -> bool:
     """Budget lookups must not land on non-chat entries — a bare-name scan can
     resolve e.g. a custom deployment named like an image/embedding model."""
@@ -196,7 +176,6 @@ def llm_max_input_tokens(
 ) -> int:
     """Best effort attempt to get the max input tokens for the LLM."""
     if GEN_AI_MAX_TOKENS:
-        # This is an override, so always return this
         logger.info("Using override GEN_AI_MAX_TOKENS: %s", GEN_AI_MAX_TOKENS)
         return GEN_AI_MAX_TOKENS
 
@@ -252,7 +231,6 @@ def get_llm_max_output_tokens(
     if max_output_tokens is not None:
         return max_output_tokens
 
-    # Fallback to a fraction of max_tokens if max_output_tokens is not specified
     max_tokens = model_obj.get("max_tokens")
     if max_tokens is not None:
         return int(max_tokens * 0.1)
@@ -301,17 +279,12 @@ def get_bedrock_token_limit(model_id: str) -> int:
     """
     model_id_lower = model_id.lower()
 
-    # 1. Try to parse context length from model ID suffix
-    # Format: "model-name:version:NNNk" where NNN is the context length in thousands
-    # Examples: ":200k", ":128k", ":1000k", ":8k", ":4k"
     context_match = re.search(r":(\d+)k\b", model_id_lower)
     if context_match:
         return int(context_match.group(1)) * 1000
 
-    # 2. Check the model catalog
     try:
         model_map = get_model_map()
-        # Try with bedrock/ prefix first, then without
         for key in [f"bedrock/{model_id}", model_id]:
             if key in model_map:
                 model_info = model_map[key]
@@ -322,16 +295,14 @@ def get_bedrock_token_limit(model_id: str) -> int:
                 if max_tokens is not None:
                     return max_tokens
     except Exception:
-        pass  # Fall through to mapping
+        pass
 
-    # 3. Try our hardcoded mapping (longest match first)
     for pattern, limit in sorted(
         BEDROCK_MODEL_TOKEN_LIMITS.items(), key=lambda x: -len(x[0])
     ):
         if pattern in model_id_lower:
             return limit
 
-    # 4. Default fallback
     return GEN_AI_MODEL_FALLBACK_MAX_TOKENS
 
 
@@ -348,7 +319,6 @@ def catalog_model_supports_image_input(model_name: str, model_provider: str) -> 
                 model_name,
             )
             return False
-        # The or False here is because sometimes the dict contains the key but the value is None
         return model_obj.get("supports_vision", False) or False
     except Exception:
         logger.exception(
@@ -365,8 +335,6 @@ _REASONING_PROBE_FAILURE_TTL_SECONDS = 300
 # float = failure placeholder that re-probes once the TTL passes
 _SUPPORTS_REASONING_PROBE_CACHE: dict[str, tuple[bool, float | None]] = {}
 
-# per-(tenant, model) locks so concurrent cold misses probe once; a single
-# shared lock would serialize unrelated models behind one slow host
 _REASONING_PROBE_LOCKS: dict[str, threading.Lock] = {}
 _REASONING_PROBE_LOCKS_GUARD = threading.Lock()
 
@@ -439,7 +407,6 @@ def model_is_reasoning_model(model_name: str, model_provider: str) -> bool:
                 model_provider,
             )
 
-        # Fallback for newer models missing from the local model map
         full_model_name = (
             f"{model_provider}/{model_name}"
             if model_provider not in model_name
@@ -454,11 +421,6 @@ def model_is_reasoning_model(model_name: str, model_provider: str) -> bool:
         return False
 
 
-# OpenAI models that reject the reasoning-effort parameter on every API surface
-# (chat completions and responses alike) — only their default effort works.
-# Explicit list rather than a registry lookup: LiteLLM's Azure config wrongly
-# claims support for these, and its OpenAI answer is an accident of the models
-# missing from the registry.
 _OPENAI_MODELS_REJECTING_REASONING_EFFORT = ("o1-mini", "o1-preview")
 
 
@@ -491,8 +453,6 @@ def openai_model_supports_reasoning_none(model_name: str) -> bool:
         return False
 
 
-# Providers that reach OpenAI models over OpenAI's own API shapes: a registry
-# model takes the responses bridge there, anything else chat completions.
 OPENAI_API_PROVIDERS = frozenset(
     {LlmProviderNames.OPENAI, LlmProviderNames.LITELLM_PROXY, LlmProviderNames.AZURE}
 )
@@ -522,8 +482,6 @@ def is_true_openai_model(model_provider: str, model_name: str) -> bool:
         return model_map[model_name].get("litellm_provider") == LlmProviderNames.OPENAI
 
     try:
-        # Check if any model exists in the catalog under the openai provider.
-        # If it's registered as "openai/model-name", it's a real OpenAI model
         if f"{LlmProviderNames.OPENAI}/{model_name}" in model_map:
             return True
 
@@ -576,9 +534,6 @@ def openai_chat_variant_rejects_reasoning(model_name: str) -> bool:
     return "-chat" in model_name and is_openai_registry_model_name(model_name)
 
 
-# GPT-5.4+ refuse function tools over chat completions unless reasoning_effort
-# is explicitly "none", and omitting it fails the same way. gpt-5.2 and earlier
-# accept tools with reasoning. Version-gated so new releases need no code change.
 _OPENAI_CHAT_TOOLS_REQUIRE_REASONING_NONE_MIN_VERSION = (5, 4)
 
 # Tolerates vendor prefixes ("openai.gpt-5.6-sol") and alias suffixes
@@ -610,35 +565,17 @@ def openai_chat_tools_require_reasoning_none(model_name: str) -> bool:
     )
 
 
-# ---------------------------------------------------------------------------
-# Reasoning effort
-# ---------------------------------------------------------------------------
-
-# Named tiers spanning Claude's naming schemes, including the Claude 5 line whose
-# version digit can precede or follow the tier ("claude-sonnet-5" vs
-# "claude-5-sonnet").
 _ANTHROPIC_MODEL_TIERS = ("opus", "sonnet", "haiku", "fable", "mythos")
 _ANTHROPIC_VERSION_PATTERN = r"\d+(?:[.-]\d+)?"
 
-# Claude Opus 4.7+ (and later releases by version) requires adaptive thinking
-# and rejects a non-default temperature with a 400. Version-gated, not listed,
-# so new releases need no code change. LiteLLM's drop_params can't help here.
 _ANTHROPIC_ADAPTIVE_THINKING_MIN_VERSION = (4, 7)
 
-# Extended thinking landed in Claude 3.7. Parsing the version off the name
-# keeps aliased deployments (gateways, custom model names) reasoning even when
-# the litellm registry doesn't recognize the string.
 _ANTHROPIC_THINKING_MIN_VERSION = (3, 7)
 
-# Tiers that always think. They answer thinking.type=disabled with a 400, so
-# "off" is not a level they can be asked for.
 _ANTHROPIC_ALWAYS_THINKING_TIERS = ("fable", "mythos")
 
-# Opus from 5.5 rejects disabled and between_tools alike.
 _ANTHROPIC_OPUS_ALWAYS_THINKING_MIN_VERSION = (5, 5)
 
-# Sonnet from 5.5 also rejects thinking.type=disabled, but it has its own off
-# level: thinking.type=between_tools stops up-front thinking.
 _ANTHROPIC_SONNET_BETWEEN_TOOLS_MIN_VERSION = (5, 5)
 
 
@@ -648,10 +585,7 @@ def _normalize_anthropic_name(model_name: str) -> str | None:
     name = model_name.lower()
     if "claude" not in name:
         return None
-    # Drop any provider prefix (e.g. "anthropic/", "bedrock/anthropic.").
     name = name[name.index("claude") :]
-    # Drop date/snapshot suffixes ("@20260101", "-20241022") so their digits
-    # can't be mistaken for a version.
     return re.sub(r"\d{6,}", "", name.split("@")[0])
 
 
@@ -683,7 +617,6 @@ def parse_anthropic_model_version(model_name: str) -> tuple[int, int] | None:
 
     tier = _anthropic_tier(model_name)
     if tier is not None:
-        # The version can sit on either side of the tier depending on scheme.
         match = re.search(
             rf"{tier}[.-]?({_ANTHROPIC_VERSION_PATTERN})", name
         ) or re.search(rf"({_ANTHROPIC_VERSION_PATTERN})[.-]?{tier}", name)
@@ -795,14 +728,9 @@ def model_identity_names(model_name: str, deployment_name: str | None) -> list[s
 class ReasoningParamStyle(str, Enum):
     """The shape of the reasoning parameters a model accepts."""
 
-    # reasoning={"effort": ..., "summary": "auto"} — OpenAI's own wire format,
-    # and the one OpenAI-shaped gateways translate from.
     OPENAI = "openai"
-    # thinking={"type": "adaptive"} + output_config={"effort": ...}
     ANTHROPIC_ADAPTIVE = "anthropic_adaptive"
-    # thinking={"type": "enabled", "budget_tokens": ...}
     ANTHROPIC_BUDGET = "anthropic_budget"
-    # reasoning_effort=..., mapped per provider by LiteLLM.
     LITELLM_EFFORT = "litellm_effort"
 
 
@@ -840,9 +768,6 @@ def resolve_reasoning_param_style(
     return ReasoningParamStyle.LITELLM_EFFORT
 
 
-# Styles that carry XHIGH to the provider. Elsewhere it's indistinct from HIGH:
-# LiteLLM's per-provider mappings reject or silently drop it, and Anthropic's
-# legacy budget for XHIGH equals HIGH's.
 _XHIGH_REASONING_STYLES = frozenset(
     {ReasoningParamStyle.OPENAI, ReasoningParamStyle.ANTHROPIC_ADAPTIVE}
 )
@@ -875,8 +800,6 @@ def supported_reasoning_efforts(
         return []
 
     style = resolve_reasoning_param_style(model_provider, model_names, api_surface)
-    # A model that always thinks honors no off on any route, gateway included,
-    # so offering the level would promise a saving that never arrives.
     always_thinking = anthropic_identity_is_always_thinking(model_names) or any(
         gemini_lowest_thinking_level_is_low(name) for name in model_names
     )
@@ -893,11 +816,8 @@ def model_needs_formatting_reenabled(
     # See https://simonwillison.net/tags/markdown/ for context on why this is needed
     # for OpenAI reasoning models to have correct markdown generation
 
-    # Models that need formatting re-enabled
     model_names = ["gpt-5.1", "gpt-5", "o3", "o1"]
 
-    # Pattern matches if any of these model names appear with word boundaries
-    # Word boundaries include: start/end of string, space, hyphen, or forward slash
     pattern = (
         r"(?:^|[\s\-/])("
         + "|".join(re.escape(name) for name in model_names)

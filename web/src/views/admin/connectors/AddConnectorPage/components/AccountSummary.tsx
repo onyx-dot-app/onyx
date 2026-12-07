@@ -22,15 +22,12 @@ interface AccountSummaryProps {
 export function AccountSummary({ draft, sourceName }: AccountSummaryProps) {
   const t = useTranslations("admin.connectorsList.add");
   const { user } = useUser();
-  // Named like a saved account: its display name, else its creator (the
-  // current user).
   const title: string =
     draft.sharing.name ??
     user?.email ??
     t("newAccountButton.label", { source: sourceName });
 
   return (
-    // The action sits level with the title line.
     <Section
       flexDirection="row"
       alignItems="start"
@@ -46,7 +43,6 @@ export function AccountSummary({ draft, sourceName }: AccountSummaryProps) {
           suffix={t("accountSummary.newAccountSuffix")}
         />
       </Section>
-      {/* Repeats its card's own action, so it leaves the tab order. */}
       <Button prominence="tertiary" rightIcon={SvgUserEdit} tabIndex={-1}>
         {t("accountSummary.editButton.label")}
       </Button>

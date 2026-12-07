@@ -12,35 +12,23 @@ class PermissionType(str, Enum):
 
 
 class GoogleDrivePermissionDetails(BaseModel):
-    # this is "file", "member", etc.
-    # different from the `type` field within `GoogleDrivePermission`
-    # Sometimes can be not, although not sure why...
     permission_type: str | None
-    # this is "reader", "writer", "owner", etc.
     role: str
-    # this is the id of the parent permission
     inherited_from: str | None
 
 
 class GoogleDrivePermission(BaseModel):
     id: str
-    # groups are also represented as email addresses within Drive
-    # will be None for domain/global permissions
     email_address: str | None
     type: PermissionType
-    domain: str | None  # only applies to domain permissions
+    domain: str | None
     permission_details: GoogleDrivePermissionDetails | None
-    # Whether this permission makes the file discoverable in search
-    # False means "anyone with the link" (not searchable/discoverable)
-    # Only applicable for domain/anyone permission types
     allow_file_discovery: bool | None
 
     @classmethod
     def from_drive_permission(
         cls, drive_permission: dict[str, Any]
     ) -> "GoogleDrivePermission":
-        # we seem to only get details for permissions that are inherited
-        # we can get multiple details if a permission is inherited from multiple
         permission_details_list = drive_permission.get("permissionDetails", [])
         permission_details: dict[str, Any] | None = (
             permission_details_list[0] if permission_details_list else None

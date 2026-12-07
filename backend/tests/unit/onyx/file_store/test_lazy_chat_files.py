@@ -100,9 +100,6 @@ class TestLazyShimContract:
         gate = threading.Event()
 
         def slow_loader() -> bytes:
-            # Gate guarantees both threads observe _lazy_content_materialized
-            # is False before the first writer completes — without the lock,
-            # both would enter the load path.
             gate.wait()
             call_count["n"] += 1
             return b"once"
@@ -125,7 +122,6 @@ class TestLazyShimContract:
         t2 = threading.Thread(target=reader)
         t1.start()
         t2.start()
-        # Let both threads enter __getattribute__ and contend on the lock.
         gate.set()
         t1.join()
         t2.join()

@@ -30,8 +30,6 @@ from onyx.server.middleware.api_prefix import strip_api_prefix
 from shared_configs.configs import MULTI_TENANT, POSTGRES_DEFAULT_SCHEMA
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 
-# Unauthenticated, non-tenant-scoped endpoints (LB/Prometheus probes, API docs),
-# so tenant resolution is skipped for them.
 TENANT_RESOLUTION_SKIP_PATHS = frozenset(
     {
         "/health",
@@ -74,28 +72,14 @@ def tenant_id_middleware(app: ASGIApp, logger: logging.LoggerAdapter) -> ASGIApp
                 tenant_id = POSTGRES_DEFAULT_SCHEMA
             token = CURRENT_TENANT_ID_CONTEXTVAR.set(tenant_id)
 
-            # Block tenants whose subscription has lapsed (`application_status =
-            # GATED_ACCESS` in the cloud control plane → `gated_tenants` Redis
-            # set) from reaching anything outside the resubscribe surface. The
-            # frontend ProductGatingWrapper only swaps UI; direct API callers
-            # (bots with stored auth, PATs, scripts) used to walk past it and
-            # keep burning the cloud LLM key. Skip the lookup for the default
-            # schema (unauthenticated requests) — it is never in the gated set
-            # and the round-trip is wasted. Allowlist is the cloud-only
-            # `MULTI_TENANT_GATING_ALLOWED_PREFIXES` (auth, /me, /settings,
-            # billing endpoints) — see that constant for the exact surface.
             if (
                 MULTI_TENANT
                 and tenant_id != POSTGRES_DEFAULT_SCHEMA
                 and not _is_path_allowed(request.url.path)
             ):
                 try:
-                    # `is_tenant_gated` uses the sync Redis client; offload so
-                    # the SISMEMBER round-trip does not block the event loop.
                     gated = await asyncio.to_thread(is_tenant_gated, tenant_id)
                 except Exception:
-                    # Fail open on Redis errors — don't lock paying tenants out
-                    # because of cache connectivity issues.
                     logger.warning(
                         "[tenant_tracking] is_tenant_gated check failed; allowing request"
                     )
@@ -157,15 +141,11 @@ async def _get_tenant_id_from_request(
     if mcp_tenant is not None:
         return mcp_tenant
 
-    # Check for API key or PAT in Authorization header
     tenant_id = extract_tenant_from_auth_header(request)
     if tenant_id is not None:
         return tenant_id
 
     try:
-        # Look up the session token data in Redis. Web clients send it as the
-        # `fastapiusersauth` cookie; mobile clients send the same opaque token as
-        # an Authorization: Bearer header and carry no cookie.
         token_data = await retrieve_auth_token_data_from_redis(request)
         if token_data is None:
             token_data = await retrieve_auth_token_data_from_bearer(request)
@@ -184,7 +164,6 @@ async def _get_tenant_id_from_request(
             if tenant_id and not is_valid_schema_name(tenant_id):
                 raise OnyxError(OnyxErrorCode.BAD_REQUEST, "Invalid tenant ID format")
 
-        # Check for anonymous user cookie
         anonymous_user_cookie = request.cookies.get(ANONYMOUS_USER_COOKIE_NAME)
         if anonymous_user_cookie:
             try:
@@ -204,15 +183,11 @@ async def _get_tenant_id_from_request(
 
             except Exception as e:
                 logger.error("Error decoding anonymous user cookie: %s", str(e))
-                # Continue and attempt to authenticate
 
         logger.debug(
             "Token data not found or expired in Redis, defaulting to POSTGRES_DEFAULT_SCHEMA"
         )
 
-        # Return POSTGRES_DEFAULT_SCHEMA, so non-authenticated requests are sent to the default schema
-        # The CURRENT_TENANT_ID_CONTEXTVAR is initialized with POSTGRES_DEFAULT_SCHEMA,
-        # so we maintain consistency by returning it here when no valid tenant is found.
         return POSTGRES_DEFAULT_SCHEMA
 
     except OnyxError:
@@ -222,7 +197,5 @@ async def _get_tenant_id_from_request(
         raise OnyxError(OnyxErrorCode.INTERNAL_ERROR, "Internal server error")
 
     finally:
-        # Don't `return` while an exception is propagating — it would swallow it
-        # and fall back to the wrong tenant. Fall back only on the normal path.
         if sys.exc_info()[0] is None:
             return tenant_id or POSTGRES_DEFAULT_SCHEMA  # noqa: B012

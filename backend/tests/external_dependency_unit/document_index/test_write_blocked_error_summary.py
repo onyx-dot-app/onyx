@@ -31,7 +31,6 @@ from tests.external_dependency_unit.document_index.conftest import (
 
 _WRITE_BLOCK_SETTING = "index.blocks.write"
 _CHUNKS_PER_DOC = 50
-# Each per-chunk entry in the raw body is ~250 chars, so 50 chunks would be >10k.
 _MAX_MESSAGE_CHARS = 1_000
 _TENANT_STATE = TenantState(
     tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE, multitenant=False
@@ -126,7 +125,6 @@ def test_vector_db_write_fails_batch_once_with_compact_failures(
             tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
         )
 
-    # One batch call; the per-document retry would add one call per document.
     assert index_spy.call_count == 1
     assert records == []
     assert [f.failed_document.document_id for f in failures if f.failed_document] == (

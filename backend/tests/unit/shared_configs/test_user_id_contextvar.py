@@ -35,7 +35,6 @@ def test_get_current_user_id_returns_set_value() -> None:
 
 
 def test_get_current_user_id_none_when_unset() -> None:
-    # Background-worker case: no request context populated the var.
     assert get_current_user_id() is None
 
 
@@ -58,8 +57,6 @@ def _authenticated_app(user_id: Any | None) -> FastAPI:
         return None
 
     class _FakeSession:
-        # optional_user checks for an open transaction before its early
-        # connection release; report none so no commit is attempted.
         def in_transaction(self) -> bool:
             return False
 

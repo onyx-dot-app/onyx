@@ -50,7 +50,6 @@ class IndexingCoordination:
         db_session: Session,
         cc_pair_id: int,
         search_settings_id: int,
-        # None creates the attempt without its docfetching task, to send later.
         celery_task_id: str | None,
         from_beginning: bool = False,
         backfill: BackfillSpec | None = None,
@@ -63,11 +62,6 @@ class IndexingCoordination:
         and transactions to prevent duplicate attempts.
         """
         try:
-            # Check for existing active full-run attempts (the "fence" check).
-            # Targeted reindex attempts are allowed to overlap with a full crawl
-            # by design (per-document write locks keep their writes apart while
-            # the locks are held), so they're excluded here. A backfill runs
-            # the connector like a full run, so it fences and is fenced.
             existing_attempt = db_session.execute(
                 select(IndexAttempt)
                 .where(
@@ -90,7 +84,6 @@ class IndexingCoordination:
                 )
                 return None
 
-            # Create new index attempt (this is setting the "fence")
             attempt_id = create_index_attempt(
                 connector_credential_pair_id=cc_pair_id,
                 search_settings_id=search_settings_id,
@@ -194,10 +187,9 @@ class IndexingCoordination:
             attempt = db_session.execute(
                 select(IndexAttempt)
                 .where(IndexAttempt.id == index_attempt_id)
-                .with_for_update()  # Same pattern as existing update_docs_indexed
+                .with_for_update()
             ).scalar_one()
 
-            # Existing document count updates
             attempt.total_docs_indexed = (
                 attempt.total_docs_indexed or 0
             ) + total_docs_indexed
@@ -205,7 +197,6 @@ class IndexingCoordination:
                 attempt.new_docs_indexed or 0
             ) + new_docs_indexed
 
-            # New coordination updates
             attempt.completed_batches = (attempt.completed_batches or 0) + 1
             attempt.total_chunks = (attempt.total_chunks or 0) + total_chunks
 
@@ -454,9 +445,6 @@ class IndexingCoordination:
         ).one_or_none()
         if row is None:
             return StubBatchProgress()
-        # A batch is stored only when stubs are left after the unchanged
-        # ones are dropped, so the stored documents are the ones that this
-        # attempt listed and did not drop.
         return StubBatchProgress(
             stored=row[0], converted=row[1], stored_documents=row[2]
         )
@@ -515,8 +503,6 @@ class IndexingCoordination:
         The actual orphan detection requires checking with Celery, which should be
         done by the caller.
         """
-        # Find attempts that are active and have task IDs
-        # The caller needs to check each one with Celery to confirm orphaned status
         active_attempts = (
             db_session.execute(
                 select(IndexAttempt).where(
@@ -524,7 +510,6 @@ class IndexingCoordination:
                         [IndexingStatus.NOT_STARTED, IndexingStatus.IN_PROGRESS]
                     ),
                     IndexAttempt.celery_task_id.isnot(None),
-                    # The targeted reindex stale-job sweep owns synthetic attempts.
                     IndexAttempt.targeted_reindex_job_id.is_(None),
                 )
             )

@@ -170,14 +170,13 @@ describe("useDraft", () => {
       { initialProps: { key: keyA } }
     );
 
-    loadedHistory.length = 0; // ignore mount
+    loadedHistory.length = 0;
     rerender({ key: keyB });
 
     expect(loadedHistory).toContain(false);
     expect(loadedHistory[loadedHistory.length - 1]).toBe(true);
   });
 
-  // Mirrors AppInputBar's loaded-edge save gating across a key flip.
   it("still persists after a key change under loaded-edge save gating", () => {
     const keyA = draftKey("chat", "new");
     const keyB = draftKey("chat", "123");

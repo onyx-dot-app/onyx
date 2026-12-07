@@ -123,7 +123,6 @@ def get_sync_attempt_errors_for_cc_pair(
         query=query,
     )
     if order is IndexAttemptErrorOrder.STATE:
-        # Open rows first, then rows resolved without retry, the only closure.
         stmt = stmt.order_by(case((sync_attempt_error_is_open(), 0), else_=1))
     stmt = (
         stmt.order_by(SyncAttemptError.time_created.desc(), SyncAttemptError.id.desc())

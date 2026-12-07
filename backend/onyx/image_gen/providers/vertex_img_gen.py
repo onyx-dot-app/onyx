@@ -31,7 +31,6 @@ VERTEX_SCOPES = ["https://www.googleapis.com/auth/cloud-platform"]
 
 
 class VertexCredentials(BaseModel):
-    # None when authenticating via Workload Identity (ambient GKE credentials).
     vertex_credentials: str | None
     vertex_location: str
     project_id: str
@@ -76,7 +75,6 @@ class VertexImageGenerationProvider(ImageGenerationProvider):
 
     @property
     def max_reference_images(self) -> int:
-        # Gemini image editing supports up to 14 input images.
         return 14
 
     def generate_image(
@@ -100,8 +98,6 @@ class VertexImageGenerationProvider(ImageGenerationProvider):
 
         from litellm import image_generation
 
-        # In Workload Identity mode, omit vertex_credentials so LiteLLM falls back
-        # to google.auth.default() (the GKE metadata server / ambient credentials).
         if not self._use_workload_identity and self._vertex_credentials is not None:
             kwargs["vertex_credentials"] = self._vertex_credentials
 
@@ -139,7 +135,6 @@ class VertexImageGenerationProvider(ImageGenerationProvider):
         if self._use_workload_identity:
             import google.auth
 
-            # Ambient GKE credentials (pod's bound GCP service account).
             credentials, _ = google.auth.default(scopes=VERTEX_SCOPES)
         else:
             from google.oauth2 import service_account
@@ -241,7 +236,6 @@ def _parse_to_vertex_credentials(
     if not custom_config:
         raise ImageProviderCredentialsError("Custom config is required")
 
-    # Same default as Vertex chat: the latest Gemini models only serve "global".
     vertex_location = custom_config.get(VERTEX_LOCATION_KWARG) or "global"
 
     # Missing auth method is treated as service_account_json for backwards

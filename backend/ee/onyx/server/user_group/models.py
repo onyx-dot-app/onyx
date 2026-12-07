@@ -50,24 +50,18 @@ class UserGroupMemberCounts(NamedTuple):
 class UserGroup(BaseModel):
     id: int
     name: str
-    # Empty when the list endpoint is called with include_users=false.
     users: list[UserGroupMember]
     member_count: int
     active_member_count: int
     manager_ids: list[str]
     cc_pairs: list[ConnectorCredentialPairDescriptor]
-    # The group's role on each pair in cc_pairs.
     managed_cc_pairs: list[ManagedCCPairEntry]
     document_sets: list[DocumentSet]
     personas: list[PersonaSnapshot]
     is_up_to_date: bool
     is_up_for_deletion: bool
     is_default: bool
-    # Members may start incognito chats when availability is groups-only.
     incognito_enabled: bool
-    # Per-action affordance map ({"manage": true, ...}) the client reads to show/hide
-    # controls. Empty default = every action denied (missing key is false), so it fails
-    # closed. Only the list-groups endpoint fills it in; the mutation routes leave it empty.
     permissions: dict[str, bool] = Field(default_factory=dict)
 
     @classmethod
@@ -175,11 +169,6 @@ class UserGroupCreate(BaseModel):
 
 class UserGroupUpdate(BaseModel):
     user_ids: list[UUID]
-    # None leaves the connector links alone. Without it, changing a roster meant
-    # reading every linked cc-pair back and resending it, so a link added in
-    # between was reverted. add_users_to_user_group already preserves them.
-    # Legacy combined field: a newly attached pair gets an EDITOR manage row
-    # and, when PRIVATE, data access. /managed-cc-pairs sets roles only.
     cc_pair_ids: list[int] | None = None
 
 

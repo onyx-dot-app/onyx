@@ -1,6 +1,3 @@
-// Web's ExpandableTextDisplay modal, on the shared bottom-sheet shell. Download is dropped (no
-// mobile analog for a .txt download); Copy is labelled rather than icon-only because mobile has no
-// tooltip to explain a bare glyph.
 import * as Clipboard from "expo-clipboard";
 import { ScrollView, useWindowDimensions, View } from "react-native";
 
@@ -11,15 +8,11 @@ import { Sheet } from "@/components/ui/sheet";
 import { Text } from "@/components/ui/text";
 import { toast } from "@/hooks/useToast";
 
-// Reasoning is long-form prose, so the body takes most of the screen — unlike 9a's Sources sheet,
-// which wraps a short list. Capping the body (not the sheet) keeps a short reasoning sheet
-// shrink-wrapped instead of stretching to a fixed height.
 const BODY_MAX_SCREEN_FRACTION = 0.7;
 
 export interface ReasoningTextSheetProps {
   visible: boolean;
   onClose: () => void;
-  // Full reasoning, heading included — the window above shows it with the heading lifted out.
   content: string;
 }
 

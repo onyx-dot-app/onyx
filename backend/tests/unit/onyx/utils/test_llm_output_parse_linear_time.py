@@ -20,15 +20,9 @@ from onyx.utils.text_processing import (
     parse_llm_json_response,
 )
 
-# Each adversarial case runs at n and _GROWTH x n. Linear code grows about
-# _GROWTH times; the old quadratic and cubic scans grew 64x to 512x. Comparing
-# growth instead of wall time keeps the tests stable on slow, shared runners.
 _GROWTH = 8
 _MAX_GROWTH_RATIO = 32.0
-# Below this, the large run is too fast for any quadratic regression to matter.
 _NOISE_FLOOR_SECONDS = 0.01
-# Stall guard per call. SIGALRM interrupts a stalled parser (sre and the
-# Python loop both check signals), so a regression fails instead of hanging.
 _STALL_SECONDS = 10.0
 _ROUNDS = 3
 
@@ -45,8 +39,6 @@ def _timed(fn: Callable[[], Any]) -> float:
     def _on_timeout(_signum: int, _frame: FrameType | None) -> None:
         raise TimeoutError(f"took more than {_STALL_SECONDS}s")
 
-    # GC passes over the parsed objects grow with the heap, not with the
-    # parser's own work, so they are kept out of the measurement.
     gc.collect()
     gc.disable()
     previous_handler = signal.signal(signal.SIGALRM, _on_timeout)
@@ -66,8 +58,6 @@ def _assert_linear(parse: Callable[[str], Any], build: Callable[[int], str]) -> 
     small_input = build(1)
     large_input = build(_GROWTH)
     small = large = float("inf")
-    # Interleaved rounds, best of each, so one slow moment on a shared
-    # runner does not decide the result.
     for _ in range(_ROUNDS):
         small = min(small, _timed(lambda: parse(small_input)))
         large = min(large, _timed(lambda: parse(large_input)))
@@ -83,7 +73,6 @@ def _recover(text: str) -> Any:
     return extract_tool_calls_from_response_text(text, _TOOLS)
 
 
-# Each builder takes a scale factor; scale 1 is the small input.
 @pytest.mark.parametrize(
     "build",
     [

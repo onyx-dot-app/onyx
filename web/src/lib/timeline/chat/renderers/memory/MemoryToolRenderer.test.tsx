@@ -34,7 +34,6 @@ function call(end: End): MemoryToolPacket[] {
   return packets;
 }
 
-// The step's row, as the timeline composes it for a step with that status.
 function renderRow(packets: MemoryToolPacket[], status: TimelineEntryStatus) {
   render(
     <MemoryToolRenderer
@@ -59,10 +58,8 @@ function renderRow(packets: MemoryToolPacket[], status: TimelineEntryStatus) {
 
 test.each<{ end: End; title: string }>([
   { end: "running", title: "Updating memory..." },
-  // The step's tag tells an add from an update.
   { end: "add", title: "Updated memory" },
   { end: "update", title: "Updated memory" },
-  // Rejected (an incognito chat, a failed write) or stopped: nothing saved.
   { end: "ended", title: "Memory not updated" },
   { end: "error", title: "Could not update memory" },
 ])("a $end memory call is titled $title", ({ end, title }) => {

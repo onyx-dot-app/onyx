@@ -1,5 +1,3 @@
-// RN port of web's sections/approvals/PayloadView: one row per top-level argument, muted key and
-// value on one baseline. Long strings and large JSON values collapse behind Show more.
 import { stripBidiControls } from "@onyx-ai/shared/utils";
 import { useState } from "react";
 import { ScrollView, View } from "react-native";
@@ -7,10 +5,8 @@ import { ScrollView, View } from "react-native";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 
-// About three lines at a phone's card width.
 const STRING_TRUNCATE_AT = 300;
 const JSON_TRUNCATE_AT_LINES = 8;
-// web 18rem
 const MAX_HEIGHT = 288;
 
 function ShowMoreValue({
@@ -31,7 +27,6 @@ function ShowMoreValue({
         font={mono ? "secondary-mono" : "secondary-body"}
         color={mono ? "text-04" : "text-05"}
       >
-        {/* The model or an MCP server writes the arguments, so they show without bidi controls. */}
         {stripBidiControls(isLong && !expanded ? truncated : text)}
       </Text>
       {isLong ? (
@@ -62,7 +57,6 @@ function StringValue({ text }: { text: string }) {
 function JsonValue({ value }: { value: unknown }) {
   const full = JSON.stringify(value, null, 2);
   const lines = full.split("\n");
-  // Cut at a line boundary so the preview doesn't end mid-token.
   return (
     <ShowMoreValue
       text={full}
@@ -82,7 +76,6 @@ function PayloadValue({ value }: { value: unknown }) {
       </Text>
     );
   }
-  // Primitive arrays read as one comma-joined line; other arrays stay JSON.
   if (
     Array.isArray(value) &&
     value.length > 0 &&
@@ -103,7 +96,6 @@ export function ApprovalPayload({
 }: {
   payload: Record<string, unknown>;
 }) {
-  // RN has no grid; the key column takes the widest measured key, up to 40% of the row.
   const [keyWidth, setKeyWidth] = useState(0);
   const entries = Object.entries(payload).filter(
     ([, value]) => value !== null && value !== undefined,

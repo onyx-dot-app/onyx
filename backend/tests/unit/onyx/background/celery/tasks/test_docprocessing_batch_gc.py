@@ -42,5 +42,4 @@ def test_frozen_objects_are_collected_again_each_interval() -> None:
     _collect(100.0 + FULL_GC_INTERVAL_SECONDS / 2, calls)
     _collect(100.0 + FULL_GC_INTERVAL_SECONDS, calls)
 
-    # Unfreeze comes first, or a cycle frozen with a batch is never collected.
     assert calls == [*_FULL, "collect", *_FULL]

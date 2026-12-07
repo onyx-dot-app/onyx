@@ -24,9 +24,6 @@ import (
 	sdpb "github.com/onyx-dot-app/onyx/microvm/proto/sandboxd/v1"
 )
 
-// skillsBundle is a managed bundle: SKILL.md says "skills <ver>", run.sh is
-// executable, big.bin is random (its SHA256 proves which drive a reader
-// read), plus small files.
 func skillsBundle(t *testing.T, ver string, bigMiB, small int) (zipBytes []byte, bigSHA string) {
 	t.Helper()
 	var buf bytes.Buffer
@@ -70,7 +67,7 @@ func putImage(ctx context.Context, ha pb.HostAgentClient, z []byte) (*pb.PutMana
 	for off := 0; off < len(z); off += 1 << 20 {
 		end := min(off+1<<20, len(z))
 		if err := s.Send(&pb.PutManagedImageRequest{Part: &pb.PutManagedImageRequest_Data{Data: z[off:end]}}); err != nil {
-			break // the agent already has the image
+			break
 		}
 	}
 	return s.CloseAndRecv()
@@ -133,7 +130,6 @@ func TestManagedSwapKVM(t *testing.T) {
 		t.Fatalf("template has %d managed slots, mounts %v", tpl.GetManagedSlots(), tpl.GetManagedMounts())
 	}
 
-	// n running VMs, each with Init.
 	ids, keys := make([]string, n), make([]string, n)
 	vms := make([]*pb.VM, n)
 	for i := range ids {
@@ -188,12 +184,10 @@ func TestManagedSwapKVM(t *testing.T) {
 		}
 	}
 
-	// Before any swap: slot A has the empty template placeholder.
 	if r, err := run(0, "grep ' /mnt/user-uploads ' /proc/self/mountinfo; ls -A /mnt/user-uploads | wc -l"); err == nil {
 		t.Logf("before: %s", strings.TrimSpace(r.stdout))
 	}
 
-	// Images: v1, v2, v3.
 	type img struct {
 		id, bigSHA string
 	}
@@ -210,11 +204,8 @@ func TestManagedSwapKVM(t *testing.T) {
 		imgs[v] = img{id: pr.GetImage().GetImageId(), bigSHA: bigSHA}
 	}
 
-	// 1. First load: v1 into every VM (slot B).
 	mustOK("v1", swap("v1 (first load)", imgs["v1"].id, all), pb.ManagedSlot_MANAGED_SLOT_B)
 
-	// 2. A reader in each VM holds SKILL.md and big.bin open (and its cwd) on
-	// the v1 drive.
 	pidsBefore := map[string]int32{}
 	l, err := ha.List(ctx, &pb.ListRequest{})
 	if err != nil {
@@ -256,7 +247,6 @@ func TestManagedSwapKVM(t *testing.T) {
 		uptime[i] = h.GetUptime().AsDuration()
 	}
 
-	// 3. The swap under test: v2 into every VM while the readers hold v1.
 	res := swap("v2 (readers hold v1)", imgs["v2"].id, all)
 	mustOK("v2", res, pb.ManagedSlot_MANAGED_SLOT_A)
 	inUse := 0
@@ -270,7 +260,6 @@ func TestManagedSwapKVM(t *testing.T) {
 		t.Errorf("previous_in_use on %d VMs, want %d", inUse, n)
 	}
 
-	// 4. Guest checks.
 	const checks = `set -u
 cat /mnt/user-uploads/hello/SKILL.md
 echo mounts=$(grep -c ' /mnt/user-uploads ' /proc/self/mountinfo)
@@ -312,15 +301,12 @@ echo files=$(ls /mnt/user-uploads/lib | wc -l)
 		t.Errorf("%d VMs failed the guest checks", failures)
 	}
 
-	// 5. A third swap goes to slot B, which the readers still hold: refused.
 	busy := swap("v3 while readers hold slot B", imgs["v3"].id, []int{0})
 	if busy[0].GetOk() || busy[0].GetReason() != pb.ErrorReason_MANAGED_SLOT_BUSY {
 		t.Fatalf("busy slot: %v", busy[0])
 	}
 	t.Logf("busy slot: %s: %s", busy[0].GetReason(), busy[0].GetMessage())
 
-	// 6. Readers: drop the guest page cache, then read the old files again
-	// (from the old drive, which is lazily detached).
 	readerOK := 0
 	for i := range ids {
 		if _, err := run(i, "sync; echo 3 > /proc/sys/vm/drop_caches; touch /tmp/go"); err != nil {
@@ -334,8 +320,6 @@ echo files=$(ls /mnt/user-uploads/lib | wc -l)
 		if err != nil {
 			t.Fatal(err)
 		}
-		// A cwd on a detached mount still works for relative paths, but
-		// getcwd() fails with ENOENT (the path is gone).
 		want := "first skills v1\nagain skills v1 " + imgs["v1"].bigSHA + " cwd-relative v1 getcwd ENOENT\n"
 		if i == 0 {
 			t.Logf("reader 0: %q", r.stdout)
@@ -348,7 +332,6 @@ echo files=$(ls /mnt/user-uploads/lib | wc -l)
 	}
 	t.Logf("readers that read the old drive intact after the swap: %d/%d", readerOK, n)
 
-	// 7. No VM restart: same Firecracker PID, daemon uptime kept growing.
 	l, err = ha.List(ctx, &pb.ListRequest{})
 	if err != nil {
 		t.Fatal(err)
@@ -372,8 +355,6 @@ echo files=$(ls /mnt/user-uploads/lib | wc -l)
 		t.Errorf("%d/%d VMs kept their PID and slots", same, n)
 	}
 
-	// 8. With the readers gone, v3 goes to slot B in every VM; a repeat does
-	// nothing.
 	mustOK("v3", swap("v3 (no readers)", imgs["v3"].id, all), pb.ManagedSlot_MANAGED_SLOT_B)
 	again := swap("v3 again", imgs["v3"].id, []int{0})
 	if !again[0].GetOk() || again[0].GetChanged() {
@@ -384,7 +365,6 @@ echo files=$(ls /mnt/user-uploads/lib | wc -l)
 		t.Fatalf("after v3: %q %v", r.stdout, err)
 	}
 
-	// 9. Agent restart: the journal keeps the slots; a swap still works.
 	if out, err := exec.Command("docker", "restart", agentName).CombinedOutput(); err != nil {
 		t.Fatalf("restart: %v %s", err, out)
 	}
@@ -404,9 +384,6 @@ echo files=$(ls /mnt/user-uploads/lib | wc -l)
 	if r, err := run(0, "cat /mnt/user-uploads/hello/SKILL.md"); err != nil || r.stdout != "skills v2\n" {
 		t.Fatalf("after restart swap: %q %v", r.stdout, err)
 	}
-	// 10. The spaces mount swaps the same way, on its own slots;
-	// user-uploads does not change. Skills are no managed mount: they go to
-	// the guest daemon's root-owned folder.
 	r, err := ha.SwapManaged(ctx, &pb.SwapManagedRequest{ImageId: imgs["v3"].id, Targets: targets(0), Mount: "spaces"})
 	if err != nil || !r.GetResults()[0].GetOk() || r.GetResults()[0].GetActive() != pb.ManagedSlot_MANAGED_SLOT_B {
 		t.Fatalf("swap spaces: %v %v", r, err)

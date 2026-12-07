@@ -168,7 +168,6 @@ async def test_auth_deletion_uses_same_private_ownership_guard(
             async_owner = await session.get(User, owner_id)
             assert async_owner is not None
             manager = UserManager(SQLAlchemyUserDatabase(session, User))
-            # Simulate ownership being assigned after the precheck has passed.
             precheck = (
                 patch.object(session.sync_session, "scalar", return_value=None)
                 if concurrent_assignment

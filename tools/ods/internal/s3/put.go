@@ -20,8 +20,6 @@ func PutFile(srcPath string, s3url string) error {
 
 	log.Infof("Uploading %s to %s ...", srcPath, s3url)
 	cmd := exec.Command("aws", "s3", "cp", srcPath, s3url)
-	// Keep transfer progress off stdout so it can't corrupt a report a caller is
-	// capturing from our stdout (see fetch.go).
 	cmd.Stdout = os.Stderr
 	cmd.Stderr = os.Stderr
 

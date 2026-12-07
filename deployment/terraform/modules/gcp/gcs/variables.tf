@@ -2,8 +2,6 @@ variable "name" {
   type        = string
   description = "Bucket name. Must be globally unique across GCS. Names with dots need Search Console domain verification, so prefer hyphens."
 
-  # GCS also caps dotted names at 222 characters, but a dotted name needs a
-  # verified domain, so this keeps to the plain 63-character rule.
   validation {
     condition     = can(regex("^[a-z0-9][a-z0-9._-]{1,61}[a-z0-9]$", var.name))
     error_message = "name must be 3-63 characters of lowercase letters, digits, hyphens, underscores and dots, and must start and end with a letter or digit."
@@ -73,8 +71,6 @@ variable "noncurrent_version_retention_days" {
   }
 }
 
-# Nearline bills a 30-day minimum per object, so a short value costs more than
-# it saves on files that are deleted soon after upload.
 variable "nearline_after_days" {
   type        = number
   description = "Days after creation before an object moves to NEARLINE. Null disables the transition. Below 30 the early-deletion charge outweighs the storage saving."
@@ -85,8 +81,6 @@ variable "nearline_after_days" {
     error_message = "nearline_after_days must be null (disabled) or a whole number of at least 1."
   }
 
-  # GCS only moves objects to a colder class, and the rule only matches
-  # STANDARD objects, so on any other default class it would never fire.
   validation {
     condition     = var.nearline_after_days == null || var.storage_class == "STANDARD"
     error_message = "nearline_after_days only works with storage_class = \"STANDARD\". Objects already in NEARLINE or colder cannot move to NEARLINE."
@@ -154,8 +148,6 @@ variable "object_admin_members" {
   description = "IAM principals that read and write the file store, for example the Onyx workload identity principal (principal://...). Each gets roles/storage.objectAdmin and roles/storage.legacyBucketReader on this bucket only."
   default     = []
 
-  # The prefix list leaves out allUsers and allAuthenticatedUsers on purpose:
-  # public access prevention would reject them at apply time anyway.
   validation {
     condition = alltrue([
       for m in var.object_admin_members :

@@ -118,7 +118,6 @@ def cleanup_stale_tasks(
             ),
         )
     )
-    # A worker holds its row lock while it publishes, so skip locked rows.
     stale_ids = db_session.scalars(
         select(TaskQueueState.id)
         .where(
@@ -262,7 +261,6 @@ def check_task_is_live_and_not_timed_out(
     db_session: Session,
     timeout: int = JOB_TIMEOUT,
 ) -> bool:
-    # We only care for live tasks to not create new periodic tasks
     if task.status in [TaskStatus.SUCCESS, TaskStatus.FAILURE]:
         return False
 

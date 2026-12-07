@@ -28,13 +28,7 @@ export function getNewSessionNavigation(): number {
   return newSessionNavigation;
 }
 
-// "AppPosition" is where in the main application the user currently is. It is
-// derived from the URL and nothing else, so any flow that needs to put the user
-// somewhere — or to know where they are — states it as a URL and reads it back
-// here, rather than keeping a second copy of the answer in component state.
-
 type AppPositionType =
-  // Chat ids are opaque; agent and project ids are rows.
   | { location: "chat"; id: string; scheduledTaskId?: string }
   | { location: "agent" | "project"; id: number }
   | {
@@ -107,14 +101,6 @@ class AppPosition {
     return hrefFor(this.value);
   }
 
-  // # NOTE (@raunakab):
-  // ## Going somewhere
-  //
-  // Reading is what this position is; the methods below are where the user
-  // could go next, which is why they are verbs. Naming them after the location
-  // alone would make `chat()` mean the current chat with no argument and a
-  // different chat with one — the same word for a question and a command.
-
   openChat(chatSessionId: string, options?: AppNavigationOptions) {
     this.go({ location: "chat", id: chatSessionId }, options);
   }
@@ -140,13 +126,6 @@ class AppPosition {
     this.leaveSentChat();
     this.go({ location: "new-session" }, options);
   }
-
-  // ## Linking somewhere
-  //
-  // A link to a position: its `href` (so a new tab or a copied link still
-  // works) and a click handler that sends a plain click through `go`, so it
-  // switches at once instead of waiting on a server render. Spread both onto
-  // the link; a caller with its own click handling calls `onClick` first.
 
   linkToChat(chatSessionId: string): AppLinkProps {
     return this.linkTo({ location: "chat", id: chatSessionId });
@@ -189,8 +168,6 @@ class AppPosition {
   }
 
   private go(value: AppPositionType, options?: AppNavigationOptions) {
-    // Within /app only the query changes, and the page renders it on the
-    // client, so writing the URL is the whole switch.
     this.navigation.go(hrefFor(value), { ...options, shallow: true });
   }
 
@@ -253,13 +230,6 @@ class AppPosition {
     return this.value.location === "user-settings";
   }
 
-  // # NOTE (@raunakab):
-  // ## Composite questions
-  //
-  // Some call-sites ask the same question about several positions at once.
-  // Each helper below names that question. The list then lives here instead of
-  // being spelled out, and drifting, at each call-site.
-
   /**
    * True while the user reads a conversation, either their own or a shared one.
    *
@@ -306,13 +276,9 @@ export function useAppPosition(): AppPosition {
   const chatId = searchParams.get(SEARCH_PARAM_NAMES.CHAT_ID);
   const scheduledTaskId =
     searchParams.get(SEARCH_PARAM_NAMES.SCHEDULED_TASK_ID) ?? undefined;
-  // Parsed here so every reader gets the id as what it is. Text that is not a
-  // row id names nothing, and reads the same as the parameter being absent.
   const agentId = rowId(searchParams.get(SEARCH_PARAM_NAMES.AGENT_ID));
   const projectId = rowId(searchParams.get(SEARCH_PARAM_NAMES.PROJECT_ID));
 
-  // Memoize on the values that determine which AppPosition is constructed.
-  // AppPosition is immutable, so same inputs → same instance.
   return useMemo(() => {
     if (pathname.startsWith("/app/shared/")) {
       return new AppPosition({ location: "shared-chat" }, navigation);

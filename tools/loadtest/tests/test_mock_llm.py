@@ -151,10 +151,6 @@ def test_tool_choice_none_forces_text_even_with_tools() -> None:
 
 
 def test_query_rephrase_flow_echoes_user_text() -> None:
-    # Query rephrase/expansion output feeds back into retrieval as the search
-    # query — detected by the prompt marker (Onyx's invoke() still streams at
-    # the wire level, so the stream flag can't discriminate). The mock must
-    # echo the question's terms, not return filler.
     question = "what is the onboarding process for new connectors?"
     messages = [
         {
@@ -169,10 +165,10 @@ def test_query_rephrase_flow_echoes_user_text() -> None:
     ]
     chunks = stream_chunks(messages=messages)
     text = "".join(c["choices"][0]["delta"].get("content") or "" for c in chunks)
-    assert question.split()[-3] in text  # echo contains the question's terms
+    assert question.split()[-3] in text
     assert "deterministic mock answer" not in text
 
-    choice = complete(messages=messages)  # non-streaming variant too
+    choice = complete(messages=messages)
     assert "onboarding" in choice["message"]["content"]
 
 
@@ -227,9 +223,6 @@ def test_search_tool_argument_uses_the_question() -> None:
 
 
 def test_search_tool_argument_survives_message_padding() -> None:
-    # ONYX_MSG_CHARS pads a message with filler after the question, and a raw
-    # chat message carries no question label. Searching the padding would give
-    # every user the same query and restore the cache hits this avoids.
     question = "which insurance plans are available to staff?"
     padding = "Please consider the full context of the conversation so far. " * 40
     choice = complete(
@@ -269,8 +262,6 @@ def test_chat_auto_with_tools_knob_emits_internal_search_with_queries_array() ->
 
 
 def test_multi_tool_knob_emits_parallel_retrieval_calls() -> None:
-    # mock-tools3 + three retrieval tools offered → all three called in
-    # parallel in one assistant message (multi-tool chat turn).
     choice = complete(
         model="mock-tools3-ttft0-itl0",
         tools=[INTERNAL_SEARCH_TOOL, WEB_SEARCH_TOOL, OPEN_URL_TOOL],
@@ -282,8 +273,6 @@ def test_multi_tool_knob_emits_parallel_retrieval_calls() -> None:
 
 
 def test_multi_tool_knob_caps_at_offered_retrieval_tools() -> None:
-    # mock-tools3 but only one retrieval tool offered → degrades to a single
-    # call rather than inventing tools.
     choice = complete(
         model="mock-tools3-ttft0-itl0",
         tools=[INTERNAL_SEARCH_TOOL],
@@ -295,7 +284,6 @@ def test_multi_tool_knob_caps_at_offered_retrieval_tools() -> None:
 
 
 def test_tools_knob_count_is_honored() -> None:
-    # mock-tools2 picks exactly two of three offered retrieval tools.
     choice = complete(
         model="mock-tools2-ttft0-itl0",
         tools=[INTERNAL_SEARCH_TOOL, WEB_SEARCH_TOOL, OPEN_URL_TOOL],
@@ -386,8 +374,6 @@ def test_dr_research_agent_searches_then_reports() -> None:
 
 
 def test_forced_unknown_tool_returns_400() -> None:
-    # Mirror OpenAI: forcing a function that isn't offered is a 400, not a
-    # silent fallback — fallback would mask real contract violations.
     response = client.post(
         "/v1/chat/completions",
         json={
@@ -418,9 +404,7 @@ def test_max_tokens_caps_answer_length() -> None:
 
 
 def test_maxctx_rejects_oversized_prompt_with_context_error() -> None:
-    # Prompt over the maxctx limit → 400 context-window error (litellm maps
-    # this to ContextWindowExceededError, mimicking a real provider).
-    big = "word " * 5000  # ~25k chars ≈ ~6k tokens, over maxctx1000
+    big = "word " * 5000
     response = client.post(
         "/v1/chat/completions",
         json={

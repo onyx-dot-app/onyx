@@ -51,7 +51,7 @@ func ValidID(id string) bool { return idRE.MatchString(id) }
 func UUIDFor(id string) string {
 	sum := sha256.Sum256([]byte("craft-managed-uuid:" + id))
 	u := sum[:16]
-	u[6] = u[6]&0x0f | 0x40 // version 4
+	u[6] = u[6]&0x0f | 0x40
 	u[8] = u[8]&0x3f | 0x80 // RFC 4122 variant
 	return fmt.Sprintf("%x-%x-%x-%x-%x", u[0:4], u[4:6], u[6:8], u[8:10], u[10:16])
 }
@@ -90,15 +90,11 @@ type Store struct {
 	// node (0 means 1). The per-bundle limits do not bound their sum.
 	MaxBuilds int
 
-	mu sync.Mutex
-	// slots holds one token per running upload (MaxBuilds).
-	slots chan struct{}
-	// building serializes builds of the same image.
+	mu       sync.Mutex
+	slots    chan struct{}
 	building map[string]*sync.Mutex
-	// verified holds the file identity of images whose hash was checked.
 	verified map[string]fileID
 
-	// gcMu orders Pin with GC.
 	gcMu sync.Mutex
 	pins map[string]int
 }
@@ -215,7 +211,6 @@ func (s *Store) lockID(id string) func() {
 	return l.Unlock
 }
 
-// acquire waits for a node-wide upload slot or for ctx to end.
 func (s *Store) acquire(ctx context.Context) (func(), error) {
 	s.mu.Lock()
 	if s.slots == nil {
@@ -276,7 +271,6 @@ func (s *Store) Put(ctx context.Context, id string, size int64, r io.Reader) (Im
 	return img, true, nil
 }
 
-// receive writes the zip to a temporary file and checks its size and hash.
 func (s *Store) receive(id string, size int64, r io.Reader) (string, error) {
 	f, err := os.CreateTemp(s.Dir, ".upload-*.zip")
 	if err != nil {
@@ -330,7 +324,6 @@ func (s *Store) build(ctx context.Context, id, zipPath string, size int64) (Imag
 			s.Log.Error("remove managed bundle stage", "dir", stage, "err", err)
 		}
 	}()
-	// The stage root is the drive root: root-owned 0755.
 	if err := os.Chmod(stage, 0o755); err != nil {
 		return Image{}, err
 	}
@@ -347,7 +340,6 @@ func (s *Store) build(ctx context.Context, id, zipPath string, size int64) (Imag
 	imgSize := ImageSize(st, inodes)
 	tmp := filepath.Join(s.Dir, ".build-"+id+".ext4")
 	_ = os.Remove(tmp)
-	// The estimate is generous; a full file system gets two more tries.
 	for try := 0; ; try++ {
 		err = mkfs(ctx, tmp, stage, imgSize, uuid, inodes)
 		if err == nil {
@@ -497,9 +489,8 @@ func (s *Store) GC(keep int, inUse func() map[string]bool) ([]string, error) {
 		}
 		unlock, ok := s.tryLockID(id)
 		if !ok {
-			continue // a Put of id runs
+			continue
 		}
-		// A Put that ended after List published a valid image: keep it.
 		if s.Has(id) {
 			unlock()
 			continue
@@ -532,7 +523,6 @@ func (s *Store) RemoveUnused(id string, inUse func() map[string]bool) (bool, err
 	return true, s.remove(id)
 }
 
-// tryLockID takes the Put lock of id if no Put of id runs.
 func (s *Store) tryLockID(id string) (func(), bool) {
 	s.mu.Lock()
 	if s.building == nil {
@@ -554,7 +544,6 @@ func (s *Store) remove(id string) error {
 	s.mu.Lock()
 	delete(s.verified, id)
 	s.mu.Unlock()
-	// The record goes first: an image without a record is not valid.
 	for _, p := range []string{s.metaPath(id), s.imagePath(id)} {
 		if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err

@@ -63,26 +63,19 @@ LIST_ID = "list-1"
 FOLDER_ID = "folder-1"
 SITE_URL = "https://tenant.sharepoint.example/sites/T"
 DRIVE_URL = f"drives/{DRIVE}?$select={SHAREPOINT_IDS_PROPERTY}"
-# The shape a live tenant answers with: the files folder names its drive and
-# leaves its site id empty, and the drive names the site.
 LIBRARY_ROUTES: dict[str, dict[str, Any]] = {
     FOLDER_URL: {
         "id": FOLDER_ID,
         "parentReference": {"driveId": DRIVE, "siteId": None},
     },
-    # Literal on purpose: the drive resource answers with a capital P.
     DRIVE_URL: {
         "sharePointIds": {"listId": LIST_ID, "siteUrl": SITE_URL},
     },
 }
 MEMBERS = {MEMBERS_URL: {"value": [member("Ada", "ada@example.com", "u1")]}}
-# A thread names the group of its channel's members. The SDK channel double
-# carries no membership type, so the channel has a group of its own.
 CHANNEL_READERS = channel_access(
     ChannelRef(team_id=TEAM_ID, id=CHANNEL_ID, display_name="General")
 )
-# What the SharePoint permission code answers for a file. The file's document
-# carries it as given; storage adds the source prefix.
 SITE_GROUP = f"{SITE_URL.lower()}::members"
 SHAREPOINT_READERS = ExternalAccess(
     external_user_emails={"ada@example.com"},
@@ -141,7 +134,6 @@ def library(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     monkeypatch.setattr(files_module, "iter_drive_items_paged", iter_items)
     monkeypatch.setattr(files_module, "extract_drive_item_content", extract)
     monkeypatch.setattr(files_module, "get_sharepoint_external_access", access)
-    # A ClientContext double that builds a distinct context per call.
     monkeypatch.setattr(
         files_module, "ClientContext", MagicMock(side_effect=lambda _: MagicMock())
     )
@@ -299,8 +291,6 @@ def test_the_files_of_finished_channels_are_read_side_by_side(
     both_in_flight = threading.Barrier(2, timeout=5)
 
     def meet(item: DriveItemData, **kwargs: Any) -> Any:
-        # Each file read waits for the other, so files read one channel at a
-        # time break the barrier.
         both_in_flight.wait()
         return extract(item, **kwargs)
 
@@ -445,8 +435,6 @@ def test_the_slim_walk_lists_files_with_their_own_readers(
 
     assert slim == [
         ("m1", CHANNEL_READERS),
-        # The permission sync prefixes the groups it is handed, so a file's
-        # groups arrive as SharePoint names them. A second prefix matches none.
         (file_document_id("item-1"), SHAREPOINT_READERS),
     ]
     assert library["listed"] == [(DRIVE, FOLDER_ID, None)]
@@ -495,7 +483,6 @@ def test_the_group_sync_lists_the_channels_once_for_members_and_sites(
 
     assert len(list(teams_connector.channel_member_groups())) == 1
     assert list(teams_connector.channel_site_urls()) == [SITE_URL]
-    # Both listings walk the same channels, and a tenant can hold thousands.
     assert list_teams.call_count == 1
     assert list_channels.call_count == 1
 
@@ -518,9 +505,6 @@ def test_the_groups_ahead_of_a_listing_outage_are_still_synced(
     monkeypatch.setattr(listing_module, "collect_all_channels_from_team", channels_of)
     groups = connector(graph_client(MEMBERS)).channel_member_groups()
 
-    # The sync deletes the groups a failed run did not reach. A listing read to
-    # its end before the first group would cost every team its group, not only
-    # the teams after the outage.
     assert len(next(groups)[1]) == 1
     with pytest.raises(ClientRequestException):
         next(groups)
@@ -548,8 +532,6 @@ def test_the_pruning_walk_lists_the_same_ids_without_reading_readers(
     ]
 
     assert slim == [("m1", None), (file_document_id("item-1"), None)]
-    # Neither the members call nor the SharePoint readers lookup is worth making
-    # for a walk that only decides what no longer exists.
     assert MEMBERS_URL not in _requested(client)
     assert library["access"] == []
 
@@ -670,8 +652,6 @@ def test_channel_site_urls_are_distinct_and_a_refused_channel_is_left_out(
         SITE_URL
     ]
 
-    # The group sync deletes the groups a failed run did not reach, so a raise
-    # would take access from every site after the refused channel.
     channels.insert(0, refused)
     assert list(connector(client, include_attachments=True).channel_site_urls()) == [
         SITE_URL
@@ -690,7 +670,6 @@ def test_a_team_that_refuses_its_channel_listing_is_left_out_of_the_sites(
         if team.id == "team-gone":
             resp = response(404, {})
             resp.content = b""
-            # The SDK lists channels and raises its own error type.
             raise ClientRequestException(response=resp)
         return [general]
 
@@ -840,8 +819,6 @@ def test_a_site_that_refuses_its_role_assignments_names_full_control(
     _rest_answering(monkeypatch, status)
     teams_connector, teams = _validation_connector(monkeypatch, LIBRARY_ROUTES)
 
-    # A read grant on SharePoint reaches this refusal, so the message names the
-    # grant that reads role assignments and not the one the app already holds.
     with pytest.raises(
         InsufficientPermissionsError, match="Sites.FullControl.All"
     ) as refusal:
@@ -857,8 +834,6 @@ def test_the_site_comes_from_the_drive_not_the_files_folder(
 
     items = walk_channel(connector(client, include_attachments=True))
 
-    # The files folder of LIBRARY_ROUTES carries no site id, as a live tenant's
-    # does, and the file still indexes with SharePoint REST on the drive's site.
     assert file_document_id("item-1") in _document_ids(items)
     assert library["sites"] == [SITE_URL]
 
@@ -896,8 +871,6 @@ def test_a_library_that_names_no_site_is_one_channel_failure(
 
     items = walk_channel(connector(graph_client(routes), include_attachments=True))
 
-    # The thread still indexes, and the channel's files are recorded as the one
-    # thing this attempt could not read.
     assert _document_ids(items) == ["m1"]
     failures = [item for item in items if isinstance(item, ConnectorFailure)]
     assert len(failures) == 1

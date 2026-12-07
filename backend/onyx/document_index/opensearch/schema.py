@@ -43,8 +43,6 @@ from shared_configs.configs import MULTI_TENANT
 from shared_configs.contextvars import get_current_tenant_id
 
 TITLE_FIELD_NAME = "title"
-# No longer written or mapped. Indices created before its removal still store
-# it, so searches keep excluding it from _source.
 TITLE_VECTOR_FIELD_NAME = "title_vector"
 CONTENT_FIELD_NAME = "content"
 CONTENT_VECTOR_FIELD_NAME = "content_vector"
@@ -74,7 +72,6 @@ CHUNK_CONTEXT_FIELD_NAME = "chunk_context"
 METADATA_SUFFIX_FIELD_NAME = "metadata_suffix"
 PRIMARY_OWNERS_FIELD_NAME = "primary_owners"
 SECONDARY_OWNERS_FIELD_NAME = "secondary_owners"
-# Hierarchy filtering - list of ancestor hierarchy node IDs
 ANCESTOR_HIERARCHY_NODE_IDS_FIELD_NAME = "ancestor_hierarchy_node_ids"
 
 
@@ -105,9 +102,6 @@ def get_opensearch_doc_chunk_id(
     opensearch_doc_chunk_id_tenant_prefix: str = ""
     if tenant_state.multitenant:
         short_tenant_id: str = get_tenant_id_short_string(tenant_state.tenant_id)
-        # Use tenant ID because in multitenant mode each tenant has its own
-        # Documents table, so there is a very small chance that doc IDs are not
-        # actually unique across all tenants.
         opensearch_doc_chunk_id_tenant_prefix = f"{short_tenant_id}__"
         encoded_prefix_length: int = len(
             opensearch_doc_chunk_id_tenant_prefix.encode("utf-8")
@@ -119,18 +113,6 @@ def get_opensearch_doc_chunk_id(
             document_id, max_encoded_length=max_encoded_permissible_doc_id_length
         )
     except DocumentIDTooLongError:
-        # If the document ID is too long, use a hash instead.
-        # We use blake2b because it is faster and equally secure as SHA-256, and
-        # accepts digest_size which controls the number of bytes returned in the
-        # hash. Edit: Actually modern CPUs have good hardware acceleration
-        # specifically for SHA-256 so really blake2b is not expected to be
-        # faster in some production settings.
-        # digest_size is the size of the returned hash in bytes. Since we're
-        # decoding the hash bytes as a hex string, the digest_size should be
-        # half the max target size of the hash string.
-        # Subtract 1 because filter_and_validate_document_id compares on >= on
-        # max_encoded_length.
-        # 64 is the max digest_size blake2b returns.
         digest_size: int = min((max_encoded_permissible_doc_id_length - 1) // 2, 64)
         sanitized_document_id = hashlib.blake2b(
             document_id.encode("utf-8"), digest_size=digest_size
@@ -138,7 +120,6 @@ def get_opensearch_doc_chunk_id(
 
     opensearch_doc_chunk_id: str = f"{opensearch_doc_chunk_id_tenant_prefix}{sanitized_document_id}{opensearch_doc_chunk_id_suffix}"
 
-    # Do one more validation to ensure we haven't exceeded the max length.
     opensearch_doc_chunk_id = filter_and_validate_document_id(opensearch_doc_chunk_id)
     return opensearch_doc_chunk_id
 
@@ -159,52 +140,29 @@ class DocumentChunkWithoutVectors(BaseModel):
 
     document_id: str
     chunk_index: int
-    # The maximum number of tokens this chunk's content can hold. Previously
-    # there was a concept of large chunks, this is a generic concept of that. We
-    # can choose to have any size of chunks in the index and they should be
-    # distinct from one another.
     max_chunk_size: int = DEFAULT_MAX_CHUNK_SIZE
 
-    # Either both should be None or both should be non-None.
     title: str | None = None
     content: str
 
     source_type: str
     source_types: tuple[str, ...] = Field(default_factory=tuple, exclude=True)
-    # A list of key-value pairs separated by INDEX_SEPARATOR. See
-    # convert_metadata_dict_to_list_of_strings.
     metadata_list: list[str] | None = None
-    # If it exists, time zone should always be UTC.
     last_updated: datetime | None = None
-    # Time the document was created at the source. If it exists, time zone should
-    # always be UTC.
     created_at: datetime | None = None
 
     public: bool
     access_control_list: list[str]
-    # IDs of the cc-pairs whose DocumentByConnectorCredentialPair rows grant
-    # access to the doc. None (field absent) for chunks with no cc-pair, e.g.
-    # user files. OpenSearch treats an empty list the same as an absent field.
     cc_pair_ids: list[int] | None = None
-    # Defaults to False, currently gets written during update not index.
     hidden: bool = False
-    # None on all normal writes (omitted via exclude_none, so old indices whose mapping
-    # lacks the field are never sent it). Only the reindex port sets it True, and only on
-    # the freshly-created target index; the orphan sweep deletes by it.
     written_by_port: bool | None = None
 
     global_boost: int
 
     semantic_identifier: str
     image_file_id: str | None = None
-    # Contains a string representation of a dict which maps offset into the raw
-    # chunk text to the link corresponding to that point.
     source_links: str | None = None
     blurb: str
-    # doc_summary, chunk_context, and metadata_suffix are all stored simply to
-    # reverse the augmentations to content. Ideally these would just be start
-    # and stop indices into the content string. For legacy reasons they are not
-    # right now.
     doc_summary: str
     chunk_context: str
     metadata_suffix: str | None = None
@@ -215,9 +173,6 @@ class DocumentChunkWithoutVectors(BaseModel):
     primary_owners: list[str] | None = None
     secondary_owners: list[str] | None = None
 
-    # List of ancestor hierarchy node IDs for hierarchy-based filtering.
-    # None means no hierarchy info (document will be excluded from
-    # hierarchy-filtered searches).
     ancestor_hierarchy_node_ids: list[int] | None = None
 
     tenant_id: TenantState = Field(
@@ -472,18 +427,10 @@ class DocumentSchema:
                 determined by OpenSearch documentation.
         """
         schema: dict[str, Any] = {
-            # By default OpenSearch allows dynamically adding new properties
-            # based on indexed documents. This is awful and we disable it here.
-            # An exception will be raised if you try to index a new doc which
-            # contains unexpected fields.
             "dynamic": "strict",
             "properties": {
                 TITLE_FIELD_NAME: {
                     "type": "text",
-                    # Language analyzer (e.g. english) stems at index and search
-                    # time for variant matching. Configure via
-                    # OPENSEARCH_TEXT_ANALYZER. Existing indices need reindexing
-                    # after a change.
                     "analyzer": OPENSEARCH_TEXT_ANALYZER,
                     "fields": {
                         # Subfield accessed as title.keyword. Not indexed for
@@ -497,9 +444,6 @@ class DocumentSchema:
                     "index_options": "offsets",
                 },
                 CONTENT_FIELD_NAME: {
-                    # Not stored separately: every read gets content from
-                    # _source. Indices created before this change still store
-                    # it until reindexed.
                     "type": "text",
                     "analyzer": OPENSEARCH_TEXT_ANALYZER,
                     "index_options": "offsets",
@@ -516,75 +460,41 @@ class DocumentSchema:
                 LAST_UPDATED_FIELD_NAME: {
                     "type": "date",
                     "format": "epoch_second",
-                    # For some reason date defaults to False, even though it
-                    # would make sense to sort by date.
                     "doc_values": True,
                 },
-                # Source creation time.
                 CREATED_AT_FIELD_NAME: {
                     "type": "date",
                     "format": "epoch_second",
                     "doc_values": True,
                 },
-                # Access control fields.
-                # Whether the doc is public. Could have fallen under access
-                # control list but is such a broad and critical filter that it
-                # is its own field. If true, ACCESS_CONTROL_LIST_FIELD_NAME
-                # should have no effect on queries.
                 PUBLIC_FIELD_NAME: {"type": "boolean"},
-                # Access control list for the doc, excluding public access,
-                # which is covered above.
-                # If a user's access set contains at least one entry from this
-                # set, the user should be able to retrieve this document. This
-                # only applies if public is set to false; public non-hidden
-                # documents are always visible to anyone in a given tenancy
-                # regardless of this field.
                 ACCESS_CONTROL_LIST_FIELD_NAME: {"type": "keyword"},
-                # IDs of the cc-pairs the doc belongs to, for query-time access
-                # filtering. Integer (not keyword) so a large allowed set can be
-                # sent as a terms query with value_type "bitmap".
                 CC_PAIR_IDS_FIELD_NAME: {"type": "integer"},
-                # Whether the doc is hidden from search results.
-                # Should clobber all other access search filters, namely
-                # PUBLIC_FIELD_NAME and ACCESS_CONTROL_LIST_FIELD_NAME; up to
-                # search implementations to guarantee this.
                 HIDDEN_FIELD_NAME: {"type": "boolean"},
-                # Marks port-written chunks; filtered by the orphan sweep's delete-by-query.
                 WRITTEN_BY_PORT_FIELD_NAME: {"type": "boolean"},
                 GLOBAL_BOOST_FIELD_NAME: {"type": "integer"},
-                # This field is only used for displaying a useful name for the
-                # doc in the UI and is not used for searching. Disabling these
-                # features to increase perf. This field is therefore essentially
-                # just metadata.
                 SEMANTIC_IDENTIFIER_FIELD_NAME: {
                     "type": "keyword",
                     "index": False,
                     "doc_values": False,
-                    # Generally False by default; just making sure.
                     "store": False,
                 },
-                # Same as above; used to display an image along with the doc.
                 IMAGE_FILE_ID_FIELD_NAME: {
                     "type": "keyword",
                     "index": False,
                     "doc_values": False,
-                    # Generally False by default; just making sure.
                     "store": False,
                 },
-                # Same as above; used to link to the source doc.
                 SOURCE_LINKS_FIELD_NAME: {
                     "type": "keyword",
                     "index": False,
                     "doc_values": False,
-                    # Generally False by default; just making sure.
                     "store": False,
                 },
-                # Same as above; used to quickly summarize the doc in the UI.
                 BLURB_FIELD_NAME: {
                     "type": "keyword",
                     "index": False,
                     "doc_values": False,
-                    # Generally False by default; just making sure.
                     "store": False,
                 },
                 # Same as above.
@@ -594,7 +504,6 @@ class DocumentSchema:
                     "type": "keyword",
                     "index": False,
                     "doc_values": False,
-                    # Generally False by default; just making sure.
                     "store": False,
                 },
                 # Same as above.
@@ -604,32 +513,22 @@ class DocumentSchema:
                     "type": "keyword",
                     "index": False,
                     "doc_values": False,
-                    # Generally False by default; just making sure.
                     "store": False,
                 },
-                # Same as above.
                 METADATA_SUFFIX_FIELD_NAME: {
                     "type": "keyword",
                     "index": False,
                     "doc_values": False,
                     "store": False,
                 },
-                # Product-specific fields.
                 DOCUMENT_SETS_FIELD_NAME: {"type": "keyword"},
                 USER_PROJECTS_FIELD_NAME: {"type": "integer"},
                 PERSONAS_FIELD_NAME: {"type": "integer"},
                 PRIMARY_OWNERS_FIELD_NAME: {"type": "keyword"},
                 SECONDARY_OWNERS_FIELD_NAME: {"type": "keyword"},
-                # OpenSearch metadata fields.
                 DOCUMENT_ID_FIELD_NAME: {"type": "keyword"},
                 CHUNK_INDEX_FIELD_NAME: {"type": "integer"},
-                # The maximum number of tokens this chunk's content can hold.
                 MAX_CHUNK_SIZE_FIELD_NAME: {"type": "integer"},
-                # Hierarchy filtering - list of ancestor hierarchy node IDs.
-                # Used for scoped search within folder/space hierarchies.
-                # OpenSearch's terms query with value_type: "bitmap" can
-                # efficiently check if any value in this array matches a
-                # query bitmap.
                 ANCESTOR_HIERARCHY_NODE_IDS_FIELD_NAME: {"type": "integer"},
             },
         }
@@ -667,12 +566,9 @@ class DocumentSchema:
         index_settings: dict[str, Any] = {
             "number_of_shards": number_of_shards,
             "number_of_replicas": number_of_replicas,
-            # Required for vector search.
             "knn": True,
             "knn.algo_param.ef_search": EF_SEARCH,
         }
-        # Self-hosted only: AWS managed domains are multi-shard and sized by AWS,
-        # and the multi-tenant index is far larger than node memory.
         if not USING_AWS_MANAGED_OPENSEARCH:
             vector_extension = (
                 STORE_PRELOAD_VECTOR_EXTENSION_UNQUANTIZED

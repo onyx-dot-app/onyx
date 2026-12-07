@@ -17,13 +17,11 @@ export function draftKey(scope: string, entityId: string): string {
   return `${STORAGE_PREFIX}:${scope}:${entityId}`;
 }
 
-// "local" keeps the draft across reloads and closed tabs.
 export type DraftStorage = "session" | "local";
 
 function getStorage(kind: DraftStorage): Storage | null {
   if (typeof window === "undefined") return null;
   try {
-    // Storage access throws when storage is blocked.
     return kind === "local" ? window.localStorage : window.sessionStorage;
   } catch {
     return null;
@@ -35,9 +33,7 @@ export function clearDraft(key: string, kind: DraftStorage = "session") {
   if (!storage) return;
   try {
     storage.removeItem(key);
-  } catch {
-    // ignore
-  }
+  } catch {}
 }
 
 function defaultIsEmpty<T>(value: T): boolean {
@@ -76,9 +72,7 @@ export function writeDraft<T>(
     } else {
       storage.setItem(key, JSON.stringify(value));
     }
-  } catch {
-    // ignore
-  }
+  } catch {}
 }
 
 export interface UseDraftOptions<T> {
@@ -90,12 +84,9 @@ export interface UseDraftOptions<T> {
 
 export interface UseDraftReturn<T> {
   draft: T | null;
-  // Distinguishes "not read yet" from "read, nothing there".
   loaded: boolean;
   hasDraft: boolean;
-  // Debounced unless debounceMs is zero; empty values remove the key.
   save: (value: T) => void;
-  // Removes immediately and cancels any pending write.
   clear: () => void;
 }
 
@@ -105,7 +96,6 @@ export function useDraft<T>({
   isEmpty = defaultIsEmpty,
   storage = "session",
 }: UseDraftOptions<T>): UseDraftReturn<T> {
-  // Consumers re-seed when the key or storage backend changes.
   const [entry, setEntry] = useState<{
     key: string;
     storage: DraftStorage;
@@ -125,8 +115,6 @@ export function useDraft<T>({
     );
   }, [key, storage]);
 
-  // Cancel a pending write on key change/unmount so it can't land under the old
-  // key.
   useEffect(() => {
     return () => {
       if (timerRef.current !== null) {
@@ -136,8 +124,6 @@ export function useDraft<T>({
     };
   }, [key, storage]);
 
-  // A page unload skips React cleanup, so write the pending value before the
-  // timer is lost.
   useEffect(() => {
     const flush = () => {
       if (timerRef.current === null) return;

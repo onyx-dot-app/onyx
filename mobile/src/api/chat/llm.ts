@@ -13,10 +13,6 @@ import { useSession } from "@/state/session";
 
 const NO_OPTIONS: ModelOption[] = [];
 
-/*
- * Scoped to one agent because each exposes its own subset of models. Asking per agent is cheap:
- * the backend caches this listing.
- */
 export function useLlmProviders(
   agentId: number | null,
   currentModelName?: string,
@@ -24,7 +20,6 @@ export function useLlmProviders(
   const serverUrl = useSession((state) => state.serverUrl);
   const query = useQuery({
     queryKey: QUERY_KEYS.llmProviders(serverUrl, agentId),
-    // Stays idle until a server is connected, because `getBaseUrl()` throws without one.
     enabled: serverUrl !== null && agentId !== null,
     queryFn: ({ signal }) =>
       apiFetch<LlmProvidersResponse>(`/llm/persona/${agentId}/providers`, {

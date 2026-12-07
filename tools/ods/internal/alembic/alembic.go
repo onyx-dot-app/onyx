@@ -96,7 +96,6 @@ func Run(target devstack.Target, args []string, schema Schema) error {
 		if err != nil {
 			return runViaDockerExec(target, args, schema, config)
 		}
-		// The actual mapping wins over both stale files and a saved lease.
 		target.Ports = maps.Clone(target.Ports)
 		if target.Ports == nil {
 			target.Ports = map[string]int{}

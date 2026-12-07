@@ -46,8 +46,6 @@ import type {
 } from "@/lib/chat/browser/types";
 import { AgentBrowserCursor } from "@/sections/chat/browser/AgentBrowserCursor";
 
-// Android keyboards report Backspace as text deletion, so keep a deletable
-// sentinel in the key field
 const INPUT_SENTINEL = "​";
 const BACKSPACE = { key: "Backspace", code: "Backspace", keyCode: 8 } as const;
 const DELETE = { key: "Delete", code: "Delete", keyCode: 46 } as const;
@@ -78,9 +76,7 @@ interface BrowserSurfaceProps {
   hasFrame: boolean;
   agentPointer: BrowserPointer | null;
   send: (message: BrowserViewerMessage) => boolean;
-  // The field that takes the page's keys, for the panel to focus
   inputRef: RefObject<HTMLTextAreaElement | null>;
-  // Set to the drop of the queued input, for a page switch to call
   dropInputRef: RefObject<(() => void) | null>;
 }
 
@@ -99,7 +95,6 @@ export function BrowserSurface({
   const descriptionId = useId();
   const surfaceRef = useRef<HTMLDivElement | null>(null);
   const keySentRef = useRef(false);
-  // Keys down on the page, by code, to let go of when focus leaves it
   const heldKeysRef = useRef(new Map<string, KeyMessage>());
   const pendingMoveRef = useRef<MouseMessage | null>(null);
   const pendingWheelRef = useRef<WheelMessage | null>(null);
@@ -131,8 +126,6 @@ export function BrowserSurface({
       inputFrameRef.current = requestAnimationFrame(flushInput);
   };
 
-  // Also forgets the page's held buttons, keys, touch and click history, so
-  // the next page gets no stray release or double click
   const dropInput = useCallback(() => {
     if (inputFrameRef.current !== null)
       cancelAnimationFrame(inputFrameRef.current);
@@ -150,7 +143,6 @@ export function BrowserSurface({
     deltaY: number,
     modifiers: number
   ) => {
-    // A wheel with other modifiers is another gesture: send the pending one
     if (
       pendingWheelRef.current &&
       pendingWheelRef.current.modifiers !== modifiers
@@ -197,7 +189,6 @@ export function BrowserSurface({
     return click.count;
   };
 
-  // Losing control drops the input in flight and the key field's focus
   useEffect(() => {
     if (controlling) return;
     dropInput();
@@ -214,7 +205,6 @@ export function BrowserSurface({
     };
   }, [dropInputRef, dropInput]);
 
-  // The canvas's laid-out size places the agent's cursor, also after a resize
   const [canvasBox, setCanvasBox] = useState<{
     width: number;
     height: number;
@@ -230,8 +220,6 @@ export function BrowserSurface({
     return () => observer.disconnect();
   }, [canvasRef]);
 
-  // The canvas's frame size, which the painter sets outside React. Read
-  // after every render, as the cursor did before it moved out of render.
   const [frameSize, setFrameSize] = useState<{
     width: number;
     height: number;
@@ -272,7 +260,6 @@ export function BrowserSurface({
 
   const handlePointer = (event: PointerEvent<HTMLCanvasElement>) => {
     if (!controlling) return;
-    // Thumb buttons move the tab's history in handleMouseUp
     if (historyDeltaOf(event.button) !== null) return;
     const { type, pointerId, clientX, clientY } = event;
     const cancelled = type === "pointercancel";
@@ -397,7 +384,6 @@ export function BrowserSurface({
       flushInput();
       mouse("up", mouseButtonOf(event.button), event.buttons);
     } else {
-      // Chords arrive as pointermove; a cancel releases every held button
       const next = cancelled ? 0 : event.buttons & 7;
       const changed = previous ^ next;
       if (previous !== 0 && changed !== 0) {
@@ -423,8 +409,6 @@ export function BrowserSurface({
     }
   };
 
-  // Chromium runs a thumb button's back or forward on mouseup here, which
-  // would move the app. Send it to the tab instead.
   const onMouseUp = useEffectEvent((event: MouseEvent) => {
     const delta = historyDeltaOf(event.button);
     if (delta === null) return;
@@ -455,9 +439,7 @@ export function BrowserSurface({
     send({ type: "key", action: "up", ...key, modifiers });
   };
 
-  // The Edit menu's Copy and Cut fire no key, so send the shortcut
   const handleClipboard = (key: KeyPress, event: ClipboardEvent) => {
-    // Keeps the sentinel off the clipboard
     event.preventDefault();
     if (controlling) sendKeyPress(key, CTRL);
   };
@@ -475,7 +457,6 @@ export function BrowserSurface({
       event.key === "Process" ||
       event.key === "Unidentified"
     ) {
-      // A press that reached the page before composition began goes up there
       const press = action === "up" ? heldKeysRef.current.get(held) : undefined;
       if (press) {
         heldKeysRef.current.delete(held);
@@ -490,7 +471,6 @@ export function BrowserSurface({
       }
       return;
     }
-    // Shift+Escape leaves the page; Escape alone goes to it
     if (event.key === "Escape" && event.shiftKey) {
       event.preventDefault();
       event.stopPropagation();
@@ -512,15 +492,11 @@ export function BrowserSurface({
       modifiers,
     };
     if (action === "up") {
-      // A key goes up on the page only when its press went there, also
-      // when the modifiers changed in between
       if (!heldKeysRef.current.delete(held)) return;
       send(key);
     } else {
-      // Paste arrives as text through onPaste
       if (shortcut && event.key.toLowerCase() === "v") return;
       if (event.shiftKey && event.key === "Insert") return;
-      // Enter carries "\r", so forms submit and text areas break lines
       const text = shortcut
         ? undefined
         : [...event.key].length === 1
@@ -531,21 +507,16 @@ export function BrowserSurface({
       if (text !== undefined) key.text = text;
       send(key);
       heldKeysRef.current.set(held, key);
-      // Some Android keyboards edit the field even when keydown is prevented
       keySentRef.current =
         !shortcut &&
         (text !== undefined ||
           event.key === "Backspace" ||
           event.key === "Delete");
     }
-    // The page runs the key, so the app does not: Ctrl+R reloads the page,
-    // not Onyx, and Ctrl+C copies on the page
     event.preventDefault();
     if (!shortcut) event.stopPropagation();
   };
 
-  // Keys up after focus left go to the app, so the page would keep them
-  // down. A lost control already let go of them.
   const releaseKeys = () => {
     if (controlling)
       for (const key of heldKeysRef.current.values())
@@ -618,8 +589,6 @@ export function BrowserSurface({
           {t("surface.inputDescription")}
         </Text>
       </span>
-      {/* Takes the keys and text for the page. Pinned to the top corner so
-          focus does not scroll; 16px stops iOS from zooming on focus. */}
       {/* oxlint-disable-next-line react/forbid-elements -- hidden key capture for the remote page, not a form field */}
       <textarea
         ref={inputRef}

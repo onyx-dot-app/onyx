@@ -77,7 +77,6 @@ from tests.external_dependency_unit.conftest import MakeTestUser
 
 pytestmark = pytest.mark.usefixtures("tenant_context", "initialize_file_store")
 
-# Publish times one second apart, so the order does not rest on the clock
 _PUBLISHED_AT = datetime(2026, 11, 20, tzinfo=timezone.utc)
 _PUBLISH_ORDER = count()
 
@@ -233,8 +232,6 @@ def test_the_list_has_the_newest_available_version_of_each_artifact_newest_first
     ]
     assert entries[0].modified_at > entries[1].modified_at
 
-    # A version whose object is gone gives way to the version before it; the
-    # artifact keeps its place.
     db_session.execute(
         update(FileRecord)
         .where(FileRecord.file_id == report_v2.file_id)
@@ -258,7 +255,6 @@ def test_the_search_matches_words_in_the_name_title_or_chat_title_in_any_case(
     report = _publish(db_session, plain, "/w/Q3_Report.csv")
     budget = _publish(db_session, plain, "/w/b.xlsx", "Budget at 100%")
     in_sales = _publish(db_session, sales, "/w/x.txt")
-    # Only an older version has this title.
     renamed_path = "/w/renamed.txt"
     _publish(db_session, plain, renamed_path, "Old draft")
     renamed = _publish(db_session, plain, renamed_path, "Final")
@@ -295,16 +291,13 @@ def test_the_search_matches_words_in_the_name_title_or_chat_title_in_any_case(
     assert found("q3_report") == [report.file_id]
     assert found("BUDGET") == [budget.file_id]
     assert found("sales review") == [in_sales.file_id]
-    # Every word, each in any of the three.
     assert found("review x.txt") == [in_sales.file_id]
     assert found("budget review") == []
     assert found("final") == [renamed.file_id]
     assert found("old draft") == []
-    # LIKE wildcards are plain characters.
     assert found("%") == [budget.file_id]
     assert found("_") == [report.file_id]
     assert found("nothing like it") == []
-    # No words match no file.
     assert found("") == []
 
 
@@ -317,8 +310,6 @@ def test_each_sort_pages_through_every_artifact_once_in_its_order(
 ) -> None:
     first = _chat(db_session, owner, "First")
     second = _chat(db_session, owner, "Second")
-    # Each sort has a tie, which the artifact ID orders: the two b.txt files
-    # tie on every key, and two other files on each time.
     at = _PUBLISHED_AT - timedelta(days=10)
     for chat, name, modified_days, created_days in (
         (first, "b.txt", 0, 2),
@@ -357,7 +348,6 @@ def test_each_sort_pages_through_every_artifact_once_in_its_order(
     assert len(expected) == 5
     assert _ids(entries) == expected
 
-    # Five files in pages of two: three pages, and the last has no cursor.
     paged: list[str] = []
     cursor: ArtifactCursor | None = None
     for page_number in range(3):
@@ -376,7 +366,6 @@ def test_each_sort_pages_through_every_artifact_once_in_its_order(
     assert cursor is None
     assert paged == expected
 
-    # A last page that is full has no cursor.
     entries, after = _list(db_session, owner, sort=sort, sort_order=sort_order, limit=5)
     assert len(entries) == 5
     assert after is None
@@ -414,7 +403,6 @@ def test_the_filters_keep_files_by_time_extension_and_category(
         return set(_ids(entries))
 
     recent = {photo.file_id, bare.file_id, data.file_id}
-    # After is inclusive, before exclusive; a date is midnight UTC.
     assert found({"created_after": deck_created.isoformat()}) == recent | {deck.file_id}
     assert found({"created_before": deck_created.isoformat()}) == {sheet.file_id}
     assert found({"modified_before": "2026-11-19"}) == {sheet.file_id}
@@ -428,7 +416,6 @@ def test_the_filters_keep_files_by_time_extension_and_category(
         photo.file_id,
         deck.file_id,
     }
-    # A file without an extension is not excluded.
     assert found({"exclude_file_types": ["xlsx", ".Png"]}) == {
         deck.file_id,
         bare.file_id,
@@ -450,7 +437,6 @@ def test_the_filters_keep_files_by_time_extension_and_category(
         "report": set(),
         "other": {bare.file_id, data.file_id},
     }
-    # The filter and the entries' artifact_type agree.
     assert all(
         entry.artifact_type == category
         for category, entries in by_category.items()
@@ -529,7 +515,6 @@ def test_the_copy_lookup_takes_any_version_and_refuses_other_files(
         file_type="image/png",
         chat_session_id=chat.id,
     )
-    # Not a published file, so the user teardown leaves it.
     try:
         found = get_user_published_file(db_session, owner.id, file_id=first.file_id)
         assert found is not None
@@ -639,8 +624,6 @@ def test_a_list_entry_is_bounded_and_the_copy_lookup_is_whole(
     assert entry.path.endswith(long_name[-(ARTIFACTS_PATH_MAX_CHARS - 1) :])
     assert entry.chat_title == long_title[:ARTIFACTS_CHAT_TITLE_MAX_CHARS]
 
-    # library_prepare_materialize names the copy from the whole name, so it keeps
-    # its extension.
     found = get_user_published_file(db_session, owner.id, file_id=published.file_id)
     assert found is not None
     assert (found.file_name, found.chat_title) == (long_name, long_title)
@@ -709,8 +692,6 @@ def test_the_artifact_route_says_how_each_user_may_open_a_version(
     assert older is not None and older.file_id == first.file_id
     assert opened(owner, 3) is None
 
-    # A chat of another user that holds the first version, as a replace from
-    # it would: its owner may open that version alone, by its number.
     holder = _chat(db_session, other, "Theirs")
     root = get_or_create_root_message(holder.id, db_session)
     db_session.add(
@@ -730,7 +711,6 @@ def test_the_artifact_route_says_how_each_user_may_open_a_version(
     assert only_file is not None
     assert (only_file.file_id, only_file.access) == (first.file_id, "file_only")
 
-    # Every user reads it once the chat is shared.
     db_session.execute(
         update(ChatSession)
         .where(ChatSession.id == chat.id)
@@ -740,7 +720,6 @@ def test_the_artifact_route_says_how_each_user_may_open_a_version(
     shared = opened(other)
     assert shared is not None
     assert (shared.file_id, shared.access) == (second.file_id, "chat_reader")
-    # A version whose object is gone gives way to the version before it.
     db_session.execute(
         update(FileRecord)
         .where(FileRecord.file_id == second.file_id)
@@ -751,7 +730,6 @@ def test_the_artifact_route_says_how_each_user_may_open_a_version(
     assert fallback is not None and fallback.file_id == first.file_id
     assert opened(owner, 2) is None
 
-    # A deleted chat's files open for no one.
     db_session.execute(
         update(ChatSession).where(ChatSession.id == chat.id).values(deleted=True)
     )

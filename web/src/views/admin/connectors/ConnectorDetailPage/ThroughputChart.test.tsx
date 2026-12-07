@@ -33,13 +33,11 @@ afterEach(() => {
 });
 
 const LOCAL_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
-// next-intl formats in the server's zone. Any zone far from the local one shows a missing override.
 const SERVER_ZONE =
   LOCAL_ZONE === "Pacific/Kiritimati" ? "Etc/GMT+12" : "Pacific/Kiritimati";
 const serverFormat = createFormatter({ locale: "en", timeZone: SERVER_ZONE });
 
 describe("chart labels", () => {
-  // Noon UTC is the next day in Kiritimati, so a day label shows the zone too.
   const instant = Date.UTC(2026, 9, 21, 12, 0);
 
   it("labels a time tick in the browser's zone", () => {
@@ -160,7 +158,6 @@ describe("AC-1: bins from the chart's width", () => {
       ).toContain("60")
     );
 
-    // 590 px keeps 60 bins, 472 px drops to 48.
     setChartWidth(590);
     setChartWidth(472);
 
@@ -328,7 +325,6 @@ function expectRange(
   expect(Date.parse(range!.until)).toBe(to);
 }
 
-// One 10 px slot per bin at 600 px and 60 bins.
 function slotCenter(index: number): number {
   return index * 10 + 5;
 }
@@ -418,7 +414,6 @@ describe("AC-5: brush time filter", () => {
 
     rerender(<ThroughputBars data={data} range="24h" selection={selection} />);
 
-    // A selection fades the bars outside it and still draws every bin.
     const drawn = bars(container);
     expect(drawn).toHaveLength(FIXTURE_BINS);
     expect(container.innerHTML).toContain(BRUSH_TOKEN);
@@ -478,7 +473,6 @@ describe("tooltips and keyboard", () => {
       ".w-max"
     );
     expect(card).not.toBeNull();
-    // resolvedStart models these: auto margins center the card, and its span is positioned.
     expect(card).toHaveClass("mx-auto");
     expect(card!.parentElement).toHaveClass("absolute");
     expect(resolvedStart(card!, 600)).toBeCloseTo(start);
@@ -488,7 +482,6 @@ describe("tooltips and keyboard", () => {
     installChartLayout(600);
     const measured = Element.prototype.getBoundingClientRect;
     let reads = 0;
-    // Only CenteredInside boxes drift, so the chart keeps its bins.
     Element.prototype.getBoundingClientRect = function (this: Element) {
       const box = measured.call(this);
       const drifts =
@@ -733,7 +726,6 @@ describe("loading", () => {
     global.fetch = fetchMock as unknown as typeof fetch;
 
     render(<ThroughputChart ccPairId={7} range="24h" />);
-    // SWR fetches from its mount effect, so flushing effects is enough.
     await act(async () => {});
 
     expect(fetchMock).not.toHaveBeenCalled();

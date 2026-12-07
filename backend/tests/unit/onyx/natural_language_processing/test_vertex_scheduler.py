@@ -170,7 +170,6 @@ def test_transient_server_error_is_sent_again() -> None:
 
 
 def test_timeouts_are_not_sent_again() -> None:
-    # These aiohttp timeouts are connection errors too.
     assert not is_transient_vertex_error(aiohttp.ConnectionTimeoutError())
     assert not is_transient_vertex_error(aiohttp.SocketTimeoutError())
     assert not is_transient_vertex_error(TimeoutError())
@@ -200,7 +199,6 @@ def test_permits_are_taken_in_a_process_slot_and_waits_hold_none() -> None:
 
     def try_acquire() -> float:
         slots_at_permit.append(slots())
-        # The window is full on the first try.
         return 5.0 if len(slots_at_permit) == 1 else 0.0
 
     def full_window_sleeps(*_args: object) -> Iterator[float]:
@@ -219,8 +217,6 @@ def test_permits_are_taken_in_a_process_slot_and_waits_hold_none() -> None:
         )
         == "ok"
     )
-    # (model slots, process slots): a full window is waited out with no slot,
-    # so other requests for the model, such as searches, can go ahead.
     assert slots_at_permit == [(1, 1), (1, 1)]
     assert slots_during_wait == [(0, 0)]
     assert scheduler.model_limit(_KEY).in_flight == 0
@@ -255,7 +251,6 @@ def test_rate_limited_request_backs_off_inside_its_model_slot() -> None:
 
     with patch.object(vertex_scheduler.asyncio, "sleep", backoff):
         asyncio.run(scheduler.send(_KEY, request, _policy()))
-    # (model slots, process slots): only a request in flight holds a process slot.
     assert in_flight_during_backoff == [(1, 0)]
     assert scheduler.model_limit(_KEY).in_flight == 0
     assert scheduler.process_limit.in_flight == 0
@@ -272,7 +267,6 @@ def test_waiting_for_a_slot_sees_a_stop_signal() -> None:
 
     with pytest.raises(ConnectorStopSignal):
         asyncio.run(scenario())
-    # The scenario holds the only process slot itself.
     assert scheduler.model_limit(_KEY).in_flight == 0
     assert scheduler.process_limit.in_flight == 1
 
@@ -343,7 +337,6 @@ def _embed(
 def test_failed_call_gives_back_every_slot(
     vertex_scheduler: VertexRequestScheduler,
 ) -> None:
-    # The TaskGroup cancels sibling requests while they hold slots.
     calls = 0
 
     async def embed_content(**_kwargs: object) -> object:
@@ -373,8 +366,6 @@ def test_embed_call_raises_the_request_error_not_a_group() -> None:
 
 
 def test_stop_signal_is_raised_before_an_error_that_is_retried() -> None:
-    # Both requests fail before the TaskGroup cancels one of them. The
-    # RuntimeError is first in the group.
     both_started = asyncio.Event()
     calls = 0
 
@@ -407,7 +398,6 @@ def test_each_name_of_a_model_shares_one_limit(
 
     _embed(client, ["a"], model="publishers/google/models/gemini-embedding-2")
 
-    # The success counted on the limit of the base model.
     assert limit.limit == before + 1
 
 
@@ -480,7 +470,6 @@ def test_embed_resends_the_call_after_a_longer_outage() -> None:
     response = MagicMock()
     response.embeddings = [MagicMock(values=[0.1])]
     client = MagicMock()
-    # The scheduler sends three times, then the outer retry sends again.
     client.aio.models.embed_content = AsyncMock(
         side_effect=[_vertex_503(), _vertex_503(), _vertex_503(), response]
     )
@@ -497,7 +486,6 @@ def test_embeddings_keep_the_input_order() -> None:
         ) -> MagicMock:
             parts = contents[0].parts or []
             text = (parts[0].text or "").removeprefix("title: none | text: ")
-            # The last input finishes first.
             if text == "ccc":
                 last_done.set()
             else:
@@ -523,7 +511,6 @@ def test_embeddings_keep_the_input_order() -> None:
                 reduced_dimension=None,
             )
 
-    # The timeout fails the test if the requests do not run in parallel.
     embeddings = asyncio.run(asyncio.wait_for(scenario(), timeout=10))
     assert embeddings == [[1.0], [2.0], [3.0]]
 
@@ -532,7 +519,7 @@ def test_a_model_slot_is_given_back_once() -> None:
     limit = MagicMock(spec=AdaptiveSemaphore)
     model_slot = _ModelSlot(limit, AsyncMock())
 
-    model_slot.release()  # Not held yet: a failed acquire gives nothing back.
+    model_slot.release()
     asyncio.run(model_slot.acquire())
     model_slot.release()
     model_slot.release()

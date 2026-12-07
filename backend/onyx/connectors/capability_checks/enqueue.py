@@ -40,13 +40,9 @@ def send_capability_check_run_task(
         "connector_id": connector_id,
         "connector_specific_config": connector_specific_config,
         "tenant_id": get_current_tenant_id(),
-        # The attempt's fence: the task's terminal writes land only while this
-        # id still owns the row.
         "run_id": str(run_id),
         "trigger": trigger.value,
     }
-    # Sent only when set, so a full run's payload stays readable by workers
-    # that predate these arguments.
     if access_type is not None:
         kwargs["access_type"] = access_type.value
     if check_ids is not None:
@@ -59,7 +55,5 @@ def send_capability_check_run_task(
         kwargs=kwargs,
         queue=OnyxCeleryQueues.CAPABILITY_CHECKS,
         priority=OnyxCeleryPriority.HIGH,
-        # A task that starts after its mark expired still runs: its fenced
-        # completion lands unless a newer run took the row.
         expires=capability_check_run_ceiling_seconds(source),
     )

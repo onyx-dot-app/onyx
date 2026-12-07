@@ -258,7 +258,6 @@ def test_lower_level_lets_connector_requests_reach_loopback(
         try:
             run_connector(local_server.base_url)
         except Exception:
-            # The local server is not a real wiki; only reaching it matters.
             pass
 
     assert len(local_server.paths) >= 1
@@ -341,7 +340,6 @@ def _jira_issue_batch() -> None:
     try:
         connector._fetch_issues_by_key(["PROJ-1", "PROJ-2"])
     finally:
-        # A refused batch is not retried one key at a time.
         assert search.call_count == 1
 
 

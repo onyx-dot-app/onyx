@@ -96,8 +96,6 @@ export function groupSkills(
   for (const skill of visibleSkills(list, options.chatBuiltInIds)) {
     if (!matchesStatus(skill, options)) continue;
     if (skill.kind === "plugin" && skill.plugin) {
-      // An installed plugin's skills are "From plugins"; the skills of one
-      // to install are with the plugin's source, such as its marketplace.
       const group = skill.enabled
         ? "plugins"
         : skillGroup(skill, options.userId);

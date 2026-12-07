@@ -6,8 +6,6 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class _YouTrackEntity(BaseModel):
-    # YouTrack adds `$type` and any field a nested request names, so unknown
-    # keys are ignored rather than rejected.
     model_config = ConfigDict(extra="ignore", populate_by_name=True)
 
 
@@ -20,10 +18,7 @@ class YouTrackRef(_YouTrackEntity):
     id: str
 
 
-# A helpdesk customer account (YouTrack 2026.1 and later).
 CUSTOMER_USER_TYPE: str = "REPORTER"
-# Undocumented, read by YouTrack's own UI. A project without it is treated as
-# a regular one, whose access rules are the stricter of the two.
 HELPDESK_PROJECT_TYPE: str = "HELPDESK"
 
 
@@ -89,10 +84,8 @@ class YouTrackProjectField(_YouTrackEntity):
 
 
 class YouTrackCustomField(_YouTrackEntity):
-    # Tells a DateIssueCustomField's epoch-ms value apart from a plain integer.
     type: str = Field(alias="$type")
     name: str
-    # Simple fields (string, integer, float, date in epoch ms) send a scalar.
     value: YouTrackFieldValue | list[YouTrackFieldValue] | str | int | float | None = (
         None
     )
@@ -141,8 +134,6 @@ class YouTrackRole(_YouTrackEntity):
     permissions: list[YouTrackPermission] = Field(default_factory=list)
 
 
-# Any other role holder is a group: UserGroup, ProjectTeam, AllUsersGroup or
-# RegisteredUsersGroup, all listed by /groups/{id}/users.
 USER_HOLDER_TYPE: str = "User"
 
 

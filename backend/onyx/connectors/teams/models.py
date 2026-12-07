@@ -82,7 +82,6 @@ class Message(BaseModel):
     last_edited_date_time: datetime | None
     deleted_date_time: datetime | None
     web_url: str
-    # Graph also lists system events (member added, channel renamed) as messages.
     message_type: str | None = None
     channel_identity: ChannelIdentity | None = None
 
@@ -106,8 +105,6 @@ class ChannelRef(BaseModel):
     team_id: str
     id: str
     display_name: str
-    # "standard" is read by the whole team, anything else has a member list of
-    # its own. A checkpoint saved without it reads it from Graph before a walk.
     membership_type: str | None = None
 
 
@@ -125,7 +122,6 @@ class ChannelAdvance(BaseModel):
     cursor: ChannelCursor
     items: list[Document | ConnectorFailure]
     done: bool = False
-    # The page was the channel's last, so its files are read next.
     files_due: bool = False
     restarted: bool = False
 
@@ -135,10 +131,7 @@ class TeamExport(BaseModel):
     out: the team's channels, and whether they go to the channel walk."""
 
     channels: list[ChannelRef]
-    # The stream was refused or too large to hold, so the channels go to the
-    # channel walk.
     fell_back: bool = False
-    # The refusal was a 402, which applies to the whole tenant.
     refused_to_app: bool = False
 
 

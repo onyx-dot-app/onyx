@@ -2,7 +2,6 @@ import pytest
 
 from onyx.file_processing.webvtt import parse_vtt_transcript
 
-# A real Zoom audio_transcript.vtt shape, not an invented one.
 _ZOOM_VTT = """WEBVTT
 
 1
@@ -18,8 +17,6 @@ Sarah Chen: that I can't tell if I'm building the right thing.
 Marcus Webb: Yeah.
 """
 
-# The shape Microsoft Graph exports for a Teams meeting: the speaker lives in
-# a voice span, not in the text.
 _TEAMS_VTT = """WEBVTT
 
 00:00:03.120 --> 00:00:06.480
@@ -148,7 +145,6 @@ class TestParseVttDecodesCharacterReferences:
             "WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.000\n"
             "&lt;v Jane&gt;hello&lt;/v&gt;\n"
         )
-        # Guards the order: decoding first would read this as a tag.
         assert parse_vtt_transcript(vtt) == "<v Jane>hello</v>"
 
 

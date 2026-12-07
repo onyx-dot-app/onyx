@@ -141,8 +141,6 @@ function AuditStreamStatusCard() {
     errorHandlingFetcher
   );
 
-  // The count and the last event time are separate cache entries, so either
-  // can be present without the other.
   function classSummary(entry: AuditClassStatus): string {
     if (entry.last_event_at !== null) {
       return t("status.eventSummary", {

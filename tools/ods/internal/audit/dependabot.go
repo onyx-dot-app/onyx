@@ -39,8 +39,6 @@ type dependabotAlert struct {
 	} `json:"security_vulnerability"`
 }
 
-// dependabotEcosystems maps Dependabot's ecosystem names to OSV's, so the same
-// package from both sources matches one allowlist entry and one alert.
 var dependabotEcosystems = map[string]string{
 	"pip":     "PyPI",
 	"go":      "Go",
@@ -48,7 +46,6 @@ var dependabotEcosystems = map[string]string{
 	"actions": "GitHub Actions",
 }
 
-// canonicalEcosystem names an ecosystem the way OSV does.
 func canonicalEcosystem(ecosystem string) string {
 	if osv, ok := dependabotEcosystems[strings.ToLower(ecosystem)]; ok {
 		return osv
@@ -56,12 +53,7 @@ func canonicalEcosystem(ecosystem string) string {
 	return ecosystem
 }
 
-// auditDependabot queries open Dependabot security alerts for the current repo
-// via the GitHub CLI and maps them into Findings.
 func auditDependabot() ([]Finding, error) {
-	// {owner}/{repo} is resolved by gh from the repo's git remote. --paginate
-	// merges array pages into a single JSON array. gh switches to POST when -f
-	// fields are present, and the list endpoint 404s on POST.
 	cmd := exec.Command("gh", "api", "--method", "GET",
 		"repos/{owner}/{repo}/dependabot/alerts",
 		"--paginate",
@@ -83,17 +75,12 @@ func auditDependabot() ([]Finding, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Without a repo root, keep every alert: err toward blocking.
 	if root, err := paths.GitRoot(); err == nil {
 		findings = dropMissingManifests(findings, root)
 	}
 	return findings, nil
 }
 
-// dropMissingManifests drops alerts whose manifest is not in the checkout.
-// Dependabot can keep an alert open after its manifest is deleted, and the
-// alert then names a file that no longer sets any installed version. An
-// alert with no manifest path stays.
 func dropMissingManifests(findings []Finding, root string) []Finding {
 	var kept []Finding
 	for _, f := range findings {
@@ -106,8 +93,6 @@ func dropMissingManifests(findings []Finding, root string) []Finding {
 	return kept
 }
 
-// parseDependabotAlerts maps the alerts JSON into Findings, keeping only open
-// alerts. It is pure so it can be unit tested against fixtures.
 func parseDependabotAlerts(data []byte) ([]Finding, error) {
 	var alerts []dependabotAlert
 	if err := json.Unmarshal(data, &alerts); err != nil {

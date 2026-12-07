@@ -25,7 +25,6 @@ _SMALL_CORPUS = {
 
 def _run_benchmark(tmp_path: Path, config: dict[str, Any]) -> dict[str, Any]:
     report_path = tmp_path / "report.json"
-    # A new session, so a timeout also stops the mock server it starts.
     process = subprocess.Popen(
         [
             sys.executable,

@@ -62,8 +62,6 @@ type Deps struct {
 
 // NewDeps wires production dependencies.
 func NewDeps(ios *iostreams.IOStreams, cliVersion string) Deps {
-	// Before anything is styled or the wizard takes the terminal over: the
-	// accent color is picked by asking the terminal for its background.
 	ui.DetectBackground(ios)
 	return Deps{
 		IOS:        ios,
@@ -74,7 +72,6 @@ func NewDeps(ios *iostreams.IOStreams, cliVersion string) Deps {
 	}
 }
 
-// installer bundles the state threaded through one verb invocation.
 type installer struct {
 	deps    Deps
 	opts    Options
@@ -82,32 +79,20 @@ type installer struct {
 	docker  *dockercmd.Docker
 	compose *dockercmd.Compose
 
-	// Resolved during the run.
-	root    paths.InstallRoot
-	project string     // compose project name every docker/compose call uses
-	wiz     *ui.Wizard // live wizard when the fancy renderer drives the run
-	cancel  func()     // cancels in-flight work when the wizard is quit
-	// observedPort is the host port the deployment published when the run
-	// started (0 if it wasn't running). It recovers the port of installs
-	// that predate recording HOST_PORT in .env.
+	root         paths.InstallRoot
+	project      string
+	wiz          *ui.Wizard
+	cancel       func()
 	observedPort int
 
-	paint    ui.Painter
-	lite     bool
-	sandbox  bool
-	prod     bool
-	dev      bool
-	rootless bool // daemon runs rootless (limits what compose can grant)
-	// wasLite records that the deployment was in lite mode when the run
-	// started, so a switch to standard can undo lite's .env adjustments.
-	wasLite bool
-	// forceRecreate records that services were already running when the run
-	// started, and that this run may replace them; `up` gets --force-recreate
-	// so every service ends up on the new configuration.
+	paint         ui.Painter
+	lite          bool
+	sandbox       bool
+	prod          bool
+	dev           bool
+	rootless      bool
+	wasLite       bool
 	forceRecreate bool
-	// removeOrphans records that this run removed the Craft overlay; `up`
-	// gets --remove-orphans so the sandbox-proxy only that overlay defined
-	// stops too.
 	removeOrphans bool
 }
 
@@ -120,10 +105,6 @@ func newInstaller(deps Deps, opts Options) *installer {
 		paint:  ui.NewPainter(deps.IOS),
 	}
 }
-
-// Output helpers mirroring install.sh's prefixes. Only the mark is colored,
-// the way the wizard colors its notes, so the text stays readable on any
-// background and unstyled when the output isn't a terminal.
 
 func (in *installer) successf(format string, args ...any) {
 	if in.wiz != nil {
@@ -157,10 +138,6 @@ func (in *installer) errorf(format string, args ...any) {
 	fmt.Fprintf(in.deps.IOS.ErrOut, in.paint.Err("✗ ")+format+"\n", args...)
 }
 
-// failf is errorf's report-side twin: the same mark, but on stdout, for a
-// verb whose failure IS the output that was asked for (status), where
-// splitting the verdict from the list it explains would leave both halves
-// unreadable on their own.
 func (in *installer) failf(format string, args ...any) {
 	if in.wiz != nil {
 		in.wiz.Note("err", fmt.Sprintf(format, args...))
@@ -169,10 +146,6 @@ func (in *installer) failf(format string, args ...any) {
 	fmt.Fprintf(in.deps.IOS.Out, in.paint.Err("✗ ")+format+"\n", args...)
 }
 
-// resolveProject settles the compose project name for this run: the --project
-// flag, then the name recorded in the manifest (nil is fine), then the
-// default pinned in docker-compose.yml. Mirrored onto the compose handle when
-// one is already attached; attach points set it for the other order.
 func (in *installer) resolveProject(manifest *state.Manifest) {
 	switch {
 	case in.opts.Project != "":
@@ -187,8 +160,6 @@ func (in *installer) resolveProject(manifest *state.Manifest) {
 	}
 }
 
-// projectName is the compose project this run operates on, safe to call
-// before resolveProject has run.
 func (in *installer) projectName() string {
 	if in.project != "" {
 		return in.project
@@ -196,9 +167,6 @@ func (in *installer) projectName() string {
 	return dockercmd.DefaultProjectName
 }
 
-// resolveProjectFromDisk resolves the project for verbs that don't otherwise
-// load the manifest (stop, logs, uninstall). A manifest that can't be read
-// resolves to the defaults rather than blocking a verb that may be the fix.
 func (in *installer) resolveProjectFromDisk() {
 	manifest, err := state.Load(in.root.Dir)
 	if err != nil {
@@ -207,7 +175,6 @@ func (in *installer) resolveProjectFromDisk() {
 	in.resolveProject(manifest)
 }
 
-// modeName names the resolved deployment mode the way the manifest records it.
 func (in *installer) modeName() string {
 	switch {
 	case in.prod:
@@ -225,8 +192,6 @@ func (in *installer) localFiles() bool {
 	return in.opts.Local || in.opts.Offline
 }
 
-// dirArg repeats the --dir this run was given, so a command the output
-// suggests still points at the same deployment when it isn't the default one.
 func (in *installer) dirArg() string {
 	if in.opts.Dir == "" {
 		return ""
@@ -242,17 +207,10 @@ func (in *installer) plainf(format string, args ...any) {
 	fmt.Fprintf(in.deps.IOS.Out, format+"\n", args...)
 }
 
-// cmdf prints a command on a line of its own, in the accent the summary card
-// marks the URL with. These lines exist to be typed: what introduced them is
-// prose, and the eye should be able to find the part that isn't.
 func (in *installer) cmdf(format string, args ...any) {
 	in.plainf("  %s", ui.Accent(fmt.Sprintf(format, args...)))
 }
 
-// fancy reports whether the interactive renderer drives this run (never
-// under --no-prompt, so scripted output stays line-oriented, and never under
-// --verbose, which streams compose's own output to the normal screen — under
-// the alt screen it would be written where nothing can read it).
 func (in *installer) fancy() bool {
 	return in.deps.Fancy && !in.opts.NoPrompt && !in.opts.Verbose
 }
@@ -286,7 +244,6 @@ func (in *installer) selectOne(title string, options []ui.Option, defaultIdx int
 	return defaultIdx, nil
 }
 
-// askString asks a free-form value with a prefilled default.
 func (in *installer) askString(title, defaultVal string) (string, error) {
 	if in.prompt.AssumeDefaults {
 		return defaultVal, nil
@@ -297,7 +254,6 @@ func (in *installer) askString(title, defaultVal string) (string, error) {
 	return in.prompt.Ask(fmt.Sprintf("%s [default: %s]: ", title, defaultVal), defaultVal)
 }
 
-// confirmYN asks a yes/no question (select when fancy).
 func (in *installer) confirmYN(question string, defaultYes bool) (bool, error) {
 	if in.prompt.AssumeDefaults {
 		return defaultYes, nil
@@ -317,8 +273,6 @@ func (in *installer) confirmYN(question string, defaultYes bool) (bool, error) {
 	return in.prompt.Confirm(question+hint, defaultYes)
 }
 
-// phase prints a plain phase header (the wizard's rail replaces it when the
-// fancy renderer is active).
 func (in *installer) phase(title string) {
 	if in.wiz != nil {
 		return
@@ -326,8 +280,6 @@ func (in *installer) phase(title string) {
 	fmt.Fprintf(in.deps.IOS.Out, "\n— %s —\n", title)
 }
 
-// suspend hands the terminal back to fn when the wizard is live (sudo
-// password prompts, provisioning output).
 func (in *installer) suspend(fn func() error) error {
 	if in.wiz != nil {
 		return in.wiz.Suspend(fn)
@@ -335,12 +287,6 @@ func (in *installer) suspend(fn func() error) error {
 	return fn()
 }
 
-// runTask shows fn as a spinner phase rather than releasing the screen for it,
-// for steps that neither prompt nor report progress worth reading — the only
-// two things suspend() buys. Their narration ("Waiting for X to start...",
-// once every couple of seconds) is what the spinner and its elapsed counter
-// say instead, so under the wizard it is dropped rather than written to a
-// screen the wizard has taken over.
 func (in *installer) runTask(label string, fn func(progress io.Writer) error) error {
 	if in.wiz == nil || in.opts.Verbose {
 		in.infof("%s...", label)

@@ -64,7 +64,6 @@ import { useFocusedRow } from "@/views/admin/connectors/ConnectorDetailPage/focu
 import type { RunRef } from "@/views/admin/connectors/ConnectorDetailPage/runLink";
 
 const PAGE_SIZE = 10;
-// A row's run list is a glance, and the connector page holds the rest.
 const EMBEDDED_PAGE_SIZE = 6;
 export const RUNS_POLL_MS = 5000;
 
@@ -77,7 +76,6 @@ const STATUS_GROUPS: CCPairRunStatusGroup[] = [
   "canceled",
 ];
 
-// The header counts. A group with no runs shows no tag.
 const COUNT_TAGS = [
   { group: "succeeded", icon: SvgCheckCircle, color: "success" },
   { group: "running", icon: IconLoader, color: "info" },
@@ -115,7 +113,6 @@ export interface RunsCardProps {
 function NoRecentRuns() {
   const t = useTranslations("admin.connector.runs.empty");
   return (
-    // IllustrationContent pads 20 px, and 20 px of margin makes the design's 40 px above and below.
     <Section height="fit" className="my-5">
       <IllustrationContent
         size="sm"
@@ -151,7 +148,6 @@ export default function RunsCard({
   const [page, setPage] = useState(1);
   const [ownWindow, setOwnWindow] = useState<PickerWindow>(DEFAULT_PAIR_WINDOW);
   const timeWindow = sharedWindow?.window ?? ownWindow;
-  // The past runs row on the empty state widens the list to all time until the window or slice changes.
   const [widened, setWidened] = useState(false);
   const widen = useCallback(() => {
     setPage(1);
@@ -161,8 +157,6 @@ export default function RunsCard({
     pickedWindowStart({ window: timeWindow }),
     range
   );
-  // A new window or slice starts the list over at its first page. The key is
-  // the selection, not the moving start, so a passing minute keeps the page.
   const selection = [timeWindow, range?.since ?? "", range?.until ?? ""].join(
     "|"
   );
@@ -205,7 +199,6 @@ export default function RunsCard({
     refreshInterval: RUNS_POLL_MS,
     keepPreviousData: true,
   });
-  // An empty window with no other filter counts the pair's runs before it, for the link to them.
   const emptyWindow =
     data !== undefined &&
     data.items.length === 0 &&
@@ -231,7 +224,6 @@ export default function RunsCard({
     { refreshInterval: RUNS_POLL_MS }
   );
   const pastRuns = allTime?.total_items ?? 0;
-  // The newest page can miss a long run that newer runs pushed off it, so the embedded list fetches the running runs on their own and shows them first. A status filter already decides whether running runs show.
   const runningFirst = embedded && statusGroup === null;
   const { data: runningData } = useSWR<CCPairRunsResponse>(
     runningFirst
@@ -252,10 +244,8 @@ export default function RunsCard({
     { refreshInterval: RUNS_POLL_MS, keepPreviousData: true }
   );
   const items = useMemo(() => {
-    // keepPreviousData holds the last running runs after the fetch stops, so they are dropped here.
     const runningRuns = runningFirst ? (runningData?.items ?? []) : [];
     const runningKeys = new Set(runningRuns.map(runKey));
-    // Running runs come on top of the newest page, so the merge is cut back to the page.
     return [
       ...runningRuns,
       ...(data?.items ?? []).filter((run) => !runningKeys.has(runKey(run))),
@@ -265,7 +255,6 @@ export default function RunsCard({
   useEffect(() => {
     if (data !== undefined) retain(items.map(runKey));
   }, [data, items, retain]);
-  // A focused row with no details has no control to close it, so a link to one only selects the tab.
   const openedRun = useRef<RunRef | null>(null);
   const revealedRun = useRef<RunRef | null>(null);
   useEffect(() => {
@@ -279,7 +268,6 @@ export default function RunsCard({
       if (hasInlineDetails(run)) setOpen(runKey(run), true);
       return;
     }
-    // A link can point at any past run, so the list widens to its kind over all time and pages back until it lists.
     if (revealedRun.current !== openRun) {
       revealedRun.current = openRun;
       setKind(openRun.kind);
@@ -292,7 +280,6 @@ export default function RunsCard({
   }, [openRun, data, isLoading, items, page, pageSize, setOpen, widen]);
 
   function pickWindow(next: PickerWindow) {
-    // Picking the same window again still leaves the widened view.
     setWidened(false);
     if (sharedWindow === undefined) setOwnWindow(next);
     else onSharedWindowChange?.(next);
@@ -318,7 +305,6 @@ export default function RunsCard({
       return;
     }
     toast.success(t("toasts.canceled"));
-    // The status page lists this pair's summary too, so its list refreshes with the runs.
     await Promise.all([
       mutate(key),
       mutate(buildCCPairInfoUrl(ccPairId)),
@@ -333,11 +319,9 @@ export default function RunsCard({
   const kindOptions = data?.kinds ?? ["indexing"];
   const totalItems = data?.total_items ?? 0;
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
-  // Polling can shrink the feed under an open page.
   useEffect(() => {
     if (page > totalPages) setPage(totalPages);
   }, [page, totalPages]);
-  // A window is always set, so only a narrowing inside it counts as a filter.
   const filtered = kind !== null || statusGroup !== null || range !== null;
 
   const runList =
@@ -369,7 +353,6 @@ export default function RunsCard({
       <Section alignItems="stretch" gap={0} height="fit">
         <NoRecentRuns />
         {pastRuns > 0 && (
-          // Opens nothing in place: it widens the list to all time, which replaces the empty state.
           <Divider
             title={t("empty.pastRuns", { count: pastRuns })}
             foldable
@@ -423,7 +406,6 @@ export default function RunsCard({
     </logRunModal.Provider>
   );
 
-  // On the row's white header an idle filter is plain text, as the window picker is; the full card's tint already hides the filter fill.
   const filterVariant = embedded ? "select-heavy" : "select-filter";
   const filters = (
     <Section
@@ -434,11 +416,9 @@ export default function RunsCard({
       className="min-w-0 flex-1"
       wrap
     >
-      {/* The window is always set, so it is the connector page's picker, not a clearable filter. */}
       <ThroughputWindowPicker
         windows={PAIR_WINDOWS}
         value={timeWindow}
-        // A widened list reaches past the chart's window, and says so.
         label={widened ? t("window.all") : undefined}
         onChange={pickWindow}
         selection={range}
@@ -567,7 +547,6 @@ export default function RunsCard({
           {runList}
         </Section>
 
-        {/* 12 px in from the card's sides, in line with the run lines. */}
         {totalItems > 0 && (
           <Section
             flexDirection="row"
@@ -605,7 +584,6 @@ export default function RunsCard({
       </Section>
     </>
   );
-  // The list sits flush against the framing card's sides and bottom, which round its corners.
   if (embedded) {
     return (
       <Section
@@ -615,7 +593,6 @@ export default function RunsCard({
         data-testid="connector-runs"
       >
         {logModal}
-        {/* The framing card's line sits 4 px above. */}
         <Section
           flexDirection="row"
           alignItems="center"
@@ -627,7 +604,6 @@ export default function RunsCard({
           {filters}
           {actions}
         </Section>
-        {/* 4 px around run lines, so a 640 px column leaves their LineLayout above its 620 px wrap. */}
         <Section
           alignItems="stretch"
           gap={1}

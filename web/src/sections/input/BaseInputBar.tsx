@@ -276,16 +276,12 @@ const BaseInputBar = memo(
             noBottomRounding ? "rounded-t-16 rounded-b-none" : "rounded-16"
           )}
         >
-          {/* Slot owns its own padding so it can animate (e.g. collapse). */}
           {topSlot}
 
           <div ref={inputWrapperRef} className="flex-1 overflow-hidden">
             <div
               ref={inputRef}
               contentEditable={!disabled}
-              // Direction follows what the user types. While empty it
-              // follows the placeholder so its punctuation sits on the
-              // correct side in every locale.
               dir={
                 message
                   ? "auto"

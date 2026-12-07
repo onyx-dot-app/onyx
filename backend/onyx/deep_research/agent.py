@@ -145,7 +145,6 @@ class DeepResearchFeature(AgentFeature):
         )
         self.citation_mapping: CitationMapping = {}
         self._citation_lock = Lock()
-        # Each step's deduplicated search results, for later requests.
         self.search_passage_cache: SearchPassageCache = {}
 
     def agent(
@@ -297,7 +296,6 @@ class DeepResearchFeature(AgentFeature):
                 state.received_inputs, self.citation_mapping
             )
             self.citation_mapping.update(received.new_citations)
-            # The final report reads its step's sources alone.
             sources = (
                 dict(self.citation_mapping)
                 if phase == ResearchPhase.REPORT
@@ -392,7 +390,6 @@ class DeepResearchFeature(AgentFeature):
 
     def _research(self, invocation: ToolInvocation) -> ToolResult | ChildRunWait:
         task = parse_tool_arguments(ResearchTask, invocation.arguments)
-        # Session override wins in sub-agents. AUTO keeps the tuned LOW default.
         child_reasoning_effort = (
             self.reasoning_effort
             if self.reasoning_effort != ReasoningEffort.AUTO
@@ -441,8 +438,6 @@ class DeepResearchFeature(AgentFeature):
         if not isinstance(output.metadata, ResearchMessageMetadata) or not output.text:
             raise ValueError("Research child requires a report with source metadata")
         with self._citation_lock:
-            # Intermediate reports keep their original [1], [2] markers.
-            # Renumber them and merge their source mappings for the combined report.
             report, self.citation_mapping = collapse_citations(
                 answer_text=output.text,
                 existing_citation_mapping=self.citation_mapping,

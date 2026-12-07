@@ -75,11 +75,9 @@ def _report(
 @pytest.mark.usefixtures("tenant_context")
 def test_upsert_inserts_then_replaces(db_session: Session) -> None:
     """Verifies latest-only semantics: a second write lands on the same row."""
-    # Precondition.
     cc_pair = make_cc_pair(db_session, source=DocumentSource.SLACK, commit=False)
     credential_id = cc_pair.credential_id
 
-    # Under test.
     first = upsert_completed_capability_report(
         db_session,
         credential_id=credential_id,
@@ -97,7 +95,6 @@ def test_upsert_inserts_then_replaces(db_session: Session) -> None:
         report=_report(credential_id, check_id="second"),
     )
 
-    # Postcondition.
     assert first is not None
     assert second is not None
     assert second.id == first.id
@@ -115,12 +112,10 @@ def test_credential_and_connector_scopes_coexist(db_session: Session) -> None:
     Verifies the config-less credential-time row and a connector-scoped row are
     distinct rows for one credential, each fetched by its scope.
     """
-    # Precondition.
     cc_pair = make_cc_pair(db_session, source=DocumentSource.SLACK, commit=False)
     credential_id = cc_pair.credential_id
     connector_id = cc_pair.connector_id
 
-    # Under test.
     credential_scope = upsert_completed_capability_report(
         db_session,
         credential_id=credential_id,
@@ -139,7 +134,6 @@ def test_credential_and_connector_scopes_coexist(db_session: Session) -> None:
         connector_config_hash="abc123",
     )
 
-    # Postcondition.
     assert credential_scope is not None
     assert connector_scope is not None
     assert credential_scope.id != connector_scope.id
@@ -164,7 +158,6 @@ def test_mark_running_preserves_report_and_completion_keeps_start_time(
     Verifies the run lifecycle on one row: RUNNING keeps the previous report
     readable, and the completing write keeps the run's start time.
     """
-    # Precondition.
     cc_pair = make_cc_pair(db_session, source=DocumentSource.SLACK, commit=False)
     credential_id = cc_pair.credential_id
     upsert_completed_capability_report(
@@ -176,7 +169,6 @@ def test_mark_running_preserves_report_and_completion_keeps_start_time(
         report=_report(credential_id, check_id="previous"),
     )
 
-    # Under test.
     running = mark_capability_report_running(
         db_session,
         credential_id=credential_id,
@@ -187,14 +179,12 @@ def test_mark_running_preserves_report_and_completion_keeps_start_time(
         active_within=timedelta(hours=1),
     )
 
-    # Postcondition.
     assert running is not None
     assert running.run_status == CapabilityReportRunStatus.RUNNING
     assert running.run_started_at is not None
     assert running.report is not None
     assert running.report["check_results"][0]["check_id"] == "previous"
 
-    # Under test and postcondition (completion preserves the start time).
     completed = upsert_completed_capability_report(
         db_session,
         credential_id=credential_id,
@@ -214,10 +204,8 @@ def test_mark_running_preserves_report_and_completion_keeps_start_time(
 @pytest.mark.usefixtures("tenant_context")
 def test_mark_running_creates_the_row_when_none_exists(db_session: Session) -> None:
     """Verifies a first-ever run starts from a report-less RUNNING row."""
-    # Precondition.
     cc_pair = make_cc_pair(db_session, source=DocumentSource.SLACK, commit=False)
 
-    # Under test.
     row = mark_capability_report_running(
         db_session,
         credential_id=cc_pair.credential_id,
@@ -228,7 +216,6 @@ def test_mark_running_creates_the_row_when_none_exists(db_session: Session) -> N
         active_within=timedelta(hours=1),
     )
 
-    # Postcondition.
     assert row is not None
     assert row.run_status == CapabilityReportRunStatus.RUNNING
     assert row.report is None
@@ -237,7 +224,6 @@ def test_mark_running_creates_the_row_when_none_exists(db_session: Session) -> N
 @pytest.mark.usefixtures("tenant_context")
 def test_mark_running_blocks_while_a_run_is_active(db_session: Session) -> None:
     """Verifies the re-trigger guard: an unexpired RUNNING mark wins."""
-    # Precondition.
     cc_pair = make_cc_pair(db_session, source=DocumentSource.SLACK, commit=False)
     credential_id = cc_pair.credential_id
     first = mark_capability_report_running(
@@ -252,7 +238,6 @@ def test_mark_running_blocks_while_a_run_is_active(db_session: Session) -> None:
     assert first is not None
     first_started_at = first.run_started_at
 
-    # Under test.
     second = mark_capability_report_running(
         db_session,
         credential_id=credential_id,
@@ -263,9 +248,7 @@ def test_mark_running_blocks_while_a_run_is_active(db_session: Session) -> None:
         active_within=timedelta(hours=1),
     )
 
-    # Postcondition.
     assert second is None
-    # Reload from the DB rather than trusting the identity map.
     db_session.expire_all()
     row = get_capability_report_row(db_session, credential_id, None)
     assert row is not None
@@ -276,7 +259,6 @@ def test_mark_running_blocks_while_a_run_is_active(db_session: Session) -> None:
 def test_mark_running_replaces_a_stale_running_mark(db_session: Session) -> None:
     """Verifies the deadline: a mark past it is a dead run and is replaced,
     also without an age bound."""
-    # Precondition.
     cc_pair = make_cc_pair(db_session, source=DocumentSource.SLACK, commit=False)
     credential_id = cc_pair.credential_id
     stale = mark_capability_report_running(
@@ -296,7 +278,6 @@ def test_mark_running_replaces_a_stale_running_mark(db_session: Session) -> None
     stale.run_deadline_at = datetime.now(timezone.utc) - timedelta(minutes=1)
     db_session.flush()
 
-    # Under test.
     remarked = mark_capability_report_running(
         db_session,
         credential_id=credential_id,
@@ -307,13 +288,11 @@ def test_mark_running_replaces_a_stale_running_mark(db_session: Session) -> None
         active_within=None,
     )
 
-    # Postcondition. The replacement is a new attempt: fresh start, fresh id.
     assert remarked is not None
     assert remarked.run_started_at is not None
     assert remarked.run_started_at > stale_started_at
     assert remarked.run_id is not None
     assert remarked.run_id != stale_run_id
-    # The replaced run's history row closes: the sweep can no longer reach it.
     stale_run = db_session.scalar(
         select(CapabilityCheckRun).where(CapabilityCheckRun.run_id == stale_run_id)
     )
@@ -325,8 +304,6 @@ def test_mark_running_replaces_a_stale_running_mark(db_session: Session) -> None
 @pytest.mark.usefixtures("tenant_context")
 def test_failed_run_mark_is_truthful_and_retriggerable(db_session: Session) -> None:
     """Verifies the failed-enqueue fixup: the mark retires to FAILED_TO_RUN."""
-    # Precondition.
-    # A completed report, then a RUNNING mark over it.
     cc_pair = make_cc_pair(db_session, source=DocumentSource.SLACK, commit=False)
     credential_id = cc_pair.credential_id
     upsert_completed_capability_report(
@@ -348,7 +325,6 @@ def test_failed_run_mark_is_truthful_and_retriggerable(db_session: Session) -> N
     )
     assert marked is not None
 
-    # Under test.
     mark_capability_run_failed(
         db_session,
         credential_id=credential_id,
@@ -356,9 +332,6 @@ def test_failed_run_mark_is_truthful_and_retriggerable(db_session: Session) -> N
         run_id=marked.run_id,
     )
 
-    # Postcondition.
-    # Pollers read FAILED_TO_RUN with the previous report preserved, and
-    # re-marking succeeds immediately instead of waiting out the bound.
     db_session.expire_all()
     row = get_capability_report_row(db_session, credential_id, None)
     assert row is not None
@@ -381,7 +354,6 @@ def test_failed_run_mark_is_truthful_and_retriggerable(db_session: Session) -> N
 @pytest.mark.usefixtures("tenant_context")
 def test_failed_run_mark_only_retires_running_rows(db_session: Session) -> None:
     """Verifies the guard: a completion that raced the mark is not clobbered."""
-    # Precondition.
     cc_pair = make_cc_pair(db_session, source=DocumentSource.SLACK, commit=False)
     credential_id = cc_pair.credential_id
     upsert_completed_capability_report(
@@ -393,12 +365,10 @@ def test_failed_run_mark_only_retires_running_rows(db_session: Session) -> None:
         report=_report(credential_id),
     )
 
-    # Under test.
     mark_capability_run_failed(
         db_session, credential_id=credential_id, connector_id=None
     )
 
-    # Postcondition.
     db_session.expire_all()
     row = get_capability_report_row(db_session, credential_id, None)
     assert row is not None
@@ -414,9 +384,6 @@ def test_sweep_retires_only_stale_running_rows(db_session: Session) -> None:
     GITLAB rather than SLACK: committed rows from other suites never use it, so
     the retired-row count is deterministic.
     """
-    # Precondition.
-    # Four scopes: a stale run over a previous report, a fresh run, a RUNNING
-    # mark with a NULL deadline (a pre-migration mark), and a completed report.
     stale_pair = make_cc_pair(db_session, source=DocumentSource.GITLAB, commit=False)
     fresh_pair = make_cc_pair(db_session, source=DocumentSource.GITLAB, commit=False)
     null_deadline_pair = make_cc_pair(
@@ -467,13 +434,10 @@ def test_sweep_retires_only_stale_running_rows(db_session: Session) -> None:
         report=_report(completed_pair.credential_id, source=DocumentSource.GITLAB),
     )
 
-    # Under test.
     retired = mark_stale_capability_runs_failed(
         db_session, source=DocumentSource.GITLAB
     )
 
-    # Postcondition.
-    # The expired mark and the NULL-deadline mark both retire.
     assert retired == 2
     db_session.expire_all()
     retired_row = get_capability_report_row(db_session, stale_pair.credential_id, None)
@@ -495,7 +459,6 @@ def test_sweep_retires_only_stale_running_rows(db_session: Session) -> None:
     assert completed_row is not None
     assert completed_row.run_status == CapabilityReportRunStatus.COMPLETED
 
-    # Under test and postcondition (a retired scope re-triggers immediately).
     remarked = mark_capability_report_running(
         db_session,
         credential_id=stale_pair.credential_id,
@@ -514,8 +477,6 @@ def test_sources_with_running_runs_lists_each_source_once(
     db_session: Session,
 ) -> None:
     """Verifies the sweep's work list: distinct sources with a RUNNING row."""
-    # Precondition.
-    # Two GITHUB scopes RUNNING, one GITLAB scope COMPLETED.
     for pair in (
         make_cc_pair(db_session, source=DocumentSource.GITHUB, commit=False),
         make_cc_pair(db_session, source=DocumentSource.GITHUB, commit=False),
@@ -542,10 +503,8 @@ def test_sources_with_running_runs_lists_each_source_once(
         report=_report(completed_pair.credential_id, source=DocumentSource.GITLAB),
     )
 
-    # Under test.
     sources = get_sources_with_running_capability_runs(db_session)
 
-    # Postcondition.
     assert sources.count(DocumentSource.GITHUB) == 1
     assert DocumentSource.GITLAB not in sources
 
@@ -555,7 +514,6 @@ def test_rows_for_source_lists_most_recently_updated_first(
     db_session: Session,
 ) -> None:
     """Verifies the per-source listing includes both rows, freshest first."""
-    # Precondition.
     first_pair = make_cc_pair(db_session, source=DocumentSource.SLACK, commit=False)
     second_pair = make_cc_pair(db_session, source=DocumentSource.SLACK, commit=False)
     for pair in (first_pair, second_pair):
@@ -567,7 +525,6 @@ def test_rows_for_source_lists_most_recently_updated_first(
             trigger=CapabilityCheckTrigger.MANUAL,
             report=_report(pair.credential_id),
         )
-    # Touch the first row so it becomes more recently updated than the second.
     upsert_completed_capability_report(
         db_session,
         credential_id=first_pair.credential_id,
@@ -588,12 +545,8 @@ def test_rows_for_source_lists_most_recently_updated_first(
         report=_report(third_pair.credential_id),
     )
 
-    # Under test.
     rows = get_capability_report_rows_for_source(db_session, DocumentSource.SLACK)
 
-    # Postcondition.
-    # The DB may hold committed SLACK rows from other suites or prior runs, so
-    # assert relative order, not equality.
     row_credential_ids = [row.credential_id for row in rows]
     third_index = row_credential_ids.index(third_pair.credential_id)
     first_index = row_credential_ids.index(first_pair.credential_id)
@@ -608,7 +561,6 @@ def test_unless_granular_preserves_a_granular_report(db_session: Session) -> Non
     Verifies the no-clobber guard: the guarded upsert is a no-op against a
     stored named-checks report and signals it by returning None.
     """
-    # Precondition.
     cc_pair = make_cc_pair(db_session, source=DocumentSource.SLACK, commit=False)
     credential_id = cc_pair.credential_id
     upsert_completed_capability_report(
@@ -620,7 +572,6 @@ def test_unless_granular_preserves_a_granular_report(db_session: Session) -> Non
         report=_report(credential_id, check_id="granular"),
     )
 
-    # Under test.
     result = upsert_completed_capability_report_unless_granular(
         db_session,
         credential_id=credential_id,
@@ -630,7 +581,6 @@ def test_unless_granular_preserves_a_granular_report(db_session: Session) -> Non
         report=_report(credential_id, check_id="fallback", is_fallback=True),
     )
 
-    # Postcondition.
     assert result is None
     row = get_capability_report_row(db_session, credential_id, None)
     assert row is not None
@@ -647,11 +597,9 @@ def test_unless_granular_inserts_and_replaces_fallback_reports(
     Verifies the guard only protects granular state: the guarded upsert still
     inserts into an empty scope and replaces fallback-shaped reports.
     """
-    # Precondition.
     cc_pair = make_cc_pair(db_session, source=DocumentSource.SLACK, commit=False)
     credential_id = cc_pair.credential_id
 
-    # Under test.
     inserted = upsert_completed_capability_report_unless_granular(
         db_session,
         credential_id=credential_id,
@@ -669,7 +617,6 @@ def test_unless_granular_inserts_and_replaces_fallback_reports(
         report=_report(credential_id, check_id="second", is_fallback=True),
     )
 
-    # Postcondition.
     assert inserted is not None
     assert replaced is not None
     assert replaced.id == inserted.id
@@ -684,8 +631,6 @@ def test_fenced_completion_self_heals_a_retired_run(db_session: Session) -> None
     Verifies the fence preserves the self-heal: retirement keeps the attempt's
     ``run_id``, so a run that was merely slow still lands its completion.
     """
-    # Precondition.
-    # A RUNNING attempt, backdated and retired by the sweep.
     cc_pair = make_cc_pair(db_session, source=DocumentSource.GITLAB, commit=False)
     credential_id = cc_pair.credential_id
     marked = mark_capability_report_running(
@@ -707,7 +652,6 @@ def test_fenced_completion_self_heals_a_retired_run(db_session: Session) -> None
     )
     assert retired == 1
 
-    # Under test.
     completed = upsert_completed_capability_report(
         db_session,
         credential_id=credential_id,
@@ -718,9 +662,6 @@ def test_fenced_completion_self_heals_a_retired_run(db_session: Session) -> None
         run_id=run_id,
     )
 
-    # Postcondition.
-    # The retired row still belonged to this attempt, so the fenced write lands
-    # and FAILED_TO_RUN heals to the real report.
     assert completed is not None
     assert completed.run_status == CapabilityReportRunStatus.COMPLETED
     assert completed.report is not None
@@ -731,8 +672,6 @@ def test_fenced_completion_self_heals_a_retired_run(db_session: Session) -> None
 def test_renewal_extends_only_the_owning_run(db_session: Session) -> None:
     """Verifies the worker's heartbeat: renewing moves the deadline of the run
     that owns the row, also once retired, and reports a superseded run."""
-    # Precondition.
-    # An expired attempt, retired by the sweep.
     cc_pair = make_cc_pair(db_session, source=DocumentSource.GITLAB, commit=False)
     credential_id = cc_pair.credential_id
     old = mark_capability_report_running(
@@ -749,7 +688,6 @@ def test_renewal_extends_only_the_owning_run(db_session: Session) -> None:
     assert old_run_id is not None
     assert mark_stale_capability_runs_failed(db_session, source=DocumentSource.GITLAB)
 
-    # Under test and postcondition (the retired run still owns the row).
     assert renew_capability_run_deadline(
         db_session,
         credential_id=credential_id,
@@ -763,7 +701,6 @@ def test_renewal_extends_only_the_owning_run(db_session: Session) -> None:
     assert row.run_deadline_at is not None
     assert row.run_deadline_at > datetime.now(timezone.utc) + timedelta(minutes=50)
 
-    # Under test and postcondition (a successor takes the row).
     successor = mark_capability_report_running(
         db_session,
         credential_id=credential_id,
@@ -791,8 +728,6 @@ def test_fenced_terminal_writes_cannot_touch_a_successor_attempt(
     Verifies the fence itself: once the scope is reclaimed by a new attempt, the
     superseded attempt's completion and failure writes are discarded.
     """
-    # Precondition.
-    # A stale RUNNING attempt reclaimed by a fresh one.
     cc_pair = make_cc_pair(db_session, source=DocumentSource.GITLAB, commit=False)
     credential_id = cc_pair.credential_id
     old = mark_capability_report_running(
@@ -821,7 +756,6 @@ def test_fenced_terminal_writes_cannot_touch_a_successor_attempt(
     assert successor is not None
     successor_run_id = successor.run_id
 
-    # Under test.
     completed = upsert_completed_capability_report(
         db_session,
         credential_id=credential_id,
@@ -838,9 +772,6 @@ def test_fenced_terminal_writes_cannot_touch_a_successor_attempt(
         run_id=old_run_id,
     )
 
-    # Postcondition.
-    # Both writes no-op: the successor still owns the row and still reads as an
-    # in-flight run with no report.
     assert completed is None
     db_session.expire_all()
     row = get_capability_report_row(db_session, credential_id, None)
@@ -857,8 +788,6 @@ def test_legacy_writes_match_only_unowned_rows(db_session: Session) -> None:
     its terminal writes on its own pre-migration NULL mark, but cannot touch a
     row claimed by a post-deploy attempt.
     """
-    # Precondition.
-    # Two RUNNING marks; one crafted to look pre-migration.
     legacy_pair = make_cc_pair(db_session, source=DocumentSource.GITLAB, commit=False)
     claimed_pair = make_cc_pair(db_session, source=DocumentSource.GITLAB, commit=False)
     for pair in (legacy_pair, claimed_pair):
@@ -874,11 +803,9 @@ def test_legacy_writes_match_only_unowned_rows(db_session: Session) -> None:
         assert marked is not None
     legacy_row = get_capability_report_row(db_session, legacy_pair.credential_id, None)
     assert legacy_row is not None
-    # Pre-migration marks carry no attempt id; craft one directly.
     legacy_row.run_id = None
     db_session.flush()
 
-    # Under test.
     legacy_completion = upsert_completed_capability_report(
         db_session,
         credential_id=legacy_pair.credential_id,
@@ -905,9 +832,6 @@ def test_legacy_writes_match_only_unowned_rows(db_session: Session) -> None:
         db_session, credential_id=claimed_pair.credential_id, connector_id=None
     )
 
-    # Postcondition.
-    # The legacy write lands on its own NULL mark; both legacy writes against
-    # the claimed row no-op.
     assert legacy_completion is not None
     assert legacy_completion.run_status == CapabilityReportRunStatus.COMPLETED
     assert crossing_completion is None
@@ -927,7 +851,6 @@ def test_unless_granular_preserves_a_running_row(db_session: Session) -> None:
     not overwrite the RUNNING mark, or the attempt's fenced completion would be
     stranded.
     """
-    # Precondition.
     cc_pair = make_cc_pair(db_session, source=DocumentSource.SLACK, commit=False)
     credential_id = cc_pair.credential_id
     marked = mark_capability_report_running(
@@ -942,7 +865,6 @@ def test_unless_granular_preserves_a_running_row(db_session: Session) -> None:
     assert marked is not None
     run_id = marked.run_id
 
-    # Under test.
     result = upsert_completed_capability_report_unless_granular(
         db_session,
         credential_id=credential_id,
@@ -952,7 +874,6 @@ def test_unless_granular_preserves_a_running_row(db_session: Session) -> None:
         report=_report(credential_id, check_id="fallback", is_fallback=True),
     )
 
-    # Postcondition.
     assert result is None
     db_session.expire_all()
     row = get_capability_report_row(db_session, credential_id, None)
@@ -968,9 +889,6 @@ def test_recorder_write_clears_the_attempt_id(db_session: Session) -> None:
     stored ``run_id`` is nulled, and NULL is fail-closed against the previous
     attempt's late fenced completion.
     """
-    # Precondition.
-    # A retired attempt whose report-less row the recorder may overwrite (not
-    # granular, not RUNNING).
     cc_pair = make_cc_pair(db_session, source=DocumentSource.SLACK, commit=False)
     credential_id = cc_pair.credential_id
     marked = mark_capability_report_running(
@@ -989,7 +907,6 @@ def test_recorder_write_clears_the_attempt_id(db_session: Session) -> None:
         db_session, credential_id=credential_id, connector_id=None, run_id=old_run_id
     )
 
-    # Under test.
     recorded = upsert_completed_capability_report_unless_granular(
         db_session,
         credential_id=credential_id,
@@ -1008,7 +925,6 @@ def test_recorder_write_clears_the_attempt_id(db_session: Session) -> None:
         run_id=old_run_id,
     )
 
-    # Postcondition.
     assert recorded is not None
     assert recorded.run_id is None
     assert late_completion is None
@@ -1021,7 +937,6 @@ def test_recorder_write_clears_the_attempt_id(db_session: Session) -> None:
 @pytest.mark.usefixtures("tenant_context")
 def test_rows_cascade_with_their_credential(db_session: Session) -> None:
     """Verifies report rows die with the credential, not as orphans."""
-    # Precondition.
     cc_pair = make_cc_pair(db_session, source=DocumentSource.SLACK, commit=False)
     credential_id = cc_pair.credential_id
     upsert_completed_capability_report(
@@ -1033,14 +948,10 @@ def test_rows_cascade_with_their_credential(db_session: Session) -> None:
         report=_report(credential_id),
     )
 
-    # Under test.
     db_session.delete(cc_pair)
     credential = db_session.get(Credential, credential_id)
     assert credential is not None, "The cc-pair helper persists its credential."
     db_session.delete(credential)
-    # The FK cascade fires at statement execution; no commit needed, so the
-    # deletions roll back with the rest of the test's rows.
     db_session.flush()
 
-    # Postcondition.
     assert get_capability_report_row(db_session, credential_id, None) is None

@@ -76,8 +76,6 @@ DEFAULT_BASIC_GROUP_NAME = "Basic"
 
 _MAX_LISTED_STRANDED_EMAILS = 3
 
-# tenant-hashed so tenants don't block each other and the id can't collide with
-# the other advisory locks in the codebase
 _MEMBERSHIP_LOCK_NAMESPACE = "onyx_membership_lock"
 
 
@@ -183,7 +181,6 @@ def _membership_lock_id(tenant_id: str) -> int:
     digest = hashlib.sha256(
         f"{_MEMBERSHIP_LOCK_NAMESPACE}:{tenant_id}".encode()
     ).digest()
-    # pg_advisory_xact_lock takes a signed 8-byte int.
     return struct.unpack("q", digest[:8])[0]
 
 
@@ -192,7 +189,6 @@ def lock_group_membership(db_session: Session) -> None:
     caller's commit. Take it before reading state the write depends on: a stale read
     misses a concurrent add, and two removals each see the other survive. Splitting it
     per class would only buy a lock order to get wrong."""
-    # Bounded wait: a wedged holder should fail fast, not hang the request.
     db_session.execute(text("SET LOCAL lock_timeout = '10s'"))
     db_session.execute(
         text("SELECT pg_advisory_xact_lock(:lock_id)"),
@@ -356,17 +352,12 @@ def get_all_users(
 ) -> Sequence[User]:
     """List all users. No pagination as of now, as the # of users
     is assumed to be relatively small (<< 1 million)"""
-    # Override the default joined-eager load of oauth_accounts: a selectin load
-    # avoids multiplying user rows and fetching the (potentially large) OAuth
-    # token columns, while still populating the collection so that
-    # User.password_configured works.
     stmt = select(User).options(
         selectinload(User.oauth_accounts).load_only(
             OAuthAccount.id  # ty: ignore[invalid-argument-type]
         )
     )
 
-    # Exclude system users (anonymous user, no-auth placeholder)
     stmt = stmt.where(
         User.email != ANONYMOUS_USER_EMAIL  # ty: ignore[invalid-argument-type]
     )
@@ -414,14 +405,11 @@ def _get_accepted_user_where_clause(
     - list: A list of conditions to be used in a SQLAlchemy query to filter users.
     """
 
-    # Access table columns directly via __table__.c to get proper SQLAlchemy column types
-    # This ensures type checking works correctly for SQL operations like ilike, endswith, and is_
     email_col: KeyedColumnElement[Any] = User.__table__.c.email
     is_active_col: KeyedColumnElement[Any] = User.__table__.c.is_active
 
     where_clause: list[ColumnElement[bool]] = [
         expression.not_(email_col.endswith(DANSWER_API_KEY_DUMMY_EMAIL_DOMAIN)),
-        # Exclude system users (anonymous user, no-auth placeholder)
         email_col != ANONYMOUS_USER_EMAIL,
         email_col != NO_AUTH_PLACEHOLDER_USER_EMAIL,
     ]
@@ -479,9 +467,7 @@ def get_page_of_filtered_users(
         is_active_filter=is_active_filter,
         account_type_filter=account_type_filter,
     )
-    # Apply pagination
     users_stmt = users_stmt.offset((page_num) * page_size).limit(page_size)
-    # Apply filtering
     users_stmt = users_stmt.where(*where_clause)
 
     return db_session.scalars(users_stmt).unique().all()
@@ -501,7 +487,6 @@ def get_total_filtered_users_count(
         account_type_filter=account_type_filter,
     )
     total_count_stmt = select(func.count()).select_from(User)
-    # Apply filtering
     total_count_stmt = total_count_stmt.where(*where_clause)
 
     return db_session.scalar(total_count_stmt) or 0
@@ -591,7 +576,6 @@ def build_email_reconcile_update(user: User, new_email: str) -> dict[str, Any] |
     if current_email == new_email:
         return None
 
-    # Re-adopting an old address makes it current, so it stops being an alias.
     kept = [
         email.lower()
         for email in user.prior_emails
@@ -687,9 +671,6 @@ def reconcile_user_email__no_commit(
         .where(MCPServer.owner == old_email)
         .values(owner=normalized_new_email)
     )
-    # The search documents of the user's published files carry the old email
-    # as their ACL; the indexing beat writes them again with the new one. The
-    # files of deleted chats (REMOVED) have no document.
     db_session.execute(
         update(ChatArtifact)
         .where(
@@ -733,8 +714,6 @@ def fetch_user_by_id(
         User.id == user_id  # ty: ignore[invalid-argument-type]
     )
     if for_update:
-        # oauth_accounts is lazy="joined"; Postgres forbids FOR UPDATE on the
-        # nullable side of an outer join, so defer it when locking.
         query = query.options(lazyload(User.oauth_accounts)).with_for_update()
     return query.first()
 
@@ -775,7 +754,6 @@ def add_slack_user_if_not_exists(
     email = email.lower()
     user = get_user_by_email(email, db_session)
     if user is not None:
-        # If the user is an external permissioned user, we update it to a slack user
         if user.account_type == AccountType.EXT_PERM_USER:
             if enforce_seat_check is not None:
                 enforce_seat_check(db_session, 1)
@@ -822,12 +800,10 @@ def _get_users_by_emails(
     returns a list[User] of Users whose emails match and a list[str]
     the missing emails that had no User"""
     stmt = select(User).filter(func.lower(User.email).in_(lower_emails))
-    found_users = list(db_session.scalars(stmt).unique().all())  # Convert to list
+    found_users = list(db_session.scalars(stmt).unique().all())
 
-    # Extract found emails and convert to lowercase to avoid case sensitivity issues
     found_users_emails = [user.email.lower() for user in found_users]
 
-    # Separate emails for users that were not found
     missing_user_emails = [
         email for email in lower_emails if email not in found_users_emails
     ]
@@ -851,11 +827,6 @@ def batch_add_ext_perm_user_if_not_exists(
     lower_emails = [email.lower() for email in emails]
     found_users, missing_lower_emails = _get_users_by_emails(db_session, lower_emails)
 
-    # Use savepoints (begin_nested) so that a failed insert only rolls back
-    # that single user, not the entire transaction. A plain rollback() would
-    # discard all previously flushed users in the same transaction.
-    # We also avoid add_all() because SQLAlchemy 2.0's insertmanyvalues
-    # batch path hits a UUID sentinel mismatch with server_default columns.
     for email in missing_lower_emails:
         user = _generate_ext_permissioned_user(email=email)
         savepoint = db_session.begin_nested()
@@ -868,7 +839,6 @@ def batch_add_ext_perm_user_if_not_exists(
                 raise
 
     db_session.commit()
-    # Fetch all users again to ensure we have the most up-to-date list
     all_users, _ = _get_users_by_emails(db_session, lower_emails)
     return all_users
 
@@ -915,7 +885,6 @@ def assign_user_to_default_groups__no_commit(
             f"Ensure the seed_default_groups migration has run."
         )
 
-    # Check if the user is already in the group
     existing = (
         db_session.query(User__UserGroup)
         .filter(
@@ -999,13 +968,10 @@ class UserDeleteCleanup(BaseModel):
     """What the caller does after the user delete commits."""
 
     file_ids: list[str] = []
-    # Their search documents match the user's email, which a new account can
-    # take.
     chat_artifact_ids: list[UUID] = []
 
 
 def finish_user_delete(cleanup: UserDeleteCleanup) -> None:
-    # The index module imports this module through onyx.db.connector_alerts.
     from onyx.indexing.chat_artifact_index import delete_chat_artifacts_from_index
 
     delete_chat_artifacts_from_index(cleanup.chat_artifact_ids)
@@ -1019,16 +985,10 @@ def delete_user_from_db__no_commit(
     """Removes the user's personal marketplaces too, and queues their profile
     photo for deletion. The caller runs `finish_user_delete` after the
     commit."""
-    # onyx.db.plugin imports this module through onyx.db.user_group, and
-    # onyx.db.chat through onyx.db.connector_alerts.
     from onyx.db.chat import lock_chat_artifact_version_files
     from onyx.db.marketplace import delete_github_marketplace__no_commit
     from onyx.db.plugin import private_plugins_blocking_user_delete
 
-    # A private plugin lives in its owner's "My uploads". Published plugins stay
-    # in the Organization library with no author.
-    # An integration stays with no owner (ON DELETE SET NULL), with its
-    # install setting and its shares, so a private one stays private.
     blocking = db_session.scalars(
         private_plugins_blocking_user_delete(user_to_delete.id)
     ).all()
@@ -1042,10 +1002,6 @@ def delete_user_from_db__no_commit(
                 ],
             },
         )
-    # Lock order, as in every artifact delete: the artifact rows, then their
-    # version rows (db/chat.py:delete_chat_artifact). The cascade removes them
-    # in this transaction, which keeps them locked until then; the files go
-    # after the commit.
     cleanup = UserDeleteCleanup(
         chat_artifact_ids=list(
             db_session.scalars(
@@ -1071,7 +1027,6 @@ def delete_user_from_db__no_commit(
         )
     if user_to_delete.profile_image_file_id:
         cleanup.file_ids.append(user_to_delete.profile_image_file_id)
-    # A personal marketplace holds only copies of its repository.
     for marketplace_id in db_session.scalars(
         select(Marketplace.id)
         .where(
@@ -1096,8 +1051,6 @@ def delete_user_from_db__no_commit(
     db_session.query(SamlAccount).filter(
         SamlAccount.user_id == user_to_delete.id
     ).delete()
-    # Null out ownership on document sets so they're preserved for other
-    # users instead of being cascade-deleted
     db_session.query(DocumentSet).filter(
         DocumentSet.user_id == user_to_delete.id
     ).update({DocumentSet.user_id: None})
@@ -1116,7 +1069,6 @@ def delete_user_from_db__no_commit(
     try:
         db_session.flush()
     except IntegrityError as exc:
-        # A private plugin added after the check above.
         if not (
             is_check_violation(exc, "ck_private_plugin_has_owner")
             or is_fk_violation(exc, "plugin_marketplace_id_fkey")
@@ -1130,7 +1082,6 @@ def delete_user_from_db(
     user_to_delete: User,
     db_session: Session,
 ) -> None:
-    # Collect before the cascade removes the rows; delete only after commit.
     sandbox_blob_prefixes = get_user_sandbox_blob_prefixes(
         db_session, user_to_delete.id
     )
@@ -1211,8 +1162,6 @@ def batch_get_last_active(
         .group_by(ChatSession.user_id)
     ).all()
 
-    # Every requested id gets a key, so a user who has never chatted reads as
-    # None rather than going missing from the mapping.
     last_active_by_user = {user_id: last_active for user_id, last_active in rows}  # noqa: C416  # unpacking types the SQLAlchemy Row
     return {uid: last_active_by_user.get(uid) for uid in user_ids}
 

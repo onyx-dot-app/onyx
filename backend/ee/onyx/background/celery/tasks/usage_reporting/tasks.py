@@ -34,8 +34,6 @@ def generate_usage_report_task(
 
     task_id = self.request.id
     with get_session_with_current_tenant() as db_session:
-        # A manual request saves a job row under its task id first. A scheduled
-        # run, or a task sent before job rows existed, has none.
         tracked = (
             task_id is not None and get_task_with_id(db_session, task_id) is not None
         )

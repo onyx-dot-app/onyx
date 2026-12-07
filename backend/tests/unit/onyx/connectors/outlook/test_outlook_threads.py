@@ -222,7 +222,6 @@ def test_a_mailbox_dropped_from_a_reply_gets_the_messages_that_name_it() -> None
         thread_document_id("a"): (["root", "private"], {ALICE.id, BOB.id}),
         copy_document_id("a", CAROL): (["root"], {CAROL.id}),
     }
-    # Carol's own copy holds only the first message, which names the builder.
     assert plan_documents([rows[0]], CAROL, _walked) == []
 
 

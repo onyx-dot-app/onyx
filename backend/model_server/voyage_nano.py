@@ -17,7 +17,6 @@ import torch
 if TYPE_CHECKING:
     from sentence_transformers import SentenceTransformer
 
-# The checkpoint file that holds the projection, and the tensor name in it.
 VOYAGE_NANO_PROJECTION_FILE = "model.safetensors"
 _PROJECTION_WEIGHT_KEY = "linear.weight"
 
@@ -50,7 +49,7 @@ def add_bidirectional_projection(
         in_features=projection_weight.shape[1],
         out_features=projection_weight.shape[0],
         bias=False,
-        activation_function=None,  # identity
+        activation_function=None,
         init_weight=projection_weight,
     )
     return SentenceTransformer(modules=[transformer, pooling, projection, normalize])

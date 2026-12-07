@@ -13,7 +13,6 @@ EXEC_MIN_YIELD_MS = 250
 EXEC_MAX_YIELD_MS = 30_000
 WRITE_STDIN_DEFAULT_YIELD_MS = 250
 WRITE_STDIN_MAX_YIELD_MS = 30_000
-# An empty write_stdin (a poll) waits at least this long for new output.
 POLL_MIN_YIELD_MS = 5_000
 POLL_MAX_YIELD_MS = 300_000
 
@@ -39,7 +38,6 @@ class ExecOutputBuffer:
 
     def __init__(self, max_bytes: int = EXEC_CALL_OUTPUT_MAX_BYTES) -> None:
         self.started_at = time.monotonic()
-        # Set while the command's record stays.
         self.session_id: str | None = None
         self._head_budget = max_bytes // 2
         self._tail_budget = max_bytes - self._head_budget

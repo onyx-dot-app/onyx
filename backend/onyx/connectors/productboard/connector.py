@@ -69,9 +69,6 @@ class ProductboardConnector(PollConnector):
                 link, headers=headers, timeout=REQUEST_TIMEOUT_SECONDS
             )
             if not response.ok:
-                # rate-limiting is at 50 requests per second.
-                # The delay in this retry should handle this while this is
-                # not parallelized.
                 raise ProductboardApiError(
                     f"Failed to fetch from productboard - status code: {response.status_code} - response: {response.text}"
                 )
@@ -116,7 +113,6 @@ class ProductboardConnector(PollConnector):
                 semantic_identifier=feature["name"],
                 source=DocumentSource.PRODUCTBOARD,
                 doc_updated_at=time_str_to_utc(feature["updatedAt"]),
-                # NOTE: doc_created_at population not yet verified against live data
                 doc_created_at=time_str_to_utc(feature["createdAt"]),
                 primary_owners=experts,
                 metadata=metadata,
@@ -141,7 +137,6 @@ class ProductboardConnector(PollConnector):
                 semantic_identifier=component["name"],
                 source=DocumentSource.PRODUCTBOARD,
                 doc_updated_at=time_str_to_utc(component["updatedAt"]),
-                # NOTE: doc_created_at population not yet verified against live data
                 doc_created_at=time_str_to_utc(component["createdAt"]),
                 primary_owners=experts,
                 metadata={
@@ -169,7 +164,6 @@ class ProductboardConnector(PollConnector):
                 semantic_identifier=product["name"],
                 source=DocumentSource.PRODUCTBOARD,
                 doc_updated_at=time_str_to_utc(product["updatedAt"]),
-                # NOTE: doc_created_at population not yet verified against live data
                 doc_created_at=time_str_to_utc(product["createdAt"]),
                 primary_owners=experts,
                 metadata={
@@ -201,7 +195,6 @@ class ProductboardConnector(PollConnector):
                 semantic_identifier=objective["name"],
                 source=DocumentSource.PRODUCTBOARD,
                 doc_updated_at=time_str_to_utc(objective["updatedAt"]),
-                # NOTE: doc_created_at population not yet verified against live data
                 doc_created_at=time_str_to_utc(objective["createdAt"]),
                 primary_owners=experts,
                 metadata=metadata,
@@ -229,10 +222,6 @@ class ProductboardConnector(PollConnector):
 
         document_batch: list[Document | HierarchyNode] = []
 
-        # NOTE: there is a concept of a "Note" in productboard, however
-        # there is no read API for it atm. Additionally, comments are not
-        # included with features. Finally, "Releases" are not fetched atm,
-        # since they do not provide an updatedAt.
         feature_documents = self._get_features()
         component_documents = self._get_components()
         product_documents = self._get_products()
@@ -243,7 +232,6 @@ class ProductboardConnector(PollConnector):
             product_documents,
             objective_documents,
         ):
-            # skip documents that are not in the time range
             if self._is_out_of_time_range(document, start, end):
                 continue
 

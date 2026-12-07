@@ -20,20 +20,14 @@ from shared_configs.utils import clean_model_name
 class EmbeddingModelStatus(str, Enum):
     """Whether a model can be chosen as a new embedding target."""
 
-    # Offered to admins as a new target.
     SELECTABLE = "selectable"
-    # Kept only so existing deployments keep working. Not a valid new target,
-    # except for a same-model re-index of the PRESENT model.
     LEGACY = "legacy"
 
 
 class LocalModelLoader(str, Enum):
     """How the model server loads a SELECTABLE self-hosted model."""
 
-    # Plain SentenceTransformer load.
     STANDARD = "standard"
-    # voyage-4-nano: native Qwen3 with bidirectional attention, plus the
-    # bias-free 1024 -> 2048 projection from the checkpoint. No remote code.
     VOYAGE_BIDIRECTIONAL_PROJECTION = "voyage_bidirectional_projection"
 
 
@@ -42,7 +36,6 @@ class EmbeddingModelSpec(BaseModel, frozen=True):
     (``onyx.configs.model_configs``). Stored rows often differ (e.g. empty
     prefixes), so never compare a request or a row against them."""
 
-    # None means self-hosted (the model server runs it).
     provider_type: EmbeddingProvider | None
     model_name: str
     model_dim: int
@@ -50,10 +43,8 @@ class EmbeddingModelSpec(BaseModel, frozen=True):
     query_prefix: str
     passage_prefix: str
     status: EmbeddingModelStatus
-    # Pinned HF commit sha. Set only for SELECTABLE self-hosted models.
     hf_revision: str | None = None
     loader: LocalModelLoader = LocalModelLoader.STANDARD
-    # True if the embedding path honors `reduced_dimension` (Matryoshka).
     supports_reduced_dimension: bool = False
 
 
@@ -103,7 +94,6 @@ def _legacy_self_hosted_spec(
 
 
 EMBEDDING_MODEL_SPECS: tuple[EmbeddingModelSpec, ...] = (
-    # ---- SELECTABLE: self-hosted ----
     EmbeddingModelSpec(
         provider_type=None,
         model_name=DEFAULT_DOCUMENT_ENCODER_MODEL,
@@ -135,7 +125,6 @@ EMBEDDING_MODEL_SPECS: tuple[EmbeddingModelSpec, ...] = (
         status=_SELECTABLE,
         hf_revision="c0c9fea93ea424587517f2c59e20db9f1d6bf615",
     ),
-    # ---- SELECTABLE: cloud ----
     _cloud_spec(EmbeddingProvider.COHERE, "embed-v5.0-pro", 2048, _SELECTABLE),
     _cloud_spec(EmbeddingProvider.COHERE, "embed-v5.0-fast", 2048, _SELECTABLE),
     _cloud_spec(
@@ -162,7 +151,6 @@ EMBEDDING_MODEL_SPECS: tuple[EmbeddingModelSpec, ...] = (
     _cloud_spec(EmbeddingProvider.VOYAGE, "voyage-4-large", 1024, _SELECTABLE),
     _cloud_spec(EmbeddingProvider.VOYAGE, "voyage-4", 1024, _SELECTABLE),
     _cloud_spec(EmbeddingProvider.VOYAGE, "voyage-4-lite", 1024, _SELECTABLE),
-    # ---- LEGACY: self-hosted ----
     _legacy_self_hosted_spec(
         "nomic-ai/nomic-embed-text-v1", 768, True, "search_query: ", "search_document: "
     ),
@@ -183,7 +171,6 @@ EMBEDDING_MODEL_SPECS: tuple[EmbeddingModelSpec, ...] = (
         _E5_PASSAGE_PREFIX,
     ),
     _legacy_self_hosted_spec("thenlper/gte-small", 384, False, "", ""),
-    # ---- LEGACY: cloud ----
     _cloud_spec(EmbeddingProvider.COHERE, "embed-english-v3.0", 1024, _LEGACY),
     _cloud_spec(EmbeddingProvider.COHERE, "embed-english-light-v3.0", 384, _LEGACY),
     _cloud_spec(EmbeddingProvider.COHERE, "embed-v4.0", 1536, _LEGACY),

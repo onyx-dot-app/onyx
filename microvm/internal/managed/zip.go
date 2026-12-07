@@ -48,9 +48,6 @@ const (
 	maxName = 255
 )
 
-// cleanName checks one zip entry name and returns it without a trailing
-// slash. Only plain relative paths are allowed: no absolute path, no "..",
-// "." or empty part, no backslash or NUL.
 func cleanName(name string) (string, bool, error) {
 	dir := strings.HasSuffix(name, "/")
 	n := strings.TrimSuffix(name, "/")
@@ -89,10 +86,8 @@ func Extract(zr *zip.Reader, dst string, lim Limits) (Stats, error) {
 	if len(zr.File) > lim.MaxEntries {
 		return st, bundleErr("%d entries, the limit is %d", len(zr.File), lim.MaxEntries)
 	}
-	// seen: every name so far; dirs: the directories among them.
 	seen, dirs := map[string]bool{}, map[string]bool{}
 	entries := 0
-	// count adds one file or directory, before it is made.
 	count := func() error {
 		if entries >= lim.MaxEntries {
 			return bundleErr("more than %d files and directories", lim.MaxEntries)
@@ -176,7 +171,6 @@ func writeEntry(f *zip.File, dst string, perm os.FileMode, left int64) (int64, e
 		return 0, bundleErr("entry %q: %v", f.Name, err)
 	}
 	defer func() { _ = rc.Close() }()
-	// O_EXCL: a name that exists (a duplicate, or a directory) fails.
 	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
 	if err != nil {
 		if errors.Is(err, fs.ErrExist) {
@@ -197,6 +191,5 @@ func writeEntry(f *zip.File, dst string, perm os.FileMode, left int64) (int64, e
 	if n > left {
 		return 0, bundleErr("the files are larger than the limit")
 	}
-	// The umask can clear bits that OpenFile set.
 	return n, os.Chmod(dst, perm)
 }

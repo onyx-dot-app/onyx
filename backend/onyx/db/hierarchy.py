@@ -46,13 +46,6 @@ logger = setup_logger()
 _ANCESTOR_SEED_BATCH_SIZE = 1000
 _PARENT_UPDATE_BATCH_SIZE = 1000
 
-# Sources where hierarchy nodes can also be documents.
-# For these sources, pages/items can be both a hierarchy node (with children)
-# AND a document with indexed content. For example:
-# - Notion: Pages with child pages are hierarchy nodes, but also documents
-# - Confluence: Pages can have child pages and also contain content
-# Other sources like Google Drive have folders as hierarchy nodes, but folders
-# are not documents themselves.
 SOURCES_WITH_HIERARCHY_NODE_DOCUMENTS: set[DocumentSource] = {
     DocumentSource.NOTION,
     DocumentSource.CONFLUENCE,
@@ -134,12 +127,9 @@ def ensure_source_node_exists(
     Returns:
         The existing or newly created SOURCE-type HierarchyNode
     """
-    # Try to get existing SOURCE node first
     existing_node = get_source_hierarchy_node(db_session, source)
     if existing_node:
-        if (
-            not existing_node.is_public
-        ):  # fix for earlier bug where SOURCE nodes were not public
+        if not existing_node.is_public:
             existing_node.is_public = True
             if commit:
                 db_session.commit()
@@ -147,17 +137,16 @@ def ensure_source_node_exists(
                 db_session.flush()
         return existing_node
 
-    # Create the SOURCE node
     display_name = _get_source_display_name(source)
 
     source_node = HierarchyNode(
-        raw_node_id=source.value,  # Use source name as raw_node_id
+        raw_node_id=source.value,
         display_name=display_name,
         link=None,
         source=source,
         node_type=HierarchyNodeType.SOURCE,
         document_id=None,
-        parent_id=None,  # SOURCE nodes have no parent
+        parent_id=None,
         is_public=True,
     )
 
@@ -172,7 +161,6 @@ def ensure_source_node_exists(
         existing_node = get_source_hierarchy_node(db_session, source)
         if existing_node:
             return existing_node
-        # If still not found, re-raise the original exception
         raise
 
     if commit:
@@ -215,7 +203,6 @@ def _create_stub_hierarchy_node(
             db_session.flush()
         return stub
     except IntegrityError:
-        # A concurrent worker inserted this stub first; return theirs.
         existing = get_hierarchy_node_by_raw_id(db_session, raw_node_id, source)
         if existing is not None:
             return existing
@@ -238,9 +225,6 @@ def upsert_parents(
     hierarchies — Notion page chains can exceed Python's recursion limit — and
     cyclic parent references do not raise ``RecursionError``.
     """
-    # Walk ancestors, newest-first, collecting any that still need upserting.
-    # ``visiting`` seeded with ``node`` so a self-parent (A -> A) is treated as
-    # a cycle, not appended to ``pending``.
     pending: list[PydanticHierarchyNode] = []
     visiting: set[str] = {node.raw_node_id}
     current = node
@@ -254,8 +238,6 @@ def upsert_parents(
         ):
             break
         if parent_raw_id in visiting:
-            # Cycle in the parent chain (e.g. A -> B -> A or A -> A). Stop
-            # walking.
             logger.warning(
                 "Cycle detected in hierarchy parent chain for source=%s "
                 "at raw_node_id=%s (raw_parent_id=%s); falling back to SOURCE "
@@ -270,7 +252,6 @@ def upsert_parents(
         visiting.add(parent_raw_id)
         current = parent_node
 
-    # Drain oldest-first so each parent is persisted before its children.
     created: list[HierarchyNode] = []
     for parent_node in reversed(pending):
         created.extend(
@@ -335,8 +316,6 @@ def upsert_hierarchy_node(
             parent_id = stub.id
             ret.append(stub)
 
-    # For public connectors, all nodes are public
-    # Otherwise, extract permission fields from external_access if present
     if is_connector_public:
         is_public = True
         external_user_emails: list[str] | None = None
@@ -362,11 +341,9 @@ def upsert_hierarchy_node(
         external_user_emails = None
         external_user_group_ids = None
 
-    # Check if node already exists
     existing_node = get_hierarchy_node_by_raw_id(db_session, node.raw_node_id, source)
 
     if existing_node:
-        # Update existing node
         existing_node.display_name = node.display_name
         existing_node.link = node.link
         existing_node.node_type = node.node_type
@@ -377,7 +354,6 @@ def upsert_hierarchy_node(
             existing_node.external_user_group_ids = external_user_group_ids
         hierarchy_node = existing_node
     else:
-        # Create new node
         hierarchy_node = HierarchyNode(
             raw_node_id=node.raw_node_id,
             display_name=node.display_name,
@@ -498,16 +474,13 @@ def link_hierarchy_nodes_to_documents(
     if not document_ids:
         return 0
 
-    # Find hierarchy nodes where raw_node_id matches a document_id
-    # These are pages that are both hierarchy nodes and documents
     stmt = select(HierarchyNode).where(
         HierarchyNode.source == source,
         HierarchyNode.raw_node_id.in_(document_ids),
-        HierarchyNode.document_id.is_(None),  # Only update if not already linked
+        HierarchyNode.document_id.is_(None),
     )
     nodes_to_update = list(db_session.execute(stmt).scalars().all())
 
-    # Update document_id for each matching node
     for node in nodes_to_update:
         node.document_id = node.raw_node_id
 
@@ -582,9 +555,6 @@ def get_all_hierarchy_nodes_for_source(
     return list(db_session.execute(stmt).scalars().all())
 
 
-# MIT hierarchy queries intentionally omit permission filters.
-# Supported Community connectors are public; private/group and permission-sync
-# connector access are Business features handled by the EE implementation.
 def _get_accessible_hierarchy_nodes_for_source(
     db_session: Session,
     source: DocumentSource,
@@ -948,13 +918,7 @@ def persist_stub_hierarchy_nodes_for_cc_pair(
         return []
     nodes_by_raw_id: dict[str, HierarchyNode] = {}
     missing = raw_ids
-    # The insert does not lock a node that is already stored. A concurrent
-    # STUB cleanup can delete that node before the read below, so the read
-    # does not find it. Insert and read the missing ids again until each one
-    # maps, or the document would fall back to the source root.
     while missing:
-        # Sorted, so concurrent workers insert in the same order. A node that
-        # another worker inserted first is kept as it is.
         db_session.execute(
             pg_insert(HierarchyNode)
             .values(
@@ -1103,9 +1067,6 @@ def remove_unfilled_stub_hierarchy_nodes_for_cc_pair(
     )
     removed: list[str] = []
     for batch in batch_generator(candidate_ids, _STUB_CLEANUP_BATCH_SIZE):
-        # Lock first. The check below is a new statement, so it sees every
-        # link that committed before the locks were granted. A check in the
-        # locking statement would use the snapshot from before the wait.
         locked_ids = list(
             db_session.execute(
                 select(HierarchyNode.id)
@@ -1141,9 +1102,6 @@ def remove_unfilled_stub_hierarchy_nodes_for_cc_pair(
                 )
             ).scalars()
         )
-        # Another pair still waits for these. This pair's attempt succeeded
-        # without the parent, so it waits no more: drop its link. The STUB
-        # and what is under it go when the last pair lets go.
         shared_ids = sorted(set(still_stub_ids) - set(stub_ids))
         if shared_ids:
             db_session.execute(
@@ -1166,7 +1124,6 @@ def remove_unfilled_stub_hierarchy_nodes_for_cc_pair(
             .where(HierarchyNode.parent_id.in_(stub_ids))
             .values(parent_id=source_node.id)
         )
-        # The cc_pair links go with the nodes.
         deleted = db_session.execute(
             delete(HierarchyNode)
             .where(HierarchyNode.id.in_(stub_ids))
@@ -1223,8 +1180,6 @@ def _get_ids_with_ancestors(db_session: Session, seed: ColumnElement[bool]) -> s
         .cte("hierarchy_ancestors", recursive=True)
     )
     parent = aliased(HierarchyNode)
-    # UNION (not UNION ALL) drops repeated rows, so shared ancestors are
-    # walked once and a parent cycle ends the walk.
     walk = walk.union(
         select(parent.id, parent.parent_id).join(walk, parent.id == walk.c.parent_id)
     )
@@ -1283,7 +1238,6 @@ def get_hierarchy_node_ids_with_ancestors(
                 HierarchyNode.raw_node_id.in_(raw_batch),
             ),
         )
-    # A node already found has its ancestors in the result too.
     for id_batch in batch_generator(
         sorted(node_ids - result), _ANCESTOR_SEED_BATCH_SIZE
     ):
@@ -1302,7 +1256,6 @@ def delete_orphaned_hierarchy_nodes(
 
     Returns the list of raw_node_ids that were deleted (for cache eviction).
     """
-    # Find orphaned nodes: no rows in the join table
     orphan_stmt = (
         select(HierarchyNode.id, HierarchyNode.raw_node_id)
         .outerjoin(
@@ -1425,11 +1378,7 @@ def get_hierarchy_nodes_for_cc_pair(
 
 
 class SubtreeDocumentCounts(BaseModel):
-    # Root node id -> the cc-pair's indexed documents in its subtree. A root
-    # with no such document is left out.
     by_root: dict[int, int]
-    # The cc-pair's indexed documents in no root's subtree, and not one of the
-    # standalone documents.
     other: int
 
 
@@ -1472,17 +1421,12 @@ def get_subtree_document_counts_for_cc_pair(
         .cte("breakdown_subtree", recursive=True)
     )
     child = aliased(HierarchyNode)
-    # OFFSET 0 keeps the lateral subquery from being flattened into a join, so
-    # each step reads the children by the parent_id index. As a plain join, the
-    # planner over-estimates the step size and scans the whole index on each
-    # level of a deep tree.
     children = (
         select(child.id)
         .where(child.parent_id == subtree.c.node_id)
         .offset(0)
         .lateral("breakdown_children")
     )
-    # UNION (not UNION ALL) ends the walk at a parent cycle.
     subtree = subtree.union(
         select(subtree.c.root_id, children.c.id).select_from(
             subtree.join(children, true())

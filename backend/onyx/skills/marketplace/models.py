@@ -23,7 +23,6 @@ class GitHubMarketplaceConfig(BaseModel):
             value
         ):
             raise ValueError("Use a valid GitHub owner and repository name.")
-        # GitHub names ignore case, so one form lets the unique indexes match.
         return value.lower()
 
     @field_validator("folder")
@@ -124,7 +123,6 @@ class UnsupportedPlugin(BaseModel):
     entry_key: str
     reason: str
     reason_code: MarketplaceReasonCode | None = None
-    # The parts Onyx does not run yet, for SKILLS_AND_MCP_ONLY.
     unused_parts: list[PluginUnusedPart] = []
 
 
@@ -171,7 +169,6 @@ class MarketplaceEntryStatus(str, Enum):
     OK = "ok"
     BLOCKED = "blocked"
     NOT_SUPPORTED = "not_supported"
-    # A preview does not read other repositories; the sync checks them.
     CHECKED_DURING_SYNC = "checked_during_sync"
 
 
@@ -205,7 +202,6 @@ class CurrentSyncedPlugin(BaseModel):
     plugin_id: UUID
     name: str
     file_manifest: list[PluginFileEntry] | None
-    # The skill folders of the current version.
     skill_paths: list[str]
 
 
@@ -227,7 +223,6 @@ class MarketplaceSyncResult(BaseModel):
     deleted: list[UUID] = []
     blocked: list[str] = []
     cleanup_file_ids: list[str] = []
-    # The sync deferred entries after it built or fetched at least one.
     more_to_store: bool = False
 
 
@@ -239,8 +234,5 @@ class ReadBudget(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     max_bytes: int
-    # No fetch batch or local entry starts after this.
     seconds: float
-    # A fetch batch that started in time stops building after this; its
-    # other entries are deferred. None builds the batch in full.
     build_seconds: float | None = None

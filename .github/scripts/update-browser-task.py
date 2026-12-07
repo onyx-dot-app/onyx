@@ -8,7 +8,6 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--write", action="store_true", required=True)
 parser.add_argument("--rationale-file", type=Path, required=True)
 args = parser.parse_args()
-# Release branches cut before the sandbox rename keep the old path.
 installer = next(
     (
         path

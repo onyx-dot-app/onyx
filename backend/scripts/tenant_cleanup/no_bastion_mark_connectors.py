@@ -37,7 +37,6 @@ from scripts.tenant_cleanup.no_bastion_cleanup_utils import (
     read_tenant_ids_from_csv,
 )
 
-# Global lock for thread-safe printing
 _print_lock: Lock = Lock()
 
 
@@ -62,7 +61,6 @@ def _last_json_object(stdout: str) -> Any | None:
     except json.JSONDecodeError:
         pass
 
-    # Fall back to scanning, in case anything else ever shares stdout.
     decoder = json.JSONDecoder()
     found: Any | None = None
     for idx, char in enumerate(text):
@@ -100,7 +98,6 @@ def run_connector_deletion(pod_name: str, tenant_id: str, context: str) -> None:
     """
     safe_print("  Marking all connector credential pairs for deletion...")
 
-    # Get the path to the script
     script_dir = Path(__file__).parent
     mark_deletion_script = (
         script_dir / "on_pod_scripts" / "execute_connector_deletion.py"
@@ -111,12 +108,9 @@ def run_connector_deletion(pod_name: str, tenant_id: str, context: str) -> None:
             f"execute_connector_deletion.py not found at {mark_deletion_script}"
         )
 
-    # Unique per call: this runs concurrently against a single pod, and concurrent
-    # copies to a shared path can interleave into a corrupt script.
     remote_script = f"/tmp/execute_connector_deletion_{uuid.uuid4().hex}.py"
 
     try:
-        # Copy script to pod
         cmd_cp = ["kubectl", "cp", "--context", context]
         cmd_cp.extend(
             [
@@ -131,7 +125,6 @@ def run_connector_deletion(pod_name: str, tenant_id: str, context: str) -> None:
             capture_output=True,
         )
 
-        # Execute script on pod
         cmd_exec = ["kubectl", "exec", "--context", context, pod_name]
         cmd_exec.extend(
             [
@@ -148,8 +141,6 @@ def run_connector_deletion(pod_name: str, tenant_id: str, context: str) -> None:
         if result.returncode != 0:
             raise RuntimeError(result.stderr or result.stdout or "unknown error")
 
-        # The on-pod script reports failures in its JSON payload while still exiting 0,
-        # so a non-zero return code alone is not enough to detect a failed tenant.
         _raise_on_reported_failure(result.stdout, tenant_id)
 
     except subprocess.CalledProcessError as e:
@@ -168,7 +159,6 @@ def run_connector_deletion(pod_name: str, tenant_id: str, context: str) -> None:
         raise
 
     finally:
-        # Otherwise a large batch leaves one file per tenant behind on the pod.
         subprocess.run(
             [
                 "kubectl",
@@ -205,14 +195,12 @@ def mark_tenant_connectors_for_deletion(
     """
     safe_print(f"Processing connectors for tenant: {tenant_id}")
 
-    # Check tenant status first (from control plane)
     safe_print(f"\n{'=' * 80}")
     try:
         tenant_status = get_tenant_status(
             control_plane_pod, tenant_id, control_plane_context
         )
 
-        # If tenant is not GATED_ACCESS, require explicit confirmation even in force mode
         if tenant_status and tenant_status != "GATED_ACCESS":
             safe_print(
                 f"\n⚠️  WARNING: Tenant status is '{tenant_status}', not 'GATED_ACCESS'!"
@@ -222,7 +210,6 @@ def mark_tenant_connectors_for_deletion(
             )
             safe_print(f"{'=' * 80}\n")
 
-            # Always ask for confirmation if not gated, even in force mode
             if not force:
                 response = input(
                     "Are you ABSOLUTELY SURE you want to proceed? Type 'yes' to confirm: "
@@ -246,7 +233,6 @@ def mark_tenant_connectors_for_deletion(
             else:
                 raise RuntimeError(f"Could not verify tenant status for {tenant_id}")
     except TenantNotFoundInControlPlaneError as e:
-        # Tenant/table not found in control plane
         error_str = str(e)
         safe_print(f"⚠️  WARNING: Tenant not found in control plane: {error_str}")
 
@@ -260,7 +246,6 @@ def mark_tenant_connectors_for_deletion(
                 safe_print("Operation aborted - tenant not found in control plane")
                 raise RuntimeError(f"Tenant {tenant_id} not found in control plane")
     except RuntimeError:
-        # Re-raise RuntimeError (from status checks above) without wrapping
         raise
     except Exception as e:
         safe_print(f"⚠️  WARNING: Failed to check tenant status: {e}")
@@ -273,7 +258,6 @@ def mark_tenant_connectors_for_deletion(
             raise RuntimeError(f"Failed to check tenant status for {tenant_id}")
     safe_print(f"{'=' * 80}\n")
 
-    # Confirm before proceeding (only in non-force mode)
     if not confirm_step(
         f"Mark all connector credential pairs for deletion for tenant {tenant_id}?",
         force,
@@ -283,7 +267,6 @@ def mark_tenant_connectors_for_deletion(
 
     run_connector_deletion(data_plane_pod, tenant_id, data_plane_context)
 
-    # Print summary
     safe_print(
         f"✓ Marked all connector credential pairs for deletion for tenant {tenant_id}"
     )
@@ -323,11 +306,9 @@ def main() -> None:
         )
         sys.exit(1)
 
-    # Parse arguments
     force = "--force" in sys.argv
     tenant_ids: list[str] = []
 
-    # Parse contexts (required)
     data_plane_context: str | None = None
     control_plane_context: str | None = None
 
@@ -357,7 +338,6 @@ def main() -> None:
         except ValueError:
             pass
 
-    # Validate required contexts
     if not data_plane_context:
         print(
             "Error: --data-plane-context is required",
@@ -372,7 +352,6 @@ def main() -> None:
         )
         sys.exit(1)
 
-    # Parse concurrency
     concurrency: int = 1
     if "--concurrency" in sys.argv:
         try:
@@ -388,7 +367,6 @@ def main() -> None:
             print("Error: --concurrency value must be an integer", file=sys.stderr)
             sys.exit(1)
 
-    # Validate: concurrency > 1 requires --force
     if concurrency > 1 and not force:
         print(
             "Error: --concurrency > 1 requires --force flag (interactive mode not supported with parallel processing)",
@@ -396,7 +374,6 @@ def main() -> None:
         )
         sys.exit(1)
 
-    # Check for CSV mode
     if "--csv" in sys.argv:
         try:
             csv_index: int = sys.argv.index("--csv")
@@ -417,18 +394,14 @@ def main() -> None:
             print(f"Error reading CSV file: {e}", file=sys.stderr)
             sys.exit(1)
     else:
-        # Single tenant mode
         single_tenant_id = positional_tenant_id(sys.argv)
         if not single_tenant_id:
             print("Error: no tenant id given", file=sys.stderr)
             sys.exit(1)
         tenant_ids = [single_tenant_id]
 
-    # Pin pods so parallel runs spread across replicas instead of all
-    # piling onto whichever one the random pick returns.
     data_plane_pod_override, control_plane_pod_override = parse_pod_overrides(sys.argv)
 
-    # Find pods in both clusters before processing
     try:
         if data_plane_pod_override is not None:
             data_plane_pod: str = data_plane_pod_override
@@ -450,7 +423,6 @@ def main() -> None:
         print("Cannot proceed with marking connectors for deletion")
         sys.exit(1)
 
-    # Initial confirmation (unless --force is used)
     if not force:
         print(f"\n{'=' * 80}")
         print("MARK CONNECTORS FOR DELETION - NO BASTION VERSION")
@@ -493,12 +465,10 @@ def main() -> None:
                 f"(concurrency: {concurrency}) without confirmations"
             )
 
-    # Process tenants (in parallel if concurrency > 1)
     failed_tenants: list[tuple[str, str]] = []
     successful_tenants: list[str] = []
 
     if concurrency == 1:
-        # Sequential processing
         for idx, tenant_id in enumerate(tenant_ids, 1):
             if len(tenant_ids) > 1:
                 print(f"\n{'=' * 80}")
@@ -522,7 +492,6 @@ def main() -> None:
                 )
                 failed_tenants.append((tenant_id, str(e)))
 
-                # If not in force mode and there are more tenants, ask if we should continue
                 if not force and idx < len(tenant_ids):
                     response = input(
                         f"\nContinue with remaining {len(tenant_ids) - idx} tenant(s)? (y/n): "
@@ -531,7 +500,6 @@ def main() -> None:
                         print("Operation aborted by user")
                         break
     else:
-        # Parallel processing
         print(
             f"\nProcessing {len(tenant_ids)} tenant(s) with concurrency={concurrency}"
         )
@@ -552,13 +520,11 @@ def main() -> None:
                 return (tenant_id, False, str(e))
 
         with ThreadPoolExecutor(max_workers=concurrency) as executor:
-            # Submit all tasks
             future_to_tenant = {
                 executor.submit(process_tenant, tenant_id): tenant_id
                 for tenant_id in tenant_ids
             }
 
-            # Process results as they complete
             completed: int = 0
             for future in as_completed(future_to_tenant):
                 completed += 1
@@ -576,7 +542,6 @@ def main() -> None:
                         file=sys.stderr,
                     )
 
-    # Print summary if multiple tenants
     if len(tenant_ids) > 1:
         print(f"\n{'=' * 80}")
         print("OPERATION SUMMARY")
@@ -592,8 +557,6 @@ def main() -> None:
 
         print(f"{'=' * 80}")
 
-    # Non-zero for any failure, including single-tenant runs, so callers that
-    # chain steps together stop instead of continuing as though marking worked.
     if failed_tenants:
         sys.exit(1)
 

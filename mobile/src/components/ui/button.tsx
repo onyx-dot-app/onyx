@@ -1,4 +1,3 @@
-// Spacing uses margins, not `gap-*` (unreliable in RN/NativeWind).
 import { ActivityIndicator, Pressable, View } from "react-native";
 import { router, type Href } from "expo-router";
 import { cssInterop } from "nativewind";
@@ -17,7 +16,6 @@ import {
   type ButtonWidth,
 } from "@/components/ui/button.styles";
 
-// ActivityIndicator ignores `style.color`; bridge the text-color class onto its `color` prop.
 const Spinner = cssInterop(ActivityIndicator, {
   className: { target: false, nativeStyleToProp: { color: "color" } },
 }) as React.ComponentType<{ className?: string; size?: "small" | "large" }>;
@@ -32,7 +30,6 @@ type ButtonBaseProps = InteractiveContract & {
   href?: Href;
   tooltip?: string;
   className?: string;
-  // Required for icon-only buttons — without text a screen reader announces just "button".
   accessibilityLabel?: string;
   accessibilityHint?: string;
 };
@@ -69,7 +66,6 @@ function Button({
   const hasLabel = children != null;
 
   function handlePress() {
-    // disabled/loading Pressable already blocks onPress — no guard needed
     onPress?.();
     if (href != null) router.navigate(href);
   }
@@ -82,7 +78,6 @@ function Button({
       accessibilityLabel={accessibilityLabel}
       accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled: disabled || loading, busy: loading }}
-      // RN stretches flex children cross-axis; `self-start` shrink-wraps `fit` (no `fit-content`).
       className={cn(width === "full" ? "w-full" : "self-start", className)}
     >
       {({ pressed }) => {
@@ -116,8 +111,6 @@ function Button({
             ) : null}
 
             {hasLabel ? (
-              // `mx-4` substitutes for `gap-*`; `shrink`+clip trims a long label
-              // instead of pushing the trailing icon out.
               <Text
                 font={spec.font}
                 numberOfLines={1}
@@ -133,7 +126,6 @@ function Button({
                 className={cn(
                   "items-center justify-center",
                   spec.iconPad,
-                  // a label's `mx-4` already spaces this; only an icon-only pair needs it
                   !hasLabel && icon != null && "ml-4",
                 )}
               >

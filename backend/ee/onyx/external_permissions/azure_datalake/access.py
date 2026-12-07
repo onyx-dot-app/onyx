@@ -57,7 +57,6 @@ from onyx.utils.threadpool_concurrency import run_functions_tuples_in_parallel
 
 logger = setup_logger()
 
-# The container's root directory, as the listing names paths.
 ROOT = ""
 
 
@@ -86,8 +85,6 @@ class AzureDataLakeAccessResolver(AzureDataLakeAccessWalker):
         self._account: AzureStorageAccountResource | None = None
         self._rbac: RbacReaders | None = None
         self._public: bool | None = None
-        # Directory path -> who may reach its children. Holds only the
-        # directories on the walk's current path.
         self._traversal: dict[str, PrincipalSet] = {}
 
     def _storage_account(self) -> AzureStorageAccountResource:
@@ -138,11 +135,8 @@ class AzureDataLakeAccessResolver(AzureDataLakeAccessWalker):
     ) -> ExternalAccess:
         if self._is_public():
             return ExternalAccess.public()
-        # Outside the fallback below: RBAC is read once, and an error in it
-        # fails the sync rather than every document.
         rbac: RbacReaders = self._rbac_readers()
         try:
-            # A deny assignment also overrides ACL access.
             acl: PrincipalSet = apply_denies(
                 acl_readers(), rbac.read_denies, self._directory
             )
@@ -169,8 +163,6 @@ class AzureDataLakeAccessResolver(AzureDataLakeAccessWalker):
             external_user_group_ids=group_ids,
             is_public=False,
         )
-        # The permission writer skips an oversized entry and keeps the old
-        # access, which can be wider than the new one.
         if access.num_entries > ExternalAccess.MAX_NUM_ENTRIES:
             logger.error(
                 "Azure Data Lake path %s stays private: %s entries is over %s",

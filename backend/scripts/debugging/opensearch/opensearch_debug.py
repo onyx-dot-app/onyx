@@ -342,8 +342,6 @@ def main() -> None:
     aws_region = args.aws_region or None
     aws_service = args.aws_service
     if auth_method == OpenSearchAuthMethod.IAM:
-        # SigV4 credentials come from the boto3 default chain (env vars /
-        # profile / role); only the region is needed here.
         if not (aws_region := args.aws_region or input("Enter the AWS region: ")):
             print("Error: AWS region is required for IAM auth.")
             sys.exit(1)

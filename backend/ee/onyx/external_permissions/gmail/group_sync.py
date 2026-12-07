@@ -38,13 +38,8 @@ logger = setup_logger()
 
 _VIEW_SETTING_FIELD = "whoCanViewGroup"
 _GROUP_SETTINGS_FIELDS = f"{COLLABORATIVE_INBOX_FIELD},{_VIEW_SETTING_FIELD}"
-# The Admin SDK alias for the calling admin's Workspace account. Unlike a domain
-# filter it covers every domain in the account, as ALL_IN_DOMAIN_CAN_VIEW does.
 _OWN_ACCOUNT = "my_customer"
-# The most users the Admin SDK returns in one users.list page.
 _MAX_USERS_PER_PAGE = 500
-# Upper bound on the account's user addresses held for one sync. An address
-# measures about 125 bytes in the set, so this holds it near 60 MB.
 _MAX_ACCOUNT_USERS = 500_000
 _OWNERS = frozenset({GroupRole.OWNER})
 _OWNERS_AND_MANAGERS = frozenset({GroupRole.OWNER, GroupRole.MANAGER})
@@ -145,8 +140,6 @@ def _get_member_reader_emails(
         check_deadline=check_deadline,
     )
     reader_emails = _with_account_users(direct_members, account_users)
-    # Google does not deliver the group's mail to a nested member from outside
-    # the account, so such a member does not read it here either.
     nested_only_emails = (
         _with_account_users(all_members, account_users) - direct_members.user_emails
     )
@@ -166,7 +159,6 @@ def _get_reader_emails(
         case None:
             return frozenset()
         case GroupViewSetting.ALL_OWNERS_CAN_VIEW:
-            # Members of a nested group that holds the role are left out.
             return _with_account_users(
                 get_group_members(
                     admin_service,
@@ -192,8 +184,6 @@ def _get_reader_emails(
             return _get_member_reader_emails(
                 admin_service, group_email, account_users, check_deadline
             )
-        # A group open to the web gets the readers of an account-wide one, not
-        # public access in Onyx.
         case GroupViewSetting.ALL_IN_DOMAIN_CAN_VIEW | GroupViewSetting.ANYONE_CAN_VIEW:
             return account_users.emails
 

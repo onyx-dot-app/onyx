@@ -29,7 +29,7 @@ _FIREFLIES_ID_PREFIX = "FIREFLIES_"
 
 _FIREFLIES_API_URL = "https://api.fireflies.ai/graphql"
 
-_FIREFLIES_TRANSCRIPT_QUERY_SIZE = 50  # Max page size is 50
+_FIREFLIES_TRANSCRIPT_QUERY_SIZE = 50
 _FIREFLIES_MAX_RETRIES = 3
 _FIREFLIES_RETRY_BASE_DELAY_SECONDS = 2
 
@@ -52,14 +52,7 @@ _FIREFLIES_API_QUERY = """
     }
 """
 
-# Fireflies surfaces a transcript only after the meeting ends and processing
-# completes, and `transcripts(fromDate, toDate)` filters on the meeting START
-# time. Because the poll cursor only moves forward, a transcript that becomes
-# available after its start-time window was already polled would be skipped
-# permanently. So each poll re-scans an overlap window large enough to cover the
-# longest meeting plus Fireflies' processing lag. Re-seen transcripts are cheap:
-# Onyx's content-hash check skips re-chunking/re-embedding anything already indexed.
-_FIREFLIES_POLL_OVERLAP_SECONDS = 8 * 60 * 60  # 8 hours
+_FIREFLIES_POLL_OVERLAP_SECONDS = 8 * 60 * 60
 
 
 def _create_doc_from_transcript(transcript: dict) -> Document | None:
@@ -87,7 +80,6 @@ def _create_doc_from_transcript(transcript: dict) -> Document | None:
         cleaned_text = sentence["text"].replace("\xa0", " ")
         current_text += f"{cleaned_text} "
 
-    # Sometimes these links (links with a timestamp) do not work, it is a bug with Fireflies.
     sections.append(
         TextSection(
             link=current_link,
@@ -102,7 +94,6 @@ def _create_doc_from_transcript(transcript: dict) -> Document | None:
     meeting_date_unix = transcript["date"]
     meeting_date = datetime.fromtimestamp(meeting_date_unix / 1000, tz=timezone.utc)
 
-    # Build hierarchy based on meeting date (year-month)
     year_month = meeting_date.strftime("%Y-%m")
 
     meeting_organizer_email = transcript["organizer_email"]
@@ -142,8 +133,6 @@ def _create_doc_from_transcript(transcript: dict) -> Document | None:
     )
 
 
-# If not all transcripts are being indexed, try using a more-recently-generated
-# API key.
 class FirefliesConnector(PollConnector, LoadConnector):
     def __init__(self, batch_size: int = INDEX_BATCH_SIZE) -> None:
         self.batch_size = batch_size
@@ -183,9 +172,6 @@ class FirefliesConnector(PollConnector, LoadConnector):
 
         while True:
             variables["skip"] = skip
-            # Retry 5xx with exponential backoff — Fireflies occasionally
-            # returns 500 / 504 for transient errors (ONYX-BACKEND-H6FJ/H6FH).
-            # 4xx still raises immediately because those are not retryable.
             response: requests.Response | None = None
             for attempt in range(_FIREFLIES_MAX_RETRIES):
                 response = requests.post(
@@ -249,9 +235,6 @@ class FirefliesConnector(PollConnector, LoadConnector):
     def poll_source(
         self, start: SecondsSinceUnixEpoch, end: SecondsSinceUnixEpoch
     ) -> GenerateDocumentsOutput:
-        # Re-scan an overlap window so transcripts that became available after
-        # their start-time window was first polled are still picked up (see
-        # _FIREFLIES_POLL_OVERLAP_SECONDS).
         start = max(0, start - _FIREFLIES_POLL_OVERLAP_SECONDS)
         start_datetime = datetime.fromtimestamp(start, tz=timezone.utc).strftime(
             "%Y-%m-%dT%H:%M:%S.000Z"

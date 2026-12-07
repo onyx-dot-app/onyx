@@ -84,8 +84,6 @@ class K8sSecretCAStore(CAStore):
 
         data = secret.data or {}
         if _CA_CERT_SECRET_KEY not in data or _CA_KEY_SECRET_KEY not in data:
-            # Fail loud: regenerating would invalidate sandboxes already
-            # mounting the old ConfigMap.
             raise RuntimeError(
                 f"Secret {self._proxy_ns}/{self._secret_name} exists but "
                 f"is missing {_CA_CERT_SECRET_KEY} or {_CA_KEY_SECRET_KEY}"
@@ -100,7 +98,6 @@ class K8sSecretCAStore(CAStore):
                 f"base64 data: {e}"
             ) from e
 
-        # Re-project on every load so a deleted ConfigMap self-heals on restart.
         self._ensure_configmap(cert_pem)
 
         return cert_pem, key_pem
@@ -166,8 +163,6 @@ class K8sSecretCAStore(CAStore):
             if e.status != 409:
                 raise
 
-        # Retry 409s from concurrent replica updates; all replicas hold the
-        # same cert so the last write converges to the same value.
         backoff = 0.1
         for attempt in range(_CONFIGMAP_REPLACE_MAX_ATTEMPTS):
             try:

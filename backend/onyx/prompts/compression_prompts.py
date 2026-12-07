@@ -1,5 +1,3 @@
-# Prompts for chat history compression via summarization.
-
 # ruff: noqa: E501, W605 start
 # Cutoff marker helps the LLM focus on summarizing only messages before this point.
 # This improves "needle in haystack" accuracy by explicitly marking where to stop with an exact pattern which is also placed in locations easily attended to by the LLM (last user message and system prompt).
@@ -39,9 +37,6 @@ PROGRESSIVE_USER_REMINDER = f"Update the existing summary by incorporating the n
 # ruff: noqa: E501, W605 end
 
 
-# Appended as the last user message after the cacheable prefix of the agent's
-# own request, so the provider reads the cached prefix. Format with
-# summary_tokens.
 AGENT_COMPACTION_PROMPT = """Write a summary of this conversation for an agent that continues the task from the summary and the most recent messages.
 The system instructions, the reference files placed before the conversation, and the request context stay in place after compaction. The summary covers the conversation messages, which it replaces, so it is the agent's only record of them.
 Include the user's task and constraints, decisions, completed actions and their results, source and file references, citation markers, and the work that remains.
@@ -49,8 +44,6 @@ Carry forward the content of any earlier conversation summary.
 Report results as the conversation states them, and keep unfinished work marked as unfinished.
 Reply with only the summary, in plain text, in at most {summary_tokens} tokens."""
 
-# System prompt for summarizing history in batches of transcript text. Format
-# with summary_tokens.
 AGENT_COMPACTION_BATCH_PROMPT = (
     AGENT_COMPACTION_PROMPT
     + """

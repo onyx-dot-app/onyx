@@ -48,9 +48,7 @@ _MAX_RESULTS_FETCH_IDS = 5000
 # https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/
 _JIRA_BULK_FETCH_LIMIT = 100
 _GROUP_PICKER_MAX_RESULTS = 9999
-# Connect and read timeout of each request of the ``fast=True`` client.
 _FAST_TIMEOUT_SECONDS = 10
-# The SDK's defaults, which indexing keeps: no timeout, 3 retries.
 _INDEXING_TIMEOUT_SECONDS: int | None = None
 _INDEXING_MAX_RETRIES = 3
 
@@ -100,10 +98,6 @@ def _translate_errors(*, fast: bool = False) -> Iterator[None]:
     try:
         yield
     except JIRAError as e:
-        # ``str(e)`` prints the request and response headers, which hold the
-        # credential (Basic auth) and session cookies. So the message is not
-        # ``str(e)``, and ``from None`` keeps the SDK error, with its text,
-        # out of the stored stack trace.
         raise JiraApiError(
             f"JiraError HTTP {e.status_code}",
             status_code=e.status_code,
@@ -178,8 +172,6 @@ def _bulk_fetch_batch(
 class JiraSourceOperations(SourceOperations):
     source = DocumentSource.JIRA
     sdk_modules = ("jira",)
-    # The gateway reads only the credential-bound fields (site URL, scoped
-    # token).
     config_keys = frozenset(JiraCredentialBinding.model_fields)
 
     _cached_client: JIRA | None = None
@@ -224,8 +216,6 @@ class JiraSourceOperations(SourceOperations):
         options: dict[str, str | bool | Any] = {
             "rest_api_version": rest_api_version(credentials)
         }
-        # The SDK retries a connection error, 429 and 503 with sleeps of up to
-        # a minute; the fast client raises at once.
         timeout: int | None = (
             _FAST_TIMEOUT_SECONDS if fast else _INDEXING_TIMEOUT_SECONDS
         )
@@ -235,8 +225,6 @@ class JiraSourceOperations(SourceOperations):
             if JIRA_USER_EMAIL_KEY in credentials
             else {"token_auth": api_token}
         )
-        # The SDK sends its serverInfo request from the constructor, so the
-        # client is built without it, guarded, and then reads it.
         client = JIRA(
             server=api_url,
             options=options,
@@ -396,7 +384,6 @@ class JiraSourceOperations(SourceOperations):
         expanded users. Needs the Administer Projects permission on the
         project, or Administer Jira."""
         with _translate_errors(fast=fast):
-            # The SDK resource requests ``expand=user``.
             return (
                 self._client(fast=fast)
                 .project_permissionscheme(project=project_key)
@@ -435,8 +422,6 @@ class JiraSourceOperations(SourceOperations):
     def list_groups(self, *, fast: bool = False) -> JiraGroupPage:
         """Returns the group names from ``groups/picker``, sorted."""
         with _translate_errors(fast=fast):
-            # The public ``JIRA.groups()`` drops ``total``, which shows whether
-            # the listing was cut off.
             response: dict[str, Any] = self._client(fast=fast)._get_json(
                 "groups/picker", params={"maxResults": _GROUP_PICKER_MAX_RESULTS}
             )

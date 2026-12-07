@@ -41,7 +41,6 @@ export function mergeLatestChatPage(
     };
   }
 
-  // Live nodes can still use temporary IDs; saved links use database IDs.
   const nodeIds = new Map(
     [...local].map(([id, message]) => [id, message.messageId ?? id])
   );
@@ -123,17 +122,11 @@ export async function loadOlderChatMessages(sessionId: string): Promise<void> {
     }
     const page: BackendChatSession = await response.json();
 
-    // The chat may have been dropped from the store meanwhile.
     const current = useChatSessionStore.getState().sessions.get(sessionId);
     if (!current) return;
 
-    // An empty page: the oldest loaded message is no longer on the server's
-    // branch (it was switched elsewhere, for example in another tab). Load
-    // that branch instead.
     if (page.messages.length === 0) {
       await reloadLatestChatPage(sessionId);
-      // A reload that kept the same oldest message (it failed, or a newer
-      // message arrived meanwhile) would ask for the same empty page again.
       const reloaded = useChatSessionStore.getState().sessions.get(sessionId);
       if (
         reloaded &&
@@ -148,13 +141,9 @@ export async function loadOlderChatMessages(sessionId: string): Promise<void> {
       return;
     }
 
-    // The tree was replaced meanwhile (a reload or a branch switch): the
-    // page no longer attaches to it. The loader asks again for the new tree.
     const head = getLatestMessageChain(current.messageTree)[0];
     if (head?.messageId !== oldest.messageId) return;
 
-    // Loaded messages win over the page's copies (the page repeats the
-    // children of its last message, the first loaded ones among them).
     const olderMessages = processRawChatHistory(page.messages, page.packets);
     useChatSessionStore
       .getState()
@@ -172,8 +161,6 @@ export async function loadOlderChatMessages(sessionId: string): Promise<void> {
     });
   } catch (error) {
     console.error("Failed to load older chat messages", { sessionId, error });
-    // Stop loading older pages, so a failing request does not repeat while
-    // the loader stays in view. Reopening the chat tries again.
     if (useChatSessionStore.getState().sessions.has(sessionId)) {
       useChatSessionStore.getState().updateSessionData(sessionId, {
         hasOlderMessages: false,
@@ -230,8 +217,6 @@ export async function reloadLatestChatPage(sessionId: string): Promise<void> {
     }
     const page: BackendChatSession = await response.json();
     const store = useChatSessionStore.getState();
-    // The latest message changed meanwhile (for example, a message was
-    // sent): keep the chat. An older page merged above does not count.
     if (
       !store.sessions.has(sessionId) ||
       latestMessageNodeId(sessionId) !== tailAtStart

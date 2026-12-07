@@ -28,16 +28,12 @@ def setup_tracing() -> list[str]:
 
     initialized_providers = config.active_provider_names() if config else []
 
-    # EE: audit events for LLM gateway calls. Registered after
-    # set_trace_processors so it isn't wiped by the replace.
     audit_processor = fetch_ee_implementation_or_noop(
         "onyx.tracing.audit_processor", "build_audit_tracing_processor"
     )()
     if audit_processor is not None:
         add_trace_processor(audit_processor)
 
-    # Per-user usage recorder — independent of external tracing backends.
-    # Registered after set_trace_processors so it isn't wiped by the replace.
     if USER_USAGE_TRACKING_ENABLED:
         _setup_user_usage_tracking()
         initialized_providers.append("user_usage")

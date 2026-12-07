@@ -1,8 +1,3 @@
-// Stateful pill color matrix, mirroring Opal `select-light`
-// (web/lib/opal/src/core/interactive/stateful/styles.css:228-316). Classes are literal token
-// strings so NativeWind's compiler sees them. Touch has no hover, so the web hover cells are
-// dropped and the matrix is rest/active/disabled; `active` = pressed. `fg` (label) and `icon` are
-// kept separate because the empty state tints them differently, exactly as web does.
 export type SelectState = "empty" | "selected";
 
 export type SelectVariant = "select-light";

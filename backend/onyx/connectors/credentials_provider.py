@@ -23,7 +23,7 @@ class OnyxDBCredentialsProvider(
     Required in cases where credentials can rotate while the connector is running.
     """
 
-    LOCK_TTL = 900  # TTL of the lock
+    LOCK_TTL = 900
 
     def __init__(self, tenant_id: str, source: DocumentSource, credential_id: int):
         """``source`` is the source of the connector using the credential. It
@@ -75,7 +75,6 @@ class OnyxDBCredentialsProvider(
             if credential.credential_json is None:
                 return {}
 
-            # Audit the connector credential decrypt (best-effort, never raises).
             emit_credential_access(
                 credential_type="connector",
                 provider=str(self._source),

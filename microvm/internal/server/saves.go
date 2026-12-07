@@ -35,11 +35,9 @@ const (
 	DefaultCaptureTTL = 15 * time.Minute
 	// DefaultCaptureMaxBytes caps one spooled archive (A6: 1 GiB stored).
 	DefaultCaptureMaxBytes = int64(1) << 30
-	// daemonKeyHeader is guestd.KeyHeader.
-	daemonKeyHeader = "x-sandboxd-key"
-	// restoreChunk is the data size of one RestoreSession message.
-	restoreChunk = 1 << 20
-	partSuffix   = ".part"
+	daemonKeyHeader        = "x-sandboxd-key"
+	restoreChunk           = 1 << 20
+	partSuffix             = ".part"
 )
 
 var (
@@ -115,8 +113,6 @@ func NewSaves(s *Saves) (*Saves, error) {
 	return s, nil
 }
 
-// saveErr keeps daemon statuses as they are (domain sandboxd) and maps the
-// agent's own errors.
 func saveErr(err error) error {
 	var ae *apierr.Error
 	switch {
@@ -144,8 +140,6 @@ func transferErr(err error) error {
 	}
 }
 
-// daemon returns a client for the guest daemon of the named VM instance,
-// and a context that carries the key.
 func (s *Saves) daemon(ctx context.Context, id string, attempt, gen uint64, key string) (sdpb.SandboxdClient, *upstream, context.Context, error) {
 	if key == "" {
 		return nil, nil, nil, apierr.New(pb.ErrorReason_INVALID_ARGUMENT, "sandboxd_key is required")
@@ -197,7 +191,6 @@ func newCaptureID() string {
 	return hex.EncodeToString(b[:])
 }
 
-// hashWriter counts and hashes what goes to the spool file.
 type hashWriter struct {
 	w   io.Writer
 	h   hash.Hash
@@ -229,7 +222,6 @@ func (s *Saves) Capture(ctx context.Context, r *pb.CaptureSessionRequest) (*pb.C
 	if err != nil {
 		return nil, err
 	}
-	// Read now: the VM can stop or be replaced while the archive streams.
 	vm := CaptureVM{SandboxID: r.GetSandboxId(), TenantID: s.M.Tenant(r.GetSandboxId()), Attempt: r.GetAttempt(), Generation: r.GetGeneration()}
 	if err := s.reserve(maxBytes); err != nil {
 		return nil, err
@@ -314,7 +306,6 @@ func (s *Saves) Capture(ctx context.Context, r *pb.CaptureSessionRequest) (*pb.C
 	}, nil
 }
 
-// expire deletes a spool at its TTL, or after its running upload.
 func (s *Saves) expire(id string) {
 	s.mu.Lock()
 	sp := s.caps[id]
@@ -333,7 +324,6 @@ func (s *Saves) expire(id string) {
 	s.Log.Info("capture expired", "capture_id", id, "sandbox_id", sp.sandboxID)
 }
 
-// drop deletes a spool that is not busy.
 func (s *Saves) drop(sp *spooled) {
 	s.mu.Lock()
 	delete(s.caps, sp.id)
@@ -419,7 +409,6 @@ func (s *Saves) Discard(r *pb.DiscardCaptureRequest) (*pb.DiscardCaptureResponse
 		return &pb.DiscardCaptureResponse{}, nil
 	}
 	if sp.busy {
-		// The running upload deletes it when it ends.
 		sp.expired = true
 		s.mu.Unlock()
 		return &pb.DiscardCaptureResponse{Discarded: true}, nil
@@ -494,7 +483,6 @@ func (s *Saves) Restore(ctx context.Context, r *pb.RestoreSessionRequest) (*pb.R
 		}
 	}
 	if got := hex.EncodeToString(h.Sum(nil)); n != size || got != want {
-		// Returning cancels the daemon call, so it replaces nothing.
 		return nil, apierr.New(pb.ErrorReason_ARCHIVE_MISMATCH, "downloaded %d bytes with sha256 %s, want %d bytes with %s",
 			n, got, size, want)
 	}
@@ -510,8 +498,6 @@ func (s *Saves) Restore(ctx context.Context, r *pb.RestoreSessionRequest) (*pb.R
 		ExpandedBytes: resp.GetExpandedBytes(), Roots: resp.GetRoots(), RestoreMs: uint64(ms)}, nil
 }
 
-// restoreSendErr gets the daemon's status after a failed Send (io.EOF
-// means the daemon ended the call).
 func (s *Saves) restoreSendErr(ctx context.Context, u *upstream, id string,
 	stream grpc.ClientStreamingClient[sdpb.RestoreSessionRequest, sdpb.RestoreSessionResponse], err error) error {
 	if errors.Is(err, io.EOF) {

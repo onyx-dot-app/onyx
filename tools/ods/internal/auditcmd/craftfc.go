@@ -8,7 +8,6 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/audit"
 )
 
-// runCraftFC is audit.RunCraftFC; tests replace it.
 var runCraftFC = audit.RunCraftFC
 
 // AuditCraftFCOptions holds options for the `ods audit craft-fc` command.
@@ -19,7 +18,6 @@ type AuditCraftFCOptions struct {
 	IgnoreURL  string
 }
 
-// newAuditCraftFCCommand creates the `ods audit craft-fc` subcommand.
 func newAuditCraftFCCommand() *cobra.Command {
 	opts := &AuditCraftFCOptions{}
 

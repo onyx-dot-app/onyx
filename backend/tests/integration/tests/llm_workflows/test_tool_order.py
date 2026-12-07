@@ -51,10 +51,7 @@ class _FamilyTools(BaseModel):
     """The names that a model family gets, each list in rank order."""
 
     code_mode: list[str]
-    # Internal search brings postgres_query, and the user's memory tool
-    # setting is on by default.
     built_ins: list[str]
-    # The user has a skill, so the skill tools are offered.
     skills: list[str]
     agents: list[str]
     question: str
@@ -108,7 +105,6 @@ def test_the_model_reads_the_tools_in_rank_order(
         conditions=RequestConditions(prompt_contains=[nonce]),
     )
     with ExitStack() as cleanup:
-        # internal_search is only offered when a non-default connector exists.
         cc_pair = CCPairManager.create_from_scratch(
             source=DocumentSource.INGESTION_API, user_performing_action=admin_user
         )
@@ -143,7 +139,6 @@ def test_the_model_reads_the_tools_in_rank_order(
                 integration_id, admin_user
             ).raise_for_status()
         )
-        # The persona lists its tools in reverse rank order.
         persona = PersonaManager.create(
             tool_ids=[tool_ids[OPEN_URL_TOOL_ID], tool_ids[SEARCH_TOOL_ID]],
             user_performing_action=admin_user,
@@ -182,7 +177,6 @@ def test_the_model_reads_the_tools_in_rank_order(
         offered = [definition["name"] for definition in definitions]
         custom_name = f"custom__{integration_id}__"
         if not CODE_MODE_ENABLED:
-            # The OpenAPI tool is an integration, so it comes last.
             assert offered[:-1] == [
                 *family.built_ins,
                 *family.skills,
@@ -204,8 +198,6 @@ def test_the_model_reads_the_tools_in_rank_order(
             for function in [*family.built_ins, *family.skills]
         ]
         assert listed == sorted(listed)
-        # The OpenAPI function is deferred: the program search finds it, and
-        # the description only notes that more functions exist.
         assert "More functions are available than the ones in the Functions list" in (
             description
         )

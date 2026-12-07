@@ -161,9 +161,6 @@ def test_authorize_params_of_a_manual_client_are_no_host_values(
     assert preset_host_values(integration, db_session) == {}
 
 
-# A host change through the admin API
-
-
 _HOST_CREDENTIALS = {
     "subdomain": "acme",
     "client_id": "zd-client",
@@ -333,7 +330,6 @@ def test_only_a_host_change_resets_the_connections_of_a_preset(
         assert connected_tools
         assert f"app__{integration.id}__connect" not in connected_tools
 
-        # A resolve would now refresh the token at the token URL of the host.
         for connection_id in connection_ids:
             connection = db_session.get(IntegrationConnection, connection_id)
             assert connection is not None
@@ -358,8 +354,6 @@ def test_only_a_host_change_resets_the_connections_of_a_preset(
             f"app__{integration.id}__connect"
         ]
 
-        # The sandbox proxy: the new host gets no credential, and a request
-        # that the gate matched to the old host before the change gets none.
         new_request = _tickets("other")
         new_match = IntegrationRequestEvaluator().evaluate(
             new_request, POSTGRES_DEFAULT_SCHEMA, member.id

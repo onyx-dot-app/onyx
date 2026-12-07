@@ -48,7 +48,6 @@ class TiktokenTokenizer(BaseTokenizer):
             self.encoder = tiktoken.encoding_for_model(model_name)
 
     def encode(self, string: str) -> list[int]:
-        # this ignores special tokens that the model is trained on, see encode_ordinary for details
         return self.encoder.encode_ordinary(string)
 
     def tokenize(self, string: str) -> list[str]:
@@ -71,8 +70,6 @@ class TiktokenTokenizer(BaseTokenizer):
 
 class HuggingFaceTokenizer(BaseTokenizer):
     def __init__(self, model_name: str):
-        # Registry models load at their pinned revision, the same one the model
-        # server and the image bake use. Any other name keeps the plain call.
         local_model_spec = get_local_model_spec(model_name)
         revision = local_model_spec.hf_revision if local_model_spec else None
         self.encoder: Tokenizer = (
@@ -101,7 +98,6 @@ class HuggingFaceTokenizer(BaseTokenizer):
             )
 
     def encode(self, string: str) -> list[int]:
-        # this returns no special tokens
         return self._safer_encode(string).ids
 
     def tokenize(self, string: str) -> list[str]:
@@ -112,8 +108,6 @@ class HuggingFaceTokenizer(BaseTokenizer):
 
 
 _TOKENIZER_CACHE: dict[tuple[EmbeddingProvider | None, str | None], BaseTokenizer] = {}
-# One load at a time. A load takes about 250 MB, and the threads of a cold
-# worker all miss the cache at the same moment.
 _TOKENIZER_LOAD_LOCK = threading.RLock()
 
 
@@ -153,8 +147,6 @@ def _try_initialize_tokenizer(
     tokenizer: BaseTokenizer | None = None
 
     if model_provider is not None:
-        # Try using TiktokenTokenizer first if model_provider exists. Bifrost
-        # IDs like "openai/text-embedding-3-small" also try the bare model name.
         candidates: list[str] = [model_name]
         if model_provider == EmbeddingProvider.BIFROST:
             candidates.append(model_name.split("/")[-1])
@@ -170,7 +162,6 @@ def _try_initialize_tokenizer(
                     tiktoken_error,
                 )
     else:
-        # If no provider specified, try HuggingFaceTokenizer
         try:
             tokenizer = HuggingFaceTokenizer(model_name)
             logger.info("Initialized HuggingFaceTokenizer for: %s", model_name)
@@ -182,7 +173,6 @@ def _try_initialize_tokenizer(
                 hf_error,
             )
 
-    # If both initializations fail, return None
     return None
 
 
@@ -214,7 +204,6 @@ def get_tokenizer(
     return _check_tokenizer_cache(provider_type, model_name)
 
 
-# Max characters per encode() call.
 _ENCODE_CHUNK_SIZE = 500_000
 
 
@@ -236,7 +225,7 @@ def count_tokens(
     for start in range(0, len(text), _ENCODE_CHUNK_SIZE):
         total += len(tokenizer.encode(text[start : start + _ENCODE_CHUNK_SIZE]))
         if token_limit is not None and total > token_limit:
-            return total  # Already over — skip remaining chunks
+            return total
     return total
 
 

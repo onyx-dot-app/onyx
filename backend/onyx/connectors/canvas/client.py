@@ -15,7 +15,6 @@ from onyx.error_handling.exceptions import OnyxError
 
 logger = logging.getLogger(__name__)
 
-# Requests timeout in seconds.
 _CANVAS_CALL_TIMEOUT: int = 30
 _CANVAS_API_VERSION: str = "/api/v1"
 # Matches the "next" URL in a Canvas Link header, e.g.:
@@ -73,8 +72,6 @@ class CanvasApiClient:
             canvas_base_url.rstrip("/").removesuffix(_CANVAS_API_VERSION)
             + _CANVAS_API_VERSION
         )
-        # Hostname is already validated above; reuse parsed_base instead
-        # of re-parsing.  Used by _validate_same_host to check pagination URLs.
         self._expected_host: str = parsed_base.hostname
         self._expected_port: int = (
             parsed_base.port if parsed_base.port is not None else 443
@@ -94,9 +91,6 @@ class CanvasApiClient:
         If full_url is provided, it is used directly (for following pagination links).
 
         """
-        # full_url is used when following pagination (Canvas returns the
-        # next-page URL in the Link header).  For the first request we build
-        # the URL from the endpoint name instead.
         if full_url:
             self._validate_same_host(full_url)
         url = full_url or self._build_url(endpoint)

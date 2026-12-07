@@ -31,7 +31,6 @@ from tests.external_dependency_unit.microvm.fake_agent import (
 )
 
 SOURCE_TAG = "craft-fc-abc1234"
-# The node names its template "<tag>-<key hash[:12]>".
 NODE_TEMPLATE = f"{SOURCE_TAG}-0123456789ab"
 
 SetRuntime = Callable[..., None]
@@ -76,7 +75,6 @@ def report_node(
     def report(template: str = NODE_TEMPLATE, at: int | None = None) -> str:
         node_id = f"avail-{uuid.uuid4().hex[:8]}"
         agent = FakeHostAgent(template=template)
-        # Placement takes only templates the node built for its own key.
         agent.templates[0].compatible = True
         add_node(node_id, agent)
         reconcile_node_report(
@@ -197,7 +195,6 @@ def test_a_read_from_a_replaced_registration_records_no_info(
         NodeStateReport(node_id=node_id, vms=[]),
         now=int(time.time()),
     )
-    # The new registration has not reported, so its node does not serve.
     assert get_node_info(shared_cache, node_id) is None
     assert not sandbox_tools_available()
 
@@ -282,8 +279,6 @@ def test_auto_without_a_template_offers_no_tools(set_runtime: SetRuntime) -> Non
         is SandboxToolsOffReason.TEMPLATE_NOT_CONFIGURED
     )
 
-
-# Admin API
 
 STATUS_URL = "/admin/sandbox/status"
 

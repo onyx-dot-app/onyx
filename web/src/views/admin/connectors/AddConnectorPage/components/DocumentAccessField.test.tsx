@@ -59,7 +59,6 @@ function renderForm(connector: ConfigurableSources) {
   );
 }
 
-// One Formik form whose DocumentAccessField remounts when `mountKey` changes.
 function AccessFormWithMountKey({
   connector,
   mountKey,
@@ -137,7 +136,6 @@ describe("DocumentAccessField", () => {
   });
 
   it("keeps a picked access type when the field remounts", async () => {
-    // The options are pickable, as on a Business deployment.
     mockedUseTierLockedOptions.mockReturnValue(
       (options: SelectOption[]): SelectOption[] => options
     );
@@ -156,7 +154,6 @@ describe("DocumentAccessField", () => {
     await user.click(screen.getByRole("option", { name: /Specific Groups/ }));
     expect(screen.getByTestId("access-type")).toHaveTextContent("private");
 
-    // A parent that remounts the field, as a form lock toggle does.
     rerender(
       <AccessFormWithMountKey
         connector={ValidSources.Confluence as ConfigurableSources}
@@ -177,7 +174,6 @@ describe("DocumentAccessField", () => {
     expect(screen.getByText("Business Plan")).toBeInTheDocument();
     await user.click(screen.getByRole("combobox"));
 
-    // Every option shows, locked, with Everyone selected.
     const everyone = screen.getByRole("option", { name: /Everyone/ });
     expect(everyone).toHaveAttribute("aria-disabled", "true");
     expect(everyone).toHaveAttribute("aria-selected", "true");

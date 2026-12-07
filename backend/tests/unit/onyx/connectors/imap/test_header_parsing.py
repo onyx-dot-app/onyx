@@ -32,9 +32,6 @@ def _msg(
     return email.message_from_string("\n".join(headers) + f"\n\n{body}\n")
 
 
-# --- #15169: quoted display names ------------------------------------------
-
-
 def test_quoted_display_name_with_comma_is_one_address() -> None:
     assert _parse_singular_addr(
         raw_header='"Lastname, Firstname" <user@example.com>'
@@ -53,9 +50,6 @@ def test_unquoted_single_address_is_unchanged() -> None:
     assert _parse_addrs(raw_header="plain@example.com") == [("", "plain@example.com")]
 
 
-# --- #15168: missing Message-ID --------------------------------------------
-
-
 def test_missing_message_id_does_not_raise() -> None:
     headers = EmailHeaders.from_email_msg(email_msg=_msg(message_id=None))
 
@@ -64,8 +58,6 @@ def test_missing_message_id_does_not_raise() -> None:
 
 
 def test_synthesized_id_is_stable_across_runs() -> None:
-    # The id becomes the Document id. If it changed between runs, every index
-    # would file the same email again as a new document.
     first = EmailHeaders.from_email_msg(email_msg=_msg(message_id=None))
     second = EmailHeaders.from_email_msg(email_msg=_msg(message_id=None))
 

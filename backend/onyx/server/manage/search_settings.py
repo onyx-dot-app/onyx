@@ -152,7 +152,6 @@ def _inherit_contextual_rag_model(
     ):
         return search_settings_new
     inherited = current.contextual_rag_model_configuration_id
-    # A swap can land between validation and the caller's PRESENT lock.
     if inherited is None:
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
@@ -184,7 +183,6 @@ def set_new_search_settings(
     if search_settings_new.index_name:
         logger.warning("Index name was specified by request, this is not suggested")
 
-    # Disallow contextual RAG for cloud deployments.
     if MULTI_TENANT and search_settings_new.enable_contextual_rag:
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT, "Contextual RAG disabled in Onyx Cloud"
@@ -198,14 +196,11 @@ def set_new_search_settings(
         if spec is not None and spec.status == EmbeddingModelStatus.SELECTABLE
         else None
     )
-    # A selectable model gets its canonical name: the probe, the model server and
-    # the tokenizer match it exactly.
     if selectable_spec is not None:
         search_settings_new = search_settings_new.model_copy(
             update={"model_name": selectable_spec.model_name}
         )
 
-    # Validate cloud provider exists or create new LiteLLM provider.
     if search_settings_new.provider_type is not None:
         cloud_provider = get_embedding_provider_from_provider_type(
             db_session, provider_type=search_settings_new.provider_type
@@ -217,8 +212,6 @@ def set_new_search_settings(
                 f"No embedding provider exists for cloud embedding type {search_settings_new.provider_type}",
             )
 
-        # Before the PRESENT row lock below: the probe is a network call. Nothing
-        # is written yet, so end the read transaction instead of idling in it.
         if (
             search_settings_new.provider_type
             in (EmbeddingProvider.BIFROST, EmbeddingProvider.OPENAI_COMPATIBLE)
@@ -234,18 +227,12 @@ def set_new_search_settings(
     )
     _validate_vector_quantization_supported(search_settings_new.vector_quantization)
 
-    # Lock PRESENT so concurrent reindex submissions serialize: without it two racers both
-    # pass the no-FUTURE guard below and the loser trips the FUTURE unique index (raw 500).
     search_settings = get_current_search_settings(db_session, for_update=True)
 
     search_settings_new = _inherit_contextual_rag_model(
         search_settings_new, search_settings
     )
 
-    # An INSTANT backfill targets the PRESENT (not a secondary), so a new reindex would
-    # abandon it — live index left short its un-ported docs, PAST source stuck
-    # undeletable. Block until it drains (same condition _resolve_port_target_settings
-    # uses).
     if (
         search_settings.use_port_flow
         and search_settings.port_backfill_source_id is not None
@@ -257,18 +244,12 @@ def set_new_search_settings(
             "finish before starting another reindex.",
         )
 
-    # One re-index at a time: refuse a new one while a secondary FUTURE is still in flight
-    # (no supersede). Reuse of a retired index's name is handled by _guard_index_name_reuse.
     if get_secondary_search_settings(db_session) is not None:
         raise OnyxError(
             OnyxErrorCode.CONFLICT,
             "A re-index is already in progress. Cancel it before starting a new one.",
         )
 
-    # A connector that crawls from the beginning or backfills during the port adds
-    # documents FUTURE's incremental catch-up never fetches. The connector
-    # endpoints refuse such runs once the reindex exists and the beat holds queued
-    # ones until the swap; refuse the reindex while one is already running.
     if search_settings_new.switchover_type != SwitchoverType.INSTANT:
         running_full_runs = cc_pairs_with_full_run_in_progress(
             db_session, search_settings.id
@@ -296,8 +277,6 @@ def set_new_search_settings(
             **search_settings_new.model_dump()
         )
 
-    # An explicit index_name can still name the live index, and the port would then write
-    # this generation's chunks into the index serving search.
     if new_search_settings_request.index_name == search_settings.index_name:
         raise OnyxError(
             OnyxErrorCode.CONFLICT,
@@ -305,9 +284,6 @@ def set_new_search_settings(
             "Check the embedding model name, or set an explicit index name.",
         )
 
-    # ALT_INDEX_SUFFIX alternation can make this FUTURE's index_name equal a PAST's whose
-    # data isn't reclaimed yet. Refuse before verify_and_create_index_if_necessary below
-    # adopts that same-named index and inherits its stale data.
     if new_search_settings_request.index_name is not None:
         _guard_index_name_reuse(db_session, new_search_settings_request.index_name)
 
@@ -319,14 +295,8 @@ def set_new_search_settings(
         search_settings_new.acknowledged_wont_port_cc_pair_ids,
     )
 
-    # Written here so it commits together with the new FUTURE below; a failure in
-    # between would otherwise leave the live index marked for reclaim with no FUTURE.
     set_reclaim_intent_on_current__no_commit(db_session, consented_deletions)
 
-    # Every new FUTURE reindexes via the port flow (re-embed PRESENT -> FUTURE in
-    # place, no connector re-fetch). commit=False here and below so the FUTURE and
-    # its seeds commit together: a FUTURE visible before its seeds makes workers
-    # re-scan from scratch instead of resuming from PRESENT's poll cursor.
     new_search_settings = create_search_settings(
         search_settings=new_search_settings_request,
         db_session=db_session,
@@ -334,15 +304,11 @@ def set_new_search_settings(
         commit=False,
     )
 
-    # Ensure the document index has the new index immediately. The pair already
-    # knows about its secondary search settings via the factory; only the primary
-    # embedding info needs to be passed in.
     document_index = get_default_document_index(search_settings, new_search_settings)
     document_index.verify_and_create_index_if_necessary(
         embedding_dim=search_settings.final_embedding_dim,
     )
 
-    # Pause index attempts for the currently in-use index to preserve resources.
     if DISABLE_INDEX_UPDATE_ON_SWAP:
         expire_index_attempts(
             search_settings_id=search_settings.id,
@@ -357,13 +323,6 @@ def set_new_search_settings(
                 commit=False,
             )
 
-    # Seed the poll cursor: a synthetic SUCCESS IndexAttempt per in-scope cc_pair
-    # carrying PRESENT's cursor, so the promoted settings resume instead of re-scanning
-    # full history. INSTANT needs it too — it promotes immediately, so no seed means a
-    # full re-fetch. Seed exactly the cc_pairs the port will copy — the SAME scope helper
-    # the swap uses (excludes INVALID/DELETING; ACTIVE_ONLY further restricts to active).
-    # Seeding one the port skips leaves its backlog uncopied while the cursor claims
-    # "already ported" -> permanent recall loss once that connector is fixed.
     if new_search_settings.use_port_flow:
         active_only = new_search_settings.switchover_type == SwitchoverType.ACTIVE_ONLY
         portable_cc_pair_ids = set(
@@ -386,7 +345,6 @@ def set_new_search_settings(
                 poll_range_end=poll_range_end,
             )
 
-    # Atomic: FUTURE row, its seeds, and the reclaim intent become visible together.
     db_session.commit()
     return IdReturn(id=new_search_settings.id)
 
@@ -424,9 +382,6 @@ def _validate_cloud_embedding_model(
         )
 
 
-# Providers whose model list Onyx owns. Only SELECTABLE registry models are valid
-# new targets for them. LiteLLM, Azure, Bifrost and OpenAI-compatible take
-# free-form names, so they stay open.
 _REGISTRY_ONLY_CLOUD_PROVIDERS = frozenset(
     {
         EmbeddingProvider.OPENAI,
@@ -522,8 +477,6 @@ def _check_embedding_model_target(
         request.provider_type, request.model_name
     ) == embedding_model_match_key(present.provider_type, present.model_name)
 
-    # The model server ignores reduced_dimension, so a self-hosted index with it
-    # gets vectors of the wrong size. A re-index keeps a stored value.
     if (
         request.provider_type is None
         and request.reduced_dimension is not None
@@ -537,10 +490,6 @@ def _check_embedding_model_target(
             "model server returns vectors of the full dimension.",
         )
 
-    # A re-index with the PRESENT model (quantization, contextual RAG, switchover).
-    # Stored rows often differ from the registry (e.g. empty prefixes), so only
-    # the dimension is checked. Tenants share the index of a model, so
-    # MULTI_TENANT also keeps reduced_dimension.
     if is_present_model:
         allowed_dims = {present.model_dim}
         if selectable_spec is not None:
@@ -564,7 +513,6 @@ def _check_embedding_model_target(
         _validate_selectable_embedding_request(request, selectable_spec)
         return
 
-    # Any spec left here is LEGACY.
     if request.provider_type in _REGISTRY_ONLY_CLOUD_PROVIDERS or (
         request.provider_type is None and spec is not None
     ):
@@ -648,8 +596,6 @@ def _guard_index_name_reuse(db_session: Session, index_name: str) -> None:
     if not occupants:
         return
     if not OLD_INDEX_RECLAIM_ENABLED:
-        # Reclaim is off (the run task no-ops), so don't strand these as DELETING that will
-        # never drain — just refuse; an operator re-enables reclaim or removes the index.
         raise OnyxError(
             OnyxErrorCode.CONFLICT,
             "An index of the same name from an earlier re-index still holds data, and "
@@ -719,8 +665,6 @@ def _reclaim_abandoned_future(
     row for the reclaim loop; single-tenant additionally drops the index inline so retry
     works immediately, independent of the reclaim kill switch (MT shares the physical
     index across tenants, so its per-tenant slice is left to the loop). Caller commits."""
-    # Checked before marking: marking hands the row to the reclaim loop, which deletes
-    # whatever index_name it carries, so skipping only the inline drop below saves nothing.
     if abandoned_future.index_name == present.index_name:
         logger.error(
             "Abandoned FUTURE %s names the live index %s; leaving it for an operator "
@@ -731,11 +675,8 @@ def _reclaim_abandoned_future(
         return
 
     mark_abandoned_future_for_reclaim__no_commit(abandoned_future)
-    # Don't drop the index while a canceled port task may still be writing to it; leave the
-    # row DELETING for the reclaim loop.
     if has_active_port_attempts(db_session, abandoned_future.id):
         return
-    # MT shares the physical index across tenants, so leave its slice to the loop.
     if MULTI_TENANT:
         return
     try:
@@ -765,9 +706,6 @@ def cancel_new_embedding(
     secondary_search_settings = get_secondary_search_settings(db_session)
 
     if secondary_search_settings is None:
-        # No secondary FUTURE to cancel. An INSTANT switchover already promoted the new
-        # model to PRESENT and backfills it in place, so there is nothing to revert to —
-        # surface that instead of silently succeeding (the UI would show a false "canceled").
         if _active_port_settings(db_session) is not None:
             raise OnyxError(
                 OnyxErrorCode.CONFLICT,
@@ -786,24 +724,17 @@ def cancel_new_embedding(
         db_session=db_session,
     )
 
-    # Stop any in-flight reindex port for the canceled FUTURE; the running
-    # task stops at its next batch boundary once it sees CANCELED.
     cancel_active_port_attempts(
         db_session, search_settings_id=secondary_search_settings.id
     )
 
     primary_search_settings = get_current_search_settings(db_session)
 
-    # The reverted FUTURE index holds abandoned partial-port data — reclaim it so a later
-    # same-model reindex isn't blocked by the name-reuse guard.
     reverted_settings_id = secondary_search_settings.id
     _reclaim_abandoned_future(
         db_session, secondary_search_settings, primary_search_settings
     )
 
-    # Clear the intent this cancellation's own reindex stamped, so a later swap can't act
-    # on a stale consent set. Locked first, so a reindex submitted in between is either
-    # already visible below or waits for this commit.
     get_current_search_settings(db_session, for_update=True)
     a_newer_reindex_owns_the_intent = (
         get_secondary_search_settings(db_session) is not None
@@ -817,8 +748,6 @@ def cancel_new_embedding(
         embedding_dim=primary_search_settings.final_embedding_dim,
     )
 
-    # Kick off reclamation now instead of waiting for the reclaim beat. Safe no-op if the
-    # row is already RECLAIMED (single-tenant inline drop above) or reclaim is disabled.
     enqueue_index_reclaim(client_app, get_current_tenant_id(), reverted_settings_id)
 
 
@@ -964,7 +893,6 @@ def _cached_document_counts(
         logger.warning("Failed to read cached backfill document counts", exc_info=True)
 
     counts = count_documents_by_cc_pair_ids(db_session, cc_pair_ids)
-    # Store zeros too, so a cached entry answers for every requested cc-pair.
     counts = {cc_pair_id: counts.get(cc_pair_id, 0) for cc_pair_id in cc_pair_ids}
     try:
         cache.set(key, json.dumps(counts), ex=_BACKFILL_DOC_COUNTS_TTL_S)
@@ -1034,7 +962,6 @@ def update_cc_pair_access_mode(
     effect only once the cc_pair_ids backfill is complete, so it is refused
     before then."""
     if MULTI_TENANT:
-        # The flags are shared by every tenant of a multi-tenant deployment.
         raise OnyxError(
             OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
             "The search access mode is operator-controlled in multi-tenant "
@@ -1119,9 +1046,6 @@ def resume_paused_port(
             "retrying).",
         )
     if result is PortResumeResult.DISPATCH_FAILED:
-        # The unit WAS resumed (a fresh attempt is committed), but the task broker was
-        # unavailable so it wasn't dispatched now. Don't report an immediate resume — the
-        # scheduler re-enqueues it within a few minutes.
         raise OnyxError(
             OnyxErrorCode.SERVICE_UNAVAILABLE,
             "The unit was resumed but could not be dispatched right now (the task queue is "
@@ -1193,7 +1117,6 @@ def update_saved_search_settings(
     with a model, a new model, or off. Only documents indexed from now on take
     the change; the rest keep the context they have until they are updated or
     re-indexed."""
-    # Disallow contextual RAG for cloud deployments
     if MULTI_TENANT and search_settings.enable_contextual_rag:
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
@@ -1227,14 +1150,11 @@ def update_saved_search_settings(
             "Retrieval on. Unset it and restart to turn Contextual Retrieval off.",
         )
 
-    # Read before the commit expires the row.
     previous_enable_contextual_rag = current.enable_contextual_rag
     previous_model_configuration_id = current.contextual_rag_model_configuration_id
     update_current_search_settings(
         search_settings=search_settings,
         db_session=db_session,
-        # The flag is normally fixed for the life of an index. This endpoint
-        # is the one writer that changes it on PRESENT.
         preserved_fields=[
             field
             for field in PRESERVED_SEARCH_FIELDS
@@ -1299,8 +1219,6 @@ def validate_contextual_rag_model(
     enable_contextual_rag: bool = False,
 ) -> None:
     if model_configuration_id is None:
-        # The current index keeps its model while the feature is off, and a
-        # request that names none inherits it.
         current = get_current_search_settings(db_session)
         if (
             enable_contextual_rag

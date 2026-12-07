@@ -15,10 +15,6 @@ import type { PlanType } from "@/lib/billing/types";
 import { InputNumber } from "@opal/components";
 import useUsers from "@/hooks/useUsers";
 
-// ----------------------------------------------------------------------------
-// BillingOption
-// ----------------------------------------------------------------------------
-
 interface BillingOptionProps {
   selected: boolean;
   onClick: () => void;
@@ -95,10 +91,6 @@ function BillingOption({
   );
 }
 
-// ----------------------------------------------------------------------------
-// CheckoutView
-// ----------------------------------------------------------------------------
-
 interface CheckoutViewProps {
   onAdjustPlan: () => void;
 }
@@ -110,7 +102,6 @@ export default function CheckoutView({ onAdjustPlan }: CheckoutViewProps) {
   const { user } = useUser();
   const { data: usersData } = useUsers({ includeApiKeys: false });
 
-  // Calculate minimum required seats based on current active users
   const acceptedUsers =
     usersData?.accepted?.filter((u) => u.is_active).length ?? 0;
   const slackUsers =
@@ -122,7 +113,6 @@ export default function CheckoutView({ onAdjustPlan }: CheckoutViewProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Update seats if minRequiredSeats changes (e.g., after user data loads)
   useEffect(() => {
     if (seats < minRequiredSeats) {
       setSeats(minRequiredSeats);
@@ -169,7 +159,6 @@ export default function CheckoutView({ onAdjustPlan }: CheckoutViewProps) {
 
   return (
     <Card padding={0} gap={0} alignItems="stretch">
-      {/* Header */}
       <Section
         flexDirection="row"
         justifyContent="between"
@@ -194,7 +183,6 @@ export default function CheckoutView({ onAdjustPlan }: CheckoutViewProps) {
         </Button>
       </Section>
 
-      {/* Content */}
       <div className="billing-content-area">
         <Section
           flexDirection="column"
@@ -203,7 +191,6 @@ export default function CheckoutView({ onAdjustPlan }: CheckoutViewProps) {
           padding={4}
           height="auto"
         >
-          {/* Billing Cycle */}
           <InputHorizontal
             title={t("checkout.billingCycle.title")}
             description={t("checkout.billingCycle.description")}
@@ -234,7 +221,6 @@ export default function CheckoutView({ onAdjustPlan }: CheckoutViewProps) {
 
           <Divider paddingParallel={0} paddingPerpendicular={0} />
 
-          {/* Seats */}
           <InputHorizontal
             title={t("checkout.seats.title")}
             description={t("checkout.seats.description", {
@@ -253,7 +239,6 @@ export default function CheckoutView({ onAdjustPlan }: CheckoutViewProps) {
         </Section>
       </div>
 
-      {/* Footer */}
       <Section
         flexDirection="row"
         alignItems="center"
@@ -279,7 +264,6 @@ export default function CheckoutView({ onAdjustPlan }: CheckoutViewProps) {
             )}
           </Text>
         ) : (
-          // Empty div to maintain space-between alignment
           <div></div>
         )}
         <Button disabled={isSubmitting} onClick={handleSubmit}>

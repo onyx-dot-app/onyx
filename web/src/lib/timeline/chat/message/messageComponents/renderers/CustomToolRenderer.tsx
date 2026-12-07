@@ -69,8 +69,6 @@ function constructCustomToolState(
   const integrationId = latestDelta?.integration_id ?? null;
   const qualifiedName = toolStart?.tool_name ?? latestDelta?.tool_name;
 
-  // A call that waited for the user to connect its integration: the name
-  // asked for, and how the wait ended (null while it is open).
   let connectName: string | null = null;
   let connected: boolean | null = null;
   for (const entry of readToolQuestions(packets).entries) {
@@ -176,15 +174,10 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
     }
   }, [isComplete, onComplete]);
 
-  // A call of an integration shows the integration's logo. A custom
-  // integration has none, so it keeps the tool icon.
   const { integration } = useToolIntegration(toolId, integrationId);
   const logo = integration && integrationLogo(integration.preset_id);
   const icon = logo ?? STEP_ICONS.tool;
 
-  // The title names the tool and its integration. A tool with no known
-  // integration shows its name as a code span. Tools and integrations choose
-  // these names, so they show without bidi controls.
   const integrationName =
     stripBidiControls(integration?.name ?? "").trim() || null;
   const named = useMemo(() => {
@@ -196,12 +189,9 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
           app: `**${escapeMarkdown(integrationName)}**`,
         });
   }, [toolName, integrationName, tApproval]);
-  // A stopped step keeps the running title. A done or failed one says how it
-  // ended, the tool's own errors included.
   const status = markdown(
     t("customTool.runningStatus.text", { toolName: named })
   );
-  // The titles of a call that waited for the user to connect.
   const connectStatus = useMemo(() => {
     if (connectName === null) return null;
     const name = `**${escapeMarkdown(stripBidiControls(connectName))}**`;
@@ -270,11 +260,9 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
   const argFields = useMemo(() => flatFields(toolArgs), [toolArgs]);
   const dataFields = useMemo(() => flatFields(data), [data]);
   const showArgs = !isEmptyPayload(toolArgs);
-  // A response that only repeats the arguments adds nothing.
   const hasResult =
     !isEmptyPayload(data) || (data !== null && typeof data === "object");
   const showData = hasResult && !isEcho(dataFields, argFields);
-  // The response shows once it arrives, and as "waiting" while the tool runs.
   const showResponse = !!error || hasFiles || showData || isRunning;
   // Fields show as a list; only JSON shown as lines loads the highlighter.
   const argsLines = useCodeLines(toolArgsJson, argFields ? undefined : "json");
@@ -285,9 +273,6 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
 
   const content = useMemo(
     () =>
-      // One panel: the request, then the response (waiting, files, JSON,
-      // text or the tool's error), each under its own title row. Nothing to
-      // open until the request or a response arrives.
       showArgs || error || hasFiles || showData ? (
         <CodePanel>
           {showArgs && (
@@ -337,7 +322,6 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
                         >
                           {t("customTool.fileItem.label", { index: idx + 1 })}
                         </Text>
-                        {/* Open and Download, 2px apart and 0.5rem from the label. */}
                         <Section
                           flexDirection="row"
                           width="fit"
@@ -378,7 +362,6 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
                   <CodePanel.Output>{String(data)}</CodePanel.Output>
                 )
               ) : (
-                // The response is still awaited.
                 <CodePanel.Output loading />
               )}
             </>
@@ -405,8 +388,6 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
     ]
   );
 
-  // The call waited for the user to connect: its title says how that ended,
-  // and it has no body, since the result only tells the model to go on.
   if (connectStatus !== null) {
     return children([
       {
@@ -419,7 +400,6 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
     ]);
   }
 
-  // Blocked, unreachable, or auth error: always render FULL with error surface
   if (error && (error.status_code === null || error.is_auth_error)) {
     return children([
       {
@@ -433,7 +413,6 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
     ]);
   }
 
-  // FULL mode
   if (renderType === RenderType.FULL) {
     return children([
       {
@@ -446,7 +425,6 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
     ]);
   }
 
-  // COMPACT mode: wrap in fading container
   return children([
     {
       icon,

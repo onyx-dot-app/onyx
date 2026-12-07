@@ -68,14 +68,11 @@ def search_flow_classification(
     rather than raising.
     """
     query = request.user_query
-    # This is a heuristic that if the user is typing a lot of text, it's unlikely they're looking for some specific document
-    # Most likely something needs to be done with the text included so we'll just classify it as a chat flow
     if len(query) > 200:
         return SearchFlowClassificationResponse(is_search_flow=False)
 
     llm = get_default_llm()
 
-    # A short session: the classification LLM call holds no connection.
     with get_session_with_current_tenant() as db_session:
         check_llm_cost_limit_for_provider(
             db_session=db_session,
@@ -97,10 +94,6 @@ def search_flow_classification(
     return SearchFlowClassificationResponse(is_search_flow=is_search_flow)
 
 
-# NOTE: This endpoint is used for the core flow of the Onyx application, any
-# changes to it should be reviewed and approved by an experienced team member.
-# It is very important to 1. avoid bloat and 2. that this remains backwards
-# compatible across versions.
 @router.post(
     "/send-search-message",
     response_model=SearchFullResponse,  # no-response-model: allow the handler also returns a Response, so the annotation is a union
@@ -145,15 +138,12 @@ def handle_send_search_message(
     if request.hybrid_alpha is None and ONYX_SEARCH_UI_USES_OPENSEARCH_KEYWORD_SEARCH:
         request.hybrid_alpha = 0.0
 
-    # Query expansion and LLM doc selection spend tokens, so the chat budgets apply.
     primary_llm: LLM | None = None
     selection_llm_factory: Callable[[], LLM] | None = None
     run_selection = (request.num_docs_fed_to_llm_selection or 0) >= 1
     if request.run_query_expansion or run_selection:
         check_token_rate_limits(user)
         primary_llm = get_default_llm()
-    # Each check uses a short session: the search's LLM, embedding and index
-    # calls hold no database connection.
     if request.run_query_expansion and primary_llm is not None:
         with get_session_with_current_tenant() as db_session:
             check_llm_cost_limit_for_provider(
@@ -181,7 +171,6 @@ def handle_send_search_message(
 
         selection_llm_factory = resolve_selection_llm
 
-    # Non-streaming path
     if not request.stream:
         try:
             packets = stream_search_query(
@@ -198,8 +187,6 @@ def handle_send_search_message(
                 error=str(e),
             )
 
-    # Streaming path. The body can run after the request context ends, so
-    # build the audit actor now.
     audit_actor = actor_from_user(user)
 
     def stream_generator() -> Generator[str, None, None]:
@@ -242,13 +229,11 @@ def get_search_history(
     Returns:
         SearchHistoryResponse with list of search queries, ordered by most recent first.
     """
-    # Validate limit
     if limit <= 0:
         raise OnyxError(OnyxErrorCode.BAD_REQUEST, "limit must be greater than 0")
     if limit > 1000:
         raise OnyxError(OnyxErrorCode.BAD_REQUEST, "limit must be at most 1000")
 
-    # Validate filter_days
     if filter_days is not None and filter_days <= 0:
         raise OnyxError(OnyxErrorCode.BAD_REQUEST, "filter_days must be greater than 0")
 

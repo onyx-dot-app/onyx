@@ -21,7 +21,7 @@ variable "ingress_cidrs" {
 variable "instance_type" {
   description = "The instance type of the redis instance"
   type        = string
-  default     = "cache.m5.large" # 2 vCPU and 6 GB of memory
+  default     = "cache.m5.large"
 }
 
 variable "transit_encryption_enabled" {

@@ -45,7 +45,6 @@ def test_recompute_batch_handles_mixed_users(db_session: Session) -> None:
     db_session.refresh(limited_key_user)
     db_session.refresh(standard_user)
     assert limited_key_user.effective_permissions == ["write:chat"]
-    # standard user is in no groups, so a recompute clears the stale grant
     assert standard_user.effective_permissions == []
 
 

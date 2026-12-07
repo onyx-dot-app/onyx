@@ -99,8 +99,6 @@ def meeting_connector(
 def webinar_connector(
     test_secrets: dict[TestSecret, str], credentials: dict[str, str]
 ) -> ZoomConnector:
-    # The account behind these secrets needs the Webinar add-on, or every
-    # webinar call fails whatever the scopes are.
     return _connector(
         credentials,
         webinar_ids=[test_secrets[TestSecret.ZOOM_TEST_WEBINAR_ID]],
@@ -141,8 +139,6 @@ def _walk(
     ).documents
 
 
-# A connector resolves its hosts once for its lifetime, an empty answer
-# included, so each indexing walk gets a fresh one.
 @pytest.fixture(scope="module")
 def backfill(credentials: dict[str, str], owner_email: str) -> list[Document]:
     """One plain walk from the epoch, the way a first index attempt runs."""
@@ -465,7 +461,5 @@ def test_link_access_off_leaves_only_the_owner(
 def test_the_app_passes_the_permission_sync_probe(
     host_connector: ZoomConnector,
 ) -> None:
-    # A scope dropped from the Marketplace app fails here before it can index
-    # every transcript as readable by its owner alone.
     host_connector.validate_connector_settings()
     host_connector.probe_recording_access_permissions()

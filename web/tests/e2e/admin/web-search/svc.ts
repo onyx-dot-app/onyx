@@ -43,8 +43,6 @@ export const FAKE_CONTENT_PROVIDERS = {
 
 export type ProviderSection = "search" | "content";
 
-// Exa and Firecrawl have a card in both sections. Pass `section` to pick one;
-// without it the first match on the page (the search section) wins.
 export function findProviderCard(
   page: Page,
   providerLabel: string,
@@ -66,7 +64,6 @@ export async function openProviderModal(
   const card = findProviderCard(page, providerLabel, section);
   await card.waitFor({ state: "visible", timeout: 10000 });
 
-  // First try to find the Connect button
   const connectButton = card.getByRole("button", {
     name: "Connect",
     exact: true,
@@ -76,8 +73,6 @@ export async function openProviderModal(
     return;
   }
 
-  // If no Connect button, click the Edit icon button to update credentials.
-  // The icon buttons only render on hover.
   await card.hover();
   const editButton = card.getByRole("button", { name: /^Edit / });
   await editButton.waitFor({ state: "visible", timeout: 5000 });

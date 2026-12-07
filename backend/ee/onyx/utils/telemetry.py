@@ -36,9 +36,6 @@ def event_telemetry(
         return
 
     enriched = _with_client_ip(properties)
-    # Log the pre-enrichment properties so the real client IP (PII) never
-    # reaches the application log aggregator. PostHog itself still receives
-    # the enriched payload via the capture call below.
     logger.info("Capturing PostHog event: %s %s %s", distinct_id, event, properties)
     try:
         posthog.capture(event, distinct_id=distinct_id, properties=enriched)

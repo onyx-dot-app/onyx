@@ -199,7 +199,6 @@ describe("question status", () => {
     expect(draftAnswers(request, { env: { note: " Both " } })).toEqual([
       { question_id: "env", option_labels: [], user_note: "Both" },
     ]);
-    // A question ID that names an inherited property has no choice yet.
     const named: ToolQuestionRequest = {
       ...request,
       questions: [
@@ -301,7 +300,6 @@ describe("question card", () => {
       card().filter((binding) => binding.name === "?disabled").at(-1)!.value;
 
     expect(submitDisabled()).toBe(true);
-    // Options first, then Other
     expect(card().filter((binding) => binding.name === "@change")).toHaveLength(
       3
     );
@@ -311,7 +309,6 @@ describe("question card", () => {
 
     handler("@input")({ target: { value: "Both" } });
     expect(submitDisabled()).toBe(false);
-    // Enter that confirms an IME candidate does not submit.
     const enter = (isComposing: boolean) =>
       handler("@keydown")({
         key: "Enter",
@@ -385,7 +382,6 @@ describe("question card", () => {
       (named("@click").at(nth)!.value as () => void)();
     const choose = (nth: number) =>
       (named("@change").at(nth)!.value as () => void)();
-    // The fieldset, Back, then Next or Submit
     const disabled = () => named("?disabled").map((binding) => binding.value);
     const optionChecked = () => named(".checked").map((binding) => binding.value);
 
@@ -547,7 +543,6 @@ describe("widget while a question waits", () => {
     widget["apiService"] = api;
     widget["chatSessionId"] = "session";
     widget["messages"] = [waitingMessage(questions)];
-    // The suspended response has no running stream.
     api.resumeStream = mock(async function* (): AsyncGenerator<
       Packet | StreamCursor,
       ResumeEnd
@@ -628,7 +623,6 @@ describe("widget while a question waits", () => {
     expect(resolution(widget, "q")?.answered_via).toBe("message");
     expect(resolution(widget, "r")?.answered_via).toBe("message");
     expect(resolution(widget, "q")?.message).toBe("Use staging");
-    // Nothing waits, so the response's next stream is followed.
     await waitUntil(
       () => (api.resumeStream as ReturnType<typeof mock>).mock.calls.length > 0
     );

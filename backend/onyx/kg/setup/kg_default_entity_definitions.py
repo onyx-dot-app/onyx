@@ -87,7 +87,6 @@ def get_default_entity_types(vendor_name: str) -> dict[str, KGEntityTypeDefiniti
                             implied_relationship_name="is_assignee_of",
                         ),
                     ),
-                    # not using implication property as that only captures 1 depth
                     "key": KGAttributeProperty(name="key", keep=True),
                     "parent": KGAttributeProperty(name="parent", keep=True),
                 },

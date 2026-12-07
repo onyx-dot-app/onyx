@@ -28,7 +28,6 @@ pytestmark = pytest.mark.skipif(
     reason="Spending limits are an enterprise feature",
 )
 
-# Drain thread flushes usage on a ~2s interval; give it generous headroom.
 _USAGE_TIMEOUT_SECONDS = 45
 _TINY_COST_CENTS = 0.001
 _SECOND_MODEL = "gpt-5-mini"

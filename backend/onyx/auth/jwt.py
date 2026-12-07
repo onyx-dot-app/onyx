@@ -33,9 +33,7 @@ logger = setup_logger()
 
 _PUBLIC_KEY_FETCH_ATTEMPTS = 2
 _PUBLIC_KEY_FETCH_TIMEOUT_SECONDS = 15
-# Caller-supplied tokens can force a refetch, so bound how often that happens.
 _PUBLIC_KEY_REFRESH_MIN_INTERVAL_SECONDS = 60.0
-# Shorter wait after a failed fetch, so an IdP outage ends soon after recovery.
 _PUBLIC_KEY_FETCH_FAILURE_BACKOFF_SECONDS = 5.0
 _MAX_CACHED_PUBLIC_KEY_URLS = 8
 
@@ -46,9 +44,6 @@ class PublicKeyFormat(Enum):
 
 
 _KeyPayload = tuple[str | dict[str, Any], PublicKeyFormat]
-# (url, operator_pinned, allow_private_network, block_loopback_and_link_local,
-# block_link_local_only). Keyed on the URL so a runtime settings change takes
-# effect without a restart.
 _KeyCacheKey = tuple[str, bool, bool, bool, bool]
 
 
@@ -122,10 +117,6 @@ def _fetch_public_key_payload(
                 public_key_url, timeout=_PUBLIC_KEY_FETCH_TIMEOUT_SECONDS
             )
         else:
-            # Mirrors the PUT-time check: the configured SSRF level decides
-            # whether private endpoints are reachable.
-            # https_only holds across redirect hops, so no hop can downgrade
-            # the key fetch to plaintext.
             response = ssrf_safe_get(
                 public_key_url,
                 allow_private_network=allow_private_network,
@@ -259,7 +250,6 @@ async def verify_jwt_token(token: str) -> dict[str, Any] | None:
     operator_pinned = "jwt_public_key_url" in env_pinned_active_fields()
     if not operator_pinned:
         try:
-            # Resolves DNS, so it runs off the event loop.
             await asyncio.to_thread(
                 validate_idp_url,
                 settings.jwt_public_key_url,
@@ -271,8 +261,6 @@ async def verify_jwt_token(token: str) -> dict[str, Any] | None:
 
     ssrf_params = outbound_ssrf_params(settings.ssrf_protection_level)
     for attempt in range(_PUBLIC_KEY_FETCH_ATTEMPTS):
-        # A retry means the signing key may have rotated. The fetch is
-        # blocking I/O, so it runs off the event loop.
         can_retry = attempt < _PUBLIC_KEY_FETCH_ATTEMPTS - 1
         public_key = await asyncio.to_thread(
             get_public_key,
@@ -289,8 +277,6 @@ async def verify_jwt_token(token: str) -> dict[str, Any] | None:
             return None
 
         try:
-            # Enforced only when configured: verify_aud=True with audience=None
-            # would reject every token that carries an aud claim.
             payload = jwt_decode(
                 token,
                 public_key,

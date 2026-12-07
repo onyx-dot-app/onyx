@@ -90,7 +90,6 @@ function renderChat({
     await act(async () => {
       contentHeight += by;
       container.firstElementChild?.appendChild(document.createElement("div"));
-      // Let the MutationObserver deliver its records before the frame.
       await Promise.resolve();
     });
     flushFrames();
@@ -184,7 +183,6 @@ test("a user scroll back to the end resumes following", async () => {
 });
 
 test("a pause holds the view at the end, and the resume catches up", async () => {
-  // The typewriter's drain pauses following without turning it off.
   const { container, grow, setFollowing } = renderChat({ paused: true });
   await grow(48);
   expect(container.scrollTop).toBe(600);
@@ -291,7 +289,6 @@ test("a step whose run card closed before its reveal does not scroll", () => {
     .spyOn(row, "getBoundingClientRect")
     .mockReturnValue(new DOMRect(0, 250, 500, 210));
   fireEvent.click(screen.getByRole("button", { name: "Open" }));
-  // The closed card's fold stays mounted, inert, while it closes.
   row.setAttribute("inert", "");
   settleInput();
   expect(container.scrollBy).not.toHaveBeenCalled();

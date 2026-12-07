@@ -111,7 +111,6 @@ func TestSaveIgnoresLocalRoundTrip(t *testing.T) {
 		t.Fatalf("FetchIgnores: %v", err)
 	}
 
-	// SaveIgnores sorts before writing, so the read-back order is deterministic.
 	want := []IgnoreEntry{
 		{ID: "GHSA-aaaa", Ecosystem: "npm", Reason: "accepted"},
 		{ID: "GHSA-bbbb", Ecosystem: "pypi"},
@@ -143,8 +142,8 @@ func TestSaveIgnoresRejectsDuplicates(t *testing.T) {
 func TestDuplicateKeys(t *testing.T) {
 	dups := DuplicateKeys([]IgnoreEntry{
 		{ID: "GHSA-a", Ecosystem: "npm"},
-		{ID: "GHSA-a", Ecosystem: "pypi"}, // distinct ecosystem, not a dup
-		{ID: "GHSA-a", Ecosystem: "npm"},  // dup of the first
+		{ID: "GHSA-a", Ecosystem: "pypi"},
+		{ID: "GHSA-a", Ecosystem: "npm"},
 		{ID: "GHSA-b"},
 	})
 	if len(dups) != 1 {

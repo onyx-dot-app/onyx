@@ -13,7 +13,6 @@ import (
 	"testing"
 )
 
-// chownLog records the owner changes of a Store.
 type chownLog struct {
 	mu    sync.Mutex
 	names []string
@@ -35,7 +34,6 @@ func (c *chownLog) use(s *Store) {
 	}
 }
 
-// got returns the recorded names; temp names lose their random suffix.
 func (c *chownLog) got() []string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -71,8 +69,6 @@ func ownedStore(t *testing.T) (*Store, string, *chownLog) {
 func TestWriteGivesNewFilesAndDirectoriesToTheOwner(t *testing.T) {
 	s, root, log := ownedStore(t)
 	ctx := context.Background()
-	// The sessions root, the session and the new parents; "workspace" (above
-	// the sessions root) keeps its owner.
 	if _, _, err := s.Write(ctx, sid, WriteSpec{Path: "a/b/c.txt", Size: 1, MakeParents: true}, strings.NewReader("x")); err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +76,6 @@ func TestWriteGivesNewFilesAndDirectoriesToTheOwner(t *testing.T) {
 	if got := log.got(); !slices.Equal(got, want) {
 		t.Fatalf("chown %v, want %v", got, want)
 	}
-	// Existing directories keep their owner; an overwrite gets a new file.
 	log.names = nil
 	if _, _, err := s.Write(ctx, sid, WriteSpec{Path: "a/b/c.txt", Size: 1, Overwrite: true}, strings.NewReader("y")); err != nil {
 		t.Fatal(err)
@@ -109,7 +104,6 @@ func TestOnyxWriteGivesTheRootAndNewDirectoriesToTheOwner(t *testing.T) {
 	if _, _, err := s.Write(context.Background(), "", spec, strings.NewReader("x")); err != nil {
 		t.Fatal(err)
 	}
-	// So the sandbox user can delete what Onyx wrote.
 	want := []string{"onyx", "a", "a/" + writePrefix + "*"}
 	if got := log.got(); !slices.Equal(got, want) {
 		t.Fatalf("chown %v, want %v", got, want)
@@ -241,7 +235,6 @@ func TestAFailedOwnerChangeLeavesNoNewDirectory(t *testing.T) {
 	if _, err := os.Lstat(root); !os.IsNotExist(err) {
 		t.Fatalf("sessions root left behind: %v", err)
 	}
-	// The retry makes and owns every directory.
 	log.fail = false
 	if _, _, err := s.Write(ctx, sid, WriteSpec{Path: "a/f.txt", Size: 1, MakeParents: true}, strings.NewReader("x")); err != nil {
 		t.Fatal(err)
@@ -250,7 +243,6 @@ func TestAFailedOwnerChangeLeavesNoNewDirectory(t *testing.T) {
 		t.Fatalf("chown %v", got)
 	}
 
-	// A failure on a parent leaves the session as it was.
 	log.names, log.fail = nil, true
 	if _, _, err := s.Write(ctx, sid, WriteSpec{Path: "b/c/f.txt", Size: 1, MakeParents: true}, strings.NewReader("x")); err == nil {
 		t.Fatal("write passed")

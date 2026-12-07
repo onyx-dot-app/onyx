@@ -138,7 +138,6 @@ def test_apply_indexes_only_the_claimed_files(
     assert override is not None
     assert override["file_locations"] == [file_c]
 
-    # A file connector has no refresh_freq; the backfill still runs.
     _kickoff_indexing_tasks(
         celery_app=MagicMock(),
         db_session=db_session,
@@ -155,11 +154,9 @@ def test_apply_indexes_only_the_claimed_files(
     ).all()
     assert attempt.is_backfill
     assert attempt.connector_config_override == override
-    # The request stays until the attempt succeeds.
     [tracked] = pair.pending_backfills
     assert tracked.attempt_id == attempt.id
 
-    # Docfetching builds the connector from the override.
     connector = LocalFileConnector(**override)
     connector.load_credentials({})
     documents = [
@@ -198,7 +195,6 @@ def test_second_zip_merges_into_the_draft_metadata(
     merged = read_json_file(second.zip_metadata_file_id)
     assert set(merged) == {"a.txt", "x.txt", "y.txt"}
 
-    # Without a zip, the draft's metadata stays the draft's.
     plain = stage_file_connector_upload(
         db_session,
         pair_id,
@@ -207,7 +203,6 @@ def test_second_zip_merges_into_the_draft_metadata(
     )
     assert plain.zip_metadata_file_id == second.zip_metadata_file_id
 
-    # A file that is neither the pair's metadata nor staged for this edit.
     with pytest.raises(OnyxError) as exc:
         stage_file_connector_upload(
             db_session,

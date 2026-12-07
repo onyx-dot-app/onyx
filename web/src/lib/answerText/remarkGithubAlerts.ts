@@ -1,5 +1,3 @@
-// Adapted from T3 Code (MIT, github.com/pingdotgg/t3code).
-
 /** The few mdast fields the answer's remark plugins read and write. */
 export interface MarkdownAstNode {
   type: string;
@@ -31,7 +29,6 @@ function readGithubAlert(node: MarkdownAstNode): void {
   if (!match || !kind) return;
 
   const remainder = text.value.slice(match[0].length);
-  // A marker with more inline content on its line, like "[!NOTE] **x**", is text.
   const markerEndsItsLine = match[0].endsWith("\n");
   if (remainder.length > 0) {
     text.value = remainder;

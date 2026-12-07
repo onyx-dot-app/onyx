@@ -353,7 +353,6 @@ def update_custom_tool(
     if "oauth_config_id" in tool_data.model_fields_set:
         _refuse_oauth_config(tool_data.oauth_config_id)
     tool, integration, organization = _openapi_tool_or_404(tool_id, db_session)
-    # Check before the stored headers are read; the update locks the row.
     get_manageable_integration(user, integration.id, db_session)
 
     update = IntegrationUpdate()

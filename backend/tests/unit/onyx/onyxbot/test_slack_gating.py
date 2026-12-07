@@ -11,10 +11,6 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.settings.models import ApplicationStatus
 
-# ---------------------------------------------------------------------------
-# Shared helpers
-# ---------------------------------------------------------------------------
-
 _HANDLE_MSG = "onyx.onyxbot.slack.handlers.handle_message"
 _LISTENER = "onyx.onyxbot.slack.listener"
 
@@ -104,11 +100,6 @@ def db_session() -> Generator[MagicMock, None, None]:
         mock.return_value.__enter__ = MagicMock(return_value=session)
         mock.return_value.__exit__ = MagicMock(return_value=False)
         yield session
-
-
-# ---------------------------------------------------------------------------
-# _check_tenant_gated
-# ---------------------------------------------------------------------------
 
 
 class TestCheckTenantGated:
@@ -238,11 +229,6 @@ class TestCheckTenantGated:
         assert mock_respond.call_args[1]["thread_ts"] == "1111.0000"
 
 
-# ---------------------------------------------------------------------------
-# _extract_channel_from_request
-# ---------------------------------------------------------------------------
-
-
 class TestExtractChannelFromRequest:
     """Tests for _extract_channel_from_request function."""
 
@@ -264,11 +250,6 @@ class TestExtractChannelFromRequest:
         req.type = req_type
         req.payload = payload
         assert _extract_channel_from_request(req) == expected
-
-
-# ---------------------------------------------------------------------------
-# handle_message seat check
-# ---------------------------------------------------------------------------
 
 
 class TestHandleMessageSeatCheck:
@@ -321,7 +302,7 @@ class TestHandleMessageSeatCheck:
         _mock_standard: MagicMock,
         _mock_regular: MagicMock,
     ) -> None:
-        mock_get_user.return_value = MagicMock()  # User exists
+        mock_get_user.return_value = MagicMock()
 
         _call_handle_message()
 
@@ -377,11 +358,6 @@ class TestHandleMessageSeatCheck:
         assert callable(kwargs["enforce_seat_check"])
 
 
-# ---------------------------------------------------------------------------
-# handle_message invite-only gate
-# ---------------------------------------------------------------------------
-
-
 class TestHandleMessageInviteGate:
     """Invite-only (Restrict Open Sign-Up) and email-domain policies gate
     Slack auto-provisioning."""
@@ -428,7 +404,6 @@ class TestHandleMessageInviteGate:
         mock_add_user.assert_not_called()
         mock_respond.assert_called_once()
         assert "invite" in mock_respond.call_args[1]["text"].lower()
-        # _make_message_info() returns sender_id="U123"
         assert mock_respond.call_args[1]["receiver_ids"] == ["U123"]
 
     @pytest.mark.usefixtures("db_session")
@@ -506,11 +481,6 @@ class TestHandleMessageInviteGate:
         mock_verify.assert_not_called()
 
 
-# ---------------------------------------------------------------------------
-# check_seat_availability
-# ---------------------------------------------------------------------------
-
-
 class TestCheckSeatAvailability:
     """Tests for check_seat_availability function."""
 
@@ -546,11 +516,6 @@ class TestCheckSeatAvailability:
             assert result.available is True
 
 
-# ---------------------------------------------------------------------------
-# get_used_seats
-# ---------------------------------------------------------------------------
-
-
 class TestGetUsedSeats:
     """Tests for get_used_seats — anonymous user exclusion."""
 
@@ -566,11 +531,6 @@ class TestGetUsedSeats:
 
         assert get_used_seats() == 3
         mock_session.execute.assert_called_once()
-
-
-# ---------------------------------------------------------------------------
-# handle_message invocation allowlist (respond_member_group_list as gate)
-# ---------------------------------------------------------------------------
 
 
 class TestHandleMessageInvocationAllowlist:
@@ -620,7 +580,6 @@ class TestHandleMessageInvocationAllowlist:
         mock_fetch_emails: MagicMock,
         _mock_fetch_groups: MagicMock,
     ) -> None:
-        # _make_message_info() returns sender_id="U123"
         mock_fetch_emails.return_value = (["U123"], [])
 
         _call_handle_message(
@@ -639,7 +598,6 @@ class TestHandleMessageInvocationAllowlist:
         mock_fetch_emails: MagicMock,
         mock_fetch_groups: MagicMock,
     ) -> None:
-        # Email lookup fails for the group name, group lookup resolves it to U123
         mock_fetch_emails.return_value = ([], ["sales-team"])
         mock_fetch_groups.return_value = (["U123"], [])
 
@@ -661,7 +619,6 @@ class TestHandleMessageInvocationAllowlist:
         _mock_fetch_groups: MagicMock,
         mock_add_user: MagicMock,
     ) -> None:
-        # Allowlist resolves to a different user ID than the sender
         mock_fetch_emails.return_value = (["U999"], [])
 
         result = _call_handle_message(
@@ -684,7 +641,6 @@ class TestHandleMessageInvocationAllowlist:
         _mock_fetch_groups: MagicMock,
         mock_add_user: MagicMock,
     ) -> None:
-        # Email never resolves to any Slack user; allowlist non-empty -> deny
         mock_fetch_emails.return_value = ([], ["unknown@test.com"])
 
         result = _call_handle_message(

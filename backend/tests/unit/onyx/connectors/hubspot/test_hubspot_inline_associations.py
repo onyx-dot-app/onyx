@@ -111,7 +111,6 @@ class TestLinkedRecords:
         )
 
         ops.read_associations.assert_not_called()
-        # A contact linked to both tickets is read once.
         ops.read_records.assert_called_once()
         assert ops.read_records.call_args.kwargs["variant"] == "contacts"
         assert ops.read_records.call_args.kwargs["ids"] == ["11", "22"]
@@ -141,9 +140,7 @@ class TestLinkedRecords:
         )
 
         cursors = [c.kwargs["cursors"] for c in ops.read_associations.call_args_list]
-        # Only the record with more links is asked for its next page.
         assert cursors == [{"t1": None, "t2": None, "t3": None}, {"t1": "c1"}]
-        # One entry per association label, so the ids collapse in order.
         assert {k: [r.id for r in v] for k, v in result.items()} == {
             "t1": ["1", "2", "4"],
             "t2": ["3"],
@@ -216,13 +213,11 @@ def test_a_poll_reads_links_per_batch_not_per_record() -> None:
     ]
 
     assert len(documents) == 150
-    # Two batches times three linked types plus notes.
     assert ops.read_associations.call_count == 8
     assert ops.read_records.call_count == 8
     first = documents[0]
     assert isinstance(first, Document)
     assert first.metadata["associated_contact_ids"] == ["9"]
-    # The record section, three linked records and one note.
     assert len(first.sections) == 5
 
 

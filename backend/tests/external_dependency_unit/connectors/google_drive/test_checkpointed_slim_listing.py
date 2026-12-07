@@ -36,7 +36,6 @@ class _Listing:
         self.stubs: list[SlimDocumentStub] = []
         self.nodes: list[HierarchyNode] = []
         self.failures: list[ConnectorFailure] = []
-        # The checkpoint each call returned, after its trip through JSON.
         self.checkpoints: list[GoogleDriveCheckpoint] = []
         self.calls = 0
         self.failed_calls = 0
@@ -96,7 +95,6 @@ def list_with_resume(
                 listing.failures.append(item)
             else:
                 raise AssertionError("The indexing listing must yield stubs")
-        # Docfetching stores the checkpoint as JSON between connector calls.
         checkpoint = connector.validate_checkpoint_json(
             next_checkpoint.model_dump_json()
         )
@@ -123,7 +121,6 @@ def test_resumed_listing_is_the_full_corpus_with_no_duplicates(
     listing = list_with_resume(mock_drive.build_connector())
 
     assert listing.failures == []
-    # More than one call, so the test did resume from a JSON checkpoint.
     assert listing.calls > 1
     assert len(listing.file_ids) == len(set(listing.file_ids)), "duplicate stubs"
     assert set(listing.file_ids) == expected
@@ -134,7 +131,6 @@ def test_resumed_listing_is_the_full_corpus_with_no_duplicates(
         assert stub.doc_updated_at is not None
         assert isinstance(stub.listing_payload, DriveListingPayload)
         assert stub.listing_payload.retriever_email
-        # Permission sync is off, so the stub has no access data.
         assert stub.external_access is None
 
 
@@ -149,9 +145,7 @@ def test_stub_goes_through_json_with_its_payload(mock_drive: MockDrive) -> None:
     assert payload.drive_file is not None
     assert DriveListingPayload.model_validate(dumped["listing_payload"]) == payload
     assert dumped["mime_type"] == stub.mime_type
-    # Pruning and permission sync read a stub as a slim document.
     assert SlimDocument.model_validate(dumped).id == stub.id
-    # A later step loads the stub and reads the payload as the Drive type.
     loaded = SlimDocumentStub.model_validate_json(stub.model_dump_json())
     assert loaded.listing_payload is not None
     payload = loaded.listing_payload.as_type(DriveListingPayload)
@@ -196,7 +190,6 @@ def test_pruning_omits_files_that_indexing_skips(
     too_large = {s.id for s in full.stubs if (s.size_bytes or 0) > threshold}
     assert too_large
 
-    # The mock corpus has no images, so the listing reports some files as images.
     small = sorted(s.id for s in full.stubs if s.id not in too_large)
     images = set(small[:3])
     image_file_ids = {_file_id(doc_id) for doc_id in images}

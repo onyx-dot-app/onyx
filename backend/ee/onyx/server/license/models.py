@@ -41,8 +41,6 @@ class LicensePayload(BaseModel):
     stripe_subscription_id: str | None = None
     stripe_customer_id: str | None = None
     customer_tier: CustomerTier | None = None
-    # Older licenses omit this field, so None means not-a-trial, never
-    # trial-unknown.
     trial_end: datetime | None = None
 
     @property
@@ -57,8 +55,6 @@ class LicensePayload(BaseModel):
 
     @property
     def source(self) -> LicenseSource:
-        # Only a Stripe-billed license has a customer the control plane can
-        # re-issue against. Sales-issued ones are replaced by hand.
         return (
             LicenseSource.AUTO_FETCH
             if self.stripe_customer_id

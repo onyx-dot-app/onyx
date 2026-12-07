@@ -25,7 +25,6 @@ function getChannelIcon(
   channelType: DiscordChannelType,
   isPrivate: boolean = false
 ): React.ComponentType<IconProps> {
-  // TODO: Need different icon for private channel vs private forum
   if (isPrivate) {
     return SvgLock;
   }

@@ -12,8 +12,6 @@ from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from onyx.db.models import User, User__UserGroup, UserGroup
 
-# Resource PK type — int for connectors/doc-sets, UUID for skills. The clause is
-# key-type agnostic; the TypeVar just ties the resource + junction cols together.
 _ResourceId = TypeVar("_ResourceId")
 
 

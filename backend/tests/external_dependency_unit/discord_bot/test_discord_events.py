@@ -52,10 +52,10 @@ class TestGuildRegistrationCommand:
 
             mock_config = MagicMock()
             mock_config.id = 1
-            mock_config.guild_id = None  # Not yet registered
+            mock_config.guild_id = None
             mock_get_config.return_value = mock_config
 
-            mock_cache_manager.get_tenant.return_value = None  # Not in cache yet
+            mock_cache_manager.get_tenant.return_value = None
 
             result = await handle_registration_command(
                 mock_discord_message, mock_cache_manager
@@ -63,7 +63,6 @@ class TestGuildRegistrationCommand:
 
         assert result is True
         mock_discord_message.reply.assert_called()
-        # Check that success message was sent
         call_args = mock_discord_message.reply.call_args
         assert "Successfully registered" in str(call_args)
 
@@ -74,18 +73,17 @@ class TestGuildRegistrationCommand:
         mock_cache_manager: MagicMock,
     ) -> None:
         """Malformed key DMs user and deletes message."""
-        mock_discord_message.content = "!register abc"  # Malformed
+        mock_discord_message.content = "!register abc"
 
         with patch(
             "onyx.onyxbot.discord.handle_commands.parse_discord_registration_key",
-            return_value=None,  # Invalid format
+            return_value=None,
         ):
             result = await handle_registration_command(
                 mock_discord_message, mock_cache_manager
             )
 
         assert result is True
-        # On failure: DM the author and delete the message
         mock_discord_message.author.send.assert_called()
         call_args = mock_discord_message.author.send.call_args
         assert "Invalid" in str(call_args)
@@ -110,7 +108,7 @@ class TestGuildRegistrationCommand:
             ) as mock_session,
             patch(
                 "onyx.onyxbot.discord.handle_commands.get_guild_config_by_registration_key",
-                return_value=None,  # Not found
+                return_value=None,
             ),
         ):
             mock_db = MagicMock()
@@ -124,7 +122,6 @@ class TestGuildRegistrationCommand:
             )
 
         assert result is True
-        # On failure: DM the author and delete the message
         mock_discord_message.author.send.assert_called()
         call_args = mock_discord_message.author.send.call_args
         assert "not found" in str(call_args).lower()
@@ -157,7 +154,7 @@ class TestGuildRegistrationCommand:
             mock_session.return_value.__exit__ = MagicMock(return_value=False)
 
             mock_config = MagicMock()
-            mock_config.guild_id = 999999  # Already registered!
+            mock_config.guild_id = 999999
             mock_get_config.return_value = mock_config
 
             mock_cache_manager.get_tenant.return_value = None
@@ -167,7 +164,6 @@ class TestGuildRegistrationCommand:
             )
 
         assert result is True
-        # On failure: DM the author and delete the message
         mock_discord_message.author.send.assert_called()
         call_args = mock_discord_message.author.send.call_args
         assert "already" in str(call_args).lower()
@@ -186,7 +182,6 @@ class TestGuildRegistrationCommand:
             "onyx.onyxbot.discord.handle_commands.parse_discord_registration_key",
             return_value="public",
         ):
-            # Guild already in cache
             mock_cache_manager.get_tenant.return_value = "existing_tenant"
 
             result = await handle_registration_command(
@@ -194,7 +189,6 @@ class TestGuildRegistrationCommand:
             )
 
         assert result is True
-        # On failure: DM the author and delete the message
         mock_discord_message.author.send.assert_called()
         call_args = mock_discord_message.author.send.call_args
         assert "already registered" in str(call_args).lower()
@@ -216,7 +210,6 @@ class TestGuildRegistrationCommand:
         )
 
         assert result is True
-        # On failure: DM the author and delete the message
         mock_discord_message.author.send.assert_called()
         call_args = mock_discord_message.author.send.call_args
         assert "permission" in str(call_args).lower()
@@ -229,7 +222,7 @@ class TestGuildRegistrationCommand:
     ) -> None:
         """Registration in DM sends DM and returns True."""
         msg = MagicMock(spec=discord.Message)
-        msg.guild = None  # DM
+        msg.guild = None
         msg.content = "!register discord_public.token"
         msg.author = MagicMock()
         msg.author.send = AsyncMock()
@@ -302,7 +295,7 @@ class TestSyncChannelsCommand:
             mock_get_guild.return_value = mock_config
             mock_get_guild_internal.return_value = mock_config
 
-            mock_sync.return_value = (1, 0, 0)  # 1 added, 0 removed, 0 updated
+            mock_sync.return_value = (1, 0, 0)
 
             mock_discord_bot.get_guild.return_value = mock_discord_message.guild
 
@@ -329,7 +322,6 @@ class TestSyncChannelsCommand:
         )
 
         assert result is True
-        # On failure: DM the author and react with ❌
         mock_discord_message.author.send.assert_called()
         call_args = mock_discord_message.author.send.call_args
         assert "permission" in str(call_args).lower()
@@ -344,13 +336,11 @@ class TestSyncChannelsCommand:
         """Sync in unregistered guild gets DM and reaction."""
         mock_discord_message.content = "!sync-channels"
 
-        # tenant_id is None = not registered
         result = await handle_sync_channels_command(
             mock_discord_message, None, mock_discord_bot
         )
 
         assert result is True
-        # On failure: DM the author and react with ❌
         mock_discord_message.author.send.assert_called()
         call_args = mock_discord_message.author.send.call_args
         assert "not registered" in str(call_args).lower()
@@ -410,7 +400,6 @@ class TestMessageHandling:
             side_effect=discord.DiscordException("Cannot add reaction")
         )
 
-        # Should not raise - just log warning and continue
         await process_chat_message(
             message=mock_discord_message,
             api_key="test_key",
@@ -420,7 +409,6 @@ class TestMessageHandling:
             bot_user=mock_bot_user,
         )
 
-        # Should still complete and send reply
         mock_discord_message.reply.assert_called()
 
     @pytest.mark.asyncio
@@ -456,7 +444,6 @@ class TestThreadCreationAndResponseRouting:
 
         await send_response(msg, "Test response", thread_only_mode=False)
 
-        # Should send to thread, not create new thread
         thread.send.assert_called()
         msg.create_thread.assert_not_called()
 
@@ -471,7 +458,6 @@ class TestThreadCreationAndResponseRouting:
         mock_thread.send = AsyncMock()
         mock_discord_message.create_thread = AsyncMock(return_value=mock_thread)
 
-        # Make sure it's not a thread
         mock_discord_message.channel = MagicMock(spec=discord.TextChannel)
 
         await send_response(
@@ -488,7 +474,6 @@ class TestThreadCreationAndResponseRouting:
         mock_bot_user: MagicMock,  # noqa: ARG002
     ) -> None:
         """thread_only_mode=false uses message.reply()."""
-        # Make sure it's not a thread
         mock_discord_message.channel = MagicMock(spec=discord.TextChannel)
 
         await send_response(
@@ -506,7 +491,7 @@ class TestThreadCreationAndResponseRouting:
         msg = MagicMock(spec=discord.Message)
         msg.channel = MagicMock(spec=discord.TextChannel)
         msg.author = MagicMock()
-        msg.author.display_name = "A" * 200  # Very long name
+        msg.author.display_name = "A" * 200
 
         mock_thread = MagicMock()
         mock_thread.send = AsyncMock()
@@ -621,7 +606,6 @@ class TestBotLifecycle:
             bot._cache_refresh_task = None
             bot.ready = True
 
-            # Mock parent close
             async def mock_super_close() -> None:
                 pass
 

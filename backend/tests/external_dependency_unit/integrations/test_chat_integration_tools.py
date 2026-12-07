@@ -280,7 +280,6 @@ def test_an_agent_offers_the_mcp_and_openapi_actions_of_its_integrations(
     assert all(tool.id is None for tool in tools.values())
     assert isinstance(tools[f"mcp__{mcp.id}__crm__search"], MCPTool)
     assert isinstance(tools[f"custom__{api.id}__listOrders"], RestTool)
-    # Read-only and GET run; each other action asks, keyed by the integration.
     approvals = {name: tool.approval for name, tool in tools.items()}
     assert approvals == {
         f"mcp__{mcp.id}__crm__search": None,
@@ -383,7 +382,6 @@ def test_an_integration_with_no_usable_credential_offers_no_action(
     _access(db_session, [individual, shared])
     configuration = _configuration({individual.id: {}, shared.id: {}})
 
-    # Each gives only the tool that asks the user to connect.
     assert set(_build(db_session, user, configuration)) == {
         f"app__{individual.id}__connect",
         f"app__{shared.id}__connect",
@@ -420,7 +418,6 @@ def test_an_mcp_server_with_no_loaded_actions_asks_the_user_to_connect(
     assert set(_build(db_session, user, _configuration({server.id: {}}))) == {
         f"app__{server.id}__connect"
     }
-    # A Blocked default would block every action that a sign-in loads.
     blocked = _configuration({server.id: {"default": "blocked"}})
     assert _build(db_session, user, blocked) == {}
 
@@ -580,7 +577,6 @@ def test_a_preset_app_gives_a_tool_for_each_action_and_a_request_tool(
     read = f"app__{app.id}__linear_issues_read"
     create = f"app__{app.id}__linear_issues_create"
     request = f"app__{app.id}__request"
-    # The agent allows each action, and the user saved Always allow for each.
     configuration = _configuration({app.id: {"default": "allow"}})
     set_policy(
         db_session,
@@ -601,7 +597,6 @@ def test_a_preset_app_gives_a_tool_for_each_action_and_a_request_tool(
 
     assert interactive[read].approval is None
     assert interactive[create].approval is None
-    # No setting makes the other-request action run with no question.
     assert interactive[request].approval == ToolApprovalScope(
         integration_id=app.id, action_id="unspecified"
     )
@@ -628,8 +623,6 @@ def test_an_app_with_no_sign_in_gives_one_tool_that_asks_the_user_to_connect(
         integration_ids.append(integration.id)
         return integration
 
-    # The user can connect the first app. Only an admin can set up the second
-    # or fix the rejected organization key of the third.
     personal = app(IntegrationAuthMode.INDIVIDUAL)
     shared = app(IntegrationAuthMode.SHARED)
     rejected = app(IntegrationAuthMode.SHARED)
@@ -648,7 +641,6 @@ def test_an_app_with_no_sign_in_gives_one_tool_that_asks_the_user_to_connect(
         auth_method=IntegrationAuthMethod.API_KEY,
         header_template={"Authorization": "Bearer {api_key}"},
     )
-    # A URL-pattern custom app gives no chat tool.
     url_glob = app(IntegrationAuthMode.INDIVIDUAL, ExternalAppType.CUSTOM)
     _access(db_session, [personal, shared, rejected, rest, url_glob])
 
@@ -668,7 +660,6 @@ def test_an_app_with_no_sign_in_gives_one_tool_that_asks_the_user_to_connect(
     blocked = _build(
         db_session, user, _configuration({personal.id: {"default": "blocked"}})
     )
-    # An agent that blocks by default but allows one action keeps the connect tool.
     one_open = _build(
         db_session,
         user,
@@ -704,11 +695,9 @@ def test_an_app_with_no_sign_in_gives_one_tool_that_asks_the_user_to_connect(
         assert isinstance(result.details, CustomToolCallSummary)
         assert result.details.integration_id == integration.id
         assert result.details.error is not None
-        # The chat shows the connect card only when the user can sign in.
         assert result.details.error.is_auth_error is user_can_connect
         assert ("an admin" in result.content) is not user_can_connect
 
-    # An admin who blocks every action also hides the connect tool.
     set_policy(db_session, rest.id, "", BLOCKED)
     assert _build(db_session, user, _configuration({rest.id: {}})) == {}
 
@@ -794,8 +783,6 @@ def test_a_share_of_the_integration_gives_its_actions_on_an_agent(
         f"mcp__{mcp.id}__crm__update",
     }
     assert actions(no_access, configuration) == set()
-    # The share gives Available, which is off on the default agent until the
-    # user turns it on.
     assert actions(user, _configuration({}, persona_id=DEFAULT_PERSONA_ID)) == set()
 
 
@@ -828,7 +815,6 @@ def test_the_default_agent_uses_the_integrations_that_are_on(
     tools = _build(
         db_session,
         user,
-        # The persona 0 link holds the bot freeze of the integration.
         _configuration(
             {on.id: {"actions": {"update": "blocked"}}},
             persona_id=DEFAULT_PERSONA_ID,

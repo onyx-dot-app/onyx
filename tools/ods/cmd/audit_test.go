@@ -10,7 +10,6 @@ import (
 	"testing"
 )
 
-// writeAuditBinary drops an executable named ods-audit in dir.
 func writeAuditBinary(t *testing.T, dir string) string {
 	t.Helper()
 	name := auditBinary

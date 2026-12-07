@@ -10,9 +10,6 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/paths"
 )
 
-// useTempConfigHome points the config file at a temporary directory and
-// returns its path, so a test never reads or writes the developer's own
-// config.
 func useTempConfigHome(t *testing.T) string {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -46,7 +43,6 @@ func TestSaveAndLoad_roundTrip(t *testing.T) {
 		DeployWiki: DeployCommandConfig{TargetWorkflow: "deploy-wiki.yml"},
 	}
 
-	// Save creates the config directory, which the temporary home lacks.
 	if err := Save(original); err != nil {
 		t.Fatalf("Save failed: %v", err)
 	}

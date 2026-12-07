@@ -60,7 +60,6 @@ describe("useLlmManager override persistence", () => {
 
   test("a persistOverrides reference taken before the selection writes the current choice", async () => {
     const { result } = renderHook(() => useLlmManager());
-    // The send path can hold a reference from an earlier render.
     const persistOverrides = result.current.persistOverrides;
 
     act(() => result.current.updateReasoningEffort("high"));
@@ -85,15 +84,12 @@ describe("useLlmManager override persistence", () => {
       await result.current.persistOverrides("session-1");
     });
 
-    // The placeholder for the new session carries no override yet.
     rerender({ session: makeSession("session-1", null) });
     expect(result.current.reasoningEffort).toBe("high");
 
-    // Another session still reads its own row.
     rerender({ session: makeSession("session-2", "low") });
     expect(result.current.reasoningEffort).toBe("low");
 
-    // Coming back reads the row too, not the old local choice.
     rerender({ session: makeSession("session-1", null) });
     expect(result.current.reasoningEffort).toBeNull();
   });
@@ -109,7 +105,6 @@ describe("useLlmManager override persistence", () => {
         { initialProps: {} }
       );
 
-      // Writes run on a promise chain, so let it drain.
       await act(async () =>
         rerender({ session: makeSession("session-1", "high", saved) })
       );
@@ -155,7 +150,6 @@ describe("useLlmManager override persistence", () => {
     expect(result.current.temperature).toBe(1);
     expect(updateTemperatureOverrideForChatSession).not.toHaveBeenCalled();
 
-    // The send hands off the bounded value, not the stored choice.
     await act(async () => result.current.persistOverrides("session-1"));
     expect(updateTemperatureOverrideForChatSession).toHaveBeenCalledWith(
       "session-1",
@@ -164,8 +158,6 @@ describe("useLlmManager override persistence", () => {
   });
 
   test("a choice made before the first send reaches the session the send creates", async () => {
-    // The chat-session list the page reads, which the send publishes the
-    // new session to.
     let published: ChatSession | undefined;
     const listeners = new Set<() => void>();
     const { result } = renderHook(() =>
@@ -185,8 +177,6 @@ describe("useLlmManager override persistence", () => {
     // Outside act, so React schedules the render as it does in the browser.
     Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", false);
     try {
-      // The send's synchronous tail after createChatSession resolves:
-      // publish the placeholder, navigate, then persist the overrides.
       published = makeSession("session-1", null);
       listeners.forEach((listener) => listener());
       await result.current.persistOverrides("session-1");
@@ -203,7 +193,6 @@ describe("useLlmManager override persistence", () => {
       "session-1",
       "high"
     );
-    // What the next send carries.
     expect(result.current.temperature).toBe(1.3);
     expect(result.current.hasTemperatureOverride).toBe(true);
     expect(result.current.reasoningEffort).toBe("high");

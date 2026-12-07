@@ -1,10 +1,6 @@
 import { useMemo } from "react";
 import { TransformedStep } from "../transformers";
 
-// =============================================================================
-// Timeline UI State Machine
-// =============================================================================
-
 export enum TimelineUIState {
   /** No packets yet, showing shimmer */
   EMPTY = "EMPTY",
@@ -100,11 +96,8 @@ export function useTimelineUIState(
     const isActivelyExecuting =
       !stopPacketSeen && (!hasDisplayContent || awaitingUser);
 
-    // Derive the primary UI state
     let uiState: TimelineUIState;
 
-    // A question has no step, so its wait shows as a header alone, also
-    // after display content.
     if (
       !hasPackets &&
       (!hasDisplayContent || awaitingUser) &&
@@ -123,14 +116,12 @@ export function useTimelineUIState(
       uiState = TimelineUIState.COMPLETED_COLLAPSED;
     }
 
-    // Convenience booleans
     const isStreaming = uiState === TimelineUIState.STREAMING;
     const isCompleted =
       uiState === TimelineUIState.COMPLETED_COLLAPSED ||
       uiState === TimelineUIState.COMPLETED_EXPANDED ||
       uiState === TimelineUIState.STOPPED;
 
-    // Collapsed streaming: show compact content below header (only during tool execution)
     const showCollapsedCompact =
       uiState === TimelineUIState.STREAMING &&
       !isExpanded &&
@@ -138,25 +129,20 @@ export function useTimelineUIState(
       lastStepSupportsCollapsedStreaming &&
       lastStepHasCollapsedContent;
 
-    // Done step: shown when expanded and completed (either normally or with display content)
-    // Also shown when finalAnswerComing is true (MESSAGE_START received)
     const showDoneStep =
       (stopPacketSeen || finalAnswerComing) &&
       isExpanded &&
       (!userStopped || hasDisplayContent);
 
-    // Stopped step: shown when user stopped without display content
     const showStoppedStep =
       stopPacketSeen && isExpanded && userStopped && !hasDisplayContent;
 
-    // For stepIsLast calculation: done indicator present (excludes research agent)
     const hasDoneIndicator =
       (stopPacketSeen || finalAnswerComing) &&
       isExpanded &&
       !userStopped &&
       !lastStepIsResearchAgent;
 
-    // Styling flags
     const showTintedBackground = isActivelyExecuting || isExpanded;
     const showRoundedBottom = !isExpanded && !showCollapsedCompact;
 

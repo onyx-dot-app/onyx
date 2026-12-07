@@ -83,8 +83,6 @@ export default function SkillBundlePicker({
   const { getRootProps, getInputProps, isDragActive, open, inputRef } =
     useDropzone({
       disabled: disabled || preparing,
-      // Folder entries can contain any file type. The input-level accept below
-      // limits only the system file picker to supported single-file uploads.
       multiple: true,
       noClick: true,
       noKeyboard: true,
@@ -96,8 +94,6 @@ export default function SkillBundlePicker({
   function pick(folder: boolean) {
     const input = inputRef.current;
     if (!input) return;
-    // One input serves both pickers: the folder picker sets webkitdirectory
-    // only while it is open.
     if (folder) input.setAttribute("webkitdirectory", "");
     else input.removeAttribute("webkitdirectory");
     open();

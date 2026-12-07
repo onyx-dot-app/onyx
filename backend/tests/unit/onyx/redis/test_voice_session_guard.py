@@ -143,7 +143,7 @@ async def test_acquire_admits_scopes_keys_and_locks(redis: _FakeRedis) -> None:
             "blocking_timeout": redis_pool.VOICE_SESSION_ADMISSION_WAIT_SECONDS,
         }
     ]
-    assert redis.executed_batches == [4]  # both zadds and both expires, one EXEC
+    assert redis.executed_batches == [4]
     assert redis.lock_held is False
 
 
@@ -167,14 +167,12 @@ async def test_acquire_rejects_when_user_is_full(redis: _FakeRedis) -> None:
     with pytest.raises(redis_pool.VoiceSessionLimitExceeded):
         await redis_pool.acquire_voice_session(policy=POLICY, user_id="user-7")
 
-    # Rejection reserves nothing in either scope.
     assert redis.sets == {TENANT_KEY: {"mine-1": 9e12}, USER_KEY: {"mine-1": 9e12}}
     assert redis.executed_batches == []
 
 
 @pytest.mark.asyncio
 async def test_acquire_prunes_expired_members_first(redis: _FakeRedis) -> None:
-    # Two stale members would otherwise fill the tenant budget.
     redis.sets[TENANT_KEY] = {"stale-1": 1.0, "stale-2": 2.0}
 
     member = await redis_pool.acquire_voice_session(policy=POLICY, user_id="user-7")

@@ -91,7 +91,6 @@ def _results(card: list[CustomToolStart | CustomToolDelta | SectionEnd]) -> list
 def test_an_ended_card_keeps_its_result_and_replay_shows_the_amended_one() -> None:
     live, run = _stream(_agent("lookup"))
 
-    # The card starts and ends once with the result it completed with.
     card = _card(live)
     assert isinstance(card[0], CustomToolStart)
     assert isinstance(card[-1], SectionEnd)
@@ -99,7 +98,6 @@ def test_an_ended_card_keeps_its_result_and_replay_shows_the_amended_one() -> No
     assert set(_results(card)) == {"running"}
     assert isinstance(live[-1].obj, OverallStop)
 
-    # The saved response holds only the amended result, rendered once.
     projected = project_response(run.snapshot(), tool_ids={})
     assert projected.response is not None
     replayed = _card(replay_response(projected.response, {}, {}, {}))
@@ -132,7 +130,6 @@ def test_a_restored_call_amended_twice_renders_one_card() -> None:
             )
         )
 
-    # One card ends with the first amendment and keeps what it showed.
     card = [
         packet.obj
         for packet in live

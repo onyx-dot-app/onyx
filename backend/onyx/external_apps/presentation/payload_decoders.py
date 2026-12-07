@@ -69,8 +69,6 @@ def _b64url_decode(data: str) -> bytes:
     return base64.urlsafe_b64decode(data + padding)
 
 
-# Recipient headers surfaced on the card; the lower-cased name is the payload
-# key ("To" -> "to").
 _RECIPIENT_HEADERS = ("To", "Cc", "Bcc")
 
 
@@ -84,7 +82,6 @@ def _summarize_message(message: EmailMessage) -> dict[str, Any]:
         summary["subject"] = str(subject)
     if body := _plain_body(message):
         summary["body"] = body
-    # The recipient may see the HTML version, so show it when it differs.
     html = _part_text(message, "html")
     if html and html != body:
         summary["html_body"] = html

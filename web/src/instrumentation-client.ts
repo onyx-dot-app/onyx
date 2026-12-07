@@ -9,7 +9,6 @@ if (process.env.NEXT_PUBLIC_SENTRY_DSN) {
     dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
     release: process.env.SENTRY_RELEASE,
 
-    // Setting this option to true will print useful information to the console while you're setting up Sentry.
     debug: false,
 
     integrations: [],
@@ -19,6 +18,4 @@ if (process.env.NEXT_PUBLIC_SENTRY_DSN) {
   });
 }
 
-// This export will instrument router navigations, and is only relevant if you enable tracing.
-// `captureRouterTransitionStart` is available from SDK version 9.12.0 onwards
 export const onRouterTransitionStart = Sentry.captureRouterTransitionStart;

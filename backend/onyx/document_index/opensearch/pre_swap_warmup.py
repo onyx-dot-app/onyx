@@ -40,11 +40,7 @@ logger = setup_logger()
 _BATCH_SIZE = 25
 _DONE = "done"
 _IN_FLIGHT = "in_flight"
-# A task not started within this is dropped, and the gate sends a new one after
-# _IN_FLIGHT_TTL_S.
 _TASK_EXPIRES_S = 300
-# Covers the latest start plus a full run and one slow last query, so the gate does
-# not send a second task while one is still running.
 _IN_FLIGHT_TTL_S = _TASK_EXPIRES_S + PRE_SWAP_WARMUP_MAX_SECONDS + 120
 _DONE_TTL_S = 7 * 24 * 60 * 60
 
@@ -53,8 +49,6 @@ def pre_swap_warmup_key(search_settings_id: int) -> str:
     return f"pre_swap_warmup:{search_settings_id}"
 
 
-# The writes that release the gate retry, because a failed one holds the swap
-# until the in-flight key expires.
 _retry_gate_write = retry_builder(tries=5, delay=1, backoff=2)
 
 
@@ -87,15 +81,11 @@ def pre_swap_warmup_finished(search_settings: SearchSettings) -> bool:
     if not cache.set_if_absent(key, _IN_FLIGHT, ex=_IN_FLIGHT_TTL_S):
         return False
 
-    # Lazy: the swap gate also runs at API startup, outside a Celery worker.
     from onyx.background.celery.versioned_apps.client import app as client_app
 
     try:
-        # The port queue: its worker is free once every port has finished.
         client_app.send_task(
             OnyxCeleryTask.WARM_INDEX_BEFORE_SWAP,
-            # No tenant_id: the warm-up runs only on single-tenant deployments,
-            # where the task wrapper's default tenant is the only one.
             kwargs={"search_settings_id": search_settings.id},
             queue=OnyxCeleryQueues.PORT,
             priority=OnyxCeleryPriority.HIGHEST,

@@ -128,8 +128,6 @@ class TestRequest:
         address_passes["send"].assert_called_once_with(
             "someone@example.com", f"{WEB_DOMAIN}/auth/magic-link?token=tok"
         )
-        # Sign-in rules only: the new-account rules wait for redemption, when
-        # it is known whether the address has an account.
         address_passes["verify_domain"].assert_called_once_with(
             "someone@example.com", valid_email_domains=()
         )
@@ -271,7 +269,6 @@ class TestRequest:
 
         assert response.status_code == OnyxErrorCode.SERVICE_UNAVAILABLE.status_code
         assert response.json()["detail"] == "Failed to send the sign-in email."
-        # Nothing reached the inbox, so the address may ask again at once.
         address_passes["release"].assert_awaited_once_with(
             "someone@example.com", "claim"
         )
@@ -409,8 +406,6 @@ class TestRedeem:
             "next_url": None,
             "team_choice_token": "tok2",
         }
-        # The same address and landing, with only the choice changed.
-        # Only the choice changes, and the token never leaves this page.
         store.assert_awaited_once_with(
             first_click.model_copy(update={"start_new_team": True, "proven": True})
         )
@@ -420,7 +415,6 @@ class TestRedeem:
     def test_the_question_is_asked_once(
         self, client: TestClient, user_manager: MagicMock
     ) -> None:
-        # RECORD already carries the choice; a refusal now is final.
         user_manager.magic_link_login.side_effect = TEAM_CHOICE
         with (
             patch(f"{_MODULE}.consume_magic_link", AsyncMock(return_value=RECORD)),
@@ -642,7 +636,6 @@ class TestRedeemElsewhere:
     [
         (False, False, True),
         (False, True, False),
-        # Cloud has no password switch, so SSO is never the only way in.
         (True, False, False),
     ],
 )
@@ -703,7 +696,7 @@ async def test_a_late_failure_leaves_a_newer_slot_alone() -> None:
     with patch.object(magic_link, "get_shared_cache_backend", return_value=cache):
         old_claim = await magic_link.reserve_send(email)
         assert old_claim is not None
-        cache.values.clear()  # the old slot expires while its send hangs
+        cache.values.clear()
         new_claim = await magic_link.reserve_send(email)
         assert new_claim is not None
 

@@ -82,7 +82,6 @@ test.describe("Default Agent MCP Integration", () => {
     );
     expect(connect.ok(), await connect.text()).toBeTruthy();
     await adminClient.refreshIntegrationActions(integrationId);
-    // These tests cover invocation, not approval (mcp_tool_approval.spec.ts).
     await adminClient.setIntegrationActionPolicies(integrationId, {
       [MCP_ASSERTED_TOOL_NAME]: "allow",
     });
@@ -147,12 +146,10 @@ test.describe("Default Agent MCP Integration", () => {
     await customize.expectIntegrationState(serverName, "turn_on");
     await customize.openIntegration(serverName);
 
-    // The organization key signs in for the member: Install needs no sign-in.
     const detail = new CustomizeIntegrationPage(page);
     await detail.expectInstalled(serverName, false);
   });
 
-  // The default agent runs only the integrations that a member turned on.
   test("A member switches the integration in the default agent", async ({
     page,
   }) => {

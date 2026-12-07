@@ -141,7 +141,6 @@ func (s *Store) Zip(ctx context.Context, sessionID string, spec ZipSpec, w io.Wr
 			_ = f.Close()
 			return sum, err
 		}
-		// A file that grew since the walk is cut at the walk size.
 		n, err := io.Copy(zf, io.LimitReader(f, it.size))
 		_ = f.Close()
 		if err != nil {

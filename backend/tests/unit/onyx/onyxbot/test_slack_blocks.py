@@ -43,7 +43,6 @@ def test_build_sources_blocks_formats_naive_timestamp(
     naive_timestamp: datetime = datetime(2024, 1, 1, 12, 0, 0)
     captured: dict[str, datetime] = {}
 
-    # Save the original timeago.format so we can call it inside the fake
     original_timeago_format = timeago.format
 
     def fake_timeago_format(doc_dt: datetime, now: datetime) -> str:

@@ -25,7 +25,6 @@ import (
 	sdpb "github.com/onyx-dot-app/onyx/microvm/proto/sandboxd/v1"
 )
 
-// syncBuf is a bytes.Buffer that the server goroutines can write to.
 type syncBuf struct {
 	mu sync.Mutex
 	b  bytes.Buffer
@@ -59,8 +58,6 @@ func (s *syncBuf) lines(t *testing.T) []map[string]any {
 	return out
 }
 
-// observedAgent serves a ptAgent's Manager and pass-through over mTLS with an
-// Observer that logs to buf.
 func observedAgent(t *testing.T, a *ptAgent) (*syncBuf, *metrics.Metrics, *grpc.ClientConn) {
 	t.Helper()
 	buf := &syncBuf{}
@@ -108,10 +105,8 @@ func TestAuditLineFieldsAndNoSecrets(t *testing.T) {
 		ScratchGib: 1, TenantId: "public", SandboxdKey: vmKey}); err != nil {
 		t.Fatal(err)
 	}
-	// A refused Create.
 	_, _ = ha.Create(ctx, &pb.CreateRequest{SandboxId: sandbox2, Attempt: 1, Template: "missing", Vcpus: 2, MemMib: 4096,
 		ScratchGib: 1, TenantId: "t2", SandboxdKey: vmKey})
-	// A pass-through call with the daemon key header.
 	d := sdpb.NewSandboxdClient(conn)
 	if _, err := d.Init(metadata.AppendToOutgoingContext(ctx, SandboxIDHeader, sandbox, guestd.KeyHeader, vmKey),
 		&sdpb.InitRequest{HostTime: timestamppb.Now(), Entropy: make([]byte, 32), SandboxId: sandbox}); err != nil {

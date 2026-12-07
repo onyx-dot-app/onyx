@@ -86,7 +86,6 @@ def readable_tool_result(text: str) -> str:
 TEMPLATES.filters["readable_tool_result"] = readable_tool_result
 
 
-# Binary prompt modifiers share the same inputs as graph branches.
 ENABLED_VALUES = {
     "Firecracker VMs": "On",
     "Project instructions": "On",
@@ -368,7 +367,6 @@ async def viewer(
         return "?" + urlencode(params)
 
     trace = Trace(count=True, trace=False)
-    # Complete the synchronous preview in this local server before handling another request.
     viewed_stage = len(stages) - 1 if final else stage
     messages, tools, config, options = trace.runfunc(build, viewed_stage, choices)
     counts = trace.results().counts

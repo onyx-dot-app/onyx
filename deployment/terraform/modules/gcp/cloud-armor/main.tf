@@ -21,59 +21,37 @@
 locals {
   policy_name = "${var.name}-waf"
 
-  # A basic rule matches at most 10 ranges.
   blocked_chunks = chunklist(var.blocked_ip_cidrs, 10)
   exempt_chunks  = chunklist(var.rate_limit_exempt_ip_cidrs, 10)
-  # An expression allows at most 10 subexpressions.
   country_chunks = chunklist(var.geo_restriction_countries, 10)
 
   waf_rule_keys = sort(keys(var.preconfigured_rules))
 
-  # Rule sets left untuned, because nothing Onyx sends trips them. The rest
-  # read field values, and an Onyx field value is often code, a URL or a secret.
   untuned_rule_sets = ["methodenforcement", "scannerdetection", "sessionfixation"]
 
-  # The standard WAF tuning: a signature keeps running but does not read the
-  # value of a named field. These are the Onyx fields that hold chat text,
-  # prompts, code, URLs and secrets, which the signatures match at any
-  # sensitivity. A field missing here shows up as a 403 and a load balancer
-  # log line naming the signature.
   default_uninspected_fields = [
-    # chat and prompts
     "message", "query", "user_query", "prompt", "system_prompt", "task_prompt",
     "instructions", "instructions_markdown", "description", "content", "text",
     "answer", "feedback_text", "reason", "summary", "title", "name", "match_pattern",
-    # code and errors
     "code", "reasoning_content", "error_message",
-    # URLs, which the remote file inclusion signatures match on an address
     "api_base", "base_url", "server_url", "url", "api_url",
-    # secrets, whose random symbols the injection signatures match
     "password", "api_key", "client_secret", "access_token", "bot_token",
     "app_token", "user_token", "token", "api_secret",
-    # the Google sign-in callback carries userinfo.profile here
     "scope",
   ]
 
-  # A nested JSON key is reached only through the key it sits under, so whole
-  # free-form objects are named by prefix.
   default_uninspected_field_prefixes = [
     "connector_specific_config", "credential_json", "definition", "custom_config",
     "new_custom_config", "existing_custom_config", "connection_headers", "config", "environment",
   ]
 
-  # The names cover query string and body parameters, and the top-level keys
-  # of a JSON body.
   uninspected_params = concat(
     [for f in concat(local.default_uninspected_fields, var.extra_uninspected_fields) : { operator = "EQUALS", value = f }],
     [for f in concat(local.default_uninspected_field_prefixes, var.extra_uninspected_field_prefixes) : { operator = "STARTS_WITH", value = f }],
   )
 
-  # Cloud Armor does not parse a multipart body. It reads the file content as
-  # parameter names, which no exclusion covers, so the content rule sets skip
-  # an upload. The method check keeps the header from exempting a GET.
   multipart_guard = "!(request.method.matches('POST|PUT|PATCH') && request.headers['content-type'].lower().startsWith('multipart/form-data')) && "
 
-  # One exclusion per content rule set, for every signature in it.
   waf_exclusions = {
     for k in local.waf_rule_keys : k => contains(local.untuned_rule_sets, k) ? [] : [{
       rule_set     = "${k}-${var.crs_version}-stable"
@@ -91,7 +69,6 @@ locals {
     )
   }
 
-  # Every rule carries the same attributes so the list has one element type.
   rules = concat(
     [for i, chunk in local.blocked_chunks : {
       priority      = 1000 + i
@@ -143,8 +120,6 @@ locals {
       rate_limit    = null
       exclusions    = []
     }],
-    # A throttle rule allows requests under its limit and stops there, so API
-    # requests count against this limit only, not also against the global one.
     [{
       priority      = 5000
       action        = "throttle"
@@ -188,7 +163,6 @@ resource "google_compute_security_policy" "this" {
   deletion_policy = var.deletion_protection ? "PREVENT" : "DELETE"
 
   advanced_options_config {
-    # Without this the WAF rules read a JSON body as one opaque string.
     json_parsing                 = "STANDARD"
     log_level                    = var.log_level
     request_body_inspection_size = var.request_body_inspection_size
@@ -264,8 +238,6 @@ resource "google_compute_security_policy" "this" {
   }
 
   lifecycle {
-    # The whole evaluatePreconfiguredWaf call is one subexpression, which
-    # Cloud Armor caps at 1024 characters. Long opt-out lists hit it.
     precondition {
       condition     = alltrue([for e in values(local.waf_expressions) : length(e) <= 1024])
       error_message = "A preconfigured rule expression is longer than the 1024 characters Cloud Armor allows. Shorten its opt_out_rule_ids or lower its sensitivity instead."

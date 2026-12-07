@@ -1,8 +1,3 @@
-// Content's text colours, keyed by status. Badge and Tag take theirs from
-// here. Kept in a standalone module so non-React surfaces (e.g. the raw-DOM
-// tile in richInputTile.ts) can source the same classes without pulling in
-// the component/CSS barrel.
-
 import type { StatusColor } from "@opal/types";
 
 /**

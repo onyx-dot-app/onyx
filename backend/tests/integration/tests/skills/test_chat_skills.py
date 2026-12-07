@@ -113,10 +113,8 @@ def test_chat_agent_reads_a_skill_from_its_catalog(
     assert response.error is None, f"Unexpected stream error: {response.error}"
     assert response.full_message == "Notes grouped by area."
     _, answer_request = mock_llm.requests_in("chat")
-    # `skills_read` returns the whole SKILL.md, as Codex reads the file.
     assert _as_read(skill_md) in (answer_request.tool_result("call_read") or "")
     if CODE_MODE_ENABLED:
-        # A program's calls render inside its code cell.
         return
     tool_packets = [
         packet["obj"]
@@ -211,14 +209,12 @@ def test_chat_agent_reads_a_plugin_skill_from_a_folder_plugin_json_names(
         )
 
         unknown = f"No skill is named '{name}'"
-        # In code mode, the failed call also fails the program's cell.
         assert response.error is None or (
             CODE_MODE_ENABLED and unknown in response.error.error
         ), f"Unexpected stream error: {response.error}"
         assert response.full_message == "Bugs triaged."
         _, _, answer_request = mock_llm.requests_in("chat")
         assert unknown in (answer_request.tool_result("call_bare") or "")
-        # The read gives the SKILL.md with the skill's name in its frontmatter.
         read = answer_request.tool_result("call_read") or ""
         assert full_name in read
         assert skill_md.split("---", 2)[2].strip().splitlines()[-1] in read
@@ -296,7 +292,6 @@ def test_picked_skill_pins_its_version_to_its_question(
 
     assert first.error is None and second.error is None
     first_request, second_request, read_result = mock_llm.requests_in("chat")
-    # The earlier question keeps the text it stored, on every turn.
     for request in (first_request, second_request):
         assert _texts_after(request, first_question) == [
             _injected(skill.name, skill_md)
@@ -304,7 +299,6 @@ def test_picked_skill_pins_its_version_to_its_question(
     assert _texts_after(second_request, second_question) == [
         _injected(skill.name, edited)
     ]
-    # `skills_read` reads the version the user runs now.
     assert _as_read(edited) in (read_result.tool_result(read.id) or "")
     user_messages = [
         message
@@ -342,7 +336,6 @@ def test_two_picked_skills_follow_their_question_in_picked_order(
         ("skill", first_skill.name),
     ]
     (request,) = mock_llm.requests_in("chat")
-    # The skills follow the question, in picked order.
     assert _texts_after(request, question, count=2) == [
         _injected(second_skill.name, second_skill_md),
         _injected(first_skill.name, first_skill_md),
@@ -356,7 +349,6 @@ def test_two_picked_skills_follow_their_question_in_picked_order(
         ("skill", second_skill.name),
         ("skill", first_skill.name),
     ]
-    # Clients get the record of each pick, without what the message stores.
     detail = client.get(
         f"{API_SERVER_URL}/chat/get-chat-session/{chat_session.id}",
         headers=admin_user.headers,
@@ -451,8 +443,6 @@ def test_regenerated_answer_uses_the_version_its_question_recorded(
         for message in ChatSessionManager.get_chat_history(chat_session, admin_user)
         if message.message_type == MessageType.USER
     ]
-    # A send whose parent is the question regenerates its answer; it mentions
-    # no skills, so the pinned skill comes from the recorded question.
     regenerated = ChatSessionManager.send_message(
         chat_session_id=chat_session.id,
         message=question,
@@ -470,7 +460,6 @@ def test_regenerated_answer_uses_the_version_its_question_recorded(
 def test_deep_research_has_the_skills_and_reads_the_rest_of_a_long_pick(
     admin_user: DATestUser, mock_llm: MockLLMScript
 ) -> None:
-    # Longer than the injected part, with a marker past it.
     instructions = "Check each section.\n" * 1000 + f"Marker {uuid4().hex}."
     skill = SkillManager.create_from_editor(
         admin_user,
@@ -478,8 +467,6 @@ def test_deep_research_has_the_skills_and_reads_the_rest_of_a_long_pick(
         description="Review a long document.",
         instructions_markdown=instructions,
     )
-    # The cut measures the whole file; its text is ASCII, so a byte is a
-    # character.
     skill_md = _skill_md(skill, "Review a long document.", instructions)
     read_rest = ToolCall(
         id="call_read_rest",
@@ -496,7 +483,6 @@ def test_deep_research_has_the_skills_and_reads_the_rest_of_a_long_pick(
     )
     mock_llm.conversation(
         "clarification",
-        # Config can turn clarification off.
         Reply(
             tool_calls=[ToolCall(id="call_plan", name=GENERATE_PLAN_TOOL_NAME)],
             required=False,
@@ -561,7 +547,6 @@ def test_deep_research_has_the_skills_and_reads_the_rest_of_a_long_pick(
     assert response.error is None, f"Unexpected stream error: {response.error}"
     assert response.full_message == "Final report."
     first_step, next_step = mock_llm.requests_in("orchestrator")
-    # The question shows the start of the skill and where the rest begins.
     assert (
         f'Read the rest of skill "{skill.name}" from '
         f"start_char={MAX_SKILL_PROMPT_BYTES}." in first_step.prompt_text
@@ -673,8 +658,6 @@ def test_queued_message_uses_the_skills_mentioned_in_it(
             ).model_dump(mode="json"),
             headers=admin_user.headers,
         ).raise_for_status()
-        # The queued turn starts on the server. Clients follow it as the
-        # session's current stream, whose first packet names its question.
         deadline = time.monotonic() + 60
         while (
             stream := client.get(
@@ -684,7 +667,6 @@ def test_queued_message_uses_the_skills_mentioned_in_it(
         ) is None or stream["stream_id"] == first.assistant_message_id:
             assert time.monotonic() < deadline, "The queued message did not start"
             time.sleep(0.2)
-        # The replay ends with the stream, so release the answer while it reads.
         threading.Timer(1.0, mock_llm.release_gate, args=[gate]).start()
         replay = client.get(
             f"{API_SERVER_URL}/chat/chat-session/{chat_session.id}/resume-stream",
@@ -702,8 +684,6 @@ def test_queued_message_uses_the_skills_mentioned_in_it(
     assert [(m["type"], m["name"]) for m in id_info["mentions"]] == [
         ("skill", skill.name)
     ]
-    # The ID packet carries the record of the pick, without what the message
-    # stores.
     assert set(id_info["mentions"][0]) == {"type", "name", "version_id", "path"}
 
     deadline = time.monotonic() + 60
@@ -794,7 +774,6 @@ def test_message_sent_into_a_running_response_gets_its_picked_skill(
     first = _send_during_response(
         mock_llm, chat_session.id, admin_user, gate, sent, lambda: skill
     )
-    # The accepted message saved its skill text, so later turns need no read.
     SkillManager.delete_custom(skill, admin_user)
     later = ChatSessionManager.send_message(
         chat_session_id=chat_session.id,
@@ -813,7 +792,6 @@ def test_message_sent_into_a_running_response_gets_its_picked_skill(
     assert [(m["type"], m["name"]) for m in accepted["mentions"]] == [
         ("skill", skill.name)
     ]
-    # Clients get the record of the pick.
     assert set(accepted["mentions"][0]) == {"type", "name", "version_id", "path"}
     _, next_step, later_request = mock_llm.requests_in("chat")
     for request in (next_step, later_request):
@@ -823,8 +801,6 @@ def test_message_sent_into_a_running_response_gets_its_picked_skill(
 def test_a_send_picks_a_skill_created_while_its_response_runs(
     admin_user: DATestUser, mock_llm: MockLLMScript
 ) -> None:
-    # The user has a skill when the response starts, so it has the skill
-    # tools; they and the send's picks read the skills the user has now.
     _create_skill(admin_user)
     name = f"chat-skill-{uuid4().hex[:8]}"
     description = f"Write a summary {uuid4().hex[:8]}."
@@ -909,7 +885,6 @@ def test_deleted_picked_skill_keeps_its_text_in_later_turns(
     assert first.error is None, f"Unexpected stream error: {first.error}"
     assert second.error is None, f"Unexpected stream error: {second.error}"
     assert second.full_message == "Second answer."
-    # The question keeps the text it saved, as in Codex.
     _, second_request = mock_llm.requests_in("chat")
     assert _texts_after(second_request, question) == [_injected(skill.name, skill_md)]
 
@@ -1048,12 +1023,8 @@ def test_usage_only_incognito_keeps_skill_text_in_temporary_history(
 
     for response in (first, second, third, regenerated):
         assert response.error is None, f"Unexpected stream error: {response.error}"
-    # The content-free question row keeps the pick for display, but no text.
     assert _mentioned(question_row.mentions) == [("skill", skill.name)]
     assert stored_skill_messages == []
-    # The skill text is conversation content, so temporary history keeps it:
-    # after an edit and after access ends, later turns and a regeneration
-    # still get the text the question stored.
     for request in mock_llm.requests_in("chat"):
         assert _texts_after(request, question) == [_injected(skill.name, skill_md)]
 
@@ -1061,7 +1032,6 @@ def test_usage_only_incognito_keeps_skill_text_in_temporary_history(
 def test_user_without_custom_skills_gets_no_skills_tools(
     admin_user: DATestUser, mock_llm: MockLLMScript
 ) -> None:
-    # The admin's skills from other tests are not visible to this user.
     _create_skill(admin_user)
     user = UserManager.create(name=f"no-skills-{uuid4().hex[:8]}")
     chat_session_id = ChatSessionManager.create(user_performing_action=user).id
@@ -1083,6 +1053,5 @@ def test_user_without_custom_skills_gets_no_skills_tools(
     assert response.full_message == "Plain answer."
     (request,) = mock_llm.requests_in("chat")
     assert "<skills_instructions>" not in request.prompt_text
-    # Code mode declares program functions inside `execute_code`.
     declared_tools = json.dumps(request.body.get("tools", []))
     assert not [name for name in _SKILLS_TOOLS if name in declared_tools]

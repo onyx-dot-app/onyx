@@ -201,8 +201,6 @@ def test_checks_declare_fields_of_their_source_config(source: DocumentSource) ->
 
 @pytest.mark.parametrize("source", sorted(CONNECTOR_CLASS_MAP, key=str))
 def test_binding_checks_require_only_bound_fields(source: DocumentSource) -> None:
-    # The create form runs these checks before the rest of the config is
-    # filled, so they can wait only for the credential-bound fields.
     binding_class = CONNECTOR_CLASS_MAP[source].config_class.credential_binding_class()
     for check in _registered_checks(source):
         if not check.validates_binding:
@@ -217,15 +215,12 @@ def test_dependencies_name_registered_checks_without_a_cycle(
 ) -> None:
     checks = _registered_checks(source)
     check_ids = {check.check_id for check in checks}
-    # Discovery checks start after every validation check, so none can be a
-    # validation check's dependency.
     discovery_ids = {check.check_id for check in checks if check.discovery}
     for check in checks:
         assert set(check.dependency_ids) <= check_ids, check.check_id
         assert check.check_id not in check.dependency_ids, check.check_id
         if not check.discovery:
             assert not discovery_ids & set(check.dependency_ids), check.check_id
-    # Raises on a cycle.
     run_order(checks)
 
 
@@ -241,8 +236,6 @@ def test_confluence_declares_its_binding_checks() -> None:
     }
 
 
-# The sign-in checks of each source with named checks. A pass of one unlocks
-# the create form, whether or not the source has credential-bound fields.
 _SIGN_IN_CHECK_IDS: dict[DocumentSource, frozenset[str]] = {
     DocumentSource.ASANA: frozenset({"asana_token"}),
     DocumentSource.CONFLUENCE: frozenset(
@@ -282,7 +275,6 @@ def test_the_sign_in_check_unlocks_the_form(source: DocumentSource) -> None:
         check.check_id for check in checks if check.validates_binding
     }
     assert sign_in <= unlocking
-    # Another unlocking check (e.g. "List users") runs after one that unlocks.
     for check in checks:
         if check.check_id in unlocking - sign_in:
             assert set(check.depends_on) & unlocking, check.check_id

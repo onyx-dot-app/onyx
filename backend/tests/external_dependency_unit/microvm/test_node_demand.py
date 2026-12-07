@@ -120,7 +120,6 @@ def test_full_nodes_scale_up(report_node: ReportNode, apps_api: MagicMock) -> No
     report_node(60)
     report_node(45)
     tasks.scale_sandbox_fc_node_demand_task()
-    # ceil((105 + 30) / 60)
     assert _patched_replicas(apps_api) == 3
     assert NODE_DEMAND_DESIRED_NODES._value.get() == 3
 
@@ -144,7 +143,6 @@ def test_idle_nodes_scale_down_but_nodes_with_vms_stay(
     report_node(0)
     report_node(0)
     tasks.scale_sandbox_fc_node_demand_task()
-    # Headroom needs one node; the two nodes with VMs keep theirs.
     assert _patched_replicas(apps_api) == 2
 
 
@@ -155,7 +153,6 @@ def test_empty_draining_node_adds_nothing(
     report_node(0)
     report_node(0, draining=True)
     tasks.scale_sandbox_fc_node_demand_task()
-    # Its slots add no demand, and an empty draining node needs no replacement.
     assert _patched_replicas(apps_api) is None
 
 
@@ -181,7 +178,6 @@ def test_stale_node_pause_pod_gets_a_replacement(
     stale = report_node(30, age=SANDBOX_FC_NODE_REPORT_TIMEOUT_SECONDS + 60)
     _set_pause_pods(core_api, [full, stale])
     tasks.scale_sandbox_fc_node_demand_task()
-    # ceil((60 + 30) / 60) = 2 for the live node, plus the stale node's pod.
     assert _patched_replicas(apps_api) == 3
 
 

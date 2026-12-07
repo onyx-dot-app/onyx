@@ -96,10 +96,8 @@ def test_slim_docs_skip_attachments_when_disabled() -> None:
 
     ids = _collect_slim_doc_ids(connector, fake_client)
 
-    # the page itself is still emitted, but no attachment slim docs
     assert any("/pages/111" in doc_id for doc_id in ids)
     assert not any("spec.pdf" in doc_id for doc_id in ids)
-    # the attachment CQL endpoint is never even queried
     queried_cqls = [
         call.kwargs.get("cql")
         for call in fake_client.cql_paginate_all_expansions.call_args_list

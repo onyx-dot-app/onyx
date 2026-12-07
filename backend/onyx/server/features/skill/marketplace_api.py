@@ -234,14 +234,11 @@ def preview_marketplace(
     db_session: Session = Depends(get_session),
 ) -> MarketplacePreviewResponse:
     authorization = github_authorization_for(user.id, db_session)
-    # End the read transaction before the GitHub calls.
     db_session.commit()
     config, default_branch = _source_config(request, authorization)
     adapter = GitHubMarketplaceAdapter(config, authorization)
     revision, repository, read = read_marketplace_archive(adapter, config.folder)
     catalog = read.entries if isinstance(read, CompleteMarketplace) else ()
-    # Other repositories are not read, so the preview stays fast; the sync
-    # reads them.
     built_entries = build_entries(
         catalog,
         repository,
@@ -250,16 +247,11 @@ def preview_marketplace(
         lambda _names: {},
         started=monotonic(),
     )
-    # The generator holds the marketplace files only for the local entries.
     del repository
     previews: dict[str, MarketplacePreviewEntry] = {}
-    # The needs of each ready entry, turned into views after the builds, so
-    # no transaction is open while they run.
     needs_by_key: dict[str, list[PluginNeed]] = {}
     for entry in built_entries:
         if isinstance(entry, LocalPlugin | RemotePlugin):
-            # A remote entry, or one past the preview's budget; the preview
-            # shows what the marketplace file says about it.
             description = entry.entry.get("description")
             version = entry.entry.get("version")
             previews[entry.entry_key] = MarketplacePreviewEntry(

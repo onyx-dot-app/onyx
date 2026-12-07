@@ -111,7 +111,6 @@ def test_folder_reader_gets_the_folder_under_the_root(
     folder = nodes[tree.folder.id]
     assert folder.parent_id == tree.root_id
     assert folder.parent_hidden is True
-    # The subfolder's parent is listed, so it stays in place.
     subfolder = nodes[tree.subfolder.id]
     assert subfolder.parent_id == tree.folder.id
     assert subfolder.parent_hidden is False

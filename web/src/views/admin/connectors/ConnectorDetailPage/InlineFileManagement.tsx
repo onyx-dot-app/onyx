@@ -65,14 +65,9 @@ export default function InlineFileManagement({
   } = useSWR<ConnectorFilesResponse>(
     SWR_KEYS.connectorFiles(connectorId, page - 1, CONNECTOR_FILES_PAGE_SIZE),
     errorHandlingFetcher,
-    // No refreshInterval: the file list only changes through this component's
-    // own save flow, which revalidates every page explicitly. keepPreviousData
-    // holds the open page in place while the next one loads.
     { keepPreviousData: true }
   );
 
-  // One page of the connector's files. Removals and additions are tracked by
-  // id across pages, so they survive paging and only land on save.
   const files = filesResponse?.files || [];
   const totalFilesOnServer = filesResponse?.total_items ?? 0;
   const totalPages = Math.max(
@@ -80,7 +75,6 @@ export default function InlineFileManagement({
     Math.ceil(totalFilesOnServer / CONNECTOR_FILES_PAGE_SIZE)
   );
 
-  // A save can shrink the list under an open page.
   useEffect(() => {
     if (page > totalPages) setPage(totalPages);
   }, [page, totalPages]);
@@ -89,8 +83,6 @@ export default function InlineFileManagement({
     const selectedFiles = event.target.files;
     if (!selectedFiles || selectedFiles.length === 0) return;
 
-    // Copied now: resetting the input below empties this live FileList
-    // before the updater runs.
     const picked = Array.from(selectedFiles);
     setFilesToAdd((prev) => [...prev, ...picked]);
     if (fileInputRef.current) {
@@ -115,7 +107,6 @@ export default function InlineFileManagement({
   };
 
   const handleSaveClick = () => {
-    // Validate that we won't remove all files
     const remainingFiles = totalFilesOnServer - selectedFilesToRemove.size;
 
     if (remainingFiles === 0 && filesToAdd.length === 0) {
@@ -123,7 +114,6 @@ export default function InlineFileManagement({
       return;
     }
 
-    // Show confirmation modal
     setShowSaveConfirm(true);
   };
 
@@ -139,13 +129,10 @@ export default function InlineFileManagement({
 
       toast.success(t("fileManagement.toasts.filesUpdated"));
 
-      // Reset editing state
       setIsEditing(false);
       setSelectedFilesToRemove(new Set());
       setFilesToAdd([]);
 
-      // A removal or addition shifts the pages after it, so every cached
-      // page of this connector's file list is refreshed, not just the open one.
       await mutate(
         (cached) =>
           typeof cached === "string" &&
@@ -196,7 +183,6 @@ export default function InlineFileManagement({
           source={ValidSources.File}
         />
       )}
-      {/* Header with Edit/Save buttons */}
       <div className="flex justify-between items-center mb-4">
         <Text as="p" font="main-ui-body" color="text-05">
           {t("fileManagement.header.title", { count: totalFiles })}
@@ -238,7 +224,6 @@ export default function InlineFileManagement({
         </div>
       </div>
 
-      {/* File List */}
       {totalFilesOnServer === 0 && filesToAdd.length === 0 ? (
         <div className="py-8">
           <Text
@@ -252,7 +237,6 @@ export default function InlineFileManagement({
         </div>
       ) : (
         <div className="border rounded-lg overflow-hidden mb-4">
-          {/* Scrollable container with max height */}
           <div className="max-h-[400px] overflow-y-auto">
             <Table>
               <TableHeader className="sticky top-0 bg-background z-10">
@@ -267,7 +251,6 @@ export default function InlineFileManagement({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {/* Existing files */}
                 {files.map((file) => {
                   const isMarkedForRemoval = selectedFilesToRemove.has(
                     file.file_id
@@ -328,7 +311,6 @@ export default function InlineFileManagement({
                   );
                 })}
 
-                {/* New files to be added */}
                 {filesToAdd.map((file, index) => (
                   <TableRow
                     key={`new-${index}`}
@@ -377,7 +359,6 @@ export default function InlineFileManagement({
         />
       )}
 
-      {/* Add Files Button (only in edit mode) */}
       {isEditing && (
         <div className="mt-4">
           <input
@@ -399,7 +380,6 @@ export default function InlineFileManagement({
         </div>
       )}
 
-      {/* Confirmation Modal */}
       <Modal open={showSaveConfirm} onOpenChange={setShowSaveConfirm}>
         <Modal.Content width="sm">
           <Modal.Header

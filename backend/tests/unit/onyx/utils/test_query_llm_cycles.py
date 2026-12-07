@@ -22,7 +22,6 @@ def _answer(model_idx: int = 0) -> Packet:
     )
 
 
-# The emitter's queue type; the stream writer reads it.
 StreamQueue = Queue[Packet]
 
 
@@ -48,7 +47,6 @@ def sink(monkeypatch: pytest.MonkeyPatch) -> Mock:
         (1, 0, 1),
         (2, 0, 2),
         (5, 0, 5),
-        # Text streamed before a tool call is the first answer.
         (1, 3, 1),
     ],
 )
@@ -70,7 +68,6 @@ def test_cycles_stop_at_the_first_answer_token(
     emitter.emit(_answer())
     if not writer_lags:
         _observe_queued(queue, observation)
-    # A lagging writer reads the answer after the worker starts more cycles.
     for _ in range(calls_after_answer):
         emitter.llm_step_started()
     _observe_queued(queue, observation)
@@ -91,7 +88,6 @@ def test_unanswered_queries_report_every_cycle_until_finish(sink: Mock) -> None:
         emitter.llm_step_started()
     observation.failed(RuntimeError("private failure"))
     observation.finish()
-    # Stop-button completion freezes the count while workers wind down.
     emitter.llm_step_started()
     observation.finish()
     sink.assert_called_once()
@@ -119,7 +115,6 @@ def test_model_comparisons_report_the_first_answering_model(sink: Mock) -> None:
 
 
 def test_unanswered_model_comparisons_report_the_deepest_model(sink: Mock) -> None:
-    # The models run in parallel, so the wait is the deepest model's cycles, not the sum.
     observation = telemetry.QueryObservation(
         channel="web", mode=telemetry.QueryMode.CHAT
     )
@@ -153,6 +148,5 @@ def test_only_chat_reports_cycles(sink: Mock, mode: telemetry.QueryMode) -> None
     event_type, data = sink.call_args.args
     assert data["mode"] == mode
     assert data["llm_cycles"] is None
-    # Deep research keeps its tool usage; search runs no chat tools.
     assert (data["tool_usage"] is None) == (mode == telemetry.QueryMode.SEARCH)
     assert sanitize_data(event_type, data) is not None

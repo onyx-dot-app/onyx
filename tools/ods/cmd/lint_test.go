@@ -17,7 +17,6 @@ func TestRunLintTerraform_reportsFindingsInPublishedModules(t *testing.T) {
 		"variable \"account\" {\n  default = \"123456789012\"\n}\n")
 	writeFile(t, filepath.Join(root, "deployment", "terraform", "modules", "b", "main.tf"),
 		"variable \"region\" {\n  default = \"us-east-2\"\n}\n")
-	// Only deployment/terraform is published, so this file is not scanned.
 	writeFile(t, filepath.Join(root, "internal", "main.tf"), "a = \"210987654321\"\n")
 
 	var stderr bytes.Buffer
@@ -67,7 +66,6 @@ func TestRunLintTerraform_checksExplicitFilesOutsideARepository(t *testing.T) {
 	if err != nil {
 		t.Fatalf("runLintTerraform: %v", err)
 	}
-	// With no repository root the path is shown as given.
 	if clean || !strings.Contains(stderr.String(), "  "+file+":1: ") {
 		t.Fatalf("expected a finding for %s, got clean=%v stderr=%q", file, clean, stderr.String())
 	}

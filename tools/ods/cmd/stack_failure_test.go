@@ -15,8 +15,6 @@ import (
 	log "github.com/sirupsen/logrus"
 )
 
-// runStackCommandExit runs "ods stack <args>" and returns stdout, stderr
-// (including the log) and the exit code a log.Fatal or os.Exit would use.
 func runStackCommandExit(t *testing.T, args ...string) (stdout, stderr string, code int) {
 	t.Helper()
 	logger := log.StandardLogger()

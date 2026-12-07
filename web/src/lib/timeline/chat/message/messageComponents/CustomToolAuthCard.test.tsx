@@ -38,7 +38,6 @@ beforeEach(() => {
 
 afterEach(() => integrationsFetch.mockRestore());
 
-// Matches the mocked read, so revalidation does not update the card.
 const loadedIntegrations = {
   swrConfig: { fallback: { [SWR_KEYS.integrations]: [] } },
 };

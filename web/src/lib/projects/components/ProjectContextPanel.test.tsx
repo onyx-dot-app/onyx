@@ -18,7 +18,6 @@ const projectFile: ProjectFile = {
   chunk_count: 1,
 };
 
-// One object, so the context's arrays keep their identity across renders.
 const mockProjectsContext = {
   currentProjectDetails: { project: { instructions: "" } },
   currentProjectId: 1,
@@ -76,7 +75,6 @@ test("without an LLM provider the panel requests no budget and uses the default"
     />
   );
 
-  // Under the default budget, the files fit and no warning shows.
   expect(await screen.findByText("notes.txt")).toBeInTheDocument();
   expect(
     screen.queryByText(/This project exceeds the model's context limits/)

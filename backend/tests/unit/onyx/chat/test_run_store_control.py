@@ -304,7 +304,6 @@ def test_every_step_receives_a_bounded_number_of_child_results(
 
     received = store.receive_inputs(run)
 
-    # The final step is bounded too; the run reads the rest in later steps.
     assert len(received) == run_store.MAX_AGENT_COMPLETIONS_PER_STEP
 
 

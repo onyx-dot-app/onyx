@@ -43,7 +43,6 @@ ACTIVE = NOW - SANDBOX_FC_IDLE_TIMEOUT_SECONDS + 60
 class SavedCheckpoint(SandboxCheckpointer):
     def __init__(self, on_save: FakeHostAgent | None = None) -> None:
         self.saved: list[int] = []
-        # Simulates the VM exiting while the checkpoint runs.
         self.drop_vm_from = on_save
 
     def save_checkpoint(
@@ -135,7 +134,6 @@ def test_wake_starts_vm_only_on_first_call(
     assert _wake(shared_cache, tenant_cache, client_factory, sandbox_id) == generation
     assert node.agent.create_calls == 1
 
-    # The VM is gone: the next tool call starts the next attempt.
     node.agent.vms.pop(str(sandbox_id))
     placed = _wake_vm(shared_cache, tenant_cache, client_factory, sandbox_id)
     assert placed.vm.generation != generation and placed.vm.attempt == 2
@@ -196,14 +194,12 @@ def test_wake_on_a_dead_node_starts_the_next_attempt_elsewhere(
     first = _wake_vm(shared_cache, tenant_cache, client_factory, sandbox_id)
     assert first.node.node_id == dead_id
     live = add_node(live_id)
-    # The registration of the first node expired: it counts as dead.
     shared_cache.delete(registry._NODE_ADDRESS_PREFIX + dead_id)
 
     placed = _wake_vm(shared_cache, tenant_cache, client_factory, sandbox_id)
 
     assert placed.node.node_id == live_id and placed.vm.attempt == 2
     assert live.agent.create_calls == 1
-    # The old VM is not touched; its node's next report stops it as an orphan.
     assert dead.agent.stop_calls == [] and len(dead.agent.vms) == 1
     record = get_sandbox_placement(tenant_cache, sandbox_id)
     assert record is not None and record.names(live_id, 2, placed.vm.generation)
@@ -223,7 +219,6 @@ def test_a_node_counts_as_live_while_it_reports(
     sandbox_id = new_sandbox_id()
     first = _wake_vm(shared_cache, tenant_cache, client_factory, sandbox_id)
     add_node(f"other-{uuid4().hex[:6]}")
-    # A node that never reported, or reported inside the timeout, is live.
     if reported_ago is not None:
         registry.record_node_report(
             shared_cache, node_id, int(time.time()) - reported_ago
@@ -249,7 +244,6 @@ def test_wake_on_a_node_whose_reports_stopped_starts_the_next_attempt_elsewhere(
     first = _wake_vm(shared_cache, tenant_cache, client_factory, sandbox_id)
     assert first.node.node_id == silent_id
     live = add_node(live_id)
-    # Still registered and answering, but its last report is too old.
     registry.record_node_report(
         shared_cache,
         silent_id,
@@ -280,7 +274,6 @@ def test_wake_keeps_the_record_when_its_live_node_does_not_answer(
     sandbox_id = new_sandbox_id()
     first = _wake_vm(shared_cache, tenant_cache, client_factory, sandbox_id)
     running = add_node(f"other-{uuid4().hex[:6]}")
-    # Still registered, but its agent does not answer: its VM may still run.
     quiet.stop()
 
     with pytest.raises(OnyxError) as exc:
@@ -349,11 +342,8 @@ def test_idle_sleep_rules(
             last_active=last_active,
         )
 
-    # P4: not idle for the timeout yet.
     assert sleep(saver, False, ACTIVE) is VmStopOutcome.NOT_IDLE
-    # P7: idle, but something runs.
     assert sleep(saver, True, IDLE) is VmStopOutcome.KEPT_BUSY
-    # Idle, but no checkpoint support (until session saves): decide and keep.
     assert sleep(NoCheckpointSupport(), False, IDLE) is VmStopOutcome.KEPT_NO_CHECKPOINT
     assert node.agent.stop_calls == []
     assert saver.saved == []

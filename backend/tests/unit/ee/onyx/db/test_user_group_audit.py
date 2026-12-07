@@ -29,7 +29,6 @@ def _make_db_session(
     group.cc_pairs = [MagicMock(id=cid) for cid in existing_cc_pair_ids]
     db_session = MagicMock()
     db_session.scalar.return_value = group
-    # No users are removed in these cases, so the removed-users lookup is empty.
     db_session.scalars.return_value.unique.return_value = []
     return db_session
 
@@ -61,7 +60,6 @@ def test_update_user_group_emits_on_membership_change(
     admin = MagicMock(
         id="admin-1",
         email="admin@example.com",
-        # A MagicMock attribute would never equal a real permission value.
         effective_permissions=[Permission.FULL_ADMIN_PANEL_ACCESS.value],
         account_type=AccountType.STANDARD,
         is_group_manager=False,
@@ -107,7 +105,6 @@ def test_update_user_group_cc_pair_only_emits_nothing(
     admin = MagicMock(
         id="admin-1",
         email="admin@example.com",
-        # A MagicMock attribute would never equal a real permission value.
         effective_permissions=[Permission.FULL_ADMIN_PANEL_ACCESS.value],
         account_type=AccountType.STANDARD,
         is_group_manager=False,
@@ -118,7 +115,6 @@ def test_update_user_group_cc_pair_only_emits_nothing(
             db_session=db_session,
             user=admin,
             user_group_id=7,
-            # Same members, different cc_pairs -> no membership delta.
             user_group_update=UserGroupUpdate(
                 user_ids=[existing], cc_pair_ids=[10, 11]
             ),

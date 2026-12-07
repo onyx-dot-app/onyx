@@ -33,7 +33,6 @@ _SUBQUERY = re.compile(
 
 
 def _wide_fields(count: int, prefix: str = "Field") -> set[str]:
-    # ~30 chars each, like the custom fields of a heavily customized org
     return {f"{prefix}_{i:04d}_Long_Custom_Name__c" for i in range(count)}
 
 
@@ -46,7 +45,6 @@ def _child(
 
 
 def _client() -> OnyxSalesforce:
-    # __init__ logs in, and the methods under test only need safe_query
     return OnyxSalesforce.__new__(OnyxSalesforce)
 
 
@@ -129,7 +127,6 @@ class TestGetObjectByIdQueries:
 
 
 class TestChildQueryPlanning:
-    # 1000 fields need three chunks, 400 need two, so both have pinned rounds
     _RELATIONSHIPS = {
         "Opportunities": _child(_wide_fields(1000, "Opp") | {ID_FIELD}),
         "Contacts": _child({ID_FIELD, "Email"}),
@@ -203,11 +200,8 @@ class TestChildQueryPlanning:
                 f"ORDER BY {CREATED_FIELD} DESC NULLS LAST, "
                 f"{ID_FIELD} DESC NULLS LAST LIMIT 10",
             ),
-            # queryable but unsortable date fields never reach ORDER BY
             ({ID_FIELD, "Name"}, f"ORDER BY {ID_FIELD} DESC NULLS LAST LIMIT 10"),
-            # nor does an unsortable Id, even as the tiebreaker
             ({CREATED_FIELD}, f"ORDER BY {CREATED_FIELD} DESC NULLS LAST LIMIT 10"),
-            # an object that sorts by nothing gets the window unordered
             ({"Name"}, "LIMIT 10"),
             (set(), "LIMIT 10"),
         ],

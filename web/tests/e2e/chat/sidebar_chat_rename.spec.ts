@@ -46,7 +46,6 @@ test.describe("Sidebar chat rename", () => {
     await expect(sidebar.chatRow(NEW_NAME).root).toBeVisible();
     await expect(row.renameInput).toBeHidden();
 
-    // The new name survives a reload.
     await sidebar.goto();
     await expect(sidebar.chatRow(NEW_NAME).root).toBeVisible();
   });

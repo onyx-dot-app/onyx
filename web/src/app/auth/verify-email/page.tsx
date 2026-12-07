@@ -6,9 +6,6 @@ import Verify from "./Verify";
 import { User } from "@/lib/types";
 
 export default async function Page() {
-  // catch cases where the backend is completely unreachable here
-  // without try / catch, will just raise an exception and the page
-  // will not render
   let authTypeMetadata: AuthTypeMetadata | null = null;
   let currentUser: User | null = null;
   try {

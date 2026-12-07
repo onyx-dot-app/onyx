@@ -24,8 +24,6 @@ def test_initialize_litellm_runs_once() -> None:
     from onyx.llm.litellm_singleton import config
 
     with patch.object(config, "configure_litellm_settings") as configure:
-        # Importing the package already initialized litellm. Reset so this
-        # covers the first call and the second one, not just the second.
         config._initialized = False
         try:
             config.initialize_litellm()

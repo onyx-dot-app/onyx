@@ -21,7 +21,6 @@ from uuid import UUID
 
 import aiohttp
 
-# Configure logging
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
@@ -143,7 +142,7 @@ class ChatLoadTester:
                         session, chat_session_id, message, parent_message_id
                     )
                     self.metrics.append(metrics)
-                    parent_message_id = metrics.total_tokens  # Simplified for example
+                    parent_message_id = metrics.total_tokens
 
             except Exception as e:
                 logger.error("Error in chat session: %s", e)

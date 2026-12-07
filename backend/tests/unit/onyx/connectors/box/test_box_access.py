@@ -272,8 +272,6 @@ def test_perm_sync_traversal_inherits_ancestor_collaborations() -> None:
 
     plain_access = by_id["box-file-2"].external_access
     assert plain_access is not None
-    # folder owner + root collab (inherited) + sub collab, but NOT the
-    # file-level collab that belongs to shared.txt only
     assert plain_access.external_user_emails == {
         "owner@example.com",
         "root-viewer@example.com",
@@ -290,7 +288,6 @@ def test_perm_sync_traversal_inherits_ancestor_collaborations() -> None:
         "file-viewer@example.com",
     }
 
-    # file-level collaborations were fetched only for the file that has them
     assert fake_client.list_collaborations.file_collaboration_calls == ["1"]
 
 

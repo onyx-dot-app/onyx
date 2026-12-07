@@ -58,7 +58,6 @@ const TAGS = {
   invalid: { icon: SvgXOctagon, color: "error", labelKey: "invalid" },
   indexing: { icon: IconLoader, color: "info", labelKey: "indexing" },
   canceled: { icon: SvgXCircle, color: "default", labelKey: "canceled" },
-  // Resumes on its own, so it reads neutral rather than as indexed.
   interrupted: { icon: SvgXCircle, color: "default", labelKey: "interrupted" },
   indexed: { icon: SvgCheckCircle, color: "success", labelKey: "indexed" },
   backfilling: { icon: IconLoader, color: "info", labelKey: "backfilling" },
@@ -91,12 +90,10 @@ export function ccPairStatusTag(
 ): StatusTag {
   if (status === ConnectorCredentialPairStatus.DELETING) return TAGS.deleting;
   if (status === ConnectorCredentialPairStatus.PAUSED) return TAGS.paused;
-  // Repeated failures read "Failed", the same tag as the pair's row on the status page.
   if (inRepeatedErrorState && lastAttemptStatus !== "in_progress") {
     return TAGS.failed;
   }
   if (status === ConnectorCredentialPairStatus.INVALID) return TAGS.invalid;
-  // A pair stays scheduled or initial indexing after its first run fails, and the status page reads it failed.
   if (lastAttemptStatus === "failed") return TAGS.failed;
   if (status === ConnectorCredentialPairStatus.SCHEDULED) return TAGS.scheduled;
   if (status === ConnectorCredentialPairStatus.INITIAL_INDEXING) {
@@ -216,7 +213,6 @@ export function attemptStatusTag(
     case "in_progress":
       return LIVE_TAGS[work];
     case "success":
-    // Shares the success tag: the warning count beside it carries the document errors.
     case "completed_with_errors":
       return DONE_TAGS[work];
     case "failed":

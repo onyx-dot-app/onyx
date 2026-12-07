@@ -47,7 +47,6 @@ function TrueFoundryModalInternals({
   const t = useTranslations("admin.languageModels.modals");
   const formikProps = useFormikContext<TrueFoundryModalValues>();
 
-  // The listing is scoped to the token, so both fields are needed to fetch.
   const canFetch =
     !!formikProps.values.api_base && !!formikProps.values.api_key;
 

@@ -37,7 +37,7 @@ def _response(
     elif body is not None:
         resp._content = json.dumps(body).encode()
     else:
-        resp._content = b""  # empty 2xx body -> JSONDecodeError on .json()
+        resp._content = b""
     resp.headers["Content-Type"] = "application/json"
     return resp
 

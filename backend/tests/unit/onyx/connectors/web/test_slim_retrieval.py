@@ -52,7 +52,7 @@ def _make_playwright_context_mock(url_to_html: dict[str, str]) -> MagicMock:
             page.url = url
             response = MagicMock()
             response.status = 200
-            response.header_value.return_value = None  # no cf-ray
+            response.header_value.return_value = None
             return response
 
         def _content(_expression: str, _limit: int) -> str:
@@ -257,8 +257,6 @@ def test_403_applies_5s_wait(
         web_connector_type=WEB_CONNECTOR_VALID_SETTINGS.SINGLE.value,
     )
 
-    # All retries return 403 so no docs are found — that's expected here.
-    # We only care that the 5s wait fired.
     try:
         list(connector.retrieve_all_slim_docs())
     except RuntimeError:

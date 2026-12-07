@@ -21,7 +21,6 @@ _TEMPLATE = "templates/craft-fc-host-agent.yaml"
 _CONFIGMAP_TEMPLATE = "templates/configmap.yaml"
 _PROXY_POLICY_TEMPLATE = "templates/sandbox-proxy/networkpolicy.yaml"
 _PREFLIGHT_TEMPLATE = "templates/craft-fc-preflight.yaml"
-# The default sandbox node selector and toleration (values.yaml sandboxPod).
 _SANDBOX_NODE_SELECTOR = {"onyx.app/workload": "sandbox"}
 _SANDBOX_TOLERATION = {
     "key": "workload",
@@ -29,14 +28,12 @@ _SANDBOX_TOLERATION = {
     "value": "sandbox",
     "effect": "NoSchedule",
 }
-# Terraform puts this taint on Firecracker nodes; kubelet does not count VM memory.
 _KVM_TOLERATION = {
     "key": "onyx.app/kvm",
     "operator": "Equal",
     "value": "true",
     "effect": "NoSchedule",
 }
-# The pods that call the agents get the mTLS client certificate.
 _CLIENT_TEMPLATES = [
     "templates/api-deployment.yaml",
     "templates/celery-worker-heavy.yaml",
@@ -67,7 +64,6 @@ def _render(extra_args: list[str], template: str = _TEMPLATE) -> list[dict[str, 
     """Rendered documents, or [] when the template renders nothing."""
     result = render_chart([*extra_args, "--show-only", template])
     if result.returncode != 0:
-        # --show-only on an empty template is a helm error, not empty output.
         if "could not find template" in result.stderr:
             return []
         if "missing in charts/" in result.stderr:
@@ -129,18 +125,14 @@ def test_agent_pod_spec() -> None:
     env = {e["name"]: e for e in container["env"]}
 
     assert daemonset["metadata"]["namespace"] == _AGENT_NS
-    # The sandbox nodes that Terraform marked for Firecracker, never the
-    # sandbox RuntimeClass.
     assert spec["nodeSelector"] == {**_SANDBOX_NODE_SELECTOR, "onyx.app/kvm": "true"}
     assert spec["tolerations"] == [_SANDBOX_TOLERATION, _KVM_TOLERATION]
     assert "runtimeClassName" not in spec
     assert spec["hostPID"] is True
-    # The drain watch reads the Node: the token of the agent's own account.
     assert spec["automountServiceAccountToken"] is True
     assert spec["serviceAccountName"] == "onyx-craft-fc-host-agent"
     assert container["securityContext"]["privileged"] is True
     assert container["image"] == "onyxdotapp/craft-fc-host-agent:0.1.0"
-    # Host cgroup namespace, so the agent can check VM cgroups on re-adopt.
     assert container["command"] == [
         "nsenter",
         "--target=1",
@@ -150,7 +142,6 @@ def test_agent_pod_spec() -> None:
     ]
     assert container["resources"]["requests"] == {"cpu": "250m", "memory": "256Mi"}
 
-    # The jailer runs in the host mount namespace: same path on both sides.
     assert mounts["data"]["mountPath"] == "/var/lib/craft-fc"
     assert volumes["data"]["hostPath"] == {
         "path": "/var/lib/craft-fc",
@@ -176,10 +167,8 @@ def test_agent_pod_spec() -> None:
     assert "--slice-memory-percent=85" in args
     assert "--starting-mem-divisor=2" in args
     assert not [a for a in args if a.startswith("--client-allowed-sans")]
-    # The agent joins $POD_IP and the listen port itself (it brackets IPv6).
     assert not [a for a in args if a.startswith("--advertise-address")]
     assert env["POD_IP"]["valueFrom"]["fieldRef"]["fieldPath"] == "status.podIP"
-    # The relays reach sandbox-proxy only on its mTLS relay port.
     assert "--egress-proxy=onyx-sandbox-proxy.onyx.svc.cluster.local:8443" in args
     assert "--egress-proxy-tls-ca=/etc/craft-fc/relay-tls/ca.crt" in args
     assert (
@@ -189,7 +178,6 @@ def test_agent_pod_spec() -> None:
     assert any(a.startswith("--api-server-url=http") for a in args)
     assert env["NODE_NAME"]["valueFrom"]["fieldRef"]["fieldPath"] == "spec.nodeName"
     assert "--watch-node-drain" in args
-    # The cluster autoscaler taints a node it removes and does not cordon it.
     assert (
         "--drain-taints=node.kubernetes.io/unschedulable,ToBeDeletedByClusterAutoscaler"
         in args
@@ -325,7 +313,6 @@ def test_scale_down_guard_without_drain_watch_can_read_nodes() -> None:
         "args"
     ]
 
-    # The guard reads the Node before it patches it.
     assert set(_cluster_rbac(docs)) == {"node-read", "node-annotate"}
     assert "--scale-down-guard" in args
     assert not [a for a in args if "drain" in a]
@@ -388,7 +375,6 @@ def test_egress_ca_is_read_from_the_sandbox_proxy_configmap() -> None:
         "args"
     ]
 
-    # sandbox-proxy writes the public CA into SANDBOX_NAMESPACE.
     assert role["metadata"]["namespace"] == "onyx-sandboxes"
     assert role["rules"] == [
         {
@@ -467,7 +453,6 @@ def test_rootfs_image_copies_the_drive_into_the_rootfs_dir() -> None:
 
     assert [c["name"] for c in init] == ["rootfs"]
     assert init[0]["image"] == "onyxdotapp/craft-fc-artifacts:rootfs-0.1.0"
-    # The image's entrypoint is its install script; the argument is the target.
     assert "command" not in init[0]
     assert init[0]["args"] == ["/data/craft-fc/rootfs"]
     assert init[0]["volumeMounts"] == [{"name": "data", "mountPath": "/data/craft-fc"}]
@@ -600,8 +585,6 @@ def test_agent_pods_reach_the_proxy_relay_port() -> None:
         "metadata"
     ]["labels"]
 
-    # Pod sandboxes keep the plain port. Agent pods get the mTLS port, and
-    # the plain port stays open to agents that have not rolled yet.
     assert plain["from"][0] == {"namespaceSelector": _ns_selector("onyx-sandboxes")}
     assert plain["from"][1]["namespaceSelector"] == _ns_selector(_AGENT_NS)
     assert plain["ports"] == [{"protocol": "TCP", "port": 8080}]
@@ -834,7 +817,6 @@ def test_agent_and_preflight_tolerate_the_kvm_taint() -> None:
 
     assert _KVM_TOLERATION in agent["tolerations"]
     assert _KVM_TOLERATION in preflight["tolerations"]
-    # The preflight checks only the Firecracker nodes, not a pod sandbox group.
     assert preflight["nodeSelector"] == {
         "onyx.app/workload": "sandbox",
         "onyx.app/kvm": "true",
@@ -848,7 +830,6 @@ def test_agent_kvm_toleration_is_not_doubled() -> None:
         f"craft.hostAgent.tolerations=[{json.dumps(_KVM_TOLERATION)}]",
     ]
     assert _daemonset_spec(args, _TEMPLATE)["tolerations"] == [_KVM_TOLERATION]
-    # An explicit agent list still gets the KVM toleration.
     custom = {"key": "dedicated", "operator": "Equal", "value": "fc"}
     custom_args = [
         *_FIRECRACKER,
@@ -859,7 +840,6 @@ def test_agent_kvm_toleration_is_not_doubled() -> None:
         custom,
         _KVM_TOLERATION,
     ]
-    # A KVM-key toleration with another effect does not cover NoSchedule.
     no_execute = {"key": "onyx.app/kvm", "operator": "Exists", "effect": "NoExecute"}
     no_execute_args = [
         *_FIRECRACKER,

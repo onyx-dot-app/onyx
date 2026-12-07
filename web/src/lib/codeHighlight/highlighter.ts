@@ -1,7 +1,3 @@
-// Adapted from T3 Code (MIT, github.com/pingdotgg/t3code).
-// Heavy module: import it only with import() (see `useCodeHighlighter`), so
-// Shiki stays out of the first-load bundle.
-
 import {
   createHighlighterCore,
   stringifyTokenStyle,
@@ -54,8 +50,6 @@ function isBundledLanguage(language: string): language is BundledLanguage {
   return Object.hasOwn(bundledLanguages, language);
 }
 
-// Fence tags, file extensions and linguist names that Shiki knows under
-// another name.
 const LANGUAGE_ALIASES = new Map<string, BundledLanguage>([
   ["gitignore", "ini"],
   ["dos", "bat"],
@@ -98,7 +92,6 @@ const LANGUAGE_ALIASES = new Map<string, BundledLanguage>([
   ["gradle", "groovy"],
   ["vbscript", "vb"],
   ["vbs", "vb"],
-  // Linguist language names (see `lib/languages.ts`).
   ["1c enterprise", "bsl"],
   ["actionscript", "actionscript-3"],
   ["alpine abuild", "shellscript"],

@@ -54,7 +54,6 @@ logger = setup_logger()
 
 _SLIM_DOC_SYNC_LABEL = "canvas_retrieve_all_slim_docs_perm_sync"
 _ACTIVE_ENROLLMENT_STATES = {"active", "invited"}
-# Matches the ids the crawl writes: canvas-<page|assignment|announcement>-<course id>-<object id>
 _DOC_ID_PATTERN = re.compile(r"^canvas-(page|assignment|announcement)-(\d+)-(\d+)$")
 
 
@@ -191,7 +190,6 @@ def _listing_exclusion_reason(
     if stage != CanvasStage.ANNOUNCEMENTS:
         return None
 
-    # Mirrors `active_only=true`: published and not scheduled for later.
     if not payload.get("is_announcement"):
         return "discussion topic is not an announcement"
     delayed_post_at = payload.get("delayed_post_at")
@@ -384,7 +382,6 @@ class CanvasConnector(
     SlimConnectorWithPermSync,
     Resolver,
 ):
-    # The slim listings of pages and assignments ignore `start`.
     slim_listing_honors_indexing_start = False
 
     def __init__(
@@ -516,7 +513,6 @@ class CanvasConnector(
             text_parts.append(body_text)
 
         doc_updated_at = _parse_canvas_dt(page.updated_at) if page.updated_at else None
-        # NOTE: doc_created_at population not yet verified against live data
         doc_created_at = _parse_canvas_dt(page.created_at) if page.created_at else None
 
         document = self._build_document(
@@ -548,7 +544,6 @@ class CanvasConnector(
         doc_updated_at = (
             _parse_canvas_dt(assignment.updated_at) if assignment.updated_at else None
         )
-        # NOTE: doc_created_at population not yet verified against live data
         doc_created_at = (
             _parse_canvas_dt(assignment.created_at) if assignment.created_at else None
         )
@@ -579,7 +574,6 @@ class CanvasConnector(
         doc_updated_at = (
             _parse_canvas_dt(announcement.posted_at) if announcement.posted_at else None
         )
-        # NOTE: doc_created_at population not yet verified against live data
         doc_created_at = (
             _parse_canvas_dt(announcement.created_at)
             if announcement.created_at
@@ -631,11 +625,8 @@ class CanvasConnector(
         caller (_load_from_checkpoint).
         """
         if next_url:
-            # Resuming mid-pagination: the next_url from Canvas's
-            # Link header already contains endpoint + query params.
             response, result_next_url = self.canvas_client.get(full_url=next_url)
         else:
-            # First request for this stage: build from endpoint + params.
             response, result_next_url = self.canvas_client.get(
                 endpoint=endpoint, params=params
             )
@@ -665,14 +656,10 @@ class CanvasConnector(
                     page = CanvasPage.from_api(item, course_id=course_id)
                     if not page.updated_at:
                         continue
-                    # Pages are sorted by updated_at desc — once we see
-                    # an item at or before `start`, all remaining items
-                    # on this and subsequent pages are older too.
                     if not _in_time_window(page.updated_at, start, end):
                         if _parse_canvas_dt(page.updated_at).timestamp() <= start:
                             early_exit = True
                             break
-                        # ts > end: page is newer than our window, skip it
                         continue
                     results.append(self._item_to_document(page, include_permissions))
 
@@ -778,23 +765,18 @@ class CanvasConnector(
         """Shared implementation for load_from_checkpoint and load_from_checkpoint_with_perm_sync."""
         new_checkpoint = checkpoint.model_copy(deep=True)
 
-        # First call: materialize the list of course IDs.
-        # On failure, let the exception propagate so the framework fails the
-        # attempt cleanly. Swallowing errors here would leave the checkpoint
-        # state unchanged and cause an infinite retry loop.
         if not new_checkpoint.course_ids:
             try:
                 courses = self._list_courses()
             except OnyxError as e:
                 if e.status_code in (401, 403):
-                    _handle_canvas_api_error(e)  # NoReturn — always raises
+                    _handle_canvas_api_error(e)
                 raise
             new_checkpoint.course_ids = [c.id for c in courses]
             logger.info("Found %s Canvas courses to process", len(courses))
             new_checkpoint.has_more = len(new_checkpoint.course_ids) > 0
             return new_checkpoint
 
-        # All courses done.
         if new_checkpoint.current_course_index >= len(new_checkpoint.course_ids):
             new_checkpoint.has_more = False
             return new_checkpoint
@@ -808,15 +790,9 @@ class CanvasConnector(
                 f"Valid stages: {[s.value for s in CanvasStage]}"
             ) from e
 
-        # Build endpoint + params from the static template.
         config = _STAGE_CONFIG[stage]
         endpoint = config["endpoint"].format(course_id=course_id)
         params = _format_stage_params(config["params"], course_id)
-        # Only the announcements API supports server-side date filtering
-        # (start_date/end_date). Pages support server-side sorting
-        # (sort=updated_at desc) enabling early exit, but not date
-        # filtering. Assignments support neither. Both are filtered
-        # client-side via _in_time_window after fetching.
         if stage == CanvasStage.ANNOUNCEMENTS:
             params["start_date"] = _unix_to_canvas_time(start)
             params["end_date"] = _unix_to_canvas_time(end)
@@ -835,11 +811,8 @@ class CanvasConnector(
             if not is_api_error:
                 raise
             if oe.status_code in (401, 403):
-                _handle_canvas_api_error(oe)  # NoReturn — always raises
+                _handle_canvas_api_error(oe)
 
-            # 404 means the course itself is gone or inaccessible. The
-            # other stages on this course will hit the same 404, so skip
-            # the whole course rather than burning API calls on each stage.
             if oe.status_code == 404:
                 logger.warning(
                     "Canvas course %s not found while fetching %s (HTTP 404). Skipping course.",
@@ -876,7 +849,6 @@ class CanvasConnector(
             )
             return new_checkpoint
         except Exception as e:
-            # Unknown error — skip the stage and try to continue.
             logger.warning(
                 "Failed to fetch %s for course %s: %s. Skipping remainder of this stage.",
                 stage,
@@ -898,23 +870,18 @@ class CanvasConnector(
             )
             return new_checkpoint
 
-        # Process fetched items
         results, early_exit = self._process_items(
             response, stage, course_id, start, end, include_permissions
         )
         for result in results:
             yield result
 
-        # If we hit an item older than our window (pages sorted desc),
-        # skip remaining pagination and advance to the next stage.
         if early_exit:
             result_next_url = None
 
-        # If there are more pages, save the cursor and return
         if result_next_url:
             new_checkpoint.next_url = result_next_url
         else:
-            # Stage complete — advance to next stage (or next course if last).
             new_checkpoint.advance_stage()
 
         new_checkpoint.has_more = new_checkpoint.current_course_index < len(
@@ -995,7 +962,7 @@ class CanvasConnector(
             raise
         except OnyxError as e:
             if e.status_code == 401:
-                _handle_canvas_api_error(e)  # NoReturn — always raises
+                _handle_canvas_api_error(e)
 
     @override
     def reindex(
@@ -1005,7 +972,6 @@ class CanvasConnector(
     ) -> Generator[Document | ConnectorFailure | HierarchyNode, None, None]:
         targets: list[tuple[str, CanvasStage, int, int]] = []
         for failure in errors:
-            # Entity failures name a whole course or stage, not a document.
             if failure.failed_document is None:
                 continue
             doc_id = failure.failed_document.document_id
@@ -1035,7 +1001,7 @@ class CanvasConnector(
             course_ids = {course.id for course in self._list_courses()}
         except OnyxError as e:
             if e.status_code in (401, 403):
-                _handle_canvas_api_error(e)  # NoReturn — always raises
+                _handle_canvas_api_error(e)
             raise
 
         for doc_id, stage, course_id, item_id in targets:
@@ -1053,8 +1019,6 @@ class CanvasConnector(
             except CanvasUnsafeUrlError:
                 raise
             except OnyxError as e:
-                # Canvas also answers 401/403 for one item the user may not
-                # read, so only a rejected token stops the whole run.
                 if e.status_code in (401, 403):
                     self._raise_if_token_rejected()
                 yield ConnectorFailure(

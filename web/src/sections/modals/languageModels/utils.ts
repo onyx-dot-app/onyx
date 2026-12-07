@@ -21,8 +21,6 @@ export type LlmModalsTranslator = ReturnType<
   typeof useTranslations<"admin.languageModels.modals">
 >;
 
-// ─── modelsForPurpose ──────────────────────────────────────────────────────
-
 function isVoiceModel(model: ModelConfiguration): boolean {
   return model.supports_stt === true || model.supports_tts === true;
 }
@@ -67,8 +65,6 @@ export function modelsForPurpose<T extends ModelConfiguration>(
   }
 }
 
-// ─── useInitialValues ─────────────────────────────────────────────────────
-
 /** Builds the merged model list from existing + well-known, deduped by name,
  *  keeping the models of the row's section. */
 function buildModelConfigurations(
@@ -81,13 +77,9 @@ function buildModelConfigurations(
 
   const modelMap = new Map<string, ModelConfiguration>();
   wellKnownModels.forEach((m) => modelMap.set(m.name, m));
-  // A decision row's saved model without the decision flag (from a shared
-  // chat connection) leaves the catalog's decision model in place.
   existingModels
     .filter((m) => purpose !== "decision" || m.supports_decisions)
     .forEach((m) => modelMap.set(m.name, m));
-  // A decision row stores only its selected models, so its saved ones are
-  // the selected ones.
   const savedDecisionModels = new Set(
     existingModels.filter((m) => m.supports_decisions).map((m) => m.name)
   );
@@ -123,7 +115,6 @@ export function useInitialValues(
   return {
     id: existingLlmProvider?.id,
     provider: existingLlmProvider?.provider ?? providerName,
-    // Editing keeps the saved name; a new onboarding provider takes the type.
     name:
       existingLlmProvider?.name ?? (isOnboarding ? providerName : undefined),
     api_key: existingLlmProvider?.api_key ?? undefined,
@@ -136,8 +127,6 @@ export function useInitialValues(
     test_model_name: testModelName,
   };
 }
-
-// ─── buildValidationSchema ────────────────────────────────────────────────
 
 interface ValidationSchemaOptions {
   apiKey?: boolean;
@@ -184,7 +173,6 @@ export function buildValidationSchema(
     is_auto_mode: Yup.boolean().required(),
     groups: Yup.array().of(Yup.number()),
     personas: Yup.array().of(Yup.number()),
-    // A provider kept only for image models has no chat model to test with.
     test_model_name: Yup.string().when("model_configurations", {
       is: (models: ModelConfiguration[] | undefined) =>
         (models ?? []).some((m) => m.is_visible),
@@ -193,8 +181,6 @@ export function buildValidationSchema(
     ...providerFields,
   });
 }
-
-// ─── Form value types ─────────────────────────────────────────────────────
 
 /** Base form values that all provider forms share. */
 export interface BaseLLMFormValues {
@@ -267,8 +253,6 @@ export function clampModelSettings<
   };
 }
 
-// ─── mergeFetchedModelConfigurations ──────────────────────────────────────
-
 /**
  * Merges a freshly-fetched model list with the current form state so that
  * refreshing the model list does not clobber the user's selections. Call it
@@ -288,14 +272,12 @@ export function mergeFetchedModelConfigurations(
   existing: ModelConfiguration[],
   purpose: LLMProviderPurpose = "chat"
 ): ModelConfiguration[] {
-  // Discovery lists the models of every section; a form keeps its own.
   const sectionModels = modelsForPurpose(fetched, purpose);
   if (existing.length === 0) return sectionModels.map(clampModelSettings);
   const priorByName = new Map(existing.map((m) => [m.name, m]));
   return sectionModels.map((model) => {
     const prior = priorByName.get(model.name);
     if (!prior) return clampModelSettings({ ...model, is_visible: false });
-    // Unsaved edits live only in form state, so a refetch has to carry them.
     return clampModelSettings({
       ...model,
       is_visible: prior.is_visible,
@@ -320,8 +302,6 @@ export function withFetchedModels<
     ),
   });
 }
-
-// ─── Misc ─────────────────────────────────────────────────────────────────
 
 export type TestApiKeyResult =
   | { ok: true }

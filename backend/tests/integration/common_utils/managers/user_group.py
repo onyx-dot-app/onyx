@@ -115,9 +115,6 @@ class UserGroupManager:
             user_group.id, user_performing_action, include_non_toggleable
         )
 
-    # *_by_id variants: SCIM tests hold only the group id the SCIM API returns, and
-    # default-group tests hold the API model from get_default.
-
     @staticmethod
     def get_permissions_by_id(
         user_group_id: int | str,

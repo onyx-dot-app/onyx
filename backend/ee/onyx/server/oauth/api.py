@@ -51,11 +51,9 @@ def prepare_authorization_request(
 
     _assert_site_relative_redirect(redirect_on_success)
 
-    # create random oauth state param for security and to retrieve user data later
     oauth_uuid = uuid.uuid4()
     oauth_uuid_str = str(oauth_uuid)
 
-    # urlsafe b64 encode the uuid for the oauth url
     oauth_state = (
         base64.urlsafe_b64encode(oauth_uuid.bytes).rstrip(b"=").decode("utf-8")
     )
@@ -103,8 +101,6 @@ def prepare_authorization_request(
 
     cache = get_cache_backend(tenant_id=tenant_id)
 
-    # store important session state to retrieve when the user is redirected back
-    # 10 min is the max we want an oauth flow to be valid
     cache.set(f"da_oauth:{oauth_uuid_str}", session, ex=600)
 
     return JSONResponse(content={"url": oauth_url})

@@ -105,7 +105,6 @@ def test_capture_upload_and_restore_round_trip(node: Node) -> None:
     assert upload.http_status == 200
     assert node.agent.upload_headers == [{"Content-Length": str(capture.size_bytes)}]
 
-    # The restore replaces the attachments root: a later file goes away.
     node.daemon.write_file(session_id=SESSION, path="attachments/new.txt", data=b"n")
     restored = node.host.restore_session(
         node.vm,
@@ -187,7 +186,7 @@ def _bundle(n_bytes: int) -> bytes:
 
 
 def test_put_managed_image_then_swap(node: Node) -> None:
-    bundle = _bundle(3 << 20)  # several upload chunks
+    bundle = _bundle(3 << 20)
 
     put = node.host.put_managed_image(bundle)
     assert put.built
@@ -218,17 +217,14 @@ def test_put_managed_image_then_swap(node: Node) -> None:
         image_id=put.image.image_id, targets=[node.vm], mount="spaces"
     )
     assert spaces.ok
-    # An empty mount is skills.
     [default] = node.host.swap_managed(
         image_id=put.image.image_id, targets=[node.vm], mount=""
     )
     assert default.ok
     node.agent.swap_mounts.pop()
-    # Each mount has its own slots: the first spaces swap goes to B.
     assert spaces.active is ManagedSlot.B
     assert node.agent.swap_mounts == ["skills", "spaces"]
 
-    # A template without the mount (or an older agent): not sent.
     node.agent.templates[0].ClearField("managed_mounts")
     [refused] = node.host.swap_managed(
         image_id=put.image.image_id, targets=[node.vm], mount="spaces"

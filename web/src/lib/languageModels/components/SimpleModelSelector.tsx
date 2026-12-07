@@ -213,8 +213,6 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
 }: SimpleModelSelectorProps<Nullable>) {
   const t = useTranslations("common.modelSelectors");
   const providerNames = useProviderNames();
-  // Every pick runs through one pending action: while a save is in flight
-  // the select is disabled, whatever the caller passes as `disabled`.
   const pick = usePendingAction((save: () => void | Promise<void>) => save());
   const decisionTitle = decisionSection?.title;
   const decisionProviders = decisionSection?.providers;
@@ -233,8 +231,6 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
         : [],
     [decisionProviders, providerNames]
   );
-  // Under a decision section, a lone provider keeps its header so its rows
-  // are not read as part of that section.
   const hasDecisionRows = decisionRows.length > 0;
   const models = useMemo(
     () =>
@@ -255,7 +251,6 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
     const autoValue = autoOption
       ? toSelectValue(autoOption.modelConfigurationId)
       : undefined;
-    // The router's own row is hidden below, so Auto keeps its search terms.
     const routerRow = autoValue
       ? models
           .flatMap((option) =>
@@ -276,7 +271,6 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
           },
         ]
       : [];
-    // The router is offered as Auto, not under its own name.
     const shownModels: SelectOptions = autoValue
       ? models.flatMap((option): SelectOptions => {
           if (!("options" in option)) {
@@ -291,8 +285,6 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
         ? [...autoRows, ...wrapLoose(shownModels)]
         : shownModels;
     }
-    // Loose model rows go under an untitled divider, so a line always
-    // separates them from the rows above.
     const looseModels = shownModels.filter(
       (option): option is SelectOption => !("options" in option)
     );
@@ -326,8 +318,6 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
     fallbackRow,
   ]);
 
-  // Server search only when nothing loaded matches. The query is remembered
-  // so a merged page, which changes `modelPaging`, does not re-run it.
   const [query, setQuery] = useState("");
   const trimmedQuery = query.trim();
   const currentQueryRef = useRef("");
@@ -335,8 +325,6 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
   useEffect(() => {
     currentQueryRef.current = trimmedQuery;
     if (trimmedQuery === "") {
-      // A cleared or closed search forgets its server query, so the next
-      // one runs even after a listing refresh dropped the merged matches.
       lastServerSearchRef.current = "";
       return;
     }
@@ -348,7 +336,6 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
       modelPaging
         .search(trimmedQuery)
         .then((searched) => {
-          // A search that lands after its query was cleared is not remembered.
           if (searched && currentQueryRef.current === trimmedQuery) {
             lastServerSearchRef.current = trimmedQuery;
           }
@@ -358,8 +345,6 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
     return () => clearTimeout(handle);
   }, [modelPaging, trimmedQuery, models]);
 
-  // Which provider each row belongs to, so scrolling pages the providers
-  // whose rows are on show rather than one hidden behind a folded group.
   const providerIdByValue = useMemo(() => {
     const byValue = new Map<string, number>();
     for (const provider of providers) {
@@ -370,8 +355,6 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
     return byValue;
   }, [providers]);
 
-  // The end of the list pages the next window: of the current server
-  // search's matches while searching, of a shown truncated provider otherwise.
   const loadNextWindow = useCallback(
     (shown: SelectOption[]) => {
       if (!modelPaging || modelPaging.isLoading) return;
@@ -390,8 +373,6 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
           shown.flatMap((option) => providerIdByValue.get(option.value) ?? [])
         ),
       ];
-      // A caller's filter can hide every loaded model of a provider that has
-      // more pages, so with no shown provider left to page, page any.
       modelPaging
         .loadMore(shownProviderIds)
         .then((loaded) => (loaded ? undefined : modelPaging.loadMore()))
@@ -400,9 +381,6 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
     [modelPaging, trimmedQuery, providerIdByValue]
   );
 
-  // Disabled by its caller, or with no row to offer, the select shows the
-  // placeholder rather than a value or the Global Default row. A pending
-  // save keeps showing the value it saves.
   const showPlaceholder =
     disabled ||
     (models.length === 0 && decisionRows.length === 0 && !autoOption);
@@ -412,8 +390,6 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
       ? DECISION_SELECT_PREFIX + value
       : toSelectValue(value);
 
-  // The Global Default row is what null shows as; otherwise a non-nullable
-  // field's own value is its floor. Either way a re-pick is a no-op.
   const defaultOption = showPlaceholder
     ? undefined
     : globalDefault
@@ -424,7 +400,6 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
 
   return (
     <InputSingleSelect
-      // Provider lists run long: the list always carries a search field.
       search
       value={selectValue}
       defaultOption={defaultOption}

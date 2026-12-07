@@ -183,7 +183,6 @@ function glyphFor(
   };
 }
 
-// Lists render every item's icon on each keystroke; each one is matched once.
 const ICONS = new Map<string, IconFunctionComponent>();
 
 /** The icon of a skill: a built-in keeps the plain skill icon, and a custom

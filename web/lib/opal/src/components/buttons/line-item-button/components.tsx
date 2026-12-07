@@ -22,10 +22,6 @@ import {
   handleRowKeyUp,
 } from "@opal/components/buttons/row-interaction";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 /**
  * The `ContentAction` props a row actually uses. Listed rather than spread, so
  * that everything a caller passes which is *not* here is DOM, and reaches the
@@ -144,12 +140,7 @@ type LineItemButtonProps = LineItemButtonOwnProps &
   RowContentProps &
   Omit<React.HTMLAttributes<HTMLDivElement>, "title" | "color" | "children">;
 
-// ---------------------------------------------------------------------------
-// LineItemButton
-// ---------------------------------------------------------------------------
-
 function LineItemButton({
-  // Interactive surface
   selectVariant = "select-light",
   state,
   interaction,
@@ -160,14 +151,12 @@ function LineItemButton({
   ref,
   disabled,
 
-  // Sizing
   rounding = 3,
   width = "full",
   tooltip,
   tooltipSide = "top",
   presentational,
 
-  // Content
   title,
   titleMaxLines,
   icon,
@@ -180,44 +169,16 @@ function LineItemButton({
   strikethrough,
   padding,
 
-  /*
-   * Taken out of the pass-through and defaulted here rather than written
-   * before the spread. A spread copies a key even when its value is
-   * `undefined`, so `color={condition ? "muted" : undefined}` — the obvious
-   * way to colour a row conditionally — used to overwrite the default and drop
-   * the row to `"default"`, which pins its colours and stops it responding to
-   * hover, selection or disablement. A destructuring default treats `undefined`
-   * as absent, so that call now means what it looks like.
-   */
   color = "interactive",
   titleColor,
 
-  /*
-   * Named so the row can defer to a caller's value instead of overwriting it.
-   * They would otherwise ride `rowProps` onto the container and be replaced by
-   * the button semantics spread after it — accepted by the type, then gone.
-   */
   role,
   tabIndex,
   onKeyDown,
   onKeyUp,
 
-  /*
-   * Whatever is left is DOM — labels, handlers, `data-*` — and belongs on the
-   * row. It used to go the other way, into `ContentAction`, which never
-   * spreads onto an element, so an unrecognised prop was accepted and then
-   * silently dropped.
-   */
   ...rowProps
 }: LineItemButtonProps) {
-  // The row renders as a focusable div (role="button") instead of a native
-  // <button> so interactive `rightChildren` (e.g. action buttons) don't nest
-  // a <button> inside a <button> — invalid HTML that breaks hydration. An
-  // anchor row is already focusable and already activates on Enter, so it
-  // takes the caller's values unchanged. A presentational row makes no
-  // control of its own — the primitive that owns it already carries the
-  // semantics and the keyboard handling — so the caller's values pass
-  // through untouched there too.
   const rowButtonProps: Pick<
     React.HTMLAttributes<HTMLDivElement>,
     "role" | "tabIndex" | "onKeyDown" | "onKeyUp"
@@ -261,7 +222,6 @@ function LineItemButton({
             suffix={suffix}
             badge={badge}
             rightChildren={rightChildren}
-            // Without a description, the right side centers on the title
             center={!description}
             font={font}
             strikethrough={strikethrough}

@@ -44,12 +44,9 @@ def _should_bypass_gate_for_full_fanout(
         raw = redis_client.get(key)
     except Exception:
         task_logger.exception(f"full-fanout timestamp read failed: task={task_name}")
-        # Fail open: treat as "interval elapsed" so we don't skip every
-        # tenant during a Redis hiccup.
         return True
 
     if raw is None:
-        # First invocation — bypass so the set seeds cleanly.
         elapsed = True
     else:
         try:
@@ -93,7 +90,6 @@ def cloud_beat_task_generator(
         timeout=CELERY_GENERIC_BEAT_LOCK_TIMEOUT,
     )
 
-    # these tasks should never overlap
     if not lock_beat.acquire(blocking=False):
         return None
 
@@ -104,15 +100,12 @@ def cloud_beat_task_generator(
     num_would_skip_work_gate = 0
     num_skipped_work_gate = 0
 
-    # Tenant-work-gating read path. Resolve once per invocation.
     gate_enabled = False
     gate_enforce = False
     full_fanout_cycle = False
     active_tenants: set[str] | None = None
 
     try:
-        # Gating setup is inside the try block so any exception still
-        # reaches the finally that releases the beat lock.
         if work_gated:
             try:
                 gate_enabled = OnyxRuntime.get_tenant_work_gating_enabled()
@@ -146,18 +139,11 @@ def cloud_beat_task_generator(
                         record_full_fanout_cycle(task_name)
                         redis_failed = True
 
-                # Only refresh the gauge when Redis is known-reachable —
-                # skip the ZCARD if we just failed open due to a Redis error.
                 if not redis_failed:
                     observe_active_set_size()
 
         tenant_ids = get_all_tenant_ids()
 
-        # Per-task control over whether gated tenants are included. Most periodic tasks
-        # do no useful work on gated tenants and just waste DB connections fanning out
-        # to ~10k+ inactive tenants. A small number of cleanup tasks (connector deletion,
-        # checkpoint/index attempt cleanup) need to run on gated tenants and pass
-        # `skip_gated=False` from the beat schedule.
         gated_tenants: set[str] = get_gated_tenants() if skip_gated else set()
 
         for tenant_id in tenant_ids:
@@ -170,13 +156,9 @@ def cloud_beat_task_generator(
                 lock_beat.reacquire()
                 last_lock_time = current_time
 
-            # needed in the cloud
             if IGNORED_SYNCING_TENANT_LIST and tenant_id in IGNORED_SYNCING_TENANT_LIST:
                 continue
 
-            # Tenant work gate: if the feature is on, check membership. Skip
-            # unmarked tenants when enforce=True AND we're not in a full-
-            # fanout cycle. Always log/emit the shadow counter.
             if work_gated and gate_enabled and not full_fanout_cycle:
                 would_skip = (
                     active_tenants is not None and tenant_id not in active_tenants

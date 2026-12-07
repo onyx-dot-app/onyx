@@ -14,9 +14,6 @@ from onyx.connectors.microsoft_utils.graph_errors import (
 from onyx.connectors.models import CheckRowText
 
 
-# Exchange caches app permission changes, so a freshly scoped mailbox can keep
-# answering 403 for a while. Microsoft documents the window as 30 minutes to
-# two hours.
 def _scope_remediation(permission: str) -> str:
     return (
         f"Grant the `{permission}` application permission and admin-consent it, "
@@ -55,7 +52,6 @@ GROUP_UNAVAILABLE_REMEDIATION = (
 )
 
 
-# The gateway's code when a lookup follows too many empty pages.
 EMPTY_PAGES_CODE = "EmptyPages"
 
 

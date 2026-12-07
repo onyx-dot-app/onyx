@@ -17,8 +17,6 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/gittest"
 )
 
-// fixture is an isolated environment: a git repository named onyx as the
-// working directory, and a PATH that holds only git and the fake binaries.
 type fixture struct {
 	root   string
 	binDir string
@@ -52,8 +50,6 @@ func newFixture(t *testing.T) fixture {
 	return fixture{root: root, binDir: binDir}
 }
 
-// writeScript writes an executable shell script to path. The script appends
-// its argv as one line to path+".calls" before it runs body.
 func writeScript(t *testing.T, path, body string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -65,7 +61,6 @@ func writeScript(t *testing.T, path, body string) {
 	}
 }
 
-// calls returns the recorded argv lines of the script at path.
 func calls(t *testing.T, path string) []string {
 	t.Helper()
 	data, err := os.ReadFile(path + ".calls")
@@ -78,8 +73,6 @@ func calls(t *testing.T, path string) []string {
 	return strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
 }
 
-// venvAlembic installs a fake alembic in the repository venv. The script
-// writes its working directory and POSTGRES_* values to path+".env".
 func (f fixture) venvAlembic(t *testing.T, body string) string {
 	t.Helper()
 	path := filepath.Join(f.root, ".venv", "bin", "alembic")
@@ -87,7 +80,6 @@ func (f fixture) venvAlembic(t *testing.T, body string) string {
 	return path
 }
 
-// docker installs a fake docker that runs body.
 func (f fixture) docker(t *testing.T, body string) string {
 	t.Helper()
 	path := filepath.Join(f.binDir, "docker")

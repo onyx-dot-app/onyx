@@ -206,7 +206,6 @@ type resumeRequest struct {
 	cursor   int
 }
 
-// followingClient serves resume streams in order and a fixed session status.
 type followingClient struct {
 	decidingClient
 	sent     chan models.StreamEvent
@@ -220,7 +219,6 @@ type followingClient struct {
 func (c *followingClient) ResumeChatStream(_ context.Context, _ string, streamID *int, cursor int) <-chan models.StreamEvent {
 	c.requests = append(c.requests, resumeRequest{streamID, cursor})
 	if len(c.streams) == 0 {
-		// No stream to follow: the API client reports a 404.
 		unavailable := make(chan models.StreamEvent, 1)
 		unavailable <- models.StreamUnavailableEvent{}
 		close(unavailable)
@@ -250,7 +248,6 @@ func (c *followingClient) GetChatSession(context.Context, string) (*models.ChatS
 
 const followedSession = "11111111-2222-3333-4444-555555555555"
 
-// drain delivers the events of a closed stream.
 func drain(t *testing.T, m Model) Model {
 	t.Helper()
 	for event := range m.streamCh {
@@ -260,8 +257,6 @@ func drain(t *testing.T, m Model) Model {
 	return m
 }
 
-// endStream delivers the end of the current stream and the session status
-// that the readiness check reads next.
 func endStream(t *testing.T, m Model, status models.ChatSessionStatus) (Model, tea.Cmd) {
 	t.Helper()
 	ch := m.streamCh
@@ -275,7 +270,6 @@ func TestResumeDuringPreparationFollowsTheStreamOnceItStarts(t *testing.T) {
 	started := make(chan models.StreamEvent)
 	client := &followingClient{saved: &models.ChatSessionDetailResponse{ChatSessionID: followedSession}}
 	m := NewModel(config.DefaultConfig(), client)
-	// The turn prepares: it runs, but its stream does not exist yet.
 	updated, _ := m.Update(SessionResumedMsg{Detail: client.saved, Status: models.ChatSessionStatus{IsProcessing: true}})
 	m = updated.(Model)
 	m, cmd := endStream(t, m, models.ChatSessionStatus{IsProcessing: true})
@@ -283,7 +277,6 @@ func TestResumeDuringPreparationFollowsTheStreamOnceItStarts(t *testing.T) {
 		t.Fatalf("a preparing turn must keep the readiness check: requests=%v", client.requests)
 	}
 
-	// The stream starts: the chat loads the session and follows it.
 	client.status = models.ChatSessionStatus{IsProcessing: true, CurrentStream: &models.ChatStream{StreamID: streamID}}
 	client.streams = []chan models.StreamEvent{started}
 	m, cmd = endStream(t, m, client.status)
@@ -318,7 +311,6 @@ func TestDroppedFollowContinuesFromItsCursor(t *testing.T) {
 	m = receive(t, m, first, models.MessageDeltaEvent{Content: "Filing the ticket."})
 	m = receive(t, m, first, models.StreamCursorEvent{StreamID: streamID, NextCursor: 4})
 
-	// The connection drops while the response still runs.
 	m, _ = endStream(t, m, models.ChatSessionStatus{IsProcessing: true, CurrentStream: &models.ChatStream{StreamID: streamID}})
 	if len(client.requests) != 2 || client.requests[1].streamID == nil || *client.requests[1].streamID != streamID || client.requests[1].cursor != 4 {
 		t.Fatalf("requests = %+v, want stream 7 from cursor 4", client.requests)
@@ -459,7 +451,6 @@ func TestDroppedResponseKeepsInputBlockedUntilTheSessionLoads(t *testing.T) {
 	session := followedSession
 	m.chatSessionID = &session
 	m = receive(t, m, ch, models.MessageIDEvent{ReservedAgentMessageID: streamID})
-	// The send stream drops while its response runs.
 	m, cmd := endStream(t, m, client.status)
 	if cmd == nil || !m.isStreaming {
 		t.Fatal("input was released before the session loaded again")
@@ -573,7 +564,6 @@ func TestFailedReloadKeepsTheWaitingRequest(t *testing.T) {
 			m := NewModel(config.DefaultConfig(), client)
 			updated, _ := m.Update(SessionResumedMsg{Detail: client.saved, Status: client.status})
 			m = drain(t, updated.(Model))
-			// The stream drops before its first cursor, and the reload fails.
 			m, reload := endStream(t, m, client.status)
 			client.loadErr = tc.err
 			updated, cmd := m.Update(reload())
@@ -595,7 +585,6 @@ func TestFailedReloadKeepsTheWaitingRequest(t *testing.T) {
 				t.Fatal("recovery stopped after a failed reload")
 			}
 
-			// The next readiness check reloads again, and the reload succeeds.
 			client.loadErr = nil
 			updated, reload = m.Update(ready)
 			updated, _ = updated.(Model).Update(reload())
@@ -619,7 +608,6 @@ func TestResponseStartedAfterTheStopIsFollowed(t *testing.T) {
 	m = receive(t, m, ch, models.MessageIDEvent{ReservedAgentMessageID: ended})
 	m = receive(t, m, ch, models.StopEvent{})
 
-	// The ended response still saves: wait without replaying it.
 	m, cmd := endStream(t, m, models.ChatSessionStatus{IsProcessing: true, CurrentStream: &models.ChatStream{StreamID: ended}})
 	if cmd == nil || !m.isStreaming || len(client.requests) != 0 {
 		t.Fatalf("the ended response was followed again: %+v", client.requests)
@@ -628,7 +616,6 @@ func TestResponseStartedAfterTheStopIsFollowed(t *testing.T) {
 		t.Fatal("the readiness check stopped")
 	}
 
-	// Another client starts a response.
 	client.status = models.ChatSessionStatus{IsProcessing: true, CurrentStream: &models.ChatStream{StreamID: started}}
 	updated, reload := m.Update(sessionReadyMsg{sessionID: followedSession, channel: m.streamCh, status: client.status})
 	m = updated.(Model)
@@ -662,7 +649,6 @@ func TestFailedStatusAfterAStreamIdentifiedItselfKeepsPolling(t *testing.T) {
 	updated, _ := m.handleStreamDone(StreamDoneMsg{Channel: ch})
 	m = updated.(Model)
 
-	// A retryable status failure reports no stream.
 	updated, cmd := m.Update(sessionReadyMsg{sessionID: followedSession, channel: m.streamCh, err: &api.OnyxAPIError{StatusCode: 503, Detail: "unavailable"}})
 	m = updated.(Model)
 	if cmd == nil || !m.isStreaming {
@@ -670,8 +656,6 @@ func TestFailedStatusAfterAStreamIdentifiedItselfKeepsPolling(t *testing.T) {
 	}
 }
 
-// finishingClient ends the session's running response right after the first
-// of the status and session reads.
 type finishingClient struct {
 	followingClient
 	reads int

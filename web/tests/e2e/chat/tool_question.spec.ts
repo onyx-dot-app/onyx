@@ -7,7 +7,6 @@ import {
 } from "@tests/e2e/utils/mockLlm";
 import { ToolQuestionCard } from "@tests/e2e/pages/ToolQuestionCard";
 
-// The question tool's name for the mock model.
 const QUESTION_TOOL = "request_user_input";
 
 interface AskedQuestion {
@@ -38,7 +37,6 @@ function askReply(callId: string, questions: AskedQuestion[]): MockLlmReply {
         },
       },
     ],
-    // The tool runs natively also in code mode.
     conditions: { offers: [QUESTION_TOOL] },
   };
 }
@@ -98,7 +96,6 @@ test("the user answers the agent's questions on the card and in the chat", async
   try {
     await chatPage.goto(sessionId);
 
-    // Two questions on two pages: an Other answer, then an option.
     await chatPage.inputBar.fill(`Plan the docs change. ${nonce}`);
     await chatPage.inputBar.send();
     await questions.expectPending("Which files should I change?");
@@ -109,7 +106,6 @@ test("the user answers the agent's questions on the card and in the chat", async
     await questions.expectPending("Who reads the docs?");
     await questions.expectPage(2, 2);
     await questions.choose("End users");
-    // The first page keeps its choice.
     await questions.back();
     await questions.expectOther("Scope", "Docs and the README");
     await questions.next();
@@ -119,8 +115,6 @@ test("the user answers the agent's questions on the card and in the chat", async
     );
     await questions.expectRecord("Answered 2 questions");
 
-    // A message typed in the chat answers the second question. Text sent
-    // before the reply settles would join that turn.
     await chatPage.expectLatestReplyComplete();
     await chatPage.inputBar.fill(`Now the release notes. ${nonce}`);
     await chatPage.inputBar.send();
@@ -135,7 +129,6 @@ test("the user answers the agent's questions on the card and in the chat", async
       `Now the release notes. ${nonce}`,
     ]);
 
-    // The agent read the card's answer as JSON and the message as typed.
     const requests = await getMockLlmConversationRequests(nonce);
     const results = new Map(
       requests

@@ -120,8 +120,6 @@ export interface DefinedCredentialSpec<
   formVariants?: readonly CredentialFormVariant[];
 }
 
-// A file field is uploaded on its own; the stored JSON holds its content as a
-// string.
 type FieldValueOf<TField> = TField extends { kind: "toggle" | "checkbox" }
   ? boolean
   : string;

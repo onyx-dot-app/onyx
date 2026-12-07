@@ -54,8 +54,8 @@ class TestIsIpPrivateOrReserved:
 
     def test_cloud_metadata_ips(self) -> None:
         """Test that cloud metadata service IPs are detected."""
-        assert _is_ip_private_or_reserved("169.254.169.254") is True  # AWS/GCP/Azure
-        assert _is_ip_private_or_reserved("169.254.170.2") is True  # AWS ECS
+        assert _is_ip_private_or_reserved("169.254.169.254") is True
+        assert _is_ip_private_or_reserved("169.254.170.2") is True
 
     def test_multicast(self) -> None:
         """Test that multicast addresses are detected."""
@@ -69,10 +69,10 @@ class TestIsIpPrivateOrReserved:
 
     def test_public_ips(self) -> None:
         """Test that public IP addresses are not flagged as private."""
-        assert _is_ip_private_or_reserved("8.8.8.8") is False  # Google DNS
-        assert _is_ip_private_or_reserved("1.1.1.1") is False  # Cloudflare DNS
-        assert _is_ip_private_or_reserved("104.16.0.1") is False  # Cloudflare
-        assert _is_ip_private_or_reserved("142.250.80.46") is False  # Google
+        assert _is_ip_private_or_reserved("8.8.8.8") is False
+        assert _is_ip_private_or_reserved("1.1.1.1") is False
+        assert _is_ip_private_or_reserved("104.16.0.1") is False
+        assert _is_ip_private_or_reserved("142.250.80.46") is False
 
     def test_invalid_ip(self) -> None:
         """Test that invalid IPs are treated as potentially unsafe."""
@@ -106,9 +106,7 @@ class TestValidateAndResolveUrl:
     def test_valid_http_scheme(self) -> None:
         """Test that http scheme is accepted for public URLs."""
         with patch("onyx.utils.url.socket.getaddrinfo") as mock_getaddrinfo:
-            mock_getaddrinfo.return_value = [
-                (2, 1, 6, "", ("93.184.216.34", 80))  # example.com's IP
-            ]
+            mock_getaddrinfo.return_value = [(2, 1, 6, "", ("93.184.216.34", 80))]
             ip, hostname, port = _validate_and_resolve_url("http://example.com/")
             assert ip == "93.184.216.34"
             assert hostname == "example.com"
@@ -176,11 +174,9 @@ class TestValidateAndResolveUrl:
 
     def test_url_with_port(self) -> None:
         """Test that URLs with ports are handled correctly."""
-        # Internal IP with custom port should be blocked
         with pytest.raises(SSRFException, match="internal/private IP"):
             _validate_and_resolve_url("http://127.0.0.1:8080/metrics")
 
-        # Public IP with custom port should be allowed
         with patch("onyx.utils.url.socket.getaddrinfo") as mock_getaddrinfo:
             mock_getaddrinfo.return_value = [(2, 1, 6, "", ("93.184.216.34", 8080))]
             ip, hostname, port = _validate_and_resolve_url("http://example.com:8080/")
@@ -198,8 +194,8 @@ class TestValidateAndResolveUrl:
         """Test that a hostname with mixed public/private IPs is blocked."""
         with patch("onyx.utils.url.socket.getaddrinfo") as mock_getaddrinfo:
             mock_getaddrinfo.return_value = [
-                (2, 1, 6, "", ("93.184.216.34", 80)),  # Public
-                (2, 1, 6, "", ("10.0.0.1", 80)),  # Private
+                (2, 1, 6, "", ("93.184.216.34", 80)),
+                (2, 1, 6, "", ("10.0.0.1", 80)),
             ]
             with pytest.raises(SSRFException, match="internal/private IP"):
                 _validate_and_resolve_url("http://dual-stack.example.com/")
@@ -248,11 +244,9 @@ class TestSsrfSafeGet:
 
                 response = ssrf_safe_get("http://example.com/path")
 
-                # Verify the request was made to the IP, not the hostname
                 mock_get.assert_called_once()
                 call_args = mock_get.call_args
                 assert "93.184.216.34" in call_args[0][1]
-                # Verify Host header is set
                 assert call_args[1]["headers"]["Host"] == "example.com"
                 assert response == mock_response
 
@@ -326,7 +320,6 @@ class TestSsrfSafeGetAllowPrivateNetwork:
 
             response = ssrf_safe_get("http://192.168.1.1/", allow_private_network=True)
 
-            # Request goes out to the original URL, not pinned to an IP
             mock_get.assert_called_once()
             assert mock_get.call_args[0][1] == "http://192.168.1.1/"
             assert response == mock_response
@@ -355,7 +348,6 @@ class TestSsrfSafeGetAllowPrivateNetwork:
                 )
 
                 session.request.assert_called_once()
-                # Pinned to the resolved private IP, hostname kept for Host/SNI.
                 assert session.request.call_args[0][1] == "https://10.0.0.1/docs"
                 assert (
                     session.request.call_args[1]["headers"]["Host"] == "js.jpl.nasa.gov"

@@ -216,11 +216,9 @@ def test_report_adopts_keeps_clears_and_stops_orphans(
     new_sandbox_id: NewSandboxId,
 ) -> None:
     agent = node.running.agent
-    # Placement crashed after Create: adopt the VM its reservation names.
     lost_id = new_sandbox_id()
     lost_vm = agent.add_vm(sandbox_id=str(lost_id), tenant_id=TENANT_ID, attempt=2)
     _crashed_placement(tenant_cache, lost_id, node.node_id, attempt=2)
-    # A VM with a matching record: keep it (no write, no TTL to renew).
     placed_id = new_sandbox_id()
     placed_vm = agent.add_vm(sandbox_id=str(placed_id), tenant_id=TENANT_ID, attempt=1)
     _place(
@@ -230,13 +228,10 @@ def test_report_adopts_keeps_clears_and_stops_orphans(
         node.node_id,
         generation=placed_vm.generation,
     )
-    # A record whose VM is gone: clear it (after the second List).
     gone_id = new_sandbox_id()
     _place(shared_cache, tenant_cache, gone_id, node.node_id, generation=1)
-    # A record whose VM is in the ended list: clear it.
     ended_id = new_sandbox_id()
     _place(shared_cache, tenant_cache, ended_id, node.node_id, attempt=4, generation=8)
-    # A VM of an older attempt than its record: stop it.
     stale_id = new_sandbox_id()
     stale_vm = agent.add_vm(sandbox_id=str(stale_id), tenant_id=TENANT_ID, attempt=1)
     assert write_sandbox_placement(
@@ -244,7 +239,6 @@ def test_report_adopts_keeps_clears_and_stops_orphans(
         stale_id,
         SandboxPlacement(node_id="elsewhere", attempt=2, generation=1, last_active=0),
     )
-    # A VM nothing knows: inside the grace period, so not stopped yet.
     unknown_id = new_sandbox_id()
     agent.add_vm(sandbox_id=str(unknown_id), tenant_id=TENANT_ID, attempt=1)
 
@@ -277,7 +271,6 @@ def test_report_adopts_keeps_clears_and_stops_orphans(
     assert get_sandbox_placement(tenant_cache, ended_id) is None
     assert agent.stop_calls == [(str(stale_id), 1, stale_vm.generation)]
 
-    # Idempotent: the next report changes nothing.
     body = _body(node, ended=ended)
     again = ReconcileReport(**_post(api, body, _token(node, body)).json()["report"])
     assert again.adopted == [] and again.cleared == [] and again.orphans_stopped == []
@@ -320,7 +313,6 @@ def test_bad_tokens_are_rejected_and_change_nothing(
     token = _token(node, body)
     assert _post(api, body, token).status_code == 200
     assert get_sandbox_placement(tenant_cache, lost_id) is not None
-    # A token is single use.
     assert _post(api, body, token).status_code == 401
 
 
@@ -374,7 +366,6 @@ def test_reports_for_one_node_run_one_at_a_time(
     report = NodeStateReport(node_id=node.node_id, vms=[])
     now = int(time.time())
 
-    # Another replica holds the node's lease: skip, do not wait.
     held = node_report_lease(shared_cache, node.node_id, 30)
     assert held.acquire(blocking=False)
     try:
@@ -383,7 +374,6 @@ def test_reports_for_one_node_run_one_at_a_time(
     finally:
         held.release()
 
-    # Two concurrent reports: the second finds the first one's lease.
     entered, release = threading.Event(), threading.Event()
     real_reconcile = node_report.reconcile_node
 
@@ -424,7 +414,6 @@ def test_each_accepted_report_keeps_its_node_live(
     registry.record_node_report(shared_cache, node.node_id, now - timeout - 1)
     assert registry.get_live_node(shared_cache, node.node_id, now) is None
 
-    # Recorded even when another replica holds the lease.
     held = node_report_lease(shared_cache, node.node_id, 30)
     assert held.acquire(blocking=False)
     try:
@@ -468,7 +457,6 @@ def test_missing_mtls_settings_end_the_report_with_one_error(
     assert result.reconciled is False
     errors = [r for r in caplog.records if r.levelname == "ERROR"]
     assert len(errors) == 1 and "mTLS is not configured" in errors[0].getMessage()
-    # The lease is free for the next report.
     lease = node_report_lease(shared_cache, node.node_id, 30)
     assert lease.acquire(blocking=False)
     lease.release()
@@ -515,7 +503,6 @@ def test_each_report_meters_its_live_vms(
 
     body = _body(node, vms=[vm])
     assert _post(api, body, _token(node, body)).status_code == 200
-    # The second report adds only the time since the first one.
     assert first < sandbox_seconds_delta() < first + 60
 
 
@@ -577,7 +564,6 @@ def test_a_node_that_registers_again_drops_its_old_report_time(
     registry.record_node_report(shared_cache, node.node_id, now - timeout - 1)
     address = node.running.address
 
-    # A re-registration of a live node keeps the report time.
     registry.set_node_agent_address(shared_cache, node_id=node.node_id, address=address)
     assert registry.get_live_node(shared_cache, node.node_id, now) is None
 
@@ -631,7 +617,6 @@ def test_deregister_ends_the_registration_at_once(
         n.node_id for n in registry.list_registered_nodes(shared_cache)
     ]
     assert not shared_cache.exists(registry._NODE_LAST_REPORT_PREFIX + node.node_id)
-    # Idempotent: a retry finds nothing to end.
     again = _deregister(api, node)
     assert again.status_code == 200
     assert again.json() == {"deregistered": False}
@@ -669,8 +654,6 @@ def test_deregister_keeps_a_newer_agent_on_the_node(
         address=node.running.address,
         key_id=f"{node.node_id}-2",
     )
-    # The old agent refreshes its key after the new one registered: the
-    # address still belongs to the new agent.
     register_node_signing_key(
         shared_cache,
         node_id=node.node_id,
@@ -695,7 +678,6 @@ def test_deregister_needs_the_address_owner(
     registry.set_node_agent_address(
         shared_cache, node_id=node.node_id, address=node.running.address
     )
-    # An address without an owner (an older api_server wrote it) is not ended.
     assert not registry.deregister_node(
         shared_cache, node_id=node.node_id, key_id=node.key_id
     )

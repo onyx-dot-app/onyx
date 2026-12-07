@@ -1,4 +1,3 @@
-// The graph links and form controls also work without JavaScript.
 (() => {
   const form = document.querySelector(".workspace");
   const viewport = form.querySelector(".graph-viewport");
@@ -32,7 +31,6 @@
   });
   const scrollOffsets = new Map();
 
-  // Leave room to pan in either direction, even when all nodes fit.
   const panMargin = 480;
   viewport.style.setProperty("--pan-margin", panMargin + "px");
   let lastPan = { left: 0, top: 0 };
@@ -81,7 +79,6 @@
   picker.hidden = false;
   function selectTab(tab) {
     showTab(tab);
-    // Keep copied and reloaded URLs on the same inspector tab.
     const url = new URL(location.href);
     url.hash = tab.getAttribute("aria-controls");
     history.replaceState(history.state, "", url);
@@ -111,7 +108,6 @@
   }
   window.addEventListener("hashchange", followHash);
 
-  // The viewport scrolls natively for touch, trackpads, and keyboard users.
   let zoom = 1;
   let widthFit = true;
   function setZoom(value) {
@@ -162,7 +158,6 @@
   let drag;
   viewport.addEventListener("dragstart", (event) => event.preventDefault());
   viewport.addEventListener("pointerdown", (event) => {
-    // Touch panning uses native scrolling and retains momentum.
     if (!event.isPrimary || event.pointerType === "touch" || event.button !== 0)
       return;
     drag = {
@@ -179,7 +174,6 @@
     const dy = event.clientY - drag.y;
     if (!viewport.hasPointerCapture(drag.id)) {
       if (Math.hypot(dx, dy) < 5) return;
-      // Capture only a real drag. A simple press and release still clicks the link.
       viewport.setPointerCapture(drag.id);
       viewport.classList.add("dragging");
     }

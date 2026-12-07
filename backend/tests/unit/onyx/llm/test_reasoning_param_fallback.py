@@ -68,8 +68,6 @@ def test_bad_request_without_reasoning_params_raises() -> None:
         calls.append(kwargs)
         raise _bad_request("bad prompt")
 
-    # OFF sends no reasoning kwargs and claude-sonnet-5 omits temperature,
-    # so nothing is strippable.
     with pytest.raises(BadRequestError):
         _run(_make_llm(), completion, ReasoningEffort.OFF)
     assert len(calls) == 1
@@ -111,8 +109,6 @@ def test_ladder_strips_reasoning_then_all_best_effort_kwargs() -> None:
             raise _bad_request("temperature is not supported with this model")
         return _SENTINEL
 
-    # gpt-6.1-sol sets both a reasoning kwarg and temperature, exercising the
-    # full three-attempt ladder.
     result = _run(
         _make_llm(model_name="gpt-6.1-sol", model_provider="openai"),
         completion,
@@ -135,8 +131,6 @@ def test_rejected_sampling_params_retry_without_reasoning_tier() -> None:
             raise _bad_request("temperature not supported")
         return _SENTINEL
 
-    # A non-reasoning model sends temperature but no reasoning kwargs, so the
-    # ladder has exactly one fallback step.
     result = _run(
         _make_llm(model_name="gpt-4.1", model_provider="openai"),
         completion,
@@ -156,8 +150,6 @@ def test_stream_options_rejection_is_not_retried() -> None:
         calls.append(kwargs)
         raise _bad_request("stream_options is not supported with this model")
 
-    # Only reasoning kwargs and temperature are strippable, so a 400 naming
-    # stream_options surfaces immediately.
     with pytest.raises(BadRequestError):
         _run(_make_llm(), completion, ReasoningEffort.OFF, stream=True)
     assert len(calls) == 1

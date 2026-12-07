@@ -10,7 +10,6 @@ from onyx.llm.cost import ModelPrice
 
 
 class CostOverrideRatesRequest(BaseModel):
-    # USD/Mtok; null cache → input rate. Negative rates would credit usage.
     input_cost_per_mtok: float = Field(ge=0, allow_inf_nan=False)
     output_cost_per_mtok: float = Field(ge=0, allow_inf_nan=False)
     cache_read_cost_per_mtok: float | None = Field(
@@ -23,17 +22,14 @@ class CostOverrideCreateRequest(CostOverrideRatesRequest):
 
 
 class CostOverrideUpdateRequest(CostOverrideRatesRequest):
-    # Moves the override to another model configuration; None keeps its model.
     model_configuration_id: int | None = None
 
 
 class CostOverride(BaseModel):
     model_configuration_id: int
-    # The model's API name, and the name the admin UI shows.
     model_name: str
     model_display_name: str
     llm_provider_id: int
-    # The provider's own name (null when unnamed) and its type ("openai").
     llm_provider_name: str | None
     provider: str
     input_cost_per_mtok: float
@@ -68,7 +64,7 @@ class UsageExportRecord(BaseModel):
     flow: str
     provider: str
     incognito: bool
-    day: str  # YYYY-MM-DD
+    day: str
     input_tokens: int
     output_tokens: int
     cache_read_tokens: int
@@ -143,7 +139,6 @@ class EffectiveCostBudget(BaseModel):
 class UserUsageResponse(BaseModel):
     per_day_by_model: list[UsageDayModel]
     window_cost_cents: float
-    # Effective cost cap + remainder + period; null if no cost limit.
     budget_cents: float | None
     budget_remaining_cents: float | None
     budget_period: TokenRateLimitPeriod | None = None

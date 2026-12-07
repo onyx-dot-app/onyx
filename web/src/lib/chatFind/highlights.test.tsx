@@ -20,7 +20,6 @@ function renderAnswer(content: string): HTMLElement {
   return container;
 }
 
-// The callout's "Note" title and the footnote are on the page, not searched.
 test.each([
   [CALLOUT_AND_DETAILS, 3],
   [HTML_AND_FOOTNOTE, 2],

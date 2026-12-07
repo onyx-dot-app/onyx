@@ -94,7 +94,6 @@ def _handle_standard_answers(
     slack_thread_id = message_info.thread_to_respond
     query_msg = message_info.thread_messages[-1]
 
-    # The session closes before the Slack calls below.
     answer_message: str | None = None
     with get_session_with_current_tenant() as db_session:
         # The caller's row is detached; attach it here so its relationships load.
@@ -188,7 +187,6 @@ def _handle_standard_answers(
                 db_session=db_session,
                 commit=False,
             )
-            # attach the standard answers to the chat message
             chat_message.standard_answers = [
                 standard_answer for standard_answer, _ in matching_standard_answers
             ]

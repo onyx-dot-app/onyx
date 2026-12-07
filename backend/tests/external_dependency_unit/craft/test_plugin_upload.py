@@ -469,7 +469,6 @@ def test_need_states_match_integrations_by_url_and_give_no_access(
     )
     plugin_id = saved.plugin.id
     states = _need_states(author, plugin_id, db_session)
-    # Two integrations share the twins URL: the need uses one that is on.
     twins = states.pop()
     assert twins[:2] == ("twins", PluginNeedState.ON)
     assert twins[2] in (twin_a.id, twin_b.id)

@@ -8,7 +8,7 @@ import { buildApiPath } from "@/lib/urlBuilder";
 import type { Period } from "@/lib/spendingLimits/types";
 
 export interface UsagePerDayByModel {
-  day: string; // "YYYY-MM-DD"
+  day: string;
   model: string;
   input_tokens: number;
   output_tokens: number;
@@ -23,15 +23,14 @@ export interface ModelPrice {
   /** The saved model configuration this price is for; providers of one type
    *  can price the same model name differently. */
   model_configuration_id: number | null;
-  input_per_mtok: number | null; // $/1M tokens; null if the model is unpriced
+  input_per_mtok: number | null;
   output_per_mtok: number | null;
-  cache_per_mtok: number | null; // null => cache reads bill at the input rate
+  cache_per_mtok: number | null;
 }
 
 export interface UserUsageResponse {
   per_day_by_model: UsagePerDayByModel[];
   window_cost_cents: number;
-  // The user's cost budget, remaining allowance, and next fixed reset.
   budget_cents: number | null;
   budget_remaining_cents: number | null;
   budget_period: Period | null;

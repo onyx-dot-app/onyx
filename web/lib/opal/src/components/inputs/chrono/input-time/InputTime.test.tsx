@@ -33,7 +33,6 @@ it("ArrowRight and ArrowLeft at a segment edge move between segments", async () 
   expect(minutes).toHaveFocus();
   expect(minutes.selectionStart).toBe(0);
 
-  // The caret lands at the start of Minutes, so ArrowLeft goes straight back.
   await user.keyboard("{ArrowLeft}");
   expect(hours).toHaveFocus();
   expect(hours.selectionStart).toBe(2);

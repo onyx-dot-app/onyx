@@ -33,13 +33,8 @@ import {
   FilePreviewScope,
 } from "@/sections/file-preview/FilePreview";
 
-// A text tile shows the start of its file: files up to this size
-// load for it
 const TILE_TEXT_MAX_BYTES = 256 * 1024;
 const TILE_TEXT_CHARACTERS = 4000;
-// A chat file never changes, so a tile's preview loads once per session. A
-// fetcher returns null for a preview that fails: SWR keeps no errors in its
-// cache, so a tile that mounts again would fetch the whole file again.
 const TILE_PREVIEW_SWR_OPTIONS = {
   revalidateOnFocus: false,
   revalidateOnReconnect: false,
@@ -49,9 +44,7 @@ const TILE_PREVIEW_SWR_OPTIONS = {
 
 interface TextTilePreviewProps {
   file: PublishedFile;
-  // How the text shows: an SVG draws as its image
   format: "text" | "markdown" | "svg";
-  // Shown when the text does not load
   fallback: ReactNode;
 }
 
@@ -66,7 +59,6 @@ function TextTilePreview({ file, format, fallback }: TextTilePreviewProps) {
     near ? SWR_KEYS.chatFileTileText(file.file_id) : null,
     async () => {
       try {
-        // The preview's loader, which reads at most its format's limit
         const preview = await loadChatFilePreview(file.file_id, file.name);
         if (preview.kind === "code" && preview.render === "svg")
           return preview.text;
@@ -87,7 +79,6 @@ function TextTilePreview({ file, format, fallback }: TextTilePreviewProps) {
       inert
       className={cn(
         "relative h-full w-full overflow-hidden text-start pointer-events-none",
-        // The text sits on a page; the icon on the tile's own background
         typeof data === "string" && "bg-background-neutral-00"
       )}
     >
@@ -125,11 +116,8 @@ function TextTilePreview({ file, format, fallback }: TextTilePreviewProps) {
 }
 
 interface PublishedFilesGridProps {
-  // The newest version of each artifact, newest artifact first
   files: PublishedFile[];
-  // Files to mark with the new-file marker
   unseenFileIds: string[];
-  // Shown in place of the tiles when `files` is empty
   emptyLabel: string | RichStr;
   onOpen: (file: PublishedFile) => void;
 }
@@ -198,8 +186,6 @@ export const PublishedFilesGrid = memo(function PublishedFilesGrid({
                       lazy
                     />
                   ) : file.thumbnail_file_id ? (
-                    // The first page of a PDF, deck or Word file, drawn when
-                    // it was published
                     <OutputImageThumbnail
                       src={buildImgUrl(file.thumbnail_file_id)}
                       fallback={icon}
@@ -226,8 +212,6 @@ export const PublishedFilesGrid = memo(function PublishedFilesGrid({
 });
 
 interface PublishedFilePreviewProps {
-  // The chat file to load, its name, which decides its format, and its
-  // title, which the preview's label prefers
   file: Pick<PublishedFile, "file_id" | "name" | "title">;
 }
 

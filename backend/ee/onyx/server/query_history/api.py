@@ -122,9 +122,6 @@ def fetch_and_process_chat_session_history(
             if snapshot:
                 yield snapshot
 
-        # If we've fetched *less* than a `PAGE_SIZE` worth
-        # of data, we have reached the end of the
-        # pagination sequence; break.
         if len(paged_chat_sessions) < PAGE_SIZE:
             break
 
@@ -136,7 +133,6 @@ def snapshot_from_chat_session(
     db_session: Session,
 ) -> ChatSessionSnapshot | None:
     try:
-        # Older chats may not have the right structure
         messages = create_chat_history_chain(
             chat_session_id=chat_session.id,
             db_session=db_session,
@@ -171,8 +167,6 @@ def admin_get_chat_sessions(
     _: User = Depends(require_permission(Permission.READ_QUERY_HISTORY)),
     db_session: Session = Depends(get_session),
 ) -> ChatSessionsResponse:
-    # we specifically don't allow this endpoint if "anonymized" since
-    # this is a direct query on the user id
     ensure_query_history_is_enabled(
         [
             QueryHistoryType.DISABLED,
@@ -299,8 +293,6 @@ def list_all_query_history_exports(
     try:
         tasks = get_all_query_history_export_tasks(db_session=db_session)
         pending_tasks = [QueryHistoryExport.from_task(task) for task in tasks]
-        # A worker deletes the job row to publish its file. A file whose job
-        # row is still open is not published, for example a late upload.
         unpublished = {
             task.task_id for task in tasks if task.status != TaskStatus.SUCCESS
         }
@@ -314,8 +306,6 @@ def list_all_query_history_exports(
         ]
         merged = pending_tasks + generated_files
 
-        # We sort based off of the start-time of the task.
-        # We also return it in reverse order since viewing generated reports in most-recent to least-recent is most common.
         merged.sort(key=lambda task: task.start_time, reverse=True)
 
         return merged
@@ -391,9 +381,6 @@ def get_query_history_export_status(
     if task:
         return {"status": task.status}
 
-    # If task is None, then it's possible that the task has already finished processing.
-    # Therefore, we should then check if the export file has already been stored inside of the file-store.
-    # If that *also* doesn't exist, then we can return a 404.
     file_store = get_default_file_store()
 
     report_name = construct_query_history_report_name(request_id)
@@ -421,8 +408,6 @@ def download_query_history_csv(
 
     report_name = construct_query_history_report_name(request_id)
     file_store = get_default_file_store()
-    # A worker deletes the job row to publish its file, so an open job row
-    # wins over a file that a late upload left.
     task = get_task_with_id(db_session=db_session, task_id=request_id)
     has_file = (
         task is None or task.status == TaskStatus.SUCCESS
@@ -458,8 +443,6 @@ def download_query_history_csv(
             },
         )
 
-    # If the file doesn't exist yet, it may still be processing.
-    # Therefore, we check the task queue to determine its status, if there is any.
     if not task:
         raise OnyxError(
             OnyxErrorCode.NOT_FOUND, f"No task with {request_id=} was found"
@@ -478,7 +461,6 @@ def download_query_history_csv(
             f"Task with {request_id=} failed to be processed",
         )
     else:
-        # This is the final case in which `task.status == SUCCESS`
         raise RuntimeError(
             "The task was marked as success, the file was not found in the file store; this is an internal error..."
         )

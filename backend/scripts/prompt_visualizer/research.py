@@ -222,7 +222,6 @@ def research_preview(
             else:
                 agent.started -= DEEP_RESEARCH_FORCE_REPORT_SECONDS + 1
 
-    # Bind the same phase table and tool order that Agent.start gives an executing run.
     runtime = agent.agent(AgentState(messages=prior))
     hooks = agent.bind()
     offered, prepared = _prepare_step(

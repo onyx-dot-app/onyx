@@ -22,7 +22,7 @@ def generate_test_key_pair() -> tuple[rsa.RSAPrivateKey, rsa.RSAPublicKey]:
     """Generate a test RSA key pair."""
     private_key = rsa.generate_private_key(
         public_exponent=65537,
-        key_size=2048,  # Use smaller key for faster tests
+        key_size=2048,
     )
     public_key = private_key.public_key()
     return private_key, public_key
@@ -112,7 +112,6 @@ class TestVerifyLicenseSignature:
             plan_type=PlanType.MONTHLY,
         )
 
-        # Create valid signature
         payload_json = json.dumps(payload.model_dump(mode="json"), sort_keys=True)
         signature = private_key.sign(
             payload_json.encode(),
@@ -123,9 +122,8 @@ class TestVerifyLicenseSignature:
             hashes.SHA256(),
         )
 
-        # Tamper with the payload (change seats)
         tampered_payload = payload.model_dump(mode="json")
-        tampered_payload["seats"] = 1000  # Changed!
+        tampered_payload["seats"] = 1000
 
         license_data = {
             "payload": tampered_payload,

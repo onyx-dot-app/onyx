@@ -4,8 +4,6 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import { ProjectList } from "@/components/chat/ProjectList";
 import type { Project } from "@/chat/contracts/projects";
 
-// SidebarTab imports `router` from expo-router at module load; `jest.mock` is
-// hoisted above the imports by babel-jest.
 jest.mock("expo-router", () => ({ router: { navigate: jest.fn() } }));
 
 function makeProject(

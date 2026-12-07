@@ -9,7 +9,6 @@ from onyx.connectors.linear.scope import normalize_team_keys
 
 
 class LinearConnectorConfig(ConnectorConfig):
-    # Team keys such as ENG. Empty indexes every team the token can see.
     team_keys: Annotated[
         list[str] | None,
         FieldPolicy(FieldClass.SCOPE, scope=ScopeInclude(empty_means_all=True)),

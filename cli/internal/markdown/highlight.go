@@ -21,9 +21,6 @@ import (
 //go:embed lexers/*.xml
 var lexerFS embed.FS
 
-// lexerFiles lists the vendored language definitions. Fence tags resolve
-// through each definition's own name, aliases, and filename globs, so e.g.
-// "py", "python3", "sh", and "ts" all work without an explicit alias table.
 var lexerFiles = []string{
 	"lexers/bash.xml",
 	"lexers/c.xml",
@@ -48,10 +45,6 @@ var lexerFiles = []string{
 	"lexers/yaml.xml",
 }
 
-// registry is built once on first use. A shared registry (rather than
-// standalone lexers) is required because some definitions delegate to other
-// languages by name — e.g. Dockerfile RUN lines are lexed as Bash — and those
-// references resolve through the lexer's registry.
 var registry = sync.OnceValue(func() *chroma.LexerRegistry {
 	r := chroma.NewLexerRegistry()
 	for _, path := range lexerFiles {
@@ -71,13 +64,7 @@ func lexerFor(lang string) chroma.Lexer {
 	return registry().Get(lang)
 }
 
-// highlightLines tokenizes code and returns one styled string per line.
-// Styling is applied per line so no SGR state crosses the code-block gutter
-// prefix. Returns false when the language is unsupported or tokenization
-// fails, in which case the caller falls back to unhighlighted rendering.
 func highlightLines(code, lang string) (lines []string, ok bool) {
-	// A delegation to a language missing from the registry panics inside
-	// chroma; degrade to unhighlighted output instead.
 	defer func() {
 		if recover() != nil {
 			lines, ok = nil, false

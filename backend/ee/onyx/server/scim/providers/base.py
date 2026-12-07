@@ -113,9 +113,6 @@ class ScimProvider(ABC):
                 schemas.append(SCIM_ENTERPRISE_USER_SCHEMA)
 
         name = self.build_scim_name(user, f)
-        # The emails fallback is the login email, not the userName. Reporting
-        # the userName would let a GET-then-PUT IdP feed it back as an email
-        # change and re-couple the two.
         emails = _deserialize_emails(f.scim_emails_json, user.email)
 
         resource = ScimUserResource(
@@ -172,8 +169,6 @@ class ScimProvider(ABC):
                 formatted=user.personal_name or "",
             )
         if not user.personal_name:
-            # Derive a reasonable name from the email so that SCIM spec tests
-            # see non-empty givenName / familyName for every user resource.
             local = user.email.split("@")[0] if user.email else ""
             return ScimName(givenName=local, familyName="", formatted=local)
         parts = user.personal_name.split(" ", 1)

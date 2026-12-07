@@ -72,8 +72,6 @@ if [ -n "${relay_bin}" ] && [ -n "${python_relay}" ]; then
   echo "use --relay-bin or --python-relay, not both" >&2
   exit 2
 fi
-# Programs that init runs as root come from the read-only root with no
-# interpreter and no shared library (those are under the /usr overlay).
 require_static() {
   local info
   info=$(file -b "$1")
@@ -86,7 +84,6 @@ require_static() {
   esac
 }
 require_static "${daemon_bin}"
-# init.conf is sourced by bash and busybox sh: no quoting or expansion characters.
 case "${daemon_cmd}" in
   *[\"\$\`\\\']* | *$'\n'*)
     echo "--daemon-cmd must not contain quotes, \$, \`, \\ or a newline" >&2
@@ -134,7 +131,6 @@ if [ -n "${ca}" ]; then
     echo "${ca} must have exactly one certificate" >&2
     exit 1
   }
-  # Capture first: grep -q can end the pipe early, and pipefail then fails it.
   ca_text=$(openssl x509 -in "${ca}" -noout -text)
   grep -q 'CA:TRUE' <<<"${ca_text}" || {
     echo "${ca} is not a CA certificate" >&2
@@ -164,7 +160,6 @@ pinned=$(docker image inspect --format '{{index .RepoDigests 0}}' "${pull_ref}")
 digest=${pinned#*@}
 log "pinned ${pinned}"
 
-# guest.env: the image's ENV (docker export drops it) plus the proxy settings.
 ctx="${work}/ctx"
 mkdir -p "${ctx}"
 bundle=/etc/ssl/sandbox/ca-bundle.crt
@@ -185,9 +180,6 @@ no_proxy=localhost,127.0.0.1,::1
 
 cp "${here}/craft-init" "${here}/attach.sh" "${here}/init.conf" "${ctx}/"
 cp "${relay_bin}" "${ctx}/egress-relay"
-# With --ca the CA goes into the stores now. Without it, the guest daemon adds
-# the deployment CA at Init: the drive only gets the bundle link and an empty
-# NSS database that the sandbox user owns.
 if [ -n "${ca}" ]; then
   cp "${ca}" "${ctx}/egress-ca.crt"
   ca_steps='COPY egress-ca.crt /usr/local/share/ca-certificates/craft-egress-ca.crt
@@ -261,8 +253,6 @@ require_static "${tree}/craft-fc/bin/busybox"
   exit 1
 }
 require_static "${tree}${daemon_path}"
-# craft-init and attach run these busybox applets (nsenter and setpriv drop
-# the relay's privileges). Without one, a service or attach fails at boot.
 applets=$("${tree}/craft-fc/bin/busybox" --list)
 for applet in nsenter setpriv env mv cp sleep stat mount blockdev cat grep rm mkdir chown chmod tr; do
   grep -qx "${applet}" <<<"${applets}" || {
@@ -271,7 +261,6 @@ for applet in nsenter setpriv env mv cp sleep stat mount blockdev cat grep rm mk
   }
 done
 
-# Docker fills these at run time. The VM has no DNS: all traffic goes through the proxy.
 rm -f "${tree}/.dockerenv"
 printf '127.0.0.1\tlocalhost sandbox\n::1\tlocalhost ip6-localhost ip6-loopback\n' >"${tree}/etc/hosts"
 echo sandbox >"${tree}/etc/hostname"
@@ -295,7 +284,6 @@ rootfs="${out}/rootfs.ext4"
 size_mib=$(($(du -sm "${tree}" | cut -f1) * 115 / 100 + 256))
 rm -f "${rootfs}"
 truncate -s "${size_mib}M" "${rootfs}"
-# No journal: the drive is always read-only.
 mkfs.ext4 -q -F -L craft-root -O ^has_journal -m 0 -d "${tree}" "${rootfs}"
 e2fsck -fn "${rootfs}" >/dev/null
 

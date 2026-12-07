@@ -66,7 +66,6 @@ export class OneDriveConnectorSetupPage {
         },
       })
     );
-    // Create makes the connector and pairs it in one request.
     await this.page.route(
       "**/api/manage/admin/connector-with-credential",
       async (route) => {
@@ -102,8 +101,6 @@ export class OneDriveConnectorSetupPage {
       }
     );
     await mockPassingConnectorChecks(this.page);
-    // A typed account travels with the check run, which saves it as a draft.
-    // Registered last, so it sees the run first and hands it to the mock.
     await this.page.route(
       "**/api/manage/admin/connector-checks/runs",
       (route) => {
@@ -148,16 +145,12 @@ export class OneDriveConnectorSetupPage {
 
   async selectSpecificScope(user?: string) {
     await this.page.getByRole("tab", { name: "Specific" }).click();
-    // The Excluded Paths list has its own rows outside the tab, so the users
-    // list is found inside the Specific tab's panel. Its last row is empty.
     const panel = this.page.getByRole("tabpanel", { name: "Specific" });
     const emptyRow = panel.getByRole("textbox").last();
     if (user) {
       await emptyRow.fill(user);
       return;
     }
-    // Opening the tab does not mark the list touched, so leave the empty row
-    // to make its error show.
     await emptyRow.focus();
     await emptyRow.blur();
   }
@@ -186,7 +179,6 @@ export class OneDriveConnectorSetupPage {
     await expect(
       this.page.getByRole("button", { name: "Create Connector", exact: true })
     ).toBeDisabled();
-    // The Create tooltip also holds the message, so match the field error.
     await expect(this.page.getByRole("alert", { name: message })).toBeVisible();
   }
 

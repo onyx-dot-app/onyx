@@ -42,8 +42,6 @@ test("a swap box measures its content uncapped and rounds up, so a title is not 
   expect(content?.style.maxWidth).toBe("");
 });
 
-// 10px per character, capped at the box's width unless measured uncapped.
-// The test observer never reports, as a capped content box would not.
 function mockTitleWidths() {
   jest
     .spyOn(HTMLElement.prototype, "getBoundingClientRect")
@@ -105,7 +103,6 @@ test.each([
         <span>Worked for 1m 05s</span>
       </Presence.Swap>
     );
-    // With motion, the old title leaves before the box resizes.
     const leaving = view.container.querySelector<HTMLElement>(
       '[data-presence-phase="leaving"]'
     );

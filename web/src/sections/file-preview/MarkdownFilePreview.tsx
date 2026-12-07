@@ -15,8 +15,6 @@ const REHYPE_PLUGINS: PluggableList = [rehypeKatex, rehypeDirection];
 
 interface MarkdownFilePreviewProps {
   text: string;
-  // A file tile's preview: the document alone, without its images or a
-  // scrolling frame
   thumbnail?: boolean;
 }
 

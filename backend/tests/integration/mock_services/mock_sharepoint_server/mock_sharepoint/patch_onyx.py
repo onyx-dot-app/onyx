@@ -34,8 +34,6 @@ import requests
 GRAPH_HOST = "graph.microsoft.com"
 LOGIN_HOST = "login.microsoftonline.com"
 SHAREPOINT_SUFFIX = ".sharepoint.com"
-# A public address of SharePoint Online. Nothing connects to it: the redirect
-# sends the traffic to the mock.
 _SHAREPOINT_ADDRESS = "13.107.136.10"
 
 
@@ -63,8 +61,6 @@ class _RedirectedSend:
     """``requests.Session.send`` with the Microsoft hosts sent to the mock."""
 
     def __init__(self, current: Callable[..., requests.Response], base: str) -> None:
-        # Wrap the real method, not an earlier redirect, so the newest patch
-        # selects the URL.
         self.original: Callable[..., requests.Response] = (
             current.original if isinstance(current, _RedirectedSend) else current
         )
@@ -86,8 +82,6 @@ class _RedirectedSend:
         target = mock_url_for(request.url or "", self.base)
         if target is not None:
             request.url = target
-            # The proxy settings were read for the Microsoft host. The mock
-            # is reached without a proxy.
             kwargs["proxies"] = {}
         return self.original(session, request, **kwargs)
 

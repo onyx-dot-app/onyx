@@ -32,13 +32,13 @@ from onyx.llm.constants import (
 class ParsedModelName(BaseModel):
     """Structured representation of a parsed LiteLLM model name."""
 
-    raw_name: str  # Original: "bedrock/anthropic.claude-3-5-sonnet-20241022-v2:0"
-    provider: str  # "bedrock", "azure", "openai", etc. (the API route)
-    vendor: str | None = None  # Display-cased: "Anthropic", "OpenAI", "Meta", etc.
-    version: str | None = None  # From enrichment: "20241022-v2:0", "v1:0", etc.
-    region: str | None = None  # Extracted: "us", "eu", or None
-    display_name: str  # From enrichment: "Claude 3.5 Sonnet"
-    provider_display_name: str  # Generated: "Claude (Bedrock - Anthropic)"
+    raw_name: str
+    provider: str
+    vendor: str | None = None
+    version: str | None = None
+    region: str | None = None
+    display_name: str
+    provider_display_name: str
 
 
 def _get_model_info(model_key: str) -> dict:
@@ -47,12 +47,10 @@ def _get_model_info(model_key: str) -> dict:
 
     model_map = get_model_map()
 
-    # Try exact key first
     info = model_map.get(model_key)
     if info:
         return info
 
-    # Try without provider prefix (e.g., "bedrock/anthropic.claude-..." -> "anthropic.claude-...")
     if "/" in model_key:
         return model_map.get(model_key.split("/", 1)[-1], {})
 
@@ -66,12 +64,10 @@ def _extract_provider(model_key: str) -> str:
     if "/" in model_key:
         return model_key.split("/")[0]
 
-    # No prefix - resolve via the catalog's provider attribution
     info = get_model_map().get(model_key, {})
     litellm_provider = info.get("litellm_provider", "")
 
     if litellm_provider:
-        # Normalize vertex_ai variants
         if litellm_provider.startswith(LlmProviderNames.VERTEX_AI):
             return LlmProviderNames.VERTEX_AI
         return litellm_provider
@@ -110,10 +106,8 @@ def _infer_vendor_from_model_name(model_name: str) -> str | None:
         "llama-3.1-70b" → "meta"
     """
     try:
-        # Get the base model name (remove provider prefix if present)
         base_name = model_name.split("/")[-1].lower()
 
-        # Try to match against known prefixes (sorted by length to match longest first)
         for prefix in sorted(MODEL_PREFIX_TO_VENDOR.keys(), key=len, reverse=True):
             if base_name.startswith(prefix):
                 return MODEL_PREFIX_TO_VENDOR[prefix]
@@ -139,62 +133,43 @@ def _generate_display_name_from_model(model_name: str) -> str:
         "gpt-6-luna" → "GPT-6 Luna" (GPT- brand prefix kept)
     """
     try:
-        # Remove provider prefix if present
         base_name = model_name.split("/")[-1]
 
-        # Remove tag suffix (e.g., :14b, :latest) - handle separately
         size_suffix = ""
         if ":" in base_name:
             base_name, tag = base_name.rsplit(":", 1)
-            # Keep size tags like "14b", "70b", "120b"
             if re.match(r"^\d+[bBmM]$", tag):
                 size_suffix = f" {tag.upper()}"
 
-        # Check if this is a hyphenated model that should keep its format
         base_name_lower = base_name.lower()
         for hyphenated in HYPHENATED_MODEL_NAMES:
             if base_name_lower.startswith(hyphenated):
-                # Keep the hyphenated prefix, uppercase it
                 return hyphenated.upper() + size_suffix
 
-        # Remove common suffixes: date stamps, version numbers
         cleaned = base_name
-        # Remove date stamps like -20241022, @20250219, -2024-08-06
         cleaned = re.sub(r"[-@]\d{4}-?\d{2}-?\d{2}", "", cleaned)
-        # Remove experimental/preview date suffixes like -exp-03-25
         cleaned = re.sub(r"-exp-\d{2}-\d{2}", "", cleaned)
-        # Remove version suffixes like -v1, -v2
         cleaned = re.sub(r"-v\d+$", "", cleaned)
 
-        # GPT models keep the "GPT-" brand prefix, with the hyphen bound to the
-        # version token (e.g., "gpt-6-luna" → "GPT-6 Luna")
         gpt_prefix = ""
         if base_name_lower.startswith("gpt-"):
             gpt_prefix = "GPT-"
             cleaned = cleaned[len(gpt_prefix) :]
 
-        # Convert separators to spaces
         cleaned = cleaned.replace("-", " ").replace("_", " ")
 
-        # Clean up version numbers: "3 5" → "3.5", "2 5" → "2.5"
-        # But only for single digits that look like version numbers
         cleaned = re.sub(r"(\d) (\d)(?!\d)", r"\1.\2", cleaned)
 
-        # Title case each word, preserving version numbers
         words = cleaned.split()
         result_words = []
         for i, word in enumerate(words):
             if gpt_prefix and i == 0 and re.match(r"^\d", word):
-                # Version tokens like "4o" or "4.1" keep their casing after "GPT-"
                 result_words.append(word)
             elif word.isdigit() or re.match(r"^\d+\.?\d*$", word):
-                # Keep numbers as-is
                 result_words.append(word)
             elif word.lower() in ("pro", "lite", "mini", "flash", "preview", "ultra"):
-                # Common suffixes get title case
                 result_words.append(word.title())
             else:
-                # Title case other words
                 result_words.append(word.title())
 
         return gpt_prefix + " ".join(result_words) + size_suffix
@@ -223,7 +198,6 @@ def _generate_provider_display_name(provider: str, vendor: str | None) -> str:
             return f"{provider_nice} - {vendor_nice}"
         return provider_nice
 
-    # For direct providers, show: Brand (Provider)
     if brand:
         return f"{brand} ({provider_nice})"
 
@@ -246,24 +220,20 @@ def parse_litellm_model_name(raw_name: str) -> ParsedModelName:
     """
     model_info = _get_model_info(raw_name)
 
-    # Extract from key (not in enrichment)
     provider = _extract_provider(raw_name)
     region = _extract_region(raw_name)
 
-    # Get from enrichment, with fallbacks for unenriched models
     vendor = model_info.get("model_vendor") or _infer_vendor_from_model_name(raw_name)
     version = model_info.get("model_version")
     display_name = model_info.get("display_name") or _generate_display_name_from_model(
         raw_name
     )
 
-    # Generate provider display name
     provider_display_name = _generate_provider_display_name(provider, vendor)
 
     return ParsedModelName(
         raw_name=raw_name,
         provider=provider,
-        # Display-cased for UI grouping, matching extract_vendor_from_model_name
         vendor=_format_name(vendor) if vendor else None,
         version=version,
         region=region,

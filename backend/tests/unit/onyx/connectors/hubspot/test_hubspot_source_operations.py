@@ -189,7 +189,6 @@ def test_real_sdk_objects_parse_the_same_way() -> None:
         "contacts": HubSpotAssociationIds(ids=["9"], has_more=True)
     }
     assert page.next_after == "c2"
-    # Record 2 has no links, so HubSpot leaves it out.
     assert associations == {"1": HubSpotPage(items=["5"], next_after="links2")}
 
 

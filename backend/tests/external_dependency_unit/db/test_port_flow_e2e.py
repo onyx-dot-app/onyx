@@ -62,8 +62,6 @@ from tests.external_dependency_unit.indexing_helpers import (
     seed_cc_pair_documents,
 )
 
-# nomic's own prefixes, set explicitly: the ASYM_* defaults follow the default
-# encoder, which may have none, and the MODEL_ONLY case needs a prefix change.
 _NOMIC_QUERY_PREFIX = "search_query: "
 _NOMIC_PASSAGE_PREFIX = "search_document: "
 _VECTOR_DIM = 768
@@ -72,7 +70,6 @@ _NUM_DOCS = 4
 # A constant placeholder vector seeded into PRESENT; the port re-embeds, so the
 # FUTURE vector must differ from this to prove a real embed happened.
 _PLACEHOLDER_VECTOR = [0.123] * _VECTOR_DIM
-# Real sentences so the local embedder produces meaningful, non-degenerate vectors.
 _CHUNK_SENTENCES = [
     "The migration ports stored chunks from the present index to the future one.",
     "Each chunk is re-embedded under the new model before it is written.",
@@ -175,9 +172,6 @@ def _create_os_index(
 @pytest.mark.parametrize(
     "present_passage_prefix,future_quantization,expect_copy",
     [
-        # A changed passage prefix changes the vector, so the port re-embeds
-        # against the local embedding model server. Ext-dep shards run with it
-        # disabled, so this case only runs where a real model server is present.
         pytest.param(
             "",
             VectorQuantization.NONE,
@@ -189,7 +183,6 @@ def _create_os_index(
                 "in this env",
             ),
         ),
-        # Only the quantization changes, so the port copies the stored vector.
         pytest.param(
             _NOMIC_PASSAGE_PREFIX,
             VectorQuantization.SCALAR_1_BIT,
@@ -209,7 +202,6 @@ def test_port_flow_end_to_end(
     present_index_name = f"test_e2e_present_{uuid4().hex[:8]}"
     future_index_name = f"test_e2e_future_{uuid4().hex[:8]}"
 
-    # The dev DB's real current row — restore this in teardown.
     original_present_id = get_current_search_settings(db_session).id
 
     pair: ConnectorCredentialPair | None = None
@@ -220,13 +212,11 @@ def test_port_flow_end_to_end(
     promoted = False
 
     try:
-        # --- SETUP: cc_pair + docs ---
         pair = make_cc_pair(db_session)
         doc_ids = seed_cc_pair_documents(
             db_session, pair, _NUM_DOCS, prefix="e2edoc-", unique=True
         )
 
-        # --- SETUP: SearchSettings (present-like PAST + FUTURE) ---
         present_like = create_search_settings(
             _make_saved_settings(
                 index_name=present_index_name,
@@ -250,7 +240,6 @@ def test_port_flow_end_to_end(
         )
         future_id = future.id
 
-        # --- SETUP: OpenSearch indices + seed PRESENT chunks ---
         present_client = _create_os_index(present_index_name)
         future_client = _create_os_index(future_index_name, future_quantization)
 
@@ -269,7 +258,6 @@ def test_port_flow_end_to_end(
         present_client.bulk_index_documents(documents=chunks, tenant_state=tenant_state)
         present_client.refresh_index()
 
-        # --- KICKOFF: check_for_port scoped to our FUTURE + cc_pair ---
         celery_app = MagicMock()
         with (
             patch.object(
@@ -287,9 +275,6 @@ def test_port_flow_end_to_end(
         assert result == 1
         attempt_id = celery_app.send_task.call_args.kwargs["kwargs"]["port_attempt_id"]
 
-        # --- PORT: real PortCopier (re-embed via model server, or copy) ---
-        # get_current_search_settings is patched to our present-like row only
-        # (the dev DB's live current row has no real model / index).
         with patch.object(
             port_task,
             "get_current_search_settings",
@@ -297,7 +282,6 @@ def test_port_flow_end_to_end(
         ):
             run_port_attempt(attempt_id)
 
-        # --- ASSERT PORT ---
         db_session.expire_all()
         attempt = get_port_attempt(db_session, attempt_id)
         assert attempt is not None
@@ -320,13 +304,10 @@ def test_port_flow_end_to_end(
                 if expect_copy:
                     assert fetched.content_vector == pytest.approx(_PLACEHOLDER_VECTOR)
                 else:
-                    # Re-embedded: the vector is NOT the seeded placeholder.
                     assert fetched.content_vector != _PLACEHOLDER_VECTOR
 
-        # --- SWAP ---
         port_row = get_port_attempt(db_session, attempt_id)
         assert port_row is not None and port_row.time_completed is not None
-        # A real (non-seed) FUTURE index attempt landing after the port.
         index_started = port_row.time_completed + timedelta(seconds=1)
         db_session.add(
             IndexAttempt(
@@ -341,15 +322,6 @@ def test_port_flow_end_to_end(
         )
         db_session.commit()
 
-        # check_and_perform_index_swap fetches the FUTURE row via
-        # get_secondary_search_settings (a stale FUTURE row exists in this dev
-        # DB), and get_default_document_index would touch real OpenSearch
-        # provisioning -> patch both in the swap_index namespace. The deferred
-        # metadata-sync backlog is 0 in this dev DB; if it weren't, the swap
-        # criterion would block, so we don't need to patch the count.
-        # _required_cc_pairs_for_switchover gates the swap on EVERY indexable
-        # cc_pair in the dev DB (via fetch_indexable...), none of which have a
-        # port for our FUTURE -> scope the required set to our cc_pair only.
         with (
             patch.object(
                 swap_index,
@@ -368,7 +340,6 @@ def test_port_flow_end_to_end(
         assert old_settings is not None
         promoted = True
 
-        # --- ASSERT SWAP ---
         db_session.expire_all()
         future_row = db_session.get(SearchSettings, future_id)
         present_like_row = db_session.get(SearchSettings, present_like_id)
@@ -377,9 +348,6 @@ def test_port_flow_end_to_end(
         assert present_like_row.status == IndexModelStatus.PAST
     finally:
         db_session.rollback()
-        # Restore the dev DB's swap state FIRST: original current -> PRESENT, our
-        # promoted row off PRESENT (so get_current_search_settings is correct
-        # again). _perform_index_swap also set original_present_id -> PAST.
         if promoted and original_present_id is not None:
             db_session.query(SearchSettings).filter(
                 SearchSettings.id == original_present_id
@@ -396,7 +364,6 @@ def test_port_flow_end_to_end(
                 )
             db_session.commit()
 
-        # PortAttempt + IndexAttempt before SearchSettings before cc_pair.
         if pair is not None:
             db_session.query(PortAttempt).filter(
                 PortAttempt.cc_pair_id == pair.id
@@ -472,8 +439,8 @@ def test_delete_port_written_chunks_only_marked(
         client.refresh_index()
 
         assert deleted == 1
-        assert _count_doc_chunks(client, marked_doc) == 0  # resurrection removed
-        assert _count_doc_chunks(client, unmarked_doc) == 1  # re-add untouched
+        assert _count_doc_chunks(client, marked_doc) == 0
+        assert _count_doc_chunks(client, unmarked_doc) == 1
     finally:
         if client is not None:
             try:

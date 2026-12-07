@@ -7,14 +7,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { apiFetch, type ApiFetchInit } from "@/api/client";
 import { useProjects, useProjectDetails } from "@/api/chat/projects";
 
-// `jest.mock` is hoisted above the imports by babel-jest.
 jest.mock("@/api/client");
 jest.mock("@/state/session", () => ({
   useSession: (selector: (s: { serverUrl: string | null }) => unknown) =>
     selector({ serverUrl: "https://example.test" }),
 }));
 
-// generic `apiFetch<T>` makes jest.mocked() infer `never`; cast to a concrete Mock.
 const apiFetchMock = apiFetch as unknown as Mock<
   (path: string, init?: ApiFetchInit) => Promise<unknown>
 >;

@@ -92,7 +92,6 @@ Examples:
 	return cmd
 }
 
-// scriptArgs are the flags for craft_fc_smoke.py; unset flags keep its defaults.
 func (o *craftFCSmokeOptions) scriptArgs() []string {
 	var args []string
 	if o.tenantID != "" {
@@ -117,8 +116,6 @@ func (o *craftFCSmokeOptions) kubectl(args ...string) []string {
 	return append([]string{"--context", o.context, "--namespace", o.namespace}, args...)
 }
 
-// runCraftFCSmoke returns the exit code of the script. An error means the
-// script did not run.
 func runCraftFCSmoke(o *craftFCSmokeOptions, root string, stdout, stderr io.Writer) (int, error) {
 	if strings.TrimSpace(o.context) == "" {
 		return 0, errors.New("--context is required")
@@ -136,7 +133,6 @@ func runCraftFCSmoke(o *craftFCSmokeOptions, root string, stdout, stderr io.Writ
 	}
 	log.Infof("Running the smoke test in pod %s/%s (context %s)", o.namespace, pod, o.context)
 
-	// The script reaches python on stdin, so the pod needs no writable path.
 	argv := o.kubectl("exec", "-i", pod, "-c", o.container, "--", "python", "-")
 	argv = append(argv, o.scriptArgs()...)
 	c := exec.Command("kubectl", argv...)
@@ -153,15 +149,12 @@ func runCraftFCSmoke(o *craftFCSmokeOptions, root string, stdout, stderr io.Writ
 	return 0, nil
 }
 
-// craftFCAPIPodTemplate lists the pods that are not terminating and whose
-// container is ready: an exec in a terminating pod ends with the pod.
 func craftFCAPIPodTemplate(container string) string {
 	return `{{range .items}}{{if not .metadata.deletionTimestamp}}{{$pod := .metadata.name}}` +
 		`{{range .status.containerStatuses}}{{if and (eq .name ` + strconv.Quote(container) + `) .ready}}` +
 		`{{$pod}}{{"\n"}}{{end}}{{end}}{{end}}{{end}}`
 }
 
-// craftFCAPIPod returns a running api-server pod with a ready container.
 func craftFCAPIPod(o *craftFCSmokeOptions) (string, error) {
 	tmpl := craftFCAPIPodTemplate(o.container)
 	c := exec.Command("kubectl", o.kubectl(

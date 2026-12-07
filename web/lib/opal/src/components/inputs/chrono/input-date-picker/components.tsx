@@ -19,10 +19,6 @@ import {
   useInputDisabled,
 } from "@opal/components/inputs/disabled";
 
-// ---------------------------------------------------------------------------
-// Segment helpers
-// ---------------------------------------------------------------------------
-
 interface Segments {
   month: string;
   day: string;
@@ -39,17 +35,12 @@ const SEGMENT_FIELDS = [
 
 type SegmentField = (typeof SEGMENT_FIELDS)[number];
 
-// The keys that separate date parts, typed or pasted: 10/19/2026,
-// 10-19-2026, 10.19.2026.
 const DATE_SEPARATOR = /[/.-]/;
 
-// Pads a one-digit month or day ("1" → "01"); other lengths stay as is.
 function padPart(digits: string, maxLen: number): string {
   return digits.length === 1 ? digits.padStart(maxLen, "0") : digits;
 }
 
-// Reads pasted text as a whole date: MM/DD/YYYY, or YYYY-MM-DD when the first
-// part has four digits. Returns null for anything else.
 function parsePastedDate(pieces: string[]): Segments | null {
   if (pieces.length !== 3) return null;
   const [first = "", second = "", third = ""] = pieces;
@@ -76,8 +67,6 @@ function toSegments(date: Date | null): Segments {
   };
 }
 
-// Round-trip through Date to reject overflows like 02/31 (which Date would
-// silently roll into March).
 function parseSegments({ month, day, year }: Segments): Date | null {
   if (!month || !day || !year) return null;
   const m = Number(month);
@@ -96,10 +85,6 @@ function startOfDay(date: Date): Date {
   normalized.setHours(0, 0, 0, 0);
   return normalized;
 }
-
-// ---------------------------------------------------------------------------
-// InputDatePicker
-// ---------------------------------------------------------------------------
 
 interface InputDatePickerProps {
   /** Selected date, or null when empty. */
@@ -182,8 +167,6 @@ function InputDatePicker({
   const valueTime = value ? value.getTime() : null;
   React.useEffect(() => {
     setSegments(toSegments(value));
-    // Key on the instant, not Date identity, so parent re-renders that
-    // recreate an equal Date don't clobber in-progress typing.
   }, [valueTime]);
 
   function inRange(date: Date): boolean {
@@ -209,11 +192,6 @@ function InputDatePicker({
 
   const handleSegmentKeyDown = makeSegmentKeyDownHandler(segments, commit);
 
-  // Typing: digits fill the segment and a full segment moves focus on. Typing
-  // past a full segment is blocked. A separator key in the month or day
-  // splits the segment at the caret: digits before it stay (padded, "1" →
-  // "01"), digits after it move to the front of the next segment, and focus
-  // moves there. Any other non-digit does nothing.
   function handleSegmentChange(
     field: SegmentField,
     next: SegmentField | undefined
@@ -230,8 +208,6 @@ function InputDatePicker({
         }
         return;
       }
-      // A separator in an empty segment does nothing, so typing 10/19/2026
-      // does not skip the day after 10 fills the month and moves focus on.
       if (segments[field.part] === "") return;
 
       const before = raw.slice(0, separatorAt).replace(/\D/g, "");
@@ -245,7 +221,6 @@ function InputDatePicker({
       if (!nextInput) return;
       nextInput.focus();
       if (moved) {
-        // Caret just after the separator, ahead of the moved digits.
         pendingCaretRef.current = { input: nextInput, position: 0 };
       } else {
         nextInput.select();
@@ -288,9 +263,6 @@ function InputDatePicker({
     };
   }
 
-  // Commit when focus leaves the whole field. The calendar content is
-  // portaled, so containment is checked against it too or opening the
-  // popover would commit (or revert) a half-typed draft.
   function handleFieldBlur(e: React.FocusEvent<HTMLDivElement>) {
     const next = e.relatedTarget as Node | null;
     if (next && popoverContentRef.current?.contains(next)) return;
@@ -299,7 +271,6 @@ function InputDatePicker({
   }
 
   function handleCalendarSelect(date: Date | undefined) {
-    // The row can disable the input while its calendar is open.
     if (!date || disabled) return;
     onChange(date);
     setOpen(false);
@@ -331,8 +302,6 @@ function InputDatePicker({
               aria-label={strings.date}
               data-placeholder-shown={showPlaceholder || undefined}
             >
-              {/* The segments stay mounted under the placeholder, so a click or
-                Tab still lands in the month segment and reveals them. */}
               {showPlaceholder && (
                 <span className="opal-input-segmented-placeholder">
                   <Text
@@ -346,7 +315,6 @@ function InputDatePicker({
               {SEGMENT_FIELDS.map((field, i) => (
                 <React.Fragment key={field.part}>
                   {i > 0 && separator}
-                  {/* raw-ok: segmented numeric fields have no Opal input primitive. The field chrome is the surrounding .opal-input. */}
                   <input
                     {...SEGMENT_INPUT_PROPS}
                     disabled={disabled}
@@ -375,7 +343,6 @@ function InputDatePicker({
             <div
               role="presentation"
               className="opal-input-segmented-actions"
-              // Escape on an action returns focus to the field's first segment.
               onKeyDown={(event) => {
                 if (event.key === "Escape") monthRef.current?.focus();
               }}
@@ -390,7 +357,6 @@ function InputDatePicker({
                   disabled={disabled}
                 />
               </Popover.Trigger>
-              {/* The clear action is always the field's last control. */}
               {clearable && value && !disabled && (
                 <Button
                   icon={SvgX}

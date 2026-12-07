@@ -34,8 +34,6 @@ def _adapter_for_aggregator(llm_config: LLMConfig) -> PromptCacheProvider:
         == LlmApiSurface.ANTHROPIC_MESSAGES
     ):
         return AnthropicPromptCacheProvider()
-    # An "anthropic" name segment ("anthropic/model"), not a substring, so
-    # "myanthropic-proxy" is not misclassified.
     model_name: str = (llm_config.model_name or "").lower()
     segments: frozenset[str] = frozenset(re.split(r"[/._\-\s]+", model_name))
     if "anthropic" in segments or is_claude_model(
@@ -78,7 +76,6 @@ def _adapter_for_bedrock(llm_config: LLMConfig) -> PromptCacheProvider:
                 cacheable = True
                 break
         except ValueError:
-            # Absent from the model-cost map — treated as not cache-capable.
             continue
         except Exception as e:
             logger.warning(
@@ -104,7 +101,6 @@ def _adapter_for_bedrock(llm_config: LLMConfig) -> PromptCacheProvider:
 def get_provider_adapter(llm_config: LLMConfig) -> PromptCacheProvider:
     """The prompt cache adapter for the config's provider and model."""
     if llm_config.model_provider in (LlmProviderNames.OPENAI, LlmProviderNames.AZURE):
-        # Azure serves OpenAI models with the same explicit cache breakpoints.
         return OpenAIPromptCacheProvider()
     elif llm_config.model_provider == LlmProviderNames.ANTHROPIC:
         return AnthropicPromptCacheProvider()
@@ -112,13 +108,8 @@ def get_provider_adapter(llm_config: LLMConfig) -> PromptCacheProvider:
         LlmProviderNames.BEDROCK,
         LlmProviderNames.BEDROCK_CONVERSE,
     ):
-        # Capability-checked before the aggregator fallback so cacheable
-        # non-Claude models (Amazon Nova) are covered and non-cacheable
-        # models are not over-marked.
         return _adapter_for_bedrock(llm_config)
     elif llm_config.model_provider == LlmProviderNames.VERTEX_AI:
-        # Claude on Vertex AI takes the Anthropic Messages API, so LiteLLM
-        # forwards cache_control. Gemini caches implicitly.
         if is_claude_model(
             model_identity_names(llm_config.model_name, llm_config.deployment_name)
         ):
@@ -136,7 +127,6 @@ def get_provider_adapter(llm_config: LLMConfig) -> PromptCacheProvider:
                 "Prompt caching enabled for OpenRouter Google/Gemini model: %s",
                 model_name,
             )
-            # Gemini caches implicitly with unchanged messages.
             return NoOpPromptCacheProvider()
         elif model_name.startswith(OPENROUTER_OPENAI_PREFIX):
             logger.debug(
@@ -155,5 +145,4 @@ def get_provider_adapter(llm_config: LLMConfig) -> PromptCacheProvider:
         # never reach this branch.
         return _adapter_for_aggregator(llm_config)
     else:
-        # Default to no-op for providers without caching support
         return NoOpPromptCacheProvider()

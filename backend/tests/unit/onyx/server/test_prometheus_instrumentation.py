@@ -247,7 +247,6 @@ def test_per_tenant_counter_folds_gated_tenants(
         "tenant_active_a": 1,
         "tenant_active_b": 1,
     }
-    # One read of the gated set serves every request in its refresh window.
     assert gated_reads == 1
 
 
@@ -316,7 +315,6 @@ async def test_concurrent_requests_share_one_gated_read(
 
     first = asyncio.create_task(request("tenant_gated"))
     try:
-        # Ten more requests end while the first request's read runs.
         assert await asyncio.to_thread(read_started.wait, 10)
         await asyncio.gather(*(request("tenant_active") for _ in range(10)))
     finally:
@@ -347,7 +345,6 @@ async def test_failed_gated_read_keeps_the_last_set(
     )
     CURRENT_TENANT_ID_CONTEXTVAR.set("tenant_gated")
     await per_tenant_request_callback(_make_info(duration=0.1))
-    # The refresh window ends and the next read fails.
     monkeypatch.setattr(per_tenant, "_gated_tenants_next_read", 0.0)
     await per_tenant_request_callback(_make_info(duration=0.1))
 
@@ -437,7 +434,6 @@ def test_inprogress_gauge_tracks_concurrent_requests() -> None:
         registry=registry,
     )
 
-    # 3 parties: 2 request threads + main thread
     barrier = threading.Barrier(3)
     release = threading.Event()
 
@@ -461,7 +457,6 @@ def test_inprogress_gauge_tracks_concurrent_requests() -> None:
     t1.start()
     t2.start()
 
-    # All 3 threads meet here — both requests are in-flight
     barrier.wait(timeout=5)
     assert gauge.labels(method="GET", handler="/concurrent")._value.get() == 2.0
 

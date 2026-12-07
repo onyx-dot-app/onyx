@@ -7,8 +7,6 @@ interface OnyxLogoWordmarkProps {
   className?: string;
 }
 
-// # NOTE(@raunakab):
-// This ratio is not some random, magical number; it is available on Figma.
 const HEIGHT_TO_GAP_RATIO = 5 / 16;
 
 const SvgOnyxLogoWordmark = ({

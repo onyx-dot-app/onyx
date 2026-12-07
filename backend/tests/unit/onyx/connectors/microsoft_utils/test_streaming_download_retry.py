@@ -31,7 +31,7 @@ from onyx.connectors.microsoft_utils.drive_items import (
 from onyx.connectors.microsoft_utils.request_pacer import MicrosoftCall
 from onyx.connectors.models import ConnectorStopSignal
 
-CAP = 10 * 1024 * 1024  # 10 MiB cap; well above the byte payloads used in tests
+CAP = 10 * 1024 * 1024
 
 
 def _make_response(
@@ -61,9 +61,6 @@ def _make_response(
 
     def _iter_content(_chunk_size: int) -> Any:
         if raise_during_iter is not None:
-            # Match real `requests` behavior: yield what we've buffered so far,
-            # then raise on the next read. For the failure case we yield
-            # nothing before raising, which is the simplest reproduction.
             raise raise_during_iter
         for c in chunks or []:
             yield c
@@ -92,7 +89,6 @@ def test_download_with_cap_retries_on_chunked_encoding_error(
     result = download_with_cap("https://example/download", timeout=60, cap=CAP)
 
     assert result == b"helloworld"
-    # Two HTTP requests means a fresh socket on retry, not a reused stale one.
     assert mock_get.call_count == 2
     mock_time.sleep.assert_called_once()
 
@@ -141,7 +137,6 @@ def test_download_with_cap_reraises_after_max_retries(
         download_with_cap("https://example/download", timeout=60, cap=CAP)
 
     assert mock_get.call_count == drive_items_module.STREAM_DOWNLOAD_MAX_RETRIES + 1
-    # Sleep is invoked between attempts only, not after the final failure.
     assert mock_time.sleep.call_count == drive_items_module.STREAM_DOWNLOAD_MAX_RETRIES
 
 
@@ -227,8 +222,6 @@ def test_backoff_seconds_uses_equal_jitter() -> None:
             assert base / 2 <= s <= base, (
                 f"attempt={attempt} base={base} produced out-of-range sleep {s}"
             )
-        # Sanity: with 50 samples we should see at least two distinct values
-        # (otherwise jitter isn't actually being applied).
         assert len(set(samples)) > 1, (
             f"attempt={attempt} produced no jitter spread: {samples[:5]}..."
         )
@@ -237,7 +230,6 @@ def test_backoff_seconds_uses_equal_jitter() -> None:
 def test_backoff_seconds_respects_retry_after_header_verbatim() -> None:
     """Server-provided Retry-After is an instruction; jitter must not be applied."""
     for raw in ("0", "1", "12", "120"):
-        # Repeat to make sure we don't accidentally jitter on this path.
         for _ in range(10):
             assert graph_client_module.backoff_seconds(0, retry_after=raw) == float(raw)
 
@@ -254,16 +246,12 @@ def test_backoff_seconds_honors_http_date_retry_after() -> None:
 
 def test_backoff_seconds_falls_back_when_retry_after_unparseable() -> None:
     """Genuinely unparseable Retry-After values fall through to jittered backoff."""
-    base = 5  # attempt=0
+    base = 5
     for _ in range(20):
         s = graph_client_module.backoff_seconds(0, retry_after="not-a-date")
         assert base / 2 <= s <= base
 
 
-# Sentinel value used in tests below to simulate a leaked credential parameter.
-# `@microsoft.graph.downloadUrl` query strings carry a JWT in `tempauth=`. We
-# use a clearly-fake marker (no real JWT prefix) so this test file is friendly
-# to credential scanners.
 _FAKE_TEMPAUTH = "TEST-FAKE-TEMPAUTH-DO-NOT-LOG"
 
 
@@ -333,8 +321,6 @@ def test_download_with_cap_does_not_log_tempauth_token(
     with pytest.raises(requests.exceptions.ChunkedEncodingError):
         download_with_cap(raw_url, timeout=60, cap=CAP)
 
-    # Flatten every positional/keyword arg from every logger call into one blob
-    # and assert no credential material made it through.
     all_log_args: list[Any] = []
     for call in mock_logger.warning.call_args_list + mock_logger.error.call_args_list:
         all_log_args.extend(call.args)
@@ -407,7 +393,6 @@ def test_a_refused_download_url_falls_back_to_graph_content_without_a_wait(
     fallback."""
     mock_get.side_effect = [
         _make_response(status=403),
-        # Empty on purpose: the item is then returned without extraction.
         _make_response(chunks=[]),
     ]
 
@@ -453,8 +438,6 @@ def test_a_throttled_download_url_reports_waits_and_retries_the_link(
         call.args[0] == "https://example/download?tempauth=x"
         for call in mock_get.call_args_list
     )
-    # The pacer's next acquire is the wait: it waits for the lane's pause
-    # and ends on a stop. The download does not sleep on its own.
     mock_time.sleep.assert_not_called()
     assert pacer.acquire.call_count == 2
     assert pacer.report_response.call_args_list[0].args == (

@@ -2,7 +2,6 @@ import { test } from "@playwright/test";
 import { loginAsWorkerUser } from "@tests/e2e/utils/auth";
 import { AppScheduledTasksPage } from "@tests/e2e/pages/AppScheduledTasksPage";
 
-// Needs the scheduled_tasks Celery worker; without it runs never finish.
 test.describe("Scheduled tasks in chat", () => {
   test("a run opens as a chat and clears its unseen dot", async ({
     page,

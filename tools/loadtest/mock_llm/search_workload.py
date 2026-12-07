@@ -77,7 +77,7 @@ def helper_duration(prompt: str, system: str) -> float | None:
         "selection": 1.04,
         "classification": 0.88,
         "source": 1.0,
-        "time": 1.0,  # Uncalibrated scope calls.
+        "time": 1.0,
         "keyword": 1.15,
         "semantic": 0.99,
     }
@@ -119,7 +119,6 @@ def search_helper_answer(
         )
         return str(value)
     if kind == "source":
-        # Unscoped ERAG workload: valid empty scope, never an invented source.
         return "[]"
     if kind == "time":
         return "updated (None, None)"

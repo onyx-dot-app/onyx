@@ -42,13 +42,9 @@ class ReasoningEffort(str, Enum):
     LOW = "low"
     MEDIUM = "medium"
     HIGH = "high"
-    # Supported by OpenAI and Anthropic adaptive-thinking models (Claude >= 4.7).
-    # Other provider mappings clamp it to their highest supported effort.
     XHIGH = "xhigh"
 
 
-# Reasoning-effort values a user may pin per chat session. AUTO is excluded
-# because a cleared override (NULL) already resolves to AUTO.
 USER_SELECTABLE_REASONING_EFFORTS: frozenset[ReasoningEffort] = frozenset(
     {
         ReasoningEffort.OFF,
@@ -69,7 +65,6 @@ def parse_user_selectable_reasoning_effort(value: str) -> ReasoningEffort:
     return effort
 
 
-# AUTO has no rank: it defers a choice rather than naming an amount.
 _REASONING_EFFORT_RANK: dict[ReasoningEffort, int] = {
     ReasoningEffort.OFF: 0,
     ReasoningEffort.LOW: 1,
@@ -124,12 +119,9 @@ def resolve_reasoning_effort(
     return effort
 
 
-# Content part structures for multimodal messages
-# The classes in this mirror the OpenAI Chat Completions message types and work well with routers like LiteLLM
 class TextContentPart(BaseModel):
     type: Literal["text"] = "text"
     text: str
-    # Some providers (e.g. Anthropic/Gemini) support prompt caching controls on content blocks.
     cache_control: dict[str, JsonValue] | None = None
 
 
@@ -160,9 +152,6 @@ class RedactedThinkingBlock(BaseModel):
     data: str
 
 
-# An OpenAI Responses API reasoning item. The provider mints the id and the
-# encrypted content; both are replayed unmodified. Only the provider that
-# issued the encrypted content can read it.
 class ReasoningItemBlock(BaseModel):
     type: Literal["reasoning_item"] = "reasoning_item"
     id: str
@@ -214,7 +203,6 @@ class BaseMessage(BaseModel):
     id: str | None = None
     metadata: SerializeAsAny[BaseModel] | None = Field(default=None, exclude=True)
     estimated_tokens: int | None = Field(default=None, exclude=True)
-    # Marks a stable prompt prefix for provider prompt caching; never sent as content.
     cacheable: bool = Field(default=False, exclude=True)
 
 
@@ -280,7 +268,6 @@ class AssistantMessage(BaseMessage):
 class ToolResultFields(BaseMessage):
     """What a tool's result and its recorded message share."""
 
-    # What the model reads: the tool's bounded view of its value.
     content: str
     details: SerializeAsAny[BaseModel] | None = None
     is_error: bool = False
@@ -294,11 +281,6 @@ class ToolResultFields(BaseMessage):
 class ToolResult(ToolResultFields):
     """What a tool returns."""
 
-    # The value that `content` bounds, set when the bound left part of it out.
-    # A code mode program receives it (code_mode/stubs.py:program_value), and
-    # in a chat with a sandbox the spill writes it to a file
-    # (sandbox/spill.py). A recorded ToolResultMessage has no such field, so
-    # it is never saved.
     full_value: str | BaseModel | None = Field(default=None, exclude=True, repr=False)
 
 
@@ -325,7 +307,6 @@ class ToolDefinition(BaseModel):
     name: str
     description: str
     parameters: dict[str, JsonValue]
-    # The author supplies a strict-compatible schema and accepts nullable defaults.
     strict: bool = False
 
 
@@ -346,8 +327,6 @@ class GenerationRequest(BaseModel):
     tools: list[ToolDefinition] = Field(default_factory=list)
     allowed_tool_names: frozenset[str] | None = None
     options: GenerationOptions = Field(default_factory=GenerationOptions)
-    # Tool call IDs that the conversation uses outside `messages`, such as calls
-    # that compaction left out. New calls get other IDs.
     reserved_tool_call_ids: frozenset[str] = frozenset()
 
 
@@ -504,8 +483,6 @@ def apply_generation_event(message: AssistantMessage, event: GenerationEvent) ->
                 content.blocks = []
             for block in event.blocks:
                 last = content.blocks[-1] if content.blocks else None
-                # Providers stream one thinking block as text fragments and then
-                # its signature. Merge them so the block can be replayed.
                 if (
                     isinstance(block, ThinkingBlock)
                     and isinstance(last, ThinkingBlock)
@@ -527,5 +504,4 @@ class VoiceCatalogModel(BaseModel):
     name: str
     display_name: str
     direction: Literal["stt", "tts"]
-    # Selected by default on a new provider.
     recommended: bool = False

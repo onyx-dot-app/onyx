@@ -44,15 +44,11 @@ from onyx.skills.models import (
 if TYPE_CHECKING:
     from onyx.db.plugin_access import UserPluginState
 
-# Reserved for the built-in skills: no plugin or marketplace has this name.
 ONYX_NAMESPACE: Final = "onyx"
 RESERVED_NAME_DETAIL: Final = (
     f"The name '{ONYX_NAMESPACE}' is reserved for the Onyx built-in skills."
 )
-# The source prefix of the skills in the user's own "My uploads".
 UPLOADS_SOURCE: Final = "uploads"
-# A marketplace or sharer whose name gives no prefix, or a reserved one, gets
-# this suffix (or this whole prefix).
 _MARKETPLACE_SUFFIX: Final = "marketplace"
 _USER_SUFFIX: Final = "user"
 _RESERVED_SOURCES: Final = frozenset({ONYX_NAMESPACE, UPLOADS_SOURCE})
@@ -144,22 +140,16 @@ def name_custom_skills(states: Iterable[UserPluginState]) -> CustomSkillNames:
     """The names of the skills of the plugins that can run. A built-in name
     is in the ``onyx`` namespace, which no custom skill can use, so built-ins
     do not take part."""
-    # Who keeps a name that two skills still share after the source prefix:
-    # a published plugin, of the Organization library or a company
-    # marketplace, before others, then the oldest plugin.
     runnable = sorted(
         (state for state in states if state.can_run and state.skill_paths),
         key=lambda state: (not state.published, state.created_at, state.plugin_id),
     )
-    # A version is one standalone skill when its only SKILL.md is at the
-    # bundle root (``onyx.db.plugin.is_skill_version``).
     standalone = {state.plugin_id: state.skill_paths == ("",) for state in runnable}
     name_counts = Counter(
         (standalone[state.plugin_id], state.plugin_name) for state in runnable
     )
     addresses: dict[PluginSkillKey, SkillAddress] = {}
     skipped: dict[PluginSkillKey, SkillNameInUse] = {}
-    # The skill, plugin name and source label that hold each name.
     holders: dict[str, tuple[PluginSkillKey, str, str]] = {}
     for state in runnable:
         is_standalone = standalone[state.plugin_id]

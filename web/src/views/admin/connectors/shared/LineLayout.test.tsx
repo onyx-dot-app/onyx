@@ -2,7 +2,6 @@
 import { render, screen } from "@tests/setup/test-utils";
 import LineLayout from "@/views/admin/connectors/shared/LineLayout";
 
-// A line under 620 px, which is a card under 640 px once its border and padding are taken off.
 const BELOW_640 = String.raw`@max-\[(?:38\.75rem|620px)\]:`;
 
 function hasClass(element: Element, pattern: string): boolean {
@@ -20,7 +19,6 @@ function renderLine(variant: "row" | "run") {
       d={<span>part-d</span>}
     />
   );
-  // Each part is the marker's ancestor that is a direct child of the root or the third column.
   const d = screen.getByText("part-d").closest(".w-16");
   expect(d).not.toBeNull();
   const third = d!.parentElement!;
@@ -66,7 +64,6 @@ describe("LineLayout", () => {
   it("AC-1: the third column is a third of the line, capped at 208 px, and holds C and a 64 px D", () => {
     const { third, c, d } = renderLine("row");
 
-    // Pinned as basis-1/3 shrink-0: flex-none would reset the basis to auto, and tailwind-merge drops basis-1/3 after it.
     expect(third).toHaveClass("basis-1/3", "shrink-0");
     expect(third).not.toHaveClass("flex-1");
     expect(third).not.toHaveClass("grow");
@@ -130,7 +127,6 @@ describe("LineLayout", () => {
     expect(hasClass(c, `${BELOW_640}min-w-\\[(?:188px|11\\.75rem)\\]`)).toBe(
       true
     );
-    // A run line's first part splits into time and type, so it has no 280 px floor.
     expect(hasClass(a, `${BELOW_640}min-w-\\[(?:280px|17\\.5rem)\\]`)).toBe(
       false
     );
@@ -141,7 +137,6 @@ describe("LineLayout", () => {
     (variant) => {
       const { third, a, b, c, d } = renderLine(variant);
 
-      // The third column dissolves so D and C wrap as root items, ordered A, D, B, C.
       expect(hasClass(third, `${BELOW_640}contents`)).toBe(true);
       expect(hasClass(a, `${BELOW_640}order-1`)).toBe(true);
       expect(hasClass(d, `${BELOW_640}order-2`)).toBe(true);
@@ -157,7 +152,6 @@ describe("LineLayout", () => {
   it.each(["row", "run"] as const)(
     "bSpansC: a %s keeps A, B and C's columns and runs B's content over C's empty slot",
     (variant) => {
-      // jsdom has no layout, so the columns are pinned as the same classes folded and unfolded.
       function columns(bSpansC: boolean) {
         const view = render(
           <LineLayout
@@ -196,12 +190,10 @@ describe("LineLayout", () => {
       expect(folded.b).toContain("flex-1");
       expect(folded.third).toContain("basis-1/3");
 
-      // C keeps its slot but draws nothing, and gives way below 640 px where B takes the line.
       expect(unfolded.cElement).not.toBeNull();
       expect(unfolded.cElement).toBeEmptyDOMElement();
       expect(hasClass(unfolded.cElement!, `${BELOW_640}hidden`)).toBe(true);
       expect(hasClass(unfolded.bElement, `${BELOW_640}basis-full`)).toBe(true);
-      // B's content is B plus C's share of the third, the third less D's 64 px.
       const content = unfolded.bElement.firstElementChild!;
       expect(content).toHaveTextContent("part-b");
       expect(content).toHaveClass(
@@ -248,7 +240,6 @@ describe("LineLayout", () => {
       expect(hasClass(part("part-d"), `${BELOW_640}order-3`)).toBe(true);
       expect(hasClass(part("part-b"), `${BELOW_640}order-4`)).toBe(true);
       expect(hasClass(part("part-b"), `${BELOW_640}basis-full`)).toBe(true);
-      // A stat's A keeps its 188 px floor with no basis, so C fits beside it.
       expect(
         hasClass(
           part("part-a"),

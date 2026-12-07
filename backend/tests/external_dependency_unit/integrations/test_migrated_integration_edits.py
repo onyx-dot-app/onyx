@@ -52,8 +52,6 @@ from tests.external_dependency_unit.integration_helpers import (
 )
 from tests.external_dependency_unit.integrations.conftest import new_oauth_client
 
-# Old releases kept a server URL with a trailing slash. The admin page saves
-# an endpoint change with the base URL without it.
 LEGACY_SPEC: dict[str, Any] = {
     "openapi": "3.0.0",
     "info": {"title": "Legacy", "version": "1"},
@@ -66,7 +64,6 @@ MCP_URL = "https://legacy-mcp.example.test/mcp"
 @dataclass
 class Seeded:
     integration: Integration
-    # Whose call the chat tool and the proxy resolve.
     caller: User
     headers: dict[str, str]
 
@@ -199,7 +196,6 @@ def _mcp_shared_key(db_session: Session, member: User) -> Seeded:
 
 
 def _mcp_individual_key(db_session: Session, member: User) -> Seeded:
-    # The app step of the migration copies the template and its fields.
     integration, _ = make_mcp_integration(
         db_session,
         server_url=MCP_URL,
@@ -448,7 +444,6 @@ def _same_config(db_session: Session, admin: User, integration_id: int) -> None:
     if isinstance(config, McpServerConfigInput):
         update = IntegrationUpdate(config=config)
     elif isinstance(config, OpenApiConfigView):
-        # A new endpoint; the page sends the base URL without a trailing slash.
         update = IntegrationUpdate(
             config=OpenApiConfigInput(
                 openapi_document=config.openapi_document,

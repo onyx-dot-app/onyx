@@ -100,8 +100,6 @@ func (s *Service) Create(ctx context.Context, r *pb.CreateRequest) (*pb.CreateRe
 	return &pb.CreateResponse{Vm: toVM(vm), Created: created}, nil
 }
 
-// validateDaemonKey applies the daemon's SetKey rules, so that a bad key
-// fails before a VM starts. Empty means no key.
 func validateDaemonKey(key string) error {
 	if key == "" {
 		return nil
@@ -256,8 +254,6 @@ func ListenUnix(path string) (net.Listener, error) {
 	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
-	// The socket is born without group or other access, so no one else can
-	// connect before the Chmod.
 	old := syscall.Umask(0o077)
 	ln, err := net.Listen("unix", path)
 	syscall.Umask(old)

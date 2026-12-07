@@ -28,7 +28,6 @@ def test_seeded_source_nodes_are_the_revision_list(
             .all()
         )
 
-    # Sources added to DocumentSource after the revision get no seeded node.
     assert len(seeded) == 54
     scripts = ScriptDirectory(str(Path(__file__).resolve().parents[4] / "alembic"))
     revision = scripts.get_revision(REVISION)

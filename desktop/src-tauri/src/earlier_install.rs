@@ -96,7 +96,6 @@ pub fn shortcut_points_into(lnk: &[u8], dir: &str) -> bool {
     if ansi.contains(&needle) {
         return true;
     }
-    // UTF-16 text can start at an even or an odd offset.
     [0, 1].iter().any(|&start| {
         let units: Vec<u16> = lnk
             .get(start..)
@@ -116,7 +115,6 @@ fn is_link(meta: &std::fs::Metadata) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
-        // FILE_ATTRIBUTE_REPARSE_POINT: symbolic links and junctions.
         meta.file_attributes() & 0x400 != 0
     }
     #[cfg(not(windows))]
@@ -130,7 +128,6 @@ fn link_is_dir(meta: &std::fs::Metadata) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
-        // FILE_ATTRIBUTE_DIRECTORY: directory symbolic links and junctions.
         meta.file_attributes() & 0x10 != 0
     }
     #[cfg(not(windows))]
@@ -190,7 +187,6 @@ fn remove_manufacturer_key(hkcu: &winreg::RegKey, product_name: &str, dir: &str)
         Ok(()) => log::info!("deleted the earlier desktop app's install-folder key"),
         Err(e) => log::warn!("could not delete the earlier desktop app's install-folder key: {e}"),
     }
-    // The parent goes only when nothing else is in it.
     let empty = hkcu
         .open_subkey(&manufacturer_key)
         .is_ok_and(|k| k.enum_keys().next().is_none() && k.enum_values().next().is_none());
@@ -291,7 +287,6 @@ pub fn remove_earlier_files(dir: &Path) -> Removal {
     if !still_earlier(names.iter().map(String::as_str)) {
         return Removal::NotEarlier;
     }
-    // The uninstaller last, so a folder that needs a retry still has it.
     let mut listed: Vec<&String> = names.iter().filter(|n| is_earlier_file(n)).collect();
     listed.sort_by_key(|n| n.eq_ignore_ascii_case("uninstall.exe"));
     for name in listed {
@@ -299,7 +294,6 @@ pub fn remove_earlier_files(dir: &Path) -> Removal {
         let meta = match std::fs::symlink_metadata(&path) {
             Ok(meta) => meta,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
-            // Not readable now: keep the record and try again later.
             Err(_) => return Removal::Retry,
         };
         let removed = if is_link(&meta) && link_is_dir(&meta) {
@@ -307,14 +301,12 @@ pub fn remove_earlier_files(dir: &Path) -> Removal {
         } else if is_link(&meta) || meta.is_file() {
             std::fs::remove_file(&path)
         } else {
-            // A folder with a listed name is not the earlier app's file.
             continue;
         };
         if removed.is_err() {
             return Removal::Retry;
         }
     }
-    // Only an empty folder: anything else in it is not the earlier app's.
     let _ = std::fs::remove_dir(dir);
     Removal::Done
 }
@@ -441,7 +433,6 @@ pub fn retire(app: &tauri::AppHandle) {
     let pending = config
         .earlier_install_dir
         .filter(|dir| plausible_earlier_folder(dir, &exe, &protected));
-    // A retry runs only for the same uninstall.exe that was recorded.
     if from_entry.is_none() {
         if let Some(dir) = &pending {
             match retry_decision(
@@ -486,8 +477,6 @@ pub fn retire(app: &tauri::AppHandle) {
                     c.earlier_install_dir = Some(dir.clone());
                     c.earlier_install_id = Some(id);
                 }) {
-                    // Without the record a failed delete has no retry, so
-                    // the entry stays for the next launch to start from.
                     log::warn!("could not record the earlier desktop app's folder: {e}");
                     return;
                 }
@@ -555,7 +544,6 @@ mod tests {
                 Step::RemoveFolder
             ]
         );
-        // A retry also tries the setup key again.
         assert_eq!(
             plan(false, true),
             [
@@ -623,7 +611,6 @@ mod tests {
             b"C:\\Program Files\\Onyx\\onyx.exe",
             dir
         ));
-        // A folder whose name only starts the same does not match.
         assert!(!shortcut_points_into(
             b"C:\\Users\\Ann O'Neil\\AppData\\Local\\Onyx2\\onyx.exe",
             dir
@@ -684,7 +671,6 @@ mod tests {
             Some(&file_identity(1235, 1_700_000_000_000_000_000))
         ));
         assert!(!same_install(Some(&id), Some(&file_identity(1234, 1))));
-        // Missing file, or a record from a build without the identity.
         assert!(!same_install(Some(&id), None));
         assert!(!same_install(None, Some(&id)));
         assert!(!same_install(None, None));
@@ -733,12 +719,9 @@ mod tests {
         assert!(!program.join("uninstall.exe").exists());
         assert!(std::fs::symlink_metadata(program.join("onyx.exe")).is_err());
         assert!(outside.join("onyx.exe").exists());
-        // Other files keep the folder.
         assert!(program.join("notes.txt").exists());
         assert!(program.join("resources").exists());
-        // Without its uninstaller the folder is no longer the earlier install.
         assert_eq!(remove_earlier_files(&program), Removal::NotEarlier);
-        // An empty earlier folder goes; a folder that is a link is left alone.
         let clean = root.join("Clean");
         std::fs::create_dir_all(&clean).unwrap();
         std::fs::write(clean.join("onyx.exe"), "").unwrap();

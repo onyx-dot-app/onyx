@@ -33,9 +33,9 @@ class _RateLimitDecorator:
     def __init__(
         self,
         max_calls: int,
-        period: float,  # in seconds
-        sleep_time: float = 2,  # in seconds
-        sleep_backoff: float = 2,  # applies exponential backoff
+        period: float,
+        sleep_time: float = 2,
+        sleep_backoff: float = 2,
         max_num_sleep: int = 0,
     ):
         self.max_calls = max_calls
@@ -51,12 +51,9 @@ class _RateLimitDecorator:
     def __call__(self, func: F) -> F:
         @wraps(func)
         def wrapped_func(*args: list, **kwargs: dict[str, Any]) -> Any:
-            # A waiting caller holds the lock, so the others queue behind it.
             with self._lock:
-                # cleanup calls which are no longer relevant
                 self._cleanup()
 
-                # check if we've exceeded the rate limit
                 sleep_cnt = 0
                 while len(self.call_history) >= self.max_calls:
                     sleep_time = self.sleep_time * (self.sleep_backoff**sleep_cnt)
@@ -74,7 +71,6 @@ class _RateLimitDecorator:
 
                     self._cleanup()
 
-                # add the current call to the call history
                 self.call_history.append(time.monotonic())
             return func(*args, **kwargs)
 
@@ -111,7 +107,6 @@ def wrap_request_to_handle_ratelimiting(
             if response.status_code == 429:
                 parsed = parse_retry_after_seconds(response.headers.get("Retry-After"))
                 wait_time = parsed if parsed is not None else default_wait_time_sec
-                # Cap so an absurd Retry-After can't stall the caller indefinitely.
                 wait_time = min(wait_time, max_wait_time_sec)
 
                 time.sleep(wait_time)

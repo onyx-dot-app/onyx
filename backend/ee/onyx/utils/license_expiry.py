@@ -24,20 +24,14 @@ LICENSE_GRACE_PERIOD_DAYS = 14
 # How close a trial must be to its end before it is worth warning about.
 TRIAL_WARNING_DAYS = 3
 
-# A license inside this window (or already expired) is due for re-claim from
-# the control plane.
 LICENSE_RECLAIM_WINDOW = timedelta(days=7)
 
-# A renewal replaces the license at the period end, so only the approach to it
-# is worth watching closely. The rest of the window polls at the lead-up rate.
 LICENSE_RECLAIM_URGENT_WINDOW = timedelta(hours=1)
 LICENSE_RECLAIM_LEAD_UP_INTERVAL = timedelta(hours=6)
 
-# Widens when no replacement arrives, so a lapsed customer is not polled hard.
 LICENSE_RECLAIM_URGENT_INTERVAL = timedelta(minutes=1)
 LICENSE_RECLAIM_MAX_INTERVAL = timedelta(minutes=15)
 
-# Where doubling reaches the cap. Also bounds the shift on a Redis-read counter.
 _MAX_BACKOFF_DOUBLINGS = 4
 
 
@@ -80,9 +74,6 @@ def get_expiry_warning_stage(
     seconds_remaining = (expires_at - datetime.now(timezone.utc)).total_seconds()
     days_remaining = seconds_remaining / 86400.0
 
-    # A self-renewing license gives an admin nothing to act on before it lapses,
-    # except a trial's end, which is a first charge landing. Expiry that already
-    # happened still warns: it means the renewal did not arrive.
     if self_renewing and days_remaining > 0:
         near_trial_end = ends_with_trial and days_remaining <= TRIAL_WARNING_DAYS
         if not near_trial_end:

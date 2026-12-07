@@ -217,8 +217,6 @@ export function buildItems(
       playgroundRestrictions.includes(route.featureKey)
         ? route.featureKey
         : undefined;
-    // A restricted page stays reachable: it renders read-only under the
-    // playground notice, so the tier upsell does not apply to it.
     const disabled =
       restrictedFeatureKey === undefined &&
       route.requiredTier !== null &&
@@ -235,7 +233,6 @@ export function buildItems(
       restrictedFeatureKey,
     };
 
-    // INDEX_SETTINGS surfaces a reindexing-needed error indicator
     if (route.path === ADMIN_ROUTES.INDEX_SETTINGS.path) {
       item.error = settings?.needs_reindexing;
     }

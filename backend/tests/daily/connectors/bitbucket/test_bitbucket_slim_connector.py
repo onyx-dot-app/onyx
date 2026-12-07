@@ -42,7 +42,6 @@ def bitbucket_connector_for_slim(
 def test_bitbucket_full_ids_subset_of_slim_ids(
     bitbucket_connector_for_slim: BitbucketConnector,
 ) -> None:
-    # Get all full doc IDs from load_from_state
     docs = load_all_from_connector(
         connector=bitbucket_connector_for_slim,
         start=0,
@@ -50,7 +49,6 @@ def test_bitbucket_full_ids_subset_of_slim_ids(
     ).documents
     all_full_doc_ids: set[str] = {doc.id for doc in docs}
 
-    # Get all doc IDs from the slim connector
     all_slim_doc_ids: set[str] = set()
     for (
         slim_doc_batch
@@ -59,12 +57,9 @@ def test_bitbucket_full_ids_subset_of_slim_ids(
             [doc.id for doc in slim_doc_batch if not isinstance(doc, HierarchyNode)]
         )
 
-    # The set of full doc IDs should always be a subset of slim doc IDs
     assert all_full_doc_ids.issubset(all_slim_doc_ids)
-    # Make sure we actually got some documents
     assert len(all_slim_doc_ids) > 0
 
-    # Basic sanity checks if any docs exist
     if all_slim_doc_ids:
         example_id = next(iter(all_slim_doc_ids))
         assert example_id.startswith(f"{DocumentSource.BITBUCKET.value}:")

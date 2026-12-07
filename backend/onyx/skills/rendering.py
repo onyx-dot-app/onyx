@@ -34,9 +34,6 @@ _SKILL_TEMPLATE_NAME = f"{SKILL_MD_NAME}{TEMPLATE_SUFFIX}"
 
 ACTION_AVAILABILITY_PLACEHOLDER = "{{ACTION_AVAILABILITY_SECTION}}"
 
-# ``{{APP:<key>}}`` carries a value the provider resolved from the app's own
-# configuration. An unknown key renders as ``_UNCONFIGURED_VALUE`` so a
-# half-configured app says so rather than failing the push.
 _APP_VALUE_RE = re.compile(r"\{\{APP:([A-Za-z0-9_]+)\}\}")
 _UNCONFIGURED_VALUE = "(not configured — ask an admin to finish setting up this app)"
 
@@ -47,16 +44,11 @@ _CLOUD_SCOPE_BLOCK_RE = re.compile(
     r"\{\{([#^])IF_CLOUD_SCOPE\}\}\n(.*?)\{\{/IF_CLOUD_SCOPE\}\}\n", re.DOTALL
 )
 
-# On cloud, `cloud-description:` replaces the frontmatter `description:` that
-# skill discovery reads. Pre-render it is ordinary extra frontmatter
-# (SkillMetadata is extra="allow"); the rendered SKILL.md never carries it.
 _CLOUD_DESCRIPTION_RE = re.compile(
     r"^cloud-description:[ \t]*(\S[^\n]*)\n", re.MULTILINE
 )
 _DESCRIPTION_RE = re.compile(r"^description:[^\n]*\n", re.MULTILINE)
 
-# Claude Code replaces this in a skill's text with the skill's folder. Chat
-# replaces it in the files that it sends to a sandbox.
 CLAUDE_SKILL_DIR_PLACEHOLDER = "${CLAUDE_SKILL_DIR}"
 
 
@@ -67,8 +59,6 @@ def build_action_availability_section(
     """The warning listing the app's unavailable actions — cloud-withheld plus
     the actions the admin blocked — or "" when none apply. Available actions
     are omitted: the skill body already documents those."""
-    # Cloud-withheld actions never reach the filtered catalog, so the blocked
-    # loop below can't see them.
     unavailable: list[str] = [
         endpoint.normalised_name for endpoint in withheld_on_cloud(app_type)
     ]
@@ -149,7 +139,6 @@ def render_external_app_skill(
             template = _DESCRIPTION_RE.sub(lambda _: replacement, template, count=1)
 
     def _resolve_block(match: re.Match[str]) -> str:
-        # Keep a block whose condition matches (markers stripped); drop the rest.
         keep = (match.group(1) == "#") == is_cloud
         return match.group(2) if keep else ""
 
@@ -166,11 +155,8 @@ def render_external_app_skill(
     if section:
         rendered = template.replace(ACTION_AVAILABILITY_PLACEHOLDER, section)
     else:
-        # Nothing disabled: drop the placeholder and its trailing blank line so
-        # the surrounding sections stay flush.
         rendered = template.replace(f"{ACTION_AVAILABILITY_PLACEHOLDER}\n\n", "")
     if "{{" in rendered:
-        # Fail loudly rather than ship unresolved markup to the agent.
         offending = next(line for line in rendered.splitlines() if "{{" in line)
         raise ValueError(f"Unresolved skill-template markup: {offending!r}")
     return rendered
@@ -187,7 +173,6 @@ def _app_template_values(
     provider = get_provider_for_app(external_app)
     if provider is None:
         return {}
-    # Only public fields may enter files sent to a sandbox or shown in previews.
     public = {
         field.key: organization_values.get(field.key, "")
         for field in provider.spec.descriptor.required_org_credential_fields

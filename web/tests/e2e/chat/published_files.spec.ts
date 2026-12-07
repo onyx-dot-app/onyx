@@ -224,7 +224,6 @@ test.describe("Published files", () => {
       details: /MD · 2/,
       href: `/api/chat/file/${file.fileId}`,
     });
-    // The cards show once the turn ends, after its answer
     const answerBox = await chatPage.answerText(MESSAGE).boundingBox();
     const cardBox = await chatPage.publishedFileCard("Q3 report").boundingBox();
     expect(cardBox!.y).toBeGreaterThan(answerBox!.y);
@@ -321,13 +320,10 @@ test.describe("Published files", () => {
     await sendMessage(page, "Write the quarterly report");
     await expect(chatPage.publishedFileCards()).toHaveCount(4);
     await chatPage.expectMarkdownPreview("Q3 notes", "Q3");
-    // A quoted comma stays inside its cell
     await chatPage.expectSpreadsheetPreview("Q3 sales", "Smith, Jane");
     await chatPage.expectPdfPreview("Q3 slides", 2);
-    // The resize handle stays over the pages
     await chatPage.expectResizeHandleOnTop();
 
-    // The Files list shows the first pages that the server drew at publish
     await chatPage.rightPanelTab("Files").click();
     await chatPage.expectPublishedFilesPanelThumbnail(
       "Q3 slides",
@@ -357,7 +353,6 @@ test.describe("Published files", () => {
 
     await sendMessage(page, "Export the data");
     await chatPage.publishedFileCard("Q3 data").click();
-    // Minified JSON shows indented
     const preview = chatPage.publishedFilePreview("Q3 data");
     await expect(preview).toContainText('"id": 9007199254740993,');
     await expect(preview).toContainText('"ratio": 1.0');
@@ -370,8 +365,6 @@ test.describe("Published files", () => {
   }) => {
     const first = report("published-file-2", "Q3 report");
     const second = report("published-file-3", null, 2);
-    // Published by an answer that the paged load does not hold, such as an
-    // older one or another branch's.
     const notes: MockPublishedFile = {
       ...report("published-file-6", "Meeting notes"),
       name: "notes.md",
@@ -392,8 +385,6 @@ test.describe("Published files", () => {
           ...publishFilesPackets(0, [first]),
           ...publishFilesPackets(1, [second]),
         ],
-        // The server lists the newest version of each file, by its first
-        // publish
         [notes, second]
       );
 
@@ -405,7 +396,6 @@ test.describe("Published files", () => {
         details: /MD · 2/,
         href: `/api/chat/file/${first.fileId}`,
       });
-      // The second version has no title, so it shows its name.
       await chatPage.expectPublishedFile(second.name, {
         fileName: second.name,
         details: /MD · 2/,
@@ -413,8 +403,6 @@ test.describe("Published files", () => {
       });
       await chatPage.expectPublishedFilePreview(second.name, REPORT_TEXT);
 
-      // The panel shows the newest version of each of the chat's files, also
-      // of the answer that the page did not load, newest file first.
       await chatPage.rightPanelToggle.click();
       await expect(chatPage.publishedFilesPanelCards()).toHaveCount(2);
       await chatPage.expectPublishedFilesPanelFile(0, {
@@ -436,8 +424,6 @@ test.describe("Published files", () => {
     chatPage,
     api,
   }) => {
-    // A file that the chat's list leaves out: its card shows, but the load
-    // lists no files
     const file = report("published-file-9", "Q3 report");
     let adminContext: BrowserContext | undefined;
     let admin: OnyxApiClient | undefined;
@@ -485,15 +471,12 @@ test.describe("Published files", () => {
         "aria-expanded",
         "false"
       );
-      // The share button keeps clear of the toggle over the header's end
       await expect
         .poll(() => chatPage.shareButtonEndGap(false))
         .toBeGreaterThanOrEqual(0);
       await chatPage.rightPanelToggle.click();
       await expect(chatPage.publishedFilesPanel).toBeVisible();
       await chatPage.expectNoPublishedFiles();
-      // Beside the open panel, which holds the toggle, it keeps only the
-      // header's 16px padding
       await expect
         .poll(() => chatPage.shareButtonEndGap(true))
         .toBeLessThanOrEqual(20);
@@ -529,7 +512,6 @@ test.describe("Published files", () => {
     await mockChatEndpoint(page, buildMockPublishFilesStream([first], MESSAGE));
     await sendMessage(page, "Write the quarterly report");
     await expect(chatPage.answerText(MESSAGE)).toBeVisible();
-    // The newest version's card opens a tab that follows the newest version
     await chatPage.publishedFileCard("Q3 report").click();
     await expect(chatPage.publishedFilePreview("Q3 report")).toContainText(
       REPORT_TEXT
@@ -542,13 +524,10 @@ test.describe("Published files", () => {
     await sendMessage(page, "Finalize the report");
     await expect(chatPage.answerText(finalMessage, 1)).toBeVisible();
 
-    // The open tab moves to the new version and shows its text
     const finalPreview = chatPage.publishedFilePreview("Q3 report, final");
     await expect(finalPreview).toContainText(FINAL_REPORT_TEXT);
     await expect(finalPreview).not.toContainText(REPORT_TEXT);
 
-    // Both replies published one file: the Files list shows only the newest
-    // version.
     await chatPage.rightPanelTab("Files").click();
     await expect(chatPage.publishedFilesPanelCards()).toHaveCount(1);
     await chatPage.expectPublishedFilesPanelFile(0, {
@@ -592,7 +571,6 @@ test.describe("Published files", () => {
       await chatPage.goto(sessionId);
       await expect(chatPage.answerText(MESSAGE)).toBeVisible();
 
-      // Two previews open in their own tabs.
       await chatPage.publishedFileCard("Q3 report").click();
       await expect(chatPage.publishedFilePreview("Q3 report")).toContainText(
         REPORT_TEXT
@@ -602,7 +580,6 @@ test.describe("Published files", () => {
         chatPage.publishedFilePreview("Meeting notes")
       ).toContainText(REPORT_TEXT);
 
-      // Closing and reopening the panel keeps the tabs.
       await chatPage.rightPanelToggle.click();
       await expect(chatPage.publishedFilesPanel).toBeHidden();
       await chatPage.rightPanelToggle.click();
@@ -612,14 +589,11 @@ test.describe("Published files", () => {
         "true"
       );
 
-      // A mouse drag of the edge widens the panel.
       const before = await chatPage.rightPanelWidth();
       await chatPage.dragRightPanelEdge(200);
       await expect
         .poll(() => chatPage.rightPanelWidth())
         .toBeGreaterThan(before + 150);
-      // A fast second drag keeps its width: one move, a release before the
-      // next frame, and the system counts the press as a double click.
       const dragged = await chatPage.rightPanelWidth();
       await chatPage.dragRightPanelEdge(-150, { steps: 1, clickCount: 2 });
       await expect
@@ -629,7 +603,6 @@ test.describe("Published files", () => {
         .toBeLessThanOrEqual(1);
       const width = await chatPage.rightPanelWidth();
 
-      // The chat keeps the width through a reload.
       await chatPage.reload();
       await expect(chatPage.answerText(MESSAGE)).toBeVisible();
       await chatPage.publishedFileCard("Q3 report").click();
@@ -639,8 +612,6 @@ test.describe("Published files", () => {
       ).toContainText(REPORT_TEXT);
       await expect.poll(() => chatPage.rightPanelWidth()).toBe(width);
 
-      // At full size the panel covers the row: a wider window shows no
-      // frame of the page beside it.
       await chatPage.expectRightPanelSettled(width);
       await chatPage.expandRightPanel();
       await chatPage.expectRightPanelSettled("row");
@@ -653,22 +624,15 @@ test.describe("Published files", () => {
         expect(frame.end).toBeGreaterThanOrEqual(frame.rowEnd);
       });
 
-      // Escape leaves full screen: the panel takes its medium width at the
-      // workspace's end in one frame, and the page beside it stays still. A
-      // slide would lay out the chat on each frame. Then Escape
-      // closes each file's tab, then the panel.
       await chatPage.expectRightPanelSettled("row");
       const frames = await chatPage.rightPanelFrames(() =>
         page.keyboard.press("Escape")
       );
       await chatPage.expectRightPanelExpanded(false);
-      // The handle hides at full size
       const medium = await chatPage.rightPanelWidth();
       const [first, last] = [frames[0]!, frames[frames.length - 1]!];
       expect(first.width).toBe(first.rowEnd - first.rowStart);
-      // The handle reports the width rounded
       expect(Math.abs(last.width - medium)).toBeLessThanOrEqual(1);
-      // No frame shows a width between the two
       frames.forEach((frame) => {
         expect(
           Math.abs(frame.width - first.width) <= 1 ||
@@ -746,14 +710,11 @@ test.describe("Published file tabs on a touch screen", () => {
     // the drags below stay clear of the strip's edges, where a drag scrolls it
     await chatPage.dragRightPanelEdge(560 - (await chatPage.rightPanelWidth()));
 
-    // A swipe scrolls the strip and moves no tab
     await chatPage.swipeRightPanelTabs(-150);
     await expect
       .poll(() => chatPage.rightPanelTabsScrollLeft())
       .toBeGreaterThan(0);
     await chatPage.expectRightPanelTabs(order);
-    // The strip holds more than one swipe, and a swipe carries on after the
-    // finger lifts, so swipes back until it is at its start
     await expect
       .poll(async () => {
         await chatPage.swipeRightPanelTabs(150);
@@ -776,7 +737,6 @@ test.describe("Published file tabs on a touch screen", () => {
 });
 
 test.describe("Artifact links", () => {
-  // An artifact of another chat, as the artifact tools link it
   const ARTIFACT_ID = "5b1f6e2a-7c3d-4e8f-9a0b-1c2d3e4f5a6b";
   const file: MockPublishedFile = {
     ...report("artifact-link-file", "Q3 report"),
@@ -843,7 +803,6 @@ test.describe("Artifact links", () => {
         "aria-selected",
         "true"
       );
-      // The click opened the panel, not the link.
       expect(new URL(page.url()).searchParams.get("chatId")).toBe(sessionId);
       await expect(page).toHaveURL(/\/app\?chatId=/);
     } finally {
@@ -870,7 +829,6 @@ test.describe("Artifact links", () => {
         REPORT_TEXT
       );
       await expect(chatPage.answerText(MESSAGE)).toBeVisible();
-      // The chat drops the link's parameters once it opened the file.
       await expect
         .poll(() => new URL(page.url()).search)
         .toBe(`?chatId=${sessionId}`);
@@ -890,7 +848,6 @@ test.describe("Artifact links", () => {
     let owner: OnyxApiClient | undefined;
     let sessionId: string | undefined;
     try {
-      // Another user's chat, shared with everyone
       ownerContext = await browser.newContext({
         storageState: "admin_auth.json",
       });
@@ -913,7 +870,6 @@ test.describe("Artifact links", () => {
       await expect(chatPage.publishedFilePreview("Q3 report")).toContainText(
         REPORT_TEXT
       );
-      // The shared view drops the link's parameters once it opened the file.
       await expect
         .poll(() => {
           const url = new URL(page.url());
@@ -938,13 +894,11 @@ test.describe("Artifact links", () => {
     expect(await linkPage.goto(LINK)).toBe(200);
     await expect(linkPage.filePreview("Q3 report")).toContainText(REPORT_TEXT);
     await expect(linkPage.download).toHaveAttribute("download", file.name);
-    // No chat opens: the page stays on the link.
     await expect(page).toHaveURL((url) => url.pathname === LINK);
   });
 
   test("another user gets not-found from a link", async ({ page }) => {
     const linkPage = new ArtifactLinkPage(page);
-    // The real route: no artifact of this ID is the user's to open.
     expect(await linkPage.goto(LINK)).toBe(404);
     await linkPage.expectNotFound(LINK, "Q3 report");
   });

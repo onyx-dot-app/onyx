@@ -65,10 +65,6 @@ function getHookPointIcon(hookPoint: string): IconFunctionComponent {
   return HOOK_POINT_ICONS[hookPoint] ?? SvgShareWebhook;
 }
 
-// ---------------------------------------------------------------------------
-// Disconnect confirmation modal
-// ---------------------------------------------------------------------------
-
 interface DisconnectConfirmModalProps {
   hook: HookResponse;
   onDisconnect: () => void;
@@ -130,10 +126,6 @@ function DisconnectConfirmModal({
   );
 }
 
-// ---------------------------------------------------------------------------
-// Delete confirmation modal
-// ---------------------------------------------------------------------------
-
 interface DeleteConfirmModalProps {
   hook: HookResponse;
   onDelete: () => void;
@@ -175,10 +167,6 @@ function DeleteConfirmModal({ hook, onDelete }: DeleteConfirmModalProps) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Unconnected hook card
-// ---------------------------------------------------------------------------
-
 interface UnconnectedHookCardProps {
   spec: HookPointMeta;
   onConnect: () => void;
@@ -219,10 +207,6 @@ function UnconnectedHookCard({ spec, onConnect }: UnconnectedHookCardProps) {
     </SelectCard>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Connected hook card
-// ---------------------------------------------------------------------------
 
 interface ConnectedHookCardProps {
   hook: HookResponse;
@@ -460,10 +444,6 @@ function ConnectedHookCard({
   );
 }
 
-// ---------------------------------------------------------------------------
-// Page
-// ---------------------------------------------------------------------------
-
 export default function HooksPage() {
   const t = useTranslations("admin.hooks");
   const locale = useLocale();
@@ -571,7 +551,6 @@ export default function HooksPage() {
     );
   }
 
-  // The create spec stays set while its modal animates out; ignore it then.
   const connectSpec_ =
     (createModal.isOpen ? connectSpec : null) ??
     (editHook
@@ -580,7 +559,6 @@ export default function HooksPage() {
 
   return (
     <>
-      {/* Create modal */}
       <createModal.Provider>
         {!!connectSpec && (
           <HookFormModal
@@ -594,7 +572,6 @@ export default function HooksPage() {
         )}
       </createModal.Provider>
 
-      {/* Edit modal */}
       <editModal.Provider>
         {!!editHook && (
           <HookFormModal

@@ -2,8 +2,6 @@ import { describe, expect, it, jest } from "@jest/globals";
 
 import { isMessageIdInfo, isPacket, type StreamEvent } from "@/api/chat/stream";
 
-// jest.mock is hoisted above imports. Mock expo/fetch (module-scope import), and stub state/session so the
-// config→session→storage chain doesn't load the real MMKV native module under jest.
 jest.mock("expo/fetch", () => ({ fetch: jest.fn() }));
 jest.mock("@/state/session", () => ({ getStoredServerUrl: () => null }));
 

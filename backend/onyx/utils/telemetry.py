@@ -48,7 +48,6 @@ def mt_cloud_telemetry(
     if not MULTI_TENANT:
         return
 
-    # Automatically include tenant_id in properties
     all_properties = {**properties} if properties else {}
     if properties and "tenant_id" in properties:
         logger.warning(
@@ -58,9 +57,6 @@ def mt_cloud_telemetry(
         )
     all_properties["tenant_id"] = tenant_id
 
-    # MIT version should not need to include any Posthog code
-    # This is only for Onyx MT Cloud, this code should also never be hit, no reason for any orgs to
-    # be running the Multi Tenant version of Onyx.
     fetch_versioned_implementation_with_fallback(
         module="onyx.utils.telemetry",
         attribute="event_telemetry",

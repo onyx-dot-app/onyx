@@ -35,8 +35,6 @@ _GOOGLE_CONFIG = {"client_id": "gid", "client_secret": "gsecret"}
 
 @pytest.fixture(autouse=True)
 def _stub_idp_url_guard(monkeypatch: pytest.MonkeyPatch) -> None:
-    # These tests build clients from fake IdP URLs and stay off the network. The
-    # URL guard's own DNS/SSRF checks live in test_sso_url_guard.
     monkeypatch.setattr(oidc_multi, "validate_idp_url", lambda *_a, **_k: None)
     monkeypatch.setattr(
         oidc_multi, "validate_discovered_endpoints", lambda *_a, **_k: None
@@ -108,7 +106,6 @@ def test_resolve_fail_closed_saml_type(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_resolve_fail_closed_incomplete_config(monkeypatch: pytest.MonkeyPatch) -> None:
-    # An OIDC row missing openid_config_url fails model validation -> fail closed.
     provider = _provider(
         config=make_mock_sensitive_value({"client_id": "c", "client_secret": "s"})
     )
@@ -136,8 +133,6 @@ def test_build_client_google_uses_provider_name() -> None:
 
 
 def test_build_client_oidc_uses_provider_name(monkeypatch: pytest.MonkeyPatch) -> None:
-    # VerifiedEmailOpenID.__init__ fetches the discovery doc over the network.
-    # Stub it so the unit test stays offline.
     def _fake_openid(
         _client_id: str,
         _client_secret: str,
@@ -179,8 +174,6 @@ def _openid_stub_with_discovery(scopes_supported: list[str] | None) -> Any:
 def test_offline_access_dropped_when_idp_does_not_advertise_it(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # Amazon Cognito advertises scopes_supported without offline_access and
-    # rejects the whole authorize request when it is included.
     monkeypatch.setattr(
         oidc_multi,
         "VerifiedEmailOpenID",
@@ -241,9 +234,8 @@ async def test_client_cache_hits_and_rebuilds_on_config_change(
 
     await oidc_multi._get_oauth_client(provider, dict(_OIDC_CONFIG))
     await oidc_multi._get_oauth_client(provider, dict(_OIDC_CONFIG))
-    assert builds["count"] == 1  # same key is a cache hit
+    assert builds["count"] == 1
 
-    # A rotated secret changes the config hash, so the key changes and rebuilds.
     await oidc_multi._get_oauth_client(
         provider, {**_OIDC_CONFIG, "client_secret": "rotated"}
     )
@@ -318,12 +310,6 @@ def test_decode_state_rejects_bad_jwt() -> None:
         )
 
 
-# ---------------------------------------------------------------------------
-# Legacy callback routing: migrated rows keep the redirect URI their IdP
-# client already allowlists, so upgrading never requires an IdP console edit.
-# ---------------------------------------------------------------------------
-
-
 def test_callback_uri_parametric_by_default() -> None:
     provider = _provider()
     assert oidc_multi._callback_uri(provider, dict(_OIDC_CONFIG)).endswith(
@@ -358,7 +344,6 @@ def test_validate_config_accepts_legacy_callback_for_oauth_types() -> None:
         SSOProviderType.GOOGLE_OAUTH, {**_GOOGLE_CONFIG, "legacy_callback": True}
     )
     assert google["legacy_callback"] is True
-    # Omitting the flag stays valid and defaults off.
     assert (
         validate_sso_config(SSOProviderType.OIDC, dict(_OIDC_CONFIG))["legacy_callback"]
         is False
@@ -372,15 +357,12 @@ def test_validate_config_require_verified_email_is_oidc_only() -> None:
         SSOProviderType.OIDC, {**_OIDC_CONFIG, "require_verified_email": True}
     )
     assert oidc["require_verified_email"] is True
-    # Omitting the flag stays valid and defaults off.
     assert (
         validate_sso_config(SSOProviderType.OIDC, dict(_OIDC_CONFIG))[
             "require_verified_email"
         ]
         is False
     )
-    # The flag only parameterizes the OIDC client, and the Google config
-    # model forbids unknown keys.
     with pytest.raises(ValueError):
         validate_sso_config(
             SSOProviderType.GOOGLE_OAUTH,
@@ -494,7 +476,6 @@ def test_validate_config_pkce_and_scopes_on_oauth_types() -> None:
         {**_GOOGLE_CONFIG, "pkce_enabled": True, "scopes": ["openid"]},
     )
     assert google["pkce_enabled"] is True
-    # SAML has no OAuth flow, so the fields are invalid there.
     with pytest.raises(ValueError):
         validate_sso_config(
             SSOProviderType.SAML,
@@ -515,7 +496,6 @@ def test_pkce_row_true_sufficient_env_can_force_on(
     assert oidc_multi._pkce_enabled({"pkce_enabled": True}) is True
     assert oidc_multi._pkce_enabled({"pkce_enabled": False}) is False
     assert oidc_multi._pkce_enabled({}) is False
-    # The deployment-wide env flag still forces PKCE on while it exists.
     monkeypatch.setattr(oidc_multi, "OIDC_PKCE_ENABLED", True)
     assert oidc_multi._pkce_enabled({"pkce_enabled": False}) is True
 
@@ -537,13 +517,11 @@ def test_build_client_scopes_row_over_env(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setattr(oidc_multi, "VerifiedEmailOpenID", _fake_openid)
     monkeypatch.setattr(oidc_multi, "OIDC_SCOPE_OVERRIDE", ["env-scope"])
 
-    # Row scopes win over the env override.
     oidc_multi._build_client(
         _provider(), {**_OIDC_CONFIG, "scopes": ["openid", "profile"]}
     )
     assert captured["scopes"] == ["openid", "profile", "offline_access"]
 
-    # Empty row scopes fall back to the env override.
     oidc_multi._build_client(_provider(), {**_OIDC_CONFIG, "scopes": []})
     assert captured["scopes"] == ["env-scope", "offline_access"]
 

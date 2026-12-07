@@ -92,14 +92,13 @@ def _split_text(text: str, limit: int = 3000) -> list[str]:
             chunks.append(text)
             break
 
-        # Find the nearest space before the limit to avoid splitting a word
         split_at = text.rfind(" ", 0, limit)
-        if split_at == -1:  # No spaces found, force split
+        if split_at == -1:
             split_at = limit
 
         chunk = text[:split_at]
         chunks.append(chunk)
-        text = text[split_at:].lstrip()  # Remove leading spaces from the next chunk
+        text = text[split_at:].lstrip()
 
     return chunks
 
@@ -137,7 +136,6 @@ def _build_ephemeral_publication_block(
     channel_conf: ChannelConfig,
     feedback_reminder_id: str | None = None,
 ) -> Block:
-    # check whether the message is in a thread
     if (
         message_info is not None
         and message_info.msg_to_respond is not None
@@ -232,7 +230,6 @@ def get_restate_blocks(
     msg: str,
     is_slash_command: bool,
 ) -> list[Block]:
-    # Only the slash command needs this context because the user doesn't see their own input
     if not is_slash_command:
         return []
 
@@ -263,13 +260,9 @@ def _build_sources_blocks(
 
         doc_sem_id = d.semantic_identifier
         if d.source_type == DocumentSource.SLACK.value:
-            # for legacy reasons, before the switch to how Slack semantic identifiers are constructed
             if "#" not in doc_sem_id:
                 doc_sem_id = "#" + doc_sem_id
 
-        # this is needed to try and prevent the line from overflowing
-        # if it does overflow, the image gets placed above the title and it
-        # looks bad
         doc_sem_id = (
             doc_sem_id[:_MAX_BLURB_LEN] + "..."
             if len(doc_sem_id) > _MAX_BLURB_LEN
@@ -278,8 +271,6 @@ def _build_sources_blocks(
 
         owner_str = f"By {d.primary_owners[0]}" if d.primary_owners else None
         days_ago_str = _format_doc_updated_at(d.updated_at)
-        # Sits outside the link, so it needs escaping rather than a markdown
-        # pass that would reinterpret punctuation in an owner's name
         final_metadata_str = escape_slack_specials(
             " | ".join(
                 ([owner_str] if owner_str else [])
@@ -291,8 +282,6 @@ def _build_sources_blocks(
         document_link = format_slack_link_url(d.link) if d.link else None
         img_link = source_to_github_img_link(d.source_type)
 
-        # verbatim stops Slack auto-linking indexed document text, which would
-        # otherwise absorb the surrounding * and > into a URL it detected
         section_blocks.append(
             ContextBlock(
                 elements=[
@@ -340,34 +329,7 @@ def _build_citations_blocks(
 def _build_main_response_blocks(
     answer: ChatBasicResponse | ChatFullResponse,
 ) -> list[Block]:
-    # TODO: add back in later when auto-filtering is implemented
-    # if (
-    #     retrieval_info.applied_time_cutoff
-    #     or retrieval_info.recency_bias_multiplier > 1
-    #     or retrieval_info.applied_source_filters
-    # ):
-    #     filter_text = "Filters: "
-    #     if retrieval_info.applied_source_filters:
-    #         sources_str = ", ".join(
-    #             [s.value for s in retrieval_info.applied_source_filters]
-    #         )
-    #         filter_text += f"`Sources in [{sources_str}]`"
-    #         if (
-    #             retrieval_info.applied_time_cutoff
-    #             or retrieval_info.recency_bias_multiplier > 1
-    #         ):
-    #             filter_text += " and "
-    #     if retrieval_info.applied_time_cutoff is not None:
-    #         time_str = retrieval_info.applied_time_cutoff.strftime("%b %d, %Y")
-    #         filter_text += f"`Docs Updated >= {time_str}` "
-    #     if retrieval_info.recency_bias_multiplier > 1:
-    #         if retrieval_info.applied_time_cutoff is not None:
-    #             filter_text += "+ "
-    #         filter_text += "`Prioritize Recently Updated Docs`"
 
-    #     filter_block = SectionBlock(text=f"_{filter_text}_")
-
-    # replaces markdown links with slack format links
     formatted_answer = format_slack_message(answer.answer)
     answer_processed = decode_escapes(remove_slack_text_interactions(formatted_answer))
     answer_blocks = [SectionBlock(text=text) for text in _split_text(answer_processed)]
@@ -458,7 +420,6 @@ def build_slack_response_blocks(
     This function is a top level function that builds all the blocks for the Slack response.
     It also handles combining all the blocks together.
     """
-    # If called with the OnyxBot slash command, the question is lost so we have to reshow it
     if not skip_restated_question:
         restate_question_block = get_restate_blocks(
             message_info.thread_messages[-1].message, message_info.is_slash_command

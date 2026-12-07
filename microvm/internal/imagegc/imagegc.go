@@ -102,7 +102,6 @@ func (s *Sweeper) passKind(k Kind) []string {
 			s.Removed(k.Name)
 		}
 	}
-	// Forget images that are gone, so the map does not grow.
 	for id := range last {
 		if !seen[id] {
 			delete(last, id)

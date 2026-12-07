@@ -20,7 +20,6 @@ export default function AdminTable<TData>(props: SearchableTableProps<TData>) {
     <SearchableTable
       appearance="list"
       pageSize={10}
-      // The bar above shows the count, so the footer is only the pages.
       footer={{ selectionSummary: false }}
       summary={
         selected > 0 && (

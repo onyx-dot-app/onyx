@@ -9,9 +9,6 @@ PRESENTATION_MIME_TYPE = (
 SPREADSHEET_MIME_TYPE = (
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 )
-# Macro-enabled Excel workbooks (.xlsm) — parseable by openpyxl just like xlsx.
-# Stored lowercase; chat MIME classification normalizes to lowercase before
-# membership checks.
 SPREADSHEET_MACRO_MIME_TYPE = "application/vnd.ms-excel.sheet.macroenabled.12"
 SPREADSHEET_MIME_TYPES = {SPREADSHEET_MIME_TYPE, SPREADSHEET_MACRO_MIME_TYPE}
 WORD_PROCESSING_MIME_TYPE = (
@@ -119,8 +116,6 @@ class OnyxFileExtensions:
 
     ALL_ALLOWED_EXTENSIONS = TEXT_AND_DOCUMENT_EXTENSIONS.union(IMAGE_EXTENSIONS)
 
-    # Text source code, scripts and config that chat uploads keep for
-    # sandboxes but never index. Not part of the indexable sets.
     SANDBOX_ONLY_EXTENSIONS = {
         ".py",
         ".ipynb",

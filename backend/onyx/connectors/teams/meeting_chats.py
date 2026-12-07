@@ -60,18 +60,10 @@ logger = setup_logger()
 
 MEETING_CHAT_DOCUMENT_ID_PREFIX = "teams-chat:"
 
-# The largest page Graph serves for chats and for their messages.
 CHAT_PAGE_SIZE = 50
-# A listing ends only when Graph says so. More chats than this for one
-# organizer is a listing gone wrong, and a walk cut there would read as whole
-# to pruning, so the attempt fails instead.
 MAX_CHATS_PER_ORGANIZER = 100_000
 CHAT_MESSAGE_PAGE_SIZE = 50
-# A meeting's chat is kept as long as its transcript.
 CHAT_LOOKBACK_S = TRANSCRIPT_LOOKBACK_S
-# People fix or delete what they wrote soon after writing it, so a chat is asked
-# Newest message first, so a walk stops at the first chat quiet since the
-# lookback opened. Graph sorts a chat with no message last.
 CHATS_QUERY = (
     "$filter=chatType eq 'meeting'&$expand=lastMessagePreview"
     f"&$orderby=lastMessagePreview/createdDateTime desc&$top={CHAT_PAGE_SIZE}"
@@ -107,15 +99,11 @@ class MeetingChat(BaseModel):
 
 
 class ChatMessage(Message):
-    # Graph links a channel message and gives a chat message no url of its own.
     web_url: str | None = None
-    # Carried by the rows of a user's export stream, which spans their chats.
     chat_id: str | None = None
 
 
 class ChatMember(ChannelMember):
-    # Someone added to a chat later sees it from here on. Graph writes year 1
-    # for a member who sees the whole chat.
     visible_history_start_date_time: datetime | None = None
 
 
@@ -165,9 +153,6 @@ def fetch_touched_days(
     more goes back to a question per chat. The stream runs to the time of the
     request, as the team stream does, so a message edited while the attempt
     runs is in it."""
-    # The stream carries every message of every chat the user is in, with
-    # bodies, and is metered where the tenant meters the export API. It is
-    # still one call per organizer against one per chat.
     oldest: datetime = _lookback_oldest_day()
     touched: dict[str, set[date]] = {}
     without_chat: int = 0
@@ -192,8 +177,6 @@ def fetch_touched_days(
             continue
         touched.setdefault(message.chat_id, set()).add(message.created_date_time.date())
     if without_chat:
-        # A row names its chat on every tenant measured. A stream that did
-        # not would make every chat look unchanged.
         logger.warning(
             "User %s: %s of %s exported chat rows name no chat",
             user_id,
@@ -226,7 +209,6 @@ def _messages(
 ) -> Generator[ChatMessage]:
     url = f"chats/{chat_id}/messages?$top={CHAT_MESSAGE_PAGE_SIZE}&{query}"
     for row in iter_values(graph_client, url, before_page):
-        # Graph names no display name for some senders, as in channels.
         yield ChatMessage(**_sanitize_message_user_display_name(row))
 
 
@@ -381,16 +363,12 @@ class ChatSource(OrganizerSource):
     def __init__(self, session: TeamsSession, include_inline_images: bool) -> None:
         self._session = session
         self._include_inline_images = include_inline_images
-        # Whether the chats export API answers for this app, probed once per
-        # attempt on the first poll that could use it.
         self._export: bool | None = None
 
     def _export_available(self, user_id: str) -> bool:
         """Whether this organizer's chats stream. A refusal to the app is
         kept for the attempt; one for the user alone (gone, locked) decides
         nothing for the next organizer, who probes again."""
-        # Workers drain organizers side by side, so two may probe at once. Both
-        # get the same answer.
         if self._export is not None:
             return self._export
         probe: ExportProbe = export_api_answers(
@@ -433,8 +411,6 @@ class ChatSource(OrganizerSource):
             self._session.graph(), organizer.id, listing.before_page
         )
         for _ in range(MAX_CHATS_PER_ORGANIZER):
-            # Only the listing's own refusal speaks for the organizer. What a
-            # chat raises while it is read is judged with that chat.
             try:
                 chat = next(chats, None)
             except requests.HTTPError as e:
@@ -474,8 +450,6 @@ class ChatSource(OrganizerSource):
             if not is_export_refusal(e):
                 raise
             if is_metered_refusal(e):
-                # 402 applies to the whole tenant, so no organizer streams
-                # again this attempt.
                 self._export = False
             logger.warning(
                 "The chats export stream of %s was refused (%s); asking each chat what changed",
@@ -491,11 +465,6 @@ class ChatSource(OrganizerSource):
         start: SecondsSinceUnixEpoch,
         touched_days: set[date] | None = None,
     ) -> Iterator[Document | ConnectorFailure]:
-        # The listing just answered with the same grant, so a refused chat is
-        # the one chat and not the setup. A recorded failure would hold every
-        # later poll to this window for a chat that may never open. A chat
-        # refused after it answered fails the attempt, since a day written and
-        # the rest skipped would look like a whole poll.
         listing = PagedListing()
         days = _until_refused(
             organizer,
@@ -565,8 +534,6 @@ class ChatSource(OrganizerSource):
             missed_images += harvest.missed
             sections.extend(harvest.sections)
         title = f"Chat of {chat.topic}" if chat.topic else "Meeting chat"
-        # A day whose messages were all deleted still replaces its document, or
-        # the deleted text would stay searchable until the next pruning.
         if not sections:
             sections = [TextSection(link=chat.web_url, text=title)]
         metadata = {"organizer": organizer.email or ""}
@@ -596,8 +563,6 @@ class ChatSource(OrganizerSource):
             self._session.graph(), organizer.id, listing.before_page
         )
         for _ in range(MAX_CHATS_PER_ORGANIZER):
-            # Only the listing's own refusal speaks for the organizer. What a
-            # chat raises while it is read is judged with that chat.
             try:
                 chat = next(chats, None)
             except requests.HTTPError as e:
@@ -631,7 +596,6 @@ class ChatSource(OrganizerSource):
             if not any(m.is_indexable for m in written):
                 continue
             if walk.with_readers and not members:
-                # Days with no known reader are left out, which hides them.
                 members = self._members(organizer, chat)
                 if members is None:
                     return

@@ -10,7 +10,6 @@ export function isBuiltInGroup(group: UserGroup): boolean {
   return group.is_default;
 }
 
-// The two built-in groups the backend creates, keyed by their stored name.
 const BUILT_IN_GROUP_KEYS = { Admin: "admin", Basic: "basic" } as const;
 
 function builtInGroupKey(group: UserGroup) {
@@ -66,7 +65,6 @@ export function buildGroupDescription(
   }
 
   if (parts.length === 0) return t("card.resourceCounts.noPrivateResources");
-  // One pair message per join so translators own the separator and its order.
   return parts.reduce((first, rest) =>
     t("card.resourceCounts.joined", { first, rest })
   );

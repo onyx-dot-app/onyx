@@ -10,8 +10,6 @@ from pytest_mock import MockFixture
 
 from onyx.connectors.mediawiki import wiki
 
-# Some of these tests are disabled for now due to flakiness with wikipedia as the backend
-
 pywikibot.config.base_dir = tempfile.TemporaryDirectory().name
 
 
@@ -106,7 +104,7 @@ def test_get_doc_from_page(
         assert (
             section.text is not None
             and section.text.strip() == expected_section.strip()
-        )  # Extra whitespace before/after is okay
+        )
         assert section.link and section.link.startswith(test_page.full_url())
     assert doc.semantic_identifier == test_page.title()
     assert doc.metadata == {
@@ -129,17 +127,14 @@ def test_mediawiki_connector_recurse_depth() -> None:
     categories: list[str] = []
     pages = ["Test Page"]
 
-    # Recurse depth less than -1 raises ValueError
     with pytest.raises(ValueError):
         recurse_depth = -2
         wiki.MediaWikiConnector(hostname, categories, pages, recurse_depth)
 
-    # Recurse depth of -1 gets parsed as `True`
     recurse_depth = -1
     connector = wiki.MediaWikiConnector(hostname, categories, pages, recurse_depth)
     assert connector.recurse_depth is True
 
-    # Recurse depth of 0 or greater gets parsed as an integer
     recurse_depth = 0
     connector = wiki.MediaWikiConnector(hostname, categories, pages, recurse_depth)
     assert connector.recurse_depth == recurse_depth

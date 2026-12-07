@@ -15,8 +15,6 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/prompt"
 )
 
-// validIdentifier matches valid PostgreSQL identifiers (letters, digits,
-// underscores, starting with letter/underscore).
 var validIdentifier = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]*$`)
 
 // DBDropOptions holds options for the db drop command.
@@ -92,7 +90,6 @@ func runDBDrop(opts *DBDropOptions) error {
 	}
 	defer release()
 
-	// Confirmation prompt
 	if !opts.Yes {
 		var msg string
 		if opts.Schema != "" {
@@ -112,12 +109,10 @@ func runDBDrop(opts *DBDropOptions) error {
 	env := config.Env()
 
 	if opts.Schema != "" {
-		// Validate schema name to prevent SQL injection.
 		if !validIdentifier.MatchString(opts.Schema) {
 			return fatalErrorf("Invalid schema name: %s", opts.Schema)
 		}
 
-		// Drop and recreate schema.
 		log.Infof("Dropping schema: %s", opts.Schema)
 		dropSchemaSQL := fmt.Sprintf("DROP SCHEMA IF EXISTS %s CASCADE;", opts.Schema)
 		createSchemaSQL := fmt.Sprintf("CREATE SCHEMA %s;", opts.Schema)
@@ -134,20 +129,14 @@ func runDBDrop(opts *DBDropOptions) error {
 
 		log.Infof("Schema '%s' dropped and recreated successfully", opts.Schema)
 	} else {
-		// Drop and recreate entire database.
 		log.Infof("Dropping database: %s", config.Database)
 
-		// Use template1 as maintenance database (can't drop a DB while
-		// connected to it).
 		maintenanceDB := "template1"
 
-		// Terminate existing connections.
-		// Validate database name to prevent SQL injection.
 		if !validIdentifier.MatchString(config.Database) {
 			return fatalErrorf("Invalid database name: %s", config.Database)
 		}
 
-		// Terminate existing connections.
 		terminateSQL := fmt.Sprintf(
 			"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '%s' AND pid <> pg_backend_pid();",
 			config.Database)
@@ -157,14 +146,12 @@ func runDBDrop(opts *DBDropOptions) error {
 			log.Warnf("Failed to terminate connections (this may be okay): %v", err)
 		}
 
-		// Drop database.
 		dropSQL := fmt.Sprintf("DROP DATABASE IF EXISTS %s;", config.Database)
 		args = []string{"psql", "-U", config.User, "-d", maintenanceDB, "-c", dropSQL}
 		if err := docker.ExecWithEnv(container, env, args...); err != nil {
 			return fatalErrorf("Failed to drop database: %w", err)
 		}
 
-		// Create database.
 		createSQL := fmt.Sprintf("CREATE DATABASE %s;", config.Database)
 		args = []string{"psql", "-U", config.User, "-d", maintenanceDB, "-c", createSQL}
 		if err := docker.ExecWithEnv(container, env, args...); err != nil {

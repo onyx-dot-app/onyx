@@ -57,8 +57,6 @@ mod platform {
             Err(e) if not_found(&e) => return Ok(false),
             Err(e) => return Err(e.to_string()),
         }
-        // Task Manager keeps the Run value and stores the time it was turned
-        // off in the last 8 bytes; all zeros means on.
         match hkcu
             .open_subkey_with_flags(APPROVED, KEY_READ)
             .and_then(|key| key.get_raw_value(&name))
@@ -175,8 +173,6 @@ fn desktop_exec(exe: &str) -> Result<String, String> {
     let mut quoted = String::from("\"");
     for c in exe.chars() {
         match c {
-            // The quoting rule escapes these with a backslash; the string
-            // rule then doubles every backslash.
             '"' | '`' | '$' => {
                 quoted.push_str("\\\\");
                 quoted.push(c);
@@ -195,7 +191,6 @@ fn desktop_exec(exe: &str) -> Result<String, String> {
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn desktop_entry_enabled(body: &str) -> bool {
     let mut in_entry = false;
-    // An empty or cut-off file is not an entry the desktop can start.
     let mut has_exec = false;
     for line in body.lines().map(str::trim) {
         if line.starts_with('[') {
@@ -240,7 +235,6 @@ mod tests {
         assert!(desktop_entry_enabled(
             "[Desktop Entry]\nExec=onyx\nHidden=false\n# Hidden=true\n"
         ));
-        // Keys in another group do not apply to the entry.
         assert!(desktop_entry_enabled(
             "[Desktop Entry]\nExec=onyx\n[Desktop Action x]\nHidden=true\n"
         ));

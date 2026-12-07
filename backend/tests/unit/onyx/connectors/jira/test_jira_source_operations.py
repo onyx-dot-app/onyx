@@ -215,7 +215,6 @@ def test_sdk_errors_become_jira_api_errors() -> None:
 
 def test_sdk_error_messages_leave_out_the_request_headers() -> None:
     client = _mock_jira_client()
-    # The SDK reads the request's headers like a response's.
     request = requests.Response()
     request.headers["Authorization"] = "Basic dXNlcjpzZWNyZXQtdG9rZW4="
     response = requests.Response()
@@ -231,8 +230,6 @@ def test_sdk_error_messages_leave_out_the_request_headers() -> None:
     assert exc_info.value.status_code == 500
     assert exc_info.value.body == "Internal error"
 
-    # The stored error detail keeps the response, and its stack trace does
-    # not print the SDK error with the request headers.
     try:
         raise UnexpectedValidationError("Unexpected Jira response.") from (
             exc_info.value

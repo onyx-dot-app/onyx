@@ -23,10 +23,6 @@ output "workload_identity_client_id" {
   value       = module.aks.workload_identity_client_id
 }
 
-# The client id annotates a service account; a role assignment needs the
-# principal id instead. Granting this identity access to anything the
-# composition does not itself create - a key vault, another storage account -
-# is impossible without it.
 output "workload_identity_principal_id" {
   description = "Principal ID of the workload identity, for granting it roles on resources outside this module"
   value       = module.aks.workload_identity_principal_id
@@ -42,7 +38,6 @@ output "node_resource_group" {
   value       = module.aks.node_resource_group
 }
 
-# --- Values the Helm chart needs ---------------------------------------------
 
 output "storage_account_name" {
   description = "Set as AZURE_STORAGE_ACCOUNT_NAME"
@@ -105,8 +100,6 @@ output "redis_ssl_port" {
   value       = one(module.redis[*].ssl_port)
 }
 
-# Azure generates this rather than accepting one, so it comes out of the module
-# rather than going in.
 output "redis_primary_access_key" {
   description = "Generated primary access key for the cache"
   value       = one(module.redis[*].primary_access_key)
@@ -126,9 +119,6 @@ output "waf_policy_id" {
   value       = try(module.waf[0].policy_id, null)
 }
 
-# --- Cluster credentials -----------------------------------------------------
-# The composition creates Kubernetes objects, so the root module has to be able
-# to configure the kubernetes provider against the cluster it just made.
 
 output "cluster_host" {
   description = "API server address for the kubernetes and helm providers"

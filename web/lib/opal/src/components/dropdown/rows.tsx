@@ -68,7 +68,6 @@ export const Row = React.memo(function Row({
   const interaction = isHighlighted ? "hover" : "rest";
   const onClick = (event: React.MouseEvent) => {
     event.stopPropagation();
-    // A drag that selected text is not a pick.
     if (selectsText()) return;
     if (!row.disabled) onActivate(row);
   };
@@ -107,8 +106,6 @@ export const Row = React.memo(function Row({
               : "main-ui-body"
         }
         padding={sizePreset === "secondary" ? 0 : 0.5}
-        // The switch only shows the state: the row is the control, so the
-        // switch takes no pointer or focus of its own.
         rightChildren={
           <div inert className="opal-dropdown-toggle">
             <InputSwitch checked={row.checked} />
@@ -167,11 +164,8 @@ export const Row = React.memo(function Row({
     color: row.kind === "action" && row.danger ? "error" : undefined,
     tooltip:
       row.kind === "action" || row.kind === "option" ? row.tooltip : undefined,
-    // Beside the list, so it never covers the row above.
     tooltipSide: "end",
     padding: sizePreset === "secondary" ? 0 : 0.5,
-    // A row with a description, suffix or badge sets its title in the
-    // action weight; a bare row in the body weight.
     font: (row.description || (row.kind === "option" && (row.suffix || row.tag))
       ? sizePreset === "secondary"
         ? "secondary-action"
@@ -188,12 +182,9 @@ export const Row = React.memo(function Row({
   } as const;
 
   if (row.kind === "action" && row.href !== undefined) {
-    // A real link: the click navigates natively, and Enter clicks it, so
-    // middle-click, modifier-click and copy-link work.
     return <LineItemButton {...content} href={row.href} target={row.target} />;
   }
   if (row.kind === "option" && row.href !== undefined) {
-    // A link among the options, the same way.
     return <LineItemButton {...content} href={row.href} />;
   }
   return <LineItemButton presentational {...content} />;

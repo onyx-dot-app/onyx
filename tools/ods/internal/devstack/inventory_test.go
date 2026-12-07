@@ -36,7 +36,6 @@ func (m *fakeMachine) input() inventoryInput {
 	}
 }
 
-// worktree adds an existing checkout with its Compose directory.
 func (m *fakeMachine) worktree(root, branch string) {
 	if m.existing == nil {
 		m.existing, m.worktrees = map[string]bool{}, map[string]string{}
@@ -164,7 +163,6 @@ func TestInventoryRemovedWorktreeWhoseDirectoryRemains(t *testing.T) {
 		t.Fatalf("directory of a removed worktree: %+v", row)
 	}
 
-	// The same directory without an owner record is a plain Compose project.
 	m.owners = nil
 	if row := rowFor(t, buildInventory(m.input()), "left-1"); row.Status != StatusInfraOnly {
 		t.Fatalf("unmanaged Compose project was flagged: %+v", row)

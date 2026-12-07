@@ -14,7 +14,6 @@ output "cluster_endpoint" {
   sensitive   = true
 }
 
-# A CA certificate is public by design, so this is not marked sensitive.
 output "cluster_ca_certificate" {
   description = "Cluster CA certificate, base64 encoded"
   value       = module.gke.cluster_ca_certificate
@@ -45,8 +44,6 @@ output "node_service_account_email" {
   value       = module.gke.node_service_account_email
 }
 
-# With a supplied network these are read off the ids given, so they name what
-# the cluster joined either way.
 output "network_name" {
   description = "Name of the VPC network the cluster joins"
   value       = var.create_network ? module.vpc[0].network_name : element(reverse(split("/", var.network_id)), 0)
@@ -57,7 +54,6 @@ output "subnet_name" {
   value       = var.create_network ? module.vpc[0].subnet_name : element(reverse(split("/", var.subnet_id)), 0)
 }
 
-# --- Values the Helm chart needs ---------------------------------------------
 
 output "gcs_bucket_name" {
   description = "Set as GCS_FILE_STORE_BUCKET_NAME"
@@ -110,8 +106,6 @@ output "redis_port" {
   value       = one(module.redis[*].port)
 }
 
-# Memorystore generates this rather than accepting one, so it comes out of the
-# module rather than going in.
 output "redis_auth_string" {
   description = "Generated AUTH string. Set as REDIS_PASSWORD through a secret."
   value       = one(module.redis[*].auth_string)
@@ -123,7 +117,6 @@ output "redis_url_scheme" {
   value       = one(module.redis[*].redis_url_scheme)
 }
 
-# Public CA certificates, not secrets, so neither output is sensitive.
 output "redis_server_ca_certs" {
   description = "PEM server CA certificates of the cache, null when enable_redis is false. Mount them through the chart's redisTls to verify the server."
   value       = one(module.redis[*].server_ca_certs)
@@ -139,7 +132,6 @@ output "cloud_armor_policy_name" {
   value       = try(module.cloud_armor[0].policy_name, null)
 }
 
-# --- Values the Gateway objects need -----------------------------------------
 
 output "l7_ip_address" {
   description = "Address of the L7 load balancer, null when enable_l7_ingress is false. Point the A record of each l7_domains entry at it."

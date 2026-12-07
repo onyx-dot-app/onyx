@@ -24,7 +24,6 @@ _OLD_COLUMNS = [
     (ExternalApp, "organization_credentials"),
 ]
 
-# Old tables with no runtime reader. The model file and comments may name them.
 _OLD_TABLES = re.compile(
     r"\b(external_app__skill|external_app_user_credential|mcp_connection_config"
     r"|MCPConnectionConfig)\b"

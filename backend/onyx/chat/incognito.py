@@ -86,15 +86,8 @@ def incognito_allowed_for_user(
     return False
 
 
-# Bifrost's per-request switch for keeping content out of its gateway log.
-# Honored only when the gateway enables allow_per_request_content_storage_override.
-# Ignored otherwise, so this stays best effort from Onyx's side.
 BIFROST_DISABLE_CONTENT_LOGGING_HEADER = "x-bf-disable-content-logging"
-# Portkey "DO NOT TRACK": request/response content stays out of its logs,
-# token/cost stats still record.
 PORTKEY_DEBUG_HEADER = "x-portkey-debug"
-# LiteLLM proxy per-request redaction: content stripped from its logs while
-# spend rows still write, which incognito usage metering requires.
 LITELLM_PROXY_REDACTION_HEADER = "x-litellm-enable-message-redaction"
 
 
@@ -145,12 +138,9 @@ def sweep_incognito_generated_files(db_session: Session) -> None:
     session_ids = get_session_ids_with_incognito_files(
         db_session, limit=INCOGNITO_FILE_CLEANUP_BATCH
     )
-    # End the read transaction: the blob deletes hold no connection.
     db_session.commit()
     ended = incognito_sessions_ended([UUID(raw_id) for raw_id in session_ids])
     for session_id in ended:
-        # A turn in flight owns its files, and an evicted context reads as
-        # ended, so the processing fence decides, not the context.
         if is_chat_session_processing(session_id, cache):
             continue
         try:
@@ -196,14 +186,11 @@ def incognito_llm_extra_body(
     """
     if record_mode_persists_content(mode):
         return {}
-    # OpenAI Responses API stores by default for 30 days, and Chat Completions
-    # accepts the same param. Azure's stored-completions opt-in stays off.
     if provider in (
         LlmProviderNames.OPENAI.value,
         LlmProviderNames.AZURE.value,
     ):
         return {"store": False}
-    # Routes only to OpenRouter endpoints that do not retain user data.
     if provider == LlmProviderNames.OPENROUTER.value:
         return {"extra_body": {"provider": {"data_collection": "deny"}}}
     return {}

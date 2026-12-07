@@ -7,7 +7,6 @@ Embedding = list[float]
 
 class EmbedRequest(BaseModel):
     texts: list[str]
-    # Can be none for cloud embedding model requests, error handling logic exists for other cases
     model_name: str | None = None
     deployment_name: str | None = None
     max_context_length: int
@@ -20,12 +19,8 @@ class EmbedRequest(BaseModel):
     api_url: str | None = None
     api_version: str | None = None
 
-    # allows for the truncation of the vector to a lower dimension
-    # to reduce memory usage. Currently only supported for OpenAI models.
-    # will be ignored for other providers.
     reduced_dimension: int | None = None
 
-    # This disables the "model_" protected namespace for pydantic
     model_config = {"protected_namespaces": ()}
 
 
@@ -41,7 +36,6 @@ class RerankRequest(BaseModel):
     api_key: str | None = None
     api_url: str | None = None
 
-    # This disables the "model_" protected namespace for pydantic
     model_config = {"protected_namespaces": ()}
 
 

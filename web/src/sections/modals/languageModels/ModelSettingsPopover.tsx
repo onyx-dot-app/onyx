@@ -181,8 +181,6 @@ export function ModelSettingsPopover({
 }: ModelSettingsPopoverProps) {
   const t = useTranslations("admin.languageModels.modals");
   const resolveDisplayName = useModelDisplayName();
-  // The reasoning, context and temperature vocabulary is shared with the chat
-  // model selector, so both surfaces read the same messages.
   const tModelSelector = useTranslations("chat.modelSelector");
   const [open, setOpen] = useState(false);
   function handleOpenChange(next: boolean) {
@@ -191,18 +189,13 @@ export function ModelSettingsPopover({
   }
 
   const supportedStop = maxReasoningStop(model.supported_reasoning_efforts);
-  // Models that always reason omit "off", so neither the cap nor the default
-  // may park below the floor.
   const minStop = minReasoningStop(model.supported_reasoning_efforts);
-  // No supported levels means the model takes no effort parameter at all.
   const showReasoning = model.supports_reasoning && supportedStop >= 0;
-  // The backend pins reasoning models to 1, so the control renders disabled.
   const temperatureDisabled = model.supports_reasoning;
   const maxTemperature = isAnthropic(model.vendor ?? "", model.name) ? 1 : 2;
 
   const maxStop = reasoningStopIndex(model.reasoning_effort_max);
   const rawDefaultStop = reasoningStopIndex(model.reasoning_effort_default);
-  // Capability bounds the stored cap too, in case it shrank after the save.
   const effectiveMaxStop = Math.max(
     minStop,
     maxStop >= 0 ? Math.min(maxStop, supportedStop) : supportedStop
@@ -211,8 +204,6 @@ export function ModelSettingsPopover({
     rawDefaultStop >= 0
       ? Math.min(Math.max(rawDefaultStop, minStop), effectiveMaxStop)
       : -1;
-  // An unset default parks where the backend resolves AUTO: medium, bounded
-  // by the cap and the floor.
   const defaultSliderStop =
     defaultStop >= 0
       ? defaultStop
@@ -244,8 +235,6 @@ export function ModelSettingsPopover({
     const effort = ALL_REASONING_STOPS[newMaxStop];
     if (!effort) return;
     const patch: ModelSettingsPatch = { reasoning_effort_max: effort };
-    // The API rejects a default above the max. Compare the raw stored default,
-    // not the clamped display value, so a stale higher default gets rewritten.
     if (rawDefaultStop > newMaxStop) {
       patch.reasoning_effort_default = effort;
     }
@@ -259,9 +248,6 @@ export function ModelSettingsPopover({
   }
 
   return (
-    // modal keeps clicks and focus inside the popover away from the host
-    // dialog's dismiss and focus-trap layers. Portaling into the dialog
-    // instead would give the dialog its own scrollbar.
     <Popover open={open} onOpenChange={handleOpenChange} modal>
       <Popover.Trigger asChild>
         <Button

@@ -42,9 +42,6 @@ func run(t *testing.T, argv ...string) {
 	}
 }
 
-// startLoopAgent runs the agent binary like the DaemonSet: privileged, host
-// PID and cgroup namespaces, the data dir as a bind mount with the default
-// (private) propagation. KVM_AGENT_IMAGE (any entrypoint) needs mkfs.xfs.
 func startLoopAgent(t *testing.T, e env, name, certDir string, certs *testcerts.Set) {
 	t.Helper()
 	bin := getenv("KVM_AGENT_BIN", "/opt/agent/host-agent")
@@ -90,8 +87,6 @@ func TestLoopStoreKVM(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 	defer cancel()
 
-	// killVMs kills every VM scope, as a node reboot does. The tests of this
-	// package run one at a time, so all fcvm scopes are this test's.
 	killVMs := func() {
 		_ = exec.Command("systemctl", "kill", "--signal=KILL", "fcvm-*.scope").Run()
 		for deadline := time.Now().Add(15 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
@@ -100,8 +95,6 @@ func TestLoopStoreKVM(t *testing.T) {
 			}
 		}
 	}
-	// unmountStore unmounts every mount at the data dir in the host mount
-	// namespace (the loop store), like a node reboot.
 	unmountStore := func() error {
 		for range 4 {
 			var st unix.Statfs_t
@@ -122,13 +115,11 @@ func TestLoopStoreKVM(t *testing.T) {
 		_ = os.Remove(ext4Img)
 	}
 	cleanup()
-	// The test mounts over ext4Dir: never over a directory in use.
 	if ents, err := os.ReadDir(ext4Dir); err == nil && len(ents) > 0 {
 		t.Fatalf("%s is not empty; set KVM_LOOP_DATA_DIR to <new dir>/<name>", ext4Dir)
 	}
 	t.Cleanup(cleanup)
 
-	// 1. The node file system: ext4, no reflink.
 	if err := os.MkdirAll(ext4Dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +154,6 @@ func TestLoopStoreKVM(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 2. First start: the agent makes and mounts the store.
 	t0 := time.Now()
 	startLoopAgent(t, e, "ls1", certDir, certs)
 	c := dialAgent(t, ctx, e, "ls1")
@@ -172,11 +162,9 @@ func TestLoopStoreKVM(t *testing.T) {
 	if !strings.Contains(line, `"created":true`) {
 		t.Fatalf("first start did not make the image: %s", line)
 	}
-	// The free space check also sees the ext4 file system under the store.
 	if strings.Contains(line, `"node_dir":""`) {
 		t.Errorf("the agent does not see the node file system: %s", line)
 	}
-	// The host (the VMs' mount namespace) sees XFS with reflink.
 	if fsMagic(t, e.DataDir) != xfsMagic {
 		t.Fatalf("host view of %s is not XFS", e.DataDir)
 	}
@@ -189,7 +177,6 @@ func TestLoopStoreKVM(t *testing.T) {
 	out, _ := exec.Command("findmnt", "-n", "-o", "SOURCE,FSTYPE,OPTIONS", e.DataDir).CombinedOutput()
 	t.Logf("host mount: %s", strings.TrimSpace(string(out)))
 
-	// 3. Template build and VMs on the store: each VM is a reflink clone.
 	cmd := newCommand(t, e)
 	buildTemplate(t, &e, cmd)
 	lay := cmd.Layout
@@ -209,7 +196,6 @@ func TestLoopStoreKVM(t *testing.T) {
 	}
 	t.Logf("%d VMs on the loop store", n)
 
-	// 4. Agent restart: same store (not made again), VMs adopted.
 	run(t, "docker", "stop", "-t", "10", "ls1")
 	_ = exec.Command("docker", "rm", "ls1").Run()
 	startLoopAgent(t, e, "ls2", certDir, certs)
@@ -239,7 +225,6 @@ func TestLoopStoreKVM(t *testing.T) {
 		t.Fatalf("stop: %v", err)
 	}
 
-	// 5. Node reboot: the VMs die, the mount and the loop device go away.
 	_ = exec.Command("docker", "rm", "-f", "ls2").Run()
 	killVMs()
 	if err := unmountStore(); err != nil {
@@ -275,7 +260,6 @@ func TestLoopStoreKVM(t *testing.T) {
 			t.Fatalf("a killed VM is listed as running after the reboot: %v", vm)
 		}
 	}
-	// The template is still on the store, and a new VM clones it.
 	id := newUUID()
 	r, err := c.Create(ctx, &pb.CreateRequest{SandboxId: id, Attempt: 1, Template: e.Template, Vcpus: tplVCPUs, MemMib: tplMemMiB, ScratchGib: scratchGiB, TenantId: "public"})
 	if err != nil {

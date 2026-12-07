@@ -23,25 +23,18 @@ router = APIRouter(prefix="/encoder")
 
 
 _GLOBAL_MODELS_DICT: dict[str, "SentenceTransformer"] = {}
-# The longest sequence that each model's RoPE caches are pre-warmed to.
 _ROPE_PREWARMED_TO: dict[str, int] = {}
 
 # One lock per model, so a model loads once even if requests race.
 _MODEL_LOCKS: dict[str, threading.Lock] = {}
 _MODEL_LOCKS_GUARD = threading.Lock()
 
-# Loads (downloads included) run here, off the event loop. Requests for the same
-# model and context length share one job, so requests that wait on a download
-# hold no threads.
-# Two workers: at most PRESENT + FUTURE weights load at once, which caps memory.
 _MODEL_LOAD_EXECUTOR = ThreadPoolExecutor(
     max_workers=2, thread_name_prefix="embedding-model-load"
 )
 _PENDING_MODEL_JOBS: dict[tuple[str, int], Future["SentenceTransformer"]] = {}
 _PENDING_MODEL_JOBS_GUARD = threading.Lock()
 
-# Registry models get room for the query/passage prefix, which the chunker does
-# not count, so the prefix does not cut off the end of a full chunk.
 REGISTRY_MODEL_PREFIX_HEADROOM_TOKENS = 32
 
 
@@ -68,9 +61,6 @@ def _prewarm_rope(
     Works by calling the underlying HF model directly with dummy IDs/attention.
     """
     try:
-        # ensure > max seq after tokenization
-        # Ideally we would use the saved tokenizer, but whatever it's ok
-        # we'll make an assumption about tokenization here
         long_text = "x " * (target_len * 2)
         _ = st_model.encode(
             [long_text],
@@ -102,14 +92,12 @@ def get_embedding_model(
         model = _GLOBAL_MODELS_DICT.get(model_name)
         if model is None:
             logger.notice("Loading %s", model_name)
-            # Raises on failure, so a failed or rejected model is never cached.
             model = load_embedding_model(model_name)
             model.max_seq_length = max_seq_length
             _prewarm_rope(model_name, model, max_seq_length)
             _GLOBAL_MODELS_DICT[model_name] = model
         elif max_seq_length != model.max_seq_length:
             model.max_seq_length = max_seq_length
-            # Caches built for a longer sequence also serve a shorter one.
             if max_seq_length > _ROPE_PREWARMED_TO.get(model_name, 0):
                 _prewarm_rope(model_name, model, max_seq_length)
 
@@ -144,7 +132,6 @@ async def _get_embedding_model_off_loop(
             )
             _PENDING_MODEL_JOBS[job_key] = job
     if is_new_job:
-        # Outside the guard: the callback runs at once if the job is done.
         job.add_done_callback(partial(_forget_model_job, job_key))
 
     # A cancelled request must not cancel the job that other requests share.
@@ -195,9 +182,6 @@ async def embed_text(
     for text in texts:
         total_chars += len(text)
 
-    # Only local models should call this function now
-    # API providers should go directly to API server
-
     if model_name is not None:
         logger.info(
             "Embedding %s texts with %s total characters with local model: %s",
@@ -211,7 +195,6 @@ async def embed_text(
         local_model = await _get_embedding_model_off_loop(
             model_name=model_name, max_context_length=max_context_length
         )
-        # Run CPU-bound embedding in a thread pool
         embeddings_vectors = await asyncio.get_event_loop().run_in_executor(
             None,
             lambda: _concurrent_embedding(
@@ -259,7 +242,6 @@ async def process_embed_request(
 ) -> EmbedResponse:
     from litellm.exceptions import RateLimitError
 
-    # Only local models should use this endpoint - API providers should make direct API calls
     if embed_request.provider_type is not None:
         raise ValueError(
             f"Model server embedding endpoint should only be used for local models. "

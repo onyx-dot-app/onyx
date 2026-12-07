@@ -1,5 +1,3 @@
-// A few brand marks carry the page's ink so they stay legible on both themes. Web writes that as
-// `fill="var(--text-05)"` or a `dark:fill-…` class, neither of which RN resolves inside an SVG.
 import { useColorScheme } from "react-native";
 import { varsDark, varsLight } from "@onyx-ai/shared/native";
 

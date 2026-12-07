@@ -18,7 +18,6 @@ def _context(organization_profile: dict[str, str]) -> UserMemoryContext:
 
 
 def test_organization_profile_block_renders_fields() -> None:
-    # get_company_context reads KV/cache. Patched so the test controls all inputs.
     with patch("onyx.chat.prompt_utils.get_company_context", return_value=None):
         prompt = build_system_prompt(
             "Base prompt.",

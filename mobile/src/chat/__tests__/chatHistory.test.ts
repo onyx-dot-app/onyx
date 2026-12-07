@@ -128,11 +128,9 @@ describe("processRawChatHistory", () => {
     const tree = processRawChatHistory(withSystem, [[packet("a0")]]);
 
     expect(tree.get(1000)!.type).toBe("system");
-    // system root is present but excluded from the visible chain
     expect(getLatestMessageChain(tree).map((m) => m.nodeId)).toEqual([
       1001, 1002,
     ]);
-    // assistant alignment survives the leading non-assistant rows
     expect((tree.get(1002)!.packets[0]!.obj as MessageDelta).content).toBe(
       "a0",
     );
@@ -160,7 +158,6 @@ describe("processRawChatHistory", () => {
       [],
     );
     expect(tree.get(1)!.processingDurationSeconds).toBe(7.5);
-    // Absent on older rows; the header then falls back to "Thought for some time".
     expect(tree.get(2)!.processingDurationSeconds).toBeUndefined();
   });
 

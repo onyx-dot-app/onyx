@@ -64,7 +64,6 @@ def placement_on_second_shard(
     monkeypatch.setattr(shard_registry, "ONYX_DB_DEFAULT_SHARD", DEFAULT_SHARD)
     monkeypatch.setattr(shard_registry, "ONYX_DB_CATALOG_SHARD", DEFAULT_SHARD)
     monkeypatch.setattr(shard_registry, "ONYX_DB_NEW_TENANT_SHARD", SECOND_SHARD)
-    # Routing short-circuits to the default shard outside multi-tenant mode.
     monkeypatch.setattr(shard_routing, "MULTI_TENANT", True)
     monkeypatch.setattr(shard_routing, "ONYX_DB_SHARD_OVERRIDES_JSON", "")
 
@@ -73,9 +72,6 @@ def placement_on_second_shard(
     invalidate_shard_cache()
     reset_shard_map_version_poller()
 
-    # These arrive via the `schema_private` Alembic tree, which this lane does not run.
-    # `user_tenant_mapping` is here because the cleanup script deletes from it too.
-    # Named explicitly so unrelated models can't break this suite.
     PublicBase.metadata.create_all(
         get_catalog_engine(),
         tables=[
@@ -250,7 +246,6 @@ def test_cleanup_sweeps_every_shard_not_just_the_mapped_one(
     tenant_id = f"tenant_{uuid4()}"
     placement_on_second_shard["created"].append(tenant_id)
 
-    # Schema on both shards, with the mapping naming only one of them.
     for shard in (DEFAULT_SHARD, SECOND_SHARD):
         with get_engine_for_shard(shard).connect() as conn:
             conn.execute(text(f'CREATE SCHEMA IF NOT EXISTS "{tenant_id}"'))
@@ -317,8 +312,6 @@ def test_cleanup_clears_catalog_rows_when_the_schema_is_already_gone(
     tenant_id = f"tenant_{uuid4()}"
     placement_on_second_shard["created"].append(tenant_id)
 
-    # Mapped, but the schema was never created — the state a half-finished cleanup or
-    # a failed provision leaves behind.
     record_tenant_placement(tenant_id, SECOND_SHARD)
     assert _mapped_shard(tenant_id) == SECOND_SHARD
 

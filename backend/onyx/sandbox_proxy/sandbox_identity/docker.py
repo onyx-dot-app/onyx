@@ -64,11 +64,8 @@ def _identity_from_container(
     """
     labels = container.labels or {}
 
-    # Re-check the component label even though the events filter already
-    # restricts to it -- belt and braces against a future filter loosen.
     if labels.get(LABEL_DOCKER_COMPONENT) != LABEL_DOCKER_COMPONENT_SANDBOX:
         return None
-    # Containers without it are leftover Craft sandboxes: no egress identity.
     if not is_harness_resource(labels):
         return None
 
@@ -117,8 +114,6 @@ class DockerEventsLookup(SandboxIPLookup):
         self._network = network
 
         self._cache: dict[str, SandboxIdentity] = {}
-        # container_id -> ip so we can evict on `die`/`destroy` (events don't
-        # carry IPs) and on restart with a new IP.
         self._by_id: dict[str, str] = {}
         self._cache_lock = threading.Lock()
 
@@ -126,10 +121,6 @@ class DockerEventsLookup(SandboxIPLookup):
         self._stop_event = threading.Event()
         self._synced = threading.Event()
 
-        # Held so ``stop()`` can cancel the blocking ``for event in stream`` in
-        # ``_watch_loop``. Without this, a quiescent docker daemon (no container
-        # churn) leaves the iterator blocked on socket read forever and
-        # ``stop()`` becomes a no-op.
         self._stream_lock = threading.Lock()
         self._stream: CancellableStream | None = None
 
@@ -147,8 +138,6 @@ class DockerEventsLookup(SandboxIPLookup):
         with self._stream_lock:
             stream = self._stream
         if stream is not None:
-            # Best-effort cancel; the daemon thread tears down its own resources
-            # in the ``_watch_loop`` finally block.
             _safe_close(stream)
 
     def wait_for_initial_sync(self, timeout_seconds: float) -> bool:
@@ -165,16 +154,6 @@ class DockerEventsLookup(SandboxIPLookup):
         backoff = _RECONNECT_INITIAL_SECONDS
         while not self._stop_event.is_set():
             try:
-                # Capture ``since`` *before* the list so the events stream
-                # replays any start/die that fires during the list ->
-                # stream-open window. Without this the [list, stream-open] gap
-                # silently drops events: a sandbox starting in that window would
-                # be permanently unidentifiable until the next reconnect-driven
-                # re-sync. The K8s informer uses the list response's
-                # ``resource_version`` for the same guarantee. ``-1`` guards
-                # against sub-second events (docker's ``since`` is
-                # second-resolution). Replay overlap is safe because
-                # ``_apply_event`` is idempotent.
                 since_ts = int(time.time()) - 1
                 self._initial_sync()
                 self._initial_sync_done.set()
@@ -193,9 +172,6 @@ class DockerEventsLookup(SandboxIPLookup):
                     backoff,
                 )
             finally:
-                # CancellableStream turns daemon-side closes into clean iterator
-                # exhaustion, not an exception. Clear here so /healthz reports
-                # not-ready during the reconnect window.
                 self._synced.clear()
 
             if self._stop_event.wait(backoff):
@@ -214,8 +190,6 @@ class DockerEventsLookup(SandboxIPLookup):
         new_cache: dict[str, SandboxIdentity] = {}
         new_by_id: dict[str, str] = {}
         for c in containers:
-            # ``containers.list`` returns objects with attrs already populated;
-            # reload defensively in case the SDK ever changes that.
             try:
                 c.reload()
             except (APIError, NotFound):
@@ -254,9 +228,6 @@ class DockerEventsLookup(SandboxIPLookup):
             },
         )
         with self._stream_lock:
-            # If ``stop()`` raced us between events() returning and the
-            # assignment below, close immediately -- otherwise stop() observed
-            # ``self._stream is None`` and we'd block forever.
             if self._stop_event.is_set():
                 _safe_close(stream)
                 return
@@ -278,9 +249,6 @@ class DockerEventsLookup(SandboxIPLookup):
         if not action or not container_id:
             return
 
-        # Container lifecycle events we care about. ``start`` lands when the
-        # container is attached to its network and has an IP;
-        # ``die``/``destroy``/``kill`` mean the IP is going away.
         if action == "start":
             try:
                 container = self._docker.containers.get(container_id)
@@ -290,8 +258,6 @@ class DockerEventsLookup(SandboxIPLookup):
             if identity is None:
                 return
             with self._cache_lock:
-                # Evict any previous IP for this container (restart with a new
-                # bridge IP) before upserting the new entry.
                 stale_ip = self._by_id.get(container_id)
                 if stale_ip is not None and stale_ip != identity.sandbox_ip:
                     self._cache.pop(stale_ip, None)

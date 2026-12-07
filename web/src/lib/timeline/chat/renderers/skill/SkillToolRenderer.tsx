@@ -1,5 +1,3 @@
-// Adapted from T3 Code (MIT, github.com/pingdotgg/t3code).
-
 import { type ComponentProps, useEffect } from "react";
 import { useTranslations } from "next-intl";
 import {
@@ -73,7 +71,6 @@ export function SkillToolRenderer({
     {
       icon: kind === "list" ? STEP_ICONS.skillList : STEP_ICONS.skill,
       status: title("running"),
-      // A call that never ended keeps its running title.
       doneStatus: isComplete ? title(failed ? "failed" : "done") : null,
       supportsCollapsible: true,
       timelineLayout: "timeline",

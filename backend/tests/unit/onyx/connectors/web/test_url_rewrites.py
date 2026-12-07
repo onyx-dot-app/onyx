@@ -70,7 +70,6 @@ def test_rewrite_url_first_matching_prefix_wins() -> None:
 
 def test_rewrite_url_replaces_prefix_only_once() -> None:
     rewrites = {"https://a": "https://b"}
-    # Only the leading prefix is replaced, not later occurrences in the path.
     assert (
         _rewrite_url("https://a/redirect?to=https://a", rewrites)
         == "https://b/redirect?to=https://a"

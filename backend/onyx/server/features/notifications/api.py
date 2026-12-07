@@ -40,9 +40,6 @@ router = APIRouter(prefix="/notifications")
 DEFAULT_NOTIFICATIONS_PAGE_SIZE = 10
 MAX_NOTIFICATIONS_PAGE_SIZE = 50
 
-# The banner queue polls severity-only requests every minute per open tab, so
-# run its lazy-materialization ensures at most once per user per window.
-# Per-replica and best-effort: a miss only repeats an idempotent ensure.
 ENSURE_THROTTLE_SECONDS = 300
 _polled_ensure_cache: TTLCache[UUID, bool] = TTLCache(
     maxsize=5000, ttl=ENSURE_THROTTLE_SECONDS
@@ -133,10 +130,6 @@ def get_notifications_api(
     if page_num == 0:
         if notif_type is None and min_severity is None:
             _check_for_notifications_to_create(user, db_session)
-        # A severity-only request is the banner queue's polled fetch: its
-        # ensures are throttled, and a user is only marked done once both
-        # succeed so a transient failure retries on the next poll. Other
-        # requests keep the always-run behavior.
         polled = min_severity is not None and notif_type is None
         if not polled or _polled_ensures_due(user.id):
             succeeded: list[bool] = []
@@ -189,8 +182,6 @@ def get_notifications_summary_api(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> NotificationSummary:
-    # Preserve app-load notification bootstrap behavior: notifications that are
-    # lazily created on read should exist before we compute badge counts.
     _check_for_notifications_to_create(user=user, db_session=db_session)
     _ensure_system_announcement_notification(user=user, db_session=db_session)
     total_items, undismissed_count = count_notifications(

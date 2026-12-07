@@ -35,7 +35,6 @@ _GENERAL_TOGGLE_FIELDS = (
     "include_my_drives",
     "include_files_shared_with_me",
 )
-# The connector ignores the general toggles when a specific request is set.
 _GENERAL_TOGGLE = FieldPolicy(
     FieldClass.SCOPE,
     scope=ScopeToggle(widens_when=True),
@@ -47,9 +46,6 @@ _SPECIFIC_REQUEST = FieldPolicy(
 
 
 class GoogleDriveCredentialBinding(CredentialBinding):
-    # The kind of the picked credential. The form sets it from the credential,
-    # so capability checks for one kind can apply before a run reads the
-    # credential. The connector reads the kind from the credential itself.
     credential_kind: Annotated[GoogleCredentialKind | None, _COSMETIC] = None
 
     credential_derived_fields: ClassVar[frozenset[str]] = frozenset({"credential_kind"})
@@ -76,7 +72,6 @@ class GoogleDriveConnectorConfig(GoogleDriveCredentialBinding, ConnectorConfig):
     shared_drive_urls: Annotated[str | None, _SPECIFIC_REQUEST] = None
     my_drive_emails: Annotated[str | None, _SPECIFIC_REQUEST] = None
     shared_folder_urls: Annotated[str | None, _SPECIFIC_REQUEST] = None
-    # The users whose drives are walked.
     specific_user_emails: Annotated[
         str | None,
         FieldPolicy(FieldClass.SCOPE, scope=ScopeInclude(empty_means_all=True)),
@@ -93,8 +88,6 @@ class GoogleDriveConnectorConfig(GoogleDriveCredentialBinding, ConnectorConfig):
     only_org_public: Annotated[bool | None, _COSMETIC] = None
     continue_on_failure: Annotated[bool | None, _COSMETIC] = None
 
-    # A value of only commas or spaces turns on the specific mode with no My
-    # Drive to index.
     @field_validator("my_drive_emails")
     @classmethod
     def _my_drive_emails_name_an_email(cls, value: str | None) -> str | None:
@@ -112,9 +105,6 @@ def has_specific_requests(config: GoogleDriveConnectorConfig) -> bool:
 def google_drive_planning_rule(
     old: GoogleDriveConnectorConfig, new: GoogleDriveConnectorConfig
 ) -> ConnectorChangeOverride | None:
-    # A specific request turns the general toggles off. A change between
-    # the general and the specific mode replaces one set of files with
-    # another; inside the specific mode the toggles have no effect.
     old_specific: bool = has_specific_requests(old)
     new_specific: bool = has_specific_requests(new)
     if old_specific != new_specific:

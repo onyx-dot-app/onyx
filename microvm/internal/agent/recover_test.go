@@ -15,10 +15,9 @@ import (
 	pb "github.com/onyx-dot-app/onyx/microvm/proto/hostagent/v1"
 )
 
-// fakeTable is a fake process table and VM layout.
 type fakeTable struct {
 	mu      sync.Mutex
-	adopt   map[string]error // per sandbox: nil (alive), ErrGone, ErrAPINotResponding, other
+	adopt   map[string]error
 	cands   []Candidate
 	scanErr error
 	removed []Candidate
@@ -109,7 +108,7 @@ func TestRecoverRules(t *testing.T) {
 		adopt: map[string]error{idAlive: nil, idNoAPI: ErrAPINotResponding, idDoubt: errors.New("permission denied")},
 		cands: []Candidate{
 			{ID: idAlive, PID: 501}, {ID: idNoAPI, PID: 503}, {ID: idDoubt, PID: 504},
-			{ID: idGone}, // chroot left by the gone VM
+			{ID: idGone},
 			{ID: idStart, PID: 505},
 			{ID: idBadFile, PID: 506},
 			{ID: idOrphan, PID: 507},
@@ -124,8 +123,6 @@ func TestRecoverRules(t *testing.T) {
 	if rep != want {
 		t.Fatalf("report\n got %+v\nwant %+v", rep, want)
 	}
-	// Removed: the orphan, the abandoned start, the gone VM's chroot, the
-	// leftover chroot. Never the doubtful, unreadable or adopted VMs.
 	gotRemoved := table.removedIDs()
 	wantRemoved := []string{idGone, idStart, idOrphan, idLeft}
 	sort.Strings(wantRemoved)
@@ -255,7 +252,6 @@ func TestDoubtfulSandboxesAreBlockedUntilTheProcessExits(t *testing.T) {
 	if _, err := f.m.Recover(ctx, table); err != nil {
 		t.Fatal(err)
 	}
-	// B2: the UID of the VM with the unreadable record is reserved.
 	if f.uids.Reserve(1000020) || f.uids.Reserve(1000013) {
 		t.Fatal("a kept VM's UID is free")
 	}
@@ -269,12 +265,10 @@ func TestDoubtfulSandboxesAreBlockedUntilTheProcessExits(t *testing.T) {
 	if f.l.count() != 0 || len(table.removedIDs()) != 0 {
 		t.Fatalf("launches %d, removed %v", f.l.count(), table.removedIDs())
 	}
-	// A journaled VM that was gone at start-up has no process handle.
 	if res, err := f.m.Stop(ctx, idGone, 1, 101); err != nil || !res.AlreadyStopped {
 		t.Fatalf("stop of a gone VM: %+v %v", res, err)
 	}
 
-	// The VM with the unreadable record exits: its doubt clears.
 	table.set([]Candidate{{ID: idDoubt, PID: 504, UID: 1000013}, {ID: idBadFile}}, nil)
 	if _, _, err := f.m.Create(ctx, CreateRequest{SandboxID: idBadFile, Attempt: 1, Template: "tpl-1", VCPUs: 2, MemMiB: 4096, ScratchGiB: 4, TenantID: "public"}); err != nil {
 		t.Fatal(err)
@@ -299,7 +293,6 @@ func TestRecoverScanErrorBlocksCreateUntilAScanWorks(t *testing.T) {
 	}
 	_, _, err := f.m.Create(ctx, req(sb1, 1))
 	wantReason(t, err, pb.ErrorReason_CAPACITY_VM_SLOTS)
-	// A Firecracker with no record shows up: it is in doubt, its UID held.
 	table.set([]Candidate{{ID: idOrphan, PID: 9, UID: 1000003}}, nil)
 	if _, _, err := f.m.Create(ctx, req(sb1, 1)); err != nil {
 		t.Fatal(err)
@@ -345,7 +338,6 @@ func TestCrashDuringAStartKeepsTheStoppedAttempt(t *testing.T) {
 	if _, err := f.m.Stop(ctx, sb1, 1, vm.Generation); err != nil {
 		t.Fatal(err)
 	}
-	// Attempt 2 hangs in its launch; the agent "crashes" then.
 	f.l.gate = make(chan struct{})
 	done := make(chan struct{})
 	go func() {
@@ -356,8 +348,6 @@ func TestCrashDuringAStartKeepsTheStoppedAttempt(t *testing.T) {
 		close(f.l.gate)
 		<-done
 	}()
-	// Read the record directly: Load would remove the temporary file of a
-	// write in progress.
 	path := (&journal.Journal{Dir: jdir}).Path(sb1)
 	deadline := time.Now().Add(2 * time.Second)
 	for {
@@ -444,7 +434,6 @@ func TestRescanSkipsTemplateBuildVM(t *testing.T) {
 		t.Fatal("the template build VM was put in doubt")
 	}
 	done(false)
-	// After the build, the same process would be untracked.
 	if err := f.m.rescan(context.Background()); err != nil {
 		t.Fatal(err)
 	}

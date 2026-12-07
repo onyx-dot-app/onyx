@@ -72,7 +72,6 @@ async def resolve_pat(
         return None
 
     _schedule_pat_last_used_update(hashed_token, now)
-    # None (no scopes) = unrestricted; a stored list is parsed to Permissions.
     scopes = parse_permission_values(pat.scopes) if pat.scopes is not None else None
     return PatAuthResult(
         user=pat.user,
@@ -202,7 +201,6 @@ def revoke_pat(
     if not pat:
         return False
 
-    # Revoke by setting expires_at to NOW() and marking as revoked for audit trail
     pat.expires_at = now
     pat.is_revoked = True
     db_session.flush()

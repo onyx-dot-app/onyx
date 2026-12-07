@@ -265,7 +265,6 @@ def _recreate_database() -> None:
     connection.autocommit = True
     try:
         with connection.cursor() as cursor:
-            # The name passed _require_bench_name, so it is safe to interpolate.
             cursor.execute(f'DROP DATABASE IF EXISTS "{POSTGRES_DB}" WITH (FORCE)')
             cursor.execute(f'CREATE DATABASE "{POSTGRES_DB}"')
     finally:
@@ -288,7 +287,6 @@ def _flush_redis() -> None:
 
 
 def _require_bench_file_store() -> None:
-    # Batch names restart with the database, so a shared store would lose files.
     if FILE_STORE_BACKEND != "s3" or not S3_FILE_STORE_BUCKET_NAME.startswith(
         BENCH_BUCKET_PREFIX
     ):
@@ -319,10 +317,6 @@ def setup(index_name: str) -> SetupResult:
     client.close()
 
     with get_session_with_current_tenant() as db_session:
-        # A new database starts on the legacy model with the current default as
-        # FUTURE. Startup swaps to it at once when no connector exists. The
-        # seeded rows name the indexes of a normal deployment, so rename them
-        # first: nothing here may touch an index without the bench prefix.
         next_settings = get_secondary_search_settings(
             db_session
         ) or get_current_search_settings(db_session)
@@ -486,11 +480,8 @@ def run(
     """Runs the body of `docprocessing_task` for each batch on a thread pool, as
     the Celery worker does (worker_pool = threads)."""
     if cprofile_out is not None:
-        # The interpreter allows one active profiler, so a profiled run has
-        # one worker thread.
         threads = 1
     _init(pool_size=threads)
-    # Fail fast on a wrong Redis instead of inside the first batch.
     get_redis_client(tenant_id=_TENANT_ID).ping()
 
     pending: queue.Queue[int] = queue.Queue()
@@ -557,7 +548,6 @@ def run(
     heartbeat_thread.join()
 
     if profile is not None and cprofile_out is not None:
-        # In this thread, so a write error fails the phase.
         profile.dump_stats(cprofile_out)
 
     with get_session_with_current_tenant() as db_session:
@@ -704,7 +694,6 @@ def verify(spec: CorpusSpec, index_name: str, cc_pair_id: int) -> VerifyResult:
             ).encode()
         )
         in_index = len(set(chunk_indexes.get(row.id, [])))
-        # A document that never reached the index keeps a NULL count.
         if (row.chunk_count or 0) != in_index:
             chunk_count_mismatches.append(row.id)
         if row.id in indexed and row.content_hash is None:

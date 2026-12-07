@@ -34,10 +34,8 @@ class ChunkEmbedding(BaseModel):
 
 class BaseChunk(BaseModel):
     chunk_id: int
-    # The first sentence(s) of the first Section of the chunk
     blurb: str
     content: str
-    # Holds the link and the offsets into the raw Chunk text
     source_links: dict[int, str] | None
     image_file_id: str | None
     # True if this Chunk's start is not at the start of a Section
@@ -47,12 +45,8 @@ class BaseChunk(BaseModel):
 
 
 class DocAwareChunk(BaseChunk):
-    # During indexing flow, we have access to a complete "Document"
-    # During inference we only have access to the document id and do not reconstruct the Document
     source_document: Document
 
-    # This could be an empty string if the title is too long and taking up too much of the chunk
-    # This does not mean necessarily that the document does not have a title
     title_prefix: str
 
     # During indexing we also (optionally) build a metadata string from the metadata dict
@@ -61,13 +55,8 @@ class DocAwareChunk(BaseChunk):
     metadata_suffix_semantic: str
     metadata_suffix_keyword: str
 
-    # This is the number of tokens reserved for contextual RAG
-    # in the chunk. doc_summary and chunk_context conbined should
-    # contain at most this many tokens.
     contextual_rag_reserved_tokens: int
-    # This is the summary for the document generated for contextual RAG
     doc_summary: str
-    # This is the context for this chunk generated for contextual RAG
     chunk_context: str
 
     mini_chunk_texts: list[str] | None
@@ -116,12 +105,7 @@ class DocMetadataAwareIndexChunk(IndexChunk):
     boost: int
     aggregated_chunk_boost_factor: float
     source_types: tuple[DocumentSource, ...] = ()
-    # Full ancestor path from root hierarchy node to document's parent.
-    # Stored as an integer array in OpenSearch for hierarchy-based filtering.
-    # Empty list means no hierarchy info (document excluded from hierarchy searches).
     ancestor_hierarchy_node_ids: list[int]
-    # IDs of the cc-pairs the source document belongs to. Empty for chunks with
-    # no cc-pair (user files).
     cc_pair_ids: list[int] = []
 
     @classmethod
@@ -164,7 +148,6 @@ class EmbeddingModelDetail(BaseModel):
     provider_type: EmbeddingProvider | None = None
     api_key: str | None = None
 
-    # This disables the "model_" protected namespace for pydantic
     model_config = {"protected_namespaces": ()}
 
     @classmethod
@@ -191,7 +174,6 @@ class EmbeddingModelDetail(BaseModel):
         )
 
 
-# Additional info needed for indexing time
 class IndexingSetting(EmbeddingModelDetail):
     model_dim: int
     index_name: str | None
@@ -208,7 +190,6 @@ class IndexingSetting(EmbeddingModelDetail):
     contextual_rag_llm_name: str | None = None
     contextual_rag_llm_provider: str | None = None
 
-    # This disables the "model_" protected namespace for pydantic
     model_config = {"protected_namespaces": ()}
 
     @property
@@ -259,7 +240,6 @@ class ChunkEnrichmentContext(Protocol):
     ) -> DocMetadataAwareIndexChunk: ...
 
 
-# Opens the database transaction of one step of a locked batch write.
 BatchTransactionOpener = Callable[[], AbstractContextManager[Session]]
 
 
@@ -334,16 +314,10 @@ class ChatArtifactIndexInput(BaseModel):
     available version and its owner."""
 
     artifact_id: UUID
-    # The artifact's latest change (publish or rename) and its pickups, when
-    # it was picked up. Its row becomes INDEXED only if both are unchanged
-    # when the write lands. The latest change is also the document's update
-    # time.
     updated_at: datetime
     index_attempts: int
     created_at: datetime
-    # The owner's current email, the document's only ACL entry.
     owner_email: str
-    # The version's artifact_url, the document's link.
     link: str
     file_id: str
     file_name: str

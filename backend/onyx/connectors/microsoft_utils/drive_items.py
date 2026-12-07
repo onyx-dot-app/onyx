@@ -103,14 +103,9 @@ DRIVE_ITEM_SELECT_FIELDS = ",".join(
     )
 )
 
-# Graph closes the connection mid-body under throttling, so a streaming
-# download retries transport errors on top of its initial attempt.
 STREAM_DOWNLOAD_MAX_RETRIES = 3
-# The answers of an expired download target. A new request of /content
-# gives a new target, at most _REDIRECT_REFRESHES times.
 _EXPIRED_TARGET_STATUSES: frozenset[int] = frozenset({401, 403, 410})
 _REDIRECT_REFRESHES = 2
-# The answers of Graph's /content that point to the download host.
 _REDIRECT_STATUSES: frozenset[int] = frozenset({301, 302, 303, 307, 308})
 STREAM_CHUNK_SIZE = 64 * 1024
 
@@ -137,7 +132,6 @@ def parse_graph_datetime(value: str | datetime | None) -> datetime | None:
         parsed = value
     else:
         raise TypeError(f"Unsupported Graph datetime value: {value!r}")
-    # Graph timestamps are UTC. A naive value would not compare with aware bounds.
     return datetime_to_utc(parsed)
 
 
@@ -224,12 +218,10 @@ def extract_folder_path_from_parent_reference(
     if not parent_reference_path:
         return None
 
-    # Path format: /drives/{drive_id}/root:/folder/path
     if "root:/" in parent_reference_path:
         folder_path = parent_reference_path.split("root:/")[1]
         return folder_path or None
 
-    # Item is at drive root
     return None
 
 
@@ -326,7 +318,6 @@ class DriveItemContent(BaseModel):
     """An item's extracted sections, ready for a connector to wrap in a Document."""
 
     sections: list[TextSection | ImageSection | TabularSection]
-    # Only tabular files carry a `file_id` on the Document
     staged_file_id: str | None = None
 
 
@@ -371,7 +362,6 @@ def probe_remote_size(url: str, timeout: int) -> int | None:
     except requests.RequestException:
         pass
 
-    # Fallback: Range request for first byte to read total from Content-Range
     try:
         with requests.get(
             url,
@@ -380,7 +370,7 @@ def probe_remote_size(url: str, timeout: int) -> int | None:
             stream=True,
         ) as range_resp:
             log_and_raise_for_status(range_resp)
-            cr = range_resp.headers.get("Content-Range")  # e.g., "bytes 0-0/12345"
+            cr = range_resp.headers.get("Content-Range")
             if cr and "/" in cr:
                 total = cr.split("/")[-1]
                 if total.isdigit():
@@ -458,12 +448,9 @@ def stream_response_to_buffer_with_cap(
                         and resp.status_code in THROTTLE_STATUSES
                         and parse_retry_after_seconds(resp.headers.get("Retry-After"))
                     ):
-                        # The pacer set the pause of the lane. The next
-                        # acquire waits for it and ends the wait on a stop.
                         sleep_time = None
             if redirect_to is not None:
                 break
-            # The response is closed by now, so the wait holds no socket.
             if sleep_time is not None:
                 time.sleep(sleep_time)
         except TRANSIENT_TRANSPORT_EXCEPTIONS as e:
@@ -490,9 +477,7 @@ def stream_response_to_buffer_with_cap(
             time.sleep(sleep_time)
 
     if redirect_to is not None and on_redirect is not None:
-        # The redirect target has retries of its own.
         return on_redirect(redirect_to)
-    # Defensive: the loop either returns or re-raises on the final attempt.
     raise RuntimeError(
         f"Unreachable: streaming download retry loop exited without resolution "
         f"for {description}"
@@ -600,8 +585,6 @@ def download_graph_url_with_cap(
                 raise _ExpiredRedirectTarget(status) from error
             raise
 
-    # A target can expire during a long throttle wait. Then a new request of
-    # the Graph URL gives a new target, a few times at most.
     for refresh in range(_REDIRECT_REFRESHES + 1):
         try:
             return stream_response_to_buffer_with_cap(
@@ -714,7 +697,6 @@ def extract_drive_item_content(
         )
         return None
 
-    # Prefer downloadUrl streaming with size cap
     content_bytes: bytes | None = None
     if download_url:
         try:
@@ -732,8 +714,6 @@ def extract_drive_item_content(
         except requests.RequestException as e:
             status = e.response.status_code if e.response is not None else -1
             if status in THROTTLE_STATUSES:
-                # /content redirects to the same download host, so a
-                # fallback would only add load and spend Graph RU.
                 logger.warning(
                     "Download via downloadUrl for '%s' stayed throttled "
                     "(status=%s) after its retries.",
@@ -749,10 +729,8 @@ def extract_drive_item_content(
                 status,
             )
 
-    # Fallback: download via Graph API /content endpoint
     if content_bytes is None and get_access_token and driveitem.drive_id:
         try:
-            # The token is read for each try, after its limiter wait.
             content_bytes = download_via_graph_api(
                 get_access_token,
                 driveitem.drive_id,
@@ -890,7 +868,7 @@ def iter_drive_items_paged(
             if before_page is not None:
                 before_page()
             data = client.get_json(page_url, params)
-            params = None  # nextLink already embeds query params
+            params = None
 
             for item in data.get("value", []):
                 if DRIVE_ITEM_FOLDER_PROPERTY in item:
@@ -901,8 +879,6 @@ def iter_drive_items_paged(
                 if not drive_item_in_time_window(item, start, end):
                     continue
 
-                # Non-file items (e.g. OneNote notebooks without a "file" facet) are
-                # yielded too. The downstream conversion filters by extension and mime.
                 yield DriveItemData.from_graph_json(item)
 
             page_url = data.get("@odata.nextLink")
@@ -973,7 +949,7 @@ def iter_delta_pages(
             select_fields=DRIVE_ITEM_SELECT_FIELDS,
             allow_full_resync=allow_full_resync,
         )
-        params = None  # Cursor URLs already embed query parameters.
+        params = None
         if result.resync_after_410:
             allow_full_resync = False
         else:

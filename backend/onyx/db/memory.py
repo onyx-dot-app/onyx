@@ -32,9 +32,6 @@ def supported_language_or_none(code: str | None) -> SupportedLanguage | None:
 def get_memories(
     user: User, preferences: UserPreferences, db_session: Session
 ) -> UserMemoryContext:
-    # `{{user.<key>}}` placeholder values: IdP directory profile plus basic
-    # identity. Identity keys use setdefault so a directory field never gets
-    # clobbered (they don't overlap today, but keeps precedence explicit).
     profile_views = get_idp_profile(user.email)
     placeholder_values = profile_views.placeholders
     if user.email:

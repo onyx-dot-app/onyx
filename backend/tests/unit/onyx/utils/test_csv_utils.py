@@ -20,7 +20,6 @@ from onyx.utils.csv_utils import (
 @pytest.mark.parametrize(
     "value,expected",
     [
-        # Formula-trigger prefixes get neutralized with a leading quote
         ("=cmd|' /C calc'!A1", "'=cmd|' /C calc'!A1"),
         ("=1+1", "'=1+1"),
         ("+1234", "'+1234"),
@@ -28,14 +27,11 @@ from onyx.utils.csv_utils import (
         ("@SUM(A1)", "'@SUM(A1)"),
         ("\tleading-tab", "'\tleading-tab"),
         ("\rleading-cr", "'\rleading-cr"),
-        # Email local parts can legally start with a formula trigger
         ("=evil@example.com", "'=evil@example.com"),
-        # Normal values pass through untouched
         ("hello world", "hello world"),
         ("user@example.com", "user@example.com"),
         ("1234", "1234"),
         ("", ""),
-        # Formula chars not in the leading position are fine
         ("a=b", "a=b"),
         ("foo + bar", "foo + bar"),
     ],
@@ -68,12 +64,8 @@ def test_sanitize_csv_row_sanitizes_values_and_preserves_none() -> None:
 
 def test_sanitize_csv_row_keys_unchanged() -> None:
     row: dict[str, str | None] = {"=key": "value"}
-    # Keys come from our own model fields, not user input — only values are
-    # sanitized.
     assert sanitize_csv_row(row) == {"=key": "value"}
 
-
-# --- The field size limit is process-global ---------------------------------
 
 _LONG_FIELD = "x" * 200_000
 _CSV_WITH_LONG_FIELD = f'name,notes\na,"{_LONG_FIELD}"\n'
@@ -110,8 +102,6 @@ def test_parse_csv_stream_survives_a_long_field() -> None:
 
 
 def test_importing_the_module_does_not_raise_the_limit() -> None:
-    # The limit belongs at the point of use. Checking that needs a process
-    # where the import has not happened yet, so run one.
     source = (
         "import csv;"
         "before = csv.field_size_limit();"

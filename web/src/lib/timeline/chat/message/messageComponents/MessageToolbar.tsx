@@ -52,7 +52,6 @@ interface SourcesButtonProps {
   updateCurrentSelectedNodeForDocDisplay: (nodeId: number | null) => void;
 }
 
-// Opens the answer's sources in the right panel, and closes them there
 const SourcesButton = React.memo(function SourcesButton({
   citations,
   documentMap,
@@ -63,7 +62,6 @@ const SourcesButton = React.memo(function SourcesButton({
   updateCurrentSelectedNodeForDocDisplay,
 }: SourcesButtonProps) {
   const t = useTranslations("chat.messages");
-  // The first cited document's icon, else the first found document's
   const lead =
     citations
       .map((citation) => documentMap.get(citation.document_id))
@@ -72,7 +70,6 @@ const SourcesButton = React.memo(function SourcesButton({
   const shown = selectedMessageForDocDisplay === nodeId && sourcesPanelVisible;
 
   const handleSourceClick = useCallback(() => {
-    // Closing keeps the answer selected, so opening it again keeps its filters
     if (shown) {
       updateCurrentRightPanel({ type: "hideSources" });
     } else {
@@ -107,11 +104,9 @@ const SourcesButton = React.memo(function SourcesButton({
 });
 
 export interface MessageToolbarProps {
-  // Message identification
   nodeId: number;
   messageId?: number;
 
-  // Message switching
   includeMessageSwitcher: boolean;
   currentMessageInd: number | null | undefined;
   otherMessagesCanSwitchTo?: number[];
@@ -119,14 +114,11 @@ export interface MessageToolbarProps {
   getNextMessage: () => number | undefined;
   onMessageSelection?: (nodeId: number) => void;
 
-  // Copy functionality
   rawPackets: Packet[];
   answerRefs: RefObject<(HTMLDivElement | null)[]>;
 
-  // Feedback
   currentFeedback?: FeedbackType | null;
 
-  // Regeneration
   onRegenerate?: RegenerationFactory;
   parentMessage?: Message | null;
   llmManager: LlmManager | null;
@@ -135,7 +127,6 @@ export interface MessageToolbarProps {
    * the read-only footer chip shown when there's no `llmManager`. */
   currentModelProvider?: string;
 
-  // Citations
   citations: StreamingCitation[];
   documentMap: Map<string, OnyxDocument>;
 }
@@ -169,7 +160,6 @@ export default function MessageToolbar({
     return msg ? (messageModelName(msg) ?? undefined) : undefined;
   }, [messageTree, nodeId]);
   const distinctModelsUsed = useDistinctModelsUsed();
-  // A follow-up to agent results has no prompt to regenerate from.
   const isFollowUp = parentMessage?.type === "agent_results";
   const readOnlyModelName = !llmManager
     ? currentModelName
@@ -186,7 +176,6 @@ export default function MessageToolbar({
   );
   const incognitoEnabled =
     (useIncognitoOptional()?.incognitoEnabled ?? false) || sessionIncognito;
-  // Document sidebar state - managed internally to reduce prop drilling
   const sourcesPanelVisible = useSourcesShown();
   const selectedMessageForDocDisplay = useSelectedNodeForDocDisplay();
   const updateCurrentRightPanel = useChatSessionStore(
@@ -196,7 +185,6 @@ export default function MessageToolbar({
     (state) => state.updateCurrentSelectedNodeForDocDisplay
   );
 
-  // Voice mode - hide toolbar during TTS playback for this message
   const { isTTSPlaying, activeMessageNodeId, isAwaitingAutoPlaybackStart } =
     useVoiceMode();
   const { ttsEnabled } = useVoiceStatus();
@@ -204,13 +192,11 @@ export default function MessageToolbar({
     (isTTSPlaying || isAwaitingAutoPlaybackStart) &&
     activeMessageNodeId === nodeId;
 
-  // Feedback modal state and handlers
   const { handleFeedbackChange } = useFeedbackController();
   const modal = useCreateModal();
   const [feedbackModalProps, setFeedbackModalProps] =
     useState<FeedbackModalProps | null>(null);
 
-  // Helper to check if feedback button should be in transient state
   const isFeedbackTransient = useCallback(
     (feedbackType: "like" | "dislike") => {
       const hasCurrentFeedback = currentFeedback === feedbackType;
@@ -227,7 +213,6 @@ export default function MessageToolbar({
     [currentFeedback, modal.isOpen, feedbackModalProps, messageId]
   );
 
-  // Handler for feedback button clicks with toggle logic
   const handleFeedbackClick = useCallback(
     async (clickedFeedback: "like" | "dislike") => {
       if (!messageId) {
@@ -235,25 +220,15 @@ export default function MessageToolbar({
         return;
       }
 
-      // Toggle logic
       if (currentFeedback === clickedFeedback) {
-        // Clicking same button - remove feedback
         await handleFeedbackChange(messageId, null);
-      }
-
-      // Clicking like (will automatically clear dislike if it was active).
-      // Open modal for positive feedback.
-      else if (clickedFeedback === "like") {
+      } else if (clickedFeedback === "like") {
         setFeedbackModalProps({
           feedbackType: "like",
           messageId,
         });
         modal.toggle(true);
-      }
-
-      // Clicking dislike (will automatically clear like if it was active).
-      // Always open modal for dislike.
-      else {
+      } else {
         setFeedbackModalProps({
           feedbackType: "dislike",
           messageId,
@@ -264,7 +239,6 @@ export default function MessageToolbar({
     [messageId, currentFeedback, handleFeedbackChange, modal]
   );
 
-  // Hide toolbar while TTS is playing for this message
   if (isTTSActiveForThisMessage) {
     return null;
   }
@@ -371,8 +345,6 @@ export default function MessageToolbar({
             />
           )}
 
-          {/* The model control comes last, so its unfolding moves no other
-                button. It is a read-only label where regenerate is unavailable. */}
           {readOnlyModelName && (
             <SelectButton
               chevron
@@ -394,9 +366,6 @@ export default function MessageToolbar({
                   providerOptions={llmManager.llmProviders}
                   modelPaging={llmManager.modelPaging}
                   value={
-                    // The response's model may live under a different
-                    // provider than the global selection, so resolve it
-                    // across all providers, by raw or display name.
                     ownModelName
                       ? (llmManager.llmProviders
                           ?.flatMap((p) => p.model_configurations)

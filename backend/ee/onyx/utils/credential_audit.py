@@ -24,27 +24,17 @@ import logging
 import time
 from typing import Any
 
-# Importing it also sets up the ``onyx.audit`` stdout handler that this
-# module's logger reaches.
 from ee.onyx.utils.audit import audit_enabled_for_tenant, category_enabled
 from ee.onyx.utils.audit_stats import record_event
 from onyx.configs.app_configs import CACHE_BACKEND
 from onyx.configs.constants import CacheBackendType
 from onyx.utils.audit import AuditEventCategory
 
-# Dedicated audit logger. We intentionally use a plain ``logging.getLogger``
-# rather than ``setup_logger`` so the record message is exactly one clean JSON
-# object (the Onyx standard formatter prepends a human-readable prefix, which
-# would make machine parsing harder). The logger propagates to the root so it
-# still reaches the configured handlers / log files.
 AUDIT_LOGGER_NAME = "onyx.audit.credential_access"
-# The status page counts this stream as its own class.
 CREDENTIAL_ACCESS_STATS_CLASS = "credential_access"
 _audit_logger = logging.getLogger(AUDIT_LOGGER_NAME)
 _audit_logger.setLevel(logging.INFO)
 
-# Dedup window: emit at most one event per (tenant, credential_type, row, actor)
-# key within this many seconds. Keeps the chat hot path from flooding the log.
 _DEDUP_TTL_SECONDS = 600
 
 
@@ -96,9 +86,6 @@ def _should_emit(
     any reason we fall back to always emitting (never raise, never silently
     drop an audit event due to infra issues).
     """
-    # The PostgreSQL cache takes a pooled connection for the claim. A credential
-    # reader already holds one, so under load the claim can exhaust the pool.
-    # Without Redis every event is emitted.
     if CACHE_BACKEND != CacheBackendType.REDIS:
         return True
     try:
@@ -106,10 +93,8 @@ def _should_emit(
 
         cache = get_cache_backend(tenant_id=tenant_id)
         dedup_key = f"audit:cred_access:{tenant_id}:{credential_type}:{row_id}:{actor}"
-        # False means a prior event already claimed this window.
         return cache.set_if_absent(dedup_key, "1", ex=_DEDUP_TTL_SECONDS)
     except Exception:
-        # Cache down / misconfigured / no tenant context — degrade to emit.
         return True
 
 
@@ -144,7 +129,6 @@ def emit_credential_access(
         endpoint = _safe_get_endpoint()
         client_ip = _safe_get_client_ip()
 
-        # Actor for dedup keying: prefer explicit user, then request, then IP.
         actor = user_id or request_id or client_ip or "unknown"
 
         if not _should_emit(tenant_id, credential_type, row_id, actor):

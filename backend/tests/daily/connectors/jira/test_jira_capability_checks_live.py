@@ -124,7 +124,6 @@ def test_indexing_checks_pass_on_the_test_site(
     assert verdicts[CredentialCapability.INDEXING] == CapabilityVerdict.PASSED
 
 
-# No issue in the project is older than the site.
 _EMPTY_JQL = f'project = "{_PROJECT}" AND created < "1990-01-01"'
 
 
@@ -141,7 +140,6 @@ def test_jql_check_fails_when_the_jql_matches_nothing(
     jql: CapabilityCheckResult = by_id["jira_jql_query"]
     assert jql.status == CapabilityCheckStatus.FAILED, jql
     assert jql.summary == "Query matches no issues", jql
-    # The failed scope stops the issue read on the same run.
     issue_read: CapabilityCheckResult = by_id["jira_issue_read"]
     assert issue_read.status == CapabilityCheckStatus.SKIPPED, issue_read
     assert issue_read.blocked_by == "jira_jql_query", issue_read
@@ -191,7 +189,6 @@ def test_invalid_configs_fail(
     check_id: str,
     message: str,
 ) -> None:
-    # A None override removes the key.
     credential_json: dict[str, Any] = {
         key: value
         for key, value in {
@@ -226,8 +223,6 @@ def test_scoped_sign_in_fails_for_a_bad_token(
     assert result.status == CapabilityCheckStatus.FAILED, result
 
 
-# The project `AS` is open to all users: these checks find no role or user to
-# read, so they skip with nothing in scope.
 _NOTHING_IN_SCOPE_CHECK_IDS: frozenset[str] = frozenset(
     {"jira_project_roles_read", "jira_permission_user_emails"}
 )
@@ -278,7 +273,6 @@ def test_perm_sync_checks_pass_with_the_classic_token(
     }
     verdicts = compute_capability_verdicts(capabilities, list(by_id.values()))
     for capability in capabilities:
-        # A required check skipped with nothing in scope makes the verdict SKIPPED.
         expected: CapabilityVerdict = (
             CapabilityVerdict.SKIPPED
             if any(

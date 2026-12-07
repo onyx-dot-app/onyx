@@ -131,7 +131,6 @@ def declared_skill_folders(
     folder of <name>/SKILL.md folders; "." is the plugin root. A bad entry
     skips only itself. A SKILL.md at the plugin root is skipped, because each
     skill of a plugin needs a folder of its own."""
-    # One pass over the paths, so each entry costs a lookup, not a scan.
     skill_folders = {
         path.removesuffix(f"/{SKILL_MD_NAME}")
         for path in paths
@@ -347,8 +346,6 @@ def read_plugin_bundle(zip_bytes: bytes) -> PluginBundle:
                 + declared_folders
             )
         )
-        # A SKILL.md inside a skill's folder, such as a test fixture, is a
-        # file of that skill.
         folders: list[str] = []
         for folder in candidates:
             outer = next(

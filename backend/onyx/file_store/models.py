@@ -6,7 +6,7 @@ from typing import Any, Callable, Literal, NotRequired, Self
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
-from typing_extensions import TypedDict  # noreorder
+from typing_extensions import TypedDict
 
 from onyx.configs.constants import FileOrigin
 from onyx.db.enums import UserFileStatus
@@ -59,13 +59,9 @@ def maybe_materialize_lazy_content(instance: BaseModel) -> None:
 
 
 class ChatFileType(str, Enum):
-    # Image types only contain the binary data
     IMAGE = "image"
-    # Doc types are saved as both the binary, and the parsed text
     DOC = "document"
-    # Plain text only contain the text
     PLAIN_TEXT = "plain_text"
-    # Tabular data files (CSV, XLSX)
     TABULAR = "tabular"
 
     def is_text_file(self) -> bool:
@@ -175,7 +171,6 @@ class StoredFileFacts(BaseModel):
 
     display_name: str
     file_type: str
-    # None for files saved before uploads recorded a hash.
     content_sha256: str | None
 
 
@@ -185,16 +180,12 @@ class ArtifactText(BaseModel):
 
     pages: list[str]
     paged: bool
-    # The text stopped at ARTIFACT_TEXT_MAX_CHARS, or a sheet stopped at
-    # MAX_XLSX_CELLS_PER_SHEET.
     truncated: bool
 
 
 class ChatLoadedFile(InMemoryChatFile):
     content_text: str | None
     token_count: int
-    # True while the user-file worker is still processing the file — its
-    # canonical plaintext (e.g. including image captions) doesn't exist yet.
     content_pending: bool = False
     # False for SKIPPED user files, which search cannot find.
     indexed: bool = True
@@ -247,7 +238,6 @@ class FileToolMetadata(BaseModel):
     filename: str
     approx_char_count: int
 
-    # Whether internal search can find the file's contents.
     indexed: bool = True
 
 
@@ -258,10 +248,8 @@ class ExtractedContextFiles(BaseModel):
     image_files: list[ChatLoadedFile]
     use_as_search_filter: bool
     total_token_count: int
-    # Full text and titles used to construct citations for injected files.
     file_metadata: list[ContextFileMetadata]
     uncapped_token_count: int | None
-    # File listings supplied to the model for retrieval through FileReaderTool.
     file_metadata_for_tool: list[FileToolMetadata] = []
 
 
@@ -283,14 +271,12 @@ class PresignedUpload(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     pending_upload_id: str
-    # The file ID that finalize_presigned_upload gives the file.
     file_id: str
     request: PresignedRequest
 
 
 class StoredObjectStat(BaseModel):
     size: int
-    # Hex SHA-256, when the store keeps one for the object.
     sha256: str | None
 
 

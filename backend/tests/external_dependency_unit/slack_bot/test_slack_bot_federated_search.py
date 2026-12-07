@@ -12,7 +12,6 @@ from onyx.server.manage.llm.models import (
     ModelConfigurationUpsertRequest,
 )
 
-# Set environment variables to disable model server for testing
 os.environ["DISABLE_MODEL_SERVER"] = "true"
 os.environ["MODEL_SERVER_HOST"] = "disabled"
 os.environ["MODEL_SERVER_PORT"] = "9000"
@@ -72,20 +71,16 @@ def _create_test_persona_with_slack_config(db_session: Session) -> Persona | Non
     db_session.add(persona_doc_set)
     db_session.commit()
 
-    # Built-in tools are automatically seeded by migrations
-
     try:
         search_tool = get_builtin_tool(db_session=db_session, tool_type=SearchTool)
         if search_tool:
             persona_tool = Persona__Tool(persona_id=persona.id, tool_id=search_tool.id)
             db_session.add(persona_tool)
     except RuntimeError:
-        # SearchTool not found, skip adding it
         pass
 
     db_session.commit()
 
-    # Prompts are now directly on the persona table, no need for joinedload
     return persona
 
 
@@ -124,8 +119,6 @@ def _create_mock_slack_client(
     )
 
     mock_users_info_response = Mock()
-    # A real SlackResponse carries the whole parsed body (including ``ok``) in
-    # ``.data``, and its subscript access reads from it.
     mock_users_info_response.data = {
         "ok": True,
         "user": {
@@ -154,7 +147,7 @@ def _create_mock_slack_client(
 
     def mock_conversations_info_response(channel: str) -> Mock:
         channel_id = channel
-        if channel_id == "C1234567890":  # general - public
+        if channel_id == "C1234567890":
             mock_response = Mock()
             mock_response.validate.return_value = None
             mock_response.data = {
@@ -170,7 +163,7 @@ def _create_mock_slack_client(
             }
             mock_response.__getitem__ = lambda self, key: mock_response.data[key]
             return mock_response
-        elif channel_id == "C1111111111":  # support - public
+        elif channel_id == "C1111111111":
             mock_response = Mock()
             mock_response.validate.return_value = None
             mock_response.data = {
@@ -186,7 +179,7 @@ def _create_mock_slack_client(
             }
             mock_response.__getitem__ = lambda self, key: mock_response.data[key]
             return mock_response
-        elif channel_id == "C9999999999":  # dev-team - private
+        elif channel_id == "C9999999999":
             mock_response = Mock()
             mock_response.validate.return_value = None
             mock_response.data = {
@@ -202,7 +195,7 @@ def _create_mock_slack_client(
             }
             mock_response.__getitem__ = lambda self, key: mock_response.data[key]
             return mock_response
-        elif channel_id == "D1234567890":  # DM
+        elif channel_id == "D1234567890":
             mock_response = Mock()
             mock_response.validate.return_value = None
             mock_response.data = {
@@ -268,16 +261,13 @@ class TestSlackBotFederatedSearch:
         )
         db_session.add(federated_connector)
         db_session.flush()
-        # Expire to ensure credentials is reloaded as SensitiveValue from DB
         db_session.expire(federated_connector)
 
-        # Associate the federated connector with the persona's document sets
-        # This is required for Slack federated search to be enabled
         for doc_set in persona.document_sets:
             federated_doc_set_mapping = FederatedConnector__DocumentSet(
                 federated_connector_id=federated_connector.id,
                 document_set_id=doc_set.id,
-                entities={},  # Empty entities for test
+                entities={},
             )
             db_session.add(federated_doc_set_mapping)
         db_session.flush()
@@ -292,7 +282,6 @@ class TestSlackBotFederatedSearch:
         )
         db_session.add(slack_bot)
         db_session.flush()
-        # Expire to ensure tokens are reloaded as SensitiveValue from DB
         db_session.expire(slack_bot)
 
         slack_channel_config = SlackChannelConfig(
@@ -330,8 +319,7 @@ class TestSlackBotFederatedSearch:
 
     def _setup_embedding_mock(self, mock_get_query_embeddings: Mock) -> None:
         """Mock embedding calls to avoid model server dependency"""
-        # Return a dummy embedding vector for any query
-        mock_get_query_embeddings.return_value = [[0.1] * 768]  # 768-dimensional vector
+        mock_get_query_embeddings.return_value = [[0.1] * 768]
 
     def _setup_slack_api_mocks(
         self,
@@ -417,24 +405,21 @@ class TestSlackBotFederatedSearch:
             web_client: Mock,  # noqa: ARG001
             channel_id: str,
         ) -> ChannelType:
-            if channel_id == "C1234567890":  # general - public
+            if channel_id == "C1234567890":
                 return ChannelType.PUBLIC_CHANNEL
-            elif channel_id == "C1111111111":  # support - public
+            elif channel_id == "C1111111111":
                 return ChannelType.PUBLIC_CHANNEL
-            elif channel_id == "C9999999999":  # dev-team - private
+            elif channel_id == "C9999999999":
                 return ChannelType.PRIVATE_CHANNEL
-            elif channel_id == "D1234567890":  # DM
+            elif channel_id == "D1234567890":
                 return ChannelType.IM
             else:
-                return ChannelType.PUBLIC_CHANNEL  # default
+                return ChannelType.PUBLIC_CHANNEL
 
         mock_get_channel_type_from_id.side_effect = mock_channel_type_response
 
     def _setup_llm_provider(self, db_session: Session, api_key: str) -> None:
         """Create a default LLM provider in the database for testing with real API key"""
-        # Delete any existing default LLM provider to ensure clean state
-        # Use SQL-level delete to properly trigger ON DELETE CASCADE
-        # (ORM-level delete tries to set foreign keys to NULL instead)
         from sqlalchemy import delete
 
         existing_providers = db_session.query(LLMProvider).all()
@@ -491,7 +476,7 @@ class TestSlackBotFederatedSearch:
             self._setup_test_environment(db_session)
         )
 
-        channel_id = "C1234567890"  # #general (public)
+        channel_id = "C1234567890"
         channel_name = "general"
 
         patches, started_patches = self._setup_slack_mocks(channel_name)
@@ -552,7 +537,7 @@ class TestSlackBotFederatedSearch:
             self._setup_test_environment(db_session)
         )
 
-        channel_id = "C9999999999"  # #dev-team (private)
+        channel_id = "C9999999999"
         channel_name = "dev-team"
 
         patches, started_patches = self._setup_slack_mocks(channel_name)
@@ -613,7 +598,7 @@ class TestSlackBotFederatedSearch:
             self._setup_test_environment(db_session)
         )
 
-        channel_id = "D1234567890"  # DM
+        channel_id = "D1234567890"
         channel_name = "directmessage"
 
         patches, started_patches = self._setup_slack_mocks(channel_name)
@@ -663,16 +648,13 @@ def test_missing_scope_resilience(
     mock_web_client: Mock, mock_redis_client: Mock
 ) -> None:
     """Test that missing scopes are handled gracefully"""
-    # Setup mock Redis client
     mock_redis = MagicMock()
-    mock_redis.get.return_value = None  # Cache miss
+    mock_redis.get.return_value = None
     mock_redis_client.return_value = mock_redis
 
-    # Setup mock Slack client that simulates missing_scope error
     mock_client_instance = MagicMock()
     mock_web_client.return_value = mock_client_instance
 
-    # Track which channel types were attempted
     attempted_types: list[str] = []
 
     def mock_conversations_list(
@@ -682,7 +664,6 @@ def test_missing_scope_resilience(
         if types:
             attempted_types.append(types)
 
-        # First call: all types including mpim -> missing_scope error
         if types and "mpim" in types:
             error_response = {
                 "ok": False,
@@ -692,7 +673,6 @@ def test_missing_scope_resilience(
             }
             raise SlackApiError("missing_scope", error_response)
 
-        # Second call: without mpim -> success
         mock_response = MagicMock()
         mock_response.validate.return_value = None
         mock_response.data = {
@@ -724,25 +704,20 @@ def test_missing_scope_resilience(
 
     mock_client_instance.conversations_list.side_effect = mock_conversations_list
 
-    # Call the function
     result = fetch_and_cache_channel_metadata(
         access_token="xoxp-test-token",
         team_id="T1234567890",
         include_private=True,
     )
 
-    # Assertions
-    # Should have attempted twice: once with mpim, once without
     assert len(attempted_types) == 2, f"Expected 2 attempts, got {len(attempted_types)}"
     assert "mpim" in attempted_types[0], "First attempt should include mpim"
     assert "mpim" not in attempted_types[1], "Second attempt should not include mpim"
 
-    # Should have successfully returned channels despite missing scope
     assert len(result) == 2, f"Expected 2 channels, got {len(result)}"
     assert "C1234567890" in result, "Should have public channel"
     assert "D9876543210" in result, "Should have DM channel"
 
-    # Verify channel metadata structure
     assert result["C1234567890"]["name"] == "general"
     assert result["C1234567890"]["type"] == "public_channel"
     assert result["D9876543210"]["type"] == "im"
@@ -754,16 +729,13 @@ def test_multiple_missing_scopes_resilience(
     mock_web_client: Mock, mock_redis_client: Mock
 ) -> None:
     """Test handling multiple missing scopes gracefully"""
-    # Setup mock Redis client
     mock_redis = MagicMock()
-    mock_redis.get.return_value = None  # Cache miss
+    mock_redis.get.return_value = None
     mock_redis_client.return_value = mock_redis
 
-    # Setup mock Slack client
     mock_client_instance = MagicMock()
     mock_web_client.return_value = mock_client_instance
 
-    # Track attempts
     attempted_types: list[str] = []
 
     def mock_conversations_list(
@@ -773,7 +745,6 @@ def test_multiple_missing_scopes_resilience(
         if types:
             attempted_types.append(types)
 
-        # First: mpim missing
         if types and "mpim" in types:
             error_response = {
                 "ok": False,
@@ -783,7 +754,6 @@ def test_multiple_missing_scopes_resilience(
             }
             raise SlackApiError("missing_scope", error_response)
 
-        # Second: im missing
         if types and "im" in types:
             error_response = {
                 "ok": False,
@@ -793,7 +763,6 @@ def test_multiple_missing_scopes_resilience(
             }
             raise SlackApiError("missing_scope", error_response)
 
-        # Third: success with only public and private channels
         mock_response = MagicMock()
         mock_response.validate.return_value = None
         mock_response.data = {
@@ -815,21 +784,18 @@ def test_multiple_missing_scopes_resilience(
 
     mock_client_instance.conversations_list.side_effect = mock_conversations_list
 
-    # Call the function
     result = fetch_and_cache_channel_metadata(
         access_token="xoxp-test-token",
         team_id="T1234567890",
         include_private=True,
     )
 
-    # Should gracefully handle multiple missing scopes
     assert len(attempted_types) == 3, f"Expected 3 attempts, got {len(attempted_types)}"
     assert "mpim" in attempted_types[0], "First attempt should include mpim"
     assert "mpim" not in attempted_types[1], "Second attempt should not include mpim"
     assert "im" in attempted_types[1], "Second attempt should include im"
     assert "im" not in attempted_types[2], "Third attempt should not include im"
 
-    # Should still return available channels
     assert len(result) == 1, f"Expected 1 channel, got {len(result)}"
     assert result["C1234567890"]["name"] == "general"
 
@@ -846,7 +812,6 @@ def test_slack_channel_config_eager_loads_persona(db_session: Session) -> None:
 
     unique_id = str(uuid4())[:8]
 
-    # Create a persona (using same fields as _create_test_persona_with_slack_config)
     persona = Persona(
         name=f"test_eager_load_persona_{unique_id}",
         description="Test persona for eager loading test",
@@ -856,7 +821,6 @@ def test_slack_channel_config_eager_loads_persona(db_session: Session) -> None:
     db_session.add(persona)
     db_session.flush()
 
-    # Create a slack bot
     slack_bot = SlackBot(
         name=f"Test Bot {unique_id}",
         bot_token=f"xoxb-test-{unique_id}",
@@ -866,7 +830,6 @@ def test_slack_channel_config_eager_loads_persona(db_session: Session) -> None:
     db_session.add(slack_bot)
     db_session.flush()
 
-    # Create slack channel config with persona
     channel_name = f"test-channel-{unique_id}"
     slack_channel_config = SlackChannelConfig(
         slack_bot_id=slack_bot.id,
@@ -878,7 +841,6 @@ def test_slack_channel_config_eager_loads_persona(db_session: Session) -> None:
     db_session.add(slack_channel_config)
     db_session.commit()
 
-    # Fetch the config using the function under test
     fetched_config = fetch_slack_channel_config_for_channel_or_default(
         db_session=db_session,
         slack_bot_id=slack_bot.id,
@@ -887,7 +849,6 @@ def test_slack_channel_config_eager_loads_persona(db_session: Session) -> None:
 
     assert fetched_config is not None, "Should find the channel config"
 
-    # Check that persona relationship is already loaded (not pending lazy load)
     insp = inspect(fetched_config)
     assert insp is not None, "Should be able to inspect the config"
     assert "persona" not in insp.unloaded, (
@@ -896,7 +857,6 @@ def test_slack_channel_config_eager_loads_persona(db_session: Session) -> None:
         "session context changes in handle_regular_answer."
     )
 
-    # Verify the persona is correct
     assert fetched_config.persona is not None, "Persona should not be None"
     assert fetched_config.persona.id == persona.id, "Should load the correct persona"
     assert fetched_config.persona.name == persona.name

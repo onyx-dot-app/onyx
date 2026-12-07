@@ -121,9 +121,6 @@ _ENDPOINTS: list[EndpointSpec] = [
             RestRoute(method="GET", path="/api/files.getUploadURLExternal"),
             RestRoute(method="POST", path="/api/files.getUploadURLExternal"),
             RestRoute(method="POST", path="/api/files.completeUploadExternal"),
-            # The raw bytes POST to a pre-signed /upload/v1/<token> URL on
-            # the cloud's files host — route it to FILES_WRITE, not the domain
-            # fallback.
             RestRoute(method="POST", path="/upload/v1/{token...}"),
         ),
     ),
@@ -169,8 +166,6 @@ class SlackProvider(OAuthExternalAppProvider, OnyxManagedExtApp):
         descriptor=AdminDescriptorSpec(
             upstream_url_patterns=[
                 slack_url_pattern("/api/.*"),
-                # files.getUploadURLExternal hands back a pre-signed upload URL
-                # on the cloud's files host that the raw bytes are POSTed to.
                 slack_files_url_pattern("/upload/v1/.*"),
             ],
             auth_template={"Authorization": "Bearer {access_token}"},
@@ -217,9 +212,6 @@ class SlackProvider(OAuthExternalAppProvider, OnyxManagedExtApp):
         return {"api_url": SLACK_API_URL, "files_host": SLACK_FILES_HOST}
 
     def extract_credentials(self, response_data: dict[str, Any]) -> dict[str, Any]:
-        # Slack v2 with `user_scope` returns the user token nested
-        # under `authed_user`; the top-level `access_token` would be
-        # the bot token, which we don't request.
         authed_user = _oauth_response_object(response_data, "authed_user")
         access_token = authed_user.get("access_token")
         if not access_token:
@@ -244,7 +236,5 @@ class SlackProvider(OAuthExternalAppProvider, OnyxManagedExtApp):
         return creds
 
     def extract_granted_scopes(self, response_data: dict[str, Any]) -> list[str] | None:
-        # The user token's granted scopes live under `authed_user.scope` (the
-        # top-level `scope` would be the bot's), comma-delimited.
         authed_user = _oauth_response_object(response_data, "authed_user")
         return parse_granted_scopes(authed_user.get("scope"))

@@ -81,8 +81,6 @@ const CategoryBubble = ({
   if (!onDelete) return <span className={className}>{name}</span>;
 
   return (
-    // The bubble holds its own remove button, so it stays a span with button
-    // semantics rather than a <button> wrapping a <button>.
     <span
       className={className}
       role="button"

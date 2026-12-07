@@ -44,7 +44,6 @@ from onyx.utils.threadpool_concurrency import run_functions_tuples_in_parallel
 
 logger = setup_logger()
 
-# A question that starts like this is answered by yes or no.
 _YES_NO_START = re.compile(
     r"^(am|is|are|was|were|do|does|did|has|have|had|can|could|will|would|"
     r"shall|should|may|might|must|"
@@ -106,7 +105,6 @@ def write_questions(
     documents = list(dict.fromkeys(chunk.document_id for chunk in passages))
     calls = min(SQ_WRITING_CALLS, len(documents))
     groups = [set(documents[start::calls]) for start in range(calls)]
-    # Rounded up, so the calls together can fill the run.
     per_call = -(-SQ_QUESTIONS_PER_RUN // calls)
     system_prompt = SQ_WRITING_SYSTEM_PROMPT.format(
         company=company or "the company",
@@ -167,8 +165,6 @@ def _write_call(
         f"[{number}] {chunk.semantic_identifier}\n{chunk.content[:SQ_PASSAGE_CHARS]}"
         for number, chunk in enumerate(passages, start=1)
     )
-    # OpenAI's JSON mode needs the word "json" in the input messages, and
-    # LiteLLM sends the system prompt outside them.
     user_prompt = f"{passages_text}\n\nReturn the questions as JSON."
     for position, llm in enumerate(llms, start=1):
         try:
@@ -202,7 +198,6 @@ def _write(llm: LLM, system_prompt: str, user_prompt: str) -> list[WrittenQuesti
             flow=LLMFlow.SUGGESTED_QUESTIONS, total_timeout_s=SQ_LLM_TIMEOUT_S
         ),
     )
-    # Some models wrap the JSON in a code block or add text around it.
     parsed = parse_llm_json_response(response.text)
     if parsed is None:
         raise ValueError("The writing call returned no JSON object")

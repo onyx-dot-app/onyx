@@ -34,7 +34,7 @@ def _request() -> Request:
 
 def _failing_stream(**_: object) -> Iterator[StreamingError]:
     raise RuntimeError(_MARKER)
-    yield  # makes this a generator
+    yield
 
 
 def _collect(req: SendMessageRequest) -> list[str]:

@@ -7,7 +7,6 @@ import (
 	"time"
 )
 
-// stripANSI removes ANSI escape sequences for test comparisons.
 var ansiRegex = regexp.MustCompile(`\x1b\[[0-9;]*m`)
 
 func stripANSI(s string) string {
@@ -90,7 +89,6 @@ func TestFinishAgentNoPadding(t *testing.T) {
 	v.finishAgent()
 
 	e := v.entries[1]
-	// First line should not start with plain spaces (ANSI codes are OK)
 	plain := stripANSI(e.rendered)
 	lines := strings.Split(plain, "\n")
 	if strings.HasPrefix(lines[0], " ") {
@@ -106,7 +104,6 @@ func TestFinishAgentMultiline(t *testing.T) {
 
 	e := v.entries[1]
 	plain := stripANSI(e.rendered)
-	// The markdown renderer may reformat blank lines; just check content is present
 	if !strings.Contains(plain, "Line one") {
 		t.Errorf("expected 'Line one' in rendered, got %q", plain)
 	}
@@ -268,7 +265,6 @@ func TestStreamMarkdownRendersOnThrottle(t *testing.T) {
 	v := newViewport(80, true)
 	v.startAgent()
 
-	// First token: no prior render, so it should render immediately
 	v.appendToken("**bold text**")
 
 	if v.streamRendered == "" {
@@ -278,20 +274,17 @@ func TestStreamMarkdownRendersOnThrottle(t *testing.T) {
 	if !strings.Contains(plain, "bold text") {
 		t.Errorf("expected rendered to contain 'bold text', got %q", plain)
 	}
-	// Should not contain raw markdown asterisks
 	if strings.Contains(plain, "**") {
 		t.Errorf("expected markdown to be rendered (no **), got %q", plain)
 	}
 
-	// Second token within throttle window: should NOT re-render
-	v.lastRenderTime = time.Now() // simulate recent render
+	v.lastRenderTime = time.Now()
 	prevRendered := v.streamRendered
 	v.appendToken(" more")
 	if v.streamRendered != prevRendered {
 		t.Error("expected streamRendered to be unchanged within throttle window")
 	}
 
-	// After throttle interval: should re-render
 	v.lastRenderTime = time.Now().Add(-streamRenderInterval - time.Millisecond)
 	v.appendToken("!")
 	if v.streamRendered == prevRendered {
@@ -312,7 +305,6 @@ func TestStreamMarkdownDisabledNoRender(t *testing.T) {
 		t.Error("expected no streamRendered when streamMarkdown is disabled")
 	}
 
-	// View should show raw markdown
 	view := v.view(10)
 	plain := stripANSI(view)
 	if !strings.Contains(plain, "**bold**") {
@@ -327,7 +319,6 @@ func TestStreamMarkdownViewUsesRendered(t *testing.T) {
 
 	view := v.view(10)
 	plain := stripANSI(view)
-	// Should show rendered content, not raw **formatted**
 	if strings.Contains(plain, "**") {
 		t.Errorf("expected rendered markdown in view (no **), got %q", plain)
 	}
@@ -339,12 +330,10 @@ func TestStreamMarkdownViewUsesRendered(t *testing.T) {
 func TestStreamMarkdownResetOnStart(t *testing.T) {
 	v := newViewport(80, true)
 
-	// First stream cycle
 	v.startAgent()
 	v.appendToken("first")
 	v.finishAgent()
 
-	// Start second stream - state should be clean
 	v.startAgent()
 	if v.streamRendered != "" {
 		t.Error("expected streamRendered cleared on startAgent")

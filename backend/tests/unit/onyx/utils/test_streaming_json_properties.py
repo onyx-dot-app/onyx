@@ -9,8 +9,6 @@ from pydantic import JsonValue
 
 from onyx.utils.streaming_json import appended_text, parse_partial_object
 
-# Any text a model can send: escapes, control characters, astral characters.
-# Lone surrogates are not valid JSON text, so they are left out.
 _TEXT = st.text(st.characters(exclude_categories=("Cs",)), max_size=10)
 _SCALAR = st.one_of(
     st.none(),
@@ -39,7 +37,6 @@ def _document(draw: st.DrawFn, values: st.SearchStrategy[JsonValue]) -> str:
     )
 
 
-# Tool call arguments with newlines, quotes, escapes and multibyte characters.
 _TOOL_CALL = json.dumps(
     {
         "code": 'def f(x):\n    return "a\\tb" + x  # é 😀\n',
@@ -47,7 +44,6 @@ _TOOL_CALL = json.dumps(
         "lang": "python",
     }
 )
-# Every character that needs care in a JSON string.
 _ODD_TEXT = {"k0": 'a é😀\n"\\/\x00', "k1": "", "k2": '\\"\x00😀'}
 _ODD_ASCII = json.dumps(_ODD_TEXT)
 _ODD_UNICODE = json.dumps(_ODD_TEXT, ensure_ascii=False)
@@ -63,7 +59,6 @@ def _split(text: str, cuts: list[int]) -> list[str]:
 
 @settings(max_examples=150, deadline=None, derandomize=True)
 @given(document=_document(_OBJECT))
-# Escapes split at every position decode like a complete parse.
 @example('{"text": "a\\nb"}')
 @example('{"text": "a\\tb"}')
 @example('{"text": "say \\"hi\\""}')
@@ -75,10 +70,8 @@ def test_every_prefix_parses_and_the_whole_matches_json_loads(document: str) -> 
 
     for end in range(len(document) + 1):
         partial = parse_partial_object(document[:end])
-        # Text strings stay valid: no half of a surrogate pair.
         json.dumps(partial, ensure_ascii=False).encode("utf-8")
         for key, value in partial.items():
-            # A string field only grows toward its final value.
             if isinstance(value, str):
                 assert expected[key].startswith(value)
 
@@ -125,7 +118,6 @@ def test_appended_text_rebuilds_each_string_field(
 @example("[1, 2]")
 @example('"text"')
 @example("42")
-# Each prefix is a partial literal or number, not a partial object.
 @example("null")
 @example("true")
 @example("false")

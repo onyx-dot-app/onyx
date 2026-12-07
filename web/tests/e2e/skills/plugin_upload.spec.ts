@@ -86,7 +86,6 @@ test.describe("Plugin upload", () => {
           mcpIntegration(`PW Plugin ${need} ${suffix}`, url, true, authMode)
         );
         integrationIds[need] = created.id;
-        // The install setting waits until the organization key is set.
         if (authMode === "shared") {
           const connect = await request.put(
             `/api/admin/integrations/${created.id}/organization-connection`,

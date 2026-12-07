@@ -19,17 +19,14 @@ logger = logging.getLogger(__name__)
 class QueryAdmission(str, Enum):
     """Outcome of the query size check for one retrieval lane."""
 
-    # ASCII text short enough to run without analysis.
     SHORT = "short"
     ANALYZED = "analyzed"
     TOO_MANY_TERMS = "too_many_terms"
     TOO_LONG = "too_long"
-    # The lane searches anyway.
     ANALYZER_FAILED = "analyzer_failed"
 
 
 class SearchLane(str, Enum):
-    # The lane's text is the user's message.
     USER_MESSAGE = "user_message"
     GENERATED = "generated"
 

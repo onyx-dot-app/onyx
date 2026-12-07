@@ -131,7 +131,6 @@ def test_authenticate_writes_a_refreshed_token_back() -> None:
     assert auth.primary_admin_email == _ADMIN
     assert auth.refreshed_credential_json == _REFRESHED
     provider.set_credentials.assert_called_once_with(_REFRESHED)
-    # The credential loads once per gateway.
     get_creds.assert_called_once()
     provider.__enter__.assert_called_once()
 
@@ -203,7 +202,6 @@ def test_service_account_connector_includes_shared_files() -> None:
     "body,reasons,access_denied",
     [
         (_DISABLED_API_BODY, ("accessNotConfigured",), True),
-        # Google reports some rate limits as a 403; those are not denials.
         (_RATE_LIMIT_BODY, ("userRateLimitExceeded",), False),
     ],
 )
@@ -386,7 +384,6 @@ def test_a_user_is_impersonated_once_for_every_thread() -> None:
         mock.call("a@co.com"),
         mock.call("b@co.com"),
     ]
-    # Four threads: four clients, one credential.
     assert len({id(client) for client in clients}) == 4
     assert len({id(client.creds) for client in clients}) == 1
     assert other.creds is not clients[0].creds
@@ -417,7 +414,6 @@ def test_a_thread_reuses_its_docs_session_and_closes_old_ones(
         first = gateway._docs_session("a@co.com")
         assert gateway._docs_session("a@co.com") is first
         gateway._docs_session("b@co.com")
-        # "a" is the most recent user again, so "b" is the oldest.
         assert gateway._docs_session("a@co.com") is first
         gateway._docs_session("c@co.com")
 
@@ -642,7 +638,6 @@ def test_reads_downloads_and_docs_spend_their_own_costs() -> None:
         ("drive", 200, "a@co.com"),
         ("drive", 200, "b@co.com"),
     ]
-    # Content reads wait after the other calls; a metadata read does not.
     assert limiter.bulk == [False, True, True]
 
 
@@ -667,7 +662,6 @@ def test_a_rate_limit_answer_is_reported_with_its_scope(
     ):
         gateway.download_file(user_email="a@co.com", file_id="f", size_threshold=10)
 
-    # Each try spends and reports: the limiter cuts on the refused share.
     tries = source_operations._DOWNLOAD_TRIES
     assert limiter.spent == [("drive", 200, "a@co.com")] * tries
     assert limiter.reported == [("drive", "a@co.com", user_scope)] * tries
@@ -860,7 +854,6 @@ def test_a_batch_reports_each_refused_call_by_scope() -> None:
         callback, answers
     )
 
-    # One try: this test reads the reports of the first batch.
     with (
         mock.patch.object(GoogleDriveSourceOperations, "_drive", return_value=drive),
         mock.patch.object(
@@ -899,7 +892,6 @@ def test_a_refused_batch_reports_each_of_its_calls() -> None:
             fields="id",
         )
 
-    # Each refused try of the batch reports its 3 calls.
     assert limiter.reported
     assert set(limiter.reported) == {("drive", "a@co.com", False)}
     assert set(limiter.report_counts) == {3}
@@ -1010,7 +1002,6 @@ def test_a_batch_read_spends_one_read_for_each_file() -> None:
         )
 
     assert limiter.spent == [("drive", 15, "a@co.com")]
-    # The requests quota model counts three requests.
     assert limiter.request_counts == [3]
 
 
@@ -1147,7 +1138,6 @@ def test_a_batch_read_retries_a_server_error() -> None:
 def test_a_drive_call_that_recovers_reports_and_spends_each_try() -> None:
     gateway, limiter = _limited_gateway()
     drive = mock.MagicMock()
-    # The test retry makes three tries.
     drive.files.return_value.get.return_value.execute.side_effect = [
         _http_error(429),
         _http_error(403, _RATE_LIMIT_BODY),
@@ -1171,7 +1161,6 @@ def test_a_rate_limit_that_outlasts_the_retries_is_no_denial() -> None:
     getters do not read it as a file or drive the user cannot see."""
     gateway, limiter = _limited_gateway()
     drive = mock.MagicMock()
-    # The test retry makes three tries.
     drive.files.return_value.get.return_value.execute.side_effect = [
         _http_error(429),
         _http_error(403, _RATE_LIMIT_BODY),
@@ -1189,7 +1178,6 @@ def test_a_rate_limit_that_outlasts_the_retries_is_no_denial() -> None:
 
     assert file_error.value.rate_limited
     assert drive_error.value.rate_limited
-    # Each refused try reported to the limiter.
     assert len(limiter.reported) == 6
 
 
@@ -1259,8 +1247,6 @@ def test_a_batch_read_retries_the_files_that_google_refused_for_the_rate() -> No
         "https://drive.google.com/file/d/f1/view",
         "https://drive.google.com/file/d/f2/view",
     }
-    # The first batch spends for 2 calls and reports the refusal. The second
-    # spends for the one call that Google refused.
     assert limiter.request_counts == [2, 1]
     assert limiter.reported == [("drive", "a@co.com", False)]
 
@@ -1295,5 +1281,4 @@ def test_a_refusal_that_outlasts_the_retries_stays_an_error() -> None:
     assert set(result.files) == {"k1"}
     error = result.errors["k2"]
     assert isinstance(error, GoogleDriveHttpError) and error.rate_limited
-    # 3 tries in this test's retry policy.
     assert len(refusals) == 2

@@ -48,7 +48,6 @@ def on_celeryd_init(sender: Any = None, conf: Any = None, **kwargs: Any) -> None
     app_base.on_celeryd_init(sender, conf, **kwargs)
 
 
-# Set by on_worker_init so on_worker_ready knows whether to start the server.
 _prometheus_collectors_ok: bool = False
 
 
@@ -67,7 +66,6 @@ def on_worker_init(sender: Any, **kwargs: Any) -> None:
 
     _prometheus_collectors_ok = _setup_prometheus_collectors(sender)
 
-    # Less startup checks in multi-tenant case
     if MULTI_TENANT:
         return
 

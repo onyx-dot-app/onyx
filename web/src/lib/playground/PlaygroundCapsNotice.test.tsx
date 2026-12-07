@@ -15,7 +15,6 @@ describe("playground caps notice", () => {
       <PlaygroundCapsNotice caps={{ connectors: { used: 2, limit: 5 } }} />
     );
     expect(screen.getByText("Playground Limits")).toBeInTheDocument();
-    // The markdown source, since react-markdown is stubbed above.
     expect(
       screen.getByText(
         /2 of 5 connectors.*\[Talk to sales\]\(https:\/\/www\.onyx\.app\/contact-sales\)/

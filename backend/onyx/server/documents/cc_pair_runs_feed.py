@@ -191,7 +191,6 @@ def _open_level_filter(
         errors = CCPairRunErrors.UNRESOLVED
     if request.status_groups is not None:
         status_groups &= set(request.status_groups)
-    # A search lists superseded runs too, so they resolve with the rest.
     superseded = None if query else False
     return CCPairRunFilter(
         cc_pair_ids=cc_pair_ids,

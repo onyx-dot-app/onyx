@@ -22,9 +22,6 @@ from onyx.db.hierarchy import (
 )
 from onyx.db.models import HierarchyNode
 
-# Notion can produce parent chains exceeding Python's default recursion limit
-# (sys.setrecursionlimit() defaults to 1000). 1500 is comfortably past that
-# while keeping the test fast.
 DEEP_CHAIN_DEPTH = 1500
 
 
@@ -47,7 +44,6 @@ def test_upsert_parents_handles_deep_chain(
 ) -> None:
     """A 1500-deep parent chain must upsert without RecursionError."""
     tag = uuid4().hex[:8]
-    # Build chain: root -> n1 -> n2 -> ... -> n{DEPTH-1}
     nodes: list[PydanticHierarchyNode] = [
         PydanticHierarchyNode(
             raw_node_id=f"deep_{tag}_{i}",
@@ -58,9 +54,6 @@ def test_upsert_parents_handles_deep_chain(
         for i in range(DEEP_CHAIN_DEPTH)
     ]
 
-    # Pass the deepest child first so upsert_parents has to walk the entire
-    # chain in one call (this is the worst-case shape that originally blew the
-    # stack).
     upsert_hierarchy_nodes_batch(
         db_session,
         list(reversed(nodes)),
@@ -68,7 +61,6 @@ def test_upsert_parents_handles_deep_chain(
         commit=False,
     )
 
-    # Spot-check head, middle, tail.
     head = get_hierarchy_node_by_raw_id(
         db_session, f"deep_{tag}_0", DocumentSource.NOTION
     )
@@ -81,7 +73,6 @@ def test_upsert_parents_handles_deep_chain(
     assert head is not None
     assert middle is not None
     assert tail is not None
-    # Tail's parent should be the second-to-last node.
     parent_of_tail = get_hierarchy_node_by_raw_id(
         db_session, f"deep_{tag}_{DEEP_CHAIN_DEPTH - 2}", DocumentSource.NOTION
     )

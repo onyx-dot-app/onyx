@@ -174,11 +174,8 @@ RESUME_UPDATED_MESSAGE = (
 )
 INPUT_POLL_SECONDS = 1.0
 MAX_RUNNING_AGENTS = 10
-# A step reads at most this many finished results; a run reads the rest in its
-# next steps before it answers.
 MAX_AGENT_COMPLETIONS_PER_STEP = 8
 RESPONSE_OWNER_KEY_PREFIX = "chat_response_owner:"
-# Start failures that a later poll retries; other failures end the inbox work.
 RETRYABLE_START_ERRORS = (
     OperationalError,
     DatabaseTimeoutError,
@@ -186,8 +183,6 @@ RETRYABLE_START_ERRORS = (
     TimeoutError,
     AgentBusy,
 )
-# A park that fails with these keeps the run resident, and a later control
-# poll tries again: the run changed, or storage failed for a moment.
 _RETRYABLE_PARK_ERRORS = (RunNotTransferable, *RETRYABLE_START_ERRORS)
 
 
@@ -357,7 +352,6 @@ def agent_result_message(
     result["still_running"] = list(still_running)
     return UserMessage(
         id=completion.message_id,
-        # Preserve non-ASCII citation markers for citation remapping.
         content="<agent_notification>\n"
         "This is an automatic update about an agent you started, not a message "
         "from the user.\n"
@@ -439,7 +433,6 @@ class _OwnerLease:
         self, owner: ResponseOwner, *, record_start_failure: bool = False
     ) -> None:
         self.owner = owner
-        # Queued work was consumed at reservation, so a failed start is recorded.
         self.record_start_failure = record_start_failure
         self.lock = threading.Lock()
         self.released = False
@@ -460,7 +453,6 @@ class _OwnedRun:
         self.run = run
         self.lease = lease
         self.owner = lease.owner
-        # A background run's live output (`agent_stream.py`)
         self.stream: BackgroundRunStream | None = None
 
 
@@ -489,22 +481,15 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         tool_options: ToolOptions | None = None,
     ) -> None:
         self.tenant_id = tenant_id
-        # The model, temperature, tools and search filters of the branch's
-        # runs, which parked runs continue with.
         self._model_configuration_id = model_configuration_id
         self._temperature = temperature
         self._tool_options = tool_options
-        # The root response answers unread agent results under a hidden
-        # AGENT_RESULTS question, as a released wait's follow-up does.
         self._answers_agent_results = answers_agent_results
-        # Runs whose last read left results for a later step.
         self._capped_runs: set[str] = set()
-        # Saved child tool calls link to these tool rows by name.
         self._tool_ids = {tool.name: tool.id for tool in tools}
         self._sandbox_tools = any(isinstance(tool, SandboxTool) for tool in tools)
         self.chat_session_id = chat_session_id
         self.response_id = response_id
-        # Branch IDs stay newest first, as the branch queries order them.
         self._input_branch = ChatBranch(
             chat_session_id=chat_session_id,
             message_ids=list(dict.fromkeys([response_id, *visible_response_ids])),
@@ -517,7 +502,6 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         self._root_response = root_response
         self._restore_subagent = restore_subagent
         self._on_child_released = on_child_released
-        # Reports that the root run parked, so its turn ends.
         self._on_root_parked = on_root_parked
         self._lock = threading.Lock()
         self._owned: dict[int, _OwnedRun] = {}
@@ -525,23 +509,13 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         self._coordinator: AgentCoordinator | None = None
         self._build_agent: Callable[[ExecutionCheckpoint, int], Agent] | None = None
         self._pending_dispatch = False
-        # Runs that wait on other runs park after a storage read, so the
-        # control poll checks them at the inbox poll interval.
         self._next_park_poll = 0.0
-        # Children still running on the branch can finish in another store. The
-        # first poll scans, which also finds inbox work left by earlier turns.
         self._has_running_children = True
         self._next_input_poll = 0.0
-        # The tools whose calls can wait for approval, with their gated actions.
         self._gated_tools: dict[str, tuple[Tool, ToolApprovalScope]] = {}
         self.add_gated_tools(tools)
-        # Whether a run of this store can have open approval requests: one
-        # opened here, or a resumed run's from an earlier process. Without
-        # one, releasing a run closes none.
         self._approval_opened = False
-        # Result follow-ups use the step limit of this store's chat agent.
         self._follow_up_steps = follow_up_steps
-        # Every run counts against the chat owner's token rate limits.
         self._user = user
 
     def _follow_selected_branch(self, selected: ChatBranch) -> bool:
@@ -760,7 +734,6 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             if not accepted_picks.mentions:
                 messages.append(message)
                 continue
-            # Sent messages are read with their identity and provenance.
             if message.id is None or not isinstance(
                 message.metadata, InputMessageMetadata
             ):
@@ -784,7 +757,6 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                 self._capped_runs.discard(run.id)
         if not completed:
             return messages
-        # The unread results of agents that still run are their status.
         running = [
             result.agent_id for result in results if not result.status.is_terminal
         ]
@@ -882,14 +854,11 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                 or time.monotonic() < self._next_input_poll
             ):
                 return
-            # Consume this notification before scanning so new submissions remain pending.
             pending = self._pending_dispatch
             self._pending_dispatch = False
             self._next_input_poll = time.monotonic() + INPUT_POLL_SECONDS
         try:
             inbox, selected = self._read_inbox()
-            # A run saved with another model, temperature or tool options
-            # waits for an agent host, which continues it with them.
             parked = [
                 run
                 for run in inbox.resumable_runs
@@ -908,7 +877,6 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                 if not lock.acquire(blocking_timeout=0):
                     continue
                 try:
-                    # None: another store claimed it first.
                     self.resume(
                         str(run.response_id),
                         deadline_at=datetime.now(timezone.utc)
@@ -943,12 +911,10 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                     if inbox.child_work
                     else {}
                 )
-            # Poll again while messages wait for runs that still have an owner.
             waiting = len(
                 ownerless_response_ids(self.control_cache, inbox.waiting_response_ids)
             ) < len(inbox.waiting_response_ids)
             with self._lock:
-                # Starting one run per agent can leave more work for the next scan.
                 self._pending_dispatch = (
                     self._pending_dispatch
                     or bool(inbox.child_work or parked)
@@ -958,9 +924,6 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                     result.is_active for result in inbox.results
                 )
             for work in inbox.child_work:
-                # Stores of several turns on one branch scan the same inbox. This
-                # lock keeps them from restoring one agent twice; the reservation's
-                # row lock and previous-run check keep the start correct.
                 lock = self.cache.lock(
                     f"chat_agent_dispatch:{work.agent_id}", timeout=OWNER_LOCK_SECONDS
                 )
@@ -970,7 +933,6 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                     spawner_id = spawners[UUID(work.agent_id)].parent_id
                     if spawner_id is None:
                         raise ValueError("Inbox work cannot start the root")
-                    # The agent restores through its spawner, whoever sent the work.
                     coordinator.start_message_run(
                         work.agent_id,
                         spawner_id=str(spawner_id),
@@ -1067,9 +1029,6 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             if requested is not None and (
                 reason == "user" or snapshot.status != RunStatus.CANCELLED
             ):
-                # The control poll reads Stop late, so a run can finish, or
-                # cancel for another reason, after Stop returned. A user Stop
-                # still wins: its result wakes no agent.
                 snapshot = snapshot.model_copy(
                     update={
                         "status": RunStatus.CANCELLED,
@@ -1165,8 +1124,6 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         orders concurrent starts around the count.
         """
         lock_agent(session, str(self.chat_session_id))
-        # A later turn can extend the branch and start agents before this store
-        # polls, so the count reads the branch under the lock.
         self._follow_selected_branch(
             get_selected_branch(session, self.chat_session_id)[1]
         )
@@ -1186,7 +1143,6 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         parent_tool_call_id: str | None,
     ) -> str:
         if previous_run_id is not None and agent.id != str(self.chat_session_id):
-            # An idle child's next run comes from its inbox.
             instruction = messages[0] if messages else None
             if len(messages) > 1 or (
                 instruction is not None and not isinstance(instruction, UserMessage)
@@ -1200,11 +1156,7 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                 raise ValueError("Child run has no parent invocation")
             with get_session_with_tenant(tenant_id=self.tenant_id) as session:
                 if not self._lock_background_capacity(session):
-                    # The work stays in the inbox; a later scan starts it.
                     raise _MessageChanged("The chat runs its maximum of agents")
-                # Runs that agents start count against the chat owner's limits.
-                # Work over the limit becomes a failed run that its sender sees,
-                # so it does not retry for the whole budget window.
                 check_token_rate_limits(self._user)
                 reserved = reserve_inbox_run__no_commit(
                     session,
@@ -1217,7 +1169,6 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                 if reserved is None:
                     raise _MessageChanged("Agent inbox work changed before it started")
                 message_id, root_id = reserved
-                # The inbox work was consumed, so a failed start is recorded.
                 self._claim_reservation(
                     session, message_id, root_id, record_start_failure=True
                 )
@@ -1238,8 +1189,6 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             raise ValueError("A saved child response requires one user instruction")
         if parent_message_id is None or parent_tool_call_id is None:
             raise ValueError("Child instruction has no parent invocation")
-        # Runs that agents start count against the chat owner's limits. Root
-        # turns check them when they are sent or accepted from the queue.
         check_token_rate_limits(self._user)
         parent_response_id = int(parent_run_id)
         with self._lock:
@@ -1248,7 +1197,6 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             raise ValueError("Parent response has no execution ownership")
         parent_snapshot = parent.run.snapshot(include_children=False)
         self._save_output(parent, parent_snapshot)
-        # A spawned agent works in the background; foreground tools wait for their child.
         delivers_result = any(
             call.id == parent_tool_call_id and call.name in SPAWN_TOOL_NAMES
             for step in parent_snapshot.steps
@@ -1298,7 +1246,6 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         with self._lock:
             lease = self._leases.get(response_id)
         if lease is None:
-            # Child runs take their lease when they are reserved.
             if response_id != self.response_id or snapshot.parent_run_id is not None:
                 raise ValueError("Child response has no reservation")
             with _ownership_lock(self.cache, response_id):
@@ -1346,7 +1293,6 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                     self._tool_ids,
                 )
             except Exception:
-                # The agent's output still reaches its saved history.
                 logger.exception("Agent response %d has no live stream", response_id)
         with self._lock:
             self._owned[response_id] = owned
@@ -1434,8 +1380,6 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             owned.stream.close()
         with owned.lease.lock:
             owned.lease.released = True
-        # Only the root asks, and only a run that called the question tool,
-        # or a tool that can ask the user to connect, can leave a question open.
         asked = (
             owned.run.status.is_terminal
             and not is_child
@@ -1471,7 +1415,6 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                 if self._owner(response_id) == owned.lease.owner:
                     self.cache.delete(_owner_key(response_id))
         finally:
-            # Owned work stays visible until the dispatch it needs is pending.
             with self._lock:
                 self._leases.pop(response_id, None)
                 self._owned.pop(response_id, None)
@@ -1554,8 +1497,6 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                 try:
                     self.handoff(run.id)
                 except Exception as error:
-                    # A file store error retries only when the store
-                    # throttled or failed for a moment.
                     if isinstance(
                         error, _RETRYABLE_PARK_ERRORS
                     ) or get_default_file_store().is_transient_error(error):
@@ -1565,11 +1506,9 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                             exc_info=True,
                         )
                         continue
-                    # The run ends instead, and its requests end with it.
                     logger.exception("Could not park a waiting run")
                     run.cancel()
                     continue
-                # A child's release dispatches, as every child release does.
                 if int(run.id) == self.response_id and self._on_root_parked:
                     self._on_root_parked(run)
         self._dispatch_messages()
@@ -1602,7 +1541,6 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             try:
                 run.submit(answer)
             except (InputNotWaiting, RunReleased):
-                # The request ended, or the run parked, after the read.
                 logger.debug(
                     "Run %s no longer waits for request %s", run.id, request.request_id
                 )
@@ -1628,7 +1566,6 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             coordination.coordinator.child_run(child_id, run.agent_id) is not None
             for child_id in children
         ):
-            # A child that executes here is not parked.
             return False
         delegated = coordination.delegated_runs() if coordination else {}
         waited = [
@@ -1653,7 +1590,6 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
     ) -> PendingToolInput | ToolResult | None:
         call = nested_call or tool_call
         tool, scope = self._gated_tools[call.name]
-        # Before any database work: a call that needs no approval runs.
         details = tool.approval_details(call.arguments)
         if details is None:
             return None
@@ -1748,7 +1684,6 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             except Exception:
                 logger.exception("Could not end the tool requests of a Stop")
         for run in runs:
-            # The run applies its answers only after it sees the Stop.
             with run.execution_lock:
                 for request in waits[run.id]:
                     answer = answers.get(request.request_id)
@@ -1757,7 +1692,6 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                     try:
                         run.submit(answer)
                     except (InputNotWaiting, RunReleased):
-                        # The request ended, or the run parked, after the read.
                         logger.debug(
                             "Run %s no longer waits for request %s",
                             run.id,
@@ -1802,7 +1736,6 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         dumps = self._with_tenant(
             lambda: persist_checkpoint_files(captured, session_id=self.chat_session_id)
         )
-        # The dumps of the checkpoint that this one replaced, once it is saved.
         replaced: list[str] | None = None
 
         def save(_checkpoint: ExecutionCheckpoint) -> None:
@@ -1880,8 +1813,6 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             raise ValueError("Bind feature reconstruction before resuming")
         requested = self.cache.get(_stop_key(response_id))
         if requested is not None:
-            # Stop subagents sets the key before it commits its rejections,
-            # which make the run resumable; the run ends instead.
             stop_response(
                 self.cache,
                 self.tenant_id,
@@ -1890,7 +1821,6 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             )
             return None
         saved = self._load(response_id)
-        # The saved run can wait on requests that an earlier process opened.
         self._approval_opened = True
         if saved.agent.parent_id is not None:
             context = self._child_context(saved.agent.id, response_id)

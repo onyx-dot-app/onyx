@@ -19,8 +19,6 @@ from onyx.configs.app_configs import (
 from onyx.db.engine.sql_engine import SYNC_DB_API, build_connection_string
 from tests.integration.common_utils.reset import downgrade_postgres, upgrade_postgres
 
-# Before the plugin tables, so both backfills write rows. After them, so only
-# the re-sync writes rows.
 START_REVISIONS = ("fdaeeca238a1", "cdec9dd9ca3d")
 
 
@@ -66,7 +64,6 @@ def skill_id(engine: Engine) -> Generator[UUID, None, None]:
         )
     yield skill_id
     with engine.begin() as conn:
-        # A failed upgrade rolls back the plugin table.
         if conn.execute(text("SELECT to_regclass('plugin')")).scalar_one():
             conn.execute(text("DELETE FROM plugin WHERE id = :id"), {"id": skill_id})
         conn.execute(text("DELETE FROM skill WHERE id = :id"), {"id": skill_id})

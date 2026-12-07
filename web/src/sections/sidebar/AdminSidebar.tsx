@@ -54,7 +54,6 @@ export default function AdminSidebar() {
   const { data: billingData, isLoading: billingLoading } =
     useBillingInformation();
   const { data: licenseData, isLoading: licenseLoading } = useLicense();
-  // Default to true while loading to avoid flashing "Upgrade Plan"
   const hasSubscriptionOrLicense =
     billingLoading || licenseLoading
       ? true
@@ -63,8 +62,6 @@ export default function AdminSidebar() {
           licenseData?.has_license
         );
 
-  // Tier is not folded in here: ENTERPRISE is declared as the route's `requiredTier`, so
-  // a lower tier renders the entry disabled with an upsell rather than hiding it.
   const flags: FeatureFlags = {
     vectorDbEnabled: settings?.vectorDbEnabled !== false,
     enableCloud: NEXT_PUBLIC_CLOUD_ENABLED,
@@ -82,7 +79,6 @@ export default function AdminSidebar() {
   const reviewRequestCount = useSkillReviewRequestCount();
   const allItems = buildItems(adminCapabilities, flags, settings);
 
-  // Built with literal keys so the message ids stay statically checkable.
   const navLabels = useAdminNavLabels();
 
   const sectionLabels = useMemo<Record<AdminNavSectionId, string>>(
@@ -98,8 +94,6 @@ export default function AdminSidebar() {
   );
 
   const betaTag: BadgeProps = useBetaTag();
-  // A restricted page carries a small lock: the page opens, read-only,
-  // under the playground notice. A badge would cover the label.
   const itemTag = (
     beta: boolean | undefined,
     restrictedFeatureKey: PlaygroundRestrictedFeature | undefined
@@ -110,7 +104,6 @@ export default function AdminSidebar() {
       <Badge {...betaTag} />
     ) : undefined;
 
-  // Search the labels the user reads, not the underlying ids.
   const itemExtractor = useCallback(
     (item: SidebarItemEntry) => navLabels[item.nameId],
     [navLabels]
@@ -182,10 +175,7 @@ export default function AdminSidebar() {
         {disabledGroups.length > 0 && (
           <Disabled
             disabled
-            // One tooltip over a tall block: it stays level with the pointer.
             tooltipAlign="follow"
-            // The plan tooltips link to billing, which the playground does not
-            // have. There, the reason is the playground itself.
             tooltip={
               flags.isPlayground
                 ? playgroundT("restricted.tooltip")

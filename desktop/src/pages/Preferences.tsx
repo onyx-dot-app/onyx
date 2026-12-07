@@ -45,8 +45,6 @@ function ManagedNote({ text = "Managed by your organization" }: ManagedNoteProps
   );
 }
 
-// Keys the global shortcut can use, by KeyboardEvent.code. Letters, digits and
-// F-keys are mapped by pattern below.
 const NAMED_KEYS: Record<string, string> = {
   Space: "Space",
   ArrowUp: "Up",
@@ -138,7 +136,6 @@ interface ShortcutRecorderProps {
   onRecord: (accelerator: string) => void;
 }
 
-// Click, then press the new keys.
 function ShortcutRecorder({ value, disabled, onRecord }: ShortcutRecorderProps) {
   const [recording, setRecording] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -181,7 +178,6 @@ function ShortcutRecorder({ value, disabled, onRecord }: ShortcutRecorderProps) 
         buttonRef.current?.focus();
         setRecording(true);
       }}
-      // Focus moving to another control ends recording, so a later ⌘C is not taken.
       onBlur={() => setRecording(false)}
     >
       {recording ? "Press the new shortcut… (Esc cancels)" : value ? displayShortcut(value) : ""}
@@ -193,8 +189,6 @@ function Preferences() {
   const [prefs, setPrefs] = useState<Prefs | null>(null);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Only the latest read may set `prefs`: reads can finish out
-  // of order.
   const generation = useRef(0);
 
   async function reload() {
@@ -203,13 +197,10 @@ function Preferences() {
     if (current === generation.current) setPrefs(next);
   }
 
-  // Each open reads managed policy again. Opening Preferences again while
-  // it is still open only focuses the window, so focus reads it too.
   useEffect(() => {
     const load = () => void reload();
     load();
     window.addEventListener("focus", load);
-    // The app clears an error line that a window retry fixed.
     const clearError = () => setError(null);
     window.addEventListener("onyx-clear-error", clearError);
     return () => {
@@ -225,8 +216,6 @@ function Preferences() {
       await action();
     } catch (e) {
       setError(errorMessage(e));
-      // A failed action can still have changed something (a server change
-      // signs out first), so show the app's real state again.
       void reload();
     }
   }
@@ -236,7 +225,6 @@ function Preferences() {
     if (accelerator === prefs?.hotkey) return;
     await run(async () => {
       await setHotkey(accelerator);
-      // Also refreshes the shortcut notice.
       await reload();
       setSaved(true);
     });

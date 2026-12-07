@@ -64,8 +64,6 @@ export function readToolQuestions(packets: Packet[]): ToolQuestionRead {
   });
 }
 
-// The labels of a connect request's two answers. Mirrors
-// `backend/onyx/chat/tool_questions.py`.
 export const CONNECT_QUESTION_ID = "connect";
 export const CONNECTED_LABEL = "Connect";
 export const NOT_CONNECTED_LABEL = "Not now";

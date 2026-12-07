@@ -6,7 +6,6 @@ from onyx.agents.models import AgentInfo, RunStatus
 from onyx.agents.tools import ToolInvocation
 from onyx.tools.tool_implementations.subagents.subagent_tools import ListAgentsTool
 
-# Agents of earlier user turns are listed while unfinished.
 _AGENTS = [
     AgentInfo(
         id="root",
@@ -33,7 +32,6 @@ _AGENTS = [
             ("earlier", "4", RunStatus.COMPLETE, False),
             ("suspended", "5", RunStatus.SUSPENDED, False),
             ("running", "12", RunStatus.RUNNING, True),
-            # Started in this turn before the root waited; read by a follow-up.
             ("finished", "13", RunStatus.ERROR, True),
         ]
     ),

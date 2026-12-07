@@ -63,10 +63,6 @@ variable "api_server_authorized_ip_ranges" {
   default     = []
 }
 
-# Leaving the control plane open has to be something a caller writes down, not
-# something they get by not reading. The rule lives on this variable rather than
-# on the two it reads, because validations that reference each other form a
-# cycle Terraform rejects.
 variable "allow_unrestricted_api_server_access" {
   type        = bool
   description = "Accept a public API server reachable from any address. Only for throwaway clusters; set api_server_authorized_ip_ranges or private_cluster_enabled instead."
@@ -78,7 +74,6 @@ variable "allow_unrestricted_api_server_access" {
   }
 }
 
-# --- Networking --------------------------------------------------------------
 
 variable "network_plugin_mode" {
   type        = string
@@ -109,9 +104,6 @@ variable "dns_service_ip" {
   default     = null
 }
 
-# Off by default for the same reason as the AWS module: a cluster that has
-# carried inert NetworkPolicies picks up enforcement the moment this is turned
-# on, and whatever those policies say takes effect at once.
 variable "network_policy" {
   type        = string
   description = "NetworkPolicy engine. Null leaves existing policies inert. Cilium is the current recommendation and needs overlay mode."
@@ -141,10 +133,7 @@ variable "outbound_type" {
   }
 }
 
-# --- Node pools --------------------------------------------------------------
 
-# The "main" pool becomes the cluster's system pool, which AKS requires inline
-# and will not let you delete. Every other key becomes a pool of its own.
 variable "node_pools" {
   type = map(object({
     vm_size         = optional(string, "Standard_D8ds_v5")
@@ -164,8 +153,6 @@ variable "node_pools" {
       min_count = 1
       max_count = 5
     }
-    # Onyx runs its document index in-cluster on Azure, because Azure has no
-    # managed OpenSearch. This pool is the one the index lands on.
     index = {
       vm_size         = "Standard_E8ds_v5"
       min_count       = 1
@@ -196,9 +183,6 @@ variable "node_pools" {
     error_message = "The \"main\" pool becomes the cluster's system pool, and AKS accepts no taints on it. Move the workloads that need a taint to a pool of their own."
   }
 
-  # A pool named the same as another pool's rotation name would break the
-  # rotation. The injected gpu and sandbox keys are always considered, so the
-  # answer does not change with the flags that enable them.
   validation {
     condition = length(setintersection(
       toset(concat(keys(var.node_pools), ["gpu", "sandbox", "sandboxpod"])),
@@ -281,8 +265,6 @@ variable "craft_sandbox_runtime" {
     error_message = "craft_sandbox_runtime must be \"auto\", \"pod\" or \"firecracker\"."
   }
 
-  # An "a" in the feature letters is AMD and a "p" is Arm. Neither is in the
-  # allowed set, so Standard_D8as_v5 and Standard_D8ps_v6 fail here.
   validation {
     condition     = var.craft_sandbox_runtime != "firecracker" || can(regex("^standard_[de][0-9]+(-[0-9]+)?[bdilmst]*_v[5-7]$", lower(var.sandbox_node_vm_size)))
     error_message = "craft_sandbox_runtime = \"firecracker\" needs an Intel D or E v5, v6 or v7 sandbox_node_vm_size, such as Standard_D8ds_v5. AMD (\"a\") and Arm (\"p\") sizes have no nested virtualization; keep craft_sandbox_runtime = \"pod\" on them."
@@ -333,10 +315,6 @@ variable "craft_pod_sandbox_node_max_count" {
   }
 }
 
-# --- Workload identity -------------------------------------------------------
-# Azure federates a managed identity to a Kubernetes service account rather
-# than assuming a role from an OIDC subject, so this is the shape IRSA takes
-# here. The cluster's OIDC issuer is the trust anchor either way.
 
 variable "storage_account_ids" {
   type        = list(string)
@@ -383,7 +361,6 @@ variable "create_workload_service_account" {
   default     = true
 }
 
-# --- Cluster add-ons ---------------------------------------------------------
 
 variable "create_premium_storage_class" {
   type        = bool
@@ -397,9 +374,6 @@ variable "premium_storage_class_name" {
   default     = "onyx-premium"
 }
 
-# AKS already ships a class marked default, so marking a second one leaves the
-# cluster with two and Kubernetes picks between them unpredictably. Take the
-# existing default out of the running before turning this on.
 variable "premium_storage_class_is_default" {
   type        = bool
   description = "Mark the created storage class as the cluster default. Only safe once the class AKS ships has had its default annotation removed."
@@ -418,8 +392,6 @@ variable "log_analytics_workspace_id" {
   default     = null
 }
 
-# Retention lives on the workspace here, not on the setting, which is why there
-# is no retention variable to match the AWS module's.
 variable "control_plane_log_categories" {
   type        = list(string)
   description = "Control plane log categories to send to the workspace"

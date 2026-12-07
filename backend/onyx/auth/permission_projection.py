@@ -10,11 +10,6 @@ as ``False`` on the client.
 
 from typing import TypedDict, cast
 
-# Each resource's affordance keys are a TypedDict, so a typo or a missing key in the builder
-# below is a type error rather than a silent False on the wire. The ``*_ACTIONS`` vocabulary is
-# derived from the TypedDict (one source of truth), and the builders widen to the generic
-# ``dict[str, bool]`` the DTO fields carry.
-
 
 class CCPairPermissions(TypedDict):
     operate: bool

@@ -35,19 +35,14 @@ export function QueryControllerProvider({
   const searchUiEnabled = useIsSearchModeAvailable();
   const { user } = useUser();
 
-  // ── Merged query state (discriminated union) ──────────────────────────
   const [state, setState] = useState<QueryState>({
     phase: "idle",
     appMode: "chat",
   });
 
-  // Persistent app-mode preference — survives phase transitions and is
-  // used to restore the correct mode when resetting back to idle.
   const appModeRef = useRef<AppMode>("chat");
-  // Read by reset, so its identity, and the navigation reset, stay stable.
   const searchAvailableRef = useRef(false);
 
-  // ── App mode sync from user preferences ───────────────────────────────
   const persistedMode = user?.preferences?.default_app_mode;
 
   useEffect(() => {
@@ -78,7 +73,6 @@ export function QueryControllerProvider({
     [businessTier, searchUiEnabled, state.phase]
   );
 
-  // ── Ancillary state ───────────────────────────────────────────────────
   const [query, setQuery] = useState<string | null>(null);
   const [searchResults, setSearchResults] = useState<SearchDocWithContent[]>(
     []
@@ -88,7 +82,6 @@ export function QueryControllerProvider({
   );
   const [error, setError] = useState<string | null>(null);
 
-  // Abort controllers for in-flight requests
   const classifyAbortRef = useRef<AbortController | null>(null);
   const searchAbortRef = useRef<AbortController | null>(null);
 
@@ -201,12 +194,6 @@ export function QueryControllerProvider({
         onChat(submitQuery);
       };
 
-      // Always route through chat if:
-      // 1. Not Enterprise Enabled
-      // 2. Admin has disabled the Search UI
-      // 3. Not in the "New Session" tab
-      // 4. In "New Session" tab but app-mode is "Chat"
-      // 5. The caller needs chat
       if (
         chatOnly ||
         !businessTier ||
@@ -218,7 +205,6 @@ export function QueryControllerProvider({
         return;
       }
 
-      // Search mode: immediately show SearchUI with loading state
       if (currentAppMode === "search") {
         setState({ phase: "searching" });
         try {
@@ -231,7 +217,6 @@ export function QueryControllerProvider({
         return;
       }
 
-      // Auto mode: classify first, then route
       setState({ phase: "classifying" });
       try {
         const result = await performClassification(submitQuery);
@@ -286,8 +271,6 @@ export function QueryControllerProvider({
   const reset = useCallback(
     (appMode?: AppMode) => {
       abortPendingRequests();
-      // Unlike setAppMode, this applies outside idle too, e.g. from search
-      // results.
       if (appMode && searchAvailableRef.current) {
         appModeRef.current = appMode;
       }
@@ -323,7 +306,6 @@ export function QueryControllerProvider({
     ]
   );
 
-  // Sync state with navigation context
   useEffect(reset, [appPosition, reset]);
 
   return (

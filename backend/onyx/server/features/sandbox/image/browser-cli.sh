@@ -9,7 +9,6 @@ set -euo pipefail
 # (it ignores *_PROXY env; userinfo stripped — proxy authorizes by source IP);
 # agent-browser otherwise launches a non-installed Chrome-for-Testing.
 CLEAN_PROXY="$(printf '%s' "${HTTPS_PROXY:-${HTTP_PROXY:-}}" | sed -E 's#^([a-z]+://)?[^@/]*@#\1#')"
-# No proxy → an empty --proxy-server= sends Chromium direct, which egress blocks; fail fast.
 if [ -z "${AGENT_BROWSER_ARGS:-}" ] && [ -z "$CLEAN_PROXY" ]; then
     echo "browser: no egress proxy configured (HTTPS_PROXY/HTTP_PROXY unset)" >&2
     exit 1

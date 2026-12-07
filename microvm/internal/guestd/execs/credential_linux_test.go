@@ -28,7 +28,6 @@ func TestCredentialRunsAsUser(t *testing.T) {
 			}
 			<-e.Done()
 			out, _, _ := e.Read(Stdout, 0, 4096)
-			// Root's supplementary groups are dropped.
 			if got := strings.Join(strings.Fields(string(out)), " "); got != "1000 1000 1000" {
 				t.Fatalf("id output %q, want uid 1000, gid 1000, groups 1000", out)
 			}

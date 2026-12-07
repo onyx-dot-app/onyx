@@ -24,7 +24,6 @@ export default function WelcomeMessage({
   const t = useTranslations("chat.welcome");
   const settings = useSettings();
 
-  // Use a stable default for SSR, then randomize on client after hydration
   const [greeting, setGreeting] = useState(t("greeting.helpText"));
 
   useEffect(() => {
@@ -88,8 +87,6 @@ export default function WelcomeMessage({
     );
   }
 
-  // if we aren't using the default agent, we need to wait for the agent info to load
-  // before rendering
   if (!content) return null;
 
   return (

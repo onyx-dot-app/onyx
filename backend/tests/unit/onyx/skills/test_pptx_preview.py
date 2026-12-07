@@ -36,7 +36,6 @@ def test_preserved_mtime_edit_replaces_cached_slides(
     slide.write_bytes(b"old preview")
     os.utime(slide, ns=(20_000_000_000, 20_000_000_000))
 
-    # Filesystems set ctime themselves; control it without waiting for the clock.
     source_ctime_ns: int = 10_000_000_000
     real_stat: Callable[..., os.stat_result] = Path.stat
 

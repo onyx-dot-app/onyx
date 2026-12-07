@@ -90,23 +90,17 @@ from onyx.tracing.flows import LLMFlow
 from tests.unit.onyx.agents.fakes import FakeModelClient
 from tests.unit.onyx.tools.code_mode.fakes import LIMITS, FakeTool, until
 
-# The default memory limit: a dump fits within its share of it.
 PARKING_LIMITS = LIMITS.model_copy(update={"max_memory_bytes": 128 * 1024 * 1024})
 PROGRAM = 'print("before")\nr = await tools.send(value="x")\nprint("sent", r)'
 REQUEST_ID = "send-approval"
-# A cell that keeps running in the background until the test opens the gate.
 BACKGROUND = 'yield_control()\nr = await tools.wait(value="b")\nprint("waited", r)'
-# A cell that asks for its own approval in the background.
 BACKGROUND_SEND = 'yield_control()\nr = await tools.send(value="bg")\nprint("sent", r)'
 BACKGROUND_REQUEST_ID = "send-bg"
-# A background cell that asks twice; the second request is an approval.
 BACKGROUND_SEND_TWICE = (
     'yield_control()\nawait tools.send(value="bg")\n'
     'r = await tools.send(value="bg2")\nprint("sent", r)'
 )
 SECOND_BACKGROUND_REQUEST_ID = "send-bg2"
-# A background cell whose second request opens once the "first" gate opens,
-# and which parks once the "last" gate opens.
 SPLIT_REQUESTS = (
     "async def later():\n"
     '    await tools.wait(value="first")\n'
@@ -203,15 +197,11 @@ class Agents:
         self.sent: list[JsonValue] = []
         self.sent_once = threading.Event()
         self.parameters = parameters
-        # Builds agents without the `send` tool, as after its server is removed.
         self.send_removed = False
         self.gate: threading.Event | None = None
-        # Gates of `wait` calls by value; other values use `gate`.
         self.gates: dict[JsonValue, threading.Event] = {}
         self.limits = PARKING_LIMITS
-        # Set once a request shows; later model steps wait for it.
         self.shown = threading.Event()
-        # The agents' prepare_tool_result hook.
         self.prepare: Callable[[ToolResultContext], ToolResult] | None = None
 
     def send(self, invocation: ToolInvocation, _context: ToolContext) -> ToolOutcome:
@@ -345,7 +335,6 @@ def test_parking_waits_for_a_running_call_of_the_program() -> None:
         ),
     )
     try:
-        # The card shows at once, while the other call runs.
         assert shown.wait(10)
         assert run.status == RunStatus.RUNNING
         agents.gate.set()
@@ -380,7 +369,6 @@ def test_a_background_cell_shows_its_request_before_the_model_waits() -> None:
     assert saved.progress is not None
     assert isinstance(saved.progress.pending_tool_calls["wait"], NestedInputWait)
     shown = [event for event in events if isinstance(event, InputRequiredEvent)]
-    # Shown once, at the cell's execute_code call, before wait saved it.
     assert [event.tool_call.id for event in shown] == ["program"]
 
     run.submit(_answer(InputDecision.APPROVE))
@@ -427,7 +415,6 @@ def _start_with_request(agents: Agents) -> tuple[Run, list[AgentEvent]]:
         max_steps=5, messages=[UserMessage(content="Send")], on_event=on_event
     )
     until(lambda: "program" in _pending_calls(run))
-    # Without the other cell, the run suspends at once from here.
     assert not suspended.wait(1)
     assert run.status != RunStatus.SUSPENDED
     return run, events
@@ -473,14 +460,12 @@ def test_a_cell_that_ends_while_a_request_waits_keeps_its_result() -> None:
     finally:
         agents.gate.set()
 
-    # The cell's end is in the closing record of its saved observation.
     assert "waited {'waited': 'b'}" in _closing_text(saved, "background")
     run.submit(_answer(InputDecision.APPROVE))
     output = run.result(timeout=20).output.text
     assert run.wait_for_idle(10)
 
     assert agents.sent == ["x"]
-    # wait points to that record.
     assert output == (
         "Cell 1 completed before the run paused; its output and result are in "
         "its earlier result."
@@ -499,7 +484,6 @@ def test_an_answer_while_a_cell_runs_continues_without_suspending() -> None:
     try:
         run, events = _start_with_request(agents)
         run.submit(_answer(InputDecision.APPROVE))
-        # The approved call runs while the other cell still runs.
         assert agents.sent_once.wait(10)
         agents.gate.set()
         output = run.result(timeout=20).output.text
@@ -552,7 +536,6 @@ def test_a_call_that_outlives_its_program_does_not_hold_the_run() -> None:
     agents.gate = threading.Event()
     try:
         run = agents.agent().start(max_steps=5, messages=[UserMessage(content="Send")])
-        # The pause closes the cell while its call still runs.
         until(lambda: _closing(run.snapshot(), "background") is not None)
         closing = _closing(run.snapshot(), "background")
         assert closing is not None and closing.status == "timed_out"
@@ -668,7 +651,6 @@ def test_an_answer_before_a_background_program_parks_still_runs_its_call(
     try:
         until(lambda: "program" in _pending_calls(run))
         run.submit(_answer(InputDecision.APPROVE, BACKGROUND_REQUEST_ID))
-        # Offered before the park, so the program took nothing.
         until(lambda: 0 in offers)
         agents.gate.set()
         saved = _suspended(run)
@@ -714,7 +696,6 @@ def test_a_background_cell_takes_the_answers_of_requests_from_each_observation(
     agents.gates = {"first": first, "last": last}
 
     def on_event(event: AgentEvent) -> None:
-        # The wait call attached: it gets the cell's running calls.
         if isinstance(event, ToolUpdateEvent) and event.tool_call.id == "read":
             first.set()
 
@@ -794,7 +775,6 @@ def test_a_program_that_parks_while_a_call_runs_takes_its_answer(
         )
         until(lambda: "busy" in run.snapshot().steps[-1].tools)
         run.submit(_answer(InputDecision.APPROVE, BACKGROUND_REQUEST_ID))
-        # Offered before the park, so the program took nothing.
         until(lambda: 0 in offers)
         background.set()
 
@@ -823,8 +803,6 @@ def test_a_restored_background_cell_that_ends_unobserved_keeps_its_output() -> N
     )
     run = agents.agent().start(max_steps=5, messages=[UserMessage(content="Send")])
     _suspended(run)
-    # As chat restores it in another process: the saved results keep their
-    # typed details, which chat saves with the response.
     checkpoint = run.capture()
     resumed = agents.agent(checkpoint.agent_state).resume(
         checkpoint.run_state,
@@ -849,7 +827,6 @@ def test_a_saved_background_cell_stays_open_across_another_suspend() -> None:
     agents = _background_send_agents()
     run = agents.agent().start(max_steps=5, messages=[UserMessage(content="Send")])
     _suspended(run)
-    # Typed result details, as chat restores them.
     checkpoint = run.capture()
 
     resumed = agents.agent(checkpoint.agent_state).resume(checkpoint.run_state)
@@ -1044,7 +1021,6 @@ def test_a_stopped_program_reports_its_request_end_once_the_run_ends(
 def test_a_program_too_large_to_park_continues_without_the_call(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # Any growth of the worker is over this share, so the dump is refused.
     monkeypatch.setattr(sandbox, "MAX_DUMP_MEMORY_SHARE", -1)
     agents = Agents(
         _execute(
@@ -1136,7 +1112,6 @@ def test_a_program_parked_by_another_monty_version_stops_clearly(
 def test_a_park_that_runs_out_of_memory_stops_the_program_clearly(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # The worker's memory reads low, so the dump runs and exceeds the limit.
     monkeypatch.setattr(sandbox, "_worker_memory_bytes", lambda _pid: 0)
     agents = Agents(_execute("program", f"big = 'x' * (39 * 1024 * 1024)\n{PROGRAM}"))
     events: list[AgentEvent] = []
@@ -1169,7 +1144,6 @@ def test_a_restored_run_that_ends_before_its_answer_closes_the_saved_cell() -> N
 
     snapshot = resumed.snapshot()
     assert snapshot.status == RunStatus.CANCELLED
-    # The same record as when the run that parked the program ends.
     result = snapshot.steps[0].tools["program"].result
     assert result is not None and result.is_error
     assert "before" in result.text and "[0] send: unfinished" in result.text
@@ -1177,7 +1151,6 @@ def test_a_restored_run_that_ends_before_its_answer_closes_the_saved_cell() -> N
 
 
 def test_a_restored_cell_gives_the_hook_the_output_that_its_cut_leaves_out() -> None:
-    # Within the cell's collector (LIMITS), over the observation's cut.
     program = 'print("x" * 1_500)\nr = await tools.send(value="x")\nprint("sent", r)'
     agents = Agents(
         ToolCall(
@@ -1571,7 +1544,6 @@ def test_a_continued_background_program_shows_its_next_request_at_its_call() -> 
     try:
         _suspended(run)
         run.submit(_answer(InputDecision.APPROVE, BACKGROUND_REQUEST_ID))
-        # Events arrive on the events worker.
         until(lambda: _approval_cards(packets) == [SECOND_BACKGROUND_REQUEST_ID])
 
         assert _placement(events, SECOND_BACKGROUND_REQUEST_ID) == _placement(
@@ -1641,7 +1613,6 @@ def test_a_resumed_background_program_shows_its_next_request_in_its_saved_card()
         for packet in later
         if isinstance(packet.obj, ToolApprovalResolved)
     ] == [(card, SECOND_BACKGROUND_REQUEST_ID, "approved")]
-    # The ended card neither starts again nor ends again when the run ends.
     assert not [
         packet
         for packet in later

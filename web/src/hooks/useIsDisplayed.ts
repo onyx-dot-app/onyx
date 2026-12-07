@@ -17,7 +17,6 @@ export default function useIsDisplayed<T extends HTMLElement>(): [
     const measure = () =>
       setDisplayed(getComputedStyle(node).display !== "none");
     measure();
-    // Turning `display: none` on or off resizes the box, so a query flipping it is caught here.
     const observer = new ResizeObserver(measure);
     observer.observe(node);
     return () => observer.disconnect();

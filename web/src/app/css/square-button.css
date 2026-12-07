@@ -1,5 +1,4 @@
 .square-button {
-  /* Base styles */
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -23,7 +22,6 @@
   opacity: 0.5;
 }
 
-/* Transient state */
 .square-button[data-state="transient"] {
   border: 1px solid var(--action-selection-05);
   background-color: var(--action-selection-00);

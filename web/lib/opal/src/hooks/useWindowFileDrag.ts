@@ -22,8 +22,6 @@ export default function useWindowFileDrag(enabled: boolean = true): boolean {
       setDragging(false);
       return;
     }
-    // dragenter and dragleave fire for every element crossed, so a count of
-    // the open enters says whether the drag is still inside the window.
     let depth = 0;
     const onEnter = (event: DragEvent) => {
       if (!carriesFiles(event)) return;

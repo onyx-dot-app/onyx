@@ -50,8 +50,6 @@ interface ShadowDivProps extends React.HTMLAttributes<HTMLDivElement> {
   containerClassName?: string;
 }
 
-// A translucent black in both themes, so the gradients read as a shadow on
-// any surface instead of matching one or lifting in dark mode.
 const SHADOW_COLOR = "var(--shadow-dark-01)";
 
 /**
@@ -100,12 +98,10 @@ function ShadowDiv({
     const container = (scrollContainerRef || internalRef).current;
     if (!container) return;
 
-    // Show top shadow if scrolled down
     if (showTop) {
       setShowTopShadow(container.scrollTop > 1);
     }
 
-    // Show bottom shadow if there's more content to scroll down
     if (showBottom) {
       const hasMoreBelow =
         container.scrollHeight - container.scrollTop - container.clientHeight >
@@ -118,12 +114,9 @@ function ShadowDiv({
     const container = containerRef.current;
     if (!container) return;
 
-    // Check initial state
     checkScroll();
 
     container.addEventListener("scroll", checkScroll);
-    // A capped container keeps its size while its content grows, so watch
-    // the children too, and the children added later.
     const resizeObserver = new ResizeObserver(checkScroll);
     resizeObserver.observe(container);
     Array.from(container.children).forEach((child) =>
@@ -147,7 +140,6 @@ function ShadowDiv({
   }, [containerRef, checkScroll]);
 
   const fadeHeight = spacingToRem(shadowHeight);
-  // The mask fades only the edges that use it; a painted edge stays opaque.
   const masksTop = topVariant === "mask" && showTop;
   const masksBottom = bottomVariant === "mask" && showBottom;
   const topFade = masksTop && showTopShadow ? fadeHeight : "0px";
@@ -169,7 +161,6 @@ function ShadowDiv({
         {children}
       </div>
 
-      {/* Top scroll shadow indicator */}
       {topVariant === "shadow" && showTop && (
         <div
           className={cn(
@@ -183,7 +174,6 @@ function ShadowDiv({
         />
       )}
 
-      {/* Bottom scroll shadow indicator */}
       {bottomVariant === "shadow" && showBottom && (
         <div
           className={cn(

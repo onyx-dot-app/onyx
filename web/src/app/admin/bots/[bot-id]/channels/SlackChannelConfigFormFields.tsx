@@ -65,14 +65,12 @@ export function SlackChannelConfigFormFields({
   const [viewUnselectableSets, setViewUnselectableSets] = useState(false);
   const [viewSyncEnabledAgents, setViewSyncEnabledAgents] = useState(false);
 
-  // Helper function to check if a document set contains sync connectors
   const documentSetContainsSync = (documentSet: DocumentSetSummary) => {
     return documentSet.cc_pair_summaries.some((summary) =>
       isPermSynced(summary.access_type)
     );
   };
 
-  // Helper function to check if a document set contains private connectors
   const documentSetContainsPrivate = (documentSet: DocumentSetSummary) => {
     return documentSet.cc_pair_summaries.some(
       (summary) =>
@@ -80,7 +78,6 @@ export function SlackChannelConfigFormFields({
     );
   };
 
-  // Helper function to get cc_pair_summaries from DocumentSetSummary
   const getCcPairSummaries = (documentSet: DocumentSetSummary) => {
     return documentSet.cc_pair_summaries;
   };
@@ -105,8 +102,6 @@ export function SlackChannelConfigFormFields({
     return documentSets.filter(documentSetContainsSync);
   }, [documentSets]);
 
-  // The document sets this channel would search: the selected sets, or the
-  // chosen agent's. The privacy alert lists only their connectors.
   const searchedSets = useMemo((): DocumentSetSummary[] => {
     if (values.knowledge_source === "document_sets") {
       return documentSets.filter((ds) => values.document_sets.includes(ds.id));

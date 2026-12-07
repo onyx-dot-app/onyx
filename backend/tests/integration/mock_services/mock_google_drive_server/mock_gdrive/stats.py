@@ -104,7 +104,6 @@ class Stats:
 
     def snapshot(self, quota_usage: dict[str, object]) -> dict[str, Any]:
         now = time.monotonic()
-        # While requests are in flight, the active time runs to now.
         active_end = now if self.inflight > 0 else (self.last_at or now)
         active = active_end - self.first_at if self.first_at is not None else 0.0
         area = self._inflight_area + self.inflight * (now - self._inflight_changed_at)

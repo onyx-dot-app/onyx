@@ -21,8 +21,6 @@ for (const status of ["PENDING", "FAILURE"] as const) {
     await reports.reload();
     if (status === "PENDING") await reports.expectPendingRow();
     else await reports.expectFailure();
-    // A job this page did not request, such as another admin's, does not
-    // block a new request.
     await reports.expectCanGenerate();
   });
 }
@@ -64,8 +62,6 @@ test("a report removed after retention does not block new requests", async ({
 test("a report that finishes during page load appears", async ({ page }) => {
   const reportId = crypto.randomUUID();
   let committed = false;
-  // The jobs read lands just after the worker commits the report and deletes
-  // its job. A reports read sent at the same time as the jobs read is stale.
   await page.route("**/api/admin/usage-report-jobs", async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 500));
     committed = true;
@@ -120,14 +116,12 @@ test("a report that finishes while cached jobs show appears", async ({
     })
   );
   const reports = new UsageReportsPage(page);
-  // Reports load after the jobs read, so the empty jobs list is cached then.
   const reportsRead = page.waitForResponse((response) =>
     response.url().endsWith("/api/admin/usage-report")
   );
   await reports.goto();
   await reportsRead;
   await reports.leave();
-  // The page mounts again with the cached empty jobs list.
   delayJobs = true;
   await reports.goBack();
   await reports.expectReport("All time");

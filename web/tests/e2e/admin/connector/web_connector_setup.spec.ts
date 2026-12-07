@@ -32,7 +32,6 @@ test.describe("Web connector setup", () => {
       ccPairId = null;
       if (idToDelete === null) return;
 
-      // Deletion accepts an active connector, so this pause is not required.
       await apiClient.pauseConnector(idToDelete);
       await apiClient.deleteCCPair(idToDelete);
     } catch (error) {
@@ -52,23 +51,17 @@ test.describe("Web connector setup", () => {
 
     await setupPage.submitAndWaitForCreation();
 
-    // Pause via the API as soon as the connector exists so background
-    // workers don't start crawling the site while the test finishes.
     const apiClient = new OnyxApiClient(page.request);
     ccPairId = await apiClient.findCCPairByName("web", connectorName);
     expect(ccPairId).not.toBeNull();
     await apiClient.pauseConnector(ccPairId!);
 
-    // Create opens the new connector's own page.
     await expect(page).toHaveURL(new RegExp(`/admin/connector/${ccPairId}$`));
 
-    // The new connector is listed on the status page.
     const statusPage = new IndexingStatusPage(page);
     await statusPage.goto();
     await statusPage.waitForConnector(connectorName);
 
-    // Its manage link opens the detail page for the same cc-pair. Its
-    // folded index configurations show the configured base URL.
     const openedCcPairId = await statusPage.openConnector(connectorName);
     expect(openedCcPairId).toBe(ccPairId);
     await expect(page.getByText(connectorName).first()).toBeVisible();

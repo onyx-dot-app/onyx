@@ -276,13 +276,11 @@ def send_email_with_sendgrid(
     for bcc_address in _get_archive_bcc_addresses(user_email, archive):
         mail.add_bcc(bcc_address)
 
-    # Add HTML content
     mail.add_content(Content("text/html", html_body))
 
     if inline_png:
         image_name, image_data = inline_png
 
-        # Create attachment
         encoded_image = base64.b64encode(image_data).decode()
         attachment = Attachment()
         attachment.file_content = FileContent(encoded_image)
@@ -293,11 +291,10 @@ def send_email_with_sendgrid(
 
         mail.add_attachment(attachment)
 
-    # Get a JSON-ready representation of the Mail object
     mail_json = mail.get()
 
     sg = sendgrid.SendGridAPIClient(api_key=SENDGRID_API_KEY)
-    response = sg.client.mail.send.post(request_body=mail_json)  # can raise
+    response = sg.client.mail.send.post(request_body=mail_json)
     if response.status_code != 202:
         logger.warning("Unexpected status code %s", response.status_code)
 
@@ -312,7 +309,6 @@ def send_email_with_smtplib(
     *,
     archive: bool = True,
 ) -> None:
-    # Create a multipart/alternative message - this indicates these are alternative versions of the same content
     msg = MIMEMultipart("alternative")
     msg["Subject"] = subject
     msg["To"] = user_email
@@ -323,28 +319,22 @@ def send_email_with_smtplib(
     msg["Date"] = formatdate(localtime=True)
     msg["Message-ID"] = make_msgid(domain="onyx.app")
 
-    # Add text part first (lowest priority)
     text_part = MIMEText(text_body, "plain")
     msg.attach(text_part)
 
     if inline_png:
-        # For HTML with images, create a multipart/related container
         related = MIMEMultipart("related")
 
-        # Add the HTML part to the related container
         html_part = MIMEText(html_body, "html")
         related.attach(html_part)
 
-        # Add image with proper Content-ID to the related container
         img = MIMEImage(inline_png[1], _subtype="png")
         img.add_header("Content-ID", f"<{inline_png[0]}>")
         img.add_header("Content-Disposition", "inline", filename=inline_png[0])
         related.attach(img)
 
-        # Add the related part to the message (higher priority than text)
         msg.attach(related)
     else:
-        # No images, just add HTML directly (higher priority than text)
         html_part = MIMEText(html_body, "html")
         msg.attach(html_part)
 
@@ -359,7 +349,6 @@ def send_email_with_smtplib(
 def send_subscription_cancellation_email(user_email: str) -> None:
     """This is templated but isn't meaningful for whitelabeling."""
 
-    # Example usage of the reusable HTML
     application_name = _load_application_name()
 
     onyx_file = OnyxRuntime.get_emailable_logo()
@@ -400,7 +389,6 @@ def build_user_email_invite(
     heading = "You've Been Invited!"
 
     message = f"<p>You have been invited by {from_email} to join an organization on {application_name}.</p>"
-    # Cloud offers Google login alongside password signup.
     if MULTI_TENANT:
         message += (
             "<p>To join the organization, please click the button below to set a password "
@@ -420,7 +408,6 @@ def build_user_email_invite(
         cta_link,
     )
 
-    # Plain-text fallback for clients that don't render HTML.
     text_content = (
         f"You have been invited by {from_email} to join an organization on {application_name}.\n"
         "To join the organization, please visit the following link:\n"
@@ -458,7 +445,6 @@ def send_forgot_password_email(
     tenant_id: str,
     mail_from: str = EMAIL_FROM,
 ) -> None:
-    # Builds a forgot password email with or without fancy HTML
     application_name = _load_application_name()
 
     onyx_file = OnyxRuntime.get_emailable_logo()
@@ -496,7 +482,6 @@ def send_user_verification_email(
     new_organization: bool = False,
     mail_from: str = EMAIL_FROM,
 ) -> None:
-    # Builds a verification email
     application_name = _load_application_name()
 
     onyx_file = OnyxRuntime.get_emailable_logo()
@@ -575,7 +560,5 @@ def send_magic_link_email(
         text_content,
         mail_from,
         inline_png=("logo.png", onyx_file.data),
-        # The link signs the recipient in. An archive copy would let anyone
-        # who reads the archive do the same.
         archive=False,
     )

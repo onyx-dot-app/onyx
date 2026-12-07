@@ -113,8 +113,6 @@ def _present(
     return present
 
 
-# ---- The rules ----
-
 _ALLOWED = [
     pytest.param(
         _present(NOMIC), _request(NOMIC), False, id="same-legacy-model-empty-prefixes"
@@ -350,9 +348,6 @@ def test_rejection_names_the_selectable_models() -> None:
         assert spec.model_name in exc.value.detail
 
 
-# ---- Wiring in set_new_search_settings ----
-
-
 class _GuardPassed(Exception):
     """Patched into create_search_settings to prove the guards let the request through."""
 
@@ -415,7 +410,6 @@ def test_selectable_cloud_target_is_probed_before_the_present_lock(
             db_session,
         )
 
-    # The read transaction ends before the network call; nothing is locked yet.
     assert events == ["commit", "probe", "locked_read"]
     probed_request, probed_provider = mocks.probe.call_args.args
     assert probed_request.model_name == "embed-v5.0-pro"
@@ -473,7 +467,6 @@ def test_rejected_target_creates_nothing(mocks: _EndpointMocks) -> None:
         _submit(_spec_request(COHERE, "embed-english-v3.0"))
 
     assert exc.value.error_code == OnyxErrorCode.INVALID_INPUT
-    # Only Bifrost and selectable cloud targets are probed.
     mocks.probe.assert_not_called()
     mocks.create.assert_not_called()
 

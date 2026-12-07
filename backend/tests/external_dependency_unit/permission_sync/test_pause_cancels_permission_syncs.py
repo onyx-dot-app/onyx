@@ -254,8 +254,6 @@ def test_a_doc_permission_sync_dispatched_during_the_pause_is_not_created(
     cc_pair_id = cc_pair.id
     monkeypatch.setattr(cc_pair_api, "client_app", MagicMock())
 
-    # A beat that read the pair as ACTIVE before the pause dispatches while
-    # the pause holds the pair's row lock.
     dispatch: _CallOnItsOwnSession | None = None
     set_fence = RedisConnectorStop.set_fence
 
@@ -275,7 +273,6 @@ def test_a_doc_permission_sync_dispatched_during_the_pause_is_not_created(
     try:
         _pause(db_session, cc_pair_id, admin)
     finally:
-        # Releases the pair's row if the pause failed before its commit
         db_session.rollback()
         dispatched_attempt_id = dispatch.result() if dispatch else None
 
@@ -294,8 +291,6 @@ def test_the_pause_waits_for_sync_writes_before_it_locks_the_pair(
     attempt_id = _running_doc_permission_sync(db_session, cc_pair_id)
     monkeypatch.setattr(cc_pair_api, "client_app", MagicMock())
 
-    # A sync write holds a share lock on its attempt until it commits, and it
-    # can itself wait on rows whose writers need the pair's row.
     write_holds_lock = threading.Event()
     write_may_commit = threading.Event()
 
@@ -313,7 +308,6 @@ def test_the_pause_waits_for_sync_writes_before_it_locks_the_pair(
         )
         try:
             pause.wait_until_blocked()
-            # Foreign key checks on the pair go on while the pause waits
             assert not _times_out_on_a_lock(_take_key_share_lock_on_pair(cc_pair_id))
         finally:
             write_may_commit.set()
@@ -339,8 +333,6 @@ def test_a_dispatch_holding_the_pair_does_not_wait_on_the_pauses_attempt_lock(
     monkeypatch.setattr(cc_pair_api, "client_app", MagicMock())
 
     with get_session_with_current_tenant() as dispatch_session:
-        # A dispatch holds its key share lock on the pair, so the pause holds
-        # the open attempt and waits for the pair.
         dispatch_session.execute(text("SET LOCAL lock_timeout = '2s'"))
         _take_key_share_lock_on_pair(cc_pair_id)(dispatch_session)
         pause = _CallOnItsOwnSession(
@@ -389,7 +381,6 @@ def test_the_pause_does_not_wait_on_a_doc_sync_started_after_its_first_lock(
 
     lock_row = cc_pair_api.lock_connector_credential_pair_row
 
-    # A sync is dispatched, claimed and writing after the pause's first lock
     def start_a_sync_then_lock(
         session: Session, pair_id: int
     ) -> ConnectorCredentialPair | None:
@@ -405,8 +396,6 @@ def test_the_pause_does_not_wait_on_a_doc_sync_started_after_its_first_lock(
     )
 
     try:
-        # Waiting under the pair lock for that write would stall the pause
-        # until the write gives up
         _pause(db_session, cc_pair_id, admin)
     finally:
         db_session.rollback()

@@ -44,7 +44,6 @@ func Listen(port uint32) (net.Listener, error) {
 		_ = unix.Close(fd)
 		return nil, fmt.Errorf("vsock listen: %w", err)
 	}
-	// A non-blocking fd joins the Go poller, so Accept and Close interact.
 	f := os.NewFile(uintptr(fd), "vsock-listener")
 	rc, err := f.SyscallConn()
 	if err != nil {
@@ -63,8 +62,6 @@ func (l *listener) Accept() (net.Conn, error) {
 		return !errors.Is(aerr, unix.EAGAIN)
 	})
 	if err != nil {
-		// RawConn.Read returns the poller's own "use of closed file" error,
-		// not os.ErrClosed.
 		if l.closed.Load() || errors.Is(err, os.ErrClosed) {
 			return nil, net.ErrClosed
 		}
@@ -86,7 +83,6 @@ func (l *listener) Close() error {
 }
 func (l *listener) Addr() net.Addr { return l.addr }
 
-// conn is a vsock stream. os.File gives poller-backed reads and deadlines.
 type conn struct {
 	*os.File
 	local, remote Addr
@@ -113,7 +109,6 @@ func Dial(ctx context.Context, cid, port uint32) (net.Conn, error) {
 	if dl, ok := ctx.Deadline(); ok {
 		_ = f.SetWriteDeadline(dl)
 	}
-	// Cancel ends the wait for the connect through an expired write deadline.
 	cbDone := make(chan struct{})
 	stop := context.AfterFunc(ctx, func() {
 		_ = f.SetWriteDeadline(time.Unix(1, 0))
@@ -125,8 +120,6 @@ func Dial(ctx context.Context, cid, port uint32) (net.Conn, error) {
 		if !started {
 			started = true
 			cerr = unix.Connect(int(fd), &unix.SockaddrVM{CID: cid, Port: port})
-			// After EINTR the connect goes on in the background, as after
-			// EINPROGRESS: wait until the socket is writable.
 			return !errors.Is(cerr, unix.EINPROGRESS) && !errors.Is(cerr, unix.EINTR)
 		}
 		var done bool
@@ -152,12 +145,6 @@ func Dial(ctx context.Context, cid, port uint32) (net.Conn, error) {
 	return &conn{File: f, local: Addr{CID: unix.VMADDR_CID_ANY}, remote: Addr{CID: cid, Port: port}}, nil
 }
 
-// connectDone reports whether the non-blocking connect on a writable fd
-// ended, and its error. SO_ERROR 0 is not enough: a new vsock socket polls
-// writable (state TCP_CLOSE), so the poller can wake the dial before the
-// host answers. A returned socket that is still connecting fails its first
-// read and write with ENOTCONN. As in the net package, a socket with no peer
-// yet keeps waiting.
 func connectDone(fd int) (bool, error) {
 	v, err := unix.GetsockoptInt(fd, unix.SOL_SOCKET, unix.SO_ERROR)
 	if err != nil {

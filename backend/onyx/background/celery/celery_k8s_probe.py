@@ -1,5 +1,3 @@
-# script to use as a kubernetes readiness / liveness probe
-
 import argparse
 import sys
 import time

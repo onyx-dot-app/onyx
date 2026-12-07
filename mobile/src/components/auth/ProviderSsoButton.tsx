@@ -1,4 +1,3 @@
-// Per-provider component so each owns its own mutation.
 import { router } from "expo-router";
 import { View } from "react-native";
 
@@ -21,7 +20,6 @@ interface ProviderSsoButtonProps {
 export function ProviderSsoButton({ provider }: ProviderSsoButtonProps) {
   const mutation = useBrowserLogin();
 
-  // A cancel isn't a failure — stay quiet on it.
   const showError =
     mutation.isError && !(mutation.error instanceof BrowserSsoCancelledError);
 

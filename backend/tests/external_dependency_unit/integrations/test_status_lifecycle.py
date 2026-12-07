@@ -97,7 +97,6 @@ def test_oauth_without_client_id_is_not_set_up(
     assert integration_status(manual, user, db_session).state is (
         ConnectionState.NOT_SET_UP
     )
-    # Discovery registers a client at the first sign-in.
     discovery, _ = make_app_integration(
         db_session,
         auth_mode=IntegrationAuthMode.INDIVIDUAL,

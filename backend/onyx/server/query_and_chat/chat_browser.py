@@ -90,14 +90,11 @@ router = APIRouter(prefix="/chat")
 CLOSE_FORBIDDEN: Final = 4403
 CLOSE_NOT_FOUND: Final = 4404
 CLOSE_UNAVAILABLE: Final = 4503
-# Standard "service restart": the viewer reconnects.
 CLOSE_RECONNECT: Final = 1012
-# The viewer lease is renewed this often while the live view is open.
 _VIEW_RENEW_SECONDS = BROWSER_VIEW_LEASE_SECONDS / 3
 # Largest viewer message, in UTF-8 bytes.
 _MAX_VIEWER_MESSAGE_BYTES = 1 << 20
 _UNAVAILABLE = "The browser is not available."
-# A websocket close reason is at most 123 bytes.
 _MAX_CLOSE_REASON_BYTES = 123
 BROWSER_UPLOAD_MAX_FILES = 20
 BROWSER_UPLOAD_MAX_BYTES = 100 << 20
@@ -135,7 +132,6 @@ def _check_browser_chat(
     chat_session = get_owned_chat_session(chat_session_id, user.id, db_session)
     if chat_session is None or chat_session.deleted:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Chat session not found.")
-    # Incognito cleanup does not reach the sandbox, so these chats get none.
     if chat_session.incognito_record_mode is not None:
         raise OnyxError(
             OnyxErrorCode.FEATURE_DISABLED, "Incognito chats have no browser."
@@ -184,7 +180,6 @@ async def _close(websocket: WebSocket, code: int, reason: str) -> None:
                 ),
             )
         except RuntimeError:
-            # The client left meanwhile.
             pass
 
 
@@ -236,7 +231,6 @@ async def _viewer_to_service(
             return
         text = message.get("text")
         if not isinstance(text, str):
-            # The viewer sends JSON text only.
             continue
         payload = text.encode()
         if len(payload) <= _MAX_VIEWER_MESSAGE_BYTES:
@@ -272,7 +266,6 @@ async def _pump(
             {*pumps, lease}, return_when=asyncio.FIRST_COMPLETED
         )
     finally:
-        # Also on a cancel of this task: no pump outlives it.
         for task in pumps:
             task.cancel()
         await asyncio.gather(*pumps, return_exceptions=True)
@@ -322,7 +315,6 @@ async def chat_browser_live_view(
 ) -> None:
     """The live view of the chat's tabs. With `resume`, connects only to a
     browser that already runs, and closes with CLOSE_NOT_FOUND otherwise."""
-    # Accepted first, so that a refusal reaches the viewer with its code.
     await websocket.accept()
     try:
         ref = await asyncio.to_thread(
@@ -362,7 +354,6 @@ async def chat_browser_live_view(
         finally:
             await stream.aclose()
     except WebSocketDisconnect:
-        # The viewer left before the view began.
         return
     finally:
         lease.cancel()
@@ -393,7 +384,6 @@ def upload_chat_browser_files(
     paths: list[str] = []
     with _sandbox_errors_as_onyx_errors():
         for upload in files:
-            # A unique folder keeps two uploads apart.
             name = safe_file_name((upload.filename or "",))
             path = f"{BROWSER_UPLOADS_DIR}/{uuid4().hex[:8]}/{name}"
             sandbox.write_file(

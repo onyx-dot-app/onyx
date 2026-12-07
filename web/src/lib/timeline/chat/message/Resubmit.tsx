@@ -14,7 +14,6 @@ import { useTranslations } from "next-intl";
 
 const COUNTDOWN_TICK_MS = 1_000;
 
-// The countdown as data, so the component owns the translated sentence.
 type RateLimitReset =
   | { unit: "now" }
   | { unit: "minutes" | "hours" | "days"; count: number; at: string };
@@ -30,7 +29,6 @@ function describeRateLimitReset(
   const hours = Math.ceil(remainingMs / 3_600_000);
   const days = Math.ceil(remainingMs / 86_400_000);
   const resetDate = new Date(resetMs);
-  // For multi-day resets a date is clearer than just a clock time.
   const at =
     days >= 2
       ? resetDate.toLocaleDateString(undefined, {
@@ -75,8 +73,6 @@ function RateLimitBanner({
 }: RateLimitBannerProps) {
   const t = useTranslations("chat.messages");
   const [nowMs, setNowMs] = useState(() => Date.now());
-  // A playground limit shows no countdown: its sentence says when it opens
-  // again, and the only countdown on the playground is the trial's days left.
   const playground = details.policy === PLAYGROUND_LIMIT_POLICY;
   const resetMs = useMemo(
     () =>

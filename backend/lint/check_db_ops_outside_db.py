@@ -45,10 +45,8 @@ _BASELINE_HEADER = """\
 #   python3 backend/lint/check_db_ops_outside_db.py --write-baseline
 """
 
-# Application code. Migrations, tests and operational scripts are out of scope.
 _CHECKED_DIRS = ("backend/onyx/", "backend/ee/onyx/")
 _DB_DIRS = ("backend/onyx/db/", "backend/ee/onyx/db/")
-# The PostgreSQL implementation of CacheBackend. Its queries belong there.
 _EXEMPT_FILES = frozenset({"backend/onyx/cache/postgres_backend.py"})
 
 _STATEMENT_BUILDERS = frozenset({"select", "update", "delete", "insert", "text"})
@@ -77,17 +75,12 @@ _SESSION_TYPES = frozenset(
         "AsyncEngine",
     }
 )
-# `engine.connect()` and `session.begin_nested()` give another such object.
 _SESSION_DERIVING_METHODS = frozenset({"connect", "begin", "begin_nested"})
-# Submodules a file may import by name and then qualify a session type or a
-# statement builder with, as in `orm.Session` or `sql.select`.
 _SQLALCHEMY_SUBMODULES = frozenset(
     {"orm", "engine", "ext", "asyncio", "sql", "expression", "dialects", "postgresql"}
 )
 _SESSION_FACTORY_MODULE = re.compile(r"^(ee\.)?onyx\.db\.engine(\.|$)")
-# Other imports from the engine package do not return a session.
 _SESSION_FACTORY_NAME = re.compile(r"session|engine", re.IGNORECASE)
-# The name the codebase gives a session, including where it has no annotation.
 _SESSION_NAME = "db_session"
 
 
@@ -111,16 +104,13 @@ class _Imports:
         self.builders: set[str] = set()
         self.session_types: set[str] = set()
         self.session_factories: set[str] = set()
-        # Modules whose functions return sessions, such as `sql_engine`.
         self.factory_modules: set[str] = set()
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 for alias in node.names:
                     if _is_sqlalchemy(alias.name):
-                        # `import sqlalchemy.sql` binds the name `sqlalchemy`.
                         self.modules.add(alias.asname or alias.name.split(".")[0])
                         if alias.asname is None:
-                            # `sqlalchemy.orm.Session` ends in the submodule name.
                             self.modules.add(alias.name.split(".")[-1])
                     elif _SESSION_FACTORY_MODULE.match(alias.name):
                         self.factory_modules.add(
@@ -139,7 +129,6 @@ class _Imports:
             elif name in _SQLALCHEMY_SUBMODULES:
                 self.modules.add(local)
         elif module and _SESSION_FACTORY_MODULE.match(module):
-            # The name may be a factory function or a module of factories.
             self.factory_modules.add(local)
             if _SESSION_FACTORY_NAME.search(name):
                 self.session_factories.add(local)
@@ -233,7 +222,6 @@ def _session_names(tree: ast.AST, imports: _Imports) -> set[str]:
         names.add(name)
         return True
 
-    # Repeat until stable, so `self.db = db` after `db: Session` is found in any order.
     changed = True
     while changed:
         changed = False
@@ -301,10 +289,6 @@ def find_db_operations(source: str) -> tuple[list[int], list[int]]:
         )
         if not is_operation:
             continue
-        # A trailing marker exempts the call whose name is on its line, so a
-        # marker on a nested call does not exempt the call around it. A marker
-        # on a comment line above a statement exempts the whole statement; the
-        # formatter does not move that one.
         marker_lines = [func.end_lineno or call.lineno]
         above = statement.lineno - 1
         if above >= 1 and lines[above - 1].lstrip().startswith("#"):
@@ -407,7 +391,6 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     given = {_relative(path) for path in args.paths}
-    # An edit to the baseline is checked against every file it records.
     baseline_given = BASELINE_PATH.relative_to(_REPO_ROOT).as_posix() in given
     full_scan = args.write_baseline or not given or baseline_given
     if full_scan:
@@ -431,11 +414,9 @@ def main(argv: list[str] | None = None) -> int:
 
     has_baseline = BASELINE_PATH.is_file()
     baseline = read_baseline(BASELINE_PATH) if has_baseline else {}
-    # The FOSS mirror has no backend/ee. Its baseline entries stay as they are.
     not_checked_out = {
         path: count for path, count in baseline.items() if not _in_checkout(path)
     }
-    # pre-commit does not pass deleted files, so only a full scan reports them.
     existing = [
         path
         for path in baseline
@@ -448,7 +429,6 @@ def main(argv: list[str] | None = None) -> int:
             print(f"`# {ALLOW_MARKER}` needs a reason after it:")
             print("\n".join(f"  {entry}" for entry in no_reason))
             return 1
-        # Regeneration lowers counts. A rise needs a marker or an edit by hand.
         if risen and has_baseline:
             print("The baseline can only go down. These files have new operations:")
             print("\n".join(f"  {entry}" for entry in risen))

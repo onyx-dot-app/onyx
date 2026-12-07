@@ -78,10 +78,6 @@ func (c *Client) ResumeChatStream(ctx context.Context, sessionID string, streamI
 	})
 }
 
-// stream delivers the events of one streaming response. Cancelling ctx stops
-// knownStream, or the response that the server reports. A resume response
-// that is 404 delivers only a StreamUnavailableEvent, and a resume response
-// delivers events only in complete batches.
 func (c *Client) stream(
 	ctx context.Context,
 	sessionID string,
@@ -93,14 +89,12 @@ func (c *Client) stream(
 
 	go func() {
 		defer close(ch)
-		// Keep delivery alive until acknowledgement when cancellation races admission.
 		streamCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 		defer cancel()
 		done := make(chan struct{})
 		cancellationDone := make(chan struct{})
 		defer func() {
 			close(done)
-			// The one-shot CLI can exit as soon as its event channel closes.
 			<-cancellationDone
 		}()
 		type identity struct {
@@ -131,7 +125,6 @@ func (c *Client) stream(
 			case id := <-acknowledged:
 				stopAcknowledged(id)
 			case <-done:
-				// Delivery may close with an acknowledged cancellation still queued.
 				select {
 				case id := <-acknowledged:
 					stopAcknowledged(id)
@@ -142,8 +135,6 @@ func (c *Client) stream(
 			cancel()
 		}()
 
-		// A dead connection fails after streamIdleTimeout without data, however
-		// long the turn itself runs.
 		requestCtx, cancelRequest := context.WithCancelCause(streamCtx)
 		defer cancelRequest(nil)
 		idle := time.AfterFunc(c.streamIdleTimeout, func() { cancelRequest(errStreamIdle) })
@@ -160,13 +151,11 @@ func (c *Client) stream(
 			return
 		}
 
-		// The idle timer keeps running until the scanner loop, so it also bounds
-		// the read of an error body.
 		resp, err := c.streamHTTPClient.Do(req)
 		if err != nil {
 			idle.Stop()
 			if ctx.Err() != nil {
-				return // cancelled
+				return
 			}
 			if errors.Is(context.Cause(requestCtx), errStreamIdle) {
 				ch <- idleError
@@ -212,7 +201,6 @@ func (c *Client) stream(
 		deliver := func(event models.StreamEvent) {
 			switch event.(type) {
 			case models.SessionCreatedEvent, models.MessageIDEvent:
-				// The caller needs these IDs to settle and continue a cancelled turn.
 				select {
 				case ch <- event:
 					return
@@ -226,7 +214,6 @@ func (c *Client) stream(
 				select {
 				case ch <- event:
 				case <-ctx.Done():
-					// Continue reading for acknowledgement; the cancellation worker is bounded.
 				}
 			}
 		}
@@ -235,7 +222,6 @@ func (c *Client) stream(
 		scanner := bufio.NewScanner(resp.Body)
 		scanner.Buffer(make([]byte, 0, 1024*1024), 1024*1024)
 		for {
-			// Only time spent waiting on the server counts toward the idle limit.
 			idle.Reset(c.streamIdleTimeout)
 			scanned := scanner.Scan()
 			idle.Stop()
@@ -250,7 +236,6 @@ func (c *Client) stream(
 			case models.MessageIDEvent:
 				acknowledgedStream = e.ReservedAgentMessageID
 			case models.StreamCursorEvent:
-				// A replay from a cursor has no message ID line.
 				acknowledgedStream = e.StreamID
 			}
 			if acknowledgedStream != 0 && sessionID != "" {
@@ -263,7 +248,6 @@ func (c *Client) stream(
 				continue
 			}
 			if resume {
-				// A batch that the stream cuts before its cursor replays again.
 				if _, isCursor := event.(models.StreamCursorEvent); !isCursor {
 					batch = append(batch, event)
 					continue

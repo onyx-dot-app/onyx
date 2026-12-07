@@ -24,14 +24,9 @@ import {
 } from "react";
 import { Content } from "@opal/layouts";
 import { useOpalStrings } from "@opal/strings";
-// Imported from their own files: these indexes pull in @opal/layouts.
 import { PageLoader } from "@opal/loaders/page-loader/components";
 import { ErrorState } from "@opal/layouts/states/components";
 import { toPlainString } from "@opal/components/text/InlineMarkdown";
-
-// ---------------------------------------------------------------------------
-// Root
-// ---------------------------------------------------------------------------
 
 const widthClasses: Record<
   Extract<SizeVariants, "sm" | "md" | "lg" | "xl" | "full">,
@@ -104,14 +99,11 @@ function SettingsRoot({
   narrowGutters = false,
   ...props
 }: SettingsRootProps) {
-  // The header reports its title here, so the body's error state can name
-  // the page.
   const [pageTitle, setPageTitle] = useState("");
   return (
     <SettingsPageContext.Provider
       value={{ animateEnter, loading, error, pageTitle, setPageTitle }}
     >
-      {/* Both gutters stay reserved, so the centered page does not shift when content grows a scrollbar. */}
       <div
         id="page-wrapper-scroll-container"
         className="w-full h-full flex flex-col items-center overflow-y-auto [scrollbar-gutter:stable_both-edges]"
@@ -129,10 +121,6 @@ function SettingsRoot({
     </SettingsPageContext.Provider>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Header
-// ---------------------------------------------------------------------------
 
 export interface SettingsHeaderProps {
   icon?: IconFunctionComponent;
@@ -193,7 +181,6 @@ function SettingsHeader({
   const [showShadow, setShowShadow] = useState(false);
   const { setPageTitle } = useContext(SettingsPageContext);
   const titleText = toPlainString(title);
-  // Before paint, so an error state on mount already has the page name.
   useLayoutEffect(() => {
     setPageTitle(titleText);
   }, [setPageTitle, titleText]);
@@ -235,7 +222,6 @@ function SettingsHeader({
     return () => scrollContainer.removeEventListener("scroll", handleScroll);
   }, [isSticky]);
 
-  // Sticky content in the body (e.g. a side panel) reads these to pin under the header and fit the visible height.
   useEffect(() => {
     const header = headerRef.current;
     const scrollContainer = document.getElementById(
@@ -328,7 +314,6 @@ function SettingsHeader({
         <Spacer rem={0.5} />
       )}
 
-      {/* No fade: an opacity transition here makes Chrome paint stale page content in this band. */}
       {isSticky && (
         <div
           className={cn(
@@ -344,10 +329,6 @@ function SettingsHeader({
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Body
-// ---------------------------------------------------------------------------
 
 type SettingsBodyProps = WithoutStyles<HtmlHTMLAttributes<HTMLDivElement>> & {
   /** Space between sections, as a spacing step (`N / 4` rem). @default 8 */
@@ -385,17 +366,12 @@ function SettingsBody({
       {content}
     </div>
   );
-  // Only the content animates in; the error and loading states do not.
   return animateEnter && !error && !loading ? (
     <Presence>{body}</Presence>
   ) : (
     body
   );
 }
-
-// ---------------------------------------------------------------------------
-// Loading
-// ---------------------------------------------------------------------------
 
 type SettingsLoadingProps = Pick<
   SettingsHeaderProps,
@@ -420,10 +396,6 @@ function SettingsLoading({
     </SettingsRoot>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Exports
-// ---------------------------------------------------------------------------
 
 export {
   SettingsRoot as Root,

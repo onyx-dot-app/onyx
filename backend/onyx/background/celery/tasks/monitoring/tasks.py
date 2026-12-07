@@ -47,8 +47,8 @@ from onyx.utils.platform_utils import is_running_in_container, is_running_in_kub
 from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
 from shared_configs.configs import MULTI_TENANT
 
-_MONITORING_SOFT_TIME_LIMIT = 60 * 5  # 5 minutes
-_MONITORING_TIME_LIMIT = _MONITORING_SOFT_TIME_LIMIT + 60  # 6 minutes
+_MONITORING_SOFT_TIME_LIMIT = 60 * 5
+_MONITORING_TIME_LIMIT = _MONITORING_SOFT_TIME_LIMIT + 60
 
 
 @shared_task(
@@ -76,7 +76,6 @@ def cloud_check_alembic() -> bool | None:
         timeout=CELERY_GENERIC_BEAT_LOCK_TIMEOUT,
     )
 
-    # these tasks should never overlap
     if not lock_beat.acquire(blocking=False):
         return None
 
@@ -89,7 +88,6 @@ def cloud_check_alembic() -> bool | None:
     tenant_ids: list[str] | list[None] = []
 
     try:
-        # map tenant_id to revision (or ALEMBIC_NULL_REVISION if the query fails)
         tenant_ids = get_all_tenant_ids()
         for tenant_id in tenant_ids:
             current_time = time.monotonic()
@@ -125,16 +123,13 @@ def cloud_check_alembic() -> bool | None:
                     task_logger.error(f"Tenant {tenant_id} has no revision!")
                     tenant_to_revision[tenant_id] = ALEMBIC_NULL_REVISION
 
-        # get the total count of each revision
         for v in tenant_to_revision.values():
             revision_counts[v] = revision_counts.get(v, 0) + 1
 
-        # error if any null revision tenants are found
         if ALEMBIC_NULL_REVISION in revision_counts:
             num_null_revisions = revision_counts[ALEMBIC_NULL_REVISION]
             raise ValueError(f"No revision was found for {num_null_revisions} tenants!")
 
-        # get the revision with the most counts
         sorted_revision_counts = sorted(
             revision_counts.items(), key=lambda item: item[1], reverse=True
         )
@@ -146,7 +141,6 @@ def cloud_check_alembic() -> bool | None:
 
         top_revision, _ = sorted_revision_counts[0]
 
-        # build a list of out of date tenants
         for k, v in tenant_to_revision.items():
             if v == top_revision:
                 continue
@@ -331,7 +325,6 @@ def _report_queue_depths(r_celery: Redis) -> None:
             depth: int = celery_get_queue_length(queue, r_celery)
             emit_telemetry("queue", {"queue": queue, "depth": depth, "shared": True})
     except Exception:
-        # Telemetry never fails the queue monitor.
         pass
 
 
@@ -363,24 +356,18 @@ def monitor_process_memory(self: Task, *, tenant_id: str) -> None:  # noqa: ARG0
     memory usage statistics. This is useful for monitoring memory consumption
     over time and identifying potential memory leaks.
     """
-    # don't run this task in multi-tenant mode, have other, better means of monitoring
     if MULTI_TENANT:
         return
 
-    # Skip memory monitoring if not in container
     if not is_running_in_container():
         return
 
-    # In k8s each worker runs in its own pod with an isolated pid namespace,
-    # so psutil.process_iter() only sees the local worker.
     if is_running_in_kubernetes():
         return
 
     try:
-        # Get all supervisor-managed processes
         supervisor_processes: dict[int, str] = {}
 
-        # Map cmd line elements to more readable process names
         process_type_mapping = {
             "--hostname=primary": "primary",
             "--hostname=light": "light",
@@ -391,13 +378,11 @@ def monitor_process_memory(self: Task, *, tenant_id: str) -> None:  # noqa: ARG0
             "slack/listener.py": "slack",
         }
 
-        # Find all python processes that are likely celery workers
         for proc in psutil.process_iter():
             cmdline = _get_cmdline_for_process(proc)
             if not cmdline:
                 continue
 
-            # Match supervisor-managed processes
             for process_name, process_type in process_type_mapping.items():
                 if process_name in cmdline:
                     if process_type in supervisor_processes.values():
@@ -414,12 +399,10 @@ def monitor_process_memory(self: Task, *, tenant_id: str) -> None:  # noqa: ARG0
                 f"Missing processes: {set(process_type_mapping.keys()).symmetric_difference(supervisor_processes.values())}"
             )
 
-        # Log memory usage for each process
         for pid, process_type in supervisor_processes.items():
             try:
                 emit_process_memory(pid, process_type, {})
             except psutil.NoSuchProcess:
-                # Process may have terminated since we obtained the list
                 continue
             except Exception as e:
                 task_logger.exception(f"Error monitoring process {pid}: {str(e)}")
@@ -447,7 +430,7 @@ def cloud_monitor_celery_pidbox(
 
     num_deleted = 0
 
-    MAX_PIDBOX_IDLE = 24 * 3600  # 1 day in seconds
+    MAX_PIDBOX_IDLE = 24 * 3600
     r_celery = celery_get_broker_client(self.app)
     for key in r_celery.scan_iter("*.reply.celery.pidbox"):
         key_bytes = cast(bytes, key)
@@ -469,9 +452,6 @@ def cloud_monitor_celery_pidbox(
         )
         num_deleted += 1
 
-    # Enable later in case we want some aggregate metrics
-    # task_logger.info(f"Deleted idle pidbox: pidbox={key_str}")
-
 
 """OpenSearch resource health"""
 
@@ -484,7 +464,6 @@ def cloud_monitor_celery_pidbox(
 def monitor_opensearch_resources(*, tenant_id: str | None = None) -> None:  # noqa: ARG001
     refresh_resource_health()
     try:
-        # EE: tells full admins about critical cluster issues.
         fetch_ee_implementation_or_noop(
             "onyx.utils.opensearch_notifications", "notify_admins_of_cluster_issues"
         )()

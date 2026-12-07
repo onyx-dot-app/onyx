@@ -1,8 +1,6 @@
 import { parseErrorDetail } from "@/lib/fetcher";
 import { Settings } from "@/lib/settings/types";
 
-// The endpoint merges only the fields sent, so a partial patch leaves the
-// rest of the stored settings untouched.
 export async function updateAdminSettings(
   settings: Partial<Settings>
 ): Promise<void> {

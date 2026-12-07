@@ -43,7 +43,6 @@ test("a built-in skill alone still leads to the installed view", async () => {
   });
   render(<CustomizeSidebarContent />);
 
-  // The sidebar leaves built-ins out, so View all is the way to them.
   expect(
     await screen.findByRole("link", { name: /View all \(1\)/ })
   ).toHaveAttribute("href", "/app/customize/skills/installed");

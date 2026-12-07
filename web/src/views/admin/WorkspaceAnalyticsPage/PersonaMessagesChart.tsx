@@ -122,8 +122,6 @@ export function PersonaMessagesChart({ timeRange }: PersonaMessagesChartProps) {
       description={t("agentChart.description")}
       timeRange={timeRange}
       state={
-        // The picker is only usable once the agent list resolves, so its
-        // loading and error states outrank the "pick an agent" prompt.
         selectedPersonaId === undefined && !agentsLoading && !agentsError
           ? { status: "empty", message: t("agentChart.selectPrompt") }
           : resolveChartState({

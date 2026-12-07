@@ -46,8 +46,6 @@ export function useQueuedMessageNavigation({
   const [selectedId, setHighlightedId] = useState<QueuedItem["id"] | null>(
     null
   );
-  // Text in the composer, however it arrived, ends navigation, so its keys
-  // edit and send that text. Clearing the text later does not restore it.
   if (!inputIsEmpty && selectedId !== null) {
     setHighlightedId(null);
   }
@@ -59,7 +57,6 @@ export function useQueuedMessageNavigation({
 
   const handleKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>): boolean => {
-      // Navigation mode: keys act on the highlighted queued message.
       if (highlightedId !== null) {
         if (event.key === "Enter") {
           event.preventDefault();
@@ -81,7 +78,6 @@ export function useQueuedMessageNavigation({
         }
         if (event.key === "Delete" || event.key === "Backspace") {
           event.preventDefault();
-          // Stay in nav mode on a neighbor to prune in a row.
           setHighlightedId(
             (messages[highlightedIndex + 1] ?? messages[highlightedIndex - 1])
               ?.id ?? null
@@ -103,11 +99,9 @@ export function useQueuedMessageNavigation({
         ) {
           return true;
         }
-        // Any other key exits navigation mode and falls through to type.
         setHighlightedId(null);
       }
 
-      // Up arrow on an empty input enters navigation mode.
       const last = messages.at(-1);
       if (event.key === "ArrowUp" && inputIsEmpty && last) {
         event.preventDefault();

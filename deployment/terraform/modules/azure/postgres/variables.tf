@@ -30,9 +30,6 @@ variable "engine_version" {
   default     = "17"
 }
 
-# Azure sizes a flexible server by SKU name rather than by an instance class.
-# The prefix picks the tier: B is burstable, GP is general purpose, MO is
-# memory optimised.
 variable "sku_name" {
   type        = string
   description = "Flexible server SKU, for example \"GP_Standard_D2ds_v5\". B-prefixed SKUs are burstable and cannot run zone-redundant high availability."
@@ -44,9 +41,6 @@ variable "sku_name" {
   }
 }
 
-# Azure allows only a fixed ladder of storage sizes, unlike the arbitrary GiB
-# the AWS module accepts. Picking a value off the ladder fails at apply, so it
-# is rejected here instead.
 variable "storage_gb" {
   type        = number
   description = "Storage size in GiB. Azure allows only these steps, and storage can grow but never shrink."
@@ -68,15 +62,7 @@ variable "storage_tier" {
     error_message = "storage_tier must be one of the tiers Azure offers: P4, P6, P10, P15, P20, P30, P40, P50, P60, P70, P80."
   }
 
-  # Each storage size carries a default tier, and the documented feature is
-  # raising it to buy IOPS without buying capacity. Going below the default is
-  # what Azure refuses, so that is what is checked here. No ceiling is asserted:
-  # which of the higher tiers a given size accepts is not something this module
-  # can state confidently, and rejecting a valid configuration is worse than
-  # letting Azure be the one to refuse an invalid one.
   validation {
-    # try() keeps a tier that is not a tier at all from erroring here; the rule
-    # above is the one that reports that.
     condition = var.storage_tier == null || try(index(
       ["P4", "P6", "P10", "P15", "P20", "P30", "P40", "P50", "P60", "P70", "P80"],
       coalesce(var.storage_tier, "P4"),
@@ -99,8 +85,6 @@ variable "storage_tier" {
   }
 }
 
-# The AWS module takes a storage ceiling; Azure only offers a switch, and grows
-# the volume in steps on its own.
 variable "auto_grow_enabled" {
   type        = bool
   description = "Let Azure grow the storage volume as it fills. There is no ceiling to set, unlike the AWS module's max_storage_gb."
@@ -141,8 +125,6 @@ variable "password" {
     error_message = "password cannot be set when entra_authentication_only is true: the server accepts no password logins and the value would be discarded."
   }
 
-  # The mirror of the rule above. Password logins are on unless the caller turns
-  # them off, and Azure rejects a server created with them on and no password.
   validation {
     condition     = var.password != null || var.entra_authentication_only
     error_message = "password must be set unless entra_authentication_only is true. Azure rejects a server that accepts password logins but has no administrator password."
@@ -171,8 +153,6 @@ variable "entra_authentication_only" {
   }
 }
 
-# Turning off password logins without naming an Entra administrator leaves a
-# server nobody can connect to, so the module creates one.
 variable "entra_administrator_object_id" {
   type        = string
   description = "Object ID of the Entra principal to make database administrator. Required when entra_authentication_only is true, so that somebody can still log in."
@@ -276,11 +256,6 @@ variable "zone" {
   default     = null
 }
 
-# RDS lets a user CREATE EXTENSION for most extensions without preparation.
-# Azure refuses unless the extension is allow-listed on the server first, and
-# the list starts empty -- so Onyx's own migrations fail on a fresh server with
-# "extension pgcrypto is not allow-listed for users in Azure Database for
-# PostgreSQL". These two are what those migrations create.
 variable "allowed_extensions" {
   type        = list(string)
   description = "Extensions users may CREATE on this server, written to the azure.extensions server parameter. Empty leaves the parameter alone, which means no extension can be created at all."
@@ -293,9 +268,6 @@ variable "tags" {
   default     = {}
 }
 
-# --- Alerts ------------------------------------------------------------------
-# Same shape as the AWS modules: the alerts always exist, and stay silent until
-# a caller supplies somewhere to send them.
 
 variable "action_group_ids" {
   type        = list(string)
@@ -314,8 +286,6 @@ variable "cpu_alarm_threshold" {
   }
 }
 
-# Azure reports memory and storage as percentages used, where the AWS module
-# alarms on bytes free. The thresholds are therefore inverted, not translated.
 variable "memory_alarm_threshold" {
   type        = number
   description = "memory_percent threshold. The AWS module alarms on free bytes; Azure publishes percent used."

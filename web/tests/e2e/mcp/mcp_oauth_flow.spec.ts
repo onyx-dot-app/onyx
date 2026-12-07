@@ -22,8 +22,6 @@ import {
   qualifiedMcpToolName,
 } from "@tests/e2e/mcp/mcpToolInvocation";
 
-// Resolved lazily: Playwright loads every spec for every project, and jobs
-// without the OAuth env never run this spec.
 let _oauthConfig: McpOAuthConfig | null = null;
 function oauthConfig(): McpOAuthConfig {
   return (_oauthConfig ??= getMcpOAuthConfig());
@@ -33,8 +31,6 @@ const MCP_OAUTH_FLOW_TEST_TIMEOUT_MS = Number(
   process.env.MCP_OAUTH_TEST_TIMEOUT_MS || 300_000
 );
 const TOOL_NAME = "tool_0";
-// Onyx saves only https OAuth endpoints. The local mock issuer is http and
-// supports dynamic client registration, so only a real issuer gets a client.
 function manualOAuthClient(): {
   clientId: string;
   clientSecret: string;
@@ -104,7 +100,6 @@ test.describe("MCP OAuth flows", () => {
         `Playwright Curator ${Date.now()}-${suffix}`,
         [record.id]
       );
-      // The manager edge gives scoped manage:actions.
       await adminClient.setGroupManager(groupId, record.id);
       curators.push({ email, password, groupId });
     }
@@ -153,7 +148,6 @@ test.describe("MCP OAuth flows", () => {
 
     const adminClient = new OnyxApiClient(page.request);
 
-    // MCP actions load after a connection, so the admin connects first.
     const member = new CustomizeIntegrationPage(page);
     await member.goto(integrationId);
     await member.expectInstalled(serverName, false);
@@ -163,7 +157,6 @@ test.describe("MCP OAuth flows", () => {
     await member.expectInstalled(serverName, true);
 
     await adminClient.refreshIntegrationActions(integrationId);
-    // These tests cover OAuth and invocation, not approval.
     await adminClient.setIntegrationActionPolicies(integrationId, {
       [TOOL_NAME]: "allow",
     });

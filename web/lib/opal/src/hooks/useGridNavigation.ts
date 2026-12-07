@@ -66,8 +66,6 @@ function itemInDirection(
 ): HTMLElement | null {
   const origin = from.getBoundingClientRect();
 
-  // Left and right read positions too, not list order, so a right-to-left
-  // layout moves the way the arrow points.
   if (direction === "left" || direction === "right") {
     const toLeft = direction === "left";
     return (
@@ -138,11 +136,8 @@ function itemInDirection(
 export default function useGridNavigation(
   options: UseGridNavigationOptions
 ): UseGridNavigationReturn {
-  // State rather than a ref object, so mounting the container re-runs the
-  // effect that binds it.
   const [container, setContainer] = useState<HTMLElement | null>(null);
 
-  // The latest options, so inline callbacks do not rebind the listener.
   const optionsRef = useRef(options);
   useEffect(() => {
     optionsRef.current = options;

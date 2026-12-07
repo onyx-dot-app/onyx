@@ -2,9 +2,9 @@ from typing import Any, Dict
 
 import requests
 
-API_SERVER_URL = "http://localhost:3000"  # Adjust this to your Onyx server URL
+API_SERVER_URL = "http://localhost:3000"
 HEADERS = {"Content-Type": "application/json"}
-API_KEY = "onyx-api-key"  # API key here, if auth is enabled
+API_KEY = "onyx-api-key"
 
 
 def create_connector(
@@ -80,7 +80,6 @@ def create_cc_pair(
 
 
 def main() -> None:
-    # Create a Web connector
     web_connector = create_connector(
         name="Example Web Connector",
         source="web",
@@ -92,16 +91,14 @@ def main() -> None:
     )
     print(f"Created Web Connector: {web_connector}")
 
-    # Create a credential for the Web connector
     web_credential = create_credential(
         name="Example Web Credential",
         source="web",
-        credential_json={},  # Web connectors typically don't need credentials
+        credential_json={},
         is_public=True,
     )
     print(f"Created Web Credential: {web_credential}")
 
-    # Create CC pair for Web connector
     web_cc_pair = create_cc_pair(
         connector_id=web_connector["id"],
         credential_id=web_credential["id"],
@@ -110,7 +107,6 @@ def main() -> None:
     )
     print(f"Created Web CC Pair: {web_cc_pair}")
 
-    # Create a GitHub connector
     github_connector = create_connector(
         name="Example GitHub Connector",
         source="github",
@@ -124,7 +120,6 @@ def main() -> None:
     )
     print(f"Created GitHub Connector: {github_connector}")
 
-    # Create a credential for the GitHub connector
     github_credential = create_credential(
         name="Example GitHub Credential",
         source="github",
@@ -133,7 +128,6 @@ def main() -> None:
     )
     print(f"Created GitHub Credential: {github_credential}")
 
-    # Create CC pair for GitHub connector
     github_cc_pair = create_cc_pair(
         connector_id=github_connector["id"],
         credential_id=github_credential["id"],

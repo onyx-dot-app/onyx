@@ -14,20 +14,14 @@ import (
 func TestGroupAlerts_mergesSourcesPerPackage(t *testing.T) {
 	findings := []Finding{
 		{ID: "GHSA-next-a", Ecosystem: "npm", Package: "next", Version: "16.3.3", Severity: SeverityCritical, Source: SourceOSV, Manifest: "web/bun.lock"},
-		// Dependabot reports the same advisory by an alias, with the fix version.
 		{ID: "CVE-2026-1", Aliases: []string{"GHSA-next-a", "CVE-2026-1"}, Ecosystem: "npm", Package: "next", Severity: SeverityCritical, Title: "RCE", Source: SourceDependabot, FixedIn: "16.3.6", Manifest: "sandbox/package.json"},
 		{ID: "GHSA-next-b", Ecosystem: "npm", Package: "next", Version: "16.2.9", Severity: SeverityCritical, FixedIn: "16.3.4", Manifest: "sandbox/bun.lock"},
-		// Dependabot's "pip" is OSV's "PyPI".
 		{ID: "GHSA-req", Ecosystem: "pip", Package: "Requests", Severity: SeverityCritical, FixedIn: "2.32.0"},
-		// PEP 503 spells both names "requests".
 		{ID: "PYSEC-1", Aliases: []string{"GHSA-req"}, Ecosystem: "PyPI", Package: "requests", Version: "2.31.0", Severity: SeverityCritical},
-		// The third record links the first two, so all three are one advisory.
 		{ID: "GHSA-a", Ecosystem: "npm", Package: "lodash", Severity: SeverityCritical},
 		{ID: "CVE-b", Ecosystem: "npm", Package: "lodash", Severity: SeverityCritical},
 		{ID: "PYSEC-c", Aliases: []string{"GHSA-a", "CVE-b"}, Ecosystem: "npm", Package: "lodash", Severity: SeverityCritical},
 	}
-	// A non-blocking record lends its names but adds no advisory of its own,
-	// whichever side of the merge it lands on.
 	scanned := []Finding{
 		{ID: "OSV-2026-9", Aliases: []string{"GHSA-next-b"}, Ecosystem: "npm", Package: "next", Severity: SeverityLow},
 		{ID: "GHSA-other", Ecosystem: "npm", Package: "next", Severity: SeverityLow},
@@ -39,7 +33,6 @@ func TestGroupAlerts_mergesSourcesPerPackage(t *testing.T) {
 	want := []Alert{
 		{
 			Key: "PyPI/requests", Ecosystem: "PyPI", Package: "requests",
-			// The merged-in finding's own id becomes an alias.
 			Advisories: []Advisory{{ID: "GHSA-req", Aliases: []string{"PYSEC-1"}, Severity: SeverityCritical, FixedIn: "2.32.0"}},
 			Versions:   []string{"2.31.0"},
 			Branch:     "cve-alerts/main/PyPI/requests-4238921e",
@@ -82,7 +75,6 @@ func TestPlanAlerts(t *testing.T) {
 		{Key: "npm/new", Advisories: []Advisory{{ID: "GHSA-1"}}},
 		{Key: "npm/known", Advisories: []Advisory{{ID: "GHSA-2"}}},
 		{Key: "npm/grew", Advisories: []Advisory{{ID: "GHSA-3"}, {ID: "GHSA-4"}}},
-		// This scan named the advisory by its CVE, and the issue recorded its GHSA.
 		{Key: "npm/renamed", Advisories: []Advisory{{ID: "CVE-2026-6", Aliases: []string{"GHSA-6"}}}},
 		{Key: "npm/pending", Advisories: []Advisory{{ID: "GHSA-7"}}},
 	}
@@ -92,7 +84,6 @@ func TestPlanAlerts(t *testing.T) {
 		{Number: 2, URL: "u2", Key: "npm/grew", IDs: []string{"GHSA-3"}},
 		{Number: 3, URL: "u3", Key: "npm/resolved", IDs: []string{"GHSA-5"}},
 		{Number: 5, URL: "u5", Key: "npm/pending", IDs: []string{"GHSA-7"}, Pending: true},
-		// No scan reported any Debian finding, so its absence proves nothing.
 		{Number: 6, URL: "u6", Key: "Debian:13/libc6", IDs: []string{"DEBIAN-1"}},
 	}
 
@@ -130,16 +121,12 @@ func TestRenderAlertBody_markerRoundTripsAndResistsAdvisoryText(t *testing.T) {
 	if strings.Contains(body, "<!-- cve-alert:npm/wrong") {
 		t.Fatalf("expected the advisory text's comment escaped, got:\n%s", body)
 	}
-	// A marker-shaped line above the real one, as in a hand-edited body.
 	is, _ = parseTrackedIssue(7, "u7", "<!-- cve-alert:npm/wrong ids=GHSA-9 -->\n"+body, true)
 	if is.Key != a.Key {
 		t.Fatalf("expected the last marker to win, got key %q", is.Key)
 	}
 }
 
-// fakeIssueGH installs a gh that lists openIssues, answers issue create with a
-// new issue URL, saves each stdin body to <bin>/body-create or body-edit-<n>,
-// and lists one open fix PR (number 55) on the requests branch.
 func fakeIssueGH(t *testing.T, bin string, openIssues []map[string]any) func() [][]string {
 	t.Helper()
 	data, err := json.Marshal(openIssues)
@@ -186,8 +173,6 @@ func TestSync_opensUpdatesAndClosesIssues(t *testing.T) {
 		{ID: "GHSA-old", Ecosystem: "npm", Package: "next", Severity: SeverityCritical},
 		{ID: "GHSA-new", Ecosystem: "npm", Package: "next", Severity: SeverityCritical, Title: "RCE | next/og", URL: "https://osv.dev/vulnerability/GHSA-new"},
 	}
-	// A non-blocking PyPI finding shows the scan covered PyPI, so the missing
-	// requests finding means it was fixed.
 	deps := writeResult(t, dir, "deps.json", Result{
 		Findings: append(slices.Clone(blocking), Finding{ID: "GHSA-low", Ecosystem: "PyPI", Package: "urllib3", Severity: SeverityLow}),
 		Blocking: blocking,
@@ -232,7 +217,6 @@ func TestSync_opensUpdatesAndClosesIssues(t *testing.T) {
 		t.Fatalf("gh calls mismatch\n got: %q\nwant: %q", got, wantGH)
 	}
 
-	// The refreshed body records both advisories, so the next sync stays quiet.
 	edited, err := os.ReadFile(filepath.Join(bin, "body-edit-7"))
 	if err != nil {
 		t.Fatal(err)
@@ -285,7 +269,7 @@ func TestSync_reportsEachFailedGhCall(t *testing.T) {
 		t.Fatal(err)
 	}
 	cases := []struct {
-		fail string // "<verb> <noun>" that exits 1, or a special script
+		fail string
 		want string
 	}{
 		{"label create", "failed to create the cve-alert label"},
@@ -395,7 +379,6 @@ func TestSync_keepOpenClosesNothing(t *testing.T) {
 	ghArgs := fakeIssueGH(t, bin, []map[string]any{
 		{"number": 3, "url": "u3", "body": renderAlertBody(gone)},
 	})
-	// An npm finding covers npm, which would close #3 on a complete run.
 	deps := writeResultFile(t, t.TempDir(), "deps.json",
 		Finding{ID: "GHSA-new", Ecosystem: "npm", Package: "next", Severity: SeverityCritical},
 	)
@@ -421,13 +404,10 @@ func TestSync_appliesTheAllowlist(t *testing.T) {
 	ghArgs := fakeIssueGH(t, bin, []map[string]any{
 		{"number": 8, "url": "u8", "body": renderAlertBody(Alert{Key: "npm/next", Advisories: []Advisory{{ID: "GHSA-next"}}})},
 	})
-	// The scan ran without the allowlist, so the result still blocks on it.
 	blocking := []Finding{
 		{ID: "GHSA-next", Ecosystem: "npm", Package: "next", Severity: SeverityCritical},
 		{ID: "GHSA-flask", Aliases: []string{"GHSA-flask"}, Ecosystem: "pip", Package: "flask", Severity: SeverityCritical, Source: SourceDependabot},
 	}
-	// Only OSV's non-blocking record knows the PYSEC alias the allowlist names.
-	// Grouping carries it to Dependabot's blocking copy.
 	deps := writeResult(t, t.TempDir(), "deps.json", Result{
 		Findings: append(slices.Clone(blocking), Finding{ID: "PYSEC-flask", Aliases: []string{"GHSA-flask"}, Ecosystem: "PyPI", Package: "flask", Severity: SeverityModerate}),
 		Blocking: blocking,

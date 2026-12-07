@@ -139,7 +139,6 @@ def sandbox(
     monkeypatch.setattr(process_message, "sandbox_tools_available", lambda: True)
     monkeypatch.setattr(process_message, "sandbox_tools_configured", lambda: True)
     monkeypatch.setattr(file_copies, "RETRY_PAUSE_SECONDS", 0.0)
-    # The fake VM and the database share the host's clock.
     monkeypatch.setattr(file_copies, "SEARCH_COPY_CLOCK_SKEW", timedelta(0))
     return instance
 
@@ -212,7 +211,6 @@ class ConnectorFile:
     document_id: str
     title: str
     data: bytes
-    # The file record's last write.
     updated_at: datetime
 
     def result(self) -> MockInternalSearchResult:
@@ -297,7 +295,6 @@ def internal() -> Iterator[SearchPipelineController]:
     """Internal search with mocked results whose chunks keep their files."""
     with (
         use_mock_search_pipeline([SOURCE]) as controller,
-        # The mocked pipeline has no index rows; keep the chunk's file.
         patch(
             "onyx.tools.tool_implementations.search.search_tool.populate_file_ids_on_sections"
         ),
@@ -330,7 +327,6 @@ def _key(ref: HarnessSandboxRef, path: str) -> tuple[str, str, str]:
 
 
 def _session_files(node: RunningFakeAgent, ref: HarnessSandboxRef) -> dict[str, bytes]:
-    # The agent's handlers change `files` on their threads.
     with node.agent.lock:
         files = dict(node.agent.files)
     return {
@@ -395,7 +391,6 @@ def test_a_file_is_copied_once_for_each_chat(
     tool_ids = [_search_tool_id(db_session)]
     ref = chat.ref(db_session)
 
-    # Two searches of one turn.
     llm = ChatLLM([_search("first"), _search("second"), Delta(content="Done.")])
     chat.send(llm, tool_ids=tool_ids)
     [first] = _results(llm, "first")
@@ -407,7 +402,6 @@ def test_a_file_is_copied_once_for_each_chat(
     _wait_until(idle)
     assert node.agent.write_paths.count(path) == 1
 
-    # A later turn finds the file in place, and writes it no more.
     llm = ChatLLM([_search("again"), Delta(content="Done.")])
     chat.send(llm, tool_ids=tool_ids)
     assert [result.file_name for result in _results(llm, "again")] == [path]
@@ -415,7 +409,6 @@ def test_a_file_is_copied_once_for_each_chat(
     assert node.agent.write_paths.count(path) == 1
     assert _search_files(node, ref) == {path: file.data}
 
-    # Another chat copies its own.
     other = _new_chat(db_session, user, monkeypatch, chat_ids)
     llm = ChatLLM([_search("other"), Delta(content="Done.")])
     other.send(llm, tool_ids=tool_ids)
@@ -445,7 +438,6 @@ def test_a_file_whose_content_changed_at_the_same_size_is_copied_again(
     _wait_until(lambda: _search_files(node, ref) == {path: file.data})
     _wait_until(idle)
 
-    # A connector indexes new content under the same file ID and size.
     edited = b"west,99\n"
     assert len(edited) == len(file.data)
     get_default_file_store().save_file(
@@ -460,13 +452,11 @@ def test_a_file_whose_content_changed_at_the_same_size_is_copied_again(
     _wait_until(idle)
     assert node.agent.write_paths.count(path) == 2
 
-    # An unchanged file stays in place.
     chat.send(ChatLLM([_search("same"), Delta(content="Done.")]), tool_ids=tool_ids)
     _wait_until(idle)
     assert node.agent.write_paths.count(path) == 2
     assert _search_files(node, ref) == {path: edited}
 
-    # A copy within the clock skew of the record's last write is copied again.
     monkeypatch.setattr(file_copies, "SEARCH_COPY_CLOCK_SKEW", timedelta(hours=1))
     chat.send(ChatLLM([_search("skew"), Delta(content="Done.")]), tool_ids=tool_ids)
     _wait_until(idle)
@@ -492,7 +482,6 @@ def test_a_file_in_place_gives_its_turn_budget_back(
     _wait_until(lambda: len(_search_files(node, ref)) == 1)
     _wait_until(idle)
 
-    # A turn of one new file finds its first file in place, so a second fits.
     monkeypatch.setattr(file_copies, "MAX_TURN_SEARCH_FILES", 1)
     llm = ChatLLM(
         [_search("again"), _search("added", "added"), Delta(content="Done.")],
@@ -549,7 +538,6 @@ def test_files_over_a_limit_get_no_path(
     small, large, other = make_file(b"123"), make_file(b"12345"), make_file(b"456")
     internal.add_search_results(QUERY, [large.result(), small.result()])
     internal.add_search_results("more", [other.result()])
-    # One file over the limit of one file, then one over the turn's budget.
     monkeypatch.setattr(search_tool, "SEARCH_FILE_MAX_BYTES", 4)
     monkeypatch.setattr(file_copies, "MAX_TURN_SEARCH_FILES", 1)
     llm = ChatLLM([_search("found"), _search("more", "more"), Delta(content="Done.")])
@@ -589,8 +577,6 @@ def test_the_cap_evicts_the_oldest_search_files_but_not_this_turns(
     _wait_until(lambda: kept_path in _search_files(node, ref))
     _wait_until(idle)
 
-    # An older file of an earlier turn; the kept file, still in place, is
-    # older still.
     old_path = "attachments/search/00000000-old.csv"
     node.agent.files[_key(ref, old_path)] = b"older!"
     copied_at = kept.updated_at.timestamp()
@@ -704,7 +690,6 @@ def test_a_search_leaves_the_chat_file_copy_of_its_turn_running(
                 )
             }
         )
-        # The search intake ends while the chat file write still waits.
         _wait_until(pool.intake.idle)
         gate.set()
         _wait_until(pool.idle)
@@ -752,7 +737,6 @@ def test_a_file_without_access_at_copy_time_is_not_copied(
 ) -> None:
     readable, revoked = make_file(b"readable"), make_file(b"revoked")
     internal.add_search_results(QUERY, [readable.result(), revoked.result()])
-    # The index still returns the document; Postgres no longer grants it.
     db_session.execute(
         delete(DocumentByConnectorCredentialPair).where(
             DocumentByConnectorCredentialPair.id == revoked.document_id
@@ -895,10 +879,8 @@ def test_an_earlier_turns_late_search_leaves_the_newer_turn_alone(
         _wait_until(lambda: newer_path in _search_files(node, ref))
         newer.start_call()
         _wait_until(lambda: "attachments/a.txt" in node.agent.write_waiting)
-        # The earlier turn's copy would evict the newer turn's file.
         monkeypatch.setattr(file_copies, "MAX_CHAT_SEARCH_BYTES", 6)
         earlier_path = offer(earlier, make_file(b"late"))
-        # The earlier turn's intake ends while the chat file write still waits.
         _wait_until(pool.intake.idle)
         gate.set()
         _wait_until(pool.idle)
@@ -933,7 +915,6 @@ def test_a_file_with_no_recorded_size_meets_the_limits_by_its_real_size(
     monkeypatch.setattr(file_copies, "SEARCH_FILE_MAX_BYTES", 4)
     llm = _searched(chat, db_session, ("found", QUERY))
 
-    # Unknown sizes get paths; the copy keeps the file within the limit.
     first, second = _results(llm, "found")
     assert first.file_name is not None and second.file_name is not None
     _wait_until(idle)
@@ -1046,12 +1027,10 @@ def test_when_the_turns_files_fill_the_cap_only_what_fits_is_written(
     node.agent.file_times[_key(ref, old_path)] = time.time() - 100
     monkeypatch.setattr(file_copies, "MAX_CHAT_SEARCH_BYTES", 8)
 
-    # No write fits: nothing is deleted for it.
     _searched(chat, db_session, ("large", "large"))
     _wait_until(idle)
     assert _search_files(node, ref) == {old_path: b"old!!!"}
 
-    # One of the two fits: the old file makes room for it alone.
     llm = _searched(chat, db_session, ("found", QUERY))
     fits, _ = _results(llm, "found")
     assert fits.file_name is not None
@@ -1319,7 +1298,6 @@ def test_a_file_offered_while_the_intake_runs_is_copied(
     try:
         first = offer(make_file(b"first"))
         assert listing.wait(15)
-        # The intake took the first file; the second waits for the next one.
         second = offer(make_file(b"second"))
     finally:
         release.set()

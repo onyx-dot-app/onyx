@@ -159,8 +159,6 @@ def to_stored_credential_json(
     try:
         family_credential = codec.to_family(source_json)
     except (KeyError, pydantic.ValidationError) as e:
-        # A KeyError names the missing key only, and family models hide input
-        # values, so no secret reaches the message.
         raise ValueError(f"This is not a valid {source.value} credential: {e}") from e
     _reject_dropped_keys(source, source_json, codec.from_family(family_credential))
     return {
@@ -187,8 +185,6 @@ def _reject_dropped_keys(
         raise ValueError(f"Not {source.value} credential keys: {', '.join(dropped)}.")
 
 
-# The sources that call Microsoft Graph with an app registration. Microsoft
-# limits the calls of each app in a tenant, whatever source makes them.
 MICROSOFT_GRAPH_SOURCES: frozenset[DocumentSource] = frozenset(
     {
         DocumentSource.SHAREPOINT,
@@ -212,8 +208,6 @@ def microsoft_app_identity(
     try:
         credential = codec.to_family(source_json)
     except ValueError:
-        # A validation error can quote the credential's values, so it is
-        # not logged.
         return None
     if not isinstance(credential, MicrosoftCredential):
         return None
@@ -241,8 +235,6 @@ def stored_microsoft_app_identity(
         try:
             credential = MicrosoftCredential.model_validate(family_json)
         except ValueError:
-            # A validation error can quote the credential's values, so it is
-            # not logged.
             return None
         return _app_identity(credential)
     if credential_source is None:

@@ -2,10 +2,6 @@ import { cn, clickOnKeyDown } from "@opal/utils";
 import type { WithoutStyles } from "@opal/types";
 import React from "react";
 
-// ============================================================================
-// TABLE LAYOUTS - For building table-like structures without raw divs
-// ============================================================================
-
 /**
  * TableRow - A horizontal row layout for tables/lists
  *
@@ -30,8 +26,6 @@ function TableRow({ selected, children, onClick, ...rest }: TableRowProps) {
     );
   }
 
-  // Rows hold their own buttons, so a clickable row stays a div with button
-  // semantics rather than a <button> wrapping a <button>.
   return (
     <div
       className={className}

@@ -19,8 +19,6 @@ const (
 // because those paths resolve on the operator's machine, not the client's.
 var RemoteMode bool
 
-// --- auth prompt (bubbletea model) ---
-
 type authState int
 
 const (
@@ -69,7 +67,7 @@ func NewAuthModel(serverURL, initialErr string, validateFunc func(string, string
 func (m AuthModel) Update(msg tea.Msg) (AuthModel, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		m.input.SetWidth(max(msg.Width-14, 20)) // account for prompt width
+		m.input.SetWidth(max(msg.Width-14, 20))
 		return m, nil
 	case tea.KeyPressMsg:
 		switch msg.String() {
@@ -161,8 +159,6 @@ func (m AuthModel) View() tea.View {
 
 	return tea.NewView(b.String())
 }
-
-// --- serve model (wraps auth -> TUI in a single bubbletea program) ---
 
 // ServeModel wraps the auth prompt and the chat TUI into a single
 // bubbletea program for SSH serve sessions.

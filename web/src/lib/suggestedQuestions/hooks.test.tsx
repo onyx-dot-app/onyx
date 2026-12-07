@@ -13,8 +13,6 @@ jest.mock("@/lib/settings/hooks", () => ({
   useSettings: () => ({ is_playground: mockIsPlayground }),
 }));
 
-// The hook remembers each agent's chat open for the whole page load, so each
-// test uses its own agent id.
 let nextAgentId = 100;
 function newAgentId(): number {
   nextAgentId += 1;
@@ -84,7 +82,6 @@ test("the first fetch is a chat open; later ones only read", async () => {
   });
 
   expect(polls(fetchMock)).toEqual(["false", "true"]);
-  // One seed per page load, so the pick does not change between fetches.
   const [open, poll] = urls(fetchMock);
   expect(poll?.searchParams.get("seed")).toBe(open?.searchParams.get("seed"));
 });
@@ -139,7 +136,6 @@ describe("checking again while questions are being prepared", () => {
 
   test("checks every 5 seconds until just after the server's window", () => {
     expect(nextPollDelay(preparing, opened, opened)).toBe(5_000);
-    // The server ends "preparing" at 120 s; one more check sees that.
     expect(nextPollDelay(preparing, opened, opened + 120_000)).toBe(5_000);
     expect(nextPollDelay(preparing, opened, opened + 125_000)).toBe(0);
   });

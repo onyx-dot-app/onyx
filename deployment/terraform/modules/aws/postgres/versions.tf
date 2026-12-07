@@ -3,8 +3,7 @@ terraform {
 
   required_providers {
     aws = {
-      source = "hashicorp/aws"
-      # Widened like s3 so callers still on aws 5.x can consume this module.
+      source  = "hashicorp/aws"
       version = ">= 5.100, < 7.0"
     }
   }

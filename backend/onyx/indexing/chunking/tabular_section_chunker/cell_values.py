@@ -63,7 +63,6 @@ def parse_number(value: str) -> float | None:
     text = value.strip().replace(",", "").removesuffix("%").strip()
     if not text:
         return None
-    # A negative currency amount signs the whole thing: -$5, not $-5.
     sign = ""
     if text[0] in ("+", "-"):
         sign, text = text[0], text[1:].lstrip()
@@ -232,7 +231,6 @@ def _split_name_words(name: str) -> list[str]:
     for part in _NAME_SPLIT_RE.split(name):
         pending = ""
         for piece in _WORD_RE.findall(part):
-            # Glue a lone capital to the next piece, so "MWh" stays whole.
             if len(piece) == 1 and piece.isupper():
                 pending += piece
                 continue
@@ -287,9 +285,6 @@ def _looks_like_data_pair(row: list[str], next_row: list[str]) -> bool:
     numeric_above = [cell for cell, _ in pairs if parse_number(cell) is not None]
     years_above = sum(1 for cell in numeric_above if _YEAR_RE.match(cell))
     years_below = sum(1 for _, below in pairs if _YEAR_RE.match(below))
-    # Several year columns over no years is a heading, as in Region,2023,2024.
-    # One number that happens to fall in that range is just a number, so it
-    # does not get the exemption.
     if (
         len(numeric_above) >= 2
         and years_above == len(numeric_above)

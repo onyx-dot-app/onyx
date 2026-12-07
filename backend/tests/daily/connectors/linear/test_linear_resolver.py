@@ -18,7 +18,6 @@ from tests.utils.secret_names import TestSecret
 
 pytestmark = pytest.mark.secrets(TestSecret.LINEAR_API_KEY)
 
-# One crawl page is enough to find real issue ids, so the test stays fast.
 _SAMPLE_SIZE = 5
 
 
@@ -155,7 +154,6 @@ def test_reindex_out_of_scope_issue_yields_failure(
 ) -> None:
     target = crawled_docs[0]
     assert target.doc_metadata is not None
-    # An issue identifier is "<team key>-<number>".
     target_team_key = str(target.doc_metadata["hierarchy"]["identifier"]).rsplit(
         "-", 1
     )[0]
@@ -212,5 +210,4 @@ def test_reindex_with_permissions_sets_external_access(
         access = doc.external_access
         assert access is not None, f"{doc.id} has no external access"
         assert access.is_public is False
-        # Every issue is readable by its team's members.
         assert access.external_user_group_ids & set(teams), doc.id

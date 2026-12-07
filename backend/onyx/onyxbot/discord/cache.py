@@ -14,7 +14,6 @@ from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 
 logger = setup_logger()
 
-# Bounded so a cluster with many tenants can't exhaust the DB connection pool.
 _REFRESH_MAX_WORKERS = 16
 
 
@@ -32,8 +31,8 @@ class DiscordCacheManager:
     """
 
     def __init__(self) -> None:
-        self._guild_tenants: dict[int, str] = {}  # guild_id -> tenant_id
-        self._api_keys: dict[str, str] = {}  # tenant_id -> api_key
+        self._guild_tenants: dict[int, str] = {}
+        self._api_keys: dict[str, str] = {}
         self._lock = asyncio.Lock()
         self._initialized = False
 
@@ -62,8 +61,6 @@ class DiscordCacheManager:
                     if tenant_id not in gated
                 ]
 
-                # Log failures with tenant_id here; the thread pool only knows the
-                # positional index.
                 def load(tenant_id: str) -> TenantDiscordData | None:
                     try:
                         return self._load_tenant_data(
@@ -73,8 +70,6 @@ class DiscordCacheManager:
                         logger.exception("Failed to refresh tenant %s", tenant_id)
                         return None
 
-                # allow_failures so one tenant can't abort the batch, independent of
-                # load()'s except clause.
                 results: list[TenantDiscordData | None] = await asyncio.to_thread(
                     run_functions_tuples_in_parallel,
                     [(load, (tenant_id,)) for tenant_id in tenant_ids],

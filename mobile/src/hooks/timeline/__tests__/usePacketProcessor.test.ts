@@ -6,7 +6,6 @@ import { usePacketProcessor } from "@/hooks/timeline/usePacketProcessor";
 
 import { makePlacedPacket } from "../../../chat/__tests__/fixtures";
 
-// packet builders (mirror grouping.test.ts)
 const searchStart = (turn: number, tab = 0): Packet =>
   makePlacedPacket(
     { type: "search_tool_start", is_internet_search: false },

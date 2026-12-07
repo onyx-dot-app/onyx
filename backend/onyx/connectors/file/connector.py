@@ -63,10 +63,8 @@ def _create_image_section(
     Returns:
         Tuple of (ImageSection, stored_file_name or None)
     """
-    # Create a unique identifier for the image
     file_id = f"{parent_file_name}_embedded_{idx}" if idx > 0 else parent_file_name
 
-    # Store the image and create a section
     try:
         section, stored_file_name = store_image_and_create_section(
             image_data=image_data,
@@ -104,7 +102,6 @@ def _process_file(
     if metadata is None:
         metadata = {}
 
-    # Get file extension and determine file type
     extension = get_file_ext(file_name)
 
     if not is_indexable_file_type(file_name, None, allow_images=True):
@@ -113,30 +110,24 @@ def _process_file(
         )
         return []
 
-    # If a zip is uploaded with a metadata file, we can process it here
     onyx_metadata, custom_tags = process_onyx_metadata(metadata)
     file_display_name = onyx_metadata.file_display_name or os.path.basename(file_name)
-    # Stable unless the file or its metadata changes, so the hash gate can skip.
     time_updated = onyx_metadata.doc_updated_at or uploaded_at
     primary_owners = onyx_metadata.primary_owners
     secondary_owners = onyx_metadata.secondary_owners
     link = onyx_metadata.link
 
-    # These metadata items are not settable by the user
     source_type = onyx_metadata.source_type or DocumentSource.FILE
 
     doc_id = file_document_id(file_id, onyx_metadata.document_id)
     title = metadata.get("title") or file_display_name
 
-    # 1) If the file itself is an image, handle that scenario quickly
     if extension in OnyxFileExtensions.IMAGE_EXTENSIONS:
-        # Read the image data
         image_data = file.read()
         if not image_data:
             logger.warning("Empty image file: %s", file_name)
             return []
 
-        # Create an ImageSection for the image
         try:
             section, _ = _create_image_section(
                 image_data=image_data,
@@ -165,12 +156,8 @@ def _process_file(
             logger.error("Failed to process image file %s: %s", file_name, e)
             return []
 
-    # 2) Otherwise: text-based approach. Possibly with embedded images.
     file.seek(0)
 
-    # Extract text and images from the file. A skipped spreadsheet is not
-    # parsed: its content is replaced, and xlsx extraction yields no metadata.
-    # CSV/TSV still go through extraction, which reads their ONYX_METADATA.
     extraction_result: ExtractionResult
     if (
         skip_spreadsheet_content
@@ -199,10 +186,8 @@ def _process_file(
             extraction_result.metadata
         )
 
-        # Add file-specific tags
         custom_tags.update(more_custom_tags)
 
-        # File-specific metadata overrides metadata processed so far
         source_type = onyx_metadata.source_type or source_type
         primary_owners = onyx_metadata.primary_owners or primary_owners
         secondary_owners = onyx_metadata.secondary_owners or secondary_owners
@@ -211,7 +196,6 @@ def _process_file(
         title = onyx_metadata.title or onyx_metadata.file_display_name or title
         link = onyx_metadata.link or link
 
-    # Build sections: first the text as a single Section
     sections: list[TextSection | ImageSection | TabularSection] = []
     # TODO(auth-perf): documents indexed before every upload stamped
     # `Document.file_id` still need the JSONB fallback in
@@ -224,7 +208,6 @@ def _process_file(
             )
             return []
 
-        # Produce TabularSections
         lowered_name = file_name.lower()
         if lowered_name.endswith(tuple(OnyxFileExtensions.SPREADSHEET_EXTENSIONS)):
             file.seek(0)
@@ -255,18 +238,15 @@ def _process_file(
             TextSection(link=link, text=extraction_result.text_content.strip())
         )
 
-    # Then any extracted images from docx, PDFs, etc.
     for idx, (img_data, _img_name) in enumerate(
         extraction_result.embedded_images, start=1
     ):
-        # Store each embedded image as a separate file in FileStore
-        # and create a section with the image reference
         try:
             image_section, stored_file_name = _create_image_section(
                 image_data=img_data,
                 parent_file_name=file_id,
                 display_name=f"{title} - image {idx}",
-                media_type="application/octet-stream",  # Default media type for embedded images
+                media_type="application/octet-stream",
                 idx=idx,
             )
             sections.append(image_section)
@@ -320,8 +300,6 @@ class LocalFileConnector(LoadConnector):
         batch_size: int = INDEX_BATCH_SIZE,
     ) -> None:
         self.file_locations = [str(loc) for loc in file_locations]
-        # Not an __init__ parameter, so it stays out of the connector config.
-        # The user file loader sets it to False to keep spreadsheet content.
         self.skip_spreadsheet_content: bool = SKIP_SPREADSHEET_CONTENT
         self.batch_size = batch_size
         self.pdf_pass: str | None = None
@@ -343,7 +321,6 @@ class LocalFileConnector(LoadConnector):
         )
         metadata_uploaded_at = zip_metadata_uploaded_at(self._zip_metadata_file_id)
         if not self._zip_metadata_file_id and self._zip_metadata_deprecated:
-            # Inline metadata has no upload time, so keep the old always-advance date.
             metadata_uploaded_at = datetime.now(timezone.utc)
 
         documents: list[Document | HierarchyNode] = []
@@ -352,7 +329,6 @@ class LocalFileConnector(LoadConnector):
             file_store = get_default_file_store()
             file_record = file_store.read_file_record(file_id=file_id)
             if not file_record:
-                # typically an unsupported extension
                 logger.warning(
                     "No file record found for '%s' in PG; skipping.", file_id
                 )

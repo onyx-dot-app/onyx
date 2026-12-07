@@ -63,7 +63,6 @@ mod delete_user_data {
 
     fn is_link(path: &Path) -> bool {
         use std::os::windows::fs::MetadataExt;
-        // FILE_ATTRIBUTE_REPARSE_POINT
         std::fs::symlink_metadata(path).is_ok_and(|m| m.file_attributes() & 0x400 != 0)
     }
 
@@ -84,7 +83,6 @@ mod delete_user_data {
         assert!(!exists(&roaming.join("sub").join("deep")));
         assert!(is_link(&roaming.join("sub").join("link")));
         assert!(exists(&root.join("target-inner").join("keep.txt")));
-        // A top-level link goes, as a link only.
         assert!(!exists(&root.join("Local").join(APP)));
         assert!(exists(&root.join("target-top").join("keep.txt")));
         std::fs::remove_dir_all(&root).unwrap();

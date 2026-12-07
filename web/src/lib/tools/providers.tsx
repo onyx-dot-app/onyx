@@ -74,11 +74,6 @@ function useToolsPopoverState({
   close,
 }: ToolsPopoverInputs): ToolsPopoverValue {
   const { availableSources, settled } = useAvailableSources();
-  // Source edits materialise and normalize against the configured roster, so
-  // they wait for it to be complete (stale allowed): an edit against a
-  // half-fetched list would freeze a partial selection into the chat. An
-  // agent declaring its own knowledge_sources carries its complete roster
-  // and never waits on the workspace connector fetch.
   const sourcesSettled = settled || agentDeclaresOwnSources(agent);
 
   const effectiveAvailableSources = useMemo<ValidSources[]>(
@@ -129,8 +124,6 @@ function useToolsPopoverState({
     [sourcesSettled, configuredSources, setFilters]
   );
 
-  // Back to the untouched default rather than a frozen full roster, so a
-  // connector added later is on, the same as in a chat never edited.
   const enableAllSources = useCallback(() => {
     if (!sourcesSettled) return;
     setFilters((current) =>

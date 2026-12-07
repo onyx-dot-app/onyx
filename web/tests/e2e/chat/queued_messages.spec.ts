@@ -18,7 +18,6 @@ const pendingTest = test.extend<{
   heldResponse: { sessionId: string; question: string; gateId: string };
 }>({
   providerHeartbeat: [false, { option: true }],
-  // A user per test, so a changed send preference reaches no other test.
   chatPage: async ({ page }, use) => {
     await page.context().clearCookies();
     await loginAsRandomUser(page);
@@ -140,7 +139,6 @@ pendingTest(
     const name = uniqueSkillName("withdrawn");
     const skill = await createSkill(page.request, name, "Withdrawn skill.");
     try {
-      // The composer fetched the user's skills before this one existed.
       await chatPage.reload({ skills: true });
       await expect(chatPage.scrollContainer).toContainText("Working on");
       await chatPage.inputBar.submitPending("Discard this");
@@ -178,7 +176,6 @@ pendingTest(
     const name = uniqueSkillName("held");
     const skill = await createSkill(page.request, name, "Held skill.");
     try {
-      // The composer fetched the user's skills before this one existed.
       await chatPage.reload({ skills: true });
       await expect(chatPage.scrollContainer).toContainText("Working on");
       await chatPage.inputBar.typeText(`Follow up using @${name.slice(0, -1)}`);

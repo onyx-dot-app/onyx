@@ -45,14 +45,11 @@ it("keeps observing the container after the overflow tooltip appears", async () 
 
   render(<GroupsCell groups={groups} user={user} onMutate={() => {}} />);
 
-  // jsdom reports zero widths, so one tag "fits" and the rest overflow. The
-  // "+N" counter marks the end of the measurement phase.
   await waitFor(() => {
     expect(screen.getByText("+1")).toBeInTheDocument();
   });
 
   const observed = observedNodes[observedNodes.length - 1];
   expect(observed).toBeDefined();
-  // A detached node reports no resizes, so the cell would stop re-measuring.
   expect(observed!.isConnected).toBe(true);
 });

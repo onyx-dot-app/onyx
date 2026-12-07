@@ -22,7 +22,6 @@ function renderSheet(
   return { ...props, toJSON: view.toJSON };
 }
 
-// Every `accessible` prop in the rendered tree, outermost first.
 function accessibleFlags(node: unknown): boolean[] {
   if (node == null || typeof node !== "object") return [];
   const element = node as {
@@ -59,13 +58,9 @@ describe("Sheet", () => {
   });
 
   it("keeps its wrappers out of the accessibility tree", () => {
-    // Pressable defaults `accessible` to true, and a view that is an accessibility element hides
-    // its descendants from VoiceOver — the sheet would be read as one blob with Close unreachable.
     const flags = accessibleFlags(renderSheet().toJSON());
 
-    // The two outermost are the scrim and the card.
     expect(flags.slice(0, 2)).toEqual([false, false]);
-    // …and a real control inside them stays reachable.
     expect(screen.getByLabelText("Close")).toBeTruthy();
   });
 

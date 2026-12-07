@@ -73,7 +73,6 @@ pub enum LinkAction {
 pub fn classify(url: &Url, server_origin: &str) -> LinkAction {
     let same_origin = url.origin().ascii_serialization() == server_origin;
     match url.scheme() {
-        // about:srcdoc is the document of an iframe with inline content.
         "about" if matches!(url.path(), "blank" | "srcdoc") => LinkAction::Allow,
         "blob" | "http" | "https" if same_origin => LinkAction::Allow,
         "http" | "https" | "mailto" | "tel" => LinkAction::External,
@@ -171,7 +170,6 @@ fn drop_new_window_item_for_server_links(window: &tauri::WebviewWindow, server_o
                         }
                     }
                 }
-                // The menu still shows.
                 false
             });
     });
@@ -183,7 +181,6 @@ fn drop_new_window_item_for_server_links(window: &tauri::WebviewWindow, server_o
 /// Resolves `path` against the server. Fails if the result is on another
 /// origin: `//host/x` and `/\host/x` are paths that name another host.
 pub fn server_url_join(server_url: &Url, path: &str) -> Result<Url, String> {
-    // Only an absolute path; `//host` and `/\host` would name another host.
     if !path.starts_with('/') || path[1..].starts_with(['/', '\\']) {
         return Err("That link is not on your Onyx server.".into());
     }
@@ -223,7 +220,6 @@ fn close_if_blank(app: &AppHandle, label: &str) {
     }
     let app = app.clone();
     let label = label.to_string();
-    // Not from inside the navigation callback of the window being closed.
     tauri::async_runtime::spawn(async move {
         let handle = app.clone();
         let _ = app.run_on_main_thread(move || {
@@ -451,14 +447,11 @@ fn session_cookie(server: &Url, name: &str, token: &str) -> Result<Cookie<'stati
         .host_str()
         .ok_or_else(|| "server URL has no host".to_string())?
         .to_string();
-    // A domain with no leading dot is a host-only cookie in libsoup and
-    // WebView2, so subdomains do not get the session.
     let mut cookie = Cookie::build((name.to_string(), token.to_string()))
         .domain(host)
         .path("/")
         .http_only(true)
         .same_site(SameSite::Lax);
-    // wry writes `Secure=FALSE` for `secure(false)`, which WebKit reads as secure.
     if server.scheme() == "https" {
         cookie = cookie.secure(true);
     }
@@ -569,9 +562,6 @@ fn forward_menu_keys(window: &tauri::WebviewWindow) {
             if let Some(id) = crate::menu::key_action(key, modifiers) {
                 // SAFETY: as above.
                 unsafe { args.SetHandled(true)? };
-                // After the WebView2 callback returns: an item can build or
-                // close a web view. `run_on_main_thread` runs at once when called
-                // on the main thread, so it is called from another thread.
                 let app = app.clone();
                 tauri::async_runtime::spawn(async move {
                     let handle = app.clone();
@@ -603,8 +593,6 @@ fn hand_over_session(
 ) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     let result = crate::macos_cookies::set_session_cookie(window, server_url, name, token);
-    // WebView2 and WebKitGTK: wry's cookie API. The cookie and the first page
-    // load are queued on the main thread in that order.
     #[cfg(not(target_os = "macos"))]
     let result = window
         .set_cookie(session_cookie(server_url, name, token)?)
@@ -707,7 +695,6 @@ pub async fn open_url(
                 sync_chrome(window.app_handle());
             }
         })
-        // Let the web page receive dropped files (chat attachments).
         .disable_drag_drop_handler()
         .on_navigation(move |url| {
             if is_web_sign_in(url, &nav_server_url) {
@@ -721,8 +708,6 @@ pub async fn open_url(
         })
         .on_download(|_webview, event| handle_download(event));
 
-    // Overlay title bar: the traffic lights float over the web UI's sidebar.
-    // Other platforms keep the native title bar and the page's own layout.
     #[cfg(target_os = "macos")]
     let builder = builder
         .initialization_script(DESKTOP_CHROME_JS)
@@ -736,7 +721,6 @@ pub async fn open_url(
     crate::offline::watch_webview_failures(&window);
     #[cfg(target_os = "linux")]
     drop_new_window_item_for_server_links(&window, &origin);
-    // Entering or leaving full screen resizes the window.
     let resize_app = app.clone();
     window.on_window_event(move |event| {
         if let tauri::WindowEvent::Resized(_) = event {
@@ -744,7 +728,6 @@ pub async fn open_url(
         }
     });
 
-    // WebView2 and WebKitGTK show alert(), confirm() and prompt() themselves.
     #[cfg(target_os = "macos")]
     crate::macos_dialogs::install(&window);
     #[cfg(windows)]
@@ -858,7 +841,6 @@ async fn recover(app: &AppHandle, url: &Url) {
     };
     let path = return_path(url, &server_url);
     let valid = state.api.session_valid(&server, &token).await;
-    // A sign-out or new sign-in meanwhile owns the window now.
     if state.epoch() != epoch {
         return;
     }
@@ -869,7 +851,6 @@ async fn recover(app: &AppHandle, url: &Url) {
                 Err(e) => {
                     log::warn!("could not give the session back to the window: {e}");
                     release_handover_retry();
-                    // Open the main window again, which hands the session over.
                     crate::windows::route(app);
                 }
             }
@@ -965,7 +946,6 @@ pub fn close(app: &AppHandle, server: &str) {
 pub async fn renew_session(app: &AppHandle, server: &str, token: &str) -> Option<String> {
     let state = app.state::<AppState>();
     match state.api.refresh(server, token).await {
-        // Saved only if this session is still the stored one.
         Ok(fresh) if state.replace_token(server, token, &fresh) => {
             if let (Some(window), Ok(server_url)) =
                 (app.get_webview_window(LABEL), Url::parse(server))
@@ -978,7 +958,6 @@ pub async fn renew_session(app: &AppHandle, server: &str, token: &str) -> Option
         Ok(_) => None,
         Err(e) => {
             log::warn!("session renewal failed: {e}");
-            // A transient failure keeps the current token, if it is still current.
             (state.token(server).as_deref() == Some(token)).then(|| token.to_string())
         }
     }
@@ -1022,7 +1001,6 @@ mod tests {
         assert!(!open_error_kind(&forbidden).contains("secret"));
     }
 
-    // Unix paths: only Linux reports a download as a file:// URI.
     #[cfg(unix)]
     #[test]
     fn download_destinations_become_local_paths() {
@@ -1112,7 +1090,6 @@ mod tests {
 
     #[test]
     fn other_sites_cannot_replace_the_page() {
-        // What a third-party page in a popup could send `window.opener` to.
         for url in [
             "blob:https://evil.example/abc",
             "blob:null/abc",
@@ -1246,9 +1223,7 @@ mod tests {
             "https://onyx.corp/api/auth/mobile/oauth/authorize",
             "https://onyx.corp/api/connector/oauth/authorize/slack",
             "https://docs.onyx.app/",
-            // Connector OAuth returns to a connector page, not a sign-in.
             "https://slack.com/oauth/v2/authorize?redirect_uri=https://onyx.corp/connector/oauth/callback/slack",
-            // A sign-in for another site.
             "https://accounts.google.com/o/oauth2/v2/auth?redirect_uri=https://other.example/auth/oauth/callback",
             "http://onyx.corp/auth/login",
             "about:blank",

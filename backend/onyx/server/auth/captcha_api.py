@@ -104,7 +104,6 @@ class CaptchaCookieMiddleware:
             return
 
         request = Request(scope)
-        # Skip OPTIONS so CORS preflight is never blocked.
         is_guarded_callback = (
             request.method != "OPTIONS"
             and request.url.path in GUARDED_OAUTH_CALLBACK_PATHS
@@ -126,7 +125,6 @@ class CaptchaCookieMiddleware:
             await self.app(scope, receive, send)
             return
 
-        # Clear the challenge cookie without replacing the streamed body.
         cookie_response = Response()
         cookie_response.delete_cookie(CAPTCHA_COOKIE_NAME, path="/")
 

@@ -179,8 +179,6 @@ export default function useUserPersonalization(
     }));
   }, []);
 
-  // Sends only `patch`, so a save never overwrites fields the caller does not
-  // show, e.g. memories the memory tool added in another tab.
   const handleSavePersonalization = useCallback(
     async (patch: Partial<UserPersonalization>, silent?: boolean) => {
       setIsSavingPersonalization(true);

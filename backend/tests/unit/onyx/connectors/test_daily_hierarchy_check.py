@@ -30,7 +30,6 @@ def _doc(doc_id: str, parent: str | None) -> Document:
 
 
 def test_children_before_their_parents_pass() -> None:
-    # The document and the child folder come before the folders they name.
     documents = [_doc("doc", "child")]
     nodes = [_node("child", "root"), _node("root", None)]
 

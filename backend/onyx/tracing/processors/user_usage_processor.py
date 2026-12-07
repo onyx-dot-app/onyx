@@ -38,13 +38,8 @@ from shared_configs.contextvars import (
 logger = setup_logger()
 
 _DEFAULT_FLUSH_INTERVAL_SECONDS = 2.0
-# Drain early once this many records have queued up, regardless of interval.
 _FLUSH_BATCH_SIZE = 200
-# Bound the buffer so a DB slowdown/outage (producer outpacing the single drain
-# thread) sheds load instead of growing memory unboundedly. Sized for a large
-# burst; overflow drops the oldest-unqueued sample with a log, never blocks.
 _MAX_QUEUE_SIZE = 100_000
-# Sentinel pushed on shutdown to wake the drain thread immediately.
 _SHUTDOWN = object()
 
 
@@ -59,8 +54,6 @@ class _UsageRecord(BaseModel):
     system_attribution: SystemUsageAttribution | None
     model: str
     routed_model: str | None
-    # Keys admin cost overrides and per-model spend; None when the call ran no
-    # saved configuration.
     model_configuration_id: int | None
     flow: SkipValidation[str]
     provider: SkipValidation[str | None]
@@ -104,7 +97,6 @@ class UserUsageTracingProcessor(TracingProcessor):
         self._queue: queue.Queue[Any] = queue.Queue(maxsize=_MAX_QUEUE_SIZE)
         self._flush_interval = flush_interval_seconds
         self._shutdown = threading.Event()
-        # Serializes shutdown vs enqueue so no record lands after the sentinel.
         self._enqueue_lock = threading.Lock()
         self._thread = threading.Thread(
             target=self._drain_loop, name="user-usage-recorder", daemon=True
@@ -112,18 +104,14 @@ class UserUsageTracingProcessor(TracingProcessor):
         self._thread.start()
 
     def on_span_end(self, span: Span[Any]) -> None:
-        # Never propagate into the span/LLM path.
         try:
             record = self._capture(span)
             if record is None:
                 return
             with self._enqueue_lock:
-                # Drop if shutdown started — drain won't see this record.
                 if self._shutdown.is_set():
                     return
                 try:
-                    # Never block the LLM hot path: shed load if the buffer is
-                    # full (drain thread stalled on a slow/unavailable DB).
                     self._queue.put_nowait(record)
                 except queue.Full:
                     logger.warning(
@@ -161,8 +149,6 @@ class UserUsageTracingProcessor(TracingProcessor):
             datetime.now(timezone.utc), period_seconds=USER_USAGE_BUCKET_SECONDS
         )
 
-        # Every incognito turn is labelled, including full history. The label
-        # says the turn was incognito, not whether its content was kept.
         incognito_mode = IncognitoRecordMode.from_context_value(
             get_current_incognito_record_mode()
         )
@@ -189,8 +175,6 @@ class UserUsageTracingProcessor(TracingProcessor):
             try:
                 item = self._queue.get(timeout=self._flush_interval)
             except queue.Empty:
-                # Exit on shutdown even if the sentinel couldn't be enqueued
-                # (queue was full) — don't rely solely on the sentinel.
                 if self._shutdown.is_set():
                     return
                 continue
@@ -207,7 +191,7 @@ class UserUsageTracingProcessor(TracingProcessor):
                     break
                 if nxt is _SHUTDOWN:
                     self._flush_batch(batch)
-                    self._queue.task_done()  # the SHUTDOWN sentinel
+                    self._queue.task_done()
                     return
                 batch.append(nxt)
 
@@ -354,8 +338,6 @@ class UserUsageTracingProcessor(TracingProcessor):
             usage=usage,
         )
 
-    # --- TracingProcessor interface (non-generation events are no-ops) ---
-
     def on_trace_start(self, trace: Trace) -> None:
         pass
 
@@ -372,14 +354,11 @@ class UserUsageTracingProcessor(TracingProcessor):
         self._queue.join()
 
     def shutdown(self) -> None:
-        # Lock: no enqueue after shutdown sentinel.
         with self._enqueue_lock:
             if self._shutdown.is_set():
                 return
             self._shutdown.set()
         try:
-            # Wake the drain thread now if there's room; if the queue is full,
-            # the flag-check on its next get() timeout exits it. Never block here.
             self._queue.put_nowait(_SHUTDOWN)
         except queue.Full:
             pass

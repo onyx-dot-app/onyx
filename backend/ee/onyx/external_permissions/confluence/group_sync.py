@@ -42,13 +42,9 @@ def _build_group_member_email_map(
 
         email = user.email
         if not email:
-            # This field is only present in Confluence Server
             user_name = user.username
-            # If it is present, try to get the email using a Server-specific method
             if user_name:
                 email = source_operations.get_listed_user_email(username=user_name)
-                # The lookup logs and swallows its errors, so an outage of the
-                # profile endpoint would otherwise skip every user unreported.
                 if not email and user.type != "app":
                     failures.append(
                         SyncEntityFailure(
@@ -63,7 +59,6 @@ def _build_group_member_email_map(
                 logger.error("user result missing username field: %s", user)
 
         if not email:
-            # If we still don't have an email, skip this user
             msg = f"user result missing email field: {user}"
             if user.type == "app":
                 logger.warning(msg)
@@ -73,7 +68,6 @@ def _build_group_member_email_map(
             continue
 
         try:
-            # group name uniqueness is enforced by Confluence, so we can use it as a group ID
             all_users_groups: set[str] = {
                 group["name"]
                 for group in source_operations.list_user_groups(user_id=user.user_id)
@@ -125,8 +119,6 @@ def _build_group_member_email_map_from_onyx_users(
     https://jira.atlassian.com/browse/CONFSERVER-95999
     """
     with get_session_with_current_tenant() as db_session:
-        # don't include external since they are handled by the "through confluence"
-        # user fetching mechanism
         user_emails = [
             user.email for user in get_all_users(db_session, include_external=False)
         ]
@@ -145,7 +137,6 @@ def _build_group_member_email_map_from_onyx_users(
                 logger.error("User key not found for user with email %s", email)
                 continue
 
-            # group name uniqueness is enforced by Confluence, so we can use it as a group ID
             all_users_groups: set[str] = {
                 group["name"]
                 for group in source_operations.list_user_groups(user_id=user_key)
@@ -224,7 +215,6 @@ def confluence_group_sync(
             source_operations, cc_pair.id, failures
         )
     except Exception:
-        # The cap or a failed listing page still reports the users read so far.
         yield from failures
         raise
     yield from failures
@@ -239,8 +229,6 @@ def confluence_group_sync(
         )
         all_found_emails.update(group_member_emails)
 
-    # Spaces with anonymous read grant this group on Cloud and Server/DC alike
-    # (see space_access.py), so every user found here can read them.
     yield ExternalUserGroup(
         id=ALL_CONF_EMAILS_GROUP_NAME,
         user_emails=list(all_found_emails),

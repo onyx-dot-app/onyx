@@ -21,7 +21,6 @@ export default function usePendingAction<Args extends unknown[]>(
   action: (...args: Args) => void | Promise<void>
 ): PendingAction<Args> {
   const [isPending, setIsPending] = useState(false);
-  // A ref, not the state, so two calls in one event both see the first.
   const pendingRef = useRef(false);
   const actionRef = useRef(action);
   useEffect(() => {

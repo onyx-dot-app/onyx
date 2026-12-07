@@ -30,7 +30,7 @@
   const SIDEBAR = ":is(.opal-sidebar-root__column, .opal-sidebar-root__overlay)";
   const FOLDED = `${SIDEBAR}[data-folded="true"]`;
   const FULLSCREEN = 'html[data-onyx-fullscreen="true"]';
-  const TOGGLE = 28; // the collapse button's size in CSS px (scales with zoom)
+  const TOGGLE = 28;
   const state = { zoom: 1, fullscreen: false };
 
   // Concrete values are written into the stylesheet on every sync: WebKit does
@@ -48,7 +48,6 @@
   }
 
   const css = () => {
-  // Screen points (unaffected by zoom) -> CSS px at the current zoom.
   const pt = (n) => `${(n / state.zoom).toFixed(3)}px`;
   const expanded = sidebarWidth();
   return `
@@ -198,7 +197,6 @@
     const root = document.documentElement;
     if (!root) return;
     root.setAttribute("data-onyx-fullscreen", String(state.fullscreen));
-    // The web app's own desktop rules size the traffic-light row with this.
     root.style.setProperty("--onyx-desktop-zoom", String(state.zoom));
     const style = document.getElementById("onyx-desktop-chrome");
     const text = css();
@@ -219,9 +217,6 @@
     }
   }
 
-  // Added after hydration so React sees the server's attributes first.
-  // "deep": empty space anywhere inside the row drags; buttons, links and
-  // inputs inside it keep working (Tauri's drag script skips them).
   function markDragRegions() {
     document.querySelectorAll(DRAG_SELECTORS).forEach((el) => {
       if (el.getAttribute("data-tauri-drag-region") !== "deep") {
@@ -230,7 +225,6 @@
     });
   }
 
-  // Outside <body>, so React never sees it; added after hydration.
   function installDragStrip() {
     if (document.getElementById("onyx-desktop-drag-strip")) return;
     const strip = document.createElement("div");
@@ -247,9 +241,6 @@
     },
   };
 
-  // Only added nodes can hold a new drag region, so the page (and streaming
-  // chat answers) is not rescanned on every change. The stylesheet changes
-  // only on sync(), so it is not rebuilt here.
   function markAdded(node) {
     if (!(node instanceof Element)) return;
     if (node.matches(DRAG_SELECTORS)) node.setAttribute("data-tauri-drag-region", "deep");

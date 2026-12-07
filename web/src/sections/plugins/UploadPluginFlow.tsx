@@ -51,8 +51,6 @@ export default function UploadPluginFlow({
         needsAttention: boolean
       ) => {
         revalidate();
-        // The plugin page can be open already, and the navigation below then
-        // keeps it, so refresh its detail and versions here.
         void mutate(SWR_KEYS.userSkill(plugin.id));
         void mutate(SWR_KEYS.pluginVersions(plugin.id));
         const values = {
@@ -71,7 +69,6 @@ export default function UploadPluginFlow({
           );
         }
         const tab = needsAttention ? "integrations" : undefined;
-        // Replace the upload page, so Back does not open it again.
         navigation.go(pluginHref(plugin.id, tab, panel), { replace: true });
       }}
     />

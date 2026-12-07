@@ -89,13 +89,11 @@ logger = setup_logger()
 
 _SLIM_DOC_BATCH_SIZE = 5000
 
-# Every content type Graph lists per meeting organizer.
 ORGANIZER_SOURCE_TYPES: tuple[type[OrganizerSource], ...] = (
     TranscriptSource,
     ChatSource,
 )
 
-# What the ids of every content type but threads start with.
 PREFIXED_DOCUMENT_ID_PREFIXES = (
     FileSource.document_id_prefix,
     *(source.document_id_prefix for source in ORGANIZER_SOURCE_TYPES),
@@ -107,24 +105,15 @@ def is_thread_document_id(document_id: str) -> bool:
 
 
 class TeamsCheckpoint(ConnectorCheckpoint):
-    # None until the teams are listed.
     todo_team_ids: list[str] | None = None
     todo_channels: list[ChannelRef] = []
-    # A step walks one page of each active channel, side by side, so a resumed
-    # attempt loses at most a page per channel instead of a whole team.
     active: list[ChannelCursor] = []
     # Written by v4.9, which walked one channel at a time. Such a checkpoint
     # joins ``active`` when it is loaded.
     # TODO(nmgarza5): drop both once v4.9 checkpoints have aged out.
     current_channel: ChannelRef | None = None
     next_messages_url: str | None = None
-    # Whether the export API answers for this app, decided at the first team
-    # step and kept so every step of the attempt takes the same path.
     export: bool | None = None
-    # The meeting organizers follow the channels. None until their first page is
-    # listed, then a batch of organizers per step and a page at a time. Whole
-    # organizers ride along, not ids: the documents name the organizer, and a
-    # resumed attempt would otherwise read every user again. A page is 100.
     todo_organizers: list[Organizer] | None = None
     next_organizers_url: str | None = None
 
@@ -141,33 +130,20 @@ class TeamsConnector(
     files when attachments are on. What a scheduled meeting leaves behind is
     listed per organizer, so those sources follow the channels."""
 
-    # The slim listings of files, transcripts and chats ignore `start`.
     slim_listing_honors_indexing_start = False
 
     def __init__(
         self,
-        # TODO: (chris) move from "Display Names" to IDs, since display names
-        # are not necessarily guaranteed to be unique
         teams: list[str] | None = None,
         max_workers: int = MAX_WORKERS,
         authority_host: str = DEFAULT_AUTHORITY_HOST,
         graph_api_host: str = DEFAULT_GRAPH_API_HOST,
-        # Off by default: a channel file's readers come from SharePoint REST,
-        # which needs a certificate credential and a sites grant.
         include_attachments: bool = False,
-        # Off by default: every pasted image is a download and a vision call.
         include_inline_images: bool = False,
-        # Off by default: transcripts need three more grants, a tenant setting
-        # and an application access policy. Empty organizers means every
-        # enabled user with a Teams license.
         include_meeting_transcripts: bool = False,
         meeting_organizers: list[str] | None = None,
-        # The key a connector saved before the option covered chats too.
         transcript_organizers: list[str] | None = None,
-        # Off by default: a meeting's chat needs Chat.Read.All. Walked through
-        # the same organizers as the transcripts.
         include_meeting_chats: bool = False,
-        # Read by the limiter factory from the stored config, not here.
         ru_per_minute: int | None = None,  # noqa: ARG002
     ) -> None:
         TeamsSession.__init__(self, graph_api_host, authority_host)
@@ -182,8 +158,6 @@ class TeamsConnector(
             meeting_organizers or transcript_organizers or []
         )
         self.include_meeting_chats = include_meeting_chats
-        # Channels walked again from their first page in this attempt: a saved
-        # page url Graph rejects recovers once per attempt and can never loop.
         self._restarted_channel_ids: set[str] = set()
         self._threads = ThreadSource(self, include_inline_images)
         self._export = ExportSource(self, self._threads)
@@ -207,13 +181,8 @@ class TeamsConnector(
             if organizer_sources
             else None
         )
-        # The permission sync turns this off once every indexed thread names its
-        # group: the group a thread names never changes, so it is not read again.
         self._perm_sync_lists_threads = True
-        # The group sync lists members and sites over the same channels.
         self._group_sync_channel_refs: list[ChannelRef] | None = None
-
-    # impls for BaseConnector
 
     def set_allow_images(self, value: bool) -> None:
         self.allow_images = value
@@ -254,7 +223,6 @@ class TeamsConnector(
         if self.graph_client is None:
             raise ConnectorMissingCredentialError("Teams credentials not loaded.")
 
-        # Check if any requested teams have special characters that need client-side filtering
         has_special_chars = listing.has_odata_incompatible_chars(
             self.requested_team_list
         )
@@ -264,18 +232,15 @@ class TeamsConnector(
                 "client-side filtering during data retrieval."
             )
 
-        # Minimal validation: just check if we can access the teams endpoint
-        timeout = 10  # Short timeout for basic validation
+        timeout = 10
 
         try:
-            # For validation, do a lightweight check instead of full team search
             logger.info(
                 "Requested team count: %s, Has special chars: %s",
                 len(self.requested_team_list) if self.requested_team_list else 0,
                 has_special_chars,
             )
 
-            # The attachments probe picks a channel from this listing.
             validation_query = self.graph_client.teams.get().top(
                 50 if self.include_attachments else 1
             )
@@ -332,8 +297,6 @@ class TeamsConnector(
         if self._organizers is not None:
             self._organizers.validate()
 
-    # impls for CheckpointedConnector
-
     def build_dummy_checkpoint(self) -> TeamsCheckpoint:
         return TeamsCheckpoint(
             has_more=True,
@@ -372,8 +335,6 @@ class TeamsConnector(
         elif checkpoint.todo_team_ids:
             if checkpoint.export is None:
                 probe = self._export.available(checkpoint.todo_team_ids[-1])
-                # A probe team that is gone or locked says nothing about the
-                # app: it walks its channels and the next team probes again.
                 if probe is not ExportProbe.REFUSED_FOR_ITEM:
                     checkpoint.export = probe is ExportProbe.ANSWERS
             if checkpoint.export:
@@ -436,8 +397,6 @@ class TeamsConnector(
                 continue
             export: TeamExport = item
             if export.refused_to_app:
-                # A 402 applies to the whole tenant, so the teams left walk
-                # their channels without another stream each.
                 checkpoint.export = False
             if export.fell_back:
                 checkpoint.todo_channels.extend(export.channels)
@@ -503,9 +462,6 @@ class TeamsConnector(
             checkpoint.active.append(
                 ChannelCursor(channel=checkpoint.todo_channels.pop())
             )
-        # One transient failure discards the other channels' finished pages,
-        # up to max_workers - 1 pages of replies calls: cheaper than a partial
-        # write-back the retry would have to reconcile.
         advances: list[ChannelAdvance] = cast(
             list[ChannelAdvance],
             run_functions_tuples_in_parallel(
@@ -545,15 +501,11 @@ class TeamsConnector(
             items.append(type_failure)
             return ChannelAdvance(cursor=cursor, items=items, done=True)
 
-        # No library means the files grant the admin turned on is missing, so a
-        # refusal is one channel failure.
         try:
             if self._files is not None:
                 try:
                     self._files.open(channel)
                 except ChannelFilesUnavailable as e:
-                    # Graph describes no usable library for this channel. Its
-                    # messages are still readable, so only the files are lost.
                     items.append(channel_failure(channel, "files", e))
         except requests.HTTPError as e:
             if not is_permanent(e):
@@ -666,11 +618,7 @@ class TeamsConnector(
         end: SecondsSinceUnixEpoch,
         checkpoint: TeamsCheckpoint,
     ) -> CheckpointOutput[TeamsCheckpoint]:
-        # Every document already carries its readers, so the plain walk is the
-        # permission walk.
         return self.load_from_checkpoint(start, end, checkpoint)
-
-    # impls for SlimConnectorWithPermSync
 
     def retrieve_all_slim_docs(
         self,

@@ -51,16 +51,11 @@ import {
 import { DefaultImageModelSetting } from "@/lib/imageGeneration/components";
 import { useImageGenerationConfigs } from "@/lib/imageGeneration/hooks";
 
-// Settings toggles that gate per-chat model controls in the model picker.
 type ChatControlKey =
   | "reasoning_override_enabled"
   | "temperature_override_enabled";
 
 const route = ADMIN_ROUTES.LLM_MODELS;
-
-// ============================================================================
-// LanguageModelsPage — main page component
-// ============================================================================
 
 export default function LanguageModelsPage() {
   const t = useTranslations("admin.languageModels");
@@ -82,9 +77,6 @@ export default function LanguageModelsPage() {
     modelPaging,
   } = useAdminLanguageModels();
   const { configs: imageConfigs } = useImageGenerationConfigs();
-  // Voice models can sit past the paged listing's page, so the voice
-  // section reads the full listing. While loading, it stays enabled rather
-  // than flash disabled.
   const { llmProviders: allLlmProviders } =
     useAdminLanguageModelsWithImageModels();
   const hasVoiceModels =
@@ -95,17 +87,13 @@ export default function LanguageModelsPage() {
           model.is_visible && (model.supports_stt || model.supports_tts)
       )
     );
-  // While loading, the sections stay enabled rather than flash disabled.
   const hasImageModels = imageConfigs?.length !== 0;
 
-  // Hide the toggle unless the selector would group: several providers, or
-  // one aggregator provider whose models span several vendors.
   const hasProviderGrouping = useMemo(
     () => groupLlmOptions(buildLlmOptions(existingLlmProviders)).length > 1,
     [existingLlmProviders]
   );
 
-  // Includes hidden and persona-restricted routers, unlike the paged listings.
   const {
     data: routerProviders,
     error: routerProvidersError,
@@ -136,12 +124,8 @@ export default function LanguageModelsPage() {
     },
   });
 
-  // Resolve the current default to a model_configuration_id for the select
   const defaultModelConfigId = useMemo(() => {
     if (!defaultText || !existingLlmProviders) return null;
-    // The router can be the chat default (Auto Model) while hidden from the
-    // paged listing, so each list is searched for the model on its own: a
-    // provider in both lists may page out the router in the first.
     for (const providers of [existingLlmProviders, routerProviders ?? []]) {
       const id = providers
         .find((p) => p.id === defaultText.provider_id)
@@ -213,8 +197,6 @@ export default function LanguageModelsPage() {
   const autoModeLocked = (routersUnknown || noRouterModels) && !routingEnabled;
   const routingTargetId: number | null =
     settings.model_routing_model_configuration_id ?? null;
-  // On without a router that exists (none chosen, cleared, or deleted since):
-  // the chat picker offers no Auto option, so the admin is told.
   const routingTargetMissing =
     routingEnabled &&
     routerProviders !== undefined &&
@@ -222,8 +204,6 @@ export default function LanguageModelsPage() {
       provider.model_configurations.some((mc) => mc.id === routingTargetId)
     );
 
-  // One call sets both: a router turns Auto Mode on with it, null turns it
-  // off and keeps the stored router.
   async function handleRoutingChange(modelConfigurationId: number | null) {
     try {
       await updateModelRouting(
@@ -234,7 +214,6 @@ export default function LanguageModelsPage() {
               model_routing_model_configuration_id: modelConfigurationId,
             }
       );
-      // The backend may have flipped the router's visibility.
       await Promise.all([
         mutate(SWR_KEYS.settings),
         refreshLlmProviderCaches(mutate),
@@ -259,9 +238,6 @@ export default function LanguageModelsPage() {
 
       <SettingsLayouts.Body>
         <>
-          {/* Each section always shows; one with nothing to choose from is
-                disabled, and its tooltip says what to set up. */}
-          {/* ── Chat: the chat defaults, then the task models ── */}
           <Section
             gap={3}
             height="fit"
@@ -279,7 +255,6 @@ export default function LanguageModelsPage() {
                   url: ADMIN_ROUTES.AI_PROVIDERS.path,
                 })
               )}
-              // Above the card: it spans the page, so the side has no room.
               tooltipSide="top"
               tooltipAlign="follow"
             >
@@ -305,8 +280,6 @@ export default function LanguageModelsPage() {
                       }
                       modelPaging={modelPaging}
                       disabled={!hasProviders}
-                      // Only once the router list confirms the target: a
-                      // pick needs the router's provider to save.
                       autoOption={
                         routingEnabled &&
                         routingTargetId !== null &&
@@ -322,7 +295,6 @@ export default function LanguageModelsPage() {
                           : undefined
                       }
                       onChange={(modelConfigurationId) => {
-                        // Auto Model: the router becomes the chat default.
                         const router =
                           modelConfigurationId === routingTargetId
                             ? routerProviders?.find((p) =>
@@ -343,12 +315,6 @@ export default function LanguageModelsPage() {
                           existingLlmProviders,
                           modelConfigurationId
                         );
-                        // Keyed on the model configuration id. Matching on provider
-                        // type plus display name picks the first of several
-                        // same-named providers — and nameless providers are the
-                        // common case, so `!p.name && !opt.name` matched any of
-                        // them. The backend accepts the wrong provider whenever it
-                        // also hosts a model of that name, so this failed silently.
                         const provider = findProviderOwningModelConfig(
                           existingLlmProviders,
                           modelConfigurationId
@@ -363,8 +329,6 @@ export default function LanguageModelsPage() {
                   </InputHorizontal>
                   <ChatNamingModelSetting disabled={!hasProviders} />
                   <SearchSelectionModelSetting disabled={!hasProviders} />
-                  {/* Router Model: picking a router turns Auto Mode on; the
-                      null row turns it off. */}
                   <InputHorizontal
                     title={t("modelRouting.target.title")}
                     description={t("modelRouting.target.description")}
@@ -377,8 +341,6 @@ export default function LanguageModelsPage() {
                     }
                     withLabel
                     disabled={autoModeLocked}
-                    // Only once the list is known to be empty; while it loads
-                    // the row is locked without a reason to give.
                     disabledTooltip={
                       noRouterModels
                         ? markdown(
@@ -390,8 +352,6 @@ export default function LanguageModelsPage() {
                     }
                     fillInput
                   >
-                    {/* While Auto Mode is on, the select stays so that
-                        "Disable Auto Mode" is always there. */}
                     {routerProvidersLoading && !routingEnabled ? (
                       <DropdownLoader />
                     ) : (
@@ -408,11 +368,7 @@ export default function LanguageModelsPage() {
                             : undefined
                         }
                         value={routingEnabled ? routingTargetId : null}
-                        // On without a router, "Disable Auto Mode" still
-                        // turns it off.
                         emitNullWhenEmpty={routingEnabled}
-                        // A router list error still leaves "Disable Auto Mode";
-                        // without the list there is nothing else to pick.
                         disabled={autoModeLocked}
                         grouped={
                           !(
@@ -498,7 +454,6 @@ export default function LanguageModelsPage() {
             </Disabled>
           </Section>
 
-          {/* ── Image Generation: the default image model ── */}
           <Section
             gap={3}
             height="fit"
@@ -516,7 +471,6 @@ export default function LanguageModelsPage() {
                   url: ADMIN_ROUTES.AI_PROVIDERS.path,
                 })
               )}
-              // Above the card: it spans the page, so the side has no room.
               tooltipSide="top"
               tooltipAlign="follow"
             >
@@ -526,7 +480,6 @@ export default function LanguageModelsPage() {
             </Disabled>
           </Section>
 
-          {/* ── Voice: the default speech-to-text and text-to-speech models ── */}
           <Section
             gap={3}
             height="fit"
@@ -544,7 +497,6 @@ export default function LanguageModelsPage() {
                   url: ADMIN_ROUTES.AI_PROVIDERS.path,
                 })
               )}
-              // Above the card: it spans the page, so the side has no room.
               tooltipSide="top"
               tooltipAlign="follow"
             >
@@ -560,7 +512,6 @@ export default function LanguageModelsPage() {
           <Divider paddingParallel={0} paddingPerpendicular={0} />
         </>
 
-        {/* ── Cost Overrides — negotiated per-model rates for usage costing ── */}
         <CostOverridesPanel />
       </SettingsLayouts.Body>
     </SettingsLayouts.Root>

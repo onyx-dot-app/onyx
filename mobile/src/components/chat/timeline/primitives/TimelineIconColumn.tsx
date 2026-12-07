@@ -1,5 +1,3 @@
-// Left rail (connector + node icon). Hover dropped (no touch hover): connector rests at bg-border-01,
-// node icon at text-02 (set by the caller).
 import type { ReactNode } from "react";
 import { View } from "react-native";
 
@@ -7,7 +5,6 @@ import { cn } from "@/lib/utils";
 
 import { timelineTokens } from "./timelineTokens";
 
-// spacer keeps the column width for alignment without drawing a rail.
 export type TimelineRailVariant = "rail" | "spacer";
 
 export interface TimelineIconColumnProps {
@@ -16,7 +13,6 @@ export interface TimelineIconColumnProps {
   isLast?: boolean;
   icon?: ReactNode;
   showIcon?: boolean;
-  // compact = first-spacer height, for hidden headers; default = full step-header height.
   iconRowVariant?: "default" | "compact";
 }
 

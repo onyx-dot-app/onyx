@@ -34,10 +34,6 @@ func (in *installer) runStop(ctx context.Context) error {
 	}
 
 	in.infof("Stopping Onyx containers...")
-	// Overlays are auto-detected from disk so users don't need to remember
-	// which flags they installed with; HOST_PORT/IMAGE_TAG fall back to safe
-	// defaults because compose only needs them to resolve the file, not to
-	// stop containers (same pair install.sh uses here).
 	cmd := in.compose.Command(in.deploymentDir(), stopFallbackEnv(), in.composeFileNames(true), "stop")
 	cmd.Stdout, cmd.Stderr = in.deps.IOS.Out, in.deps.IOS.ErrOut
 	if _, err := in.deps.Runner.Run(ctx, cmd); err != nil {
@@ -72,12 +68,6 @@ func (in *installer) attachDockerCompose(ctx context.Context) error {
 	return nil
 }
 
-// stopRetiredCraftProxy stops a sandbox-proxy container that the removed Craft
-// overlay left running. A run that removed the overlay can fail before `up`,
-// and `compose stop` no longer knows that service. With the sandbox overlay on
-// disk, Compose stopped the container as that overlay's own service.
-// A failed `docker ps` is a warning: the proxy may not exist. A failed stop
-// is an error.
 func (in *installer) stopRetiredCraftProxy(ctx context.Context) error {
 	if in.overlayOnDisk(filepath.Base(deployfiles.SandboxOverlay.DestRel)) {
 		return nil

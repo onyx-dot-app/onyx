@@ -24,12 +24,8 @@ _WEB_REGISTRY = (
     / "constants.ts"
 )
 _GROUP = re.compile(r"providerName:\s*EmbeddingProviderName\.(\w+)")
-# Model objects hold no nested braces.
 _MODEL_BLOCK = re.compile(r"\{([^{}]*\bmodelName:[^{}]*)\}")
 
-# (provider_type, model_name) -> (dim, normalize, query_prefix, passage_prefix,
-# legacy). Legacy values are informational only, so a legacy entry keeps only
-# its legacy flag.
 _ModelKey = tuple[EmbeddingProvider | None, str]
 _ModelValues = tuple[int | None, bool | None, str | None, str | None, bool]
 
@@ -48,7 +44,6 @@ def _web_models() -> dict[_ModelKey, _ModelValues]:
     group_ends = [group.start() for group in groups[1:]] + [len(source)]
     models: dict[_ModelKey, _ModelValues] = {}
     for group, end in zip(groups, group_ends, strict=True):
-        # Self-hosted groups have provider_type None on the backend.
         provider_type = (
             None
             if group.start() > self_hosted_start

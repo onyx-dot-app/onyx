@@ -31,10 +31,6 @@ from onyx.file_store.file_store import get_default_file_store
 from onyx.file_store.models import ChatFileType, FileDescriptor
 from tests.external_dependency_unit.conftest import create_test_user
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
 
 def _write_file(content: bytes, *, file_type: str = "text/plain") -> str:
     return get_default_file_store().save_file(
@@ -79,10 +75,6 @@ def read_counter(
     real_read_file = file_store_module.S3BackedFileStore.read_file
 
     def _counting_read_file(self, file_id, mode=None, use_tempfile=False):
-        # Plaintext-cache reads use the ``plaintext_{file_id}`` naming
-        # convention (see onyx.file_store.utils.plaintext_file_name_for_id).
-        # These are by-design cheap and are not the OOM-relevant load — skip
-        # counting them.
         if isinstance(file_id, str) and file_id.startswith("plaintext_"):
             return real_read_file(self, file_id, mode=mode, use_tempfile=use_tempfile)
         counter.count += 1
@@ -113,11 +105,6 @@ def file_cleanup(
                 pass
 
 
-# ---------------------------------------------------------------------------
-# End-to-end via real file_store: load_chat_file / load_all_chat_files
-# ---------------------------------------------------------------------------
-
-
 class TestLoadChatFileLazy:
     def test_load_chat_file_does_not_read_bytes(
         self,
@@ -143,11 +130,9 @@ class TestLoadChatFileLazy:
             f"{read_counter.hits_for(file_id)}. read_ids={read_counter.read_ids}"
         )
 
-        # First .content access loads.
         assert loaded.content == b"sentinel-bytes"
         assert read_counter.hits_for(file_id) == 1
 
-        # Second access is memoized — no further reads.
         assert loaded.content == b"sentinel-bytes"
         assert read_counter.hits_for(file_id) == 1
 
@@ -169,8 +154,6 @@ class TestLoadChatFileLazy:
             )
         )[0]
 
-        # Delete the underlying file after construction but before the lazy
-        # bytes read — simulates user-file deletion racing chat history use.
         get_default_file_store().delete_file(file_id)
 
         assert loaded.content == b""
@@ -237,7 +220,6 @@ class TestLoadAllChatFilesLazy:
                 db_session=db_session,
             )
 
-        # Replay the chat history (skip root) and call the loader.
         chat_history = list(
             db_session.query(type(parent)).filter_by(chat_session_id=chat.id)
         )
@@ -258,20 +240,13 @@ class TestLoadAllChatFilesLazy:
             )
         )
         assert len(loaded) == 10
-        # No raw byte reads should have occurred during the load itself.
         assert read_counter.count == baseline, (
             f"load_all_chat_files made {read_counter.count - baseline} raw reads — "
             f"expected 0. ids: {read_counter.read_ids[baseline:]}"
         )
 
-        # Touch one file → exactly one read.
         _ = loaded[0].content
         assert read_counter.count == baseline + 1
-
-
-# ---------------------------------------------------------------------------
-# process_message-layer consumers
-# ---------------------------------------------------------------------------
 
 
 class TestConvertLoadedFilesToChatFilesLazy:
@@ -304,6 +279,5 @@ class TestConvertLoadedFilesToChatFilesLazy:
         # Wrapping must not have materialized anything.
         assert read_counter.count == baseline
 
-        # And the wrapped ChatFile, when materialized, pulls exactly once.
         assert chat_files[0].content == b"some-bytes"
         assert read_counter.count == baseline + 1

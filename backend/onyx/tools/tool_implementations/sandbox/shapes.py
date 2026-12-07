@@ -60,7 +60,6 @@ class ExecRequest(NamedTuple):
 
     cmd: str
     workdir: str | None
-    # None: the sandbox's default wait.
     yield_time_ms: int | None
     max_chars: int
 
@@ -75,8 +74,6 @@ class WriteStdinRequest(NamedTuple):
     max_chars: int
 
 
-# What the shell card shows of a call; for write_stdin, the same keys in
-# every shape.
 _SESSION_ID_DESCRIPTION = "Identifier of the running command."
 _CHARS_DESCRIPTION = (
     "Characters to write to stdin. Defaults to empty, which polls without "
@@ -146,7 +143,6 @@ _WRITE_STDIN_YIELD = (
 
 
 class WriteStdinArguments(ToolArguments[WriteStdinRequest]):
-    # Models may send the session ID as a number.
     model_config = ConfigDict(coerce_numbers_to_str=True)
 
     session_id: str = Field(description=_SESSION_ID_DESCRIPTION)
@@ -193,8 +189,6 @@ class ShellShape(NamedTuple):
 
     name: str
     arguments: type[ToolArguments[ExecRequest]]
-    # The arguments that hold the command and its working directory, which
-    # the shell card shows; None: the shape has no working directory.
     command_argument: str
     workdir_argument: str | None
     write_stdin_arguments: type[ToolArguments[WriteStdinRequest]]
@@ -208,7 +202,6 @@ SHELL_SHAPES: Mapping[ToolFamily, ShellShape] = {
         workdir_argument="workdir",
         write_stdin_arguments=WriteStdinArguments,
     ),
-    # The shape Claude models are trained on.
     ToolFamily.CLAUDE: ShellShape(
         name=BASH_TOOL_NAME,
         arguments=BashArguments,
@@ -217,15 +210,12 @@ SHELL_SHAPES: Mapping[ToolFamily, ShellShape] = {
         write_stdin_arguments=BashWriteStdinArguments,
     ),
 }
-# Each shape by its command tool's name: a chat's history can hold calls of
-# every shape.
 SHELL_SHAPES_BY_NAME: Mapping[str, ShellShape] = {
     shape.name: shape for shape in SHELL_SHAPES.values()
 }
 SHELL_TOOL_NAMES = frozenset(SHELL_SHAPES_BY_NAME)
 
 
-# The arguments that each action of the artifact tool takes.
 ArtifactAction = Literal["publish", "list", "read", "delete", "rename", "restore"]
 ARTIFACT_ACTION_ARGUMENTS: dict[ArtifactAction, frozenset[str]] = {
     "publish": frozenset(
@@ -372,7 +362,6 @@ class ArtifactArguments(ToolArguments[LibraryRequest]):
             )
         if self.action == "rename" and self.name is None:
             raise PydanticCustomError("action_arguments", "rename takes url and name")
-        # One offset holds for one file's lines or matches.
         targets = [self.url, self.path, *(self.paths or [])]
         if self.offset is not None and len(targets) - targets.count(None) > 1:
             raise PydanticCustomError(
@@ -461,7 +450,6 @@ class ArtifactArguments(ToolArguments[LibraryRequest]):
                     f"read shows the text of at most {ARTIFACT_TEXT_MAX_ITEMS} "
                     "files; pass fewer paths, or copy them with out_dir",
                 )
-            # The ranges of the read's or the find's own arguments.
             if self.query is None:
                 lowest_offset, most = 1, READ_MAX_LINES
             else:
@@ -576,7 +564,6 @@ class ArtifactArguments(ToolArguments[LibraryRequest]):
             return LibraryListArguments.model_validate(
                 {**page, **({} if self.limit is None else {"limit": self.limit})}
             )
-        # A url names an artifact; another target is a file ID.
         references = [
             parse_file_reference(target).model_dump(mode="json", exclude_none=True)
             for target in (
@@ -589,7 +576,6 @@ class ArtifactArguments(ToolArguments[LibraryRequest]):
             return LibraryPrepareMaterializeArguments.model_validate(
                 {"items": references, "destination": {"directory": self.out_dir}}
             )
-        # read shows the text; with query, it finds the query's lines.
         options = (
             {"start_line": self.offset, "max_lines": self.limit}
             if self.query is None

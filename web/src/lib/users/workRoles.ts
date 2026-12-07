@@ -1,7 +1,3 @@
-// Work roles that the profile settings offer, stored in `personalization.role`.
-// `value` is the stored text and never changes; `labelKey` selects the
-// translated label under `profile.workRole`. The backend accepts any text, so
-// a stored role that is not a `value` here shows as "Other" with its text.
 export const WORK_ROLE_OPTIONS = [
   { value: "Engineering", labelKey: "engineering" },
   { value: "Product", labelKey: "product" },

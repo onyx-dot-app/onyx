@@ -66,7 +66,6 @@ export default defineConfig({
     outDir: "dist",
     target: "safari16",
     rollupOptions: {
-      // Radix ships "use client" directives for Next.js; they mean nothing here.
       onwarn(warning, warn) {
         if (warning.code === "MODULE_LEVEL_DIRECTIVE") return;
         warn(warning);

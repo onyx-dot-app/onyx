@@ -107,7 +107,6 @@ def test_a_click_off_the_playground_stores_nothing(
 
 
 def test_a_click_id_is_limited_in_bytes_not_characters() -> None:
-    # "€" takes 3 bytes, so this is over the limit in fewer characters.
     over = "€" * (SQ_QUESTION_ID_MAX_BYTES // 3 + 1)
 
     with pytest.raises(ValidationError):

@@ -60,7 +60,6 @@ def test_api_key_changed_false_preserves_stored_key(db_session: Session) -> None
     )
     db_session.commit()
 
-    # Update non-secret config without re-sending the key.
     upsert_tracing_provider(
         provider_type=TracingProviderType.BRAINTRUST,
         api_key=None,
@@ -133,7 +132,6 @@ def test_langfuse_requires_both_keys(
     monkeypatch.setattr(provider_config, "LANGFUSE_SECRET_KEY", "")
     monkeypatch.setattr(provider_config, "LANGFUSE_PUBLIC_KEY", "")
 
-    # Secret key present but public key missing from config -> not enabled.
     upsert_tracing_provider(
         provider_type=TracingProviderType.LANGFUSE,
         api_key="lf-secret",
@@ -144,7 +142,6 @@ def test_langfuse_requires_both_keys(
     db_session.commit()
     assert resolve_effective_tracing_config().langfuse is None
 
-    # Add the public key -> now enabled.
     upsert_tracing_provider(
         provider_type=TracingProviderType.LANGFUSE,
         api_key=None,

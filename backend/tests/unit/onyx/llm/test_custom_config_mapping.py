@@ -38,8 +38,6 @@ def test_bedrock_bearer_token_maps_to_api_key() -> None:
         api_key="stored-key",
         api_base=None,
     )
-    # Provider-specific keys keep clobber semantics: the kwarg is produced
-    # even though a provider-level api_key exists.
     assert mapping.model_kwargs == {"api_key": "bearer"}
 
 
@@ -139,8 +137,6 @@ def test_generic_provider_api_key_applied_when_unset() -> None:
 
 
 def test_generic_provider_api_key_ignored_when_explicit_key_set() -> None:
-    # Mirrors LiteLLM's param-over-env precedence: the key is recognized
-    # (never env-injected) but the explicit api_key wins.
     mapping = map_custom_config_to_model_kwargs(
         model_provider="groq",
         custom_config={"GROQ_API_KEY": "gk"},

@@ -84,7 +84,6 @@ def create_document_set(
     db_session: Session = Depends(get_session),
     tenant_id: str = Depends(get_current_tenant_id),
 ) -> int:
-    # GATE 2 write authorization (see assert_within_scope).
     assert_within_scope(
         user,
         db_session,
@@ -157,7 +156,6 @@ def patch_document_set(
     db_session: Session = Depends(get_session),
     tenant_id: str = Depends(get_current_tenant_id),
 ) -> None:
-    # Locked for the whole gate → write, so a concurrent admin edit is not reverted.
     document_set = get_document_set_by_id(
         db_session, document_set_update_request.id, for_update=True
     )
@@ -178,8 +176,6 @@ def patch_document_set(
         stays_non_public = (
             not document_set.is_public and not document_set_update_request.is_public
         )
-        # A set in no group has no scope to test, so only its creator may edit it in
-        # place; adding a group puts it back under the scope gate.
         creator_editing_in_place = (
             document_set.user_id == user.id
             and not current_group_ids
@@ -232,7 +228,6 @@ def delete_document_set(
     db_session: Session = Depends(get_session),
     tenant_id: str = Depends(get_current_tenant_id),
 ) -> None:
-    # Serialize the delete marker with document-set and group-share updates.
     document_set = get_document_set_by_id(db_session, document_set_id, for_update=True)
     if document_set is None:
         raise OnyxError(
@@ -240,8 +235,6 @@ def delete_document_set(
             f"Document set {document_set_id} does not exist",
         )
 
-    # GATE 2: delete is admin-only (it triggers index cleanup), except a groupless set
-    # its creator made — that one is shared with nobody
     is_admin = (
         has_permission(user, Permission.MANAGE_DOCUMENT_SETS)
         is PermissionAuthority.GLOBAL
@@ -287,9 +280,6 @@ def get_document_set(
     The listing is scoped to the caller, so a client managing a single set had
     to fetch every set and filter. This returns the same shape as the listing.
     """
-    # The two scopes are not nested: the readable filter needs membership or a
-    # public set, while the editable one matches a managed scope and a creator's
-    # groupless set. The listing unions them, so this does too.
     readable = get_document_set_by_id_for_user(
         db_session=db_session,
         document_set_id=document_set_id,
@@ -349,11 +339,8 @@ def list_document_sets_for_user(
     authority = has_permission(user, Permission.MANAGE_DOCUMENT_SETS)
     is_document_sets_admin = authority is PermissionAuthority.GLOBAL
 
-    # Union the two result sets and stamp from membership, like the connector listing.
-    # The editable query is the only one that surfaces a creator's groupless set, and
-    # recomputing editability with within_scope instead would drift from the filter.
     if authority is PermissionAuthority.NONE:
-        editable = []  # GATE 1 refuses their PATCH regardless
+        editable = []
     elif get_editable or is_document_sets_admin:
         editable = list(readable)
     else:
@@ -367,8 +354,6 @@ def list_document_sets_for_user(
     by_id.update({ds.id: ds for ds in editable})
     document_sets = list(by_id.values())
     if searchable_only:
-        # Search validates names with the read predicate, so editable-only sets
-        # would be rejected there.
         searchable = (
             fetch_all_document_sets_for_user(
                 db_session=db_session, user=user, get_editable=False

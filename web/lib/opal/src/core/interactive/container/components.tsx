@@ -13,10 +13,6 @@ import {
   widthVariants,
 } from "@opal/shared";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 /**
  * Props for {@link InteractiveContainer}.
  *
@@ -74,10 +70,6 @@ interface InteractiveContainerProps extends WithoutStyles<
   width?: OverridableExtremaSizeVariants;
 }
 
-// ---------------------------------------------------------------------------
-// InteractiveContainer
-// ---------------------------------------------------------------------------
-
 /**
  * Structural container for use inside `Interactive.Stateless` or
  * `Interactive.Stateful`.
@@ -124,8 +116,6 @@ function InteractiveContainer({
       slotClassName
     ),
     "data-border": border ? ("true" as const) : undefined,
-    // Radius is written straight in rather than looked up as a class, so the
-    // step can come from a runtime value. A Slot-injected radius still wins.
     style: {
       borderRadius: roundingToRem(rounding),
       ...(typeof width === "number" && { width: spacingToRem(width) }),

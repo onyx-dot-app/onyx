@@ -20,7 +20,6 @@ import SvgX from "@/icons/x";
 
 const IMAGE_SIZE = 64;
 
-// Mirrors web `shadow-xs` on the remove control.
 const REMOVE_SHADOW = {
   shadowColor: "#000000",
   shadowOffset: { width: 0, height: 1 },
@@ -31,7 +30,6 @@ const REMOVE_SHADOW = {
 
 interface FileCardProps {
   file: ProjectFile;
-  // Omit for a read-only card (a sent message's files).
   onRemove?: (id: string) => void;
 }
 
@@ -39,8 +37,6 @@ function isImage(file: ProjectFile): boolean {
   return file.chat_file_type === ChatFileType.IMAGE || isImageName(file.name);
 }
 
-// Memoized + atomic progress selector so a store tick re-renders only this card, not the whole
-// composer strip. Stays removable while INDEXING/FAILED so the user can unblock send.
 export const FileCard = memo(function FileCard({
   file,
   onRemove,
@@ -64,7 +60,6 @@ export const FileCard = memo(function FileCard({
           )}
         </View>
         {canRemove ? (
-          // Web reveals this on hover; touch has no hover, so it stays visible.
           <Pressable
             onPress={() => onRemove(file.id)}
             hitSlop={8}

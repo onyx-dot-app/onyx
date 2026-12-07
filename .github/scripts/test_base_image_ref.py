@@ -91,7 +91,6 @@ class BrowserUpdateTests(unittest.TestCase):
                 ],
             )
 
-            # A current pin is a no-op: nothing changes and nothing prints.
             result = update_browser(installer, "999.0.1.2")
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(result.stdout, "")

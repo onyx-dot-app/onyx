@@ -1,5 +1,3 @@
-# Plans the module against a mocked provider, so these run without a GCP
-# project or credentials. Run with `terraform test` from the module directory.
 
 mock_provider "google" {}
 
@@ -89,8 +87,6 @@ run "names_fit_certificate_manager_and_depend_on_the_domain_only" {
     error_message = "Per-domain names must fit 63 characters with no dots."
   }
 
-  # A name keyed on list position would change when another domain is added,
-  # and the certificate would be replaced and serve nothing until reissued.
   assert {
     condition     = google_certificate_manager_certificate.this["onyx.example.com"].name == "onyx-prod-l7-${substr(sha1("onyx.example.com"), 0, 8)}"
     error_message = "A per-domain name must come from its domain alone."

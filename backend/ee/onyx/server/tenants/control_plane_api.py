@@ -86,8 +86,6 @@ def update_tier(
             tier_update_request.customer_tier,
             tier_update_request.trial_end,
         )
-        # Drop the billing snapshot so usage-limit gating (trial API access,
-        # indexing caps) sees the change now, not after the TTL backstop.
         invalidated = invalidate_billing_cache(tier_update_request.tenant_id)
     except Exception as e:
         logger.exception("Failed to apply tier update")
@@ -95,8 +93,6 @@ def update_tier(
 
     if invalidated:
         return TierUpdateResponse(updated=True, error=None)
-    # Reported as failed so the CP retries. The tier write is an idempotent
-    # Redis SET, so a retry only re-attempts the drop.
     return TierUpdateResponse(
         updated=False,
         error="tier updated but billing cache invalidation failed",
@@ -121,7 +117,6 @@ def push_usage_limit_overrides(
     )
     if store_tenant_usage_limit_state(push_request.tenant_id, state):
         return UsageLimitOverridesPushResponse(updated=True, error=None)
-    # Reported as failed so the control plane retries. The write is idempotent.
     return UsageLimitOverridesPushResponse(
         updated=False, error="Usage limit cache write failed"
     )

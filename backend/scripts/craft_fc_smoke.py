@@ -189,7 +189,6 @@ class ArchiveProbe:
             raise StepFailedError("the file store cannot sign URLs")
         self._tenant_id = tenant_id
         self._file_id = file_id
-        # Signed while the record exists: the URL still names the object after.
         self._download: PresignedRequest = store.presign_download(file_id)
 
     def record_exists(self) -> bool:
@@ -309,7 +308,6 @@ class FirecrackerSmoke:
 
     def egress(self) -> str:
         url = self.egress_url or DEFAULT_EGRESS_URL
-        # The VM has no network card: a response can only come through the proxy.
         result = self._exec(
             "curl -sS -o /dev/null --max-time 20 -w '%{http_code}' "
             f"{shlex.quote(url)} 2>&1 || true"
@@ -377,8 +375,6 @@ class FirecrackerSmoke:
         require(not probe.record_exists(), f"file record {self.file_id} is still there")
         after = probe.object_status()
         require(after != 200, "the archive object is still readable")
-        # 404, or 403 when the signer may not list the bucket: any other status
-        # does not show that the object is gone.
         require(after in (403, 404), f"archive GET after the purge: http={after}")
         return f"save record, file record and object gone (GET http={after})"
 
@@ -396,7 +392,6 @@ class FirecrackerSmoke:
             except Exception as e:
                 problems.append(f"sandbox purge: {type(e).__name__}: {e}")
         if problems:
-            # --cleanup-leaked finds the sandbox through its user.
             raise StepFailedError(
                 "; ".join(problems) + "; test user kept, run with --cleanup-leaked"
             )
@@ -477,8 +472,6 @@ def main(argv: list[str]) -> int:
     args = parse_args(argv)
     if not args.verbose:
         logging.disable(logging.INFO)
-    # Before any secret is read or written: the sandbox daemon key is sealed
-    # with the edition's encryption, as in the api-server.
     set_is_ee_if_available()
     validate_encryption_configuration()
     tenant_id = resolve_tenant(args.tenant_id)

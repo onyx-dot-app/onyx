@@ -173,7 +173,6 @@ describe("RunRow retry glyph", () => {
 
 describe("RunRow inline stage card keyboard", () => {
   beforeEach(() => {
-    // The card's metrics stay loading; only its header and close matter here.
     global.fetch = jest.fn(
       () => new Promise<Response>(() => {})
     ) as typeof fetch;

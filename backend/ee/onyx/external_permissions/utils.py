@@ -23,8 +23,6 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# Past this share of failed users or groups the cause is the credential or the
-# source, not one entity, so a group sync fails whole instead of skipping them.
 MAX_FAILED_ENTITY_FRACTION = 0.5
 
 
@@ -108,7 +106,6 @@ def generic_doc_sync(
 
         for doc in doc_batch:
             if isinstance(doc, HierarchyNode):
-                # Yield hierarchy node permissions to be processed in outer layer
                 if doc.external_access:
                     yield NodeExternalAccess(
                         external_access=doc.external_access,

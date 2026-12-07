@@ -7,9 +7,6 @@ from pydantic import BaseModel
 class TeamVisibility(str, Enum):
     PUBLIC = "public"
     PRIVATE = "private"
-    # A non-private sub-team of a private team: readable by the parent's
-    # members without joining. Team.private says false for it, so never read
-    # that field.
     RESTRICTED = "restricted"
 
 

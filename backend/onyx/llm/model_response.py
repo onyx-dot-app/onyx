@@ -72,7 +72,6 @@ class ChatCompletionDeltaToolCall(BaseModel):
     @field_validator("type", mode="before")
     @classmethod
     def normalize_type(cls, value: JsonValue) -> JsonValue:
-        # LiteLLM continuation fragments can omit the function type.
         return "function" if value is None else value
 
 
@@ -94,8 +93,6 @@ class ModelResponseStream(BaseModel):
     created: str
     choice: StreamingChoice
     usage: Usage | None = None
-    # Model the provider reports serving the request; differs from the requested
-    # name behind routers (openrouter/auto).
     model: str | None = None
 
 
@@ -141,12 +138,9 @@ class _ProviderUsage(BaseModel):
             cached = self.prompt_tokens_details.cached_tokens
         created = self.cache_creation_input_tokens
         if created is None and self.prompt_tokens_details is not None:
-            # These are aliases for the same writes, not separate token buckets.
             created = self.prompt_tokens_details.cache_write_tokens
             if created is None:
                 created = self.prompt_tokens_details.cache_creation_tokens
-        # NOTE: sometimes the usage data dictionary has these keys and the values are None
-        # hence the "or 0" instead of just using default values
         return Usage(
             completion_tokens=self.completion_tokens or 0,
             prompt_tokens=self.prompt_tokens or 0,
@@ -185,8 +179,6 @@ class _ProviderChoice(BaseModel):
         if not isinstance(value, dict):
             return value
         thinking_blocks = value.get("thinking_blocks")
-        # LiteLLM's responses bridge carries OpenAI reasoning items apart from
-        # Anthropic thinking blocks; both are replayable thinking state here.
         reasoning_items = value.get("reasoning_items")
         if not isinstance(thinking_blocks, list):
             thinking_blocks = []
@@ -194,7 +186,6 @@ class _ProviderChoice(BaseModel):
             reasoning_items = []
         if not thinking_blocks and not reasoning_items:
             return value
-        # Providers can return incomplete thinking blocks.
         blocks: list[dict[str, object]] = []
         for block in thinking_blocks:
             if not isinstance(block, dict):
@@ -220,8 +211,6 @@ class _ProviderChoice(BaseModel):
             item_id = item.get("id")
             encrypted = item.get("encrypted_content")
             if not isinstance(item_id, str) or not isinstance(encrypted, str):
-                # Without the encrypted content, replay would rely on server-side
-                # storage of the item, which not every deployment has.
                 logger.debug("Dropping a reasoning item without encrypted content")
                 continue
             summary = item.get("summary")
@@ -267,9 +256,6 @@ def from_litellm_model_response_stream(
 ) -> ModelResponseStream:
     response_data = response.model_dump()
     data = _ProviderResponse.model_validate(response_data)
-    # OpenAI (and other providers) emit a final usage-only chunk with an empty
-    # `choices` array when stream_options.include_usage is set. Treat it as an
-    # empty-delta chunk that still carries usage rather than failing the stream.
     choice = data.choices[0] if data.choices else _ProviderChoice()
     return ModelResponseStream(
         id=str(data.id),
@@ -312,8 +298,6 @@ def from_litellm_model_response(
         # from text that really repeats. The streamed path keeps resends too
         # (litellm#41117 is open), so both transports return the same text.
         messages = [item.message for item in data.choices]
-        # The bridge appends the tool-call choice after the text ones, so the last
-        # stated finish_reason is the one describing how the answer ended.
         finish_reasons = [
             item.finish_reason for item in data.choices if item.finish_reason
         ]
@@ -401,7 +385,6 @@ def _normalize_arguments(
             {"array", "object"}
         ):
             continue
-        # Only structured fields accept JSON strings; string fields retain literal text.
         try:
             decoded = _JSON_VALUE.validate_json(value)
         except ValidationError:
@@ -560,9 +543,6 @@ class MessageAccumulator:
                 None,
             )
             if not delta.reasoning_content and thinking_index is not None:
-                # Replay state for thinking that already streamed. OpenAI's
-                # bridge sends reasoning items on the final chunk, after the
-                # text and tool calls that followed the thinking.
                 event = ThinkingDeltaEvent(
                     content_index=thinking_index,
                     text="",
@@ -646,7 +626,6 @@ class MessageAccumulator:
                 id=call.id, name=call.name, arguments={}, arguments_complete=False
             )
             pending = _PendingToolCall(len(self.message.content), block)
-            # Recovery already parsed and normalized these arguments.
             self.calls[len(self.calls)] = pending
             self.message.content.append(block)
             events.append(
@@ -681,7 +660,6 @@ class MessageAccumulator:
         recover = recovery_enabled
         raw_text: list[str] = []
         raw_thinking: list[str] = []
-        # Without tool-call recovery, XML-like text is part of the answer.
         content_filter = XmlToolCallContentFilter() if recovery_enabled else None
         usage: Usage | None = None
         stop_reason: str | None = None
@@ -728,7 +706,6 @@ class MessageAccumulator:
                     sent_tool_choice,
                 )
             recovered_calls = recovered.tool_calls if recovered is not None else []
-            # Like the complete path, XML that holds no call stays in the answer.
             tail = (
                 content_filter.flush(keep_blocks=not self.calls and not recovered_calls)
                 if content_filter is not None
@@ -828,7 +805,6 @@ def recover_tool_calls(
     if not should_try:
         return message
     allowed = request.allowed_tool_names
-    # A step that lets no tool run infers no call; the runtime denies explicit calls.
     implicit_names = (
         set()
         if choice == ToolChoiceOptions.NONE
@@ -844,14 +820,11 @@ def recover_tool_calls(
     ) or extract_tool_calls_from_response_text(
         message.thinking, request.tools, implicit_tool_names=implicit_names
     )
-    # Explicit provider calls retain their names, like native calls. The runtime
-    # rejects forbidden calls and returns tool errors; only inference is restricted.
     if not calls:
         return message
     tools = {tool.name: tool for tool in request.tools}
     for call in calls:
         call.arguments = _normalize_arguments(call.arguments, tools.get(call.name))
-    # Preserve signed thinking for provider replay; hide only XML call payloads.
     content: list[TextContent | ThinkingContent | ToolCall] = []
     for block in message.content:
         if isinstance(block, TextContent) and looks_like_xml_tool_call_payload(

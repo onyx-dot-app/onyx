@@ -14,8 +14,6 @@ import (
 	"time"
 )
 
-// attachWaitDelay is how long RunAttach waits for the output pipe after the
-// timeout kills the script.
 var attachWaitDelay = 5 * time.Second
 
 // RunAttach runs the image's attach script (it mounts the per-VM drives and
@@ -25,8 +23,6 @@ func RunAttach(path string, timeout time.Duration) error {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, path)
 	cmd.Env = []string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"}
-	// The context kills only the script. A child stuck on a drive can keep the
-	// output pipe open; stop waiting for it shortly after the kill.
 	cmd.WaitDelay = attachWaitDelay
 	out, err := cmd.CombinedOutput()
 	if err != nil {

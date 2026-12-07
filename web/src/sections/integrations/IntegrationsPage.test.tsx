@@ -41,8 +41,6 @@ jest.mock("@/lib/permissions/hooks", () => ({
 jest.mock("@/lib/settings/hooks", () => ({
   useSettings: () => ({ is_playground: mockPlayground }),
 }));
-// The playground notice renders as Opal markdown. Under Jest, react-markdown's
-// default export loads as a module object, so render the source text as is.
 jest.mock("react-markdown", () => ({
   __esModule: true,
   default: ({ children }: { children?: string }) => children ?? null,
@@ -125,8 +123,6 @@ async function uninstallSelected(user: ReturnType<typeof setupUser>) {
   );
 }
 
-// ── Catalog apps ─────────────────────────────────────────────────────────────
-
 test("the Add menu offers each catalog app that is not added yet", async () => {
   mockList({
     "/api/admin/integrations/presets": [
@@ -167,8 +163,6 @@ test("a link to a catalog app opens its add form", async () => {
     await screen.findByRole("heading", { level: 1, name: "Add Zendesk" })
   ).toBeVisible();
 });
-
-// ── List ─────────────────────────────────────────────────────────────────────
 
 test("shows each integration with its type, sign-in, install setting and status", async () => {
   mockList();
@@ -323,8 +317,6 @@ test("hides Add without manage:actions", async () => {
   ).not.toBeInTheDocument();
 });
 
-// ── Add ──────────────────────────────────────────────────────────────────────
-
 test("the Add menu has MCP server and Custom API", async () => {
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   mockList();
@@ -364,7 +356,6 @@ test("lists the servers that organization plugins need", async () => {
   render(<IntegrationsPage />);
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
 
-  // The Requested servers are a pill of their own, with the same search bar.
   await user.click(
     await screen.findByRole("button", {
       name: `${copy.requested.title} (1)`,
@@ -372,7 +363,6 @@ test("lists the servers that organization plugins need", async () => {
   );
   expect(screen.queryByText("Linear")).not.toBeInTheDocument();
   expect(screen.getByRole("searchbox", { name: copy.search })).toBeVisible();
-  // The row opens the add form; its menu offers the same.
   const row = within(
     screen.getByRole("row", { name: "Add the airtable integration" })
   );
@@ -501,7 +491,6 @@ test("a failed list of requested servers says so", async () => {
   });
   render(<IntegrationsPage />);
 
-  // The pill stays, so the failure is not mistaken for no requests.
   await user.click(
     await screen.findByRole("button", { name: copy.requested.title })
   );
@@ -525,8 +514,6 @@ test("a search clears the selection", async () => {
 
   expect(screen.queryByText(/selected$/)).not.toBeInTheDocument();
 });
-
-// ── Playground caps ──────────────────────────────────────────────────────────
 
 const capsCopy = messages.common.playground.caps;
 
@@ -567,7 +554,6 @@ test("on the playground, shows the caps and disables an add option at its cap", 
       escaped(filled(capsCopy.customApis, { used: 1, limit: 5 }))
     )
   ).toBeInTheDocument();
-  // The markdown source, since react-markdown is stubbed above.
   expect(
     screen.getByText(
       /\[Talk to sales\]\(https:\/\/www\.onyx\.app\/contact-sales\)/

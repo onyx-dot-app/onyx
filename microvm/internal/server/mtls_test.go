@@ -35,13 +35,8 @@ import (
 
 const sandbox = "11111111-1111-4111-8111-111111111111"
 
-// pingPort is a fake guest service that answers one line. Dial never allows
-// the daemon port (52), so tests do not use it as a stand-in.
 const pingPort = 3020
 
-// fakeGuest emulates the Firecracker vsock UDS: "CONNECT <port>\n" → "OK n\n",
-// then a per-port handler. pingPort answers one line; 3010 echoes; 4000 stops
-// reading (shutdown of its read side) and stays open.
 func fakeGuest(t *testing.T) string {
 	t.Helper()
 	sock := shortSock(t, "fg")
@@ -79,7 +74,6 @@ func fakeGuest(t *testing.T) string {
 					_ = c.(*net.UnixConn).CloseRead()
 					<-hold
 				default:
-					// Firecracker closes the connection when nothing listens.
 				}
 			}(c)
 		}
@@ -110,13 +104,11 @@ func (bigStats) DiskFreeBytes() (uint64, error)      { return 1 << 40, nil }
 func (bigStats) SliceRoomMiB() (uint64, bool, error) { return 0, false, nil }
 func (bigStats) SliceOOMKills() (uint64, error)      { return 0, nil }
 
-// mtlsAgent serves a Manager with one running VM over mTLS on 127.0.0.1.
 func mtlsAgent(t *testing.T, ports ...uint32) (addr string, certs *testcerts.Set) {
 	t.Helper()
 	return mtlsAgentWith(t, &Service{DialPorts: ports}, nil)
 }
 
-// mtlsAgentWith is mtlsAgent with a Service setup and a client SAN allowlist.
 func mtlsAgentWith(t *testing.T, svc *Service, sans []string) (addr string, certs *testcerts.Set) {
 	t.Helper()
 	dir := t.TempDir()
@@ -165,7 +157,6 @@ func clientTLS(t *testing.T, certs *testcerts.Set, certFile, keyFile string) *tl
 		if err != nil {
 			t.Fatal(err)
 		}
-		// Always present the cert, so the server's CA check is what refuses it.
 		cfg.GetClientCertificate = func(*tls.CertificateRequestInfo) (*tls.Certificate, error) { return &c, nil }
 	}
 	return cfg
@@ -195,7 +186,6 @@ func TestMTLSRejectsWrongCAAndNoCert(t *testing.T) {
 			t.Logf("%s rejected: %v", name, err)
 		}
 	}
-	// A plaintext client is rejected too.
 	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
 		t.Fatal(err)
@@ -216,7 +206,6 @@ func TestMTLSGoodClientAndDial(t *testing.T) {
 		t.Fatalf("list: %v %v", l, err)
 	}
 
-	// Request, then the client ends its send side; the reply still arrives.
 	s, err := c.Dial(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -229,7 +218,6 @@ func TestMTLSGoodClientAndDial(t *testing.T) {
 		t.Fatalf("daemon reply %q", got)
 	}
 
-	// Preview port: a stream both ways.
 	s, err = c.Dial(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -271,7 +259,6 @@ func TestMTLSGoodClientAndDial(t *testing.T) {
 }
 
 func TestDialGuestNotListening(t *testing.T) {
-	// 4096 is allowed here, but the fake guest does not serve it.
 	addr, certs := mtlsAgent(t, pingPort, 3010, 4096)
 	c := dialClient(t, addr, clientTLS(t, certs, certs.GoodCert, certs.GoodKey))
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -311,7 +298,6 @@ func TestDialLargeFirstFrameDoesNotBlock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Larger than the socket buffers: the echo guest writes while it reads.
 	big := bytes.Repeat([]byte("0123456789abcdef"), 3<<20/16)
 	go func() { _ = s.Send(&pb.DialFrame{SandboxId: sandbox, GuestPort: 3010, Data: big}) }()
 	got := 0
@@ -339,8 +325,6 @@ func TestDialReturnsUploadErrors(t *testing.T) {
 	if err := s.Send(&pb.DialFrame{SandboxId: sandbox, GuestPort: 4000}); err != nil {
 		t.Fatal(err)
 	}
-	// The guest reads nothing and never closes: only the failed write can
-	// end the call.
 	go func() {
 		chunk := bytes.Repeat([]byte("x"), 32<<10)
 		for s.Send(&pb.DialFrame{Data: chunk}) == nil {
@@ -362,7 +346,6 @@ func TestMTLSAllowedSANs(t *testing.T) {
 	if _, err := dialClient(t, addr, clientTLS(t, certs, certs.OtherCert, certs.OtherKey)).List(ctx, &pb.ListRequest{}); err == nil {
 		t.Fatal("client with another SAN was accepted")
 	}
-	// No allowlist: any client of the CA.
 	addr, certs = mtlsAgent(t)
 	if _, err := dialClient(t, addr, clientTLS(t, certs, certs.OtherCert, certs.OtherKey)).List(ctx, &pb.ListRequest{}); err != nil {
 		t.Fatalf("no allowlist: %v", err)
@@ -380,7 +363,6 @@ func TestMTLSReloadsRotatedFiles(t *testing.T) {
 	if err := list(old); err != nil {
 		t.Fatal(err)
 	}
-	// A half-written rotation keeps the last good files.
 	future := time.Now().Add(time.Hour)
 	writeAt(t, old.ClientCA, []byte("not a PEM"), future)
 	if err := list(old); err != nil {
@@ -400,7 +382,6 @@ func TestMTLSReloadsRotatedFiles(t *testing.T) {
 		}
 		writeAt(t, dst, raw, future.Add(time.Minute))
 	}
-	// Clients of the new CA work; clients of the old CA do not.
 	if err := list(rotated); err != nil {
 		t.Fatalf("rotated client: %v", err)
 	}
@@ -447,14 +428,12 @@ func TestDialCapPerVM(t *testing.T) {
 	c := dialClient(t, addr, clientTLS(t, certs, certs.GoodCert, certs.GoodKey))
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	// A finished stream gives its slot back.
 	s, _ := c.Dial(ctx)
 	_ = s.Send(&pb.DialFrame{SandboxId: sandbox, GuestPort: pingPort, Data: []byte("ping\n")})
 	_ = s.CloseSend()
 	if got := readAll(t, s); got != "pong\n" {
 		t.Fatalf("daemon reply %q", got)
 	}
-	// An open stream holds the only slot.
 	hold, _ := c.Dial(ctx)
 	_ = hold.Send(&pb.DialFrame{SandboxId: sandbox, GuestPort: 3010, Data: []byte("x")})
 	if f, err := hold.Recv(); err != nil || string(f.GetData()) != "x" {
@@ -470,7 +449,6 @@ func TestDialCapPerVM(t *testing.T) {
 
 func TestDialRefusesDaemonPort(t *testing.T) {
 	for name, svc := range map[string]*Service{
-		// 52 is on the allow-list, but it is the daemon port.
 		"default daemon port": {DialPorts: []uint32{DefaultDaemonPort, 3010}},
 		"custom daemon port":  {DialPorts: []uint32{pingPort, 3010}, DaemonPort: pingPort},
 	} {

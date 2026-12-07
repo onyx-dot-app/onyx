@@ -20,7 +20,6 @@ logger = setup_logger()
 
 POSTGRES_WEBHOOK_APP_NAME = "webhook_server"
 
-# Matches the Helm container port and the nginx upstreams.
 WEBHOOK_SERVER_HOST = "0.0.0.0"  # noqa: S104 — container bind address
 WEBHOOK_SERVER_PORT = 8091
 

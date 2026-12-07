@@ -45,12 +45,7 @@ from onyx.document_index.opensearch.opensearch_document_index import (
 from onyx.redis.redis_pool import get_redis_client
 
 _BACKFILL_BATCH_SIZE = 500
-# Bounds the chunks one update-by-query touches, so a batch of large documents
-# stays well within the request timeout. A batch always takes one document.
 _BACKFILL_MAX_CHUNKS_PER_BATCH = 5_000
-# Celery time limits do not apply in thread pools, so the loop enforces this.
-# Short, so a run holds a shared light-worker thread only briefly; the next beat
-# resumes from the stored cursor.
 _BACKFILL_TIME_BUDGET_S = 2 * 60
 _BACKFILL_LOCK_TIMEOUT_S = _BACKFILL_TIME_BUDGET_S + 5 * 60
 
@@ -112,9 +107,6 @@ def run_cc_pair_ids_backfill(lock: RedisLock) -> bool:
     start = time.monotonic()
     with get_session_with_current_tenant() as db_session:
         search_settings = get_current_search_settings(db_session)
-        # After an INSTANT swap, the port keeps copying chunks from the old
-        # index into this one, with the old chunks' cc_pair_ids. Wait for it,
-        # so no copy lands behind the cursor.
         if search_settings.port_backfill_source_id is not None and (
             port_backfill_has_pending_work(db_session, search_settings.id)
         ):
@@ -193,7 +185,6 @@ def backfill_cc_pair_ids_task(
         OnyxRedisLocks.CC_PAIR_IDS_BACKFILL_LOCK,
         timeout=_BACKFILL_LOCK_TIMEOUT_S,
     )
-    # Another run for this tenant holds the lock and is making progress.
     if not lock.acquire(blocking=False):
         return
     try:

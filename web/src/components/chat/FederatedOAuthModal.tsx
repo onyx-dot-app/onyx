@@ -14,7 +14,6 @@ import { ContentAction, Section } from "@opal/layouts";
 const MAX_SKIP_COUNT = 2;
 
 function useFederatedOauthModal() {
-  // Check localStorage for previous skip preference and count
   const [oAuthModalState, setOAuthModalState] = useState<{
     hidden: boolean;
     skipCount: number;
@@ -24,7 +23,6 @@ function useFederatedOauthModal() {
       if (skipData) {
         try {
           const parsed = JSON.parse(skipData);
-          // Check if we're still within the hide duration (1 hour)
           const now = Date.now();
           const hideUntil = parsed.hideUntil || 0;
           const isWithinHideDuration = now < hideUntil;
@@ -46,7 +44,6 @@ function useFederatedOauthModal() {
       const newSkipCount = oAuthModalState.skipCount + 1;
 
       if (newSkipCount >= MAX_SKIP_COUNT) {
-        // Permanently hide the modal after max skips
         const skipData = {
           skipCount: newSkipCount,
           hideUntil: 0,
@@ -63,7 +60,6 @@ function useFederatedOauthModal() {
           skipCount: newSkipCount,
         });
       } else {
-        // Hide for 1 hour after first skip
         const oneHourFromNow = Date.now() + 60 * 60 * 1000;
 
         const skipData = {

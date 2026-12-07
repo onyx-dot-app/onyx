@@ -23,10 +23,8 @@ from tests.integration.common_utils.reset import downgrade_postgres, upgrade_pos
 
 PREVIOUS_REVISION = "d7f46adc4d49"
 WIDEN_REVISION = "ca7cc9a98a6b"
-# The length of the column on databases migrated before RECLAIMED was added.
 PRE_RECLAIMED_LENGTH = 8
 WIDENED_LENGTH = 64
-# The fresh-install length before this migration, which its downgrade restores.
 DOWNGRADED_LENGTH = 9
 
 
@@ -90,7 +88,6 @@ def engine() -> Generator[Engine, None, None]:
         yield engine
     finally:
         upgrade_postgres(database="postgres", config_name="alembic", revision="head")
-        # The tests write reclaim_status; leave no value for a later test to see.
         with engine.begin() as conn:
             conn.execute(text("UPDATE search_settings SET reclaim_status = NULL"))
         engine.dispose()
@@ -116,7 +113,6 @@ def search_settings_id_at_pre_reclaimed_length(engine: Engine) -> int:
         search_settings_id = conn.execute(
             text("SELECT min(id) FROM search_settings")
         ).scalar_one()
-    # The migrations seed search_settings rows.
     assert search_settings_id is not None
     return search_settings_id
 

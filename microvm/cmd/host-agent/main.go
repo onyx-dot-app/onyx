@@ -48,10 +48,8 @@ import (
 	"github.com/onyx-dot-app/onyx/microvm/internal/transfer"
 )
 
-// version is set with -ldflags "-X main.version=...".
 var version = "dev"
 
-// The longest in-chroot socket name the agent uses (the egress relay socket).
 const longestSock = "/v.sock_65535"
 
 type flags struct {
@@ -215,7 +213,6 @@ func run(f flags, log *slog.Logger) error {
 		f.socket = filepath.Join(f.dataDir, "run", "host-agent.sock")
 	}
 	lay := jailer.Layout{ChrootBase: filepath.Join(f.dataDir, "jail")}
-	// Flag checks first: preflight can make and mount a loop store.
 	if err := checkRanges(f); err != nil {
 		return err
 	}
@@ -226,8 +223,6 @@ func run(f flags, log *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("preflight: %w", err)
 	}
-	// The host cgroup tree through PID 1's root (hostPID): the agent's own
-	// cgroup mount can show only the pod's subtree.
 	stats := hostinfo.Stats{DataDir: f.dataDir, SliceDir: hostinfo.SliceCgroupDir("/proc/1/root/sys/fs/cgroup", f.slice)}
 	if ls != nil {
 		stats.NodeDir = ls.NodeDir
@@ -261,7 +256,6 @@ func run(f flags, log *slog.Logger) error {
 	}
 	caFP := ""
 	if caSrc != nil {
-		// sandbox-proxy writes the CA at its first start, so it can come later.
 		cctx, ccancel := context.WithTimeout(context.Background(), 10*time.Second)
 		ca, err := caSrc.CA(cctx)
 		ccancel()
@@ -318,8 +312,6 @@ func run(f flags, log *slog.Logger) error {
 	if f.daemonPort == 0 || f.daemonPort > math.MaxUint32 {
 		return fmt.Errorf("--daemon-port %d is not a vsock port", f.daemonPort)
 	}
-	// Registered before Recover, so a VM that exits after adoption also
-	// drops its daemon connection before its socket and UID are freed.
 	pt := server.NewPassthrough(m, uint32(f.daemonPort), log)
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -353,7 +345,6 @@ func run(f flags, log *slog.Logger) error {
 		"tombstones", rep.Tombstones, "orphans_killed", rep.Orphans, "leftovers_removed", rep.Leftovers,
 		"ms", time.Since(t0).Milliseconds())
 	if guard != nil {
-		// After Recover, so adopted VMs count from the first check.
 		go guard.Run(ctx)
 		log.Info("scale-down guard on", "node", f.nodeID, "annotation", nodewatch.ScaleDownDisabledKey, "grace", f.guardGrace)
 	}
@@ -394,11 +385,7 @@ func run(f flags, log *slog.Logger) error {
 	} else {
 		log.Warn("no --egress-ca or --egress-ca-configmap: VMs trust only a CA built into the root drive")
 	}
-	// The template of the last build from --rootfs-dir; the image GC keeps it.
 	var currentTemplate atomic.Pointer[string]
-	// Held over the build and its metrics, so template_ready shows the last
-	// build to finish, and over each template GC removal, so a build's
-	// template is current before the GC can see it unused.
 	var buildMu sync.Mutex
 	if f.rootfsDir != "" {
 		svc.Builder = func(ctx context.Context) (tplbuild.Result, error) {
@@ -424,7 +411,6 @@ func run(f flags, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	// Both listeners serve the HostAgent API and the daemon pass-through.
 	servers := []*grpc.Server{server.NewServer(svc, append(pt.ServerOptions(), obs.serverOptions()...)...)}
 	listeners := []net.Listener{ln}
 	if f.listen != "" {
@@ -448,7 +434,6 @@ func run(f flags, log *slog.Logger) error {
 			refresh = drainWatch.Once
 		}
 		push.leave(m.DrainTaints, refresh, log)
-		// VMs keep running: they are in the host slice, not in this process.
 		for _, s := range servers {
 			s.GracefulStop()
 		}
@@ -468,12 +453,9 @@ func buildTemplate(ctx context.Context, b *tplbuild.Builder, rootfsDir string) (
 	if err != nil {
 		return tplbuild.Result{}, err
 	}
-	// A build goes on when its caller goes away.
 	return b.Build(context.WithoutCancel(ctx), rf)
 }
 
-// templateResult is the metrics result of a build. A build that made a
-// template but then failed its GC still gave a usable template.
 func templateResult(r tplbuild.Result, err error) string {
 	switch {
 	case r.Template == nil:
@@ -485,8 +467,6 @@ func templateResult(r tplbuild.Result, err error) string {
 	}
 }
 
-// startupTemplates builds the template from --rootfs-dir, or only removes
-// old templates when there is no root drive.
 func startupTemplates(svc *server.Service, b *tplbuild.Builder, log *slog.Logger) {
 	if svc.Builder == nil {
 		if removed, err := b.Store.GC(b.Keep, b.Slots.TemplatesInUse); err != nil {
@@ -504,9 +484,6 @@ func startupTemplates(svc *server.Service, b *tplbuild.Builder, log *slog.Logger
 	log.Info("template ready", "template", r.Template.Version, "built", r.Built, "build_ms", r.BuildMS, "removed", r.Removed)
 }
 
-// imageGC returns the sweeper of unused managed images and old templates,
-// or nil with --image-gc-interval 0. Templates are swept only once a build
-// from --rootfs-dir named the current template.
 func imageGC(f flags, m *agent.Manager, store *template.Store, mstore *managed.Store,
 	current *atomic.Pointer[string], buildMu sync.Locker, mt *metrics.Metrics, log *slog.Logger) *imagegc.Sweeper {
 	if f.imageGCEvery <= 0 {
@@ -534,8 +511,6 @@ func imageGC(f flags, m *agent.Manager, store *template.Store, mstore *managed.S
 	}
 }
 
-// templateKind sweeps the templates other than the current one. It lists
-// nothing until a build named the current template. Removals hold buildMu.
 func templateKind(store *template.Store, inUse func() map[string]bool, current *atomic.Pointer[string], buildMu sync.Locker) imagegc.Kind {
 	kept := func() map[string]bool {
 		keep := inUse()
@@ -566,15 +541,10 @@ func templateKind(store *template.Store, inUse func() map[string]bool, current *
 	}
 }
 
-// egressCACacheTTL is how long Create reuses a CA read. A rotated CA reaches
-// new VMs after at most this long.
 const egressCACacheTTL = 30 * time.Second
 
-// egressCAMaxAge is how long Create uses the last good CA while reads fail.
 const egressCAMaxAge = time.Hour
 
-// egressCASource returns the --egress-ca or --egress-ca-configmap source, or
-// nil if neither is set.
 func egressCASource(f flags) (egressca.Source, error) {
 	switch {
 	case f.egressCA != "" && f.egressCACM != "":
@@ -595,7 +565,6 @@ func egressCASource(f flags) (egressca.Source, error) {
 	return nil, nil
 }
 
-// formatPorts is the --dial-ports form of ports.
 func formatPorts(ports []uint32) string {
 	s := make([]string, len(ports))
 	for i, p := range ports {
@@ -618,16 +587,11 @@ func parsePorts(s string) ([]uint32, error) {
 		out = append(out, uint32(n))
 	}
 	if len(out) == 0 {
-		// An empty list would fall back to the default ports.
 		return nil, fmt.Errorf("--dial-ports %q names no port", s)
 	}
 	return out, nil
 }
 
-// startDrainWatch reads the agent's Node every --drain-poll-interval and
-// drains the node while it has a drain taint. The first read
-// runs before the API serves, so a restarted agent on a cordoned node
-// never admits a VM.
 func startDrainWatch(ctx context.Context, f flags, m *agent.Manager, log *slog.Logger) (*nodewatch.Watcher, error) {
 	if !f.watchDrain {
 		return nil, nil
@@ -650,12 +614,8 @@ func startDrainWatch(ctx context.Context, f flags, m *agent.Manager, log *slog.L
 	return w, nil
 }
 
-// scaleDownGuardInterval is how often --scale-down-guard counts the VMs.
 const scaleDownGuardInterval = 10 * time.Second
 
-// newScaleDownGuard returns the guard that keeps the cluster autoscaler from
-// removing the node while it runs VMs, or nil when --scale-down-guard is
-// off. A failed Node patch is logged and never blocks VMs.
 func newScaleDownGuard(f flags, m *agent.Manager, log *slog.Logger) (*nodewatch.ScaleDownGuard, error) {
 	if !f.guardScale {
 		return nil, nil
@@ -665,17 +625,13 @@ func newScaleDownGuard(f flags, m *agent.Manager, log *slog.Logger) (*nodewatch.
 		return nil, fmt.Errorf("--scale-down-guard: %w", err)
 	}
 	g := &nodewatch.ScaleDownGuard{Node: c, VMs: m.ScaleDownHolds, Grace: f.guardGrace, Interval: scaleDownGuardInterval, Log: log}
-	// A new VM is guarded at once, not at the next tick.
 	m.OnAdmit(g.Kick)
 	return g, nil
 }
 
-// pushers are the key registration and node state report loops. They
-// start after the metrics exist, so the first result is counted.
 type pushers struct {
-	reg *relay.Registrar
-	rep *nodereport.Reporter
-	// deregister ends the node's registration; nil without a registrar.
+	reg        *relay.Registrar
+	rep        *nodereport.Reporter
 	deregister func(context.Context) (bool, error)
 	wg         *sync.WaitGroup
 }
@@ -695,8 +651,6 @@ func (p pushers) start(ctx context.Context, mt *metrics.Metrics) {
 	}
 }
 
-// refreshTimeout and deregisterTimeout bound the node read and the
-// deregistration at shutdown, well inside the pod's termination grace period.
 const (
 	refreshTimeout    = 3 * time.Second
 	deregisterTimeout = 5 * time.Second
@@ -735,9 +689,6 @@ func (p pushers) leave(taints func() []string, refresh func(context.Context), lo
 	log.Info("node deregistered", "taints", t, "deregistered", ok)
 }
 
-// setupEgress makes a fresh node signing key and attaches the relay to the
-// Manager. Its pushers keep the key registered with the api_server and send
-// the node state reports.
 func setupEgress(f flags, m *agent.Manager, log *slog.Logger) (pushers, error) {
 	upTLS, err := egressTLS(f)
 	if err != nil {
@@ -799,7 +750,6 @@ func setupEgress(f flags, m *agent.Manager, log *slog.Logger) (pushers, error) {
 	return p, nil
 }
 
-// reportVMs converts the Manager's List for the node state report.
 func reportVMs(vms []agent.VM) []nodereport.VM {
 	out := make([]nodereport.VM, 0, len(vms))
 	for _, vm := range vms {
@@ -817,7 +767,6 @@ func reportVMs(vms []agent.VM) []nodereport.VM {
 	return out
 }
 
-// reportEnded converts the Manager's ended list for the node state report.
 func reportEnded(ended []agent.EndedVM) []nodereport.EndedVM {
 	out := make([]nodereport.EndedVM, 0, len(ended))
 	for _, e := range ended {
@@ -843,7 +792,6 @@ func preflight(f flags, lay jailer.Layout, log *slog.Logger) (*loopstore.Store, 
 	if err != nil {
 		return nil, err
 	}
-	// The agent reads the host view of the data dir under /proc/1/root.
 	if !filepath.IsAbs(f.dataDir) {
 		return nil, fmt.Errorf("--data-dir %q must be an absolute path", f.dataDir)
 	}
@@ -855,7 +803,6 @@ func preflight(f flags, lay jailer.Layout, log *slog.Logger) (*loopstore.Store, 
 	if err := os.MkdirAll(f.dataDir, 0o755); err != nil {
 		return nil, err
 	}
-	// Before the subdirs: a loop store mount hides what is under it.
 	store, err := loopstore.Ensure(loopstore.Options{
 		DataDir: f.dataDir, Mode: mode, SizeGiB: f.loopStoreGiB, HostMountNS: f.hostMountNS, RootfsDir: f.rootfsDir, Log: log,
 	})
@@ -874,15 +821,12 @@ func preflight(f flags, lay jailer.Layout, log *slog.Logger) (*loopstore.Store, 
 			return nil, err
 		}
 	}
-	// The jailer needs to traverse the chroot base as the VM user.
 	if err := os.Chmod(lay.ChrootBase, 0o711); err != nil {
 		return nil, err
 	}
 	return store, nil
 }
 
-// trimLoop gives the blocks of deleted files in the loop store back to the
-// node disk at start and then every hour.
 func trimLoop(ctx context.Context, dir string, log *slog.Logger) {
 	t := time.NewTicker(time.Hour)
 	defer t.Stop()
@@ -900,8 +844,6 @@ func trimLoop(ctx context.Context, dir string, log *slog.Logger) {
 	}
 }
 
-// loopStoreEnv applies $CRAFT_FC_LOOP_STORE and $CRAFT_FC_LOOP_STORE_GIB to
-// the loop store flags that the command line does not set.
 func loopStoreEnv(fs *flag.FlagSet, lookup func(string) (string, bool)) error {
 	set := map[string]bool{}
 	fs.Visit(func(fl *flag.Flag) { set[fl.Name] = true })
@@ -917,7 +859,6 @@ func loopStoreEnv(fs *flag.FlagSet, lookup func(string) (string, bool)) error {
 	return nil
 }
 
-// checkRanges rejects flag values that do not fit the uint32 fields.
 func checkRanges(f flags) error {
 	if f.uidBase == 0 || f.uidCount == 0 || uint64(f.uidBase)+uint64(f.uidCount) > math.MaxUint32 {
 		return fmt.Errorf("--uid-base %d and --uid-count %d must be more than 0 and end at or below %d",
@@ -961,9 +902,6 @@ func checkRanges(f flags) error {
 	return nil
 }
 
-// egressTLS returns the relay → proxy mTLS setup, or nil when no
-// --egress-proxy-tls-* flag is set. A partial or unloadable setup is an
-// error, so the agent never starts with plain TCP by mistake.
 func egressTLS(f flags) (*relay.UpstreamTLS, error) {
 	if f.egressTLSCA == "" && f.egressTLSCert == "" && f.egressTLSKey == "" && f.egressTLSName == "" {
 		return nil, nil
@@ -986,8 +924,6 @@ func egressTLS(f flags) (*relay.UpstreamTLS, error) {
 	return u, nil
 }
 
-// checkListen rejects a TCP listener without its TLS files, TLS flags
-// without a listener, and a Dial cap under 1.
 func checkListen(f flags) error {
 	tls := f.tlsCert != "" || f.tlsKey != "" || f.clientCA != "" || f.clientSANs != ""
 	if f.listen == "" && tls {
@@ -1002,12 +938,8 @@ func checkListen(f flags) error {
 	return nil
 }
 
-// dnsHost matches the DNS names the api_server accepts in agent_address.
 var dnsHost = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]*$`)
 
-// advertiseAddress is the host:port of --listen that the api_server dials:
-// --advertise-address, else $POD_IP with the --listen port, else a specific
-// --listen host. Empty if there is no TCP listener or no usable host.
 func advertiseAddress(f flags, podIP string) (string, error) {
 	if f.listen == "" {
 		if f.advertise != "" {
@@ -1044,8 +976,6 @@ func advertiseAddress(f flags, podIP string) (string, error) {
 	return net.JoinHostPort(host, port), nil
 }
 
-// canonicalPort reports a port in 1-65535 in plain decimal, the form the
-// api_server accepts in agent_address.
 func canonicalPort(port string) bool {
 	n, err := strconv.ParseUint(port, 10, 16)
 	return err == nil && n != 0 && strconv.FormatUint(n, 10) == port
@@ -1061,11 +991,6 @@ func splitList(s string) []string {
 	return out
 }
 
-// capVMSlice sets MemoryMax of the VM slice to percent of MemTotal and
-// returns it (0: no limit). kubelet does not see VM memory, so without the
-// cap an overcommitted node runs out of memory outside the slice. percent 0
-// removes a limit of an earlier start; a failure then only logs, so 0 also
-// works where systemctl set-property does not.
 func capVMSlice(c jailer.Command, percent uint, stats hostinfo.Stats, log *slog.Logger) (uint64, error) {
 	if percent == 0 {
 		argv := c.SliceMemoryMaxArgv(0)

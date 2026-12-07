@@ -17,7 +17,6 @@ interface HeadlineProps {
   title: string | RichStr;
   value: string;
   unit?: string | RichStr;
-  // What the value is, on the right of the value line.
   note?: string | RichStr;
 }
 
@@ -75,7 +74,6 @@ export default function SearchActivityCard() {
       minute: "2-digit",
       hourCycle: "h23",
     });
-  // The headline shows the number in bold and its unit with the muted text.
   const p90Parts =
     data.p90_ms === null
       ? null
@@ -98,7 +96,6 @@ export default function SearchActivityCard() {
       : t("milliseconds", {
           value: format.number(ms, { maximumFractionDigits: 0 }),
         });
-  // A quiet window still shows its rate: 2 searches in 30 minutes is 0.001/s.
   const formatRate = (perSecond: number) =>
     perSecond === 0 || perSecond >= 1
       ? format.number(perSecond, { maximumFractionDigits: 1 })
@@ -179,7 +176,6 @@ export default function SearchActivityCard() {
             unit={p90Parts?.unit}
             note={t("p90Note")}
           />
-          {/* Drawn even when empty, so both charts keep the same time axis. */}
           <SearchLatencyChart
             rate={data.rate}
             slowP90Ms={data.slow_p90_ms}

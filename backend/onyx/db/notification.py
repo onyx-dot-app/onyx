@@ -68,16 +68,12 @@ def create_notification(
     )
 
     def return_existing(notification: Notification) -> Notification:
-        # Read-triggered ensure callers opt out so repeated GETs do not change
-        # last_shown and produce different responses.
         if refresh_existing and not notification.dismissed:
             notification.last_shown = func.now()
             if autocommit:
                 db_session.commit()
         return notification
 
-    # Avoid an insert attempt (and sequence consumption) on the common
-    # idempotent path. The conflict-safe insert below still arbitrates races.
     existing_notification = existing_notification_query.first()
     if existing_notification is not None:
         return return_existing(existing_notification)
@@ -175,7 +171,6 @@ def get_notifications(
             min_severity=min_severity,
         )
     )
-    # Sort: undismissed first, then by date (newest first)
     query = query.order_by(
         Notification.dismissed.asc(),
         Notification.first_shown.desc(),

@@ -8,8 +8,6 @@ import type { TimelineEntry, TimelineGroup } from "@/lib/timeline/types";
 export function groupTimelineEntries<P>(
   entries: readonly TimelineEntry<P>[]
 ): TimelineGroup<P>[] {
-  // Group ids and entry ids are separate namespaces, so an ungrouped entry
-  // never joins a group whose id equals its own.
   const groups = new Map<string, { id: string; entries: TimelineEntry<P>[] }>();
   for (const entry of entries) {
     const key =

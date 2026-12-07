@@ -61,7 +61,6 @@ def test_missing_name_is_logged_but_still_returned(
 
     names = fds.get_forced_document_set_names(_DB)
 
-    # Missing names are still returned — they just match nothing (fail-closed).
     assert names == ["HR", "Typo"]
     assert errors and "Typo" in str(errors[0]), "a missing name must log an error"
 

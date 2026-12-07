@@ -33,17 +33,15 @@ router = APIRouter(prefix="/connector/oauth")
 _OAUTH_STATE_EXPIRATION_SECONDS = 10 * 60
 _OAUTH_ATTEMPT_NAMESPACE_PREFIX = "connector"
 
-# Cache for OAuth connectors, populated at module load time
 _OAUTH_CONNECTORS: dict[DocumentSource, type[OAuthConnector]] = {}
 
 
 def _discover_oauth_connectors() -> dict[DocumentSource, type[OAuthConnector]]:
     """Walk through the connectors package to find all OAuthConnector implementations"""
     global _OAUTH_CONNECTORS
-    if _OAUTH_CONNECTORS:  # Return cached connectors if already discovered
+    if _OAUTH_CONNECTORS:
         return _OAUTH_CONNECTORS
 
-    # Import submodules using package-based discovery to avoid sys.path mutations
     oauth_connectors = find_all_subclasses_in_package(
         cast(type[OAuthConnector], OAuthConnector), "onyx.connectors"
     )
@@ -52,7 +50,6 @@ def _discover_oauth_connectors() -> dict[DocumentSource, type[OAuthConnector]]:
     return _OAUTH_CONNECTORS
 
 
-# Discover OAuth connectors at module load time
 _discover_oauth_connectors()
 
 

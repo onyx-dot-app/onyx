@@ -52,19 +52,11 @@ class SharepointPermissionCache(BaseModel):
         self.group_expansions[key] = expansion
 
 
-# The access of a folder, a library or a site is used for this long in one
-# listing run, and so is the listing's read of which files inherit it. It is
-# short, so that a change to permissions during a long run reaches the files
-# that the run converts later.
 CONTAINER_ACCESS_TTL_SECONDS = 600
 _CONTAINER_ACCESS_KEY_PREFIX = "sharepoint_container_access"
 _INHERITANCE_OFF_KEY = "sharepoint_inheritance_off"
-# Longer than any listing run, so the self-check's decision holds until the
-# run ends. The key is in the run's own cache, so a new run starts clean.
 INHERITANCE_OFF_TTL_SECONDS = 7 * 24 * 3600
 
-# A shared group expansion lives this long. Each entry is for one listing
-# run, so this only bounds the memory of a run that ends early.
 GROUP_EXPANSION_TTL_SECONDS = 3600
 _GROUP_EXPANSION_KEY_PREFIX = "sharepoint_group_expansion"
 
@@ -80,8 +72,6 @@ class SharedSharepointPermissionCache(SharepointPermissionCache):
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
     shared: RunScopedCache
-    # True after the self-check found a file whose own access differs from
-    # the access it inherits: each later file of the run reads its own.
     inheritance_off: bool = False
 
     def get_group_expansion(self, key: str) -> SharepointGroupExpansion | None:

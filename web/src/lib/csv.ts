@@ -120,7 +120,6 @@ export function parseSpreadsheetPreview(
 /** Separates malformed CSV from a valid empty spreadsheet. */
 export function parseSpreadsheetCsv(content: string) {
   try {
-    // Preserve cell whitespace and remove only one final record separator.
     return { rows: parseCsv(content.replace(/\r?\n$/, "")).rows, error: false };
   } catch {
     return { rows: [], error: true };

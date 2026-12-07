@@ -61,25 +61,19 @@ def _day(day: int) -> datetime:
     return datetime(2026, 1, day, tzinfo=timezone.utc)
 
 
-# (document ID, updated date, access, chunk contents)
 _DOCUMENTS: list[tuple[str, datetime | None, DocumentAccess, list[str]]] = [
     ("d1", _day(5), _PUBLIC_ACCESS, ["the quick brown fox", "lorem ipsum"]),
-    # The words, but not as the phrase.
     ("d2", _day(3), _PUBLIC_ACCESS, ["brown and quick fox"]),
     ("d3", _day(4), _ALICE_ACCESS, ["a quick brown dog"]),
-    # Hidden after indexing.
     ("d4", _day(7), _PUBLIC_ACCESS, ["a quick brown cat"]),
     ("d5", None, _PUBLIC_ACCESS, ["a quick brown bird"]),
-    # Matches in its second chunk, after case folding and stemming.
     ("d6", _day(1), _PUBLIC_ACCESS, ["nothing here", "Quick Browns jumping"]),
     ("d7", _day(2), _PUBLIC_ACCESS, ["zebra crossing"]),
-    # Same date: the document ID breaks the tie.
     ("d8", _day(6), _PUBLIC_ACCESS, ["tie breaker"]),
     ("d9", _day(6), _PUBLIC_ACCESS, ["tie breaker"]),
 ]
 
 
-# Every other document has no cc-pair IDs, like a chunk indexed before them.
 _CC_PAIR_IDS = {"d1": {7}, "d6": {8}}
 
 
@@ -224,7 +218,6 @@ def test_document_ids_narrow_the_matches(
 
 def test_updated_window_is_strict(content_index: OpenSearchDocumentIndex) -> None:
     request = _request(["quick brown"], updated_after=_day(1), updated_before=_day(5))
-    # d1 is updated exactly at the exclusive end, d5 has no date.
     assert _match_ids(content_index, request) == ["d6"]
     request = _request(["quick brown"], updated_after=_day(2))
     assert _match_ids(content_index, request) == ["d1"]
@@ -233,8 +226,6 @@ def test_updated_window_is_strict(content_index: OpenSearchDocumentIndex) -> Non
 def test_updated_window_keeps_the_boundary_second(
     content_index: OpenSearchDocumentIndex,
 ) -> None:
-    # The index stores whole seconds, so both bounds admit their boundary
-    # second: d1 is before the fractional end, and d6 is in the start's second.
     request = _request(
         ["quick brown"],
         updated_after=_day(1) + timedelta(milliseconds=500),
@@ -358,8 +349,6 @@ def test_shard_failures_are_errors(content_index: OpenSearchDocumentIndex) -> No
 def test_restricted_source_matches_only_through_its_cc_pairs(
     content_index: OpenSearchDocumentIndex,
 ) -> None:
-    # The test chunks are FILE documents. d1 is under cc-pair 7, d6 under 8,
-    # and d5 has no cc-pair IDs.
     request = _restricted(
         _request(["quick brown"]),
         restricted_sources=[DocumentSource.FILE],
@@ -389,8 +378,6 @@ def test_naive_bounds_are_utc(content_index: OpenSearchDocumentIndex) -> None:
 def test_phrase_terms_follow_the_index_analyzer(
     content_index: OpenSearchDocumentIndex,
 ) -> None:
-    # The default english analyzer drops "the" and "and" but keeps "can",
-    # which the keyword stopword list drops.
     assert content_index.count_phrase_terms("the and") == 0
     assert content_index.count_phrase_terms("can !") == 1
     assert content_index.count_phrase_terms("quick brown") == 2

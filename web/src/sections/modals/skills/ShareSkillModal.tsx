@@ -120,7 +120,6 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
     open && skillId ? SWR_KEYS.pluginSharing(skillId) : null,
     errorHandlingFetcher,
     {
-      // Deleted elsewhere: the refreshed list drops it.
       onError: (error) => {
         if (isNotFoundError(error)) void refreshSkillLists(mutate);
       },
@@ -128,7 +127,6 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
   );
   const skill = props.mode === "create" ? props.draft : loadedSkill;
   const t = useTranslations("skills.modals");
-  // A plugin gets the same text with "plugin" for "skill".
   const shareCopy =
     loadedSkill?.kind === "plugin"
       ? ("share.plugin" as const)
@@ -142,7 +140,6 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
   const { data: transferableUsersData } = useShareableUsers({
     includeApiKeys: false,
   });
-  // A group share change needs the skill-manager permission for the group.
   const {
     data: shareableGroupsData,
     error: groupsError,
@@ -185,10 +182,8 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
     useState<SkillSharePermission>("VIEWER");
   const [transferTarget, setTransferTarget] =
     useState<TransferOwnershipTarget>(null);
-  // Names the new owner already holds. Set from a refused transfer.
   const [transferTakenNames, setTransferTakenNames] = useState<string[]>([]);
   const [transferName, setTransferName] = useState("");
-  // The selected recipient, read after an await to drop a stale refusal.
   const selectedTransferTarget = useRef<TransferOwnershipTarget>(null);
   useEffect(() => {
     selectedTransferTarget.current = transferTarget;
@@ -211,12 +206,8 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
   >([]);
   const [saving, setSaving] = useState(false);
   const [hydrated, setHydrated] = useState(false);
-  // The skill as the dialog was filled, so a save sends only the fields the
-  // user changed even after a background refresh.
   const [baseline, setBaseline] = useState<SkillSharingDraft | null>(null);
 
-  // Hydrate once per open session: a background SWR refresh of `skill` must
-  // not wipe in-progress staged edits.
   useEffect(() => {
     if (!open) {
       setHydrated(false);
@@ -227,14 +218,11 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
     const nextState: SkillShareDraftState = {
       groupShares: skill.group_shares,
       isPublic: skill.public_permission !== null,
-      // The organization can only view; editors are named users and groups.
       publicPermission: "VIEWER",
       userShares: skill.user_shares,
     };
     setInstallationPolicy(skill.installation_policy);
     setInitialPolicy(skill.installation_policy);
-    // A shared group with no setting comes from the share draft, so its row
-    // goes away with its share.
     const nextGroupSettings: GroupSettingRow[] = (
       loadedSkill?.group_summaries ?? []
     )
@@ -278,7 +266,6 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
     );
   const canEditOrgVisibility =
     !!skill && canChangeOrganizationAccess(skill, isOrganizationManager);
-  // Publishing is one-way: a saved published skill shows no private option.
   const isPublished = props.mode === "edit" && initialState?.isPublic === true;
   const isPublishing = !!effectiveState?.isPublic && !isPublished;
   const canSetGroupSettings = props.mode === "edit" && isOrganizationManager;
@@ -299,7 +286,6 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
     !skill.content_locked &&
     sharingAllowed &&
     (skill.user_permission === "OWNER" || (isAdmin && skill.ownership_vacant));
-  // With Sharing off, a member can remove a share but not change its level.
   const levelOptions = (current: SkillSharePermission) =>
     sharingAllowed
       ? permissionOptions
@@ -513,7 +499,6 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
     } catch (err) {
       const taken = takenPluginName(err);
       if (taken !== null) {
-        // The name is taken for the recipient of this request only.
         if (selectedTransferTarget.current?.value !== submittedTarget.value)
           return;
         setTransferTakenNames((names) => [...names, taken]);
@@ -615,7 +600,6 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
                 trailing={transferButton}
               />
             ) : (
-              // With no owner, the row is only a way to assign one.
               canTransfer && (
                 <ShareAccessRow
                   install={installColumn}

@@ -56,7 +56,7 @@ def test_to_unix_ts() -> None:
     aware = datetime(2026, 7, 11, 12, 0, 0, tzinfo=timezone.utc)
     assert _to_unix_ts(aware) == int(aware.timestamp())
     naive = datetime(2026, 7, 11, 12, 0, 0)
-    assert _to_unix_ts(naive) == int(aware.timestamp())  # naive treated as UTC
+    assert _to_unix_ts(naive) == int(aware.timestamp())
 
 
 def test_enum_label_guards_label_cardinality() -> None:
@@ -64,7 +64,6 @@ def test_enum_label_guards_label_cardinality() -> None:
         value = "ACTIVE"
 
     assert _enum_label(_FakeEnum(), ("ACTIVE", "PAUSED")) == "ACTIVE"
-    # Unexpected values collapse to UNKNOWN instead of minting new label values.
     assert _enum_label("SOMETHING_NEW", ("ACTIVE", "PAUSED")) == "UNKNOWN"
 
 

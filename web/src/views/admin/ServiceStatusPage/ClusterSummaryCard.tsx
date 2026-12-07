@@ -55,14 +55,11 @@ function ClusterSummary({ status }: ClusterSummaryProps) {
   const locale = useLocale();
   const now = useNow({ updateInterval: 15_000 });
   const health: ClusterHealth = status.health;
-  // On one data node replicas can never be placed, so yellow is the normal
-  // state there and the badge looks healthy; its tooltip says why.
   const singleNodeYellow = health === "yellow" && status.data_node_count === 1;
   const badgeHealth: ClusterHealth = singleNodeYellow ? "green" : health;
   const chunks = status.indexes
     .filter((index) => index.is_current)
     .reduce((sum, index) => sum + index.chunk_count, 0);
-  // The index serving search; a reindex target has its own row below.
   const indexBytes = status.indexes
     .filter((index) => index.is_current)
     .reduce((sum, index) => sum + index.store_size_bytes, 0);
@@ -80,9 +77,7 @@ function ClusterSummary({ status }: ClusterSummaryProps) {
             title={
               status.version
                 ? t("version", { version: status.version })
-                : // Not the health color: on one data node a yellow cluster
-                  // has the healthy style, and the tooltip explains it.
-                  t("noVersion")
+                : t("noVersion")
             }
             icon={HEALTH_ICONS[badgeHealth]}
             color={HEALTH_COLORS[badgeHealth]}
@@ -135,6 +130,5 @@ function ClusterSummary({ status }: ClusterSummaryProps) {
 
 export default function ClusterSummaryCard() {
   const { data } = useClusterStatus();
-  // The page shows the loader until the first read.
   return data ? <ClusterSummary status={data} /> : null;
 }

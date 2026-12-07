@@ -105,7 +105,6 @@ export function emptyDraftLimit(
   isModelRow: boolean,
   used: DraftLimit[]
 ): DraftLimit {
-  // An all-models row takes the first period no other all-models row uses.
   const taken = new Set(
     used.filter((limit) => !limit.isModelRow).map((limit) => limit.period)
   );

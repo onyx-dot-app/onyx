@@ -102,7 +102,6 @@ export const DocumentSetCreationForm = ({
           )}
         onSubmit={async (values, formikHelpers) => {
           formikHelpers.setSubmitting(true);
-          // If the document set is public, then we don't want to send any groups
           const processedValues = {
             ...values,
             groups: values.is_public ? [] : values.groups,
@@ -141,8 +140,6 @@ export const DocumentSetCreationForm = ({
         }}
       >
         {(props) => {
-          // Only a scoped manager is restricted to connectors in their groups; a
-          // global MANAGE_DOCUMENT_SETS holder is org-wide and sees them all.
           const visibleCcPairs = isScopedManager
             ? localCcPairs.filter(
                 (ccPair) =>
@@ -165,7 +162,6 @@ export const DocumentSetCreationForm = ({
               )
             : [];
 
-          // Deselect filtered out cc pairs
           if (isScopedManager) {
             const visibleCcPairIds = visibleCcPairs.map(
               (ccPair) => ccPair.cc_pair_id
@@ -240,7 +236,6 @@ export const DocumentSetCreationForm = ({
                   />
                 )}
 
-                {/* Federated Connectors Section */}
                 {federatedConnectors && federatedConnectors.length > 0 && (
                   <>
                     <div className="my-4 border-t border-border-02" />

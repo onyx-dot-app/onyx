@@ -70,7 +70,6 @@ import {
 } from "@/views/admin/connectors/ConnectorDetailPage/documentTypes";
 import { byteSizeFormat, useFormatBytes } from "@/hooks/useFormatBytes";
 
-// Statuses a pair keeps until its first index succeeds, a failed first run included.
 const FIRST_RUN_STATUSES = new Set<ConnectorCredentialPairStatus>([
   ConnectorCredentialPairStatus.SCHEDULED,
   ConnectorCredentialPairStatus.INITIAL_INDEXING,
@@ -230,7 +229,6 @@ function TypesSummary({ typeCount, sizeBytes }: TypesSummaryProps) {
   const t = useTranslations("admin.connector.statusCard.types");
   const format = useFormatter();
   const locale = useLocale();
-  // The card sets the size's number and unit in separate fonts.
   let size: { value: string; unit: string } | null = null;
   if (sizeBytes !== null) {
     const { value, options } = byteSizeFormat(sizeBytes);
@@ -277,7 +275,6 @@ function typeCellProps(
       hovered !== null && hovered !== key && "opacity-50",
       className
     ),
-    // A tap fires no leave until the next tap elsewhere, so touch never mutes.
     onPointerEnter: (event: PointerEvent) => {
       if (event.pointerType !== "touch") onHover(key);
     },
@@ -337,7 +334,6 @@ function TypeName({ slice }: TypeNameProps) {
       <Section width={0.5} height={1} className="shrink-0">
         <div className={cn("h-3 w-1 rounded-[1px]", slice.colorClass)} />
       </Section>
-      {/* An unmapped MIME subtype can run long (MS-EXCEL.SHEET.MACROENABLED.12), so it clips with a tooltip instead of covering the counts. */}
       <Text
         maxLines={1}
         overflowTooltip
@@ -539,27 +535,21 @@ function IndexingCard({
   const [stagesOpen, setStagesOpen] = useState(false);
   const typesRequest = useCCPairDocumentTypes(ccPair.id);
   const breakdown = typesRequest.data;
-  // SWR keeps the last breakdown when a refresh fails, so the error alone decides: stale counts would read as current.
   const typesLoadFailed = typesRequest.error !== undefined;
   const [expanded, setExpanded] = useState(false);
   const [hoveredType, setHoveredType] = useState<string | null>(null);
-  // Type colors stick per pair for the card's life, so a refresh that reorders the types never repaints them.
   const [typeColors] = useState<TypeColorsByPair>(() => new Map());
-  // A timed-out breakdown is unknown rather than empty, so it shows nothing, as a source without types does.
   const types =
     breakdown === undefined || breakdown.timed_out || typesLoadFailed
       ? []
       : breakdown.types;
-  // Untyped documents would leave the breakdown short of the indexed count, so it neither unfolds nor sums a size.
   const fullyTyped = types.length > 0 && breakdown?.untyped_count === 0;
   const open = expanded && fullyTyped;
   const slices = open ? documentTypeSlices(typeColors, ccPair.id, types) : [];
-  // A hovered type that left the slices (a refresh moved it into Other) fires no leave, so only a shown type mutes the rest.
   const hovered = slices.some((slice) => slice.key === hoveredType)
     ? hoveredType
     : null;
   const hover: TypeHover = { hovered, onHover: setHoveredType };
-  // Any fold drops the table under the pointer without a leave: the button, a timed-out or failed refresh, a new untyped document.
   useEffect(() => {
     if (!open) setHoveredType(null);
   }, [open]);
@@ -578,13 +568,11 @@ function IndexingCard({
   const paused = ccPair.status === ConnectorCredentialPairStatus.PAUSED;
   const indexing =
     !paused && hold === null && latestAttempt?.status === "in_progress";
-  // A run that ends while its stages are open takes the popover with its trigger.
   if (stagesOpen && !indexing) setStagesOpen(false);
   const lastIndexed = t("statusCard.lastIndexed.value", {
     when: ago(ccPair.last_indexed, locale),
   });
   const deletionStartedAt = ccPair.latest_deletion_attempt?.started_at ?? null;
-  // Scheduled and Deleting read the last index time while the API has no queue place or deletion start.
   function detail(): string {
     if (status.labelKey === "deleting" && deletionStartedAt !== null) {
       return t("statusCard.deletionStarted.value", {
@@ -605,7 +593,6 @@ function IndexingCard({
       : "statusCard.actions.showActivities"
   );
 
-  // One hint set at a time, by what the admin can act on: a held pair's checks, a live run's stages, else the latest prune and check runs, and none while paused.
   function hints(): ReactNode {
     if (paused) return null;
     if (hold !== null) {
@@ -639,7 +626,6 @@ function IndexingCard({
   }
 
   return (
-    // The stage details popover spans the card, so the card is its anchor.
     <Popover open={stagesOpen} onOpenChange={setStagesOpen}>
       <Popover.Anchor asChild>
         <Card
@@ -679,7 +665,6 @@ function IndexingCard({
                 }
                 detail={detail()}
               >
-                {/* A run in flight ends on its own. The other holds wait for the admin. */}
                 {hold !== null &&
                   hold.reason !== "checks_running" &&
                   onStartIndexing !== null && (
@@ -740,7 +725,6 @@ function IndexingCard({
               )
             }
             d={
-              // The panel button at the top, and the expand button 16 px under it at the line's foot.
               <Section
                 alignItems="end"
                 gap={4}
@@ -818,7 +802,6 @@ function PermissionsSyncCard({
   const locale = useLocale();
   const liveDetail = useLiveRunDetail();
   const lastSynced = ccPair.last_time_perm_sync;
-  // A paused pair starts no sync, so its Paused tag outranks all but a queued or running one.
   const pausedTag =
     ccPair.status === ConnectorCredentialPairStatus.PAUSED
       ? ccPairStatusTag(ccPair.status, ccPair.in_repeated_error_state, null)
@@ -827,7 +810,6 @@ function PermissionsSyncCard({
     pausedTag !== null && docSyncRun !== undefined && !isActive(docSyncRun)
       ? undefined
       : docSyncRun;
-  // A success can outlive its run record, so the pair's last sync time still earns a Synced tag.
   function tag(): StatusTag {
     if (shownRun !== undefined) return runStatusTag(shownRun);
     if (pausedTag !== null) return pausedTag;
@@ -840,7 +822,6 @@ function PermissionsSyncCard({
     return attemptStatusTag(lastSynced === null ? null : "success", "sync");
   }
   const shownTag = tag();
-  // Synced permissions gate search, so a pair that never synced or whose sync failed says why its documents may not show.
   const unsearchable =
     shownTag.labelKey === "failed" ||
     (shownTag.labelKey === "scheduled" && lastSynced === null);
@@ -851,7 +832,6 @@ function PermissionsSyncCard({
     if (lastSynced !== null) {
       return t("statusCard.sync.last", { when: ago(lastSynced, locale) });
     }
-    // The sync starts only once the pair's first index succeeds.
     return t(
       FIRST_RUN_STATUSES.has(ccPair.status)
         ? "statusCard.sync.waitingForFirstIndex"
@@ -883,7 +863,6 @@ function PermissionsSyncCard({
                 {shownRun !== undefined && (
                   <RunWarningsTag
                     run={shownRun}
-                    // The panel lists open runs, so a resolved run's count has nothing to open.
                     onClick={
                       shownRun.resolved_at === null ? onFocusErrors : undefined
                     }
@@ -946,7 +925,6 @@ export default function StatusCard(props: StatusCardProps) {
     true,
     CC_PAIR_STATUS_POLL_MS
   );
-  // Waits for the latest attempt, so a running pair never flashes as indexed, and for the sync feeds, so the cards land together. The prune and check hints may follow.
   const feeds = permSynced ? [docSync, groupSync] : [];
   if (
     (latestIndexAttempts === undefined && error === undefined) ||
@@ -960,7 +938,6 @@ export default function StatusCard(props: StatusCardProps) {
     ccPair.in_repeated_error_state,
     latestAttempt?.status
   );
-  // The feed lists every kind the pair runs, whatever kind it was asked for.
   const pairKinds = docSync.data?.kinds ?? [];
   // Without the feed the card cannot tell whether the source syncs, so a failed load still shows it rather than dropping it unexplained.
   const syncLoadFailed =
@@ -985,7 +962,6 @@ export default function StatusCard(props: StatusCardProps) {
           ccPair={ccPair}
           docSyncRun={latestRun(docSync.data, "doc_permission_sync")}
           groupSyncRun={latestRun(groupSync.data, "group_sync")}
-          // A group feed that failed has no count to show, which a 0 would misstate.
           showsGroupSync={
             pairKinds.includes("group_sync") && groupSync.data !== undefined
           }

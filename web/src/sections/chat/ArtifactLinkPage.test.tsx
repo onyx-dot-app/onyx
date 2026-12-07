@@ -79,7 +79,6 @@ describe("ArtifactLinkPage", () => {
     );
     await act(async () => {});
     expect(mockGo).not.toHaveBeenCalled();
-    // SWR revalidates a cached key on the next animation frame
     await waitFor(() => expect(global.fetch).toHaveBeenCalled());
     await act(async () => respond(FILE));
     expect(mockGo).toHaveBeenCalledTimes(1);

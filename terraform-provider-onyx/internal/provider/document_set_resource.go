@@ -27,8 +27,6 @@ var (
 	_ resource.ResourceWithValidateConfig = (*documentSetResource)(nil)
 )
 
-// Bounds for the background sync waits. Onyx rejects a change to a set that is
-// still syncing, so every mutation waits for the previous one to land.
 const (
 	defaultDocumentSetUpdateTimeout = 10 * time.Minute
 	defaultDocumentSetDeleteTimeout = 10 * time.Minute
@@ -56,7 +54,6 @@ type documentSetResourceModel struct {
 	IsUpToDate          types.Bool     `tfsdk:"is_up_to_date"`
 }
 
-// federatedConnectorAttrTypes mirrors the nested block, for building set values.
 var federatedConnectorAttrTypes = map[string]attr.Type{
 	"federated_connector_id": types.StringType,
 	"entities":               jsontypes.NormalizedType{},
@@ -164,8 +161,6 @@ func (r *documentSetResource) ValidateConfig(ctx context.Context, req resource.V
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	// Unknown values are only resolved during apply, so they may still turn
-	// out to be non-empty.
 	if config.CCPairIDs.IsUnknown() || config.FederatedConnectors.IsUnknown() {
 		return
 	}
@@ -180,16 +175,11 @@ func (r *documentSetResource) ValidateConfig(ctx context.Context, req resource.V
 	)
 }
 
-// waitForDocumentSetSync waits until Onyx has applied the set to the search
-// index. Both update and delete are rejected outright while a previous change
-// is still syncing, and a create leaves the set syncing, so every mutation
-// waits first rather than failing an otherwise valid apply.
 func (r *documentSetResource) waitForDocumentSetSync(ctx context.Context, id int64, timeout time.Duration) error {
 	return client.Poll(ctx, timeout, "the document set to finish syncing",
 		func(ctx context.Context) (bool, string, error) {
 			remote, err := r.client.GetDocumentSet(ctx, id)
 			if client.IsNotFound(err) {
-				// Already gone: there is nothing left to sync.
 				return true, "", nil
 			}
 			if err != nil {
@@ -199,8 +189,6 @@ func (r *documentSetResource) waitForDocumentSetSync(ctx context.Context, id int
 		})
 }
 
-// writeFieldsFromModel builds the shared body of the create and update
-// requests. Both are full replaces, so every field is always sent.
 func (r *documentSetResource) writeFieldsFromModel(
 	ctx context.Context,
 	model documentSetResourceModel,
@@ -241,8 +229,6 @@ func (r *documentSetResource) writeFieldsFromModel(
 	return ccPairIDs, users, groups, federated, true
 }
 
-// stringSetToInt64s reads a set of numeric id strings. Ids are strings in the
-// schema so they can reference another resource's id attribute directly.
 func stringSetToInt64s(ctx context.Context, set types.Set, attribute string) ([]int64, diag.Diagnostics) {
 	var diags diag.Diagnostics
 	raw, rawDiags := stringSetValues(ctx, set)
@@ -265,9 +251,6 @@ func stringSetToInt64s(ctx context.Context, set types.Set, attribute string) ([]
 	return ids, diags
 }
 
-// applyRemoteDocumentSet copies the server's view into the model. Optional
-// collections stay null when the server reports nothing and the configuration
-// left them unset, so an empty result never looks like a change.
 func applyRemoteDocumentSet(ctx context.Context, model *documentSetResourceModel, remote *client.DocumentSet, diags *diag.Diagnostics) bool {
 	ccPairIDs := make([]string, 0, len(remote.CCPairSummaries))
 	for _, id := range remote.CCPairIDs() {
@@ -314,8 +297,6 @@ func applyRemoteDocumentSet(ctx context.Context, model *documentSetResourceModel
 
 	model.ID = types.StringValue(strconv.FormatInt(remote.ID, 10))
 	model.Name = types.StringValue(remote.Name)
-	// description is required on write but nullable on read, so an unset one
-	// round-trips as the empty string rather than flipping to null.
 	if remote.Description == nil {
 		model.Description = types.StringValue("")
 	} else {
@@ -359,7 +340,6 @@ func (r *documentSetResource) Create(ctx context.Context, req resource.CreateReq
 	remote, err := r.client.GetDocumentSet(ctx, id)
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to read back the new Onyx document set", err.Error())
-		// Persist the id so the next apply updates instead of creating a duplicate.
 		plan.ID = types.StringValue(strconv.FormatInt(id, 10))
 		resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 		return
@@ -418,8 +398,6 @@ func (r *documentSetResource) Update(ctx context.Context, req resource.UpdateReq
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	// One deadline for the whole update, so the wait and the write together
-	// stay inside the configured timeout.
 	ctx, cancel := context.WithTimeout(ctx, updateTimeout)
 	defer cancel()
 
@@ -470,8 +448,6 @@ func (r *documentSetResource) Delete(ctx context.Context, req resource.DeleteReq
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	// One deadline for the whole destroy: the wait for the previous sync, the
-	// delete itself, and the wait for the row to go.
 	ctx, cancel := context.WithTimeout(ctx, deleteTimeout)
 	defer cancel()
 

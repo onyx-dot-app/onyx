@@ -57,19 +57,14 @@ def user_file_setup(reset: None) -> UserFileTestSetup:  # noqa: ARG001
     Common setup for user file permission tests.
     Creates users, files, and a public assistant with files.
     """
-    # Create an admin user (first user created is automatically an admin)
     admin_user: DATestUser = UserManager.create(name="admin_user")
 
-    # Create LLM provider for chat functionality
     LLMProviderManager.create(user_performing_action=admin_user)
 
-    # Create user1 who will own the file
     user1: DATestUser = UserManager.create(name="user1_file_owner")
 
-    # Create user2 who will use the assistant but doesn't own the file
     user2: DATestUser = UserManager.create(name="user2_non_owner")
 
-    # Create a test file and upload as user1
     test_file_content = b"This is test content for user file permission checking."
     test_file = ("test_file.txt", io.BytesIO(test_file_content))
 
@@ -81,13 +76,11 @@ def user_file_setup(reset: None) -> UserFileTestSetup:  # noqa: ARG001
     assert not error, f"Failed to upload file: {error}"
     assert len(file_descriptors) == 1, "Expected 1 file to be uploaded"
 
-    # Get the file descriptor and user_file_id
     user1_file_descriptor = file_descriptors[0]
     user_file_id = user1_file_descriptor.get("user_file_id")
 
     assert user_file_id is not None, "user_file_id should not be None"
 
-    # Create a public assistant with the user file attached
     public_assistant = PersonaManager.create(
         name="Public Assistant with Files",
         description="A public assistant with user files for testing permissions",
@@ -113,28 +106,23 @@ def test_public_assistant_with_user_files(
     Test that a public assistant with user files attached can be used by users
     who don't own those files without permission errors.
     """
-    # Create a chat session with the public assistant as user2
     chat_session = ChatSessionManager.create(
         persona_id=user_file_setup.public_assistant.id,
         description="Test chat session for user file permissions",
         user_performing_action=user_file_setup.user2_non_owner,
     )
 
-    # Send a message as user2 - this should not throw a permission error
-    # even though user2 doesn't own the file attached to the assistant
     response = ChatSessionManager.send_message(
         chat_session_id=chat_session.id,
         message="Hello, can you help me?",
         user_performing_action=user_file_setup.user2_non_owner,
     )
 
-    # Verify the message was processed without errors
     assert response.error is None, (
         f"Expected no error when user2 uses public assistant with user1's files, but got error: {response.error}"
     )
     assert len(response.full_message) > 0, "Expected a response from the assistant"
 
-    # Verify chat history is accessible
     chat_history = ChatSessionManager.get_chat_history(
         chat_session=chat_session,
         user_performing_action=user_file_setup.user2_non_owner,
@@ -274,17 +262,6 @@ def test_cannot_download_unattached_file_via_chat_file_endpoint(
             f"got {intruder_response.status_code} when fetching file_id={file_id}"
         )
         assert intruder_response.content != owner_response.content
-
-
-# -----------------------------------------------------------------------------
-# Image-generation tool output access checks
-#
-# Image-generation results are persisted on `ToolCall.generated_images` (JSONB),
-# *not* on `ChatMessage.files`. The hardening commit `a7a5b66d6` added an
-# authorization gate to `GET /chat/file/{file_id}` that did not know about that
-# column, so previously-rendered images started returning 404 on chat reload.
-# These tests pin the post-fix behavior end-to-end.
-# -----------------------------------------------------------------------------
 
 
 _IMAGE_GEN_PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"image-gen-test-bytes"
@@ -466,11 +443,6 @@ def _seed_connector_file(
     return storage_id
 
 
-# Origins that connector-ingested files have carried in prod: pipeline-
-# promoted (`CONNECTOR`), modern admin upload (`CONNECTOR_FILE_UPLOAD`,
-# added in #10484), and legacy admin upload (`OTHER`, pre-#10484). The
-# access check ignores origin, but parametrizing here guards against a
-# regression that re-introduces an origin filter.
 _CONNECTOR_FILE_ORIGINS = [
     FileOrigin.CONNECTOR,
     FileOrigin.CONNECTOR_FILE_UPLOAD,
@@ -555,12 +527,6 @@ def test_connector_file_denied_for_users_without_access(
     assert basic_response.content != _CONNECTOR_FILE_BYTES
 
 
-# Non-tabular File-connector uploads (txt/pdf/docx/...) leave
-# `Document.file_id=NULL` (see `connectors/file/connector.py`), so the fast
-# path misses and access falls back to matching against
-# `Connector.connector_specific_config['file_locations']`. These tests pin
-# that fallback. `CONNECTOR` is excluded because pipeline-promoted files
-# always get `Document.file_id` stamped and so never hit the fallback.
 _NON_TABULAR_FILE_ORIGINS = [
     FileOrigin.CONNECTOR_FILE_UPLOAD,
     FileOrigin.OTHER,
@@ -622,8 +588,6 @@ def test_non_tabular_connector_file_is_accessible_via_chat_file_endpoint(
         access_type=AccessType.PUBLIC,
     )
 
-    # Document ingested against the cc_pair without `file_id` — the
-    # "non-tabular" case under test.
     DocumentManager.seed_doc_with_content(
         cc_pair=public_cc_pair,
         content="non-tabular body text",

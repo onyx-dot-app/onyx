@@ -103,7 +103,6 @@ test("a fenced code block opts out of the answer's prose styles", async () => {
   );
 
   const block = await screen.findByTestId("answer-code-block");
-  // Prose styles tables; the code panel draws its lines as a table.
   expect(block).toHaveClass("not-prose");
   expect(block.closest(".prose")).not.toBeNull();
 });
@@ -125,7 +124,6 @@ test("a streaming answer renders the same text as a finished one", async () => {
   );
   const { container: finished } = render(<AnswerMarkdown content={content} />);
 
-  // One parse puts newline text between top-level blocks; split blocks do not.
   const text = (element: HTMLElement) =>
     (element.textContent ?? "").replace(/\s+/g, "");
   expect(text(streamed)).toBe(text(finished));

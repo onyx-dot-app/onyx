@@ -157,7 +157,6 @@ def test_connection_falls_back_without_resolving_hostname_again(
         live_socket, refused = bind_same_port(live_host, refused_host)
         upstream: asyncio.Server = await asyncio.start_server(serve, sock=live_socket)
         port: int = upstream.sockets[0].getsockname()[1]
-        # Bound without listening so the other family deterministically refuses TCP.
         try:
             addresses = resolve_destination(
                 parse_destination_policy(f"http://origin.example:{port}"),

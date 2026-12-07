@@ -55,8 +55,6 @@ func FormatFile(path string, write bool) (FormatResult, error) {
 		return res, err
 	}
 
-	// Formatting invalid HCL would rewrite it into something worse, so refuse
-	// the file instead. terraform fmt makes the same check.
 	if _, diags := hclsyntax.ParseConfig(src, path, hcl.InitialPos); diags.HasErrors() {
 		return res, fmt.Errorf("%s", diags.Error())
 	}

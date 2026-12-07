@@ -1,8 +1,6 @@
 import type { ValidAutoSyncSource } from "@/lib/connectors/types/source";
 
 interface AutoSyncConfig {
-  // Each key is posted as auto_sync_options.<key>, so it has to match the name
-  // the backend reads.
   fields?: Record<
     string,
     {

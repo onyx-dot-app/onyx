@@ -73,7 +73,6 @@ def resolver(monkeypatch: pytest.MonkeyPatch) -> OnyxPatResolver:
 
 
 def test_claims_requires_matching_host_and_port(resolver: OnyxPatResolver) -> None:
-    # _API_URL is https with no explicit port, so the effective port is 443.
     assert resolver.claims(make_flow(host=_API_HOST, port=443).request, _ctx()) is True
     assert (
         resolver.claims(make_flow(host=_API_HOST.upper(), port=443).request, _ctx())

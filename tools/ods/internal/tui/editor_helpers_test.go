@@ -99,7 +99,6 @@ func TestColumnWidths(t *testing.T) {
 	}{
 		{name: "no rows fall back to the titles", want: []int{len("ID"), len("Note")}},
 		{
-			// "ID" is shorter than "GHSA-1", and the note column caps at 48 columns.
 			name: "values widen and cap the columns",
 			rows: []map[string]string{{"id": "GHSA-1", "note": "hi"}, {"id": "G", "note": strings.Repeat("x", 60)}},
 			want: []int{len("GHSA-1"), 48},

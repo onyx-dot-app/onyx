@@ -75,7 +75,6 @@ def test_chart_makes_the_relay_certificates() -> None:
 
     assert proxy["metadata"]["namespace"] == "onyx"
     assert relay["metadata"]["namespace"] == _AGENT_NS
-    # Its own CA: an agent or agent-client certificate never opens the port.
     assert proxy["data"]["ca.crt"] == relay["data"]["ca.crt"] != agent_ca
     ca = _cert(proxy, "ca.crt")
     proxy_cert, relay_cert = _cert(proxy, "tls.crt"), _cert(relay, "tls.crt")
@@ -159,7 +158,6 @@ def test_existing_secrets_are_used_unchanged() -> None:
     assert _render(args, _RELAY_TEMPLATE) == []
     assert _volume_secret(pod["spec"], "relay-tls") == "my-proxy"
     assert _volume_secret(agent_spec, "relay-tls") == "my-relay"
-    # Own PKI: no pin unless asked, and no restart annotation.
     assert _proxy_env(args)["SANDBOX_PROXY_RELAY_TLS_ALLOWED_SANS"] == ""
     assert "onyx.app/craft-fc-relay-cert-revision" not in pod["metadata"]["annotations"]
     pinned = [
@@ -190,7 +188,7 @@ def test_one_existing_secret_alone_fails(secret_value: str) -> None:
 @pytest.mark.parametrize(
     "args",
     [
-        [],  # pod runtime
+        [],
         [*_RELEASE, "--set", "craft.hostAgent.relayTls.enabled=false"],
     ],
 )
@@ -273,5 +271,4 @@ def test_upgrade_makes_a_new_relay_set(kube_api: FakeKubeApi, change: str) -> No
     new_ca = second[_PROXY_SECRET]["data"]["ca.crt"]
     assert new_ca != first[_PROXY_SECRET]["data"]["ca.crt"]
     assert new_ca == second[_RELAY_SECRET]["data"]["ca.crt"]
-    # The proxy restarts: its annotation is the new set's revision.
     assert revision == "1"

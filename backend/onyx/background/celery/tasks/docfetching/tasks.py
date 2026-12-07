@@ -103,7 +103,6 @@ def _verify_indexing_attempt(
                 code=IndexingWatchdogTerminalStatus.FENCE_MISMATCH.code,
             )
 
-        # Check for cancellation
         if IndexingCoordination.check_cancellation_requested(
             db_session, index_attempt_id
         ):
@@ -137,9 +136,7 @@ def docfetching_task(
     This will cause the primary worker to abort the indexing attempt and clean up.
     """
 
-    # Start heartbeat for this indexing attempt
     heartbeat_thread, stop_event = start_heartbeat(index_attempt_id)
-    # One-shot allocation-site report if memory nears the watchdog limit
     memory_observer = start_memory_observer(index_attempt_id)
     try:
         _docfetching_task(
@@ -147,7 +144,7 @@ def docfetching_task(
         )
     finally:
         stop_memory_observer(memory_observer)
-        stop_heartbeat(heartbeat_thread, stop_event)  # Stop heartbeat before exiting
+        stop_heartbeat(heartbeat_thread, stop_event)
 
 
 def _docfetching_task(
@@ -158,8 +155,6 @@ def _docfetching_task(
     is_ee: bool,
     tenant_id: str,
 ) -> None:
-    # Since connector_indexing_proxy_task spawns a new process using this function as
-    # the entrypoint, we init Sentry here.
     if SENTRY_DSN:
         from onyx.configs.sentry import init_sentry
         from onyx.utils.telemetry import get_or_generate_uuid
@@ -181,7 +176,6 @@ def _docfetching_task(
 
     redis_connector = RedisConnector(tenant_id, cc_pair_id)
 
-    # TODO: remove all fences, cause all signals to be set in postgres
     if redis_connector.delete.fenced:
         raise SimpleJobException(
             f"Indexing will not start because connector deletion is in progress: "
@@ -200,8 +194,6 @@ def _docfetching_task(
             code=IndexingWatchdogTerminalStatus.BLOCKED_BY_STOP_SIGNAL.code,
         )
 
-    # Verify the indexing attempt exists and is valid
-    # This replaces the Redis fence payload waiting
     _verify_indexing_attempt(index_attempt_id, cc_pair_id, search_settings_id)
 
     try:
@@ -224,7 +216,6 @@ def _docfetching_task(
                     code=IndexingWatchdogTerminalStatus.INDEX_ATTEMPT_MISMATCH.code,
                 )
 
-        # define a callback class
         callback = IndexingCallback(
             redis_connector,
         )
@@ -237,7 +228,6 @@ def _docfetching_task(
             search_settings_id,
         )
 
-        # This is where the heavy/real work happens
         run_docfetching_entrypoint(
             app,
             index_attempt_id,
@@ -274,11 +264,9 @@ def _docfetching_task(
         cc_pair_id,
         search_settings_id,
     )
-    # os._exit bypasses the drain and telemetry flush in _initializer's finally,
-    # so do both here. The flush wait is bounded.
     reap_children_before_exit()
     stop_telemetry(flush_timeout=EXIT_FLUSH_SECONDS)
-    os._exit(0)  # ensure process exits cleanly
+    os._exit(0)
 
 
 def process_job_result(
@@ -307,7 +295,6 @@ def process_job_result(
         index_attempt = get_index_attempt(db_session, index_attempt_id)
         if index_attempt and index_attempt.total_batches is not None:
             ignore_exitcode = True
-        # A stop fence left by a pause whose commit failed is not a requested stop.
         stop_requested = index_attempt is not None and (
             index_attempt.cancellation_requested
             or index_attempt.connector_credential_pair.status
@@ -329,7 +316,6 @@ def process_job_result(
         if result.exit_code is not None:
             result.status = IndexingWatchdogTerminalStatus.from_code(result.exit_code)
 
-        # A requested stop seen before the run started is not a failure.
         if (
             result.status == IndexingWatchdogTerminalStatus.BLOCKED_BY_STOP_SIGNAL
             and stop_requested
@@ -419,7 +405,6 @@ def docfetching_proxy_task(
     NOTE: we try/except all db access in this function because as a watchdog, this function
     needs to be extremely stable.
     """
-    # TODO: remove dependence on Redis
     start = time.monotonic()
 
     result = SimpleJobResult()
@@ -467,7 +452,6 @@ def docfetching_proxy_task(
         )
         return
 
-    # Ensure the process has moved out of the starting state
     num_waits = 0
     while True:
         if num_waits > 15:
@@ -495,10 +479,8 @@ def docfetching_proxy_task(
         )
     )
 
-    # Track the last time memory info was emitted
     last_memory_emit_time = 0.0
 
-    # Set when the memory limit trips; reused for the post-loop re-mark
     memory_limit_failure_reason: str | None = None
 
     try:
@@ -529,9 +511,6 @@ def docfetching_proxy_task(
 
             time.monotonic()
 
-            # Worker shutting down (SIGTERM). Mark the attempt INTERRUPTED before
-            # terminating so the subprocess can't write a competing status, then
-            # stop it. A fresh attempt resumes from checkpoint on the next beat.
             if is_worker_shutting_down():
                 result.status = (
                     IndexingWatchdogTerminalStatus.TERMINATED_BY_WORKER_SHUTDOWN
@@ -569,7 +548,6 @@ def docfetching_proxy_task(
                     result.exit_code = job.process.exitcode
                 break
 
-            # if the job is done, clean up and break
             if job.done():
                 try:
                     result = process_job_result(
@@ -585,10 +563,8 @@ def docfetching_proxy_task(
                     job.release()
                 break
 
-            # log the memory usage for tracking down memory leaks / connector-specific memory issues
             pid = job.process.pid
             if pid is not None:
-                # Only emit memory info once per minute (60 seconds)
                 current_time = time.monotonic()
                 if current_time - last_memory_emit_time >= 60.0:
                     emit_process_memory(
@@ -602,17 +578,11 @@ def docfetching_proxy_task(
                     )
                     last_memory_emit_time = current_time
 
-                # Terminate the worker before it can trip the kernel OOM killer —
-                # a kernel kill takes down the whole pod (the attempt heartbeat and
-                # other tenants' tasks included) and surfaces as an opaque
-                # "No heartbeat received" failure. Checked every loop iteration
-                # since RSS can grow by GBs within the 60s emit cadence.
                 if INDEXING_WORKER_MEMORY_LIMIT_MB > 0:
                     rss_mb: int | None = None
                     try:
                         rss_mb = psutil.Process(pid).memory_info().rss // (1024 * 1024)
                     except psutil.Error:
-                        # process likely exited; job.done() handles it next loop
                         pass
 
                     if rss_mb is not None and rss_mb > INDEXING_WORKER_MEMORY_LIMIT_MB:
@@ -636,8 +606,6 @@ def docfetching_proxy_task(
                             "very large documents."
                         )
 
-                        # mark failed before terminating so the subprocess's own
-                        # termination handling can't write a competing status
                         try:
                             with get_session_with_current_tenant() as db_session:
                                 mark_attempt_failed(
@@ -668,10 +636,6 @@ def docfetching_proxy_task(
                             result.exit_code = job.process.exitcode
                         break
 
-            # if the IndexAttempt row has been marked terminal (failed/canceled/
-            # succeeded) by anyone else, the spawned subprocess is no longer doing
-            # work that anyone cares about. Kill it so the worker thread is freed
-            # up and a fresh attempt can be scheduled with a clean slate.
             try:
                 with get_session_with_current_tenant() as db_session:
                     index_attempt = get_index_attempt(
@@ -720,12 +684,9 @@ def docfetching_proxy_task(
     except Exception as e:
         result.status = IndexingWatchdogTerminalStatus.WATCHDOG_EXCEPTIONED
         if isinstance(e, ConnectorValidationError):
-            # No need to expose full stack trace for validation errors
             result.exception_str = str(e)
         else:
             result.exception_str = traceback.format_exc()
-        # Stop the spawned process: no watchdog follows this one, and this thread
-        # takes the next task at once. A no-op when the process already exited.
         try:
             job.terminate_and_wait(CELERY_INDEXING_WATCHDOG_SIGTERM_GRACE_SECONDS)
         except Exception:
@@ -736,16 +697,12 @@ def docfetching_proxy_task(
                 )
             )
 
-    # handle exit and reporting
     elapsed = time.monotonic() - start
     if result.exception_str is not None:
-        # print with exception
         try:
             with get_session_with_current_tenant() as db_session:
                 attempt = get_index_attempt(db_session, ctx.index_attempt_id)
 
-                # only mark failures if not already terminal,
-                # otherwise we're overwriting potential real stack traces
                 if attempt and not attempt.status.is_terminal():
                     failure_reason = (
                         f"Spawned task exceptioned: exit_code={result.exit_code}"
@@ -781,7 +738,6 @@ def docfetching_proxy_task(
         )
         raise RuntimeError(f"Exception encountered: traceback={result.exception_str}")
 
-    # print without exception
     if result.status == IndexingWatchdogTerminalStatus.TERMINATED_BY_SIGNAL:
         try:
             with get_session_with_current_tenant() as db_session:
@@ -803,7 +759,6 @@ def docfetching_proxy_task(
 
         job.terminate_and_wait(CELERY_INDEXING_WATCHDOG_SIGTERM_GRACE_SECONDS)
     elif result.status == IndexingWatchdogTerminalStatus.BLOCKED_BY_STOP_SIGNAL:
-        # The docprocessing monitor may have canceled the attempt already.
         try:
             with get_session_with_current_tenant() as db_session:
                 mark_attempt_canceled(
@@ -838,21 +793,10 @@ def docfetching_proxy_task(
     elif (
         result.status == IndexingWatchdogTerminalStatus.TERMINATED_BY_ATTEMPT_FINALIZED
     ):
-        # the IndexAttempt row was already marked terminal by whoever finalized it
-        # (e.g. heartbeat watchdog marking it FAILED, user requesting cancellation,
-        # successful completion in the spawned process before we noticed). The
-        # subprocess has been killed in the watchdog loop above; no further DB
-        # writes are needed here.
         pass
     elif result.status == IndexingWatchdogTerminalStatus.TERMINATED_BY_WORKER_SHUTDOWN:
-        # already marked INTERRUPTED in the loop (best-effort). The heartbeat
-        # watchdog is the fallback if that write failed, so nothing to do here.
         pass
     elif result.status == IndexingWatchdogTerminalStatus.TERMINATED_BY_MEMORY_LIMIT:
-        # subprocess already terminated in the watchdog loop. Re-mark in case the
-        # in-loop mark_attempt_failed hit a transient DB error — otherwise the
-        # attempt lingers in_progress until the heartbeat watchdog fails it with
-        # the opaque "No heartbeat received" message this status exists to replace.
         try:
             with get_session_with_current_tenant() as db_session:
                 attempt = get_index_attempt(db_session, index_attempt_id)

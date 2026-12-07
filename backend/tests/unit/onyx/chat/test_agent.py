@@ -339,7 +339,6 @@ def test_last_step_call_is_denied_and_the_extra_step_answers() -> None:
     projection = project_response(snapshot, tool_ids={})
     assert projection.answer == "Answer"
     assert projection.response is not None
-    # The denied call shows as a closed tool card, live and on replay.
     live = [output.get_nowait() for _ in range(output.qsize())]
     replayed = replay_response(projection.response, {}, projection.presentation, {})
     cards = [
@@ -718,7 +717,6 @@ def test_context_file_citations_keep_history_numbers_across_turns(
             user_memory_context=None,
             llm=FakeModelClient(reply),
         )
-        # Resume decodes feature state separately from the retained conversation.
         feature.restore_state(
             TypeAdapter(dict[str, JsonValue]).validate_json(
                 feature.capture_state().model_dump_json()
@@ -1035,7 +1033,6 @@ def test_chat_child_has_its_own_context_and_the_parent_tools(code_mode: bool) ->
         "interrupt_agent",
         "send_message",
     }
-    # Only the root waits for its agents by ending its turn.
     assert [{tool.name for tool in request.tools} for request in requests] == [
         {*expected, "wait_agent"},
         expected,
@@ -1283,7 +1280,6 @@ def test_each_step_carries_only_new_documents_and_shows_them_all() -> None:
     results = {
         "first": [a, b],
         "second": [newer_b, c],
-        # Equal copies of documents that earlier steps carry.
         "third": [a.model_copy(), c.model_copy()],
     }
     llm = ScriptedLLM(
@@ -1330,7 +1326,6 @@ def test_each_step_carries_only_new_documents_and_shows_them_all() -> None:
         [("b", "Newer B"), ("c", "C")],
         [],
     ]
-    # In the order first gathered, each in its latest copy, once.
     expected = [("a", "A"), ("b", "Newer B"), ("c", "C")]
 
     def final_documents(packets: list[Packet]) -> list[tuple[str, str]]:
@@ -1369,7 +1364,6 @@ def test_each_step_carries_only_new_documents_and_shows_them_all() -> None:
     ]
     assert cited == ["a", "c"]
 
-    # A stream that continues the saved response adds to its documents.
     continued: list[Packet] = []
     presenter = ResponsePresenter(Emitter(model_idx=0, publish=continued.append))
     presenter.replay(

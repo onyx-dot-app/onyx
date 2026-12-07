@@ -5,7 +5,7 @@ from io import BytesIO
 from typing import IO
 
 from psycopg2.extensions import connection
-from sqlalchemy import text  # NEW: for SQL large-object helpers
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from onyx.file_store.constants import MAX_IN_MEMORY_SIZE, STANDARD_CHUNK_SIZE
@@ -35,13 +35,11 @@ def create_populate_lobj(
     pg_conn = None
     try:
         pg_conn = get_pg_conn_from_session(db_session)
-        # ``AsyncAdapt_asyncpg_connection`` (asyncpg) has no ``lobject``
         if not hasattr(pg_conn, "lobject"):
-            raise AttributeError  # will be handled by fallback below
+            raise AttributeError
 
         large_object = pg_conn.lobject()
 
-        # write in multiple chunks to avoid loading the whole file into memory
         while True:
             chunk = content.read(STANDARD_CHUNK_SIZE)
             if not chunk:
@@ -53,15 +51,11 @@ def create_populate_lobj(
         return large_object.oid
 
     except AttributeError:
-        # Fall back to SQL helper functions – read the full content into memory
-        # (acceptable for the limited number and size of files handled during
-        # migrations).  ``lo_from_bytea`` returns the new OID.
         byte_data = content.read()
         result = db_session.execute(
             text("SELECT lo_from_bytea(0, :data) AS oid"),
             {"data": byte_data},
         )
-        # ``scalar_one`` is 2.0-style; ``scalar`` works on both 1.4/2.0.
         lobj_oid = result.scalar()
         if lobj_oid is None:
             raise RuntimeError("Failed to create large object")
@@ -86,7 +80,6 @@ def read_lobj(
         if not hasattr(pg_conn, "lobject"):
             raise AttributeError
 
-        # Ensure binary mode by default
         if mode is None:
             mode = "rb"
         large_object = (
@@ -106,7 +99,6 @@ def read_lobj(
             return BytesIO(large_object.read())
 
     except AttributeError:
-        # Fallback path using ``lo_get``
         result = db_session.execute(
             text("SELECT lo_get(:oid) AS data"),
             {"oid": lobj_oid},
@@ -136,6 +128,4 @@ def delete_lobj_by_id(
             return
         raise AttributeError
     except AttributeError:
-        # Fallback for drivers without ``lobject`` support
         db_session.execute(text("SELECT lo_unlink(:oid)"), {"oid": lobj_oid})
-        # No explicit result expected

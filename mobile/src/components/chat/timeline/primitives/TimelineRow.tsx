@@ -1,4 +1,3 @@
-// Base row: rail column + content column. Hover props dropped.
 import type { ReactNode } from "react";
 import { View } from "react-native";
 
@@ -7,14 +6,12 @@ import {
   type TimelineRailVariant,
 } from "./TimelineIconColumn";
 
-// "none" omits the left column entirely (nested/parallel content).
 export type TimelineRowRailVariant = TimelineRailVariant | "none";
 
 export interface TimelineRowProps {
   railVariant?: TimelineRowRailVariant;
   icon?: ReactNode;
   showIcon?: boolean;
-  // compact keeps rail alignment stable when the header is hidden.
   iconRowVariant?: "default" | "compact";
   isFirst?: boolean;
   isLast?: boolean;

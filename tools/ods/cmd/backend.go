@@ -19,9 +19,6 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/paths"
 )
 
-// devLicenseEnv names the variable that holds the license internal developers
-// seed to unlock paid features. With no license in the database the backend
-// runs as Community.
 const devLicenseEnv = "ONYX_DEV_LICENSE"
 
 // NewBackendCommand creates the parent "backend" command with subcommands for
@@ -97,9 +94,6 @@ Examples:
 	return cmd
 }
 
-// exitBackendService ends the process after a command's child process fails. A
-// child that ran and exited passes its exit code through, so the stderr it
-// already printed is not repeated.
 func exitBackendService(err error) {
 	var exitErr *exec.ExitError
 	if errors.As(err, &exitErr) {
@@ -169,9 +163,6 @@ func prepareAPIService(ctx context.Context, sp devstack.Spec) error {
 	return seedDevLicense(ctx, sp.Dir, sp.Env)
 }
 
-// seedDevLicense installs the dev license so paid features unlock. It does
-// nothing when the variable is unset or empty. Multi-tenant mode takes its
-// tier from the control plane, and the seed has no tenant to write to.
 func seedDevLicense(ctx context.Context, backendDir string, env []string) error {
 	if devstack.EnvValue(env, devLicenseEnv) == "" {
 		return nil

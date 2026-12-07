@@ -25,12 +25,10 @@ export type TimelineLayout = "timeline" | "content";
 
 export interface FullChatState {
   agent: MinimalAgent;
-  // Document-related context for citations
   docs?: OnyxDocument[] | null;
   userFiles?: ProjectFile[];
   citations?: CitationMap;
   setPresentingDocument?: (document: MinimalOnyxDocument) => void;
-  // Regenerate functionality
   regenerate?: (modelOverRide: LlmDescriptor) => Promise<void>;
   overriddenModel?: string;
   /** Provider slug for `overriddenModel`, used to resolve its icon in the
@@ -57,12 +55,8 @@ export interface RendererResult {
    *  cannot open onto an empty body. */
   content: JSX.Element | null;
 
-  // can be used to override the look on the "expanded" view
-  // used for things that should just show text w/o an icon or header
-  // e.g. ReasoningRenderer
   expandedText?: JSX.Element;
 
-  // Whether this renderer supports collapsible mode (collapse button shown only when true)
   supportsCollapsible?: boolean;
   /** Whether the step should remain collapsible even in single-step timelines */
   alwaysCollapsible?: boolean;
@@ -72,7 +66,6 @@ export interface RendererResult {
   surfaceBackground?: TimelineSurfaceBackground;
 }
 
-// All renderers return an array of results (even single-step renderers return a 1-element array)
 export type RendererOutput = RendererResult[];
 
 export type MessageRenderer<

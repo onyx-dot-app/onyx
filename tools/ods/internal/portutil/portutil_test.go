@@ -24,9 +24,6 @@ func freePort(t *testing.T) int {
 	return port
 }
 
-// fakeTools puts shell scripts named after the map keys on a PATH that holds
-// nothing else, so ProcessOnPort never reaches the host's lsof or ps. Each
-// script appends its argv to <name>.args in the returned directory.
 func fakeTools(t *testing.T, scripts map[string]string) string {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -107,9 +104,6 @@ func TestFindAvailable_errorWhenAllOccupied(t *testing.T) {
 	for i := 0; i < maxRange; i++ {
 		ln, err := net.Listen("tcp", ":"+strconv.Itoa(base+i))
 		if err != nil {
-			// The port is already held by another process. That still
-			// counts as occupied for the purposes of this test, so leave
-			// it be rather than failing.
 			continue
 		}
 		listeners = append(listeners, ln)

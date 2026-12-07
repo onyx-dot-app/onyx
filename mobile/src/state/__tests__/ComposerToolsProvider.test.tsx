@@ -15,15 +15,10 @@ import {
 import { useComposerToolsState } from "@/state/ComposerToolsProvider";
 import { appStorage } from "@/state/storage";
 
-// `mock`-prefixed so babel-jest allows the hoisted factory to close over it.
 let mockDeepResearchAdminEnabled = true;
 
 jest.mock("@/api/client");
 jest.mock("@/state/storage");
-/*
- * `getState` too, not just the selector: the preferences write re-reads it as it leaves the queue,
- * and a mock without it drops every PATCH into the rollback path.
- */
 jest.mock("@/state/session", () => {
   const state = { serverUrl: "https://example.test" };
   const useSession = (selector: (s: typeof state) => unknown) =>
@@ -97,10 +92,6 @@ function agent(tools: ToolSnapshot[]): MinimalAgent {
   };
 }
 
-/*
- * One client per test, created outside the wrapper: building it inside would hand every render a
- * fresh cache and drop what a rerender is meant to observe.
- */
 let client: QueryClient;
 
 function wrapper({ children }: { children: React.ReactNode }) {
@@ -123,10 +114,6 @@ function renderTools(
   );
 }
 
-/*
- * The preferences record has to remember what was PATCHed: every write is followed by an
- * invalidate, so a fixed GET response would undo each optimistic update.
- */
 function mockApi({
   preferences = {},
   connectors = [] as string[],
@@ -146,17 +133,13 @@ function mockApi({
   >;
   connectors?: string[];
   federated?: string[];
-  // Leaves the preferences GET pending so a test can land the connector list first.
   holdPreferences?: boolean;
-  // Leaves the PATCH pending so a test can act while a write is still in flight.
   holdPatch?: boolean;
-  // Leaves the connector list pending, so a test can act before it resolves.
   holdConnectors?: boolean;
   availableTools?: (ToolSnapshot & { plugin_ids?: string[] })[];
   holdTools?: boolean;
   toolError?: boolean;
   preferencesError?: boolean;
-  // The plugins the server says the agent runs.
   agentPluginIds?: string[];
 } = {}) {
   const stored: Record<
@@ -417,7 +400,6 @@ describe("useComposerToolsState", () => {
     const { result } = renderTools({
       agent: agent([searchTool, imageTool]),
     });
-    // The plugins of a tool come from the tool list.
     await waitFor(() => expect(client.isFetching()).toBe(0));
 
     await act(async () => {
@@ -676,10 +658,6 @@ describe("useComposerToolsState", () => {
     );
     expect(result.current.actionTools).toHaveLength(2);
 
-    /*
-     * No notePendingSend: the user tapped an existing chat rather than sending. The landing's
-     * agent says nothing about that conversation.
-     */
     rerender({
       chatSessionId: "session-9",
       agent: null,
@@ -848,7 +826,6 @@ describe("useComposerToolsState — sources", () => {
 
   it("pins search when a source is switched on", async () => {
     const { result } = await renderWithSources();
-    // Off then on: picking a source is a statement about search, so it pins it.
     act(() => result.current.toggleSource("notion"));
     expect(result.current.preferredToolId).toBeNull();
 
@@ -880,10 +857,6 @@ describe("useComposerToolsState — sources", () => {
     });
 
     await waitFor(() => expect(result.current.disabledToolIds).toEqual([1]));
-    /*
-     * The handler and the effect both saw the same stale "still enabled"; two writes cancel out
-     * and leave search on.
-     */
     expect(patchCalls()).toEqual([{ agentId: "0", disabled: [1] }]);
   });
 
@@ -920,10 +893,6 @@ describe("useComposerToolsState — sources", () => {
   });
 
   it("offers federated connectors under the name of their indexed twin", async () => {
-    /*
-     * Never appears among the cc-pairs, so leaving it out of source_type switches federated
-     * retrieval off entirely.
-     */
     mockApi({ connectors: ["confluence"], federated: ["federated_slack"] });
     const { result } = renderTools();
 
@@ -936,10 +905,6 @@ describe("useComposerToolsState — sources", () => {
   });
 
   it("adopts a search switched off elsewhere by clearing the sources", async () => {
-    /*
-     * The off state is a deliberate, server-persisted choice; the sources it meets are only the
-     * picker's "everything" default.
-     */
     mockApi({
       preferences: { "0": { disabled_tool_ids: [1] } },
       connectors: ["notion", "web"],
@@ -952,11 +917,6 @@ describe("useComposerToolsState — sources", () => {
   });
 
   it("does not invert the search state when the connector list beats the preferences", async () => {
-    /*
-     * Both queries are cold on every launch (neither persists), so either can win. Acting on the
-     * pre-load "nothing disabled" default asks to switch off a tool the record already has off —
-     * and lands as switching it back on.
-     */
     appStorage.set(
       "onyx.chat.source_preferences.https://example.test",
       JSON.stringify({ sourcePreferences: { notion: false, web: false } }),
@@ -991,10 +951,6 @@ describe("useComposerToolsState — sources", () => {
   });
 
   it("keeps search pinned while a second source is switched on", async () => {
-    /*
-     * A toggle would read "already preferred" and release it, so widening the source set would
-     * un-pin search — the opposite of what picking a source means.
-     */
     const { result } = await renderWithSources();
     act(() => result.current.toggleSource("notion"));
     act(() => result.current.toggleSource("notion"));
@@ -1013,17 +969,12 @@ describe("useComposerToolsState — sources", () => {
     const { result } = renderTools();
     await waitFor(() => expect(result.current.actionTools).toHaveLength(1));
 
-    // The menu is live while connector-status is still in flight, so the row is tappable here.
     await act(async () => {
       result.current.toggleToolEnabled(1);
       api.releasePreferences();
     });
 
     await waitFor(() => expect(result.current.disabledToolIds).toEqual([1]));
-    /*
-     * Sources initialize to "all" a beat later; re-enabling search off that default would
-     * silently revert what the user just did.
-     */
     await waitFor(() =>
       expect(result.current.sourceOptions).toEqual(["notion", "web"]),
     );
@@ -1046,7 +997,6 @@ describe("useComposerToolsState — sources", () => {
 
   it("reports a connector list that comes back the wrong shape, without taking the composer down", async () => {
     const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
-    // What a proxy error page or an auth redirect answers with: 200, but not the expected list.
     apiFetchMock.mockImplementation((path: string) => {
       if (path === "/manage/connector-status") {
         return Promise.resolve({ detail: "Not authenticated" });
@@ -1064,7 +1014,6 @@ describe("useComposerToolsState — sources", () => {
     );
 
     expect(result.current.sourceOptions).toEqual([]);
-    // The body names the workspace's connectors, so only its shape may reach the log.
     expect(warnSpy).not.toHaveBeenCalledWith(
       expect.stringContaining("Not authenticated"),
     );
@@ -1072,7 +1021,6 @@ describe("useComposerToolsState — sources", () => {
     warnSpy.mockRestore();
   });
   it("says nothing while the connector list is still in flight", async () => {
-    // Every launch passes through `undefined`; warning there would fire on each one.
     const warnSpy = jest.spyOn(console, "warn").mockImplementation(() => {});
     mockApi({ connectors: ["notion"], holdConnectors: true });
 
@@ -1085,11 +1033,6 @@ describe("useComposerToolsState — sources", () => {
   });
 
   it("reconciles an agent switched to while the previous agent's write is in flight", async () => {
-    /*
-     * The write gate is a ref, and clearing a ref re-renders nothing — so blocking on it for every
-     * agent would leave the one switched into unreconciled until some unrelated render, sending
-     * source filters that disagree with the tools the same turn allows.
-     */
     const api = mockApi({
       preferences: {
         "0": { disabled_tool_ids: [1] },
@@ -1111,14 +1054,12 @@ describe("useComposerToolsState — sources", () => {
         },
       },
     );
-    // Both queries have to land before the count means anything — it reads 0 while empty.
     await waitFor(() =>
       expect(result.current.sourceOptions).toEqual(["notion", "web"]),
     );
     await waitFor(() => expect(result.current.disabledToolIds).toEqual([1]));
     await waitFor(() => expect(result.current.enabledSourceCount).toBe(0));
 
-    // Switching search back on restores the sources and starts a write the gate holds open.
     await act(async () => {
       result.current.toggleToolEnabled(1);
     });
@@ -1136,7 +1077,6 @@ describe("useComposerToolsState — sources", () => {
       await api.patchSettled();
     });
 
-    // Agent 12 also has search off, so its first reconcile has to clear the carried-over sources.
     await waitFor(() => expect(result.current.enabledSourceCount).toBe(0));
     expect(
       result.current.resolveToolOptions().internalSearchFilters,

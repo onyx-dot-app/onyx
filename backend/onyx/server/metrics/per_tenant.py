@@ -24,14 +24,8 @@ from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 logger = setup_logger()
 
 GATED_TENANT_LABEL = "gated"
-# One read of the gated set serves every request in this window, so the
-# request path does not call the cache.
 _GATED_TENANTS_TTL_SECONDS = 60.0
 
-# The last gated set read, and the time.monotonic() at which to read it again.
-# Requests that arrive during a read use the last set, so only one read runs
-# at a time and a failed read keeps the last set. Before the first read ends,
-# the set is empty.
 _gated_tenants: frozenset[str] = frozenset()
 _gated_tenants_next_read: float = 0.0
 
@@ -49,7 +43,6 @@ async def per_tenant_request_callback(info: Info) -> None:
     if MULTI_TENANT:
         now = time.monotonic()
         if now >= _gated_tenants_next_read:
-            # Set before the await: requests that end during the read skip it.
             _gated_tenants_next_read = now + _GATED_TENANTS_TTL_SECONDS
             try:
                 get_gated_tenants: Callable[[], set[str]] = (
@@ -57,7 +50,6 @@ async def per_tenant_request_callback(info: Info) -> None:
                         "onyx.server.tenants.product_gating", "get_gated_tenants", set()
                     )
                 )
-                # The cache client is synchronous; keep it off the event loop.
                 _gated_tenants = frozenset(await asyncio.to_thread(get_gated_tenants))
             except Exception:
                 logger.warning(

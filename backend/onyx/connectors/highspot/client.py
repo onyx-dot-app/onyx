@@ -87,7 +87,6 @@ class HighspotClient:
         session.mount("https://", adapter)
         self.session = connector_http_session(session)
 
-        # Set up authentication
         self._setup_auth()
 
     def _setup_auth(self) -> None:
@@ -155,8 +154,6 @@ class HighspotClient:
 
         except HTTPError as e:
             status_code = e.response.status_code
-            # Highspot sends some errors as plain text (e.g. the licensing
-            # 403), so the body goes to the log with the reason.
             logger.warning(
                 "Highspot answered %s to %s %s: %s",
                 status_code,

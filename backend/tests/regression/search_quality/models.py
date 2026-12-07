@@ -22,8 +22,8 @@ class TestQuery(BaseModel):
 class EvalConfig(BaseModel):
     max_search_results: int
     max_answer_context: int
-    num_workers: int  # 0 = unlimited
-    max_request_rate: int  # 0 = unlimited
+    num_workers: int
+    max_request_rate: int
     request_timeout: int
     api_url: str
     search_only: bool
@@ -60,7 +60,6 @@ class SearchMetrics(BaseModel):
     total_queries: int
     found_count: int
 
-    # for found results
     best_rank: int
     worst_rank: int
     average_rank: float
@@ -72,7 +71,6 @@ class AnswerMetrics(BaseModel):
     faithfulness: float
     factual_correctness: float
 
-    # only for metric computation
     n_response_relevancy: int
     n_faithfulness: int
     n_factual_correctness: int

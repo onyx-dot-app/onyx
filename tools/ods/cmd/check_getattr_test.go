@@ -64,7 +64,6 @@ func TestRunCheckGetattr_annotate(t *testing.T) {
 
 	t.Run("fails when a line needs a manual marker", func(t *testing.T) {
 		root := devtoolRepo(t)
-		// A trailing comment here would land inside the string literal.
 		content := "s = f\"\"\"{getattr(o, n)}\nrest\"\"\"\n"
 		file := filepath.Join(root, "backend", "onyx", "a.py")
 		writeFile(t, file, content)

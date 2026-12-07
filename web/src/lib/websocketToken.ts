@@ -1,7 +1,5 @@
 import { isJsonObject, type JsonValue } from "@/lib/json";
 
-// The route of one-use websocket auth tokens. Its response mirrors
-// `WSTokenResponse` in backend/onyx/server/manage/voice/user_api.py.
 const WS_TOKEN_ROUTE = "/api/voice/ws-token";
 
 /** A one-use token that authenticates one websocket connect for 60 seconds. */

@@ -77,8 +77,6 @@ function badge(key: string): string {
   return copy(`admin.status.badges.${key}`);
 }
 
-// ── Hook boundary ───────────────────────────────────────────────────────────
-
 let mockIndexAttempts: PaginatedIndexAttempts = { items: [], total_items: 0 };
 /** The newest run of each kind, as the runs feed returns it. */
 let mockLatestRuns: Partial<Record<CCPairRunKind, CCPairRun>> = {};
@@ -130,7 +128,6 @@ jest.mock("@/lib/connectors/ccPair/hooks", () => {
 
 const realFetch = global.fetch;
 beforeEach(() => {
-  // Anything the card reads past the hooks stays pending.
   global.fetch = jest.fn(() => new Promise<Response>(() => {})) as typeof fetch;
 });
 afterEach(() => {
@@ -140,8 +137,6 @@ afterEach(() => {
   mockSourceKinds = [];
   mockFailedKinds = [];
 });
-
-// ── Fixtures ────────────────────────────────────────────────────────────────
 
 const ALL_KINDS: CCPairRunKind[] = [...CC_PAIR_RUN_KINDS];
 
@@ -368,8 +363,6 @@ function seedIndexing() {
   });
 }
 
-// ── Helpers ─────────────────────────────────────────────────────────────────
-
 interface RenderOptions {
   panelOpen?: boolean;
 }
@@ -463,8 +456,6 @@ function withWhen(key: string, when: string): string {
   return copy(key).replace("{when}", when);
 }
 
-// ── Tests ───────────────────────────────────────────────────────────────────
-
 describe("StatusCard layout", () => {
   it("AC-4: a permission-synced source gets two cards 8 apart on LineLayout, Indexing first, Permissions Sync second", () => {
     renderCard(seedIndexed());
@@ -483,7 +474,6 @@ describe("StatusCard layout", () => {
         Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
 
-    // Both cards lay out on the shared line.
     lineOf(indexing);
     lineOf(permissions);
 
@@ -581,7 +571,6 @@ describe("Indexing card column A", () => {
     const a = part(within(card).getByText(copy(KEYS.title), { exact: true }));
     expect(part(prune)).toBe(a);
     expect(part(checks)).toBe(a);
-    // They open another tab, not a disclosure.
     expect(prune).not.toHaveAttribute("aria-expanded");
     expect(checks).not.toHaveAttribute("aria-expanded");
 
@@ -633,7 +622,6 @@ describe("Indexing card column A", () => {
 
     await user.click(errors);
     expect(onFocusErrors).toHaveBeenCalledTimes(1);
-    // The count is the latest index run's, so that run's card takes the focus.
     expect(onFocusErrors).toHaveBeenCalledWith(31);
     expect(onOpenRun).not.toHaveBeenCalled();
   });
@@ -813,7 +801,6 @@ describe("Indexing card bars section and D", () => {
       value.compareDocumentPosition(label) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
 
-    // Not in A with the status, and not in the third column with the panel button.
     const a = part(within(card).getByText(copy(KEYS.title), { exact: true }));
     expect(part(value)).not.toBe(a);
     expect(third).not.toContainElement(value);
@@ -831,7 +818,6 @@ describe("Indexing card bars section and D", () => {
     ).toBeNull();
   });
 
-  // The estimates follow-up stack's expand button reads View Details and Hide Details.
   it("AC-3, AC-8: the View Details and Hide Details keys land for the follow-up", () => {
     expect(copy(KEYS.viewDetails)).toBe("View Details");
     expect(copy(KEYS.hideDetails)).toBe("Hide Details");
@@ -1000,7 +986,6 @@ describe("Permissions Sync card", () => {
     expect(copy(KEYS.neverTooltip)).toBe(
       "Indexed docs won't be searchable until their permissions are synced."
     );
-    // The badge's title carries its tooltip.
     await user.hover(
       within(tag).getByText(badge("scheduled"), { exact: false })
     );
@@ -1036,10 +1021,8 @@ describe("Permissions Sync card", () => {
     expect(errors).toHaveTextContent("3");
     await user.click(errors);
     expect(onFocusErrors).toHaveBeenCalledTimes(1);
-    // A permission sync is no index run, so the panel shows its errors unfocused.
     expect(onFocusErrors).toHaveBeenCalledWith(null);
 
-    // The badge's title carries its tooltip.
     await user.hover(within(tag).getByText(badge("failed"), { exact: false }));
     const tooltip = await screen.findByRole("tooltip", {}, { timeout: 3000 });
     expect(tooltip).toHaveTextContent(copy(KEYS.neverTooltip));
@@ -1219,14 +1202,11 @@ describe("StatusCard without operate", () => {
   });
 });
 
-// ── Document types ─────────────────────────────────────────────────────────
-
 describe("Indexing card document types", () => {
   const MB = 1024 * 1024;
   const TYPES_URL = `/api/manage/admin/cc-pair/${CC_PAIR_ID}/document-types`;
   const DOCX =
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-  // Thirteen types, largest first, so the twelfth and thirteenth fold into Other.
   const MIMES: [string, string][] = [
     ["text/plain", "TXT"],
     ["image/png", "PNG"],
@@ -1243,7 +1223,6 @@ describe("Indexing card document types", () => {
     ["image/bmp", "BMP"],
   ];
 
-  // Most cases leave `timed_out` out, which the route sends as false.
   let breakdown: Omit<CCPairDocumentTypeBreakdown, "timed_out"> & {
     timed_out?: boolean;
   };
@@ -1418,7 +1397,6 @@ describe("Indexing card document types", () => {
     expect(third).toContainElement(
       within(card).getByRole("button", { name: copy(KEYS.viewDetails) })
     );
-    // Folded is never a breakdown.
     expect(within(card).queryAllByTestId("document-type-segment")).toEqual([]);
   });
 
@@ -1439,14 +1417,12 @@ describe("Indexing card document types", () => {
     ).toBeNull();
 
     await expand(card);
-    // The type without a full size leaves its cell blank.
     expect(within(card).getAllByText("121.5 MB").length).toBeGreaterThan(0);
     expect(within(card).queryByText(/900 byte/)).toBeNull();
   });
 
   it("unfolded: segments sort by count with the twelfth type and beyond folded into Other, always last", async () => {
     breakdown = {
-      // Other (60 + 50) outnumbers the eleventh type (100), and still comes last.
       types: MIMES.map(([mime], index) =>
         sized(
           mime,
@@ -1471,7 +1447,6 @@ describe("Indexing card document types", () => {
         .getAllByTestId("document-type-name")
         .map((n) => n.textContent)
     ).toEqual(expectedLabels);
-    // Other sums the folded types.
     expect(cellsOf(card, "other").map((c) => c.textContent)).toContain("110");
 
     await user.click(
@@ -1548,7 +1523,6 @@ describe("Indexing card document types", () => {
 
     await user.hover(segments(card)[1]!);
     expect(segments(card)[0]).toHaveClass("opacity-50");
-    // The keyboard folds and unfolds while the pointer still rests where the segment was, so no leave fires.
     act(() =>
       within(card)
         .getByRole("button", { name: copy(KEYS.hideDetails) })
@@ -1644,7 +1618,6 @@ describe("Indexing card document types", () => {
     const card = indexingCard();
     await within(card).findByRole("button", { name: copy(KEYS.viewDetails) });
 
-    // The open bar is a 20 px line and a 4 px gap above the count, so the folded count and summary hold the same 24 px.
     const figure = within(card).getByText("3,248", { exact: true });
     const summary = within(card).getByText(typesLabel(1));
     for (const part of [figure, summary]) {

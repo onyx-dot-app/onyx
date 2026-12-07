@@ -431,7 +431,6 @@ def test_an_integration_the_user_does_not_run_is_not_matched(
     request = _request(f"https://{host}/mcp", _tool_call("search"))
     assert _evaluate(request, user) is None
     assert _evaluate(_request(f"https://{app_host}/x", method="GET"), user) is None
-    # The MCP host stays claimed, so the request never forwards bare.
     resolver = IntegrationResolver()
     ctx = InjectionContext(sandbox=_sandbox(user), matched_actions=None)
     assert resolver.claims(request, ctx)
@@ -526,7 +525,6 @@ def test_an_ask_action_in_a_chat_opens_an_approval_with_the_integration(
         ctx.session_id,
         ctx.chat_command_id,
     )
-    # An integration made after the upgrade has no old identity row.
     assert row.gated_app_id is None
 
 
@@ -622,8 +620,6 @@ def test_the_task_catalog_keeps_an_integration_that_an_admin_turned_off(
 
     assert views[mcp.id].enabled
     assert views[mcp.id].runnable is False
-    # A key that the integration has no more is left out, so a save that
-    # sends the settings back passes the action check.
     settings = views[mcp.id].action_settings
     assert settings is not None
     assert settings.actions == {"update": LinkValue.ALLOW}
@@ -709,7 +705,6 @@ def test_a_chat_matches_the_linked_integrations_of_its_agent(
 
     assert isinstance(matched, AllMatchedActions)
     assert matched.target.integration_id == app.id
-    # A URL-pattern app has no chat tool that the gate can name.
     assert matched.target.api_shape is ApiShape.URL_PATTERN
     assert _evaluate(request, user) is None
     assert (
@@ -750,7 +745,6 @@ def test_a_command_gets_only_the_sandbox_owners_credential(
     with pytest.raises(CredentialUnavailableError):
         _headers(request, no_key, _evaluate(request, no_key))
 
-    # The other user's chat links the app, which this user turned off.
     turn_off_integrations(db_session, user.id, [app])
     agent = create_test_persona(db_session, other)
     link_persona(db_session, agent.id, app.id)

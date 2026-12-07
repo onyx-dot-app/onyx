@@ -13,8 +13,6 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/gittest"
 )
 
-// skillEnv isolates HOME and makes a fresh git repo the working
-// directory. It returns the home and repo root paths.
 func skillEnv(t *testing.T) (home, repoRoot string) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -34,10 +32,6 @@ func skillEnv(t *testing.T) (home, repoRoot string) {
 	return home, resolved
 }
 
-// skillWriteSource creates a skills root (the agent-context/ directory of the
-// internal infra repo, or an old onyx-llm-context checkout) with one enforced skill,
-// one enforced directory without a SKILL.md, and one manual skill with a
-// nested file.
 func skillWriteSource(t *testing.T, source string) {
 	t.Helper()
 	deployWriteFile(t, filepath.Join(source, "enforced", "style", "SKILL.md"), "style")
@@ -105,7 +99,6 @@ func TestInstallSkill_linksManualSkillsAndImportsEnforcedOnes(t *testing.T) {
 		}
 	}
 
-	// A second run leaves CLAUDE.md alone and re-creates the link.
 	out, err = skillRun(t, "--source", source)
 	if err != nil {
 		t.Fatalf("second install-skill: %v", err)
@@ -120,8 +113,6 @@ func TestInstallSkill_linksManualSkillsAndImportsEnforcedOnes(t *testing.T) {
 
 func TestInstallSkill_installsIntoTheSharedSkillsDirWithoutDirtyingTheTree(t *testing.T) {
 	_, repoRoot := skillEnv(t)
-	// The Onyx layout: committed skills in .agents/skills, with .claude/skills
-	// as a symlink to it.
 	deployWriteFile(t, filepath.Join(repoRoot, ".agents", "skills", "review", "SKILL.md"), "committed")
 	if err := os.MkdirAll(filepath.Join(repoRoot, ".claude"), 0o755); err != nil {
 		t.Fatal(err)
@@ -166,7 +157,6 @@ func TestLinkManualSkills_protectsCommittedSkillsInAChosenDirectory(t *testing.T
 	source := filepath.Join(t.TempDir(), "infra-repo")
 	skillWriteSource(t, source)
 	deployWriteFile(t, filepath.Join(source, "skills", "fresh", "SKILL.md"), "fresh")
-	// .agents/skills is missing, so the user is asked and picks another directory.
 	ui := &installUI{
 		interactive: true,
 		out:         io.Discard,
@@ -178,7 +168,6 @@ func TestLinkManualSkills_protectsCommittedSkillsInAChosenDirectory(t *testing.T
 	cmd.SetOut(io.Discard)
 	cmd.SetErr(&stderr)
 
-	// --copy leaves real files behind, the case an exclusion has to cover.
 	if err := linkManualSkills(cmd, ui, discover(t, source), repoRoot, true); err != nil {
 		t.Fatalf("linkManualSkills: %v", err)
 	}
@@ -293,9 +282,6 @@ func TestInstallSkill_missingSourceRequiresClone(t *testing.T) {
 	}
 }
 
-// skillFakeGit puts a git wrapper first on PATH that records clone and
-// sparse-checkout calls and runs the given scripts for them (the destination
-// directory is "$dest"); every other git call goes to the real git.
 func skillFakeGit(t *testing.T, cloneScript, sparseScript string) string {
 	t.Helper()
 	realGit, err := exec.LookPath("git")
@@ -469,7 +455,6 @@ func TestInstallSkill_fallsBackToTheOldDefaultCheckout(t *testing.T) {
 func TestInstallSkill_findsACheckoutAtAnOlderDefaultName(t *testing.T) {
 	home, repoRoot := skillEnv(t)
 	skillWriteSource(t, filepath.Join(home, ".claude", "skills", "older-name", "agent-context"))
-	// Not a checkout of the internal infra repo: it has no agent-context/.
 	skillWriteSource(t, filepath.Join(home, ".claude", "skills", "onyx-llm-context"))
 
 	out, err := skillRun(t, "--no-pull")

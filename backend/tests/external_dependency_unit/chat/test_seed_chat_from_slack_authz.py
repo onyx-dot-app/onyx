@@ -48,8 +48,6 @@ def test_cannot_seed_from_another_users_session(db_session: Session) -> None:
 
 @pytest.mark.parametrize("owner", ["caller", "unowned", "anonymous"])
 def test_can_seed_from_slack_owned_session(db_session: Session, owner: str) -> None:
-    # Slack DMs/ephemeral replies are owned by the mapped user; public channel
-    # replies by the anonymous user; pre-migration rows may have no owner.
     user = create_test_user(db_session, "seed_user")
     owner_id = {
         "caller": user.id,

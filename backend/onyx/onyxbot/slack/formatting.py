@@ -12,7 +12,6 @@ from mistune import (
     create_markdown,
 )
 
-# Tags that should be replaced with a newline (line-break and block-level elements)
 _HTML_NEWLINE_TAG_PATTERN = re.compile(
     r"<br\s*/?>|</(?:p|div|li|h[1-6]|tr|blockquote|section|article)>",
     re.IGNORECASE,
@@ -23,24 +22,15 @@ _HTML_TAG_PATTERN = re.compile(
     r"<(?!https?://|mailto:)/?[a-zA-Z][^>]*>",
 )
 
-# Fenced blocks before inline spans, so a fence wins over its own backticks
 _CODE_PATTERN = re.compile(r"```[\s\S]*?```|`[^`\n]*`")
 
-# Matches the start of any markdown link: [text]( or [[n]](
-# The inner group handles nested brackets for citation links like [[1]](.
 _MARKDOWN_LINK_PATTERN = re.compile(r"\[(?:[^\[\]]|\[[^\]]*\])*\]\(")
 
-# Slack-style <url|text> links that LLMs sometimes emit directly. Mistune parses
-# <scheme:...|label> as one autolink and percent-encodes the pipe, so these are
-# rewritten before the parser sees them.
 _SLACK_LINK_PATTERN = re.compile(r"<((?:https?://|mailto:)[^|<>]+)\|([^<>]+)>")
-# Same shape against already-rendered output, where the label may be absent
 _RENDERED_SLACK_LINK_PATTERN = re.compile(
     r"<((?:https?://|mailto:)[^|<>]+)(?:\|([^<>]*))?>"
 )
 
-# Bare URLs and emails are emitted explicitly because Slack's auto-linker absorbs
-# an adjacent emphasis delimiter into the href (observed in Block Kit Builder).
 _URL_LINK_PATTERN = r"https?://[^\s<>|]+"
 _EMAIL_LOCAL_CHARACTER_CLASS = r"a-zA-Z0-9.!#$%&'*+/=?^_`{}~-"
 _EMAIL_LOCAL_CHARACTER_PATTERN = re.compile(rf"[{_EMAIL_LOCAL_CHARACTER_CLASS}]")
@@ -182,8 +172,6 @@ def _append_autolink(
     url: str,
     end_pos: int,
 ) -> int:
-    # link() compares label to href before flattening, so a nested autolink
-    # would defeat the redundant-label collapse
     if state.in_link or state.in_image:
         inline.process_text(label, state)
     else:
@@ -297,7 +285,6 @@ def format_slack_message(message: str | None, render_links: bool = True) -> str:
         renderer=SlackRenderer(render_links=render_links), plugins=plugins
     )
     result = md(normalized_message)
-    # With HTMLRenderer, result is always str (not AST list)
     if not isinstance(result, str):
         raise TypeError("Markdown renderer did not return a str.")
     return result.rstrip("\n")
@@ -318,8 +305,6 @@ class SlackRenderer(HTMLRenderer):
         self._list_depth = 0
 
     def render_token(self, token: dict[str, Any], state: BlockState) -> str:
-        # attrs["depth"] counts every block container, so a list inside a
-        # blockquote reports depth 1. Only list ancestry may indent.
         if token["type"] != "list":
             return super().render_token(token, state)
         self._list_depth += 1
@@ -345,8 +330,6 @@ class SlackRenderer(HTMLRenderer):
 
     def list(self, text: str, ordered: bool, **attrs: Any) -> str:
         depth: int = self._list_depth - 1
-        # An interrupting block splits a list, so the tail arrives as a fresh
-        # list carrying the number it has to resume from
         number: int = attrs.get("start", 1)
         lines = text.split("\n")
         for i, line in enumerate(lines):
@@ -359,7 +342,6 @@ class SlackRenderer(HTMLRenderer):
         rendered = "\n".join(lines)
         if not depth:
             return rendered + "\n"
-        # A nested list is appended to its parent item's text, mid-line
         return "\n" + rendered.rstrip("\n")
 
     def list_item(self, text: str) -> str:
@@ -367,7 +349,6 @@ class SlackRenderer(HTMLRenderer):
 
     def link(self, text: str, url: str, title: str | None = None) -> str:
         escaped_url = format_slack_link_url(url)
-        # A label identical to the href is what an autolinked bare URL produces
         label = text or (self.escape_special(title) if title else None)
         if not self._render_links:
             return _format_slack_link_label(label or self.escape_special(url))
@@ -409,9 +390,6 @@ class SlackRenderer(HTMLRenderer):
         return f"```\n{text}\n```\n\n"
 
     def text(self, text: str) -> str:
-        # Only escape the three entities Slack recognizes: & < >
-        # HTMLRenderer.text() also escapes " to &quot; which Slack renders
-        # as literal &quot; text since Slack doesn't recognize that entity.
         return self.escape_special(text)
 
     # -- Table rendering (converts markdown tables to vertical cards) --
@@ -435,12 +413,10 @@ class SlackRenderer(HTMLRenderer):
     def table_row(self, text: str) -> str:  # noqa: ARG002
         cells = self._current_row_cells
         self._current_row_cells = []
-        # First column becomes the bold title, remaining columns are bulleted fields
         lines: list[str] = []
         if cells:
             title = cells[0]
             if title:
-                # Avoid double-wrapping if cell already contains bold markup
                 if title.startswith("*") and title.endswith("*") and len(title) > 1:
                     lines.append(title)
                 else:

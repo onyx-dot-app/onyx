@@ -28,7 +28,6 @@ func TestNormalizeProjectName(t *testing.T) {
 }
 
 func TestFindAvailablePorts_reusesRunningContainerPorts(t *testing.T) {
-	// Every container reports host port 2<containerPort>, e.g. 25432.
 	calls := fakeDocker(t, `echo "0.0.0.0:2$3"`)
 
 	resolved, err := FindAvailablePorts("proj")
@@ -59,7 +58,6 @@ func TestFindAvailablePorts_reusesRunningContainerPorts(t *testing.T) {
 }
 
 func TestFindAvailablePorts_probesWithoutReusingClaimedPorts(t *testing.T) {
-	// Only the model server runs, and it holds object-store's default port.
 	fakeDocker(t, `[ "$2" = proj-inference_model_server-1 ] && echo 0.0.0.0:9004 && exit 0
 exit 1`)
 
@@ -99,7 +97,6 @@ func TestResolvedPorts_AppEnv(t *testing.T) {
 			resolved.Append(spec.DefaultHost, spec)
 		}
 	}
-	// A spec without an AppVar stays out of the app env.
 	resolved.Append(9005, PortSpec{ContainerPort: 9001, DefaultHost: 9005, ComposeVar: "EXAMPLE_CONSOLE_HOST_PORT"})
 
 	want := map[string]string{

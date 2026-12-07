@@ -97,9 +97,6 @@ def compute_uncovered_units(
         except Exception:
             pass
         for name, _args, kwargs in spy.mock_calls:
-            # Chained calls (``spy.op().foo()``) yield junk segments like
-            # ``op()``; they never match a registered operation name, so they
-            # sit harmlessly in the exercised set.
             operation = name.split(".")[0]
             if not operation:
                 continue

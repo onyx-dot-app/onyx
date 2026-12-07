@@ -47,7 +47,6 @@ def _convert(file: dict[str, Any]) -> Document:
         size_threshold=10_000,
         permission_sync_context=None,
         retriever_emails=[_USER],
-        # Skip the folder lookup, which fills a module-level cache.
         folder_path=[],
         file={
             "id": "doc",

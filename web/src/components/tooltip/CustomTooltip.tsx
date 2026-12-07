@@ -10,7 +10,6 @@ import React, {
 import { createPortal } from "react-dom";
 import { cn } from "@opal/utils";
 
-// Create a context for the tooltip group
 const TooltipGroupContext = createContext<{
   setGroupHovered: React.Dispatch<React.SetStateAction<boolean>>;
   groupHovered: boolean;
@@ -121,7 +120,6 @@ export const CustomTooltip = ({
 
   return (
     <>
-      {/* Pointer convenience only — the tooltip is hover-driven. */}
       <span
         role="presentation"
         ref={triggerRef}

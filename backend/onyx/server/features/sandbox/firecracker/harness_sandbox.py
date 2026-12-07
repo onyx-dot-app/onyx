@@ -106,11 +106,7 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# A wake retries a full node (a node takes a few Creates at a time) or a
-# concurrent placement for this long, with backoff and jitter.
 WAKE_RETRY_SECONDS = 10.0
-# One Init per VM instance across API pods: a second Init resets egress
-# connections that a command of the first may already use.
 _INIT_LOCK_PREFIX = "sandbox_fc_harness_init:"
 _INIT_LOCK_SECONDS = 30.0
 
@@ -125,9 +121,6 @@ class PlacedInstance(RunningInstance):
         self.placed = placed
 
 
-# The guest's egress relay to the host's vsock egress port. The root drive
-# fixes it (deployment/craft-runtime/check-rootfs.sh checks the image's
-# HTTP_PROXY), so it is a constant and not a setting.
 GUEST_EGRESS_PROXY_ADDRESS = "127.0.0.1:3128"
 
 
@@ -150,11 +143,8 @@ class FirecrackerHarnessSandbox(
         )
         self._template = template
         self._client_factory = client_factory or MtlsHostAgentClientFactory()
-        # None: no session saves, so the idle evictor keeps every VM.
         self._archive_store = archive_store
         self.idle_stop = BackgroundIdleStop(self._stop_if_idle)
-
-    # Hooks
 
     def _instance(self, sandbox: HarnessSandboxKey) -> PlacedInstance:
         return self._placed_instance(self._place(sandbox))
@@ -216,10 +206,7 @@ class FirecrackerHarnessSandbox(
         placement replaced after a crash."""
         shared_cache = get_shared_cache_backend()
         tenant_cache = get_cache_backend(tenant_id=sandbox.tenant_id)
-        # A stop that saves this sandbox now gives way to this call.
         note_wanted(tenant_cache, sandbox.sandbox_id)
-        # The sandbox's attempt record (last_attempt) fences VMs: a placed VM
-        # serves any attempt, and a new VM starts past the last one.
         request = VmRequest(
             tenant_id=sandbox.tenant_id,
             sandbox_id=sandbox.sandbox_id,
@@ -227,9 +214,6 @@ class FirecrackerHarnessSandbox(
             template=self._template,
         )
 
-        # A placement on a live node runs (or restarts) the counted VM;
-        # anything else starts a new one, which the fair-use limits check.
-        # Placement checks the tenant mode before every new VM.
         admission: AbstractContextManager[None] = nullcontext()
         if fair_use.SANDBOX_FAIR_USE_LIMITS_ENABLED and not self._placed_on_live_node(
             shared_cache, tenant_cache, sandbox.sandbox_id
@@ -238,7 +222,6 @@ class FirecrackerHarnessSandbox(
                 sandbox.tenant_id,
                 sandbox.sandbox_id,
                 backend=HarnessBackend.FIRECRACKER,
-                # A kept reservation: a Create whose outcome is unknown.
                 start_may_run=lambda: (
                     get_sandbox_reservation(tenant_cache, sandbox.sandbox_id)
                     is not None
@@ -269,7 +252,6 @@ class FirecrackerHarnessSandbox(
         delay = 0.25
         pause = 0.0
         last_error: Exception | None = None
-        # The first attempt always runs.
         while last_error is None or time.monotonic() + pause < give_up_at:
             if last_error is not None:
                 logger.info(
@@ -280,8 +262,6 @@ class FirecrackerHarnessSandbox(
                 )
                 time.sleep(pause)
                 delay = min(delay * 2, 2.0)
-            # A stop deletes the placement record, and an agent never creates
-            # a stopped attempt again: start past the last one.
             if get_sandbox_placement(tenant_cache, sandbox.sandbox_id) is None:
                 floor = last_attempt(tenant_cache, sandbox.sandbox_id) + 1
                 if request.attempt < floor:
@@ -300,7 +280,6 @@ class FirecrackerHarnessSandbox(
                 SandboxVmUnusableError,
             ) as e:
                 if isinstance(e, SandboxVmUnusableError):
-                    # That VM is stopped: wake the next attempt.
                     request = request.model_copy(update={"attempt": e.attempt})
                 elif (
                     isinstance(e, OnyxError)
@@ -337,7 +316,6 @@ class FirecrackerHarnessSandbox(
                 self._client_factory,
                 placed,
                 tenant_id=sandbox.tenant_id,
-                # No secrets: the egress proxy injects them.
                 env=dict(EXEC_DEFAULT_ENV),
                 session_ids=[],
             )
@@ -363,8 +341,6 @@ class FirecrackerHarnessSandbox(
         if key is None:
             return None
         return PlacedVm(node=node, vm=vm, created=False, sandboxd_key=key)
-
-    # Activity
 
     def touch(self, ref: HarnessSandboxRef) -> None:
         tenant_cache = get_cache_backend(tenant_id=ref.tenant_id)
@@ -422,8 +398,6 @@ class FirecrackerHarnessSandbox(
         except BrowserFramingError as e:
             raise HarnessSandboxError(f"The browser sent a bad answer: {e}") from e
         finally:
-            # The service closes after its answer; this ends a call that the
-            # loop left early.
             exchange.cancel()
         check_cancelled()
         if not frames:
@@ -477,8 +451,6 @@ class FirecrackerHarnessSandbox(
             )
         super()._clear_profile(tenant_cache, ref)
 
-    # Idle stop
-
     def eviction_policy(self) -> tuple[SandboxCheckpointer, SandboxActivityProbe]:
         """The node-report idle evictor's save and busy checks."""
         if self._archive_store is None:
@@ -521,8 +493,6 @@ class FirecrackerHarnessSandbox(
             with sandbox_placement_lock(tenant_cache, sandbox_id, blocking=True):
                 self._stop_and_forget(tenant_id, tenant_cache, sandbox_id)
         except SandboxProvisionContentionError:
-            # A purge does not wait for a stuck lock holder. A placement that
-            # ends after this can leave a VM; the purge mark keeps it unsaved.
             logger.warning("sandbox_fc_purge_without_lock sandbox=%s", sandbox_id)
             self._stop_and_forget(tenant_id, tenant_cache, sandbox_id)
 

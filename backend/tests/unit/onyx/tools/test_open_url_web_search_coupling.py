@@ -70,9 +70,6 @@ def test_not_disabled_without_allowlist() -> None:
 
 
 def test_not_disabled_when_persona_has_no_web_search() -> None:
-    # An agent configured with open_url but no web_search tool keeps full
-    # open_url behavior; there is no web-search toggle whose state could
-    # express "no internet" intent.
     assert (
         should_disable_open_url_web_fetch([OPEN_URL, SEARCH], _allowing(OPEN_URL))
         is False

@@ -10,17 +10,10 @@ import {
 import { appStorage } from "@/state/storage";
 import { useSession } from "@/state/session";
 
-// Per instance: a shared snapshot would carry another workspace's choices.
 function storageKey(serverUrl: string): string {
   return `onyx.chat.source_preferences.${serverUrl}`;
 }
 
-/*
- * Storage is treated as best-effort on both sides. A read runs during render, so a throw there
- * would take the composer down; a write runs from the coupling state machine as well as from a
- * tap, so a throw there would escape an `onPress` handler into the global error handler. Losing
- * the saved choice is the smaller failure, and the log is what makes it diagnosable.
- */
 function readSnapshot(
   serverUrl: string | null,
 ): SourcePreferencesSnapshot | null {
@@ -41,11 +34,6 @@ function writeSnapshot(
   try {
     appStorage.set(storageKey(serverUrl), JSON.stringify(snapshot));
   } catch (error) {
-    /*
-     * Deliberately not rolled back: the selection is still the truth for this session, and
-     * `commit` is driven by the search coupling too — snapping it back would desynchronise the
-     * parked-source restore from the effect that reconciles search against it.
-     */
     console.warn("Saving source preferences failed", error);
   }
 }
@@ -54,10 +42,6 @@ const NO_SOURCES: DocumentSource[] = [];
 
 export interface SourceSelection {
   selectedSources: DocumentSource[];
-  /*
-   * False until a catalogue has been reconciled with storage; before that an empty selection
-   * means "not ready", not "every source off".
-   */
   initialized: boolean;
   isSourceEnabled: (source: DocumentSource) => boolean;
   toggleSource: (source: DocumentSource) => void;
@@ -71,10 +55,6 @@ export function useSourceSelection(
 ): SourceSelection {
   const serverUrl = useSession((state) => state.serverUrl);
 
-  /*
-   * Keyed by the catalogue, so a new one re-derives and drops sources the new agent can't reach.
-   * Adjusted during render; an effect would publish stale state and cascade a second render.
-   */
   const availableKey = availableSources.join(",");
   const [state, setState] = useState<{
     key: string;
@@ -84,7 +64,6 @@ export function useSourceSelection(
   const initialized = availableSources.length > 0 && state.key === availableKey;
 
   if (availableSources.length > 0 && state.key !== availableKey) {
-    // Not written back: filling in defaults gives the same answer next launch.
     setState({
       key: availableKey,
       selected: mergeSourcePreferences(

@@ -12,7 +12,6 @@ from onyx.connectors.field_policy import (
     ScopeToggle,
 )
 
-# Merge request and issue document ids are web URLs that contain the project path.
 _PROJECT_PATH = FieldPolicy(FieldClass.IDENTITY)
 _DOCUMENT_TYPE_TOGGLE = FieldPolicy(
     FieldClass.SCOPE, scope=ScopeToggle(widens_when=True)

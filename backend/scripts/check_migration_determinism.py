@@ -20,9 +20,7 @@ import re
 import sys
 from pathlib import Path
 
-# Head of the chain when the rule landed. Everything at or before it is history.
 _RULE_LANDED_AT = "25053020dd5a"
-# A deliberate exception, such as a value the gate is known to ignore, opts out per statement.
 ALLOW_MARKER = "migration-determinism: allow"
 _BACKEND_DIR = Path(__file__).resolve().parents[1]
 _VERSIONS_DIR = _BACKEND_DIR / "alembic" / "versions"
@@ -30,12 +28,10 @@ _REVISION_LINE = re.compile(r'^revision(?:\s*:[^=]+)?\s*=\s*"(\w+)"', re.MULTILI
 _DOWN_REVISION_LINE = re.compile(r"^down_revision(?:\s*:[^=]+)?\s*=(.*)$", re.MULTILINE)
 _REVISION_ID = re.compile(r'"(\w+)"')
 _INSERT_SQL = re.compile(r"\bINSERT\s+INTO\b", re.IGNORECASE)
-# Only inside an INSERT statement: a schema default or an UPDATE may use these.
 _RUN_DEPENDENT_SQL = re.compile(
     r"\b(?:now|clock_timestamp|gen_random_uuid|uuid_generate_v\d|random)\s*\(|\bcurrent_timestamp\b",
     re.IGNORECASE,
 )
-# Run-dependent anywhere in a migration, since the value only exists to be written.
 _RUN_DEPENDENT_CALLS = {
     "uuid1",
     "uuid4",
@@ -49,14 +45,10 @@ _RUN_DEPENDENT_CALLS = {
     "token_urlsafe",
 }
 _CLOCKS = {"datetime", "date"}
-# Run-dependent unless it defines a column default or updates rows that exist.
 _DEFAULT_CALLS = {"now", "gen_random_uuid"}
 _NOT_ROW_CALLS = {"Column", "create_table", "add_column", "alter_column"}
 _SQLALCHEMY_MODULES = {"sa", "sqlalchemy"}
-# Packages whose contents change between releases, unlike a revision file.
 _APP_PACKAGES = {"onyx", "ee", "shared_configs"}
-# Calls whose result holds the members of the iterables they get. Itertools
-# functions count under the names the revision imports them as.
 _ITERABLE_BUILTINS = {
     "dict",
     "enumerate",
@@ -123,12 +115,10 @@ class _RunDependentFinder(ast.NodeVisitor):
             self.found.add(node.lineno)
 
     def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
-        # downgrade may restore what it removed, with whatever values it had.
         if node.name != "downgrade":
             self.generic_visit(node)
 
     def visit_Expr(self, node: ast.Expr) -> None:
-        # A docstring may describe values without producing one.
         if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
             return
         self.generic_visit(node)
@@ -208,7 +198,6 @@ def _is_app_value(
     if isinstance(node, ast.Attribute | ast.Subscript | ast.Starred):
         parts = [node.value]
     elif isinstance(node, ast.Call):
-        # A call over app values in its arguments, or a call of an app value.
         iterable_call = ast.unparse(node.func) in iterable_calls
         unpacked = [k.value for k in node.keywords if k.arg is None]
         parts = [*node.args, *unpacked] if iterable_call else [node.func]
@@ -258,7 +247,6 @@ def _bindings(tree: ast.Module) -> tuple[set[str], set[str]]:
             assignments.append((node.targets, node.value))
         elif isinstance(node, ast.AnnAssign | ast.NamedExpr) and node.value:
             assignments.append(([node.target], node.value))
-    # Repeat until stable, so an alias of an alias is found in any order.
     while True:
         found = {
             target.id

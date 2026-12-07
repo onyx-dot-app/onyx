@@ -40,8 +40,6 @@ from onyx.utils.audit import (
 router = APIRouter(prefix="/document")
 
 
-# Chunk indexes per content read query. A default read of 100,000 characters
-# usually needs one or two queries.
 _CONTENT_CHUNKS_PER_QUERY = 32
 
 
@@ -73,8 +71,6 @@ def _retrieve_chunks_for_user(
     )
 
 
-# Have to use a query parameter as FastAPI is interpreting the URL type document_ids
-# as a different path
 @router.get("/document-size-info", dependencies=[Depends(require_vector_db)])
 def get_document_info(
     document_id: str = Query(...),
@@ -96,7 +92,6 @@ def get_document_info(
 
     combined_contents = "\n".join(contents)
 
-    # get actual document context used for LLM
     first_chunk = inference_chunks[0]
     tokenizer_encode = get_tokenizer(
         provider_type=search_settings.provider_type,
@@ -140,10 +135,8 @@ def get_document_content(
         get_current_search_settings(db_session), None
     )
     filters = _user_index_filters(user, db_session)
-    # Read chunk indexes in order, a range at a time, and stop once the text is
-    # longer than max_chars. The text is then always a contiguous prefix.
     chunks: list[InferenceChunk] = []
-    text_length = -1  # The joined length: one "\n" between chunks.
+    text_length = -1
     truncated = True
     for start in range(
         0, DEFAULT_OPENSEARCH_MAX_RESULT_WINDOW, _CONTENT_CHUNKS_PER_QUERY
@@ -164,7 +157,6 @@ def get_document_content(
         text_length += sum(len(chunk.content) + 1 for chunk in batch)
         if text_length > max_chars:
             break
-        # Censoring can drop chunks, so the uncensored count finds the end.
         if len(retrieved) < _CONTENT_CHUNKS_PER_QUERY:
             truncated = False
             break

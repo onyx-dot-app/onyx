@@ -24,9 +24,6 @@ from onyx.external_apps.providers.base import (
 )
 from onyx.oauth.protocol import build_authorization_code_token_body
 
-# Pinned across the provider and the sandbox skill so request-shaping stays
-# consistent with what the OAuth exchange negotiated. 2025-09-03 is the current
-# API version, which models databases as containers of one or more data sources.
 _NOTION_VERSION = "2025-09-03"
 
 
@@ -202,12 +199,8 @@ class NotionProvider(OAuthExternalAppProvider, OnyxManagedExtApp):
         oauth=OAuthFlowSpec(
             authorize_url="https://api.notion.com/v1/oauth/authorize",
             token_url="https://api.notion.com/v1/oauth/token",
-            # Notion doesn't use OAuth scopes — an integration's capabilities are
-            # configured on its settings page, not requested per-authorization.
             scope="",
             scope_param="scope",
-            # `owner=user` is required by Notion's public OAuth flow so the
-            # authorization is granted on behalf of the connecting user.
             extra_authorize_params={
                 "owner": "user",
             },
@@ -293,9 +286,6 @@ class NotionProvider(OAuthExternalAppProvider, OnyxManagedExtApp):
                 "Notion OAuth response did not contain an access token.",
             )
         creds: dict[str, Any] = {"access_token": access_token}
-        # Notion bot tokens don't expire and carry no refresh token, so persist
-        # only the workspace/bot metadata that's actually present — handy for
-        # display and never assumed to exist.
         for key in (
             "token_type",
             "bot_id",

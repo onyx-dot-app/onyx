@@ -60,15 +60,9 @@ from onyx.error_handling.exceptions import register_onyx_exception_handlers
 from onyx.webhook_server.exceptions import WebhookAuthError, WebhookPayloadError
 from onyx.webhook_server.routes import build_webhook_router
 
-# Stands in for DocumentSource.ZOOM so the test owns no real source.
 SOURCE = DocumentSource.MOCK_CONNECTOR
 SLUG = "zoomlike"
 SECRET_TOKEN = "zoom-secret-token"
-
-
-# --------------------------------------------------------------------------
-# Everything below is what a real source author writes. One file.
-# --------------------------------------------------------------------------
 
 
 def verify(request: WebhookRequest, secrets: Mapping[str, str]) -> None:
@@ -111,8 +105,6 @@ def parse(request: WebhookRequest) -> EventParseResult:
         raise WebhookPayloadError(f"body is not JSON: {e}")
 
     if body.get("event") != "recording.completed":
-        # A subscription usually delivers more event types than a source
-        # indexes; counting them keeps a 200 honest.
         return EventParseResult(ignored=1)
 
     recording = body["payload"]["object"]
@@ -149,15 +141,8 @@ SPEC = WebhookSourceSpec(
     slug=SLUG,
     parser=parse,
     verifier=verify,
-    # Zoom signs the handshake with the same header as an event, so it
-    # verifies before it is answered, like everything else.
     challenge_responder=answer_challenge,
 )
-
-
-# --------------------------------------------------------------------------
-# The exercise.
-# --------------------------------------------------------------------------
 
 
 def _claim_the_source() -> None:
@@ -220,8 +205,6 @@ def pair(db_session: Session) -> Generator[ConnectorCredentialPair, None, None]:
     try:
         yield cc_pair
     finally:
-        # A failed test leaves the session unusable, and the deletes below
-        # would then raise and mask it.
         db_session.rollback()
         db_session.query(IndexAttempt).filter_by(
             connector_credential_pair_id=cc_pair.id
@@ -313,9 +296,7 @@ def test_a_recording_becomes_a_searchable_document(
             documents.append(item)
 
     assert [document.id for document in documents] == ["zoom-meeting-uuid-1"]
-    # The parser's payload survived to the handler.
     assert documents[0].semantic_identifier == "Quarterly review"
-    # Claimed, not completed: the row settles on this attempt's outcome.
     assert count_events_by_status(db_session, pair.id) == {
         ConnectorEventStatus.IN_PROGRESS: 1
     }
@@ -423,9 +404,6 @@ def test_a_verifier_that_raises_fails_closed(
     def exploding_verifier(request: WebhookRequest, secrets: Mapping[str, str]) -> None:  # noqa: ARG001
         raise RuntimeError("the verifier has a bug")
 
-    # Register before building: a router captures the specs it was built
-    # from, so a later registration does not reach an existing app. The slug
-    # is already claimed, and a registry refuses a duplicate.
     unregister_webhook_source(SLUG)
     register_webhook_source(SPEC.model_copy(update={"verifier": exploding_verifier}))
     app = FastAPI()
@@ -454,7 +432,6 @@ def test_the_handshake_cannot_be_used_to_sign_arbitrary_content(
     raw = json.dumps(_recording("forged-uuid", 1700000001))
     timestamp = "1700000001"
 
-    # The attacker knows the signing scheme, not the secret.
     oracle = client.post(
         f"/{SLUG}",
         content=json.dumps(

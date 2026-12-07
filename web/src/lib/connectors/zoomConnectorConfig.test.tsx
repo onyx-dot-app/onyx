@@ -14,15 +14,12 @@ import {
 } from "@/lib/connectors/utils";
 import { ValidSources } from "@/lib/connectors/types/source";
 
-// Field descriptions render as Opal markdown. Under Jest, react-markdown's
-// default export loads as a module object, so render the source text as is.
 jest.mock("react-markdown", () => ({
   __esModule: true,
   default: ({ children }: { children?: string }) => children ?? null,
 }));
 
 function ZoomForm() {
-  // The form shows the translated config, as the add-connector page does.
   const config = useConnectorConfiguration(ValidSources.Zoom);
   return (
     <Formik
@@ -68,7 +65,6 @@ test("meetings and webinars are both included until the admin unticks one", () =
 });
 
 test("link access counts as public until the admin unticks it", () => {
-  // Off leaves nearly every transcript readable by its owner alone.
   const values = createConnectorInitialValues(ValidSources.Zoom);
 
   expect(values.treat_link_access_as_public).toBe(true);
@@ -104,12 +100,10 @@ test("the rate limit share is an advanced number field", () => {
 
   const rateLimit = screen.getByLabelText(/Zoom API Rate Limit/);
   expect(rateLimit).toHaveAttribute("id", "rate_limit_percent");
-  // Connector number fields allow -1, so the pattern takes a leading minus.
   expect(rateLimit).toHaveAttribute("pattern", "-?[0-9]*");
 });
 
 test("the plan has to be chosen", async () => {
-  // The form validates with the translated config, as the page does.
   const englishZoom = translateConfiguration(connectorConfigs.zoom, (key) => {
     const text = key
       .split(".")

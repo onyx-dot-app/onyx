@@ -83,7 +83,6 @@ _TOKEN_CHECK_ID = "hubspot_token"
 _USERS_CHECK_ID = "hubspot_users"
 _ASSOCIATIONS_CHECK_ID = "hubspot_associations"
 _NOTES_CHECK_ID = "hubspot_notes"
-# What the gateway raises for a call HubSpot refused or never answered.
 _GATEWAY_ERRORS = (
     HubSpotApiError,
     HubSpotConnectionError,
@@ -99,15 +98,12 @@ _READ_CHECK_IDS: tuple[str, ...] = tuple(
     _read_check_id(object_type) for object_type in HubSpotObjectType
 )
 _SAMPLE_CHECK_IDS: tuple[str, ...] = (_ASSOCIATIONS_CHECK_ID, _NOTES_CHECK_ID)
-# check_id to the checks it runs after.
 _DEPENDS_ON: dict[str, tuple[str, ...]] = {
     **dict.fromkeys(_READ_CHECK_IDS, (_TOKEN_CHECK_ID,)),
     **dict.fromkeys(_SAMPLE_CHECK_IDS, (_TOKEN_CHECK_ID,)),
     _USERS_CHECK_ID: (_TOKEN_CHECK_ID,),
     "hubspot_record_viewers": (_USERS_CHECK_ID,),
 }
-# The linked-record and notes checks sample any readable type, so one selected
-# type that reads is enough for them to run.
 _DEPENDS_ON_ANY: dict[str, tuple[str, ...]] = dict.fromkeys(
     _SAMPLE_CHECK_IDS, _READ_CHECK_IDS
 )
@@ -250,7 +246,6 @@ def _no_records_error() -> NothingToCheckError:
     )
 
 
-# A sample record and its type.
 _Sample = tuple[HubSpotObjectType, HubSpotRecord]
 
 
@@ -353,7 +348,6 @@ class _TokenCheck(_HubSpotCheck):
                 description=_SIGN_IN_TIMEOUT_TEXT.description,
             ) from error
         except ValueError as error:
-            # A body that is not HubSpot's portal info, e.g. a proxy page.
             raise UnexpectedValidationError(
                 f"HubSpot's answer to the sign-in is not portal info: {error}",
                 summary=_UNEXPECTED_ROW.summary,
@@ -459,8 +453,6 @@ class _RecordsReadableCheck(_HubSpotCheck):
         selected: list[HubSpotObjectType] = _object_types(
             form_config(context, HubSpotConnectorConfig)
         )
-        # An empty scope fails the first check that reads it: the connector
-        # would index nothing.
         if selected[0] == object_type and _all_selected_types_empty(
             context, object_type
         ):

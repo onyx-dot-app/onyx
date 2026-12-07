@@ -7,7 +7,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// The nightly sync owns suppression and issue state. Blockers are data here.
 func newNodeImagesCommand() *cobra.Command {
 	return &cobra.Command{
 		Use: "node-images <web-runtime-image>", Args: cobra.ExactArgs(1),

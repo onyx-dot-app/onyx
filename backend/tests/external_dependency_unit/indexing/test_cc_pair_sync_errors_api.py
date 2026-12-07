@@ -54,7 +54,6 @@ from tests.external_dependency_unit.indexing.run_feed_records import (
     run_mark,
 )
 
-# Group syncs and their routes are EE-only.
 pytestmark = pytest.mark.usefixtures("enable_ee")
 
 
@@ -63,7 +62,6 @@ def made(db_session: Session) -> Generator[RunFeedRecords, None, None]:
     created = RunFeedRecords(db_session)
     yield created
     db_session.rollback()
-    # Group sync attempts do not cascade with their pair. Their rows do.
     db_session.query(ExternalGroupPermissionSyncAttempt).filter(
         ExternalGroupPermissionSyncAttempt.connector_credential_pair_id.in_(
             [pair.id for pair in created.pairs]
@@ -305,7 +303,6 @@ def test_a_shared_source_lists_the_rows_of_its_sibling_pairs_sync(
     for shared in (pair, sibling):
         shared.connector.source = DocumentSource.JIRA
     db_session.commit()
-    # Jira syncs groups once for every pair, logged on the pair that ran it.
     row = _row(db_session, _group_sync(db_session, sibling), SyncEntityKind.USER, "a")
 
     assert _list(db_session, admin, pair) == ([row], 1)
@@ -333,7 +330,6 @@ def test_resolve_closes_the_chosen_rows_without_retry(
     assert _closure(db_session, not_chosen) == _OPEN
     assert _closure(db_session, other_pairs) == _OPEN
     assert _list(db_session, admin, pair) == ([not_chosen], 1)
-    # A second resolve of the same rows changes nothing.
     assert _resolve_rows(db_session, admin, pair, [first, second]) == 0
 
 
@@ -407,7 +403,6 @@ def test_errors_level_resolvable_count_and_resolve_all_agree_with_the_rows(
         run.attempt.id
         for run in _feed(db_session, admin, pair, CCPairRunErrors.RESOLVED).items
     ] == [all_closed.id]
-    # A search reads the run's rows too.
     assert [run.attempt.id for run in _feed(db_session, admin, pair, q=mark).items] == [
         with_open.id
     ]
@@ -457,7 +452,6 @@ def test_entity_kind_keeps_only_users_or_only_groups_across_pages(
     admin = made.user("sync_errors_admin", is_admin=True)
     pair = _synced_pair(made, "Sync Errors Kind")
     attempt = _group_sync(db_session, pair)
-    # The group row is the oldest, so an unfiltered first page never holds it.
     group = _row(
         db_session, attempt, SyncEntityKind.GROUP, "eng@example.com", minutes_ago=25
     )
@@ -490,7 +484,6 @@ def test_state_order_lists_open_rows_first_across_pages(
     )
     open_old = _row(db_session, attempt, SyncEntityKind.GROUP, "g", minutes_ago=20)
     open_tie = _row(db_session, attempt, SyncEntityKind.GROUP, "h", minutes_ago=20)
-    # Two rows at one time: the higher id comes first.
     db_session.execute(
         update(SyncAttemptError)
         .where(SyncAttemptError.id == open_tie)
@@ -535,7 +528,6 @@ def test_state_order_lists_open_rows_first_across_pages(
 
 @pytest.mark.parametrize(
     "older_status",
-    # A sync that trips the failed-entity cap fails after writing its rows.
     [PermissionSyncStatus.COMPLETED_WITH_ERRORS, PermissionSyncStatus.FAILED],
 )
 def test_a_newer_sync_leaves_open_rows_listed_counted_and_under_errors(
@@ -558,7 +550,6 @@ def test_a_newer_sync_leaves_open_rows_listed_counted_and_under_errors(
 def test_a_caller_who_cannot_read_or_operate_the_pair_is_refused(
     db_session: Session, made: RunFeedRecords
 ) -> None:
-    # Every user reads a SYNC pair's activity, so the pair is restricted.
     pair = made.pair("Sync Errors Scope", access_type=AccessType.SYNC_RESTRICTED)
     row = _row(db_session, _group_sync(db_session, pair), SyncEntityKind.USER, "a")
     outsider = create_test_user(

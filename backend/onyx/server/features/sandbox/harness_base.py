@@ -66,52 +66,26 @@ from onyx.server.features.sandbox.models import (
     session_workspace,
 )
 
-# The directory of the chat's files in its session directory: copies of file
-# store files (tools/tool_implementations/sandbox/file_copies.py).
 CHAT_FILES_DIR = "attachments"
 # Uploads for the chat browser's file chooser, in the session directory.
 BROWSER_UPLOADS_DIR = "browser-uploads"
-# The chat's project files and its agent's files, in CHAT_FILES_DIR.
 PROJECT_FILES_DIR = f"{CHAT_FILES_DIR}/project"
 AGENT_FILES_DIR = f"{CHAT_FILES_DIR}/agent"
-# Published files that the model copied from the user's chats
-# (library_prepare_materialize), in CHAT_FILES_DIR. The chat file copies never
-# clean it up.
 ARTIFACT_FILES_DIR = f"{CHAT_FILES_DIR}/artifacts"
-# The original files of the chat's search results, in CHAT_FILES_DIR.
 SEARCH_FILES_DIR = f"{CHAT_FILES_DIR}/search"
 # The longest file name, in UTF-8 bytes, of the VM's file system.
 _MAX_NAME_BYTES = 255
-# The longest file name, in characters.
 _MAX_NAME_CHARS = 200
-# Characters that chat file names never keep: the ones that a shell reads,
-# also inside double quotes (the tools tell the model to use the paths in
-# commands), and ":".
 _REPLACED_CHARACTERS = frozenset("$`'\"\\;&|()<>!*?[]{}~#:")
 
-# Parent of the files that Onyx writes outside every session directory (for
-# example large tool results). No session save keeps them; they go when the
-# sandbox stops.
 ONYX_VM_FILES_ROOT = "/tmp/onyx"  # noqa: S108 - a path in the sandbox VM.
-# Large tool results, in one directory for each chat session
-# (tools/tool_implementations/sandbox/spill.py). The purge rule: a session's
-# purge deletes its directory whenever the VM runs, also for a session that
-# never used the sandbox otherwise, and a write that lands after the purge
-# deletes the directory again and raises HarnessSandboxError.
 TOOL_RESULTS_ROOT = f"{ONYX_VM_FILES_ROOT}/tool-results"
 
-# render_preview: the longer side, in pixels, of the JPEG of a file's first
-# page, and the root of each render's own scratch directory.
 RENDER_PREVIEW_SIZE_PX = 640
 RENDER_PREVIEW_ROOT = f"{ONYX_VM_FILES_ROOT}/renders"
-# The Office types that LibreOffice converts to a PDF, which the render
-# returns. The web's list is OFFICE_MIME_TYPES in
-# web/src/lib/filePreview/format.ts.
 RENDER_PREVIEW_PDF_MIME_TYPES = frozenset(
     {PRESENTATION_MIME_TYPE, WORD_PROCESSING_MIME_TYPE}
 )
-# The suffixes it draws: a PDF directly, the Office types above through
-# LibreOffice.
 RENDER_PREVIEW_SUFFIXES = frozenset(
     {
         ".pdf",
@@ -122,19 +96,11 @@ RENDER_PREVIEW_SUFFIXES = frozenset(
         ),
     }
 )
-# Largest file that callers render, and largest JPEG and PDF that it reads
-# back. The PDF limit matches PREVIEW_BYTE_LIMITS.pdf in
-# web/src/lib/filePreview/loadChatFilePreview.ts.
 RENDER_PREVIEW_MAX_INPUT_BYTES = 20 << 20
 RENDER_PREVIEW_MAX_OUTPUT_BYTES = 4 << 20
 RENDER_PREVIEW_MAX_PDF_BYTES = 100 << 20
-# The renders of one publish call, or the render of one preview request, end
-# by this budget, which starts once the sandbox's VM runs. A publish file
-# after it publishes without a thumbnail or a PDF.
 RENDER_PREVIEW_BUDGET_SECONDS = 30.0
 
-# Most exec session records per sandbox; the least recently used goes
-# first. The guest daemon caps the running commands.
 MAX_EXEC_SESSIONS_PER_SANDBOX = 64
 
 # The env of every command, so that tools write plain, unpaged UTF-8 text.
@@ -150,7 +116,6 @@ EXEC_DEFAULT_ENV: dict[str, str] = {
 
 INTERRUPT_CHAR = "\x03"
 
-# An open live view keeps the sandbox busy this long after each renewal.
 BROWSER_VIEW_LEASE_SECONDS = 60.0
 
 
@@ -191,7 +156,6 @@ def safe_file_name(names: Sequence[str], *, prefix: str = "", suffix: str = "") 
         stem = stem.encode()[: _MAX_NAME_BYTES - len(kept.encode())].decode(
             errors="ignore"
         )[: _MAX_NAME_CHARS - len(kept)]
-        # A cut stem without an extension can end in whitespace or dots.
         tail = _strip_trailing_spaces_and_dots(f"{stem}{suffix}{extension}")
         if tail:
             return f"{prefix}{tail}"
@@ -585,9 +549,6 @@ class HarnessSandbox(abc.ABC):
     def clear_browser_data(self, ref: HarnessSandboxRef) -> None:
         """Stop the browser and delete its profile (sign-ins, cookies,
         storage) and the profile's save. Never starts the sandbox."""
-
-    # Purge (delete hooks). Each step runs even when an earlier one failed;
-    # the call raises at the end if any step failed.
 
     @abc.abstractmethod
     def purge_session(

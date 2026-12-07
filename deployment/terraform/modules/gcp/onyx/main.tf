@@ -7,18 +7,13 @@ locals {
   postgres_name   = "${var.name}-postgres-${local.workspace}"
   redis_name      = "${var.name}-redis-${local.workspace}"
 
-  # Bucket names are globally unique across every GCP customer, so the
-  # readable prefix is truncated and a short digest of the full identity is
-  # appended to keep collisions unlikely.
   bucket_name_digest    = substr(sha1("${var.project_id}-${var.name}-${local.workspace}-${var.region}"), 0, 8)
   bucket_name_sanitized = replace(lower("${local.resource_prefix}-files"), "/[^a-z0-9-]/", "-")
-  # 54 + "-" + 8 = 63, the most a bucket name without dots may have.
   bucket_name = coalesce(
     var.bucket_name,
     "${substr(local.bucket_name_sanitized, 0, 54)}-${local.bucket_name_digest}",
   )
 
-  # Its own digest, so truncation can never make it equal the file store name.
   sandbox_archive_bucket_digest    = substr(sha1("${var.project_id}-${var.name}-${local.workspace}-${var.region}-sandbox-archive"), 0, 8)
   sandbox_archive_bucket_sanitized = replace(lower("${local.resource_prefix}-sandbox-archive"), "/[^a-z0-9-]/", "-")
   sandbox_archive_bucket_name = coalesce(
@@ -36,20 +31,13 @@ locals {
     "monitoring.googleapis.com",
     "logging.googleapis.com",
     "iam.googleapis.com",
-    # Project IAM grants for the node service account go through this API.
     "cloudresourcemanager.googleapis.com",
     ],
     var.enable_l7_ingress ? ["certificatemanager.googleapis.com"] : [],
     var.enable_sandbox_archive_bucket ? ["cloudkms.googleapis.com"] : [],
-    # GCS signed URLs without a key file sign through the IAM Credentials API.
-    # The gke module's "auto" picks Firecracker on its default n2 machine type.
     var.enable_sandbox_node_pool && var.craft_sandbox_runtime != "pod" ? ["iamcredentials.googleapis.com"] : [],
   ) : toset([])
 
-  # T-shirt size defaults, chosen so each tier lands on the GCP machine closest
-  # to what the AWS and Azure compositions pick. The index pool is
-  # memory-optimised because on GCP it carries the document index itself:
-  # there is no managed OpenSearch to move that load off the cluster.
   size_defaults = {
     small = {
       main_node_machine_type  = "n2-standard-8"
@@ -84,7 +72,6 @@ locals {
   }
   sizing = local.size_defaults[var.size]
 
-  # An explicitly set variable always wins over its tier default.
   main_node_machine_type  = coalesce(var.main_node_machine_type, local.sizing.main_node_machine_type)
   main_node_min_count     = coalesce(var.main_node_min_count, local.sizing.main_node_min_count)
   main_node_max_count     = coalesce(var.main_node_max_count, local.sizing.main_node_max_count)
@@ -94,9 +81,6 @@ locals {
   postgres_disk_size_gb   = coalesce(var.postgres_disk_size_gb, local.sizing.postgres_disk_size_gb)
   redis_memory_size_gb    = coalesce(var.redis_memory_size_gb, local.sizing.redis_memory_size_gb)
 
-  # The index label and taint are the gke module's defaults, which the chart
-  # values in the README select and tolerate. The gke module drops this pool
-  # when index_node_pool_enabled is false.
   node_pools = {
     main = {
       machine_type = local.main_node_machine_type
@@ -114,8 +98,6 @@ locals {
     }
   }
 
-  # Read per module rather than passed as the bare variable, so the tests can
-  # see that every guarded resource follows the one switch.
   deletion_protection = {
     gke         = var.deletion_protection
     postgres    = var.deletion_protection
@@ -126,11 +108,6 @@ locals {
   }
 }
 
-# The workspace name goes into every resource name. The Memorystore ID is the
-# longest of them and has the tightest limit, 40 characters, so checking it
-# covers the cluster, database and network names too. A precondition fails the
-# plan before anything is created; a check block would only warn, and the apply
-# would then stop part-way when Memorystore rejects the name.
 resource "terraform_data" "workspace_name" {
   lifecycle {
     precondition {
@@ -146,16 +123,10 @@ resource "google_project_service" "this" {
   project = var.project_id
   service = each.value
 
-  # Other workloads in the project may use the same APIs, and turning one off
-  # on destroy breaks them.
   disable_on_destroy = false
 }
 
 locals {
-  # Reading the project back off the API resources is what orders every
-  # module after them. A depends_on on the modules would do it too, but it
-  # defers the gke module's project lookup to apply, which makes the bucket
-  # grant's principal unknown at plan and fails its for_each.
   project_id = coalesce(one(distinct([for s in google_project_service.this : s.project])), var.project_id)
 
   network_id          = var.create_network ? module.vpc[0].network_id : var.network_id
@@ -228,8 +199,6 @@ module "gcs" {
   deletion_protection = local.deletion_protection.gcs
   labels              = local.merged_labels
 
-  # Built from inputs inside the gke module, so it is known at plan and safe
-  # as a for_each key there.
   object_admin_members = local.bucket_object_admin_members
 }
 

@@ -14,8 +14,6 @@ import (
 
 const overrideBody = "services:\n  nginx:\n    ports: !override []\n"
 
-// writeOverride drops a user-owned override, under the given name, into the
-// deployment directory.
 func writeOverride(t *testing.T, root, name string) string {
 	t.Helper()
 	dir := filepath.Join(root, "deployment")
@@ -29,7 +27,6 @@ func writeOverride(t *testing.T, root, name string) string {
 	return path
 }
 
-// composeArgv returns the argv of the last compose call ending in suffix.
 func composeArgv(t *testing.T, runner *fakeRunner, suffix string) string {
 	t.Helper()
 	var found string
@@ -44,8 +41,6 @@ func composeArgv(t *testing.T, runner *fakeRunner, suffix string) string {
 	return found
 }
 
-// assertOverrideUntouched checks the CLI left the user's file exactly as it
-// found it: same bytes, no backup, and nothing recorded in the manifest.
 func assertOverrideUntouched(t *testing.T, root, path string) {
 	t.Helper()
 	got, err := os.ReadFile(path)
@@ -82,7 +77,7 @@ func TestInstallStacksComposeOverrideLast(t *testing.T) {
 	path := writeOverride(t, root, "docker-compose.override.yml")
 
 	err := RunInstall(context.Background(), deps, Options{
-		NoPrompt: true, // non-interactive default mode is Lite
+		NoPrompt: true,
 		Dev:      true,
 		Tag:      "v4.2.0",
 		Dir:      root,

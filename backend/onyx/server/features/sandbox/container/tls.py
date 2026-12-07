@@ -22,13 +22,8 @@ from pydantic import SecretStr
 from onyx.microvm.agent_client import MAX_MESSAGE_BYTES
 from onyx.server.features.sandbox.container.models import DaemonCredentials
 
-# The name in every daemon certificate. The channel checks it instead of the
-# dialed address, which changes (pod IP, published port).
 DAEMON_TLS_SERVER_NAME = "sandboxd.onyx.internal"
-# Longer than any container lives: the idle stop deletes it much sooner.
 _CERT_DAYS = 365
-# Channels kept; the least recently used is dropped first (containers come
-# and go). A dropped channel closes once no call uses it.
 _MAX_CHANNELS = 256
 
 
@@ -52,7 +47,6 @@ def new_daemon_credentials() -> DaemonCredentials:
         .sign(private_key, hashes.SHA256())
     )
     return DaemonCredentials(
-        # Printable ASCII without spaces: calls send it as metadata.
         key=SecretStr(secrets.token_hex(32)),
         cert_pem=cert.public_bytes(serialization.Encoding.PEM).decode(),
         private_key_pem=SecretStr(

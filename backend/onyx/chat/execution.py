@@ -140,10 +140,7 @@ from shared_configs.contextvars import (
 
 logger = setup_logger()
 _CANCEL_POLL_INTERVAL_S = 0.25
-# Each response run ends itself at the turn deadline. The turn cancels later only
-# when work outlives that, e.g. preparation that never started a run.
 _DEADLINE_BACKSTOP = timedelta(seconds=30)
-# Count work across tenants without retaining their turns or request data.
 chat_turn_work = WorkTracker()
 
 
@@ -166,7 +163,6 @@ def root_response_resumes(chat_session_id: UUID) -> bool:
     """Whether a parked root response of the chat waits only to continue."""
     try:
         with get_session_with_current_tenant() as session:
-            # Most chats have no parked root, and one EXISTS read shows it.
             return chat_has_checkpoint(session, chat_session_id) and any(
                 run.is_root for run in resumable_parked_runs(session, chat_session_id)
             )
@@ -218,7 +214,6 @@ def start_chat_turn(
         try:
             turn._auto_filters = load_settings().auto_detect_search_filters is not False
             clear_stop(setup.chat_session_id, setup.cache, stream_id=setup.stream_id)
-            # A published stream ID always has a buffer that resume can serve.
             stream_buffer.open()
             # Stop must identify this response before the client receives its IDs.
             setup.admission.publish(
@@ -248,7 +243,6 @@ def start_chat_turn(
             )
         )
         if setup.auto_name:
-            # In parallel with the answer; a failure never touches the turn.
             start_thread_with_context(
                 _name_new_chat_session,
                 name="chat-naming",
@@ -295,7 +289,6 @@ def _name_new_chat_session(
     except Exception:
         logger.exception("Could not name the new chat session")
         return
-    # Only a client that asked for it reads this line.
     if name is not None and setup.new_msg_req.accepts_chat_session_name:
         delivery.publish(
             ChatSessionNameInfo(
@@ -319,13 +312,10 @@ class ChatTurnExecution:
     ) -> None:
         self.setup = setup
         self.user = user
-        # Built here, in the request, so it carries the request's credential.
         self._audit_actor = actor_from_user(user)
         self.delivery = ChatDelivery(stream_buffer, query_observation=query_observation)
         self._query_observation = query_observation
         self._dispatch_pending_messages = dispatch_pending_messages
-        # The time zone of the turn's chat root: the request's, or the saved
-        # zone of a resumed root. The queued turn that this turn starts uses it.
         self._timezone = setup.new_msg_req.timezone
         self._stores: list[ChatRunStore] = []
         self.cancellation = CancellationSignal()
@@ -338,14 +328,11 @@ class ChatTurnExecution:
         )
         self._auto_filters = False
         self._admission_released = False
-        # A resume that storage failed to start retries after a backoff.
         self._resume_deferred = False
         self._stopped_by_user = False
-        # Each model gets one stop, including models still preparing at cancellation.
         self._stopped_models: set[int] = set()
         self._response_stops: dict[int, OverallStop] = {}
         self._last_refresh = self._last_stop_check = time.monotonic()
-        # Each response run cancels itself at this time and records a DEADLINE failure.
         self._deadline_at = datetime.now(timezone.utc) + timedelta(
             seconds=CHAT_EXECUTION_TIMEOUT_S
         )
@@ -358,8 +345,6 @@ class ChatTurnExecution:
             self._response_future.set_exception(error)
 
         def clear_status_then_finish() -> None:
-            # The chat is released before its stream ends, so a client that sees
-            # the end can send again at once.
             try:
                 self._clear_processing_status()
             finally:
@@ -370,7 +355,6 @@ class ChatTurnExecution:
                         lambda _future: chat_turn_work.finished()
                     )
 
-        # No control thread exists to observe cleanup for a rejected turn.
         try:
             start_thread_future(
                 clear_status_then_finish, name="chat-status-cleanup", daemon=False
@@ -380,8 +364,6 @@ class ChatTurnExecution:
             clear_status_then_finish()
 
     def _publish(self, packet: Packet) -> None:
-        # A resolution reports a saved outcome, such as the rejection or
-        # cancellation of a Stop, so the card shows it after the turn stops.
         if not self.cancellation.cancelled or isinstance(
             packet.obj, (ToolApprovalResolved, ToolQuestionResolved)
         ):
@@ -392,7 +374,6 @@ class ChatTurnExecution:
 
     def run(self, *, startup_error: BaseException | None = None) -> None:
         research = self.setup.is_deep_research
-        # The trace stays open while background agents still own work.
         with trace(
             "run_deep_research" if research else "chat",
             group_id=str(self.setup.chat_session_id),
@@ -473,8 +454,6 @@ class ChatTurnExecution:
                     )
                 with self._lock:
                     stores = tuple(self._stores)
-                # Saves have drained; release the chat before the stream ends,
-                # so a client that sees the end can send again at once.
                 if not self._response_workers and not self._admission_released:
                     self._clear_processing_status()
                 if self._admission_released:
@@ -519,14 +498,12 @@ class ChatTurnExecution:
                 if not worker_done:
                     continue
                 if run is not None:
-                    # A parked run resolved its outcome when it handed off.
                     if not run.status.is_terminal and not persistence.outcome.done():
                         continue
                     try:
                         if not run.wait_for_idle(timeout=0):
                             continue
                     except Exception:
-                        # An exceptional idle future reports failed cleanup after workers drain.
                         logger.exception("Chat response cleanup failed")
                         self.delivery.report_gap()
                     if run.delivery_failed:
@@ -554,7 +531,6 @@ class ChatTurnExecution:
                 schedule_compaction_before_expiry(
                     self.setup, persistence.llm, outcome, run
                 )
-                # A parked run writes its event when it resumes and ends.
                 if snapshot is None or snapshot.status != RunStatus.SUSPENDED:
                     self._emit_message_audit(persistence, outcome)
             elif persistence.outcome.done() and not (
@@ -562,8 +538,6 @@ class ChatTurnExecution:
                 and self.setup.resumed_response_id is not None
                 and isinstance(persistence.outcome.exception(), RETRYABLE_START_ERRORS)
             ):
-                # A failed worker has no response, but the message was sent. A
-                # deferred resume stays parked and writes its event on retry.
                 self._emit_message_audit(persistence, None)
             del self._response_workers[worker]
 
@@ -594,7 +568,6 @@ class ChatTurnExecution:
             )
             extra["cancelled"] = response.cancelled
         query_text: str | None = None
-        # An incognito chat that keeps no content shows no content here either.
         if not record_mode_persists_content(self.setup.incognito_record_mode):
             extra["incognito"] = True
         elif response is not None:
@@ -609,7 +582,6 @@ class ChatTurnExecution:
                     (citation.document_id for citation in response.citation_info),
                 )
             )
-            # A resumed run carries an empty request; its prompt was sent earlier.
             query_text = self.setup.new_msg_req.message or None
         emit_audit_event(
             AuditAction.CHAT_MESSAGE_SEND,
@@ -626,8 +598,6 @@ class ChatTurnExecution:
         stops it with `awaiting_user`, and the decisions and answers resume it
         on any pod."""
         persistence.report_suspended(run)
-        # The stream keeps naming it, so `model_index` still indexes the
-        # stream's responses; its decisions continue it in a new stream.
         self._publish(
             Packet(
                 placement=Placement(turn_index=0, model_index=persistence.model_index),
@@ -637,7 +607,6 @@ class ChatTurnExecution:
 
     def _clear_processing_status(self) -> None:
         def save_late_stop() -> None:
-            # A Stop of this turn, even after its answer finished, pauses the queue.
             if not (
                 self._stopped_by_user
                 or is_stop_requested(
@@ -655,9 +624,6 @@ class ChatTurnExecution:
         try:
             successor = self.setup.admission.release(
                 settle=save_late_stop,
-                # The resume of a parked root response takes admission over,
-                # whichever turn parked it, so the chat does not show idle in
-                # between. A deferred resume retries after a backoff instead.
                 hand_off=partial(root_response_resumes, self.setup.chat_session_id)
                 if not self._resume_deferred
                 and self._dispatch_pending_messages is not None
@@ -708,9 +674,6 @@ class ChatTurnExecution:
             if startup_error is not None:
                 raise startup_error
             cancellation.check()
-            # Agent tools need a caller that delivers follow-up responses and a
-            # client that shows them. A multi-model turn has no single answer for
-            # results to follow.
             with_subagents = (
                 self._dispatch_pending_messages is not None
                 and self.setup.new_msg_req.accepts_follow_ups
@@ -719,11 +682,8 @@ class ChatTurnExecution:
 
             def adopt_root(feature: ChatFeature | DeepResearchFeature) -> None:
                 """Adopt a new or restored root, once its run store is bound."""
-                # The root's own tools, such as the scheduled task tools, can
-                # wait for approval too.
                 if store is not None:
                     store.add_gated_tools(feature.application_tools)
-                # Persistence saves only the calls of the tools the root offers.
                 persistence.tool_ids = {
                     tool.name: tool.id for tool in feature.application_tools
                 }
@@ -751,24 +711,17 @@ class ChatTurnExecution:
             )
             if new_root is not None:
                 _, feature = new_root
-                # Restored and child agents build their own tools from these.
-                # Deep research offers its tools unchanged.
                 tools = (
                     feature.application_tools
                     if isinstance(feature, DeepResearchFeature)
                     else feature.configured_tools
                 )
-                # A new root ends its sandbox turn itself, and the run store
-                # restores no root of this turn.
                 on_root_drained = None
             else:
-                # The run store restores the root from its checkpoint.
                 tools, sandbox = construct_chat_tools(
                     self.setup, self.user, index, cancellation, self._auto_filters
                 )
                 on_root_drained = sandbox.end if sandbox is not None else None
-            # The presenter and the run store use the configured tools for
-            # display ids only.
             presenter = ResponsePresenter(
                 emitter, tool_ids={tool.name: tool.id for tool in tools}
             )
@@ -791,8 +744,6 @@ class ChatTurnExecution:
                 with self._lock:
                     self._stores.append(store)
             else:
-                # Incognito chats have no child agents to find, restore, or own,
-                # and no approvals.
                 coordinator = persistence.coordinator.view(store=persistence)
             if new_root is not None:
                 chat_agent, feature = new_root
@@ -819,7 +770,6 @@ class ChatTurnExecution:
                     on_event=presenter.consume,
                 )
             elif resumed_id is not None and store is not None:
-                # The saved output first, then the run with the saved decisions.
                 with get_session_with_current_tenant() as db_session:
                     execution, replay = read_suspended_response_replay(
                         db_session, resumed_id
@@ -869,13 +819,9 @@ class ChatTurnExecution:
                             Packet(placement=Placement(turn_index=0), obj=ReplayEnd())
                         )
                     if isinstance(failure, RETRYABLE_START_ERRORS):
-                        # The response stays suspended, and this turn's
-                        # release dispatches it again after a backoff.
                         self._resume_deferred = True
                         persistence.report_worker_failure(failure)
                     else:
-                        # The response ends as failed, so no later dispatch
-                        # tries it again. The stream shows the saved failure.
                         ended = resume_failure(failure)
                         fail_suspended_response(
                             self.setup.cache,
@@ -920,7 +866,6 @@ class ChatTurnExecution:
                 self.cancellation.cancel()
                 logger.exception("Chat ownership control failed; will retry")
 
-        # Background children keep their leases after this response releases the chat.
         if self._admission_released:
             return
 
@@ -944,8 +889,6 @@ class ChatTurnExecution:
                     stream_id=self.setup.stream_id,
                 ):
                     self._stopped_by_user = True
-                    # Before the runs stop, so their requests end rejected
-                    # and their questions cancelled.
                     for store in stores:
                         store.reject_waiting_inputs()
                     self.cancellation.cancel()
@@ -1005,13 +948,10 @@ def bind_run_store(
         root_response=root_response,
         on_child_released=on_child_released,
         tools=tools,
-        # Child-result delivery saves no user message.
         answers_agent_results=setup.user_message_id is None,
         on_root_parked=on_root_parked,
         model_configuration_id=llm.config.model_configuration_id,
         temperature=llm.config.temperature,
-        # Explicit defaults: a turn that the server starts later compares
-        # them with its own, and None would fall back to the chat's options.
         tool_options=setup.new_msg_req.tool_options or ToolOptions(),
     )
 
@@ -1057,7 +997,6 @@ def host_agent_work(
     resume of a parked root response that can continue. It runs on the calling
     thread until the agents it started release their leases.
     """
-    # The trace makes hosted model calls count toward usage records and limits.
     with trace(
         "chat",
         group_id=str(setup.chat_session_id),
@@ -1070,8 +1009,6 @@ def host_agent_work(
             response = setup.responses[0]
             if setup.is_deep_research:
                 raise ValueError("Agent work requires a chat agent")
-            # The host restores only child agents, so no root ends the
-            # sandbox turn.
             tools, _ = construct_chat_tools(
                 setup,
                 user,
@@ -1098,8 +1035,6 @@ def host_agent_work(
         successor = setup.admission.release(
             hand_off=partial(root_response_resumes, setup.chat_session_id)
         )
-        # A child that finished during the first scan dispatched while the host
-        # held admission, so its results wait for this dispatch.
         try:
             dispatch_pending_messages(admission=successor)
         except Exception:
@@ -1166,9 +1101,6 @@ def construct_chat_tools(
             search_usage_forcing_setting=setup.search_params.search_usage,
             approval_mode=setup.approval_mode,
         )
-        # Every user with a chat skill when the turn starts gets the skill
-        # tools, whatever the agent's tool selection; each call reads the
-        # user's current skills.
         if setup.has_chat_skills:
             tools += [
                 SkillsListTool(
@@ -1182,8 +1114,6 @@ def construct_chat_tools(
                     with_sandbox=setup.sandbox_tools,
                 ),
             ]
-        # The chat agent and its subagents share one sandbox turn. Deep
-        # research turns never offer the sandbox tools.
         if not setup.sandbox_tools:
             return tools, None
         sandbox = SANDBOX_TOOLS[llm.config.tool_family]
@@ -1200,8 +1130,6 @@ def construct_chat_tools(
             tool(turn)
             for tool in with_browser_tools(sandbox.tools, browser=setup.browser_tools)
         ]
-        # A turn that runs without asking (evals) gates no built-in action,
-        # as integration policies allow its Ask actions.
         if setup.approval_mode is ApprovalMode.RUN_WITHOUT_ASKING:
             for tool in sandbox_tools:
                 tool.approval = None

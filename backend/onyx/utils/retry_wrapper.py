@@ -46,8 +46,6 @@ def retry_builder(
     backoff with jitter to retry the call. ``retry_if`` narrows the retried
     ``exceptions`` further, e.g. to the transient HTTP statuses."""
 
-    # mirror the semantics of the legacy `retry` package: the n-th wait is
-    # `delay * backoff**n` capped at `max_delay`, plus a random jitter
     wait: wait_base = wait_exponential(
         multiplier=delay,
         exp_base=backoff,
@@ -58,17 +56,9 @@ def retry_builder(
     elif jitter:
         wait = wait + wait_random(0, jitter)
 
-    # `tries=-1` in the legacy `retry` package meant "retry forever"
     stop: stop_base = stop_after_attempt(tries) if tries >= 0 else stop_never
 
     def retry_with_default(func: F) -> F:
-        # `wraps` is intentionally applied *below* the tenacity decorator: it
-        # renames the inner function before tenacity captures it, so the
-        # `before_sleep_log` warnings name the real call site instead of
-        # `wrapped_func`. Final metadata is correct either way (tenacity
-        # applies `functools.wraps` to whatever it wraps).
-        # A refused destination stays refused, so it is never retried. A
-        # name that does not resolve may resolve on a later try.
         retryable = retry_if_exception_type(exceptions) & retry_if_exception(
             lambda error: (
                 not isinstance(error, SSRFException)
@@ -113,8 +103,6 @@ def request_with_retries(
     log_request_data: bool = False,
     retry_if: Callable[[BaseException], bool] | None = None,
 ) -> requests.Response:
-    # jitter=0 + max_delay=None preserves the exact wait curve this function
-    # had on the legacy `retry` package: delay * backoff**n, uncapped
     @retry_builder(
         tries=tries,
         delay=delay,

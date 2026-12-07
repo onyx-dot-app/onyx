@@ -27,7 +27,6 @@ _GIT_ENV = {
     "GIT_CONFIG_NOSYSTEM": "1",
 }
 _STAMP = "onyx-main-sync-check"
-# The hook's limit is 3 days (`_STALE_AFTER_DAYS`); these sit either side of it.
 _PAST_LIMIT_DAYS = 4
 _WITHIN_LIMIT_DAYS = 2
 
@@ -177,7 +176,6 @@ def test_up_to_date_is_silent(checkout: Path) -> None:
 
 
 def test_up_to_date_with_an_old_main_is_silent(stale_checkout: Path) -> None:
-    # Main has been quiet for 4 days, but the branch contains all of it.
     _git(stale_checkout, "checkout", "-q", "-b", "feat")
     _commit(stale_checkout, "feat.txt")
     assert _run(stale_checkout, "SessionStart").stdout == ""
@@ -363,8 +361,6 @@ def test_malformed_payload_falls_back_to_the_cwd_and_exits_zero(
     stale_checkout: Path, stale_remote: Path, stdin: str
 ) -> None:
     _push_new_commit(stale_remote)
-    # Run from inside the checkout: with no usable `cwd` in the payload the hook
-    # checks the directory it was started in, and treats the event as session start.
     out = _run_raw(stale_checkout, stdin).stdout
     assert "it is stale" in out
 
@@ -417,7 +413,6 @@ def test_prompt_fetches_at_most_once_an_hour(
     assert _run(stale_checkout, "UserPromptSubmit").stdout == ""
     assert _stamp(stale_checkout).exists()
 
-    # A fetch within the hour would see this commit.
     _push_new_commit(stale_remote)
     assert _run(stale_checkout, "UserPromptSubmit").stdout == ""
 
@@ -449,7 +444,6 @@ def test_prompt_offline_tries_once_and_stays_silent(checkout: Path) -> None:
     _age_stamp(checkout, 2 * 60 * 60)
 
     assert _run(checkout, "UserPromptSubmit").stdout == ""
-    # The failed attempt still counts, so the next prompt does not retry.
     assert time.time() - _stamp(checkout).stat().st_mtime < 60
 
 
@@ -472,7 +466,6 @@ def test_single_branch_clone_still_gets_origin_main(
         str(single),
     )
     _push_new_commit(stale_remote, "c.txt")
-    # A plain `git fetch origin main` would not create origin/main here.
     out = _run(single, "SessionStart").stdout
     assert "`feat` is 1 commit behind origin/main" in out
     assert "it is stale" in out

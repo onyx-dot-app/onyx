@@ -10,8 +10,6 @@ import (
 	"time"
 )
 
-// lockOwner is written into the lock file so a blocked caller can say who
-// holds it.
 type lockOwner struct {
 	PID       int       `json:"pid"`
 	Command   string    `json:"command"`

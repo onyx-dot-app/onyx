@@ -15,8 +15,6 @@ export const buildDocumentSummaryDisplay = (
   matchHighlights: string[],
   blurb: string
 ) => {
-  // if there are no match highlights, or if it's really short, just use the blurb
-  // this is to prevent the UI from showing something like `...` for the summary
   const MIN_MATCH_HIGHLIGHT_LENGTH = 5;
   if (
     !matchHighlights ||
@@ -25,7 +23,6 @@ export const buildDocumentSummaryDisplay = (
     return blurb;
   }
 
-  // content, isBold, isContinuation
   let sections = [] as [string, boolean, boolean][];
   matchHighlights.forEach((matchHighlight, matchHighlightIndex) => {
     if (!matchHighlight) {
@@ -81,8 +78,6 @@ export const buildDocumentSummaryDisplay = (
     if (shouldBeBold != previousIsBold) {
       if (currentText) {
         if (previousIsBold) {
-          // remove leading space so that we don't bold the whitespace
-          // in front of the matching keywords
           currentText = currentText.trim();
           if (!previousIsContinuation) {
             finalJSX[finalJSX.length - 1] = finalJSX[finalJSX.length - 1] + " ";

@@ -412,7 +412,6 @@ def test_the_approval_recheck_blocks_when_the_agent_has_no_link(
             EffectivePolicy.ASK
         )
 
-        # The integration is removed from the agent while an approval waits.
         db_session.query(Persona__Integration).filter(
             Persona__Integration.persona_id == persona.id
         ).delete()

@@ -33,9 +33,6 @@ def temporary_database(prefix: str) -> Generator[str, None, None]:
     """
     db_name = f"{prefix}_{uuid4().hex[:8]}"
     admin = admin_engine()
-    # dispose() is in its own finally so it runs even when CREATE DATABASE fails or
-    # the drop below raises. A leaked admin pool holds a connection that blocks a
-    # later DROP DATABASE — the exact failure this function exists to avoid.
     try:
         with admin.connect() as conn:
             conn.execute(text(f'CREATE DATABASE "{db_name}"'))

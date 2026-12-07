@@ -38,18 +38,12 @@ _MAX_IMAGES = 4
 _MAX_REFERENCE_IMAGES = 16
 _MAX_REFERENCE_IMAGE_BYTES = 20 * 1024 * 1024
 
-# Keepalives stop LB idle timeouts (e.g. ALB's 60s default) from killing
-# slow generations; leading whitespace is valid JSON, so clients are unaffected.
 _KEEPALIVE_INTERVAL_S = 15.0
-# The keepalives defeat the LB idle timeout that used to reap hung provider
-# calls, so the stream needs its own ceiling.
 _MAX_STREAM_DURATION_S = 5 * 60.0
 
 _generation_executor = ThreadPoolExecutor(
     max_workers=32, thread_name_prefix="image-gen"
 )
-# max_workers bounds execution, not admission — without this a burst would
-# queue unbounded 10-minute runs (each retaining its decoded reference images).
 _MAX_PENDING_GENERATIONS = 64
 _admission_semaphore = threading.BoundedSemaphore(_MAX_PENDING_GENERATIONS)
 
@@ -86,7 +80,6 @@ def _decode_reference_images(
     )
     references: list[ReferenceImage] = []
     for payload in payloads:
-        # base64 inflates by 4/3; reject before allocating the decoded copy.
         if len(payload.data_base64) > _MAX_REFERENCE_IMAGE_BYTES * 4 // 3 + 4:
             raise size_error
         try:
@@ -148,8 +141,6 @@ class _GenerationRun:
         reference_images: list[ReferenceImage],
         target: ImageModelTarget,
     ) -> None:
-        # The model the user was authorized for, even if the default changes
-        # while the run waits in the queue.
         self._target = target
         self._prompt = request.prompt
         self._shape = request.shape
@@ -158,8 +149,6 @@ class _GenerationRun:
         self._reference_images = reference_images
         self._context = contextvars.copy_context()
         self.done = threading.Event()
-        # Set when the stream gives up; a run still queued in the executor
-        # skips the provider call instead of generating for a dead client.
         self.abandoned = threading.Event()
         self.images: list[GeneratedImageData] | None = None
         self.error: Exception | None = None
@@ -229,14 +218,10 @@ def _authorize_image_model(user: User) -> ImageModelTarget:
     the check and the generation."""
     with get_session_with_current_tenant() as db_session:
         config = get_default_image_generation_config(db_session)
-        # Fail with a real 404 before the 200 is committed — older CLIs can't
-        # read the in-band envelope, and this is the most common generation
-        # error.
         try:
             target = resolve_image_model(config)
         except ImageGenerationNotConfiguredError as e:
             raise OnyxError(OnyxErrorCode.NOT_FOUND, str(e))
-        # Outside an agent, so a provider limited to agents never serves it.
         if not can_user_generate_images(db_session, user, None, config):
             raise OnyxError(
                 OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
@@ -271,6 +256,5 @@ def generate_image(
     return StreamingResponse(
         _keepalive_stream(run),
         media_type="application/json",
-        # Without this nginx buffers the keepalive bytes and the LB still sees an idle connection.
         headers={"X-Accel-Buffering": "no"},
     )

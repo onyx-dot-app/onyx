@@ -301,7 +301,6 @@ def swap_credentials_for_connector(
 ) -> StatusResponse:
     new_credential_id = credential_swap_req.new_credential_id
 
-    # GATE 2 on the connector: swapping its credential is an Editor action.
     if not verify_user_can_edit_connector(
         credential_swap_req.connector_id, db_session, user
     ):
@@ -310,8 +309,6 @@ def swap_credentials_for_connector(
             "Connection not found for current user's permissions",
         )
 
-    # GATE 2 on the credential: validate_ccpair_for_user builds and probes the
-    # connector, so ownership has to be settled before it runs.
     if fetch_credential_by_id_for_user(new_credential_id, user, db_session) is None:
         raise OnyxError(
             OnyxErrorCode.CREDENTIAL_NOT_FOUND,
@@ -401,8 +398,6 @@ def create_credential_from_model(
 ) -> ObjectCreationIdResponse:
     assert_credential_share_within_scope(credential_info, user, db_session)
     _reject_masked_values(credential_info.credential_json)
-    # A typed Google account can come here (the account dialog) as well as
-    # through a draft, so its key is checked the same way.
     try:
         validate_google_service_account_key(
             credential_info.source, credential_info.credential_json

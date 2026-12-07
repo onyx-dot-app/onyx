@@ -42,7 +42,6 @@ from shared_configs.contextvars import (
 
 logger = setup_logger()
 
-# --- Pool lifecycle counters (event-driven) ---
 
 _checkout_total = Counter(
     "onyx_db_pool_checkout_total",
@@ -78,17 +77,11 @@ _checkout_timeout_total = Counter(
 _TIMEOUT_ENGINE_LABEL = "unknown"
 _checkout_timeout_total.labels(engine=_TIMEOUT_ENGINE_LABEL)
 
-# --- Per-endpoint attribution (event-driven) ---
 
-# (handler, engine, tenant_id)
 _HeldKey = tuple[str, str, str]
 
-# Under multiprocess mode each worker process writes the connections it holds
-# to a file in this subdirectory of PROMETHEUS_MULTIPROC_DIR.
 HELD_SNAPSHOT_SUBDIR = "db_connections_held"
 _HELD_SNAPSHOT_INTERVAL_SECONDS = 5.0
-# A worker whose file is older than this has ended; its connections no longer
-# count.
 _HELD_SNAPSHOT_STALE_SECONDS = 30.0
 
 
@@ -106,7 +99,6 @@ class HeldConnectionsCollector(Collector):
         self._held: dict[_HeldKey, int] = {}
         self._lock = threading.Lock()
         self._snapshot_dir = snapshot_dir
-        # The id keeps a new process with a reused PID apart from an old file.
         self._snapshot_path = (
             snapshot_dir / f"{os.getpid()}-{uuid.uuid4().hex}.json"
             if snapshot_dir is not None
@@ -135,8 +127,6 @@ class HeldConnectionsCollector(Collector):
                 temporary.write_text(json.dumps(rows))
                 os.replace(temporary, self._snapshot_path)
             except OSError:
-                # Other workers drop this worker's connections until a write
-                # succeeds.
                 logger.warning("Could not write the held connections", exc_info=True)
             time.sleep(_HELD_SNAPSHOT_INTERVAL_SECONDS)
 
@@ -169,7 +159,6 @@ class HeldConnectionsCollector(Collector):
         return [held]
 
     def describe(self) -> list[GaugeMetricFamily]:
-        # Unchecked collector: the series depend on runtime state.
         return []
 
 
@@ -215,8 +204,6 @@ class PoolStateCollector(Collector):
         self._lock = threading.Lock()
 
     def add_pool(self, label: str, pool: QueuePool) -> None:
-        # Shard engines register from request threads while scrapes iterate.
-        # Upsert by label: a rebuilt engine replaces its disposed pool.
         with self._lock:
             self._pools = [(lb, pl) for lb, pl in self._pools if lb != label]
             self._pools.append((label, pool))
@@ -254,10 +241,6 @@ class PoolStateCollector(Collector):
         return [checked_out, checked_in, overflow, size]
 
     def describe(self) -> list[GaugeMetricFamily]:
-        # Return empty to mark this as an "unchecked" collector. Prometheus
-        # skips upfront descriptor validation and just calls collect() at
-        # scrape time. Required because our metrics are dynamic (engine
-        # labels depend on which engines are registered at runtime).
         return []
 
 
@@ -291,9 +274,6 @@ def _register_pool_events(engine: Engine, label: str) -> None:
         tenant_id = conn_record.info.pop("_metrics_tenant_id", "unknown")
         start = conn_record.info.pop("_metrics_checkout_time", None)
         _checkin_total.labels(engine=label).inc()
-        # A connection checked out before the listeners attached (engine built
-        # while registration raced) carries no marker; decrementing would leave
-        # the gauge negative forever.
         if handler is not None:
             HELD_CONNECTIONS.add((handler, label, tenant_id), -1)
         if start is not None:
@@ -315,8 +295,6 @@ def _register_pool_events(engine: Engine, label: str) -> None:
         exception: BaseException | None,  # noqa: ARG001
     ) -> None:
         _invalidations_total.labels(engine=label).inc()
-        # Defensively clean up the held-connections gauge in case checkin
-        # doesn't fire after invalidation (e.g. hard pool shutdown).
         handler = conn_record.info.pop("_metrics_endpoint", None)
         tenant_id = conn_record.info.pop("_metrics_tenant_id", "unknown")
         start = conn_record.info.pop("_metrics_checkout_time", None)
@@ -329,9 +307,6 @@ def _register_pool_events(engine: Engine, label: str) -> None:
 
 
 _collector = PoolStateCollector()
-# Label -> the engine registered under it. Holding the Engine (not just an id)
-# makes the identity check safe against id reuse after garbage collection, and
-# lets a rebuilt engine (reset flows) replace its predecessor's registration.
 _registered_engines: dict[str, Engine] = {}
 _registration_lock = threading.Lock()
 _collector_registered = False
@@ -356,8 +331,6 @@ def _register_engine_pool(label: str, engine: Engine | AsyncEngine) -> None:
     sync_engine = sync_engine_for_identity
     pool = sync_engine.pool
 
-    # Lifecycle events fire for every pool class. Under NullPool (external
-    # pooler deployments) they are the only app-side connection metrics.
     _register_pool_events(sync_engine, label)
 
     if isinstance(pool, QueuePool):
@@ -382,7 +355,6 @@ def setup_postgres_connection_pool_metrics(
     """
 
     def register_async_shard(shard: str, engine: AsyncEngine) -> None:
-        # The default async engine registers above under its historical label.
         if not is_default_shard(shard):
             _register_engine_pool(f"async_{shard}", engine)
 

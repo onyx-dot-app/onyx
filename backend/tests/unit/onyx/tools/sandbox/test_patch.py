@@ -439,8 +439,6 @@ def test_parse_patch_keeps_hunk_order_across_many_kinds() -> None:
             "FOO\nbar\nbaz\n",
             id="first_line",
         ),
-        # The patch ends with an empty context line that matches only after the
-        # trailing-empty-line retry.
         pytest.param(
             "foo\nbar\nbaz\n",
             "@@\n foo\n bar\n-baz\n+BAZ\n",
@@ -683,7 +681,6 @@ def test_an_update_of_a_file_with_too_many_lines_fails_before_splitting() -> Non
             "\n" * (MAX_UPDATE_LINES + 1),
             wrap_patch("*** Update File: f.txt\n@@\n+tail\n*** End of File"),
         )
-    # A CRLF ending ends one line.
     assert apply_update(
         "\r\n" * MAX_UPDATE_LINES,
         wrap_patch("*** Update File: f.txt\n@@\n+tail\n*** End of File"),

@@ -84,7 +84,6 @@ def test_does_not_retry_non_retryable_status(status: int) -> None:
 
 
 def test_raises_when_json_is_not_an_object() -> None:
-    # A 200 whose body is a JSON array (not an object) is a contract violation.
     graph_client = _graph_client(_response(ok=True, json_value=[1, 2, 3]))
 
     with patch("onyx.connectors.teams.utils.time.sleep"):
@@ -93,8 +92,6 @@ def test_raises_when_json_is_not_an_object() -> None:
 
 
 def test_raises_runtime_error_after_exhausting_retries() -> None:
-    # Always returns a retryable status; get_json_with_retry caps at MAX_RETRIES (10) attempts
-    # and then raises rather than looping forever.
     graph_client = MagicMock()
     graph_client.execute_request_direct = MagicMock(
         return_value=_response(ok=False, status_code=503),
@@ -104,7 +101,5 @@ def test_raises_runtime_error_after_exhausting_retries() -> None:
         with pytest.raises(RuntimeError, match="Max number of retries"):
             get_json_with_retry(graph_client=graph_client, request_url="teams")
 
-    # 10 attempts are made, but the final (exhausted) attempt raises immediately
-    # instead of sleeping, so there are only 9 backoff sleeps.
     assert graph_client.execute_request_direct.call_count == 10
     assert mock_sleep.call_count == 9

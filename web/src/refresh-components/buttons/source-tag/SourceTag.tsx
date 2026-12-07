@@ -365,7 +365,6 @@ const SourceTagInner = ({
 
   const extraCount = sources.length - 1;
 
-  // Shared text styling props
   const textStyle = useMemo<TextStyle>(
     () => ({
       font: "secondary-body",
@@ -374,14 +373,12 @@ const SourceTagInner = ({
     [isOpen]
   );
 
-  // Cursor class based on mode and state
   const cursorClass = useMemo(() => {
     if (!isQuery) return "cursor-pointer";
     if (!isTruncated || expanded) return "cursor-default";
     return "cursor-pointer";
   }, [isQuery, isTruncated, expanded]);
 
-  // Background class based on mode and state
   const backgroundClass = useMemo(() => {
     if (isOpen) return "bg-background-tint-inverted-03";
     if (isMore) return "hover:bg-background-tint-02";
@@ -398,7 +395,6 @@ const SourceTagInner = ({
     setCurrentIndex((prev) => Math.min(sources.length - 1, prev + 1));
   }, [sources.length]);
 
-  // Reset to first source when tooltip closes
   const handleOpenChange = useCallback((open: boolean) => {
     setIsOpen(open);
     if (!open) {
@@ -407,7 +403,6 @@ const SourceTagInner = ({
   }, []);
 
   const handleClick = useCallback(() => {
-    // Only expand if truncated
     if (isQuery && !expanded && isTruncated) {
       setExpanded(true);
     }
@@ -422,9 +417,6 @@ const SourceTagInner = ({
         className
       )}
       onClick={handleClick}
-      // The Badge's own tooltips are suppressed, and a suppressed tooltip
-      // prevents pointer moves, so Radix never opens this card on hover.
-      // Pointer enter is not prevented; Radix still closes the card.
       onPointerEnter={
         showDetailsCard ? () => handleOpenChange(true) : undefined
       }

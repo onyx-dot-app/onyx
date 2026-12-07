@@ -46,7 +46,6 @@ class SharepointSecurable(BaseModel):
     kind: SharepointSecurableKind
     list_id: str | None = None
     item_id: int | None = None
-    # A site page's absolute web URL.
     page_url: str | None = None
     folder_unique_id: str | None = None
 
@@ -59,15 +58,11 @@ class SharepointListItemInheritance(BaseModel):
 
     item_id: int
     is_folder: bool
-    # The decoded server-relative paths of the item and of its folder.
     file_ref: str
     file_dir_ref: str
     has_unique_role_assignments: bool
 
 
-# A library with more items is not read: its files read their own
-# permissions. Conversion uses a read only while it is younger than
-# CONTAINER_ACCESS_TTL_SECONDS, and a larger read does not end in that time.
 LIBRARY_INHERITANCE_MAX_ITEMS = 50_000
 
 

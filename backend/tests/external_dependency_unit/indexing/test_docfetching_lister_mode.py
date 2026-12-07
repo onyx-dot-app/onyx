@@ -73,7 +73,6 @@ from tests.external_dependency_unit.indexing_helpers import (
 )
 
 _WINDOW_END = datetime(2026, 1, 2, tzinfo=timezone.utc)
-# What the source reports for each listed document.
 _MODIFIED = datetime(2025, 12, 1, 8, 30, 0, 123000, tzinfo=timezone.utc)
 _SIZE = 2048
 
@@ -98,7 +97,6 @@ class _FakeLister(
         self.listed = 0
         self.fetch_calls = 0
         self.listing_permissions: list[bool] = []
-        # Document failures that the last call yields after its stubs.
         self.final_failure_ids: list[str] = []
 
     def load_credentials(self, credentials: dict[str, Any]) -> dict[str, Any] | None:  # noqa: ARG002
@@ -330,11 +328,9 @@ def test_list_stub_batches_sends_a_folder_before_the_stubs_under_it() -> None:
 
     stub_batches = [[stub.id for stub in stubs] for stubs, _, _, _ in items if stubs]
     assert stub_batches == [connector.doc_ids[:2], connector.doc_ids[2:]]
-    # The folder goes out before the first stub batch, and the checkpoint last.
     assert items[0][1] is not None and items[0][1][0].raw_node_id == connector.folder_id
     assert items[-1][3] == ConnectorCheckpoint(has_more=False)
     assert all(checkpoint is None for _, _, _, checkpoint in items[:-1])
-    # The listing reads no permissions: the conversion reads them.
     assert connector.listing_permissions == [False]
 
 
@@ -345,7 +341,6 @@ def test_docfetching_lists_and_conversion_makes_the_documents(
 
     run.extract(attempt.id)
 
-    # Two calls of three and two stubs, in batches of two: 2 + 1, then 2.
     doc_ids = run.connector.doc_ids
     assert run.stub_doc_ids(attempt.id, 0) == doc_ids[0:2]
     assert run.stub_doc_ids(attempt.id, 1) == doc_ids[2:3]
@@ -356,14 +351,12 @@ def test_docfetching_lists_and_conversion_makes_the_documents(
     assert row.total_batches == 3
     assert row.last_dispatch_task_id == attempt.celery_task_id
     assert row.last_dispatch_at is not None
-    # Docfetching fetched nothing and sent nothing to docprocessing.
     run.runner.run.assert_not_called()
     assert run.connector.fetch_calls == 0
     assert run.sent_batch_nums(OnyxCeleryTask.DOCPROCESSING_TASK) == []
     assert run.sent_batch_nums(OnyxCeleryTask.DOCCONVERSION_TASK) == [0, 1, 2]
     for call in run.app.send_task.call_args_list:
         assert call.kwargs["expires"] == DOCCONVERSION_TASK_EXPIRES_SECONDS
-    # The folder of the listing is stored.
     assert (
         run.db_session.query(DBHierarchyNode)
         .filter(DBHierarchyNode.raw_node_id == run.connector.folder_id)
@@ -374,7 +367,6 @@ def test_docfetching_lists_and_conversion_makes_the_documents(
     for batch_num in range(3):
         run.convert(attempt.id, batch_num)
 
-    # Each listed document is in one document batch, with no gap and no copy.
     converted = [
         doc_id
         for batch_num in range(3)
@@ -427,7 +419,6 @@ def test_an_attempt_that_continues_takes_over_the_stub_batches(run: _Run) -> Non
     attempt = run.add_attempt(
         IndexingStatus.IN_PROGRESS, _WINDOW_END + timedelta(seconds=5)
     )
-    # The failed attempt listed the first three documents.
     run.connector.listed = 3
 
     with (
@@ -439,8 +430,6 @@ def test_an_attempt_that_continues_takes_over_the_stub_batches(run: _Run) -> Non
     ):
         run.extract(attempt.id)
 
-    # The two old stub batches follow the two completed batches, in their old
-    # order. The new stub batch follows them.
     assert run.stub_doc_ids(attempt.id, 2) == [f"old_{run.tag}_3"]
     assert run.stub_doc_ids(attempt.id, 3) == [f"old_{run.tag}_7"]
     assert run.stub_doc_ids(attempt.id, 4) == run.connector.doc_ids[3:5]
@@ -528,7 +517,6 @@ def test_the_lister_drops_documents_that_did_not_change(run: _Run) -> None:
 
     run.extract(attempt.id)
 
-    # Only the changed and the new documents go to conversion.
     doc_ids = run.connector.doc_ids
     assert run.stub_doc_ids(attempt.id, 0) == [doc_ids[2]]
     assert run.stub_doc_ids(attempt.id, 1) == doc_ids[3:5]
@@ -604,7 +592,6 @@ def test_a_document_whose_hash_a_swap_cleared_is_not_dropped(run: _Run) -> None:
 
     run.extract(attempt.id)
 
-    # The first stub batch held documents 0 and 1. Only 1 is dropped.
     assert run.stub_doc_ids(attempt.id, 0) == [doc_ids[0]]
     assert run.attempt(attempt.id).stubs_skipped == 1
 
@@ -639,7 +626,6 @@ def test_the_lister_sends_the_corpus_count_when_the_listing_ends(run: _Run) -> N
 
     emit.assert_called_once()
     assert emit.call_args.args[:2] == (attempt.id, run.pair.id)
-    # The fake lister counts in steps of three.
     assert emit.call_args.kwargs["docs_by_type"] == {DocumentTypeLabel.DOCUMENT: 6}
     assert emit.call_args.kwargs["partial"] is True
 
@@ -659,7 +645,6 @@ def test_the_snapshot_reports_the_progress_of_a_conversion_attempt(run: _Run) ->
     row.total_docs_indexed = 2
     run.db_session.commit()
 
-    # Three error rows, one of them an open failure of a document.
     progress = IndexAttemptSnapshot.from_index_attempt_db_model(
         run.attempt(attempt.id), 3, 3, 1
     ).progress
@@ -671,5 +656,4 @@ def test_the_snapshot_reports_the_progress_of_a_conversion_attempt(run: _Run) ->
     assert progress.batches_total == 3
     assert (progress.batches_listed, progress.batches_converted) == (3, 1)
     assert progress.batches_indexed == 1
-    # One of three batches in about 100 seconds: two more need about 200.
     assert progress.eta_seconds is not None and 195 <= progress.eta_seconds <= 210

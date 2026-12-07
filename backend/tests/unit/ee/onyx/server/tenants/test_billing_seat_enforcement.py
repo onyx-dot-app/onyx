@@ -208,7 +208,7 @@ class TestEnforceCloudSeatLimit:
         reason: str,
         expected_in_message: str,
     ) -> None:
-        del mock_acquire_lock  # injected by @patch but not asserted on
+        del mock_acquire_lock
         mock_tenant_id.return_value = "t1"
         mock_trial.return_value = False
         mock_count.return_value = 4

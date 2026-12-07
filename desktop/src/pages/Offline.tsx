@@ -64,7 +64,6 @@ function Offline() {
     void getOfflineStatus().then((current) => {
       if (current) apply(current);
     });
-    // The network is back: check now instead of waiting for the next step.
     const onOnline = () => {
       setOnline(true);
       void retryConnection();
@@ -96,7 +95,6 @@ function Offline() {
     } catch (e) {
       setError(errorMessage(e));
     } finally {
-      // This window stays open until onboarding saves another server.
       setLeaving(false);
     }
   }
@@ -107,7 +105,6 @@ function Offline() {
     : status
       ? reasonText(status.reason)
       : undefined;
-  // The server answered, but not as Onyx.
   const answered =
     online && (status?.reason.kind === "notOnyx" || status?.reason.kind === "apiNotRouted");
   const checking = status?.checking ?? false;

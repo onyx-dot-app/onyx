@@ -67,6 +67,4 @@ class TestTierGateLongestPrefix:
     def test_each_registered_prefix_resolves_to_its_tier(
         self, prefix: str, expected: Tier
     ) -> None:
-        # Append a trailing segment so we exercise prefix matching, not
-        # exact equality.
         assert _required_tier(f"{prefix}/anything") == expected

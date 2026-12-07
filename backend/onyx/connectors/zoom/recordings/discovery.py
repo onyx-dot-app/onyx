@@ -48,24 +48,12 @@ logger = setup_logger()
 
 _OCCURRENCE_POLL_OVERLAP_SECONDS = ZOOM_TRANSCRIPT_LAG_BUFFER_HOURS * 60 * 60
 
-# pending_work is re-serialized into the checkpoint on every invocation, so
-# an uncapped batch makes a years-old meeting rewrite megabytes of JSON.
-# Zoom's instances endpoint takes no page parameters, so each page after the
-# first re-lists the meeting and slices further in; 200 keeps almost every
-# real meeting to a single listing.
 _MAX_WORK_PER_STEP = 200
 
-# Zoom's reference puts "The maximum range can be a month" on the `from` parameter
-# here, and a wider range comes back clamped rather than refused.
 _MAX_LISTING_WINDOW_DAYS = 30
 
-# Past about two years, a poll window this wide is far more likely a connector with
-# no indexing start date than a deliberate backfill.
 _WIDE_BACKFILL_WINDOWS = 24
 
-# Zoom 1.0 shipped in January 2013, so no cloud recording can predate it. Without
-# this floor a connector with no indexing start date asks Zoom for every 30-day
-# window back to 1970, which is four times the calls and finds nothing.
 EARLIEST_RECORDING_DATE = date(2013, 1, 1)
 
 
@@ -180,13 +168,7 @@ class DiscoveryStepResult(BaseModel):
 
 class InventoryScope(BaseModel):
     hosts: list[HostScope] = Field(default_factory=list)
-    # Recordings Zoom answered for directly, kept whatever a host listing goes
-    # on to say later. A listing reaches neither a recording made on-premise nor
-    # one whose owner nobody can resolve.
     proven: list[ProvenRecording] = Field(default_factory=list)
-    # Hosts and sessions Zoom has no record of. Tracked so the walk can tell
-    # one that was deleted from a credential pointed at the wrong Zoom account,
-    # which makes every one of them look deleted.
     unrecognised: list[str] = Field(default_factory=list)
 
 
@@ -276,9 +258,6 @@ class IdAllowlistSource(DiscoverySource):
             )
             failures.append(
                 _entity_failure(
-                    # 111 is a legal id for both a meeting and a webinar, so
-                    # the type has to travel with it or an admin can't tell
-                    # which one failed.
                     entity_id=f"{session_type.value}:{session_id}",
                     message=f"Failed to list occurrences for Zoom {session_type.value} {session_id}: {e}",
                     missed_time_range=_poll_window_range(start, end),
@@ -286,9 +265,6 @@ class IdAllowlistSource(DiscoverySource):
                 )
             )
 
-        # Zoom promises no order, and paging by offset only lines up if the
-        # order is identical every time. Without this, a meeting that runs
-        # again mid-backfill shifts entries and one gets stepped past.
         in_window = sorted(
             (o for o in occurrences if _occurrence_in_poll_window(o, start, end)),
             key=lambda o: (o.start_time or "", o.uuid),
@@ -353,9 +329,6 @@ class IdAllowlistSource(DiscoverySource):
 
             host_id = found.host_id
             if host_id is None:
-                # Zoom answers the same not-found for a session that was deleted
-                # and for one in another account, so a number nothing answered
-                # for counts towards the stop exactly as a host email nobody has.
                 yield InventoryScope(
                     proven=proven, unrecognised=[] if proven else [session_id]
                 )
@@ -563,8 +536,6 @@ class _UserRecordingsSource(DiscoverySource):
         session_types: frozenset[ZoomSessionType] = ALL_SESSION_TYPES,
     ) -> None:
         self._scope_entity_id = scope_entity_id
-        # A user's recordings listing mixes meetings and webinars; the admin's
-        # session-type choice decides which of them become work.
         self._session_types = session_types
         self._resolved: list[Host] | None = None
         self._listed_key: tuple[str, date] | None = None
@@ -618,8 +589,6 @@ class _UserRecordingsSource(DiscoverySource):
                 )
             ]
 
-        # Zoom promises no order, and `_resume_at` bisects this list, which only
-        # works if it is sorted the same way on every attempt.
         hosts.sort(key=lambda host: host.user_id)
         self._resolved = hosts
         return hosts, failures
@@ -702,8 +671,6 @@ class _UserRecordingsSource(DiscoverySource):
             return DiscoveryStepResult(failures=failures, done=True)
 
         host = hosts[index]
-        # The window and offset belong to the host the cursor named. If that host is
-        # gone, `_resume_at` lands on a different one, which starts from the top.
         on_named_host = host.user_id == position.host_id
         windows = listing_windows(*_poll_window_dates(start, end))
         window_index = (
@@ -745,9 +712,6 @@ class _UserRecordingsSource(DiscoverySource):
                 )
             )
 
-        # Zoom's late transcripts arrive carrying their meeting's own old start time,
-        # so entries appear and vanish ahead of where we stopped. A count would move
-        # with them; the recording we stopped on does not.
         first = (
             bisect_right([_recording_key(r) for r in ordered], resume_after)
             if resume_after
@@ -809,9 +773,6 @@ class HostAllowlistSource(_UserRecordingsSource):
             page = client.list_users(page_token=page_token)
             for user in page.users:
                 email = (user.email or "").strip().lower()
-                # Zoom withholds the user id until an invitation is accepted, so
-                # leaving that email unmatched reports it below rather than
-                # dropping the host in silence.
                 if email not in unmatched or not user.id:
                     continue
                 unmatched.discard(email)

@@ -21,7 +21,6 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# A guest's user principal name holds this marker; its mail is the address.
 _EXTERNAL_USER_MARKER = "#EXT#"
 _EVERYONE_GROUP_PREFIX = "entra_tenant_everyone"
 
@@ -100,12 +99,9 @@ class GraphDirectory(EntraDirectory):
                 if member.odata_type in (None, EntraDirectoryObjectType.USER):
                     members.add(member.id)
         except AzureDataLakeNotFoundError:
-            # An ACL can still name a deleted group, which holds nobody.
             logger.info("Entra group %s no longer exists", group_id)
             members = set()
         except InsufficientPermissionsError as e:
-            # Hidden membership needs Member.Read.Hidden. An empty set would be
-            # wrong wherever the group excludes people, so the caller decides.
             raise GroupMembersUnreadableError(
                 f"Cannot read the members of Entra group {group_id}. Grant "
                 "Member.Read.Hidden for groups with hidden membership."

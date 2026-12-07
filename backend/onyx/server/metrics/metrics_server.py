@@ -27,10 +27,6 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# Default ports for worker types that serve custom Prometheus metrics.
-# Only add entries here when a worker actually registers collectors.
-# In k8s each worker type runs in its own pod, so PROMETHEUS_METRICS_PORT
-# env var can override.
 _DEFAULT_PORTS: dict[str, int] = {
     "monitoring": 9096,
     "docfetching": 9092,
@@ -42,12 +38,6 @@ _DEFAULT_PORTS: dict[str, int] = {
     "docconversion": 9099,
 }
 
-# Tried in order. The IPv6 wildcard is dual-stack (see _DualStackWSGIServer) and
-# serves both families, including on hosts where net.ipv6.conf.all.disable_ipv6=1
-# (binding "::" still succeeds there). The IPv4 wildcard is insurance for the
-# narrower case of a kernel built or booted without AF_INET6 at all, where
-# creating the socket fails outright.
-# Binding all interfaces is intended: /metrics is scraped from off-pod.
 _BIND_ADDRESS_CANDIDATES: tuple[str, ...] = ("::", "0.0.0.0")  # noqa: S104
 
 _server_started = False
@@ -78,19 +68,11 @@ class _DualStackWSGIServer(ThreadingMixIn, WSGIServer):
             try:
                 self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
             except OSError as e:
-                # Some kernels pin IPv6 sockets to v6-only and refuse this. Keep
-                # the listener rather than failing over to 0.0.0.0: on an
-                # IPv6-only cluster that fallback binds successfully but no
-                # scraper can route to it, which is strictly worse than serving
-                # IPv6 alone. Warn so the reduced reachability is not silent.
                 logger.warning(
                     "Metrics socket could not be made dual-stack (%s); this "
                     "listener will serve IPv6 scrapes only.",
                     e,
                 )
-        # HTTPServer.server_bind names the server with socket.getfqdn, a
-        # reverse DNS lookup that can block worker startup for the resolver
-        # timeout. The name only fills SERVER_NAME, which /metrics ignores.
         socketserver.TCPServer.server_bind(self)
         host, port = self.server_address[:2]
         self.server_name = str(host)
@@ -111,8 +93,6 @@ def _start_wsgi_server(addr: str, port: int) -> WSGIServer:
         addr, port, type=socket.SOCK_STREAM, flags=socket.AI_PASSIVE
     )
     if not infos:
-        # Every failure in here has to surface as OSError, or the caller skips
-        # its fallback to the next candidate.
         raise OSError(f"getaddrinfo returned no results for {addr!r}")
     family, _, _, _, sockaddr = infos[0]
 
@@ -132,8 +112,6 @@ def _start_wsgi_server(addr: str, port: int) -> WSGIServer:
             target=httpd.serve_forever, daemon=True, name=f"prometheus-metrics-{port}"
         ).start()
     except BaseException:
-        # The socket is already listening by the time _Server() returns, and
-        # TCPServer only cleans up failures raised inside its own bind/activate.
         httpd.server_close()
         raise
     return httpd

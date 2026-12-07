@@ -97,7 +97,6 @@ logger = setup_logger()
 
 router = APIRouter(prefix="/manage", tags=PUBLIC_API_TAGS)
 
-# A group manager can give a group only a role they hold on the pair themselves.
 _ACCESS_LEVEL_TO_GIVE_ROLE: dict[ConnectorManageRole, CCPairAccessLevel] = {
     ConnectorManageRole.EDITOR: CCPairAccessLevel.EDIT,
     ConnectorManageRole.OPERATOR: CCPairAccessLevel.OPERATE,
@@ -107,7 +106,6 @@ _ACCESS_LEVEL_TO_GIVE_ROLE: dict[ConnectorManageRole, CCPairAccessLevel] = {
 @router.get("/admin/user-group")
 def list_user_groups(
     include_default: bool = False,
-    # False sends member counts without member lists, which are large in big orgs.
     include_users: bool = True,
     user: User = Depends(
         require_permission(Permission.READ_USER_GROUPS, allow_scope=True)
@@ -232,8 +230,6 @@ def list_minimal_user_groups(
             )
             if user_group.id in managed
         ]
-    # An organization-wide skill or action manager sets the access of any
-    # group, so it picks from every group.
     if Permission.FULL_ADMIN_PANEL_ACCESS in get_effective_permissions(user) or any(
         has_global_permission(user, permission)
         for permission in (Permission.MANAGE_PLUGINS, Permission.MANAGE_ACTIONS)
@@ -368,7 +364,6 @@ def rename_user_group_endpoint(
     ),
     db_session: Session = Depends(get_session),
 ) -> UserGroup:
-    # GATE 2: rename's DB fn takes no user and re-reads nothing, so gate here.
     assert_manages_group(user, db_session, group_id=rename_request.id)
     assert_group_config_is_editable(db_session, rename_request.id, "rename")
 
@@ -489,7 +484,6 @@ def set_group_managed_cc_pairs(
     """Replace the connectors this group manages, and its role on each. Authorized
     as a group edit: the caller manages the group, and a scoped manager may only
     attach (or re-role) pairs within their managed scope."""
-    # GATE 2: before any read, so a non-manager can't confirm the group exists.
     assert_manages_group(user, db_session, group_id=user_group_id)
     if fetch_user_group(db_session, user_group_id) is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "User group not found")
@@ -504,7 +498,6 @@ def set_group_managed_cc_pairs(
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT, f"Connector(s) {missing} not found"
         )
-    # Re-read under the lock, so a concurrent write is diffed rather than overwritten.
     current = fetch_managed_cc_pair_roles_for_group(db_session, user_group_id)
 
     upserts = {
@@ -591,7 +584,6 @@ def delete_user_group(
     assert_group_config_is_editable(db_session, user_group_id, "delete")
     assert_group_membership_survives_deletion(db_session, user_group_id)
 
-    # Deletion drops every membership, so capture the roster before it runs.
     existing = fetch_user_group(db_session, user_group_id)
     group_name = existing.name if existing else None
     member_uuids = [member.id for member in existing.users] if existing else []
@@ -630,9 +622,6 @@ def update_group_agents(
     ),
     db_session: Session = Depends(get_session),
 ) -> None:
-    # GATE 2: fetch_persona_by_id_for_user scopes the agent but says nothing about
-    # the group, so without this a manager of one group could attach agents into
-    # any other. Mirrors rename_user_group_endpoint and set_group_manager.
     assert_manages_group(user, db_session, group_id=user_group_id)
 
     if fetch_user_group(db_session, user_group_id) is None:
@@ -647,12 +636,8 @@ def update_group_agents(
             "An agent cannot be both added and removed.",
         )
 
-    # Read groups under the lock: update_persona_access replaces the whole group list,
-    # so a pre-lock read re-applies a share a concurrent save just revoked.
     get_personas_by_ids(list(attach_ids | detach_ids), db_session, for_update=True)
 
-    # A global groups admin shares any agent (READ_AGENTS resolves the whole org on the
-    # non-editable branch); a scoped manager stays pinned to their editable set.
     get_editable = not has_global_permission(user, Permission.MANAGE_USER_GROUPS)
 
     for agent_id in attach_ids:
@@ -735,8 +720,6 @@ def update_group_document_sets(
             f"Document set(s) {missing} do not exist",
         )
 
-    # A global groups admin shares any set; a scoped manager is held to private sets
-    # inside their managed groups.
     if not has_global_permission(user, Permission.MANAGE_USER_GROUPS):
         groups_by_document_set = get_group_ids_for_document_sets(
             db_session, list(document_sets)
@@ -787,9 +770,6 @@ def set_group_manager(
     ),
     db_session: Session = Depends(get_session),
 ) -> None:
-    # GATE 2: an admin / global MANAGE_USER_GROUPS holder may assign in any group;
-    # a scoped manager may only (de)assign managers within a group they manage — so
-    # a manager can delegate within their own group but not beyond it.
     assert_manages_group(user, db_session, group_id=user_group_id)
     assert_group_config_is_editable(db_session, user_group_id, "assign a manager on")
 
@@ -808,7 +788,6 @@ def set_group_manager(
             is_manager=request.is_manager,
         )
     except ValueError as e:
-        # Target isn't a member of the group (a manager is always a member).
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e))
     db_session.commit()
 

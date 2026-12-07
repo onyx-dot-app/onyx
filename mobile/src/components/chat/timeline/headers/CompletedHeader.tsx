@@ -1,5 +1,3 @@
-// Web's memory-only branch (a tag whose tooltip opens MemoriesModal) is dropped: the memory renderer
-// is a later phase, and the design drops the tooltip/modal on mobile (§8(g)).
 import { memo } from "react";
 import { Pressable, View } from "react-native";
 

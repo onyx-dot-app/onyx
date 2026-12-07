@@ -18,19 +18,11 @@ variable "location" {
   description = "Azure region, for example \"eastus2\""
 }
 
-# Azure Managed Redis sizes by a single SKU name rather than the tier, family
-# and capacity that Azure Cache for Redis used. The prefix picks the shape:
-# Balanced is the general purpose one, MemoryOptimized trades vCPU for RAM,
-# ComputeOptimized does the reverse, FlashOptimized puts colder keys on NVMe.
 variable "sku_name" {
   type        = string
   description = "Managed Redis SKU, for example \"Balanced_B5\" for 5 GB. The number is roughly the memory in GB."
   default     = "Balanced_B5"
 
-  # Each family uses its own letter, so the letter and the family have to agree:
-  # Balanced_C3 is not a size, it is two families spliced together. Checking the
-  # pairing catches that without pinning an exact SKU list that goes stale every
-  # time Azure adds a size.
   validation {
     condition     = can(regex("^(Balanced_B|MemoryOptimized_M|ComputeOptimized_X|FlashOptimized_A)[0-9]+$", var.sku_name))
     error_message = "sku_name must pair the family with its own letter: Balanced_B*, MemoryOptimized_M*, ComputeOptimized_X* or FlashOptimized_A* (for example Balanced_B5)."
@@ -62,8 +54,6 @@ variable "clustering_policy" {
   }
 }
 
-# Redis Enterprise names these differently from Redis itself: VolatileLRU rather
-# than volatile-lru.
 variable "eviction_policy" {
   type        = string
   description = "What the cache does at its memory limit. Onyx uses Redis as a Celery broker, where an eviction silently drops a queued task, so watch the eviction alert if you move off the default."
@@ -78,8 +68,6 @@ variable "eviction_policy" {
   }
 }
 
-# Azure generates the access keys and offers no way to set them, so they come
-# back as outputs rather than going in as a variable.
 variable "access_keys_enabled" {
   type        = bool
   description = "Allow authenticating with the generated access keys. Turn this off only once every client authenticates with Entra ID through an access policy assignment."
@@ -96,9 +84,6 @@ variable "enable_private_endpoint" {
     error_message = "enable_private_endpoint requires private_endpoint_subnet_id."
   }
 
-  # The virtual network is only used to link a zone this module creates. A
-  # caller reusing an existing zone has already linked it, so demanding the
-  # network there rejects a configuration that is complete.
   validation {
     condition     = !var.enable_private_endpoint || var.private_dns_zone_id != null || var.virtual_network_id != null
     error_message = "enable_private_endpoint requires virtual_network_id so the private DNS zone can be linked to it, unless private_dns_zone_id points at a zone that is already linked."
@@ -143,7 +128,6 @@ variable "tags" {
   default     = {}
 }
 
-# --- Alerts ------------------------------------------------------------------
 
 variable "action_group_ids" {
   type        = list(string)

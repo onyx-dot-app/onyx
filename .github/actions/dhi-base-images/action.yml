@@ -38,8 +38,6 @@ runs:
           echo "No DHI credentials; the images build on their public base defaults."
         fi
 
-    # dhi.io has outages (503 on /v2/). Retry with backoff, and let callers
-    # that do not ship the image fall back to the public bases.
     - name: Login to Docker Hardened Images (dhi.io)
       id: login
       if: steps.creds.outputs.available == 'true'
@@ -75,8 +73,6 @@ runs:
         echo "::error::dhi.io login failed after ${attempts} attempts"
         exit 1
 
-    # Single source of truth for the DHI digests. Refresh one with:
-    # docker buildx imagetools inspect <image reference>
     - name: Export DHI build args
       if: steps.login.outputs.logged-in == 'true'
       shell: bash

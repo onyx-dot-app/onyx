@@ -61,7 +61,6 @@ from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 
-# Check cancellation while provider requests are in progress.
 CANCELLATION_POLL_INTERVAL = 5.0
 
 
@@ -83,7 +82,6 @@ class ImageGenerationTool(Tool):
     ) -> None:
         self.model = model
         self._chat_session_id = chat_session_id
-        # The user whose images count toward the playground's per-user limit.
         self._user_id = user_id
         self.provider = provider
         self.num_imgs = num_imgs
@@ -323,7 +321,6 @@ class ImageGenerationTool(Tool):
                 _, pending = wait(pending, timeout=CANCELLATION_POLL_INTERVAL)
             image_generation_responses = [future.result() for future in futures]
         finally:
-            # The runtime retains this tool worker until its provider jobs finish.
             executor.shutdown(wait=True, cancel_futures=True)
             if invocation.cancellation.cancelled:
                 for future in futures:
@@ -337,7 +334,6 @@ class ImageGenerationTool(Tool):
                         )
 
         invocation.cancellation.check()
-        # Save files and create GeneratedImage objects
         file_ids = save_files(
             base64_files=[img.image_data for img in image_generation_responses],
             chat_session_id=self._chat_session_id,

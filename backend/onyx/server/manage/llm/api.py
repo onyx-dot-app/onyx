@@ -232,16 +232,12 @@ def _resolve_api_key(
 
     existing_provider = fetch_existing_llm_provider_by_id(provider_id, db_session)
     if existing_provider and existing_provider.api_key:
-        # Normalise both URLs before comparing so trailing-slash
-        # differences don't cause a false mismatch.
         stored_base = (existing_provider.api_base or "").strip().rstrip("/")
         request_base = (api_base or "").strip().rstrip("/")
         if stored_base != request_base:
             return api_key
 
         stored_key = existing_provider.api_key.get_value(apply_mask=False)
-        # Only resolve when the incoming value is the masked form of the
-        # stored key — i.e. the user hasn't typed a new key.
         if api_key and api_key == _mask_string(stored_key):
             return stored_key
     return api_key
@@ -308,11 +304,9 @@ def _sync_fetched_models(
 
 def _mask_provider_credentials(provider_view: LLMProviderView) -> None:
     """Mask sensitive credentials in provider view including api_key and custom_config."""
-    # Mask the API key
     if provider_view.api_key:
         provider_view.api_key = _mask_string(provider_view.api_key)
 
-    # Mask sensitive values in custom_config
     if provider_view.custom_config:
         masked_config: dict[str, Any] = {}
         for key, value in provider_view.custom_config.items():
@@ -393,8 +387,6 @@ def _validate_llm_provider_change(
         }
 
     api_base_changed = normalized_new_api_base != normalized_existing_api_base
-    # Gate on the raw config (empty submissions are never persisted); compare
-    # stripped dicts so dropping stored non-surface entries is still rejected.
     custom_config_changed = bool(new_custom_config) and _without_surface_keys(
         new_custom_config
     ) != _without_surface_keys(existing_custom_config)
@@ -501,7 +493,6 @@ def _validate_and_normalize_vertex_auth(
                 OnyxErrorCode.VALIDATION_ERROR,
                 "vertex_project is required when using Workload Identity authentication",
             )
-        # Don't persist a stale credentials blob alongside a WIF config.
         return {
             k: v for k, v in custom_config.items() if k != VERTEX_CREDENTIALS_FILE_KWARG
         }
@@ -529,8 +520,6 @@ def fetch_custom_provider_names(
     covered by a well-known provider modal)."""
     import litellm
 
-    # models_by_provider is the litellm *call-path* provider registry — which
-    # providers litellm can route a completion to — not the model price table.
     well_known = {p.value for p in WELL_KNOWN_PROVIDER_NAMES}
     return sorted(
         (
@@ -731,8 +720,6 @@ def test_llm_configuration(
 ) -> None:
     """Test LLM configuration settings"""
 
-    # the api key is sanitized if we are testing a provider already in the system
-
     test_api_key = test_llm_request.api_key
     test_custom_config = test_llm_request.custom_config
     existing_provider = None
@@ -753,7 +740,6 @@ def test_llm_configuration(
                 existing_custom_config=existing_provider.custom_config,
                 new_custom_config=test_custom_config,
             )
-        # if an API key is not provided, use the existing provider's API key.
         if existing_provider and not test_llm_request.api_key_changed:
             _validate_llm_provider_change(
                 existing_api_base=existing_provider.api_base,
@@ -814,8 +800,6 @@ def test_llm_configuration(
             OnyxErrorCode.VALIDATION_ERROR, "The selected model does not support chat"
         )
 
-    # For this "testing" workflow, we do *not* need the actual `max_input_tokens`.
-    # Therefore, instead of performing additional, more complex logic, we just use a dummy value
     max_input_tokens = -1
 
     llm = get_llm(
@@ -880,8 +864,6 @@ def list_llm_providers(
     )
     default_stt_model = fetch_role_model(db_session, ModelRole.STT)
     default_tts_model = fetch_role_model(db_session, ModelRole.TTS)
-    # page_models is opt-in: the admin UI takes one page per provider plus the
-    # defaults, callers that omit it still get every model.
     windows = (
         _page_model_windows(
             db_session,
@@ -1045,7 +1027,6 @@ def update_model_routing(
                 routing_model: ModelConfiguration = require_router_model_configuration(
                     db_session, routing_id
                 )
-                # Hidden routers don't reach the picker's provider payload.
                 if mark_model_configuration_visible(db_session, routing_model):
                     invalidate_provider_listing_cache()
         store_settings(settings)
@@ -1238,11 +1219,9 @@ def _initial_auto_update_models(
     recommended = [
         model.name for model in get_recommendations().get_visible_models(provider_name)
     ]
-    # The first sync baselines the latest catalog, so start from it too.
     catalog = fetch_latest_models_for_provider(provider_name)
     if catalog is None:
         catalog = fetch_models_for_provider(provider_name)
-    # A chat provider holds no voice models.
     return [
         ModelConfigurationUpsertRequest(name=name, is_visible=name in recommended)
         for name in catalog + [name for name in recommended if name not in catalog]
@@ -1260,9 +1239,6 @@ def put_llm_provider(
     user: User = Depends(require_permission(Permission.MANAGE_LLMS)),
     db_session: Session = Depends(get_session),
 ) -> LLMProviderView:
-    # validate request (e.g. if we're intending to create but the name already exists we should throw an error)
-    # NOTE: may involve duplicate fetching to Postgres, but we're assuming SQLAlchemy is smart enough to cache
-    # the result
     existing_provider = None
     if llm_provider_upsert_request.id:
         existing_provider = fetch_existing_llm_provider_by_id(
@@ -1280,7 +1256,6 @@ def put_llm_provider(
             f"LLM Provider with name {llm_provider_upsert_request.name} and id={llm_provider_upsert_request.id} does not exist",
         )
 
-    # SSRF Protection: Validate api_base and custom_config match stored values
     if existing_provider:
         if (
             existing_provider.provider != llm_provider_upsert_request.provider
@@ -1315,8 +1290,6 @@ def put_llm_provider(
                 f"Invalid persona IDs: {', '.join(map(str, missing_personas))}",
             )
         llm_provider_upsert_request.personas = list(dict.fromkeys(persona_ids))
-        # Voice runs outside agents, so an agent restriction would turn voice
-        # off for everyone. The purpose the save writes, inferred if omitted.
         if (
             resolve_upsert_purpose(llm_provider_upsert_request, existing_provider)
             == LLMProviderPurpose.VOICE
@@ -1326,8 +1299,6 @@ def put_llm_provider(
                 "Voice providers cannot be limited to agents.",
             )
 
-    # the llm api key is sanitized when returned to clients, so the only time we
-    # should get a real key is when it is explicitly changed
     if existing_provider and not llm_provider_upsert_request.api_key_changed:
         llm_provider_upsert_request.api_key = (
             existing_provider.api_key.get_value(apply_mask=False)
@@ -1354,7 +1325,6 @@ def put_llm_provider(
         api_key=llm_provider_upsert_request.api_key,
         api_secret=llm_provider_upsert_request.api_secret,
         api_base=llm_provider_upsert_request.api_base,
-        # An update without voice_config keeps the stored settings.
         voice_config=(
             llm_provider_upsert_request.voice_config
             if "voice_config" in llm_provider_upsert_request.model_fields_set
@@ -1392,7 +1362,6 @@ def put_llm_provider(
         not (existing_provider and existing_provider.is_auto_mode)
         or provider_type_changed
     )
-    # API clients may leave the model list to auto-update.
     if (
         llm_provider_upsert_request.is_auto_mode
         and not llm_provider_upsert_request.model_configurations
@@ -1404,8 +1373,6 @@ def put_llm_provider(
                 _initial_auto_update_models(llm_provider_upsert_request.provider)
             )
 
-    # Reset before the upsert, so no sync can use the old baseline once the
-    # flag is on.
     if enabling_auto_update and existing_provider:
         reset_seen_catalog(existing_provider.id)
 
@@ -1444,9 +1411,6 @@ def delete_llm_provider(
     db_session: Session = Depends(get_session),
 ) -> None:
     if not force:
-        # Only the chat default blocks a provider delete. Deleting a provider
-        # that holds another flow's default clears that default deliberately —
-        # see test_delete_default_vision_provider_clears_vision_default.
         model = fetch_role_model(db_session, ModelRole.CHAT)
 
         if model and model.llm_provider_id == provider_id:
@@ -1602,7 +1566,6 @@ def get_vision_capable_providers(
         db_session=db_session, flow_types=[LLMModelFlowType.VISION]
     )
 
-    # Group vision models by provider ID (using ID as key since it's hashable)
     provider_models: dict[int, list[str]] = defaultdict(list)
     providers_by_id: dict[int, LLMProviderView] = {}
 
@@ -1611,13 +1574,11 @@ def get_vision_capable_providers(
             continue
         provider_id = vision_model.llm_provider.id
         provider_models[provider_id].append(vision_model.name)
-        # Only create the view once per provider
         if provider_id not in providers_by_id:
             provider_view = LLMProviderView.from_model(vision_model.llm_provider)
             _mask_provider_credentials(provider_view)
             providers_by_id[provider_id] = provider_view
 
-    # Build response list
     vision_provider_response = [
         VisionProviderResponse(
             **providers_by_id[provider_id].model_dump(),
@@ -1791,12 +1752,6 @@ def list_llm_provider_basics(
     default_text_model = fetch_role_model(db_session, ModelRole.CHAT)
     default_vision_model = fetch_role_model(db_session, ModelRole.IMAGE_PROCESSING)
 
-    # Use centralized access control logic with persona=None since we're
-    # listing providers without a specific persona context. This correctly:
-    # - Includes public providers WITHOUT persona restrictions
-    # - Includes providers user can access via group membership
-    # - Excludes providers with persona restrictions (requires specific persona)
-    # - Excludes non-public providers with no restrictions (admin-only)
     accessible_providers = _build_provider_descriptors(
         db_session,
         [
@@ -1860,11 +1815,9 @@ def get_valid_model_names_for_persona(
 
     valid_models = []
     for llm_provider_model in all_providers:
-        # Check access with persona context — respects all RBAC restrictions
         if can_user_access_llm_provider(
             llm_provider_model, user_group_ids, persona, can_manage_llms=can_manage_llms
         ):
-            # Collect all model names from this provider
             valid_models.extend(
                 model_config.name
                 for model_config in llm_provider_model.model_configurations
@@ -1948,8 +1901,6 @@ def list_llm_providers_for_persona(
     default_text_model = fetch_role_model(db_session, ModelRole.CHAT)
     default_vision_model = fetch_role_model(db_session, ModelRole.IMAGE_PROCESSING)
 
-    # Build default_text and default_vision using the persona's model config FK when
-    # available, falling back to the global defaults.
     default_text = DefaultModel.from_model_config(default_text_model)
     default_vision = DefaultModel.from_model_config(default_vision_model)
 
@@ -1970,7 +1921,6 @@ def list_llm_providers_for_persona(
                 model_name=model_config.name,
             )
 
-    # Check access with persona context — respects persona restrictions
     llm_provider_list = _build_provider_descriptors(
         db_session,
         [
@@ -2072,10 +2022,6 @@ class _StaticBedrockBearerTokenProvider:
         self._token = token
 
     def load_token(self, **kwargs: Any) -> FrozenAuthToken | None:
-        # botocore forwards `signing_name` into the token-provider chain at
-        # client-creation time. This is an internal botocore contract, not a
-        # published API — re-validate on botocore upgrades. The end-to-end
-        # `test_real_client_signs_with_bearer_token` guards against drift.
         if kwargs.get("signing_name") != "bedrock":
             return None
         return FrozenAuthToken(self._token)
@@ -2104,8 +2050,6 @@ def get_bedrock_available_models(
     Returns model IDs with display names from AWS. Prefers inference profiles
     (for cross-region support) over base models when available.
     """
-    # When editing an existing provider the form sends the masked bearer token;
-    # swap it back for the stored value so the AWS call uses real credentials.
     bearer_token = _resolve_bedrock_bearer_token(
         request.aws_bearer_token_bedrock, request.provider_id, db_session
     )
@@ -2113,7 +2057,6 @@ def get_bedrock_available_models(
         raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, _ASSUME_ROLE_MULTI_TENANT_ERROR)
 
     try:
-        # Precedence: bearer → keys → IAM
         client_config: Config | None = None
         if bearer_token:
             session = _build_bedrock_bearer_token_session(
@@ -2130,7 +2073,6 @@ def get_bedrock_available_models(
         else:
             session = boto3.Session(region_name=request.aws_region_name)
 
-        # Bearer tokens are bound to one account, so a role only applies to SigV4 auth.
         if request.aws_role_name and not bearer_token:
             session = _assume_bedrock_role(
                 base_session=session,
@@ -2147,14 +2089,12 @@ def get_bedrock_available_models(
                 f"Failed to create Bedrock client: {e}. Check AWS credentials and region.",
             )
 
-        # Build model info dict from foundation models (modelId -> metadata)
         model_summaries = bedrock.list_foundation_models().get("modelSummaries", [])
         model_info: dict[str, ModelMetadata] = {}
         available_models: set[str] = set()
 
         for model in model_summaries:
             model_id = model.get("modelId", "")
-            # Skip invalid or non-LLM models (embeddings, image gen, non-streaming)
             if not is_valid_bedrock_model(
                 model_id, model.get("responseStreamingSupported", False)
             ):
@@ -2167,7 +2107,6 @@ def get_bedrock_available_models(
                 "supports_image_input": "IMAGE" in input_modalities,
             }
 
-        # Get inference profiles (cross-region) - these are preferred over base models
         profile_ids: set[str] = set()
         cross_region_models: set[str] = set()
         try:
@@ -2177,20 +2116,16 @@ def get_bedrock_available_models(
             for profile in inference_profiles:
                 if not (profile_id := profile.get("inferenceProfileId")):
                     continue
-                # Skip non-LLM inference profiles
                 if not is_valid_bedrock_model(profile_id):
                     continue
 
                 profile_ids.add(profile_id)
 
-                # Extract base model ID (everything after first period)
-                # e.g., "us.anthropic.claude-3-5-sonnet-..." -> "anthropic.claude-3-5-sonnet-..."
                 if "." in profile_id:
                     base_model_id = profile_id.split(".", 1)[1]
                     cross_region_models.add(base_model_id)
                     region = profile_id.split(".")[0]
 
-                    # Copy model info from base model to profile, with region suffix
                     if base_model_id in model_info:
                         base_info = model_info[base_model_id]
                         model_info[profile_id] = {
@@ -2198,7 +2133,6 @@ def get_bedrock_available_models(
                             "supports_image_input": base_info["supports_image_input"],
                         }
                     else:
-                        # Base model not in region - infer metadata from profile
                         profile_name = profile.get("inferenceProfileName", "")
                         model_info[profile_id] = {
                             "display_name": (
@@ -2215,16 +2149,13 @@ def get_bedrock_available_models(
         except Exception as e:
             logger.warning("Couldn't fetch inference profiles for Bedrock: %s", e)
 
-        # Prefer profiles: de-dupe available models, then add profile IDs
         candidates = (available_models - cross_region_models) | profile_ids
 
-        # Build response with display names
         results: list[BedrockFinalModelResponse] = []
         for model_id in sorted(candidates, reverse=True):
             info: ModelMetadata | None = model_info.get(model_id)
             display_name = info["display_name"] if info else None
 
-            # Fallback: generate display name from model ID if not available
             if not display_name or display_name == model_id:
                 display_name = generate_bedrock_display_name(model_id)
 
@@ -2239,7 +2170,6 @@ def get_bedrock_available_models(
                 )
             )
 
-        # Sync new models to DB if provider_id is specified
         if request.provider_id is not None:
             _sync_fetched_models(
                 db_session=db_session,
@@ -2348,16 +2278,13 @@ def get_ollama_available_models(
                 show_response.raise_for_status()
                 show_response_json = show_response.json()
 
-                # Parse the response into the expected format
                 ollama_model_details = OllamaModelDetails.model_validate(
                     show_response_json
                 )
 
-                # Check if this model supports completion/chat
                 if not ollama_model_details.supports_completion():
                     continue
 
-                # Optimistically access. Context limit is stored as "model_architecture.context" = int
                 architecture = ollama_model_details.model_info.get(
                     "general.architecture", ""
                 )
@@ -2379,8 +2306,6 @@ def get_ollama_available_models(
                     extra={"model": model_name, "error": str(e)},
                 )
 
-            # Note: context_limit may be None if Ollama API doesn't provide it.
-            # The runtime will use LiteLLM fallback logic to determine max tokens.
             all_models_with_context_size_and_vision.append(
                 OllamaFinalModelResponse(
                     name=model_name,
@@ -2395,7 +2320,6 @@ def get_ollama_available_models(
         key=lambda m: m.name.lower(),
     )
 
-    # Sync new models to DB if provider_id is specified
     if request.provider_id is not None:
         _sync_fetched_models(
             db_session=db_session,
@@ -2424,7 +2348,6 @@ def _get_openrouter_models_response(
     if decisions_only:
         url += "?output_modalities=decisions"
     headers: dict[str, str] = {
-        # Optional headers recommended by OpenRouter for attribution
         "HTTP-Referer": "https://onyx.app",
         "X-Title": "Onyx",
     }
@@ -2554,7 +2477,6 @@ def get_openrouter_available_models(
         try:
             model_details = OpenRouterModelDetails.model_validate(item)
 
-            # NOTE: This should be removed if we ever support dynamically fetching embedding models.
             if model_details.is_embedding_model:
                 continue
 
@@ -2563,7 +2485,6 @@ def get_openrouter_available_models(
                 model_details.display_name, model_details.id
             )
 
-            # Treat context_length of 0 as unknown (None)
             context_length = model_details.context_length or None
 
             results.append(
@@ -2591,7 +2512,6 @@ def get_openrouter_available_models(
 
     sorted_results = sorted(results, key=lambda m: m.name.lower())
 
-    # Sync new models to DB if provider_id is specified
     if request.provider_id is not None:
         _sync_fetched_models(
             db_session=db_session,
@@ -2627,8 +2547,6 @@ def get_lm_studio_available_models(
     display names, and context lengths.
     """
     cleaned_api_base = request.api_base.strip().rstrip("/")
-    # Strip /v1 suffix that users may copy from OpenAI-compatible tool configs;
-    # the native metadata endpoint lives at /api/v1/models, not /v1/api/v1/models.
     cleaned_api_base = cleaned_api_base.removesuffix("/v1")
     if not cleaned_api_base:
         raise OnyxError(
@@ -2636,9 +2554,6 @@ def get_lm_studio_available_models(
             "API base URL is required to fetch LM Studio models.",
         )
 
-    # If provider_id is given and the api_key hasn't been changed by the user,
-    # fall back to the stored API key from the database (the form value is masked).
-    # Only do so when the api_base matches what is stored.
     api_key = request.api_key
     if request.provider_id is not None and not request.api_key_changed:
         existing_provider = fetch_existing_llm_provider_by_id(
@@ -2681,7 +2596,6 @@ def get_lm_studio_available_models(
     results: list[LMStudioFinalModelResponse] = []
     for item in models:
         try:
-            # Filter to LLM-type models only (skip embeddings, etc.)
             if item.get("type") != "llm":
                 continue
 
@@ -2721,7 +2635,6 @@ def get_lm_studio_available_models(
 
     sorted_results = sorted(results, key=lambda m: m.name.lower())
 
-    # Sync new models to DB if provider_id is specified
     if request.provider_id is not None:
         _sync_fetched_models(
             db_session=db_session,
@@ -2771,7 +2684,6 @@ def get_litellm_available_models(
 
             litellm_params_model = model_details.get_litellm_params_model()
 
-            # Skip non-chat models
             if is_non_chat_model(litellm_params_model) or is_non_chat_model(
                 model_details.model_name
             ):
@@ -2801,7 +2713,6 @@ def get_litellm_available_models(
 
     sorted_results = sorted(results, key=lambda m: m.model_name.lower())
 
-    # Sync new models to DB if provider_id is specified
     if request.provider_id is not None:
         _sync_fetched_models(
             db_session=db_session,
@@ -2922,15 +2833,11 @@ def get_bifrost_available_models(
     for model in models:
         try:
             model_id = model.get("id", "")
-            # Prefer Bifrost's `normalized_name` (e.g. "Claude Sonnet 4.5"),
-            # which is only populated for models in its pricing catalog;
-            # fall back to the OpenAI-compatible `name`, then the raw id.
             model_name = model.get("normalized_name") or model.get("name") or model_id
 
             if not model_id:
                 continue
 
-            # Skip non-chat models
             if is_non_chat_model(model_id):
                 continue
 
@@ -2939,12 +2846,9 @@ def get_bifrost_available_models(
                     name=model_id,
                     display_name=model_name,
                     max_input_tokens=model.get("context_length"),
-                    # Vision support from the model catalog, not a hardcoded list
                     supports_image_input=catalog_model_supports_image_input(
                         model_id, LlmProviderNames.BIFROST
                     ),
-                    # Reasoning support from the model catalog, with the
-                    # substring heuristic covering models LiteLLM doesn't know
                     supports_reasoning=model_is_reasoning_model(
                         model_id, LlmProviderNames.BIFROST
                     )
@@ -2965,7 +2869,6 @@ def get_bifrost_available_models(
 
     sorted_results = sorted(results, key=lambda m: m.name.lower())
 
-    # Sync new models to DB if provider_id is specified
     if request.provider_id is not None:
         _sync_fetched_models(
             db_session=db_session,
@@ -2989,7 +2892,6 @@ def get_bifrost_available_models(
 def _get_bifrost_models_response(api_base: str, api_key: str | None = None) -> dict:
     """Perform GET to Bifrost /v1/models and return parsed JSON."""
     cleaned_api_base = api_base.strip().rstrip("/")
-    # Ensure we hit /v1/models
     if cleaned_api_base.endswith("/v1"):
         url = f"{cleaned_api_base}/models"
     else:
@@ -3067,8 +2969,6 @@ def get_nebius_tokenfactory_available_models(
             if is_non_chat_model(model_id):
                 continue
 
-            # Only keep models whose output modality is text (chat / vision-chat);
-            # this drops embeddings/rerankers that slip past the name check.
             architecture = model.get("architecture") or {}
             modality = architecture.get("modality") or "text->text"
             output_modality = modality.split("->")[-1] if "->" in modality else "text"
@@ -3084,13 +2984,10 @@ def get_nebius_tokenfactory_available_models(
                 supports_reasoning = "reasoning" in feature_list
             else:
                 feature_list = []
-                # No feature data from the source; fall back to the LiteLLM
-                # cost map, then the substring heuristic
                 supports_reasoning = model_is_reasoning_model(
                     model_id, LlmProviderNames.NEBIUS_TOKENFACTORY
                 ) or is_reasoning_model(model_id, display_name)
 
-            # Display-only metadata for the model picker.
             regions = model.get("regions") or []
             country_code = (
                 regions[0].get("country_code")
@@ -3206,7 +3103,6 @@ def _catalog_backed_chat_models(
                     supports_image_input=catalog_model_supports_image_input(
                         model_id, provider
                     ),
-                    # The substring heuristic covers models LiteLLM doesn't know.
                     supports_reasoning=model_is_reasoning_model(model_id, provider)
                     or is_reasoning_model(model_id, display_name),
                 )
@@ -3254,7 +3150,6 @@ def _get_openai_compatible_server_response(
 ) -> dict:
     """Perform GET to an OpenAI-compatible /v1/models and return parsed JSON."""
     cleaned_api_base = api_base.strip().rstrip("/")
-    # Ensure we hit /v1/models
     if cleaned_api_base.endswith("/v1"):
         url = f"{cleaned_api_base}/models"
     else:
@@ -3297,7 +3192,6 @@ def get_vercel_ai_gateway_available_models(
     )
     url = f"{api_base}/models" if api_base.endswith("/v1") else f"{api_base}/v1/models"
 
-    # On edit the form sends a masked key, so resolve the stored one.
     api_key = _resolve_api_key(
         request.api_key, request.provider_id, api_base, db_session
     )
@@ -3451,7 +3345,6 @@ def get_portkey_available_models(
             if not model_id:
                 continue
 
-            # Skip non-chat models
             if is_non_chat_model(model_id):
                 continue
 
@@ -3463,8 +3356,6 @@ def get_portkey_available_models(
                     supports_image_input=catalog_model_supports_image_input(
                         model_id, LlmProviderNames.PORTKEY
                     ),
-                    # Reasoning support from the model catalog, with the
-                    # substring heuristic covering models LiteLLM doesn't know
                     supports_reasoning=model_is_reasoning_model(
                         model_id, LlmProviderNames.PORTKEY
                     )
@@ -3485,7 +3376,6 @@ def get_portkey_available_models(
 
     sorted_results = sorted(results, key=lambda m: m.name.lower())
 
-    # Sync new models to DB if provider_id is specified
     if request.provider_id is not None:
         _sync_fetched_models(
             db_session=db_session,

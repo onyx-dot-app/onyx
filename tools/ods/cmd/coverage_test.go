@@ -44,9 +44,6 @@ func TestLoadProfile(t *testing.T) {
 	}
 }
 
-// gateFakeGo puts a go on PATH that records its directory and arguments in
-// record, one per line. `go test` writes gateProfile to its -coverprofile and
-// `go tool cover` writes its -o file; both then exit with exitCode.
 func gateFakeGo(t *testing.T, record string, exitCode int) {
 	t.Helper()
 	source := filepath.Join(t.TempDir(), "profile")
@@ -61,7 +58,6 @@ exit %[3]d
 `, record, source, exitCode))
 }
 
-// gateSaveFloors writes a baseline holding pkg at floor into the module.
 func gateSaveFloors(t *testing.T, root string, floor float64) {
 	t.Helper()
 	baseline := &coverage.Baseline{Total: floor, Packages: map[string]float64{"pkg": floor}}
@@ -74,8 +70,6 @@ func gateBaselinePath(root string) string {
 	return coverage.GoTests.BaselinePath(filepath.Join(root, "tools", "ods"))
 }
 
-// gateSameDir compares directories after resolving symlinks, since a
-// temporary directory can sit behind one.
 func gateSameDir(a, b string) bool {
 	ra, errA := filepath.EvalSymlinks(a)
 	rb, errB := filepath.EvalSymlinks(b)
@@ -131,7 +125,6 @@ func TestRunCoverage_keepsTheProfileAndRendersHTML(t *testing.T) {
 	if got := gateReadFile(t, profilePath); got != gateProfile {
 		t.Fatalf("expected the kept profile %q, got %q", gateProfile, got)
 	}
-	// The recorder keeps only the last call, which renders the html.
 	args := gateLines(t, record)[1:]
 	want := []string{"tool", "cover", "-html=" + profilePath, "-o", htmlPath}
 	if !slices.Equal(args, want) {
@@ -332,7 +325,6 @@ func TestRunCoverage_publish(t *testing.T) {
 func TestRunCoverage_publishWithoutACommitExitsOne(t *testing.T) {
 	root := t.TempDir()
 	gittest.Git(t, root, "init", "-q")
-	// Exclude everything, so the tree is clean but HEAD is unborn.
 	gateWriteFile(t, filepath.Join(root, ".git", "info", "exclude"), "*\n")
 	gateWriteFile(t, filepath.Join(root, "tools", "ods", "go.mod"), "module example.com/m\n")
 	t.Chdir(root)
@@ -376,7 +368,6 @@ func TestCoverageOptionConflict(t *testing.T) {
 	}
 }
 
-// gateStore is a SnapshotStore holding the snapshots of a few commits.
 type gateStore struct {
 	snapshots map[string]*coverage.Snapshot
 	err       error

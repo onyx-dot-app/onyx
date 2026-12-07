@@ -118,7 +118,6 @@ def test_other_errors_are_raised_without_a_retry(
         change, calls = _counted(lambda: connection.execute(text("SELECT 1 / 0")))
         with pytest.raises(DBAPIError, match="division by zero"):
             with_bounded_lock_wait(connection, change, "Dividing by zero")
-        # The savepoint rollback keeps the transaction usable.
         assert connection.execute(text("SELECT 1")).scalar() == 1
     assert calls == [1]
     assert delays == []

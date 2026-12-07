@@ -1,5 +1,3 @@
-// ─── Cursor Utilities ───────────────────────────────────────────────────────
-
 export function setCursorToEnd(element: HTMLElement): void {
   const selection = window.getSelection();
   if (!selection) return;
@@ -30,7 +28,6 @@ export function setCursorBeforeNode(node: Node): void {
   selection.addRange(range);
 }
 
-// Stands in for an atomic tile, so a tile's text never reads as typed text.
 const TILE_PLACEHOLDER = "\uFFFC";
 
 /** Text split at the caret: `before` ends at the caret, `after` starts there. */
@@ -58,8 +55,6 @@ export function getTextAroundCursor(element: HTMLElement): CaretText | null {
       .forEach((tile) => tile.replaceWith(TILE_PLACEHOLDER));
     return getTextContent(container);
   };
-  // The caret's word usually ends inside its own text node, so `after` copies
-  // the rest of the input only when it does not.
   const tail =
     node.nodeType === Node.TEXT_NODE
       ? (node.textContent ?? "").slice(offset)
@@ -75,8 +70,6 @@ export function getTextAroundCursor(element: HTMLElement): CaretText | null {
     after,
   };
 }
-
-// ─── Text Insertion ─────────────────────────────────────────────────────────
 
 export function insertTextAtCursor(element: HTMLElement, text: string): string {
   const selection = window.getSelection();
@@ -133,8 +126,6 @@ export function insertNodeAtCursor(element: HTMLElement, node: Node): void {
   setCursorAfterNode(node);
   element.normalize();
 }
-
-// ─── Undo Snapshots ─────────────────────────────────────────────────────────
 
 /**
  * Serialized editor state for the app-level undo/redo history. Selection
@@ -226,7 +217,6 @@ export function captureSnapshot(element: HTMLElement): EditableSnapshot {
       );
     }
   }
-  // Strip transient tile-highlight classes so a restore can't resurrect them.
   const clone = element.cloneNode(true) as HTMLElement;
   clone
     .querySelectorAll(
@@ -274,7 +264,6 @@ export function snapshotsEqual(
 }
 
 export const MAX_UNDO_ENTRIES = 100;
-// Paste tiles can hold very large text; bound total retained snapshot HTML.
 export const MAX_UNDO_TOTAL_CHARS = 2_000_000;
 
 /** Append to an undo/redo stack, enforcing the entry and total-size caps. */
@@ -288,15 +277,11 @@ export function pushBoundedSnapshot(
   for (let i = stack.length - 1; i >= 0; i--) {
     total += stack[i]!.html.length;
     if (total > MAX_UNDO_TOTAL_CHARS) {
-      // Drop the entry that crossed the cap and everything older, but always
-      // retain the newest entry even if it alone exceeds the cap.
       stack.splice(0, Math.min(i + 1, stack.length - 1));
       break;
     }
   }
 }
-
-// ─── Text Content Extraction ────────────────────────────────────────────────
 
 const BLOCK_TAGS = new Set([
   "DIV",
@@ -373,8 +358,6 @@ export function stripLeadingBr(el: HTMLElement): boolean {
   return false;
 }
 
-// ─── Token Deletion (rich-tile insertion) ───────────────────────────────────
-
 /**
  * Delete `token` around the collapsed cursor: `token.before` ends at the caret
  * and `token.after` starts there. Verifies that the characters to remove equal
@@ -394,7 +377,6 @@ export function deleteTokenAtCursor(
   const { startContainer, startOffset } = range;
   const start = startOffset - token.before.length;
 
-  // Fast path: the token lives entirely within the caret's text node.
   if (
     startContainer.nodeType === Node.TEXT_NODE &&
     start >= 0 &&
@@ -408,8 +390,6 @@ export function deleteTokenAtCursor(
     return true;
   }
 
-  // Fallback for node-spanning tokens; modify is absent in jsdom. Steps count
-  // code points, not UTF-16 units.
   if (typeof sel.modify !== "function") return false;
   for (const _ of token.after) sel.modify("move", "forward", "character");
   for (const _ of text) sel.modify("extend", "backward", "character");

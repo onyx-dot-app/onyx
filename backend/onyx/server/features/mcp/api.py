@@ -281,8 +281,6 @@ def _apply_access(
             integration, PluginInstallationPolicy.NOT_AVAILABLE, db_session
         )
     if group_ids is not None:
-        # The legacy groups are each group with access (_admin_view). A
-        # group left out loses the setting that gives it access, too.
         dropped = {
             setting.group_id: None
             for setting in load_integration_group_settings(integration.id, db_session)
@@ -403,8 +401,6 @@ def upsert_mcp_server_alias(
                 ),
             ),
             db_session,
-            # The Terraform provider route keeps its old behavior: it saves
-            # the server before Onyx can reach it.
             save_unreachable_server=True,
         )
         is_new = True
@@ -488,7 +484,6 @@ def update_mcp_server_alias(
         user, integration.id, update, db_session
     )
     if request.available_in_craft is not None:
-        # A kind setting that the alias returns; the runtime does not read it.
         server.available_in_craft = request.available_in_craft
     _apply_access(
         user,

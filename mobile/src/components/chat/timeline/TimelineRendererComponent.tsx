@@ -1,6 +1,3 @@
-// Owns one step's expand/collapse state, derives its RenderType, dispatches via `findRenderer`, and
-// hands the enhanced results to `children`. Drops web's `isHover`; packets are already `Packet` at the
-// dispatch boundary, so no `as any` is needed.
 import { memo, useCallback, useState, type ReactElement } from "react";
 
 import { findRenderer } from "@/components/chat/renderers/findRenderer";
@@ -21,15 +18,10 @@ export interface TimelineRendererComponentProps {
   stopReason?: StopReason;
   defaultExpanded?: boolean;
   isLastStep?: boolean;
-  // Override the derived type (else FULL expanded / COMPACT collapsed).
   renderTypeOverride?: RenderType;
   children: (result: TimelineRendererResult[]) => ReactElement;
 }
 
-// Omits `children` and `chatState` by design (faithful to web): both take a fresh identity on every
-// parent render, so comparing them would re-render on every stream tick and defeat the streaming perf
-// isolation. Caller contract (wired in 9b.7): pass a stable (useCallback) `children` whose captured
-// state is also surfaced through a compared prop below — otherwise that state can render stale.
 function arePropsEqual(
   prev: TimelineRendererComponentProps,
   next: TimelineRendererComponentProps,

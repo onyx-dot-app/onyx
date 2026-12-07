@@ -69,7 +69,6 @@ def _construct_int(loader: yaml.SafeLoader, node: Node) -> int | OversizedYamlIn
     try:
         return loader.construct_yaml_int(node)
     except ValueError:
-        # Python refuses to convert integers longer than 4300 digits.
         return OversizedYamlInt(str(node.value))
 
 
@@ -88,7 +87,6 @@ def _represent_int(dumper: yaml.SafeDumper, data: int) -> Node:
     try:
         text = str(data)
     except ValueError:
-        # Python refuses to write integers longer than 4300 decimal digits.
         text = hex(data)
     return dumper.represent_scalar("tag:yaml.org,2002:int", text)
 
@@ -228,8 +226,6 @@ def _jsonb_value(value: object) -> JsonValue:
     if value is None or isinstance(value, bool):
         return value
     if isinstance(value, int):
-        # A hex YAML integer skips Python's digit limit on parse, but JSON
-        # writes it in decimal, which the limit refuses.
         try:
             str(value)
         except ValueError:
@@ -243,7 +239,6 @@ def _jsonb_value(value: object) -> JsonValue:
         if not _is_jsonb_string(value):
             raise _NotJsonbSafe
         return value
-    # datetime is a subclass of date, so both take this branch.
     if isinstance(value, datetime.date):
         return value.isoformat()
     if isinstance(value, list):

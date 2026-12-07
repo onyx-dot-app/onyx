@@ -23,23 +23,15 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# Mirrors MAX_SOURCE_FILTER_USER_TURNS in source_filter.py.
 MAX_TIME_FILTER_USER_TURNS = 5
 
 
-# The model's "(start, end)" output; each side is one comma/paren-free slot,
-# stripped by _parse_bound. One quantifier per slot keeps matching linear.
 _TIME_FILTER_PAIR_RE = re.compile(r"\(([^(),]+),([^(),]+)\)")
 
-# The expected output is under ~40 chars; only a short prefix is parsed.
 _MAX_TIME_FILTER_OUTPUT_CHARS = 512
 
-# The date field the model prefixes its pair with ("created (...)" /
-# "updated (...)"). Absent / anything else defaults to updated.
 _TIME_FILTER_FIELD_RE = re.compile(r"\b(created|updated)\b", re.IGNORECASE)
 
-# Signed ISO-8601 duration before today (e.g. "-P15W"), emitted for numeric
-# offsets so the model never does date arithmetic itself.
 _RELATIVE_BOUND_RE = re.compile(r"^-?\s*P\s*(\d+)\s*([DWMY])$", re.IGNORECASE)
 
 
@@ -89,19 +81,14 @@ def _parse_time_decision(
     if not content:
         return None
     content = content[:_MAX_TIME_FILTER_OUTPUT_CHARS]
-    # search() tolerates code fences / stray text around the pair.
     match = _TIME_FILTER_PAIR_RE.search(content)
     if match is None:
         logger.warning("Time filter output was not a (start, end) pair: %s", content)
         return None
 
-    # Documents live in the past: a start after today is a model error, and an
-    # end at/after today (e.g. wrongly closing an open-ended range) means
-    # unbounded. A start of today stays — that's a "today" window.
     start = _parse_bound(match.group(1), now)
     if start is not None and start.date() > now.date():
         start = None
-    # Push the upper bound to end-of-day so it includes the whole named day.
     end_day = _parse_bound(match.group(2), now)
     if end_day is not None and end_day.date() >= now.date():
         end_day = None
@@ -113,8 +100,6 @@ def _parse_time_decision(
     if start is None and end is None:
         return None
 
-    # The field keyword precedes the pair; default to updated (the over-
-    # extending best guess) when the model omits or garbles it.
     field_match = _TIME_FILTER_FIELD_RE.search(content[: match.start()])
     field = (
         DocumentTimeField.CREATED_AT

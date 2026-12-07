@@ -35,8 +35,6 @@ _ENRICHMENTS_PATH = Path(__file__).parent / "model_metadata_enrichments.json"
 # Supplement fields that override an entry the upstream feed still lists.
 _SUPPLEMENT_OVERRIDE_KEYS = ("supports_decisions", "status")
 
-# Bedrock cross-region inference-profile prefixes (us., eu., global., apac.,
-# ...). Matches the sync script's alias derivation.
 _BEDROCK_REGION_PREFIXES = (
     "us",
     "eu",
@@ -51,9 +49,6 @@ _BEDROCK_REGION_PREFIXES = (
     "me",
 )
 
-# Providers whose entries should own a bare (unprefixed) model key when several
-# provider sections carry the same model id (e.g. "gpt-6-sol" under both "openai"
-# and "azure"). Matches the canonical-owner convention litellm's map followed.
 _BARE_KEY_PROVIDER_PRIORITY = (
     "openai",
     "anthropic",
@@ -63,9 +58,6 @@ _BARE_KEY_PROVIDER_PRIORITY = (
     "bedrock",
 )
 
-# Extra entries merged into the rendered map. These register capability flags
-# for models that live outside the catalog (locally hosted Ollama models have
-# no catalog entry but do support tool calls).
 _EXTRA_MODEL_ENTRIES: dict[str, dict[str, Any]] = {
     f"{provider}/{model}": {"supports_function_calling": True}
     for provider in ("ollama_chat", "ollama")
@@ -180,8 +172,6 @@ def model_supports_decisions(provider: str, model_name: str) -> bool:
     return bool(entry and entry.get("supports_decisions") is True)
 
 
-# Voice models by llm_provider.provider. The ids mirror each voice client's
-# get_available_stt_models / get_available_tts_models (onyx/voice/providers).
 VOICE_MODEL_CATALOG: dict[str, tuple[VoiceCatalogModel, ...]] = {
     "openai": (
         VoiceCatalogModel(name="whisper-1", display_name="Whisper v1", direction="stt"),
@@ -242,8 +232,6 @@ def voice_models_for_provider(provider: str) -> tuple[VoiceCatalogModel, ...]:
     return VOICE_MODEL_CATALOG.get(provider, ())
 
 
-# Voice providers whose client serves only some directions. Zoom Scribe has
-# no text to speech, whatever the model is named.
 _VOICE_DIRECTIONS_BY_PROVIDER: dict[str, frozenset[str]] = {
     "zoom_ai": frozenset({"stt"}),
 }
@@ -297,9 +285,6 @@ def model_supports_chat(provider: str, model_name: str) -> bool:
 # chat-model surfaces.
 CHAT_MODES = frozenset({"chat", "responses", "completion"})
 
-# Name heuristic behind resolve_model_mode's fallback — used for catalog
-# entries vendored without a mode and for names outside the catalog. Rerank
-# ids check first: the embed-class pattern matches them too.
 _RERANK_NAME_PATTERN = re.compile(r"rerank", re.IGNORECASE)
 _EMBEDDING_NAME_PATTERN = re.compile(
     r"embed|e5-|bge-|gte-|jina|voyage|rerank|colbert|uae-|instructor",
@@ -469,31 +454,14 @@ def _model_in_section(
 _LOCAL_PROVIDERS = frozenset({"ollama_chat", "lm_studio"})
 
 
-# ---------------------------------------------------------------------------
-# Remote catalog (preferred)
-#
-# Lookups prefer the provider's price_table file on main over the vendored
-# copy — a deployment's vendored table is frozen at release time and main's
-# sync keeps pace with new models and corrected specs. The vendored file is
-# the offline floor: unreachable/failed fetches (and ONYX_AIRGAPPED, which
-# never fetches) resolve against it, and entries remote lacks still resolve
-# vendored. Provider-scoped only — remote never bare-scans, so a file is
-# fetched at most once per provider per TTL window.
-# ---------------------------------------------------------------------------
-
 _REMOTE_CATALOG_URL = (
     "https://raw.githubusercontent.com/onyx-dot-app/onyx/main/"
     "backend/onyx/llm/price_table"
 )
 _REMOTE_FETCH_TIMEOUT_SECONDS = 5.0
-# provider -> (fetched_at epoch, section or None). None negative-caches
-# failures so repeated misses don't refetch every lookup.
 _remote_sections: ThreadSafeDict[str, tuple[float, dict[str, Any] | None]] = (
     ThreadSafeDict()
 )
-# One lock per provider: workers missing the same provider share one
-# download per cache window without serializing unrelated providers
-# behind each other's timeouts.
 _remote_locks: ThreadSafeDict[str, threading.Lock] = ThreadSafeDict()
 
 
@@ -517,7 +485,6 @@ def _remote_section(provider: str) -> dict[str, Any] | None:
         return cached[1]
     provider_lock: threading.Lock = _remote_locks.setdefault(provider, threading.Lock())
     with provider_lock:
-        # Another worker may have fetched while we waited on the lock.
         cached = _remote_sections.get(provider)
         if cached is not None and now - cached[0] < AUTO_LLM_UPDATE_INTERVAL_SECONDS:
             return cached[1]
@@ -525,8 +492,6 @@ def _remote_section(provider: str) -> dict[str, Any] | None:
         try:
             response: httpx.Response = _fetch_provider_file(provider)
             if response.status_code == 200:
-                # Reject malformed payloads instead of caching shapes that
-                # would raise inside _model_in_section / _compat_entry.
                 data: dict[str, Any] = response.json()
                 models: Any = data.get("models")
                 if isinstance(data, dict) and isinstance(models, dict):
@@ -555,8 +520,6 @@ def find_remote_model_obj(
         try:
             return _compat_entry(provider, entry, candidate)
         except Exception as e:
-            # A malformed remote entry is a remote miss, not an error — the
-            # vendored floor still resolves the lookup.
             logger.warning(
                 "Malformed remote catalog entry %s/%s: %s", provider, candidate, e
             )
@@ -613,7 +576,6 @@ def iter_latest_models(provider: str, mode: str | None = None) -> list[str] | No
         if isinstance(provider_supplement, dict)
         else None
     )
-    # A partial list would read as retirements, so reject malformed files.
     if not isinstance(supplement_models, dict) or not all(
         isinstance(model_id, str) and isinstance(entry, dict)
         for source in (section["models"], supplement_models)
@@ -667,9 +629,6 @@ def find_model_entry(provider: str, model_name: str) -> dict[str, Any] | None:
             if entry is None:
                 continue
             if not isinstance(entry, dict):
-                # A malformed remote entry is a remote miss — resolve against
-                # the vendored floor rather than return corrupt data to
-                # cost/limit lookups.
                 logger.warning(
                     "Malformed remote catalog entry %s/%s", provider, candidate
                 )
@@ -714,10 +673,6 @@ def _compat_entry(
 
     mode: str = _catalog_mode(entry, model_name)
 
-    # Meta-models (openrouter/auto and friends) route each request to a
-    # pool endpoint smaller than their advertised pool-max limits. Emitting
-    # no output limit keeps callers from sending a max_tokens the routed
-    # endpoint then rejects.
     unbounded: bool = bool(entry.get("unbounded"))
 
     # An output limit at or above the context window is a pool-max

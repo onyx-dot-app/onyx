@@ -69,7 +69,6 @@ def get_last_attempt_for_cc_pair(
     )
     if ignore_targeted_reindex:
         query = query.filter(IndexAttempt.targeted_reindex_job_id.is_(None))
-    # A backfill does not move the pair's refresh schedule.
     query = query.filter(IndexAttempt.is_backfill.is_(False))
     return query.order_by(IndexAttempt.time_created.desc()).first()
 
@@ -348,8 +347,6 @@ def mock_successful_index_attempt(
         status=IndexingStatus.SUCCESS,
         total_docs_indexed=docs_indexed,
         new_docs_indexed=docs_indexed,
-        # Need this to be some convincing random looking value and it can't be 0
-        # or the indexing rate would calculate out to infinity
         time_started=db_time - timedelta(seconds=1.92),
         time_updated=db_time,
         connector_config_hash=get_connector_config_hash_for_cc_pair(
@@ -485,8 +482,6 @@ def mark_attempt_succeeded(
         attempt.celery_task_id = None
         db_session.commit()
 
-        # Stale counter keys left by a failed cleanup() are harmless: the monitor
-        # skips attempts that are already in a terminal state before reading Redis.
         try:
             RedisDocprocessing(index_attempt_id).cleanup()
         except Exception:
@@ -517,8 +512,6 @@ def mark_attempt_partially_succeeded(
         attempt.celery_task_id = None
         db_session.commit()
 
-        # Stale counter keys left by a failed cleanup() are harmless: the monitor
-        # skips attempts that are already in a terminal state before reading Redis.
         try:
             RedisDocprocessing(index_attempt_id).cleanup()
         except Exception:
@@ -559,8 +552,6 @@ def mark_attempt_canceled(
         attempt.error_msg = reason
         db_session.commit()
 
-        # Stale counter keys left by a failed cleanup() are harmless: the monitor
-        # skips attempts that are already in a terminal state before reading Redis.
         try:
             RedisDocprocessing(index_attempt_id).cleanup()
         except Exception:
@@ -603,8 +594,6 @@ def mark_attempt_failed(
         attempt.celery_task_id = None
         db_session.commit()
 
-        # Stale counter keys left by a failed cleanup() are harmless: the monitor
-        # skips attempts that are already in a terminal state before reading Redis.
         try:
             RedisDocprocessing(index_attempt_id).cleanup()
         except Exception:
@@ -633,9 +622,6 @@ def mark_attempt_interrupted(
             .with_for_update()
         ).scalar_one()
 
-        # Re-check under the lock: another writer (e.g. the subprocess finishing
-        # SUCCESS) may have set a terminal status between the caller's pre-check
-        # and this lock. Don't overwrite it.
         if attempt.status.is_terminal():
             return
 
@@ -647,8 +633,6 @@ def mark_attempt_interrupted(
         attempt.celery_task_id = None
         db_session.commit()
 
-        # Stale counter keys left by a failed cleanup() are harmless: the monitor
-        # skips attempts that are already in a terminal state before reading Redis.
         try:
             RedisDocprocessing(index_attempt_id).cleanup()
         except Exception:
@@ -675,7 +659,7 @@ def update_docs_indexed(
         attempt = db_session.execute(
             select(IndexAttempt)
             .where(IndexAttempt.id == index_attempt_id)
-            .with_for_update()  # Locks the row when we try to update
+            .with_for_update()
         ).scalar_one()
 
         attempt.total_docs_indexed = (
@@ -711,7 +695,6 @@ def get_last_attempt(
     if ignore_targeted_reindex:
         stmt = stmt.where(IndexAttempt.targeted_reindex_job_id.is_(None))
 
-    # Note, the below is using time_created instead of time_updated
     stmt = stmt.order_by(desc(IndexAttempt.time_created))
 
     return db_session.execute(stmt).scalars().first()
@@ -831,9 +814,6 @@ def get_latest_index_attempts_parallel(
     only_finished: bool = False,
     ignore_targeted_reindex: bool = True,
 ) -> Sequence[IndexAttempt]:
-    # The session closes before returning, so only set eager_load_cc_pair=True if the
-    # caller actually accesses those relationships — otherwise it loads data for nothing
-    # and error_rows in particular can be very expensive on large deployments.
     with get_session_with_current_tenant() as db_session:
         return get_latest_index_attempts(
             secondary_index,
@@ -967,7 +947,6 @@ def count_index_attempts_for_cc_pair(
         stmt = stmt.join(SearchSettings).where(
             SearchSettings.status == IndexModelStatus.PRESENT
         )
-    # Count total items for pagination
     count_stmt = stmt.with_only_columns(func.count()).order_by(None)
     total_count = db_session.execute(count_stmt).scalar_one()
     return total_count
@@ -992,9 +971,7 @@ def get_error_counts_for_index_attempts(
 
 
 class OpenErrorCounts(NamedTuple):
-    # Whole entities (a drive, a channel) included.
     total: int = 0
-    # Only these can be re-fetched by a targeted reindex.
     docs: int = 0
 
 
@@ -1055,7 +1032,6 @@ def get_paginated_index_attempts_for_cc_pair_id(
 
     stmt = stmt.order_by(IndexAttempt.time_started.desc())
 
-    # Apply pagination
     stmt = stmt.offset(page * page_size).limit(page_size)
 
     return list(db_session.execute(stmt).scalars().unique().all())
@@ -1100,7 +1076,6 @@ def delete_index_attempts(
     cc_pair_id: int,
     db_session: Session,
 ) -> None:
-    # First, delete related entries in IndexAttemptErrors
     stmt_errors = delete(IndexAttemptError).where(
         IndexAttemptError.index_attempt_id.in_(
             select(IndexAttempt.id).where(
@@ -1267,7 +1242,6 @@ def cap_failure_message(message: str) -> str:
     """Source error text is unbounded, and the rows are listed to admins."""
     if len(message) <= MAX_INDEX_ATTEMPT_ERROR_MESSAGE_CHARS:
         return message
-    # Sized for the largest possible count, so the result never exceeds the cap.
     keep = MAX_INDEX_ATTEMPT_ERROR_MESSAGE_CHARS - len(
         f"... [{len(message)} chars truncated]"
     )
@@ -1317,7 +1291,6 @@ def _lock_document_errors(
     same document at once, and unserialized both close-older updates can run
     before either insert, leaving both new errors open."""
     key = f"{_DOCUMENT_ERROR_LOCK_NAMESPACE}:{get_current_tenant_id()}:{cc_pair_id}:{document_id}"
-    # pg_advisory_xact_lock takes a signed 8-byte int.
     lock_id = struct.unpack("q", hashlib.sha256(key.encode()).digest()[:8])[0]
     db_session.execute(select(func.pg_advisory_xact_lock(lock_id)))
 
@@ -1395,8 +1368,6 @@ def resolve_index_attempt_errors_for_documents__no_commit(
         .where(
             IndexAttemptError.connector_credential_pair_id == cc_pair_id,
             IndexAttemptError.document_id.in_(document_ids),
-            # Not index_attempt_error_is_open: admin-resolved rows close too,
-            # since the document indexed or failed again.
             ~IndexAttemptError.is_resolved,
         )
         .values(**index_attempt_error_closure(reason, resolved_by_index_attempt_id))
@@ -1504,7 +1475,6 @@ def get_index_attempt_errors_with_document_names_for_cc_pair(
     )
     if order is IndexAttemptErrorOrder.STATE:
         stmt = stmt.order_by(_error_state_rank())
-    # The id breaks time ties, so a row never moves between pages.
     stmt = (
         stmt.order_by(desc(IndexAttemptError.time_created), desc(IndexAttemptError.id))
         .offset(page * page_size)
@@ -1786,9 +1756,6 @@ def get_in_progress_index_attempts_with_task(
             select(IndexAttempt).where(
                 IndexAttempt.status.in_([IndexingStatus.IN_PROGRESS]),
                 IndexAttempt.celery_task_id.isnot(None),
-                # Synthetic attempts spawned by the targeted-reindex flow
-                # have their own lifecycle owner and do not increment
-                # the docprocessing heartbeat counter.
                 IndexAttempt.targeted_reindex_job_id.is_(None),
             )
         )

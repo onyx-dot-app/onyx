@@ -5,13 +5,12 @@
 import { ChatMessage } from "@/types/widget-types";
 
 const SESSION_KEY = "onyx-widget-session";
-const SESSION_TTL = 24 * 60 * 60 * 1000; // 24 hours
+const SESSION_TTL = 24 * 60 * 60 * 1000;
 
 export interface StoredSession {
   sessionId: string;
   messages: ChatMessage[];
   timestamp: number;
-  // Who the transcript belongs to. See `deriveCredentialIdentity`.
   identity: string;
 }
 
@@ -59,7 +58,6 @@ export function loadSession(identity: string): StoredSession | null {
 
     const session: StoredSession = JSON.parse(data);
 
-    // Check if session has expired
     if (Date.now() - session.timestamp > SESSION_TTL) {
       clearSession();
       return null;

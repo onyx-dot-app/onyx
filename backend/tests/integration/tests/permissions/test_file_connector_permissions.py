@@ -67,7 +67,6 @@ def test_manage_connectors_user_can_edit_public_file_connector() -> None:
         admin_user=admin_user, group_user=editor, name="file_managers"
     )
 
-    # Admin owns a public file connector + cc-pair
     upload = FileManager.upload_connector_file(
         "initial-file.txt", b"initial file content", admin_user
     )
@@ -100,14 +99,10 @@ def test_manage_connectors_user_can_edit_public_file_connector() -> None:
         name="public_file_connector_cc_pair",
     )
 
-    # Editor can list files even without owning the cc-pair
     list_response = FileManager.list_connector_files(connector.id, editor)
     list_response.raise_for_status()
     assert any(f["file_id"] == initial_file_id for f in list_response.json()["files"])
 
-    # Editor can update files on the public cc-pair — `_add_user_filters`
-    # returns the cc-pair lookup unfiltered for any user holding
-    # MANAGE_CONNECTORS (see onyx/db/connector_credential_pair.py:55).
     update_response = FileManager.update_connector_files(
         connector.id,
         editor,

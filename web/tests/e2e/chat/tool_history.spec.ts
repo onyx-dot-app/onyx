@@ -7,7 +7,6 @@ import {
   MOCK_LLM_BACKEND_URL,
 } from "@tests/e2e/utils/mockLlm";
 
-// Code mode runs behind the scenes; none of it is user-facing copy.
 const CODE_MODE_TEXT =
   /await [\w.]+\(|\bcell\b|Ran code|execute_code|wait_code|\b(?:wait|poll)\(cell_id/i;
 
@@ -66,7 +65,6 @@ test("custom tool output and answer survive a history reload @code-mode", async 
     );
     sessionId = await api.createChatSession("Tool history", agentId);
     const callId = `call-${nonce}`;
-    // Matches `RestTool.name` in the backend.
     const toolName = `custom__${created.id}__${operation}`;
     await addMockLlmConversation({
       name: nonce,

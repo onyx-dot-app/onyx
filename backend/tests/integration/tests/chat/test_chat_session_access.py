@@ -24,7 +24,6 @@ def reset_for_module() -> None:
 
 @pytest.fixture
 def second_user(admin_user: DATestUser) -> DATestUser:  # noqa: ARG001
-    # Ensure admin exists so this new user is created with BASIC role.
     try:
         return UserManager.create(name="second_basic_user")
     except httpx.HTTPStatusError as e:
@@ -105,14 +104,11 @@ def test_private_chat_session_access(
     basic_user: DATestUser, second_user: DATestUser
 ) -> None:
     """Verify private sessions are only accessible by the owner and never via share link."""
-    # Create a private chat session owned by basic_user.
     chat_session = ChatSessionManager.create(user_performing_action=basic_user)
 
-    # Owner can access the private session normally.
     response = _get_chat_session(str(chat_session.id), basic_user)
     assert response.status_code == 200
 
-    # Share link should be forbidden when the session is private.
     response = _get_chat_session(str(chat_session.id), basic_user, is_shared=True)
     assert response.status_code == 403
 
@@ -129,17 +125,14 @@ def test_public_shared_chat_session_access(
     basic_user: DATestUser, second_user: DATestUser
 ) -> None:
     """Verify shared sessions are accessible only via share link for non-owners."""
-    # Create a private session, then mark it public.
     chat_session = ChatSessionManager.create(user_performing_action=basic_user)
 
     response = _set_sharing_status(str(chat_session.id), "public", basic_user)
     assert response.status_code == 200
 
-    # Owner can access normally.
     response = _get_chat_session(str(chat_session.id), basic_user)
     assert response.status_code == 200
 
-    # Owner can also access via share link.
     response = _get_chat_session(str(chat_session.id), basic_user, is_shared=True)
     assert response.status_code == 200
 
@@ -147,7 +140,6 @@ def test_public_shared_chat_session_access(
     response = _get_chat_session(str(chat_session.id), second_user)
     assert response.status_code == 403
 
-    # Non-owner can access with share link for public sessions.
     response = _get_chat_session(str(chat_session.id), second_user, is_shared=True)
     assert response.status_code == 200
 
@@ -156,7 +148,6 @@ def test_deleted_chat_session_access(
     basic_user: DATestUser, second_user: DATestUser
 ) -> None:
     """Verify deleted sessions return 404, with include_deleted gated by access checks."""
-    # Create and soft-delete a session.
     chat_session = ChatSessionManager.create(user_performing_action=basic_user)
 
     deletion_success = ChatSessionManager.soft_delete(
@@ -164,16 +155,13 @@ def test_deleted_chat_session_access(
     )
     assert deletion_success is True
 
-    # Deleted sessions are not accessible normally.
     response = _get_chat_session(str(chat_session.id), basic_user)
     assert response.status_code == 404
 
-    # Owner can fetch deleted session only with include_deleted.
     response = _get_chat_session(str(chat_session.id), basic_user, include_deleted=True)
     assert response.status_code == 200
     assert response.json().get("deleted") is True
 
-    # Non-owner should be blocked even with include_deleted.
     response = _get_chat_session(
         str(chat_session.id), second_user, include_deleted=True
     )
@@ -200,7 +188,6 @@ def test_stop_chat_session_rejects_non_owner(
     """Non-owner callers must not be able to stop another user's chat session."""
     chat_session = ChatSessionManager.create(user_performing_action=basic_user)
 
-    # Owner can stop their own session.
     response = _stop_chat_session(str(chat_session.id), basic_user)
     assert response.status_code == 200
 
@@ -208,7 +195,6 @@ def test_stop_chat_session_rejects_non_owner(
     response = _stop_chat_session(str(chat_session.id), second_user)
     assert response.status_code == 404
 
-    # Unknown session IDs are also rejected.
     response = _stop_chat_session(str(uuid4()), second_user)
     assert response.status_code == 404
 

@@ -39,15 +39,12 @@ from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
 
 _RESTART_CANCEL_REASON = "Connector configuration changed."
 
-# A failed request retries after 5 minutes, doubling up to 6 hours.
 _RETRY_BASE_SECONDS = 5 * 60
 _RETRY_MAX_SECONDS = 6 * 60 * 60
 
 
 class ReindexRequestBackoff(BaseModel):
-    # Failed full re-index attempts that served the pending request.
     failure_count: int
-    # DB time before which the beat does not retry the request.
     retry_after: datetime
 
 
@@ -67,8 +64,6 @@ def _lock_cc_pair_for_request(
         raise OnyxError(
             OnyxErrorCode.NOT_FOUND, f"Connector credential pair {cc_pair_id} not found"
         )
-    # The deletion stops the pair's attempts, and nothing indexes or prunes
-    # it again.
     if cc_pair.status == ConnectorCredentialPairStatus.DELETING:
         raise OnyxError(
             OnyxErrorCode.CONFLICT,
@@ -106,7 +101,6 @@ def write_edited_pair_state__no_commit(
     cc_pair.name = name
     connector = cc_pair.connector
     connector.connector_specific_config = connector_specific_config
-    # A naive UTC column.
     connector.indexing_start = (
         indexing_start.astimezone(timezone.utc).replace(tzinfo=None)
         if indexing_start is not None
@@ -144,8 +138,6 @@ def _restartable_attempts_select(cc_pair_id: int) -> Select[tuple[IndexAttempt]]
         IndexAttempt.status.in_(
             [IndexingStatus.NOT_STARTED, IndexingStatus.IN_PROGRESS]
         ),
-        # A targeted reindex fetches named documents, not the config's
-        # scope, and does not block the new attempt.
         IndexAttempt.targeted_reindex_job_id.is_(None),
     )
 
@@ -197,20 +189,13 @@ def request_attempt_restart__no_commit(
     restarted_ids: set[int] = set()
     for attempt in attempts:
         restarted_ids.add(attempt.id)
-        # A first attempt held for the capability checks has no task to see a
-        # cancel request. Ending it keeps it undispatched, so the next attempt
-        # still waits for the checks.
         if attempt.celery_task_id is None and cancel_waiting_index_attempt__no_commit(
             db_session, attempt.id, reason=_RESTART_CANCEL_REASON
         ):
             continue
-        # The docprocessing monitor turns this into CANCELED; docfetching
-        # stops on its next status check.
         attempt.cancellation_requested = True
         if attempt.celery_task_id is not None:
             task_ids.append(attempt.celery_task_id)
-    # A restart is not a failure: the beat runs a stopped backfill, or one a
-    # stopped full re-index covered, again with no backoff.
     if any(
         pending.attempt_id in restarted_ids for pending in cc_pair.pending_backfills
     ):
@@ -379,7 +364,6 @@ def resolve_backfill_attempts__no_commit(
         if status is not None and status.is_successful():
             resolution.succeeded.append(pending)
             continue
-        # A worker shutdown is not a failure of the request.
         if status == IndexingStatus.INTERRUPTED:
             released = pending.model_copy(update={"attempt_id": None})
             resolution.interrupted.append(released)
@@ -438,7 +422,6 @@ def has_scoped_backfill_outstanding(db_session: Session, cc_pair_id: int) -> boo
         for pending in pending_backfills or []
     ):
         return True
-    # Checked in Python: a NULL override can be stored as JSON null.
     return any(
         attempt.connector_config_override is not None
         for attempt in db_session.scalars(
@@ -575,8 +558,6 @@ def apply_access_change__no_commit(
 
     cc_pair = _lock_cc_pair_for_request(db_session, cc_pair_id)
     previous_access_type = cc_pair.access_type
-    # The group rows' foreign key carries the access type: leaving a group
-    # type removes them first, and entering one adds them after the type.
     if not has_data_access:
         set_groups()
     cc_pair.access_type = access_type
@@ -599,7 +580,6 @@ def apply_access_change__no_commit(
     )(db_session, [cc_pair_id])
 
     if access_type != previous_access_type:
-        # Rewrites the chunks' public field and group: entries.
         mark_cc_pair_documents_for_sync__no_commit(db_session, [cc_pair_id])
 
 

@@ -165,7 +165,6 @@ def test_a_draft_is_promoted_and_paired_with_the_new_connector(
     assert not credential.is_draft
     assert credential.admin_public is False
     assert credential.name == "Mine"
-    # Unchanged, so check results cached for the draft still apply.
     assert credential.time_updated == updated_at
     assert credential.credential_json is not None
     assert credential.credential_json.get_value(apply_mask=False) == {
@@ -238,7 +237,6 @@ def test_a_failed_create_leaves_no_connector_and_keeps_the_draft(
 
     assert error.value.error_code == OnyxErrorCode.CONNECTOR_VALIDATION_FAILED
     assert _connector(db_session, name) is None
-    # A draft again, for the retry.
     kept = _reloaded(db_session, draft.id)
     assert kept.is_draft
     assert kept.admin_public is False

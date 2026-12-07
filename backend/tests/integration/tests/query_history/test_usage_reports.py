@@ -9,13 +9,11 @@ def test_usage_reports(reset: None) -> None:  # noqa: ARG001
     EXPECTED_SESSIONS = 2048
     MESSAGES_PER_SESSION = 4
 
-    # divide by 2 because only messages of type USER are returned
     EXPECTED_MESSAGES = EXPECTED_SESSIONS * MESSAGES_PER_SESSION / 2
 
     seed_chat_history(EXPECTED_SESSIONS, MESSAGES_PER_SESSION, 90)
 
     with get_session_with_current_tenant() as db_session:
-        # count of all entries should be exact
         period = (
             datetime.fromtimestamp(0, tz=timezone.utc),
             datetime.now(tz=timezone.utc),
@@ -28,8 +26,6 @@ def test_usage_reports(reset: None) -> None:  # noqa: ARG001
 
         assert count == EXPECTED_MESSAGES
 
-        # count in a one month time range should be within a certain range statistically
-        # this can be improved if we seed the chat history data deterministically
         period = (
             datetime.now(tz=timezone.utc) - timedelta(days=30),
             datetime.now(tz=timezone.utc),

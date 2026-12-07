@@ -116,8 +116,6 @@ pub async fn check_and_download(app: &AppHandle) -> Result<Outcome, String> {
         *checking = true;
     }
     let result = async {
-        // A feed or download that stops responding fails instead of leaving
-        // the check running (the plugin has no default timeout).
         let updater = app
             .updater_builder()
             .timeout(REQUEST_TIMEOUT)
@@ -127,16 +125,13 @@ pub async fn check_and_download(app: &AppHandle) -> Result<Outcome, String> {
             return Ok(Outcome::UpToDate);
         };
         let mut update = update;
-        // The builder's timeout covers the feed request only.
         update.timeout = Some(REQUEST_TIMEOUT);
         set_menu_label(&format!("Downloading Update ({})…", update.version));
-        // Verifies the signature against the configured public key.
         let bytes = update
             .download(|_, _| {}, || {})
             .await
             .map_err(|e| e.to_string())?;
         let version = update.version.clone();
-        // Policy can turn updates off during the download.
         if updates_disabled(app) {
             set_menu_label("Check for Updates…");
             return Ok(Outcome::Disabled);
@@ -212,8 +207,6 @@ fn start_install(app: &AppHandle) {
 
 /// The menu item: installs a downloaded update, or checks and reports.
 pub fn on_menu(app: &AppHandle) {
-    // Checked first: the install holds the downloaded update, and waiting for
-    // it here would block the main thread.
     if INSTALLING.load(std::sync::atomic::Ordering::SeqCst) {
         return;
     }

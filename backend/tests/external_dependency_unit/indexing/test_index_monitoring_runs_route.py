@@ -46,7 +46,6 @@ from onyx.server.documents.index_monitoring import get_indexing_runs
 from onyx.server.documents.models import IndexingRunsResponse
 from tests.external_dependency_unit.conftest import create_test_user
 
-# Group sync scoping asks the EE-only sync_params helpers which sources share a history.
 pytestmark = pytest.mark.usefixtures("enable_ee")
 
 _T0 = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -243,7 +242,6 @@ def test_runs_of_every_pair_merge_newest_first_and_name_their_pair(
     ]
     assert response.items[0].cc_pair.name == second.name
     assert response.items[0].cc_pair.source == DocumentSource.GOOGLE_DRIVE
-    # An admin operates every pair, and Google Drive resolves documents.
     assert response.items[0].cc_pair.can_resolve is True
     assert response.total_items == 3
 
@@ -268,7 +266,6 @@ def test_a_reader_without_access_to_a_pair_never_sees_its_runs(
     response = _runs(db_session, reader, mark)
 
     assert {item.cc_pair.id for item in response.items} == {public.id}
-    # A reader does not operate the pair, so nothing is resolvable.
     assert response.items[0].cc_pair.can_resolve is False
 
 
@@ -277,7 +274,6 @@ def test_a_shared_group_sync_logged_on_an_unreadable_pair_names_a_readable_one(
 ) -> None:
     reader = create_test_user(db_session, "monitor_runs_reader")
     mark = _mark()
-    # Confluence runs one group sync for all its pairs and logs it on one of them.
     readable = _create_cc_pair(
         db_session, "Monitor Runs Confluence Public", source=DocumentSource.CONFLUENCE
     )
@@ -295,7 +291,6 @@ def test_a_shared_group_sync_logged_on_an_unreadable_pair_names_a_readable_one(
     assert [(item.run.kind, item.run.attempt.id) for item in response.items] == [
         (CCPairRunKind.GROUP_SYNC, sync.id)
     ]
-    # Earlier runs leave Confluence pairs behind, so any readable one may be named.
     named = response.items[0].cc_pair
     assert named.source == DocumentSource.CONFLUENCE
     assert named.id != recorder.id
@@ -313,8 +308,6 @@ def test_a_shared_group_sync_on_a_sibling_pair_supersedes_a_failure(
     second = _create_cc_pair(
         db_session, "Monitor Runs Confluence B", source=DocumentSource.CONFLUENCE
     )
-    # After every group sync already in the database, an earlier run of this
-    # test included, so no other Confluence sync comes after these.
     newest = db_session.scalar(
         select(func.max(ExternalGroupPermissionSyncAttempt.time_created))
     )
@@ -323,7 +316,6 @@ def test_a_shared_group_sync_on_a_sibling_pair_supersedes_a_failure(
     )
     old = _group_sync(db_session, first, far, PermissionSyncStatus.FAILED, mark)
     new = _group_sync(db_session, second, far + 1, PermissionSyncStatus.FAILED, mark)
-    # A sibling's sync still in progress settles nothing yet.
     running = _group_sync(
         db_session, first, far + 2, PermissionSyncStatus.IN_PROGRESS, mark
     )
@@ -358,7 +350,6 @@ def test_a_creator_reads_their_private_pair_but_cannot_resolve_it(
     drive = _create_cc_pair(
         db_session, "Monitor Runs Own Drive", AccessType.PRIVATE, creator=creator
     )
-    # The web connector does not resolve single documents.
     web = _create_cc_pair(
         db_session,
         "Monitor Runs Own Web",
@@ -373,7 +364,6 @@ def test_a_creator_reads_their_private_pair_but_cannot_resolve_it(
 
     pairs = {item.cc_pair.id: item.cc_pair for item in response.items}
     assert set(pairs) == {drive.id, web.id}
-    # The targeted reindex route needs MANAGE_CONNECTORS, which a creator lacks.
     assert pairs[drive.id].can_resolve is False
     assert pairs[web.id].can_resolve is False
 
@@ -401,7 +391,6 @@ def test_errors_none_keeps_the_runs_without_document_errors(
     unreadable = _doc_sync(db_session, cc_pair, 3, PermissionSyncStatus.SUCCESS, mark)
     unreadable.docs_with_permission_errors = 2
     db_session.commit()
-    # A prune or a check run never has document errors, so both stay in.
     prune = _prune(db_session, cc_pair, 4, SyncStatus.SUCCESS, mark)
     check = _check_run(db_session, cc_pair, 5, CapabilityCheckRunStatus.PASSED, mark)
 

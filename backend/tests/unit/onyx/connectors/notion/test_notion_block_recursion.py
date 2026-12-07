@@ -16,7 +16,6 @@ from onyx.connectors.notion.connector import (
     NotionPage,
 )
 
-# Pinned per test for determinism; _DEEP is well past it to force the overflow.
 _PROD_RECURSION_LIMIT = 1000
 _DEEP = 2000
 
@@ -67,7 +66,6 @@ class TestDeepNesting:
         finally:
             sys.setrecursionlimit(original_limit)
 
-        # Every nested block is collected exactly once, regardless of traversal order.
         texts = {block.text for block in output.blocks}
         assert len(output.blocks) == _DEEP
         assert len(texts) == _DEEP
@@ -107,7 +105,6 @@ class TestDeepNesting:
         finally:
             sys.setrecursionlimit(original_limit)
 
-        # One Document per page in the chain (page-0 .. page-{_DEEP}).
         doc_ids = {d.id for d in docs if isinstance(d, Document)}
         assert len(doc_ids) == _DEEP + 1
 
@@ -118,8 +115,6 @@ class TestReferenceCycle:
     def test_cyclic_block_references_terminate(self) -> None:
         connector = NotionConnector()
 
-        # block-0 and block-1 mutually reference each other (e.g. two synced
-        # blocks each nested inside the other) -> an infinite traversal cycle.
         cycle: dict[str, dict[str, Any]] = {
             "block-0": {
                 "results": [
@@ -167,10 +162,6 @@ class TestOrderPreservation:
     def test_block_order_and_child_page_mapping(self) -> None:
         connector = NotionConnector()
 
-        # page-1
-        #  ├─ toggle (text "Toggle Title") ── inner (text "Inner")
-        #  ├─ child_page "sub-page-1"
-        #  └─ paragraph (text "Sibling")
         responses: dict[str, dict[str, Any]] = {
             "page-1": {
                 "results": [
@@ -211,15 +202,11 @@ class TestOrderPreservation:
         }
 
         def fetch(block_id: str, _cursor: str | None = None) -> dict[str, Any]:
-            # KeyError here means the connector fetched a block it shouldn't have
-            # (e.g. a child_page or a leaf) — a regression worth failing on.
             return responses[block_id]
 
         with patch.object(connector, "_fetch_child_blocks", side_effect=fetch):
             output = connector._read_blocks("page-1")
 
-        # Descendants emit before their parent's own text; siblings in order.
         assert [b.text for b in output.blocks] == ["Inner", "Toggle Title", "Sibling"]
-        # Child pages are collected (not inlined) and mapped to the containing page.
         assert output.child_page_ids == ["sub-page-1"]
         assert connector._child_page_parent_map["sub-page-1"] == "page-1"

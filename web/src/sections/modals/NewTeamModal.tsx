@@ -81,7 +81,6 @@ export default function NewTeamModal() {
         fetchTenantInfo();
       }
 
-      // Remove the new_team parameter from the URL without page reload
       const newParams = new URLSearchParams(searchParams?.toString() || "");
       newParams.delete("new_team");
       const newUrl =
@@ -138,17 +137,14 @@ export default function NewTeamModal() {
   };
 
   const handleContinueToNewOrg = () => {
-    // The `new_team` query is already gone, so only the page's data is stale.
     navigation.refresh();
     setShowNewTeamModal(false);
   };
 
-  // Update the close handler to use the context
   const handleClose = () => {
     setShowNewTeamModal(false);
   };
 
-  // Only render if showNewTeamModal is true
   if (!showNewTeamModal || isLoading || !settingsLoaded || isPlayground) {
     return null;
   }

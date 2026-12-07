@@ -32,7 +32,6 @@ class ZulipHTTPError(ZulipAPIError):
         return f"HTTP error {self.status_code} occurred during Zulip API call"
 
 
-# Cloud only; self-hosted retries until the server stops rate limiting.
 _MAX_RATE_LIMIT_RETRIES_MULTI_TENANT = 5
 
 
@@ -45,7 +44,6 @@ def __call_with_retry(fun: Callable, *args: Any, **kwargs: Any) -> Dict[str, Any
         ):
             return result
         if MULTI_TENANT and retries >= _MAX_RATE_LIMIT_RETRIES_MULTI_TENANT:
-            # __raise_if_error raises the rate-limit error.
             return result
         retries += 1
         retry_after = bound_server_wait(float(result["retry-after"]) + 1, "zulip")

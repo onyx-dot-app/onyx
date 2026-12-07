@@ -128,7 +128,6 @@ export default function TaskAppActionsModal({
                         {
                           value: "allow",
                           title: t("value.allow"),
-                          // The run keeps the integration policy.
                           disabled: action.locked,
                           tooltip: action.locked ? t("lockedAllow") : undefined,
                         },

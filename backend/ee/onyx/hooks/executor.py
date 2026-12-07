@@ -80,11 +80,6 @@ logger = setup_logger()
 T = TypeVar("T", bound=BaseModel)
 
 
-# ---------------------------------------------------------------------------
-# Private helpers
-# ---------------------------------------------------------------------------
-
-
 def _lookup_hook(
     db_session: Session,
     hook_point: HookPoint,
@@ -150,11 +145,6 @@ def _persist_result(
             logger.warning("Failed to update is_reachable for hook_id=%s", hook_id)
 
 
-# ---------------------------------------------------------------------------
-# Public API
-# ---------------------------------------------------------------------------
-
-
 def _execute_hook_inner(
     hook: Hook,
     payload: dict[str, Any],
@@ -187,9 +177,6 @@ def _execute_hook_inner(
         config=config, payload=payload, response_type=response_type
     )
 
-    # Skip the is_reachable write when the value would not change — avoids a
-    # no-op DB round-trip on every call when the hook is already in the
-    # expected state.
     persisted_outcome = outcome
     if persisted_outcome.reachability_signal == current_is_reachable:
         persisted_outcome = persisted_outcome.model_copy(

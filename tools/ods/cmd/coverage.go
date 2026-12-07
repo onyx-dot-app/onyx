@@ -34,8 +34,6 @@ type CoverageOptions struct {
 	Publish        bool
 }
 
-// newSnapshotStore builds the snapshot store. Tests replace it to stay off
-// the network.
 var newSnapshotStore = coverage.NewS3SnapshotStore
 
 // NewCoverageCommand creates a command that measures statement coverage for a
@@ -80,8 +78,6 @@ func NewCoverageCommand() *cobra.Command {
 	return cmd
 }
 
-// runCoverage returns the process exit code rather than exiting, so the
-// temporary profile directory is always removed on the way out.
 func runCoverage(target string, opts *CoverageOptions) int {
 	if err := coverageOptionConflict(opts); err != nil {
 		log.Fatal(err)
@@ -159,8 +155,6 @@ func runCoverage(target string, opts *CoverageOptions) int {
 		return code
 	}
 
-	// Publishing runs last: a snapshot describes a run whose tests and gate
-	// both passed.
 	if opts.Publish {
 		return publishSnapshot(store, profile, suite.Dir)
 	}
@@ -182,7 +176,6 @@ func coverageOptionConflict(opts *CoverageOptions) error {
 	return nil
 }
 
-// measureCoverage runs the suite's tests with a profile at profilePath.
 func measureCoverage(suite *testsuite.Suite, moduleDir, profilePath string) (*coverage.Profile, int) {
 	log.Infof("Measuring %s coverage...", suite.Name)
 	profile, err := coverage.Run(coverage.RunOptions{
@@ -194,8 +187,6 @@ func measureCoverage(suite *testsuite.Suite, moduleDir, profilePath string) (*co
 	})
 	var exitErr *coverage.ExitError
 	if errors.As(err, &exitErr) {
-		// The tests failed, and their output is already on the terminal.
-		// Coverage from a failed run is not worth reporting.
 		return nil, exitErr.Code
 	}
 	if err != nil {
@@ -205,8 +196,6 @@ func measureCoverage(suite *testsuite.Suite, moduleDir, profilePath string) (*co
 	return profile, 0
 }
 
-// loadProfile reads a profile an earlier run kept with --profile and returns
-// it with its absolute path, which the html renderer needs.
 func loadProfile(moduleDir, path string) (*coverage.Profile, string, int) {
 	profilePath, err := filepath.Abs(path)
 	if err != nil {
@@ -227,9 +216,6 @@ func loadProfile(moduleDir, path string) (*coverage.Profile, string, int) {
 	return profile, profilePath, 0
 }
 
-// locateBaseReference finds the snapshot to report against. A missing snapshot
-// is normal, for example on a fork pull request that holds no credentials, so
-// it warns and returns a nil reference to keep the floors.
 func locateBaseReference(rev string, store coverage.SnapshotStore) (*coverage.Reference, int) {
 	match, err := coverage.LocateBaseSnapshot(rev, coverage.GitCommitHistory{}, store, coverage.DefaultBaseWalkLimit)
 	if errors.Is(err, coverage.ErrBaseSnapshotUnavailable) {
@@ -249,7 +235,6 @@ func locateBaseReference(rev string, store coverage.SnapshotStore) (*coverage.Re
 	return match.Snapshot.Reference(), 0
 }
 
-// publishSnapshot records this run as the coverage snapshot of HEAD.
 func publishSnapshot(store *coverage.S3SnapshotStore, profile *coverage.Profile, module string) int {
 	// A snapshot is keyed by commit, so it must describe that commit alone.
 	changes, err := git.WorkingTreeChanges()
@@ -275,16 +260,11 @@ func publishSnapshot(store *coverage.S3SnapshotStore, profile *coverage.Profile,
 	return 0
 }
 
-// coverageSuite resolves a suite from a suite name or a module directory,
-// reusing the routing `ods test` uses. Accepting a directory lets CI pass the
-// module it is iterating over without a second name-to-path table.
 func coverageSuite(root, cwd, target string) *testsuite.Suite {
 	suite, args, err := testsuite.Resolve(root, cwd, []string{target})
 	if err != nil {
 		log.Fatalf("%v", err)
 	}
-	// Coverage is measured for a whole module, since a baseline covers every
-	// package in it. A path pointing deeper would silently measure less.
 	if len(args) > 0 && args[0] != "./..." {
 		log.Fatalf("Coverage runs a whole module; %q points inside %s. Use: ods coverage %s",
 			target, suite.Dir, suite.Name)

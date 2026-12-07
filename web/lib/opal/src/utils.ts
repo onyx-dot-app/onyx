@@ -32,8 +32,6 @@ export function toTitleCase(value: string): string {
     .replace(/\b\w/g, (character) => character.toUpperCase());
 }
 
-// Common non-ISO-3166 codes → the ISO alpha-2 code whose regional-indicator
-// pair has a flag glyph ("UK" has none; the United Kingdom is "GB").
 const COUNTRY_CODE_ALIASES = new Map([["UK", "GB"]]);
 
 /**
@@ -140,11 +138,8 @@ export function clickOnKeyDown(
   onClick: () => void
 ): (event: React.KeyboardEvent) => void {
   return (event: React.KeyboardEvent) => {
-    // Keyboard events bubble, so a nested button would fire its own action and
-    // this one. Only act when the container itself holds focus.
     if (event.target !== event.currentTarget) return;
     if (event.key !== "Enter" && event.key !== " ") return;
-    // A held key repeats, but a real <button> fires one click per press.
     if (event.repeat) return;
     event.preventDefault();
     onClick();
@@ -189,7 +184,6 @@ export function prefersReducedMotion(): boolean {
   return (
     document.documentElement.dataset.motion === "reduced" ||
     (typeof window.matchMedia === "function" &&
-      // A stubbed `matchMedia` (e.g. in tests) can return nothing.
       window.matchMedia("(prefers-reduced-motion: reduce)")?.matches === true)
   );
 }
@@ -202,7 +196,6 @@ export interface SmoothScrollOptions {
   duration?: number;
 }
 
-// Fast out, slow in, so the view settles gently on the target.
 function easeOutCubic(progress: number): number {
   return 1 - (1 - progress) ** 3;
 }
@@ -226,7 +219,6 @@ export function smoothScroll(
     scroller.scrollTop = from + delta;
     return Promise.resolve();
   }
-  // Native smooth scrolling has no duration, so this steps it per frame.
   return new Promise((resolve) => {
     const start = performance.now();
     function step(now: number) {
@@ -260,8 +252,6 @@ export function smoothScrollToCenter(
     options
   );
 }
-
-// Seeded randomness, for a component that picks its own variation.
 
 export type NonEmpty<T> = readonly [T, ...T[]];
 

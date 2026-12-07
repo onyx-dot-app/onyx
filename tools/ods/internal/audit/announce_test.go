@@ -76,7 +76,6 @@ func TestPlanAnnouncement_threadsRepeatsAndPostsOnlyNewAdvisories(t *testing.T) 
 	opts := baseAnnounce()
 	opts.AuditURL = "https://audit/9"
 	opts.Failing = []Alert{chromiumAlert()}
-	// Matched by alias and case-insensitively; two threads from two earlier runs.
 	opts.Threads = map[string]string{"cve-2026-110136": "111.1", "DEBIAN-CVE-2026-110142": "222.2"}
 	plan := PlanAnnouncement(opts)
 

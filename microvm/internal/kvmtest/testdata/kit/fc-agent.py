@@ -124,9 +124,6 @@ def handle(conn: socket.socket) -> None:
         conn.close()
 
 
-# ---------------------------------------------------------------- networking
-
-
 async def pump(
     r: asyncio.StreamReader, w: asyncio.StreamWriter, full_close: bool = False
 ) -> None:
@@ -138,14 +135,13 @@ async def pump(
             w.write(data)
             await w.drain()
         if full_close:
-            w.close()  # Firecracker vsock does not pass a guest half-close (SHUT_WR) to the host UDS
+            w.close()
         elif w.can_write_eof():
             w.write_eof()
     except (ConnectionError, OSError):
         pass
 
 
-# (vsock writer, local writer) of live relay connections.
 LIVE: set[tuple[asyncio.StreamWriter, asyncio.StreamWriter]] = set()
 
 
@@ -177,8 +173,6 @@ async def outbound(r: asyncio.StreamReader, w: asyncio.StreamWriter) -> None:
         w.close()
         return
     r2, w2 = await asyncio.open_connection(sock=s, limit=BUF)
-    # prebuild fix: full close of the vsock side on client EOF. FC drops a guest SHUT_WR, so a half-close
-    # leaves host relay + proxy connection open forever and leaks 2 guest fds per closed client connection.
     await splice(r2, w2, r, w, close_w1_on_eof=True)
 
 
@@ -212,9 +206,7 @@ async def net_main() -> None:
 def main() -> None:
     import resource
 
-    resource.setrlimit(
-        resource.RLIMIT_NOFILE, (65536, 65536)
-    )  # prebuild fix: the default 1024 is far too low for a relay
+    resource.setrlimit(resource.RLIMIT_NOFILE, (65536, 65536))
     threading.Thread(target=lambda: asyncio.run(net_main()), daemon=True).start()
     s = socket.socket(socket.AF_VSOCK, socket.SOCK_STREAM)
     s.bind((socket.VMADDR_CID_ANY, PORT))
@@ -222,7 +214,7 @@ def main() -> None:
     while True:
         try:
             conn, _ = s.accept()
-        except OSError:  # prebuild fix: never let PID 1 die on accept errors (EMFILE -> guest kernel panic)
+        except OSError:
             time.sleep(0.05)
             continue
         threading.Thread(target=handle, args=(conn,), daemon=True).start()

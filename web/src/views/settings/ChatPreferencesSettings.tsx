@@ -52,12 +52,9 @@ function PromptShortcuts() {
   const [shortcuts, setShortcuts] = useState<LocalShortcut[]>([]);
   const [isInitialLoad, setIsInitialLoad] = useState(true);
 
-  // Initialize shortcuts when input prompts are loaded
   useEffect(() => {
     if (isLoading || error) return;
 
-    // Convert InputPrompt[] to LocalShortcut[] with isNew: false for existing items
-    // Sort by id to maintain stable ordering when editing
     const existingShortcuts: LocalShortcut[] = promptShortcuts
       .map((shortcut) => ({
         ...shortcut,
@@ -65,7 +62,6 @@ function PromptShortcuts() {
       }))
       .sort((a, b) => a.id - b.id);
 
-    // Always ensure there's at least one empty row
     setShortcuts([
       ...existingShortcuts,
       {
@@ -80,7 +76,6 @@ function PromptShortcuts() {
     setIsInitialLoad(false);
   }, [promptShortcuts, isLoading, error]);
 
-  // Show error popup if fetch fails
   useEffect(() => {
     if (!error) return;
     toast.error(t("promptShortcuts.toasts.loadFailed"));
@@ -141,13 +136,11 @@ function PromptShortcuts() {
       const shortcut = shortcuts[index];
       if (!shortcut) return;
 
-      // If it's a new shortcut, just remove from state
       if (shortcut.isNew) {
         setShortcuts((prev) => prev.filter((_, i) => i !== index));
         return;
       }
 
-      // Otherwise, delete from backend
       try {
         const response = await fetch(`/api/input_prompt/${shortcut.id}`, {
           method: "DELETE",
@@ -176,7 +169,6 @@ function PromptShortcuts() {
 
       try {
         if (shortcut.isNew) {
-          // Create new shortcut
           const response = await fetch("/api/input_prompt", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -194,7 +186,6 @@ function PromptShortcuts() {
             throw new Error("Failed to create shortcut");
           }
         } else {
-          // Update existing shortcut
           const response = await fetch(`/api/input_prompt/${shortcut.id}`, {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
@@ -227,7 +218,6 @@ function PromptShortcuts() {
       const hasPrompt = shortcut.prompt.trim();
       const hasContent = shortcut.content.trim();
 
-      // Both fields are filled - save/update the shortcut
       if (hasPrompt && hasContent) {
         await handleSaveShortcut(index);
       }
@@ -247,8 +237,6 @@ function PromptShortcuts() {
             const hasPrompt = shortcut.prompt.trim();
             const hasContent = shortcut.content.trim();
 
-            // Show error for existing shortcuts with incomplete fields
-            // (either one field empty or both fields empty)
             const showPromptError = isExisting && !hasPrompt;
             const showContentError = isExisting && !hasContent;
 
@@ -366,7 +354,6 @@ export default function ChatPreferencesSettings() {
 
   const settings = useSettings();
   const { defaultText } = useLanguageModels();
-  // The user's default as a configuration id; null means the global default.
   const defaultModelConfigId = user?.preferences?.default_model
     ? findModelConfigId(
         llmManager.llmProviders,
@@ -376,8 +363,6 @@ export default function ChatPreferencesSettings() {
     : null;
   const userTemperatureDefault = user?.preferences.temperature_default ?? null;
   const userEffortDefault = user?.preferences.reasoning_effort_default ?? null;
-  // 0 mirrors the backend GEN_AI_TEMPERATURE fallback an untouched chat
-  // actually runs with, so the parked slider never overstates the default.
   const [draftTemperature, setDraftTemperature] = useState(
     userTemperatureDefault ?? 0
   );

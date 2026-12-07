@@ -19,8 +19,6 @@ function filterPacket(obj: Partial<SearchToolFilterDelta>): SearchToolPacket {
   };
 }
 
-// The header helpers take the same translator the renderer gets from
-// useTranslations, so the tests build one from the real catalogs.
 const tEn = createTranslator({
   locale: "en",
   messages: en,
@@ -68,7 +66,6 @@ describe("formatTimeWindow", () => {
   });
 
   it("names the day of a single-day window, by its UTC date", () => {
-    // A single-day window as the backend emits it: midnight to end-of-day UTC.
     expect(
       formatTimeWindow(
         {

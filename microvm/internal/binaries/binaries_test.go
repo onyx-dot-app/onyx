@@ -39,7 +39,6 @@ func TestInstallOneChecksHash(t *testing.T) {
 	if err != nil || st.Mode().Perm() != 0o755 {
 		t.Fatalf("dst: %v %v", st, err)
 	}
-	// A correct copy is kept even if the source goes away.
 	if err := os.Remove(src); err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +61,6 @@ func TestInstallKernel(t *testing.T) {
 	if k.Release != "6.18.25" || len(k.SHA256) != 64 || filepath.Base(k.Path) != "vmlinux-"+k.SHA256[:16] {
 		t.Fatalf("kernel %+v", k)
 	}
-	// A second install keeps the copy.
 	if k2, err := InstallKernel(src, filepath.Join(dir, "kernel")); err != nil || *k2 != *k {
 		t.Fatalf("second install %+v %v", k2, err)
 	}

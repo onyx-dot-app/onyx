@@ -69,7 +69,6 @@ class ChatResponsePersistence(RunStore):
     ) -> None:
         snapshot = None
         if isinstance(error, AgentCancelled) and cancellation_reason == "deadline":
-            # Preparation can time out before a runtime run exists.
             snapshot = RunState(
                 run_id=str(self.message_id),
                 agent_id=str(self.history_store.chat_session_id),

@@ -132,7 +132,6 @@ function contentFragment(
 
   if (node.tagName === "br") return { html: "<br>", text: " " };
 
-  // KaTeX renders MathML and HTML copies of each formula; copy the TeX source.
   if (hasClass(node, "katex")) {
     const tex = findTexSource(node) ?? "";
     return { html: escapeHtml(tex), text: tex };
@@ -149,7 +148,6 @@ function contentFragment(
       const source = resolveCitation(citation);
       return source ? linkFragment(source) : { html: "", text: "" };
     }
-    // Same conversion as cell content, so math copies as TeX.
     const label = joinFragments(
       node.children.map((child) => contentFragment(child, resolveCitation))
     );

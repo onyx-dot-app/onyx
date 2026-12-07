@@ -8,9 +8,6 @@ output "policy_name" {
   value       = azurerm_web_application_firewall_policy.this.name
 }
 
-# Unlike the AWS module there is no log group here. Azure emits WAF logs from
-# the Application Gateway the policy is attached to, so the diagnostic setting
-# belongs on that resource.
 output "mode" {
   description = "Whether the policy blocks matches or only logs them"
   value       = var.mode

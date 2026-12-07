@@ -91,7 +91,6 @@ def _embed_passage(db_session: Session) -> None:
     db_session.expire_all()
     provider = fetch_embedding_provider(db_session, EmbeddingProvider.GOOGLE)
     assert provider is not None
-    # Detached, so the SearchSettings below is not added to the session.
     db_session.expunge(provider)
     model = EmbeddingModel.from_db_model(
         SearchSettings(
@@ -112,7 +111,6 @@ def test_changed_key_gets_new_credentials(
     tenant_context: None,  # noqa: ARG001
     vertex: _FakeVertex,
 ) -> None:
-    # Key 1: the second call uses the cached credentials.
     _store_provider(db_session, "project-one")
     _embed_passage(db_session)
     _embed_passage(db_session)
@@ -121,7 +119,6 @@ def test_changed_key_gets_new_credentials(
     key_one_credentials = vertex.client_credentials[0]
     assert vertex.client_credentials[1] is key_one_credentials
 
-    # Key 2: the next call resolves the new key, and the cache holds it.
     _store_provider(db_session, "project-two")
     _embed_passage(db_session)
     _embed_passage(db_session)
@@ -131,7 +128,6 @@ def test_changed_key_gets_new_credentials(
     assert key_two_credentials is not key_one_credentials
     assert vertex.client_credentials[3] is key_two_credentials
 
-    # Key 1 again: its entry is still in the cache.
     _store_provider(db_session, "project-one")
     _embed_passage(db_session)
     assert vertex.resolved_projects == ["project-one", "project-two"]
@@ -147,7 +143,6 @@ def test_changed_configuration_gets_new_credentials(
     _store_provider(db_session, "project-one", location="us-central1")
     _embed_passage(db_session)
 
-    # The same key with a different location.
     _store_provider(db_session, "project-one", location="europe-west4")
     _embed_passage(db_session)
     _embed_passage(db_session)

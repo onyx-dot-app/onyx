@@ -17,7 +17,7 @@ import {
   reasoningText,
 } from "@/lib/timeline/chat/renderers/reasoning/reasoningPreview";
 
-const THINKING_MIN_DURATION_MS = 500; // 0.5 second minimum for "Thinking" state
+const THINKING_MIN_DURATION_MS = 500;
 
 function constructCurrentReasoningState(packets: ReasoningPacket[]) {
   const hasStart = packets.some(
@@ -55,20 +55,17 @@ export const ReasoningRenderer: MessageRenderer<
     [content, hasEnd]
   );
 
-  // Track reasoning timing for minimum display duration
   const [reasoningStartTime, setReasoningStartTime] = useState<number | null>(
     null
   );
   const completionHandledRef = useRef(false);
 
-  // Track when reasoning starts
   useEffect(() => {
     if ((hasStart || hasEnd) && reasoningStartTime === null) {
       setReasoningStartTime(Date.now());
     }
   }, [hasStart, hasEnd, reasoningStartTime]);
 
-  // Handle reasoning completion with minimum duration
   useEffect(() => {
     if (
       !hasEnd ||
@@ -120,10 +117,7 @@ export const ReasoningRenderer: MessageRenderer<
     {
       icon: STEP_ICONS.thinking,
       status: title || thinkingStatus,
-      // A title from the reasoning itself stays. The default turns past tense.
       doneStatus: title || thoughtStatus,
-      // An opening title is the step's title, so there is nothing to open
-      // until body text arrives.
       content: displayContent.trim() ? reasoningContent : null,
       expandedText: reasoningContent,
     },

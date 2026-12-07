@@ -10,7 +10,6 @@ for tool in docker go openssl python3 mkfs.ext4 e2fsck debugfs sha256sum file ta
 done
 repo="$(cd "$(dirname "$0")/../.." && pwd)"
 image="$1"
-# The converter needs the daemon image store and loopback registry.
 export BUILDX_BUILDER=default
 checked_id="$(docker image inspect --format '{{.Id}}' "$image")"
 work="$(mktemp -d)"
@@ -36,9 +35,6 @@ trap cleanup EXIT
   CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -buildvcs=false -trimpath -o "$work/guest-daemon" ./cmd/guest-daemon
   CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -buildvcs=false -trimpath -o "$work/egress-relay" ./cmd/egress-relay
 )
-# No --ca: the published root drive has no egress CA. The guest daemon
-# installs the deployment CA at Init.
-# The production builder requires a pulled image digest. Keep this check local.
 registry="$(docker run --rm -d -p 127.0.0.1::5000 \
   "${BASE_IMAGE_REGISTRY:-docker.io}/library/registry:2")"
 address="$(docker port "$registry" 5000/tcp)"
@@ -53,7 +49,6 @@ done
 local_ref="${address}/craft-runtime:check"
 docker tag "$checked_id" "$local_ref"
 docker push "$local_ref" >/dev/null
-# ROOTFS_DAEMON_CMD: a --daemon-cmd for a test drive (check-kvm.sh).
 daemon_cmd=()
 [ -z "${ROOTFS_DAEMON_CMD:-}" ] || daemon_cmd=(--daemon-cmd "$ROOTFS_DAEMON_CMD")
 bash "$repo/deployment/craft-fc/rootfs/build-rootfs.sh" \

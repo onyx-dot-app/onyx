@@ -66,7 +66,6 @@ from tests.unit.onyx.agents.fakes import FakeModelClient
 
 MODULE = "onyx.tools.tool_implementations.search.search_tool"
 
-# What decide_search_scope returns: the scope to apply now (or None for everything).
 ScopeDecision = list[DocumentSource] | None
 
 
@@ -436,12 +435,10 @@ def test_retrieval_only_expands_context_without_model_calls(
         f"content of doc-{i}" + (f"\nnext chunk of doc-{i}" if context_chunks else "")
         for i in range(MAX_SELECTED_SECTIONS)
     ]
-    # Each kept section reads only the chunks below it, up to the window.
     assert [
         call.kwargs["chunk_requests"][0].max_chunk_ind
         for call in index.id_based_retrieval.call_args_list
     ] == [context_chunks] * (MAX_SELECTED_SECTIONS if context_chunks else 0)
-    # One completed search and no expansion or time decision to carry forward.
     assert len(context.search_context.search_cycles) == 1
     assert context.search_context.cached_expansion is None
     assert context.search_context.time_filter_computed is False
@@ -632,7 +629,6 @@ def test_cached_expansion_is_reused_on_a_new_filter_not_a_repeat() -> None:
     tool = _make_tool()
     connected = [DocumentSource.ZENDESK, DocumentSource.ASANA]
 
-    # Call 1: first search (expansion runs) scoped to Zendesk -> caches expansion.
     _run(
         tool,
         context=context,
@@ -640,7 +636,6 @@ def test_cached_expansion_is_reused_on_a_new_filter_not_a_repeat() -> None:
         connected_sources=connected,
     )
 
-    # Call 2: repeat call, walk advanced to Asana (new) -> reuse cached expansion.
     new_filter = _run(
         tool,
         context=context,
@@ -652,7 +647,6 @@ def test_cached_expansion_is_reused_on_a_new_filter_not_a_repeat() -> None:
         "cached expansion should be reused when searching a new source"
     )
 
-    # Call 3: repeat call on Asana again (already searched) -> no reuse.
     repeat = _run(
         tool,
         context=context,
@@ -705,14 +699,12 @@ def test_prior_cycles_accumulate_across_calls_for_the_walk() -> None:
     tool = _make_tool()
     connected = [DocumentSource.ZENDESK, DocumentSource.CONFLUENCE]
 
-    # Mimic the walk: first call routes to Zendesk, second to Confluence.
     decide_mock = MagicMock(
         side_effect=[[DocumentSource.ZENDESK], [DocumentSource.CONFLUENCE]]
     )
     _run(tool, context=context, decide_mock=decide_mock, connected_sources=connected)
     _run(tool, context=context, decide_mock=decide_mock, connected_sources=connected)
 
-    # previous_cycles is the 4th positional arg.
     first_cycles = decide_mock.call_args_list[0].args[3]
     second_cycles = decide_mock.call_args_list[1].args[3]
     assert first_cycles == []
@@ -965,7 +957,6 @@ def test_sdk_searches_preserve_context_and_call_identity(merge_calls: bool) -> N
         FakeModelClient(lambda *_: next(replies)),
         generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
         tools=[tool.bind(lambda: context)],
-        # Per-call approval checks prevent merging, even when they permit execution.
         feature=RunHooks(before_tool_call=None if merge_calls else lambda _: None),
     )
 
@@ -1160,8 +1151,6 @@ def test_published_progress_does_not_change_after_publication() -> None:
     ]
 
 
-# Bodies OpenSearch returned for an oversized hybrid query, trimmed to the
-# fields that identify the failure.
 _TOO_MANY_CLAUSES_BODY = {
     "error": {
         "root_cause": [
@@ -1202,7 +1191,6 @@ _CLAUSE_LIMIT_ERRORS = [
         500, "search_phase_execution_exception", _TOO_MANY_NESTED_CLAUSES_BODY
     ),
 ]
-# _run sends the rephrased query, the model's query, then the user message.
 _ORIGINAL_MESSAGE = "resolve the ticket"
 
 
@@ -1330,7 +1318,6 @@ def test_every_index_query_oversized_with_slack(
         patch.object(
             tool, "_prefetch_slack_data", return_value=("slack-token", None, {})
         ),
-        # A failed Slack search also returns [].
         patch.object(tool, "_run_slack_search", return_value=slack_chunks),
     ):
         _run(
@@ -1341,7 +1328,6 @@ def test_every_index_query_oversized_with_slack(
             results=results,
         )
 
-    # Slack results still answer; with none, the model is told to shorten.
     assert results[0].is_error == (not slack_chunks)
     if slack_chunks:
         assert fusion.call_args.kwargs["ranked_results"] == [slack_chunks]
@@ -1465,7 +1451,6 @@ def test_focused_queries_do_not_wait_for_message_analysis() -> None:
     tool = _make_tool()
 
     def count_terms(_: str) -> KeywordTermCounts:
-        # Rejects the message if focused retrieval waits for its analysis.
         if focused_searched.wait(timeout=5):
             return KeywordTermCounts(total=1, distinct=1)
         return KeywordTermCounts(total=QUERY_MAX_TERMS + 1, distinct=1)

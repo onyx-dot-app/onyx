@@ -13,8 +13,6 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/gittest"
 )
 
-// gitrelChdirOutsideRepo makes an empty directory the working directory and
-// stops git from finding a repository above it.
 func gitrelChdirOutsideRepo(t *testing.T) {
 	t.Helper()
 	dir := t.TempDir()
@@ -35,8 +33,6 @@ func gitrelHooks(t *testing.T, dir string, hooks map[string]string) {
 	gittest.Git(t, dir, "config", "core.hooksPath", hookDir)
 }
 
-// gitrelWarnings collects warning messages from the standard logger until the
-// test ends.
 type gitrelWarnings chan string
 
 func (w gitrelWarnings) Levels() []log.Level { return []log.Level{log.WarnLevel} }
@@ -56,8 +52,6 @@ func gitrelCaptureWarnings(t *testing.T) gitrelWarnings {
 	return w
 }
 
-// gitrelDebugToStdout sets the debug level and returns a function that stops
-// capturing stdout and returns what was written.
 func gitrelDebugToStdout(t *testing.T) func() string {
 	t.Helper()
 	level := log.GetLevel()
@@ -90,11 +84,9 @@ func gitrelDebugToStdout(t *testing.T) func() string {
 
 func TestHintAfter(t *testing.T) {
 	t.Run("slow function logs the hint and returns its error", func(t *testing.T) {
-		// Precondition.
 		warnings := gitrelCaptureWarnings(t)
 		wantErr := os.ErrDeadlineExceeded
 
-		// Under test: the function returns only once the hint is logged.
 		err := HintAfter(time.Millisecond, "use --fast", func() error {
 			select {
 			case msg := <-warnings:
@@ -107,20 +99,16 @@ func TestHintAfter(t *testing.T) {
 			return wantErr
 		})
 
-		// Postcondition.
 		if err != wantErr {
 			t.Errorf("expected %v, got %v", wantErr, err)
 		}
 	})
 
 	t.Run("fast function stops the timer", func(t *testing.T) {
-		// Precondition.
 		warnings := gitrelCaptureWarnings(t)
 
-		// Under test.
 		err := HintAfter(20*time.Millisecond, "use --fast", func() error { return nil })
 
-		// Postcondition.
 		if err != nil {
 			t.Errorf("unexpected error: %v", err)
 		}
@@ -133,11 +121,9 @@ func TestHintAfter(t *testing.T) {
 }
 
 func TestGetCurrentBranch(t *testing.T) {
-	// Precondition.
 	repo := newTestRepo(t)
 	repo.Git("checkout", "--quiet", "-b", "feature/x")
 
-	// Under test and postcondition.
 	if branch, err := GetCurrentBranch(); err != nil || branch != "feature/x" {
 		t.Errorf("expected feature/x, got %q, %v", branch, err)
 	}
@@ -188,15 +174,12 @@ func TestRunCommandVerboseOnError(t *testing.T) {
 }
 
 func TestRunCommand_debugLevelStreamsStdout(t *testing.T) {
-	// Precondition.
 	repo := newTestRepo(t)
 	stop := gitrelDebugToStdout(t)
 
-	// Under test.
 	err := RunCommand("rev-parse", "HEAD")
 	out := stop()
 
-	// Postcondition.
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -206,8 +189,6 @@ func TestRunCommand_debugLevelStreamsStdout(t *testing.T) {
 }
 
 func TestPushTag(t *testing.T) {
-	// Precondition: a pre-push hook that always fails, and v1 on origin at
-	// the first commit.
 	origin, work := gittest.InitOriginAndWork(t)
 	first := gittest.Commit(t, work, "a.txt")
 	gittest.PublishMain(t, work)
@@ -220,14 +201,12 @@ func TestPushTag(t *testing.T) {
 	second := gittest.Commit(t, work, "b.txt")
 	gittest.Git(t, work, "tag", "-f", "v1", second)
 
-	// Under test and postcondition: --verify runs the hook.
 	if err := PushTag("v1", true, true); err == nil {
 		t.Error("expected the pre-push hook to fail a verified push")
 	}
 	if got := gittest.Git(t, origin, "rev-parse", "refs/tags/v1"); got != first {
 		t.Errorf("expected origin v1 to stay at %s, got %s", first, got)
 	}
-	// A moved tag needs force.
 	if err := PushTag("v1", false, false); err == nil {
 		t.Error("expected origin to reject moving v1 without force")
 	}
@@ -240,17 +219,14 @@ func TestPushTag(t *testing.T) {
 }
 
 func TestPushNewTag_verifyRunsPrePushHook(t *testing.T) {
-	// Precondition.
 	origin, work := gittest.InitOriginAndWork(t)
 	sha := gittest.Commit(t, work, "a.txt")
 	gittest.PublishMain(t, work)
 	gitrelHooks(t, work, map[string]string{"pre-push": "#!/bin/sh\nexit 1\n"})
 	t.Chdir(work)
 
-	// Under test.
 	err := PushNewTag(sha, "dev-build-x", true)
 
-	// Postcondition.
 	if err == nil {
 		t.Fatal("expected the pre-push hook to fail the push")
 	}
@@ -260,18 +236,15 @@ func TestPushNewTag_verifyRunsPrePushHook(t *testing.T) {
 }
 
 func TestBranchExists(t *testing.T) {
-	// Precondition.
 	repo := newTestRepo(t)
 	repo.Git("branch", "release/v1.0")
 
-	// Under test and postcondition.
 	if !BranchExists("release/v1.0") {
 		t.Error("expected release/v1.0 to exist")
 	}
 	if BranchExists("release/v2.0") {
 		t.Error("expected release/v2.0 to be missing")
 	}
-	// A tag is not a branch.
 	repo.Git("tag", "v3")
 	if BranchExists("v3") {
 		t.Error("expected tag v3 not to count as a branch")
@@ -279,7 +252,6 @@ func TestBranchExists(t *testing.T) {
 }
 
 func TestStashChanges_roundTrip(t *testing.T) {
-	// Precondition: a modified tracked file and an untracked file.
 	repo := newTestRepo(t)
 	if err := os.WriteFile(filepath.Join(repo.Dir, "README.md"), []byte("edited"), 0o644); err != nil {
 		t.Fatal(err)
@@ -288,10 +260,8 @@ func TestStashChanges_roundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Under test.
 	result, err := StashChanges()
 
-	// Postcondition.
 	if err != nil || !result.Stashed {
 		t.Fatalf("expected the changes stashed, got %+v, %v", result, err)
 	}
@@ -311,13 +281,10 @@ func TestStashChanges_roundTrip(t *testing.T) {
 }
 
 func TestStashChanges_cleanTreeStashesNothing(t *testing.T) {
-	// Precondition.
 	repo := newTestRepo(t)
 
-	// Under test.
 	result, err := StashChanges()
 
-	// Postcondition.
 	if err != nil || result.Stashed {
 		t.Fatalf("expected nothing stashed, got %+v, %v", result, err)
 	}
@@ -330,7 +297,6 @@ func TestStashChanges_cleanTreeStashesNothing(t *testing.T) {
 }
 
 func TestRestoreStash_conflictKeepsTheStash(t *testing.T) {
-	// Precondition: a stashed edit, then a committed edit to the same line.
 	repo := newTestRepo(t)
 	if err := os.WriteFile(filepath.Join(repo.Dir, "README.md"), []byte("stashed"), 0o644); err != nil {
 		t.Fatal(err)
@@ -342,10 +308,8 @@ func TestRestoreStash_conflictKeepsTheStash(t *testing.T) {
 	repo.Commit("conflicting", "README.md", "committed")
 	warnings := gitrelCaptureWarnings(t)
 
-	// Under test.
 	RestoreStash(result)
 
-	// Postcondition.
 	if out := repo.Git("stash", "list"); !strings.Contains(out, "stash@{0}") {
 		t.Errorf("expected the stash kept after a conflict, got %q", out)
 	}
@@ -360,11 +324,9 @@ func TestRestoreStash_conflictKeepsTheStash(t *testing.T) {
 }
 
 func TestIsCommitAppliedOnBranch_unresolvableInputs(t *testing.T) {
-	// Precondition.
 	repo := newTestRepo(t)
 	sha := repo.Commit("feat: x", "x.txt", "x")
 
-	// Under test and postcondition.
 	if IsCommitAppliedOnBranch("0123456789abcdef0123456789abcdef01234567", "main") {
 		t.Error("expected an unknown commit not to count as applied")
 	}
@@ -405,7 +367,6 @@ func TestIsShallowRepository(t *testing.T) {
 }
 
 func TestFetchCommits(t *testing.T) {
-	// setup returns a work clone that has not fetched two commits origin holds.
 	setup := func(t *testing.T) (a, b string) {
 		t.Helper()
 		origin, other := gittest.InitOriginAndWork(t)
@@ -457,7 +418,6 @@ func TestFetchCommits(t *testing.T) {
 }
 
 func TestCherryPickConflictStates(t *testing.T) {
-	// Precondition: main and topic change the same line.
 	repo := newTestRepo(t)
 	gitrelHooks(t, repo.Dir, nil)
 	repo.Git("checkout", "--quiet", "-b", "topic")
@@ -476,12 +436,10 @@ func TestCherryPickConflictStates(t *testing.T) {
 		t.Errorf("expected a rev-list failure, got %v", err)
 	}
 
-	// Under test: the cherry-pick stops on the conflict.
 	if err := RunCommandVerboseOnError("cherry-pick", topic); err == nil {
 		t.Fatal("expected the cherry-pick to conflict")
 	}
 
-	// Postcondition.
 	if !HasMergeConflict() || !IsCherryPickInProgress() {
 		t.Fatal("expected a cherry-pick conflict in progress")
 	}
@@ -504,7 +462,6 @@ func TestCherryPickConflictStates(t *testing.T) {
 }
 
 func TestIsRebaseInProgress_duringAStoppedRebase(t *testing.T) {
-	// Precondition.
 	repo := newTestRepo(t)
 	gitrelHooks(t, repo.Dir, nil)
 	repo.Git("checkout", "--quiet", "-b", "topic")
@@ -513,12 +470,10 @@ func TestIsRebaseInProgress_duringAStoppedRebase(t *testing.T) {
 	repo.Commit("main change", "README.md", "main")
 	repo.Git("checkout", "--quiet", "topic")
 
-	// Under test.
 	if err := RunCommandVerboseOnError("rebase", "main"); err == nil {
 		t.Fatal("expected the rebase to stop on the conflict")
 	}
 
-	// Postcondition.
 	if !IsRebaseInProgress() {
 		t.Error("expected a rebase in progress")
 	}

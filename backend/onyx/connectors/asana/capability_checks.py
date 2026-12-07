@@ -40,8 +40,6 @@ _WORKSPACE_CHECK_ID: str = "asana_workspace"
 _TEAM_CHECK_ID: str = "asana_team"
 _PROJECTS_CHECK_ID: str = "asana_projects"
 _TASKS_CHECK_ID: str = "asana_tasks"
-# check_id to the checks it runs after. A scope check that does not apply
-# (no team or no projects set) does not stop the tasks sample.
 _DEPENDS_ON: dict[str, tuple[str, ...]] = {
     _WORKSPACE_CHECK_ID: (SIGN_IN_CHECK_ID,),
     _TEAM_CHECK_ID: (_WORKSPACE_CHECK_ID,),
@@ -49,10 +47,8 @@ _DEPENDS_ON: dict[str, tuple[str, ...]] = {
     _TASKS_CHECK_ID: (_WORKSPACE_CHECK_ID, _TEAM_CHECK_ID, _PROJECTS_CHECK_ID),
 }
 _REQUIRED_FIELDS: frozenset[str] = frozenset({"asana_workspace_id"})
-# Projects the tasks sample lists to find one that is not archived.
 _PROJECT_SAMPLE_SIZE: int = 20
 _STORY_SAMPLE_SIZE: int = 50
-# Sentinel: the sample held only projects the team filter skips.
 _SAMPLE_EXHAUSTED: dict[str, Any] = {}
 _TIMEOUT_TEXT = CheckRowText(
     summary="Timed out",

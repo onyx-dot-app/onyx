@@ -17,7 +17,6 @@ import (
 	"github.com/onyx-dot-app/onyx/cli/internal/testutil"
 )
 
-// questionEvent asks two questions as q1.
 func questionEvent() map[string]any {
 	return map[string]any{
 		"question_request_id": "q1",
@@ -35,33 +34,18 @@ func questionEvent() map[string]any {
 	}
 }
 
-// questionServerOptions changes how the fake question server answers.
 type questionServerOptions struct {
-	// The answers name no stream; the saved session shows the finished
-	// answer.
-	saved bool
-	// The answers route's status.
+	saved        bool
 	answerStatus int
 }
 
-// questionRun is what the fake question server saw during one ask run.
 type questionRun struct {
-	// bodies receives the body of each answers request.
-	bodies chan []byte
-	// sent closes when the server finished the stream of the message. ask
-	// can still be reading it.
-	sent chan struct{}
-	// statusRead closes at ask's first status read. A prompt reads the
-	// status only after ask received the whole stream, with its stop.
-	statusRead chan struct{}
-	// answerElsewhere answers q1 as another client does; the status then
-	// names the continuation and a new approvals version.
+	bodies          chan []byte
+	sent            chan struct{}
+	statusRead      chan struct{}
 	answerElsewhere func()
 }
 
-// newQuestionServer streams some text and q1, then stops for the answers.
-// The answers name stream 3 as the continuation, which replays the response
-// and finishes the answer.
 func newQuestionServer(t *testing.T, opts questionServerOptions) *questionRun {
 	t.Helper()
 	if opts.answerStatus == 0 {
@@ -71,8 +55,6 @@ func newQuestionServer(t *testing.T, opts questionServerOptions) *questionRun {
 	var statusReadOnce sync.Once
 	var mu sync.Mutex
 	var answers any
-	// continuing marks stream 3 as the running continuation, and elsewhere
-	// an answer that another client sent.
 	answered, continuing, elsewhere := false, false, false
 	run.answerElsewhere = func() {
 		mu.Lock()
@@ -171,7 +153,6 @@ func newQuestionServer(t *testing.T, opts questionServerOptions) *questionRun {
 	return run
 }
 
-// sentAnswers decodes the answers of a request body.
 func sentAnswers(t *testing.T, body []byte) []map[string]any {
 	t.Helper()
 	var parsed struct {
@@ -236,7 +217,7 @@ func TestAsk_QuestionsSkipFinishesWithoutFailing(t *testing.T) {
 func TestAsk_JSONEmitsTheQuestionsAndNeverPrompts(t *testing.T) {
 	run := newQuestionServer(t, questionServerOptions{})
 	ios, out, _ := pipedIOS()
-	ios.IsStderrTTY = true // a terminal does not make --json interactive
+	ios.IsStderrTTY = true
 	err := runApprovalAsk(t, ios, "--json")
 	if code := exitCode(err); code != exitcodes.QuestionUnanswered {
 		t.Fatalf("exit code = %d (%v), want %d", code, err, exitcodes.QuestionUnanswered)
@@ -367,7 +348,6 @@ func TestAsk_QuestionPromptEndsWhenAnotherClientAnswers(t *testing.T) {
 	go func() { done <- runApprovalAsk(t, ios) }()
 
 	waitForText(t, errOut, questionPromptText, 1)
-	// The stream has stopped; only the saved session shows the answer.
 	within(t, run.sent)
 	run.answerElsewhere()
 

@@ -15,10 +15,6 @@ import { SvgX } from "@opal/icons";
 import { Content } from "@opal/layouts";
 import { useOpalStrings } from "@opal/strings";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 type TagBaseProps = Omit<
   WithoutStyles<React.HTMLAttributes<HTMLElement>>,
   "title" | "color" | "children" | "onClick"
@@ -91,12 +87,6 @@ function isClickableTag(props: TagProps): props is TagButtonProps {
   return props.onClick !== undefined;
 }
 
-// ---------------------------------------------------------------------------
-// Tag
-// ---------------------------------------------------------------------------
-
-// Attribute on the remove button. Exported so composites (chip fields) can
-// target it for keyboard flows without a fragile string copy.
 const TAG_REMOVE_ATTR = "data-opal-tag-remove";
 
 /**
@@ -148,7 +138,6 @@ function Tag(props: TagProps) {
       />
       {removable && !disabled && (
         <Button
-          // The literal of TAG_REMOVE_ATTR: JSX takes no computed names.
           data-opal-tag-remove=""
           icon={SvgX}
           prominence="internal"
@@ -170,7 +159,6 @@ function Tag(props: TagProps) {
 
   let chip: React.ReactNode;
   if (isClickableTag(props)) {
-    // A popup trigger takes the hover look while open, as Button does.
     const popup = rest["aria-haspopup"];
     const isPopupTrigger =
       popup !== undefined && popup !== false && popup !== "false";
@@ -191,7 +179,6 @@ function Tag(props: TagProps) {
         {content}
       </button>
     );
-    // A toggle (aria-pressed) is a filter chip: it shows its pressed state.
     chip =
       pressed !== undefined ? (
         <Interactive.Stateful
@@ -220,7 +207,6 @@ function Tag(props: TagProps) {
       <Interactive.Stateless
         variant="default"
         prominence="secondary"
-        // A static chip keeps the look without the hover.
         passive={!removable}
       >
         <div
@@ -236,7 +222,6 @@ function Tag(props: TagProps) {
     );
   }
 
-  // A disabled chip dims as a whole; its tooltip says why.
   if (disabled) {
     return (
       <Disabled disabled tooltip={tooltip} tooltipSide="top">

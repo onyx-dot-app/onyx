@@ -22,9 +22,6 @@ export default function EnabledCount({
 }: EnabledCountProps) {
   const t = useTranslations("common");
 
-  // The enabled figure is picked out from the rest of the phrase. It has to
-  // be a tag rather than a separate element, because where the number falls
-  // in the sentence is the translation's business, not this component's.
   function value(chunks: ReactNode) {
     return <Text color="action-selection-05">{richNodes(chunks)}</Text>;
   }

@@ -1,19 +1,5 @@
 import type { ReactNode, SVGProps } from "react";
 
-// ---------------------------------------------------------------------------
-// Size Variants
-//
-// A named scale of size presets (lg → 2xs, plus fit) that map to Tailwind
-// utility classes for height, min-width, and padding.
-//
-// Consumers:
-//   - Interactive.Container  (height + min-width + padding)
-//   - Button                 (icon sizing)
-//   - ContentAction          (padding only)
-// ---------------------------------------------------------------------------
-
-// Base Size Types:
-
 /**
  * Full range of size variants.
  *
@@ -29,12 +15,6 @@ export type SizeVariants =
   | "sm"
   | "xs"
   | "2xs";
-
-// Convenience Size Types:
-//
-// NOTE (@raunakab + @nmgarza5)
-// There are many components throughout the library that need to "extract" very specific sizings from the full gamut that is available.
-// For those components, we've extracted these below "convenience" types.
 
 /**
  * Size variants for container components (excludes "full").
@@ -93,10 +73,6 @@ export type LineHeight = 3 | 4 | 5 | 6 | 7 | 8 | 9 | 12;
  */
 export type ExtremaSizeVariants = Extract<SizeVariants, "fit" | "full">;
 
-// ---------------------------------------------------------------------------
-// Spacing Scale
-// ---------------------------------------------------------------------------
-
 /**
  * A spacing step. `N` is `N / 4` rem, so `4` is `1rem` and `2` is `0.5rem`.
  *
@@ -136,16 +112,8 @@ export type ShadowVariants = "none" | Extract<SizeVariants, "sm" | "md" | "lg">;
  */
 export type OverridableExtremaSizeVariants = ExtremaSizeVariants | Spacing;
 
-// ---------------------------------------------------------------------------
-// Orientation Variants
-// ---------------------------------------------------------------------------
-
 /** Axis orientation — `"horizontal"` or `"vertical"`. */
 export type OrientationVariants = "horizontal" | "vertical";
-
-// ---------------------------------------------------------------------------
-// Border Variants
-// ---------------------------------------------------------------------------
 
 /**
  * Border style variants shared across card-like surfaces.
@@ -172,10 +140,6 @@ export type CardColor =
   | "theme-amber-01"
   | "theme-purple-01";
 
-// ---------------------------------------------------------------------------
-// Status Colors
-// ---------------------------------------------------------------------------
-
 /**
  * Severity / status variants used by alert-style components (e.g. {@link
  * MessageCard}, {@link Card}'s `borderColor`). Each variant maps to a
@@ -189,10 +153,6 @@ export type StatusColor =
   | "pending"
   | "queued"
   | "error";
-
-// ---------------------------------------------------------------------------
-// Icon Props
-// ---------------------------------------------------------------------------
 
 /**
  * Base props for SVG icon components.
@@ -227,10 +187,6 @@ export interface IconProps extends SVGProps<SVGSVGElement> {
 export type WithoutStyles<T> = T extends unknown
   ? Omit<T, "className" | "style">
   : never;
-
-// ---------------------------------------------------------------------------
-// Rich Strings
-// ---------------------------------------------------------------------------
 
 /**
  * A branded string wrapper that signals inline markdown should be parsed.
@@ -269,10 +225,6 @@ export interface RichNodes {
   readonly nodes: ReactNode;
 }
 
-// ---------------------------------------------------------------------------
-// Input Variants
-// ---------------------------------------------------------------------------
-
 /**
  * Visual state variants for text input components.
  *
@@ -288,10 +240,6 @@ export type InputVariants =
   | "error"
   | "disabled"
   | "readOnly";
-
-// ---------------------------------------------------------------------------
-// Currency
-// ---------------------------------------------------------------------------
 
 /**
  * An active ISO 4217 currency code, for `InputCurrency`'s `currency` prop.

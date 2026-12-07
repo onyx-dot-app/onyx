@@ -100,7 +100,6 @@ def search_chunks(
         else None
     )
 
-    # Federated retrieval — use pre-fetched if available, otherwise query DB
     if prefetched_federated_retrieval_infos is not None:
         federated_retrieval_infos = prefetched_federated_retrieval_infos
     else:
@@ -127,16 +126,12 @@ def search_chunks(
         for federated_retrieval_info in federated_retrieval_infos
     ]
 
-    # Don't run normal hybrid search if there are no indexed sources to
-    # search over
     normal_search_enabled = (source_filters is None) or (
         len(set(source_filters) - federated_sources) > 0
     )
 
     if normal_search_enabled:
         if query_request.hybrid_alpha is not None and query_request.hybrid_alpha == 0.0:
-            # Hybrid alpha explicitly set to keyword only —> do pure keyword
-            # search without computing an embedding.
             run_queries.append(
                 (
                     lambda: _keyword_search(query_request, document_index),
@@ -164,19 +159,16 @@ def search_chunks(
     return top_chunks
 
 
-# TODO: This is unused code.
 def inference_sections_from_ids(
     doc_identifiers: list[tuple[str, int]],
     document_index: DocumentIndex,
 ) -> list[InferenceSection]:
-    # Currently only fetches whole docs
     doc_ids_set = {doc_id for doc_id, _ in doc_identifiers}
 
     chunk_requests: list[DocumentSectionRequest] = [
         DocumentSectionRequest(document_id=doc_id) for doc_id in doc_ids_set
     ]
 
-    # No need for ACL here because the doc ids were validated beforehand
     filters = IndexFilters(access_control_list=None)
 
     retrieved_chunks = document_index.id_based_retrieval(
@@ -187,7 +179,6 @@ def inference_sections_from_ids(
     if not retrieved_chunks:
         return []
 
-    # Group chunks by document ID
     chunks_by_doc_id: dict[str, list[InferenceChunk]] = {}
     for chunk in retrieved_chunks:
         chunks_by_doc_id.setdefault(chunk.document_id, []).append(chunk)
@@ -198,9 +189,6 @@ def inference_sections_from_ids(
         if chunks
         and (
             section := inference_section_from_chunks(
-                # The scores will always be 0 because the fetching by id gives back
-                # no search scores. This is not needed though if the user is explicitly
-                # selecting a document.
                 center_chunk=chunks[0],
                 chunks=chunks,
             )

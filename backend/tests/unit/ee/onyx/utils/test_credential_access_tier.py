@@ -24,7 +24,6 @@ def test_only_the_enterprise_tier_logs_credential_access(
     expected_lines: int,
 ) -> None:
     monkeypatch.setattr(tier_module, "get_tier", lambda tenant_id=None: tier)  # noqa: ARG005
-    # Keep the test off the Redis dedup.
     monkeypatch.setattr(credential_audit, "_should_emit", lambda *_args: True)
 
     with caplog.at_level(logging.INFO, logger=AUDIT_LOGGER_NAME):

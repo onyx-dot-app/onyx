@@ -130,7 +130,6 @@ function BreakdownList({
               width="full"
               height="fit"
             >
-              {/* items-baseline has no Section equivalent, kept as a raw div */}
               <div className="flex items-baseline justify-between gap-3">
                 <span className="flex min-w-0 items-center gap-1.5">
                   {Icon && <Icon size={16} className="shrink-0" />}
@@ -219,7 +218,6 @@ function DailySpendStrip({ days }: { days: DailySpend[] }) {
             side="top"
             delayDuration={0}
           >
-            {/* Full-height hit target so quiet days are hoverable too; flex-1 participates in the parent Section's own layout so it stays a raw div. */}
             <div className="flex h-full flex-1 items-end">
               <div
                 className="w-full rounded-t-[2px] bg-theme-blue-05"

@@ -1,6 +1,3 @@
-// Pure tool key/name/completion helpers. Port of web's toolDisplayHelpers (its JSX icon factory is
-// deferred to toolIcons.ts).
-
 import {
   CustomToolStart,
   Packet,
@@ -13,8 +10,6 @@ export function hasToolError(packets: Packet[]): boolean {
   return packets.some((p) => p.obj.type === PacketType.ERROR);
 }
 
-// A group is complete once a parent-level SECTION_END or ERROR arrives. Nested calls end with
-// their own SECTION_END and do not count.
 export function isToolComplete(packets: Packet[]): boolean {
   return packets.some(isGroupEndPacket);
 }
@@ -34,8 +29,6 @@ export function parseToolKey(key: string): {
   };
 }
 
-// Label a custom or MCP tool call by its display name; older servers send only
-// the tool name.
 export function customToolLabel(start: CustomToolStart): string {
   return start.display_name || start.tool_name;
 }
@@ -46,8 +39,6 @@ export function getToolName(packets: Packet[]): string {
 
   switch (firstPacket.obj.type) {
     case PacketType.SEARCH_TOOL_START: {
-      // internet-vs-internal comes off the start packet; the full search-state reducer lands with
-      // the search phase.
       const isInternetSearch =
         (firstPacket.obj as SearchToolStart).is_internet_search ?? false;
       return isInternetSearch ? "Web Search" : "Internal Search";

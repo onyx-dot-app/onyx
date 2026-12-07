@@ -46,7 +46,6 @@ def build_storage_file_document(
     when the file yields nothing to index. Raises on extraction and file-store
     errors, so the caller decides how a failed file is reported.
     """
-    # Callers pass no content type, so the extension decides.
     mime_type = guess_mime_type(file_name)
     size_bytes = len(file_bytes)
 
@@ -113,7 +112,6 @@ def build_storage_file_document(
     )
     onyx_metadata, custom_tags = process_onyx_metadata(extraction_result.metadata)
     if onyx_metadata.link:
-        # Embedded images were stored before the metadata named the link.
         link = onyx_metadata.link
         sections = [section.model_copy(update={"link": link}) for section in sections]
     if text := extraction_result.text_content.strip():

@@ -107,8 +107,6 @@ export async function connectEmbeddingProvider({
     dimension = result.dimension;
   }
 
-  // A null input preserves the stored key, except when switching to Workload
-  // Identity, which explicitly clears the credential.
   const body = {
     provider_type: providerType,
     api_url: apiUrl,
@@ -198,7 +196,6 @@ export async function resumePausedPort(
     try {
       detail = ((await response.json()) as { detail?: string }).detail;
     } catch (e) {
-      // non-JSON error body (e.g. a 502 HTML page): log so the failure is traceable
       console.error(`resumePausedPort failed (${response.status}):`, e);
     }
     throw new Error(detail ?? "Failed to resume the paused unit.");
@@ -212,8 +209,6 @@ interface SetNewSearchSettingsArgs {
   enableContextualRag: boolean;
   contextualRagModelConfigurationId: number | null;
   vectorQuantization: VectorQuantization;
-  // The server recomputes this set itself and rejects the reindex if its own set contains
-  // a cc_pair the admin never acknowledged.
   acknowledgedWontPortCcPairIds: number[];
 }
 
@@ -226,11 +221,6 @@ export async function setNewSearchSettings({
   vectorQuantization,
   acknowledgedWontPortCcPairIds,
 }: SetNewSearchSettingsArgs): Promise<Response> {
-  // The backend's EmbeddingProvider enum only contains cloud providers
-  // (openai/cohere/voyage/google/litellm/azure/bifrost/openai_compatible).
-  // Self-hosted models live under the frontend's EmbeddingProviderName for UI
-  // grouping (icon, docs link), but the backend expects provider_type=null
-  // for them.
   const providerType = isCloudBased(providerName) ? providerName : null;
 
   return await fetch("/api/search-settings/set-new-search-settings", {

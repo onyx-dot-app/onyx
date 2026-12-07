@@ -1,6 +1,3 @@
-// Renders opal logos and icons to standalone SVG files, e.g. for the docs site.
-// Usage: bun lib/opal/scripts/export-svgs.tsx <map.json> <outRoot> [--check]
-// Run from web/ after `bun lib/opal/scripts/bundle-css.mjs` (theme vars come from dist/root.css).
 import { createElement, type ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
@@ -47,7 +44,6 @@ function makeResolver(theme: "light" | "dark"): (v: string) => string {
   return resolveVar;
 }
 
-// Turns Tailwind fill/stroke classes and CSS vars into plain SVG attributes.
 function toStandalone(
   svg: string,
   entry: Entry,
@@ -82,7 +78,6 @@ async function render(src: string, size: number): Promise<string> {
   return renderToStaticMarkup(createElement(mod.default, { size }));
 }
 
-// Places several SVGs side by side in one SVG of the given height.
 function compose(parts: string[], height: number, gap: number): string {
   let x = 0;
   const inner = parts.map((svg) => {

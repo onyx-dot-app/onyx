@@ -70,7 +70,6 @@ class ConnectorMapping(BaseModel):
     config_class: type[ConnectorConfig]
 
 
-# Mapping of DocumentSource to connector details for lazy loading
 CONNECTOR_CLASS_MAP: dict[DocumentSource, ConnectorMapping] = {
     DocumentSource.WEB: ConnectorMapping(
         module_path="onyx.connectors.web.connector",
@@ -369,7 +368,6 @@ CONNECTOR_CLASS_MAP: dict[DocumentSource, ConnectorMapping] = {
     ),
 }
 
-# A test fixture, registered only in test mode.
 if INTEGRATION_TESTS_MODE:
     CONNECTOR_CLASS_MAP[DocumentSource.MOCK_CONNECTOR] = ConnectorMapping(
         module_path="onyx.connectors.mock_connector.connector",

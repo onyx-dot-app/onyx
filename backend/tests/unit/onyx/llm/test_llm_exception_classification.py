@@ -62,7 +62,6 @@ def test_413_status_code_classified_as_request_too_large() -> None:
     assert is_retryable is False
     assert "413" in msg
     assert "client_max_body_size" in msg
-    # Raw nginx HTML should not be surfaced to the user.
     assert "<html>" not in msg
 
 
@@ -74,7 +73,6 @@ def test_413_in_message_classified_when_status_code_absent() -> None:
         llm_provider="bifrost",
         model="m",
     )
-    # status_code 500 won't match the numeric branch, but the body text will.
     _, code, _ = litellm_exception_to_error_msg(exc, None)
     assert code == "REQUEST_TOO_LARGE"
 

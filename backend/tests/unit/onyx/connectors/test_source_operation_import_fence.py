@@ -34,7 +34,6 @@ def test_sdk_imports_stay_inside_the_gateway(
     gateway_class: type[SourceOperations],
 ) -> None:
     """Verifies the source SDK is imported only from the gateway file."""
-    # Under test.
     gateway_file, directories = gateway_fence_paths(gateway_class)
     violations = find_import_fence_violations(
         directories,
@@ -42,7 +41,6 @@ def test_sdk_imports_stay_inside_the_gateway(
         allowed_file=gateway_file,
     )
 
-    # Postcondition.
     assert not violations, (
         f"{gateway_class.source.value} imports its SDK outside the gateway: "
         f"{violations}. Route the calls through source operations."

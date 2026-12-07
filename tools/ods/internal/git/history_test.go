@@ -123,8 +123,6 @@ func TestFirstParentRevList_followsFirstParentsNewestFirst(t *testing.T) {
 // merge-base still fails there because HEAD is a shallow boundary.
 func TestFetchCommitWithDepth_inAShallowClone(t *testing.T) {
 	origin, work := gittest.InitOriginAndWork(t)
-	// Fetching a commit that is not a branch tip needs the server's consent.
-	// GitHub allows it; a bare local origin does not by default.
 	gittest.Git(t, origin, "config", "uploadpack.allowAnySHA1InWant", "true")
 
 	shas := []string{}
@@ -134,7 +132,6 @@ func TestFetchCommitWithDepth_inAShallowClone(t *testing.T) {
 	gittest.PublishMain(t, work)
 
 	shallow := filepath.Join(t.TempDir(), "shallow")
-	// Depth flags are ignored for plain local-path clones, hence file://.
 	gittest.Git(t, t.TempDir(), "clone", "--quiet", "--depth", "1", "file://"+origin, shallow)
 	t.Chdir(shallow)
 
@@ -177,7 +174,6 @@ func TestFetchCommitWithDepth_inAShallowClone(t *testing.T) {
 		t.Fatal("FetchCommitWithDepth with depth 0 succeeded, want an error")
 	}
 
-	// A remote-tracking name is fetched as the branch behind it.
 	tip, err := FetchCommitWithDepth("origin/main", 1)
 	if err != nil {
 		t.Fatalf("FetchCommitWithDepth(origin/main) failed: %v", err)

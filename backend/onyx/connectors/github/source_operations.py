@@ -66,7 +66,6 @@ _R = TypeVar("_R")
 
 GITHUB_ACCESS_TOKEN_KEY = "github_access_token"
 
-# The largest page GitHub allows.
 _PER_PAGE = 100
 _RATE_LIMITED_STATUS = 429
 _FINE_GRAINED_TOKEN_PREFIX = "github_pat_"
@@ -90,8 +89,6 @@ class BoundedGithubRetry(GithubRetry):
 
     def increment(self, *args: Any, **kwargs: Any) -> Retry:
         retry = super().increment(*args, **kwargs)
-        # GithubRetry replaces get_backoff_time with a wait until the rate
-        # limit resets.
         backoff = bound_server_wait(retry.get_backoff_time(), "github")
         retry.get_backoff_time = lambda: backoff  # ty: ignore[invalid-assignment]
         return retry
@@ -295,7 +292,6 @@ def _listing_params(state: str) -> dict[str, Any]:
 class GitHubSourceOperations(SourceOperations):
     source = DocumentSource.GITHUB
     sdk_modules = ("github",)
-    # The gateway reads only the credential.
     config_keys = frozenset()
 
     def _thread_clients(self) -> threading.local:
@@ -329,8 +325,6 @@ class GitHubSourceOperations(SourceOperations):
             **kwargs,
         )
         if normalize_github_base_url(credentials.get("github_base_url")) is not None:
-            # A credential names this server, so every request uses the
-            # connector SSRF guard. The requester keeps this one connection.
             connector_http_session(
                 client.requester._Requester__createConnection().session  # ty: ignore[unresolved-attribute]
             )

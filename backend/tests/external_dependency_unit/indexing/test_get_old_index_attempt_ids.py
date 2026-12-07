@@ -41,7 +41,6 @@ def cc_pair(
     try:
         yield pair
     finally:
-        # index_attempt has no ON DELETE CASCADE from cc_pair; drop first.
         db_session.query(IndexAttempt).filter(
             IndexAttempt.connector_credential_pair_id == pair.id
         ).delete(synchronize_session="fetch")
@@ -64,7 +63,6 @@ def _make_attempt(
     )
     db_session.add(attempt)
     db_session.flush()
-    # server_default=func.now() fires on INSERT; override to the target time.
     db_session.execute(
         update(IndexAttempt)
         .where(IndexAttempt.id == attempt.id)
@@ -118,9 +116,6 @@ class TestWindowQuery:
         db_session: Session,
         cc_pair: ConnectorCredentialPair,
     ) -> None:
-        # Fewer rows than NUM_RECENT_INDEX_ATTEMPTS_TO_KEEP: even if every one
-        # of them is past the retention window, none are eligible because the
-        # rank filter (rank > keep_count) excludes them all.
         old_days = NUM_DAYS_TO_KEEP_INDEX_ATTEMPTS + 5
         for _ in range(5):
             _make_attempt(db_session, cc_pair.id, days_old=old_days)

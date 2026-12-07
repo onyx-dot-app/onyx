@@ -1,7 +1,7 @@
 import asyncio
 import uuid
 
-import aiohttp  # Async HTTP client
+import aiohttp
 import httpx
 import requests
 from fastapi import Request
@@ -102,7 +102,6 @@ from shared_configs.enums import EmbeddingProvider
 
 logger = setup_logger()
 
-# Matches billing.py. Without it a hung control plane pins the caller forever.
 _CONTROL_PLANE_TIMEOUT_S = 30
 
 
@@ -125,7 +124,6 @@ async def get_or_provision_tenant(
     On the playground `start_new_team` says the person chose to start a new team
     although a team from their domain has a running trial.
     """
-    # Early return for non-multi-tenant mode
     if not MULTI_TENANT:
         return POSTGRES_DEFAULT_SCHEMA
 
@@ -136,18 +134,13 @@ async def get_or_provision_tenant(
     if tenant_id:
         return tenant_id
 
-    # Before the try below: a refusal must reach the person, not become a 500.
     if IS_PLAYGROUND:
         await check_playground_sign_up(email, start_new_team)
 
     try:
-        # Try to get a pre-provisioned tenant
         tenant_id = await get_available_tenant()
 
         if tenant_id:
-            # Run migrations to ensure the pre-provisioned tenant schema is current.
-            # Pool tenants may have been created before a new migration was deployed.
-            # Capture as a non-optional local so type-checking can type the lambda correctly.
             _tenant_id: str = tenant_id
             loop = asyncio.get_running_loop()
             try:
@@ -155,8 +148,6 @@ async def get_or_provision_tenant(
                     None, lambda: run_alembic_migrations(_tenant_id)
                 )
             except Exception:
-                # The tenant was already dequeued from the pool — roll it back so
-                # it doesn't end up orphaned (schema exists, but not assigned to anyone).
                 logger.exception(
                     "Migration failed for pre-provisioned tenant %s; rolling back",
                     _tenant_id,
@@ -168,23 +159,19 @@ async def get_or_provision_tenant(
                         "Failed to rollback orphaned tenant %s", _tenant_id
                     )
                 raise
-            # If we have a pre-provisioned tenant, assign it to the user
             await assign_tenant_to_user(tenant_id, email, referral_source)
             logger.info(
                 "Assigned pre-provisioned tenant %s to user %s", tenant_id, email
             )
         else:
-            # If no pre-provisioned tenant is available, create a new one on-demand
             tenant_id = await create_tenant(email, referral_source)
 
-        # Notify control plane if we have created / assigned a new tenant
         if not DEV_MODE:
             await notify_control_plane(tenant_id, email, referral_source)
 
         return tenant_id
 
     except Exception as e:
-        # If we've encountered an error, log and raise an exception
         error_msg = "Failed to provision tenant"
         logger.error(error_msg, exc_info=e)
         raise OnyxError(
@@ -193,16 +180,12 @@ async def get_or_provision_tenant(
         )
 
 
-# The web shows a page for each code: contact sales, or join-or-new.
 PLAYGROUND_REFUSAL_CODES = {
     SignUpDomainState.EMAIL_USED: "PLAYGROUND_EMAIL_USED",
     SignUpDomainState.LIMIT_REACHED: "PLAYGROUND_LIMIT_REACHED",
     SignUpDomainState.ACTIVE_TENANT: "PLAYGROUND_ACTIVE_TENANT",
 }
-# The control plane did not answer, so the rules could not run.
 PLAYGROUND_CHECK_FAILED_CODE = "PLAYGROUND_CHECK_FAILED"
-# Not a work address: the web asks for one. Decided here, without the
-# control plane, since it depends on the address alone.
 PLAYGROUND_FREE_MAIL_CODE = "PLAYGROUND_FREE_MAIL"
 
 
@@ -281,12 +264,10 @@ async def create_tenant(
     logger.info("Creating new tenant %s for user %s", tenant_id, email)
 
     try:
-        # Provision tenant on data plane
         await provision_tenant(tenant_id, email)
 
     except Exception as e:
         logger.exception("Tenant provisioning failed: %s", str(e))
-        # Attempt to rollback the tenant provisioning
         try:
             await rollback_tenant_provisioning(tenant_id)
         except Exception:
@@ -311,19 +292,15 @@ async def provision_tenant(tenant_id: str, email: str) -> None:
     )
 
     try:
-        # Before schema creation: every step below routes via the catalog.
         record_tenant_placement(tenant_id, shard_name)
 
-        # Create the schema for the tenant
         if not create_schema_if_not_exists(tenant_id):
             logger.debug("Created schema for tenant %s", tenant_id)
         else:
             logger.debug("Schema already exists for tenant %s", tenant_id)
 
-        # Set up the tenant with all necessary configurations
         await setup_tenant(tenant_id)
 
-        # Assign the tenant to the user
         await assign_tenant_to_user(tenant_id, email)
 
     except Exception as e:
@@ -367,10 +344,8 @@ async def rollback_tenant_provisioning(tenant_id: str) -> None:
     """
     logger.info("Rolling back tenant provisioning for tenant_id: %s", tenant_id)
 
-    # Track if any part of the rollback fails
     rollback_errors = []
 
-    # 1. Try to drop the tenant's schema
     schema_dropped = False
     try:
         drop_schema(tenant_id)
@@ -381,7 +356,6 @@ async def rollback_tenant_provisioning(tenant_id: str) -> None:
         logger.error(error_msg)
         rollback_errors.append(error_msg)
 
-    # 2. Try to remove tenant mapping
     try:
         with get_session_with_shared_schema() as db_session:
             db_session.begin()
@@ -399,7 +373,6 @@ async def rollback_tenant_provisioning(tenant_id: str) -> None:
         logger.error(error_msg)
         rollback_errors.append(error_msg)
 
-    # 3. If this tenant was in the available tenants table, remove it
     try:
         with get_session_with_shared_schema() as db_session:
             db_session.begin()
@@ -420,9 +393,6 @@ async def rollback_tenant_provisioning(tenant_id: str) -> None:
         logger.error(error_msg)
         rollback_errors.append(error_msg)
 
-    # 4. Drop the shard mapping — last, and only if the schema is actually gone.
-    # The mapping is the only route to that schema, so clearing it after a failed
-    # drop strands it on a shard nothing can resolve.
     if schema_dropped:
         try:
             clear_tenant_placement(tenant_id)
@@ -440,7 +410,6 @@ async def rollback_tenant_provisioning(tenant_id: str) -> None:
             tenant_id,
         )
 
-    # Log summary of rollback operation
     if rollback_errors:
         logger.error("Tenant rollback completed with %s errors", len(rollback_errors))
     else:
@@ -464,7 +433,6 @@ def _build_model_configuration_upsert_requests(
     return [
         ModelConfigurationUpsertRequest(
             name=model_configuration.name,
-            # The playground shows only the models its price rule offers.
             is_visible=(
                 is_offered_on_playground(
                     provider_name, model_configuration.name, recommendations
@@ -525,7 +493,6 @@ def _default_model_name(
 
 def configure_default_api_keys(db_session: Session) -> None:
     """Configure default LLM providers using recommended-models.json for model selection."""
-    # Load recommendations from JSON config
     recommendations = get_recommendations()
 
     has_set_default_provider = False
@@ -559,7 +526,6 @@ def configure_default_api_keys(db_session: Session) -> None:
         except Exception as e:
             logger.error("Failed to configure %s provider: %s", request.provider, e)
 
-    # Configure OpenAI provider
     if OPENAI_DEFAULT_API_KEY and AUTO_PROVISION_DEFAULT_LLM_PROVIDERS:
         default_model_name = _default_model_name(
             OPENAI_PROVIDER_NAME, recommendations, DEFAULT_OPENAI_MODEL
@@ -577,8 +543,6 @@ def configure_default_api_keys(db_session: Session) -> None:
         )
         _upsert(openai_provider, default_model_name)
 
-        # The voice models go on a voice row of their own. Its first save
-        # makes them the tenant's speech defaults.
         voice_models = _build_voice_model_upsert_requests(
             OPENAI_PROVIDER_NAME, recommendations
         )
@@ -595,7 +559,6 @@ def configure_default_api_keys(db_session: Session) -> None:
                 None,
             )
 
-        # Create default image generation config using the OpenAI API key
         try:
             create_default_image_gen_config_from_api_key(
                 db_session, OPENAI_DEFAULT_API_KEY
@@ -608,7 +571,6 @@ def configure_default_api_keys(db_session: Session) -> None:
             "(OPENAI_DEFAULT_API_KEY unset or AUTO_PROVISION_DEFAULT_LLM_PROVIDERS=false)"
         )
 
-    # Configure Anthropic provider
     if ANTHROPIC_DEFAULT_API_KEY and AUTO_PROVISION_DEFAULT_LLM_PROVIDERS:
         default_model_name = _default_model_name(
             ANTHROPIC_PROVIDER_NAME, recommendations, "claude-sonnet-5"
@@ -631,14 +593,11 @@ def configure_default_api_keys(db_session: Session) -> None:
             "(ANTHROPIC_DEFAULT_API_KEY unset or AUTO_PROVISION_DEFAULT_LLM_PROVIDERS=false)"
         )
 
-    # Configure Vertex AI provider. Its credentials, not an API key, mark it
-    # as Onyx's on the playground (usage_limits.is_onyx_managed_provider).
     if VERTEXAI_DEFAULT_CREDENTIALS:
         default_model_name = _default_model_name(
             VERTEXAI_PROVIDER_NAME, recommendations, "gemini-2.5-pro"
         )
 
-        # Vertex AI uses custom_config for credentials and location
         custom_config = {
             VERTEX_CREDENTIALS_FILE_KWARG: VERTEXAI_DEFAULT_CREDENTIALS,
             VERTEX_LOCATION_KWARG: VERTEXAI_DEFAULT_LOCATION,
@@ -661,14 +620,11 @@ def configure_default_api_keys(db_session: Session) -> None:
             "(VERTEXAI_DEFAULT_CREDENTIALS unset)"
         )
 
-    # Configure OpenRouter provider
     if OPENROUTER_DEFAULT_API_KEY and AUTO_PROVISION_DEFAULT_LLM_PROVIDERS:
         default_model_name = _default_model_name(
             OPENROUTER_PROVIDER_NAME, recommendations, "z-ai/glm-4.7"
         )
 
-        # For OpenRouter, we use the visible models from recommendations as model_configurations
-        # since OpenRouter models are dynamic (fetched from their API)
         visible_models = recommendations.get_visible_models(OPENROUTER_PROVIDER_NAME)
         model_configurations = [
             ModelConfigurationUpsertRequest(
@@ -701,7 +657,6 @@ def configure_default_api_keys(db_session: Session) -> None:
             "(OPENROUTER_DEFAULT_API_KEY unset or AUTO_PROVISION_DEFAULT_LLM_PROVIDERS=false)"
         )
 
-    # Configure Cohere embedding provider
     if COHERE_DEFAULT_API_KEY:
         cloud_embedding_provider = CloudEmbeddingProviderCreationRequest(
             provider_type=EmbeddingProvider.COHERE,
@@ -717,12 +672,8 @@ def configure_default_api_keys(db_session: Session) -> None:
             current_search_settings = get_secondary_search_settings(db_session)
 
             if current_search_settings:
-                current_search_settings.model_name = (
-                    "embed-english-v3.0"  # Cohere's latest model as of now
-                )
-                current_search_settings.model_dim = (
-                    1024  # Cohere's embed-english-v3.0 dimension
-                )
+                current_search_settings.model_name = "embed-english-v3.0"
+                current_search_settings.model_dim = 1024
                 current_search_settings.provider_type = EmbeddingProvider.COHERE
                 current_search_settings.index_name = (
                     "danswer_chunk_cohere_embed_english_v3_0"
@@ -752,10 +703,8 @@ async def submit_to_hubspot(
         logger.info("HUBSPOT_TRACKING_URL not set, skipping HubSpot submission")
         return
 
-    # HubSpot tracking cookie
     hubspot_cookie = request.cookies.get("hubspotutk")
 
-    # IP address
     ip_address = request.client.host if request.client else None
 
     data = {
@@ -859,12 +808,10 @@ async def get_available_tenant() -> str | None:
         try:
             db_session.begin()
 
-            # Get the oldest available tenant with FOR UPDATE lock to prevent race conditions
             available_tenant = lock_oldest_available_tenant(db_session)
 
             if available_tenant:
                 tenant_id = available_tenant.tenant_id
-                # Remove the tenant from the available tenants table
                 delete_available_tenant__no_commit(db_session, available_tenant)
                 db_session.commit()
                 logger.info("Using pre-provisioned tenant %s", tenant_id)
@@ -887,16 +834,12 @@ async def setup_tenant(tenant_id: str) -> None:
     try:
         token = CURRENT_TENANT_ID_CONTEXTVAR.set(tenant_id)
 
-        # Both paths block on Postgres, so they run off the event loop.
         loop = asyncio.get_event_loop()
         await loop.run_in_executor(None, lambda: build_tenant_schema(tenant_id))
 
-        # Configure the tenant with default settings
         with get_session_with_tenant(tenant_id=tenant_id) as db_session:
-            # Configure default API keys
             configure_default_api_keys(db_session)
 
-            # Set up Onyx with appropriate settings
             current_search_settings = get_first_search_settings_by_status(
                 db_session, IndexModelStatus.FUTURE
             )
@@ -924,7 +867,6 @@ async def assign_tenant_to_user(
     Uses transaction handling to ensure atomicity and includes retry logic
     for control plane notifications.
     """
-    # First, add the user to the tenant in a transaction
 
     try:
         add_users_to_tenant([email], tenant_id)

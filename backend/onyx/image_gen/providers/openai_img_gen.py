@@ -55,7 +55,6 @@ class OpenAIImageGenerationProvider(ImageGenerationProvider):
 
     @property
     def max_reference_images(self) -> int:
-        # GPT image models support up to 16 input images for edits.
         return 16
 
     def _normalize_model_name(self, model: str) -> str:
@@ -79,8 +78,6 @@ class OpenAIImageGenerationProvider(ImageGenerationProvider):
         **kwargs: Any,
     ) -> ImageGenerationResponse:
         normalized_model = self._normalize_model_name(model)
-        # Explicitly prefix with `openai/` so LiteLLM routes correctly even
-        # for models not yet in its built-in registry (e.g. new gpt-image-* releases).
         litellm_model = f"openai/{normalized_model}"
 
         if reference_images:

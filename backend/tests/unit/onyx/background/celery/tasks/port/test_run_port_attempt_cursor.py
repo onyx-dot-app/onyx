@@ -28,7 +28,7 @@ def _make_attempt() -> MagicMock:
     attempt.up_to_doc_id = None
     attempt.docs_ported = 0
     attempt.cc_pair_id = 123
-    attempt.port_user_id = None  # connector scope (a bare MagicMock would read truthy)
+    attempt.port_user_id = None
     attempt.search_settings_id = 2
     return attempt
 
@@ -51,14 +51,13 @@ def _patched(copy_result: tuple[int, bool], attempt: MagicMock) -> Any:
         ),
         "get_current_search_settings": MagicMock(return_value=MagicMock()),
         "get_secondary_search_settings": MagicMock(return_value=None),
-        # Startup target-validation guard: the attempt's settings is still the port target.
         "port_target_settings_id": MagicMock(return_value=attempt.search_settings_id),
         "mark_port_in_progress": MagicMock(return_value=True),
         "request_port_cancel": MagicMock(),
         "PortCopier": MagicMock(return_value=copier),
         "get_connector_credential_pair_from_id": MagicMock(return_value=cc_pair),
         "get_document_ids_for_cc_pair_batch": MagicMock(
-            side_effect=[["d1", "d2", "d3"], []]  # one batch, then exhausted
+            side_effect=[["d1", "d2", "d3"], []]
         ),
         "commit_port_cursor": MagicMock(),
         "mark_port_terminal": MagicMock(),
@@ -67,8 +66,6 @@ def _patched(copy_result: tuple[int, bool], attempt: MagicMock) -> Any:
 
 
 def test_cursor_not_advanced_when_batch_aborts() -> None:
-    # Watchdog FAILs the attempt mid-copy: copier reports aborted=True and the row
-    # flips terminal, so the next iteration stops.
     attempt = _make_attempt()
     patches = _patched((1, True), attempt)
 
@@ -86,7 +83,6 @@ def test_cursor_not_advanced_when_batch_aborts() -> None:
 
 
 def test_cursor_advanced_when_batch_completes() -> None:
-    # Positive control: a fully-ported batch advances the cursor to its last id.
     attempt = _make_attempt()
     patches = _patched((5, False), attempt)
 
@@ -102,14 +98,12 @@ def test_cursor_advanced_when_batch_completes() -> None:
 
 
 def test_copy_batch_bails_between_retries_on_abort() -> None:
-    # A cancel landing mid-batch stops retries: _copy_batch_with_retry returns aborted
-    # instead of exhausting all 5 attempts (each stacked on the embed/model-server timeout).
     calls = {"n": 0}
     aborted = {"v": False}
 
     def copy(*_: Any, **__: Any) -> tuple[int, bool]:
         calls["n"] += 1
-        aborted["v"] = True  # a cancel arrives during this attempt
+        aborted["v"] = True
         raise RuntimeError("boom")
 
     copier = MagicMock()
@@ -119,12 +113,10 @@ def test_copy_batch_bails_between_retries_on_abort() -> None:
         copier, ["d1"], MagicMock(), should_abort=lambda: aborted["v"]
     )
     assert result == (0, True)
-    assert calls["n"] == 1  # bailed after the first failure; did not retry
+    assert calls["n"] == 1
 
 
 def test_cancels_when_no_longer_port_target() -> None:
-    # Goes through request_port_cancel rather than terminalizing: the attempt isn't claimed
-    # yet, so an IN_PROGRESS row belongs to another worker still writing.
     attempt = _make_attempt()
     patches = _patched((5, False), attempt)
     patches["port_target_settings_id"] = MagicMock(

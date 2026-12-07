@@ -59,7 +59,6 @@ def test_the_status_line_stays_bounded_for_any_file_count(
     try:
         assert sandbox.setting_up.wait(5)
 
-        # Before the copy takes the files in, every file counts as copying.
         line = copies.status.line()
         assert line == (
             f"[files] Copying: {', '.join(names[:5])}, and {files - 5:,} more."
@@ -87,7 +86,6 @@ def test_a_change_that_renders_the_same_line_gives_no_line() -> None:
     names = [f"attachments/{i}.csv" for i in range(7)]
     status = CopyStatus(names)
     assert status.line() == (f"[files] Copying: {', '.join(names[:5])}, and 2 more.")
-    # A state set again renders the same line.
     status.update([(names[6], CopyState.COPYING, None)])
     assert status.line() is None
     status.update([(names[0], CopyState.FAILED, "the sandbox did not start")])

@@ -25,8 +25,6 @@ def _make_engine() -> Engine:
 
 
 def _make_async_engine() -> AsyncEngine:
-    # aiosqlite is not a dependency; a spec'd mock over a real sync engine
-    # exercises the same AsyncEngine-resolution path in the collector.
     engine = MagicMock(spec=AsyncEngine)
     engine.sync_engine = _make_engine()
     return engine
@@ -47,15 +45,12 @@ def clean_metrics_state(
     monkeypatch.setattr(pool_metrics, "_collector", pool_metrics.PoolStateCollector())
     monkeypatch.setattr(pool_metrics, "_registered_engines", {})
     monkeypatch.setattr(pool_metrics, "_collector_registered", False)
-    # The hooks are stable singletons imported by value elsewhere; isolate by
-    # clearing their subscriber lists, never by replacing the objects.
     monkeypatch.setattr(shard_registry.shard_engine_hooks, "_callbacks", [])
     monkeypatch.setattr(async_sql_engine.async_engine_hooks, "_callbacks", [])
     # Empty engine registries so earlier tests' engines cannot replay into the
     # exact label-set assertions below.
     monkeypatch.setattr(shard_registry.ShardRegistry, "_engines", {})
     monkeypatch.setattr(async_sql_engine, "_ASYNC_ENGINES", {})
-    # setup() registers the collector with the global REGISTRY; undo after.
     yield
     try:
         pool_metrics.REGISTRY.unregister(pool_metrics._collector)

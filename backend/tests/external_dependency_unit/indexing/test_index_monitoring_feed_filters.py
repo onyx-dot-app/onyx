@@ -32,7 +32,6 @@ from tests.external_dependency_unit.indexing.run_feed_records import (
     run_mark,
 )
 
-# The perm sync kinds come from the EE-only sync_params helpers.
 pytestmark = pytest.mark.usefixtures("enable_ee")
 
 _T0 = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -137,7 +136,6 @@ def test_fleet_feed_lists_and_counts_only_the_named_pairs(
     assert narrowed.status_counts[CCPairRunStatusGroup.FAILED] == 2
     assert narrowed.status_counts[CCPairRunStatusGroup.SUCCEEDED] == 0
 
-    # No pair filter means every readable pair.
     everything = _fleet(db_session, admin, mark)
     assert everything.total_items == 4
 
@@ -238,7 +236,6 @@ def test_fleet_resolve_and_count_ignore_a_named_pair_the_caller_cannot_read(
     own_run = _index_attempt(db_session, operated, 0, IndexingStatus.FAILED, mark)
     hidden_run = _index_attempt(db_session, hidden, 1, IndexingStatus.FAILED, mark)
 
-    # An empty intersection resolves nothing, not every operated pair.
     response = resolve_indexing_runs(
         request=CCPairRunsResolveMatchingRequest(
             q=mark,

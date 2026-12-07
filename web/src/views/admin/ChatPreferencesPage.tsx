@@ -90,7 +90,6 @@ function NumericLimitField({
   };
 
   const handleBlur = () => {
-    // The restore button triggers a blur — skip since handleRestore already saved.
     if (restoringRef.current) {
       restoringRef.current = false;
       return;
@@ -99,10 +98,8 @@ function NumericLimitField({
     const parsed = parseInt(value, 10);
     const isValid = !isNaN(parsed) && (allowZero ? parsed >= 0 : parsed > 0);
 
-    // Revert invalid input (empty, NaN, negative).
     if (!isValid) {
       if (allowZero) {
-        // Empty/invalid means "no limit" — persist 0 and clear the field.
         setValue("");
         void saveSettings({ [name]: 0 });
         savedValue.current = "";
@@ -112,13 +109,10 @@ function NumericLimitField({
       return;
     }
 
-    // Block save when the value exceeds the hard ceiling.
     if (maxValue !== undefined && parsed > maxValue) {
       return;
     }
 
-    // For allowZero fields, 0 means "no limit" — clear the display
-    // so the "No limit" placeholder is visible, but still persist 0.
     if (allowZero && parsed === 0) {
       setValue("");
       if (savedValue.current !== "") {
@@ -130,12 +124,10 @@ function NumericLimitField({
 
     const normalizedDisplay = String(parsed);
 
-    // Update the display to the canonical form (e.g. strip leading zeros).
     if (value !== normalizedDisplay) {
       setValue(normalizedDisplay);
     }
 
-    // Persist only when the value actually changed.
     if (normalizedDisplay !== savedValue.current) {
       void saveSettings({ [name]: parsed });
       savedValue.current = normalizedDisplay;
@@ -201,7 +193,6 @@ function FileSizeLimitFields({
           subDescription={
             maxAllowedUploadSizeMb
               ? t("fileLimits.size.maxDescription", {
-                  // String, not number, so ICU does not add digit grouping.
                   max: String(maxAllowedUploadSizeMb),
                 })
               : undefined
@@ -244,10 +235,8 @@ export default function ChatPreferencesPage() {
   const navigation = useNavigation();
   const settings = useSettings();
   const s = settings;
-  // Search Mode toggle is Business+.
   const businessTier = useTierAtLeast(Tier.BUSINESS);
 
-  // Local state for text fields (save-on-blur)
   const [companyName, setCompanyName] = useState(s.company_name ?? "");
   const [companyDescription, setCompanyDescription] = useState(
     s.company_description ?? ""
@@ -255,8 +244,6 @@ export default function ChatPreferencesPage() {
   const savedCompanyName = useRef(companyName);
   const savedCompanyDescription = useRef(companyDescription);
 
-  // Re-sync local state when settings change externally (e.g. another admin),
-  // but only when there's no in-progress edit (local matches last-saved value).
   useEffect(() => {
     const incoming = s.company_name ?? "";
     if (companyName === savedCompanyName.current && incoming !== companyName) {
@@ -276,7 +263,6 @@ export default function ChatPreferencesPage() {
     }
   }, [s.company_description]);
 
-  // Tools availability
   const { tools: availableTools } = useAvailableTools();
   const { vectorDbEnabled } = settings;
 
@@ -293,11 +279,9 @@ export default function ChatPreferencesPage() {
     (t) => t.in_code_tool_id === OPEN_URL_TOOL_ID
   );
 
-  // Connectors
   const { ccPairs } = useCCPairs();
   const uniqueSources = Array.from(new Set(ccPairs.map((p) => p.source)));
 
-  // Default agent configuration (system prompt)
   const {
     data: defaultAgentConfig,
     mutate: mutateDefaultAgent,
@@ -316,13 +300,10 @@ export default function ChatPreferencesPage() {
     void toggleTools([toolDbId], enabled);
   };
 
-  // System prompt modal state
   const [systemPromptModalOpen, setSystemPromptModalOpen] = useState(false);
 
   const saveSettings = useCallback(
     async (updates: Partial<Settings>) => {
-      // Only the changed fields: the server keeps the rest, so overlapping
-      // saves do not write back each other's old values
       try {
         const response = await fetch("/api/admin/settings", {
           method: "PATCH",
@@ -356,7 +337,6 @@ export default function ChatPreferencesPage() {
         />
 
         <SettingsLayouts.Body>
-          {/* Chat */}
           <Card border="solid" rounding={4}>
             <Section alignItems="stretch">
               <InputHorizontal
@@ -420,8 +400,6 @@ export default function ChatPreferencesPage() {
                   }}
                 />
               </InputHorizontal>
-              {/* Below Business, or with no connectors, the row stays as is;
-              only its switch is locked. */}
               <InputHorizontal
                 title={t("searchMode.title")}
                 tag={!businessTier ? plans[Tier.BUSINESS].tag : betaTag}
@@ -458,7 +436,6 @@ export default function ChatPreferencesPage() {
 
           <Divider paddingParallel={0} paddingPerpendicular={0} />
 
-          {/* Team context */}
           <Section gap={4}>
             <InputVertical
               title={t("teamName.title")}
@@ -524,7 +501,6 @@ export default function ChatPreferencesPage() {
           <Disabled disabled={s.disable_default_assistant ?? false}>
             <div>
               <Section gap={6}>
-                {/* Connectors */}
                 <Section gap={3}>
                   <Section
                     flexDirection="row"
@@ -582,7 +558,6 @@ export default function ChatPreferencesPage() {
                   )}
                 </Section>
 
-                {/* Actions & Tools */}
                 <Collapsible
                   title={t("tools.title")}
                   description={t("tools.description")}
@@ -606,8 +581,6 @@ export default function ChatPreferencesPage() {
                         </Card>
                       )}
 
-                      {/* The card dims as a whole. allowClick keeps the row's
-                          hover, which shows the reason beside the switch. */}
                       <Disabled disabled={!imageGenTool} allowClick>
                         <Card border="solid" rounding={4}>
                           <InputHorizontal
@@ -697,7 +670,6 @@ export default function ChatPreferencesPage() {
 
           <Divider paddingParallel={0} paddingPerpendicular={0} />
 
-          {/* Advanced Options */}
           <Collapsible defaultOpen={false} title={t("advanced.title")}>
             <Section gap={4}>
               <Card border="solid" rounding={4}>
@@ -836,9 +808,6 @@ export default function ChatPreferencesPage() {
                       <Text font="secondary-body" color="text-03">
                         {markdown(
                           t("systemPrompt.modal.placeholders.intro"),
-                          // The placeholder names are literal template tokens,
-                          // not copy, so they are passed as ICU arguments to
-                          // keep them out of the translated string.
                           t("systemPrompt.modal.placeholders.currentDatetime", {
                             token: "{{CURRENT_DATETIME}}",
                           }),

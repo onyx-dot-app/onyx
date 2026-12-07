@@ -74,13 +74,13 @@ def reap_exited_children() -> int:
         try:
             pid, _ = os.waitpid(-1, os.WNOHANG)
         except ChildProcessError:
-            break  # no children at all
+            break
         except OSError:
             logger.warning("reap_exited_children: waitpid failed", exc_info=True)
             break
 
         if pid == 0:
-            break  # children exist but none have exited
+            break
 
         reaped += 1
 
@@ -97,7 +97,6 @@ def _child_pids_by_state() -> list[tuple[int, str]]:
         try:
             with open(f"/proc/{entry}/stat") as f:
                 data = f.read()
-            # comm may contain spaces; state and ppid follow the closing paren
             state, ppid = data[data.rindex(")") + 2 :].split()[:2]
             if int(ppid) == me:
                 children.append((int(entry), state))
@@ -128,7 +127,7 @@ def reap_zombie_children() -> int:
             if os.waitpid(pid, os.WNOHANG)[0] == pid:
                 reaped += 1
         except ChildProcessError:
-            continue  # someone else reaped it first
+            continue
     return reaped
 
 
@@ -145,8 +144,6 @@ def reap_children_before_exit(grace_seconds: float = 2.0) -> int:
         time.sleep(0.05)
         reaped += reap_exited_children()
 
-    # iterate: killing a child re-parents ITS children to us (we are the
-    # subreaper), so new live children can appear mid-kill; bounded hard stop
     kill_deadline = time.monotonic() + 5.0
     killed = 0
     while time.monotonic() < kill_deadline:

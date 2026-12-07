@@ -44,7 +44,6 @@ from tests.unit.onyx.connectors.teams.helpers import (
 )
 
 SELECT_USERS = "$select=id,userPrincipalName,mail,displayName"
-# Only an enabled user with a Teams plan can organize a meeting.
 ALL_USERS_URL = (
     f"users?{SELECT_USERS}&$filter=accountEnabled eq true and assignedPlans/any("
     "p:p/service eq 'TeamspaceAPI' and p/capabilityStatus eq 'Enabled')"
@@ -59,11 +58,8 @@ ADA = {
 BOB = {"id": "user-2", "userPrincipalName": "bob@example.com", "mail": None}
 START = 1_700_000_000
 WINDOW = "startDateTime=2023-11-14T22:13:20Z,endDateTime=2023-11-14T22:13:21Z"
-# The clock every test runs at, the end of WINDOW. The setup check lists the 30
-# days before it, and nothing is asked of Graph further back than the lookback.
 NOW = START + 1
 PROBE_WINDOW = "startDateTime=2023-10-15T22:13:21Z"
-# Six months before the clock: where a walk with no window of its own starts.
 LOOKBACK_WINDOW = "startDateTime=2023-05-15T22:13:21Z"
 CONTENT_ROUTE = "users/user-1/onlineMeetings/meeting-1/transcripts/t1/content"
 MEETING_URL = (
@@ -78,17 +74,14 @@ NO_POLICY: Refusal = (
     "Forbidden",
     "No application access policy found for this app",
 )
-# How Graph refuses for want of a grant: the message names the missing role.
 MISSING_ROLE: Refusal = (
     403,
     "Forbidden",
     "Missing role permissions on the request. API requires one of "
     "'OnlineMeetingTranscript.Read.All'.",
 )
-# How Graph refuses when it names no cause: the whole message is "UnknownError".
 UNNAMED_403: Refusal = (403, "Forbidden", "UnknownError")
 PLAIN_403: Refusal = (403, "Forbidden", "Forbidden")
-# How Graph refuses a transcript's content when the organizer has no policy.
 NO_POLICY_ON_CONTENT: Refusal = (
     403,
     "Forbidden",
@@ -108,13 +101,10 @@ UNATTRIBUTED_TEXT = (
 
 @pytest.fixture(autouse=True)
 def _frozen_clock(monkeypatch: pytest.MonkeyPatch) -> None:
-    # The connector and the listing both read time.time, for the probe window
-    # and for how far back Graph serves.
     monkeypatch.setattr("time.time", lambda: float(NOW))
 
 
 def _transcripts_url(organizer_id: str, window: str, top: int = 50) -> str:
-    # Every listing carries a start, since no walk reaches past the lookback.
     parameters = f"meetingOrganizerUserId='{organizer_id}',{window}"
     return f"users/{organizer_id}/onlineMeetings/getAllTranscripts({parameters})?$top={top}"
 
@@ -230,10 +220,7 @@ def test_a_transcript_becomes_a_document_with_its_meeting_and_readers() -> None:
 @pytest.mark.parametrize(
     ("batch", "steps"),
     [
-        # Each step sheds one batch from the checkpoint, so a resumed attempt
-        # repeats one batch at most.
         (1, [["teams-transcript:user-2:t2"], ["teams-transcript:user-1:t1"]]),
-        # A batch is walked at once, in whatever order its organizers answer.
         (8, [["teams-transcript:user-1:t1", "teams-transcript:user-2:t2"]]),
     ],
 )
@@ -375,8 +362,6 @@ def test_a_refused_transcript_is_a_document_failure_and_an_outage_fails_the_atte
 
 
 def test_a_content_refusal_for_want_of_a_policy_names_the_policy() -> None:
-    # Graph words this refusal without the phrase the meeting record uses, so
-    # the grants would be blamed for a missing policy.
     client = graph_client(
         _routes(_transcript()),
         contents={(CONTENT_ROUTE, ATTRIBUTED_FORMAT): NO_POLICY_ON_CONTENT},
@@ -390,7 +375,6 @@ def test_a_content_refusal_for_want_of_a_policy_names_the_policy() -> None:
 
 
 def test_an_unnamed_refusal_is_blamed_on_microsoft() -> None:
-    # The grants would otherwise be blamed for a refusal that names no cause.
     client: MagicMock = graph_client(
         _routes(_transcript()),
         contents={(CONTENT_ROUTE, ATTRIBUTED_FORMAT): UNNAMED_403},
@@ -422,7 +406,6 @@ def test_the_tenant_setting_stops_the_walk() -> None:
         (NO_POLICY, "application access policy"),
         (MISSING_ROLE, "OnlineMeetingTranscript"),
         (UNNAMED_403, "Microsoft's side"),
-        # A user who is gone: no grant to name, so the status and Graph's words.
         (404, "Graph answered 404. Graph said:"),
     ],
 )
@@ -517,7 +500,6 @@ def test_the_pruning_walk_lists_transcripts_without_reading_their_meetings() -> 
     ]
 
     assert slim == [(transcript_document_id("user-1", "t1"), None)]
-    # A meeting read per transcript buys readers the pruning walk discards.
     requested = [c.args[0] for c in client.execute_request_direct.call_args_list]
     assert MEETING_URL not in requested
 
@@ -554,8 +536,6 @@ def test_a_refused_organizer_lists_nothing_and_the_slim_walk_goes_on() -> None:
 
     slim = _slim_ids(connector(client, include_meeting_transcripts=True))
 
-    # The app lost user-1's transcripts, so none is listed and pruning removes
-    # them. The other organizer is still listed.
     assert slim == [transcript_document_id("user-2", "t9")]
 
 
@@ -585,8 +565,6 @@ def test_a_listing_refused_after_it_answered_fails_the_slim_walk() -> None:
     }
     client = graph_client(routes, refused={second_page: NO_POLICY})
 
-    # The transcripts on the refused page still exist, and a walk that ended
-    # clean would have them pruned.
     with pytest.raises(requests.HTTPError):
         _slim_ids(connector(client, include_meeting_transcripts=True))
 
@@ -607,8 +585,6 @@ def test_an_organizer_page_that_points_at_itself_fails_the_step() -> None:
     teams_connector = connector(graph_client(routes), include_meeting_transcripts=True)
 
     checkpoint = TeamsCheckpoint(has_more=True)
-    # The checkpoint saves the link, so a page that points at itself would be
-    # indexed again on every step.
     with pytest.raises(RuntimeError, match="repeated a page"):
         for _ in range(8):
             _, checkpoint = step(teams_connector, checkpoint, start=START)
@@ -644,7 +620,6 @@ def test_organizers_page_through_the_checkpoint() -> None:
     assert listed[1] == (["user-1"], second_users_page)
     assert listed[3] == (["user-2"], None)
     assert flags == [True, True, True, True, False]
-    # A saved page is asked for as the advanced query the first one was.
     assert set(client.headers_by_url) == {ALL_USERS_URL, second_users_page}
 
 
@@ -685,8 +660,6 @@ def test_a_second_rejected_organizer_page_fails_the_attempt() -> None:
         next_organizers_url=stale_page,
     )
 
-    # The first rejection lists the organizers again, which hands back the same
-    # page url. Restarting on that one too would walk page one for ever.
     _, checkpoint = step(teams_connector, checkpoint, start=START)
     checkpoint.todo_organizers = []
     checkpoint.next_organizers_url = stale_page
@@ -740,8 +713,6 @@ def test_the_slim_walk_honors_a_stop_between_organizers(
         _transcripts_url("user-1", LOOKBACK_WINDOW): {"value": [_transcript()]},
         MEETING_URL: _meeting(),
     }
-    # User page, first batch, its first page, its one transcript, then the
-    # second batch.
     stop_after_first = MagicMock()
     stop_after_first.should_stop.side_effect = [False, False, False, False, True]
     client = graph_client(routes)
@@ -769,7 +740,6 @@ def test_the_slim_walk_honors_a_stop_between_transcripts() -> None:
         MEETING_URL: _meeting(),
         second_meeting: _meeting("Retro"),
     }
-    # User page, organizer, first page, first transcript, then the second transcript.
     stop_before_second = MagicMock()
     stop_before_second.should_stop.side_effect = [False, False, False, False, True]
     client = graph_client(routes)
@@ -796,7 +766,6 @@ def test_the_slim_walk_honors_a_stop_before_the_next_page() -> None:
         second_page: {"value": [_transcript("t2", "meeting-2")]},
         MEETING_URL: _meeting(),
     }
-    # User page, organizer, first page, first transcript, then the second page.
     stop_before_page_two = MagicMock()
     stop_before_page_two.should_stop.side_effect = [False, False, False, False, True]
     client = graph_client(routes)
@@ -821,8 +790,6 @@ def test_the_slim_walk_honors_a_stop_before_the_next_user_page() -> None:
         second_users_page: {"value": [BOB]},
         _transcripts_url("user-1", LOOKBACK_WINDOW): {"value": []},
     }
-    # A batch of organizers fills from the user listing before any of them is
-    # read, so the second check is the page hook ahead of the second user page.
     stop_before_page_two = MagicMock()
     stop_before_page_two.should_stop.side_effect = [False, True]
     client = graph_client(routes)
@@ -858,8 +825,6 @@ def test_plain_speech_shaped_like_a_timing_line_is_kept() -> None:
 
 
 def test_a_first_index_starts_at_the_lookback() -> None:
-    # The first attempt starts at the epoch. Graph answers 404 on a later page
-    # of a window that old, so the listing starts six months before now.
     end = float(START)
     clamped = f"{LOOKBACK_WINDOW},endDateTime=2023-11-14T22:13:20Z"
     client = graph_client({_transcripts_url("user-1", clamped): {"value": []}})
@@ -907,8 +872,6 @@ def test_the_slim_walk_lists_a_batch_of_organizers_at_the_same_time() -> None:
 
 
 def test_every_page_of_licensed_users_is_asked_as_an_advanced_query() -> None:
-    # Graph filters on assigned plans only with this header, and a next page
-    # asked without it is refused.
     second_page = "users?$skiptoken=u2"
     routes = {
         ALL_USERS_URL: {
@@ -1103,10 +1066,6 @@ class TestValidation:
             _validate_organizers(self._connector({}, refused={ALL_USERS_URL: 503}))
 
 
-# ---------------------------------------------------------------------------
-# reindex: failed transcripts read again from the errors list
-# ---------------------------------------------------------------------------
-
 ORGANIZER_URL = f"users/user-1?{SELECT_USERS}"
 
 
@@ -1165,7 +1124,6 @@ def test_reindex_stops_listing_once_every_wanted_transcript_is_found() -> None:
         transcript_document_id("user-1", "t1"),
     )
 
-    # The second page is never requested, so its outage does not matter.
     assert len(items) == 1 and isinstance(items[0], Document)
 
 
@@ -1261,7 +1219,6 @@ def test_reindex_with_transcripts_off_says_so() -> None:
 @pytest.mark.parametrize(
     ("refusal", "offers_retry"),
     [
-        # Microsoft's refusal clears on its own, a missing grant does not.
         (UNNAMED_403, True),
         (MISSING_ROLE, False),
     ],

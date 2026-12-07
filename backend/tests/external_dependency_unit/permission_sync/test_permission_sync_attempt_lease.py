@@ -151,7 +151,6 @@ def test_reaper_fails_only_expired_attempts(
     expired = _started_attempt(kind, db_session)
     _set_times(kind, db_session, expired, heartbeat_at=long_ago)
 
-    # Started before leases existed: no heartbeat, old start time.
     legacy = _started_attempt(kind, db_session)
     _set_times(kind, db_session, legacy, heartbeat_at=None, time_started=long_ago)
 
@@ -176,7 +175,6 @@ def test_doc_reaper_fails_stalled_attempts_but_not_live_ones(
     long_ago = datetime.now(timezone.utc) - timedelta(hours=3)
     now = datetime.now(timezone.utc)
 
-    # Old, still yielding: a large source mid-crawl.
     progressing = _started_attempt(_DOC, db_session)
     _set_times(
         _DOC,
@@ -187,11 +185,9 @@ def test_doc_reaper_fails_stalled_attempts_but_not_live_ones(
         last_progress_at=now,
     )
 
-    # Alive, but its crawl stopped yielding.
     stalled = _started_attempt(_DOC, db_session)
     _set_times(_DOC, db_session, stalled, heartbeat_at=now, last_progress_at=long_ago)
 
-    # Alive, never yielded anything since it started.
     never_progressed = _started_attempt(_DOC, db_session)
     _set_times(
         _DOC,
@@ -230,7 +226,6 @@ def test_worker_cannot_overwrite_reaped_attempt(
     with pytest.raises(PermissionSyncAttemptLostError):
         kind.complete(db_session, attempt_id)
 
-    # The worker's own failure path keeps the reaper's reason.
     kind.fail(attempt_id, db_session, "worker error")
     db_session.expire_all()
     attempt = db_session.get(kind.model, attempt_id)
@@ -248,7 +243,6 @@ def test_heartbeat_sets_lost_when_attempt_is_reaped(
     attempt_id = _started_attempt(kind, db_session)
 
     def renew() -> bool:
-        # Runs on the heartbeat thread, so it needs its own session.
         with get_session_with_current_tenant() as thread_session:
             return kind.renew(attempt_id, thread_session)
 
@@ -303,7 +297,6 @@ def test_group_writes_are_refused_after_the_attempt_is_lost(
         )
     db_session.rollback()
 
-    # The stale rows a replacement sync would refresh are still there
     remaining = db_session.scalars(
         select(User__ExternalUserGroupId).where(
             User__ExternalUserGroupId.cc_pair_id == cc_pair.id

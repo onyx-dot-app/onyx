@@ -8,7 +8,6 @@ import type {
   ModelPaging,
 } from "@/lib/languageModels/types";
 
-// The listbox renders through a portal; keep it inside the test container.
 jest.mock("react-dom", () => ({
   ...jest.requireActual("react-dom"),
   createPortal: (node: React.ReactNode) => node,
@@ -89,7 +88,6 @@ describe("SimpleModelSelector", () => {
     expect(screen.getByRole("combobox")).toHaveValue("GPT-6 Sol");
 
     await user.click(screen.getByRole("combobox"));
-    // One provider: no divider, and the list carries a search field.
     expect(screen.queryByText("OpenAI")).not.toBeInTheDocument();
     expect(screen.getByRole("searchbox", { name: "Search" })).toHaveFocus();
     await user.click(screen.getByRole("option", { name: /GPT-4\.1/ }));
@@ -207,7 +205,6 @@ describe("SimpleModelSelector", () => {
     await user.click(screen.getByRole("combobox"));
     const row = screen.getByRole("option", { name: /Global Default/ });
     expect(row).toHaveTextContent("GPT-6 Sol");
-    // Re-picking the row is a no-op: null has nothing to clear into.
     await user.click(row);
     expect(handleChange).not.toHaveBeenCalled();
   });
@@ -278,9 +275,7 @@ describe("SimpleModelSelector", () => {
         />
       );
       await user.click(screen.getByRole("combobox"));
-      // jsdom lays nothing out, so any scroll lands at the end of the rows.
       fireEvent.scroll(screen.getByRole("listbox"));
-      // One page request per scroll, for the providers whose rows are on show.
       expect(modelPaging.loadMore).toHaveBeenCalledTimes(1);
       expect(modelPaging.loadMore).toHaveBeenCalledWith([1]);
 
@@ -294,7 +289,6 @@ describe("SimpleModelSelector", () => {
       jest.advanceTimersByTime(SERVER_SEARCH_DEBOUNCE_MS);
       expect(modelPaging.search).toHaveBeenCalledWith("claude");
 
-      // Clearing forgets the query, so the same miss searches again.
       await user.clear(search);
       await user.type(search, "claude");
       jest.advanceTimersByTime(SERVER_SEARCH_DEBOUNCE_MS);
@@ -328,7 +322,6 @@ describe("SimpleModelSelector", () => {
             max_input_tokens: null,
             supports_image_input: false,
             supports_reasoning: false,
-            // As the decision endpoint returns it.
             supports_decisions: true,
             effectiveDisplayName: "GPT-6 Luna",
           },
@@ -352,17 +345,14 @@ describe("SimpleModelSelector", () => {
         />
       );
       await user.click(screen.getByRole("combobox"));
-      // The lone provider keeps its header under the decision section.
       expect(screen.getByText("OpenAI")).toBeInTheDocument();
       await user.type(
         screen.getByRole("searchbox", { name: "Search" }),
         "luna"
       );
       jest.advanceTimersByTime(SERVER_SEARCH_DEBOUNCE_MS);
-      // Only the decision copy is loaded; the language copy may be on a later page.
       expect(modelPaging.search).toHaveBeenCalledWith("luna");
 
-      // A header match is not a row match, so the server is still asked.
       const search = screen.getByRole("searchbox", { name: "Search" });
       await user.clear(search);
       await user.type(search, "openai");

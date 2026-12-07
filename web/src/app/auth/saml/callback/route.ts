@@ -3,7 +3,6 @@ import { getDomain } from "@/lib/redirectSS";
 import { buildUrl } from "@/lib/utilsSS";
 import { NextRequest, NextResponse } from "next/server";
 
-// have to use this so we don't hit the redirect URL with a `POST` request
 const SEE_OTHER_REDIRECT_STATUS = 303;
 
 async function handleSamlCallback(
@@ -22,13 +21,10 @@ async function handleSamlCallback(
     redirect: "manual",
   };
 
-  // For POST requests, include form data
   if (method === "POST") {
     fetchOptions.body = await request.formData();
   }
 
-  // OneLogin python toolkit only supports HTTP-POST binding for SAMLResponse.
-  // If the IdP returned SAMLResponse via query parameters (GET), convert to POST.
   if (method === "GET") {
     const samlResponse = request.nextUrl.searchParams.get("SAMLResponse");
     const relayState = request.nextUrl.searchParams.get("RelayState");
@@ -38,7 +34,6 @@ async function handleSamlCallback(
       if (relayState) {
         formData.set("RelayState", relayState);
       }
-      // Clear query on backend URL and send as POST with form body
       url.search = "";
       fetchOptions.method = "POST";
       fetchOptions.body = formData;

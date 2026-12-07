@@ -77,7 +77,6 @@ def test_perm_synced_pair_becomes_public(
         pair.last_time_perm_sync = _OLD
         pair.last_time_external_group_sync = _OLD
         pair.perm_sync_pending_since = _OLD
-        # _get_doc expires the session, which would drop these unsaved values.
         db_session.flush()
         doc = _get_doc(db_session, doc_id)
         doc.external_user_emails = [_SYNCED_EMAIL]
@@ -127,7 +126,6 @@ def test_perm_synced_pair_becomes_public(
         assert pair.last_time_perm_sync is None
         assert pair.last_time_external_group_sync is None
         assert pair.perm_sync_pending_since is None
-        # SQL NULL, not a JSON null.
         assert db_session.scalar(
             select(ConnectorCredentialPair.auto_sync_options.is_(None)).where(
                 ConnectorCredentialPair.id == pair_id
@@ -142,7 +140,6 @@ def test_perm_synced_pair_becomes_public(
         db_session.refresh(node)
         assert node.external_user_emails is None
         assert node.external_user_group_ids is None
-        # Newer than last_synced, so metadata sync rewrites the chunk ACL.
         assert doc.last_modified is not None and doc.last_modified > _OLD
 
         access = _get_access_for_documents([doc_id], db_session)[doc_id]
@@ -208,7 +205,6 @@ def test_public_pair_loses_stale_permissions_without_a_resync(
         assert pair.id not in changed_ids
         doc = _get_doc(db_session, doc_id)
         assert doc.external_user_emails is None
-        # The document is public either way, so its chunk ACL needs no rewrite.
         assert doc.last_modified == _OLD
     finally:
         db_session.rollback()

@@ -33,19 +33,15 @@ _ORIGIN_CHANNELS: dict[str, str] = {
     "discordbot": "discord",
     "slackbot": "slack",
 }
-# OverallStop.stop_reason values written by the chat loop.
 _STOP_OUTCOMES: dict[str, str] = {"user_cancelled": "canceled"}
-# The chat stream sends a 4xx OnyxError as an error packet with one of these codes.
 _CLIENT_ERROR_CODES: frozenset[str] = frozenset(
     code.code for code in OnyxErrorCode if code.status_code < 500
 )
-# 4xx codes that block a user's question, so they still count as failed queries.
 _COUNTED_CLIENT_ERRORS: dict[str, str] = {
     OnyxErrorCode.RATE_LIMITED.code: "rate_limit",
     OnyxErrorCode.SEAT_LIMIT_EXCEEDED.code: "license",
     OnyxErrorCode.SUBSCRIPTION_INACTIVE.code: "license",
 }
-# Error packet codes as fleet error categories. Other codes report "internal".
 _CHAT_ERROR_CATEGORIES: dict[str, str] = {
     "AUTH_ERROR": "auth",
     "PERMISSION_DENIED": "permission",
@@ -58,7 +54,6 @@ _CHAT_ERROR_CATEGORIES: dict[str, str] = {
     "GATEWAY_TIMEOUT": "timeout",
     **_COUNTED_CLIENT_ERRORS,
 }
-# Codes from LLM provider classification (onyx.llm.exceptions). Others report "internal".
 _LLM_ERROR_CATEGORIES: dict[str, str] = {
     "AUTH_ERROR": "auth",
     "PERMISSION_DENIED": "permission",
@@ -89,12 +84,10 @@ def _llm_provider(details: dict[str, Any] | None) -> str:
 class QueryMode(str, Enum):
     CHAT = "chat"
     SEARCH = "search"
-    # Runs its own orchestration, so the fleet keeps its latency apart from chat.
     DEEP_RESEARCH = "deep_research"
 
 
 def _origin_channel(origin: "MessageOrigin") -> str:
-    # The origin enum is set by the caller, not user text.
     return _ORIGIN_CHANNELS.get(origin.value.lower(), "web")
 
 
@@ -132,7 +125,6 @@ class QueryObservation:
         self.mode: QueryMode = mode
         self.first_answer_ms: float | None = None
         self.time_to_results_ms: float | None = None
-        # None: the request was rejected before it ran, so there is no query to report.
         self.outcome: str | None = "success"
         self.error_code: str | None = None
         self.error_source: str | None = None
@@ -144,9 +136,7 @@ class QueryObservation:
         self._tool_calls: dict[ToolKind, int] = {}
         self._tool_failures: dict[ToolKind, int] = {}
         self._mcp_auth_failures = 0
-        # Chat-loop LLM calls per model index; model comparisons share one observation.
         self._llm_steps: dict[int, int] = {}
-        # Each model's count when it queued its first answer text.
         self._answer_llm_steps: dict[int, int] = {}
         self._answer_model: int | None = None
         self._finished = False
@@ -178,7 +168,6 @@ class QueryObservation:
 
     def tool_started(self, kind: ToolKind) -> None:
         with self._lock:
-            # Stop-button completion freezes usage while workers wind down.
             if self._finished:
                 return
             if kind == ToolKind.SEARCH:
@@ -240,7 +229,6 @@ class QueryObservation:
             code = error.error_code.code
             counted = _COUNTED_CLIENT_ERRORS.get(code)
             if error.status_code < 500 and counted is None:
-                # Bad input or a missing permission is not a failed query.
                 self.outcome = None
                 return
             self.outcome = "failure"
@@ -259,8 +247,6 @@ class QueryObservation:
     def error_packet(self, packet: "StreamingError") -> None:
         """Classify a chat error packet by its code. The error text never leaves
         the process."""
-        # As in `failed`, a 4xx OnyxError is not a failed query. LLM errors carry
-        # details, so a provider's NOT_FOUND is still a failure.
         code = packet.error_code or ""
         if packet._from_llm:
             self.outcome = "failure"
@@ -296,7 +282,6 @@ class QueryObservation:
             mcp_auth_failures = self._mcp_auth_failures
         if self.outcome is None:
             return
-        # emit_telemetry never raises, so a stream always finishes normally.
         emit_telemetry(
             "query",
             {
@@ -311,7 +296,6 @@ class QueryObservation:
                 "llm_provider": self.llm_provider,
                 "tool_usage": tool_usage,
                 "llm_cycles": llm_cycles,
-                # Absent when zero, so a query without tools adds no bytes.
                 **({"tool_calls": tool_calls} if tool_calls else {}),
                 **({"tool_failures": tool_failures} if tool_failures else {}),
                 **(
@@ -383,8 +367,6 @@ def telemetry_query(*, mode: QueryMode) -> Callable[[F], F]:
                 )
                 try:
                     for packet in function(*args, **kwargs):
-                        # Matched by class name: the EE packet models are not
-                        # importable here. No packet text is exported.
                         if type(packet).__name__ == "SearchDocsPacket":
                             observation.results()
                         yield packet
@@ -432,7 +414,6 @@ def emit_feedback(
     )
 
 
-# Copied into agent and tool workers; never serialized into saved run state.
 CURRENT_QUERY_OBSERVATION: ContextVar[QueryObservation | None] = ContextVar(
     "current_query_observation", default=None
 )

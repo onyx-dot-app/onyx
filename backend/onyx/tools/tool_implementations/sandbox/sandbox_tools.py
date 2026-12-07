@@ -140,10 +140,6 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# The saved result of a call that a lost server left running; it is not run
-# again because its command or edit may have taken effect. `{shell}` is the
-# shape's command tool, by its tool name: only a direct call gets this result,
-# since code mode never reruns a program's calls on their own.
 INTERRUPTED_SANDBOX_MESSAGE = (
     "The call was interrupted before it returned and was not run again. "
     "Check the sandbox state with {shell} before you retry."
@@ -155,10 +151,6 @@ _CHANGES: dict[type[PatchHunk], Literal["add", "update", "delete"]] = {
     DeleteFile: "delete",
 }
 
-# The built-in action whose calls wait for the user's approval: a delete of a
-# published file, by either artifact tool family, so one chat grant covers
-# both. A turn that runs without asking builds the tools without it
-# (chat/execution.py).
 ARTIFACTS_DELETE_APPROVAL = ToolApprovalScope(
     integration_id=None, action_id="onyx:artifacts.delete"
 )
@@ -178,8 +170,6 @@ def _exec_tool_result(
     can show; the result is `_exec_result`'s."""
     result: ExecCommandResult | None = None
     streamed = 0
-    # Closed at once when the progress callback raises for a Stop, so the
-    # client kills the command before the call ends.
     with sandbox_errors_as_tool_errors(), closing(events):
         for event in events:
             if isinstance(event, ExecCommandResult):
@@ -284,8 +274,6 @@ class SandboxTool(Tool):
     id = None
     NAME: str
     DESCRIPTION: str
-    # True: a call that a lost server left running runs again, because it
-    # changes nothing.
     RUNS_AGAIN = False
 
     def __init__(self, turn: SandboxTurn) -> None:
@@ -359,7 +347,6 @@ class ExecCommandTool(SandboxTool):
 
     rank = ToolRank.SHELL
     DESCRIPTION = EXEC_COMMAND_DESCRIPTION
-    # Matches the web card title.
     display_name = "Terminal"
 
     @classmethod
@@ -398,7 +385,6 @@ class WriteStdinTool(SandboxTool):
     rank = ToolRank.SHELL_INPUT
     NAME = WRITE_STDIN_TOOL_NAME
     DESCRIPTION = WRITE_STDIN_DESCRIPTION
-    # Matches the web card title.
     display_name = "Terminal"
 
     @property
@@ -507,8 +493,6 @@ def _write_file(
 class _FileTool(SandboxTool):
     """What the file tools share: the order of calls."""
 
-    # File changes of one step read and write the same files, so all file
-    # tools take turns.
     sequence_group = "sandbox_file_changes"
 
     @property
@@ -544,7 +528,6 @@ def _change_file(
             ).encode()
         except PatchError as error:
             raise tool_error(str(error)) from error
-        # A Stop during the checks changes nothing.
         invocation.cancellation.check()
         _write_file(sandbox, ref, path, data, info)
     return ApplyPatchFileChange(path=path, change="add" if created else "update")
@@ -569,7 +552,6 @@ class ApplyPatchTool(_FileTool):
     NAME: FileToolName = "apply_patch"
     DESCRIPTION = APPLY_PATCH_DESCRIPTION
     arguments = ApplyPatchArguments
-    # Matches the web card title.
     display_name = "Apply Patch"
 
     @property
@@ -619,7 +601,6 @@ class ApplyPatchTool(_FileTool):
                     if path is not None
                 )
             )
-            # A new file or a link is known by its directory and name.
             checked = list(
                 dict.fromkeys(
                     [*paths, *(posixpath.dirname(path) or "." for path in paths)]
@@ -634,13 +615,9 @@ class ApplyPatchTool(_FileTool):
                 parent = facts[posixpath.dirname(path) or "."].identity
                 return path if parent is None else (parent, posixpath.basename(path))
 
-            # Every file is read and every result computed before any
-            # write. Each change is (the path it changes, the write or
-            # delete).
             writes: list[tuple[str, Callable[[], object]]] = []
             deletes: list[tuple[str, Callable[[], object]]] = []
             staged_bytes = 0
-            # The searches of the whole patch; a Stop ends them.
             budget = SeekBudget(invocation.cancellation.check)
             try:
                 ensure_unique_targets(hunks, file_key)
@@ -662,7 +639,6 @@ class ApplyPatchTool(_FileTool):
                             )
                         )
                     elif isinstance(hunk, DeleteFile):
-                        # A link goes, not its target.
                         if not info.is_link:
                             _check_patchable(hunk.path, info)
                             if not info.exists:
@@ -699,7 +675,6 @@ class ApplyPatchTool(_FileTool):
                         writes.append(
                             (
                                 hunk.move_path or hunk.path,
-                                # A move keeps the mode of its source.
                                 partial(
                                     _write_file,
                                     sandbox,
@@ -720,7 +695,6 @@ class ApplyPatchTool(_FileTool):
             except PatchError as error:
                 raise _verification_failed(str(error)) from error
 
-            # A Stop during the checks changes nothing.
             invocation.cancellation.check()
             changed: list[str] = []
             for path, change in writes + deletes:
@@ -763,7 +737,6 @@ class EditTool(_FileTool):
     NAME: FileToolName = "edit"
     DESCRIPTION = EDIT_DESCRIPTION
     arguments = EditArguments
-    # Matches the web card title.
     display_name = "Edit File"
 
     @property
@@ -806,7 +779,6 @@ class WriteTool(_FileTool):
     NAME: FileToolName = "write"
     DESCRIPTION = WRITE_DESCRIPTION
     arguments = WriteArguments
-    # Matches the web card title.
     display_name = "Write File"
 
     @property
@@ -848,7 +820,6 @@ class _LibraryTool(SandboxTool):
 
     RUNS_AGAIN = True
     CODE_MODE_NAMESPACE = "library"
-    # The group's line in the run tool's description.
     CODE_MODE_NAMESPACE_DESCRIPTION = (
         "Find and read the user's published files, copy them into this chat, "
         "add versions to them, and change or delete them; create a file here "
@@ -876,7 +847,6 @@ class _LibraryTool(SandboxTool):
         )
 
     def tool_definition(self) -> ToolDefinition:
-        # Not strict: the arguments have nested models.
         return tool_definition_from_arguments(
             self.name, self.description, self.arguments
         )
@@ -1031,7 +1001,6 @@ class ArtifactTool(_LibraryTool, _FileTool):
     CODE_MODE_NAME = "artifact"
     DESCRIPTION = ARTIFACT_DESCRIPTION
     arguments = ArtifactArguments
-    # The generic card of list and read; publish has the publish card.
     display_name = "Published Files"
     RUNS_AGAIN = False
     approval = ARTIFACTS_DELETE_APPROVAL
@@ -1101,11 +1070,6 @@ class SandboxToolset(NamedTuple):
     tools: tuple[type[SandboxTool], ...]
 
 
-# The sandbox tools of a chat turn by the tool family of its model. Claude
-# models get the tools they work with: edit and write for files, and the
-# artifact tool for published files. The others get apply_patch and the
-# library tools. No turn gets both sets. The turn builds them, and its prompt
-# and token estimate name them.
 SANDBOX_TOOLS: Mapping[ToolFamily, SandboxToolset] = {
     ToolFamily.CLAUDE: SandboxToolset(
         shell=SHELL_SHAPES[ToolFamily.CLAUDE],

@@ -3,7 +3,6 @@ import type { ToolSnapshot } from "@/chat/tools";
 
 export const DEFAULT_AGENT_ID = 0;
 
-// Backend StarterMessage is exactly {name, message} — no description.
 export interface AgentStarterMessage {
   name: string;
   message: string;
@@ -14,9 +13,6 @@ export interface AgentLabel {
   name: string;
 }
 
-// Selection subset of MinimalPersonaSnapshot; rich fields added when a slice needs them.
-// `tools` + `knowledge_sources` already ride the /persona wire (persona/models.py:202,212);
-// the input-bar controls consume them.
 export interface MinimalAgent {
   id: number;
   name: string;
@@ -34,8 +30,6 @@ export interface MinimalAgent {
   knowledge_sources: DocumentSource[];
 }
 
-// Explicit `pinned_assistants` (in order, unknown ids dropped), or — when null/undefined —
-// featured agents excluding id 0. An empty array stays empty (no fallback).
 export function resolvePinnedAgents(
   agents: MinimalAgent[],
   pinnedIds: number[] | null | undefined,
@@ -57,8 +51,6 @@ export interface LiveAgentInputs {
   sessionPersonaId: number | null;
 }
 
-// Precedence: existing session's persona → explicit selection → default (id 0 when enabled,
-// else first pinned/available).
 export function resolveLiveAgent({
   agents,
   pinnedAgents,
@@ -74,7 +66,6 @@ export function resolveLiveAgent({
 
   if (selectedAgentId != null) {
     const selected = agents.find((a) => a.id === selectedAgentId);
-    // Ignore an explicit default-agent (id 0) selection when the workspace disables it.
     if (
       selected &&
       !(disableDefaultAssistant && selected.id === DEFAULT_AGENT_ID)
@@ -106,7 +97,6 @@ export function agentMatchesSearch(
   return agent.labels.some((l) => l.name.toLowerCase().includes(needle));
 }
 
-// Drops builtins, splits into featured/all sections, each sorted by descending id.
 export function splitAgentsForGallery(
   agents: MinimalAgent[],
   query: string,
@@ -121,8 +111,6 @@ export function splitAgentsForGallery(
   };
 }
 
-// Pinned agents minus id 0, plus the active agent when it isn't already pinned (so the open
-// chat's agent stays visible/highlightable).
 export function buildAgentRail(
   pinnedAgents: MinimalAgent[],
   allAgents: MinimalAgent[],

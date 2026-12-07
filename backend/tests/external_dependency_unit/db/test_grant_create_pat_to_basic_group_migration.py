@@ -103,7 +103,6 @@ def test_basic_members_lose_and_regain_the_grant(
             migration.downgrade()
             assert _basic_grant(db_session, basic) is None
             assert _stored_permissions(db_session, member) == {BASIC_PERMISSION}
-            # Held through the other group, so the downgrade leaves it alone.
             assert _stored_permissions(db_session, dual) == {
                 BASIC_PERMISSION,
                 PAT_PERMISSION,
@@ -126,7 +125,6 @@ def test_basic_members_lose_and_regain_the_grant(
             ]
             assert _stored_permissions(db_session, outsider) == set()
 
-            # A soft-deleted Basic grant is revived rather than duplicated.
             grant.is_deleted = True
             member.effective_permissions = [BASIC_PERMISSION]
             db_session.flush()

@@ -35,11 +35,7 @@ def _make_payload(
     payload = MagicMock()
     payload.tenant_id = "tenant_123"
     payload.expires_at = datetime.now(timezone.utc) + expires_delta
-    # Real datetime: the backoff compares issue dates to tell a renewal from a
-    # control plane with nothing new, and MagicMock has no ordering.
     payload.issued_at = datetime.now(timezone.utc) + issued_delta
-    # Explicit: a bare MagicMock attribute equals neither enum member, so it
-    # reads as re-fetchable and silently skips the manual-license guard.
     payload.source = source
     return payload
 

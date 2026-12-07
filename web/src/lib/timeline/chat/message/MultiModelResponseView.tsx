@@ -51,20 +51,13 @@ export interface MultiModelResponseViewProps {
 const PANEL_FADE_MASK =
   "linear-gradient(to bottom, black calc(100% - 6rem), transparent 100%)";
 
-// How many pixels of a non-preferred panel are visible at the viewport edge
 const PEEK_W = 64;
-// Uniform panel width used in the selection-mode carousel
 const SELECTION_PANEL_W = 400;
-// Compact width for hidden panels in the carousel track
 const HIDDEN_PANEL_W = 220;
-// Generation-mode panel widths (from Figma)
-const GEN_PANEL_W_2 = 720; // 2 panels side-by-side
-const GEN_PANEL_W_3 = 436; // 3 panels side-by-side
-// Gap between panels — matches CSS gap-6 (24px)
+const GEN_PANEL_W_2 = 720;
+const GEN_PANEL_W_3 = 436;
 const PANEL_GAP = 24;
-// Minimum panel width. Below it the interactive layout drops to the carousel, the shared view scrolls
 const MIN_PANEL_W = 300;
-// Gap between full-width cards in the narrow carousel (from Figma)
 const NARROW_CAROUSEL_GAP = 4;
 
 /**
@@ -100,9 +93,6 @@ export default function MultiModelResponseView({
   readOnly = false,
   alwaysShowFooter = false,
 }: MultiModelResponseViewProps) {
-  // preferredIndex mirrors the tree's preferred_response_id, which the backend
-  // pairs with latest_child: it marks the response the flow continued through.
-  // A turn never picked from (e.g. a final multi-model turn) stays unhighlighted.
   const preferredResponseId = parentMessage?.preferredResponseId;
   const preferredIndexFromTree =
     preferredResponseId == null
@@ -113,17 +103,11 @@ export default function MultiModelResponseView({
     preferredIndexFromTree
   );
   const mountedRef = useRef(false);
-  // Re-sync when the preference lands after mount (session hydration, or the
-  // implicit pick made at send time), scrolling an off-screen pick into view.
-  // Deselect's animation owns clearing, so only non-null values sync in.
   useEffect(() => {
     if (preferredIndexFromTree == null) return;
     setPreferredIndex(preferredIndexFromTree);
     if (!mountedRef.current) return;
     const el = panelElsRef.current.get(preferredIndexFromTree);
-    // Scroll only the chat container. scrollIntoView would also scroll the
-    // carousel's overflow-hidden track, permanently offsetting its transform
-    // centering (see BuildMessageList and CommandMenu for the same choice).
     const scroller = el?.closest("[data-chat-scroll]") as HTMLElement | null;
     if (!el || !scroller) return;
     const elRect = el.getBoundingClientRect();
@@ -135,28 +119,19 @@ export default function MultiModelResponseView({
       });
     }
   }, [preferredIndexFromTree]);
-  // Runs after the sync effect so the sync effect's mount run still sees false
-  // and skips the scroll for a preference that was already set at mount.
   useEffect(() => {
     mountedRef.current = true;
   }, []);
   const parentNodeId = parentMessage?.nodeId;
   const [hiddenPanels, setHiddenPanels] = useState<Set<number>>(new Set());
-  // Controls animation: false = panels at start position, true = panels at peek position
   const [selectionEntered, setSelectionEntered] = useState(
     () => preferredIndex !== null
   );
-  // Tracks the deselect animation timeout so it can be cancelled if the user
-  // re-selects a panel during the 450ms animation window.
   const deselectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // True while the reverse animation is playing (deselect → back to equal panels)
   const [selectionExiting, setSelectionExiting] = useState(false);
-  // Measures the root container so the layout can drop to the one-at-a-time
-  // carousel when the panels can't all fit side by side.
   const [containerW, setContainerW] = useState(0);
   const [rootEl, setRootEl] = useState<HTMLDivElement | null>(null);
 
-  // Measures the overflow-hidden carousel container for responsive preferred-panel sizing.
   const [trackContainerW, setTrackContainerW] = useState(0);
   const trackContainerElRef = useRef<HTMLDivElement | null>(null);
   const [trackContainerEl, setTrackContainerEl] =
@@ -169,14 +144,11 @@ export default function MultiModelResponseView({
     setRootEl(el);
   }, []);
 
-  // Measures the preferred panel's height to cap non-preferred panels in selection mode.
   const [preferredPanelHeight, setPreferredPanelHeight] = useState<
     number | null
   >(null);
   const [preferredPanelEl, setPreferredPanelEl] =
     useState<HTMLDivElement | null>(null);
-  // Refs to each panel wrapper: deselect height animation, overflow capping,
-  // and the late-pick scroll all read this map.
   const panelElsRef = useRef<Map<number, HTMLDivElement>>(new Map());
   const setPanelEl = (modelIndex: number, el: HTMLDivElement | null) => {
     if (el) {
@@ -196,9 +168,6 @@ export default function MultiModelResponseView({
     return () => ro.disconnect();
   }, [rootEl]);
 
-  // Tracks which non-preferred panels overflow the preferred height cap.
-  // Measured via useLayoutEffect after maxHeight is applied to the DOM —
-  // ref callbacks fire before layout and can't reliably detect overflow.
   const [overflowingPanels, setOverflowingPanels] = useState<Set<number>>(
     new Set()
   );
@@ -251,7 +220,6 @@ export default function MultiModelResponseView({
 
   const isGenerating = responses.some((r) => r.isGenerating);
 
-  // Non-hidden responses — used for layout width decisions and selection-mode gating
   const visibleResponses = responses.filter(
     (r) => !hiddenPanels.has(r.modelIndex)
   );
@@ -276,7 +244,6 @@ export default function MultiModelResponseView({
       if (next.has(modelIndex)) {
         next.delete(modelIndex);
       } else {
-        // Don't hide the last visible panel
         const visibleCount = responses.length - next.size;
         if (visibleCount <= 1) return prev;
         next.add(modelIndex);
@@ -297,16 +264,12 @@ export default function MultiModelResponseView({
   const handleSelectPreferred = (modelIndex: number) => {
     if (isGenerating || selectionDisabled) return;
 
-    // Cancel any pending deselect animation so it doesn't overwrite this selection
     if (deselectTimeoutRef.current !== null) {
       clearTimeout(deselectTimeoutRef.current);
       deselectTimeoutRef.current = null;
       setSelectionExiting(false);
     }
 
-    // Only freeze scroll when entering selection mode for the first time.
-    // When switching preferred within selection mode, panels are already
-    // capped and the track just slides — no height changes to worry about.
     const alreadyInSelection = preferredIndex !== null;
     if (!alreadyInSelection && !showNarrowCarousel) {
       const scrollContainer = trackContainerElRef.current?.closest(
@@ -359,10 +322,6 @@ export default function MultiModelResponseView({
     }
   };
 
-  // NOTE: Deselect only clears the local tree — no backend call to clear
-  // preferred_response_id. The SetPreferredResponseRequest model doesn't
-  // accept null. A backend endpoint for clearing preference would be needed
-  // if deselect should persist across reloads.
   const clearPreferredInTree = () => {
     if (!parentMessage || !currentSessionId) return;
     const tree = useChatSessionStore
@@ -376,8 +335,6 @@ export default function MultiModelResponseView({
   };
 
   const handleDeselectPreferred = () => {
-    // The carousel keeps every card in place, so the chip just toggles off.
-    // None of the selection layout's exit choreography applies.
     if (showNarrowCarousel) {
       setPreferredIndex(null);
       clearPreferredInTree();
@@ -388,7 +345,6 @@ export default function MultiModelResponseView({
       "[data-chat-scroll]"
     ) as HTMLElement | null;
 
-    // Animate panels back to equal positions, then clear preferred after transition
     setSelectionExiting(true);
     setSelectionEntered(false);
     deselectTimeoutRef.current = setTimeout(() => {
@@ -396,8 +352,6 @@ export default function MultiModelResponseView({
       const scrollTop = scrollContainer?.scrollTop ?? 0;
       if (scrollContainer) scrollContainer.style.overflow = "hidden";
 
-      // Before clearing state, animate each capped panel's height from
-      // its current clientHeight to its natural scrollHeight.
       const animations: Animation[] = [];
       panelElsRef.current.forEach((el, modelIndex) => {
         if (modelIndex === preferredIndex) return;
@@ -405,7 +359,6 @@ export default function MultiModelResponseView({
         const from = el.clientHeight;
         const to = el.scrollHeight;
         if (to <= from) return;
-        // Lock current height, remove maxHeight cap, then animate
         el.style.maxHeight = `${from}px`;
         el.style.overflow = "clip";
         const anim = el.animate(
@@ -426,7 +379,6 @@ export default function MultiModelResponseView({
       setSelectionExiting(false);
       setPreferredIndex(null);
 
-      // Restore scroll after animations + React settle
       const restoreScroll = () => {
         requestAnimationFrame(() => {
           if (scrollContainer) {
@@ -448,15 +400,10 @@ export default function MultiModelResponseView({
     }, 450);
   };
 
-  // Track whether selection mode was ever entered — once it has been,
-  // we stay in the selection layout (even after deselect) to avoid a
-  // jarring DOM swap between the two layout strategies.
   const [hasEnteredSelection, setHasEnteredSelection] = useState(
     () => preferredIndex !== null
   );
 
-  // Clear preferred selection when generation starts
-  // Reset selection state when generation restarts
   useEffect(() => {
     if (isGenerating) {
       setPreferredIndex(null);
@@ -465,7 +412,6 @@ export default function MultiModelResponseView({
     }
   }, [isGenerating]);
 
-  // Find preferred panel position — used for both the selection guard and carousel layout
   const preferredIdx = responses.findIndex(
     (r) => r.modelIndex === preferredIndex
   );
@@ -481,18 +427,11 @@ export default function MultiModelResponseView({
     if (isActivelySelected) setHasEnteredSelection(true);
   }, [isActivelySelected]);
 
-  // Use the selection layout once a preferred response has been chosen, even
-  // after deselect. Only fall through to generation layout before the first
-  // selection or during active streaming. The read-only (shared) view stays in
-  // generation layout so every response is shown equal-width. The narrow
-  // carousel outranks it: at carousel widths a preference only moves the chip.
   const showSelectionMode =
     !readOnly &&
     !showNarrowCarousel &&
     (isActivelySelected || hasEnteredSelection);
 
-  // Crossing between layouts swaps instantly, a short fade covers the swap.
-  // In-layout animations (select, switch, deselect) are untouched.
   const layoutKind = showSelectionMode
     ? "selection"
     : showNarrowCarousel
@@ -510,20 +449,14 @@ export default function MultiModelResponseView({
     return () => anim.cancel();
   }, [layoutKind, rootEl, readOnly]);
 
-  // Trigger the slide-out animation one frame after a preferred panel is selected.
-  // Uses isActivelySelected (not showSelectionMode) so re-selecting after a
-  // deselect still triggers the animation.
   useEffect(() => {
     if (!isActivelySelected) {
-      // Don't reset selectionEntered here — handleDeselectPreferred manages it
       return;
     }
     const raf = requestAnimationFrame(() => setSelectionEntered(true));
     return () => cancelAnimationFrame(raf);
   }, [isActivelySelected]);
 
-  // Carousel starts on the preferred card when a preference exists, else the
-  // first model (the right-most side-by-side panel).
   const lastCarouselPos = Math.max(0, responses.length - 1);
   const preferredCarouselPos = responses.findIndex(
     (r) => r.modelIndex === preferredIndex
@@ -531,15 +464,11 @@ export default function MultiModelResponseView({
   const [carouselPos, setCarouselPos] = useState(
     preferredCarouselPos !== -1 ? preferredCarouselPos : lastCarouselPos
   );
-  // The track transform animates only for arrow navigation. Entry snaps and
-  // resizes reposition instantly so crossing the break never plays a slide.
   const [carouselSliding, setCarouselSliding] = useState(false);
   const navToCarouselPos = (pos: number) => {
     setCarouselSliding(!prefersReducedMotion());
     setCarouselPos(pos);
   };
-  // Breaking into the carousel keeps continuity with the wide layout: land on
-  // the preferred card when one exists, else keep the last carousel position.
   const wasNarrowRef = useRef(showNarrowCarousel);
   useEffect(() => {
     const entered = showNarrowCarousel && !wasNarrowRef.current;
@@ -551,8 +480,6 @@ export default function MultiModelResponseView({
   const clampedCarouselPos = Math.min(carouselPos, lastCarouselPos);
   const currentCarouselResponse = responses[clampedCarouselPos];
 
-  // Feed the send path's response-in-view rule from the carousel position.
-  // A hidden card in view never becomes the implicit pick.
   const currentCarouselMessageId =
     currentCarouselResponse &&
     !hiddenPanels.has(currentCarouselResponse.modelIndex)
@@ -566,7 +493,6 @@ export default function MultiModelResponseView({
     return () => setMostVisibleResponseId(parentNodeId, null);
   }, [readOnly, parentNodeId, showNarrowCarousel, currentCarouselMessageId]);
 
-  // Build panel props — isHidden reflects actual hidden state
   const buildPanelProps = (
     response: MultiModelResponse,
     isNonPreferred: boolean
@@ -606,11 +532,6 @@ export default function MultiModelResponseView({
   });
 
   if (showSelectionMode) {
-    // ── Selection Layout (transform-based carousel) ──
-    //
-    // All panels (including hidden) sit in the track at their original A/B/C positions.
-    // Hidden panels use HIDDEN_PANEL_W; non-preferred use SELECTION_PANEL_W;
-    // preferred uses dynamicPrefW (up to GEN_PANEL_W_2).
     const n = responses.length;
 
     const dynamicPrefW =
@@ -618,8 +539,6 @@ export default function MultiModelResponseView({
         ? Math.min(trackContainerW - 2 * (PEEK_W + PANEL_GAP), GEN_PANEL_W_2)
         : GEN_PANEL_W_2;
 
-    // Uniform width shrinks with the container so the deselected track never
-    // overflows and clips headers at mid widths.
     const uniformPanelW = Math.max(
       MIN_PANEL_W,
       Math.min(
@@ -647,7 +566,6 @@ export default function MultiModelResponseView({
     const preferredCenterInTrack =
       panelLeftEdges[preferredIdx]! + selectionWidths[preferredIdx]! / 2;
 
-    // Start position: hidden panels at HIDDEN_PANEL_W, visible at uniformPanelW
     const uniformTrackW =
       responses.reduce(
         (sum, r) =>
@@ -714,9 +632,6 @@ export default function MultiModelResponseView({
                   WebkitMaskImage: overflows ? PANEL_FADE_MASK : undefined,
                 }}
               >
-                {/* Content is laid out at the final width so the wrapper's
-                    width animation reveals it instead of rewrapping text
-                    every frame, which reads as content pouring in. */}
                 <div
                   style={{ width: `${finalW}px` }}
                   className={cn(isNonPref && "opacity-50")}
@@ -732,9 +647,6 @@ export default function MultiModelResponseView({
   }
 
   if (showNarrowCarousel) {
-    // ── Narrow Carousel Layout (one response in view) ──
-    // Full-width cards with off-canvas neighbors, per the mobile design. The
-    // current card's header carries the prev/next model nav.
     const prevResponse =
       clampedCarouselPos > 0 ? responses[clampedCarouselPos - 1] : undefined;
     const nextResponse =
@@ -759,7 +671,6 @@ export default function MultiModelResponseView({
       : undefined;
     return (
       <div ref={setRootEl} className="w-full overflow-x-clip">
-        {/* raw-ok: transform-driven carousel track matching the sibling selection-layout track. Section's inline gap/width styles fight the px-precise animated geometry */}
         <div
           className="flex items-start"
           style={{
@@ -797,20 +708,14 @@ export default function MultiModelResponseView({
     );
   }
 
-  // ── Generation Layout (equal panels side-by-side) ──
-  // Panel width based on number of visible (non-hidden) panels.
   const panelWidth =
     visibleResponses.length <= 2 ? GEN_PANEL_W_2 : GEN_PANEL_W_3;
 
   return (
     <div
       ref={setRootEl}
-      // The interactive row renders only when everything fits (the carousel
-      // absorbs overflow). The shared view has no carousel and scrolls.
       className={cn(readOnly ? "overflow-x-auto" : "overflow-x-clip")}
     >
-      {/* raw-ok: equal-width panel row whose children carry px min/max widths, outside Section's rem spacing steps */}
-      {/* Safe centering start-aligns on overflow so the scroll fallback can reach the leading hidden strip */}
       <div className="flex gap-6 items-start justify-center-safe w-full">
         {responses.map((r) => {
           const isHidden = hiddenPanels.has(r.modelIndex);

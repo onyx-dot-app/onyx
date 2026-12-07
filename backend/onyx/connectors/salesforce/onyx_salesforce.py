@@ -32,7 +32,6 @@ from onyx.utils.retry_wrapper import retry_builder
 
 logger = setup_logger()
 
-# Reopen pooled GET connections closed during long local CSV processing.
 _SF_RETRY_TOTAL = 5
 _SF_RETRY_BACKOFF_FACTOR = 1.0
 _SF_RETRY_STATUS_FORCELIST = (500, 502, 503, 504)
@@ -69,7 +68,6 @@ def _queryable_fields(fields: list[dict[str, Any]]) -> set[str]:
     field_names_to_remove: set[str] = set()
     for field in fields:
         if compound_field_name := field.get("compoundFieldName"):
-            # We do want to get name fields even if they are compound
             if not field.get("nameField"):
                 field_names_to_remove.add(compound_field_name)
 
@@ -98,17 +96,11 @@ class OnyxSalesforce(Salesforce):
 
         self.parent_types: set[str] = set()
         self.child_types: set[str] = set()
-        self.parent_to_child_types: dict[
-            str, set[str]
-        ] = {}  # map from parent to child types
-        self.child_to_parent_types: dict[
-            str, set[str]
-        ] = {}  # map from child to parent types
+        self.parent_to_child_types: dict[str, set[str]] = {}
+        self.child_to_parent_types: dict[str, set[str]] = {}
         self.parent_reference_fields_by_type: dict[str, dict[str, list[str]]] = {}
         self.queryable_fields_by_type: dict[str, list[str]] = {}
-        self.prefix_to_type: dict[
-            str, str
-        ] = {}  # infer the object type of an id immediately
+        self.prefix_to_type: dict[str, str] = {}
 
     def _set_instance_urls(self) -> None:
         self.base_url = f"https://{self.sf_instance}/services/data/v{self.sf_version}/"
@@ -188,7 +180,6 @@ class OnyxSalesforce(Salesforce):
             status=_SF_RETRY_TOTAL,
             backoff_factor=_SF_RETRY_BACKOFF_FACTOR,
             status_forcelist=_SF_RETRY_STATUS_FORCELIST,
-            # urllib3 defaults to idempotent methods; let the SDK raise final errors.
             raise_on_status=False,
         )
         adapter = HTTPAdapter(max_retries=retry)
@@ -231,7 +222,6 @@ class OnyxSalesforce(Salesforce):
                 logger.warning(
                     "Salesforce rate limit exceeded for query: %s...", query[:100]
                 )
-                # Add additional delay for rate limit errors
                 time.sleep(5)
             raise
 
@@ -252,7 +242,6 @@ class OnyxSalesforce(Salesforce):
                 logger.warning(
                     "Salesforce rate limit exceeded for query_all: %s...", query[:100]
                 )
-                # Add additional delay for rate limit errors
                 time.sleep(5)
             raise
 
@@ -273,7 +262,6 @@ class OnyxSalesforce(Salesforce):
         for query in get_object_by_id_queries(object_id, object_type, queryable_fields):
             result = self.safe_query(query)
             if not result["records"]:
-                # no rows means the record was deleted or is not visible to this user
                 return None
 
             record.update(
@@ -293,7 +281,6 @@ class OnyxSalesforce(Salesforce):
         chunks_seen: dict[str, int] = {}
         ids_by_relationship: dict[str, list[str]] = {}
 
-        # Attachments hold binary content, skip them
         relationships = [r for r in child_relationships if r != "Attachments"]
         plan = plan_child_queries(
             object_id, sf_type, relationships, relationships_to_fields
@@ -309,7 +296,6 @@ class OnyxSalesforce(Salesforce):
         ):
             self._merge_child_rows(query, child_records, chunks_seen)
 
-        # a child deleted between two chunk queries would otherwise index partially
         expected_chunks = {
             relationship: 1 + len(chunks)
             for relationship, chunks in plan.remaining_chunks.items()
@@ -344,7 +330,6 @@ class OnyxSalesforce(Salesforce):
                     continue
 
                 key = f"{child_record_key}:{child_record_id}"
-                # field chunks of one relationship merge into one record
                 child_records.setdefault(key, {}).update(child_record)
                 chunks_seen[key] = chunks_seen.get(key, 0) + 1
                 merged.append((child_record_key, child_record_id))
@@ -367,7 +352,6 @@ class OnyxSalesforce(Salesforce):
                 logger.warning(
                     "Salesforce rate limit exceeded for describe_type: %s", name
                 )
-                # Add additional delay for rate limit errors
                 time.sleep(3)
             raise
 

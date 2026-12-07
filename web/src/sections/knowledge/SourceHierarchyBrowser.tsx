@@ -51,9 +51,6 @@ import {
 import { AgentAttachedDocument } from "@/lib/agents/types";
 import { timeAgo } from "@opal/time";
 
-// Compact, human-readable form of a node/document link, used as a secondary
-// label so siblings that share a display name (common for orphaned nodes that
-// fall back to the source root) remain distinguishable.
 function formatLinkSubtitle(link: string | null): string | null {
   if (!link) return null;
   const stripped = link
@@ -62,10 +59,6 @@ function formatLinkSubtitle(link: string | null): string | null {
     .replace(/\/+$/, "");
   return stripped || null;
 }
-
-// ============================================================================
-// HIERARCHY BREADCRUMB - Navigation path for folder hierarchy
-// ============================================================================
 
 function HierarchyBreadcrumb({
   source,
@@ -76,7 +69,6 @@ function HierarchyBreadcrumb({
   const sourceMetadata = getSourceMetadata(source);
   const MAX_VISIBLE_SEGMENTS = 3;
 
-  // Determine which segments to show
   const shouldCollapse = path.length > MAX_VISIBLE_SEGMENTS;
   const visiblePath = shouldCollapse
     ? path.slice(path.length - MAX_VISIBLE_SEGMENTS + 1)
@@ -93,7 +85,6 @@ function HierarchyBreadcrumb({
       gap={1}
       height="auto"
     >
-      {/* Root source link */}
       {path.length > 0 ? (
         <Button prominence="tertiary" onClick={onNavigateToRoot}>
           {sourceMetadata.displayName}
@@ -102,7 +93,6 @@ function HierarchyBreadcrumb({
         <Text color="text-03">{sourceMetadata.displayName}</Text>
       )}
 
-      {/* Collapsed indicator */}
       {shouldCollapse && (
         <>
           <SvgChevronRight size={12} className="stroke-text-04" />
@@ -112,7 +102,6 @@ function HierarchyBreadcrumb({
         </>
       )}
 
-      {/* Visible path segments */}
       {visiblePath.map((node, visibleIndex) => {
         const actualIndex = shouldCollapse
           ? collapsedCount + visibleIndex
@@ -166,9 +155,7 @@ export interface SourceHierarchyBrowserProps {
   onDeselectAllDocuments: () => void;
   onDeselectAllFolders: () => void;
   initialAttachedDocuments?: AgentAttachedDocument[];
-  // Callback to report selection count changes for this source
   onSelectionCountChange?: (source: ValidSources, count: number) => void;
-  // When set, automatically navigate to this node after hierarchy loads
   initialNodeId?: number;
 }
 
@@ -189,32 +176,25 @@ export default function SourceHierarchyBrowser({
   const t = useTranslations("knowledge");
   const locale = useLocale();
 
-  // State for hierarchy nodes (loaded once per source)
   const [allNodes, setAllNodes] = useState<HierarchyNodeSummary[]>([]);
   const [isLoadingNodes, setIsLoadingNodes] = useState(false);
   const [nodesError, setNodesError] = useState<string | null>(null);
 
-  // State for current navigation path
   const [path, setPath] = useState<HierarchyNodeSummary[]>([]);
 
-  // State for documents (paginated)
   const [documents, setDocuments] = useState<DocumentSummary[]>([]);
   const [nextCursor, setNextCursor] = useState<DocumentPageCursor | null>(null);
   const [isLoadingDocuments, setIsLoadingDocuments] = useState(false);
   const [hasMoreDocuments, setHasMoreDocuments] = useState(true);
 
-  // Search state
   const [searchValue, setSearchValue] = useState("");
 
-  // Sort state
   const [sortField, setSortField] = useState<DocumentSortField>("last_updated");
   const [sortDirection, setSortDirection] =
     useState<DocumentSortDirection>("desc");
   const [folderPosition, setFolderPosition] =
     useState<FolderPosition>("on_top");
   const [sortDropdownOpen, setSortDropdownOpen] = useState(false);
-  // Three settings in one list: a row's value names its setting and choice,
-  // and the current choice of each setting reads as selected.
   const sortValues = new Set([
     `field:${sortField}`,
     `direction:${sortDirection}`,
@@ -293,29 +273,22 @@ export default function SourceHierarchyBrowser({
     },
   ];
 
-  // View selected only filter state
   const [viewSelectedOnly, setViewSelectedOnly] = useState(false);
 
-  // Store path before entering view selected mode so we can restore it
   const [savedPath, setSavedPath] = useState<HierarchyNodeSummary[]>([]);
   const pathRef = useRef(path);
   const savedPathRef = useRef(savedPath);
   const viewSelectedOnlyRef = useRef(viewSelectedOnly);
 
-  // Store selected document details (for showing all selected documents in view selected mode)
-  // Note: useState (not useMemo) because this is modified independently when users select/deselect documents
   const [selectedDocumentDetails, setSelectedDocumentDetails] = useState<
     Map<string, DocumentSummary>
   >(() => new Map(initialAttachedDocuments?.map((doc) => [doc.id, doc]) ?? []));
 
-  // Ref for scroll container
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
-  // Get current parent node ID (null for root)
   const lastPathNode = path[path.length - 1];
   const currentParentId = lastPathNode ? lastPathNode.id : null;
 
-  // Load hierarchy nodes when source changes
   useEffect(() => {
     const loadNodes = async () => {
       setIsLoadingNodes(true);
@@ -343,11 +316,8 @@ export default function SourceHierarchyBrowser({
     loadNodes();
   }, [source, t]);
 
-  // Track the last initialNodeId we navigated to, so a new value (even to a
-  // previously-visited node) re-triggers navigation instead of being skipped
   const lastNavigatedNodeIdRef = useRef<number | null>(null);
 
-  // Navigate to initialNodeId whenever it changes to a new value and allNodes are available
   useEffect(() => {
     if (
       !initialNodeId ||
@@ -362,10 +332,8 @@ export default function SourceHierarchyBrowser({
     }
   }, [initialNodeId, allNodes]);
 
-  // Load documents when current path or sort options change
   useEffect(() => {
     const loadDocuments = async () => {
-      // Skip if no nodes loaded yet (still loading hierarchy)
       if (allNodes.length === 0 && !nodesError) return;
 
       setIsLoadingDocuments(true);
@@ -374,18 +342,13 @@ export default function SourceHierarchyBrowser({
       setHasMoreDocuments(true);
 
       try {
-        // We need a parent hierarchy node to fetch documents
-        // For root level, we need to find the root node(s)
         const parentNodeId = currentParentId;
         if (parentNodeId === null) {
-          // At root level - find root nodes (nodes with no parent)
           const rootNodes = allNodes.filter((n) => n.parent_id === null);
           if (rootNodes.length === 0) {
             setHasMoreDocuments(false);
             return;
           }
-          // For now, just don't load documents at root level
-          // Documents are always children of a hierarchy node
           setHasMoreDocuments(false);
           return;
         }
@@ -418,7 +381,6 @@ export default function SourceHierarchyBrowser({
     folderPosition,
   ]);
 
-  // Load more documents (for infinite scroll)
   const loadMoreDocuments = useCallback(async () => {
     if (!hasMoreDocuments || isLoadingDocuments || !nextCursor) return;
     if (currentParentId === null) return;
@@ -452,21 +414,18 @@ export default function SourceHierarchyBrowser({
     folderPosition,
   ]);
 
-  // Infinite scroll handler
   const handleScroll = useCallback(() => {
     const container = scrollContainerRef.current;
     if (!container) return;
 
     const { scrollTop, scrollHeight, clientHeight } = container;
-    const scrollThreshold = 100; // Load more when within 100px of bottom
+    const scrollThreshold = 100;
 
     if (scrollHeight - scrollTop - clientHeight < scrollThreshold) {
       loadMoreDocuments();
     }
   }, [loadMoreDocuments]);
 
-  // Populate selectedDocumentDetails for any documents that are already selected
-  // but don't have their details stored (e.g., when editing an existing agent)
   useEffect(() => {
     if (documents.length === 0) return;
 
@@ -485,12 +444,10 @@ export default function SourceHierarchyBrowser({
     }
   }, [documents, selectedDocumentIds, selectedDocumentDetails]);
 
-  // Get child folders of the current path
   const childFolders = useMemo(() => {
     return allNodes.filter((node) => node.parent_id === currentParentId);
   }, [allNodes, currentParentId]);
 
-  // Combine folders and documents into items list
   const items: HierarchyItem[] = useMemo(() => {
     const folderItems: HierarchyItem[] = childFolders.map((node) => ({
       type: "folder",
@@ -501,7 +458,6 @@ export default function SourceHierarchyBrowser({
       data: doc,
     }));
 
-    // Sort folders based on the sort field and direction
     const sortedFolders = [...folderItems].sort((a, b) => {
       const aTitle = a.data.title.toLowerCase();
       const bTitle = b.data.title.toLowerCase();
@@ -510,18 +466,13 @@ export default function SourceHierarchyBrowser({
           ? aTitle.localeCompare(bTitle)
           : bTitle.localeCompare(aTitle);
       }
-      // For last_updated, folders don't have timestamps, so sort by name
       return aTitle.localeCompare(bTitle);
     });
 
-    // Handle folder position
     if (folderPosition === "on_top") {
       return [...sortedFolders, ...documentItems];
     }
 
-    // Mixed: interleave folders with documents based on sort order
-    // Since folders don't have last_modified, we treat them as coming first in the sort
-    // when sorting by last_updated, or we sort them alphabetically with docs by name
     if (sortField === "name") {
       const combined = [...sortedFolders, ...documentItems];
       return combined.sort((a, b) => {
@@ -533,25 +484,19 @@ export default function SourceHierarchyBrowser({
       });
     }
 
-    // For last_updated with mixed, put folders at the end since they don't have timestamps
     return [...documentItems, ...sortedFolders];
   }, [childFolders, documents, sortField, sortDirection, folderPosition]);
 
-  // Filter items by search and view selected mode
   const filteredItems = useMemo(() => {
     let result: HierarchyItem[];
 
     if (viewSelectedOnly) {
-      // In view selected mode, show selected items from THIS source only
-      // allNodes is already source-specific, so filtering against it gives us source-specific folders
       const selectedFolders: HierarchyItem[] = allNodes
         .filter((node) => selectedFolderIds.includes(node.id))
         .map((node) => ({ type: "folder" as const, data: node }));
 
-      // Create a set of node IDs from this source to filter documents
       const nodeIdsInSource = new Set(allNodes.map((node) => node.id));
 
-      // Only include documents whose parent belongs to this source
       const selectedDocs: HierarchyItem[] = selectedDocumentIds
         .map((docId) => selectedDocumentDetails.get(docId))
         .filter((doc): doc is DocumentSummary => doc !== undefined)
@@ -562,11 +507,9 @@ export default function SourceHierarchyBrowser({
 
       result = [...selectedFolders, ...selectedDocs];
     } else {
-      // Normal mode: show items from current folder
       result = items;
     }
 
-    // Filter by search
     if (searchValue) {
       const lower = searchValue.toLowerCase();
       result = result.filter((item) =>
@@ -585,14 +528,11 @@ export default function SourceHierarchyBrowser({
     selectedDocumentDetails,
   ]);
 
-  // Count selected items for this source only
   const currentSourceSelectedCount = useMemo(() => {
-    // Folders: count how many selectedFolderIds are in allNodes (source-specific)
     const folderCount = allNodes.filter((node) =>
       selectedFolderIds.includes(node.id)
     ).length;
 
-    // Documents: count how many selected documents have parent in this source
     const nodeIdsInSource = new Set(allNodes.map((node) => node.id));
     const docCount = selectedDocumentIds.filter((docId) => {
       const doc = selectedDocumentDetails.get(docId);
@@ -609,7 +549,6 @@ export default function SourceHierarchyBrowser({
     selectedDocumentDetails,
   ]);
 
-  // Report selection count changes to parent
   useEffect(() => {
     onSelectionCountChange?.(source, currentSourceSelectedCount);
   }, [source, currentSourceSelectedCount, onSelectionCountChange]);
@@ -626,7 +565,6 @@ export default function SourceHierarchyBrowser({
     viewSelectedOnlyRef.current = viewSelectedOnly;
   }, [viewSelectedOnly]);
 
-  // Header checkbox state: count how many visible items are selected
   const visibleSelectedCount = useMemo(() => {
     return filteredItems.filter((item) => {
       const isFolder = item.type === "folder";
@@ -642,9 +580,7 @@ export default function SourceHierarchyBrowser({
   const someVisibleSelected =
     visibleSelectedCount > 0 && visibleSelectedCount < filteredItems.length;
 
-  // Handler for header checkbox click
   const handleHeaderCheckboxClick = () => {
-    // Get visible folders and documents
     const visibleFolders = filteredItems.filter(
       (item) => item.type === "folder"
     );
@@ -659,7 +595,6 @@ export default function SourceHierarchyBrowser({
     );
 
     if (allVisibleSelected) {
-      // Deselect all visible items by removing them from the selected arrays
       const newFolderIds = selectedFolderIds.filter(
         (id) => !visibleFolderIds.includes(id)
       );
@@ -669,19 +604,16 @@ export default function SourceHierarchyBrowser({
       onSetFolderIds(newFolderIds);
       onSetDocumentIds(newDocumentIds);
 
-      // Remove deselected documents from details map
       setSelectedDocumentDetails((prev) => {
         const updated = new Map(prev);
         visibleDocumentIds.forEach((id) => updated.delete(id));
         return updated;
       });
 
-      // If we deselected everything, exit view selected mode
       if (newFolderIds.length === 0 && newDocumentIds.length === 0) {
         setViewSelectedOnly(false);
       }
     } else {
-      // Select all visible items by adding them to the selected arrays
       const newFolderIds = [
         ...selectedFolderIds,
         ...visibleFolderIds.filter((id) => !selectedFolderIds.includes(id)),
@@ -693,7 +625,6 @@ export default function SourceHierarchyBrowser({
       onSetFolderIds(newFolderIds);
       onSetDocumentIds(newDocumentIds);
 
-      // Store details for newly selected documents
       setSelectedDocumentDetails((prev) => {
         const updated = new Map(prev);
         visibleDocs.forEach((item) => {
@@ -707,7 +638,6 @@ export default function SourceHierarchyBrowser({
     }
   };
 
-  // Navigation handlers
   const handleNavigateToRoot = () => setPath([]);
 
   const handleNavigateToNode = (node: HierarchyNodeSummary, index: number) => {
@@ -716,8 +646,6 @@ export default function SourceHierarchyBrowser({
 
   const handleClickIntoFolder = (folder: HierarchyNodeSummary) => {
     if (viewSelectedOnly) {
-      // Exit view selected mode and navigate to the folder
-      // We need to build the path to this folder from root
       const buildPathToFolder = (
         targetId: number
       ): HierarchyNodeSummary[] | null => {
@@ -732,7 +660,6 @@ export default function SourceHierarchyBrowser({
       if (pathToFolder) {
         setPath(pathToFolder);
       } else {
-        // Fallback: just set the folder as the path
         setPath([folder]);
       }
       setViewSelectedOnly(false);
@@ -741,7 +668,6 @@ export default function SourceHierarchyBrowser({
     }
   };
 
-  // Handler for deselecting all items
   const handleDeselectAll = () => {
     onDeselectAllDocuments();
     onDeselectAllFolders();
@@ -749,10 +675,8 @@ export default function SourceHierarchyBrowser({
     setViewSelectedOnly(false);
   };
 
-  // Handler for toggling view selected mode
   const handleToggleViewSelected = useCallback(() => {
     if (!viewSelectedOnlyRef.current) {
-      // Entering view selected mode - save current path
       const currentPath = pathRef.current;
       savedPathRef.current = currentPath;
       setSavedPath(currentPath);
@@ -761,13 +685,11 @@ export default function SourceHierarchyBrowser({
       return;
     }
 
-    // Exiting view selected mode - restore saved path
     setPath(savedPathRef.current);
     viewSelectedOnlyRef.current = false;
     setViewSelectedOnly(false);
   }, []);
 
-  // Handler for clicking a row (folder or document)
   const handleItemClick = (item: HierarchyItem) => {
     if (item.type === "folder") {
       onToggleFolder(item.data.id);
@@ -791,7 +713,6 @@ export default function SourceHierarchyBrowser({
     onToggleDocument(docId);
   };
 
-  // Get the icon for a hierarchy item row
   const getItemIcon = (item: HierarchyItem, isSelected: boolean) => {
     if (item.type === "folder") {
       return <SvgFolder size={16} />;
@@ -802,7 +723,6 @@ export default function SourceHierarchyBrowser({
     return <SvgFileText size={16} />;
   };
 
-  // Render loading state
   if (isLoadingNodes) {
     return (
       <Section height="auto" padding={4}>
@@ -813,7 +733,6 @@ export default function SourceHierarchyBrowser({
     );
   }
 
-  // Render error state
   if (nodesError) {
     return (
       <Section height="auto" padding={4}>
@@ -826,7 +745,6 @@ export default function SourceHierarchyBrowser({
 
   return (
     <Section gap={0} alignItems="stretch" justifyContent="start">
-      {/* Header with search */}
       <Section
         flexDirection="row"
         justifyContent="start"
@@ -847,7 +765,6 @@ export default function SourceHierarchyBrowser({
         </Section>
       </Section>
 
-      {/* Breadcrumb OR "Selected items" pill - mutually exclusive */}
       {viewSelectedOnly ? (
         <>
           <Spacer rem={0.5} />
@@ -875,7 +792,6 @@ export default function SourceHierarchyBrowser({
 
       <Spacer rem={0.5} />
 
-      {/* Table header */}
       <TableLayouts.TableRow>
         <TableLayouts.CheckboxCell>
           {filteredItems.length > 0 && (
@@ -923,7 +839,6 @@ export default function SourceHierarchyBrowser({
 
       <OpalDivider paddingParallel={0} paddingPerpendicular={0} />
 
-      {/* Scrollable table body */}
       <div
         ref={scrollContainerRef}
         onScroll={handleScroll}
@@ -1052,7 +967,6 @@ export default function SourceHierarchyBrowser({
               );
             })}
 
-            {/* Loading more indicator */}
             {isLoadingDocuments && documents.length > 0 && (
               <Section height="auto" padding={2}>
                 <Text color="text-03" font="secondary-body">
@@ -1064,7 +978,6 @@ export default function SourceHierarchyBrowser({
         )}
       </div>
 
-      {/* Table footer - only show when items are selected for this source */}
       {currentSourceSelectedCount > 0 && (
         <>
           <Spacer rem={0.5} />

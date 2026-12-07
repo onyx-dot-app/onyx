@@ -21,7 +21,6 @@ export default function PluginTurnOnModal({
   const t = useTranslations("plugins.turnOn");
   const refreshLists = useRefreshPluginLists();
   const detail = usePluginDetail(plugin.id, plugin);
-  // The needs that were not on at turn-on stay listed while the member turns them on.
   const notOn = new Set(
     (plugin.plugin?.needs ?? [])
       .filter((need) => need.state !== "on")

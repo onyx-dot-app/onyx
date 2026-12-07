@@ -41,7 +41,6 @@ _SEARCH_PACKET_TYPES = {
 
 
 def _script_deep_research(mock_llm: MockLLMScript) -> None:
-    # Runs only when Deep Research clarification is enabled.
     mock_llm.conversation(
         "clarification",
         Reply(
@@ -136,7 +135,6 @@ def test_research_reasoning_precedes_search(
     admin_user: DATestUser, mock_llm: MockLLMScript
 ) -> None:
     """One model step emits separate reasoning and search sections."""
-    # internal_search is only offered when a non-default connector exists.
     CCPairManager.create_from_scratch(
         source=DocumentSource.INGESTION_API,
         user_performing_action=admin_user,
@@ -167,7 +165,6 @@ def test_research_reasoning_precedes_search(
     assert reasoning_sub_turn is not None
     assert "".join(p["obj"]["reasoning"] for p in child_reasoning) == _REASONING
 
-    # The search runs on the sub-turn right after the model reasoning.
     search_placements = {
         _placement(packet)
         for packet in response.packets
@@ -205,7 +202,6 @@ def test_research_reasoning_precedes_search(
             )
         )
         assert search_call is not None
-        # Both sections came from the first model step.
         assert search_call.turn_number == 0
         steps = read_response_steps(child_response)
         assert steps[0].message.thinking == _REASONING

@@ -14,7 +14,7 @@ export const useNightTime = () => {
     };
 
     checkNightTime();
-    const interval = setInterval(checkNightTime, 60000); // Check every minute
+    const interval = setInterval(checkNightTime, 60000);
 
     return () => clearInterval(interval);
   }, []);
@@ -80,18 +80,16 @@ export const timestampToDateString = (timestamp: string) => {
   return formatDateForApiParam(new Date(timestamp));
 };
 
-// Options for formatting the date
 const dateOptions: Intl.DateTimeFormatOptions = {
   year: "numeric",
   month: "2-digit",
   day: "2-digit",
 };
 
-// Options for formatting the time
 const timeOptions: Intl.DateTimeFormatOptions = {
   hour: "numeric",
   minute: "2-digit",
-  hour12: true, // Use 12-hour format with AM/PM
+  hour12: true,
 };
 
 export const timestampToReadableDate = (timestamp: string) => {
@@ -173,7 +171,6 @@ export const formatDateShort = (
   locale: string
 ): string => (dateStr ? humanReadableFormatShort(dateStr, locale) : "—");
 
-// Parses at local midnight so the day never shifts the way `formatDateShort` can for callers west of UTC.
 export const formatCalendarDay = (
   dateStr: string,
   locale: string,
@@ -245,14 +242,12 @@ export const getFormattedDateTime = (date: Date | null, locale: string) => {
   const isToday = now.toDateString() === date.toDateString();
 
   if (isToday) {
-    // If it's today, return the time in format like "3:45 PM"
     return date.toLocaleTimeString(locale, {
       hour: "numeric",
       minute: "2-digit",
       hour12: true,
     });
   } else {
-    // Otherwise return the date in format like "Jan 15, 2023"
     return date.toLocaleDateString(locale, {
       month: "short",
       day: "numeric",

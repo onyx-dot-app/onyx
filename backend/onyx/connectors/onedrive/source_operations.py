@@ -96,7 +96,6 @@ class OneDriveSourceOperations(SourceOperations):
     config_keys = frozenset({CONFIG_AUTHORITY_HOST, CONFIG_GRAPH_API_HOST})
 
     _graph_gateway: MicrosoftGraphGateway | None = None
-    # Paces every Graph call. None: the calls are not limited.
     request_pacer: MicrosoftRequestPacer | None = None
 
     def _config(self, key: str, default: str) -> str:

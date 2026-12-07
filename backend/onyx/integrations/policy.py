@@ -58,12 +58,10 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# The empty action key names the default row.
 DEFAULT_ACTION_KEY = ""
 
 STORED_TO_EFFECTIVE: dict[IntegrationActionPolicyValue, EffectivePolicy] = {
     IntegrationActionPolicyValue.ALLOW: EffectivePolicy.ALLOW,
-    # No run mode answers Auto yet.
     IntegrationActionPolicyValue.AUTO: EffectivePolicy.ASK,
     IntegrationActionPolicyValue.ASK: EffectivePolicy.ASK,
     IntegrationActionPolicyValue.BLOCKED: EffectivePolicy.BLOCKED,
@@ -75,13 +73,8 @@ class AgentIntegration(BaseModel):
     the agent for it."""
 
     integration: InstanceOf[Integration]
-    # The install setting for the user.
     installation_policy: PluginInstallationPolicy
-    # The settings of the agent link. The default agent uses an integration
-    # with no link; each action then inherits.
     settings: ActionSettings = ActionSettings()
-    # A task link of a scheduled run: the owner's saved Always allow choices
-    # do not turn its Ask into Allow.
     task_link: bool = False
 
 
@@ -526,11 +519,7 @@ class ApprovalRecheck(str, Enum):
     """How the current policies treat a request that waits for approval."""
 
     UNCHANGED = "unchanged"
-    # Blocked now, or the integration is gone: an approval is a rejection by
-    # the policy.
     BLOCKED = "blocked"
-    # An action asks now that did not ask when the request arrived, so a
-    # grant for the asked actions does not cover the request.
     ASKS_MORE = "asks_more"
 
 

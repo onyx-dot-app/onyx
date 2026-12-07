@@ -71,8 +71,6 @@ def invalidate_sso_provider_options_cache() -> None:
 
 
 def _fetch_sso_provider_options() -> list[SSOProviderOption]:
-    # One cached response for every visitor, so it can only speak for a
-    # deployment with one set of providers. Cloud uses /auth/sso/discover.
     if MULTI_TENANT:
         return []
     # The lock spans the DB read so a mutation's invalidate cannot land between
@@ -96,30 +94,11 @@ def _fetch_sso_provider_options() -> list[SSOProviderOption]:
         return options
 
 
-# Readiness thresholds. The server reports not-ready once every threadpool token
-# is borrowed AND at least this many requests are queued for a thread, for this
-# long. Bursty load queues briefly, so neither condition alone is a problem.
-# Constants until a deployment needs to tune them.
 _UNREADY_QUEUE_DEPTH = 1
 _UNREADY_AFTER_SECONDS = 10.0
 
-# Tracks when the threadpool was first observed saturated, so brief queueing
-# under bursty load does not flip readiness. Only ever touched from the event
-# loop inside `readiness`, with no await between the read and the write.
-#
-# The window is sampled at probe frequency, not observed continuously, so a pool
-# that drains and re-saturates between two probes reads as continuously
-# saturated. Accepted: readiness is reversible, so the next healthy sample
-# restores the pod one interval later. Restarting the streak on a large sample
-# gap would be worse — any probe interval above the threshold would then never
-# accumulate a streak, and Compose probes every 30s. Fixing it properly needs a
-# background sampler, which is not worth an always-on loop per process.
 _SATURATED_SINCE: float | None = None
 
-# Probes can hit /health/ready many times a second, so log only when readiness
-# changes. Logging every not-ready probe would flood the log with one line per
-# probe per replica, and add synchronous I/O exactly when the server is already
-# out of capacity.
 _REPORTED_NOT_READY = False
 
 
@@ -141,8 +120,6 @@ def _threadpool_saturation() -> tuple[bool, dict[str, float]]:
     return saturated, depth
 
 
-# response_model=None only disables schema inference for the Response union
-# below. It does not declare a response model.
 @router.get("/health/ready", tags=PUBLIC_API_TAGS, response_model=None)
 async def readiness() -> StatusResponse[dict[str, float]] | JSONResponse:
     """Readiness probe. Wire this to readinessProbe and to load balancers.
@@ -183,9 +160,6 @@ async def readiness() -> StatusResponse[dict[str, float]] | JSONResponse:
         )
         _REPORTED_NOT_READY = True
 
-    # Returned rather than raised: the global OnyxError handler logs every 5xx,
-    # which would put one line per probe per replica back in the log. The
-    # response body and status are identical either way.
     return onyx_error_to_json_response(
         OnyxError(
             OnyxErrorCode.SERVICE_UNAVAILABLE,
@@ -209,23 +183,12 @@ async def healthcheck() -> StatusResponse:
 
 @router.get("/auth/type", tags=PUBLIC_API_TAGS)
 async def get_auth_type(response: Response) -> AuthConfigResponse:
-    # NOTE: This endpoint is critical for the multi-tenant flow and is hit before there is a tenant context
-    # The reason is this is used during the login flow, but we don't know which tenant the user is supposed to be
-    # associated with until they auth.
     global _HAS_USERS_LATCHED
     has_users = True
     if not MULTI_TENANT and not _HAS_USERS_LATCHED:
         has_users = await get_user_count() > 0
         _HAS_USERS_LATCHED = has_users
 
-    # Cache only after bootstrap; the first user flow depends on a live
-    # has_users flag so avoid serving a stale redirect. no-store in that
-    # case prevents an intermediate CDN with a default TTL from pinning
-    # has_users=false past the first signup. sso_providers rides this cache
-    # too, so a disabled provider's button can linger for the server TTL plus
-    # this max-age (~2 min worst case on pods the mutation did not touch). Clicking it
-    # still fails closed (authorize resolves enabled_only), so this is a UX
-    # blip, not an access path. Reduce the window if that is too slow.
     response.headers["Cache-Control"] = (
         "public, max-age=60" if has_users else "no-store"
     )
@@ -246,7 +209,6 @@ async def get_auth_type(response: Response) -> AuthConfigResponse:
         password_auth_enabled=security.password_auth_enabled,
         magic_link_enabled=MAGIC_LINK_ENABLED
         and EMAIL_CONFIGURED
-        # A display hint: the routes check again, strictly.
         and not is_sso_only(allow_fallback=True),
         sso_providers=await run_in_threadpool(_fetch_sso_provider_options),
         default_language=(
@@ -262,7 +224,6 @@ def get_version() -> VersionResponse:
     return VersionResponse(backend_version=__version__)
 
 
-# Keep these images in sync with deployment/docker_compose/docker-compose.template.yml.
 DOCUMENT_INDEX_IMAGE = "opensearchproject/opensearch:3.10.1"
 NGINX_IMAGE = "nginx:1.30.7-alpine"
 
@@ -276,18 +237,13 @@ _DOCKERHUB_PAGE_SIZE = 100
 _DOCKERHUB_MAX_PAGES = 2
 _DOCKERHUB_TIMEOUT_SECONDS = 5
 
-# Public endpoint, so cache the DockerHub lookup to keep it from being an
-# amplification vector. The lock makes concurrent misses share one fetch.
 _VERSIONS_TTL_SECONDS = 60 * 60
 _VERSIONS_CACHE: TTLCache[str, AllVersions] = TTLCache(
     maxsize=1, ttl=_VERSIONS_TTL_SECONDS
 )
 _VERSIONS_KEY = "versions"
 _VERSIONS_LOCK = threading.Lock()
-# Outlives the TTL so a DockerHub outage serves the last good answer.
 _LAST_GOOD_VERSIONS: AllVersions | None = None
-# A present entry means the last fetch failed: skip refetching and serve the
-# last good value or raise.
 _VERSIONS_FAILURE_COOLDOWN_SECONDS = 60
 _VERSIONS_FAILURE_CACHE: TTLCache[str, bool] = TTLCache(
     maxsize=1, ttl=_VERSIONS_FAILURE_COOLDOWN_SECONDS

@@ -25,11 +25,6 @@ from onyx.db.engine.tenant_utils import get_schemas_needing_migration
 _BACKEND_DIR = __file__[: __file__.index("/tests/")]
 
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
-
-
 @pytest.fixture
 def engine() -> Engine:
     return SqlEngine.get_engine()
@@ -116,11 +111,6 @@ def tenant_schema_stale_rev(engine: Engine) -> Generator[str, None, None]:
     with engine.connect() as conn:
         conn.execute(text(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE'))
         conn.commit()
-
-
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
 
 
 def test_classifies_all_cases(

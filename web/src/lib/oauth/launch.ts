@@ -33,12 +33,10 @@ export interface OAuthLaunchOptions {
 export { DESKTOP_STATE_SUFFIX };
 export const DESKTOP_OAUTH_RETURN_URL = "onyx://oauth-callback";
 const LAUNCH_TIMEOUT_MS = 10 * 60 * 1000;
-// Lets a completion posted just before the tab closed arrive first.
 const CLOSED_TAB_GRACE_MS = 1000;
 const CLOSED_TAB_POLL_MS = 1000;
 // A claimed callback that never reports must not leave a spinner running.
 const CLAIMED_CALLBACK_TIMEOUT_MS = 60 * 1000;
-// Marks a tab that `launchOAuth` opened, so only its callback closes itself.
 const LAUNCHED_TAB_KEY = "onyx:oauth-launch";
 const completionType = "onyx:oauth-complete";
 const completionSchema = yup.object({
@@ -170,7 +168,6 @@ export function closeOAuthCallbackWindow(state: string, ok = true): boolean {
   return true;
 }
 
-// Desktop attempts waiting in this page, keyed by state.
 const pendingDesktopCallbacks = new Map<string, (callback: URL) => void>();
 
 function claimDesktopOAuthCallback(callbackUrl: string): boolean {
@@ -241,7 +238,6 @@ export function launchOAuth(
     return Promise.reject(new OAuthLaunchError("cancelled"));
   }
   const inBrowser = opensOAuthInSystemBrowser();
-  // Open the tab inside the click so popup blockers allow it.
   const popup = inBrowser ? null : window.open("about:blank", "_blank");
   if (!inBrowser && !popup) {
     return Promise.reject(new OAuthLaunchError("popup_blocked"));
@@ -278,9 +274,6 @@ export function launchOAuth(
     function cancel() {
       finish(new OAuthLaunchError("cancelled"));
     }
-    // COOP can report a live provider tab as closed, so check only when the
-    // user is back on this page. A sign-in finished later still saves on the
-    // server, and the page reads it again on focus.
     function checkClosedTab() {
       if (
         closedTabTimeout !== undefined ||
@@ -311,7 +304,6 @@ export function launchOAuth(
       if (popup && event.source !== popup) return;
       receiveBroadcastCompletion(event);
     }
-    // COOP can mark a live popup closed, so wait for completion, cancel, or timeout.
     const timeout = window.setTimeout(
       () => finish(new OAuthLaunchError("timed_out")),
       LAUNCH_TIMEOUT_MS
@@ -355,8 +347,6 @@ export function launchOAuth(
         }
         releaseDesktopCallback = awaitDesktopCallback(rawState, (callback) => {
           if (settled) return;
-          // Same origin, so the frame runs the callback page with this
-          // session and reports through the completion channel.
           callbackFrame = document.createElement("iframe");
           callbackFrame.hidden = true;
           callbackFrame.src = callback.href;

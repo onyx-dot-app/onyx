@@ -102,7 +102,6 @@ def setup_onyx(
     search_settings = active_search_settings.primary
     secondary_search_settings = active_search_settings.secondary
 
-    # Break bad state for thrashing indexes
     if secondary_search_settings and DISABLE_INDEX_UPDATE_ON_SWAP:
         expire_index_attempts(
             search_settings_id=search_settings.id, db_session=db_session
@@ -115,7 +114,6 @@ def setup_onyx(
                 db_session=db_session,
             )
 
-    # Expire all old embedding models indexing attempts, technically redundant
     cancel_indexing_attempts_past_model(db_session)
 
     logger.notice('Using Embedding model: "%s"', search_settings.model_name)
@@ -123,11 +121,8 @@ def setup_onyx(
         logger.notice('Query embedding prefix: "%s"', search_settings.query_prefix)
         logger.notice('Passage embedding prefix: "%s"', search_settings.passage_prefix)
 
-    # setup Postgres with default credential, llm providers, etc.
     setup_postgres(db_session)
 
-    # Does the user need to trigger a reindexing to bring the document index
-    # into a good state, marked in the kv store
     if not MULTI_TENANT:
         mark_reindex_flag(db_session)
 
@@ -136,9 +131,6 @@ def setup_onyx(
             "DISABLE_VECTOR_DB is set — skipping document index setup and embedding model warm-up."
         )
     else:
-        # Ensure the document index is set up correctly. This step is
-        # relatively near the end because the document index can take a bit of
-        # time to start up.
         set_new_deployment_vector_quantization(db_session, search_settings)
 
         logger.notice("Verifying the document index is available.")
@@ -167,7 +159,6 @@ def setup_onyx(
         ):
             wait_for_local_embedding_model(search_settings)
 
-        # update multipass indexing setting based on GPU availability
         update_default_multipass_indexing(db_session)
 
 
@@ -193,8 +184,6 @@ def wait_for_local_embedding_model(search_settings: SearchSettings) -> None:
     last_error: Exception | None = None
     while (remaining := deadline - time.monotonic()) > 0:
         try:
-            # A daemon thread: a request that still waits at the deadline does
-            # not keep the failed process from exiting.
             start_thread_future(
                 lambda: embedding_model.encode(
                     texts=[_STARTUP_EMBED_TEXT], text_type=EmbedTextType.QUERY
@@ -202,7 +191,6 @@ def wait_for_local_embedding_model(search_settings: SearchSettings) -> None:
                 name="embedding-model-startup-check",
             ).result(timeout=remaining)
         except TimeoutError:
-            # The deadline passed during a request, e.g. a slow download.
             last_error = None
             break
         except Exception as e:
@@ -243,12 +231,8 @@ def mark_reindex_flag(db_session: Session) -> None:
         logger.debug("Re-indexing flag has value %s", value)
         return
     except KvKeyNotFoundError:
-        # Only need to update the flag if it hasn't been set
         pass
 
-    # If their first deployment is after the changes, it will
-    # enable this when the other changes go in, need to avoid
-    # this being set to False, then the user indexes things on the old version
     docs_exist = check_docs_exist(db_session)
     connectors_exist = check_connectors_exist(db_session)
     if docs_exist or connectors_exist:
@@ -267,7 +251,6 @@ def setup_document_index(
     Returns False if the setup does not succeed within num_attempts, otherwise
     returns True.
     """
-    # Document index startup is a bit slow, so give it a few seconds.
     WAIT_SECONDS = 5
     for x in range(num_attempts):
         try:
@@ -287,11 +270,6 @@ def setup_document_index(
             )
             return True
         except OpenSearchIndexWriteBlockedError as e:
-            # The index exists but is write-blocked (typically the
-            # read_only_allow_delete block applied at the disk flood-stage
-            # watermark). It is still readable, so start up degraded rather
-            # than crash-loop until the block clears. A missing index or
-            # blocked creation raises a different error and still fails.
             logger.error(
                 "Document index %s is write-blocked; continuing startup without "
                 "the mapping refresh. Search still works, but indexing will fail "
@@ -324,7 +302,6 @@ def setup_postgres(db_session: Session) -> None:
     associate_default_cc_pair(db_session)
 
     if GEN_AI_API_KEY and fetch_role_model(db_session, ModelRole.CHAT) is None:
-        # Only for dev flows
         logger.notice("Setting up default OpenAI LLM for dev.")
 
         llm_model = GEN_AI_MODEL_VERSION or DEFAULT_OPENAI_MODEL
@@ -379,7 +356,6 @@ def update_default_multipass_indexing(db_session: Session) -> None:
 
         logger.notice("Updating multipass indexing setting to: %s", gpu_available)
         updated_settings = SavedSearchSettings.from_db_model(current_settings)
-        # Enable multipass indexing if GPU is available or if using a cloud provider
         updated_settings.multipass_indexing = (
             gpu_available or current_settings.cloud_provider is not None
         )

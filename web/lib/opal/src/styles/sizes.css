@@ -30,7 +30,6 @@
 }
 
 :root {
-  /* BLOCK — WIDTH */
   --block-width-tooltip-max: 15rem;
 
   --block-width-card-2-column-min: 17.5rem;
@@ -97,7 +96,6 @@
   --block-width-inline-tile-min: 7.5rem;
   --block-width-inline-tile-max: 15rem;
 
-  /* BLOCK — HEIGHT */
   --block-height-modal-min: 15rem;
   --block-height-card-list-max: 30rem;
   --block-height-contextual-menu-max: 22.5rem;

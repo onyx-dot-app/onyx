@@ -153,7 +153,6 @@ export function useDefaultCandidates({
         override && provider.id === override.id
           ? {
               ...override,
-              // The form leaves image models out; keep the connected ones.
               model_configurations: [
                 ...override.model_configurations,
                 ...provider.model_configurations.filter(
@@ -366,7 +365,6 @@ function RoleSelect({
         <SimpleModelSelector
           nullable
           capabilities={CHAT}
-          // Unset, a task runs on the chat's own model.
           globalDefault={{
             label: chatPreferences("taskModels.chatDefault.label"),
           }}
@@ -456,7 +454,6 @@ export function DefaultChoiceRows({
             withLabel
             fillInput
           >
-            {/* A role that works unset always has a select. */}
             {optional || count > 0 ? (
               <RoleSelect
                 role={current.role}

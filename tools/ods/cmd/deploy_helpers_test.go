@@ -16,23 +16,17 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/config"
 )
 
-// deployGHReply is one canned response of the fake gh binary.
 type deployGHReply struct {
 	stdout string
 	stderr string
 	exit   int
 }
 
-// deployFakeGH is a fake gh binary that records every call and answers from
-// canned replies.
 type deployFakeGH struct {
 	t   *testing.T
 	dir string
 }
 
-// deployGHScript picks the reply list by gh subcommand and serves the replies
-// in order, repeating the last one once the list runs out. `gh --version`
-// always succeeds so git.CheckGitHubCLI passes.
 const deployGHScript = `#!/bin/sh
 d=$(dirname "$0")
 printf '%s\n' "$*" >> "$d/calls"
@@ -57,14 +51,8 @@ cat "$d/$key.$n.err" >&2
 exit "$(cat "$d/$key.$n.code")"
 `
 
-// deployTestInternalRepo stands in for the internal infra repo in tests.
 const deployTestInternalRepo = "example-org/infra-repo"
 
-// deployNewFakeGH puts a fake gh first on PATH. The keys of replies are
-// "run-list", "run-view" (a single run), "run-jobs" (a run's jobs),
-// "workflow-run", "pr-list" and "variable-get". The internal infra repo
-// resolves to deployTestInternalRepo through its env override, so tests make
-// no variable lookup unless they clear it.
 func deployNewFakeGH(t *testing.T, replies map[string][]deployGHReply) *deployFakeGH {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -88,7 +76,6 @@ func deployNewFakeGH(t *testing.T, replies map[string][]deployGHReply) *deployFa
 	return &deployFakeGH{t: t, dir: dir}
 }
 
-// calls returns the argv of every gh call, space-joined, in call order.
 func (g *deployFakeGH) calls() []string {
 	g.t.Helper()
 	data, err := os.ReadFile(filepath.Join(g.dir, "calls"))
@@ -111,7 +98,6 @@ func deployWriteFile(t *testing.T, path, content string) {
 	}
 }
 
-// deployRuns renders runs as `gh run list --json` output.
 func deployRuns(t *testing.T, runs ...workflowRun) deployGHReply {
 	t.Helper()
 	if runs == nil {
@@ -124,7 +110,6 @@ func deployRuns(t *testing.T, runs ...workflowRun) deployGHReply {
 	return deployGHReply{stdout: string(data)}
 }
 
-// deployRun renders a single run as `gh run view --json` output.
 func deployRun(t *testing.T, run workflowRun) deployGHReply {
 	t.Helper()
 	data, err := json.Marshal(run)
@@ -138,7 +123,6 @@ func deployGHFailure(stderr string) deployGHReply {
 	return deployGHReply{stderr: stderr, exit: 1}
 }
 
-// deployFastPolling keeps poll loops from sleeping for real intervals.
 func deployFastPolling() runPolling {
 	return runPolling{
 		discoveryInterval: time.Millisecond,
@@ -149,8 +133,6 @@ func deployFastPolling() runPolling {
 	}
 }
 
-// deployIsolateConfig points the ods config at a temp dir and returns the
-// config file path.
 func deployIsolateConfig(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -166,7 +148,6 @@ func deploySaveConfig(t *testing.T, cfg *config.Config) {
 	}
 }
 
-// deployOutput holds the stdout and logrus output captured for one test.
 type deployOutput struct {
 	stdout *os.File
 	logs   *bytes.Buffer

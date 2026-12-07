@@ -90,7 +90,6 @@ def test_export_lists_accepted_inputs_in_model_order(
             ),
         ],
     ]
-    # Rows are added out of step order; the export follows the model's order.
     for step_index, inputs in ((1, steps[0]), (0, steps[1])):
         item_id = str(uuid4())
         db_session.add(
@@ -120,7 +119,6 @@ def test_export_lists_accepted_inputs_in_model_order(
         "result",
         "late",
     ]
-    # The export keeps the record of a pick, not the skill text.
     assert pair.accepted_inputs[0].mentions == [picked]
     assert "Time it." not in snapshot.model_dump_json()
     assert "skill_messages" not in snapshot.model_dump_json()

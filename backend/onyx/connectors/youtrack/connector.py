@@ -46,12 +46,7 @@ from onyx.utils.logger import setup_logger
 logger = setup_logger()
 
 _DATE_FIELD_TYPE: str = "DateIssueCustomField"
-# Search dates are calendar days in the token user's time zone, so the query
-# widens the window by a day each side and the exact bounds are applied to
-# each issue's epoch-ms `updated`.
 _QUERY_DAY_MARGIN: timedelta = timedelta(days=1)
-# Created never changes, so $skip paging stays stable while issues are edited
-# during the walk. New issues land at the end.
 _SORT_CLAUSE: str = "sort by: created asc"
 
 
@@ -60,7 +55,6 @@ def _utc(epoch_ms: int) -> datetime:
 
 
 class YouTrackCheckpoint(ConnectorCheckpoint):
-    # Ids of projects still to index, listed on the first run. Each run indexes one.
     project_ids: list[str] | None = None
 
 
@@ -226,7 +220,6 @@ class YouTrackConnector(
         )
         metadata: dict[str, str | list[str]] = {"project": issue.project.name}
         for field in issue.custom_fields:
-            # Private fields need a permission most readers lack.
             if field.project_custom_field and not field.project_custom_field.is_public:
                 continue
             if (text := _field_text(field)) is not None:
@@ -268,8 +261,6 @@ class YouTrackConnector(
         checkpoint: YouTrackCheckpoint,
     ) -> CheckpointOutput[YouTrackCheckpoint]:
         checkpoint = checkpoint.model_copy(deep=True)
-        # Listed every run: YouTrack rejects a search naming a project archived
-        # or removed while it waited in the queue, so those are skipped.
         active: dict[str, YouTrackProject] = {
             project.id: project for project in active_projects(self.ops, self.projects)
         }
@@ -280,7 +271,6 @@ class YouTrackConnector(
             project = active.get(checkpoint.project_ids.pop(0))
         if project is not None:
             yield self._project_node(project)
-            # A first run starts at the epoch, which needs no date clause.
             yield from self._project_documents(
                 project,
                 datetime.fromtimestamp(start, tz=timezone.utc) if start > 0 else None,
@@ -305,7 +295,6 @@ class YouTrackConnector(
         if query is None:
             return
         for issues in self.ops.iterate_slim_issues(query=query):
-            # A partial walk would read as deleted issues, so stopping raises.
             if callback is not None and callback.should_stop():
                 raise RuntimeError("YouTrack slim retrieval: stop signal detected")
             yield [

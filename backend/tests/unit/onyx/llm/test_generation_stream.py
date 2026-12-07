@@ -626,7 +626,6 @@ def test_stream_failure_recovers_no_call_from_an_unfinished_payload() -> None:
         events.extend(client.stream(request))
     assert caught.value is failure
     assert closed == [True]
-    # Text streams as it arrives; recovery runs only after a complete response.
     assert [event.type for event in events] == ["start", "text_delta", "error"]
     message = collect_generation(events)
     assert message.text == payload
@@ -881,8 +880,8 @@ def test_stream_records_partial_output_when_the_consumer_stops_early() -> None:
         patch("onyx.llm.multi_llm.record_llm_span_output") as record,
     ):
         events = llm.stream(GenerationRequest(messages=[UserMessage(content="Hi")]))
-        next(events)  # start
-        next(events)  # first text update
+        next(events)
+        next(events)
         events.close()
 
     record.assert_called_once()
@@ -948,9 +947,9 @@ def test_stream_keeps_its_span_out_of_the_caller_context() -> None:
     events = ScriptedLLM([Delta(content="hi")]).stream(
         GenerationRequest(messages=[UserMessage(content="Hello")])
     )
-    next(events)  # start
+    next(events)
     assert get_current_span() is before
-    next(events)  # first text update
+    next(events)
     events.close()
 
     assert get_current_span() is before
@@ -1217,7 +1216,6 @@ def test_split_surrogate_pair_in_tool_arguments_decodes_on_completion() -> None:
 
 def test_invalid_tool_arguments_keep_all_raw_fragments() -> None:
     accumulator = MessageAccumulator()
-    # A raw newline inside a JSON string is invalid.
     fragments = ['{"code": "a', "\nb", 'c"}']
     events = [
         event

@@ -26,9 +26,6 @@ variable "TAG" {
   default = "latest"
 }
 
-# Registry prefix for base images (the Dockerfiles' BASE_IMAGE_REGISTRY ARG). Defaults to
-# Docker Hub; CI overrides this (via the matching environment variable, which bake reads
-# automatically) to the ECR pull-through cache so base-image pulls avoid Docker Hub rate limits.
 variable "BASE_IMAGE_REGISTRY" {
   default = "docker.io"
 }

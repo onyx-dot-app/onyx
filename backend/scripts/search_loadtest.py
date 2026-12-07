@@ -194,7 +194,6 @@ def summarize(results: list[Result], wall_time_s: float) -> None:
         print(f"Throughput (ok):    {len(oks) / wall_time_s:.3f} req/s")
         print(f"Round trip latency mean:       {statistics.mean(lats):.3f}s")
         if len(lats) >= 100:
-            # quantiles(n=100) returns 99 cut points: indices 0..98 => p1..p99.
             percentiles = statistics.quantiles(lats, n=100)
             print(f"Round trip latency p50:        {percentiles[49]:.3f}s")
             print(f"Round trip latency p90:        {percentiles[89]:.3f}s")
@@ -289,8 +288,6 @@ def run(args: argparse.Namespace) -> None:
     }
     timeout_s = args.timeout
 
-    # Preflight: Verify connectivity and auth so we fail fast on URL / token
-    # issues.
     with httpx.Client() as client:
         for label, url in [
             ("health", f"{api_root}/health"),
@@ -313,7 +310,7 @@ def run(args: argparse.Namespace) -> None:
     print()
     print(f"Load test: concurrency={args.concurrency}.")
     base_request = SendSearchQueryRequest(
-        search_query="",  # Overwritten per request.
+        search_query="",
     )
     if args.num_hits:
         base_request.num_hits = args.num_hits

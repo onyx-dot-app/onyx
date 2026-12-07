@@ -478,8 +478,6 @@ def _configure_egnyte_spy(spy: MagicMock) -> None:
     spy.get_group.return_value = EgnyteGroup(id="g1", display_name="Team")
 
 
-# A unit is covered when the checks exercise it under any one configuration:
-# a source whose credential picks the API family needs one per family.
 _SPY_CONFIGURATIONS: dict[DocumentSource, list[Callable[[MagicMock], None]]] = {
     DocumentSource.ASANA: [_configure_asana_spy],
     DocumentSource.CONFLUENCE: [
@@ -497,11 +495,7 @@ _SPY_CONFIGURATIONS: dict[DocumentSource, list[Callable[[MagicMock], None]]] = {
     DocumentSource.EGNYTE: [_configure_egnyte_spy],
 }
 
-# The connector config the checks read, per source (default: empty). Every
-# spy configuration runs with every config listed here.
 _CONNECTOR_CONFIGS: dict[DocumentSource, list[dict[str, Any]]] = {
-    # The team filter applies only without project IDs, and the workspace
-    # listing only without them too.
     DocumentSource.ASANA: [
         {"asana_workspace_id": "1", "asana_project_ids": "2"},
         {"asana_workspace_id": "1", "asana_team_id": "3"},
@@ -518,15 +512,12 @@ _CONNECTOR_CONFIGS: dict[DocumentSource, list[dict[str, Any]]] = {
     DocumentSource.YOUTRACK: [
         {"base_url": "https://example.youtrack.cloud", "projects": ["ABC"]}
     ],
-    # The root page check reads a page only when a root page is set.
     DocumentSource.NOTION: [{"root_page_id": "17ab3186873d418fb899c3f6a43f68de"}],
-    # The selected-scope checks read teams and projects only when some are set.
     DocumentSource.LINEAR: [{"team_keys": ["ENG"], "projects": ["Roadmap"]}],
     DocumentSource.AZURE_DATALAKE: [
         {"account_name": "onyxtest", "container_name": "docs", "path_prefix": "docs"}
     ],
     DocumentSource.EGNYTE: [{"folder_path": "/Shared/Docs"}],
-    # Each content type has its own check.
     DocumentSource.ZENDESK: [{"content_type": "articles"}, {"content_type": "tickets"}],
 }
 
@@ -545,10 +536,8 @@ def test_every_operation_unit_is_exercised_by_a_check(
     Runs with EE enabled: perm-sync checks live only in the EE registries, so
     perm-sync-tagged units are coverable only when EE resolution is on.
     """
-    # Precondition.
     checks = get_capability_checks(gateway_class.source)
 
-    # Under test.
     configurations = _SPY_CONFIGURATIONS.get(gateway_class.source) or [None]
     connector_configs = _CONNECTOR_CONFIGS.get(gateway_class.source) or [None]
     uncovered = set.intersection(
@@ -563,7 +552,6 @@ def test_every_operation_unit_is_exercised_by_a_check(
         )
     )
 
-    # Postcondition.
     assert not uncovered, (
         f"{gateway_class.source.value} has operation units no capability "
         f"check exercises: {uncovered}. Add a check composing them "

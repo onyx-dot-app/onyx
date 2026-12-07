@@ -15,8 +15,6 @@ from tests.integration.common_utils.constants import API_SERVER_URL, GENERAL_HEA
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.managers.user import UserManager
 
-# TenantRedis prefixes every key with "{tenant_id}:".
-# Single-tenant deployments use "public" as the tenant id.
 _LICENSE_REDIS_KEY = "public:license:metadata"
 
 
@@ -27,7 +25,7 @@ def _seed_license(r: redis.Redis, seats: int) -> None:
         tenant_id="public",
         organization_name="Test Org",
         seats=seats,
-        used_seats=0,  # check_seat_availability recalculates from DB
+        used_seats=0,
         plan_type=PlanType.ANNUAL,
         issued_at=now,
         expires_at=now + timedelta(days=365),
@@ -45,21 +43,14 @@ def _redis() -> redis.Redis:
     return redis.Redis(host=REDIS_HOST, port=REDIS_PORT, db=REDIS_DB_NUMBER)
 
 
-# ------------------------------------------------------------------
-# Registration
-# ------------------------------------------------------------------
-
-
 def test_registration_blocked_when_seats_full(
     reset: None,  # noqa: ARG001
 ) -> None:  # noqa: ARG001
     """POST /auth/register returns 402 when the seat limit is reached."""
     r = _redis()
 
-    # First user is admin — occupies 1 seat
     UserManager.create(name="admin_user")
 
-    # License allows exactly 1 seat → already full
     _seed_license(r, seats=1)
 
     try:
@@ -75,11 +66,6 @@ def test_registration_blocked_when_seats_full(
         assert response.status_code == 402
     finally:
         _clear_license(r)
-
-
-# ------------------------------------------------------------------
-# Invitation
-# ------------------------------------------------------------------
 
 
 def test_invite_blocked_when_seats_full(reset: None) -> None:  # noqa: ARG001
@@ -101,11 +87,6 @@ def test_invite_blocked_when_seats_full(reset: None) -> None:  # noqa: ARG001
         _clear_license(r)
 
 
-# ------------------------------------------------------------------
-# Reactivation
-# ------------------------------------------------------------------
-
-
 def test_reactivation_blocked_when_seats_full(
     reset: None,  # noqa: ARG001
 ) -> None:  # noqa: ARG001
@@ -115,12 +96,10 @@ def test_reactivation_blocked_when_seats_full(
     admin_user = UserManager.create(name="admin_user")
     basic_user = UserManager.create(name="basic_user")
 
-    # Deactivate the basic user (frees a seat in the DB count)
     UserManager.set_status(
         basic_user, target_status=False, user_performing_action=admin_user
     )
 
-    # Set license to 1 seat — only admin counts now
     _seed_license(r, seats=1)
 
     try:
@@ -134,22 +113,15 @@ def test_reactivation_blocked_when_seats_full(
         _clear_license(r)
 
 
-# ------------------------------------------------------------------
-# No license → no enforcement
-# ------------------------------------------------------------------
-
-
 def test_registration_allowed_without_license(
     reset: None,  # noqa: ARG001
 ) -> None:  # noqa: ARG001
     """Without a license in Redis, registration is unrestricted."""
     r = _redis()
 
-    # Make sure there is no cached license
     _clear_license(r)
 
     UserManager.create(name="admin_user")
 
-    # Second user should register without issue
     second_user = UserManager.create(name="second_user")
     assert second_user is not None

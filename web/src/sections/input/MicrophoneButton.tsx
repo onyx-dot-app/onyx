@@ -69,16 +69,12 @@ function MicrophoneButton({
     manualStopCount,
   } = useVoiceMode();
 
-  // Refs for tracking state across renders
-  // Track whether TTS was actually playing audio (not just loading)
   const wasTTSActuallyPlayingRef = useRef(false);
   const manualStopRequestedRef = useRef(false);
   const lastHandledManualStopCountRef = useRef(manualStopCount);
   const autoListenCooldownTimerRef = useRef<NodeJS.Timeout | null>(null);
   const hasManualRecordStartRef = useRef(false);
-  // Prevent late transcript events from repopulating input after auto-send.
   const suppressTranscriptUpdatesRef = useRef(false);
-  // Snapshot of existing message text when recording starts (for append mode)
   const messagePrefixRef = useRef("");
   const currentMessageRef = useRef(currentMessage);
 
@@ -86,15 +82,12 @@ function MicrophoneButton({
     currentMessageRef.current = currentMessage;
   }, [currentMessage]);
 
-  // Helper to combine prefix with new transcript
   const withPrefix = useCallback((text: string) => {
     const prefix = messagePrefixRef.current;
     if (!prefix) return text;
     return prefix + (prefix.endsWith(" ") ? "" : " ") + text;
   }, []);
 
-  // Handler for VAD (Voice Activity Detection) triggered auto-send.
-  // VAD runs server-side in the STT provider and detects when the user stops speaking.
   const handleFinalTranscript = useCallback(
     (text: string) => {
       const combined = withPrefix(text);
@@ -102,11 +95,9 @@ function MicrophoneButton({
         onTranscription(combined);
       }
       const isManualStop = manualStopRequestedRef.current;
-      // Only auto-send if chat is ready for input (not streaming)
       if (!isManualStop && autoSend && onAutoSend && chatState === "input") {
         suppressTranscriptUpdatesRef.current = true;
         onAutoSend(combined);
-        // Clear prefix after send to prevent stale text in next auto-listen cycle
         messagePrefixRef.current = "";
       }
     },
@@ -129,36 +120,30 @@ function MicrophoneButton({
     autoStopOnSilence: autoSend,
   });
 
-  // Expose stopRecording to parent
   useEffect(() => {
     if (stopRecordingRef) {
       stopRecordingRef.current = stopRecording;
     }
   }, [stopRecording, stopRecordingRef]);
 
-  // Expose setMuted to parent
   useEffect(() => {
     if (setMutedRef) {
       setMutedRef.current = setMuted;
     }
   }, [setMuted, setMutedRef]);
 
-  // Notify parent when mute state changes
   useEffect(() => {
     onMuteChange?.(isMuted);
   }, [isMuted, onMuteChange]);
 
-  // Forward audio level to parent for waveform visualization
   useEffect(() => {
     onAudioLevel?.(audioLevel);
   }, [audioLevel, onAudioLevel]);
 
-  // Notify parent when recording state changes
   useEffect(() => {
     onRecordingChange?.(isRecording);
   }, [isRecording, onRecordingChange]);
 
-  // Update input with live transcript as user speaks (appending to existing text)
   useEffect(() => {
     if (
       isRecording &&
@@ -171,7 +156,6 @@ function MicrophoneButton({
 
   const handleClick = useCallback(async () => {
     if (isRecording) {
-      // When recording, clicking the mic button stops recording
       manualStopRequestedRef.current = true;
       try {
         const finalTranscript = await stopRecording();
@@ -193,12 +177,10 @@ function MicrophoneButton({
       }
     } else {
       try {
-        // Snapshot existing text so transcription can append to it
         suppressTranscriptUpdatesRef.current = false;
         messagePrefixRef.current = currentMessage;
         onRecordingStart?.();
         await startRecording();
-        // Arm auto-listen only after first manual mic start in this session.
         hasManualRecordStartRef.current = true;
       } catch (err) {
         console.error("Microphone access failed:", err);
@@ -219,10 +201,6 @@ function MicrophoneButton({
     t,
   ]);
 
-  // Auto-start listening shortly after TTS finishes (only if autoListen is enabled).
-  // Small cooldown reduces playback bleed being re-captured by the microphone.
-  // IMPORTANT: Only trigger auto-listen if TTS was actually playing audio,
-  // not just loading. This prevents auto-listen from triggering when TTS fails.
   useEffect(() => {
     if (autoListenCooldownTimerRef.current) {
       clearTimeout(autoListenCooldownTimerRef.current);
@@ -232,7 +210,6 @@ function MicrophoneButton({
     const stoppedManually =
       manualStopCount !== lastHandledManualStopCountRef.current;
 
-    // Only trigger auto-listen if TTS was actually playing (not just loading)
     if (
       wasTTSActuallyPlayingRef.current &&
       !isTTSPlaying &&
@@ -268,12 +245,9 @@ function MicrophoneButton({
       lastHandledManualStopCountRef.current = manualStopCount;
     }
 
-    // Only track actual playback - not loading states
-    // This ensures auto-listen only triggers after audio actually played
     if (isTTSPlaying) {
       wasTTSActuallyPlayingRef.current = true;
     } else if (!isTTSPlaying && !isTTSLoading && !isAwaitingAutoPlaybackStart) {
-      // Reset when TTS is completely done
       wasTTSActuallyPlayingRef.current = false;
     }
   }, [
@@ -320,7 +294,6 @@ function MicrophoneButton({
 
   const icon = isStarting || isProcessing ? IconLoader : SvgMicrophone;
 
-  // Disable when processing or TTS is playing (don't want to pick up TTS audio)
   const isDisabled =
     disabled ||
     isStarting ||
@@ -329,7 +302,6 @@ function MicrophoneButton({
     isTTSLoading ||
     isAwaitingAutoPlaybackStart;
 
-  // Recording = darkened (primary), not recording = light (tertiary)
   const prominence = isRecording ? "primary" : "tertiary";
 
   return (

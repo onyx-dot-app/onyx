@@ -44,8 +44,6 @@ func (s *S3URL) HTTPEndpoint() string {
 	return fmt.Sprintf("https://%s.s3.amazonaws.com/%s", s.Bucket, s.Key)
 }
 
-// logFunc writes a progress line. FetchToFile uses log.Infof; the quiet
-// variant uses log.Debugf.
 type logFunc func(format string, args ...any)
 
 // HTTPStatusError reports an unsigned GET that S3 answered with a non-200 status.
@@ -63,9 +61,6 @@ func (e *HTTPStatusError) Error() string {
 // credentials the caller does not hold. Any other failure is a real problem.
 var ErrObjectUnavailable = errors.New("object unavailable")
 
-// unavailableCLIOutput matches how the aws CLI reports a missing or refused
-// object, and missing credentials. A HeadObject answer carries no error body,
-// so the CLI reports the HTTP status.
 var unavailableCLIOutput = regexp.MustCompile(`An error occurred \((403|404)\)|Unable to locate credentials`)
 
 // unavailable reports whether both failed attempts say the object cannot be
@@ -102,9 +97,6 @@ func FetchToFileQuiet(s3url string, destPath string) error {
 	return fetch(s3url, destPath, true)
 }
 
-// fetch downloads an S3 object, unsigned first and signed second. quiet keeps
-// every line at debug level, captures the aws CLI output, and reports both
-// failures to the caller instead of the interactive authentication hint.
 func fetch(s3url string, destPath string, quiet bool) error {
 	parsed, err := ParseS3URL(s3url)
 	if err != nil {
@@ -113,10 +105,7 @@ func fetch(s3url string, destPath string, quiet bool) error {
 	return fetchFrom(parsed.HTTPEndpoint(), s3url, destPath, quiet)
 }
 
-// fetchFrom is fetch with the unsigned endpoint given, so tests can point it at
-// a local server.
 func fetchFrom(endpoint string, s3url string, destPath string, quiet bool) error {
-	// Ensure destination directory exists
 	if err := os.MkdirAll(filepath.Dir(destPath), 0755); err != nil {
 		return fmt.Errorf("failed to create destination directory: %w", err)
 	}
@@ -126,7 +115,6 @@ func fetchFrom(endpoint string, s3url string, destPath string, quiet bool) error
 		progress = log.Debugf
 	}
 
-	// Try unsigned HTTP request first
 	progress("Attempting unsigned download...")
 	unsignedErr := fetchUnsigned(endpoint, destPath, progress)
 	if unsignedErr == nil {
@@ -134,7 +122,6 @@ func fetchFrom(endpoint string, s3url string, destPath string, quiet bool) error
 	}
 	log.Debugf("Unsigned download failed: %v", unsignedErr)
 
-	// Try signed request using AWS CLI
 	progress("Unsigned download failed, attempting signed download...")
 	// The CLI's transfer progress ("Completed X/Y ... with N file(s)
 	// remaining") must not reach stdout: callers like
@@ -163,9 +150,6 @@ func fetchFrom(endpoint string, s3url string, destPath string, quiet bool) error
 
 var httpClient = newHTTPClient(http.DefaultTransport)
 
-// newHTTPClient bounds the wait for a response. It sets no overall timeout,
-// because large objects can take long to download. It uses a base transport
-// that is not an *http.Transport as it is.
 func newHTTPClient(base http.RoundTripper) *http.Client {
 	transport, ok := base.(*http.Transport)
 	if !ok {
@@ -176,8 +160,6 @@ func newHTTPClient(base http.RoundTripper) *http.Client {
 	return &http.Client{Transport: transport}
 }
 
-// fetchUnsigned attempts to download the file using an unsigned HTTP request.
-// It takes the endpoint as a string so tests can point it at a local server.
 func fetchUnsigned(endpoint string, destPath string, progress logFunc) (err error) {
 	resp, err := httpClient.Get(endpoint)
 	if err != nil {
@@ -193,7 +175,6 @@ func fetchUnsigned(endpoint string, destPath string, progress logFunc) (err erro
 		return &HTTPStatusError{StatusCode: resp.StatusCode, Status: resp.Status}
 	}
 
-	// Create destination file
 	file, err := os.Create(destPath)
 	if err != nil {
 		return fmt.Errorf("failed to create file: %w", err)
@@ -204,10 +185,9 @@ func fetchUnsigned(endpoint string, destPath string, progress logFunc) (err erro
 		}
 	}()
 
-	// Copy response body to file
 	written, err := io.Copy(file, resp.Body)
 	if err != nil {
-		_ = os.Remove(destPath) // Clean up partial file
+		_ = os.Remove(destPath)
 		return fmt.Errorf("failed to write file: %w", err)
 	}
 
@@ -215,19 +195,16 @@ func fetchUnsigned(endpoint string, destPath string, progress logFunc) (err erro
 	return nil
 }
 
-// fetchWithAWSCLI attempts to download the file using AWS CLI. Both CLI
-// streams go to cliOutput.
 func fetchWithAWSCLI(s3url string, destPath string, cliOutput io.Writer, progress logFunc) error {
 	cmd := exec.Command("aws", "s3", "cp", s3url, destPath)
 	cmd.Stdout = cliOutput
 	cmd.Stderr = cliOutput
 
 	if err := cmd.Run(); err != nil {
-		_ = os.Remove(destPath) // Clean up partial file
+		_ = os.Remove(destPath)
 		return err
 	}
 
-	// Get file size for logging
 	if info, err := os.Stat(destPath); err == nil {
 		progress("Downloaded %s via AWS CLI", humanizeBytes(info.Size()))
 	}
@@ -235,7 +212,6 @@ func fetchWithAWSCLI(s3url string, destPath string, cliOutput io.Writer, progres
 	return nil
 }
 
-// humanizeBytes converts bytes to a human-readable string.
 func humanizeBytes(bytes int64) string {
 	const unit = 1024
 	if bytes < unit {

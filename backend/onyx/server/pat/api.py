@@ -117,8 +117,6 @@ def create_token(
 
     db_session.commit()
 
-    # %r escapes control chars in the user-supplied name so it can't forge log
-    # lines (CR/LF injection) in the shared log stream.
     logger.info("User %s created PAT %r", user.email, request.name)
     emit_audit_event(
         AuditAction.PAT_CREATE,
@@ -139,7 +137,7 @@ def create_token(
 
     return CreatedTokenResponse(
         **TokenResponse.model_validate(pat).model_dump(),
-        token=raw_token,  # ONLY time we return the raw token!
+        token=raw_token,
     )
 
 

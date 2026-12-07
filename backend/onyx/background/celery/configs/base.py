@@ -39,7 +39,6 @@ if REDIS_PASSWORD:
 
 REDIS_SCHEME = "redis"
 
-# SSL-specific query parameters for Redis URL
 SSL_QUERY_PARAMS = ""
 if REDIS_SSL and not USE_REDIS_IAM_AUTH:
     REDIS_SCHEME = "rediss"
@@ -49,20 +48,12 @@ if REDIS_SSL and not USE_REDIS_IAM_AUTH:
     )
     if REDIS_SSL_CA_CERTS:
         SSL_QUERY_PARAMS += f"&ssl_ca_certs={REDIS_SSL_CA_CERTS}"
-    # Client certificate for mutual TLS — the broker URL is how the Celery
-    # workers get their Redis SSL config, so they need this too. Percent-encode
-    # the paths (like REDIS_PASSWORD above) so URL-special characters in a path
-    # can't corrupt the query string.
     if REDIS_SSL_CERTFILE and REDIS_SSL_KEYFILE:
         SSL_QUERY_PARAMS += (
             f"&ssl_certfile={urllib.parse.quote(REDIS_SSL_CERTFILE, safe='')}"
             f"&ssl_keyfile={urllib.parse.quote(REDIS_SSL_KEYFILE, safe='')}"
         )
 
-# Redis Sentinel (HA): Celery/kombu use one `sentinel://` URL per node, the
-# master name in transport options, and `broker_use_ssl` for TLS. The URL
-# password authenticates the master/replica; sentinel-node auth + TLS go in
-# `sentinel_kwargs`.
 USE_SENTINEL = bool(REDIS_SENTINEL_HOSTS)
 _SENTINEL_USE_SSL = REDIS_SSL and not USE_REDIS_IAM_AUTH
 
@@ -94,9 +85,6 @@ def _sentinel_url(db: int) -> str:
 
 
 _SENTINEL_TRANSPORT_OPTIONS: dict = {}
-# Celery TLS settings for the Sentinel data connections. Always defined (empty =
-# no SSL, matching Celery's default) so they're not conditionally-present module
-# globals.
 broker_use_ssl: dict[str, str | bool] = {}
 redis_backend_use_ssl: dict[str, str | bool] = {}
 if USE_SENTINEL:
@@ -113,7 +101,6 @@ if USE_SENTINEL:
         _sentinel_kwargs["ssl"] = True
     if _sentinel_kwargs:
         _SENTINEL_TRANSPORT_OPTIONS["sentinel_kwargs"] = _sentinel_kwargs
-    # TLS for the master/replica data connections.
     if _SENTINEL_USE_SSL:
         broker_use_ssl = _redis_ssl_settings()
         redis_backend_use_ssl = _redis_ssl_settings()
@@ -138,10 +125,6 @@ broker_transport_options = {
     "health_check_interval": REDIS_HEALTH_CHECK_INTERVAL,
     "socket_keepalive": True,
     "socket_keepalive_options": REDIS_SOCKET_KEEPALIVE_OPTIONS,
-    # Unacked (acks_late) tasks are redelivered after this long. Long-running
-    # tasks (docfetching, docprocessing, pruning, permission syncs) ack on
-    # receipt instead; this bound covers the acks_late tasks that remain, with
-    # the embedding rate-limit wait plus an hour as headroom.
     "visibility_timeout": EMBEDDING_RATE_LIMIT_MAX_WAIT_SECONDS + 60 * 60,
 }
 if USE_SENTINEL:
@@ -151,7 +134,6 @@ if USE_SENTINEL:
 # redis backend settings
 # https://docs.celeryq.dev/en/stable/userguide/configuration.html#redis-backend-settings
 
-# there doesn't appear to be a way to set socket_keepalive_options on the redis result backend
 redis_socket_keepalive = True
 redis_retry_on_timeout = True
 redis_backend_health_check_interval = REDIS_HEALTH_CHECK_INTERVAL
@@ -169,36 +151,14 @@ if USE_SENTINEL:
     result_backend_transport_options = _SENTINEL_TRANSPORT_OPTIONS
 else:
     result_backend = f"{REDIS_SCHEME}://{CELERY_PASSWORD_PART}{REDIS_HOST}:{REDIS_PORT}/{REDIS_DB_NUMBER_CELERY_RESULT_BACKEND}{SSL_QUERY_PARAMS}"
-result_expires = CELERY_RESULT_EXPIRES  # 86400 seconds is the default
+result_expires = CELERY_RESULT_EXPIRES
 # endregion
 
-# Leaving this to the default of True may cause double logging since both our own app
-# and celery think they are controlling the logger.
-# TODO: Configure celery's logger entirely manually and set this to False
-# worker_hijack_root_logger = False
 
 # region Notes on serialization performance
 # Option 0: Defaults (json serializer, no compression)
 # about 1.5 KB per queued task. 1KB in queue, 400B for result, 100 as a child entry in generator result
 
-# Option 1: Reduces generator task result sizes by roughly 20%
-# task_compression = "bzip2"
-# task_serializer = "pickle"
-# result_compression = "bzip2"
-# result_serializer = "pickle"
-# accept_content=["pickle"]
-
-# Option 2: this significantly reduces the size of the result for generator tasks since the list of children
-# can be large. small tasks change very little
-# def pickle_bz2_encoder(data):
-#     return bz2.compress(pickle.dumps(data))
-
-# def pickle_bz2_decoder(data):
-#     return pickle.loads(bz2.decompress(data))
-
-# from kombu import serialization  # To register custom serialization with Celery/Kombu
-
-# serialization.register('pickle-bzip2', pickle_bz2_encoder, pickle_bz2_decoder, 'application/x-pickle-bz2', 'binary')
 
 # task_serializer = "pickle-bzip2"
 # result_serializer = "pickle-bzip2"
@@ -208,8 +168,6 @@ result_expires = CELERY_RESULT_EXPIRES  # 86400 seconds is the default
 
 def worker_task_queues(worker: OnyxCeleryWorker) -> list[Queue]:
     """The task_queues of a worker config, from CELERY_WORKER_QUEUES."""
-    # The shape of the queue that Celery creates for a name it does not know, so
-    # producers and workers bind the same exchange.
     return [
         Queue(name, Exchange(name), routing_key=name)
         for name in CELERY_WORKER_QUEUES[worker]

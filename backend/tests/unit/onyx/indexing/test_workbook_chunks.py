@@ -85,9 +85,6 @@ def _large_sales_rows(count: int) -> list[list[str]]:
     ]
 
 
-# --- Header detection and column labels -------------------------------------
-
-
 def test_detect_header_row_skips_title_rows() -> None:
     rows = [
         ["Quarterly report"],
@@ -121,9 +118,6 @@ def test_column_label(name: str, expected: str) -> None:
     assert column_label(name) == expected
 
 
-# --- Workbook chunks ----------------------------------------------------------
-
-
 def test_small_sheet_keeps_every_row_and_readme_goes_to_overview() -> None:
     readme = _sheet("Readme", [["Sales book"], ["Orders by region and month."]])
     summary = _sheet(
@@ -145,8 +139,6 @@ def test_large_sheet_gets_a_bounded_profile_instead_of_rows() -> None:
     chunks = _chunks([_sheet("Orders", _large_sales_rows(5000))])
 
     joined = "\n".join(chunks)
-    # Overview plus a profile of at most two chunks; no value chunks because
-    # the sheet has no free-text column.
     assert len(chunks) <= 3
     assert all(len(chunk) <= MAX_TOKENS for chunk in chunks)
     assert "Orders: 5000 rows x 4 columns" in joined
@@ -181,7 +173,6 @@ def test_text_columns_get_value_chunks_and_skip_redundant_name_parts() -> None:
     assert "People: more values" in joined
     assert "Full Name: " in joined
     assert "Title: " in joined
-    # First names repeat inside full names, so they get no value list.
     assert "First Name (" not in joined
     assert "First Name: " not in joined
     assert len(chunks) <= 1 + 2 + 2
@@ -213,9 +204,6 @@ def test_max_chunks_caps_a_workbook_with_many_sheets() -> None:
     chunks = _chunks(sheets, max_chunks=10)
 
     assert len(chunks) == 10
-
-
-# --- Chunker wiring -----------------------------------------------------------
 
 
 @pytest.fixture
@@ -304,9 +292,6 @@ def test_document_chunker_chunks_all_sheets_of_a_document_once(
     assert "Region=East, Total=20" in joined
 
 
-# --- Dates: the order is inferred from the column, never assumed ------------
-
-
 @pytest.mark.parametrize(
     "value,expected",
     [
@@ -320,7 +305,6 @@ def test_document_chunker_chunks_all_sheets_of_a_document_once(
         ("25/03/2024", "2024-03-25"),
         ("03/25/2024", "2024-03-25"),
         ("25.03.2024", "2024-03-25"),
-        # Not a real day.
         ("31.02.2024", None),
         ("2024-02-30", None),
         ("hello", None),
@@ -332,11 +316,8 @@ def test_date_key_reads_unambiguous_values(value: str, expected: str | None) -> 
 
 
 def test_date_key_will_not_guess_the_order() -> None:
-    # 5/3/2024 is 5 March to most of the world and May 3 in the US. With no
-    # order given it is not a date at all.
     assert date_key("5/3/2024") is None
     assert date_key("5.3.2024") is None
-    # Told the order, it reads it.
     assert date_key("5/3/2024", DateOrder.DAY_FIRST) == "2024-03-05"
     assert date_key("5/3/2024", DateOrder.MONTH_FIRST) == "2024-05-03"
 
@@ -350,7 +331,6 @@ def _date_column(values: list[str]) -> ColumnStats:
 
 
 def test_column_infers_month_first_from_its_own_values() -> None:
-    # 7/25 can only be month/day, which settles 3/5 in the same column.
     column = _date_column(["3/5/2024", "7/25/2024", "1/9/2024"])
 
     assert column.date_order is DateOrder.MONTH_FIRST
@@ -367,7 +347,6 @@ def test_column_infers_day_first_from_its_own_values() -> None:
 
 
 def test_dots_are_not_assumed_to_be_european() -> None:
-    # The separator says nothing; only a part above 12 does.
     assert _date_column(["25.03.2024", "05.07.2024"]).date_order is DateOrder.DAY_FIRST
     assert (
         _date_column(["03.25.2024", "07.05.2024"]).date_order is DateOrder.MONTH_FIRST
@@ -375,7 +354,6 @@ def test_dots_are_not_assumed_to_be_european() -> None:
 
 
 def test_column_with_nothing_to_settle_the_order_is_not_a_date() -> None:
-    # Every value could be read either way, so no range is offered at all.
     column = _date_column(["3/5/2024", "7/8/2024", "1/9/2024"])
 
     assert column.date_order is None
@@ -392,9 +370,6 @@ def test_unreadable_date_column_gets_no_time_range_or_monthly_totals() -> None:
 
     assert "Time range" not in text
     assert "by month" not in text
-
-
-# --- A title block no longer hides the table --------------------------------
 
 
 @pytest.mark.parametrize("preamble_rows", [5, 25, 150])
@@ -429,9 +404,6 @@ def test_a_genuinely_single_column_sheet_is_still_text() -> None:
     assert len(profile.text_lines) == 3
 
 
-# --- Aggregates that would otherwise mislead --------------------------------
-
-
 def test_percentages_are_not_summed() -> None:
     rows = [["id", "margin_pct", "price"]] + [
         [f"R{idx}", f"{40 + idx % 10}%", f"${100 + idx}"] for idx in range(400)
@@ -440,10 +412,8 @@ def test_percentages_are_not_summed() -> None:
 
     margin = next(line for line in text.split("\n") if line.startswith("margin_pct"))
     price = next(line for line in text.split("\n") if line.startswith("price:"))
-    # A sum of percentages means nothing, so it is not offered.
     assert "total" not in margin
     assert "average 44.5%" in margin
-    # Currency keeps both its total and its unit.
     assert "total" in price and "$" in price
 
 
@@ -470,8 +440,6 @@ def test_sheets_stay_separate_when_merging_would_cost_a_breakdown() -> None:
     together = "\n".join(_chunks([_sheet("Jan", few), _sheet("Feb", many)]))
 
     assert "by region" in alone
-    # Pooling the two would push `region` past the category limit and lose the
-    # breakdown, so Jan keeps its own profile.
     assert "by region" in together
 
 
@@ -488,7 +456,6 @@ def test_every_sheet_is_named_even_when_the_chunk_budget_runs_out() -> None:
 
     text = "\n".join(_chunks(sheets, max_chunks=24))
 
-    # The overview is the index of the workbook: nothing may be invisible.
     assert all(f"Big{idx:02d}" in text for idx in range(40))
     assert "ZTinyGlossary" in text
 
@@ -506,7 +473,6 @@ def test_every_sheet_is_named_even_when_the_chunk_budget_runs_out() -> None:
         ("1250 €", 1250.0, "€"),
         ("-42%", -42.0, "%"),
         ("42", 42.0, ""),
-        # Markers with no number behind them are not numbers.
         ("$", None, "$"),
         ("-", None, ""),
         ("", None, ""),
@@ -532,7 +498,6 @@ def test_euro_column_keeps_its_total_and_unit() -> None:
 
 @pytest.mark.parametrize("cap", [1, 2, 3, 5])
 def test_packer_never_exceeds_its_chunk_cap(cap: int) -> None:
-    # A flush can fill the budget, so the cap has to be rechecked after it.
     packer = Packer(tokenizer=CharTokenizer(), max_tokens=40, max_chunks=cap)
     packer.add(Block(lines=["a" * 35], label="first"))
     packer.add(Block(lines=["b" * 35], label="second"))
@@ -549,9 +514,6 @@ def test_packer_never_exceeds_its_chunk_cap(cap: int) -> None:
 
 
 def test_contradicted_date_order_gets_no_monthly_totals() -> None:
-    # The probe proves month-first; later rows prove day-first. The column can
-    # no longer be read, so grouping by the probe's order would file rows under
-    # the wrong month.
     rows = [["id", "day", "amt"]]
     rows += [
         [f"R{idx}", "3/25/2024" if idx % 5 == 0 else "5/3/2024", "10"]
@@ -570,8 +532,6 @@ def test_contradicted_date_order_gets_no_monthly_totals() -> None:
 
 @pytest.mark.parametrize("row_count", [3, 4, 5, 6])
 def test_all_rows_heading_is_true(row_count: int) -> None:
-    # The block repeats two header lines per chunk, so the rows have less room
-    # than the budget that made the sheet "small".
     header = [f"dimension_column_{idx}" for idx in range(8)]
     rows = [header] + [[f"value_{r}_{c}" for c in range(8)] for r in range(row_count)]
 
@@ -594,8 +554,6 @@ def test_all_rows_heading_is_true(row_count: int) -> None:
 def test_two_attachments_in_one_document_are_chunked_separately(
     staged_csvs: dict[str, bytes],
 ) -> None:
-    # One document can carry more than one spreadsheet. Merging them would
-    # describe a workbook that does not exist and misattribute the links.
     staged_csvs["a"] = b"Region,Total\nWest,10\n"
     staged_csvs["b"] = b"Animal,Count\nOtter,3\n"
 
@@ -643,8 +601,6 @@ def test_two_attachments_in_one_document_are_chunked_separately(
 
 
 def test_percentages_are_averaged_in_breakdowns_too() -> None:
-    # The overall line already refuses to sum percentages; a grouped line that
-    # sums them contradicts it in the same chunk.
     rows = [["region", "margin_pct"]] + [
         ["East" if idx % 2 else "West", f"{40 + idx % 10}%"] for idx in range(900)
     ]
@@ -667,8 +623,6 @@ def test_breakdown_figures_keep_their_currency() -> None:
 
 
 def test_a_year_heading_is_a_header_not_data() -> None:
-    # "Region,2023,2024" was rejected as a header, so the real names were lost
-    # and the years were counted as figures.
     rows = [["Region", "2023", "2024"]] + [
         [f"r{idx % 5}", str(100 + idx), str(200 + idx)] for idx in range(800)
     ]
@@ -739,7 +693,6 @@ def test_a_readme_crowded_out_of_the_overview_gets_its_own_block() -> None:
 
 
 def test_no_chunk_exceeds_the_token_budget() -> None:
-    # Both repeated heading lines can be near the cap on their own.
     header = [f"column_name_number_{idx}_with_padding" for idx in range(30)]
     rows = [header] + [[f"v{r}_{c}" for c in range(30)] for r in range(3)]
 
@@ -758,7 +711,6 @@ def test_no_chunk_exceeds_the_token_budget() -> None:
 
 
 def test_month_names_resolve_by_prefix_not_by_table() -> None:
-    # Any prefix of three letters or more, so no list of spellings to keep.
     assert date_key("5 Jan 2024") == "2024-01-05"
     assert date_key("5 Sept 2024") == "2024-09-05"
     assert date_key("5 September 2024") == "2024-09-05"
@@ -769,7 +721,6 @@ def test_month_names_resolve_by_prefix_not_by_table() -> None:
 
 @pytest.mark.parametrize("value", ["$10", "€10", "£10", "₫10", "₴10", "¥10"])
 def test_currency_comes_from_unicode_not_a_list(value: str) -> None:
-    # Unicode classifies currency symbols, so a symbol nobody listed still works.
     assert parse_number(value) == 10.0
     assert unit_marker(value) == value[0]
 
@@ -777,11 +728,8 @@ def test_currency_comes_from_unicode_not_a_list(value: str) -> None:
 @pytest.mark.parametrize(
     "rows,has_header",
     [
-        # Several year columns over no years is a heading.
         ([["Region", "2023", "2024"]] + [["r", "100", "200"]] * 40, True),
-        # One amount that lands in the year range is just an amount.
         ([["West", "1999"], ["East", "2200"], ["North", "2500"]] * 16, False),
-        # Sequential ids that cross a digit width are still records.
         ([[f"PAY-{idx}", f"note {idx}"] for idx in range(9, 60)], False),
         ([["Name", "Age", "City"]] + [["p", "20", "c"]] * 40, True),
     ],

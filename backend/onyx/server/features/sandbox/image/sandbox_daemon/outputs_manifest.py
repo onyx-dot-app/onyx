@@ -78,7 +78,6 @@ class _Walk:
                                 ctime_ns=metadata.st_ctime_ns,
                             )
                         )
-                # Do not examine another entry to prove exhaustion at the limit.
                 self.response.complete = False
         except OSError:
             self.response.complete = False
@@ -112,7 +111,6 @@ def build_outputs_manifest(
         finally:
             os.close(parent_fd)
     if session_fd is None:
-        # Another session can wake the sandbox before this workspace is restored.
         return OutputsManifestResponse(entries=[], complete=False)
     try:
         outputs_fd = _open_directory("outputs", dir_fd=session_fd)

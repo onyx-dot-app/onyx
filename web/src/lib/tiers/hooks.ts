@@ -40,7 +40,6 @@ export function usePlans(): Record<Tier, PlanMetadata> {
         icon: tag.icon,
         color: tag.color,
         tag,
-        // The Free plan gates nothing, so it has no tooltip.
         tooltip:
           tier === Tier.BUSINESS
             ? markdown(t("business.tooltip"))
@@ -64,7 +63,6 @@ export function useBetaTag(): BadgeProps {
   return useLifecycleBadge("beta");
 }
 
-// The value of the "Upgrade Plan" row. It is a link, so it is never picked.
 const UPGRADE_PLAN_VALUE = "upgrade-plan";
 
 /**

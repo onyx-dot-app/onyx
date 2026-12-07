@@ -83,7 +83,6 @@ def _ts(iso: str) -> float:
             id="year-rollover-exclusive-end",
         ),
         pytest.param(
-            # The server stores +08:00 dates, so the SEARCH date is a day ahead of UTC.
             "2026-10-09T20:00:00+00:00",
             "2026-10-09T21:00:00+00:00",
             ["2026-10-10T04:30:00+08:00"],
@@ -184,7 +183,6 @@ def test_invalid_internaldate_is_unknown_and_message_is_kept(line: str) -> None:
 def test_internaldate_is_exact_across_local_dst_fallback(
     monkeypatch: pytest.MonkeyPatch, internal_date: str
 ) -> None:
-    # 01:30 local happens twice in America/Los_Angeles on this date.
     monkeypatch.setenv("TZ", "America/Los_Angeles")
     time.tzset()
     try:

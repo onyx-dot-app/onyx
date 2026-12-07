@@ -547,9 +547,6 @@ class SkillManager:
         elif is_public is True:
             org_public_permission = SkillSharePermission.VIEWER
 
-        # Constructor kwargs land in model_fields_set even when None, so only
-        # pass fields the caller actually set — an explicit null
-        # public_permission would revoke org-wide access.
         share_fields: dict[str, object] = {}
         if user_shares is not None:
             share_fields["user_shares"] = list(user_shares)

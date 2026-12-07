@@ -91,7 +91,6 @@ def build_user_cc_pair_access_filter(user_id: UUID) -> ColumnElement[bool]:
         .correlate(ConnectorCredentialPair)
         .exists()
     )
-    # A PERSONAL pair on an ownerless credential is read by its creator.
     ownerless_credential = (
         select(1)
         .select_from(Credential)
@@ -195,12 +194,8 @@ def has_guarded_cc_pairs(db_session: Session) -> bool:
 
 
 class CCPairAccessSets(BaseModel):
-    # Documents of these pairs are visible with no document ACL match.
     open_cc_pair_ids: set[int]
-    # Documents of these pairs are visible if public or matching the user's ACL.
     acl_cc_pair_ids: set[int]
-    # Guarded pairs that grant the user nothing: SYNC_RESTRICTED pairs (DELETING
-    # ones included) and pairs awaiting their first permission sync.
     hidden_restricted_cc_pair_ids: set[int]
 
 
@@ -408,8 +403,6 @@ def _add_user_filters(
             _manage_access_clause(user, _ROLES_FOR_ACCESS_LEVEL[access_level])
         )
 
-    # Reads: MANAGE_USER_GROUPS / MANAGE_DOCUMENT_SETS imply only READ_CONNECTORS, so
-    # without this the attach pickers hide private pairs they aren't a member of.
     if Permission.READ_CONNECTORS in user_permissions:
         return stmt
 
@@ -793,7 +786,6 @@ def verify_user_can_manage_all_cc_pairs(
     user: User,
     access_level: CCPairAccessLevel,
 ) -> bool:
-    # guard: issubset is vacuously true for an empty set, which would authorize anything
     if not cc_pair_ids:
         return False
     return cc_pair_ids.issubset(
@@ -871,7 +863,6 @@ def lock_connector_credential_pair_row(
         select(ConnectorCredentialPair)
         .where(ConnectorCredentialPair.id == cc_pair_id)
         .with_for_update()
-        # Read the locked row, not a stale copy from the identity map.
         .execution_options(populate_existing=True)
     ).scalar_one_or_none()
 
@@ -976,14 +967,11 @@ def _update_connector_credential_pair(
     net_docs: int | None = None,
     run_dt: datetime | None = None,
 ) -> None:
-    # simply don't update last_successful_index_time if run_dt is not specified
-    # at worst, this would result in re-indexing documents that were already indexed
     if run_dt is not None:
         cc_pair.last_successful_index_time = run_dt
     if net_docs is not None:
         cc_pair.total_docs_indexed += net_docs
     if status is not None:
-        # Leaving INVALID means the connector was fixed: retire its alerts.
         if (
             cc_pair.status == ConnectorCredentialPairStatus.INVALID
             and status != ConnectorCredentialPairStatus.INVALID
@@ -1093,9 +1081,6 @@ def associate_default_cc_pair(db_session: Session) -> None:
     if existing_association is not None:
         return
 
-    # DefaultCCPair has id 1 since it is the first CC pair created
-    # It is DEFAULT_CC_PAIR_ID, but can't set it explicitly because it messed with the
-    # auto-incrementing id
     association = ConnectorCredentialPair(
         connector_id=0,
         credential_id=0,
@@ -1225,7 +1210,6 @@ def add_credential_to_connector(
     ``UsageLimitExceededError`` when the pair would be one too many."""
     connector = fetch_connector_by_id(connector_id, db_session)
 
-    # If we are in the seeding flow, we shouldn't need to check if the credential belongs to the user
     if seeding_flow:
         credential = fetch_credential_by_id(
             credential_id=credential_id,
@@ -1247,7 +1231,6 @@ def add_credential_to_connector(
         )
         logger.error(error_msg)
         raise OnyxError(OnyxErrorCode.UNAUTHENTICATED, error_msg)
-    # The creating user becomes the pair's creator.
     ensure_personal_has_reader(access_type, credential.user_id, user.id)
 
     existing_association = (
@@ -1268,11 +1251,8 @@ def add_credential_to_connector(
     if connector_cap is not None and counts_as_connector(
         connector.source, processing_mode
     ):
-        # The lock ends with the transaction, at the commit below.
         reserve_connector_slot__no_commit(db_session, connector_cap)
 
-    # The ingestion API never gets an index attempt, so nothing would ever
-    # move its pair out of SCHEDULED. It starts ACTIVE, like DefaultCCPair.
     if (
         connector.source == DocumentSource.INGESTION_API
         and initial_status == ConnectorCredentialPairStatus.SCHEDULED
@@ -1291,7 +1271,7 @@ def add_credential_to_connector(
         processing_mode=processing_mode,
     )
     db_session.add(association)
-    db_session.flush()  # make sure the association has an id
+    db_session.flush()
     db_session.refresh(association)
 
     _relate_groups_to_cc_pair__no_commit(
@@ -1300,8 +1280,6 @@ def add_credential_to_connector(
         manage_access=manage_access,
     )
     if access_type == AccessType.PRIVATE:
-        # Callers that set only manage groups keep today's meaning: the
-        # manage groups also get data access.
         private_group_ids = (
             data_access_group_ids
             if data_access_group_ids is not None
@@ -1314,7 +1292,6 @@ def add_credential_to_connector(
             user_group_ids=private_group_ids,
         )
     elif access_type == AccessType.SYNC_RESTRICTED:
-        # With no data-access group the pair would be visible to nobody.
         if not data_access_group_ids:
             raise OnyxError(
                 OnyxErrorCode.INVALID_INPUT,
@@ -1396,7 +1373,6 @@ def fetch_indexable_standard_connector_credential_pair_ids(
 ) -> list[int]:
     stmt = select(ConnectorCredentialPair.id)
 
-    # For regular indexing checks
     if active_cc_pairs_only:
         stmt = stmt.where(
             ConnectorCredentialPair.status.in_(
@@ -1404,7 +1380,6 @@ def fetch_indexable_standard_connector_credential_pair_ids(
             )
         )
     else:
-        # For embedding swap checks, include PAUSED and exclude DELETING or INVALID
         stmt = stmt.where(
             ConnectorCredentialPair.status.in_(
                 ConnectorCredentialPairStatus.indexable_statuses()
@@ -1466,8 +1441,6 @@ def mark_cc_pairs_deleting_if_still_wont_port__no_commit(
         .returning(ConnectorCredentialPair.id)
     )
     transitioned_ids = list(db_session.execute(stmt).scalars().all())
-    # Notifications have no foreign key to the cc_pair, so deleting one cascades nothing.
-    # Without this the INVALID alert outlives the connector it points at, forever.
     for cc_pair_id in transitioned_ids:
         clear_connector_alerts__no_commit(
             db_session=db_session,

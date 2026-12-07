@@ -11,8 +11,6 @@ import { useShallow } from "zustand/react/shallow";
 
 import { UserFileStatus, type ProjectFile } from "@/chat/contracts/projects";
 
-// Where an upload belongs. No "recent" variant: you never upload *to* the library — a recent file
-// enters the store via registerExisting(), not an upload task.
 export type UploadTarget =
   { kind: "draft"; draftKey: string } | { kind: "project"; projectId: number };
 
@@ -27,50 +25,39 @@ function sameTarget(a: UploadTarget, b: UploadTarget): boolean {
 export type TaskStatus = "uploading" | "succeeded";
 
 export interface FileRecord {
-  clientId: string; // stable key; never moves on temp→server swap
-  file: ProjectFile; // server fields fill in on reconcile
+  clientId: string;
+  file: ProjectFile;
 }
 
 export interface UploadTask {
-  taskId: string; // === clientId (one task per upload)
+  taskId: string;
   clientId: string;
   target: UploadTarget;
-  epoch: number; // run token; late writes self-invalidate
+  epoch: number;
   status: TaskStatus;
 }
 
 interface UserFileState {
   filesById: Record<string, FileRecord>;
-  // serverId → clientId. Resolves a server-id reference (a project/recent list) to the live record,
-  // even for a just-uploaded file still keyed by its temp clientId. Identity, not membership.
   serverIdToClientId: Record<string, string>;
   tasksById: Record<string, UploadTask>;
-  progressById: Record<string, number>; // 0..1 by taskId
+  progressById: Record<string, number>;
   epochCounter: number;
 
   beginUpload: (target: UploadTarget, records: FileRecord[]) => number;
   setProgress: (taskId: string, epoch: number, progress: number) => void;
-  // Match a server file by echoed temp_id (fresh upload) else by server id (poll); server wins.
   reconcile: (serverFiles: ProjectFile[], epoch?: number) => void;
-  registerExisting: (file: ProjectFile) => string; // recent file → record, no task
-  // Loader write-side: upsert already-server files (data + identity index). With a `target`, clears
-  // that target's finished (succeeded) tasks for the upserted files, so a committed upload can't
-  // resurrect as a phantom optimistic row.
+  registerExisting: (file: ProjectFile) => string;
   upsert: (files: ProjectFile[], clearTasksForTarget?: UploadTarget) => void;
-  // `target` = the removing surface. Only the target that owns an in-flight upload may cancel +
-  // delete it; a non-owner (recent-attached elsewhere) is a no-op.
   removeFile: (clientId: string, target: UploadTarget) => void;
-  reset: () => void; // wipe all state on identity change (logout / account switch)
+  reset: () => void;
 }
 
-// Cancel handles for in-flight uploads (non-serializable → out of store state).
 const cancelHandles = new Map<string, () => void>();
 export function setUploadCancel(taskId: string, cancel: () => void): void {
   cancelHandles.set(taskId, cancel);
 }
 
-// Fallback resolver when the identity index misses (a record exists but wasn't indexed). The index
-// is the fast path; this keeps resolution correct without requiring the index to be perfect.
 function findClientIdByServerId(
   filesById: Record<string, FileRecord>,
   serverId: string,
@@ -81,8 +68,6 @@ function findClientIdByServerId(
   return undefined;
 }
 
-// Clear a target's succeeded tasks (+ progress) for the given clientIds — called once the files are
-// committed. Scoped to the target so a recent refetch can't clear a project task mid-upload.
 function clearedTasks(
   state: UserFileState,
   clientIds: string[],
@@ -144,8 +129,6 @@ export const useUserFileStore = create<UserFileState>((set, get) => ({
       const serverIdToClientId = { ...state.serverIdToClientId };
       let changed = false;
       for (const server of serverFiles) {
-        // Fresh upload → match the echoed temp_id; a later poll (no temp_id) → the identity index
-        // (scan fallback if unindexed).
         const clientId =
           server.temp_id != null && filesById[server.temp_id]
             ? server.temp_id
@@ -174,8 +157,6 @@ export const useUserFileStore = create<UserFileState>((set, get) => ({
     }),
 
   registerExisting: (file) => {
-    // Resolve like upsert (index → scan) so a file already resident under a temp clientId is
-    // referenced, not duplicated — a duplicate would clobber the index and freeze the original.
     const state = get();
     const existing =
       state.serverIdToClientId[file.id] ??
@@ -194,7 +175,6 @@ export const useUserFileStore = create<UserFileState>((set, get) => ({
       const serverIdToClientId = { ...state.serverIdToClientId };
       const clientIds: string[] = [];
       for (const server of files) {
-        // Reuse the record of a just-reconciled upload (its temp clientId), else key by server id.
         const clientId =
           serverIdToClientId[server.id] ??
           findClientIdByServerId(filesById, server.id) ??
@@ -216,7 +196,6 @@ export const useUserFileStore = create<UserFileState>((set, get) => ({
     }),
 
   removeFile: (clientId, target) => {
-    // Skip if a non-owner is removing (recent-attached the file) — don't touch the owner's upload.
     const task = get().tasksById[clientId];
     if (task && !sameTarget(task.target, target)) return;
     cancelHandles.get(clientId)?.();
@@ -252,11 +231,9 @@ export const useUserFileStore = create<UserFileState>((set, get) => ({
 export const EMPTY_IDS: readonly string[] = Object.freeze([]);
 export const EMPTY_FILES: readonly ProjectFile[] = Object.freeze([]);
 
-// Hot path — one card re-renders per progress tick.
 export const useUploadProgress = (clientId: string): number =>
   useUserFileStore((state) => state.progressById[clientId] ?? 0);
 
-// Resolve records for an ordered list of CLIENT ids (drafts hold clientIds). Missing ids filtered.
 export const useFilesByIds = (ids: readonly string[]): ProjectFile[] =>
   useUserFileStore(
     useShallow((state) =>
@@ -266,8 +243,6 @@ export const useFilesByIds = (ids: readonly string[]): ProjectFile[] =>
     ),
   );
 
-// Resolve a list of SERVER files (a project/recent list) to their live store records, falling back
-// to the given object until the store is seeded. This is what keeps a committed file's status live.
 export const useLiveFiles = (files: readonly ProjectFile[]): ProjectFile[] =>
   useUserFileStore(
     useShallow((state) =>

@@ -1,5 +1,3 @@
-# Plans the module against a mocked provider, so these run without a Google
-# Cloud project or credentials. Run with `terraform test` from the module directory.
 
 mock_provider "google" {}
 
@@ -426,7 +424,6 @@ run "optional_protections_can_be_turned_off" {
 run "rejects_a_rule_set_the_crs_version_does_not_carry" {
   command = plan
 
-  # nodejs exists in CRS 3.3 only.
   variables {
     crs_version         = "v422"
     preconfigured_rules = { nodejs = {} }
@@ -458,7 +455,6 @@ run "rejects_a_rule_sensitivity_out_of_range" {
 run "rejects_an_opt_out_from_another_rule_set" {
   command = plan
 
-  # Without this the opt-out matches nothing and the signature keeps firing.
   variables {
     preconfigured_rules = { sqli = { opt_out_rule_ids = ["owasp-crs-v030301-id941100-xss"] } }
   }

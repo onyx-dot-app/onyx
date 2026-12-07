@@ -34,12 +34,8 @@ logger = setup_logger()
 
 _T = TypeVar("_T")
 
-# What a local-only load raises when an interrupted download left a partial
-# cache (sentence-transformers 5.4.1, huggingface-hub 1.26). The online retry
-# downloads the missing files; a real load error comes back from that retry.
 _PARTIAL_CACHE_ERRORS: tuple[type[Exception], ...] = (OSError, ValueError, TypeError)
 
-# sentence-transformers reads this env var as its cache folder when it is set.
 _SENTENCE_TRANSFORMERS_HOME_ENV = "SENTENCE_TRANSFORMERS_HOME"
 _DIMENSION_PROBE_TEXT = "probe"
 
@@ -63,8 +59,6 @@ def _modules_json_is_cached(model_name: str, revision: str | None) -> bool:
             model_name, "modules.json", cache_dir=_cache_dir(), revision=revision
         )
     except ValueError:
-        # Not a Hub repo id (e.g. a local directory). sentence-transformers
-        # reads a local directory directly, with no download.
         return False
     return cached is not None
 
@@ -97,8 +91,6 @@ def _load_local_first(
     except Exception as e:
         if cached:
             raise
-        # huggingface_hub reports an unreachable Hub with unclear errors (e.g.
-        # "the client has been closed"). Say what is missing and what to do.
         raise EmbeddingModelLoadError(
             f"{model_name} is not in the model server's Hugging Face cache and "
             f"could not be downloaded ({type(e).__name__}: {e}). If this "
@@ -155,8 +147,6 @@ def _load_registry_model(spec: EmbeddingModelSpec) -> "SentenceTransformer":
     if spec.loader == LocalModelLoader.VOYAGE_BIDIRECTIONAL_PROJECTION:
         from huggingface_hub import hf_hub_download
 
-        # The base load cached this file, and a commit-sha revision reads a
-        # cached file with no network call.
         weights_path = hf_hub_download(
             spec.model_name,
             VOYAGE_NANO_PROJECTION_FILE,
@@ -187,7 +177,6 @@ def _load_legacy_model(model_name: str) -> "SentenceTransformer":
     from sentence_transformers import SentenceTransformer
 
     def load(local_files_only: bool) -> "SentenceTransformer":
-        # The call from before the registry. Only local_files_only changes.
         return SentenceTransformer(
             model_name_or_path=model_name,
             local_files_only=local_files_only,

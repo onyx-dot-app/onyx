@@ -117,7 +117,6 @@ class BraintrustTracingProcessor(TracingProcessor):
         span: Any = self._spans.pop(trace.trace_id)
         self._trace_metadata.pop(trace.trace_id, None)
         self._span_names.pop(trace.trace_id, None)
-        # Get the first input and last output for this specific trace
         trace_first_input = self._first_input.pop(trace.trace_id, None)
         trace_last_output = self._last_output.pop(trace.trace_id, None)
         span.log(input=trace_first_input, output=trace_last_output)
@@ -214,17 +213,12 @@ class BraintrustTracingProcessor(TracingProcessor):
         if span.span_data.routed_model:
             metadata["routed_model"] = span.span_data.routed_model
 
-        # Include reasoning in metadata if present
         if span.span_data.reasoning:
             metadata["reasoning"] = span.span_data.reasoning
 
-        # Request-shaping params from record_llm_request_params: requested
-        # reasoning effort plus the kwargs actually sent to the provider.
         if span.span_data.request_params:
             metadata["request_params"] = span.span_data.request_params
 
-        # Include the full tool catalog (name, description, parameters) offered
-        # to the model on this call, if any.
         if span.span_data.tools:
             metadata["tools"] = span.span_data.tools
 
@@ -275,7 +269,6 @@ class BraintrustTracingProcessor(TracingProcessor):
         self._spans[span.span_id] = created_span
         self._span_names[span.span_id] = span_name
 
-        # Set the span as current so current_span() calls will return it
         created_span.set_current()
 
     def on_span_end(self, span: Span[SpanData]) -> None:
@@ -290,7 +283,6 @@ class BraintrustTracingProcessor(TracingProcessor):
 
         input_ = event.get("input")
         output = event.get("output")
-        # Store first input and last output per trace_id
         trace_id = span.trace_id
         if trace_id not in self._first_input and input_ is not None:
             self._first_input[trace_id] = input_

@@ -43,7 +43,6 @@ const RelayPort = 3011
 // relays: BrowserStartResponse.service_protocol.
 const ServiceProtocol = 1
 
-// socketName is the service socket in Config.SocketDir.
 const socketName = "service.sock"
 
 const (
@@ -79,11 +78,9 @@ type Config struct {
 // Browser starts and stops one Chrome process and its service. It is safe
 // for concurrent use.
 type Browser struct {
-	cfg    Config
-	client *http.Client
-	mu     sync.Mutex
-	// launches names each launch's group: a group that failed to close must
-	// not block the next launch. Daemon start-up removes leftovers.
+	cfg      Config
+	client   *http.Client
+	mu       sync.Mutex
 	launches int
 	run      *running // nil: no browser
 }
@@ -91,7 +88,7 @@ type Browser struct {
 // proc is a started process: Chrome, or the browser service.
 type proc struct {
 	pid    int
-	done   chan struct{} // closed when the process exits
+	done   chan struct{}
 	stderr *tail
 }
 
@@ -107,13 +104,11 @@ func (p *proc) exited() bool {
 type running struct {
 	proc
 	group   execs.Group
-	port    int // DevTools port; set once it answers
+	port    int
 	profile string
 	start   time.Time
-	pipe    *os.File // write end of Chrome's --remote-debugging-pipe input
-	// svc is the service. Setsid makes it the leader of its own process
-	// group, in Chrome's cgroup. Nil: no service.
-	svc *proc
+	pipe    *os.File
+	svc     *proc
 }
 
 // New returns a Browser with the defaults for zero fields.
@@ -178,7 +173,6 @@ func (b *Browser) Start(ctx context.Context, profileDir string, env []string) (p
 		started = true
 		b.cfg.Log.Info("browser started", "pid", r.pid, "port", r.port, "profile", profileDir)
 	}
-	// A failed service leaves Chrome up; the next Start tries the service again.
 	if err := b.ensureService(ctx, r, env); err != nil {
 		return 0, started, err
 	}
@@ -200,8 +194,6 @@ func (b *Browser) stopLocked() error {
 	r := b.run
 	b.run = nil
 	svcErr := b.stopService(r)
-	// Closing the DevTools pipe makes Chrome exit cleanly. A kill loses the
-	// cookies that it has not written to the profile yet.
 	err := r.pipe.Close()
 	select {
 	case <-r.done:
@@ -237,8 +229,7 @@ func (b *Browser) launch(profile string, env []string) (*running, error) {
 	defer func() { _ = devNull.Close() }()
 	cmd := &exec.Cmd{
 		Path: b.cfg.Binary, Args: append([]string{b.cfg.Binary}, chromeArgs(profile, env)...),
-		Env: env,
-		// Chrome reads DevTools messages from fd 3 and writes replies to fd 4.
+		Env:        env,
 		ExtraFiles: []*os.File{pipeR, devNull},
 	}
 	start := time.Now()
@@ -252,8 +243,6 @@ func (b *Browser) launch(profile string, env []string) (*running, error) {
 	return &running{proc: *p, group: g, profile: profile, start: start, pipe: pipeW}, nil
 }
 
-// startProc starts cmd in group g, as the command user, in "/" with stdout
-// discarded and the stderr tail kept.
 func (b *Browser) startProc(g execs.Group, cmd *exec.Cmd) (*proc, error) {
 	stderr := &tail{max: stderrTailBytes}
 	cmd.Dir, cmd.Stdout, cmd.Stderr = "/", io.Discard, stderr
@@ -269,7 +258,6 @@ func (b *Browser) startProc(g execs.Group, cmd *exec.Cmd) (*proc, error) {
 	return p, nil
 }
 
-// prepare puts cmd in group g, as the command user.
 func (b *Browser) prepare(g execs.Group, cmd *exec.Cmd) {
 	g.Prepare(cmd)
 	if b.cfg.Credential != nil {
@@ -280,8 +268,6 @@ func (b *Browser) prepare(g execs.Group, cmd *exec.Cmd) {
 	}
 }
 
-// waitUntil polls ready until it reports true. It fails when done closes
-// first or the start timeout ends. what names the process that done tracks.
 func (b *Browser) waitUntil(ctx context.Context, done <-chan struct{}, what string, ready func(context.Context) bool) error {
 	ctx, cancel := context.WithTimeout(ctx, b.cfg.StartTimeout)
 	defer cancel()
@@ -299,7 +285,6 @@ func (b *Browser) waitUntil(ctx context.Context, done <-chan struct{}, what stri
 	return nil
 }
 
-// withStderr adds the stderr tail of the named process to err.
 func withStderr(err error, name string, t *tail) error {
 	if s := strings.TrimSpace(t.String()); s != "" {
 		return fmt.Errorf("%w; %s stderr: %s", err, name, s)
@@ -307,10 +292,6 @@ func withStderr(err error, name string, t *tail) error {
 	return err
 }
 
-// activePort reads the port that Chrome wrote to DevToolsActivePort in the
-// profile. A file from an earlier launch stays after Chrome exits, so only a
-// file written after start counts. The command user owns the profile, so
-// the file may be a FIFO or a link: open it without blocking or following.
 func activePort(profile string, start time.Time) int {
 	path := filepath.Join(profile, "DevToolsActivePort")
 	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
@@ -319,7 +300,6 @@ func activePort(profile string, start time.Time) int {
 	}
 	defer func() { _ = f.Close() }()
 	fi, err := f.Stat()
-	// File times come from the kernel's coarse clock, a few ms behind time.Now.
 	if err != nil || !fi.Mode().IsRegular() || fi.ModTime().Before(start.Add(-time.Second)) {
 		return 0
 	}
@@ -335,7 +315,6 @@ func activePort(profile string, start time.Time) int {
 	return port
 }
 
-// probe reports whether the DevTools endpoint on port answers.
 func (b *Browser) probe(ctx context.Context, port int) bool {
 	url := "http://127.0.0.1:" + strconv.Itoa(port) + "/json/version"
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
@@ -351,7 +330,6 @@ func (b *Browser) probe(ctx context.Context, port int) bool {
 	return resp.StatusCode == http.StatusOK
 }
 
-// chromeArgs returns Chrome's arguments, without the program name.
 func chromeArgs(profile string, env []string) []string {
 	args := []string{
 		"--headless",
@@ -369,7 +347,6 @@ func chromeArgs(profile string, env []string) []string {
 		"--disable-gpu",
 		"--window-size=1280,800",
 	}
-	// Chrome ignores *_PROXY; the VM reaches the network only through the egress relay.
 	if p := lookupEnv(env, "HTTPS_PROXY"); p != "" {
 		args = append(args, "--proxy-server="+p)
 	} else if p := lookupEnv(env, "HTTP_PROXY"); p != "" {
@@ -378,7 +355,6 @@ func chromeArgs(profile string, env []string) []string {
 	return append(args, "about:blank")
 }
 
-// lookupEnv returns the last value of key in env.
 func lookupEnv(env []string, key string) string {
 	v := ""
 	for _, kv := range env {
@@ -389,7 +365,6 @@ func lookupEnv(env []string, key string) string {
 	return v
 }
 
-// tail keeps the last max bytes written to it.
 type tail struct {
 	mu  sync.Mutex
 	buf []byte

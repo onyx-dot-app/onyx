@@ -29,7 +29,7 @@ from pathlib import Path
 
 try:
     import tomllib
-except ModuleNotFoundError:  # Python 3.10 and older
+except ModuleNotFoundError:
     sys.exit("check_import_boundaries.py needs Python 3.11 or later.")
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -76,19 +76,12 @@ class Contract:
     reason: str
     instead: str
     kind: str
-    # Path prefixes relative to backend/. A directory ends with "/".
     source: tuple[str, ...]
     source_exclude: tuple[str, ...]
-    # Dotted module prefixes.
     forbidden: tuple[str, ...]
     external_forbidden: tuple[str, ...]
     allowed: tuple[str, ...]
-    # The source ships as its own package, under another name. A relative
-    # import inside it is allowed; the absolute form would not resolve there.
     standalone: bool
-    # Independence only: the directory whose sub-directories are the siblings,
-    # the siblings that every other sibling may import, and the hubs. A hub is
-    # a framework over the siblings: it may import them and they may import it.
     container: str
     shared: tuple[str, ...]
     hubs: tuple[str, ...]
@@ -99,7 +92,6 @@ class Contract:
 class FoundImport:
     module: str
     line: int
-    # Written with leading dots. `module` is then the resolved name.
     relative: bool = False
 
 
@@ -157,7 +149,6 @@ def _module_exists(backend_dir: Path, module: str) -> bool:
 def _reject_unknown_keys(
     table: Mapping[str, object], known: set[str], where: str
 ) -> None:
-    # A misspelled key would be ignored and could switch off part of a contract.
     unknown = sorted(set(table) - known)
     if unknown:
         raise ConfigError(f"{where}: unknown key(s) {', '.join(unknown)}")
@@ -290,7 +281,6 @@ class _ImportCollector(ast.NodeVisitor):
             parts = self._package_parts[: max(keep, 0)]
             base = ".".join(parts + ([node.module] if node.module else []))
         for alias in node.names:
-            # `from a import b` may name the module `a.b`, so report `a.b`.
             module = f"{base}.{alias.name}" if base else alias.name
             self.found.append(FoundImport(module, node.lineno, node.level > 0))
 
@@ -306,7 +296,6 @@ def collect_imports(source: str, path: str) -> list[FoundImport]:
 
 def _applies(contract: Contract, path: str) -> bool:
     if contract.kind == _INDEPENDENCE:
-        # Only files inside a sibling directory, not files in the container.
         inside = path.removeprefix(contract.container + "/")
         return inside != path and "/" in inside
     if any(_matches_path(path, prefix) for prefix in contract.source_exclude):
@@ -476,7 +465,6 @@ def main(arguments: list[str]) -> int:
                 path, source, contracts, BACKEND_DIR
             )
         except (SyntaxError, UnicodeDecodeError):
-            # Ruff reports a file that does not parse.
             continue
         violations.extend(file_violations)
         stale.extend(file_stale)

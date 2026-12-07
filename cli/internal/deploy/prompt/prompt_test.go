@@ -8,7 +8,6 @@ import (
 	"github.com/onyx-dot-app/onyx/cli/internal/iostreams"
 )
 
-// interactiveIOS builds an IOStreams that reads input and claims to be a TTY.
 func interactiveIOS(input string) (*iostreams.IOStreams, *bytes.Buffer) {
 	out := &bytes.Buffer{}
 	return &iostreams.IOStreams{
@@ -103,7 +102,6 @@ func TestConfirmTyped(t *testing.T) {
 		t.Fatalf("case-insensitive match must fail: %v, %v", ok, err)
 	}
 
-	// Never satisfied non-interactively.
 	ios, _ = interactiveIOS("DELETE\n")
 	ios.IsStdinTTY = false
 	ok, err = New(ios, false).ConfirmTyped("type DELETE: ", "DELETE")
@@ -123,7 +121,7 @@ func TestSequentialPromptsShareReader(t *testing.T) {
 }
 
 func TestEOFReadsAsEmpty(t *testing.T) {
-	ios, _ := interactiveIOS("") // immediate EOF
+	ios, _ := interactiveIOS("")
 	got, err := New(ios, false).Ask("tag? ", "edge")
 	if err != nil || got != "edge" {
 		t.Fatalf("got %q, %v", got, err)

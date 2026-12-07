@@ -45,7 +45,6 @@ const LLMStep = memo(
     const navigation = useNavigation();
     const adminPanelLink = navigation.linkTo(ADMIN_ROUTES.AI_PROVIDERS.path);
     const { llmProviderOptions, isLoading } = useLLMProviderOptions();
-    // The onboarding subset, in its order; the rest are in the admin panel.
     const onboardingProviders = ONBOARDING_LLM_PROVIDERS.flatMap((name) => {
       const descriptor = llmProviderOptions?.find(
         (option) => option.name === name
@@ -56,9 +55,6 @@ const LLMStep = memo(
       navigation.go(ADMIN_ROUTES.AI_PROVIDERS.path);
     };
 
-    // A connected provider's settings open the same modal as Connect, on this
-    // page, in edit mode. The modal needs the full provider (every model),
-    // which loads on demand.
     const { llmProviders: configuredProviders, refetch: refetchProviders } =
       useAdminLanguageModels();
     const [editingProviderId, setEditingProviderId] = useState<number | null>(
@@ -69,14 +65,11 @@ const LLMStep = memo(
       editModal.isPresent ? editingProviderId : null
     );
     const editingProvider = editingProviderQuery.llmProvider;
-    // SWR types its error as any; only whether it failed matters here.
     const editingProviderFailed = Boolean(editingProviderQuery.error);
     const EditModal = editingProvider
       ? getProvider(editingProvider.provider, editingProvider).Modal
       : null;
     const openProviderSettings = async (name: string) => {
-      // A provider connected during onboarding is not in the cached list yet,
-      // so a miss refetches it before giving up.
       let configuredId = configuredProviders?.find(
         (provider) => provider.provider === name
       )?.id;
@@ -107,7 +100,6 @@ const LLMStep = memo(
       useState<WellKnownLLMProviderDescriptor | null>(null);
     const setupModal = useCreateModal();
     const toggleSetupModal = setupModal.toggle;
-    // The provider list starts open; the header opens and closes it.
     const [providersOpen, setProvidersOpen] = useState(true);
 
     const handleProviderClick = useCallback(
@@ -118,7 +110,6 @@ const LLMStep = memo(
       [toggleSetupModal]
     );
 
-    // Keeps the selected provider on close so the modal can animate out.
     const handleModalClose = useCallback(
       (open: boolean) => toggleSetupModal(open),
       [toggleSetupModal]
@@ -136,7 +127,6 @@ const LLMStep = memo(
           onClick={() => setProvidersOpen((open) => !open)}
           expandedContent={
             <div className="p-1">
-              {/* Render the selected provider form */}
               <setupModal.Provider>
                 <ProviderSetupModal
                   providerKey={selectedProvider ? providerName : null}
@@ -192,8 +182,6 @@ const LLMStep = memo(
                           actionLabel={t("llmStep.providerCard.connect.label")}
                           actionIcon={SvgArrowExchange}
                           isConnected={isConnected}
-                          // Connected: the card and its settings button both
-                          // open the provider's modal in edit mode.
                           onClick={() =>
                             isConnected
                               ? void openProviderSettings(llmDescriptor.name)
@@ -203,7 +191,6 @@ const LLMStep = memo(
                       );
                     })}
                 {!isLoading && (
-                  // Spans both columns, closing the grid as one wide row.
                   <div className="col-span-full">
                     <LLMProviderCard
                       icon={SvgMoreHorizontal}
@@ -234,7 +221,6 @@ const LLMStep = memo(
                 prominence="internal"
                 rightIcon={SvgExternalLink}
                 href={adminPanelLink.href}
-                // The link opens the admin page, not the card's provider list.
                 onClick={(event) => {
                   event.stopPropagation();
                   adminPanelLink.onClick(event);

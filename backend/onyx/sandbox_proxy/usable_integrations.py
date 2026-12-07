@@ -43,8 +43,6 @@ class TTLMemo[K: Hashable, V]:
             cached = self._cache.get(key)
         if cached is not None:
             return cached
-        # Loaded outside the lock so a slow query does not stall other keys; a
-        # concurrent duplicate load is harmless.
         value = load()
         with self._lock:
             self._cache[key] = value

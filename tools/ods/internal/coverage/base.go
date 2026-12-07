@@ -61,10 +61,6 @@ func LocateBaseSnapshot(rev string, history CommitHistory, store SnapshotStore, 
 		return nil, err
 	}
 
-	// A shallow clone holds too little history to walk, so the base is fetched
-	// with a bounded depth even when the revision resolves. That fetch names
-	// the resolved SHA: a remote-tracking ref such as origin/main resolves
-	// here, but the remote does not serve it under that name.
 	sha, err := history.ResolveCommit(rev)
 	switch {
 	case err != nil:

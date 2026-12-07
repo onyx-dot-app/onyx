@@ -18,7 +18,7 @@ def sleep_after_rate_limit_exception(source_operations: GitHubSourceOperations) 
     sleep_time = source_operations.get_rate_limit_reset() - datetime.now(
         tz=timezone.utc
     )
-    sleep_time += timedelta(minutes=1)  # add an extra minute just to be safe
+    sleep_time += timedelta(minutes=1)
     sleep_seconds = bound_server_wait(sleep_time.total_seconds(), "github")
     logger.notice("Ran into Github rate-limit. Sleeping %s seconds.", sleep_seconds)
     time.sleep(sleep_seconds)

@@ -213,8 +213,6 @@ describe("widget readiness", () => {
     });
     let resolveIdle!: () => void;
     let reads = 0;
-    // The new chat's baseline read returns at once; the idle wait after the
-    // stop holds the send.
     api.waitForSessionIdle = mock(() =>
       reads++ === 1
         ? new Promise<ChatSessionStatus>((resolve) => {
@@ -296,7 +294,6 @@ describe("widget readiness", () => {
     expect(widget["messages"]).toHaveLength(0);
     expect(widget["inputValue"]).toBe("retry me");
     expect(widget["error"]).toBe("offline");
-    // The static markup of the rendered template and the ones in it
     const markup = (value: unknown): string =>
       isTemplateResult(value, TemplateResultType.HTML)
         ? value.strings.join("") + value.values.map(markup).join("")
@@ -335,7 +332,6 @@ describe("widget readiness", () => {
     widget["inputValue"] = "accepted question";
     const api = new ApiService("https://onyx.test/api", async () => "key");
     api.createChatSession = mock(async () => "session");
-    // The server ran the turn on and is idle; nothing is left to replay.
     api.waitForSessionIdle = mock(async () => idle());
     api.streamMessage = mock(async function* () {
       yield { obj: { user_message_id: 1, reserved_assistant_message_id: 2 } };
@@ -408,7 +404,6 @@ describe("widget readiness", () => {
         yield { obj: { user_message_id: 1, reserved_assistant_message_id: 2 } };
       });
       let reads = 0;
-      // A new chat's baseline read passes; the read after the send fails.
       api.waitForSessionIdle = mock(async () => {
         if (afterSending && reads++ === 0) return idle();
         throw new Error("Session unavailable");
@@ -455,7 +450,6 @@ describe("widget readiness", () => {
       const log: string[] = [];
       logPauses(log);
       let attempt = 0;
-      // A proxy cuts each stream after one batch.
       api.resumeStream = mock(async function* (): AsyncGenerator<
         Packet | StreamCursor
       > {
@@ -593,7 +587,6 @@ describe("widget readiness", () => {
           attachable: (stream: ChatStream) => boolean = () => false
         ) => {
           if (attempts.length > 1) return idle();
-          // Stream 5 still saves; another client started stream 6.
           offered.push(attachable(chatStream(5)));
           return offer(attachable, 6);
         }
@@ -651,10 +644,7 @@ describe("widget readiness", () => {
           _onUnconfirmed: () => void,
           attachable?: (stream: ChatStream) => boolean
         ) => {
-          // The new chat's baseline read offers no stream.
           if (!attachable || attempts.length > 0) return idle();
-          // The sent response's stream 2 still saves; another client
-          // started stream 4.
           offered.push(attachable(chatStream(2)));
           return offer(attachable, 4);
         }
@@ -703,7 +693,6 @@ describe("widget readiness", () => {
           yield { obj: { type: "message_delta", content: "lo" } };
           throw new TypeError("network error");
         }
-        // Packets after the cursor arrive again.
         yield { obj: { type: "message_delta", content: "lo" } };
         yield { stream_id: 5, next_cursor: 4, replay_complete: true };
         yield { obj: approval("later") };
@@ -753,7 +742,6 @@ describe("widget readiness", () => {
           yield { obj: approval("a") };
           throw new TypeError("network error");
         }
-        // Stream 5 is gone (404).
         if (from.streamId === 5) return "noBuffer" as const;
         yield { obj: { user_message_id: 1, reserved_assistant_message_id: 2 } };
         yield { obj: approval("a") };
@@ -777,7 +765,6 @@ describe("widget readiness", () => {
           _onUnconfirmed: () => void,
           attachable: (stream: ChatStream) => boolean = () => false
         ) => {
-          // The status reports stream 5 until it reports stream 6.
           if (attempts.length < 3) {
             offered.push(attachable(chatStream(5)));
             if (attachable(chatStream(5))) return runs(chatStream(5));

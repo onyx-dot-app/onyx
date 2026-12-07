@@ -12,11 +12,6 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/gittest"
 )
 
-// gitrelFakeGH puts a fake gh first on PATH, followed by the system
-// directories so the code under test still runs the real git. Every call
-// records its argv. caseArms are sh case arms matched against "$*"; a call no
-// arm matches prints nothing and exits 0. It returns a function that reads the
-// recorded calls.
 func gitrelFakeGH(t *testing.T, caseArms string) func() [][]string {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -24,8 +19,6 @@ func gitrelFakeGH(t *testing.T, caseArms string) func() [][]string {
 	}
 	dir := t.TempDir()
 	record := filepath.Join(dir, "calls")
-	// \037 ends an argument and \036 ends a call, so arguments may hold
-	// newlines.
 	script := "#!/bin/sh\n" +
 		"{ for a in \"$@\"; do printf '%s\\037' \"$a\"; done; printf '\\036'; } >> \"${0%/*}/calls\"\n" +
 		"case \"$*\" in\n" +
@@ -57,8 +50,6 @@ func gitrelFakeGH(t *testing.T, caseArms string) func() [][]string {
 	}
 }
 
-// gitrelCallsWithPrefix returns the recorded calls whose argv starts with
-// prefix.
 func gitrelCallsWithPrefix(calls [][]string, prefix ...string) [][]string {
 	matched := [][]string{}
 	for _, call := range calls {
@@ -69,7 +60,6 @@ func gitrelCallsWithPrefix(calls [][]string, prefix ...string) [][]string {
 	return matched
 }
 
-// gitrelAssertArgs fails the test unless got equals want.
 func gitrelAssertArgs(t *testing.T, got, want []string) {
 	t.Helper()
 	if !slices.Equal(got, want) {
@@ -77,8 +67,6 @@ func gitrelAssertArgs(t *testing.T, got, want []string) {
 	}
 }
 
-// gitrelCommit writes content to filename and commits it with msg in dir,
-// returning the commit SHA.
 func gitrelCommit(t *testing.T, dir, filename, content, msg string) string {
 	t.Helper()
 	if err := os.WriteFile(filepath.Join(dir, filename), []byte(content), 0o644); err != nil {
@@ -89,14 +77,12 @@ func gitrelCommit(t *testing.T, dir, filename, content, msg string) string {
 	return gittest.Git(t, dir, "rev-parse", "HEAD")
 }
 
-// gitrelRefExists reports whether ref resolves in the repository at dir.
 func gitrelRefExists(dir, ref string) bool {
 	cmd := exec.Command("git", "rev-parse", "-q", "--verify", ref)
 	cmd.Dir = dir
 	return cmd.Run() == nil
 }
 
-// gitrelReadFile returns the content of a file in dir.
 func gitrelReadFile(t *testing.T, dir, name string) string {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join(dir, name))
@@ -119,8 +105,6 @@ func gitrelHooks(t *testing.T, dir string, hooks map[string]string) {
 	gittest.Git(t, dir, "config", "core.hooksPath", hookDir)
 }
 
-// gitrelChdirOutsideRepo makes an empty directory the working directory and
-// stops git from finding a repository above it.
 func gitrelChdirOutsideRepo(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()

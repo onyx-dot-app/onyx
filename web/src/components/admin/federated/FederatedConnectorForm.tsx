@@ -38,7 +38,7 @@ import { SvgSettings, SvgTrash } from "@opal/icons";
 
 export interface FederatedConnectorFormProps {
   connector: ConfigurableSources;
-  connectorId?: number; // Optional ID for editing existing connector
+  connectorId?: number;
   preloadedConnectorData?: FederatedConnectorDetail;
   preloadedCredentialSchema?: CredentialSchemaResponse;
 }
@@ -223,8 +223,6 @@ export function FederatedConnectorForm({
   const isEditMode = connectorId !== undefined;
 
   const [formState, setFormState] = useState<FormState>({
-    // In edit mode, don't populate credentials with masked values from the API.
-    // Masked values (e.g. "••••••••••••") would be saved back and corrupt the real credentials.
     credentials: isEditMode ? {} : preloadedConnectorData?.credentials || {},
     config: preloadedConnectorData?.config || {},
     schema: preloadedCredentialSchema?.credentials || null,
@@ -246,7 +244,6 @@ export function FederatedConnectorForm({
     Record<string, string>
   >({});
 
-  // Fetch credential schema if not preloaded
   useEffect(() => {
     const fetchCredentialSchema = async () => {
       if (!preloadedCredentialSchema) {
@@ -283,7 +280,6 @@ export function FederatedConnectorForm({
     fetchCredentialSchema();
   }, [connector, preloadedCredentialSchema]);
 
-  // Fetch configuration schema for connector configuration
   useEffect(() => {
     const fetchConfigurationSchema = async () => {
       try {
@@ -300,8 +296,6 @@ export function FederatedConnectorForm({
         const responseData = await response.json();
         const configurationSchema = responseData.configuration;
 
-        // Initialize config with defaults - merge with existing config
-        // This ensures boolean fields like search_all_channels have explicit values for UI state
         if (configurationSchema) {
           const configWithDefaults: Record<string, any> = {};
           (Object.entries(configurationSchema) as [string, any][]).forEach(
@@ -314,7 +308,6 @@ export function FederatedConnectorForm({
 
           setFormState((prev) => ({
             ...prev,
-            // Merge defaults first, then overlay saved config values
             config: { ...configWithDefaults, ...prev.config },
             configurationSchema,
             configurationSchemaError: null,
@@ -340,7 +333,6 @@ export function FederatedConnectorForm({
     fetchConfigurationSchema();
   }, [connector, isEditMode]);
 
-  // Show loading state at the top level if schema is loading
   if (isLoadingSchema) {
     return (
       <div className="mx-auto w-[800px]">
@@ -422,7 +414,6 @@ export function FederatedConnectorForm({
 
       if (result.success) {
         toast.success(result.message);
-        // Redirect after a short delay
         setTimeout(() => {
           navigation.go("/admin/indexing-status");
         }, 500);
@@ -445,7 +436,6 @@ export function FederatedConnectorForm({
     try {
       const shouldValidateCredentials = !isEditMode || credentialsModified;
 
-      // Validate required fields (skip for credentials in edit mode when unchanged)
       if (formState.schema && shouldValidateCredentials) {
         const missingRequired = Object.entries(formState.schema)
           .filter(
@@ -463,11 +453,9 @@ export function FederatedConnectorForm({
         }
       }
 
-      // Validate configuration fields (Slack-specific validation)
       const configErrors = getConfigValidationErrors();
       if (Object.keys(configErrors).length > 0) {
         setConfigValidationErrors(configErrors);
-        // Show the first error message
         const firstError = Object.values(configErrors)[0] as string;
         setSubmitMessage(firstError);
         setSubmitSuccess(false);
@@ -476,7 +464,6 @@ export function FederatedConnectorForm({
       }
       setConfigValidationErrors({});
 
-      // Validate credentials before creating/updating (skip in edit mode when unchanged)
       if (shouldValidateCredentials) {
         const validation = await validateCredentials(
           connector,
@@ -495,7 +482,6 @@ export function FederatedConnectorForm({
         }
       }
 
-      // Create or update the connector
       const result =
         isEditMode && connectorId
           ? await updateFederatedConnector(
@@ -516,7 +502,6 @@ export function FederatedConnectorForm({
       setIsSubmitting(false);
 
       if (result.success) {
-        // Redirect after a short delay
         setTimeout(() => {
           navigation.go("/admin/indexing-status");
         }, 500);
@@ -604,30 +589,24 @@ export function FederatedConnectorForm({
     );
   };
 
-  // Helper to determine if channels input should be disabled for Slack
   const disableSlackChannelInput = (fieldKey: string): boolean => {
     if (connector !== "slack" || fieldKey !== "channels") {
       return false;
     }
-    // Disable channels field when search_all_channels is true
     return formState.config.search_all_channels === true;
   };
 
-  // Helper to determine if channels field is required for Slack
   const isSlackChannelsRequired = (): boolean => {
     if (connector !== "slack") {
       return false;
     }
-    // Channels are required when search_all_channels is false
     return formState.config.search_all_channels === false;
   };
 
-  // Get validation errors for configuration fields (Slack-specific)
   const getConfigValidationErrors = (): Record<string, string> => {
     const errors: Record<string, string> = {};
 
     if (connector === "slack") {
-      // Check if channels are required but not provided
       if (
         formState.config.search_all_channels === false &&
         (!formState.config.channels ||
@@ -722,7 +701,6 @@ export function FederatedConnectorForm({
                           }
                           onChange={(values) => {
                             handleConfigChange(fieldKey, values);
-                            // Clear validation error when user adds channels
                             if (
                               fieldKey === "channels" &&
                               configValidationErrors.channels
@@ -858,7 +836,6 @@ export function FederatedConnectorForm({
                     title: isDeleting
                       ? t("deleteItem.deleting")
                       : t("deleteItem.label"),
-                    // The reason a row is disabled is its tooltip.
                     tooltip: isDeleting
                       ? t("deleteItem.inProgressTooltip")
                       : undefined,

@@ -23,16 +23,14 @@ from onyx.voice.interface import voice_provider_type_for_llm
 class VoiceModelSelection(BaseModel):
     """The model that holds the STT or TTS role, with its provider."""
 
-    # ORM rows ride inside, as in db/llm.py
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
     provider: LLMProvider
-    provider_type: str  # The voice type: "openai", "azure", "elevenlabs", "zoom"
+    provider_type: str
     model_name: str
 
 
 def _user_can_use(db_session: Session, user: User, provider: LLMProvider) -> bool:
-    # A public provider open to every agent needs no group lookup.
     if provider.is_public and not provider.personas:
         return True
     return can_user_access_llm_provider(

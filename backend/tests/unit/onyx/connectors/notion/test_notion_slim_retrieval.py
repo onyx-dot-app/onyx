@@ -229,7 +229,6 @@ class TestSlimCoverage:
             2026, 1, 1, tzinfo=timezone.utc
         )
 
-        # Only non-search pages are fetched individually (lazily, when popped)
         fetched = {call.args[0] for call in mocks["_fetch_page"].call_args_list}
         assert fetched == {"page-c", "page-e"}
 

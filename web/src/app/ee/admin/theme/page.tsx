@@ -22,9 +22,6 @@ import { invalidateNotificationCaches } from "@/lib/notifications/api";
 
 const route = ADMIN_ROUTES.THEME;
 
-// NOTE(@raunakab): these constants are enforced by the backend; if those are
-// updated, please update these ones as well. We duplicate them here to avoid
-// unnecessary API fetches to get max-values.
 const CHAR_LIMITS = {
   application_name: 50,
   custom_greeting_message: 50,
@@ -46,9 +43,6 @@ export default function ThemePage() {
   const [selectedLogo, setSelectedLogo] = useState<File | null>(null);
   const [logoVersion, setLogoVersion] = useState(0);
   const appearanceSettingsRef = useRef<AppearanceThemeSettingsRef>(null);
-  // The banner seeds Formik initialValues once, so the form renders only after
-  // this fetch settles (a failed fetch counts as "no banner"). Background
-  // revalidation stays off, and only our own post-save mutate refreshes it.
   const { data: adminBanner, error: adminBannerError } =
     useSWR<AdminBanner | null>(SWR_KEYS.adminBanner, errorHandlingFetcher, {
       revalidateOnFocus: false,
@@ -255,7 +249,6 @@ export default function ThemePage() {
       onSubmit={async (values, formikHelpers) => {
         let logoUploaded = false;
 
-        // Handle logo upload if a new logo was selected
         if (selectedLogo) {
           const formData = new FormData();
           formData.append("file", selectedLogo);
@@ -269,13 +262,11 @@ export default function ThemePage() {
             formikHelpers.setSubmitting(false);
             return;
           }
-          // Only clear the selected logo after a successful upload
           setSelectedLogo(null);
           logoUploaded = true;
           values.use_custom_logo = true;
         }
 
-        // Update enterprise settings
         const success = await updateEnterpriseSettings({
           application_name: values.application_name || null,
           use_custom_logo: values.use_custom_logo,
@@ -298,8 +289,6 @@ export default function ThemePage() {
           custom_help_link_label: values.custom_help_link_label?.trim() || null,
         });
 
-        // Only touch the banner after the settings save succeeds, and only when
-        // its own fields changed, so an unrelated edit does not re-publish it.
         const trimmedHeader = values.system_announcement_header.trim();
         const trimmedContent =
           values.system_announcement_content.trim() || null;
@@ -333,8 +322,6 @@ export default function ThemePage() {
           }
         }
 
-        // After a successful save, reset Formik's baseline so dirty comparisons
-        // reflect the newly-saved values.
         if (success && bannerOk) {
           formikHelpers.resetForm({ values });
           if (logoUploaded) {

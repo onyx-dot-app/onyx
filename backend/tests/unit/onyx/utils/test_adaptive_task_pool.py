@@ -45,7 +45,6 @@ def test_the_limit_halves_on_pushback_and_recovers() -> None:
     for _ in range(3):
         observer.record()
     concurrency.observe(in_flight=4)
-    # One burst of pushback is one cut, however many hits it has.
     assert concurrency.limit == 2
     concurrency.observe(in_flight=2)
     assert concurrency.limit == 3
@@ -56,7 +55,6 @@ def test_growth_is_paced_by_time_not_by_calls() -> None:
     concurrency = AdaptiveConcurrency(
         PushbackObserver(), initial=2, maximum=8, clock=lambda: now
     )
-    # The initial limit holds for the first interval.
     for _ in range(50):
         concurrency.observe(in_flight=concurrency.limit)
     assert concurrency.limit == 2
@@ -74,8 +72,6 @@ def test_the_limit_grows_only_while_every_worker_is_busy() -> None:
     concurrency = AdaptiveConcurrency(
         PushbackObserver(), initial=4, maximum=128, clock=lambda: now
     )
-    # One or two tasks for a long time: the limit does not climb to a load
-    # the service never saw.
     for _ in range(200):
         now += threadpool_concurrency.ADAPTIVE_GROW_INTERVAL_SECONDS
         concurrency.observe(in_flight=2)
@@ -152,8 +148,6 @@ def test_a_cut_applies_to_the_next_task_start() -> None:
             if index == 0:
                 record_pushback()
                 pushback_recorded.set()
-            # No first-wave task ends before the pushback, so every later
-            # start reads the cut limit.
             assert pushback_recorded.wait(timeout=5)
         time.sleep(0.02)
         with lock:
@@ -167,7 +161,6 @@ def test_a_cut_applies_to_the_next_task_start() -> None:
     finally:
         PUSHBACK_OBSERVER.reset(token)
 
-    # The cooldown holds the limit at 4 for the whole run.
     assert concurrency.limit == 4
     assert 0 < peak_after_cut <= 4
 
@@ -245,7 +238,6 @@ def test_drain_stops_new_starts_and_returns_with_nothing_running() -> None:
     lock = threading.Lock()
     active = 0
     started = 0
-    # No task ends before the drain, so no fourth task can start first
     drained = threading.Event()
 
     def page() -> list[AdaptiveTask]:
@@ -266,7 +258,6 @@ def test_drain_stops_new_starts_and_returns_with_nothing_running() -> None:
     pool.run()
 
     assert active == 0
-    # The first three tasks ran. Their follow-ups and the other three wait.
     assert started == 3
     assert pool.pending_count == 6
 
@@ -280,7 +271,6 @@ def test_a_drain_after_the_start_check_stops_that_start(
     observe = concurrency.observe
 
     def observe_then_drain(in_flight: int) -> None:
-        # The pool observes after its drain check and before it starts a task.
         observe(in_flight=in_flight)
         pool.drain()
 
@@ -315,7 +305,6 @@ def test_context_variables_reach_worker_threads() -> None:
 
     def task() -> list[AdaptiveTask]:
         seen.append((_TEST_VAR.get(), PUSHBACK_OBSERVER.get() is observer))
-        # A follow-up starts from the pool's thread and gets the same context.
         return [lambda: seen.append((_TEST_VAR.get(), True))]
 
     var_token = _TEST_VAR.set("tenant-a")
@@ -337,7 +326,6 @@ def test_the_limit_grows_while_long_tasks_run() -> None:
     second_started = threading.Event()
 
     def long_task() -> None:
-        # Ends only after the second task starts beside it.
         if not second_started.wait(timeout=5):
             raise RuntimeError("the second task did not start")
 
@@ -380,7 +368,6 @@ class _WaitForFirstFailure(PushbackObserver):
         self.reads += 1
         if self.reads == 2:
             assert self._failed.wait(timeout=5)
-            # The future is done a moment after the task body raises.
             time.sleep(0.1)
         return 0
 
@@ -403,8 +390,6 @@ def test_a_failure_stops_the_batch_that_is_starting() -> None:
         pool.add(lambda item=item: run(item))
     with pytest.raises(RuntimeError, match="boom"):
         pool.run()
-    # The second start can read the limit before the failure is done. No
-    # start comes after the failure is seen.
     assert started[0] == 0
     assert len(started) <= 2
 
@@ -448,8 +433,6 @@ def test_a_failing_follow_up_generator_waits_for_running_tasks() -> None:
     with pytest.raises(RuntimeError, match="boom"):
         pool.run()
 
-    # The pool raised only after the running task ended, and started nothing
-    # after the failure.
     assert slow_task_ended.is_set()
     assert "late" not in started
 
@@ -489,7 +472,6 @@ def test_a_generator_of_follow_ups_runs_in_the_worker_context() -> None:
     try:
         pool.add(task)
         pool.run()
-        # The change stayed in the task's copy of the context.
         assert _TEST_VAR.get() == "tenant-a"
     finally:
         _TEST_VAR.reset(token)
@@ -540,7 +522,6 @@ def test_a_named_pool_records_its_limit_cuts_and_growth() -> None:
     assert sample("onyx_adaptive_pool_limit") == 2
     assert sample("onyx_adaptive_pool_cuts_total") == cuts + 1
 
-    # The pool recovers after the cooldown, one worker per interval.
     now += threadpool_concurrency.ADAPTIVE_COOLDOWN_SECONDS
     concurrency.observe(in_flight=2)
     assert sample("onyx_adaptive_pool_limit") == 3

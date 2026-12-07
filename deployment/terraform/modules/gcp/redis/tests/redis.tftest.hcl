@@ -1,5 +1,3 @@
-# Plans the module against a mocked provider, so these run without a GCP
-# project or credentials. Run with `terraform test` from the module directory.
 
 mock_provider "google" {}
 

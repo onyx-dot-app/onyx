@@ -12,7 +12,6 @@ repo="$(cd "$(dirname "$0")/../.." && pwd)"
 work="$(mktemp -d)"
 cleanup() {
   result=$?
-  # Go test timeout panics do not run t.Cleanup.
   python3 - "$work/vms" "$artifacts/firecracker" <<'PYTHON' || true
 import os
 import signal
@@ -48,9 +47,6 @@ trap cleanup EXIT
 
 uname -a
 "$artifacts/firecracker" --version
-# The daemon, init and harness tests kill the daemon, remount drives and read
-# root-only state: the test drive runs commands as root. The host agent KVM
-# lane checks the default (commands as the sandbox user).
 ROOTFS_DAEMON_CMD="/craft-fc/bin/guest-daemon --command-user=" \
   bash "$repo/deployment/craft-runtime/check-rootfs.sh" "$1" "$work/images"
 cp "$artifacts/vmlinux" "$work/images/vmlinux"

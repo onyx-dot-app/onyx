@@ -66,10 +66,6 @@ class LicenseMetricsCollector(_CachedCollector):
         )
         expires.add_metric([], metadata.expires_at.timestamp())
 
-        # Mirror the license-enforcement middleware's two block conditions:
-        # fully-expired (GATED_ACCESS) or seat limit exceeded (used > total).
-        # Status alone never carries SEAT_LIMIT_EXCEEDED, so the seat check is
-        # explicit here.
         access_blocked = (
             metadata.status == ApplicationStatus.GATED_ACCESS
             or used_seats > total_seats

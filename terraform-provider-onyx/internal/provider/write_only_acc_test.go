@@ -18,8 +18,6 @@ var (
 	regexpConflictingAuth             = regexp.MustCompile(`(?s)Conflicting authentication settings`)
 )
 
-// Write-only attributes reached Terraform in 1.11. Older CLIs reject a
-// configuration that sets one, so every case here skips below that.
 var writeOnlyVersionChecks = []tfversion.TerraformVersionCheck{
 	tfversion.SkipBelow(tfversion.Version1_11_0),
 }
@@ -46,18 +44,12 @@ resource "onyx_llm_provider" "wo" {
 `,
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttrSet("onyx_llm_provider.wo", "id"),
-					// The point of the feature: neither the write-only value nor
-					// the stored twin is in state.
 					resource.TestCheckNoResourceAttr("onyx_llm_provider.wo", "api_key"),
 					resource.TestCheckNoResourceAttr("onyx_llm_provider.wo", "api_key_wo"),
-					// The rotation counter is stored, which is what makes a
-					// diff possible at all.
 					resource.TestCheckResourceAttr("onyx_llm_provider.wo", "api_key_wo_version", "1"),
 				),
 			},
 			{
-				// A new secret with the counter left alone plans nothing. This
-				// is the documented cost of a value Terraform never stores.
 				Config: `
 resource "onyx_llm_provider" "wo" {
   name               = "tf-acc-openai-wo"
@@ -73,7 +65,6 @@ resource "onyx_llm_provider" "wo" {
 				PlanOnly: true,
 			},
 			{
-				// Raising the counter is what sends it.
 				Config: `
 resource "onyx_llm_provider" "wo" {
   name               = "tf-acc-openai-wo"
@@ -171,7 +162,6 @@ resource "onyx_credential" "wo" {
 				),
 			},
 			{
-				// Renaming leaves the payload alone; the counter did not move.
 				Config: `
 resource "onyx_credential" "wo" {
   source = "confluence"
@@ -189,7 +179,6 @@ resource "onyx_credential" "wo" {
 				),
 			},
 			{
-				// Rotating the payload needs the counter.
 				Config: `
 resource "onyx_credential" "wo" {
   source = "confluence"
@@ -332,15 +321,10 @@ resource "onyx_custom_tool" "wo" {
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckNoResourceAttr("onyx_custom_tool.wo", "custom_headers"),
 					resource.TestCheckNoResourceAttr("onyx_custom_tool.wo", "custom_headers_wo"),
-					// Onyx hands header values back in full, so this is a real
-					// end-to-end check that the secret arrived.
 					testAccCheckCustomToolHeader(t, "onyx_custom_tool.wo", "X-Api-Key", "tf-acc-write-only-header"),
 				),
 			},
 			{
-				// The refresh is where a write-only header map could leak:
-				// Onyx returns the value, and without the private-state marker
-				// it would land in custom_headers.
 				RefreshState: true,
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckNoResourceAttr("onyx_custom_tool.wo", "custom_headers"),
@@ -348,7 +332,6 @@ resource "onyx_custom_tool" "wo" {
 				),
 			},
 			{
-				// Rotation, and proof the new value reaches the server.
 				Config: `
 resource "onyx_custom_tool" "wo" {
   name        = "tf-acc-action-write-only"
@@ -395,8 +378,6 @@ resource "onyx_custom_tool" "conflict_wo" {
 	})
 }
 
-// testAccCheckCustomToolHeader reads the header back from Onyx, which masks
-// action header values, so the check compares against the masked form.
 func testAccCheckCustomToolHeader(t *testing.T, name, headerKey, want string) resource.TestCheckFunc {
 	return func(state *terraform.State) error {
 		rs, ok := state.RootModule().Resources[name]

@@ -20,11 +20,9 @@ function renderSummaryFooter(strings: OpalStrings = defaultOpalStrings) {
   );
   const footer = container.querySelector(".table-footer");
   if (!footer) throw new Error("footer did not render");
-  // The left side holds the summary row first, then any extra action.
   const summaryRow = footer.firstElementChild?.firstElementChild;
   return {
     summary: summaryRow?.textContent ?? "",
-    // The summary is one text run, so words keep normal spacing.
     childTags: [...(summaryRow?.children ?? [])].map((child) => child.tagName),
     range: footer.querySelector('bdi[dir="ltr"]'),
   };

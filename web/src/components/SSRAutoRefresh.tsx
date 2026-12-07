@@ -9,17 +9,6 @@ import { useEffect } from "react";
 //   // Helper which automatically refreshes a SSR page X seconds
 //   const router = useRouter();
 
-//   useEffect(() => {
-//     const interval = setInterval(() => {
-//       router.refresh();
-//     }, refreshFreq * 1000);
-
-//     return () => clearInterval(interval);
-//   }, []);
-
-//   return <></>;
-// }
-
 export function InstantSSRAutoRefresh() {
   const navigation = useNavigation();
 

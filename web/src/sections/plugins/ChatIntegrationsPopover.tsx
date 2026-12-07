@@ -144,7 +144,6 @@ export default function ChatIntegrationsPopover({
                 disabled={disabled}
                 onClick={() => {
                   setOpen(false);
-                  // Connect shows that the member wants to use it.
                   if (!enabled && toolConfiguration.ready)
                     toolConfiguration.setIntegrationEnabled(
                       [integration.id],
@@ -215,7 +214,6 @@ export default function ChatIntegrationsPopover({
         />
       </Popover.Trigger>
       <Popover.Content
-        // No room beside the parent menu on phones, so open over it.
         side={isMobile ? "top" : "right"}
         align={isMobile ? "start" : "end"}
         alignOffset={isMobile ? 0 : -5}

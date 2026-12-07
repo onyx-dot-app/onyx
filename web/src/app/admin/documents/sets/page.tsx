@@ -59,7 +59,6 @@ function documentSetSearchText(documentSet: DocumentSetSummary): string {
   ].join("\n");
 }
 
-// Component to display federated connectors with consistent styling
 const FederatedConnectorTitle = ({
   federatedConnector,
   showMetadata = true,
@@ -181,14 +180,10 @@ const DocumentSetTable = ({
   refresh,
 }: DocumentSetTableProps) => {
   const t = useTranslations("admin.documents");
-  // The federated connector page's writes need global MANAGE_CONNECTORS, which a
-  // document-set manager may not hold.
   const { isGlobalHolder: canManageConnectors } = usePermissionAuthority(
     Permission.MANAGE_CONNECTORS
   );
 
-  // editable rows first, then by name — editability now rides on each row's
-  // permissions map, so no second fetch + set-diff is needed.
   const sortedDocumentSets = [...documentSets].sort((a, b) => {
     const editDiff = Number(can(b, "edit")) - Number(can(a, "edit"));
     return editDiff !== 0 ? editDiff : a.name.localeCompare(b.name);
@@ -223,7 +218,6 @@ const DocumentSetTable = ({
                   </TableCell>
                   <TableCell>
                     <div>
-                      {/* Regular Connectors */}
                       {documentSet.cc_pair_summaries.map(
                         (ccPairSummary, ind) => {
                           return (
@@ -250,7 +244,6 @@ const DocumentSetTable = ({
                         }
                       )}
 
-                      {/* Federated Connectors */}
                       {documentSet.federated_connector_summaries &&
                         documentSet.federated_connector_summaries.length >
                           0 && (
@@ -376,8 +369,6 @@ function Main() {
     error: documentSetsError,
     refreshDocumentSets,
   } = useDocumentSets();
-  // The listing returns every set the user can see in one response, so this
-  // filter covers all pages; the table paginates the filtered result.
   const {
     query: searchQuery,
     setQuery: setSearchQuery,
@@ -400,10 +391,6 @@ function Main() {
     );
   }
 
-  // A delete or a background refresh can shrink the list below the current page.
-  // Store the clamped page, not just render it, so a later refresh that grows the
-  // list again does not jump back to the old page. Setting state during render
-  // makes React re-render before the table sees the stale page.
   const lastPage = Math.max(
     1,
     Math.ceil(filteredDocumentSets.length / numToDisplay)

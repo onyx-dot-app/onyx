@@ -65,7 +65,6 @@ def update_default_assistant(
     db_session: Session = Depends(get_session),
 ) -> DefaultAssistantConfiguration:
     """Replace the default assistant's tool list and/or system prompt."""
-    # Distinguish "not provided" from "explicitly set to null"
     update_system_prompt = "system_prompt" in update_request.model_fields_set
     try:
         updated_persona = update_default_assistant_configuration(

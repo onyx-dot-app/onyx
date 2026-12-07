@@ -31,7 +31,6 @@ async function pollSession(
   sessionId: string,
   streamId: number | null | undefined
 ): Promise<ChatStream | null> {
-  // A successful busy response confirms live work, regardless of its duration.
   while (true) {
     const status = await readChatSessionStatus(sessionId);
     if (!status.is_processing) return null;

@@ -25,25 +25,17 @@ import {
   timeAxisProps,
 } from "@/views/admin/ServiceStatusPage/chartFrame";
 
-// Latency spans 1 ms to the 60 s client timeout, so the axis is logarithmic.
 const Y_MIN_MS = 1;
-// The axis reaches a step past the fastest and slowest value, so nothing sits
-// on an edge.
 const Y_PADDING_FACTOR = 2;
-// The axis of an empty chart.
 const EMPTY_DOMAIN_MS: [number, number] = [1, 1000];
 const MINUTE_MS = 60_000;
 const DOT_RADIUS = 1.5;
 const LINE_WIDTH = 2;
-// A minute with no neighbors still shows its p90, as a short dash.
 const LONE_DASH_HALF_WIDTH = 4;
 const MARK_RADIUS = 3;
-// Space between the marked column and its card.
 const CARD_OFFSET_PX = 8;
 
 interface Dot {
-  // The middle of the minute the search finished in: a minute's dots share
-  // one column.
   at_ms: number;
   duration_ms: number;
 }
@@ -81,7 +73,6 @@ function runsOf(rate: SearchRatePoint[]): Percentiles[][] {
 
 interface Selection {
   minute_ms: number;
-  // The column's x in the chart, where the card shows.
   x: number;
   chartWidth: number;
 }
@@ -185,7 +176,6 @@ function Plot({
                 x2={x(point.at_ms)}
                 y1={y(previous.p90_ms)}
                 y2={y(point.p90_ms)}
-                // A rise or drop across the threshold stays green.
                 stroke={color(Math.min(previous.p90_ms, point.p90_ms))}
               />
             );
@@ -228,7 +218,6 @@ function Plot({
           aria-label={describeMinute(point.minute_ms)}
           onMouseEnter={(event) => select(point, event.currentTarget)}
           onFocus={(event) => select(point, event.currentTarget)}
-          // A tap on a touch screen has no hover.
           onClick={(event) => select(point, event.currentTarget)}
           onMouseLeave={() => onSelect(null)}
           onBlur={() => onSelect(null)}
@@ -240,15 +229,12 @@ function Plot({
 
 interface SearchLatencyChartProps {
   rate: SearchRatePoint[];
-  // A p90 above this draws the line in the slow color.
   slowP90Ms: number;
   samples: SearchSample[];
   startMs: number;
   endMs: number;
   formatTime: (ms: number) => string;
-  // The card for a marked minute: its p90 and p10.
   renderMinute: (minuteMs: number) => React.ReactNode;
-  // The same for a screen reader, as each minute's label.
   describeMinute: (minuteMs: number) => string;
 }
 
@@ -288,15 +274,12 @@ export default function SearchLatencyChart({
           Math.max(Y_MIN_MS, Math.min(...values) / Y_PADDING_FACTOR),
           Math.max(...values) * Y_PADDING_FACTOR,
         ];
-  // Recharts builds an axis scale only from chart data, so the two corners of
-  // the plot carry the axes, with or without searches.
   const axisData = [
     { at_ms: startMs, ms: domain[0] },
     { at_ms: endMs, ms: domain[1] },
   ];
 
   return (
-    // dir="ltr": time runs left to right in every locale.
     <div
       dir="ltr"
       className={cn(CHART_HEIGHT_CLASS, "relative w-full font-secondary-mono")}
@@ -317,7 +300,6 @@ export default function SearchLatencyChart({
         </ComposedChart>
       </ResponsiveContainer>
       {selection && (
-        // On the side with more room, so it does not cover the column.
         <div
           className="pointer-events-none absolute top-0 z-10"
           style={

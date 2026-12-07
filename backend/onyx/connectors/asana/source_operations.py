@@ -41,9 +41,7 @@ NEW_TOKEN_LINE: str = (
 )
 
 _API_ROOT: str = "https://app.asana.com/api/1.0"
-# (connect, read) seconds for every request.
 _REQUEST_TIMEOUT: tuple[int, int] = (10, 60)
-# Asana answers at most this many records in one page.
 _MAX_PAGE_SIZE: int = 100
 
 
@@ -70,15 +68,12 @@ def _call(path: str, call: Callable[[], T]) -> T:
     try:
         return call()
     except ApiException as e:
-        # The SDK wraps a connection or TLS failure as status 0.
         if not e.status:
             raise UnreachableValidationError(
                 f"Onyx cannot connect to Asana for GET {path}: {e.reason}"
             ) from e
         raw: Any = e.body
         body: str | None = raw.decode("utf-8", errors="replace") if raw else None
-        # The cause of a mapped error, so a check's Error Details show the
-        # request and Asana's body.
         api_error = AsanaApiError(status_code=int(e.status), path=path, body=body)
         if api_error.status_code == 401:
             raise CredentialInvalidError(
@@ -159,7 +154,6 @@ class _AsanaClients:
 class AsanaSourceOperations(SourceOperations):
     source = DocumentSource.ASANA
     sdk_modules = ("asana",)
-    # Operations take the workspace, team and project ids as arguments.
     config_keys = frozenset()
 
     _clients_cache: _AsanaClients | None = None

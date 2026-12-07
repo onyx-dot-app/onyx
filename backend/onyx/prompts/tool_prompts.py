@@ -5,7 +5,6 @@
 TOOL_SECTION_HEADER = "\n# Tools\n\n"
 
 
-# This section is included if there are search type tools, currently internal_search and web_search
 TOOL_DESCRIPTION_SEARCH_GUIDANCE = """
 For questions that can be answered from existing knowledge, answer the user directly without using any tools. \
 If you suspect your knowledge is outdated or for topics where things are rapidly changing, use search tools to get more context. \
@@ -21,22 +20,17 @@ If it is unclear which tool to use, consider using multiple in parallel to be ef
 """.lstrip()
 
 
-# `{name}` is the code mode run tool's name in the model's shape.
 CODE_MODE_GUIDANCE = """
 ## {name}
 Call tools from Python programs with `{name}`; its description lists the functions. Batch independent calls in one `{name}` with `asyncio.gather`, and inspect every result. Keep dependent or judgment-based follow-ups in a later call. Avoid unnecessary output.
 """.lstrip()
 
 
-# Included when web search and the URL reading tool are both offered; `{name}`
-# is the name that the model calls the URL reading tool by in the turn.
 OPEN_URL_AFTER_WEB_SEARCH_GUIDANCE = """
 You should almost always use {name} after a web search.
 """.lstrip()
 
 
-# The descriptions below carry each tool's usage guidance. They name no tool,
-# so they read the same for every tool family and as code mode functions.
 INTERNAL_SEARCH_DESCRIPTION = """
 Search connected applications for information. Some examples of when to use this tool include:
 - Internal information: any time where there may be some information stored in internal applications that could help better answer the query.
@@ -45,8 +39,6 @@ Search connected applications for information. Some examples of when to use this
 - Ambiguity: questions about something that is not widely known or understood.
 """.strip()
 
-# The internal_search stub's note in code mode: each call runs its own retrieval
-# pipeline.
 CODE_MODE_SEARCH_USAGE = (
     "Each call runs a full retrieval pipeline with several model calls, so it is "
     "expensive. Pass the queries for one information need in one call, for example "
@@ -65,13 +57,11 @@ Use this tool to access up-to-date information from the web. Some examples of wh
 - Niche Information: when detailed info is not widely known or understood (but is likely found on the internet).
 """.strip()
 
-# The end of the web search description when the provider has no site filter.
 WEB_SEARCH_SITE_DISABLED_GUIDANCE = """
 Do not use the "site:" operator in your web search queries.
 """.strip()
 
 
-# The URL reading tool's guidance, after its first sentence.
 OPEN_URLS_GUIDANCE = """
 Use this tool to access the contents of the most promising web pages from your web searches or user specified URLs. \
 You can open many URLs at once by passing multiple URLs in the array if multiple pages seem promising. Prioritize the most promising pages and reputable sources. \

@@ -74,7 +74,6 @@ func TestIncludeSandboxStacksTheOverlayAndRecordsIt(t *testing.T) {
 		t.Errorf("no Docker socket warning:\n%s", out)
 	}
 
-	// A rerun without the flag keeps the overlay (the manifest records it).
 	runner2 := &fakeRunner{handler: healthyDockerHandler}
 	deps2 := testDeps(t, runner2, notFoundServer(t))
 	if err := RunInstall(context.Background(), deps2, Options{NoPrompt: true, Dir: root, NoWait: true}); err != nil {

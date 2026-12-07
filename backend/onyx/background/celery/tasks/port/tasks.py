@@ -98,22 +98,17 @@ from onyx.document_index.opensearch.pre_swap_warmup import (
 )
 from onyx.redis.redis_pool import get_redis_client
 
-_PORT_SOFT_TIME_LIMIT = 60 * 30  # 30 minutes
+_PORT_SOFT_TIME_LIMIT = 60 * 30
 _PORT_TIME_LIMIT = _PORT_SOFT_TIME_LIMIT + 60
 
 _PORT_BATCH_MAX_RETRIES = 5
 _PORT_BATCH_RETRY_SLEEP_S = 2
 
 
-_PORT_STALL_THRESHOLD_SECONDS = 30 * 60  # 30 minutes
+_PORT_STALL_THRESHOLD_SECONDS = 30 * 60
 
-# Backoff before recreating a FAILED port stuck at the same cursor (durable error:
-# bad/over-quota embed key, deleted model) so it doesn't recreate + re-embed every
-# tick. First failure retries promptly (likely transient); repeated same-cursor
-# failures back off exponentially, capped — a doomed port slows to hourly instead of
-# burning embedding spend ~2880x/day.
 _PORT_RETRY_BACKOFF_BASE_S = 30.0
-_PORT_RETRY_BACKOFF_MAX_S = 60.0 * 60  # 1 hour
+_PORT_RETRY_BACKOFF_MAX_S = 60.0 * 60
 
 
 def port_attempt_scope(attempt: PortAttempt) -> PortScope:
@@ -182,9 +177,6 @@ def _copy_batch_with_retry(
                 _PORT_BATCH_MAX_RETRIES,
                 e,
             )
-            # A revert/supersede/deletion landed mid-batch: bail instead of burning the
-            # remaining retries (each stacked on the embed/model-server timeouts). Return
-            # aborted so the caller acks the cancel rather than failing the attempt.
             if should_abort is not None and should_abort():
                 log.info("Port batch aborted between retries; stopping")
                 return 0, True
@@ -270,9 +262,6 @@ def _resolve_port_settings(
             target_id,
         )
         return None
-    # Source to copy from: the recorded backfill source when the target was
-    # promoted mid-port (INSTANT) — "current" is now the target itself — else
-    # the live PRESENT for a normal reindex.
     if future_search_settings.port_backfill_source_id is not None:
         present_search_settings = get_search_settings_by_id(
             db_session, future_search_settings.port_backfill_source_id
@@ -320,29 +309,23 @@ def run_port_attempt(port_attempt_id: int, celery_task_id: str | None = None) ->
             )
             return
         if attempt.cancel_requested:
-            # Don't ack: this task hasn't claimed the attempt yet (the claim is below), so
-            # the row belongs to a worker still writing, which acks after its last write.
-            # Acking for it would open the reclaim gate mid-write.
             log.info("Port cancel requested at startup; stopping")
             return
 
         cc_pair_id = attempt.cc_pair_id
         port_user_id = attempt.port_user_id
-        # Replace extra (a read-only Mapping) so every later line carries the scope.
         log.extra = {
             **(log.extra or {}),
             "cc_pair_id": cc_pair_id,
             "port_user_id": port_user_id,
         }
         cursor = attempt.last_processed_doc_id
-        up_to_doc_id = attempt.up_to_doc_id  # snapshot upper bound (None = unbounded)
+        up_to_doc_id = attempt.up_to_doc_id
         docs_ported = attempt.docs_ported or 0
 
         try:
             resolved = _resolve_port_settings(db_session, attempt, log)
         except Exception as e:
-            # Unclaimed, so the stall watchdog does not cover this attempt. FAIL it so
-            # check_for_port retries it on the next tick (with its usual backoff).
             log.exception("Port setup failed before claim; marking FAILED")
             db_session.rollback()
             fail_unstarted_port_attempt(
@@ -356,7 +339,6 @@ def run_port_attempt(port_attempt_id: int, celery_task_id: str | None = None) ->
         if not mark_port_in_progress(
             db_session, port_attempt_id, celery_task_id=celery_task_id
         ):
-            # A supersede/cancel landed during startup; don't un-cancel and run on.
             log.info("PortAttempt went terminal during startup, dropping task")
             return
 
@@ -372,9 +354,6 @@ def run_port_attempt(port_attempt_id: int, celery_task_id: str | None = None) ->
     start_monotonic = time.monotonic()
     chunks_ported = 0
 
-    # Per page: stop on terminal or cancel_requested, else heartbeat so the watchdog
-    # doesn't fail a live port. Aborting stops writes; the ack (-> CANCELED) happens
-    # at the batch-loop top, after this page, keeping cleanup the last writer.
     def _should_abort() -> bool:
         with get_session_with_current_tenant() as db_session:
             attempt = get_port_attempt(db_session, port_attempt_id)
@@ -388,16 +367,12 @@ def run_port_attempt(port_attempt_id: int, celery_task_id: str | None = None) ->
             return False
 
     while True:
-        # Fresh session per batch: frees the connection across the scan/embed/write,
-        # and re-reads the row so a CANCEL or stall-FAIL committed elsewhere is seen.
         with get_session_with_current_tenant() as db_session:
             attempt = get_port_attempt(db_session, port_attempt_id)
             if attempt is None or attempt.status.is_resting():
                 log.info("PortAttempt gone/resting, stopping")
                 return
             if attempt.cancel_requested:
-                # ack between batches, after our last write: this unblocks the waiting
-                # deletion, so its cleanup writes strictly after us
                 mark_port_terminal(
                     db_session, port_attempt_id, PortAttemptStatus.CANCELED
                 )
@@ -416,18 +391,11 @@ def run_port_attempt(port_attempt_id: int, celery_task_id: str | None = None) ->
                     cc_pair is None
                     or cc_pair.status == ConnectorCredentialPairStatus.DELETING
                 ):
-                    # A deletion is waiting on us; ack now (between batches, after our
-                    # last write) so it proceeds next tick, not after the watchdog.
                     mark_port_terminal(
                         db_session, port_attempt_id, PortAttemptStatus.CANCELED
                     )
                     log.info("cc_pair gone/deleting, stopping port")
                     return
-            # Thread-pool tasks ignore celery's soft_time_limit, so enforce it here.
-            # FAIL (not bare-return) so check_for_port resumes it promptly: a return
-            # leaves the row IN_PROGRESS, which the scheduler treats as live until the
-            # stall watchdog fails it a full window later. After the cancel/deleting
-            # acks so those still win.
             if time.monotonic() - start_monotonic > _PORT_SOFT_TIME_LIMIT:
                 mark_port_terminal(
                     db_session,
@@ -459,8 +427,6 @@ def run_port_attempt(port_attempt_id: int, celery_task_id: str | None = None) ->
         if not doc_ids:
             break
 
-        # Re-checked in the copier before each write: drop docs deleted mid-batch
-        # so create-only doesn't resurrect them. Default-arg binds this batch's ids.
         def _surviving_doc_ids(_ids: list[str] = doc_ids) -> set[str]:
             with get_session_with_current_tenant() as db_session:
                 if port_user_id is not None:
@@ -492,8 +458,6 @@ def run_port_attempt(port_attempt_id: int, celery_task_id: str | None = None) ->
 
         chunks_ported += batch_chunks
         if aborted:
-            # Tail was never written; advancing the cursor would skip it forever
-            # on a FAILED resume. Loop back so the top does the terminal/cancel ack.
             continue
 
         cursor = doc_ids[-1]
@@ -508,9 +472,6 @@ def run_port_attempt(port_attempt_id: int, celery_task_id: str | None = None) ->
                 log.info("PortAttempt terminalized mid-batch, stopping")
                 return
 
-    # Copy loop done and the cursor is committed at the final doc, so a FAILED resume
-    # re-copies nothing. Before declaring success, sweep any doc deleted mid-port that a
-    # create-only copy resurrected into the target.
     try:
         _sweep_port_orphan_candidates(
             port_attempt_id=port_attempt_id,
@@ -587,7 +548,6 @@ def warm_index_before_swap_task(*, search_settings_id: int) -> None:
             embedding_dim = search_settings.final_embedding_dim
             vector_quantization = search_settings.vector_quantization
     except Exception:
-        # Every failure releases the swap, as warm_index_before_swap does.
         task_logger.exception(
             "Pre-swap warm-up could not load search settings %s; releasing the swap.",
             search_settings_id,
@@ -702,9 +662,6 @@ def _resolve_port_target_settings(db_session: Session) -> SearchSettings | None:
     if present.use_port_flow and present.port_backfill_source_id is not None:
         if port_backfill_has_pending_work(db_session, present.id):
             return present
-        # Backfill drained: unpin the source so we stop re-checking a done job, the
-        # source index can be reclaimed, and the reindex/document-index-sync guards read "not
-        # backfilling". Orphans were already swept per-attempt inside run_port_attempt.
         present.port_backfill_source_id = None
         db_session.commit()
     return None
@@ -740,16 +697,10 @@ def _schedule_scope_attempts(
             db_session, cc_pair_id, search_settings_id, port_user_id=port_user_id
         )
         if active is not None:
-            # IN_PROGRESS is the stall watchdog's job; a recent NOT_STARTED is still in
-            # flight. Only re-issue a NOT_STARTED whose task has definitely expired --
-            # idempotent (the run task's terminal-check + the active-unique index make a
-            # re-send safe, and the original task is already gone, so no double-run).
             if (
                 active.status == PortAttemptStatus.NOT_STARTED
                 and active.time_updated < not_started_expired_before
             ):
-                # Stamp before re-sending (the gate reads time_updated) so a down worker
-                # gets one re-send per TTL window, not one per beat.
                 active.time_updated = datetime.now(timezone.utc)
                 db_session.commit()
                 try:
@@ -765,10 +716,6 @@ def _schedule_scope_attempts(
         latest = get_latest_port_attempt(
             db_session, cc_pair_id, search_settings_id, port_user_id=port_user_id
         )
-        # Auto-pause a unit stuck failing at the same cursor: after N consecutive
-        # same-cursor failures, park it PAUSED for the operator instead of retrying it
-        # forever. Evaluated before the cap gate so a cap-starved stuck unit still pauses
-        # (else the operator banner is late to surface the very units it most needs to).
         if (
             latest is not None
             and latest.status == PortAttemptStatus.FAILED
@@ -796,18 +743,11 @@ def _schedule_scope_attempts(
                     port_user_id,
                 )
             continue
-        # At the concurrency cap: don't start new attempts (the remaining entities still
-        # get recovery re-enqueues above next pass).
         if active_attempts >= cap:
             at_cap += 1
             continue
-        # SUCCESS -> already ported; CANCELED/PAUSED -> stopped. Only a FAILED (or no)
-        # attempt warrants a fresh run.
         if latest is not None and latest.status != PortAttemptStatus.FAILED:
             continue
-        # Back off a port stuck failing at the same cursor (durable error) so it doesn't
-        # recreate + re-embed every tick. A progressing port (cursor advanced) has a
-        # streak of 1, so it isn't throttled.
         if latest is not None and not _failed_port_ready_for_retry(
             db_session,
             cc_pair_id,
@@ -816,8 +756,6 @@ def _schedule_scope_attempts(
             port_user_id=port_user_id,
         ):
             continue
-        # Snapshot the upper bound on a fresh run; carry it across resumes so the whole
-        # backfill targets the same doc set (the backlog at start).
         if latest is not None:
             resume_cursor = latest.last_processed_doc_id
             up_to_doc_id = latest.up_to_doc_id
@@ -851,8 +789,6 @@ def _schedule_scope_attempts(
         try:
             _enqueue_run_port_attempt(celery_app, attempt.id, tenant_id, scope)
         except Exception:
-            # Row is committed; on enqueue failure mark it FAILED so the next tick
-            # recreates it (else an orphaned NOT_STARTED sticks).
             task_logger.exception(
                 "check_for_port: enqueue failed; failing PortAttempt %s", attempt.id
             )
@@ -898,8 +834,6 @@ def run_check_for_port(tenant_id: str, celery_app: Celery) -> int | None:
             _fail_stalled_port_attempts(db_session, lock_beat)
 
             port_settings = _resolve_port_target_settings(db_session)
-            # Garbage-collect orphan candidates left by a superseded / permanently-FAILED
-            # port (one that never reached the backstop). None target -> clears all.
             cleanup_stale_port_orphan_candidates(
                 db_session, port_settings.id if port_settings else None
             )
@@ -922,7 +856,6 @@ def run_check_for_port(tenant_id: str, celery_app: Celery) -> int | None:
                 lock_beat,
             )
 
-            # User files: a second scope with its own queue + cap (see USER_FILE_PORT).
             user_ids = fetch_port_scope_user_ids(db_session)
             tasks_created += _schedule_scope_attempts(
                 db_session,
@@ -942,9 +875,9 @@ def run_check_for_port(tenant_id: str, celery_app: Celery) -> int | None:
 
 
 class PortResumeResult(Enum):
-    NOT_PAUSED = "not_paused"  # nothing to resume (not paused / superseded / raced)
-    RESUMED = "resumed"  # fresh attempt minted AND dispatched now
-    DISPATCH_FAILED = "dispatch_failed"  # minted, but the immediate enqueue failed
+    NOT_PAUSED = "not_paused"
+    RESUMED = "resumed"
+    DISPATCH_FAILED = "dispatch_failed"
 
 
 def resume_paused_port_unit(

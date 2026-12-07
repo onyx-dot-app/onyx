@@ -42,10 +42,6 @@ class ShardCapacityCollector(Collector):
         self._expires_at = 0.0
 
     def _tenant_counts(self) -> dict[str, int]:
-        # The refresh runs under the lock, not just the cache read. Releasing it around
-        # the scan would let concurrent scrapes each run their own, and let a slower
-        # older refresh overwrite a newer result on the way out. A scrape that arrives
-        # mid-refresh waits and then reads the fresh value.
         with self._lock:
             if time.monotonic() < self._expires_at:
                 return self._counts

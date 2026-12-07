@@ -9,7 +9,6 @@ import (
 	"testing"
 )
 
-// testRepo wraps a temporary git repo with convenience methods for tests.
 type testRepo struct {
 	t      *testing.T
 	Dir    string
@@ -30,7 +29,6 @@ func newTestRepo(t *testing.T) *testRepo {
 	r.Git("init", "-b", "main")
 	r.Git("config", "user.email", "test@test.com")
 	r.Git("config", "user.name", "Test")
-	// A global commit.gpgsign would break every commit made here.
 	r.Git("config", "commit.gpgsign", "false")
 	r.Commit("initial commit", "README.md", "init")
 
@@ -71,8 +69,6 @@ func (r *testRepo) HEAD() string {
 	return r.Git("rev-parse", "HEAD")
 }
 
-// --- State file tests ---
-
 func TestCherryPickStateRoundTrip(t *testing.T) {
 	newTestRepo(t)
 
@@ -109,8 +105,6 @@ func TestCherryPickStateRoundTrip(t *testing.T) {
 	}
 }
 
-// --- IsCommitAppliedOnBranch tests ---
-
 func TestIsCommitAppliedOnBranch_ExactSHA(t *testing.T) {
 	repo := newTestRepo(t)
 	sha := repo.HEAD()
@@ -126,7 +120,6 @@ func TestIsCommitAppliedOnBranch_SubjectMatch(t *testing.T) {
 	repo.Git("checkout", "-b", "feature")
 	featureSHA := repo.Commit("feat: add feature", "feature.txt", "feature")
 
-	// Diverge main so the feature SHA isn't reachable from it
 	repo.Git("checkout", "main")
 	repo.Commit("chore: diverge main", "diverge.txt", "diverge")
 	repo.Git("cherry-pick", featureSHA)
@@ -146,7 +139,6 @@ func TestIsCommitAppliedOnBranch_NoFalsePositiveFromBody(t *testing.T) {
 	repo.Git("checkout", "-b", "feature")
 	featureSHA := repo.Commit("unique subject for test", "f.txt", "f")
 
-	// On main, create a commit whose body contains the subject but whose subject differs
 	repo.Git("checkout", "main")
 	repo.Commit("different subject\n\nunique subject for test", "g.txt", "g")
 
@@ -155,15 +147,11 @@ func TestIsCommitAppliedOnBranch_NoFalsePositiveFromBody(t *testing.T) {
 	}
 }
 
-// --- IsAncestor tests ---
-
 func TestIsAncestor_distinguishesFalseFromError(t *testing.T) {
-	// Precondition.
 	r := newTestRepo(t)
 	first := r.HEAD()
 	second := r.Commit("second commit", "second.txt", "content")
 
-	// Under test and postcondition: ancestor, non-ancestor, and error cases.
 	contained, err := IsAncestor(first, second)
 	if err != nil || !contained {
 		t.Errorf("expected (true, nil) for ancestor, got (%v, %v)", contained, err)

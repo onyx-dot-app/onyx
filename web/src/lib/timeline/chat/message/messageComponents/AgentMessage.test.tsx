@@ -120,8 +120,6 @@ function seedSessionAwaitingAnswer() {
   store.setCurrentSession(SESSION_ID);
 }
 
-// Opens the run card when it is folded, then its steps, which start closed.
-// The card's fold button is named by the step count.
 async function openRun() {
   await act(async () => {});
   const fold = screen.queryByRole("button", { name: /^\d+ steps?$/ });
@@ -232,7 +230,6 @@ test.each([undefined, 0])(
       />
     );
     try {
-      // The run works, so it is open; its steps start closed.
       for (const step of screen.getAllByRole("button", { expanded: false })) {
         act(() => step.click());
       }
@@ -417,7 +414,6 @@ test.each([StopReason.FINISHED, StopReason.USER_CANCELLED])(
       act(() => {
         jest.advanceTimersByTime(16);
       });
-      // Part of the text is still to come, and the cursor sits after it.
       expect(view.container.textContent).not.toContain(text.trim());
       expect(marker()).not.toBeNull();
       expect(marker()?.nextSibling).toBeNull();
@@ -720,7 +716,6 @@ test("code mode reads as the tool calls it makes", async () => {
   );
   try {
     expect(await screen.findByText("You have 3 orders.")).toBeInTheDocument();
-    // One cell, observed twice, made one call.
     await openRun();
     const timeline = view.container;
     await waitFor(() =>
@@ -764,8 +759,6 @@ test("a later report of a code mode call replaces what the step shows", async ()
       display_name: "lookup_orders",
     },
   });
-  // The call is running when the program yields; the wait observation
-  // reports it again with as many packets.
   const yielded: Packet[] = [
     { placement: cell, obj: { type: PacketType.CODE_MODE_START, code: "" } },
     start(cell),
@@ -831,7 +824,6 @@ test("a program call whose stream stopped for approval shows a waiting header an
   });
   const cell = { turn_index: 0, tab_index: 0 };
   const nested = { ...cell, sub_turn_index: 0 };
-  // The program's call starts, then the request arrives at the cell's placement.
   const packets: Packet[] = [
     {
       placement: cell,
@@ -857,7 +849,6 @@ test("a program call whose stream stopped for approval shows a waiting header an
         agent_name: null,
       },
     },
-    // The stream ends while the call waits; the response is not finished.
     {
       placement: { turn_index: 0 },
       obj: { type: PacketType.STOP, stop_reason: StopReason.AWAITING_USER },
@@ -878,11 +869,9 @@ test("a program call whose stream stopped for approval shows a waiting header an
     expect(
       await screen.findByText("Waiting for your approval...")
     ).toBeInTheDocument();
-    // The waiting card shows in the transcript's trailing region.
     expect(screen.queryByTestId("tool-approval-card")).not.toBeInTheDocument();
     expect(screen.queryByText("Working...")).not.toBeInTheDocument();
 
-    // A decision this client made ends the wait before its packet arrives.
     act(() =>
       useToolRequestUi.setState({
         localStatuses: new Map([["approval", "approved"]]),
@@ -1098,7 +1087,6 @@ test("an approval record waits at the end of its turn until its step shows", asy
     },
     ...approvalPackets(second, "approval", "Close issue"),
   ];
-  // Steps that arrive after the mount are paced: each shows after a delay.
   const view = render(renderLive(packets.slice(0, 1)));
   try {
     await act(async () => {});
@@ -1193,7 +1181,6 @@ test("an approval record whose call has no step of its own follows the turn's st
       placement: { ...cell, sub_turn_index: 1 },
       obj: { type: PacketType.SEARCH_TOOL_START, is_internet_search: true },
     },
-    // A program's request arrives at the cell's placement, which has no step.
     ...approvalPackets(cell, "approval", "Close issue"),
   ];
   const view = render(
@@ -1264,10 +1251,8 @@ test("a question waits with a header, then a typed answer shows as the user's me
     expect(
       await screen.findByText("Waiting for your answer...")
     ).toBeInTheDocument();
-    // The waiting card shows in the transcript's trailing region.
     expect(screen.queryByTestId("tool-question-card")).not.toBeInTheDocument();
 
-    // The continuation's replay resolves the question, then answers.
     const answered: Packet[] = [
       asked[0]!,
       {
@@ -1320,7 +1305,6 @@ test("a question waits with a header, then a typed answer shows as the user's me
       })
     ).toBeInTheDocument();
     expect(screen.getByText("Only the README")).toBeInTheDocument();
-    // The user's message comes after the record and before the answer.
     expect(
       record.compareDocumentPosition(screen.getByText("Only the README")) &
         Node.DOCUMENT_POSITION_FOLLOWING
@@ -1523,7 +1507,6 @@ test("a running program shows working over a parallel turn", async () => {
     />
   );
   try {
-    // The parallel searches show as their own steps, still working.
     expect(
       await screen.findAllByText("Searching internal documents...")
     ).toHaveLength(2);
@@ -1582,7 +1565,6 @@ test("an expanded step keeps its state when a call is inserted before it", async
     await openRun();
     const weather = await screen.findByText("sunny");
 
-    // The new call takes the turn index that the direct step had.
     view.rerender(
       renderMessage([
         ...packets,
@@ -1590,13 +1572,11 @@ test("an expanded step keeps its state when a call is inserted before it", async
       ])
     );
 
-    // The new step starts closed.
     await screen.findByRole("button", {
       name: "Expand Executed lookup_refunds",
     });
     await openRun();
     expect(await screen.findByText("1 refund")).toBeInTheDocument();
-    // The same node: React kept the step and its state, such as expanded.
     expect(screen.getByText("sunny")).toBe(weather);
   } finally {
     view.unmount();
@@ -1634,7 +1614,6 @@ test("a program without tool calls shows only a working header", async () => {
     expect(await screen.findByText(WORKING)).toBeInTheDocument();
     expect(view.container).not.toHaveTextContent(/36|sum\(range|step/i);
 
-    // A finished response is no longer working, even with no final delta.
     view.rerender(
       renderMessage([
         ...running,
@@ -1841,12 +1820,9 @@ test("the cursor hides while a step runs and returns between steps", () => {
     view.container.querySelector("[data-cursor-hidden]") !== null;
   expect(hidden()).toBe(true);
 
-  // The step ended and the next one has not come: the turn works on.
   view.rerender(renderMessage([start, end]));
   expect(hidden()).toBe(false);
 
-  // Answer text takes the cursor back from a step that never got its end
-  // packet.
   const laterText: Packet = {
     placement: { turn_index: 1, tab_index: 0 },
     obj: {
@@ -1859,7 +1835,6 @@ test("the cursor hides while a step runs and returns between steps", () => {
   view.rerender(renderMessage([start, laterText]));
   expect(hidden()).toBe(false);
 
-  // A citation of that text does not hide the cursor again.
   const citation: Packet = {
     placement: { turn_index: 1, tab_index: 0 },
     obj: {
@@ -2059,7 +2034,6 @@ test("a tool step after an accepted user message follows that message", async ()
   );
   try {
     const bubble = await screen.findByText("Use the latest report");
-    // Each search gets its own timeline, on its side of the user message.
     expect(screen.queryByText("2 steps")).not.toBeInTheDocument();
     const timelines = screen.getAllByRole("button", {
       name: "Expand Searched internal documents",

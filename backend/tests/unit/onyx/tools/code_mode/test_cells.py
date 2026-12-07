@@ -67,7 +67,6 @@ class Response:
         self, history: Sequence[Message] = (), limits: SandboxLimits = LIMITS
     ) -> None:
         self.cells = CodeCells(OPENAI_CODE_MODE)
-        # `gate(value=...)` returns once the test opens the gate.
         self.gate = threading.Event()
 
         def gate(invocation: ToolInvocation, _context: ToolContext) -> ToolOutcome:
@@ -221,7 +220,6 @@ def test_yield_control_ends_the_observation_at_once() -> None:
     result = response.run(
         "print('a')\nyield_control()\nawait tools.gate(value='x')\nprint('b')\n"
     )
-    # Far less than the default yield time.
     assert time.monotonic() - started < DEFAULT_EXECUTE_YIELD_MS / 2000
     assert (_details(result).status, _details(result).stdout) == ("running", "a\n")
     response.gate.set()
@@ -253,7 +251,6 @@ def test_events_between_observations_go_to_the_next_one() -> None:
         for event in events
         if isinstance(event, (CodeModeCallStarted, CodeModeCallFinished))
     ]
-    # The carried call is announced again, then the buffered events follow.
     assert kinds == [
         ("CodeModeCallStarted", 0),
         ("CodeModeCallFinished", 0),
@@ -300,7 +297,6 @@ def test_an_approval_card_between_observations_is_kept_past_the_progress_cap() -
 def test_terminate_stops_the_cell() -> None:
     response = Response()
     response.run(
-        # Deleting a missing key changes nothing, so the note leaves it out.
         "import asyncio\nstore('a', 1)\nstore('b', None)\nprint('a')\n"
         "yield_control()\nawait asyncio.sleep(30)\n"
     )
@@ -311,7 +307,6 @@ def test_terminate_stops_the_cell() -> None:
     assert details.status == "terminated"
     assert not result.is_error
     assert result.content.startswith("Execution terminated in cell 1 after ")
-    # A stopped program does not commit.
     assert details.commit is None
     assert result.content.endswith(
         "Store writes discarded because the program was stopped before it ended: a."
@@ -327,7 +322,6 @@ def test_printed_text_streams_while_the_program_runs() -> None:
     running = start_thread_future(
         lambda: response.execute.run(invocation, ToolContext()), name="test-execute"
     )
-    # No call event or observation end sends the text; the waiting call does.
     until(
         lambda: any(
             isinstance(event, CodeModeStdout) and event.text == "a\n"
@@ -368,7 +362,6 @@ def test_unknown_and_earlier_cell_ids() -> None:
     )
     missing = later.wait(9)
     assert missing.content == "Cell 9 does not exist."
-    # Ids continue after the highest id in the branch.
     assert _details(later.run("1\n")).cell_id == 2
 
 
@@ -397,7 +390,6 @@ def test_open_cell_limit() -> None:
     assert refused.details is None
     assert "Open cells: 1, 2, 3, 4." in refused.content
     response.finish()
-    # Other responses are not limited by this one's cells.
     assert _details(Response().run("1\n")).status == "completed"
 
 
@@ -426,7 +418,6 @@ def test_a_continuing_program_takes_the_next_slot_before_new_cells() -> None:
     assert not running.acquire("tenant")
 
     running.release("tenant", 0.0)
-    # The freed slot goes to the continuing program, not to a new cell.
     assert not running.acquire("tenant")
     assert continued.result(timeout=10)
     running.release("tenant", 0.0)
@@ -450,7 +441,6 @@ def test_a_cell_whose_driver_cannot_start_ends_and_frees_its_slot(
     started = time.monotonic()
     assert response.finish() == {}
     assert time.monotonic() - started < 1
-    # The failed cell gave its slot back.
     assert _details(Response().run("1\n")).status == "completed"
 
 
@@ -462,11 +452,9 @@ def test_a_cell_gives_its_slot_back_to_the_budget_it_took_it_from(
     response = Response()
     running = response.run("await tools.gate(value='x')\n", yield_time_ms=100)
     assert _details(running).status == "running"
-    # Another budget replaces the process-wide one while the cell runs.
     replacement = cells_module._RunningCells(1)
     monkeypatch.setattr(cells_module, "_running_cells", replacement)
     assert replacement.acquire("tenant")
-    # The slots set the process-wide CELLS_RUNNING gauge; later tests expect 0.
     try:
         response.gate.set()
         until(lambda: taken.acquire("tenant"))
@@ -482,13 +470,11 @@ def test_commits_follow_completion_order_and_saved_records_fold_to_the_same_stor
     response = Response()
     response.run("yield_control()\nstore('k', 'a')\nstore('only_a', 1)\n")
     until(lambda: response.ended(1))
-    # A completed without an observer; a later program sees its commit at once.
     assert _details(response.run("load('only_a')\n")).result == "1"
     b = _details(response.run("store('k', 'b')\n")).commit
     assert b is not None and b.writes == {"k": "b"}
     a_details = _details(response.wait(1))
     assert a_details.status == "completed"
-    # A's record keeps all its writes; its ordinal places it before B's.
     a = a_details.commit
     assert a is not None and a.writes == {"k": "a", "only_a": 1}
     assert a.ordinal < b.ordinal
@@ -496,7 +482,6 @@ def test_commits_follow_completion_order_and_saved_records_fold_to_the_same_stor
 
     later = Response(history=response.recorded)
     assert _details(later.run("[load('k'), load('only_a')]\n")).result == "['b', 1]"
-    # Ordinals continue after the highest one in the branch.
     c = _details(later.run("store('k', 'c')\n")).commit
     assert c is not None and c.ordinal == b.ordinal + 1
 
@@ -504,9 +489,6 @@ def test_commits_follow_completion_order_and_saved_records_fold_to_the_same_stor
 def test_same_step_execute_and_wait_fold_to_the_live_store() -> None:
     response = Response()
     response.run("yield_control()\nawait tools.gate(value='x')\nstore('k', 'a')\n")
-    # One step calls exec and wait; both see the same history. The
-    # calls run one after the other so that A's commit lands before B's, but the
-    # model's order saves B's result first.
     wait_invocation = response.invocation({"cell_id": 1, "yield_time_ms": 30_000})
     execute_invocation = response.invocation({"code": "store('k', 'b')\n"})
     response.gate.set()
@@ -525,7 +507,6 @@ def test_same_step_execute_and_wait_fold_to_the_live_store() -> None:
 def test_a_commit_keeps_writes_that_change_the_store_at_commit_time() -> None:
     response = Response()
     response.run("store('x', 1)\n")
-    # A starts with x == 1 and no y; B changes both before A ends.
     response.run(
         "yield_control()\nawait tools.gate(value='g')\nstore('x', 1)\nstore('y', None)\n"
     )
@@ -548,7 +529,6 @@ def test_concurrent_commits_together_stay_within_the_store_limits(
 ) -> None:
     monkeypatch.setattr(store_module, limit, 100)
     response = Response()
-    # A and B start on the same empty store; each fits, both do not.
     response.run("yield_control()\nawait tools.gate(value='g')\nstore('a', 'x' * 60)\n")
     b = _details(response.run("store('b', 'y' * 60)\n")).commit
     assert b is not None
@@ -572,7 +552,6 @@ def test_a_write_equal_to_the_start_store_reports_its_discard(
     monkeypatch.setattr(store_module, "MAX_COMMITTED_BYTES", 70)
     response = Response()
     response.run("store('k', 'v')\n")
-    # A writes the value it started with; B then replaces it and nears the limit.
     response.run("yield_control()\nawait tools.gate(value='g')\nstore('k', 'v')\n")
     assert _details(response.run("store('k', 'y' * 60)\n")).commit is not None
     response.gate.set()
@@ -613,7 +592,6 @@ def test_closing_record_lists_what_ran_after_the_last_observation() -> None:
         "Cell 1 completed after this output, before the response ended.\n\n"
         "Output:\nafter\n\nStored: done."
     )
-    # The closing record commits for later turns.
     later = Response(
         history=[
             ToolResultMessage(
@@ -770,7 +748,6 @@ def test_a_call_waiting_for_a_sequential_tool_stops_with_its_cell() -> None:
     )
     until(lambda: len(response.cell(1)._calls) == 2)
     assert _details(response.wait(1, terminate=True)).status == "terminated"
-    # The call that holds the lock ignores cancellation; the waiting one returns.
     until(lambda: len(response.cell(1).running_calls()) == 1, timeout=3)
     response.gate.set()
     until(lambda: not response.cell(1).running_calls())
@@ -842,7 +819,6 @@ def test_restored_running_observation_is_amended_as_interrupted() -> None:
     closing = _details(amended).closing
     assert closing is not None
     assert closing.reason == "interrupted"
-    # The calls that the saved observations hold may have had effects.
     assert amended.content.endswith(
         "Cell 3 was interrupted when the server stopped. Calls after this output are "
         "not known; they may have run.\n\nTool calls:\n[0] acme_ok: ok\n"
@@ -876,7 +852,6 @@ _IN_USE_GAUGES = (
 
 
 def test_capacity_metrics_follow_one_program() -> None:
-    # Cells from earlier tests may still be finishing.
     until(lambda: all(_samples()[name] == 0 for name in _IN_USE_GAUGES))
     before = _samples()
 
@@ -888,7 +863,6 @@ def test_capacity_metrics_follow_one_program() -> None:
         "await tools.gate(value='x')\nprint('done')\n", yield_time_ms=1_000
     )
     assert _details(running).status == "running"
-    # A lone waiting program keeps its worker; its call holds a thread.
     assert delta("onyx_code_mode_cells_running") == 1
     assert delta("onyx_code_mode_sandbox_workers_busy") == 1
     assert delta("onyx_code_mode_tool_call_threads_in_use") == 1
@@ -905,10 +879,8 @@ def test_capacity_metrics_follow_one_program() -> None:
 
 def test_a_crash_keeps_only_commits_whose_earlier_commits_are_saved() -> None:
     response = Response()
-    # Cell 1 commits after its first observation; no saved record reports it yet.
     response.run("yield_control()\nstore('a', 1)\n")
     until(lambda: response.ended(1))
-    # Cell 2 is stuck on a call; cell 3 does not wait for it.
     stuck = response.run("await tools.gate(value='x')\n", yield_time_ms=100)
     assert _details(stuck).status == "running"
     started = time.monotonic()
@@ -916,16 +888,12 @@ def test_a_crash_keeps_only_commits_whose_earlier_commits_are_saved() -> None:
     assert time.monotonic() - started < 5
     assert dependent.status == "completed" and dependent.commit is not None
 
-    # The server stops: only the recorded results are saved. Cell 3's commit
-    # depends on cell 1's, which was never saved.
     crashed = Response(history=response.recorded)
     assert _details(crashed.run("[load('a'), load('b')]\n")).result == "[None, None]"
-    # Commits after the restore still apply.
     crashed.run("store('c', 3)\n")
     restored = Response(history=crashed.recorded)
     assert _details(restored.run("[load('b'), load('c')]\n")).result == "[None, 3]"
 
-    # Without a crash, the closing records save every commit.
     response.gate.set()
     finished = Response(history=response.saved())
     assert _details(finished.run("[load('a'), load('b')]\n")).result == "[1, 2]"
@@ -933,16 +901,13 @@ def test_a_crash_keeps_only_commits_whose_earlier_commits_are_saved() -> None:
 
 def test_the_first_program_after_a_crash_reports_the_dropped_writes_once() -> None:
     response = Response()
-    # Cell 1 commits after its first observation; no saved record reports it.
     response.run("yield_control()\nstore('a', 1)\n")
     until(lambda: response.ended(1))
     stuck = response.run("await tools.gate(value='x')\n", yield_time_ms=100)
     assert _details(stuck).status == "running"
-    # Cell 3's commit follows cell 1's, so the crash drops it.
     assert _details(response.run("store('b', load('a') + 1)\n")).commit is not None
     response.gate.set()
 
-    # The server stops: only the recorded results are saved.
     crashed = Response(history=response.recorded)
     note = (
         "Store writes of an earlier program were discarded because the program "
@@ -952,11 +917,9 @@ def test_the_first_program_after_a_crash_reports_the_dropped_writes_once() -> No
     assert note in first.content
     lost = _details(first).lost_store_writes
     assert lost is not None and lost.keys == ("b",)
-    # Later programs, in this response and after a reload, do not repeat it.
     assert note not in crashed.run("2\n").content
     reloaded = Response(history=crashed.recorded)
     assert note not in reloaded.run("3\n").content
-    # Cells that start before either one's result is saved report it once too.
     parallel = Response(history=response.recorded)
     store = parallel.cells._store
     snapshot = store.snapshot(parallel.recorded)
@@ -978,7 +941,6 @@ def test_a_cell_rejected_as_busy_leaves_the_dropped_writes_note_to_the_next(
 
     crashed = Response(history=response.recorded)
     with monkeypatch.context() as patched:
-        # Every running-cell slot is taken.
         patched.setattr(
             cells_module._running_cells, "acquire", lambda _tenant_id: False
         )
@@ -1025,7 +987,6 @@ def test_tenant_counters_follow_one_program_and_one_rejection(
         after - start for after, start in zip(samples(), before, strict=True)
     )
     assert (programs, rejections) == (1, 1)
-    # The cell held its slot from its start to its program's end.
     assert 0.3 <= cell_seconds < 10, cell_seconds
     assert 0 < worker_seconds <= cell_seconds
 
@@ -1048,8 +1009,6 @@ def test_a_cell_that_ends_after_its_closing_record_commits_nothing(
     monkeypatch.setattr(cells_module, "execute_program", late_end)
     response = Response()
     assert _details(response.run("late", yield_time_ms=100)).status == "running"
-    # The run pauses; the closing record stops waiting for cell 1 and says it
-    # stopped.
     results = [m for m in response.recorded if isinstance(m, ToolResultMessage)]
     closing = {
         amendment.call_id: amendment.result
@@ -1058,8 +1017,6 @@ def test_a_cell_that_ends_after_its_closing_record_commits_nothing(
     assert closing["call_1"].content.endswith("Cell 1 stopped when the run paused.")
     release.set()
     until(lambda: response.ended(1))
-    # A later cell of the response does not build on a commit that no saved
-    # record reports.
     assert _details(response.run("store('b', 2)\n")).commit is not None
     saved = [
         message.model_copy(

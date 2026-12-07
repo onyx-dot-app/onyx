@@ -89,9 +89,6 @@ def _assert_group_share_within_scope(
     in-txn, never the caller's, so a reassignment can't escape scope — and under the
     caller's row lock, so the write reconciles this same snapshot. Both the pre-call and
     current is_public must be private — sharing a public agent in would capture it."""
-    # A global groups admin administers every group, so group shares are theirs to set —
-    # same bypass assert_cc_pairs_attachable_to_group takes for cc_pairs. Which agents they
-    # may touch is still gated by the caller's fetch.
     if has_global_permission(acting_user, Permission.MANAGE_USER_GROUPS):
         return
     current_shares = {
@@ -100,8 +97,6 @@ def _assert_group_share_within_scope(
         .filter(Persona__UserGroup.persona_id == persona_id)
         .all()
     }
-    # No group either side: a personal agent, nothing to authorize. Keeps groups=[]
-    # creates open to an ADD_AGENTS-only user.
     if not current_shares and not desired_group_shares:
         return
     persona = db_session.query(Persona).filter(Persona.id == persona_id).first()
@@ -110,11 +105,8 @@ def _assert_group_share_within_scope(
             OnyxErrorCode.PERSONA_NOT_FOUND, f"Persona {persona_id} does not exist"
         )
     owns_agent = can_delete_persona(acting_user, persona, db_session)
-    # Scope governs which groups an agent reaches, not the level within them; adding or
-    # removing a group still falls through to the gate.
     if owns_agent and set(current_shares) == set(desired_group_shares):
         return
-    # Untouched shares aren't a mutation: the editor round-trips current groups on save.
     if current_shares == desired_group_shares and (
         has_permission(acting_user, Permission.MANAGE_AGENTS)
         is not PermissionAuthority.SCOPED
@@ -151,9 +143,6 @@ def update_persona_access(
 
     NOTE: Callers are responsible for committing."""
     needs_sync = False
-    # Lock the agent so the gate and _apply_persona_group_share_diff can't be split by a
-    # concurrent save; populate_existing refreshes the caller's already-loaded row, which
-    # would otherwise serve pre-lock is_public out of the identity map.
     persona = (
         db_session.query(Persona)
         .populate_existing()
@@ -172,8 +161,6 @@ def update_persona_access(
             if public_permission is not None:
                 persona.public_permission = public_permission
 
-    # NOTE: For share inputs, `None` means "leave unchanged", empty means
-    # "clear all shares", and non-empty means "replace with these shares".
     desired_user_shares = resolve_desired_user_shares(
         persona_id, user_ids, user_shares, db_session
     )
@@ -197,7 +184,6 @@ def update_persona_access(
         )
         _apply_persona_group_share_diff(persona_id, desired_group_shares, db_session)
 
-    # When sharing changes, user file ACLs need to be updated in the vector DB
     if needs_sync:
         mark_persona_user_files_for_sync(persona_id, db_session)
 

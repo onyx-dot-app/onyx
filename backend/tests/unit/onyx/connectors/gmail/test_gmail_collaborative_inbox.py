@@ -158,7 +158,6 @@ def test_lookup_returns_the_group_only_for_a_member_mailbox(
     assert lookup.get_group(_message("m1"), _MEMBER) == _GROUP
     assert lookup.get_group(_message("m2"), "Member@Example.com") == _GROUP
     assert lookup.get_group(_message("m3"), _OUTSIDER) is None
-    # One settings read and one member listing serve the whole run.
     assert group_api.is_collaborative_inbox.call_count == 1
     assert group_api.get_group_members.call_count == 1
 
@@ -211,7 +210,6 @@ def test_group_members_keeps_users_and_marks_the_whole_account_member() -> None:
         roles=frozenset({GroupRole.OWNER}),
     )
 
-    # Filtered here as well as by Google.
     assert owners == GroupMembers(
         user_emails=frozenset({"owner@example.com"}), has_all_account_users=False
     )
@@ -280,7 +278,6 @@ def test_settings_service_is_unavailable_without_the_delegated_scope() -> None:
     with pytest.raises(RefreshError):
         build_groups_settings_service(creds, "admin@example.com")
 
-    # Onyx's OAuth consent does not request this scope.
     assert build_groups_settings_service(MagicMock(), "admin@example.com") is None
 
 
@@ -294,8 +291,6 @@ def test_collaborative_inbox_flag_reads_the_string_boolean() -> None:
     assert is_collaborative_inbox(settings_service, _GROUP) is False
     execute.side_effect = _http_error(404)
     assert is_collaborative_inbox(settings_service, _GROUP) is False
-    # A denied read is not "no": the slim listing would list no group mail and
-    # pruning would delete it.
     execute.side_effect = _http_error(403)
     with pytest.raises(HttpError):
         is_collaborative_inbox(settings_service, _GROUP)
@@ -329,7 +324,6 @@ def test_thread_splits_into_group_documents_and_a_personal_document(
         "rfc822msgid%3Afirst%40mail.example.com"
     ]
     assert "Customer asks" in (first.sections[0].text or "")
-    # The off-list reply stays with the mailbox owner, and alone.
     assert personal.external_access == ExternalAccess(
         external_user_emails={_MEMBER}, external_user_group_ids=set(), is_public=False
     )
@@ -391,7 +385,6 @@ def test_indexing_skips_a_second_member_copy_as_unchanged(
         is_public=False,
     )
 
-    # Docprocessing runs with the timestamp gate off, so the hash gate decides.
     to_update = get_docs_to_update(
         [later_copy], [db_document], ignore_timestamp_gate=True
     )
@@ -753,7 +746,6 @@ def test_reindex_finds_a_group_document_by_its_message_id(
     assert isinstance(document, Document)
     assert document.id == f"{_GROUP}:abc@mail.example.com"
     assert document.external_access == _GROUP_ACCESS
-    # A mailbox outside the group is not searched.
     assert outsider_gmail.list_kwargs == []
     assert member_gmail.list_kwargs[0]["includeSpamTrash"] is True
 
@@ -814,7 +806,6 @@ def test_validation_fails_when_the_credential_lacks_the_settings_scope(
     with pytest.raises(InsufficientPermissionsError, match="apps.groups.settings"):
         _group_mail_connector().validate_connector_settings()
 
-    # No listed group, nothing to check: no token is requested.
     group_api.build_groups_settings_service.reset_mock()
     GmailConnector().validate_connector_settings()
     group_api.build_groups_settings_service.assert_not_called()

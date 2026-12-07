@@ -39,9 +39,8 @@ def test_reset_engine_disposes_and_clears_sync_engine() -> None:
 
 
 def test_reset_engine_is_a_noop_when_uninitialized() -> None:
-    # Make sure the test is starting from a clean slate.
     SqlEngine._engine = None
-    SqlEngine.reset_engine()  # should not raise
+    SqlEngine.reset_engine()
     assert SqlEngine._engine is None
 
 
@@ -58,7 +57,7 @@ def test_reset_readonly_engine_disposes_and_clears() -> None:
 
 def test_reset_readonly_engine_is_a_noop_when_uninitialized() -> None:
     SqlEngine._readonly_engine = None
-    SqlEngine.reset_readonly_engine()  # should not raise
+    SqlEngine.reset_readonly_engine()
     assert SqlEngine._readonly_engine is None
 
 
@@ -96,7 +95,7 @@ async def test_reset_async_engine_disposes_every_shard() -> None:
 @pytest.mark.asyncio
 async def test_reset_async_engine_is_a_noop_when_uninitialized() -> None:
     async_sql_engine._ASYNC_ENGINES = {}
-    await reset_sqlalchemy_async_engine()  # should not raise
+    await reset_sqlalchemy_async_engine()
     assert async_sql_engine._ASYNC_ENGINES == {}
 
 
@@ -119,8 +118,6 @@ async def test_lifespan_shutdown_disposes_all_three_engines(
     async_engine_mock = MagicMock()
     async_engine_mock.dispose = AsyncMock()
 
-    # Replace the engines with mocks and stub out every other startup side
-    # effect so we can reach the shutdown phase quickly.
     with ExitStack() as stack:
         stack.enter_context(patch.object(SqlEngine, "set_app_name"))
         stack.enter_context(patch.object(SqlEngine, "init_engine"))
@@ -247,7 +244,6 @@ async def test_lifespan_shutdown_disposes_all_three_engines(
         stop_poller.assert_called_once_with()
         close_limiter.assert_awaited_once_with()
 
-        # After exiting the context manager: shutdown ran.
         reset_async.assert_awaited_once_with()
         reset_sync.assert_called_once_with()
         reset_ro.assert_called_once_with()

@@ -22,7 +22,6 @@ craft-disk:
 craft-doctor:
 	$(DEV) doctor
 
-# Preview only. Pass CLEAN_ARGS=--apply to remove listed checkout images.
 craft-clean:
 	$(DEV) clean $(CLEAN_ARGS)
 
@@ -32,11 +31,9 @@ craft-migrate:
 craft-migration-status:
 	.venv/bin/python deployment/helm/dev/dev.py --cluster-name $(CLUSTER_NAME) --namespace $(NAMESPACE) migrate status
 
-# Rebuild the image the in-cluster sandbox-proxy/api-server run, then restart them.
 craft-backend-image:
 	$(DEV) images --only backend
 
-# Rebuild and load the backend image, then restart the proxy and API server.
 craft-refresh-images:
 	$(DEV) images
 

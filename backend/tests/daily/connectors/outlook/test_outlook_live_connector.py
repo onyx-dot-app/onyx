@@ -47,12 +47,9 @@ FOLDER_SHARE_RECIPIENT = "subash@onyx.app"
 FOLDER_SHARE_WINDOW_START = datetime(2026, 8, 6, 17, 6, tzinfo=timezone.utc)
 FOLDER_SHARE_WINDOW_END = datetime(2026, 8, 6, 17, 8, tzinfo=timezone.utc)
 
-# The fixture meeting, organized from the test mailbox. The calendar may gain
-# other meetings, so the subject picks it out.
 EVENT_SUBJECT = "Test event"
 EVENT_START = "2026-09-16T02:00"
 EVENT_ATTENDEES = {"evan@onyx.app", "subash@onyx.app"}
-# Keeps the meeting inside the calendar window for years either way.
 CALENDAR_WINDOW_DAYS = 3650
 
 OWNER_ACCESS = ExternalAccess(
@@ -100,8 +97,6 @@ def _emails(experts: list[BasicExpertInfo] | None) -> set[str]:
 
 
 def _conversation_sent_by_mailbox(documents: list[Document], subject: str) -> Document:
-    # The inbox may gain a notification with the same subject, so the sender
-    # narrows the match to the fixture.
     matches = [
         d
         for d in documents
@@ -250,8 +245,6 @@ def test_calendar_walk_yields_the_meeting_under_the_calendar_node(
     for attendee in EVENT_ATTENDEES:
         assert attendee in text, text
 
-    # The meeting request the organizer sent shares the event's subject, and
-    # replies fold into it and turn an attendee into a sender.
     invitation = _conversation_sent_by_mailbox(result.documents, EVENT_SUBJECT)
     on_thread = _emails(invitation.primary_owners) | _emails(
         invitation.secondary_owners
@@ -285,8 +278,6 @@ def test_permission_sync_walks_attach_the_same_readers(
             assert isinstance(entry, SlimDocument)
             listed_access[entry.id] = entry.external_access
 
-    # The inbox keeps receiving mail, so the listing may hold conversations the
-    # earlier walk had not seen, never fewer.
     missing = set(indexed_access) - set(listed_access)
     assert not missing, f"Pruning would drop indexed documents: {missing}"
     for doc_id, access in indexed_access.items():

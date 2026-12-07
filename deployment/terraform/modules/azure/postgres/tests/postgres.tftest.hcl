@@ -1,5 +1,3 @@
-# Plans the module against a mocked provider, so these run without an Azure
-# subscription or credentials. Run with `terraform test` from the module directory.
 
 mock_provider "azurerm" {}
 
@@ -107,9 +105,6 @@ run "entra_only_drops_the_password_login" {
     error_message = "An Entra-only server needs an Entra administrator, or nobody can connect to it."
   }
 
-  # administrator_login is Optional+Computed, so a null reads as unknown until
-  # apply. The authentication block below is what actually turns password
-  # logins off, and it is knowable at plan time.
   assert {
     condition     = one(azurerm_postgresql_flexible_server.this.authentication).password_auth_enabled == false
     error_message = "entra_authentication_only must turn password authentication off on the server."
@@ -155,8 +150,6 @@ run "an_existing_dns_zone_is_reused" {
 run "a_database_the_server_ships_is_not_recreated" {
   command = plan
 
-  # Flexible Server already has one called "postgres"; creating it fails with
-  # "already exists".
   variables {
     db_name = "postgres"
   }
@@ -188,8 +181,6 @@ run "a_database_of_our_own_is_created" {
 run "the_extensions_onyx_needs_are_allow_listed" {
   command = plan
 
-  # Azure refuses CREATE EXTENSION unless the extension is on this list, and it
-  # starts empty, so Onyx's migrations fail on a fresh server without it.
   assert {
     condition     = azurerm_postgresql_flexible_server_configuration.azure_extensions[0].name == "azure.extensions"
     error_message = "The allowlist is written to the azure.extensions server parameter."
@@ -293,8 +284,6 @@ run "the_server_states_that_it_has_no_public_endpoint" {
 run "a_tier_can_be_raised_at_the_largest_sizes" {
   command = plan
 
-  # Raising the tier to buy IOPS is the documented feature, and it applies at
-  # the top of the range too.
   variables {
     storage_gb   = 8192
     storage_tier = "P70"
@@ -365,8 +354,6 @@ run "rejects_high_availability_on_a_burstable_sku" {
 run "rejects_entra_only_without_entra" {
   command = plan
 
-  # password is cleared so the only rule left to break is the one this run is
-  # about, rather than the unrelated "password would be discarded" rule.
   variables {
     entra_authentication_only = true
     password                  = null
@@ -378,8 +365,6 @@ run "rejects_entra_only_without_entra" {
 run "rejects_a_password_that_would_be_discarded" {
   command = plan
 
-  # The administrator is supplied so that the only rule left to break is the
-  # one about the password.
   variables {
     enable_entra_authentication        = true
     entra_authentication_only          = true

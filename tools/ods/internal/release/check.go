@@ -12,8 +12,6 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/git"
 )
 
-// stableTagRe matches a well-formed stable tag (vX.Y.Z, no pre-release
-// suffix) and captures the minor prefix ("X.Y") and the patch number.
 var stableTagRe = regexp.MustCompile(
 	`^v((?:0|[1-9]\d*)\.(?:0|[1-9]\d*))\.(0|[1-9]\d*)$`)
 
@@ -52,17 +50,10 @@ func CheckTag(ref string) error {
 	return checkStableTag(tag)
 }
 
-// checkCloudTag validates that an existing cloud tag is the tag `ods release
-// cloud` would have computed for its commit: the commit is on origin/main,
-// the base matches the release-branch derivation, and the counter is exactly
-// one past the previous counter for that base.
 func checkCloudTag(tag string) error {
-	// The base derivation and ancestry run against origin's current state.
 	if err := git.RunCommand("fetch", "--quiet", "--force", "origin", "+refs/heads/main:refs/remotes/origin/main"); err != nil {
 		return fmt.Errorf("failed to fetch origin/main: %w", err)
 	}
-	// Unlike a cut (where origin rejects a colliding push), a check has no
-	// backstop: stale local tags could pass an out-of-sequence tag.
 	if err := FetchTags("v*-cloud.*"); err != nil {
 		return fmt.Errorf("failed to fetch cloud tags: %w", err)
 	}
@@ -94,20 +85,14 @@ func checkCloudTag(tag string) error {
 	return nil
 }
 
-// checkStableTag validates an existing stable tag vX.Y.Z: the tagged commit
-// is on origin/release/vX.Y, the patch is one past the highest existing
-// vX.Y.* patch, and the predecessor patch is an ancestor of the tagged
-// commit.
 func checkStableTag(tag string) error {
 	matches := stableTagRe.FindStringSubmatch(tag)
-	minor := matches[1] // "X.Y"
+	minor := matches[1]
 	patch, err := strconv.Atoi(matches[2])
 	if err != nil {
 		return fmt.Errorf("failed to parse the patch number of %s: %w", tag, err)
 	}
 
-	// Unlike a cut (where origin rejects a colliding push), a check has no
-	// backstop: stale local tags could pass an out-of-sequence tag.
 	if err := FetchTags(fmt.Sprintf("v%s.*", minor)); err != nil {
 		return fmt.Errorf("failed to fetch v%s.* tags: %w", minor, err)
 	}
@@ -140,23 +125,15 @@ func checkStableTag(tag string) error {
 	return nil
 }
 
-// checkBetaTag validates an existing beta tag vX.Y.Z-beta.N: the tagged
-// commit is on origin/release/vX.Y, the base vX.Y.Z has not shipped as a
-// stable tag yet, the counter is one past the highest existing "-beta.N"
-// counter for that base, and the predecessor beta is an ancestor of the
-// tagged commit.
 func checkBetaTag(tag string) error {
 	matches := betaTagRe.FindStringSubmatch(tag)
-	base := matches[1]  // "vX.Y.Z"
-	minor := matches[2] // "X.Y"
+	base := matches[1]
+	minor := matches[2]
 	counter, err := strconv.Atoi(matches[3])
 	if err != nil {
 		return fmt.Errorf("failed to parse the counter of %s: %w", tag, err)
 	}
 
-	// Covers the base's betas and the stable base tag itself. Unlike a cut
-	// (where origin rejects a colliding push), a check has no backstop:
-	// stale local tags could pass an out-of-sequence tag.
 	if err := FetchTags(base + "*"); err != nil {
 		return fmt.Errorf("failed to fetch %s* tags: %w", base, err)
 	}
@@ -170,8 +147,6 @@ func checkBetaTag(tag string) error {
 		return err
 	}
 
-	// A beta precedes its stable release; a beta cut after the stable tag
-	// shipped would also move the "beta" Docker tag backwards.
 	if tagExists(base) {
 		return fmt.Errorf("tag %s is a beta of %s, but %s has already been released", tag, base, base)
 	}
@@ -195,9 +170,6 @@ func checkBetaTag(tag string) error {
 	return nil
 }
 
-// requireOnReleaseBranch fetches origin/release/vX.Y for the minor ("X.Y")
-// and errors unless sha is contained in it. Stable and beta tags are cut on
-// their release branch.
 func requireOnReleaseBranch(tag, sha, minor string) error {
 	branch := fmt.Sprintf("release/v%s", minor)
 	if err := git.RunCommand("fetch", "--quiet", "origin", BranchRefspec(branch)); err != nil {
@@ -213,8 +185,6 @@ func requireOnReleaseBranch(tag, sha, minor string) error {
 	return nil
 }
 
-// requireAncestorTag errors unless the predecessor tag is an ancestor of sha,
-// the commit that tag points at.
 func requireAncestorTag(predecessor, tag, sha string) error {
 	isAncestor, err := git.IsAncestor(predecessor, sha)
 	if err != nil {
@@ -226,10 +196,6 @@ func requireAncestorTag(predecessor, tag, sha string) error {
 	return nil
 }
 
-// resolveReleaseTag returns ref itself when it names a well-formed cloud,
-// stable, or beta tag, else the single such tag pointing at ref. More than
-// one candidate is an error rather than a guess; pass the tag as ref to
-// disambiguate.
 func resolveReleaseTag(ref string) (string, error) {
 	isReleaseTag := func(name string) bool {
 		return cloudTagRe.MatchString(name) || stableTagRe.MatchString(name) || betaTagRe.MatchString(name)

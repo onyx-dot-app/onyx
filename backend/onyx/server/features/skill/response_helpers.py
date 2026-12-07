@@ -207,7 +207,6 @@ def skill_response_for_user(
             user=user,
         ),
         include_share_details=include_share_details,
-        # Edit access from managed scope alone shows only the managed groups.
         group_summaries=_group_summaries(
             access,
             user_permission_for_skill(access, user, user_group_ids),
@@ -301,7 +300,6 @@ def skills_list_response_for_user(
                     skill.built_in_skill_id,
                 )
                 continue
-            # An app built-in the user does not get.
             if not states[skill.id].enabled:
                 continue
 

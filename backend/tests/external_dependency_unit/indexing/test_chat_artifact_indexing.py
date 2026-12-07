@@ -195,7 +195,6 @@ def test_the_newest_version_replaces_the_older_one(
         ChatArtifactIndexStatus.INDEXED,
         1,
     )
-    # The task cached the version's text for the content tools.
     assert get_default_file_store().has_file(
         f"{ARTIFACT_TEXT_FILE_PREFIX}{first.file_id}",
         file_origin=FileOrigin.PLAINTEXT_CACHE,
@@ -253,8 +252,6 @@ def test_a_change_after_the_pickup_skips_the_write_and_leaves_the_artifact_pendi
     real_extract = file_store_utils.get_or_extract_artifact_text
 
     def extract_then_change(file_id: str, name: str, size: int) -> ArtifactText | None:
-        # A publish, or a newer pickup of a worker that took over after this
-        # one ran past its lock, lands before the write.
         db_session.execute(
             update(ChatArtifact)
             .where(ChatArtifact.id == artifact_id)
@@ -285,8 +282,6 @@ def test_a_swap_during_the_write_leaves_the_artifact_pending(
     real_extract = file_store_utils.get_or_extract_artifact_text
 
     def extract_then_swap(file_id: str, name: str, size: int) -> ArtifactText | None:
-        # A swap commits after the pickup, while the task writes the old
-        # index: its statement resets the artifact.
         db_session.execute(
             update(ChatArtifact)
             .where(ChatArtifact.id == artifact_id)
@@ -311,8 +306,6 @@ def test_each_pickup_counts_and_the_last_one_marks_the_artifact_failed(
     artifact_id = _artifact_id(_publish(_chat(db_session, owner), b"Report\n"))
 
     for pickup in range(1, CHAT_ARTIFACT_INDEX_MAX_ATTEMPTS + 1):
-        # SystemExit is not an Exception: like a worker the kernel kills, it
-        # skips every except clause.
         with (
             patch.object(tasks, "get_or_extract_artifact_text", side_effect=SystemExit),
             pytest.raises(SystemExit),
@@ -342,7 +335,6 @@ def test_a_deleted_chat_removes_the_document_without_marking_it_indexed(
     _index(artifact_id)
     assert _chunks(db_session, artifact_id)
 
-    # A publish that raced the chat's delete left the artifact PENDING.
     chat.deleted = True
     db_session.execute(
         update(ChatArtifact)
@@ -396,7 +388,6 @@ def test_an_artifact_with_no_available_version_is_not_marked_indexed(
     _index(artifact_id)
     assert _chunks(db_session, artifact_id)
 
-    # Its stored object is missing, so no version is available.
     db_session.execute(
         update(FileRecord)
         .where(FileRecord.file_id == published.file_id)
@@ -477,7 +468,6 @@ def test_a_failed_publish_of_a_new_version_reindexes_the_older_one(
     artifact_id = _artifact_id(_publish(chat, b"The heron count is final.\n"))
     indexed_artifacts.append(artifact_id)
     _index(artifact_id)
-    # The beat indexes the call's new version before the call fails.
     unpublished = _publish(chat, b"The stork count replaces it.\n")
     _index(artifact_id)
     assert "stork" in " ".join(c.content for c in _chunks(db_session, artifact_id))
@@ -516,8 +506,6 @@ def test_the_beat_sends_each_pending_artifact_once(
     db_session.commit()
     cache = get_cache_backend(tenant_id=_TENANT)
     app = MagicMock()
-    # The beat reserves an artifact's key only when it is absent, so every
-    # sent ID's key belongs to this test, also for other tests' artifacts.
     reserved: set[str] = set()
 
     def beat() -> list[str]:
@@ -531,7 +519,6 @@ def test_the_beat_sends_each_pending_artifact_once(
             ),
             patch.object(tasks, "celery_get_broker_client"),
             patch.object(tasks, "celery_get_queue_length", return_value=0),
-            # Every PENDING artifact of the shared database fits one tick.
             patch.object(tasks, "USER_FILE_PROCESSING_MAX_QUEUE_DEPTH", 1_000_000),
         ):
             check_for_chat_artifact_indexing.run(
@@ -560,7 +547,6 @@ def test_the_beat_sends_each_pending_artifact_once(
             "priority": OnyxCeleryPriority.LOW,
             "expires": CELERY_USER_FILE_PROCESSING_TASK_EXPIRES,
         }
-        # Its task is still queued.
         assert str(pending) not in beat()
     finally:
         for artifact_id in reserved:
@@ -625,8 +611,6 @@ def test_a_model_swap_makes_every_artifact_pending_again(
     db_session.commit()
 
     try:
-        # Not committed: the statement covers every artifact of the shared
-        # database.
         flag_chat_artifacts_for_reindex__no_commit(db_session)
 
         for artifact_id in artifact_ids:
@@ -709,7 +693,6 @@ def test_a_changed_artifact_is_indexed_again(
     assert _artifact(db_session, artifact_id).index_status == (
         ChatArtifactIndexStatus.INDEXED
     )
-    # The status that a new session reads when each task goes out.
     sent: list[ChatArtifactIndexStatus] = []
 
     def send_task(name: str, *, kwargs: dict[str, str], **_options: object) -> None:

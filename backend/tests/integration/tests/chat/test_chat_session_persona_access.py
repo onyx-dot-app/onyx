@@ -16,11 +16,6 @@ from tests.integration.common_utils.managers.user import UserManager
 from tests.integration.common_utils.managers.user_group import UserGroupManager
 from tests.integration.common_utils.test_models import DATestUser
 
-# The fix in `create_chat_session_from_request` runs unconditionally, including
-# on CE. Group-restricted personas only exist under EE, though — on CE every
-# non-admin sees public personas and admins see everything, so no CE user is
-# ever locked out by the access check. These tests therefore only exercise the
-# EE code path where a meaningful block can occur.
 pytestmark = pytest.mark.skipif(
     os.environ.get("RUN_EE_TESTS", "").lower() != "true",
     reason="Persona group restrictions are enterprise only",
@@ -44,7 +39,7 @@ def test_create_chat_session_with_unauthorized_persona_returns_403(
     restricted_group = UserGroupManager.create(
         user_performing_action=admin_user,
         name="restricted_group",
-        user_ids=[],  # basic_user is NOT in this group
+        user_ids=[],
     )
     restricted_persona = PersonaManager.create(
         user_performing_action=admin_user,
@@ -146,9 +141,6 @@ def test_send_chat_message_with_unauthorized_persona_in_session_info_is_blocked(
         groups=[restricted_group.id],
     )
 
-    # Streaming endpoint always returns 200 and emits an error packet inside the stream.
-    # The important property is that the unauthorized persona never produces a valid
-    # response — a packet containing an access-denied error is surfaced.
     saw_access_error = False
     with client.stream(
         "POST",

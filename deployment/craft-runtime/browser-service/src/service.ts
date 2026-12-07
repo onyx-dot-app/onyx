@@ -1,6 +1,3 @@
-// Tab ownership, agent calls and viewer streams. Viewer streaming, input dispatch, agent cursor,
-// dialogs, file chooser and downloads are ported from T3 Code
-// apps/server/src/preview/ServerBrowser.ts and ServerBrowserStream.ts (MIT, see LICENSE-T3).
 
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
@@ -31,8 +28,6 @@ const CALL_GRACE_MS = 5_000;
 const HELLO_TIMEOUT_MS = 10_000;
 const CHAT_TAB_LIMIT = 8;
 const TITLE_LIMIT = BrowserPage.TITLE_LIMIT;
-// T3 ServerBrowser.ts titleChange: resolves when document.title differs from
-// the reported one, watching only the title, head and root nodes.
 const titleChange = (reported: string) => `new Promise((resolve) => {
   const changed = () => document.title.slice(0, ${TITLE_LIMIT}) !== ${JSON.stringify(reported)};
   if (changed()) return resolve();
@@ -65,21 +60,16 @@ const titleChange = (reported: string) => `new Promise((resolve) => {
   observe();
 })`;
 const STATUS_READ_MS = 250;
-// Chromium allows three unacked frames, so 100 ms pacing caps viewers near 30 fps.
 const SCREENCAST_ACK_PACE_MS = 100;
 const SCREENCAST_SETTLE_MS = 200;
 const MAX_SOCKET_BUFFER_BYTES = 8 * 1024 * 1024;
 const AGENT_CURSOR_MOVE_MS = 160;
 const AGENT_CURSOR_CLICK_LEAD_MS = 40;
-// A page can start downloads without a gesture, so each chat has a budget. Downloads are saved
-// with the chat session (archive limit 1 GiB), and a failed save keeps the VM from idle stop.
-// The budget counts saved bytes and the bytes of all downloads that still run.
 const DOWNLOAD_MAX_BYTES = 256 * 1024 * 1024;
 const CHAT_DOWNLOAD_LIMIT = 20;
 const VIEWER_QUALITY = 70;
 const MAX_TAB_URL_CHARS = 2048;
 const MAX_DIALOG_MESSAGE_CHARS = 4000;
-// The web chat panel sends pasted text in chunks of this size.
 const MAX_INSERT_TEXT_CHARS = 10_000;
 const MAX_ECHO_CHARS = 40;
 
@@ -165,7 +155,6 @@ type ActiveDownload = { readonly chat: ChatState; readonly fileName: string; rec
 
 type ViewerControl = "none" | "you" | "another-viewer" | "agent";
 
-// Mirrors BrowserServerMessage in the web chat panel.
 type ViewerEvent =
   | { readonly type: "tabs"; readonly tabs: Array<TabJson>; readonly selected: string | null }
   | { readonly type: "viewport"; readonly width: number; readonly height: number }
@@ -217,7 +206,6 @@ const modifiersOf = (message: Record<string, unknown>) => {
   return Number.isInteger(value) && value >= 0 && value < 16 ? value : 0;
 };
 
-// Linux/headless Chromium needs commands for Cmd editing shortcuts and Ctrl copy/cut.
 const editingCommand = (key: string, modifiers: number) => {
   const modifier = modifiers & 0b0111;
   if (modifier !== 2 && modifier !== 4) return null;
@@ -299,7 +287,6 @@ export class BrowserService {
   private readonly log: Log;
   private readonly chats = new Map<string, ChatState>();
   private readonly pageTabs = new WeakMap<Page, Tab>();
-  // Frame and target ids of each chat's pages, so a download in any frame or popup finds its chat.
   private readonly frameChats = new Map<string, ChatState>();
   private readonly activeDownloads = new Map<string, ActiveDownload>();
   private browserSession: CDPSession | null = null;
@@ -338,14 +325,11 @@ export class BrowserService {
     session.on("Browser.downloadWillBegin", (event) => this.beginDownload(event));
     session.on("Browser.downloadProgress", (event) => void this.trackDownload(event));
     await session.send("Target.setDiscoverTargets", { discover: true });
-    // Downloads go to a directory this service owns, so it sees every download, also one that
-    // starts in a popup before the popup is a tab.
     await session.send("Browser.setDownloadBehavior", {
       behavior: "allowAndName",
       downloadPath: this.downloadDir,
       eventsEnabled: true,
     });
-    // Pages that a chat's tab opens belong to that chat; pages with no owner are ignored.
     this.context.on("page", (page) => {
       void page
         .opener()
@@ -357,7 +341,6 @@ export class BrowserService {
     });
   }
 
-  // ---- connections ----
 
   handleConnection(socket: Socket) {
     let hello = false;
@@ -366,7 +349,6 @@ export class BrowserService {
       if (!hello) socket.destroy();
     }, HELLO_TIMEOUT_MS);
     socket.on("error", (error) => this.log("socket_error", { error: error.message }));
-    // A call client may half-close after its request and still read the reply.
     socket.on("end", () => {
       if (viewer || !hello) socket.destroy();
     });
@@ -447,7 +429,6 @@ export class BrowserService {
     return chat;
   }
 
-  // ---- tabs ----
 
   private tabJson(tab: Tab): TabJson {
     return {
@@ -489,8 +470,6 @@ export class BrowserService {
     void this.watchTitle(tab, state.contextId, state.rawTitle);
   }
 
-  // A title change fires no page event, so one watch per document reports
-  // the next one (T3 ServerBrowser.ts watchTitle).
   private async watchTitle(tab: Tab, contextId: number, title: string) {
     if (tab.titleWatch?.contextId === contextId && tab.titleWatch.title === title) return;
     const watch = { contextId, title };
@@ -582,8 +561,6 @@ export class BrowserService {
       capturing: 0,
       frames: new Set(),
     };
-    // Page.frameNavigated fires for a new document only, not for a history rewrite (onyx.app
-    // rewrites its URL after load): refs and the file chooser die with the document.
     cdp.on("Page.frameNavigated", ({ frame }) => {
       if (frame.parentId) return;
       BrowserPage.invalidateRefs(page);
@@ -634,13 +611,11 @@ export class BrowserService {
       tab.loading = false;
       this.scheduleTabs(chat);
     });
-    // Playwright's dialog event has no frame, and it can arrive before or after this one.
     cdp.on("Page.javascriptDialogOpening", ({ url }) => {
       tab.dialogOrigin = originOf(url);
       tab.dialogOpened.resolve();
       if (tab.dialog) this.scheduleTabs(chat);
     });
-    // A navigation can close a dialog without us answering it.
     cdp.on("Page.javascriptDialogClosed", () => {
       tab.dialogOrigin = null;
       tab.dialogOpened.resolve();
@@ -719,7 +694,6 @@ export class BrowserService {
     return current;
   }
 
-  // ---- agent calls ----
 
   private async call(
     chat: ChatState,
@@ -807,7 +781,6 @@ export class BrowserService {
         const tab = this.resolveTab(chat, params);
         const accept = optBoolean(params, "accept");
         if (accept === undefined) throw invalid("accept is required.");
-        // Resolved outside the queue so it can unblock an action waiting on the dialog.
         if (tab.control.controller !== null)
           throw new OperationError("human_control", HUMAN_CONTROL_MESSAGE);
         this.setCurrent(chat, tab);
@@ -839,7 +812,6 @@ export class BrowserService {
           this.navigate(tab, { url }, "domcontentloaded", remainingMs(deadlineMs)),
         );
       } catch (cause) {
-        // A failed open returns no tab; the download case keeps it so the file saves.
         if (!(cause instanceof DownloadStarted))
           this.closeTab(tab);
         throw cause;
@@ -899,7 +871,6 @@ export class BrowserService {
           : target.history === "forward"
             ? tab.page.goForward(options)
             : tab.page.reload(options);
-    // Once the target commits, a stalled subresource only delays readiness; report the loading tab.
     const ready = () =>
       tab.page.waitForLoadState(readiness, { timeout: remaining() }).catch((cause: unknown) => {
         if (!isTimeout(cause)) throw cause;
@@ -913,7 +884,6 @@ export class BrowserService {
   private trackViewerNavigation(tab: Tab, viewer: Viewer, navigation: Promise<unknown>, url?: string) {
     tab.control.trackUntilHandoff(
       navigation.catch((cause: unknown) => {
-        // A newer navigation reports for itself.
         if (tab.closing || /interrupted by another navigation|ERR_ABORTED/.test(String(cause))) return;
         const error = this.navigationError(url ?? tab.page.url(), cause, VIEWER_NAVIGATION_OPTIONS.timeout);
         this.send(viewer, { type: "error", message: error.message });
@@ -943,7 +913,6 @@ export class BrowserService {
   ): Promise<string | undefined> {
     const action = optString(params, "action");
     const target = targetOf(params);
-    // Time spent queued behind other work on this tab counts against the deadline.
     const timeoutMs = remainingMs(deadlineMs);
     const pointer = this.pointerFor(tab);
     switch (action) {
@@ -1076,9 +1045,7 @@ export class BrowserService {
     });
   }
 
-  // ---- downloads and file chooser ----
 
-  // A restarted service starts the budget from the downloads that the chat session restored.
   private savedDownloads(chat: string) {
     const dir = NodePath.join(chatDir(this.sessionsRoot, chat), "downloads");
     let names: Array<string> = [];
@@ -1159,8 +1126,6 @@ export class BrowserService {
     }
   }
 
-  // Not isConnected: upload helpers often click an input never added to the page. The handle's
-  // context is destroyed with its document, so a replaced document rejects.
   private isFileChooserCurrent(chooser: FileChooser) {
     return chooser
       .element()
@@ -1233,7 +1198,6 @@ export class BrowserService {
     if (tab.fileChooser === open) this.closeFileChooser(tab);
   }
 
-  // ---- viewers ----
 
   private send(viewer: Viewer, event: ViewerEvent) {
     this.write(viewer, encodeJson(event));
@@ -1289,7 +1253,6 @@ export class BrowserService {
     };
     chat.viewers.add(viewer);
     this.log("viewer_attached", { chat: chat.id, viewer: viewer.id });
-    // No current tab (for example only tabs a viewer opened): the newest one.
     const initial =
       (chat.current === null ? undefined : chat.tabs.get(chat.current)) ??
       [...chat.tabs.values()].at(-1);
@@ -1366,7 +1329,6 @@ export class BrowserService {
       this.write(viewer, encodeFrame(KIND_JPEG, frame.data));
       return;
     }
-    // Never sent, but Chromium still waits for its ack.
     viewer.pending?.ack();
     viewer.pending = frame;
   }
@@ -1403,7 +1365,6 @@ export class BrowserService {
       if (cast.framesInFlight > 0) cast.mayHaveDropped = true;
       cast.framesInFlight += 1;
       const arrivedAt = Date.now();
-      // Chromium may drop the final frame during a burst; send a still when it settles.
       if (cast.settleTimer !== null) clearTimeout(cast.settleTimer);
       cast.settleTimer = setTimeout(() => {
         cast.settleTimer = null;
@@ -1423,7 +1384,6 @@ export class BrowserService {
       });
     });
     await this.startScreencast(cast);
-    // An idle page does not repaint for a new screencast, so the viewer starts from a still.
     if (!cast.started) void this.pushStill(viewer, cast);
   }
 
@@ -1572,7 +1532,6 @@ export class BrowserService {
         const open = tab.fileChooser;
         const paths = optStrings(message, "paths");
         if (paths === undefined) throw invalid("paths must be a list of strings.");
-        // Checked again after the path checks: control can change meanwhile.
         const offered = () =>
           open !== null &&
           tab.fileChooser === open &&
@@ -1611,7 +1570,6 @@ export class BrowserService {
     ) {
       await tab.control.humanLatest(viewer.id, `hover:${modifiersOf(message)}`, message, dispatch);
     } else if (message.type === "wheel") {
-      // A reversal stays separate so scrolling clamped at an edge behaves as if unmerged.
       await tab.control.humanLatest(
         viewer.id,
         `wheel:${num(message.x)}:${num(message.y)}:${modifiersOf(message)}:${Math.sign(num(message.deltaX))}:${Math.sign(num(message.deltaY))}`,

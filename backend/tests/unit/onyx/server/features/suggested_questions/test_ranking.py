@@ -150,7 +150,7 @@ def test_a_person_short_of_shared_questions_asks_for_a_pool_run(
     result = _open(person)
 
     assert chat["pool_requests"] == [(RefreshReason.PERSON_SHORT, person.id)]
-    assert chat["topups"] == []  # the pool run fills private shelves too
+    assert chat["topups"] == []
     assert chat["seen"] == [NOW] and chat["requested"] == [NOW]
     assert [q.id for q in result.questions] == ["q-handbook"]
     assert result.state == SuggestionsState.PREPARING
@@ -177,7 +177,6 @@ def test_no_top_up_when_there_is_nothing_new_to_write_about(
 
     assert chat["topups"] == [] and chat["requested"] == []
     assert result.state == SuggestionsState.NO_DOCUMENTS
-    # The empty check uses the same read-time rules as the pick.
     assert chat["empty_check_censored"] == set()
 
 
@@ -251,7 +250,7 @@ def test_a_failed_request_record_still_returns_the_questions(
 
     result = _open(person)
 
-    assert chat["pool_requests"]  # the run was still asked for
+    assert chat["pool_requests"]
     assert [q.id for q in result.questions] == ["q-handbook"]
 
 

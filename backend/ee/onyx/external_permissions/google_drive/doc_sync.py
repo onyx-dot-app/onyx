@@ -59,7 +59,6 @@ def _domain_group_for_permission(
     if permission.allow_file_discovery is False:
         return None
     if permission.domain != own_domain:
-        # Cross-workspace share (e.g. shared to a partner company's whole domain).
         logger.debug(
             "Domain permission for %s scoped to external domain %s",
             entity_desc,
@@ -76,7 +75,6 @@ def _get_slim_doc_generator(
 ) -> GenerateSlimDocumentOutput:
     resume = checkpointer.resume
     if resume is not None:
-        # Keep the stopped attempt's window so its checkpoint stays valid
         range_start = resume.poll_range_start
         range_end = resume.poll_range_end
         checkpoint = google_drive_connector.validate_checkpoint_json(
@@ -193,14 +191,6 @@ def get_external_access_for_raw_gdrive_file(
                 [permissions_list, _get_permissions(admin_email)]
             )
 
-    # For externally-owned files, the Drive API may return no permissions
-    # and permissions.list may return 403. In this case, fall back to
-    # granting access to the user who found the file in their drive.
-    # Note, even if other users also have access to this file,
-    # they will not be granted access in Onyx.
-    # We check permissions_list (the final result after all fetch attempts)
-    # rather than the raw fields, because permission_ids may be present
-    # but the actual fetch can still return empty due to a 403.
     if not permissions_list:
         logger.info(
             "No permission info available for file %s "
@@ -222,15 +212,6 @@ def get_external_access_for_raw_gdrive_file(
     public = False
 
     for permission in permissions_list:
-        # if the permission is inherited, do not add it directly to the file
-        # instead, add the folder ID as a group that has access to the file
-        # we will then handle mapping that folder to the list of Onyx users
-        # in the group sync job
-        # NOTE: this doesn't handle the case where a folder initially has no
-        # permissioning, but then later that folder is shared with a user or group.
-        # We could fetch all ancestors of the file to get the list of folders that
-        # might affect the permissions of the file, but this will get replaced with
-        # an audit-log based approach in the future so not doing it now.
         if permission.inherited_from:
             folder_ids_to_inherit_permissions_from.add(permission.inherited_from)
 
@@ -238,18 +219,12 @@ def get_external_access_for_raw_gdrive_file(
             if permission.email_address:
                 user_emails.add(permission.email_address)
             else:
-                # Expected per-doc condition when a Drive permission is
-                # attached to an account without a surfaced email (service
-                # accounts, deleted users, external share links). We just
-                # skip the permission — warn instead of error so the doc_id
-                # in the message doesn't explode Sentry fingerprinting.
                 logger.warning(
                     "Permission is type `user` but no email address is provided for document %s\n %s",
                     doc_id,
                     permission,
                 )
         elif permission.type == PermissionType.GROUP:
-            # groups are represented as email addresses within Drive
             if permission.email_address:
                 group_emails.add(permission.email_address)
             else:
@@ -316,7 +291,6 @@ def get_external_access_for_folder(
             is_public=False,
         )
 
-    # Get permission IDs from folder metadata
     permission_ids = folder.get("permissionIds") or []
     if not permission_ids:
         logger.debug("No permissionIds found for folder %s", folder_id)
@@ -350,7 +324,6 @@ def get_external_access_for_folder(
             [permissions_list, _get_permissions(admin_email)]
         )
     if not permissions_list:
-        # An unread ACL is never written as no access.
         logger.warning("Could not read the permissions of folder %s", folder_id)
         return None
 
@@ -366,7 +339,6 @@ def get_external_access_for_folder(
             else:
                 logger.warning("User permission without email for folder %s", folder_id)
         elif permission.type == PermissionType.GROUP:
-            # Groups are represented as email addresses in Google Drive
             if permission.email_address:
                 group_emails.add(permission.email_address)
             else:
@@ -380,8 +352,6 @@ def get_external_access_for_folder(
             if domain_group:
                 domain_groups.add(domain_group)
         elif permission.type == PermissionType.ANYONE:
-            # Only public if discoverable (allowFileDiscovery is not False)
-            # If allowFileDiscovery is False, it's "link only" access
             is_public = permission.allow_file_discovery is not False
 
     group_ids: set[str] = group_emails | domain_groups
@@ -405,7 +375,6 @@ def build_perm_sync_connector(
     )
     # The slim listing must admit the image files that indexing admitted.
     connector.set_allow_images(get_image_extraction_and_analysis_enabled())
-    # Permission sync spends the indexing budget of the credential.
     limiter = build_source_api_limiter(
         DocumentSource.GOOGLE_DRIVE, cc_pair.credential_id, should_stop
     )
@@ -445,7 +414,6 @@ def gdrive_doc_sync(
 
                 callback.progress("gdrive_doc_sync", 1)
             if isinstance(slim_doc, HierarchyNode):
-                # Yield hierarchy node permissions to be processed in outer layer
                 if slim_doc.external_access:
                     yield NodeExternalAccess(
                         external_access=slim_doc.external_access,

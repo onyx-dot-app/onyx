@@ -7,8 +7,6 @@ from onyx.db.enums import ExternalAppType
 from onyx.external_apps.providers.registry import PROVIDERS
 from onyx.integrations.models import Preset
 
-# The redirect URI admins registered with each service before the integration
-# tables. Keep it, so no OAuth app needs a new registration.
 PRESET_OAUTH_REDIRECT_URI = f"{WEB_DOMAIN}/craft/v1/apps/oauth/callback"
 
 

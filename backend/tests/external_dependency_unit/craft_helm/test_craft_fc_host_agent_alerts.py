@@ -76,7 +76,6 @@ def _dashboard(extra_args: list[str]) -> dict[str, Any] | None:
 
 def test_rules_off_by_default() -> None:
     assert _rules(_METRICS_ON) == []
-    # The rules need the agent metrics and the Firecracker runtime.
     assert _rules([*_FIRECRACKER, *_RULES_ON]) == []
     assert _rules(_RULES_ON) == []
 
@@ -162,8 +161,6 @@ def test_rules_keep_zero_thresholds() -> None:
 
 
 def test_template_unusable_sees_a_failed_root_drive_build() -> None:
-    # A failed start-up build refuses no Create (placement skips the node),
-    # so only template_ready shows it.
     expr = _by_alert(_rules([*_METRICS_ON, *_RULES_ON]))["CraftFcTemplateUnusable"][
         "expr"
     ]
@@ -174,8 +171,6 @@ def test_template_unusable_sees_a_failed_root_drive_build() -> None:
 
 
 def test_node_reports_stale_sees_rejected_reports() -> None:
-    # The agent answers scrapes, so only the report timestamp shows that the
-    # api_server rejects its reports.
     selector = f'job="{_JOB}", namespace="{_AGENT_NS}"'
     stale = _by_alert(_rules([*_METRICS_ON, *_RULES_ON]))["CraftFcNodeReportsStale"]
     assert " ".join(stale["expr"].split()) == (
@@ -200,14 +195,11 @@ def test_node_reports_stale_sees_rejected_reports() -> None:
 
 def test_relay_ratio_counts_each_connection_once() -> None:
     expr = _by_alert(_rules([*_METRICS_ON, *_RULES_ON]))["CraftFcRelayErrors"]["expr"]
-    # An accepted connection whose proxy dial fails is also upstream_failed.
     denominator = expr.split("/ sum by", 1)[1].split("\n", 1)[0]
     assert 'result=~"accepted|over_cap"' in denominator
 
 
 def test_rules_count_the_first_event_of_a_new_series() -> None:
-    # A labeled counter series starts at 1, and increase() does not count
-    # that event: every increase() also takes the series that are new.
     for rule in _rules([*_METRICS_ON, *_RULES_ON]):
         expr = rule["expr"]
         assert expr.count("increase(") == expr.count(" unless "), rule["alert"]
@@ -236,7 +228,6 @@ def test_dashboard_renders_and_uses_only_agent_metrics() -> None:
     assert exprs
     used = _used_metric_names(" ".join(exprs))
     assert used <= _agent_metric_names()
-    # Every agent query is per node.
     for expr in exprs:
         if "craft_fc_host_agent_" in expr:
             assert 'node=~"$node"' in expr
@@ -260,7 +251,6 @@ def test_dashboard_names_every_create_result() -> None:
 
 
 def test_dashboard_job_is_the_agent_service_name() -> None:
-    # A long name is truncated with a hash, so no suffix match works.
     long_name = "x" * 60
     dashboard = _dashboard(
         [*_METRICS_ON, *_DASHBOARDS_ON, "--set-string", f"fullnameOverride={long_name}"]
@@ -283,7 +273,6 @@ def test_metrics_job_overrides_rules_and_dashboard() -> None:
     custom = ["--set-string", "craft.hostAgent.metrics.job=my-scrape"]
     rules = _by_alert(_rules([*_METRICS_ON, *_RULES_ON, *custom]))
     assert 'job="my-scrape"' in rules["CraftFcHostAgentDown"]["expr"]
-    # kube-state-metrics names the DaemonSet, not the scrape job.
     assert f'daemonset="{_JOB}"' in rules["CraftFcHostAgentPodsMissing"]["expr"]
     dashboard = _dashboard([*_METRICS_ON, *_DASHBOARDS_ON, *custom])
     assert dashboard is not None

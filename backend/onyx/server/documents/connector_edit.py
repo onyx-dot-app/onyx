@@ -146,8 +146,6 @@ def _authorize_proposed_state(
         noop_return_value={},
     )(db_session, current.cc_pair_id)
     manage_group_ids = list(manage_roles)
-    # As at creation: a groupless perm-synced pair mirrors the source's ACLs,
-    # so there is no reach for a group to bound.
     if proposed.access_type.is_perm_synced() and not manage_group_ids:
         return
     # Both states must be non-public, so a scoped manager can neither publish
@@ -194,8 +192,6 @@ def _proposed_state(
         name=proposal.name,
         refresh_freq=proposal.refresh_freq,
         prune_freq=proposal.prune_freq,
-        # Omitted keeps the schedule (an older client); an explicit null
-        # clears it.
         check_freq=(
             proposal.check_freq
             if "check_freq" in proposal.model_fields_set
@@ -212,8 +208,6 @@ def _kick_off_applied_edit(
     a stopped attempt sees its cancel request."""
     try:
         revoke_restarted_attempt_tasks(client_app, restarted_task_ids)
-        # Lets the work-gated beats see the pair at once (indexing, and the
-        # perm sync of a pair that entered sync).
         maybe_mark_tenant_active(tenant_id, caller="connector_edit")
         client_app.send_task(
             OnyxCeleryTask.CHECK_FOR_INDEXING,
@@ -299,7 +293,6 @@ def apply_cc_pair_edit(
         user=user,
     )
 
-    # The edit is committed: audit it before the calls below, which can fail.
     emit_audit_event(
         AuditAction.CC_PAIR_UPDATE,
         AuditOutcome.SUCCESS,

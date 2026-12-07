@@ -9,10 +9,6 @@ import { ContentAction, Section } from "@opal/layouts";
 import MemoriesModal from "@/refresh-components/modals/MemoriesModal";
 import { useCreateModal } from "@opal/components";
 
-// =============================================================================
-// MemoryTagWithTooltip
-// =============================================================================
-
 interface MemoryTagWithTooltipProps {
   memoryText: string | null;
   memoryOperation: "add" | "update" | null;

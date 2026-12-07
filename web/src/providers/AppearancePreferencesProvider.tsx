@@ -59,8 +59,6 @@ export function AppearancePreferencesProvider({
     return () => toast.setPersistentByDefault(false);
   }, [persistentToasts]);
 
-  // Motion components read this when they mount, so before /me loads it
-  // comes from the attribute the server rendered from the saved preference.
   const reducedMotion = preferences
     ? motion === "reduced"
     : typeof document !== "undefined" &&

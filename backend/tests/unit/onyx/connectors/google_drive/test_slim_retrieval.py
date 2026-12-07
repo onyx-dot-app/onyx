@@ -97,7 +97,6 @@ class TestBuildSlimDocumentPermissions:
         assert access_kwargs["file"] == file
         assert access_kwargs["company_domain"] == "example.com"
         assert access_kwargs["ops"] is ops
-        # Read as the owner, then as the retriever, then as the admin.
         assert access_kwargs["retriever_email"] == _EXTERNAL_OWNER_EMAIL
         assert access_kwargs["fallback_retriever_email"] == _RETRIEVER_EMAIL
         assert access_kwargs["admin_email"] == _ADMIN_EMAIL
@@ -171,7 +170,7 @@ class TestRetrieveAllSlimDocs:
             ) as mock_extract:
                 list(connector.retrieve_all_slim_docs())
 
-        mock_extract.assert_not_called()  # loop exits immediately since the listing is done
+        mock_extract.assert_not_called()
 
     def test_calls_extract_with_include_permissions_false_non_done_checkpoint(
         self,
@@ -183,7 +182,6 @@ class TestRetrieveAllSlimDocs:
             parent_hierarchy_raw_node_id=None,
             doc_created_at=None,
         )
-        # The checkpoint starts with no listing, and _extract finishes one
         with patch.object(connector, "build_dummy_checkpoint") as mock_build:
             start_checkpoint = GoogleDriveCheckpoint(
                 retrieved_drive_file_ids=set(),

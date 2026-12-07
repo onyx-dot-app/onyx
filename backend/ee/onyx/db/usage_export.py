@@ -25,7 +25,6 @@ from onyx.file_store.file_store import get_default_file_store
 from shared_configs.contextvars import get_current_tenant_id
 
 
-# Gets skeletons of all messages in the given range
 def get_empty_chat_messages_entries__paginated(
     db_session: Session,
     period: tuple[datetime, datetime],
@@ -51,10 +50,6 @@ def get_empty_chat_messages_entries__paginated(
     for chat_session in chat_sessions:
         flow_type = FlowType.SLACK if chat_session.onyxbot_flow else FlowType.CHAT
 
-        # Group assistant messages by their parent (user) message id. A user
-        # message can have multiple assistant children in multi-model branches
-        # (e.g. "compare models") — we emit one row per branch so every model
-        # invocation is represented in the report.
         assistant_children_by_parent: dict[int, list[ChatMessage]] = {}
         for message in chat_session.messages:
             if (
@@ -66,14 +61,11 @@ def get_empty_chat_messages_entries__paginated(
                 ).append(message)
 
         for message in chat_session.messages:
-            # Only count user messages
             if message.message_type != MessageType.USER:
                 continue
 
-            # Get user email
             user_email = chat_session.user.email if chat_session.user else None
 
-            # Get assistant name (from session persona, or alternate if specified)
             assistant_name = None
             if chat_session.persona:
                 assistant_name = chat_session.persona.name
@@ -82,10 +74,6 @@ def get_empty_chat_messages_entries__paginated(
                 assistant_children_by_parent.get(message.id, []),
                 key=lambda c: c.id,
             )
-            # Emit one row per assistant child so multi-model branches each
-            # contribute their own model. If there is no assistant reply
-            # (orphan / errored / still streaming), still emit a row with
-            # llm_model=None so the user prompt is not dropped.
             paired_assistants: list[ChatMessage | None] = (
                 list(children) if children else [None]
             )
@@ -122,7 +110,6 @@ def get_all_empty_chat_message_entries(
     """period is the range of time over which to fetch messages."""
     initial_time: Optional[datetime] = period[0]
     while True:
-        # iterate from oldest to newest
         time_created, message_skeletons = get_empty_chat_messages_entries__paginated(
             db_session,
             period,
@@ -134,7 +121,6 @@ def get_all_empty_chat_message_entries(
 
         yield message_skeletons
 
-        # Update initial_time for the next iteration
         initial_time = time_created
 
 
@@ -153,7 +139,6 @@ def usage_report_id_in_use(db_session: Session, report_id: uuid.UUID) -> bool:
 
 
 def get_all_usage_reports(db_session: Session) -> list[UsageReportMetadata]:
-    # Get the user emails
     usage_reports = db_session.query(UsageReport).all()
     user_ids = {r.requestor_user_id for r in usage_reports if r.requestor_user_id}
     user_emails = {
@@ -199,7 +184,6 @@ def get_usage_report_data(
     ):
         raise ValueError(f"Usage report {report_display_name} not found")
 
-    # usage report may be very large, so don't load it all into memory
     return file_store.read_file(
         file_id=report_display_name, mode="b", use_tempfile=True
     )

@@ -158,7 +158,7 @@ def test_document_set_filter_blocks_unauthorized_names(
     restricted_group = UserGroupManager.create(
         user_performing_action=admin_user,
         name="restricted_doc_set_group",
-        user_ids=[],  # basic_user is NOT in this group
+        user_ids=[],
     )
     restricted_doc_set = DocumentSetManager.create(
         user_performing_action=admin_user,

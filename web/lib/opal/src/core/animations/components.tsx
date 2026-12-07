@@ -6,10 +6,6 @@ import { cn } from "@opal/utils";
 import type { WithoutStyles, ExtremaSizeVariants } from "@opal/types";
 import { widthVariants, heightVariants } from "@opal/shared";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 type HoverableInteraction = "rest" | "hover";
 
 interface HoverableRootProps extends WithoutStyles<
@@ -64,10 +60,6 @@ interface HoverableItemProps extends WithoutStyles<
   ref?: React.Ref<HTMLDivElement>;
 }
 
-// ---------------------------------------------------------------------------
-// HoverableRoot
-// ---------------------------------------------------------------------------
-
 /**
  * Hover-tracking container for a named group.
  *
@@ -108,10 +100,6 @@ function HoverableRoot({
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// HoverableItem
-// ---------------------------------------------------------------------------
 
 /**
  * An element whose visibility is controlled by hover state.
@@ -180,10 +168,6 @@ function HoverableItem({
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Compound export
-// ---------------------------------------------------------------------------
 
 /**
  * Hoverable compound component for hover-to-reveal patterns.

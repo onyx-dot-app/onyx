@@ -68,7 +68,6 @@ def db_session() -> Generator[Session, None, None]:
         )
 
     cast(Table, UserUsage.__table__).create(bind=engine)
-    # Minimal `user` table: the export JOIN only touches id + email.
     with engine.begin() as conn:
         conn.execute(
             text('CREATE TABLE "user" (id CHAR(36) PRIMARY KEY, email VARCHAR)')
@@ -99,8 +98,8 @@ def _make_app(db_session: Session, user: _StubUser) -> FastAPI:
     return app
 
 
-_W1 = datetime.datetime(2026, 6, 1, tzinfo=datetime.timezone.utc)  # Monday
-_W2 = datetime.datetime(2026, 6, 8, tzinfo=datetime.timezone.utc)  # next Monday
+_W1 = datetime.datetime(2026, 6, 1, tzinfo=datetime.timezone.utc)
+_W2 = datetime.datetime(2026, 6, 8, tzinfo=datetime.timezone.utc)
 
 
 def _seed_usage(
@@ -322,7 +321,6 @@ class TestGetUsageExportHelper:
 
     def test_date_range_bounds_half_open(self, db_session: Session) -> None:
         _seed_two_users(db_session)
-        # [W1, W2) excludes everything in W2.
         rows = get_usage_export(db_session, start=_W1, end=_W2)
         days = {r.day for r in rows}
         assert days == {"2026-06-01"}
@@ -338,7 +336,6 @@ class TestExportEndpoint:
 
         start = datetime.date.fromisoformat(body["start"])
         end = datetime.date.fromisoformat(body["end"])
-        # Inclusive endpoints differ by 29 days when the range has 30 dates.
         assert (end - start).days == 29
 
     def test_nested_per_user_with_totals(self, db_session: Session) -> None:
@@ -357,9 +354,8 @@ class TestExportEndpoint:
 
         alice = users["alice@example.com"]
         assert len(alice["records"]) == 3
-        # Totals roll up all of alice's records.
-        assert alice["totals"]["input_tokens"] == 600  # 100 + 200 + 300
-        assert alice["totals"]["output_tokens"] == 180  # 50 + 60 + 70
+        assert alice["totals"]["input_tokens"] == 600
+        assert alice["totals"]["output_tokens"] == 180
         assert alice["totals"]["cache_read_tokens"] == 5
         assert alice["totals"]["cache_creation_tokens"] == 7
         assert alice["totals"]["cost_cents"] == pytest.approx(6.0)
@@ -395,7 +391,6 @@ class TestExportEndpoint:
         )
         db_session.commit()
         client = TestClient(_make_app(db_session, _ADMIN))
-        # end=2026-06-07 -> half-open through 06-08 00:00, so W2 (06-08) excluded.
         body = client.get(
             "/admin/usage/export", params={"start": "2026-06-01", "end": "2026-06-07"}
         ).json()

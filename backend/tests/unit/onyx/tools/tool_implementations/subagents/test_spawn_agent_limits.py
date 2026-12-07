@@ -14,7 +14,6 @@ from onyx.tools.tool_implementations.subagents.subagent_tools import (
     SpawnAgentTool,
 )
 
-# Each character takes two bytes, so the text is under the limit in characters.
 _LONG_NAME = "é" * (MAX_AGENT_NAME_BYTES // 2 + 1)
 _LONG_TASK = "é" * (MAX_PENDING_MESSAGE_BYTES // 2 + 1)
 

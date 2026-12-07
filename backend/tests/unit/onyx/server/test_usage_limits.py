@@ -43,7 +43,6 @@ from onyx.server.usage_limits import (
 _TENANT = "tenant_test"
 
 
-# Cloud limits these. Image generations are limited on the playground only.
 _CLOUD_TYPES = {
     UsageType.LLM_COST,
     UsageType.CHUNKS_INDEXED,
@@ -117,9 +116,7 @@ class TestGetLimitForUsageType:
             "fetch_versioned_implementation",
             return_value=lambda _tenant_id: overrides,
         ):
-            # Trial field set: the override is the new total, not an addition.
             assert get_limit_for_usage_type(UsageType.LLM_COST, True, _TENANT) == 5000
-            # Paid field unset: the paid policy still applies.
             assert (
                 get_limit_for_usage_type(UsageType.LLM_COST, False, _TENANT)
                 == CLOUD_PAID.allowances[UsageType.LLM_COST].limit
@@ -358,7 +355,6 @@ class TestIsOnyxManagedProvider:
         [
             (False, "openai", "onyx-key", None, True),
             (False, "openai", "customer-key", None, False),
-            # Onyx's Vertex service account counts on the playground only.
             (True, _VERTEX, None, {"vertex_credentials": _ONYX_SERVICE_ACCOUNT}, True),
             (
                 False,
@@ -367,8 +363,6 @@ class TestIsOnyxManagedProvider:
                 {"vertex_credentials": _ONYX_SERVICE_ACCOUNT},
                 False,
             ),
-            # The tenant's own service account, or another provider carrying
-            # the same string, is not Onyx's Vertex.
             (
                 True,
                 _VERTEX,
@@ -461,7 +455,7 @@ class TestCheckLlmCostLimitForProvider:
             )
 
 
-_START = datetime(2026, 11, 25, 14, 7, tzinfo=timezone.utc)  # a Wednesday afternoon
+_START = datetime(2026, 11, 25, 14, 7, tzinfo=timezone.utc)
 
 
 @pytest.fixture(autouse=True)
@@ -932,7 +926,6 @@ class TestPlaygroundRefusals:
             key
             == f"usage_limit_entered:{UsageType.IMAGE_GENERATIONS.value}:{_USER}:trial"
         )
-        # A whole-trial limit never resets, so the key outlives the trial.
         assert cache.set_if_absent.call_args.kwargs["ex"] == 30 * 24 * 3600
 
     def test_a_cache_outage_keeps_the_refusal(
@@ -1219,7 +1212,6 @@ class TestPlaygroundCap:
             ),
         ):
             assert usage_limits.playground_cap(UsageType.CONNECTORS, "t") is None
-        # A type the playground does not cap.
         with (
             patch.object(usage_limits, "IS_PLAYGROUND", True),
             patch.object(usage_limits, "USAGE_LIMITS_ENABLED", True),

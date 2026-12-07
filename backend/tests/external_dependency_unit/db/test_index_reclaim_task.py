@@ -332,7 +332,7 @@ def test_deleting_refuses_to_delete_the_live_index(
 
         assert deleted == []
         assert ss.reclaim_status != IndexReclaimStatus.RECLAIMED
-        assert ss.reclaim_attempts == 1  # recorded as a failure, not a silent skip
+        assert ss.reclaim_attempts == 1
     finally:
         _delete_settings(db_session, ss)
 
@@ -365,7 +365,6 @@ def test_deleting_single_tenant_end_to_end_drops_real_index(
     monkeypatch.setattr(reclaim_tasks, "MULTI_TENANT", False)
     index_name = f"test_reclaim_e2e_{uuid4().hex[:8]}"
     client = OpenSearchIndexClient(index_name=index_name)
-    # Single-tenant reclaim drops the whole index, so it needs no mappings or documents.
     client._client.indices.create(index=index_name)
     ss = _make_past_settings(
         db_session, IndexReclaimStatus.DELETING, index_name=index_name
@@ -406,21 +405,15 @@ def test_reverted_future_reclaim_gates_on_port_then_drops_index_and_unblocks_ret
     ss = _make_past_settings(
         db_session, IndexReclaimStatus.DELETING, index_name=index_name
     )
-    # An active (IN_PROGRESS) attempt stands in for a port that could still be writing —
-    # the gate keys on active status, so this is what makes the reclaim defer below.
     attempt = create_port_attempt(db_session, cc_pair.id, ss.id)
     mark_port_in_progress(db_session, attempt.id)
     try:
-        # An active attempt defers the delete: index survives, row stays DELETING, and the
-        # guard still blocks a same-name retry.
         reclaim_tasks.run_old_index_reclaim(db_session, MagicMock(), "tenant", ss)
         db_session.refresh(ss)
         assert ss.reclaim_status == IndexReclaimStatus.DELETING
         assert client.index_exists() is True
         assert find_unreclaimed_past_by_index_name(db_session, index_name)
 
-        # The port acks the cancel -> terminal. Now the reclaim drops the real index,
-        # marks RECLAIMED, and the guard clears (retry unblocked).
         mark_port_terminal(db_session, attempt.id, PortAttemptStatus.CANCELED)
         reclaim_tasks.run_old_index_reclaim(db_session, MagicMock(), "tenant", ss)
         db_session.refresh(ss)

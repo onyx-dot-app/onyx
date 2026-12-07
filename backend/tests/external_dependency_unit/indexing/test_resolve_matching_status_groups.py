@@ -27,7 +27,6 @@ from tests.external_dependency_unit.indexing.test_cc_pair_errors_resolve_route i
     pairs,  # noqa: F401
 )
 
-# The pair feed lists perm sync kinds, which come from EE-only helpers.
 pytestmark = pytest.mark.usefixtures("enable_ee")
 
 _Pairs = tuple[ConnectorCredentialPair, ConnectorCredentialPair]
@@ -92,7 +91,6 @@ def test_fleet_resolve_all_on_running_resolves_running_runs_only(
     failed_error = _error(db_session, failed, "failed-doc")
     cc_pair_ids = [pair.id, other.id]
 
-    # Every level, so the Failures level's run is in scope until the groups narrow it.
     count = get_resolvable_indexing_runs_count(
         level=None,
         q=None,

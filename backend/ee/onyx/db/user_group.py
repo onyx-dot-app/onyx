@@ -521,8 +521,6 @@ def fetch_user_groups_for_documents(
             ),
         )
         .where(DocumentByConnectorCredentialPair.id.in_(document_ids))
-        # don't include CC pairs that are being deleted
-        # NOTE: CC pairs can never go from DELETING to any other state -> it's safe to ignore them
         .where(ConnectorCredentialPair.status != ConnectorCredentialPairStatus.DELETING)
         .group_by(DocumentByConnectorCredentialPair.id)
     )
@@ -532,8 +530,6 @@ def fetch_user_groups_for_documents(
 
 def _check_user_group_is_modifiable(user_group: UserGroup) -> None:
     if not user_group.is_up_to_date:
-        # OnyxError, not ValueError: the routes map ValueError to NOT_FOUND, so a
-        # syncing group used to be indistinguishable from a deleted one.
         raise OnyxError(
             OnyxErrorCode.RESOURCE_SYNCING,
             "Specified user group is currently syncing. Wait until the current "
@@ -605,9 +601,8 @@ def insert_user_group(db_session: Session, user_group: UserGroupCreate) -> UserG
         is_up_to_date=DISABLE_VECTOR_DB,
     )
     db_session.add(db_user_group)
-    db_session.flush()  # give the group an ID
+    db_session.flush()
 
-    # Every group gets the "basic" permission by default
     db_session.add(
         PermissionGrant(
             group_id=db_user_group.id,
@@ -675,8 +670,6 @@ def add_users_to_user_group(
     user_group_id: int,
     user_ids: list[UUID],
 ) -> UserGroup:
-    # Gate before any read of the group's data so a non-manager can't confirm a
-    # group exists, even on the early-return path below.
     assert_manages_group(user, db_session, group_id=user_group_id)
 
     lock_group_membership(db_session)
@@ -693,7 +686,6 @@ def add_users_to_user_group(
         )
 
     _check_user_group_is_modifiable(db_user_group)
-    # gate here too: the no-op early return below skips update_user_group's copy
     _assert_default_group_update_allowed(user, db_user_group, attaching_cc_pairs=False)
 
     current_user_ids = [user.id for user in db_user_group.users]
@@ -738,7 +730,6 @@ def _assert_no_privilege_amplification(
             )
         )
     )
-    # seeded into every group, so requiring it would block group-less actors
     group_permissions.discard(Permission.BASIC_ACCESS)
     excess = group_permissions - get_effective_permissions(user)
     if excess:
@@ -830,9 +821,6 @@ def assert_cc_pairs_attachable_to_group(
                 OnyxErrorCode.INVALID_INPUT,
                 f"Connector credential pair '{cc_pair_id}' not found.",
             )
-        # A groupless cc_pair has no current group for within_scope to judge, so it
-        # would pass on the requested group alone. Only its creator may attach it —
-        # the same fallback that makes it manageable at all (_manage_access_clause).
         if not current_groups_by_cc_pair[cc_pair_id] and cc_pair.creator_id != user.id:
             raise OnyxError(
                 OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
@@ -893,12 +881,8 @@ def update_user_group(
     That will be processed by check_for_vespa_sync_task and trigger
     a long running background sync to the document index.
     """
-    # Gate before any read so a non-manager can't confirm the group exists; the
-    # cc_pair scope check below needs the group row and runs after.
     assert_manages_group(user, db_session, group_id=user_group_id)
 
-    # Locked before the reads below, adds included: an add that lands after a
-    # deletion's roster snapshot is wiped by its cleanup without being checked.
     lock_group_membership(db_session)
 
     stmt = select(UserGroup).where(UserGroup.id == user_group_id)
@@ -921,7 +905,6 @@ def update_user_group(
         db_user_group,
         attaching_cc_pairs=bool(added_cc_pair_ids),
     )
-    # A newly attached pair gets EDITOR.
     assert_cc_pairs_attachable_to_group(
         db_session,
         user,
@@ -936,7 +919,6 @@ def update_user_group(
     removed_user_ids = list(current_user_ids - updated_user_ids)
 
     _assert_no_privilege_amplification(db_session, user, user_group_id, added_user_ids)
-    # Runs before the manager guard below so the admin-specific message wins.
     assert_admin_access_survives_removal(
         db_session, user, user_group_id, removed_user_ids
     )
@@ -944,9 +926,6 @@ def update_user_group(
         db_session, user_group_id, removed_user_ids
     )
 
-    # Removing yourself drops the membership row carrying is_manager, and
-    # effective_permissions is derived from group grants — so leaving can revoke the very
-    # authority that admitted you. Allowed only when a grant survives the removal.
     if user.id in removed_user_ids and not _retains_group_admin_without(
         user, user_group_id, db_session
     ):
@@ -983,8 +962,6 @@ def update_user_group(
 
     cc_pairs_updated = current_cc_pair_ids != requested_cc_pair_ids
     if cc_pairs_updated:
-        # Read before the rows are marked outdated. Kept pairs keep their role;
-        # newly attached pairs get EDITOR, today's full scoped-manager power.
         current_roles = {
             relationship.cc_pair_id: relationship.role
             for relationship in db_user_group.cc_pair_relationships
@@ -1011,7 +988,6 @@ def update_user_group(
     if cc_pairs_updated and not DISABLE_VECTOR_DB:
         db_user_group.is_up_to_date = False
 
-    # update "time_updated" to now
     db_user_group.time_last_modified_by_user = func.now()
 
     recompute_user_permissions__no_commit(
@@ -1023,8 +999,6 @@ def update_user_group(
     group_name = db_user_group.name
     group_is_default = db_user_group.is_default
 
-    # Core writes above leave the loaded ORM collections stale, and sessions run
-    # expire_on_commit=False — without this the caller serializes pre-update membership.
     db_session.expire(db_user_group)
 
     if added_user_ids or removed_user_ids:
@@ -1065,7 +1039,6 @@ def set_user_group_data_access_cc_pairs(
         db_session, user_group_id
     )
     added_cc_pair_ids = cc_pair_ids - current_cc_pair_ids
-    # Like the pair-side setter, the caller changes only what they can manage.
     removed_cc_pair_ids = get_managed_cc_pair_ids(
         current_cc_pair_ids - cc_pair_ids, db_session, user, CCPairAccessLevel.EDIT
     )
@@ -1126,8 +1099,6 @@ def set_group_manager__no_commit(
     if edge is None:
         raise ValueError(f"User '{user_id}' is not a member of group '{group_id}'")
     edge.is_manager = is_manager
-    # Refresh the affected user's cached is_group_manager flag; a pure manager flip
-    # (no membership change) otherwise leaves the route-gate flag stale.
     recompute_user_permissions__no_commit([user_id], db_session)
 
 
@@ -1146,10 +1117,6 @@ def rename_user_group(
     db_user_group.name = new_name
     db_user_group.time_last_modified_by_user = func.now()
 
-    # Documents in the index carry the group name, so re-sync them. The group's
-    # cc_pair rows stay current: the sync reaches every document of the group's
-    # cc_pairs, and marking the rows outdated would make the sync delete them.
-    # The sync does not reach the group's data-access pairs, so mark those.
     if not DISABLE_VECTOR_DB:
         db_user_group.is_up_to_date = False
         mark_cc_pair_documents_for_sync__no_commit(
@@ -1167,7 +1134,6 @@ def assert_group_membership_survives_deletion(
     """Deletion drops every membership, so the strand rule covers the whole roster.
     Guards the route, not prepare_user_group_for_deletion — the sync task re-runs
     that one, and raising there would wedge a scheduled deletion."""
-    # Locked first: cleanup deletes every membership, including ones added after this read.
     lock_group_membership(db_session)
 
     member_ids: list[UUID] = [
@@ -1190,7 +1156,6 @@ def prepare_user_group_for_deletion(db_session: Session, user_group_id: int) -> 
 
     _check_user_group_is_modifiable(db_user_group)
 
-    # Collect affected user IDs before cleanup deletes the relationships
     affected_user_ids: list[UUID] = [
         uid
         for uid in db_session.execute(
@@ -1240,8 +1205,6 @@ def prepare_user_group_for_deletion(db_session: Session, user_group_id: int) -> 
         db_session=db_session, user_group_id=user_group_id
     )
 
-    # Recompute permissions for affected users now that their
-    # membership in this group has been removed
     recompute_user_permissions__no_commit(affected_user_ids, db_session)
 
     db_user_group.is_up_to_date = False
@@ -1258,7 +1221,6 @@ def delete_user_group(db_session: Session, user_group: UserGroup) -> None:
 
 
 def mark_user_group_as_synced(db_session: Session, user_group: UserGroup) -> None:
-    # cleanup outdated relationships
     _cleanup_user_group__cc_pair_relationships__no_commit(
         db_session=db_session, user_group_id=user_group.id, outdated_only=True
     )
@@ -1333,14 +1295,11 @@ def set_group_permissions_bulk__no_commit(
         g.permission: g for g in existing_grants
     }
 
-    # Non-toggleable grants (e.g. the SYSTEM basic_access every group gets) are
-    # not managed here — never enabled, never disabled.
     desired_permissions = desired_permissions - NON_TOGGLEABLE_PERMISSIONS
 
     added: list[Permission] = []
     removed: list[Permission] = []
 
-    # Enable desired permissions
     for perm in desired_permissions:
         existing = grant_map.get(perm)
         if existing is not None:
@@ -1360,7 +1319,6 @@ def set_group_permissions_bulk__no_commit(
             )
             added.append(perm)
 
-    # Disable toggleable permissions not in the desired set
     for perm, grant in grant_map.items():
         if (
             perm not in desired_permissions

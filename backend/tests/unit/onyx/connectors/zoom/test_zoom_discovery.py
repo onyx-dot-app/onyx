@@ -46,8 +46,6 @@ from tests.unit.onyx.connectors.zoom.zoom_api_shapes import (
     user,
 )
 
-# Don't use time.time() here. The clock returns more precision than a
-# datetime keeps, so a value that round-trips through one stops comparing equal.
 _START = 0.0
 _END = 2_000_000_000.0
 # An epoch start would split into hundreds of 30-day windows. Tests that are not
@@ -55,8 +53,6 @@ _END = 2_000_000_000.0
 _HOST_START = _END - 20 * 24 * 60 * 60
 _ONE_HOUR = 60 * 60
 
-# A window this narrow excludes any occurrence whose date parsed, so a test using
-# it can only pass through the branch that keeps a start_time Zoom left out.
 _NARROW_WINDOW_SECONDS = 60.0
 
 
@@ -160,8 +156,6 @@ class TestIdAllowlistSource:
 
 class TestIdAllowlistPollWindow:
     def test_zoom_is_asked_for_the_window_including_the_overlap_buffer(self) -> None:
-        # Zoom scopes the listing itself, so the buffer has to reach the API or
-        # the recovery window exists only in the local filter.
         source = IdAllowlistSource(["111"])
         now = time.time()
         poll_start = now - _ONE_HOUR
@@ -231,9 +225,6 @@ class TestIdAllowlistPollWindow:
         assert result.work == []
 
     def test_unparseable_start_time_fails_the_run(self) -> None:
-        # Zoom documents start_time as a date-time, so a value that won't parse
-        # means the contract moved. Skipping it quietly would keep indexing
-        # against a shape we no longer understand.
         source = IdAllowlistSource(["111"])
         now = time.time()
         client = _client_with_occurrences(
@@ -299,8 +290,6 @@ class TestIdAllowlistPaging:
 
         result = source.discover_step(client, _START, _END, None)
 
-        # This page ends exactly on the boundary, so a wrong check here asks
-        # Zoom for one more empty page.
         assert len(result.work) == _MAX_WORK_PER_STEP
         assert result.done is True
         assert result.next_cursor is None
@@ -344,8 +333,6 @@ class TestIdAllowlistPaging:
             )
             for i in range(_MAX_WORK_PER_STEP + 5)
         ]
-        # The meeting runs again between the two steps, and Zoom lists the newest
-        # occurrence first, so the second page arrives in a different order.
         later = [
             ZoomSessionOccurrence(uuid="uuid-9999", start_time="2026-06-01T00:00:00Z")
         ] + base
@@ -364,7 +351,6 @@ class TestIdAllowlistPaging:
             [ZoomSessionOccurrence(uuid="uuid-1", start_time="2026-01-15T10:00:00Z")]
         )
 
-        # A checkpoint written before paging existed carries only "index".
         result = source.discover_step(client, _START, _END, {"index": 1})
 
         assert [w.session_id for w in result.work] == ["222"]
@@ -382,15 +368,12 @@ class TestSlowTranscriptIsRetried:
         meeting_at = now - lag_hours * _ONE_HOUR
         client = _client_with_occurrences([_occurrence_at("uuid-slow", meeting_at)])
 
-        # A steady-state run only polls the last hour, so the overlap buffer is
-        # the only thing that can still offer an older meeting.
         poll_start = now - _ONE_HOUR
         result = source.discover_step(client, poll_start, now, None)
         return [w.occurrence_uuid for w in result.work] == ["uuid-slow"]
 
     def test_transcript_arriving_within_the_buffer_is_still_offered(self) -> None:
         buffer_hours = _OCCURRENCE_POLL_OVERLAP_SECONDS / _ONE_HOUR
-        # Zoom gives no guaranteed maximum; these are lags customers report.
         for lag in (2, 12, 24, 30, buffer_hours - 1):
             assert self._still_offered_after(lag), f"lost a transcript at {lag}h"
 
@@ -474,8 +457,6 @@ class TestDiscoverySystemicFailures:
             source.discover_step(client, _START, _END, None)
 
     def test_a_truncated_response_body_stops_discovery(self) -> None:
-        # The occurrence listing ends in response.json(), so a truncated body
-        # surfaces as this rather than as an HTTP error.
         source = IdAllowlistSource(["111", "222"])
         client = mock_zoom_client()
         client.list_past_meeting_occurrences.side_effect = (
@@ -510,8 +491,6 @@ class TestIdAllowlistWebinars:
         assert work.occurrence_uuid == "w-1"
 
     def test_an_id_pasted_with_spaces_reaches_zoom_without_them(self) -> None:
-        # Zoom's own UI shows numbers grouped with spaces, and a space in the
-        # URL path is an invalid id to Zoom.
         source = IdAllowlistSource([], ["857 9609 3688"])
         client = self._client_with_webinar_occurrences(
             [ZoomSessionOccurrence(uuid="w-1", start_time="2026-01-15T10:00:00Z")]
@@ -567,8 +546,6 @@ class TestIdAllowlistWebinars:
     def test_a_missing_add_on_stops_discovery_instead_of_skipping_webinars(
         self,
     ) -> None:
-        # Without the add-on every webinar call fails, so skipping this one
-        # silently skips them all and still reports success.
         source = IdAllowlistSource([], ["222", "333"])
         client = mock_zoom_client()
         client.list_past_webinar_occurrences.side_effect = InsufficientPermissionsError(
@@ -871,7 +848,6 @@ class TestUserRecordingsPaging:
     def test_no_page_token_ever_outlives_a_step(self) -> None:
         source = GroupSource("group-1")
         client = _client_for_hosts(members=[user(id="u1")])
-        # Zoom counts the whole query on every page, not the page itself.
         client.list_user_recordings.side_effect = [
             ZoomRecordingPage(
                 recordings=[_recording("uuid-1")],
@@ -960,8 +936,6 @@ class TestUserRecordingsPaging:
         assert len(seen) == len(set(seen))
 
     def test_a_resumed_attempt_reaches_the_rest_however_the_list_moved(self) -> None:
-        # Two sources, because only a resumed attempt lists again. With one, the
-        # cache would serve the first listing and the sort would go untested.
         batch = [
             _recording(f"uuid-{i:04d}", start_time=f"2026-01-01T00:{i % 60:02d}:00Z")
             for i in range(_MAX_WORK_PER_STEP + 5)
@@ -1044,8 +1018,6 @@ class TestHostListChangesBetweenAttempts:
 
         resumed, _ = self._crawl([user(id="a"), *everyone], {"host_id": "b"})
 
-        # A member who joins mid-crawl gets their back catalogue only from a full
-        # reindex, exactly as one who joins after the crawl finishes does.
         assert resumed == ["rec-b", "rec-c"]
 
     def test_the_named_host_vanishing_starts_the_next_one_cleanly(self) -> None:
@@ -1070,8 +1042,6 @@ class TestUserRecordingsPollWindow:
         return kwargs["from_date"].isoformat(), kwargs["to_date"].isoformat()
 
     def test_the_poll_window_is_pushed_to_zoom_as_dates(self) -> None:
-        # The expected start is three days before the poll start: that is the
-        # default 72-hour lag buffer, not an arbitrary date.
         source = GroupSource("group-1")
         client = _client_for_hosts(members=[user(id="u1")])
         start = datetime(2026, 3, 10, 12, 0, tzinfo=timezone.utc).timestamp()
@@ -1079,7 +1049,6 @@ class TestUserRecordingsPollWindow:
 
         source.discover_step(client, start, end, None)
 
-        # A day past the poll end, so an exclusive `to` still covers 2026-03-17.
         assert self._window(client) == ("2026-03-07", "2026-03-18")
 
     def test_a_first_run_asks_zoom_no_earlier_than_its_own_launch(self) -> None:
@@ -1171,9 +1140,6 @@ class TestUserRecordingsSessionTypes:
         assert [w.occurrence_uuid for w in result.work] == ["uuid-meeting"]
 
     def test_a_code_zoom_added_later_stops_the_attempt(self) -> None:
-        # Indexing it as a meeting would freeze that guess into the document id
-        # and into which details endpoint is called for it. Failing keeps the
-        # checkpoint, so widening the sets is enough to pick it up.
         source = GroupSource("group-1")
         client = _client_for_hosts(
             members=[user(id="u1")],
@@ -1187,8 +1153,6 @@ class TestUserRecordingsSessionTypes:
             source.discover_step(client, _HOST_START, _END, None)
 
     def test_a_recording_with_no_type_at_all_stops_the_attempt(self) -> None:
-        # Zoom documents no case where it omits this, so an entry without one is
-        # not a session to skip past.
         source = GroupSource("group-1")
         client = _client_for_hosts(
             members=[user(id="u1")],
@@ -1226,8 +1190,6 @@ class TestUserRecordingsFailures:
         assert first.work == []
         assert first.failures[0].failed_entity is not None
         assert first.failures[0].failed_entity.entity_id == "host:jill@example.com"
-        # The window Zoom refused, not the whole poll range, because discovery
-        # carries on into the next window.
         missed = first.failures[0].failed_entity.missed_time_range
         assert missed is not None
         asked_for = client.list_user_recordings.call_args_list[0].kwargs
@@ -1262,8 +1224,6 @@ class TestUserRecordingsFailures:
     def test_a_missing_scope_stops_discovery_rather_than_emptying_the_group(
         self,
     ) -> None:
-        # Without group:read:admin every group resolves to nobody, so reporting
-        # this per group would finish the run successfully having indexed nothing.
         source = GroupSource("group-1")
         client = _client_for_hosts()
         client.list_group_members.side_effect = InsufficientPermissionsError(
@@ -1476,7 +1436,6 @@ class TestUserRecordingsListingWindow:
 
         assert [w.occurrence_uuid for w in result.work] == ["uuid-first"]
         assert result.next_cursor is not None
-        # Past the window it just drained, or the same recording comes back forever.
         assert date.fromisoformat(result.next_cursor["window_start"]) > recorded_on
 
     def test_a_wide_backfill_is_warned_about_once(

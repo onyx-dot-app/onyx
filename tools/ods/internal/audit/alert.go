@@ -25,12 +25,8 @@ import (
 // open issues are the alert state: one per branch exists while it is blocking.
 const AlertLabel = "cve-alert"
 
-// mainScope is the default scope and the only one whose issues need no
-// branch in their title.
 const mainScope = "main"
 
-// scopeLabel names the branch an issue tracks, so a package's issues on main
-// and on a release branch stay apart.
 func scopeLabel(scope string) string { return AlertLabel + ":" + scope }
 
 // AlertPendingLabel marks an issue whose alert has not been announced yet. The
@@ -38,16 +34,10 @@ func scopeLabel(scope string) string { return AlertLabel + ":" + scope }
 // announces the alert again, so a failed run never loses one.
 const AlertPendingLabel = "cve-alert-pending"
 
-// alertIssueLimit caps the open issues a sync reads. A sync that hits it fails,
-// since the unread issues' packages would get duplicate issues.
 const alertIssueLimit = 500
 
-// alertMarker is the hidden line ending a tracking issue body that ties it to
-// a package and records the advisory ids it has already alerted on. Keys can
-// hold spaces ("GitHub Actions/..."), so the key match is lazy.
 var alertMarker = regexp.MustCompile(`<!-- cve-alert:(.+?) ids=(\S*)(?: images=(\S+))? -->`)
 
-// branchUnsafe matches runs of characters a fix branch name leaves out.
 var branchUnsafe = regexp.MustCompile(`[^A-Za-z0-9._/-]+`)
 
 // Advisory is one advisory affecting an alerted package.
@@ -61,9 +51,7 @@ type Advisory struct {
 	FixedIn       string   `json:"fixed_in,omitempty"`
 	// Images names the scanned images the advisory surfaced in. An advisory
 	// found only in the lockfiles has none.
-	Images []string `json:"images,omitempty"`
-	// lendsNames marks a record from a non-blocking finding, kept only while
-	// grouping to carry its names into a blocking advisory.
+	Images     []string `json:"images,omitempty"`
 	lendsNames bool
 }
 
@@ -98,7 +86,6 @@ type Alert struct {
 	Reason   AlertReason `json:"reason,omitempty"`
 }
 
-// trackedIssue is an open tracking issue and the state it records.
 type trackedIssue struct {
 	Number  int
 	URL     string
@@ -108,7 +95,6 @@ type trackedIssue struct {
 	Pending bool
 }
 
-// alertPlan is what a sync does to the open tracking issues.
 type alertPlan struct {
 	// Create holds alerts with no open issue, Update those with an advisory id
 	// missing from their issue's marker, Retry those still pending
@@ -200,8 +186,6 @@ func Sync(opts SyncAlertsOptions) (SyncResult, error) {
 	return SyncResult{Announce: announce, Failing: failingAlerts(announce, plan)}, err
 }
 
-// failingAlerts lists every planned alert once, preferring the announced copy,
-// which carries the issue a create opened.
 func failingAlerts(announced []Alert, plan alertPlan) []Alert {
 	seen := map[string]bool{}
 	var failing []Alert
@@ -215,8 +199,6 @@ func failingAlerts(announced []Alert, plan alertPlan) []Alert {
 	return failing
 }
 
-// resultImage names the image a result file covers. The workflow writes
-// image-<component>.json per image and deps.json for the lockfiles.
 func resultImage(path string) string {
 	image, ok := strings.CutPrefix(strings.TrimSuffix(filepath.Base(path), ".json"), "image-")
 	if !ok {
@@ -225,8 +207,6 @@ func resultImage(path string) string {
 	return image
 }
 
-// suppressAlerts drops the advisories the allowlist covers, matching each by
-// every id and alias its sources reported, and the alerts left with none.
 func suppressAlerts(alerts []Alert, ignores []IgnoreEntry, now time.Time) []Alert {
 	var kept []Alert
 	for _, a := range alerts {
@@ -240,9 +220,6 @@ func suppressAlerts(alerts []Alert, ignores []IgnoreEntry, now time.Time) []Aler
 	return kept
 }
 
-// coveredEcosystems lists the ecosystems the scans reported any finding in.
-// Only there does a package's absence mean it was fixed, not that a partial
-// extraction missed it.
 func coveredEcosystems(findings []Finding) map[string]bool {
 	covered := map[string]bool{}
 	for _, f := range findings {
@@ -251,9 +228,6 @@ func coveredEcosystems(findings []Finding) map[string]bool {
 	return covered
 }
 
-// applyPlan makes the issue changes and returns the alerts to announce whose
-// issue it opened, updated, or found pending. It keeps going past a failed
-// change, since each one retries on the next sync.
 func applyPlan(plan alertPlan, scope string) ([]Alert, error) {
 	var announced []Alert
 	var errs []error
@@ -272,8 +246,6 @@ func applyPlan(plan alertPlan, scope string) ([]Alert, error) {
 		announced = append(announced, a)
 	}
 	for _, a := range plan.Update {
-		// gh sends the label and the body as separate requests. Labelling first
-		// means a failure can never leave the new advisory in the marker unmarked.
 		if _, err := ghOutput("", "issue", "edit", strconv.Itoa(a.Issue), "--add-label", AlertPendingLabel); err != nil {
 			errs = append(errs, fmt.Errorf("failed to mark issue #%d pending: %w", a.Issue, err))
 			continue
@@ -294,8 +266,6 @@ func applyPlan(plan alertPlan, scope string) ([]Alert, error) {
 	return announced, errors.Join(errs...)
 }
 
-// closeAlert closes a resolved package's issue and the open PR on its fix
-// branch. Dependabot's PR and a cherry-pick PR are left alone.
 func closeAlert(is trackedIssue, scope string) error {
 	comment := "This package no longer has a blocking finding: it was fixed or suppressed in the audit allowlist."
 	out, err := ghOutput("", "pr", "list", "--state", "open", "--head", alertBranch(scope, is.Key), "--json", "number", "--jq", ".[].number")
@@ -315,8 +285,6 @@ func closeAlert(is trackedIssue, scope string) error {
 	return nil
 }
 
-// alertBranch names the fix branch for an alert key such as "npm/@scope/pkg"
-// on a scope branch. The hash keeps keys that sanitize alike apart.
 func alertBranch(scope, key string) string {
 	sum := sha256.Sum256([]byte(key))
 	safe := func(s string) string { return branchUnsafe.ReplaceAllString(strings.ReplaceAll(s, "@", ""), "-") }
@@ -335,9 +303,6 @@ func readResult(path string) (*Result, error) {
 	return &res, nil
 }
 
-// groupAlerts folds blocking findings into one alert per package, merging an
-// advisory's sources by id or alias. Scanned findings lend their names, so the
-// allowlist also matches ids only a non-blocking source reported.
 func groupAlerts(blocking, scanned []Finding, scope string) []Alert {
 	byKey := map[string]*Alert{}
 	var keys []string
@@ -350,7 +315,6 @@ func groupAlerts(blocking, scanned []Finding, scope string) []Alert {
 			byKey[key] = a
 			keys = append(keys, key)
 		}
-		// Aggregate the repair owners across all copies of this package.
 		if strings.Contains(f.Image, "@sha256:") {
 			a.PinnedImages = appendUnique(a.PinnedImages, f.Image)
 			name, _, _ := strings.Cut(f.Image, "@")
@@ -392,7 +356,6 @@ func groupAlerts(blocking, scanned []Finding, scope string) []Alert {
 	for _, key := range keys {
 		a := byKey[key]
 		if a.Ecosystem == "Node.js" {
-			// A single CVE can need different patches on each installed major.
 			fixes := map[string][]string{}
 			for _, adv := range a.Advisories {
 				fixes[adv.ID] = appendUnique(fixes[adv.ID], adv.FixedIn)
@@ -423,11 +386,8 @@ func alertKey(f Finding) string {
 	return eco + "/" + canonicalPackage(eco, f.Package)
 }
 
-// pythonNameSeparators matches the runs PEP 503 folds into one "-".
 var pythonNameSeparators = regexp.MustCompile(`[-_.]+`)
 
-// canonicalPackage spells a package name one way per ecosystem, so "Pillow"
-// and "pillow" from different sources land in one alert.
 func canonicalPackage(ecosystem, name string) string {
 	if ecosystem != "PyPI" {
 		return name
@@ -435,8 +395,6 @@ func canonicalPackage(ecosystem, name string) string {
 	return pythonNameSeparators.ReplaceAllString(strings.ToLower(name), "-")
 }
 
-// mergeLinked joins advisories that share any id or alias, transitively, and
-// drops the name-lending records no blocking advisory joined.
 func mergeLinked(advs []Advisory) []Advisory {
 	for i := 0; i < len(advs); i++ {
 		for j := i + 1; j < len(advs); j++ {
@@ -445,7 +403,6 @@ func mergeLinked(advs []Advisory) []Advisory {
 			}
 			advs[i] = unionAdvisory(advs[i], advs[j])
 			advs = slices.Delete(advs, j, j+1)
-			// advs[i] gained names, so rescan everything after it.
 			j = i
 		}
 	}
@@ -462,8 +419,6 @@ func shareName(a, b Advisory) bool {
 	})
 }
 
-// unionAdvisory folds b into a. A blocking advisory keeps its id and fields
-// over a name-lending one.
 func unionAdvisory(a, b Advisory) Advisory {
 	if a.lendsNames && !b.lendsNames {
 		a, b = b, a
@@ -480,8 +435,6 @@ func unionAdvisory(a, b Advisory) Advisory {
 	return a
 }
 
-// planAlerts decides the issue changes that bring the open issues in line with
-// the current alerts. An issue closes only when its ecosystem is covered.
 func planAlerts(alerts []Alert, open []trackedIssue, covered map[string]bool) alertPlan {
 	byKey := make(map[string]trackedIssue, len(open))
 	for _, is := range open {
@@ -526,8 +479,6 @@ func planAlerts(alerts []Alert, open []trackedIssue, covered map[string]bool) al
 	return plan
 }
 
-// hasNewAdvisory reports whether a has an advisory the issue has not alerted
-// on under its id or any alias, since sources pick different representative ids.
 func hasNewAdvisory(a Alert, alerted []string) bool {
 	for _, adv := range a.Advisories {
 		known := slices.ContainsFunc(advisoryNames(adv), func(name string) bool {
@@ -540,7 +491,6 @@ func hasNewAdvisory(a Alert, alerted []string) bool {
 	return false
 }
 
-// markerIDs lists every id and alias of a's advisories for the issue marker.
 func markerIDs(a Alert) string {
 	var names []string
 	for _, adv := range a.Advisories {
@@ -572,8 +522,6 @@ func advisoryIDs(a Alert) string {
 	return strings.Join(ids, ",")
 }
 
-// renderAlertBody renders the tracking issue body, ending with the marker that
-// ties the issue to its package.
 func renderAlertBody(a Alert) string {
 	var b strings.Builder
 	if slices.ContainsFunc(a.Advisories, func(adv Advisory) bool { return adv.ReleasePolicy }) {
@@ -618,8 +566,6 @@ func renderAlertBody(a Alert) string {
 	return b.String()
 }
 
-// tableCell fits advisory text into a table cell. Escaping "<" keeps the text
-// from opening an HTML comment that could pose as the marker.
 func tableCell(s string) string {
 	return orDash(strings.NewReplacer("|", `\|`, "\n", " ", "<", "&lt;").Replace(s))
 }
@@ -631,9 +577,6 @@ func orDash(s string) string {
 	return s
 }
 
-// parseTrackedIssue reads the last marker from an issue body, the one the sync
-// wrote. ok is false for an issue with the label but no marker, which a sync
-// leaves alone.
 func parseTrackedIssue(number int, url, body string, pending bool) (trackedIssue, bool) {
 	all := alertMarker.FindAllStringSubmatch(body, -1)
 	if len(all) == 0 {
@@ -720,7 +663,6 @@ func createAlertIssue(a *Alert, scope string) error {
 	if err != nil {
 		return fmt.Errorf("failed to open an issue for %s: %w", a.Key, err)
 	}
-	// gh prints the new issue's URL, which ends in its number.
 	a.IssueURL = strings.TrimSpace(out)
 	n, err := strconv.Atoi(path.Base(a.IssueURL))
 	if err != nil {
@@ -731,8 +673,6 @@ func createAlertIssue(a *Alert, scope string) error {
 	return nil
 }
 
-// ghOutput runs a gh command, feeding stdin when it is non-empty, and folds
-// gh's stderr into the error since it holds the useful message.
 func ghOutput(stdin string, args ...string) (string, error) {
 	cmd := exec.Command("gh", args...)
 	if stdin != "" {

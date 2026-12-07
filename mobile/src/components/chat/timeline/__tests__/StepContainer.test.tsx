@@ -7,7 +7,6 @@ import { Text } from "@/components/ui/text";
 import SvgCircle from "@/icons/circle";
 import SvgXOctagon from "@/icons/x-octagon";
 
-// Button navigates via expo-router's `router`; stub it so the import resolves under jest.
 jest.mock("expo-router", () => ({ router: { navigate: jest.fn() } }));
 
 function Body() {
@@ -46,7 +45,6 @@ describe("StepContainer", () => {
     const toggle = screen.getByLabelText("Collapse");
     fireEvent.press(toggle);
     expect(onToggle).toHaveBeenCalledTimes(1);
-    // collapse control shown → the error-octagon branch isn't taken
     expect(screen.UNSAFE_queryByType(SvgXOctagon)).toBeNull();
   });
 
@@ -106,7 +104,6 @@ describe("StepContainer", () => {
     );
     expect(screen.queryByText("Thinking")).toBeNull();
     expect(screen.getByText("step body")).toBeTruthy();
-    // showIcon = !hideHeader && Boolean(stepIcon) → false, so the rail icon drops
     expect(screen.UNSAFE_queryByType(SvgCircle)).toBeNull();
   });
 
@@ -116,15 +113,12 @@ describe("StepContainer", () => {
         <Body />
       </StepContainer>,
     );
-    // no rail → the node icon (rail-only) isn't rendered
     expect(screen.UNSAFE_queryByType(SvgCircle)).toBeNull();
     expect(screen.getByText("Nested")).toBeTruthy();
     expect(screen.getByText("step body")).toBeTruthy();
   });
 
   it("renders a ReactElement header as-is (does not coerce it through Text)", () => {
-    // A ReactElement header renders directly; wrapping a View in RN Text would throw, so a clean
-    // render proves the element branch runs.
     render(
       <StepContainer
         header={

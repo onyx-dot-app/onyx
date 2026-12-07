@@ -51,8 +51,6 @@ RECENT_CONTEXT_RATIO = 0.2
 SUMMARY_OUTPUT_LIMIT = 2048
 MAX_SUMMARY_BATCHES = 32
 SUMMARY_TIMEOUT_SECONDS = 180
-# A summary request that extends the step request keeps the step's output
-# limit, and models overshoot a stated token target.
 SUMMARY_LENGTH_TOLERANCE = 1.5
 MESSAGE_OVERHEAD_TOKENS = 8
 IMAGE_TOKEN_ESTIMATE = 2048
@@ -134,7 +132,6 @@ def cached_request_tokens(
 
 
 def context_budget(model: LLM) -> ContextBudget:
-    # max_input_tokens is already an input ceiling, not the total context window.
     limit = max(
         1, int(model.config.max_input_tokens * (1 - GEN_AI_INPUT_TOKEN_SAFETY_MARGIN))
     )
@@ -210,8 +207,6 @@ def messages_after_compaction(
     retained: list[Message] = [m for m in prefix if isinstance(m, SystemMessage)]
     if summary:
         retained.append(SystemMessage(content=f"Conversation summary:\n{summary}"))
-    # Between-step input and input context do not replace the question that
-    # started this task. A retained question keeps no context messages.
     latest_user = next(
         (
             index
@@ -256,7 +251,6 @@ def history_boundaries(
             index + 1 < len(messages) and is_input_context(messages[index + 1])
         ):
             boundaries.append(index + 1)
-    # Files and request context can precede the question as separate user messages.
     if unanswered_input_start is not None:
         return [end for end in boundaries if end <= unanswered_input_start]
     return boundaries
@@ -380,15 +374,9 @@ def _summarize_from_step_request(
         last_output is None
         or prefix_output is None
         or len(prefix) - prefix_output < len(summarized) - last_output
-        # A required or named tool, or a response format, leaves no text answer.
         or step_request.options.tool_choice
         not in (ToolChoiceOptions.AUTO, ToolChoiceOptions.NONE)
         or step_request.options.structured_response_format is not None
-        # Budget-thinking Claude drops the thinking of the current tool loop
-        # when a user message follows it. The step request has none after
-        # that thinking, so the cache misses from there. A final answer that
-        # ends the request was never sent, so dropping its thinking changes
-        # no cached bytes.
         or (
             any(
                 isinstance(message, AssistantMessage) and message.thinking_blocks
@@ -401,8 +389,6 @@ def _summarize_from_step_request(
             )
             is ReasoningParamStyle.ANTHROPIC_BUDGET
         )
-        # budget.summary is headroom; the reply length follows the step's
-        # max_tokens.
         or request_tokens(request, token_counter) + budget.summary > budget.input_limit
     ):
         return ""

@@ -6,13 +6,11 @@ import { Formik } from "formik";
 import { InputMultiSelectField } from "./InputMultiSelectField";
 import { InputMultiComboBoxField } from "./InputMultiComboBoxField";
 
-// Mock createPortal for dropdown rendering
 jest.mock("react-dom", () => ({
   ...jest.requireActual("react-dom"),
   createPortal: (node: React.ReactNode) => node,
 }));
 
-// Mock scrollIntoView which is not available in jsdom
 Element.prototype.scrollIntoView = jest.fn();
 
 const options = [
@@ -73,7 +71,6 @@ describe("multi-select Formik fields", () => {
     );
     await user.click(screen.getByPlaceholderText("Pick fruits"));
     await user.click(screen.getByRole("option", { name: /Apple/ }));
-    // Formik validates asynchronously after setValue.
     await waitFor(() => expect(latest).toEqual(["apple"]));
     expect(container.querySelector('[data-variant="error"]')).toBeNull();
   });

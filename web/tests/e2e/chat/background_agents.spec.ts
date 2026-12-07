@@ -182,7 +182,6 @@ test("Stop on an agent in the activity card ends its work @code-mode", async ({
     const session: { chat_session_id: string } = await (await created).json();
     sessionId = session.chat_session_id;
     await expect(chatPage.stopAgentButtons.first()).toBeVisible();
-    // Stop only after the child reaches the model, so its late result is real.
     await expect
       .poll(async () => (await getMockLlmConversationRequests(gateId)).length)
       .toBeGreaterThan(0);
@@ -255,8 +254,6 @@ test("a root that waits for its agents answers their results once @code-mode", a
       },
     ],
   });
-  // The researcher lists agents before it answers, so the test can see it
-  // reach its last step.
   await addMockLlmConversation({
     name: gateId,
     conditions: { prompt_contains: [childTask] },
@@ -294,14 +291,12 @@ test("a root that waits for its agents answers their results once @code-mode", a
     await chatPage.inputBar.send();
     const session: { chat_session_id: string } = await (await created).json();
     sessionId = session.chat_session_id;
-    // The wait ends the turn with the status; the agents keep working.
     await chatPage.expectAnswerParagraph(status);
     await expect(chatPage.stopAgentButtons.first()).toBeVisible();
     await releaseMockLlmGate(gateId);
     await expect
       .poll(async () => (await getMockLlmConversationRequests(gateId)).length)
       .toBe(2);
-    // The researcher has answered; the wait holds its result for verification.
     await expect(chatPage.stopAgentButtons.first()).toBeVisible();
     await expect(chatPage.agentResultsFollowUps).toHaveCount(0);
     await releaseMockLlmGate(secondGateId);

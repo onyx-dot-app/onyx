@@ -23,7 +23,6 @@ def test_star_matches_full_path_including_slashes() -> None:
         "https://discord.com/api/*", "https://discord.com/api/v10/users/@me"
     )
     assert _matches("https://discord.com/api/*", "https://discord.com/api/")
-    # The literal prefix is still required.
     assert not _matches("https://discord.com/api/*", "https://discord.com/apiv2/users")
 
 
@@ -42,7 +41,6 @@ def test_exact_pattern_matches_only_itself() -> None:
 def test_query_string_metachars_are_literal() -> None:
     glob = "https://api.example.com/search?q=*"
     assert _matches(glob, "https://api.example.com/search?q=anything")
-    # `?` is literal, so a URL without it doesn't match.
     assert not _matches(glob, "https://api.example.com/searchXq=anything")
 
 
@@ -51,11 +49,11 @@ def test_query_string_metachars_are_literal() -> None:
     [
         "",
         "   ",
-        "discord.com/api/*",  # no scheme
-        "ftp://discord.com/*",  # wrong scheme
-        "https://*.example.com/*",  # wildcard host
-        "https://*/api",  # wildcard host
-        "https:///api",  # missing host
+        "discord.com/api/*",
+        "ftp://discord.com/*",
+        "https://*.example.com/*",
+        "https://*/api",
+        "https:///api",
     ],
 )
 def test_parse_rejects_unsafe_globs(bad_glob: str) -> None:

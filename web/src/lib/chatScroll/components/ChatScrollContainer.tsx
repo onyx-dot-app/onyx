@@ -14,11 +14,8 @@ import { cn, prefersReducedMotion } from "@opal/utils";
 import { CHAT_GUTTER } from "@/lib/chat/layout";
 import { getChatScrollMemory } from "@/lib/chatScroll/scrollMemory";
 
-// Size constants
-const DEFAULT_FADE_THRESHOLD_PX = 80; // 5rem
-const DEFAULT_BUTTON_THRESHOLD_PX = 32; // 2rem
-// Longest a glide to the end may take before it settles (browsers without
-// the scrollend event).
+const DEFAULT_FADE_THRESHOLD_PX = 80;
+const DEFAULT_BUTTON_THRESHOLD_PX = 32;
 const GLIDE_TIMEOUT_MS = 800;
 /** How far below the top a glide to a tall turn leaves its user message. */
 const TURN_TOP_OFFSET_PX = 16;
@@ -30,7 +27,6 @@ const TURN_TOP_OFFSET_PX = 16;
  */
 type ScrollMode = "following" | "reading" | "gliding";
 
-// Fade configuration
 const TOP_FADE_HEIGHT = "1rem";
 const BOTTOM_FADE_HEIGHT = "1rem";
 
@@ -103,10 +99,7 @@ export interface ChatScrollContainerProps {
   "data-testid"?: string;
 }
 
-// A scroll this long after the user's last scroll input is still theirs
-// (keyboard and momentum scrolls run on after the input).
 const USER_INPUT_WINDOW_MS = 600;
-// Keys that scroll the view.
 const SCROLL_KEYS = new Set([
   "ArrowUp",
   "ArrowDown",
@@ -117,8 +110,6 @@ const SCROLL_KEYS = new Set([
   " ",
 ]);
 
-// Following new content scrolls to the real end, the latest turn's unfilled
-// space included. So only that end counts as "at bottom" for following.
 function isAtScrollEnd(container: HTMLElement, thresholdPx: number): boolean {
   return (
     container.scrollHeight - container.clientHeight - container.scrollTop <=
@@ -126,7 +117,6 @@ function isAtScrollEnd(container: HTMLElement, thresholdPx: number): boolean {
   );
 }
 
-// The row at the top of the viewport, and its top relative to the viewport's.
 function findTopRow(
   container: HTMLElement
 ): { rowId: string; rowOffset: number } | null {
@@ -142,8 +132,6 @@ function findTopRow(
   return null;
 }
 
-// A footer inside the scroll element (a sticky composer) covers the bottom
-// of the viewport.
 function footerHeight(contentWrapper: HTMLElement | null): number {
   let height = 0;
   for (
@@ -156,11 +144,7 @@ function footerHeight(contentWrapper: HTMLElement | null): number {
   return height;
 }
 
-// Build a CSS mask that fades content opacity at top/bottom edges
 function buildContentMask(): string {
-  // Mask uses black = visible, transparent = hidden
-  // Top: fades from transparent to visible over 1rem
-  // Bottom: fades from visible to transparent over 1rem
   return `linear-gradient(to bottom, transparent 0%, transparent 0rem, black ${TOP_FADE_HEIGHT}, black calc(100% - ${BOTTOM_FADE_HEIGHT}), transparent 100%)`;
 }
 
@@ -198,31 +182,20 @@ const ChatScrollContainer = React.memo(
     const [isAtBottom, setIsAtBottom] = useState(true);
     const [isScrollReady, setIsScrollReady] = useState(false);
 
-    // The view's mode. The user's scroll input, a glide and the opening
-    // set it. Layout keeps it, except growth with auto-scroll off, which
-    // leaves the end and makes a following view a reading one.
     const modeRef = useRef<ScrollMode>("following");
     const glideTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    // The running glide's scrollend listener, removed when it ends or is
-    // cancelled.
     const glideEndRef = useRef<{
       container: HTMLElement;
       finish: () => void;
     } | null>(null);
-    // The chat this view was placed for. Unset until the first placement:
-    // a view with no chat yet still needs one.
     const placedForRef = useRef<{ key: string | undefined } | null>(null);
-    // When the user last gave scroll input, and whether a pointer is held
-    // on the view (a scrollbar drag). Only read, never acted on directly.
     const userInputAtRef = useRef(-Infinity);
     const scrollInputRevisionRef = useRef(0);
     const pointerHeldRef = useRef(false);
-    // A catch-up deferred until the user's scroll input settles.
     const settleTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const sessionIdRef = useRef(sessionId);
     const saveFrameRef = useRef<number | null>(null);
 
-    // Use refs for values that change during streaming to prevent effect re-runs
     const onScrollButtonVisibilityChangeRef = useRef(
       onScrollButtonVisibilityChange
     );
@@ -230,12 +203,8 @@ const ChatScrollContainer = React.memo(
     const pauseFollowingRef = useRef(pauseFollowing);
     const isStreamingRef = useRef(isStreaming);
     const anchorSelectorRef = useRef(anchorSelector);
-    // The distance from the end at the last scroll event: a move that
-    // keeps it is native anchoring, not the user.
     const endDistanceRef = useRef(0);
 
-    // Layout effect: queued rAF/observer callbacks fire after commit, so a
-    // passive sync could let them scroll with a stale autoScroll flag.
     useLayoutEffect(() => {
       onScrollButtonVisibilityChangeRef.current =
         onScrollButtonVisibilityChange;
@@ -260,9 +229,6 @@ const ChatScrollContainer = React.memo(
       []
     );
 
-    // Remember where this chat is scrolled, once per frame. Only after the
-    // chat was scrolled into place: before that, the position is not the
-    // user's. It only reads: saving never moves the view.
     const savePosition = useCallback(() => {
       if (saveFrameRef.current !== null) return;
       saveFrameRef.current = requestAnimationFrame(() => {
@@ -273,8 +239,6 @@ const ChatScrollContainer = React.memo(
           return;
         }
         const memory = getChatScrollMemory(id);
-        // 2px: a fractional scrollTop (Firefox) can sit just short of the
-        // rounded end.
         if (modeRef.current === "following" || isAtScrollEnd(container, 2)) {
           memory.position = { kind: "end" };
           return;
@@ -284,7 +248,6 @@ const ChatScrollContainer = React.memo(
       });
     }, []);
 
-    // Get current scroll state
     const getScrollState = useCallback((): ScrollState => {
       const container = scrollContainerRef.current;
       if (!container || !endDivRef.current) {
@@ -295,8 +258,6 @@ const ChatScrollContainer = React.memo(
         };
       }
 
-      // Exclude the latest turn's unfilled space (its min-height): it is
-      // layout, not content below the viewport.
       let unfilled = 0;
       const turns = container.querySelectorAll<HTMLElement>("[data-chat-turn]");
       const lastTurn = turns.item(turns.length - 1);
@@ -323,14 +284,12 @@ const ChatScrollContainer = React.memo(
       };
     }, [buttonThresholdPx, fadeThresholdPx]);
 
-    // Update scroll state and notify parent about button visibility
     const updateScrollState = useCallback(() => {
       const state = getScrollState();
       setIsAtBottom(state.isAtBottom);
       setHasContentAbove(state.hasContentAbove);
       setHasContentBelow(state.hasContentBelow);
 
-      // Show button when user is not at bottom (e.g., scrolled up)
       onScrollButtonVisibilityChangeRef.current?.(!state.isAtBottom);
       return state;
     }, [getScrollState]);
@@ -357,9 +316,6 @@ const ChatScrollContainer = React.memo(
       });
     }, []);
 
-    // Return a following view to the end once the user's scroll input
-    // settles. A write during the input would stop it, and with no later
-    // content or scroll event nothing else would catch up.
     const catchUpAfterInput = useCallback(() => {
       if (settleTimeoutRef.current !== null) return;
       const check = () => {
@@ -392,8 +348,6 @@ const ChatScrollContainer = React.memo(
       }
     }, []);
 
-    // Glide to the end, or, for a send whose turn is taller than the view,
-    // to its user message. A glide that reaches the end follows from it.
     const glide = useCallback(
       (toTurn: boolean) => {
         const container = scrollContainerRef.current;
@@ -418,10 +372,6 @@ const ChatScrollContainer = React.memo(
             )
           : end;
         const toEnd = targetScrollTop >= end - 1;
-        // A long smooth scroll would mount every windowed row on the way.
-        // From farther than two viewports, jump to one viewport above the
-        // target and glide the rest. A send, about one viewport away,
-        // glides all the way.
         const glideStart =
           container.scrollTop < targetScrollTop - 2 * container.clientHeight
             ? targetScrollTop - container.clientHeight
@@ -434,11 +384,6 @@ const ChatScrollContainer = React.memo(
           behavior: prefersReducedMotion() ? "auto" : "smooth",
         });
 
-        // The glide ends on a scrollend at its target (the jump above can
-        // fire one early); the timeout covers browsers without it and a
-        // glide that goes nowhere. A glide the user did not interrupt
-        // follows from the current end: a streaming reply can have grown
-        // during it. With a pointer held, the write waits for its release.
         const finish = (event?: Event) => {
           if (event && container.scrollTop < targetScrollTop - 1) {
             container.addEventListener("scrollend", finish, { once: true });
@@ -471,8 +416,6 @@ const ChatScrollContainer = React.memo(
       ]
     );
 
-    // Scroll to the end: a glide for "smooth" (the button), a jump
-    // otherwise. Either way the view follows afterwards.
     const scrollToBottom = useCallback(
       (behavior: ScrollBehavior = "smooth") => {
         if (behavior === "smooth") {
@@ -490,10 +433,6 @@ const ChatScrollContainer = React.memo(
 
     const scrollToNewTurn = useCallback(() => glide(true), [glide]);
 
-    // Scroll a row that the user opened just enough to show its bottom
-    // above the composer, without moving its top out of view. A view that
-    // follows a streaming reply keeps to the end instead; an idle one stops
-    // following, so the click's catch-up does not jump to the end.
     const pendingRevealRef = useRef<{
       restoreFollowing: boolean;
       inputRevision: number;
@@ -532,7 +471,6 @@ const ChatScrollContainer = React.memo(
           modeRef.current !== "reading"
         )
           return;
-        // A step whose card closed sits in an inert fold until it unmounts.
         if (cancelled || !row.isConnected || row.closest("[inert]")) {
           if (reveal.restoreFollowing) modeRef.current = "following";
           return;
@@ -555,8 +493,6 @@ const ChatScrollContainer = React.memo(
       };
     }, []);
 
-    // A jump the app makes for the user, such as to a find match: the
-    // view stays where it lands.
     const releaseFollowing = useCallback(() => {
       cancelGlide();
       pendingRevealRef.current = null;
@@ -574,8 +510,6 @@ const ChatScrollContainer = React.memo(
       [cancelGlide, cancelCatchUp]
     );
 
-    // Catch up on content that arrived while following was paused (the
-    // typewriter's drain) or off.
     const followingActive = autoScroll && !pauseFollowing;
     const wasFollowingActiveRef = useRef(followingActive);
     useEffect(() => {
@@ -596,36 +530,24 @@ const ChatScrollContainer = React.memo(
       updateScrollState,
     ]);
 
-    // Expose scrollToBottom via ref
     useImperativeHandle(ref, () => ({ scrollToBottom, scrollToNewTurn }), [
       scrollToBottom,
       scrollToNewTurn,
     ]);
 
-    // Re-evaluate button visibility when at-bottom state changes
     useEffect(() => {
       onScrollButtonVisibilityChangeRef.current?.(!isAtBottom);
     }, [isAtBottom]);
 
-    // A scroll event. A move is the user's only right after their scroll
-    // input: then the position sets the mode. Any other move is layout
-    // (Firefox clamps the position while content briefly shrinks, a glide
-    // runs, anchoring adjusts), and only a following view reacts, by
-    // returning to the end.
     const handleScroll = useCallback(() => {
       const container = scrollContainerRef.current;
       if (!container) return;
 
       const endDistance =
         container.scrollHeight - container.clientHeight - container.scrollTop;
-      // Native anchoring moves the position with content above it, so the
-      // distance from the end holds: that move is layout even while a
-      // pointer is held.
       const anchoring = Math.abs(endDistance - endDistanceRef.current) < 1;
       endDistanceRef.current = endDistance;
       if (userIsScrolling() && !anchoring) {
-        // A fling keeps moving past its last input; each step stays the
-        // user's. It also ends a glide.
         userInputAtRef.current = performance.now();
         scrollInputRevisionRef.current++;
         cancelGlide();
@@ -665,7 +587,6 @@ const ChatScrollContainer = React.memo(
         scrollInputRevisionRef.current++;
       };
       const onKeyDown = (event: KeyboardEvent) => {
-        // Keys typed into a field inside the view do not scroll it.
         const target = event.target;
         const typing =
           target instanceof HTMLElement &&
@@ -731,7 +652,6 @@ const ChatScrollContainer = React.memo(
               // Even during input: a later resume must not jump.
               modeRef.current = "reading";
             } else if (follow && !pauseFollowingRef.current) {
-              // A write during scroll input waits for it to settle.
               if (userIsScrolling()) catchUpAfterInput();
               else stickToEnd();
             }
@@ -744,8 +664,6 @@ const ChatScrollContainer = React.memo(
       const mutationObserver = new MutationObserver(onContentChange);
       mutationObserver.observe(container, { childList: true, subtree: true });
       const resizeObserver = new ResizeObserver(onContentChange);
-      // The latest turn's rows: they change as turns arrive. Only rows
-      // new to the set are observed: observing fires a callback.
       const rowObserver = new ResizeObserver(onContentChange);
       let observedRows = new Set<Element>();
       const observeLatestTurnRows = () => {
@@ -765,8 +683,6 @@ const ChatScrollContainer = React.memo(
       resizeObserver.observe(container);
       if (contentWrapper) {
         resizeObserver.observe(contentWrapper);
-        // A footer (a sticky composer) that grows covers more of the
-        // viewport, which changes the scroll-to-bottom button.
         for (
           let footer = contentWrapper.nextElementSibling;
           footer;
@@ -793,10 +709,6 @@ const ChatScrollContainer = React.memo(
       sessionId,
     ]);
 
-    // Opening a chat: place it at its saved row (when that row is loaded)
-    // or at the end, before paint, then show it. A layout effect: a cached
-    // chat is never painted hidden or out of place. Only rows already
-    // loaded count, so opening never waits on the network.
     useLayoutEffect(() => {
       const container = scrollContainerRef.current;
       if (!container) return;
@@ -804,7 +716,6 @@ const ChatScrollContainer = React.memo(
         return;
       }
 
-      // A new chat: reset before placing it.
       if (placedForRef.current) {
         setIsScrollReady(false);
         cancelGlide();
@@ -814,7 +725,6 @@ const ChatScrollContainer = React.memo(
         // previous chat must not match its record.
         placedForRef.current = null;
       }
-      // No messages yet: nothing to place, so show the view.
       if (!anchorSelector) {
         setIsScrollReady(true);
         return;
@@ -855,7 +765,6 @@ const ChatScrollContainer = React.memo(
       updateScrollState,
     ]);
 
-    // Build mask to fade content opacity at edges
     const contentMask = buildContentMask();
 
     return (
@@ -880,14 +789,8 @@ const ChatScrollContainer = React.memo(
             className={
               scrollClassName ??
               cn(
-                // A size container: the latest turn's min-height is in cqh.
-                // Focus and scrollIntoView keep clear of a composer laid
-                // over the view.
                 "flex flex-col flex-1 min-h-0 overflow-y-auto overflow-x-hidden [container-type:size] scroll-pb-(--app-composer-height)",
                 hideScrollbar ? "no-scrollbar" : "default-scrollbar",
-                // The wide width (and every width below md) drops the
-                // reserved gutters so content gets the room; the reading
-                // width keeps both-edges to avoid shift.
                 !wide && "md:[scrollbar-gutter:stable_both-edges]"
               )
             }
@@ -898,7 +801,6 @@ const ChatScrollContainer = React.memo(
             style={
               fadeEdges
                 ? {
-                    // Apply mask to fade content opacity at edges
                     maskImage: contentMask,
                     WebkitMaskImage: contentMask,
                   }
@@ -918,7 +820,6 @@ const ChatScrollContainer = React.memo(
             >
               {children}
 
-              {/* End marker to measure content end */}
               <div ref={endDivRef} />
             </div>
             {footer}

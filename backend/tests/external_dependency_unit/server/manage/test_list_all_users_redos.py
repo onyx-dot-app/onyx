@@ -32,7 +32,6 @@ def test_invited_filter_is_literal_substring_not_regex(db_session: Session) -> N
         )
         assert [u.email for u in resp.invited] == []
 
-        # Plain, case-insensitive substring still matches.
         resp = list_all_users(
             q="AXB",
             db_session=db_session,
@@ -44,8 +43,6 @@ def test_invited_filter_is_literal_substring_not_regex(db_session: Session) -> N
 
 
 def test_invited_filter_redos_pattern_returns_quickly(db_session: Session) -> None:
-    # An email that would trigger catastrophic backtracking under the old
-    # `re.search("(a+)+$", email)` code path; here it's just a literal substring.
     invited = ["a" * 40 + "@example.com"]
     with (
         patch("onyx.server.manage.users.get_invited_users", return_value=invited),

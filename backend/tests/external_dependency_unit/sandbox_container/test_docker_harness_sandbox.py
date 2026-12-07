@@ -77,7 +77,6 @@ _IMAGE = os.environ.get(
 )
 _TENANT = POSTGRES_DEFAULT_SCHEMA
 _STUB_PROXY_READY_SECONDS = 60.0
-# Answers each proxied request with its Proxy-Authorization header.
 _STUB_PROXY = """
 import http.server, sys
 class Echo(http.server.BaseHTTPRequestHandler):
@@ -93,7 +92,6 @@ server = http.server.ThreadingHTTPServer(("0.0.0.0", int(sys.argv[1])), Echo)
 print("ready", flush=True)
 server.serve_forever()
 """
-# The image is amd64; on other hosts it runs emulated and starts slowly.
 _START_SECONDS = 180.0
 
 
@@ -147,7 +145,6 @@ def stub_proxy(docker_client: DockerClient, network: str) -> Generator[str, None
         detach=True,
     )
     try:
-        # The server prints after it binds.
         ready = threading.Event()
 
         def watch() -> None:
@@ -392,7 +389,6 @@ def test_idle_stop_saves_and_the_next_call_restores(
     first = get_container_record(tenant_cache, ref.sandbox_id)
     assert first is not None
 
-    # Busy: a command runs, then a turn is in progress.
     _make_idle(tenant_cache, ref)
     assert sandbox.stop_if_idle(ref.tenant_id, ref.sandbox_id) is IdleStopOutcome.BUSY
     _run(sandbox.write_stdin(ref, running.session_id, "\x03", yield_time_ms=5000))
@@ -404,7 +400,6 @@ def test_idle_stop_saves_and_the_next_call_restores(
     later = _run(sandbox.exec_command(ref, "sleep 300", yield_time_ms=250))
     assert later.session_id is not None
     _run(sandbox.write_stdin(ref, later.session_id, "\x03", yield_time_ms=5000))
-    # A call in the last start window keeps the sandbox.
     _make_idle(tenant_cache, ref)
     assert sandbox.stop_if_idle(ref.tenant_id, ref.sandbox_id) is IdleStopOutcome.BUSY
     tenant_cache.delete(f"{WANTED_PREFIX}{ref.sandbox_id}")
@@ -420,7 +415,6 @@ def test_idle_stop_saves_and_the_next_call_restores(
     save = get_session_save(tenant_cache, ref.session_id)
     assert save is not None and save.file_id is not None
 
-    # The next call starts a new container and restores the session.
     assert sandbox.read_file(ref, "work/result.txt", max_bytes=100) == b"kept"
     second = get_container_record(tenant_cache, ref.sandbox_id)
     assert second is not None and second.attempt == first.attempt + 1
@@ -502,7 +496,6 @@ def test_session_files_survive_a_daemon_restart(
     assert (
         sandbox.stop_if_idle(ref.tenant_id, ref.sandbox_id) is IdleStopOutcome.STOPPED
     )
-    # The save has "one"; the new container changes the file, then restarts.
     sandbox.write_file(ref, "draft.txt", b"two")
     record = get_container_record(tenant_cache, ref.sandbox_id)
     assert record is not None
@@ -583,7 +576,6 @@ def test_the_sweep_deletes_orphans_and_lists_idle_sandboxes(
     assert (kept.tenant_id, kept.sandbox_id) in {
         (key.tenant_id, key.sandbox_id) for key in idle
     }
-    # The kept container's run time so far is metered; the orphan is not.
     assert sandbox_seconds_delta() > 0
     with pytest.raises(NotFound):
         docker_client.containers.get(name)

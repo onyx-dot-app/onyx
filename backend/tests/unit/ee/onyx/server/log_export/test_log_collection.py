@@ -33,7 +33,6 @@ def test_collects_log_files_recursively(tmp_path: Path) -> None:
         with zipfile.ZipFile(zip_buffer) as zip_file:
             names = _zip_names(zip_file)
             assert README_FILE_NAME in names
-            # README plus the three log files; ``notes.txt`` is excluded.
             assert len(names) == 4
             assert not any(name.endswith("notes.txt") for name in names)
 
@@ -90,7 +89,6 @@ def test_symlink_escaping_log_directory_is_skipped(tmp_path: Path) -> None:
     with built.zip_buffer as zip_buffer:
         with zipfile.ZipFile(zip_buffer) as zip_file:
             names = _zip_names(zip_file)
-            # README plus ``real.log``; the escaping symlink is dropped.
             assert len(names) == 2
             _entry_ending_with(zip_file, "real.log")
             assert not any("evil" in name or "secret" in name for name in names)
@@ -104,24 +102,19 @@ def test_symlink_within_log_directory_is_included(tmp_path: Path) -> None:
     built = build_log_zip([tmp_path], SCOPE_NOTE)
     with built.zip_buffer as zip_buffer:
         with zipfile.ZipFile(zip_buffer) as zip_file:
-            # The entry is stored under its resolved path, hence ``target.txt``.
             entry = _entry_ending_with(zip_file, "target.txt")
             assert zip_file.read(entry) == b"aliased content\n"
 
 
 def test_known_system_logs_are_excluded(tmp_path: Path) -> None:
-    # Precondition.
     (tmp_path / "dpkg.log").write_text("package line\n")
     (tmp_path / "alternatives.log").write_text("alternatives line\n")
     (tmp_path / "onyx_debug.log").write_text("debug line\n")
 
-    # Under test.
     built = build_log_zip([tmp_path], SCOPE_NOTE)
     with built.zip_buffer as zip_buffer:
-        # Postcondition.
         with zipfile.ZipFile(zip_buffer) as zip_file:
             names = _zip_names(zip_file)
-            # README plus ``onyx_debug.log``; the system logs are dropped.
             assert len(names) == 2
             _entry_ending_with(zip_file, "onyx_debug.log")
             assert not any(
@@ -130,19 +123,15 @@ def test_known_system_logs_are_excluded(tmp_path: Path) -> None:
 
 
 def test_shallow_directory_is_not_recursed(tmp_path: Path) -> None:
-    # Precondition.
     (tmp_path / "top.log").write_text("top line\n")
     nested = tmp_path / "nested"
     nested.mkdir()
     (nested / "deep.log").write_text("deep line\n")
 
-    # Under test.
     built = build_log_zip([], SCOPE_NOTE, shallow_log_directories=[tmp_path])
     with built.zip_buffer as zip_buffer:
-        # Postcondition.
         with zipfile.ZipFile(zip_buffer) as zip_file:
             names = _zip_names(zip_file)
-            # README plus ``top.log``; ``nested/deep.log`` is not searched.
             assert len(names) == 2
             _entry_ending_with(zip_file, "top.log")
             assert not any(name.endswith("deep.log") for name in names)

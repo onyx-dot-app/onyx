@@ -5,11 +5,8 @@ import threading
 from datetime import UTC, datetime
 from pathlib import Path
 
-MAX_FILE_BYTES = 25 * 1024 * 1024  # 25 MiB per entry
-# The run-time skill limit (onyx/skills/limits.py) imports this cap.
-MAX_BUNDLE_BYTES = 900 * 1024 * 1024  # 900 MiB total uncompressed
-# The body is tar.gz: tar headers, block padding and gzip framing can make an
-# archive of incompressible files larger than its content.
+MAX_FILE_BYTES = 25 * 1024 * 1024
+MAX_BUNDLE_BYTES = 900 * 1024 * 1024
 MAX_ARCHIVE_BYTES = MAX_BUNDLE_BYTES + 64 * 1024 * 1024
 ALLOWED_PREFIX = "/workspace/managed/"
 OLD_DIR_GRACE_SECONDS = 60
@@ -97,7 +94,6 @@ def _extract(archive_path: Path, dest: Path) -> None:
                     raise ValueError(f"Cannot read entry: {member.name}")
                 with src, open(final_path, "wb") as f:
                     shutil.copyfileobj(src, f, _COPY_CHUNK_BYTES)
-                # 0o755 mask strips setuid (4000), setgid (2000), sticky (1000), and group/other write (022)
                 os.chmod(final_path, (member.mode or 0o644) & 0o755)
 
 

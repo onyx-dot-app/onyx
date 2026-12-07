@@ -124,16 +124,12 @@ def test_mock_connector_initial_permission_sync(
         assert db_doc.external_user_emails is not None
         assert db_doc.external_user_group_ids is not None
         assert set(db_doc.external_user_emails) == EXTERNAL_USER_EMAILS
-        # Storage adds the source prefix to the connector's bare ids.
         assert set(db_doc.external_user_group_ids) == {
             build_ext_group_name_for_onyx(group_id, DocumentSource.MOCK_CONNECTOR)
             for group_id in EXTERNAL_USER_GROUP_IDS
         }
         assert db_doc.is_public is False
 
-    # After initial indexing, the beat task detects last_time_perm_sync is None
-    # and triggers a doc permission sync. Explicitly trigger it to avoid
-    # waiting for the 30s beat interval.
     before = datetime.now(timezone.utc)
     CCPairManager.sync(
         cc_pair=cc_pair,

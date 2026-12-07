@@ -131,8 +131,6 @@ def _build_multiple_tool_calls_payload() -> dict[str, JsonValue]:
 
 
 def _build_usage_only_chunk_payload() -> dict[str, JsonValue]:
-    # Final chunk OpenAI emits when stream_options.include_usage is set: empty
-    # `choices` array plus usage. litellm forwards it through verbatim.
     return {
         "id": "chatcmpl-usage-only",
         "created": 1762544600,
@@ -587,7 +585,6 @@ def test_provider_payload_tolerance(
         "created": 123,
         "choices": [{"delta" if stream else "message": payload}],
     }
-    # Exercise the adapter with the payload before LiteLLM normalizes it.
     if stream:
         with patch.object(LiteLLMModelResponseStream, "model_dump", return_value=data):
             result = from_litellm_model_response_stream(LiteLLMModelResponseStream())

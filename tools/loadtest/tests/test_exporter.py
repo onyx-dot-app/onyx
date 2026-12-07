@@ -24,7 +24,7 @@ class _Entry:
         self._p95 = p95
 
     def get_current_response_time_percentile(self, _pct: float) -> float | None:
-        return None  # cache empty → collector falls back to all-time
+        return None
 
     def get_response_time_percentile(self, pct: float) -> float:
         return self._p95 if pct >= 0.95 else self._p95 / 2
@@ -59,7 +59,6 @@ def test_collector_emits_locust_metrics() -> None:
     }
     families = _collect(LocustCollector(_Env(_Runner(_Stats(entries), user_count=42))))
 
-    # prometheus_client strips the _total suffix from the family name.
     assert families["locust_users"].samples[0].value == 42
 
     reqs = {s.labels["name"]: s.value for s in families["locust_requests"].samples}

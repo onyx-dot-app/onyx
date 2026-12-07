@@ -50,10 +50,6 @@ from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.conftest import create_test_user
 from tests.external_dependency_unit.indexing_helpers import make_doc
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
 
 def _create_completed_user_file(
     db_session: Session,
@@ -138,11 +134,6 @@ def _patch_task_app(task: Any, mock_app: MagicMock) -> Generator[None, None, Non
         ),
     ):
         yield
-
-
-# ---------------------------------------------------------------------------
-# Test: check_for_user_file_project_sync picks up persona sync
-# ---------------------------------------------------------------------------
 
 
 class TestCheckSweepIncludesPersonaSync:
@@ -242,10 +233,6 @@ class TestCheckSweepIncludesPersonaSync:
         }
         assert str(uf.id) in enqueued_ids
 
-
-# ---------------------------------------------------------------------------
-# Test: process_single_user_file_project_sync passes persona_ids to index
-# ---------------------------------------------------------------------------
 
 _PATCH_GET_SETTINGS = (
     "onyx.background.celery.tasks.user_file_processing.tasks.get_active_search_settings"
@@ -406,7 +393,6 @@ class TestSyncTaskWritesPersonaIds:
         assert persona.id in update_request.persona_ids
         assert project.id in update_request.project_ids
 
-        # Both flags should be cleared
         db_session.refresh(uf)
         assert uf.needs_persona_sync is False
         assert uf.needs_project_sync is False
@@ -454,11 +440,6 @@ class TestSyncTaskWritesPersonaIds:
         update_request = update_requests[0]
         assert update_request.persona_ids is not None
         assert persona.id not in update_request.persona_ids
-
-
-# ---------------------------------------------------------------------------
-# Test: upsert_persona marks files for persona sync
-# ---------------------------------------------------------------------------
 
 
 class TestUpsertPersonaMarksSyncFlag:
@@ -512,11 +493,9 @@ class TestUpsertPersonaMarksSyncFlag:
             user_file_ids=[uf_old.id],
         )
 
-        # Clear the flag from creation so we can observe the update
         uf_old.needs_persona_sync = False
         db_session.commit()
 
-        # Now update the persona to swap files
         upsert_persona(
             user=user,
             name=persona.name,
@@ -577,12 +556,6 @@ class TestUpsertPersonaMarksSyncFlag:
 
         db_session.refresh(uf)
         assert uf.needs_persona_sync is True
-
-
-# ---------------------------------------------------------------------------
-# Test: GAP 2 — re-enabled secondary ACL sync defers on a missing FUTURE doc
-# and drains once the port supplies it
-# ---------------------------------------------------------------------------
 
 
 def _run_sync(
@@ -655,7 +628,7 @@ class TestSecondaryDeferAndDrain:
         uf.secondary_reconcile_pending = True
         db_session.commit()
 
-        mock_doc_index = MagicMock()  # update() succeeds
+        mock_doc_index = MagicMock()
         _run_sync(str(uf.id), mock_doc_index, secondary=MagicMock())
 
         db_session.refresh(uf)

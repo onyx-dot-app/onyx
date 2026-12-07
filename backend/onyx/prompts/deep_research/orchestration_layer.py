@@ -28,8 +28,6 @@ INTERNAL_SEARCH_CLARIFICATION_GUIDANCE = """
 - The deep research system is connected with organization internal document search and web search capabilities. In cases where it is unclear which source is more appropriate, ask the user to clarify.
 """
 
-# Here there is a bit of combating model behavior which during alignment may be overly tuned to be cautious about access to data and feasibility.
-# Sometimes the model will just apologize and claim the task is not possible, hence the long section following CRITICAL.
 RESEARCH_PLAN_PROMPT = """
 You are a research planner agent that generates the high level approach for deep research on a user query. Analyze the query carefully and break it down into main concepts and areas of exploration. \
 Stick closely to the user query and stay on topic but be curious and avoid duplicate or overlapping exploration directions. \
@@ -49,8 +47,6 @@ Output only the numbered list of steps with no additional prefix or suffix.
 """.strip()
 
 
-# Specifically for some models, it really struggles to not just answer the user when there are questions about internal knowledge.
-# A reminder (specifically the fact that it's also a User type message) helps to prevent this.
 RESEARCH_PLAN_REMINDER = """
 Remember to only output the research plan and nothing else. Do not worry about the feasibility of the plan or data access.
 
@@ -135,7 +131,6 @@ You should call the {GENERATE_REPORT_TOOL_NAME} tool if any of the following con
 """.strip()
 
 
-# Only for the first cycle, we encourage the model to research more, since it is unlikely that it has already addressed all parts of the plan at this point.
 FIRST_CYCLE_REMINDER_TOKENS = 100
 FIRST_CYCLE_REMINDER = """
 Make sure all parts of the user question and the plan have been thoroughly explored before calling generate_report. If new interesting angles have been revealed from the research, you may deviate from the plan to research new directions.

@@ -123,7 +123,6 @@ async def test_signed_connect_binds_and_tunnel_reuses_identity(
 
     inner = make_flow(conn_id="c1", method="GET", peername=_RELAY_PEER)
     assert addon._resolve_sandbox(inner) == bound
-    # The pod-IP lookup is never consulted for a signed connection.
     assert resolver.resolve_sandbox_calls == 0
 
     addon.client_disconnected(connect.client_conn)
@@ -188,8 +187,6 @@ async def test_plain_http_signed_connection_allows_one_request(
     assert "Proxy-Authorization" not in first.request.headers
     assert destinations == [addon._conn_signed_sandboxes["c1"]]
 
-    # The relay forces `Connection: close`; a second request on the same
-    # connection is pipelining or a relay bug, even with a fresh token.
     second = make_flow(
         conn_id="c1", method="GET", host="example.com", port=80, proxy_auth=_GOOD
     )

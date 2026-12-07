@@ -95,8 +95,6 @@ def test_compaction_summary_is_used_without_replacing_recorded_history(
     script: MockLLMScript,
 ) -> None:
     llm = model(script, input_limit=3000)
-    # The history is not marked cacheable, so the summary uses transcript
-    # batches with their own system prompt.
     script.conversation(
         "summaries",
         *[

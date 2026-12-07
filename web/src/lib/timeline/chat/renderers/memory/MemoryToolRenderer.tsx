@@ -46,7 +46,6 @@ export const MemoryToolRenderer: MessageRenderer<MemoryToolPacket, {}> = ({
     ]);
   }
 
-  // No access case
   if (noAccess) {
     const content = (
       <Text as="p" font="secondary-body" color="text-03">
@@ -87,8 +86,6 @@ export const MemoryToolRenderer: MessageRenderer<MemoryToolPacket, {}> = ({
   }
 
   const statusLabel = t("memory.updating.status");
-  // A call that ended with no memory was rejected or stopped: the packets do
-  // not tell which, so its title only says nothing was saved.
   const unsavedStatusLabel = failed
     ? t("memory.failed.status")
     : t("memory.notUpdated.status");
@@ -105,7 +102,6 @@ export const MemoryToolRenderer: MessageRenderer<MemoryToolPacket, {}> = ({
         />
       </memoriesModal.Provider>
       {memoryText ? (
-        // The memory, then a button that opens it among all memories.
         <Section
           flexDirection="row"
           justifyContent="between"
@@ -125,7 +121,6 @@ export const MemoryToolRenderer: MessageRenderer<MemoryToolPacket, {}> = ({
             prominence="internal"
             size="sm"
             icon={SvgMaximize2}
-            // Pressed while the memories it opened are showing.
             interaction={memoriesModal.isOpen ? "active" : undefined}
             tooltip={t("memory.viewMemoriesButton.tooltip")}
             onClick={(e) => {
@@ -166,7 +161,6 @@ export const MemoryToolRenderer: MessageRenderer<MemoryToolPacket, {}> = ({
       doneStatus: doneStatusLabel,
       supportsCollapsible: false,
       timelineLayout: "timeline",
-      // Nothing to open until the memory's text arrives.
       content: memoryText ? memoryContent : null,
     },
   ]);

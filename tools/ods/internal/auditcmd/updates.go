@@ -14,7 +14,6 @@ func newAuditUpdatesCommand() *cobra.Command {
 	cmd := &cobra.Command{Use: "updates", Short: "Observe dependency releases or check their update deadlines", Args: cobra.NoArgs}
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
 		policy, err := audit.ReadUpdatePolicy(state)
-		// Only a missing local file bootstraps; storage errors never reset deadlines.
 		if observe && os.IsNotExist(err) {
 			policy = audit.UpdatePolicy{}
 		} else if err != nil {
@@ -45,7 +44,6 @@ func newAuditUpdatesCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			// Storage upload belongs to the serialized maintenance workflow.
 			return os.WriteFile(state, append(data, '\n'), 0600)
 		}
 		entry, ok := policy[name]

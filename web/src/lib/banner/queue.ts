@@ -9,9 +9,7 @@ import {
 
 export interface BannerQueueItem {
   notification: Notification;
-  // Every collapsed same-type notification in this slot, most urgent first.
   ids: number[];
-  // Same-type notifications collapsed into this slot; >1 renders aggregate copy.
   count: number;
 }
 
@@ -19,7 +17,6 @@ function severityRank(notification: Notification): number {
   return Object.values(NotificationSeverity).indexOf(notification.severity);
 }
 
-// Loudest first, ties broken by most recent.
 function byUrgency(a: Notification, b: Notification): number {
   return (
     severityRank(b) - severityRank(a) ||
@@ -27,8 +24,6 @@ function byUrgency(a: Notification, b: Notification): number {
   );
 }
 
-// One slot per type, holding that type's most urgent notification plus every
-// collapsed id; slots come out loudest-first via the sorted insertion.
 export function buildBannerQueue(
   notifications: Notification[],
   isHidden: (notification: Notification) => boolean

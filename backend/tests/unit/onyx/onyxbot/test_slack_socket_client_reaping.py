@@ -103,7 +103,6 @@ def test_failed_close_stops_the_workers_close_would_have_stopped() -> None:
 
     assert handler.socket_clients == {}
     assert handler.slack_bot_tokens == {}
-    # close() stops these after disconnecting, so a raised disconnect skips them.
     client.current_app_monitor.shutdown.assert_called_once()
     client.message_processor.shutdown.assert_called_once()
     client.message_workers.shutdown.assert_called_once()
@@ -123,7 +122,6 @@ def test_worker_shutdown_failure_does_not_escape() -> None:
 
 def test_drops_tokens_left_without_a_client() -> None:
     handler, _ = _make_handler([])
-    # start_socket_client can fail after the tokens entry is written.
     handler.slack_bot_tokens[(_TENANT, 3)] = MagicMock()
 
     handler._drop_stale_bots(tenant_id=_TENANT, live_bot_ids=set())
@@ -273,5 +271,4 @@ def test_prefilter_skips_request_when_bot_row_is_gone() -> None:
     ):
         assert prefilter_requests(req, client) is False
 
-    # A cache miss there calls Slack with the deleted bot's tokens.
     resolve_auth_ids.assert_not_called()

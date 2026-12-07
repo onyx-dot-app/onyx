@@ -16,10 +16,8 @@ class ParsedEvent(BaseModel):
     document_id: str
     event_type: ConnectorEventType = ConnectorEventType.UPSERT
 
-    # The provider's delivery id, if it sends one.
     event_key: str = ""
 
-    # Never the document body; `file_id` points at that.
     payload: dict[str, Any] | None = None
     file_id: str | None = None
 
@@ -47,7 +45,6 @@ class ParsedEvent(BaseModel):
         is the key.
         """
         if self.event_key:
-            # A JSON array, since a delimiter-joined pair is ambiguous.
             digest = hashlib.sha256(
                 json.dumps([self.event_key, self.document_id]).encode()
             ).hexdigest()

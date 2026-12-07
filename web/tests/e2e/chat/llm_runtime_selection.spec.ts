@@ -383,8 +383,6 @@ test.describe("LLM Runtime Selection", () => {
     await chatPage.openModelList(sharedModelName);
 
     await expect(chatPage.modelOptions).toHaveCount(2);
-    // Two results with the same model name under different providers.
-    // Groups are sorted alphabetically, so OpenAI (index 1) comes after Anthropic (index 0).
     const openAiModelOption = chatPage.modelOptions.nth(1);
     await expect(openAiModelOption).toBeVisible();
     await chatPage.chooseModelOption(openAiModelOption);
@@ -392,21 +390,17 @@ test.describe("LLM Runtime Selection", () => {
     await sendMessage(page, "Collision payload check one.");
     await expect.poll(() => capturedPayloads.length).toBe(1);
 
-    // Use a new session so runtime selection is not overwritten by the previous
-    // chat session's persisted model override.
     await startNewChat(page);
     await page.waitForSelector("#onyx-chat-input-textbox", { timeout: 15000 });
 
     await chatPage.openModelList(sharedModelName);
 
     await expect(chatPage.modelOptions).toHaveCount(2);
-    // Anthropic is index 0 (alphabetically first).
     const anthropicModelOption = chatPage.modelOptions.nth(0);
     await expect(anthropicModelOption).toBeVisible();
     await chatPage.chooseModelOption(anthropicModelOption);
 
     await chatPage.openModelList();
-    // Verify the Anthropic option (index 0) is selected.
     await expect(chatPage.selectedModelOptions).toHaveCount(1);
     await chatPage.closeModelPicker();
 

@@ -131,11 +131,9 @@ func TestCached(t *testing.T) {
 	c := &Cached{Src: ConfigMap{Getter: g, Namespace: "onyx-sandboxes", Name: "sandbox-proxy-ca-bundle", Key: "ca.crt"},
 		TTL: 30 * time.Second, Now: func() time.Time { return now }}
 	ctx := context.Background()
-	// No CA yet and the read fails: an error.
 	if _, _, err := c.Get(ctx); err == nil {
 		t.Fatal("no error without a CA")
 	}
-	// A failed read is not repeated before RetryAfter.
 	g.err, g.data = nil, map[string]string{"ca.crt": string(ca1.PEM)}
 	if _, _, err := c.Get(ctx); err == nil || g.n != 1 {
 		t.Fatalf("read again before RetryAfter: %v, %d reads", err, g.n)
@@ -145,18 +143,15 @@ func TestCached(t *testing.T) {
 	if err != nil || refreshErr != nil || string(got.PEM) != string(ca1.PEM) {
 		t.Fatalf("first read: %v %v", refreshErr, err)
 	}
-	// Within the TTL: no read.
 	g.data = map[string]string{"ca.crt": string(ca2.PEM)}
 	n := g.n
 	if got, _, _ = c.Get(ctx); string(got.PEM) != string(ca1.PEM) || g.n != n {
 		t.Fatal("read within the TTL")
 	}
-	// After the TTL: the new CA.
 	now = now.Add(31 * time.Second)
 	if got, _, _ = c.Get(ctx); string(got.PEM) != string(ca2.PEM) {
 		t.Fatal("rotated CA not read")
 	}
-	// A failed refresh keeps the last good CA and reports the failure.
 	now = now.Add(31 * time.Second)
 	g.err = errors.New("API down")
 	got, refreshErr, err = c.Get(ctx)
@@ -180,19 +175,16 @@ func TestCachedMaxAge(t *testing.T) {
 	if got, refreshErr, err := c.Get(ctx); err != nil || refreshErr == nil || got == nil {
 		t.Fatalf("within MaxAge: %v %v", refreshErr, err)
 	}
-	// Past MaxAge the last CA is not used.
 	now = now.Add(2 * time.Minute)
 	n := g.n
 	if _, _, err := c.Get(ctx); err == nil || !strings.Contains(err.Error(), "API down") || g.n != n+1 {
 		t.Fatalf("past MaxAge: %v, %d reads", err, g.n-n)
 	}
-	// The backoff still applies.
 	if _, _, err := c.Get(ctx); err == nil || g.n != n+1 {
 		t.Fatalf("past MaxAge, before RetryAfter: %v, %d reads", err, g.n-n)
 	}
 }
 
-// blockingSource blocks each read until release is closed or its context ends.
 type blockingSource struct {
 	ca      *CA
 	release chan struct{}
@@ -223,13 +215,10 @@ func TestCachedSlowSource(t *testing.T) {
 	now := time.Unix(1000, 0)
 	clock := func() time.Time { mu.Lock(); defer mu.Unlock(); return now }
 	c := &Cached{Src: src, TTL: 30 * time.Second, ReadTimeout: 50 * time.Millisecond, Now: clock}
-	// The read times out; a caller with no deadline does not wait longer.
 	if _, _, err := c.Get(context.Background()); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("slow read: %v", err)
 	}
 	<-src.started
-	// A caller that cancels stops waiting for a read that another caller
-	// started, and the read goes on.
 	c.ReadTimeout = time.Minute
 	mu.Lock()
 	now = now.Add(DefaultRetryAfter)
@@ -246,8 +235,6 @@ func TestCachedSlowSource(t *testing.T) {
 	if err := <-first; err != nil {
 		t.Fatal(err)
 	}
-	// After the TTL, a read in progress does not block callers: they get
-	// the last CA.
 	src.release = make(chan struct{})
 	mu.Lock()
 	now = now.Add(time.Minute)

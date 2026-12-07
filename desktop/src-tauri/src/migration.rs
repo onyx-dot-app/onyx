@@ -155,8 +155,6 @@ fn read_preview(path: &Path) -> Option<Config> {
             return None;
         }
     };
-    // The preview's tokens are under its own credential service, and the
-    // managed server is read again from the policy.
     config.session_servers.clear();
     config.rejected_tokens.clear();
     config.managed_server_url = None;
@@ -270,7 +268,6 @@ mod tests {
         assert_eq!(config.hotkey, None);
         assert!(!earlier(&d).exists());
         assert!(earlier(&d).with_extension("json.imported").exists());
-        // Once only.
         fs::remove_file(&d.target).unwrap();
         assert_eq!(import_previous(&d.target, &d.sources), None);
     }
@@ -364,7 +361,6 @@ mod tests {
         assert!(!preview(&d).exists());
         assert!(preview(&d).with_extension("json.imported").exists());
         assert!(earlier(&d).exists());
-        // Deleting this app's data does not bring the preview's settings back.
         fs::remove_file(&d.target).unwrap();
         assert_eq!(
             import_previous(&d.target, &d.sources),

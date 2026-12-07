@@ -22,7 +22,6 @@ export interface SpendingLimit {
   action: LimitAction;
   threshold_percent: number | null;
   reset_at: string;
-  // Pool cards only.
   used_tokens: number | null;
   used_cost_cents: number | null;
 }

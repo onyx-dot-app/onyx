@@ -48,7 +48,6 @@ func TestMaxVMsCountsEveryFirecrackerProcess(t *testing.T) {
 	if info, err := f.m.NodeInfo(); err != nil || info.VMCount != 1 || info.VMSlotsUsed != 2 || f.m.ScaleDownHolds() != 2 {
 		t.Fatalf("NodeInfo with a build %+v %v", info, err)
 	}
-	// Create runs the callback after it releases the lock.
 	for admits.Load() < 2 && time.Now().Before(deadline) {
 		time.Sleep(time.Millisecond)
 	}
@@ -73,7 +72,6 @@ func TestMaxVMsCountsEveryFirecrackerProcess(t *testing.T) {
 	if info, err := f.m.NodeInfo(); err != nil || info.MaxVMs != 2 || info.VMCount != 2 || info.VMSlotsUsed != 2 {
 		t.Fatalf("NodeInfo %+v %v", info, err)
 	}
-	// Refusals and the repeat Create admit nothing.
 	if n := admits.Load(); n != 3 {
 		t.Fatalf("%d admits", n)
 	}
@@ -86,7 +84,6 @@ func TestMaxVMsCountsEveryFirecrackerProcess(t *testing.T) {
 	f.m.mu.Unlock()
 	_, _, err = f.m.Create(ctx, req(sb3, 1))
 	wantReason(t, err, pb.ErrorReason_CAPACITY_VM_SLOTS)
-	// Two processes of one sandbox in doubt take two slots.
 	if _, err := f.m.Stop(ctx, sb1, 1, f.m.List()[0].Generation); err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +147,6 @@ func TestScaleDownHoldsRescansDoubts(t *testing.T) {
 		t.Fatalf("process gone: %d holds", n)
 	}
 
-	// A scan that hangs adds a hold and does not block the guard.
 	defer func(d time.Duration) { scaleDownScanWait = d }(scaleDownScanWait)
 	scaleDownScanWait = 10 * time.Millisecond
 	release := make(chan struct{})
@@ -158,7 +154,7 @@ func TestScaleDownHoldsRescansDoubts(t *testing.T) {
 	f.m.adopter = blockingTable{fakeTable: table, release: release}
 	f.m.doubt["kept"] = &doubt{reason: "test"}
 	f.m.mu.Unlock()
-	for range 2 { // the second call finds the first scan still running
+	for range 2 {
 		if n := f.m.ScaleDownHolds(); n != 2 {
 			t.Fatalf("hung scan: %d holds", n)
 		}
@@ -173,7 +169,6 @@ func TestScaleDownHoldsRescansDoubts(t *testing.T) {
 	}
 }
 
-// blockingTable is a fakeTable whose Scan waits for release.
 type blockingTable struct {
 	*fakeTable
 	release chan struct{}

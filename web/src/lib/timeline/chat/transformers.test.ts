@@ -21,9 +21,6 @@ import {
 } from "@/app/app/services/streamingModels";
 import type { TransformedStep } from "@/lib/timeline/chat/transformers";
 
-// Mobile's chat/timeline/__tests__/transformers.test.ts mirrors these cases;
-// keep the two in step.
-
 function at(turn: number, tab = 0, sub?: number) {
   return { turn_index: turn, tab_index: tab, sub_turn_index: sub };
 }
@@ -179,7 +176,6 @@ test("a failed program whose cell made a call has no step of its own", () => {
   expect(stepKeys(observation(0, 1, search(0, 0, true), "failed"))).toEqual([
     ["0-0-0"],
   ]);
-  // The call came in an earlier observation of the cell.
   expect(
     stepKeys([
       ...observation(0, 1, search(0, 0, true), "running"),
@@ -207,16 +203,13 @@ test("a program works between calls until it returns", () => {
   expect(working(observation(0, 1, search(0, 0, false)))).toBe(false);
   expect(working(observation(0, 1, search(0, 0, true)))).toBe(true);
   expect(working(observation(0, 1, [], "completed"))).toBe(false);
-  // A program that yields runs on, but the model acts next.
   expect(working(observation(0, 1, search(0, 0, true), "running"))).toBe(false);
-  // A call carried from an earlier observation is still running.
   expect(
     working([
       ...observation(0, 1, search(0, 0, false), "running"),
       ...observation(1, 1, []),
     ])
   ).toBe(false);
-  // The model is still writing the program.
   expect(
     working([
       {
@@ -230,7 +223,6 @@ test("a program works between calls until it returns", () => {
       } as Packet,
     ])
   ).toBe(false);
-  // A program with a direct sibling after it in the same turn.
   expect(
     working([
       ...observation(0, 1, search(0, 0, true)),
@@ -254,9 +246,7 @@ test("steps keep their keys and objects when an earlier cell gains a call", () =
   ).steps;
 
   expect(before.map((s) => s.key)).toEqual(["0-0-0", "0-1"]);
-  // The new call sits with its cell, so the direct step moves; its key does not.
   expect(after.map((s) => s.key)).toEqual(["0-0-0", "0-0-1", "0-1"]);
-  // The unchanged call keeps its step object, so memoized renderers skip it.
   expect(after[0]).toBe(before[0]);
 });
 

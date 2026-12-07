@@ -194,8 +194,6 @@ def test_backfill_stays_out_of_cursor_status_and_hold(
     backfill = _create_backfill(db_session, cc_pair.id, search_settings.id)
     _finish(db_session, backfill, IndexingStatus.SUCCESS)
 
-    # only a backfill exists: it neither unlocks the first-attempt hold nor
-    # gives the pair a cursor or a last successful index time
     assert not cc_pair_has_dispatched_index_attempts(db_session, cc_pair.id)
     assert (
         get_last_successful_attempt_poll_range_end(
@@ -216,7 +214,6 @@ def test_backfill_stays_out_of_cursor_status_and_hold(
         IndexingStatus.SUCCESS,
         poll_range_end=_NORMAL_END,
     )
-    # a later backfill that ends after the normal cursor does not move it
     later_backfill = _create_backfill(db_session, cc_pair.id, search_settings.id)
     _finish(db_session, later_backfill, IndexingStatus.FAILED)
 
@@ -233,7 +230,6 @@ def test_backfill_stays_out_of_cursor_status_and_hold(
         cc_pair.id, search_settings.id, db_session
     )
     assert last_attempt is not None and last_attempt.id == normal.id
-    # repeated-error detection ignores the failed backfill; deletion sees it
     assert [
         a.id
         for a in get_recent_attempts_for_cc_pair(
@@ -345,7 +341,6 @@ def test_try_creating_pending_backfill_attempt(
         celery_app.send_task.assert_not_called()
         return
 
-    # Recorded in the transaction that created the attempt.
     assert pending.attempt_id == attempt_id
 
     assert attempt_id is not None
@@ -427,8 +422,6 @@ def test_backfill_and_normal_runs_keep_separate_windows_and_checkpoints(
         poll_range_start=normal_window_start,
     )
 
-    # the backfill runs exactly its window with the override config, starts
-    # fresh, and leaves the failed normal attempt's checkpoint alone
     backfill = _create_backfill(db_session, cc_pair.id, search_settings.id)
     backfill.status = IndexingStatus.IN_PROGRESS
     db_session.commit()
@@ -449,8 +442,6 @@ def test_backfill_and_normal_runs_keep_separate_windows_and_checkpoints(
     assert mock_get_batch_storage.call_args.kwargs["is_backfill"] is True
     mock_get_connector_runner.return_value.connector.build_dummy_checkpoint.assert_called_once()
 
-    # the backfill fails; the next normal attempt still resumes the failed
-    # normal attempt's window and checkpoint
     _finish(db_session, refreshed_backfill, IndexingStatus.FAILED)
     normal = IndexAttempt(
         connector_credential_pair_id=cc_pair.id,
@@ -576,8 +567,6 @@ def test_backfill_validation_error_does_not_mark_pair_invalid(
 ) -> None:
     cc_pair.status = ConnectorCredentialPairStatus.ACTIVE
     db_session.commit()
-    # Enough recent validation failures that one more normal failure would
-    # mark the pair invalid.
     for _ in range(5):
         failed = _add_normal_attempt(
             db_session,
@@ -636,7 +625,6 @@ def test_backfill_connector_uses_override_config(
         mock_instantiate_connector.call_args.kwargs["connector_specific_config"]
         == _OVERRIDE_CONFIG
     )
-    # the pair's capability report describes its saved config only
     mock_record_outcome.assert_not_called()
 
 

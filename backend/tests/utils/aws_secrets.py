@@ -45,7 +45,6 @@ logger = logging.getLogger(__name__)
 
 AWS_REGION = os.environ.get("AWS_REGION", "us-east-2")
 
-# AWS BatchGetSecretValue accepts up to 20 secret IDs per request.
 _AWS_BATCH_GET_MAX_IDS = 20
 
 _DOTENV_PATH = os.path.join(

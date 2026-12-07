@@ -8,10 +8,6 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# (connect, read) deadline applied to every request made through the boot client.
-# The kubernetes client has no Configuration-level request timeout, so on a
-# half-open apiserver socket a call blocks until the kernel's TCP retransmission
-# limit (minutes) — turning a transient hiccup into a crash loop.
 _REQUEST_TIMEOUT_S: tuple[float, float] = (5.0, 15.0)
 
 _BOOT_CONNECT_RETRIES = 2
@@ -39,10 +35,6 @@ def load_kube_config() -> None:
     except config.ConfigException:
         pass
 
-    # Optional override for dev: pin to a specific kubeconfig context
-    # so the api_server targets the right cluster regardless of the
-    # developer's `kubectl config current-context` (e.g. a stray EKS
-    # context selected for unrelated work).
     context = os.environ.get("K8S_CONTEXT") or None
 
     try:
@@ -63,8 +55,6 @@ def build_core_v1_api() -> client.CoreV1Api:
     """
     load_kube_config()
     configuration = client.Configuration.get_default_copy()
-    # Connect-only retries: a failed connect means the request never reached the
-    # server, so replaying it can't double-execute a create.
     configuration.retries = Retry(
         total=_BOOT_CONNECT_RETRIES,
         connect=_BOOT_CONNECT_RETRIES,

@@ -214,7 +214,6 @@ def _remaining(db_session: Session, file_ids: list[str]) -> list[str]:
     [
         ("Q3 deck.pptx", PRESENTATION_MIME_TYPE),
         ("memo.docx", WORD_PROCESSING_MIME_TYPE),
-        # No suffix: the MIME type gives the type.
         ("Quarterly deck", PRESENTATION_MIME_TYPE),
     ],
 )
@@ -231,13 +230,11 @@ def test_an_upload_converts_once_and_later_opens_serve_the_linked_pdf(
 
     first = _make(user, upload.file_id)
 
-    # The fake LibreOffice writes "%PDF-" and the source.
     assert first.status_code == 200
     assert first.media_type == PDF_MIME_TYPE
     assert _body(first) == b"%PDF-office bytes"
     [converted] = _conversions(node)
     assert converted.endswith("/source" + (".docx" if "memo" in name else ".pptx"))
-    # The open converts only: it draws no first page.
     assert [
         execution.argv[0] for execution in node.agent.executions[sandbox_id].values()
     ] == ["soffice"]
@@ -248,10 +245,8 @@ def test_an_upload_converts_once_and_later_opens_serve_the_linked_pdf(
         FileOrigin.CHAT_FILE_PREVIEW,
         PDF_MIME_TYPE,
     )
-    # Only the source's preview request serves the PDF.
     assert not user_can_access_chat_file(preview_file_id, user, db_session)
 
-    # The GET by the user file's id serves the linked PDF.
     again = _open(user, str(upload.id))
 
     assert again.status_code == 200
@@ -259,7 +254,6 @@ def test_an_upload_converts_once_and_later_opens_serve_the_linked_pdf(
     assert _body(again) == b"%PDF-office bytes"
     assert len(_conversions(node)) == 1
 
-    # The upload was never indexed.
     monkeypatch.setattr(user_file_tasks, "DISABLE_VECTOR_DB", True)
     user_file_tasks.delete_user_file_impl(
         user_file_id=str(upload.id), tenant_id=TENANT_ID, redis_locking=False
@@ -332,8 +326,6 @@ def test_a_file_with_no_possible_pdf_gets_preview_unavailable(
     if case == "too_large":
         monkeypatch.setattr(file_preview, "RENDER_PREVIEW_MAX_INPUT_BYTES", 3)
     if case == "no_owning_row":
-        # A Python tool output: no user file or artifact version owns it, and
-        # the chat's owner reads it by its chat stamp.
         file_id = save_chat_output_file(
             b"deck",
             display_name="deck.pptx",
@@ -475,7 +467,6 @@ def test_the_link_updates_only_the_oldest_user_file_of_a_shared_file(
     db_session.commit()
     oldest, newest = sorted([upload.id, other.id])
 
-    # The request names the newest user file.
     assert _body(_make(user, str(newest))) == b"%PDF-deck"
 
     assert _linked_preview(db_session, oldest) is not None
@@ -793,7 +784,6 @@ def test_a_link_while_a_delete_holds_the_version_lock_waits_and_links_nothing(
     )
     preview_row = _version(published.file_id)
     copy = save_chat_file_preview(BytesIO(b"%PDF-copy"), "q3.pptx")
-    # The link worker's backend PID, its result and its error.
     pids: list[int] = []
     linked: list[bool] = []
     errors: list[BaseException] = []
@@ -808,8 +798,6 @@ def test_a_link_while_a_delete_holds_the_version_lock_waits_and_links_nothing(
             errors.append(e)
 
     def link_waits_on_a_lock() -> bool:
-        # A session of its own each time: a transaction reads one snapshot
-        # of pg_stat_activity.
         with get_session_with_current_tenant() as probe:
             return bool(
                 probe.scalar(
@@ -841,8 +829,6 @@ def test_a_link_while_a_delete_holds_the_version_lock_waits_and_links_nothing(
             )
             delete_chat_artifact_files([published.file_id])
         else:
-            # The user delete calls it after its read of the versions'
-            # files, before the cascade.
             real_fetch = users_db.fetch_ee_implementation_or_noop
 
             def fetch_while_a_link_waits(*args: str) -> Callable[..., object]:
@@ -854,8 +840,6 @@ def test_a_link_while_a_delete_holds_the_version_lock_waits_and_links_nothing(
             )
             delete_user_from_db(owner_user, db_session)
     finally:
-        # A failed delete can leave its transaction, which the link waits
-        # on, open.
         db_session.rollback()
         for worker in links:
             worker.join(timeout=10)
@@ -907,7 +891,6 @@ def test_a_linked_file_that_the_store_keeps_fails_the_delete_and_keeps_the_versi
 
     with pytest.raises(RuntimeError, match="kept the linked files"):
         delete_chat_artifact_files([published.file_id])
-    # The user's clean-up deletes the files with the real store.
     monkeypatch.undo()
 
     assert preview_deletes == [preview_file_id]

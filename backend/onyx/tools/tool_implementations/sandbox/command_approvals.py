@@ -47,18 +47,11 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# The watcher blocks this long on the announce list (`end` ends the wait),
-# then renews the foreground mark and reads the command's waiting requests and
-# the decisions of the cards it shows.
 _POLL_SECONDS = 1
 _JOIN_SECONDS = 5.0
 
-# The calls of this process that wait on each command. Parallel write_stdin
-# calls can wait on one command; only the last one to end ends its requests.
-# The lock guards only these dicts: the cleanup IO runs outside it.
 _WAITING_LOCK = threading.Lock()
 _waiting: dict[UUID, int] = {}
-# The commands whose cleanup runs; set when it is done.
 _cleaning: dict[UUID, threading.Event] = {}
 
 
@@ -70,7 +63,6 @@ def _outcome(row: ActionApproval) -> CommandApprovalOutcome:
             else "approved"
         )
     if row.decision == ApprovalDecision.REJECTED:
-        # An approval of an action that the policies now block.
         if row.decided_via == ApprovalDecidedVia.POLICY:
             return "disabled"
         return "rejected"
@@ -112,7 +104,6 @@ class CommandApprovals(CommandHold):
         self._update = update
         self._lock = threading.Lock()
         self._command_id: UUID | None = None
-        # Cards on screen whose request still waits.
         self._shown: set[UUID] = set()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -125,8 +116,6 @@ class CommandApprovals(CommandHold):
         with _WAITING_LOCK:
             _waiting[command_id] = _waiting.get(command_id, 0) + 1
             cleanup = _cleaning.get(command_id)
-        # A new call of the command marks it and holds its requests only after
-        # the last call's cleanup.
         if cleanup is not None:
             cleanup.wait()
         try:
@@ -134,7 +123,6 @@ class CommandApprovals(CommandHold):
                 command_id, self._chat_session_id, self._cache()
             )
         except Exception:
-            # The proxy then refuses the command's Ask requests.
             logger.exception("command_foreground_mark_failed command=%s", command_id)
         self._thread = threading.Thread(
             target=self._watch,
@@ -165,8 +153,6 @@ class CommandApprovals(CommandHold):
             return
         if self._thread is not None:
             try:
-                # The watcher's wait for an announcement ends now, not at its
-                # timeout.
                 approval_cache.end_announcement_wait(command_id, self._cache())
             except Exception:
                 logger.exception("command_watch_wake_failed command=%s", command_id)
@@ -186,8 +172,6 @@ class CommandApprovals(CommandHold):
                 with _WAITING_LOCK:
                     del _cleaning[command_id]
                 cleanup.set()
-        # Every card on screen ends with its request's outcome, also one that
-        # the user decided after the watcher's last read.
         with self._lock:
             shown = set(self._shown)
             self._shown.clear()
@@ -206,8 +190,6 @@ class CommandApprovals(CommandHold):
                     )
                 )
         except AgentCancelled:
-            # A stopped call reports nothing more; the renderer closes its
-            # open cards (`chat/renderer.py:ToolRenderer.complete`).
             pass
         except Exception:
             logger.exception("command_approvals_report_failed command=%s", command_id)
@@ -254,7 +236,6 @@ class CommandApprovals(CommandHold):
         while not self._stop.is_set():
             try:
                 self._renew(command_id, cache)
-                # An announcement only wakes the watcher early.
                 approval_cache.pop_announcement(command_id, _POLL_SECONDS, cache)
                 self._poll(command_id)
             except AgentCancelled:

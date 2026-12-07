@@ -10,12 +10,9 @@ from onyx.configs.constants import (
 )
 from onyx.server.query_and_chat.token_limit import BudgetUnit
 
-# 1T tokens; stored in thousands so the ceiling stays inside the int32 column.
 MAX_TOKEN_BUDGET_THOUSANDS = 1_000_000_000
 
-# The smallest value the Numeric(18, 6) column stores; less rounds to zero.
 MIN_COST_BUDGET_CENTS = 1e-6
-# $10M; small enough that a float still resolves one micro-cent.
 MAX_COST_BUDGET_CENTS = 1_000_000_000
 
 
@@ -25,7 +22,6 @@ class SpendingLimitRequest(BaseModel):
     row sets only `threshold_percent`."""
 
     period: TokenRateLimitPeriod
-    # None: the limit counts usage of every model.
     model_configuration_id: int | None = None
     token_budget: int | None = Field(default=None, ge=1, le=MAX_TOKEN_BUDGET_THOUSANDS)
     cost_budget_cents: float | None = Field(
@@ -84,7 +80,6 @@ class SpendingLimitView(BaseModel):
     action: TokenRateLimitAction
     threshold_percent: int | None
     reset_at: datetime
-    # Pool cards only: what the pool has used in the current period.
     used_tokens: int | None = None
     used_cost_cents: float | None = None
 
@@ -124,7 +119,6 @@ class EffectiveSpendingLimit(BaseModel):
     model_name: str | None
     period: TokenRateLimitPeriod
     unit: BudgetUnit
-    # Tokens or cents.
     budget: float
     scope: TokenRateLimitScope
     user_group_id: int | None
@@ -133,8 +127,5 @@ class EffectiveSpendingLimit(BaseModel):
 
 class EffectiveSpendingLimitsResponse(BaseModel):
     user_id: str
-    # The per-user allowance, resolved per (model, period, unit).
     allowances: list[EffectiveSpendingLimit]
-    # Pool budgets that also apply. Group pools never block across groups:
-    # the user passes while any of their groups' pools has room.
     pools: list[EffectiveSpendingLimit]

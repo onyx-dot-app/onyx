@@ -33,14 +33,11 @@ import {
 
 const DISMISSED_KEY = "onyx.serviceStatus.dismissedIssues";
 
-// Kinds whose fix is on Index Settings: a smaller vector quantization, or a
-// new index.
 const INDEX_SETTINGS_KINDS: ReadonlySet<ClusterIssueKind> = new Set([
   "vector_memory",
   "index_missing",
 ]);
 
-// Kinds that more storage or memory does not fix.
 const NO_SIZING_GUIDE_KINDS: ReadonlySet<ClusterIssueKind> = new Set([
   "index_missing",
   "nodes_unanswered",
@@ -104,14 +101,11 @@ function readDismissed(): Set<string> {
 function writeDismissed(ids: Set<string>) {
   try {
     window.localStorage.setItem(DISMISSED_KEY, JSON.stringify([...ids]));
-  } catch {
-    // Storage can be unavailable; dismissal then lasts until reload.
-  }
+  } catch {}
 }
 
 interface IssueCardProps {
   issue: ClusterIssue;
-  // The page's name for a node, as in the data node rows.
   labelNode: (name: string) => string;
   onDismiss?: () => void;
 }
@@ -198,7 +192,6 @@ interface IssueListProps {
 function IssueList({ issues, nodeNames }: IssueListProps) {
   const t = useTranslations("admin.serviceStatus.issues");
   const tNodes = useTranslations("admin.serviceStatus.nodes");
-  // Issues carry node names only, so they number a node by its first match.
   const labelNode = (name: string) =>
     nodeLabel(name, nodeNames.indexOf(name) + 1, (number) =>
       tNodes("unnamed", { number })
@@ -313,7 +306,6 @@ export function hasVisibleIssues(issues: ClusterIssue[]): boolean {
 
 export default function IssuesPanel() {
   const { data } = useClusterStatus();
-  // The page shows the loader until the first read.
   return data ? (
     <IssueList
       issues={data.issues}

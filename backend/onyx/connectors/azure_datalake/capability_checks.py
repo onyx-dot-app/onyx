@@ -62,7 +62,6 @@ ACCOUNT_LABELS = MicrosoftAccountLabels.with_prefix(
 _ACCOUNT_FIELDS = frozenset({"account_name"})
 CONTAINER_FIELDS = frozenset({"account_name", "container_name"})
 ALL_FIELDS = frozenset({"account_name", "container_name", "path_prefix"})
-# The file check reads the smallest file among this many listed paths.
 _FILE_PROBE_PAGE_SIZE = 100
 _FILE_PROBE_MAX_PAGES = 5
 _ROLE_REMEDIATION = (
@@ -225,8 +224,6 @@ class _ContainerCheck(_AzureDataLakeCheck):
                 "The container could not be listed.",
             )
         except InsufficientPermissionsError:
-            # ACL access can start below the root: execute on the root and
-            # read on the path prefix. The path prefix check lists that.
             if not self.config(context).path_prefix:
                 raise
             return CheckOutput(

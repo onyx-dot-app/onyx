@@ -16,7 +16,7 @@ logger = setup_logger()
 
 
 REDIS_KEY_PREFIX = "onyx_kv_store:"
-KV_REDIS_KEY_EXPIRATION = 60 * 60 * 24  # 1 Day
+KV_REDIS_KEY_EXPIRATION = 60 * 60 * 24
 
 
 class PgRedisKVStore(KeyValueStore):
@@ -31,13 +31,11 @@ class PgRedisKVStore(KeyValueStore):
         return self._cache
 
     def store(self, key: str, val: JSON_ro) -> None:
-        # Not encrypted in Cache backend (typically Redis)
         try:
             self._get_cache().set(
                 REDIS_KEY_PREFIX + key, json.dumps(val), ex=KV_REDIS_KEY_EXPIRATION
             )
         except Exception as e:
-            # Fallback gracefully to Postgres if Cache backend fails
             logger.error(
                 "Failed to set value in Cache backend for key '%s': %s", key, str(e)
             )
@@ -46,10 +44,9 @@ class PgRedisKVStore(KeyValueStore):
             obj = fetch_kv_store_row(db_session, key)
             if obj:
                 obj.value = val
-                # Clear any ciphertext written by the pre-flag-removal code path.
                 obj.encrypted_value = None
             else:
-                delete_kv_store_row__no_commit(db_session, key)  # just in case
+                delete_kv_store_row__no_commit(db_session, key)
                 add_kv_store_row__no_commit(db_session, key, val)
             db_session.commit()
 
@@ -72,7 +69,6 @@ class PgRedisKVStore(KeyValueStore):
             if obj.value is not None:
                 value = obj.value
             elif obj.encrypted_value is not None:
-                # Unwrap SensitiveValue - this is internal backend use
                 value = obj.encrypted_value.get_value(apply_mask=False)
             else:
                 value = None

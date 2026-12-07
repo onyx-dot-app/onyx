@@ -36,14 +36,9 @@ from tests.external_dependency_unit.async_client_utils import (
 
 @pytest.fixture
 def pooled_async_engine(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, None]:
-    # The directory conftest forces NullPool, which has no checkout counter.
-    # This test measures pool checkouts, so it needs the real queue pool.
     monkeypatch.setattr(async_sql_engine, "POSTGRES_USE_NULL_POOL", False)
     async_sql_engine.abandon_async_engines()
     yield
-    # The app lifespan disposes the queue-pooled engine on the portal loop.
-    # If the test failed before shutdown ran, the loop is gone, so only drop
-    # the reference.
     async_sql_engine.abandon_async_engines()
 
 
@@ -60,8 +55,6 @@ def test_no_auth_connection_checked_out_mid_stream(
         id = uuid.uuid4()
         email = "stream-test@example.com"
 
-    # Stand-in for fastapi-users' user lookup: query on the same request-scoped
-    # session so the auth read transaction opens exactly as in production.
     async def fake_auth(
         session: AsyncSession = Depends(get_async_session),
     ) -> tuple[_FakeUser, str]:

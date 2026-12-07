@@ -109,7 +109,6 @@ test("a chat load that ends after a newer Files reload keeps the newer list", as
 });
 
 test("a Files reload whose page leaves out a live publish's message drops the file that its list leaves out", async () => {
-  // A live answer published the file; a delete then removed it.
   const answer: Message = {
     nodeId: 5,
     messageId: 50,
@@ -165,7 +164,6 @@ test("an empty older page whose recovery fails stops loading older pages", async
     hasOlderMessages: true,
     messageTree: new Map([[1, oldest]]),
   });
-  // The older page is empty; reloading the latest page then fails.
   jest
     .spyOn(global, "fetch")
     .mockResolvedValueOnce(

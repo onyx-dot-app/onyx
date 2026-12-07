@@ -103,8 +103,6 @@ describe("Card disabled", () => {
         <p>Body</p>
       </Card>
     );
-    // Absent rather than data-disabled="false", so a bare [data-disabled]
-    // selector works.
     expect(screen.getByText("Body").parentElement).not.toHaveAttribute(
       "data-disabled"
     );
@@ -128,8 +126,6 @@ describe("Card disabled", () => {
         <p>Header</p>
       </Card>
     );
-    // On the outer wrapper, so the expanded body dims with the header rather
-    // than staying fully opaque beside it.
     expect(
       document.querySelector(".opal-card-expandable[data-disabled]")
     ).toBeInTheDocument();

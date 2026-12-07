@@ -94,14 +94,12 @@ class TestCachedCollector:
         during_stall = collector.collect()
         elapsed = time.monotonic() - began
 
-        # No cache yet and a collection in flight: empty, without waiting on it.
         assert during_stall == []
         assert elapsed < 1.0
         starter.join(timeout=8)
         assert starter_results == [[]]
         assert collector.calls == 1
 
-        # The late result is banked by the next scrape rather than re-collected.
         collector.release.set()
         _wait_until(lambda: _inflight_done(collector))
         banked = collector.collect()
@@ -112,14 +110,13 @@ class TestCachedCollector:
         self, gated: Callable[[float, float], _GatedCollector]
     ) -> None:
         collector = gated(0.2, 0.05)
-        assert collector.collect() == []  # starter gives up
+        assert collector.collect() == []
         collector.release.set()
         _wait_until(lambda: _inflight_done(collector))
-        time.sleep(0.25)  # the banked result is stamped before this, so it is stale
+        time.sleep(0.25)
 
         fresh = collector.collect()
 
-        # Banked, then found expired by its start time, so a second run happened.
         assert fresh[0].samples[0].value == 2
         assert collector.calls == 2
 
@@ -140,7 +137,6 @@ class TestCachedCollector:
         )
         future.set_exception(RuntimeError("redis down"))
         collector._inflight = future
-        # The starter and a concurrent scrape can both reach a done future.
         with patch.object(indexing_pipeline.logger, "error") as error_log:
             assert collector._bank(future, 0.0) is None
             assert collector._bank(future, 0.0) is None
@@ -152,7 +148,7 @@ class TestCachedCollector:
         self, gated: Callable[[float, float], _GatedCollector]
     ) -> None:
         collector = gated(60, 0.1)
-        assert collector.collect() == []  # starter times out and warns
+        assert collector.collect() == []
 
         def stall_lines_from(scrapes: int) -> int:
             with patch.object(indexing_pipeline.logger, "warning") as warning:
@@ -162,9 +158,7 @@ class TestCachedCollector:
                 1 for call in warning.call_args_list if "still running" in call.args[0]
             )
 
-        # The starter's own warning opened the window, so nothing more is logged.
         assert stall_lines_from(3) == 0
-        # Once the window has passed, exactly one line per window.
         collector._last_stall_log -= indexing_pipeline._STALL_WARNING_INTERVAL
         assert stall_lines_from(3) == 1
 
@@ -225,7 +219,6 @@ class TestQueueDepthCollector:
         ):
             families = collector.collect()
 
-        # Returns stale cache (empty on first call)
         assert families == []
 
     def test_caching_returns_stale_within_ttl(self) -> None:
@@ -245,21 +238,19 @@ class TestQueueDepthCollector:
         ):
             first = collector.collect()
 
-        # Second call within TTL should return cached result without calling Redis
         with patch(
             "onyx.server.metrics.indexing_pipeline.celery_get_queue_length",
             side_effect=Exception("should not be called"),
         ):
             second = collector.collect()
 
-        assert first is second  # Same object, from cache
+        assert first is second
 
     def test_error_returns_stale_cache(self) -> None:
         collector = QueueDepthCollector(cache_ttl=0)
         MagicMock()
         collector.set_celery_app(MagicMock())
 
-        # First call succeeds
         with (
             patch(
                 "onyx.server.metrics.indexing_pipeline.celery_get_queue_length",
@@ -275,7 +266,6 @@ class TestQueueDepthCollector:
         assert len(good_result) == 3
         assert good_result[0].samples[0].value == 10
 
-        # Second call fails — should return stale cache, not empty
         with patch(
             "onyx.server.metrics.indexing_pipeline.celery_get_queue_length",
             side_effect=Exception("Redis down"),

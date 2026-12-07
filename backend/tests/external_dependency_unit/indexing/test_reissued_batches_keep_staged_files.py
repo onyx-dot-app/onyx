@@ -200,7 +200,6 @@ def _new_attempt(
         celery_task_id=f"test_celery_task_{uuid4().hex[:8]}",
         time_created=created,
         is_backfill=is_backfill,
-        # A backfill runs exactly its requested window.
         poll_range_start=(
             datetime.fromtimestamp(0, tz=timezone.utc) if is_backfill else None
         ),
@@ -219,8 +218,6 @@ def test_resume_keeps_the_files_of_reissued_batches(
 ) -> None:
     app, run = run_extraction
     search_settings_id = get_current_search_settings(db_session).id
-    # An earlier failed attempt whose batches were all processed: its leftover
-    # staged file is an orphan.
     finished = _failed_attempt(
         db_session, cc_pair.id, search_settings_id, _FAILED_CREATED
     )
@@ -241,12 +238,8 @@ def test_resume_keeps_the_files_of_reissued_batches(
 
     run(attempt)
 
-    # The failed attempt's batch was re-issued to this attempt.
     assert app.send_task.called
-    # Its CSV survived the sweep and now belongs to this attempt, whose end
-    # cleanup reaps it.
     assert _staged_attempt_id(db_session, csv_id) == attempt.id
-    # The orphan of the attempt that left no batch is still reaped.
     assert _staged_attempt_id(db_session, orphan_id) is None
 
 

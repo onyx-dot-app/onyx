@@ -78,7 +78,6 @@ def test_payload_conversion_matches_reindex(mock_drive: MockDrive) -> None:
     targets: list[ResolveTarget] = []
     for stub in listing.stubs:
         assert stub.listing_payload is not None
-        # The stub batch store keeps the payload as JSON.
         payload = DriveListingPayload.model_validate(
             stub.listing_payload.model_dump(mode="json")
         )
@@ -87,7 +86,6 @@ def test_payload_conversion_matches_reindex(mock_drive: MockDrive) -> None:
     doc_conversion._folder_cache.clear()
     mock_drive.reset_stats()
     from_payload = list(connector.resolve_targets(targets))
-    # The listing returned each folder, so each stub has its folder path.
     assert all(
         isinstance(t.listing_payload, DriveListingPayload)
         and t.listing_payload.folder_path
@@ -180,7 +178,6 @@ class _NonMemberFirst:
         assert real_name
         self.real_name: str = real_name
         self.parent_id, self.full_path = self._organizer_path()
-        # The file is in a folder, so its path is longer than the drive name.
         assert len(self.full_path) > 1
 
         others = [
@@ -316,7 +313,6 @@ def test_drive_root_node_reads_the_name_as_the_organizer(
     case = _NonMemberFirst(mock_drive)
     connector = case.connector
     ops = connector.ops
-    # A user who can read the drive's root folder, and is not its organizer.
     reader = next(
         email
         for email in case.checkpoint.user_emails or []
@@ -351,7 +347,6 @@ def test_non_member_conversion_first_keeps_the_drive_name_inline(
     users who can see the drive, and never caches the fallback name."""
     case = _NonMemberFirst(mock_drive)
     assert case.checkpoint.listing is not None
-    # One conversion at a time, so the admin's file converts first.
     monkeypatch.setattr(connector_module, "DRIVE_CONVERSION_WORKERS", 1)
     doc_conversion._folder_cache.clear()
 
@@ -367,7 +362,6 @@ def test_non_member_conversion_first_keeps_the_drive_name_inline(
 
     docs = [r for r in results if isinstance(r, Document)]
     assert not [r for r in results if isinstance(r, ConnectorFailure)]
-    # Some files of the drive give no document (no raw file callback here).
     assert _SHARED_FILE_NAME in {doc.semantic_identifier for doc in docs}
     assert len(docs) > 1
     for doc in docs:
@@ -426,11 +420,7 @@ def test_conversion_spends_few_drive_requests_per_file(mock_drive: MockDrive) ->
     )
 
     assert not [r for r in results if isinstance(r, ConnectorFailure)]
-    # The batch reads only the files outside shared drives.
     assert calls.get("drive.files.get", 0) == len(targets) - len(shared)
-    # The listing user of a shared drive file can read its permissions.
     assert calls.get("drive.permissions.list", 0) == len(shared)
-    # The mock's Google Docs have no smart chips, so only Sheets and Slides
-    # are exported. With no raw file callback, Sheets are skipped unread.
     assert calls.get("docs.documents.get", 0) == len(google_docs)
     assert 0 < calls.get("drive.files.export", 0) <= len(exported) - len(google_docs)

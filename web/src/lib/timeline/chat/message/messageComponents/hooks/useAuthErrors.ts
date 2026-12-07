@@ -16,7 +16,6 @@ export interface AuthError {
 }
 
 export function useAuthErrors(rawPackets: Packet[]): AuthError[] {
-  // Streams append to the same array, so its length keys the result too.
   const packetCount = rawPackets.length;
   return useMemo(
     () => computeAuthErrors(rawPackets.slice(0, packetCount)),
@@ -24,7 +23,6 @@ export function useAuthErrors(rawPackets: Packet[]): AuthError[] {
   );
 }
 
-// A tool call's start and delta packets share one placement.
 function callKey(placement: Placement): string {
   return `${placement.turn_index}-${placement.tab_index ?? 0}-${
     placement.sub_turn_index ?? ""
@@ -34,8 +32,6 @@ function callKey(placement: Placement): string {
 function computeAuthErrors(rawPackets: Packet[]): AuthError[] {
   const labels = new Map<string, string>();
   const errors: AuthError[] = [];
-  // Labels can repeat across tools, so deduplicate on the integration, else
-  // the tool ID or the qualified tool name, within each section.
   const seen = new Set<string>();
 
   for (const packet of rawPackets) {
@@ -46,7 +42,6 @@ function computeAuthErrors(rawPackets: Packet[]): AuthError[] {
       );
       continue;
     }
-    // Each accepted user message starts a section with its own auth cards.
     if (packet.obj.type === PacketType.USER_MESSAGE) {
       seen.clear();
       continue;
@@ -60,7 +55,6 @@ function computeAuthErrors(rawPackets: Packet[]): AuthError[] {
       continue;
     }
 
-    // One card for each integration, which has a tool for each action.
     const integrationId = delta.integration_id ?? null;
     const key =
       integrationId != null

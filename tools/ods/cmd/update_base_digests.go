@@ -77,8 +77,6 @@ Examples:
 	return cmd
 }
 
-// runUpdateBaseDigests returns what Run prints, and an error whose text is the
-// message Run logs before exiting.
 func runUpdateBaseDigests(opts *UpdateBaseDigestsOptions) (string, error) {
 	var out strings.Builder
 
@@ -108,8 +106,6 @@ func runUpdateBaseDigests(opts *UpdateBaseDigestsOptions) (string, error) {
 		return out.String(), nil
 	}
 
-	// Filter before resolving, so one family's rewrite never asks a registry
-	// about another family's tags.
 	if opts.Family != "" {
 		refs = basedigest.FilterFamily(refs, opts.Family)
 		if len(refs) == 0 {
@@ -122,7 +118,6 @@ func runUpdateBaseDigests(opts *UpdateBaseDigestsOptions) (string, error) {
 		if opts.CacheFile == "" {
 			return out.String(), fatalErrorf("--cached-only needs --cache-file.")
 		}
-		// An absent cache would read as empty and quietly touch nothing.
 		if _, err := os.Stat(opts.CacheFile); err != nil {
 			return out.String(), fatalErrorf("Could not read the cache: %v", err)
 		}
@@ -137,8 +132,6 @@ func runUpdateBaseDigests(opts *UpdateBaseDigestsOptions) (string, error) {
 		}
 	}
 
-	// A reference the cache leaves out is kept as pinned, so a tag the other
-	// checkout dropped never changes and nothing gets a blank digest.
 	var covered []basedigest.Ref
 	for _, ref := range refs {
 		if _, ok := resolved[ref.Query()]; ok {
@@ -185,9 +178,6 @@ func runUpdateBaseDigests(opts *UpdateBaseDigestsOptions) (string, error) {
 	return out.String(), nil
 }
 
-// writePins saves each ref's pinned digest in --cache-file form, so another
-// checkout can be rewritten to this one's digests. Two pins of one tag that
-// disagree have drifted, and the file would silently keep the last.
 func writePins(refs []basedigest.Ref, pinsFile string) error {
 	pins := map[string]string{}
 	for _, ref := range refs {
@@ -199,7 +189,6 @@ func writePins(refs []basedigest.Ref, pinsFile string) error {
 	return writeCache(pinsFile, pins)
 }
 
-// readCache loads a --cache-file, empty when the file does not exist yet.
 func readCache(path string) (map[string]string, error) {
 	cached := map[string]string{}
 	data, err := os.ReadFile(path)
@@ -214,7 +203,6 @@ func readCache(path string) (map[string]string, error) {
 	return cached, nil
 }
 
-// writeCache saves digests by query as the JSON --cache-file reads.
 func writeCache(path string, digests map[string]string) error {
 	data, err := json.MarshalIndent(digests, "", "  ")
 	if err != nil {
@@ -226,15 +214,6 @@ func writeCache(path string, digests map[string]string) error {
 	return nil
 }
 
-// resolveWithCache resolves every distinct tag, reusing cacheFile when it exists.
-//
-// The cache lets a caller resolve once and then rewrite one family at a time
-// against that single snapshot, so every branch of a run pins the same digests
-// even if a tag moves while the run is in flight.
-//
-// A cache written before a new base image was added covers only part of the
-// references. The entries it does have still hold the snapshot together, so the
-// missing ones are resolved and merged in rather than discarding the file.
 func resolveWithCache(refs []basedigest.Ref, cacheFile string) (map[string]string, error) {
 	cached := map[string]string{}
 	if cacheFile != "" {

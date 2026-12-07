@@ -63,17 +63,10 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# Without an explicit $top, SharePoint can stream every assignment in one chunked
-# response, which gateways cut off mid-stream (ChunkedEncodingError). 100 keeps
-# pages small without many round trips.
 ROLE_ASSIGNMENTS_PAGE_SIZE = 100
 _ROLE_ASSIGNMENT_EXPAND = ["Member", "RoleDefinitionBindings"]
-# A read collects a whole collection before the permission logic sees it. Past
-# this many rows the collection is not a readable ACL, and a partial list would
-# grant fewer readers than the source does, so the read fails instead.
 MAX_READ_ROWS = 1_000_000
 GET_SHAREPOINT_LIST_ITEM_ID_LABEL = "get_sharepoint_list_item_id"
-# SharePoint's largest page of list items.
 LIBRARY_ITEMS_PAGE_SIZE = 5000
 _LIBRARY_INHERITANCE_SELECT = [
     "HasUniqueRoleAssignments",
@@ -92,7 +85,6 @@ _LIST_ITEM_INHERITANCE_SELECT = [
 # rebuild: the SDK answers a spent query with nothing, so a retry must send a
 # new one, and it walks every page again, so the collector starts over.
 
-# securityEnabled tells a security group from a distribution list.
 _NESTED_GROUP_SELECT: list[str] = ["id", "displayName", "securityEnabled"]
 # Graph's code for the group cast on a group kind that cannot nest groups.
 UNSUPPORTED_QUERY_CODE = "Request_UnsupportedQuery"
@@ -177,8 +169,6 @@ def _securable_object(
     ):
         return web.lists.get_by_id(securable.list_id).items.get_by_id(securable.item_id)
     if securable.kind == SharepointSecurableKind.PAGE and securable.page_url:
-        # Keep the percent-encoding: the SDK compares the path with the encoded
-        # site path, and a decoded path (%27 as ') duplicates the site prefix.
         server_relative_url = urlparse(securable.page_url).path
         return web.get_file_by_server_relative_url(
             server_relative_url
@@ -203,9 +193,6 @@ def read_role_assignments(
     assignments: list[SharepointRoleAssignment] = []
 
     def collect(page: RoleAssignmentCollection) -> None:
-        # Iterate current_page, not the collection: iterating the collection
-        # walks pages through _get_next().execute_query(), which fires this
-        # callback again and recurses until Python's limit.
         for assignment in page.current_page:
             bindings = assignment.role_definition_bindings or []
             assignments.append(
@@ -247,7 +234,6 @@ def read_site_group_users(
     users: list[SharepointPrincipal] = []
 
     def collect(page: UserCollection) -> None:
-        # Iterating the collection re-fires this callback and recurses.
         for user in page.current_page:
             logger.debug("User: %s", user.to_json())
             if principal := _principal(user):
@@ -285,7 +271,6 @@ def read_folder_unique_id(context: ClientContext, server_relative_path: str) -> 
         separator = "&" if "?" in request.url else "?"
         request.url = f"{request.url}{separator}{alias_param}"
 
-    # Returns the SDK's untyped query object, like the other sleep_and_retry callers.
     def build_query() -> Any:
         folder = Folder(
             context,
@@ -367,7 +352,6 @@ def read_library_inheritance(
     while True:
 
         def build_page_query(after_id: int = after_id) -> Any:
-            # The item id is indexed, so this filter works on a large list.
             return (
                 context.web.lists.get_by_id(list_id)
                 .items.select(_LIST_ITEM_INHERITANCE_SELECT)
@@ -390,12 +374,9 @@ def read_library_inheritance(
             row = _list_item_inheritance(item)
             if row is not None:
                 items.append(row)
-        # SharePoint can send a short page before the end, so only an empty
-        # page ends the read.
         if not page_ids:
             break
         rows_read += len(page_ids)
-        # The library can grow during the read.
         if rows_read > LIBRARY_INHERITANCE_MAX_ITEMS:
             return None
         _check_read_size(items, f"Items of library `{list_id}`")
@@ -425,7 +406,6 @@ def read_sharing_link_scopes(
     scopes: list[str] = []
 
     def collect(page: PermissionCollection) -> None:
-        # Iterating the collection re-fires this callback and recurses.
         scopes.extend(
             permission.link.scope
             for permission in page.current_page
@@ -497,7 +477,6 @@ def read_entra_group_members(
     members: list[EntraMember] = []
 
     def collect(page: DirectoryObjectCollection) -> None:
-        # Iterating the collection re-fires this callback and recurses.
         for member in page.current_page:
             logger.debug("Member: %s", member.to_json())
             members.append(_entra_member(member))
@@ -522,7 +501,6 @@ def read_nested_entra_groups(
     groups: list[EntraGroup] = []
 
     def collect(page: DirectoryObjectCollection) -> None:
-        # Iterating the collection re-fires this callback and recurses.
         for member in page.current_page:
             member_data = member.to_json()
             if not member_data.get("id") or not member_data.get("displayName"):

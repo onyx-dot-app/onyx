@@ -170,8 +170,6 @@ class ReindexPortManager:
                 response.raise_for_status()
                 return int(response.json()["id"])
 
-            # The other 409s -- a reindex already running, a backfill still draining --
-            # never clear on their own, so waiting on them just burns the full timeout.
             error_code = ""
             try:
                 error_code = response.json().get("error_code", "")
@@ -188,7 +186,6 @@ class ReindexPortManager:
             print(
                 f"Waiting for the occupied index name to be reclaimed: {elapsed:.1f}s"
             )
-            # Each refused POST restarts the reclaim, so retry slowly.
             time.sleep(5)
 
     @staticmethod

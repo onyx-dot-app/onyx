@@ -46,8 +46,6 @@ _BTQL_PAGE_SIZE = 500
 _MAX_TABLE_ROWS = 10_000
 _SUMMARIES_PER_CALL = 5
 _PROMPTS_PER_CALL = 50
-# Nightly eval runs create a whole new experiment each time, so unbounded
-# per-run tables grow with time, not suite size. 0 disables the cutoff.
 _DEFAULT_EXPERIMENT_ROW_LOOKBACK_DAYS = 30
 
 _DATASET_COLUMNS = ["id", "created", "input", "expected", "metadata", "tags"]
@@ -512,8 +510,6 @@ class BraintrustConnector(CheckpointedConnector[BraintrustCheckpoint]):
                         exception=e,
                     )
         else:
-            # Experiments are write-once per run: only ones created in the
-            # window need (re-)indexing; older docs stay as indexed.
             refs = [
                 ref
                 for ref in self._to_refs(self._list_objects("experiment"))

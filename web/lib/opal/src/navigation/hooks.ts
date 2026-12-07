@@ -8,12 +8,6 @@ import {
   useSelectedLayoutSegments,
 } from "next/navigation";
 
-// All of the app's navigation. `go` and `linkTo` write the URL first and ask
-// Next for the page after, so everything that reads the URL (the tabs) follows
-// the click at once, and `PendingRoute` shows the URL's loader until Next
-// renders the page. `clampedBack` goes back without leaving the app. The rest
-// are Next's own, here so navigation has one import.
-
 type Router = ReturnType<typeof useRouter>;
 
 export interface NavigationOptions {
@@ -40,24 +34,13 @@ function urlKey(pathname: string, search: URLSearchParams): string {
   return query ? `${pathname}?${query}` : pathname;
 }
 
-// A router navigation writes its URL at once and asks the router for the page
-// after, which renders a moment later (more on a slow network). Set from that
-// click until the route renders (`useRouteRendering`): a click meanwhile must
-// go through the router too, or the earlier page would land after it.
 let routeNavigationInFlight = false;
 
-// The same for a router request that changes only the query, which renders
-// no new route: it runs in a transition (`useNavigation`), and counts here
-// until that transition ends.
 let queryRequestsInFlight = 0;
 
 /** Runs a router request in the calling `useNavigation`'s transition. */
 type QueryRequestRunner = (request: () => void) => void;
 
-// Each history entry `go` creates records its depth into the app in
-// `history.state`: 1 for the first page reached from a load, 2 for the next.
-// An entry `go` did not create (a page load, a typed URL, a link from another
-// site) has none and counts as 0, so `clampedBack` never leaves the app.
 const DEPTH_KEY = "opalNavigationDepth";
 
 function currentDepth(): number {
@@ -69,10 +52,6 @@ function currentDepth(): number {
   return typeof depth === "number" ? depth : 0;
 }
 
-// Next writes its own history state when it commits a navigation, which drops
-// the depth. The last `go` keeps it here, and `useRouteRendering` writes it
-// back after the commit. Back or Forward clears it, so it never lands on
-// another entry with the same URL.
 let depthStamp: { href: string; depth: number } | null = null;
 
 function restoreDepth() {
@@ -83,7 +62,6 @@ function restoreDepth() {
   ) {
     return;
   }
-  // Next's own fields stay as they are.
   const state: unknown = window.history.state;
   const current = typeof state === "object" ? state : null;
   window.history.replaceState(
@@ -113,9 +91,7 @@ function navigate<T extends string>(
     callRouter(router, replace ? "replace" : "push", href, scroll);
     return;
   }
-  // Against the current URL, so a query-only href (`?a=1`) keeps the path.
   const target = new URL(href, window.location.href);
-  // A `javascript:` or `data:` URL would run, not navigate.
   if (target.protocol !== "http:" && target.protocol !== "https:") {
     throw new Error(`Refusing to navigate to a ${target.protocol} URL`);
   }
@@ -131,8 +107,6 @@ function navigate<T extends string>(
     herePathname,
     new URLSearchParams(window.location.search)
   );
-  // Already there: a second entry for the same URL would make Back look like
-  // it does nothing. A new `#fragment` still counts as a move.
   if (
     urlKey(target.pathname, target.searchParams) === here &&
     target.hash === window.location.hash
@@ -140,17 +114,12 @@ function navigate<T extends string>(
     return;
   }
 
-  // The URL changes now, so everything that reads it follows the click at
-  // once: Next keeps usePathname and useSearchParams in sync with the history
-  // API. The entry records how deep into the app it is, for `clampedBack`.
   const depth = replace ? currentDepth() : currentDepth() + 1;
   const state = { [DEPTH_KEY]: depth };
   if (replace) window.history.replaceState(state, "", href);
   else window.history.pushState(state, "", href);
   depthStamp = { href: window.location.href, depth };
   const queryOnly = target.pathname === herePathname;
-  // Any router request can land after a later shallow switch, so a shallow
-  // switch goes through the router too while one is in flight.
   const requestInFlight = routeNavigationInFlight || queryRequestsInFlight > 0;
   if (shallow && queryOnly && !requestInFlight) return;
   if (!queryOnly) {
@@ -158,7 +127,6 @@ function navigate<T extends string>(
     callRouter(router, "replace", href, scroll);
     return;
   }
-  // A move of the hash alone requests nothing that could land late.
   if (target.search === hereSearch) {
     callRouter(router, "replace", href, scroll);
     return;
@@ -166,7 +134,6 @@ function navigate<T extends string>(
   runQueryRequest(() => callRouter(router, "replace", href, scroll));
 }
 
-// A stand-in origin, so the check needs no window and runs on the server too.
 const APP_ORIGIN = "http://app.invalid";
 
 /**
@@ -243,9 +210,6 @@ export class Navigation {
     private runQueryRequest: QueryRequestRunner
   ) {}
 
-  // Generic like Next's `router.push`, so a dynamic path such as
-  // `/app/scheduled-tasks/${id}` type-checks against its route.
-
   /** Goes to a page of the app. */
   go<T extends string>(href: Route<T>, options?: NavigationOptions) {
     navigate(this.router, this.runQueryRequest, href, options);
@@ -315,7 +279,6 @@ export class Navigation {
   }
 }
 
-// One `useNavigation`'s query requests in `queryRequestsInFlight`.
 function createQueryRequestCounter() {
   let pending = 0;
   return {
@@ -346,7 +309,6 @@ export function useNavigation(): Navigation {
     if (isPending) return;
     queryRequests.settle();
   }, [isPending, queryRequests]);
-  // Unmounting mid-request stops counting it.
   useEffect(() => () => queryRequests.settle(), [queryRequests]);
   return navigation;
 }
@@ -392,13 +354,10 @@ export function useRenderedPathname(base: string): string {
 export function useRouteRendering(base: string): boolean {
   const pathname = usePathname();
   const renderedPathname = useRenderedPathname(base);
-  // Segments may come decoded while the URL keeps `%31`, so compare both
-  // decoded, segment by segment.
   const rendering = pathSegments(renderedPathname) !== pathSegments(pathname);
   useEffect(() => {
     if (!rendering) routeNavigationInFlight = false;
   }, [rendering]);
-  // After each commit, since Next's own history write drops the depth.
   useEffect(() => {
     if (!rendering) restoreDepth();
   });

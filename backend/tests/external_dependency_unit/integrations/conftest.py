@@ -137,10 +137,8 @@ class FakeTokenEndpoint:
             "token_type": "Bearer",
             "expires_in": 3600,
         }
-        # When set, each request waits for this event before it responds.
         self.release: threading.Event | None = None
         self.entered = threading.Event()
-        # Send the body form-encoded, as some MCP servers do.
         self.form_encoded = False
         self.requests: list[httpx.Request] = []
         self._lock = threading.Lock()

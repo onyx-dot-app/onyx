@@ -88,7 +88,7 @@ if not MULTI_TENANT:
         {
             "name": "autogenerate-usage-report",
             "task": OnyxCeleryTask.GENERATE_USAGE_REPORT_TASK,
-            "schedule": timedelta(days=30),  # TODO: change this to config flag
+            "schedule": timedelta(days=30),
             "options": {
                 "priority": OnyxCeleryPriority.MEDIUM,
                 "expires": BEAT_EXPIRES_DEFAULT,
@@ -113,8 +113,6 @@ if not MULTI_TENANT:
                 "queue": OnyxCeleryQueues.CSV_GENERATION,
             },
         },
-        # Log export is rejected in multi-tenant deployments, so its cleanup
-        # only needs to run here.
         {
             "name": "export-logs-cleanup-task",
             "task": OnyxCeleryTask.EXPORT_LOGS_CLEANUP_TASK,
@@ -122,9 +120,6 @@ if not MULTI_TENANT:
             "options": {
                 "priority": OnyxCeleryPriority.LOW,
                 "expires": BEAT_EXPIRES_DEFAULT,
-                # Cleanup belongs on the heavy worker; it shares the queue the
-                # query-history cleanup uses rather than minting a new one,
-                # which would require deployment changes.
                 "queue": OnyxCeleryQueues.CSV_GENERATION,
             },
         },

@@ -25,8 +25,6 @@ _REAL_KEY = "sk-test-embedding-key-not-a-real-secret"
 
 @pytest.fixture(autouse=True)
 def _clear_provider(db_session: Session) -> Generator[None, None, None]:
-    # upsert commits, so a leftover row would give the "nothing to restore"
-    # case something to restore.
     remove_embedding_provider(db_session, EmbeddingProvider.VOYAGE)
     db_session.commit()
     yield
@@ -47,10 +45,8 @@ def test_masked_key_write_back_keeps_the_stored_key(db_session: Session) -> None
             provider_type=EmbeddingProvider.VOYAGE, api_key=_REAL_KEY
         ),
     )
-    # What any client sees on read.
     assert created.api_key is not None and created.api_key != _REAL_KEY
 
-    # Write the masked value straight back, changing only an unrelated field.
     updated = upsert_cloud_embedding_provider(
         db_session,
         CloudEmbeddingProviderCreationRequest(
@@ -92,9 +88,6 @@ def test_a_masked_key_with_nothing_to_restore_is_rejected(db_session: Session) -
 
 
 def test_a_real_key_shaped_like_a_placeholder_is_stored(db_session: Session) -> None:
-    # "abcd...wxyz" matches the placeholder shape. Judging by shape alone would
-    # swallow it and silently keep the old key, so the check compares against
-    # this key's own mask instead.
     upsert_cloud_embedding_provider(
         db_session,
         CloudEmbeddingProviderCreationRequest(
@@ -159,7 +152,6 @@ def test_changed_flag_lands_a_rotation_that_collides_with_the_mask(
     )
     collides_with_mask = mask_string(_REAL_KEY)
 
-    # Without the flag this is indistinguishable from an echo, and is kept.
     upsert_cloud_embedding_provider(
         db_session,
         CloudEmbeddingProviderCreationRequest(
@@ -168,7 +160,6 @@ def test_changed_flag_lands_a_rotation_that_collides_with_the_mask(
     )
     assert _stored_key(db_session) == _REAL_KEY
 
-    # Stated explicitly, the rotation lands.
     upsert_cloud_embedding_provider(
         db_session,
         CloudEmbeddingProviderCreationRequest(

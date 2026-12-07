@@ -94,7 +94,6 @@ def test_list_all_users_basic_info_allows_non_admin_when_flag_off(
         db_session=MagicMock(),
     )
 
-    # BOT accounts are filtered out; human account is returned.
     assert [u.email for u in result] == ["human@example.com"]
 
 

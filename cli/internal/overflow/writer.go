@@ -17,10 +17,10 @@ import (
 // writing to stdout after Limit bytes. When Limit == 0, it writes directly
 // to stdout. In Quiet mode, it buffers in memory and prints once at the end.
 type Writer struct {
-	buf        strings.Builder // used only in quiet mode
-	Out        io.Writer       // defaults to os.Stdout
-	ErrOut     io.Writer       // defaults to os.Stderr
-	tmpFile    *os.File        // used only in truncation mode (Limit > 0)
+	buf        strings.Builder
+	Out        io.Writer // defaults to os.Stdout
+	ErrOut     io.Writer // defaults to os.Stderr
+	tmpFile    *os.File
 	Limit      int
 	written    int
 	totalBytes int
@@ -46,7 +46,6 @@ func (w *Writer) errOut() io.Writer {
 func (w *Writer) Write(s string) {
 	w.totalBytes += len(s)
 
-	// Quiet mode: buffer in memory, print nothing
 	if w.Quiet {
 		w.buf.WriteString(s)
 		return
@@ -57,11 +56,9 @@ func (w *Writer) Write(s string) {
 		return
 	}
 
-	// Truncation mode: stream all content to temp file on disk
 	if w.tmpFile == nil {
 		f, err := os.CreateTemp("", "onyx-ask-*.txt")
 		if err != nil {
-			// Fall back to no-truncation if we can't create the file
 			fmt.Fprintf(w.errOut(), "warning: could not create temp file: %v\n", err)
 			w.Limit = 0
 			fmt.Fprint(w.out(), s)
@@ -70,7 +67,6 @@ func (w *Writer) Write(s string) {
 		w.tmpFile = f
 	}
 	if _, err := w.tmpFile.WriteString(s); err != nil {
-		// Disk write failed — abandon truncation, stream directly to stdout
 		fmt.Fprintf(w.errOut(), "warning: temp file write failed: %v\n", err)
 		w.closeTmpFile(true)
 		w.Limit = 0
@@ -98,21 +94,19 @@ func (w *Writer) Write(s string) {
 
 // Finish flushes remaining output. Call once after all Write calls are done.
 func (w *Writer) Finish() {
-	// Quiet mode: print buffered content at once
 	if w.Quiet {
 		fmt.Fprintln(w.out(), w.buf.String())
 		return
 	}
 
 	if !w.truncated {
-		w.closeTmpFile(true) // clean up unused temp file
+		w.closeTmpFile(true)
 		fmt.Fprintln(w.out())
 		return
 	}
 
-	// Close the temp file so it's readable
 	tmpPath := w.tmpFile.Name()
-	w.closeTmpFile(false) // close but keep the file
+	w.closeTmpFile(false)
 
 	fmt.Fprintf(w.out(), "\n\n--- response truncated (%d bytes total) ---\n", w.totalBytes)
 	fmt.Fprintf(w.out(), "Full response: %s\n", tmpPath)
@@ -138,7 +132,6 @@ func SaveFull(pattern string, content string) (string, error) {
 	return f.Name(), nil
 }
 
-// closeTmpFile closes and optionally removes the temp file.
 func (w *Writer) closeTmpFile(remove bool) {
 	if w.tmpFile == nil {
 		return

@@ -47,7 +47,6 @@ def test_metrics_off_by_default() -> None:
     assert [p["name"] for p in container["ports"]] == ["agent"]
     assert [p["name"] for p in _by_kind(docs, "Service")["spec"]["ports"]] == ["agent"]
     assert len(_by_kind(docs, "NetworkPolicy")["spec"]["ingress"]) == 1
-    # The ServiceMonitor needs the agent metrics too.
     assert _render([*_FIRECRACKER, *_SM_ON], _SM_TEMPLATE) == []
     assert _render([], _SM_TEMPLATE) == []
 
@@ -73,9 +72,7 @@ def test_metrics_port_flag_service_and_policy() -> None:
     } in _by_kind(docs, "Service")["spec"]["ports"]
     ingress = _by_kind(docs, "NetworkPolicy")["spec"]["ingress"]
     assert len(ingress) == 2
-    # The agent API rule is unchanged; the metrics rule opens only 9555.
     assert ingress[0]["ports"] == [{"protocol": "TCP", "port": 7443}]
-    # Default source: Prometheus Operator pods in the release namespace.
     assert ingress[1] == {
         "from": [_PROMETHEUS_SOURCE],
         "ports": [{"protocol": "TCP", "port": 9555}],
@@ -119,7 +116,6 @@ def test_service_monitor() -> None:
     assert endpoint["port"] == "metrics"
     assert endpoint["path"] == "/metrics"
     assert "authorization" not in endpoint
-    # The service selects the DaemonSet pods.
     agent_docs = _render([*_METRICS_ON])
     svc_selector = _by_kind(agent_docs, "Service")["spec"]["selector"]
     for key, value in sm["spec"]["selector"]["matchLabels"].items():
@@ -178,7 +174,6 @@ def test_metrics_token_copied_and_mounted() -> None:
         "--metrics-token-file=/etc/craft-fc/metrics-auth/metrics_auth_token"
         in container["args"]
     )
-    # No subPath, so the kubelet updates the file when the Secret rotates.
     assert {
         "name": "metrics-auth",
         "mountPath": "/etc/craft-fc/metrics-auth",

@@ -19,7 +19,6 @@ interface ProjectChatSessionListProps {
   onSelect: (sessionId: string) => void;
 }
 
-// The project's chats, newest first; read-only in PR 6 (no move/remove/delete).
 export function ProjectChatSessionList({
   chats,
   agents = [],
@@ -49,7 +48,6 @@ export function ProjectChatSessionList({
       ) : (
         sorted.map((chat) => {
           const updated = timeAgo(chat.time_updated);
-          // agent avatar only for a non-featured custom agent; else a bubble
           const personaId = chat.persona_id;
           const isFeatured =
             personaId != null ? personaIdToFeatured[personaId] : undefined;

@@ -26,7 +26,6 @@ export default function AgentsScreen() {
   );
   const total = featured.length + all.length;
 
-  // Keep loading/error distinct from a genuinely empty result.
   const statusMessage = isLoading
     ? "Loading agents…"
     : isError
@@ -37,7 +36,6 @@ export default function AgentsScreen() {
 
   return (
     <SafeAreaView edges={["top"]} className="flex-1 bg-background-neutral-00">
-      {/* SettingsLayout omits a back button; the (app) stack is headerless */}
       <View className="flex-row items-center px-4 py-12">
         <Button
           prominence="internal"

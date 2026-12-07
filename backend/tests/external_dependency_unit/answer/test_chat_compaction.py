@@ -301,7 +301,6 @@ def test_chat_compaction_preserves_current_files_and_compacts_them_after_answeri
 ) -> None:
     user = create_test_user(db_session, "attachment-compaction")
     session = create_chat_session(db_session, user)
-    # A named chat is not auto-named, so `summarize` counts only summaries.
     session.description = "File comparison"
     db_session.commit()
     file_store = get_default_file_store()
@@ -370,13 +369,10 @@ def test_chat_compaction_preserves_current_files_and_compacts_them_after_answeri
                 )
                 == "Earlier answer"
             )
-            # Budgets follow the measured instructions and tools, so they hold
-            # when tool definitions change.
             first_request = model.requests[0]
             overhead = count_tokens(json.dumps(first_request["tools"])) + count_tokens(
                 first_request["prompt"][0].model_dump_json()
             )
-            # Sized for regular reports; oversized reports exceed it.
             file_tokens = sum(
                 count_tokens(f"Report {index} contains unique supporting evidence. ")
                 * 600
@@ -409,7 +405,6 @@ def test_chat_compaction_preserves_current_files_and_compacts_them_after_answeri
                     assert body in current_prompt
                 assert "Include supporting evidence." in current_prompt
 
-                # Too small for either file, so the follow-up compacts them.
                 model.max_input_tokens = int(
                     (overhead + file_tokens // 4) / usable_share
                 )
@@ -456,7 +451,6 @@ def test_shorter_question_recovers_after_oversized_input(
 ) -> None:
     user = create_test_user(db_session, "oversized-chat")
     session = create_chat_session(db_session, user)
-    # A named chat is not auto-named, so `summarize` counts only summaries.
     session.description = "Oversized input"
     db_session.commit()
     oversized = "Oversized input. " * 10000
@@ -483,7 +477,6 @@ def test_shorter_question_recovers_after_oversized_input(
             assert any(isinstance(part, StreamingError) for part in failed)
             assert not model.requests
 
-            # A separate chat request rebuilds its agent from saved history.
             recovered = list(submit_query("Say hello", session.id, user))
             assert final_answer(recovered) == "Hello"
             summarize.assert_called()
@@ -527,8 +520,6 @@ def test_compacted_chat_reloads_continues_and_regenerates_selected_branch(
 ) -> None:
     user = create_test_user(db_session, "compacted-chat")
     session = create_chat_session(db_session, user)
-    # A named chat is not auto-named, so naming makes no `invoke` call on the
-    # chat's model, and `summarize` counts only summaries.
     session.description = "Kiwi project"
     db_session.commit()
     original_input = "The project is called Kiwi. " + "historical detail " * 10000

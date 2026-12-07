@@ -10,7 +10,6 @@ use tauri::{AppHandle, Manager, WebviewUrl};
 use crate::windows::{local_navigation_allowed, local_new_window, LAUNCHER};
 
 #[cfg(target_os = "macos")]
-// The panel_event! macro needs the explicit `-> ()` return type.
 #[allow(clippy::unused_unit)]
 mod platform {
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -55,8 +54,6 @@ mod platform {
                     .ignores_cycle(),
             )
             .hides_on_deactivate(false)
-            // Building a window activates the app by default; the launcher must
-            // leave the app you are in active, as Spotlight does.
             .no_activate(true)
             .has_shadow(true)
             .transparent(true)
@@ -70,25 +67,19 @@ mod platform {
                     .focused(false)
                     .on_navigation(move |url| local_navigation_allowed(&nav_app, url))
                     .on_new_window(new_window)
-                    // Dropped files reach the page as HTML drops (attachments).
                     .disable_drag_drop_handler()
             })
             .build()
             .map_err(|e| e.to_string())?;
 
-        // Native rounded corners (and a matching shadow); the page's frame
-        // uses the same 16px radius.
         panel.set_corner_radius(16.0);
         clip_to_corners(app);
         prevent_activation(app);
 
-        // Clicking another app or window takes key status away: hide, as
-        // Spotlight does.
         let handler = LauncherPanelEvents::new();
         let hide_app = app.clone();
         handler.window_did_resign_key(move |_| hide(&hide_app));
         panel.set_event_handler(Some(handler.as_ref()));
-        // The panel's delegate is a weak reference; keep the handler alive.
         std::mem::forget(handler);
         Ok(())
     }
@@ -315,7 +306,6 @@ mod platform {
         if !raised {
             log::warn!("Windows did not bring a window to the foreground");
         }
-        // Keyboard focus into the web view.
         let _ = window.set_focus();
     }
 
@@ -324,7 +314,6 @@ mod platform {
         match position_on_cursor_monitor(app) {
             Some((position, _size)) => {
                 let _ = window.set_position(position);
-                // A hidden window keeps its size through a display scale change.
                 #[cfg(windows)]
                 let _ = window.set_size(_size);
             }
@@ -351,9 +340,6 @@ mod platform {
     ) -> Option<(PhysicalPosition<i32>, PhysicalSize<u32>)> {
         let cursor = app.cursor_position().ok()?;
         let monitor = app.monitor_from_point(cursor.x, cursor.y).ok()??;
-        // The known size: tao reports a wrong outer size for a window that
-        // was never shown on Linux. The logical size is kept on a monitor with
-        // another scale.
         Some(super::placement(
             monitor.work_area(),
             monitor.scale_factor(),
@@ -449,7 +435,6 @@ pub fn reset(app: &AppHandle) {
     let _ = app.run_on_main_thread(move || {
         platform::hide(&handle);
         if let Some(window) = handle.get_webview_window(LAUNCHER) {
-            // Recent questions belong to the account that asked them.
             let _ = window.eval(format!(
                 "localStorage.removeItem({HISTORY_KEY:?}); location.reload()"
             ));
@@ -480,8 +465,6 @@ pub fn toggle(app: &AppHandle, when_signed_out: impl FnOnce(&AppHandle) + Send +
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
         let state = handle.state::<crate::state::AppState>();
-        // Checked here too: a policy read can turn the launcher off after
-        // the caller checked.
         if platform::is_visible(&handle) || state.policy().disable_launcher {
             platform::hide(&handle);
         } else {
@@ -500,8 +483,6 @@ pub fn show_for_notification(
 ) {
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
-        // `wanted` runs for a visible launcher too: it can route the page
-        // (a notification click switches to the answer).
         if !wanted(&handle) {
             return;
         }
@@ -593,7 +574,6 @@ mod tests {
         assert!(in_blur_grace(Some(start), soon));
         assert!(!in_blur_grace(Some(start), start + BLUR_GRACE));
         assert!(!in_blur_grace(None, soon));
-        // A clock read before the click does not count as later.
         assert!(in_blur_grace(Some(soon), start));
     }
 
@@ -606,7 +586,6 @@ mod tests {
 
     #[test]
     fn the_size_follows_the_monitor_scale() {
-        // 1280x1080 at 125%, with a 60px taskbar.
         assert_eq!(
             placement(&area(0, 0, 1280, 1020), 1.25),
             (PhysicalPosition::new(190, 222), PhysicalSize::new(900, 575))
@@ -624,12 +603,10 @@ mod tests {
             centered(&area(0, 0, 1920, 1040), size),
             PhysicalPosition::new(600, 290)
         );
-        // A second monitor to the left of and above the primary one.
         assert_eq!(
             centered(&area(-2560, -400, 2560, 1400), size),
             PhysicalPosition::new(-1640, 70)
         );
-        // A work area smaller than the window keeps the window centered on it.
         assert_eq!(
             centered(&area(100, 0, 600, 400), size),
             PhysicalPosition::new(40, -30)

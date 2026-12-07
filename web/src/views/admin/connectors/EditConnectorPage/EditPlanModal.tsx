@@ -183,7 +183,6 @@ function CheckFailures({
   );
 }
 
-// The validation section shows this note under the checks it is about.
 const CHECKS_STILL_RUNNING_NOTE = "checks_still_running";
 
 type ValidationOutcome = "failed" | "warnings" | "incomplete" | "passed";

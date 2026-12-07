@@ -1,6 +1,5 @@
 import type { Message } from "@/app/app/types";
 
-// Database message id → the temporary node id its row was first shown with.
 const firstShownNodeIds = new Map<number, number>();
 
 /**

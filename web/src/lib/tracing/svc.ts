@@ -37,7 +37,6 @@ export async function connectTracingProvider({
   hasStoredKey,
   config,
 }: ConnectTracingProviderArgs): Promise<void> {
-  // Validate the credentials against the provider before persisting them.
   const testRes = await fetch(`${TRACING_PROVIDERS_URL}/test`, {
     method: "POST",
     headers: JSON_HEADERS,
@@ -68,10 +67,6 @@ export async function connectTracingProvider({
   }
 }
 
-// Disconnect by disabling the provider. The key and settings stay, so it can
-// be reconnected. Writing a disabled row overrides any env-var config (DB
-// config wins), so this stops traces even when the provider was configured
-// via environment variables.
 export async function disconnectTracingProvider(
   providerType: TracingProviderType,
   config: Record<string, string>
@@ -98,7 +93,6 @@ async function setTracingProviderEnabled(
     body: JSON.stringify({
       provider_type: providerType,
       api_key: null,
-      // Keep the stored key.
       api_key_changed: false,
       config,
       enabled,

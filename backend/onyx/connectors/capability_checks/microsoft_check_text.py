@@ -33,7 +33,6 @@ from onyx.connectors.models import CheckRowText, fit_summary
 
 GRAPH_API = "Microsoft Graph"
 SHAREPOINT_API = "SharePoint API"
-# A certificate this close to its end date gets a caveat on the sign-in row.
 CERTIFICATE_EXPIRY_WARNING = timedelta(days=30)
 
 

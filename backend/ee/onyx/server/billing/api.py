@@ -77,20 +77,12 @@ logger = setup_logger()
 
 router = APIRouter(prefix="/admin/billing")
 
-# Cache for Stripe publishable key to avoid hitting S3 on every request
 _stripe_publishable_key_cache: str | None = None
 _stripe_key_lock = asyncio.Lock()
 
-# Redis key for billing circuit breaker (self-hosted only)
-# When set, billing requests to Stripe are disabled until user manually retries
 BILLING_CIRCUIT_BREAKER_KEY = "billing_circuit_open"
-# Circuit breaker auto-expires after 1 hour (user can manually retry sooner)
 BILLING_CIRCUIT_BREAKER_TTL_SECONDS = 3600
 
-# Cache for /billing-information responses. Self-hosted instances hit this
-# admin endpoint on every billing-page load, which in turn proxies to the
-# cloud data plane. A short shared Redis cache absorbs the polling without
-# affecting Stripe-driven invalidation (handled by /seats/update + webhooks).
 BILLING_INFO_CACHE_KEY = "billing-information:v1"
 BILLING_INFO_CACHE_TTL_SECONDS = 300
 
@@ -124,7 +116,6 @@ def _open_billing_circuit() -> None:
             "1",
             ex=BILLING_CIRCUIT_BREAKER_TTL_SECONDS,
         )
-        # Verify it was set
         exists = cache.exists(BILLING_CIRCUIT_BREAKER_KEY)
         logger.warning(
             "Billing circuit breaker opened (TTL=%ss, verified=%s). Stripe billing requests are disabled until manually reset.",
@@ -155,8 +146,6 @@ def _get_license_data(db_session: Session) -> str | None:
         return None
     license_record = get_license(db_session)
     license_data = license_record.license_data if license_record else None
-    # Return the connection to the pool. The handlers do no more database work,
-    # and with the PostgreSQL cache their cache calls need a connection too.
     db_session.close()
     return license_data
 
@@ -189,7 +178,6 @@ async def create_checkout_session(
     seats = request.seats if request else None
     email = request.email if request else None
 
-    # Validate that requested seats is not less than current used seats
     if seats is not None:
         used_seats = get_used_seats(tenant_id)
         if seats < used_seats:
@@ -199,7 +187,6 @@ async def create_checkout_session(
                 f"You have {used_seats} active users/integrations but requested {seats} seats.",
             )
 
-    # Build redirect URL for after checkout completion
     redirect_url = f"{WEB_DOMAIN}/admin/billing?checkout=success"
 
     result = await create_checkout_service(
@@ -211,8 +198,6 @@ async def create_checkout_session(
         tenant_id=tenant_id,
     )
 
-    # Force the next /billing-information read to hit the live service so the
-    # post-checkout subscription snapshot isn't delayed by the cache.
     invalidate_billing_info_cache()
 
     return result
@@ -231,7 +216,6 @@ async def create_customer_portal_session(
     license_data = _get_license_data(db_session)
     tenant_id = _get_tenant_id()
 
-    # Self-hosted requires license
     if not MULTI_TENANT and not license_data:
         raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, "No license found")
 
@@ -300,11 +284,9 @@ async def get_billing_information(
     license_data = _get_license_data(db_session)
     tenant_id = _get_tenant_id()
 
-    # Self-hosted without license = no subscription
     if not MULTI_TENANT and not license_data:
         return SubscriptionStatusResponse(subscribed=False)
 
-    # Check circuit breaker (self-hosted only)
     if _is_billing_circuit_open():
         raise OnyxError(
             OnyxErrorCode.SERVICE_UNAVAILABLE,
@@ -322,8 +304,6 @@ async def get_billing_information(
             try:
                 return BillingInformationResponse.model_validate_json(cached)
             except ValidationError:
-                # Stale schema or partial write — try SubscriptionStatusResponse
-                # before falling through to a live fetch.
                 try:
                     return SubscriptionStatusResponse.model_validate_json(cached)
                 except ValidationError as exc:
@@ -335,7 +315,6 @@ async def get_billing_information(
             tenant_id=tenant_id,
         )
     except OnyxError as e:
-        # Open circuit breaker on connection failures (self-hosted only)
         if e.status_code in (
             OnyxErrorCode.BAD_GATEWAY.status_code,
             OnyxErrorCode.SERVICE_UNAVAILABLE.status_code,
@@ -372,11 +351,9 @@ async def update_seats(
     license_data = _get_license_data(db_session)
     tenant_id = _get_tenant_id()
 
-    # Self-hosted requires license
     if not MULTI_TENANT and not license_data:
         raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, "No license found")
 
-    # Validate that new seat count is not less than current used seats
     used_seats = get_used_seats(tenant_id)
     if request.new_seat_count < used_seats:
         raise OnyxError(
@@ -385,17 +362,12 @@ async def update_seats(
             f"You have {used_seats} active users/integrations but requested {request.new_seat_count} seats.",
         )
 
-    # Note: Don't store license here - the control plane may still be processing
-    # the subscription update. The frontend should call /license/claim after a
-    # short delay to get the freshly generated license.
     result = await update_seat_service(
         new_seat_count=request.new_seat_count,
         license_data=license_data,
         tenant_id=tenant_id,
     )
 
-    # Bust the billing-info cache so the new seat count is visible on the
-    # next /billing-information read.
     invalidate_billing_info_cache()
     # The follow-up claim carries this write's reissued license, so it must not
     # be turned away by a cooldown a sync moments earlier had started.
@@ -426,8 +398,6 @@ async def end_trial(
     tenant_id = _get_tenant_id()
     result = await end_trial_service(tenant_id=tenant_id)
 
-    # Bust the billing-info cache so the post-trial subscription state is
-    # visible on the next /billing-information read.
     invalidate_billing_info_cache()
 
     return result
@@ -443,21 +413,17 @@ async def get_stripe_publishable_key() -> StripePublishableKeyResponse:
     """
     global _stripe_publishable_key_cache
 
-    # Fast path: return cached value without lock
     if _stripe_publishable_key_cache:
         return StripePublishableKeyResponse(
             publishable_key=_stripe_publishable_key_cache
         )
 
-    # Use lock to prevent concurrent S3 requests
     async with _stripe_key_lock:
-        # Double-check after acquiring lock (another request may have populated cache)
         if _stripe_publishable_key_cache:
             return StripePublishableKeyResponse(
                 publishable_key=_stripe_publishable_key_cache
             )
 
-        # Check for env var override first (for local testing with pk_test_* keys)
         if STRIPE_PUBLISHABLE_KEY_OVERRIDE:
             key = STRIPE_PUBLISHABLE_KEY_OVERRIDE.strip()
             if not key.startswith("pk_"):
@@ -468,7 +434,6 @@ async def get_stripe_publishable_key() -> StripePublishableKeyResponse:
             _stripe_publishable_key_cache = key
             return StripePublishableKeyResponse(publishable_key=key)
 
-        # Fall back to S3 bucket
         if not STRIPE_PUBLISHABLE_KEY_URL:
             raise OnyxError(
                 OnyxErrorCode.INTERNAL_ERROR,
@@ -481,7 +446,6 @@ async def get_stripe_publishable_key() -> StripePublishableKeyResponse:
                 response.raise_for_status()
                 key = response.text.strip()
 
-                # Validate key format
                 if not key.startswith("pk_"):
                     raise OnyxError(
                         OnyxErrorCode.INTERNAL_ERROR,

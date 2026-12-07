@@ -46,10 +46,6 @@ import { useSettings } from "@/lib/settings/hooks";
 import { Tier } from "@/lib/tiers/types";
 import useUsers from "@/hooks/useUsers";
 
-// ----------------------------------------------------------------------------
-// Constants
-// ----------------------------------------------------------------------------
-
 const GRACE_PERIOD_DAYS = 30;
 const MS_PER_DAY = 86_400_000;
 
@@ -59,10 +55,6 @@ function trialDaysRemaining(trialEnd: Date, now: number): number {
   return Math.ceil((trialEnd.getTime() - now) / MS_PER_DAY);
 }
 
-// ----------------------------------------------------------------------------
-// Helpers
-// ----------------------------------------------------------------------------
-
 function getExpirationState(
   billing: BillingInformation,
   locale: string,
@@ -70,7 +62,6 @@ function getExpirationState(
 ) {
   const isAnnualBilling = billing.billing_period === "annual";
 
-  // Check license expiration for self-hosted
   if (license?.expires_at) {
     const expiresAt = new Date(license.expires_at);
     const now = new Date();
@@ -98,7 +89,6 @@ function getExpirationState(
       };
     }
 
-    // Only show warning for annual subscriptions (30 days before expiration)
     if (isAnnualBilling && daysRemaining <= 30) {
       return {
         variant: "warning" as const,
@@ -108,7 +98,6 @@ function getExpirationState(
     }
   }
 
-  // Check billing expiration for cloud (only show warnings for canceled subscriptions)
   if (billing.cancel_at_period_end && billing.current_period_end) {
     const expiresAt = new Date(billing.current_period_end);
     const now = new Date();
@@ -134,8 +123,6 @@ function getExpirationState(
       };
     }
 
-    // Only show warning for annual subscriptions (30 days before expiration)
-    // Monthly subscriptions auto-renew, so no warning needed
     if (isAnnualBilling && daysRemaining <= 30) {
       return {
         variant: "warning" as const,
@@ -156,10 +143,6 @@ function getExpirationState(
 
   return null;
 }
-
-// ----------------------------------------------------------------------------
-// SubscriptionCard
-// ----------------------------------------------------------------------------
 
 function SubscriptionCard({
   billing,
@@ -204,8 +187,6 @@ function SubscriptionCard({
     (license?.expires_at && new Date(license.expires_at) < new Date());
   const isExpired = isExpiredFromBilling || isExpiredFromLicense;
   const isCanceling = billing?.cancel_at_period_end;
-  // The license is the entitlement, so a Stripe snapshot that disagrees with it
-  // would describe a trial this instance is not actually on.
   const trialEnd = license?.trial_end ? new Date(license.trial_end) : null;
   const isOnTrial = trialEnd !== null && trialEnd.getTime() > now;
   let subtitle: string;
@@ -214,8 +195,6 @@ function SubscriptionCard({
   } else if (isCanceling) {
     subtitle = t("subscription.validUntil.subtitle", { date: formattedDate });
   } else if (isOnTrial) {
-    // The trial ending and the first charge are one event, so both halves of
-    // this line have to come from the same date.
     const trialDate = formatDateShort(license?.trial_end, locale);
     const daysLeft = trialDaysRemaining(trialEnd, now);
     subtitle =
@@ -279,9 +258,6 @@ function SubscriptionCard({
       await onRefresh?.();
     } catch (error) {
       if (error instanceof PaymentMethodRequiredError) {
-        // Deep-link the user to the Stripe add-payment-method screen, then
-        // return to /admin/billing with a marker that auto-retries the
-        // upgrade so they don't have to click the button again.
         try {
           const response = await createCustomerPortalSession({
             return_url: `${window.location.origin}/admin/billing?portal_return=true&retry_upgrade=1`,
@@ -305,7 +281,6 @@ function SubscriptionCard({
     }
   };
 
-  // Only cloud exposes ending a trial early. Self-hosted has no such control.
   const canEndTrialEarly =
     NEXT_PUBLIC_CLOUD_ENABLED && billing?.status === BillingStatus.TRIALING;
 
@@ -384,9 +359,6 @@ function SubscriptionCard({
                     : t("subscription.upgradeNow.label")}
                 </Button>
               )}
-              {/* Cloud has no local license to pull. Self-hosted refreshes
-                  itself only inside LICENSE_RECLAIM_WINDOW, so a change made
-                  earlier in the period needs a manual pull. */}
               {!NEXT_PUBLIC_CLOUD_ENABLED && (
                 <Button
                   disabled={isSyncing}
@@ -416,10 +388,6 @@ function SubscriptionCard({
   );
 }
 
-// ----------------------------------------------------------------------------
-// SeatsCard
-// ----------------------------------------------------------------------------
-
 function SeatsCard({
   billing,
   license,
@@ -444,9 +412,6 @@ function SeatsCard({
     includeApiKeys: false,
   });
 
-  // Seat enforcement reads the license, so preferring the billing snapshot can
-  // render a count the instance would refuse to honor. Seats default to 0
-  // without a license, which is not a count to prefer over billing.
   const licensedSeats = license?.has_license ? license.seats : undefined;
   const totalSeats = licensedSeats ?? billing?.seats ?? 0;
   const acceptedUsers =
@@ -485,7 +450,6 @@ function SeatsCard({
     try {
       await updateSeatCount({ new_seat_count: newSeatCount });
       if (!NEXT_PUBLIC_CLOUD_ENABLED) {
-        // Wait for control plane to process the subscription update before claiming
         await new Promise((resolve) => setTimeout(resolve, 1500));
         await claimLicense();
       }
@@ -677,10 +641,6 @@ function SeatsCard({
   );
 }
 
-// ----------------------------------------------------------------------------
-// PaymentSection
-// ----------------------------------------------------------------------------
-
 function PaymentSection({ billing }: { billing: BillingInformation }) {
   const t = useTranslations("admin.billing");
   const locale = useLocale();
@@ -759,10 +719,6 @@ function PaymentSection({ billing }: { billing: BillingInformation }) {
   );
 }
 
-// ----------------------------------------------------------------------------
-// BillingDetailsView
-// ----------------------------------------------------------------------------
-
 interface BillingDetailsViewProps {
   billing?: BillingInformation;
   license?: LicenseStatus;
@@ -801,7 +757,6 @@ export default function BillingDetailsView({
       {isGraceSyncing && (
         <MessageCard variant="info" title={t("banners.graceSync.title")} />
       )}
-      {/* Stripe connection error banner */}
       {hasStripeError && (
         <MessageCard
           variant="warning"
@@ -810,7 +765,6 @@ export default function BillingDetailsView({
         />
       )}
 
-      {/* Air-gapped mode info banner */}
       {isAirGapped && !hasStripeError && !isManualLicenseOnly && (
         <MessageCard
           variant="info"
@@ -819,7 +773,6 @@ export default function BillingDetailsView({
         />
       )}
 
-      {/* Expiration banner */}
       {expirationState && (
         <MessageCard
           variant={expirationState.variant}
@@ -848,7 +801,6 @@ export default function BillingDetailsView({
         />
       )}
 
-      {/* Subscription card */}
       {(billing || license?.has_license) && (
         <SubscriptionCard
           billing={billing}
@@ -861,10 +813,8 @@ export default function BillingDetailsView({
         />
       )}
 
-      {/* License card (inline for manual license users) */}
       {licenseCard}
 
-      {/* Seats card */}
       <SeatsCard
         billing={billing}
         license={license}
@@ -872,10 +822,6 @@ export default function BillingDetailsView({
         disabled={disableBillingActions}
         hideUpdateSeats={isManualLicenseOnly}
       />
-
-      {/* Payment section */}
-      {/* TODO: Re-enable payment section when APIs for fetching payment details are implemented */}
-      {/* {billing?.payment_method_enabled && !isAirGapped && <PaymentSection billing={billing} />} */}
     </Section>
   );
 }

@@ -63,9 +63,7 @@ class SearchToolConfig(BaseModel):
 
 
 class FileReaderToolConfig(BaseModel):
-    # IDs from the ``user_file`` table (project / persona-attached files).
     user_file_ids: list[UUID] = []
-    # IDs from the ``file_record`` table (chat-attached files).
     chat_file_ids: list[UUID] = []
 
 
@@ -100,7 +98,6 @@ def _get_image_generation_config(
         ),
         api_base=llm_provider.api_base,
         api_version=llm_provider.api_version,
-        # A linked provider's deployment serves its chat model, not this one.
         deployment_name=(
             llm_provider.deployment_name if default_config.llm_provider_owned else None
         ),
@@ -283,7 +280,6 @@ def _construct_tools_impl(
                 )
                 continue
 
-            # Handle Internal Search Tool
             if tool_cls.__name__ == SearchTool.__name__:
                 added_search_tool = True
                 if search_usage_forcing_setting == SearchToolUsage.DISABLED:
@@ -294,10 +290,7 @@ def _construct_tools_impl(
 
                 tools.append(_build_search_tool(db_tool_model.id, search_tool_config))
 
-            # Handle Image Generation Tool
             elif tool_cls.__name__ == ImageGenerationTool.__name__:
-                # The default image model's provider limits its users and
-                # agents, as a chat model's does.
                 image_config = get_default_image_generation_config(db_session)
                 if not can_user_generate_images(
                     db_session, user, configuration.persona_id, image_config
@@ -334,7 +327,6 @@ def _construct_tools_impl(
                     )
                 )
 
-            # Handle Web Search Tool
             elif tool_cls.__name__ == WebSearchTool.__name__:
                 try:
                     tools.append(WebSearchTool(tool_id=db_tool_model.id))
@@ -344,11 +336,8 @@ def _construct_tools_impl(
                         "Internet search tool requires a search provider API key, please contact your Onyx admin to get it added!"
                     ) from e
 
-            # Handle Open URL Tool
             elif tool_cls.__name__ == OpenURLTool.__name__:
                 if open_url_web_fetch_disabled and DISABLE_VECTOR_DB:
-                    # Without an index, open_url can serve nothing once web
-                    # fetching is off (crawl-only deployments).
                     logger.debug(
                         "Skipping OpenURLTool: WebSearchTool is excluded for "
                         "this message and no document index is available"
@@ -370,7 +359,6 @@ def _construct_tools_impl(
                         "Open URL tool requires a web content provider, please contact your Onyx admin to get it configured!"
                     ) from e
 
-            # Handle File Reader Tool
             elif tool_cls.__name__ == FileReaderTool.__name__:
                 cfg = file_reader_tool_config or FileReaderToolConfig()
                 tools.append(
@@ -386,7 +374,6 @@ def _construct_tools_impl(
         and search_usage_forcing_setting == SearchToolUsage.ENABLED
         and not DISABLE_VECTOR_DB
     ):
-        # Get the database tool model for SearchTool
         search_tool_db_model = get_builtin_tool(db_session, SearchTool)
 
         if not search_tool_config:
@@ -394,8 +381,6 @@ def _construct_tools_impl(
 
         tools.append(_build_search_tool(search_tool_db_model.id, search_tool_config))
 
-    # Always inject MemoryTool when the user has the memory tool enabled,
-    # bypassing persona tool associations and the tool options
     if enable_memory_tool:
         try:
             memory_tool_db_model = get_builtin_tool(db_session, MemoryTool)

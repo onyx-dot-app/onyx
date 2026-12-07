@@ -148,7 +148,6 @@ def test_model_configurations_carry_display_name_and_dedupe_default(
     by_name = {m.name: m for m in model_configurations}
     assert by_name["claude-opus-4-8"].display_name == "Claude Opus 4.8"
     assert all(m.is_visible for m in model_configurations)
-    # Only the config's default model is flagged as the recommended default.
     assert by_name["claude-opus-4-8"].is_recommended_default is True
     assert by_name["claude-sonnet-4-6"].is_recommended_default is False
 
@@ -177,7 +176,6 @@ def test_model_configurations_non_vertex_preserve_provider_order(
         OPENAI_PROVIDER_NAME, recommendations
     )
 
-    # The provider's voice catalog models follow its language models.
     assert [
         model.name
         for model in model_configurations

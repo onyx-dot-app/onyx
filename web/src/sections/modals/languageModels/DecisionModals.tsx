@@ -6,9 +6,6 @@ import {
 } from "@/lib/languageModels/types";
 import DecisionProviderModal from "@/sections/modals/languageModels/DecisionProviderModal";
 
-// The decision provider modal of each type that serves decisions besides
-// another section. TypeSafe serves only decisions (TypeSafeModal).
-
 export function OpenAIDecisionModal(props: LLMProviderFormProps) {
   return (
     <DecisionProviderModal {...props} providerName={LLMProviderName.OPENAI} />

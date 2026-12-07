@@ -85,7 +85,6 @@ export default function InputMultiUpload({
       maxSizeKb,
       onFileSizeExceeded,
       onFiles: (added) => {
-        // Also skips a repeat within one pick or drop.
         const held = new Set(files.map(fileKey));
         const unique = added.filter((file) => {
           const key = fileKey(file);
@@ -98,8 +97,6 @@ export default function InputMultiUpload({
       focusTarget: () => triggerRef.current?.focus(),
     });
 
-  // Over the page the tags stay; over the control, or with none, the field
-  // says what a drop does.
   const dropCopy: string | null =
     drag === null
       ? null
@@ -118,7 +115,6 @@ export default function InputMultiUpload({
       {...getRootProps({ className: "opal-input-upload" })}
       data-drag={drag ?? undefined}
       data-testid={rest["data-testid"]}
-      // Focus moving to the picker is not the user leaving the field.
       onBlur={(e: React.FocusEvent<HTMLDivElement>) => {
         if (pickerOpenRef.current) return;
         if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
@@ -126,8 +122,6 @@ export default function InputMultiUpload({
       }}
     >
       {fileInput}
-      {/* A field label points here, not at the file input: a click on the
-      label focuses the field, and never opens the picker. */}
       <button
         id={id}
         type="button"
@@ -156,10 +150,7 @@ export default function InputMultiUpload({
         }
         readOnly
         triggerRef={triggerRef}
-        // A click focuses the field, so a copied file can be pasted; a
-        // double click opens the picker.
         onInputDoubleClick={openFilePicker}
-        // Enter and Space open the picker, as on a button.
         onInputKeyDown={(e) => {
           if (e.key !== "Enter" && e.key !== " ") return;
           e.preventDefault();

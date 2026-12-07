@@ -60,10 +60,6 @@ def on_worker_init(sender: Worker, **kwargs: Any) -> None:
 
     SqlEngine.set_app_name(POSTGRES_CELERY_WORKER_USER_FILE_PROCESSING_APP_NAME)
 
-    # rkuo: Transient errors keep happening in the indexing watchdog threads.
-    # "SSL connection has been closed unexpectedly"
-    # actually setting the spawn method in the cloud fixes 95% of these.
-    # setting pre ping might help even more, but not worrying about that yet
     pool_size = cast(int, sender.concurrency)  # ty: ignore[unresolved-attribute]
     SqlEngine.init_engine(pool_size=pool_size, max_overflow=8)
 
@@ -71,7 +67,6 @@ def on_worker_init(sender: Worker, **kwargs: Any) -> None:
     app_base.wait_for_db(sender, **kwargs)
     app_base.wait_for_document_index_or_shutdown()
 
-    # Less startup checks in multi-tenant case
     if MULTI_TENANT:
         return
 
@@ -109,7 +104,6 @@ celery_app.autodiscover_tasks(
         [
             "onyx.background.celery.tasks.user_file_processing",
             "onyx.background.celery.tasks.chat_artifact_indexing",
-            # registers run_user_file_port_attempt on this worker
             "onyx.background.celery.tasks.port",
         ]
     )

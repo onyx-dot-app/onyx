@@ -43,10 +43,6 @@ import type {
   PrivatePlugin,
 } from "@/views/admin/UsersPage/types";
 
-// ---------------------------------------------------------------------------
-// Shared helper
-// ---------------------------------------------------------------------------
-
 async function runAction(
   action: () => Promise<void>,
   successMessage: string,
@@ -78,10 +74,6 @@ function emailTag(chunks: ReactNode) {
     </Text>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Cancel Invite Modal
-// ---------------------------------------------------------------------------
 
 interface CancelInviteModalProps {
   email: string;
@@ -139,10 +131,6 @@ export function CancelInviteModal({
   );
 }
 
-// ---------------------------------------------------------------------------
-// Deactivate User Modal
-// ---------------------------------------------------------------------------
-
 interface DeactivateUserModalProps {
   email: string;
   onClose: () => void;
@@ -199,10 +187,6 @@ export function DeactivateUserModal({
   );
 }
 
-// ---------------------------------------------------------------------------
-// Activate User Modal
-// ---------------------------------------------------------------------------
-
 interface ActivateUserModalProps {
   email: string;
   onClose: () => void;
@@ -255,10 +239,6 @@ export function ActivateUserModal({
     </ConfirmationModalLayout>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Delete User Modal
-// ---------------------------------------------------------------------------
 
 const PRIVATE_SKILLS_TOAST_ID = "delete-user-private-skills";
 
@@ -316,7 +296,6 @@ export function DeleteUserModal({
     privatePlugins ? SWR_KEYS.acceptedUsers : null,
     errorHandlingFetcher
   );
-  // The server accepts only an active standard user as the new owner.
   const candidates = (owners.data ?? []).filter(
     (user) =>
       user.email !== email &&
@@ -354,7 +333,6 @@ export function DeleteUserModal({
 
   async function transferAllThenDelete(newOwner: string) {
     const result = await transferPrivatePlugins(email, newOwner);
-    // The transfer is committed, so report the renames even if the delete fails.
     if (result.renames.length > 0) {
       toast.info(t("deleteModal.toasts.renamed"), {
         description: result.renames
@@ -482,10 +460,6 @@ export function DeleteUserModal({
   );
 }
 
-// ---------------------------------------------------------------------------
-// Reset Password Modal
-// ---------------------------------------------------------------------------
-
 interface ResetPasswordModalProps {
   email: string;
   onClose: () => void;
@@ -498,9 +472,6 @@ export function ResetPasswordModal({
   const t = useTranslations("admin.users");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [newPassword, setNewPassword] = useState<string | null>(null);
-
-  // Closing keeps `newPassword`, so the card fades out showing it; the modal
-  // unmounts after its exit, so the next open starts fresh.
 
   return (
     <ConfirmationModalLayout
@@ -554,7 +525,6 @@ export function ResetPasswordModal({
           </Text>
           <div className="font-main-ui-mono relative">
             <InputTypeIn value={newPassword} variant="readOnly" />
-            {/* The field has no right slot, so the button sits over it. */}
             <div className="absolute inset-y-0 end-1 flex items-center">
               <CopyButton
                 size="sm"

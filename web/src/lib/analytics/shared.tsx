@@ -16,8 +16,6 @@ import { useSettings } from "@/lib/settings/hooks";
 import { initPostHog } from "@/app/providers";
 import { redactUrl } from "@/lib/analytics/redact";
 
-// ─── PostHogRuntimeInitializer ──────────────────────────────────────────────
-
 /**
  * Initializes PostHog from the runtime key in `/api/settings`, for deployments
  * that don't bake one into the web image. Must render inside the settings
@@ -35,8 +33,6 @@ export function PostHogRuntimeInitializer(): null {
   return null;
 }
 
-// ─── WebVitals ─────────────────────────────────────────────────────────────
-
 /**
  * Captures Core Web Vitals (LCP, FID, CLS, INP, TTFB) as PostHog events.
  * Self-guards on PostHog being initialized, so it's safe to mount always.
@@ -50,8 +46,6 @@ export function WebVitals(): null {
   });
   return null;
 }
-
-// ─── PostHogPageTracker ───────────────────────────────────────────────────────────
 
 /**
  * Fires a PostHog `$pageview` event on every client-side route change.
@@ -92,8 +86,6 @@ export function PostHogPageTracker(): ReactElement {
     </Suspense>
   );
 }
-
-// ─── CustomAnalyticsScript ─────────────────────────────────────────────────
 
 /**
  * Injects an admin-configured JS analytics snippet into `document.head`.

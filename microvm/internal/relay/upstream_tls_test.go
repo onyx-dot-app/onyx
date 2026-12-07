@@ -18,8 +18,6 @@ import (
 
 const proxyName = "onyx-sandbox-proxy.onyx.svc"
 
-// tlsPKI is one relay → proxy mTLS setup: a proxy CA, a relay client CA, and
-// a CA that neither side trusts.
 type tlsPKI struct {
 	proxyCA, relayCA, otherCA *testcerts.CA
 	dir                       string
@@ -47,7 +45,6 @@ func (p *tlsPKI) write(t *testing.T, name string, data []byte) string {
 	return path
 }
 
-// relayTLS is the relay side: it trusts trust and shows a client cert from signer.
 func (p *tlsPKI) relayTLS(t *testing.T, trust, signer *testcerts.CA) *UpstreamTLS {
 	t.Helper()
 	cert, key, err := signer.Leaf("craft-fc-relay", false)
@@ -61,15 +58,10 @@ func (p *tlsPKI) relayTLS(t *testing.T, trust, signer *testcerts.CA) *UpstreamTL
 	}
 }
 
-// tlsUpstream is newUpstream behind an mTLS listener that requires a client
-// cert from clientCA, like the sandbox-proxy relay port. The channel gets
-// one value per connection that passed the handshake.
 func tlsUpstream(t *testing.T, serverCA *testcerts.CA, serverName string, clientCA *testcerts.CA) (*upstream, chan struct{}) {
 	return tlsUpstreamWith(t, serverCA, serverName, clientCA, false)
 }
 
-// tlsUpstreamWith with closeAfterHandshake drops each connection after the
-// handshake, as the proxy does for a client cert without the pinned SAN.
 func tlsUpstreamWith(t *testing.T, serverCA *testcerts.CA, serverName string, clientCA *testcerts.CA, closeAfterHandshake bool) (*upstream, chan struct{}) {
 	t.Helper()
 	cert, err := serverCA.ServerCert(serverName)
@@ -111,8 +103,6 @@ func tlsUpstreamWith(t *testing.T, serverCA *testcerts.CA, serverName string, cl
 	return u, handshakes
 }
 
-// tunnel sends a CONNECT through the relay and returns the status, or ""
-// if the relay closed the connection first.
 func tunnel(t *testing.T, sock string) string {
 	t.Helper()
 	c, err := net.Dial("unix", sock)
@@ -153,13 +143,9 @@ func TestUpstreamTLSRefuses(t *testing.T) {
 		plain      bool
 		pinClose   bool
 	}{
-		// The proxy closes after the handshake: the SAN is not pinned.
-		"unpinned SAN": {serverName: proxyName, trust: p.proxyCA, signer: p.relayCA, pinClose: true},
-		// The relay trusts another CA than the one of the proxy cert.
-		"bad CA": {serverName: proxyName, trust: p.otherCA, signer: p.relayCA},
-		// The proxy cert is valid but for another name.
-		"wrong SAN": {serverName: "other.onyx.svc", trust: p.proxyCA, signer: p.relayCA},
-		// The proxy does not accept the relay's client cert.
+		"unpinned SAN":          {serverName: proxyName, trust: p.proxyCA, signer: p.relayCA, pinClose: true},
+		"bad CA":                {serverName: proxyName, trust: p.otherCA, signer: p.relayCA},
+		"wrong SAN":             {serverName: "other.onyx.svc", trust: p.proxyCA, signer: p.relayCA},
 		"untrusted client cert": {serverName: proxyName, trust: p.proxyCA, signer: p.otherCA},
 		// The upstream speaks plain TCP: no fallback.
 		"plain upstream": {trust: p.proxyCA, signer: p.relayCA, plain: true},
@@ -178,8 +164,6 @@ func TestUpstreamTLSRefuses(t *testing.T) {
 				r.DialTimeout = time.Second
 			})
 
-			// Every refusal is a 502 to the VM, also a client certificate that
-			// the proxy refuses after the TLS 1.3 handshake.
 			if got := tunnel(t, sock); got != "502 Bad Gateway" {
 				t.Fatalf("status %q", got)
 			}

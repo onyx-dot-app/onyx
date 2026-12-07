@@ -16,8 +16,6 @@ from onyx.utils.variable_functionality import (
     fetch_versioned_implementation,
     global_version,
 )
-
-# Opt into the shared @pytest.mark.secrets / test_secrets infrastructure.
 from tests.utils.pytest_secrets import (
     pytest_collection_modifyitems as pytest_collection_modifyitems,
 )
@@ -56,21 +54,13 @@ def mock_current_user() -> MagicMock:
 
 @pytest.fixture(scope="function")
 def client() -> Generator[TestClient, None, None]:
-    # Initialize TestClient with the FastAPI app using a no-op test lifespan.
-    # Patch out prometheus metrics setup to avoid "Duplicated timeseries in
-    # CollectorRegistry" errors when multiple tests each create a new app
-    # (prometheus registers metrics globally and rejects duplicate names).
     with patch("onyx.main.setup_prometheus_metrics"):
         app: FastAPI = get_application(lifespan_override=test_lifespan)
 
-    # Override the database session dependency with a mock
-    # (these tests don't actually need DB access)
     app.dependency_overrides[get_session] = mock_get_session
     app.dependency_overrides[current_user] = mock_current_user
 
-    # Use TestClient as a context manager to properly trigger lifespan
     with TestClient(app) as client:
         yield client
 
-    # Clean up dependency overrides
     app.dependency_overrides.clear()

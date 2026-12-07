@@ -1,4 +1,3 @@
-// Mobile shows one alert icon, so web's per-code getErrorIcon is not ported — only this title map.
 export function getErrorTitle(errorCode?: string | null): string {
   switch (errorCode) {
     case "RATE_LIMIT":

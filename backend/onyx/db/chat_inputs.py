@@ -78,13 +78,11 @@ logger = setup_logger()
 MAX_PENDING_MESSAGES = 64
 MAX_PENDING_MESSAGE_BYTES = 1024 * 1024
 START_FAILED_MESSAGE = "The response could not start"
-# A root response reserved for a turn has no status until its run starts.
 _ACCEPTING_STATUSES = (None, RunStatus.RUNNING, RunStatus.SUSPENDED)
 
 
 def lock_agent(session: Session, agent_id: str) -> ChatSession:
     configure_response_transaction__no_commit(session)
-    # Serialize inbox changes without blocking response and tool foreign keys.
     agent = session.scalar(
         select(ChatSession)
         .where(ChatSession.id == UUID(agent_id))
@@ -401,9 +399,7 @@ def next_queued_turn(
     lock.
     """
     if selected is None and len(branch.message_ids) > 1:
-        # Only the root message, or a response, can precede the next question.
         return None
-    # Responses saved before status tracking have no status but are finished.
     status = (
         None if selected is None else selected.response_status or RunStatus.COMPLETE
     )
@@ -463,11 +459,8 @@ def read_chat_inbox(session: Session, chat_session_id: UUID) -> ChatInbox:
         branch=branch, selected_response_id=selected.id if selected else None
     )
     has_inputs = has_chat_inputs(session, chat_session_id)
-    # A parked agent has a result row, so only a parked root response can wait
-    # in a chat without inbox rows.
     if has_inputs or chat_has_checkpoint(session, chat_session_id):
         inbox.resumable_runs = resumable_parked_runs(session, chat_session_id)
-    # A selected response that is active and not parked has, or had, an owner.
     if selected is not None and (
         selected.response_status == RunStatus.RUNNING
         or (
@@ -476,7 +469,6 @@ def read_chat_inbox(session: Session, chat_session_id: UUID) -> ChatInbox:
         )
     ):
         inbox.running_response_ids.append(selected.id)
-    # Only conversations with inbox rows have queued turns or child work.
     if not has_inputs:
         return inbox
     inbox.results = agent_result_states(session, branch.message_ids)
@@ -489,10 +481,8 @@ def read_chat_inbox(session: Session, chat_session_id: UUID) -> ChatInbox:
     rows = [
         row
         for row in pending_inputs(session, branch)
-        # Agent messages never start a root run.
         if row.recipient_session_id != chat_session_id
     ]
-    # The root receives results through its own turns.
     result_agents = {
         str(result.recipient_id)
         for result in inbox.results
@@ -501,14 +491,12 @@ def read_chat_inbox(session: Session, chat_session_id: UUID) -> ChatInbox:
     latest_by_agent = latest_agent_responses(
         session, branch, {str(row.recipient_session_id) for row in rows} | result_agents
     )
-    # A message for the agent's latest run waits until that run finishes.
     for row in sorted(rows, key=lambda item: item.target_response_id is not None):
         agent_id = str(row.recipient_session_id)
         latest = latest_by_agent.get(agent_id)
         if agent_id in {work.agent_id for work in inbox.child_work}:
             continue
         if not _dispatch_would_start(row.delivery, row.target_response_id, latest):
-            # A parked run has no owner to lose.
             if (
                 latest is not None
                 and latest.response_status is not None
@@ -525,7 +513,6 @@ def read_chat_inbox(session: Session, chat_session_id: UUID) -> ChatInbox:
         parent_run_id, parent_message_id, parent_tool_call_id = _invocation_ids(
             row.invoking_tool_call
         )
-        # The message becomes the recipient's next question.
         inbox.child_work.append(
             AgentInboxWork(
                 agent_id=agent_id,
@@ -551,7 +538,6 @@ def read_chat_inbox(session: Session, chat_session_id: UUID) -> ChatInbox:
             queue_paused=agent_queue_paused(latest.response_status),
         ):
             continue
-        # An idle child answers its results under its latest invocation.
         parent_run_id, parent_message_id, parent_tool_call_id = _invocation_ids(
             response_invocation(latest)
         )
@@ -671,7 +657,6 @@ def agent_waits(
     ).all()
     if not calls:
         return []
-    # Messages to the root's agents; those that dispatch would start hold a wait.
     spawner = aliased(ChatMessage)
     messages = session.execute(
         select(
@@ -848,7 +833,6 @@ def enqueue_message(
     latest = latest_agent_response(session, branch, request.agent_id)
     accepting = latest is not None and latest.response_status in _ACCEPTING_STATUSES
     if recipient.spawned_by_message_id is None:
-        # The root reads agent messages at its next step and never starts a run for them.
         delivery = MessageDelivery.SEND
         target_id = None
     else:
@@ -1097,7 +1081,6 @@ def reserve_inbox_run__no_commit(
         roots.add(root_response_id(session, latest))
     if not roots <= set(branch.message_ids):
         return None
-    # Both roots are on this branch, newest first, so the first is their descendant.
     root_id = min(roots, key=branch.message_ids.index)
     response_id = reserve_child_response__no_commit(
         session,
@@ -1108,7 +1091,6 @@ def reserve_inbox_run__no_commit(
         parent_response_id=int(ids[0]),
         parent_message_id=ids[1],
         parent_tool_call_id=ids[2],
-        # Nothing waits on an inbox run, so its spawner receives the result.
         delivers_result=True,
     )
     if row is not None:

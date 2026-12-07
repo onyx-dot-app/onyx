@@ -1,5 +1,3 @@
-// Opacity pulse, not web's gradient sweep: that relies on `background-clip: text`, which RN has no
-// equivalent for. RN `Animated`, not reanimated, so the timeline stays renderable under jest.
 import { useEffect, useMemo } from "react";
 import { Animated, Easing } from "react-native";
 

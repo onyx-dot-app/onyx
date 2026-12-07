@@ -12,7 +12,6 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.server.documents.connector_edit import _proposed_state
 from onyx.server.documents.connector_edit_models import ConnectorEditProposal
 
-# Group 2 is visible to the scoped editor; group 5 is not.
 _VISIBLE = {2, 3}
 _CURRENT = CurrentPairState(
     cc_pair_id=1,
@@ -41,14 +40,11 @@ def _proposal(data_access_group_ids: list[int] | None) -> ConnectorEditProposal:
 @pytest.mark.parametrize(
     ("proposed_ids", "visible_ids", "expected_ids"),
     [
-        # None keeps the pair's groups, for anyone.
         (None, _VISIBLE, [2, 5]),
         (None, None, [2, 5]),
-        # A scoped editor's list touches only the groups it can see.
         ([2], _VISIBLE, [2, 5]),
         ([], _VISIBLE, [5]),
         ([2, 3], _VISIBLE, [2, 3, 5]),
-        # An editor who sees every group sets the list as sent.
         ([5], None, [5]),
         ([], None, []),
     ],

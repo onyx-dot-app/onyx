@@ -22,7 +22,7 @@ func TestInstallDevOverlayStacksLast(t *testing.T) {
 	root := t.TempDir()
 
 	err := RunInstall(context.Background(), deps, Options{
-		NoPrompt: true, // non-interactive default mode is Lite
+		NoPrompt: true,
 		Dev:      true,
 		Tag:      "v4.2.0",
 		Dir:      root,
@@ -41,7 +41,6 @@ func TestInstallDevOverlayStacksLast(t *testing.T) {
 	if err != nil || m == nil {
 		t.Fatalf("manifest: %v, %v", m, err)
 	}
-	// Dev is an overlay, not a mode: lite stays recorded as the mode.
 	if !m.Dev || m.Mode != state.ModeLite {
 		t.Errorf("manifest = %+v, want dev with mode lite", m)
 	}

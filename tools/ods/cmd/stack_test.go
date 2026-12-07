@@ -16,13 +16,9 @@ import (
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/devstack"
 )
 
-// stackTestRepo builds a worktree with the directories the stack provider
-// touches and a fake docker, uv, bun, tail and alembic. It returns the root
-// and the call logs by tool name.
 func stackTestRepo(t *testing.T) (root string, calls map[string]string) {
 	t.Helper()
 	binDir := devtoolBinDir(t)
-	// The process manager identifies services with ps.
 	ps, err := exec.LookPath("/bin/ps")
 	if err != nil {
 		t.Fatal(err)
@@ -44,7 +40,6 @@ func stackTestRepo(t *testing.T) (root string, calls map[string]string) {
 	writeFile(t, filepath.Join(root, "web", "bun.lock"), "{}")
 
 	calls = map[string]string{}
-	// docker port answers for the relational_db container only.
 	calls["docker"] = devtoolFakeTool(t, binDir, "docker", `
 if [ "$1" = port ]; then
   case "$2" in *relational_db*) echo "0.0.0.0:5555"; exit 0;; *) exit 1;; esac
@@ -108,7 +103,6 @@ func TestStackProvider_infraPortsAndEnv(t *testing.T) {
 }
 
 func TestStackProvider_composeUpWritesPortsAndExcludesLocalModel(t *testing.T) {
-	// The shell's image overrides would skip the model server pin and pull.
 	t.Setenv("IMAGE_TAG", "")
 	t.Setenv("ONYX_MODEL_SERVER_IMAGE", "")
 	root, calls := stackTestRepo(t)
@@ -297,7 +291,6 @@ func TestRunStackLogs(t *testing.T) {
 	}
 }
 
-// runStackCommand runs "ods stack <args>" and returns its stdout.
 func runStackCommand(t *testing.T, args ...string) string {
 	t.Helper()
 	cmd := NewRootCommand()
@@ -311,8 +304,6 @@ func runStackCommand(t *testing.T, args ...string) string {
 
 func TestStackCommands_lifecycleWithFakeService(t *testing.T) {
 	root, _ := stackTestRepo(t)
-	// The only service is a worker with no port, run by a fake interpreter
-	// that just stays alive.
 	writeFile(t, filepath.Join(root, ".venv", "bin", "python"), "#!/bin/sh\nif [ \"$1\" = -c ]; then exit 10; fi\nexec /bin/sleep 300\n")
 	if err := os.Chmod(filepath.Join(root, ".venv", "bin", "python"), 0o755); err != nil {
 		t.Fatal(err)

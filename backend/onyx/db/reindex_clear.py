@@ -43,13 +43,8 @@ class PairClearBounds(BaseModel):
     """Which of one cc_pair's documents the swap clears. Times are DB time (UTC)."""
 
     cc_pair_id: int
-    # Ingestion API pair: it writes both indexes itself, nothing to clear.
     push_based: bool
-    # When the reindex began for this pair: its seed's creation, else its first port
-    # attempt's creation. PRESENT writes before it are in the port copy.
     since: datetime
-    # Window end of FUTURE's latest successful poll (seed, backfill and targeted
-    # runs excluded). None when FUTURE never completed a poll for the pair.
     future_covered_through: datetime | None
 
     @property
@@ -106,9 +101,6 @@ def get_pair_clear_bounds(
         )
         if cc_pair_id is not None
     }
-    # Same resume points as get_last_successful_attempt_poll_range_end: an attempt
-    # that completed with an unresolved entity (folder, mailbox) error is not one,
-    # since nothing says what that entity's window held.
     covered_through: dict[int, datetime] = {
         cc_pair_id: window_end
         for cc_pair_id, window_end in db_session.execute(

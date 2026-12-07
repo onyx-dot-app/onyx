@@ -15,10 +15,6 @@ from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.test_models import DATestAPIKey, DATestUser
 
-# Connector read endpoints gated on a global READ_CONNECTORS grant.
-# The by-id path targets a non-existent id on purpose: the auth dependency runs
-# before the handler, so denied users get 403 while an admin gets 404 -- both
-# outcomes confirm the auth gate behaved correctly.
 CONNECTOR_READ_ENDPOINTS: list[tuple[str, str]] = [
     ("GET", "/manage/connector"),
     ("GET", "/manage/connector/1"),

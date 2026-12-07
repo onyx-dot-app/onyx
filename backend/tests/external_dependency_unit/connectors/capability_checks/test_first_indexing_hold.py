@@ -77,7 +77,6 @@ _TRIGGER = CapabilityCheckTrigger.CC_PAIR_VALIDATION
 
 def _make_pair(db_session: Session, source: DocumentSource) -> ConnectorCredentialPair:
     cc_pair = make_cc_pair(db_session, source=source)
-    # A new pair, with a refresh so a second attempt is due at once.
     cc_pair.status = ConnectorCredentialPairStatus.INITIAL_INDEXING
     cc_pair.connector.refresh_freq = 3600
     db_session.commit()
@@ -293,7 +292,6 @@ def test_waits_on_a_failed_required_check(
         [
             _result(CapabilityCheckStatus.FAILED),
             _result(CapabilityCheckStatus.PASSED, check_id="slack_channels"),
-            # A failed check that is not required does not hold.
             _result(
                 CapabilityCheckStatus.FAILED, check_id="slack_optional", required=False
             ),
@@ -314,7 +312,6 @@ def test_waits_on_a_failed_required_check(
     "status",
     [
         CapabilityCheckStatus.INCOMPLETE,
-        # A report stored before INCOMPLETE had its own value.
         CapabilityCheckStatus.INDETERMINATE,
         CapabilityCheckStatus.SKIPPED,
     ],
@@ -334,7 +331,6 @@ def test_starts_on_incomplete_or_skipped(
 def test_a_report_for_another_config_does_not_hold(
     db_session: Session, slack_pair: ConnectorCredentialPair, beat: _Beat
 ) -> None:
-    # E.g. the report of an edit's proposed config that apply rejected.
     _complete(
         db_session,
         slack_pair,
@@ -411,7 +407,6 @@ def test_a_waiting_attempt_ended_by_a_bulk_cancel_keeps_the_hold(
     beat.run()
     waiting = beat.assert_waiting()
 
-    # Same update as the index swap's cancel_indexing_attempts_for_search_settings.
     db_session.execute(
         update(IndexAttempt)
         .where(IndexAttempt.id == waiting.id)
@@ -433,11 +428,9 @@ def test_starts_after_a_passing_rerun_without_duplicates(
     beat.run()
     waiting = beat.assert_waiting()
 
-    # Later beats keep the one waiting attempt.
     beat.run()
     assert beat.assert_waiting().id == waiting.id
 
-    # The admin re-runs the checks after a fix.
     _mark_running(db_session, slack_pair)
     beat.run()
     beat.assert_waiting()
@@ -446,7 +439,6 @@ def test_starts_after_a_passing_rerun_without_duplicates(
     beat.run()
     assert beat.assert_started().id == waiting.id
 
-    # The task is sent once.
     beat.run()
     assert beat.assert_started().id == waiting.id
 
@@ -465,7 +457,6 @@ def test_a_dead_run_counts_as_failed_to_run(
     )
     db_session.commit()
 
-    # Past its deadline before the sweep, and FAILED_TO_RUN after it: both hold.
     beat.run()
     beat.assert_waiting()
     assert (
@@ -479,7 +470,6 @@ def test_a_dead_run_counts_as_failed_to_run(
         _hold_reason(db_session, slack_pair) == IndexingHoldReason.CHECKS_FAILED_TO_RUN
     )
 
-    # A passing re-run from the card releases it.
     _complete(db_session, slack_pair, [_result(CapabilityCheckStatus.PASSED)])
     beat.run()
     beat.assert_started()
@@ -508,7 +498,6 @@ def test_manual_trigger_creates_an_attempt_that_waits(
     waiting = beat.assert_waiting()
     assert waiting.from_beginning is True
     db_session.expire_all()
-    # The beat consumed the trigger into the attempt.
     assert slack_pair.indexing_trigger is None
 
     _complete(db_session, slack_pair, [_result(CapabilityCheckStatus.PASSED)])
@@ -537,7 +526,6 @@ def test_a_waiting_attempt_is_not_cleaned_up_as_stuck(
         )
     }
 
-    # An attempt without a task on a pair that already indexed is still failed.
     other = _make_pair(db_session, DocumentSource.SLACK)
     try:
         db_session.add_all(
@@ -601,14 +589,11 @@ def test_pause_ends_a_waiting_attempt_and_the_next_one_still_waits(
     admin: User,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # The status endpoint sends CHECK_FOR_INDEXING and revokes tasks; record
-    # those calls instead of reaching the shared broker.
     monkeypatch.setattr(cc_pair_api, "client_app", MagicMock())
     _complete(db_session, slack_pair, [_result(CapabilityCheckStatus.FAILED)])
     beat.run()
     waiting = beat.assert_waiting()
 
-    # Pausing ends the waiting attempt at once; it stays undispatched.
     _set_status(db_session, slack_pair, ConnectorCredentialPairStatus.PAUSED, admin)
     (ended,) = beat.attempts()
     assert ended.id == waiting.id
@@ -616,9 +601,6 @@ def test_pause_ends_a_waiting_attempt_and_the_next_one_still_waits(
     assert ended.celery_task_id is None
     assert not cc_pair_has_dispatched_index_attempts(db_session, slack_pair.id)
 
-    # After a resume the next attempt still waits, and starts once the checks
-    # pass. No task is sent for the canceled one. A resumed pair is ACTIVE, so
-    # a zero refresh_freq lets the next beat create the attempt at once.
     _set_status(db_session, slack_pair, ConnectorCredentialPairStatus.ACTIVE, admin)
     slack_pair.connector.refresh_freq = 0
     db_session.commit()
@@ -649,14 +631,12 @@ def test_a_beat_after_a_pause_neither_dispatches_nor_creates(
     waiting = beat.assert_waiting()
     _complete(db_session, slack_pair, [_result(CapabilityCheckStatus.PASSED)])
 
-    # The pause's status lands before the waiting attempt is ended.
     slack_pair.status = ConnectorCredentialPairStatus.PAUSED
     db_session.commit()
 
     beat.run()
     assert beat.assert_waiting().id == waiting.id
 
-    # Creation skips a PAUSED pair too, also when its waiting attempt is gone.
     db_session.execute(
         update(IndexAttempt)
         .where(IndexAttempt.id == waiting.id)

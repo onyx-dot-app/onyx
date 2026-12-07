@@ -122,7 +122,6 @@ class _FakeConnector(Resolver):
             elif payload.outcome == "raise":
                 raise ConnectionResetError(104, "Connection reset by peer")
             elif payload.outcome == "stop":
-                # The attempt stops while the connector waits for its budget.
                 RedisConnector(get_current_tenant_id(), self.cc_pair_id).stop.set_fence(
                     True
                 )
@@ -217,7 +216,6 @@ def run(
     tenant_context: None,  # noqa: ARG001
     monkeypatch: pytest.MonkeyPatch,
 ) -> Generator[_Run, None, None]:
-    # The tests expect the default window; a test of the window sets its own.
     monkeypatch.setattr(run_docconversion, "DOCCONVERSION_WINDOW_BATCHES", 32)
     ensure_source_node_exists(db_session, DocumentSource.MOCK_CONNECTOR)
     pair = make_cc_pair(db_session)
@@ -255,18 +253,15 @@ def run(
 def test_a_task_converts_a_stub_batch_and_sends_it_to_docprocessing(run: _Run) -> None:
     doc_ids = run.store_stub_batch(0, ["document", "failure", "document", "nothing"])
     run.store_stub_batch(1, ["document"])
-    # The lister's dispatch sends the two stored batches.
     assert run.dispatch() == [0, 1]
     assert run.pending(BatchStage.DOCCONVERSION) == 2
 
     run.convert(0)
 
-    # The stub batch became a document batch with the same number.
     assert run.stubs.get_batch(0, _Payload) is None
     stored = run.docs.get_batch(0)
     assert stored is not None
     assert [doc.id for doc in stored] == [doc_ids[0], doc_ids[2]]
-    # Each document has the node that the conversion yielded as its parent.
     folder = run.db_session.scalar(
         select(DBHierarchyNode).where(
             DBHierarchyNode.raw_node_id == run.connector.folder_id
@@ -277,7 +272,6 @@ def test_a_task_converts_a_stub_batch_and_sends_it_to_docprocessing(run: _Run) -
 
     attempt = run.attempt()
     assert (attempt.stub_batches_sent, attempt.stub_batches_converted) == (2, 1)
-    # The docprocessing task counts the batch as complete, not conversion.
     assert (attempt.completed_batches or 0) == 0
     errors = run.db_session.scalars(
         select(IndexAttemptError).where(
@@ -309,7 +303,6 @@ def test_a_worker_builds_the_connector_once_for_an_attempt(run: _Run) -> None:
     run.convert(1)
 
     assert run.build.call_count == 1  # ty: ignore[unresolved-attribute]
-    # The conversion threads' calls wait after listing and permission sync.
     build_kwargs = run.build.call_args.kwargs  # ty: ignore[unresolved-attribute]
     assert build_kwargs["bulk_source_api_calls"] is True
     assert len(run.connector.calls) == 2
@@ -520,10 +513,8 @@ def test_the_window_bounds_the_batches_in_conversion(
         run.store_stub_batch(batch_num, ["document"])
 
     assert run.dispatch() == [0, 1]
-    # The window is full: the lister's next dispatch sends nothing.
     assert run.dispatch() == []
 
-    # A task that ends sends the next batch.
     run.convert(0)
     conversions = run.sends(OnyxCeleryTask.DOCCONVERSION_TASK)
     assert [send["kwargs"]["batch_num"] for send in conversions] == [0, 1, 2]
@@ -583,7 +574,6 @@ def test_batches_whose_documents_fail_fail_the_conversion(
         run.store_stub_batch(batch_num, ["failure"] * 4)
     run.dispatch()
 
-    # One failure in eleven documents is under the share.
     run.convert(0)
     assert run.attempt().total_failures_batch_level == 0
     for batch_num in range(1, 4):
@@ -602,7 +592,6 @@ def test_a_task_whose_batch_raises_leaves_the_attempt_running(run: _Run) -> None
         "tenant_id": run.tenant_id,
         "batch_num": 0,
     }
-    # The task sends with its own app. Patch the send so no broker is needed.
     with patch.object(docconversion_task.app, "send_task"):
         docconversion_task.run(**kwargs)
 
@@ -632,7 +621,6 @@ def test_a_batch_that_another_run_converts_is_not_converted_again(run: _Run) -> 
     finally:
         release_conversion_batch_claim(r, run.attempt_id, 0, "another run")
 
-    # With the claim gone, the batch converts, and the run releases its claim.
     run.convert(0)
     assert len(run.sends(OnyxCeleryTask.DOCPROCESSING_TASK)) == 1
     assert not conversion_batch_is_claimed(r, run.attempt_id, 0)

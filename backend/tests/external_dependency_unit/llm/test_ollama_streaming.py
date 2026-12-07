@@ -19,8 +19,6 @@ from tests.utils.secret_names import TestSecret
 
 pytestmark = pytest.mark.nightly
 
-# gpt-oss:120b-cloud emits native `thinking` tokens and is included in the
-# nightly Ollama Cloud matrix, so the credential already has access.
 _THINKING_MODEL = "gpt-oss:120b-cloud"
 
 

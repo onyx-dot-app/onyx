@@ -22,9 +22,6 @@ const EXPORT_ID_QUERY_PARAM = "export";
 const EXPORT_ID_PATTERN = /^[0-9a-f]{32}$/;
 const FALLBACK_FILENAME = "onyx_logs.zip";
 const POLL_INTERVAL_MS = 2_000;
-// Give up on a poll that fails this many times in a row (~30s at the poll
-// interval); the export's server-side collection window is only 90s, so polling
-// through longer outages has no value.
 const MAX_CONSECUTIVE_POLL_FAILURES = 15;
 
 type LogExportReceiptStatus =
@@ -55,8 +52,6 @@ function extractFilename(response: Response): string {
   return match?.[1]?.trim() ?? FALLBACK_FILENAME;
 }
 
-// Mirrors the export id into the URL (shallow, no navigation) so a refresh or
-// shared tab can re-attach to the export.
 function writeExportIdToUrl(
   navigation: Navigation,
   exportId: string | null
@@ -84,7 +79,6 @@ function receiptLabel(
 ): string {
   switch (receipt.status) {
     case "uploaded":
-      // An uploaded piece can still be partial, e.g. when pods/log is denied.
       return receipt.error
         ? t("receipt.uploadedWithWarning.label", {
             count: receipt.file_count,
@@ -135,9 +129,6 @@ export default function ExportLogsPage() {
   const [isStarting, setIsStarting] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
   const downloadedExportIdRef = useRef<string | null>(null);
-  // The export eligible for auto-download: one this tab started or watched
-  // collecting. A page that loads onto an already-finished export (restored
-  // URL) only offers the manual button, so page loads never trigger downloads.
   const armedExportIdRef = useRef<string | null>(null);
   // Pending deferred revocation: cancelling the timer must also revoke the URL.
   const pendingRevokeRef = useRef<{
@@ -145,8 +136,6 @@ export default function ExportLogsPage() {
     url: string;
   } | null>(null);
 
-  // Re-attach to an in-flight export after a refresh or navigation; the id is
-  // mirrored into the URL when an export starts. Malformed ids are scrubbed.
   useEffect(() => {
     const fromUrl = new URL(window.location.href).searchParams.get(
       EXPORT_ID_QUERY_PARAM
@@ -191,8 +180,6 @@ export default function ExportLogsPage() {
       statusError.status >= 400 &&
       statusError.status < 500;
     if (isTerminal4xx) {
-      // An id restored from the URL can be stale (export already swept, or
-      // never real); it has no status yet, so scrub it without a toast.
       if (status !== undefined) {
         toast.error(t("toasts.lostAccess.message"));
       }
@@ -220,9 +207,6 @@ export default function ExportLogsPage() {
 
   const downloadBundle = useCallback(
     async (id: string): Promise<void> => {
-      // Mark before any await: an attempt is in flight or succeeded, and only
-      // failure re-arms the auto-download below. Owning this here keeps every
-      // call site (auto-fire, manual retry) consistent.
       downloadedExportIdRef.current = id;
       setIsDownloading(true);
       try {
@@ -235,8 +219,6 @@ export default function ExportLogsPage() {
         const blob = await response.blob();
         const url = URL.createObjectURL(blob);
         downloadFile(extractFilename(response), { url });
-        // Deferred like downloadFile's content mode: the click's download
-        // dereferences the blob URL asynchronously.
         if (pendingRevokeRef.current !== null) {
           clearTimeout(pendingRevokeRef.current.timer);
           URL.revokeObjectURL(pendingRevokeRef.current.url);
@@ -252,8 +234,6 @@ export default function ExportLogsPage() {
       } catch (error) {
         console.error("Error downloading log export:", error);
         toast.error(t("toasts.downloadFailed.message"));
-        // Un-mark the export so the download can be retried. The bundle stays
-        // available in the file store until retention sweeps it.
         downloadedExportIdRef.current = null;
       } finally {
         setIsDownloading(false);
@@ -262,9 +242,6 @@ export default function ExportLogsPage() {
     [t]
   );
 
-  // Download exactly once per export, as soon as it is ready. Arming happens
-  // while the export is still collecting (or at start, in handleExport), so
-  // attaching to an already-finished export never auto-fires.
   useEffect(() => {
     if (exportId === null || status === undefined) {
       return;
@@ -307,8 +284,6 @@ export default function ExportLogsPage() {
     }
   }
 
-  // One row per worker, alphabetical so rows do not jump around as receipts
-  // replace pending entries between polls.
   const workerRows =
     status === undefined
       ? []
@@ -320,8 +295,6 @@ export default function ExportLogsPage() {
           })),
           ...status.pending_worker_names.map((workerName) => ({
             workerName,
-            // Once the export is ready, a missing receipt is final: that
-            // worker's logs are not in the bundle.
             label:
               status.state === "ready"
                 ? t("worker.missedDeadline.label")

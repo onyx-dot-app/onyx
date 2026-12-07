@@ -44,10 +44,6 @@ import type {
 
 const route = ADMIN_ROUTES.WEB_SEARCH;
 
-// ---------------------------------------------------------------------------
-// Page
-// ---------------------------------------------------------------------------
-
 export default function WebSearchPage() {
   const t = useTranslations("admin.webSearch");
   const [activeProvider, setActiveProvider] =
@@ -206,9 +202,6 @@ export default function WebSearchPage() {
     provider?: WebSearchProviderView
   ) => {
     const hasStoredKey = !!provider?.masked_api_key;
-    // Exa, Tavily and Firecrawl share one API key across the search and content
-    // sides, so pre-fill the search modal from the stored content-provider key
-    // when the search side has none yet (the backend syncs the two on save).
     const sharedContentProviders = new Map<
       WebSearchProviderType,
       WebContentProviderView | undefined

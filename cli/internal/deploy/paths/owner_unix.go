@@ -8,7 +8,6 @@ import (
 	"syscall"
 )
 
-// currentUID is a variable so tests can stand in for another user.
 var currentUID = os.Getuid
 
 // checkOwnedByUser fails unless dir is owned by the invoking user and neither

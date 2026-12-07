@@ -18,7 +18,6 @@ function provider(name: string): SSOProviderOption {
   };
 }
 
-// Self-hosted deployment where SSO is the only way in.
 function ssoOnlyMetadata(
   overrides: Partial<AuthTypeMetadata> = {}
 ): AuthTypeMetadata {

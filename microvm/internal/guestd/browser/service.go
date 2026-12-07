@@ -14,15 +14,11 @@ import (
 	"time"
 )
 
-// ensureService starts the service if it is configured and its socket does
-// not accept connections, and waits until the socket accepts them.
 func (b *Browser) ensureService(ctx context.Context, r *running, env []string) error {
 	if b.cfg.ServiceScript == "" {
 		return nil
 	}
 	if r.svc != nil && !r.svc.exited() {
-		// A command can remove the socket, and the listener can die while
-		// the process runs on.
 		if c, err := b.DialService(ctx); err == nil {
 			_ = c.Close()
 			return nil
@@ -66,12 +62,9 @@ func (b *Browser) launchService(r *running, env []string) (*proc, error) {
 		"ONYX_SESSIONS_ROOT="+b.cfg.SessionsRoot,
 	)
 	cmd := &exec.Cmd{Path: b.cfg.Node, Args: []string{b.cfg.Node, b.cfg.ServiceScript}, Env: env}
-	// Chrome's cgroup: a kill of the cgroup also ends the service.
 	return b.startProc(r.group, cmd)
 }
 
-// prepareSocketDir makes the socket dir, owned by the command user, and
-// removes a stale socket.
 func (b *Browser) prepareSocketDir() error {
 	dir := b.cfg.SocketDir
 	if err := os.Mkdir(dir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
@@ -88,7 +81,6 @@ func (b *Browser) prepareSocketDir() error {
 	return nil
 }
 
-// stopService kills the service's process group.
 func (b *Browser) stopService(r *running) error {
 	s := r.svc
 	if s == nil {
@@ -96,8 +88,6 @@ func (b *Browser) stopService(r *running) error {
 	}
 	r.svc = nil
 	if s.exited() {
-		// Its PID may now lead another process group. Chrome's group kill
-		// ends anything that it left.
 		return nil
 	}
 	var err error

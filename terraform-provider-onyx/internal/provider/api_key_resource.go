@@ -40,7 +40,6 @@ type apiKeyResourceModel struct {
 	UserID        types.String `tfsdk:"user_id"`
 }
 
-// groupIDsFromDescriptor always returns a known (non-null) set, even for zero groups.
 func groupIDsFromDescriptor(desc *client.APIKeyDescriptor) (types.Set, diag.Diagnostics) {
 	ids := make([]attr.Value, 0, len(desc.Groups))
 	for _, group := range desc.Groups {
@@ -165,8 +164,6 @@ func (r *apiKeyResource) Read(ctx context.Context, req resource.ReadRequest, res
 	state.APIKeyDisplay = types.StringValue(desc.APIKeyDisplay)
 	state.UserID = types.StringValue(desc.UserID)
 
-	// Terraform treats null and an empty set as different; only overwrite group_ids when
-	// the API actually reports groups, or a no-group key drifts null → [].
 	if len(desc.Groups) > 0 || !state.GroupIDs.IsNull() {
 		groupIDs, diags := groupIDsFromDescriptor(desc)
 		resp.Diagnostics.Append(diags...)
@@ -227,7 +224,6 @@ func (r *apiKeyResource) Delete(ctx context.Context, req resource.DeleteRequest,
 	}
 
 	if err := r.client.DeleteAPIKey(ctx, id); err != nil && !client.IsNotFound(err) {
-		// A missing key errors as 400, not 404; probe so destroy isn't wedged.
 		if _, getErr := r.client.GetAPIKey(ctx, id); client.IsNotFound(getErr) {
 			return
 		}
@@ -239,8 +235,6 @@ func (r *apiKeyResource) ImportState(ctx context.Context, req resource.ImportSta
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
 }
 
-// parseID converts a numeric string id from state/import into an int64,
-// adding a diagnostic when malformed.
 func parseID(id types.String, resourceName string, diags interface {
 	AddError(summary string, detail string)
 }) (int64, bool) {

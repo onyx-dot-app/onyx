@@ -46,7 +46,6 @@ pytestmark = [
     ),
 ]
 
-# Real users of the onyx-test.com Workspace that the service account can impersonate.
 ADMIN_EMAIL = "admin@onyx-test.com"
 TEST_USER_1_EMAIL = "test_user_1@onyx-test.com"
 TEST_USER_2_EMAIL = "test_user_2@onyx-test.com"
@@ -55,7 +54,6 @@ TEST_USER_2_EMAIL = "test_user_2@onyx-test.com"
 class DriveSyncEnv(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
-    # A googleapiclient Resource; GoogleDriveService is only a type alias.
     drive_service: Any
     drive_id: str
     cc_pair: DATestCCPair
@@ -69,7 +67,6 @@ def drive_sync_env(
     reset: None,  # noqa: ARG001
     test_secrets: dict[TestSecret, str],
 ) -> Generator[DriveSyncEnv, None, None]:
-    # The first user created is the Onyx admin.
     admin_user = UserManager.create(email=ADMIN_EMAIL)
     test_user_1 = UserManager.create(email=TEST_USER_1_EMAIL)
     test_user_2 = UserManager.create(email=TEST_USER_2_EMAIL)
@@ -182,7 +179,6 @@ def test_google_permission_sync(drive_sync_env: DriveSyncEnv) -> None:
     env = drive_sync_env
     drive_service = env.drive_service
 
-    # Baseline: only the drive's members (the admin) can read a new file.
     changed_at = datetime.now(timezone.utc)
     file_1 = GoogleDriveManager.create_empty_doc(drive_service, env.drive_id)
     GoogleDriveManager.append_text_to_doc(
@@ -196,7 +192,6 @@ def test_google_permission_sync(drive_sync_env: DriveSyncEnv) -> None:
     assert _readable(env.test_user_1, [doc_1]) == set()
     assert _readable(env.test_user_2, [doc_1]) == set()
 
-    # A file-level grant reaches only that file.
     changed_at = datetime.now(timezone.utc)
     GoogleDriveManager.update_file_permissions(
         drive_service=drive_service, file_id=file_1, email=TEST_USER_1_EMAIL
@@ -214,7 +209,6 @@ def test_google_permission_sync(drive_sync_env: DriveSyncEnv) -> None:
     assert _readable(env.test_user_1, both) == {doc_1}
     assert _readable(env.test_user_2, both) == set()
 
-    # Removing the grant removes access.
     changed_at = datetime.now(timezone.utc)
     GoogleDriveManager.remove_file_permissions(
         drive_service=drive_service, file_id=file_1, email=TEST_USER_1_EMAIL
@@ -223,13 +217,9 @@ def test_google_permission_sync(drive_sync_env: DriveSyncEnv) -> None:
 
     assert _readable(env.test_user_1, both) == set()
 
-    # Drive membership is a group: group sync grants every file in the drive.
     GoogleDriveManager.update_file_permissions(
         drive_service=drive_service, file_id=env.drive_id, email=TEST_USER_1_EMAIL
     )
-    # A group sync stamps its end time, so the first one stamped after the change
-    # may have read the members before it. Group syncs of a pair do not overlap,
-    # so any group sync that ends after the first one started after the change.
     _sync(env, datetime.now(timezone.utc))
     _sync(env, datetime.now(timezone.utc))
 

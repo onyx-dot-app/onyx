@@ -12,9 +12,6 @@ import SvgArrowWallRightRaw from "@opal/icons/arrow-wall-right";
 import SvgChevronLeftRaw from "@opal/icons/chevron-left";
 import SvgChevronRightRaw from "@opal/icons/chevron-right";
 
-// Navigation icons mirror under RTL (Material bidirectionality), wrapped
-// here so generated icon files stay untouched and every barrel consumer
-// inherits it. Media, clock, and refresh icons never mirror.
 function mirrored(Icon: IconFunctionComponent): IconFunctionComponent {
   function MirroredIcon({ className, ...props }: IconProps) {
     return <Icon className={cn("rtl:-scale-x-100", className)} {...props} />;

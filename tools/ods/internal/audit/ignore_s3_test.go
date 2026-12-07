@@ -9,7 +9,6 @@ import (
 	"testing"
 )
 
-// assertNoTempAllowlists fails when an ods-audit-ignores temp file is left in dir.
 func assertNoTempAllowlists(t *testing.T, dir string) {
 	t.Helper()
 	leftovers, err := filepath.Glob(filepath.Join(dir, "ods-audit-ignores-*.json"))
@@ -31,7 +30,6 @@ func TestFetchIgnores_invalidS3URLRemovesTheTempFile(t *testing.T) {
 	}
 	assertNoTempAllowlists(t, tmp)
 
-	// An S3 fetch failure is never treated as an empty allowlist to edit.
 	_, err = LoadIgnoresForEdit("s3://onyx-internal-tools")
 	if err == nil || err.Error() != "invalid S3 URL: must be s3://bucket/key" {
 		t.Fatalf("expected LoadIgnoresForEdit to return the S3 error, got %v", err)

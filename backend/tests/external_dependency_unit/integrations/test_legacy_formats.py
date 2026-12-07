@@ -148,7 +148,6 @@ def test_mcp_config_individual_api_key_and_reauth(
         auth_mode=IntegrationAuthMode.INDIVIDUAL,
         auth_method=IntegrationAuthMethod.API_KEY,
     )
-    # A per-user API key server kept its template in the admin headers.
     _seed(
         db_session,
         integration,
@@ -196,7 +195,6 @@ def test_mcp_config_individual_api_key_and_reauth(
     assert status.state is ConnectionState.NEEDS_RECONNECT
     assert status.reason == SIGN_IN_REJECTED_REASON
 
-    # A status change alone keeps the old format.
     row = get_connection(db_session, integration.id, rejected_user.id)
     assert row is not None
     mark_connection_needs_reconnect__no_commit(db_session, row, "Key expired")
@@ -271,7 +269,6 @@ def test_mcp_config_token_storage_loads_and_saves_new_format(
     assert tokens.scope == "read write"
 
     secret = expect_resolved(resolve_connection(integration, user, db_session)).secret
-    # The stale token copy in the old headers is dropped.
     assert render_headers(integration.header_template, secret) == {"X-Route": "eu"}
 
     asyncio.run(storage.set_tokens(OAuthToken(access_token="a2", expires_in=60)))
@@ -402,7 +399,6 @@ def test_mcp_config_registration_saves_new_format(
     )
     asyncio.run(storage.get_tokens())
     assert provider.context.oauth_metadata is not None
-    # A token save with the metadata rewrites the client in the new format.
     asyncio.run(storage.set_tokens(OAuthToken(access_token="a1")))
 
     db_session.refresh(oauth_client)
@@ -578,8 +574,6 @@ def test_individual_custom_app_merges_organization_fields(
         "X-Key": "user-key",
         "X-Region": "eu",
     }
-    # The organization values do not fill the template, so a user with no
-    # row is not connected.
     problem = expect_problem(resolve_connection(integration, other, db_session))
     assert problem.code is ConnectionState.NOT_CONNECTED
     assert (

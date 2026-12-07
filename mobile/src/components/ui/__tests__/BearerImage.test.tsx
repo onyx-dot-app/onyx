@@ -4,9 +4,6 @@ import { render } from "@testing-library/react-native";
 import { AttachmentImage } from "@/components/chat/AttachmentImage";
 import { BearerImage } from "@/components/ui/BearerImage";
 
-// Mutable `mock*` variables (allowed out-of-scope in a jest.mock factory) drive the token and
-// capture the props expo-image would receive. The Image mock returns null (no component) so the
-// nativewind babel transform doesn't pull `_ReactNativeCSSInterop` into the factory.
 let mockToken: string | null = null;
 let mockImageProps: Record<string, unknown> | null = null;
 

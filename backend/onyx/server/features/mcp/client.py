@@ -56,7 +56,7 @@ class MCPMessageType(str, Enum):
 
 
 class ContentBlockTypes(str, Enum):
-    """MCP content block types"""  # Unfortunstely these aren't exposed by the mcp library
+    """MCP content block types"""
 
     TEXT = "text"
     IMAGE = "image"
@@ -107,12 +107,8 @@ def _create_mcp_client_function_runner(
     **kwargs: Any,
 ) -> Callable[[], Coroutine[Any, Any, T]]:
     auth_headers = connection_headers or {}
-    # WARNING: httpx.Auth with requires_response_body=True (as in the MCP OAuth
-    # provider) forces httpx to fully read the response body. That is incompatible
-    # with SSE (infinite stream). Avoid passing auth for SSE; rely on headers.
     auth_for_request = auth if transport == MCPTransport.STREAMABLE_HTTP else None
 
-    # doing this here for type-checking
     client_func = (
         streamablehttp_client
         if transport == MCPTransport.STREAMABLE_HTTP
@@ -283,7 +279,6 @@ def process_mcp_result(call_tool_result: CallToolResult) -> str:
                 TextResourceContents,
             ):
                 parts.append(content_block.resource.text or "")
-            # TODO: handle blob resource content
         if content_block.type == ContentBlockTypes.RESOURCE_LINK.value:
             parts.append(
                 f"link: {content_block.uri} title: {content_block.title} description: {content_block.description}"
@@ -306,8 +301,6 @@ def _call_mcp_tool(
 ) -> MCPClientFunction[CallToolResult]:
     async def call_tool(session: ClientSession) -> CallToolResult:
         await session.initialize()
-        # python-sdk#3513: an unknown tool makes call_tool fetch tools/list to
-        # validate output. Onyx does not rely on that validation, so skip it.
         session._tool_output_schemas[tool_name] = None
         return await session.call_tool(tool_name, arguments)
 
@@ -350,16 +343,14 @@ async def initialize_mcp_client(
 
 
 async def _discover_mcp_tools(session: ClientSession) -> list[MCPLibTool]:
-    # 1) initialize
     import time
 
     t1 = time.time()
-    init_result = await session.initialize()  # sends JSON-RPC "initialize"
+    init_result = await session.initialize()
     logger.info("Initialized with server: %s", init_result.serverInfo)
     logger.info("Initialized with server time: %s", time.time() - t1)
-    # 2) tools/list
     t2 = time.time()
-    tools_response = await session.list_tools()  # sends JSON-RPC "tools/list"
+    tools_response = await session.list_tools()
     logger.info("Listed tools with server time: %s", time.time() - t2)
     return tools_response.tools
 

@@ -23,7 +23,6 @@ type settingsDataSource struct {
 	client *client.Client
 }
 
-// settingsDataSourceModel mirrors the full Settings object, read-only.
 type settingsDataSourceModel struct {
 	CompanyName                       types.String  `tfsdk:"company_name"`
 	CompanyDescription                types.String  `tfsdk:"company_description"`

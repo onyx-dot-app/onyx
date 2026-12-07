@@ -15,8 +15,6 @@ logger = setup_logger()
 _ATLASSIAN_ACCOUNT_TYPE = "atlassian"
 _GROUP_MEMBER_PAGE_SIZE = 50
 
-# The GET /group/member endpoint was introduced in Jira 6.0.
-# Jira versions older than 6.0 do not have group management REST APIs at all.
 _MIN_JIRA_VERSION_FOR_GROUP_MEMBER = "6.0"
 
 
@@ -106,8 +104,6 @@ def _get_group_member_emails(
         members: list[dict[str, Any]] = page.get("values", [])
         for member in members:
             account_type = member.get("accountType")
-            # On Jira DC < 9.0, accountType is absent; include those users.
-            # On Cloud / DC 9.0+, filter to real user accounts only.
             if account_type is not None and account_type != _ATLASSIAN_ACCOUNT_TYPE:
                 continue
 

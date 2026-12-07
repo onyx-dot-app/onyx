@@ -23,15 +23,10 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
-# What a document left out of what was pasted, so a reader who sees fewer images
-# than the conversation had can tell why.
 IMAGES_NOT_INDEXED = "images_not_indexed"
 
-# Each pasted image costs a download now and a vision-model call at indexing,
-# so a document stops well past what a working conversation holds.
 MAX_IMAGES_PER_DOCUMENT = 100
 
-# The images of one message within a budget, and the downloads charged to it.
 MessageImages = Callable[[Message, int], "ImageHarvest"]
 
 
@@ -87,7 +82,6 @@ def harvest_message_images(
             continue
         section, _ = store_image_and_create_section(
             image_data=data,
-            # Deterministic, so a re-index overwrites instead of piling up.
             file_id=f"teams-image-{sha256(url.encode()).hexdigest()[:32]}",
             display_name=f"Image in a message of {message.created_date_time:%Y-%m-%d}",
             link=link or message.web_url,

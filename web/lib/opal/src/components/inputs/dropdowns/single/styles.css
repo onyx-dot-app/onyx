@@ -1,18 +1,9 @@
 @reference "#reference.css";
 
-/* ---------------------------------------------------------------------------
-   InputSingleSelect — layout only
-
-   The trigger chrome comes from InputTypeIn (.opal-input) and the listbox
-   from the family dropdown; this file carries just the root wrapper.
-   --------------------------------------------------------------------------- */
-
 .opal-input-single-select {
   @apply relative w-full;
 }
 
-/* A button trigger has nothing to type: the whole field reads as a button.
-   A disabled one keeps the input's not-allowed cursor. */
 .opal-input-single-select[data-trigger="button"] .opal-input-field {
   @apply caret-transparent select-none;
 }

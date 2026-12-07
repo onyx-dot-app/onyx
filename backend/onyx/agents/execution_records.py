@@ -69,7 +69,6 @@ def messages_for_model(messages: Sequence[Message]) -> list[Message]:
                 if isinstance(part, ThinkingContent):
                     if not part.blocks:
                         continue
-                    # A provider sends the signature only after its thinking block ends.
                     blocks = [
                         block
                         for block in part.blocks
@@ -91,8 +90,6 @@ def messages_for_model(messages: Sequence[Message]) -> list[Message]:
                         )
                 content.append(part)
             if not any(isinstance(part, (TextContent, ToolCall)) for part in content):
-                # OpenAI rejects a reasoning item without the text or tool call
-                # that followed it, so it goes with the tool call it lost.
                 content = [
                     part
                     for part in content

@@ -43,7 +43,6 @@ func TestCreateCredential(t *testing.T) {
 	if !ok || payload["confluence_access_token"] != "real-secret" {
 		t.Errorf("configured secret must be sent verbatim, body: %s", captured.Body)
 	}
-	// Pydantic rejects a null where it expects a list.
 	if groups, ok := body["groups"].([]any); !ok || len(groups) != 0 {
 		t.Errorf("groups must serialize as an empty array, body: %s", captured.Body)
 	}
@@ -62,8 +61,6 @@ func TestGetCredentialScansAdminList(t *testing.T) {
 		t.Errorf("unexpected credential: %+v", remote)
 	}
 
-	// The get-by-id endpoint answers 401 for a missing credential, so the
-	// list scan is what turns "gone" into a 404.
 	if _, err := c.GetCredential(context.Background(), 999); !IsNotFound(err) {
 		t.Errorf("missing id should return a 404 APIError, got %v", err)
 	}

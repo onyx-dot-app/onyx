@@ -5,8 +5,6 @@ import { downloadFile } from "@/lib/download";
 
 export type ChatExportFormat = "text" | "markdown";
 
-// Only user/assistant turns carry conversational content worth exporting;
-// system, tool-call, and reminder messages are internal plumbing.
 const EXPORTABLE_MESSAGE_TYPES = new Set(["user", "assistant"]);
 
 function roleLabel(messageType: string): string {
@@ -20,8 +18,6 @@ interface TranscriptEntry {
   text: string;
 }
 
-// Messages sent while a response ran join it as user_message packets, as the
-// chat shows them. They come before its answer, which the last step writes.
 function transcriptEntries(session: BackendChatSession): TranscriptEntry[] {
   let responseIndex = 0;
   return session.messages.flatMap((message) => {
@@ -60,8 +56,6 @@ function chatSessionToMarkdown(
   return [`# ${title}`, ...blocks].join("\n\n") + "\n";
 }
 
-// Collapse anything that isn't filename-safe so the download lands cleanly
-// across operating systems.
 function sanitizeFilename(name: string): string {
   const trimmed = name.trim() || UNNAMED_CHAT;
   return trimmed

@@ -1,5 +1,3 @@
-// react-native-mmkv v4 has no `new MMKV()` — use createMMKV. Two separate instances so a
-// query-cache clear can't touch other persisted state.
 import { createMMKV, type MMKV } from "react-native-mmkv";
 
 export const appStorage: MMKV = createMMKV({ id: "onyx.app" });

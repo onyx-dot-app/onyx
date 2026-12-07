@@ -358,7 +358,6 @@ def test_a_stopped_run_ends_its_requests_with_the_recorded_answers(
     else:
         _until_suspended(run)
 
-    # The run applies the answer only after it sees the Stop.
     with run.execution_lock:
         if rejected:
             run.submit(rejection)
@@ -368,7 +367,6 @@ def test_a_stopped_run_ends_its_requests_with_the_recorded_answers(
     assert run.snapshot().status == RunStatus.CANCELLED
     assert ends == [rejection if rejected else None]
     if not nested:
-        # The application closes a direct call's request when the run ends.
         assert approvals.withdrawn == []
     saved = run.snapshot().steps[0].tools["call"].result
     expected = "rejected on Stop" if rejected and not nested else None
@@ -387,7 +385,6 @@ def test_a_failed_withdrawal_still_ends_the_request_and_the_run() -> None:
         [ToolCall(id="call", name="program", arguments={})],
         [_program_tool([], keeps_waiting=False)],
         approvals,
-        # Attached before the run starts, so no event is missed.
         on_event=lambda event: (
             ends.append(event.request.request_id)
             if isinstance(event, InputEndedEvent)
@@ -395,9 +392,7 @@ def test_a_failed_withdrawal_still_ends_the_request_and_the_run() -> None:
         ),
     )
     try:
-        # The program's wait stops while the run continues.
         assert run.result(timeout=5).output.text == "done"
-        # Idle once the run's events are delivered.
         assert run.wait_for_idle(5)
         assert _results(run) == {"call": "program stopped waiting"}
         assert approvals.withdrawn == ["send-request"]
@@ -588,7 +583,6 @@ def test_a_restored_call_runs_only_when_its_tool_keeps_its_parameters(
     tools = {
         "description": [
             _send_tool(executed, parameters={"type": "object"}, description="new"),
-            # Another tool may appear.
             _recording_tool("read", executed, approval_required=False),
         ],
         "parameters": [

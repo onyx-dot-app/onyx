@@ -19,10 +19,9 @@ class ProxiedRequest(BaseModel):
     path/method/body that distinguish *actions within an app*.
     """
 
-    method: str  # HTTP verb; compared case-insensitively
-    path: str  # URL path, tested against RestRoute.path; may include the query
-    body: bytes | None = None  # raw body; parsed lazily for GraphQLOp matching
-    # The full URL, with scheme, host, port and query.
+    method: str
+    path: str
+    body: bytes | None = None
     url: str | None = None
     headers: dict[str, str] = Field(default_factory=dict)
 

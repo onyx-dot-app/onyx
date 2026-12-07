@@ -84,7 +84,6 @@ export default function ShareIntegrationModal({
   const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_ACTIONS);
   const policyOptions = useIntegrationPolicyOptions();
   const managesOrganization = organization !== undefined && isGlobalHolder;
-  // Only a private integration has shares.
   const isPrivate =
     organization === undefined ||
     organization.installation_policy === "NOT_AVAILABLE";
@@ -153,7 +152,6 @@ export default function ShareIntegrationModal({
     ]);
     setBusy(true);
     try {
-      // Only a private integration loads a share draft.
       if (draft) {
         const saved = await updateIntegrationShares(integration.id, {
           user_ids: [...userIds],
@@ -163,7 +161,6 @@ export default function ShareIntegrationModal({
         await mutate(saved, { revalidate: false });
       }
       if (managesOrganization) {
-        // Shares go first: only a private integration takes them.
         if (policy !== storedPolicy && policy !== null)
           await setIntegrationInstallationPolicy(integration.id, policy);
         const changes = groupSettingChanges(storedGroups, groupRows);

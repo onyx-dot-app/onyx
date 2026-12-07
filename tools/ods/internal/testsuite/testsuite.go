@@ -34,7 +34,6 @@ type Suite struct {
 	Short string
 }
 
-// suites is the routing table. Order here is the order shown in help.
 var suites = []Suite{
 	{
 		Name: "ods",
@@ -84,7 +83,6 @@ func Names() []string {
 	return names
 }
 
-// byName looks up a suite by its canonical name or one of its aliases.
 func byName(name string) *Suite {
 	for i := range suites {
 		if suites[i].Name == name {
@@ -134,16 +132,10 @@ func Resolve(root, cwd string, args []string) (*Suite, []string, error) {
 		return nil, nil, fmt.Errorf("failed to place %q inside %s: %w", first, suite.Dir, err)
 	}
 
-	// The first argument is always rewritten: it is known to be a target, so
-	// the bare-word caution that applies to later arguments is not needed.
 	rest := relocate(root, cwd, suite, args[1:])
 	return suite, append(runnerTarget(root, suite, path(target)), rest...), nil
 }
 
-// runnerTarget shapes a suite-relative path into what the suite's runner
-// accepts. go test takes packages rather than files, so a file becomes the
-// directory that holds it, and a "<file>::<TestName>" node id becomes a -run
-// filter.
 func runnerTarget(root string, suite *Suite, rel string) []string {
 	file := stripNodeID(rel)
 	pkg := goPackage(root, suite, file)
@@ -153,9 +145,6 @@ func runnerTarget(root string, suite *Suite, rel string) []string {
 	return []string{pkg}
 }
 
-// goPackage turns a suite-relative path into the "./..." pattern go test
-// accepts. Go tests one package at a time, so a file argument runs the package
-// that holds it.
 func goPackage(root string, suite *Suite, rel string) string {
 	if info, err := os.Stat(filepath.Join(root, suite.Dir, rel)); err == nil && !info.IsDir() {
 		rel = filepath.Dir(rel)
@@ -182,9 +171,6 @@ func HasTarget(args []string) bool {
 	return false
 }
 
-// relocate rewrites arguments that name an existing path into paths relative
-// to the suite's working directory, which is where the runner starts.
-// Everything else — flags and their values — passes through untouched.
 func relocate(root, cwd string, suite *Suite, args []string) []string {
 	out := make([]string, 0, len(args))
 	for _, arg := range args {
@@ -199,16 +185,11 @@ func relocateArg(root, cwd string, suite *Suite, arg string) []string {
 	}
 	repoPath, ok := repoRelative(root, cwd, arg)
 	if !ok {
-		// The path may still be relative to the suite directory, which is
-		// where the runner starts. go test needs a "./" prefix, so shape it
-		// here.
 		if rel, ok := suiteRelative(root, suite, arg); ok {
 			return runnerTarget(root, suite, rel)
 		}
 		return []string{arg}
 	}
-	// A path outside this suite is left alone, so the runner reports it
-	// rather than us silently pointing somewhere else.
 	if !underPrefix(stripNodeID(repoPath), suite.Dir) {
 		return []string{arg}
 	}
@@ -219,8 +200,6 @@ func relocateArg(root, cwd string, suite *Suite, arg string) []string {
 	return runnerTarget(root, suite, path(rel))
 }
 
-// suiteRelative reports whether arg names a path inside the suite's working
-// directory, and returns it relative to that directory. Any node id is kept.
 func suiteRelative(root string, suite *Suite, arg string) (string, bool) {
 	filePart := stripNodeID(arg)
 	if filePart == "" || filepath.IsAbs(filePart) {
@@ -232,9 +211,6 @@ func suiteRelative(root string, suite *Suite, arg string) (string, bool) {
 	return path(filePart) + arg[len(filePart):], true
 }
 
-// suiteForPath returns the suite whose directory is the longest match for a
-// repo-relative path. Longest wins so that a suite nested inside another
-// resolves to the inner one, whatever the table holds.
 func suiteForPath(repoPath string) *Suite {
 	matches := make([]*Suite, 0, 2)
 	for i := range suites {
@@ -251,16 +227,10 @@ func suiteForPath(repoPath string) *Suite {
 	return matches[0]
 }
 
-// underPrefix reports whether repoPath is prefix itself or sits below it.
 func underPrefix(repoPath, prefix string) bool {
 	return repoPath == prefix || strings.HasPrefix(repoPath, prefix+"/")
 }
 
-// repoRelative turns a user-supplied path into a slash-separated path relative
-// to the git root, reporting false when it does not point at anything real.
-// The path is tried against the working directory first, then against the git
-// root, so both "internal/testsuite" from inside tools/ods/ and
-// "tools/ods/internal/testsuite" from anywhere work.
 func repoRelative(root, cwd, arg string) (string, bool) {
 	filePart := stripNodeID(arg)
 	if filePart == "" {
@@ -285,21 +255,12 @@ func repoRelative(root, cwd, arg string) (string, bool) {
 		if err != nil || strings.HasPrefix(rel, "..") {
 			continue
 		}
-		// Re-attach the node id, if any, now that the file part is anchored.
 		rel = path(rel) + arg[len(filePart):]
 		return rel, true
 	}
 	return "", false
 }
 
-// looksLikePath reports whether an argument is shaped like a path worth
-// rewriting: it has more than one segment, or carries a node id.
-//
-// A single bare word is deliberately excluded even when a file by that name
-// exists. Such a word is far more often a flag value (`-run TestFoo`) than a
-// target, and when it really is a target it is already relative to the
-// caller's directory, so rewriting it would only change a path that already
-// works.
 func looksLikePath(arg string) bool {
 	if strings.HasPrefix(arg, "-") {
 		return false
@@ -307,8 +268,6 @@ func looksLikePath(arg string) bool {
 	return strings.ContainsAny(arg, `/\`) || strings.Contains(arg, "::")
 }
 
-// stripNodeID drops the trailing "::TestName" of a node id, leaving the part
-// that exists on disk.
 func stripNodeID(arg string) string {
 	if idx := strings.Index(arg, "::"); idx >= 0 {
 		return arg[:idx]
@@ -316,8 +275,6 @@ func stripNodeID(arg string) string {
 	return arg
 }
 
-// path joins segments and normalizes to forward slashes, which is what both
-// go test and the prefix table expect.
 func path(segments ...string) string {
 	joined := filepath.Join(segments...)
 	return filepath.ToSlash(joined)

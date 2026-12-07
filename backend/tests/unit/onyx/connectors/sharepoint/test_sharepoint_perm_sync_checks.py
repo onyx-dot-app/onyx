@@ -57,16 +57,11 @@ from tests.unit.onyx.connectors.sharepoint.sharepoint_check_helpers import (
 )
 
 PUBLIC_LOGIN = "c:0-.f|rolemanager|spo-grid-all-users/tenant-id"
-# The Graph expansion each capability's check makes on the group it found.
 _EXPANSIONS: list[tuple[str, Callable[[MagicMock], MagicMock]]] = [
     ("sharepoint_entra_nested_groups_read", lambda g: g.list_nested_entra_groups),
     ("sharepoint_entra_group_members_read", lambda g: g.list_entra_group_member_page),
 ]
-# The group members check falls back to a listed group, so the "nothing to
-# expand" cases hold for the nested-groups check alone.
 _NESTED_ONLY: list[tuple[str, Callable[[MagicMock], MagicMock]]] = _EXPANSIONS[:1]
-# The arguments each expansion reads the found group with. The nested-groups
-# read is bounded so a probe never walks a large group.
 _EXPANSION_KWARGS: dict[str, dict[str, Any]] = {
     "sharepoint_entra_nested_groups_read": {"group_id": GROUP_ID, "max_rows": 50},
     "sharepoint_entra_group_members_read": {"group_id": GROUP_ID},
@@ -177,9 +172,6 @@ def test_every_check_waits_for_a_config() -> None:
     assert {result.status for result in results} == {CapabilityCheckStatus.SKIPPED}
 
 
-# sharepoint_certificate_auth
-
-
 def test_a_client_secret_credential_fails_before_any_read() -> None:
     gateway: MagicMock = healthy_gateway()
     gateway.get_auth_method.return_value = MicrosoftAuthMethod.CLIENT_SECRET
@@ -188,9 +180,6 @@ def test_a_client_secret_credential_fails_before_any_read() -> None:
         _run("sharepoint_certificate_auth", _context(gateway, _config()))
 
     gateway.list_role_assignments.assert_not_called()
-
-
-# sharepoint_site_permissions_read
 
 
 def test_site_permissions_are_read_on_every_probe_site() -> None:
@@ -243,9 +232,6 @@ def test_discovered_probe_sites_leave_out_personal_sites() -> None:
     assert gateway.list_role_assignments.call_args.kwargs["site_url"] == OTHER_SITE_URL
 
 
-# sharepoint_site_group_members_read
-
-
 def test_site_group_members_are_read_for_the_first_granting_group() -> None:
     gateway: MagicMock = healthy_gateway()
     gateway.list_role_assignments.return_value = [
@@ -279,9 +265,6 @@ def test_refused_site_group_members_name_the_rest_grant() -> None:
 
     with pytest.raises(InsufficientPermissionsError, match="Eng Members"):
         _run("sharepoint_site_group_members_read", _context(gateway, _config()))
-
-
-# sharepoint_entra_nested_groups_read and sharepoint_entra_group_members_read
 
 
 @pytest.mark.parametrize(("check_id", "expansion"), _EXPANSIONS)
@@ -383,9 +366,6 @@ def test_refused_entra_group_expansion_names_the_graph_grant(
         _run(check_id, _context(gateway, _config()))
 
 
-# Entra group reads
-
-
 @pytest.mark.parametrize(("check_id", "expansion"), _EXPANSIONS)
 def test_entra_group_inside_a_site_group_is_found(
     check_id: str, expansion: Callable[[MagicMock], MagicMock]
@@ -452,9 +432,6 @@ def test_refused_group_listing_in_the_fallback_names_the_graph_grant() -> None:
 
     with pytest.raises(InsufficientPermissionsError, match="GroupMember.Read.All"):
         _run("sharepoint_entra_group_members_read", _context(gateway, _config()))
-
-
-# sharepoint_document_permissions_read
 
 
 def test_document_permissions_read_the_library_folder_and_item() -> None:
@@ -617,9 +594,6 @@ def test_document_permissions_are_skipped_when_documents_are_off() -> None:
     )
 
     assert result.status is CapabilityCheckStatus.SKIPPED
-
-
-# sharepoint_page_permissions_read
 
 
 def test_page_permissions_read_the_first_page() -> None:

@@ -57,8 +57,6 @@ export function AuthenticationShell({ children }: AuthenticationShellProps) {
       );
       return;
     }
-    // Round-trip the current location through login (OAuth `next` / SAML
-    // RelayState) so the post-login redirect lands back here.
     navigation.go(
       loginPath({
         next:
@@ -166,8 +164,6 @@ export function SignInButton({ authorizeUrl }: SignInButtonProps) {
     }
   }
 
-  // The Google OAuth callback is gated by CaptchaCookieMiddleware on the
-  // backend, so the click is intercepted whenever reCAPTCHA is enabled.
   const intercepted = isCaptchaEnabled;
 
   return (
@@ -183,10 +179,6 @@ export function SignInButton({ authorizeUrl }: SignInButtonProps) {
     </Button>
   );
 }
-
-// ---------------------------------------------------------------------------
-// PasswordRequirements
-// ---------------------------------------------------------------------------
 
 interface PasswordRequirementsProps {
   password: string;
@@ -254,10 +246,6 @@ export function PasswordRequirements({ password }: PasswordRequirementsProps) {
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// EmailPasswordForm
-// ---------------------------------------------------------------------------
 
 interface FormValues {
   email: string;
@@ -388,7 +376,6 @@ export function EmailPasswordForm({
         try {
           await requestEmailVerification(email);
         } catch (e) {
-          // Best-effort: the account already exists, so redirect regardless.
           console.warn("requestEmailVerification failed:", e);
         }
         navigation.load("/auth/waiting-on-verification");

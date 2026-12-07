@@ -26,10 +26,6 @@ import Card from "@/refresh-components/cards/Card";
 import { Button, Text } from "@opal/components";
 import { CONTACT_SALES_URL } from "@/lib/constants";
 
-// ----------------------------------------------------------------------------
-// Types
-// ----------------------------------------------------------------------------
-
 interface PlanFeature {
   icon: React.FunctionComponent<IconProps>;
   text: string;
@@ -49,10 +45,6 @@ interface PlanConfig {
   featuresPrefix: string;
   isCurrentPlan?: boolean;
 }
-
-// ----------------------------------------------------------------------------
-// PlanCard (inlined)
-// ----------------------------------------------------------------------------
 
 function PlanCard({
   icon: Icon,
@@ -84,7 +76,6 @@ function PlanCard({
         padding={4}
         height="fit"
       >
-        {/* Title */}
         <Section flexDirection="column" alignItems="start" gap={1} width="full">
           <Icon size={24} />
           <Text font="heading-section" color="text-04">
@@ -92,7 +83,6 @@ function PlanCard({
           </Text>
         </Section>
 
-        {/* Pricing */}
         <Section
           flexDirection="row"
           justifyContent="start"
@@ -116,12 +106,8 @@ function PlanCard({
           </div>
         </Section>
 
-        {/* Button */}
         <div className="plan-card-button">
           {isCurrentPlan ? (
-            // Not a button: it states which plan you are on. It only ever
-            // wore a button so it would fill the same slot, which `w-full` and
-            // the shared 2.25rem box now do directly.
             <div className="w-full flex items-center justify-center rounded-12 p-2 bg-background-tint-00">
               <Text font="main-ui-action" color="text-03">
                 {t("plans.currentPlan.label")}
@@ -141,9 +127,6 @@ function PlanCard({
               {buttonLabel}
             </Button>
           ) : (
-            // Not a button: it states which plan you are on. It only ever
-            // wore a button so it would fill the same slot, which `w-full` and
-            // the shared 2.25rem box now do directly.
             <div className="w-full flex items-center justify-center rounded-12 p-2 bg-background-tint-00">
               <Text font="main-ui-action" color="text-03">
                 {t("plans.includedInPlan.label")}
@@ -153,7 +136,6 @@ function PlanCard({
         </div>
       </Section>
 
-      {/* Features */}
       <div
         className="plan-card-features-container"
         data-hidden={hideFeatures ? "true" : "false"}
@@ -198,10 +180,6 @@ function PlanCard({
     </Card>
   );
 }
-
-// ----------------------------------------------------------------------------
-// PlansView
-// ----------------------------------------------------------------------------
 
 interface PlansViewProps {
   hasSubscription?: boolean;

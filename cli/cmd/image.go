@@ -37,7 +37,7 @@ type imageOptions struct {
 	shape   string
 	quality string
 	num     int
-	inputs  []string // reference image paths (edit only)
+	inputs  []string
 }
 
 func newImageCmd(ios *iostreams.IOStreams) *cobra.Command {

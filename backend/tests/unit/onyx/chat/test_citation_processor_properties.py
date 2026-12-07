@@ -17,7 +17,6 @@ _DOCS: CitationMapping = {
     )
     for number in (1, 2, 3)
 }
-# The second number points at the same document as the first.
 _DOCS[4] = _DOCS[1]
 
 _PROSE = st.sampled_from(
@@ -73,7 +72,6 @@ _CITATION = st.sampled_from(
         "【【3】】",
     ]
 )
-# A citation in an info string is code: the line opens a block.
 _FENCE = st.sampled_from(["```", "```py", "````", "~~~", "``` [1]", "~~~ [2] `"])
 
 
@@ -81,7 +79,6 @@ _FENCE = st.sampled_from(["```", "```py", "````", "~~~", "``` [1]", "~~~ [2] `"]
 def _code_block(draw: st.DrawFn) -> str:
     fence = draw(_FENCE)
     body = draw(st.lists(st.one_of(_PROSE, _CITATION), max_size=8))
-    # A body line that starts with a fence character could close the block.
     lines = [line.lstrip("`~ \t") for line in "".join(body).split("\n")]
     closing = fence.split(" ")[0].rstrip("py")
     return f"\n{fence}\n" + "\n".join(lines) + f"\n{closing}\n"
@@ -141,11 +138,9 @@ def _split(text: str, cuts: list[int]) -> list[str]:
     cuts=st.lists(st.integers(0, 10_000), max_size=12),
     mode=_MODES,
 )
-# A double bracket citation split before its last bracket.
 @example(text="See [[1]] now", cuts=[6, 7, 8, 9], mode=CitationMode.HYPERLINK)
 @example(text="See [[1]] now", cuts=[8], mode=CitationMode.HYPERLINK)
 @example(text="See 【【1】】 now", cuts=[8], mode=CitationMode.HYPERLINK)
-# A citation at the start of a token gets its leading space.
 @example(text="word[1][2] end", cuts=[4, 7, 10], mode=CitationMode.HYPERLINK)
 def test_output_does_not_depend_on_chunk_boundaries(
     text: str, cuts: list[int], mode: CitationMode
@@ -168,7 +163,6 @@ _PLAIN_PROSE = (
         )
     )
 )
-# Code blocks start and end with a newline, so no marker spans a block edge.
 _PLAIN = st.lists(st.tuples(_PLAIN_PROSE, _code_block()), max_size=4).map(
     lambda parts: "".join(prose + code for prose, code in parts)
 )
@@ -176,13 +170,11 @@ _PLAIN = st.lists(st.tuples(_PLAIN_PROSE, _code_block()), max_size=4).map(
 
 @settings(max_examples=150, deadline=None, derandomize=True)
 @given(text=_PLAIN, cuts=st.lists(st.integers(0, 10_000), max_size=8), mode=_MODES)
-# A citation in a fence info string, streamed one character at a time.
 @example(
     text="```text [1]\ncode\n```\n",
     cuts=list(range(1, 21)),
     mode=CitationMode.HYPERLINK,
 )
-# The fence ends the list item's block and opens a new one.
 @example(
     text="- ```\n``` [1]\ncode\n```\n",
     cuts=list(range(1, 23)),
@@ -191,7 +183,6 @@ _PLAIN = st.lists(st.tuples(_PLAIN_PROSE, _code_block()), max_size=4).map(
 def test_text_without_citations_outside_code_passes_through(
     text: str, cuts: list[int], mode: CitationMode
 ) -> None:
-    # Citation markers appear only inside fenced code blocks here.
     output, citations, seen, cited = _run(_split(text, cuts), mode)
 
     assert output == text

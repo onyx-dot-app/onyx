@@ -41,7 +41,6 @@ type RestoreSummary struct {
 	Roots         []string
 }
 
-// hashReader counts and hashes what it reads, and fails past max.
 type hashReader struct {
 	r   io.Reader
 	h   hash.Hash
@@ -59,11 +58,6 @@ func (h *hashReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// Restore extracts a capture archive from r into the session. Nothing in
-// the session changes unless the whole archive is valid and matches the
-// size and SHA-256 of spec.
-// checkArchive checks the header of an archive stream: its SHA-256 (hex,
-// returned in lower case), its size, and the limits of the call.
 func (s *Store) checkArchive(sha string, size int64, req Limits) (string, Limits, error) {
 	lim, err := s.limits(req)
 	if err != nil {
@@ -82,9 +76,6 @@ func (s *Store) checkArchive(sha string, size int64, req Limits) (string, Limits
 	return want, lim, nil
 }
 
-// verifyArchive reads what is left of the stream after the tar end, still
-// inside the decoded budget of br, and checks the whole stream against the
-// header.
 func verifyArchive(br io.Reader, hr *hashReader, size int64, want string) error {
 	if _, err := io.Copy(io.Discard, br); err != nil {
 		return archiveErr(err)
@@ -119,7 +110,6 @@ func (s *Store) Restore(ctx context.Context, spec RestoreSpec, r io.Reader) (Res
 		return sum, err
 	}
 	defer func() { _ = root.Close() }()
-	// A root that stays in the trash and is not in the archive would be lost.
 	if err := removeLeftovers(root); err != nil {
 		return sum, fmt.Errorf("recover an interrupted restore: %w", err)
 	}
@@ -163,8 +153,6 @@ func (s *Store) Restore(ctx context.Context, spec RestoreSpec, r io.Reader) (Res
 		return sum, err
 	}
 	if x.liftedTop {
-		// The files are at the top level now. An empty TopFilesRoot that a
-		// daemon without TopFilesRoot restored is left over.
 		if fi, err := root.Lstat(TopFilesRoot); err == nil && fi.IsDir() {
 			_ = root.Remove(TopFilesRoot)
 		}
@@ -177,9 +165,6 @@ func (s *Store) Restore(ctx context.Context, spec RestoreSpec, r io.Reader) (Res
 	return sum, nil
 }
 
-// liftTopFiles moves the files under TopFilesRoot to the top of the staging
-// directory, so that the swap puts each one in place as its own root. It
-// returns the names to swap.
 func (x *extractor) liftTopFiles(roots []string) ([]string, error) {
 	swap := make([]string, 0, len(roots)+len(x.topFiles))
 	inSwap := make(map[string]bool, len(roots)+len(x.topFiles))
@@ -200,7 +185,6 @@ func (x *extractor) liftTopFiles(roots []string) ([]string, error) {
 			return nil, err
 		}
 		x.present[f] = true
-		// A caller may also name the file as a root; swap it once.
 		if !inSwap[f] {
 			swap = append(swap, f)
 			inSwap[f] = true
@@ -214,15 +198,8 @@ func (x *extractor) liftTopFiles(roots []string) ([]string, error) {
 	return swap, nil
 }
 
-// rename is root.Rename; tests replace it to inject failures.
 var rename = func(root *os.Root, from, to string) error { return root.Rename(from, to) }
 
-// swapRoots moves each restored root from staging into place. An old root
-// goes to a trash directory first. If any step fails, the roots already
-// swapped are moved back (best effort). If a rollback rename fails, or the
-// daemon stops during the swap, the session can keep a mix of old and new
-// roots; the trash then stays, and the next restore (removeLeftovers) puts
-// back any old root that has no replacement.
 func swapRoots(root *os.Root, staging string, roots []string, present map[string]bool) error {
 	trash := randName(oldPrefix)
 	if err := root.Mkdir(trash, 0o700); err != nil {
@@ -233,8 +210,6 @@ func swapRoots(root *os.Root, staging string, roots []string, present map[string
 		hadOld bool
 	}
 	var done []swapped
-	// keep is set when a rollback step fails: the trash then holds the only
-	// copy of an old root, and removeLeftovers recovers it later.
 	keep := false
 	defer func() {
 		if !keep {
@@ -281,11 +256,6 @@ func swapRoots(root *os.Root, staging string, roots []string, present map[string
 	return nil
 }
 
-// removeLeftovers cleans up after a restore that did not finish (the daemon
-// stopped, or a rollback rename failed). It moves back each old root whose
-// place is empty, then removes the staging directories and each trash
-// directory whose recovery succeeded. A trash directory that still holds an
-// unrecovered old root stays for the next attempt, and the error names it.
 func removeLeftovers(root *os.Root) error {
 	ents, err := readDir(root, ".", MaxListEntries)
 	if err != nil {
@@ -313,8 +283,6 @@ func removeLeftovers(root *os.Root) error {
 	return nil
 }
 
-// recoverOld moves each old root in trash back to its place if the place is
-// empty. It returns false if an old root could not be moved back.
 func recoverOld(root *os.Root, trash string) bool {
 	olds, err := readDir(root, trash, MaxListEntries)
 	if err != nil {
@@ -323,7 +291,7 @@ func recoverOld(root *os.Root, trash string) bool {
 	for _, o := range olds {
 		_, err := root.Lstat(o.Name())
 		if err == nil {
-			continue // a restored root replaced it
+			continue
 		}
 		if !errors.Is(err, fs.ErrNotExist) {
 			return false
@@ -336,17 +304,10 @@ func recoverOld(root *os.Root, trash string) bool {
 }
 
 const (
-	// entryOverheadBytes bounds the decoded tar bytes of one member besides
-	// its file data: header, PAX header and records, padding.
 	entryOverheadBytes = 16 << 10
-	// tailBytes bounds the decoded bytes after the tar end marker (record
-	// padding).
-	tailBytes = 64 << 10
+	tailBytes          = 64 << 10
 )
 
-// budgetReader fails once more than max decoded bytes were read. The
-// extractor raises max as it accepts members, so the whole decoded stream
-// stays within the file bytes plus a fixed overhead per member.
 type budgetReader struct {
 	r   io.Reader
 	n   int64
@@ -365,9 +326,6 @@ func (b *budgetReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// restorableName reports whether restore accepts name as one path part.
-// Capture leaves out files whose names fail it. A backslash is a normal
-// character on Linux, so it is allowed.
 func restorableName(name string) bool {
 	return name != "" && len(name) <= maxNameBytes && utf8.ValidString(name) && !strings.ContainsRune(name, 0)
 }
@@ -381,26 +339,21 @@ func archiveErr(err error) error {
 }
 
 type extractor struct {
-	root    *os.Root
-	lim     Limits
-	allowed map[string]bool
-	sum     *RestoreSummary
-	present map[string]bool
-	// made holds the directories created so far.
-	made    map[string]bool
-	entries int64
-	dirs    []dirMode
-	buf     []byte
-	budget  *budgetReader
-	// own gives a restored file or directory to the configured owner.
-	own func(name string) error
-	// topFiles are the file names under TopFilesRoot.
-	topFiles []string
-	// liftedTop is set when the archive had TopFilesRoot.
+	root      *os.Root
+	lim       Limits
+	allowed   map[string]bool
+	sum       *RestoreSummary
+	present   map[string]bool
+	made      map[string]bool
+	entries   int64
+	dirs      []dirMode
+	buf       []byte
+	budget    *budgetReader
+	own       func(name string) error
+	topFiles  []string
 	liftedTop bool
 }
 
-// entry counts one member, or one parent directory that a member needs.
 func (x *extractor) entry() error {
 	x.entries++
 	if x.entries > x.lim.Entries {
@@ -428,8 +381,6 @@ func (x *extractor) mkdir(dir string) error {
 	return nil
 }
 
-// mkdirParents creates the missing parents of name. Each one it creates
-// counts as an entry.
 func (x *extractor) mkdirParents(name string) error {
 	for i := range len(name) {
 		if name[i] != '/' || x.made[name[:i]] {
@@ -445,7 +396,6 @@ func (x *extractor) mkdirParents(name string) error {
 	return nil
 }
 
-// allow sets the decoded budget for entries members so far.
 func (x *extractor) allow(entries int64) {
 	x.budget.max = x.sum.ExpandedBytes + (entries+1)*entryOverheadBytes + tailBytes
 }
@@ -456,8 +406,6 @@ type dirMode struct {
 	hdr  *tar.Header
 }
 
-// memberName checks a tar member name and returns it without a trailing
-// "/".
 func (x *extractor) memberName(h *tar.Header) (string, error) {
 	n := h.Name
 	if h.Typeflag == tar.TypeDir {
@@ -549,7 +497,6 @@ func (x *extractor) run(ctx context.Context, tr *tar.Reader) error {
 				x.topFiles = append(x.topFiles, f)
 			}
 		default:
-			// Links, devices, FIFOs, sparse and other members.
 			return fmt.Errorf("%w: member %q: type %q is not allowed", ErrArchive, h.Name, h.Typeflag)
 		}
 		x.present[strings.SplitN(name, "/", 2)[0]] = true
@@ -584,8 +531,6 @@ func (x *extractor) file(name string, mode fs.FileMode, h *tar.Header, tr *tar.R
 	return nil
 }
 
-// finish applies the directory modes and times, deepest first, so that a
-// read-only directory does not stop the extraction of its files.
 func (x *extractor) finish() error {
 	slices.SortFunc(x.dirs, func(a, b dirMode) int { return strings.Count(b.name, "/") - strings.Count(a.name, "/") })
 	for _, d := range x.dirs {

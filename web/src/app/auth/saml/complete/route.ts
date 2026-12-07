@@ -4,9 +4,6 @@ import { buildUrl } from "@/lib/utilsSS";
 import { NextRequest, NextResponse } from "next/server";
 
 export const GET = async (request: NextRequest) => {
-  // Wrapper around the FastAPI endpoint /auth/saml/complete, which checks the
-  // login cookie set on /authorize and answers with the session cookie on a
-  // redirect to the relay-state destination.
   const url = new URL(buildUrl("/auth/saml/complete"));
   url.search = request.nextUrl.search;
   const cookieHeader = request.headers.get("cookie") || "";
@@ -25,8 +22,6 @@ export const GET = async (request: NextRequest) => {
     new URL(location, getDomain(request)),
     302
   );
-  // Re-emit each Set-Cookie separately. Comma-joining would let one cookie's
-  // attributes bleed into another's.
   for (const cookie of response.headers.getSetCookie()) {
     redirectResponse.headers.append("set-cookie", cookie);
   }

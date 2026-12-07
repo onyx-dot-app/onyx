@@ -83,7 +83,6 @@ def _build_connector(
         shared_drive_urls=None,
         my_drive_emails=None,
     )
-    # don't need this anymore, it's been called in the factory
     connector.load_credentials = MagicMock()
     return connector
 
@@ -104,37 +103,31 @@ def test_gdrive_perm_sync_with_real_data(
     This test uses the real connector to make actual API calls to Google Drive
     and verifies the permission structure returned.
     """
-    # Create a mock cc_pair that will use our real connector
     mock_cc_pair = MagicMock(spec=ConnectorCredentialPair)
     mock_cc_pair.connector = MagicMock()
     mock_cc_pair.connector.connector_specific_config = {}
     mock_cc_pair.credential_id = 1
-    # Import and use the mock helper
     from onyx.utils.sensitive import make_mock_sensitive_value
 
     mock_cc_pair.credential.credential_json = make_mock_sensitive_value({})
     mock_cc_pair.last_time_perm_sync = None
     mock_cc_pair.last_time_external_group_sync = None
 
-    # Create a mock heartbeat
     mock_heartbeat = MagicMock(spec=IndexingHeartbeatInterface)
     mock_heartbeat.should_stop.return_value = False
 
-    # Load drive_id_mapping.json
     with open(
         os.path.join(os.path.dirname(__file__), "drive_id_mapping.json"), "r"
     ) as f:
         drive_id_mapping = json.load(f)
 
-    # Invert the mapping to get URL -> ID
     url_to_id_mapping = {url: int(id) for id, url in drive_id_mapping.items()}
 
-    # Use the connector directly without mocking Google Drive API calls
     with patch(
         "ee.onyx.external_permissions.google_drive.doc_sync.GoogleDriveConnector",
         return_value=_build_connector(google_drive_service_acct_connector_factory),
     ):
-        # Call the function under test
+
         def mock_fetch_all_docs_fn(
             sort_order: SortOrder | None = None,  # noqa: ARG001
         ) -> list[DocumentRow]:
@@ -152,11 +145,9 @@ def test_gdrive_perm_sync_with_real_data(
         )
         doc_access_list = list(doc_access_generator)
 
-    # Verify we got some results
     assert len(doc_access_list) > 0
     print(f"Found {len(doc_access_list)} documents with permissions")
 
-    # create new connector
     with patch(
         "ee.onyx.external_permissions.google_drive.group_sync.GoogleDriveConnector",
         return_value=_build_connector(google_drive_service_acct_connector_factory),
@@ -164,11 +155,9 @@ def test_gdrive_perm_sync_with_real_data(
         external_user_group_generator = gdrive_group_sync("test_tenant", mock_cc_pair)
         external_user_groups = list(external_user_group_generator)
 
-    # map group ids to emails
     group_id_to_email_mapping: dict[str, set[str]] = defaultdict(set)
     groups_with_anyone_access: set[str] = set()
     for group in external_user_groups:
-        # The test drive reads clean, so no user or group may be skipped.
         assert isinstance(group, ExternalUserGroup)
         for email in group.user_emails:
             group_id_to_email_mapping[group.id].add(email)
@@ -176,7 +165,6 @@ def test_gdrive_perm_sync_with_real_data(
         if group.gives_anyone_access:
             groups_with_anyone_access.add(group.id)
 
-    # Map documents to their permissions (flattening groups)
     doc_to_email_mapping: dict[str, set[str]] = {}
     doc_to_raw_result_mapping: dict[str, set[str]] = {}
     public_doc_ids: set[str] = set()
@@ -185,7 +173,6 @@ def test_gdrive_perm_sync_with_real_data(
         if not isinstance(doc_access, DocExternalAccess):
             continue
         doc_id = doc_access.doc_id
-        # make sure they are new sets to avoid mutating the original
         doc_to_email_mapping[doc_id] = copy.deepcopy(
             doc_access.external_access.external_user_emails
         )
@@ -206,12 +193,8 @@ def test_gdrive_perm_sync_with_real_data(
         ):
             public_doc_ids.add(doc_id)
 
-    # Check permissions based on drive_id_mapping.json and ACCESS_MAPPING
-    # For each document URL that exists in our mapping
     checked_files = 0
     for doc_id, emails_with_access in doc_to_email_mapping.items():
-        # Skip URLs that aren't in our mapping, we don't want new stuff to interfere
-        # with the test.
         if doc_id not in url_to_id_mapping:
             continue
 
@@ -221,13 +204,11 @@ def test_gdrive_perm_sync_with_real_data(
 
         checked_files += 1
 
-        # Check which users should have access to this file according to ACCESS_MAPPING
         expected_users = set()
         for user_email, file_ids in ACCESS_MAPPING.items():
             if file_numeric_id in file_ids:
                 expected_users.add(user_email)
 
-        # Verify the permissions match
         if file_numeric_id in PUBLIC_RANGE:
             assert doc_id in public_doc_ids, (
                 f"File {doc_id} (ID: {file_numeric_id}) should be public but is not in the public_doc_ids set"
@@ -238,7 +219,6 @@ def test_gdrive_perm_sync_with_real_data(
                 f"but is accessible to {emails_with_access}. Raw result: {doc_to_raw_result_mapping[doc_id]} "
             )
 
-    # Verify that we checked every file in ACCESS_MAPPING
     all_expected_files = set()
     for file_ids in ACCESS_MAPPING.values():
         all_expected_files.update(file_ids)
@@ -257,8 +237,6 @@ def test_gdrive_perm_sync_with_real_data(
 
     print(f"Checked permissions for {checked_files} files from drive_id_mapping.json")
 
-    # Verify hierarchy nodes are returned with correct structure
-    # Use include_permissions=True to populate external_access on hierarchy nodes
     hierarchy_connector = _build_connector(google_drive_service_acct_connector_factory)
     output = load_connector_outputs(hierarchy_connector, include_permissions=True)
     assert_resource_key_shortcut_target_in_retrieved_docs(output.documents)
@@ -292,8 +270,6 @@ def test_gdrive_perm_sync_with_real_data(
             *PARTIAL_VISIBILITY_FIXTURE_NODE_IDS,
         )
     )
-    # The service account reaches this folder without resolving test_user_1's
-    # My Drive root, so its parent comes back unset.
     expected_nodes = _clear_parents(expected_nodes, LIMITED_ACCESS_MY_DRIVE_FOLDER_ID)
     assert_hierarchy_nodes_match_expected(
         retrieved_nodes=output.hierarchy_nodes,
@@ -301,8 +277,6 @@ def test_gdrive_perm_sync_with_real_data(
         ignorable_node_ids={RESTRICTED_ACCESS_FOLDER_ID},
     )
 
-    # Verify the perm sync drives are included in the hierarchy
-    # These drives should have external_access set on their hierarchy nodes
     perm_sync_drive_nodes = [
         node
         for node in output.hierarchy_nodes
@@ -314,7 +288,6 @@ def test_gdrive_perm_sync_with_real_data(
         }
     ]
 
-    # Verify permissions on perm sync drive hierarchy nodes
     for node in perm_sync_drive_nodes:
         assert node.external_access is not None, (
             f"Hierarchy node {node.raw_node_id} has no external access"

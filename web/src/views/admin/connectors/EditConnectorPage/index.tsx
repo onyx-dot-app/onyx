@@ -36,15 +36,12 @@ export default function EditConnectorPage({
 }: EditConnectorPageProps) {
   const t = useTranslations("admin.connectorEdit");
   const navigation = useNavigation();
-  // No polling: the form keeps the values it was filled with.
   const { data: ccPair, error } = useSWR<CCPairFullInfo>(
     buildCCPairInfoUrl(ccPairId),
     errorHandlingFetcher,
     { revalidateOnFocus: false, revalidateOnReconnect: false }
   );
 
-  // A failed load of the groups fails the page: guessing none would let an
-  // unchanged form propose to drop them.
   const loadDataAccess =
     ccPair !== undefined && usesDataAccessGroups(ccPair.access_type);
   const { data: dataAccess, error: dataAccessError } = useSWR<CCPairDataAccess>(

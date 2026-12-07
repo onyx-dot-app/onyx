@@ -15,8 +15,6 @@ from tests.utils.secret_names import TestSecret
 
 VALID_SAMPLE = ["hi", "hello my name is bob", "woah there!!!. 😃"]
 VALID_LONG_SAMPLE = ["hi " * 999]
-# openai limit is 2048, cohere is supposed to be 96 but in practice that doesn't
-# seem to be true
 TOO_LONG_SAMPLE = ["a"] * 2500
 
 
@@ -72,7 +70,6 @@ def test_cohere_embedding(cohere_embedding_model: EmbeddingModel) -> None:
 
 
 def _default_model_spec() -> EmbeddingModelSpec:
-    # The default self-hosted model, baked into the model-server image.
     spec = get_local_model_spec(DEFAULT_DOCUMENT_ENCODER_MODEL)
     assert spec is not None
     return spec
@@ -104,8 +101,6 @@ def test_local_default_embedding(
 
 @pytest.fixture
 def local_nomic_embedding_model() -> EmbeddingModel:
-    # Legacy model. It is no longer baked into the model-server image, so the
-    # first request downloads it from Hugging Face.
     return EmbeddingModel(
         server_host="localhost",
         server_port=9000,
@@ -126,9 +121,6 @@ def test_local_nomic_embedding(local_nomic_embedding_model: EmbeddingModel) -> N
 
 @pytest.fixture
 def local_e5_small_embedding_model() -> EmbeddingModel:
-    # e5-small is not in the image, so the first request forces the model server
-    # to download it from HuggingFace at runtime -- exercising the outbound-TLS
-    # path that the custom-CA bundle governs.
     return EmbeddingModel(
         server_host="localhost",
         server_port=9000,
@@ -164,8 +156,6 @@ def azure_embedding_model(test_secrets: dict[TestSecret, str]) -> EmbeddingModel
     )
 
 
-# Azure has strict rate limits on their embedding API, so we retry with exponential
-# backoff to handle transient RateLimitError responses
 @pytest.mark.secrets(TestSecret.AZURE_API_KEY, TestSecret.AZURE_API_URL)
 @retry(
     retry=retry_if_exception_type(RuntimeError),
@@ -176,27 +166,3 @@ def azure_embedding_model(test_secrets: dict[TestSecret, str]) -> EmbeddingModel
 def test_azure_embedding(azure_embedding_model: EmbeddingModel) -> None:
     _run_embeddings(VALID_SAMPLE, azure_embedding_model, 1536)
     _run_embeddings(TOO_LONG_SAMPLE, azure_embedding_model, 1536)
-
-
-# NOTE (chris): this test doesn't work, and I do not know why
-# def test_azure_embedding_model_rate_limit(azure_embedding_model: EmbeddingModel):
-#     """NOTE: this test relies on a very low rate limit for the Azure API +
-#     this test only being run once in a 1 minute window"""
-#     # VALID_LONG_SAMPLE is 999 tokens, so the second call should run into rate
-#     # limits assuming the limit is 1000 tokens per minute
-#     result = azure_embedding_model.encode(VALID_LONG_SAMPLE, EmbedTextType.QUERY)
-#     assert len(result) == 1
-#     assert len(result[0]) == 1536
-
-#     # this should fail
-#     with pytest.raises(ModelServerRateLimitError):
-#         azure_embedding_model.encode(VALID_LONG_SAMPLE, EmbedTextType.QUERY)
-#         azure_embedding_model.encode(VALID_LONG_SAMPLE, EmbedTextType.QUERY)
-#         azure_embedding_model.encode(VALID_LONG_SAMPLE, EmbedTextType.QUERY)
-
-#     # this should succeed, since passage requests retry up to 10 times
-#     start = time.time()
-#     result = azure_embedding_model.encode(VALID_LONG_SAMPLE, EmbedTextType.PASSAGE)
-#     assert len(result) == 1
-#     assert len(result[0]) == 1536
-#     assert time.time() - start > 30  # make sure we waited, even though we hit rate limits

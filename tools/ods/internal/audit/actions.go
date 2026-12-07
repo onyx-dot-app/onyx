@@ -47,13 +47,10 @@ import (
 )
 
 const (
-	// actionsEcosystem is the OSV ecosystem name for GitHub Actions advisories.
 	actionsEcosystem = "GitHub Actions"
-	// osvQueryURL is the OSV.dev single-package query endpoint.
-	osvQueryURL = "https://api.osv.dev/v1/query"
+	osvQueryURL      = "https://api.osv.dev/v1/query"
 )
 
-// actionRef is a single `uses:` reference discovered in a workflow file.
 type actionRef struct {
 	Name     string // owner/repo
 	Ref      string // git tag or 40-char commit SHA
@@ -61,11 +58,6 @@ type actionRef struct {
 	Manifest string // repo-relative workflow path the ref came from
 }
 
-// scanActions discovers the actions used across the repo's workflows and
-// composite actions and matches them against the advisories served at queryURL
-// (OSV.dev in production). Returns nil when nothing is referenced or no
-// advisories affect any used action. With strict, a failed advisory query or
-// tag lookup fails the scan instead of leaving that action out.
 func scanActions(queryURL string, strict bool) ([]Finding, error) {
 	root, err := paths.GitRoot()
 	if err != nil {
@@ -82,7 +74,6 @@ func scanActions(queryURL string, strict bool) ([]Finding, error) {
 
 	client := &http.Client{Timeout: 30 * time.Second}
 
-	// Query advisories once per unique action name.
 	advisories := make(map[string][]osvVuln)
 	names := uniqueActionNames(refs)
 	failed := 0
@@ -92,8 +83,6 @@ func scanActions(queryURL string, strict bool) ([]Finding, error) {
 			return nil, fmt.Errorf("OSV query failed for action %s: %w", name, err)
 		}
 		if err != nil {
-			// A single flaky query shouldn't sink the whole audit; the lockfile
-			// scan is the primary gate. Warn and treat the action as clean.
 			log.Warnf("OSV query failed for action %s: %v", name, err)
 			failed++
 			continue
@@ -102,8 +91,6 @@ func scanActions(queryURL string, strict bool) ([]Finding, error) {
 			advisories[name] = vulns
 		}
 	}
-	// If every query failed, OSV.dev is effectively unavailable; surface that as a
-	// scan error rather than reporting a clean, no-findings result.
 	if failed > 0 && failed == len(names) {
 		return nil, fmt.Errorf("all %d OSV.dev advisory queries failed", failed)
 	}
@@ -111,12 +98,8 @@ func scanActions(queryURL string, strict bool) ([]Finding, error) {
 		return nil, nil
 	}
 
-	// Only actions with advisories need version resolution, so tag lookups (the
-	// expensive part) run for a handful of actions at most.
 	tagCache := make(map[string][]ghTag)
 	if strict {
-		// Resolve up front, since actionVersion only warns on a failed lookup
-		// and demotes the action's findings to unverified.
 		for _, ref := range refs {
 			if _, ok := tagCache[ref.Name]; ok || !ref.IsSHA || len(advisories[ref.Name]) == 0 {
 				continue
@@ -148,10 +131,6 @@ func scanActions(queryURL string, strict bool) ([]Finding, error) {
 	return findings, nil
 }
 
-// extractActions discovers the actions referenced across the repo's reusable
-// workflows (.github/workflows) and composite actions (.github/actions). Returns
-// nil when neither exists. A file the extractor rejects is skipped with a
-// warning, or fails the extraction when strict.
 func extractActions(root string, strict bool) ([]actionRef, error) {
 	ext, err := githubactions.New(&cpb.PluginConfig{})
 	if err != nil {
@@ -169,8 +148,6 @@ func extractActions(root string, strict bool) ([]actionRef, error) {
 	return append(workflowRefs, compositeRefs...), nil
 }
 
-// extractWorkflowActions runs the github/actions extractor over each
-// .github/workflows/*.{yml,yaml} file.
 func extractWorkflowActions(ext filesystem.Extractor, root string, strict bool) ([]actionRef, error) {
 	dir := filepath.Join(root, ".github", "workflows")
 	entries, err := os.ReadDir(dir)
@@ -209,12 +186,6 @@ func extractWorkflowActions(ext filesystem.Extractor, root string, strict bool) 
 	return refs, nil
 }
 
-// extractCompositeActions discovers the actions referenced by composite actions
-// under .github/actions. The github/actions extractor only understands workflow
-// files (jobs.<id>.steps[].uses), so each composite action's runs.steps is
-// reshaped into a synthetic single-job workflow before extraction — reusing the
-// extractor's uses parsing (subpaths, docker/local skips, SHA detection) rather
-// than reimplementing it.
 func extractCompositeActions(ext filesystem.Extractor, root string, strict bool) ([]actionRef, error) {
 	dir := filepath.Join(root, ".github", "actions")
 	if _, err := os.Stat(dir); os.IsNotExist(err) {
@@ -222,7 +193,6 @@ func extractCompositeActions(ext filesystem.Extractor, root string, strict bool)
 	}
 
 	var refs []actionRef
-	// fastwalk runs the callback on several goroutines, so guard the slice.
 	var mu sync.Mutex
 	err := fastwalk.Walk(nil, dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -245,8 +215,6 @@ func extractCompositeActions(ext filesystem.Extractor, root string, strict bool)
 			return fmt.Errorf("unparseable composite action %s: %w", manifest, err)
 		}
 		if err != nil {
-			// A broken action.yml would otherwise drop its nested uses from the
-			// audit silently; warn so the skipped coverage is visible.
 			log.Warnf("Skipping unparseable composite action %s: %v", manifest, err)
 			return nil
 		}
@@ -275,8 +243,6 @@ func extractCompositeActions(ext filesystem.Extractor, root string, strict bool)
 	if err != nil {
 		return nil, err
 	}
-	// Walk order is non-deterministic; sort so dedupeRefs always keeps the same
-	// manifest for an action used by more than one composite.
 	sort.Slice(refs, func(i, j int) bool {
 		if refs[i].Manifest != refs[j].Manifest {
 			return refs[i].Manifest < refs[j].Manifest
@@ -286,11 +252,6 @@ func extractCompositeActions(ext filesystem.Extractor, root string, strict bool)
 	return refs, nil
 }
 
-// compositeSteps returns the runs.steps of a composite action.yml. It returns a
-// nil slice and nil error for a valid but non-composite action (Docker and
-// JavaScript actions reference no other actions), and a non-nil error only when
-// the file can't be parsed as YAML — so callers can distinguish a clean skip from
-// a broken file whose dependencies would otherwise vanish from the audit.
 func compositeSteps(data []byte) ([]any, error) {
 	var doc map[string]any
 	if err := yaml.Unmarshal(data, &doc); err != nil {
@@ -307,8 +268,6 @@ func compositeSteps(data []byte) ([]any, error) {
 	return steps, nil
 }
 
-// usesFromReader runs the extractor over a workflow document and maps the
-// referenced GitHub actions into actionRefs tagged with the given manifest path.
 func usesFromReader(ext filesystem.Extractor, path string, r io.Reader, manifest string) ([]actionRef, error) {
 	inv, err := ext.Extract(context.Background(), &filesystem.ScanInput{Path: path, Reader: r})
 	if err != nil {
@@ -320,8 +279,6 @@ func usesFromReader(ext filesystem.Extractor, path string, r io.Reader, manifest
 			continue
 		}
 		ref := actionRef{Name: pkg.Name, Ref: pkg.Version, Manifest: manifest}
-		// The extractor records the ref as a source-code commit only when it is a
-		// full 40-char SHA, which is exactly when we need tag resolution.
 		if pkg.SourceCode != nil && pkg.SourceCode.Commit != "" {
 			ref.IsSHA = true
 		}
@@ -330,7 +287,6 @@ func usesFromReader(ext filesystem.Extractor, path string, r io.Reader, manifest
 	return refs, nil
 }
 
-// dedupeRefs collapses identical name@ref pairs, keeping the first manifest seen.
 func dedupeRefs(refs []actionRef) []actionRef {
 	seen := make(map[string]bool, len(refs))
 	out := refs[:0]
@@ -345,7 +301,6 @@ func dedupeRefs(refs []actionRef) []actionRef {
 	return out
 }
 
-// uniqueActionNames returns the distinct owner/repo names across refs.
 func uniqueActionNames(refs []actionRef) []string {
 	seen := make(map[string]bool, len(refs))
 	var names []string
@@ -359,9 +314,6 @@ func uniqueActionNames(refs []actionRef) []string {
 	return names
 }
 
-// actionVersion resolves a ref to a semver-comparable version. Tag refs are used
-// directly; SHA pins are resolved to their highest release tag via the GitHub CLI.
-// The bool is false when no comparable version could be determined.
 func actionVersion(ref actionRef, cache map[string][]ghTag) (string, bool) {
 	if !ref.IsSHA {
 		if version.IsSemverish(ref.Ref) {
@@ -381,9 +333,6 @@ func actionVersion(ref actionRef, cache map[string][]ghTag) (string, bool) {
 	return versionForSHA(tags, ref.Ref)
 }
 
-// --- OSV.dev query ---
-
-// osvVuln is the subset of an OSV.dev vulnerability record we consume.
 type osvVuln struct {
 	ID               string         `json:"id"`
 	Aliases          []string       `json:"aliases"`
@@ -443,9 +392,6 @@ func queryActionAdvisories(client *http.Client, queryURL, name string) ([]osvVul
 	return out.Vulns, nil
 }
 
-// --- GitHub tag resolution ---
-
-// ghTag is a single entry from the GitHub list-tags API.
 type ghTag struct {
 	Name   string `json:"name"`
 	Commit struct {
@@ -453,13 +399,7 @@ type ghTag struct {
 	} `json:"commit"`
 }
 
-// resolveActionTags lists the tags of an action's repo via the GitHub CLI, reusing
-// the same authenticated `gh` the Dependabot audit relies on. Public-repo reads
-// work with any token.
 func resolveActionTags(name string) ([]ghTag, error) {
-	// per_page goes in the query string, not as a -f field: gh switches to POST
-	// when any -f/-F field is set without an explicit method, which 404s on this
-	// GET-only endpoint.
 	cmd := exec.Command("gh", "api",
 		"repos/"+name+"/tags?per_page=100",
 		"--paginate",
@@ -478,9 +418,6 @@ func resolveActionTags(name string) ([]ghTag, error) {
 	return tags, nil
 }
 
-// parseTagPages flattens the output of `gh api --paginate`. Depending on the gh
-// version it emits either a single merged JSON array or one array per page
-// (concatenated without a wrapper); decoding the stream of arrays handles both.
 func parseTagPages(data []byte) ([]ghTag, error) {
 	var tags []ghTag
 	dec := json.NewDecoder(bytes.NewReader(data))
@@ -497,9 +434,6 @@ func parseTagPages(data []byte) ([]ghTag, error) {
 	return tags, nil
 }
 
-// versionForSHA returns the highest semver tag whose commit matches sha. The bool
-// is false when no semver tag points at the commit (e.g. a pin to an untagged
-// commit), leaving the ref unresolvable.
 func versionForSHA(tags []ghTag, sha string) (string, bool) {
 	best := ""
 	for _, t := range tags {
@@ -517,10 +451,6 @@ func versionForSHA(tags []ghTag, sha string) (string, bool) {
 	return best, best != ""
 }
 
-// --- Advisory range evaluation ---
-
-// affectedByAdvisory reports whether a resolved version falls within any of the
-// advisory's GitHub Actions affected ranges.
 func affectedByAdvisory(ver string, v osvVuln) bool {
 	for _, aff := range v.Affected {
 		if !strings.EqualFold(aff.Package.Ecosystem, actionsEcosystem) {
@@ -532,8 +462,6 @@ func affectedByAdvisory(ver string, v osvVuln) bool {
 			}
 		}
 		for _, r := range aff.Ranges {
-			// GitHub advisories use ECOSYSTEM ranges; accept SEMVER too since both
-			// carry semver-ordered bounds for this ecosystem.
 			if r.Type != "ECOSYSTEM" && r.Type != "SEMVER" {
 				continue
 			}
@@ -545,16 +473,11 @@ func affectedByAdvisory(ver string, v osvVuln) bool {
 	return false
 }
 
-// rangeEvent is a flattened OSV range event.
 type rangeEvent struct {
-	kind string // introduced | fixed | last_affected
+	kind string
 	ver  string
 }
 
-// inRange applies OSV range semantics: walking events in ascending version order,
-// an "introduced" opens the affected interval and a "fixed"/"last_affected" closes
-// it. target is affected if the interval is open once all events at or below it
-// have been applied.
 func inRange(target string, events []map[string]string) bool {
 	var evs []rangeEvent
 	for _, e := range events {
@@ -566,7 +489,6 @@ func inRange(target string, events []map[string]string) bool {
 		if evs[i].ver == evs[j].ver {
 			return false
 		}
-		// "introduced: 0" is the lower bound and always sorts first.
 		if evs[i].ver == "0" {
 			return true
 		}
@@ -596,8 +518,6 @@ func inRange(target string, events []map[string]string) bool {
 	return affected
 }
 
-// firstFixed returns the earliest "fixed" version across the advisory's GitHub
-// Actions ranges, for display as the remediation target.
 func firstFixed(v osvVuln) string {
 	fixed := ""
 	for _, aff := range v.Affected {
@@ -617,11 +537,6 @@ func firstFixed(v osvVuln) string {
 	return fixed
 }
 
-// --- Finding construction ---
-
-// actionFinding builds a Finding for an advisory affecting an action. When
-// confirmed is false the pin could not be resolved to a comparable version, so the
-// finding is demoted to unknown severity (non-blocking) and flagged as unverified.
 func actionFinding(ref actionRef, v osvVuln, confirmed bool) Finding {
 	f := Finding{
 		ID:        v.ID,
@@ -643,8 +558,6 @@ func actionFinding(ref actionRef, v osvVuln, confirmed bool) Finding {
 	return f
 }
 
-// actionSeverity reads the GHSA severity label from the advisory's
-// database_specific block, mirroring the lockfile scanner's fallback path.
 func actionSeverity(v osvVuln) Severity {
 	if v.DatabaseSpecific != nil {
 		if label, ok := v.DatabaseSpecific["severity"].(string); ok {
@@ -656,7 +569,6 @@ func actionSeverity(v osvVuln) Severity {
 	return SeverityUnknown
 }
 
-// actionTitle returns a one-line advisory title, preferring the summary.
 func actionTitle(v osvVuln) string {
 	if s := strings.TrimSpace(v.Summary); s != "" {
 		return s

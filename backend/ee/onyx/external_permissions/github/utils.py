@@ -30,8 +30,6 @@ MAX_RETRY_COUNT = 3
 
 T = TypeVar("T")
 
-# Higher-order function to wrap GitHub operations with retry and exception handling
-
 
 def _run_with_retry(
     operation: Callable[[], T],

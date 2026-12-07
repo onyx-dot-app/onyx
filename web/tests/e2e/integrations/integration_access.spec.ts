@@ -99,8 +99,6 @@ test.describe("Integration access", () => {
       }
       await admin.registerUser(member.email, member.password);
     });
-    // A second admin owns a private integration, so the first admin
-    // manages it with no access of their own.
     const context = await browser.newContext();
     const page = await context.newPage();
     await loginAs(page, "admin2");

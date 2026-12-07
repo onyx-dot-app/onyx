@@ -10,8 +10,6 @@ import type { Credential } from "@/lib/credentials/types";
 import { usePlaygroundRestrictions } from "@/lib/playground/hooks";
 import { PlaygroundRestrictedFeature } from "@/lib/playground/types";
 
-// Field descriptions render as Opal markdown. Under Jest, react-markdown's
-// default export loads as a module object, so render the source text as is.
 jest.mock("react-markdown", () => ({
   __esModule: true,
   default: ({ children }: { children?: string }) => children ?? null,
@@ -30,7 +28,6 @@ function credentialWith(json: Record<string, unknown>): Credential<unknown> {
   return { id: 1, credential_json: json } as unknown as Credential<unknown>;
 }
 
-// The form shows the translated config, as the add-connector page does.
 function DriveFields({
   values,
   currentCredential,
@@ -74,10 +71,6 @@ test("an advanced field shows when its visibleCondition passes", () => {
 
   expect(screen.getByText("Specific User Emails")).toBeInTheDocument();
 });
-
-// ---------------------------------------------------------------------------
-// Select options the playground restricts
-// ---------------------------------------------------------------------------
 
 function SourceFields({ source }: { source: ConfigurableSources }) {
   const config = useConnectorConfiguration(source);

@@ -40,9 +40,7 @@ TOP_LEVEL_DOCS = (
 NOT_MAPPED = "Not mapped"
 COMMON_TASKS = "Common tasks"
 
-# A component has exactly one of these as its first section.
 FIRST_SECTIONS = ("User experience", "Callers")
-# (name, rank, required). Sections of equal rank are alternatives.
 SECTIONS = (
     ("User experience", 0, False),
     ("Callers", 0, False),
@@ -59,7 +57,6 @@ SECTION_RANK = {name: rank for name, rank, _ in SECTIONS}
 _FIX_COMMAND = "python3 .agents/feature-map/check_feature_map.py --fix"
 SUMMARY_SENTENCES = 2
 
-# A path is a repo-root path or sits under exactly one of these prefixes.
 PATH_ROOTS = (
     "",
     "backend/onyx/",
@@ -72,9 +69,7 @@ PATH_ROOTS = (
     "desktop/src/",
 )
 
-# History belongs in git. A document states what is true at its verified commit.
 PR_NUMBER = re.compile(r"(?<![\w/])#\d{4,}\b")
-# Contract numbers change when a list is edited. Cite the key instead.
 CONTRACT_BY_NUMBER = re.compile(
     r"\b(?:contracts?|traps?|invariants?)\s+#?\d+\b", re.IGNORECASE
 )
@@ -88,27 +83,22 @@ VERIFIED_LINE = re.compile(
 )
 CODE_SPAN = re.compile(r"`([^`\n]+)`")
 FENCE_MARKER = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
-# `[[slug]]`, `[[slug#key]]` or `[[#key]]`.
 WIKI_LINK = re.compile(r"\[\[([a-z][a-z0-9-]*)?(?:#([^\]\s]*))?\]\]")
 ANY_LINK = re.compile(r"\[\[[^\]\n]*\]\]")
 SLUG = re.compile(r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
 CONTRACTS = "Contracts and traps"
 RECIPES = "Recipes"
-# A keyed item starts at column 0; group 1 is its key.
 ITEM_START = {
     CONTRACTS: re.compile(r"^\d+\.\s+(?:`([^`\n]*)`)?"),
     RECIPES: re.compile(r"^[-*]\s+(?:`([^`\n]*)`)?"),
 }
 DEPENDENCY_ITEM = re.compile(r"^- \[\[([a-z][a-z0-9-]*)\]\]: \S")
-# A component may sit in a subdirectory, such as `components/connectors/outlook.md`.
-# Group 1 is the document's path relative to the map directory.
 COMPONENT_LINK = re.compile(
     r"\((components/(?:[a-z0-9-]+/)?[a-z0-9-]+\.md)(?:#([a-z0-9-]+))?\)"
 )
 INDEX_ROW = re.compile(
     r"^\|\s*\[[^\]]+\]\(components/(?:[a-z0-9-]+/)?([a-z0-9-]+)\.md\)\s*\|(.*)\|\s*$"
 )
-# A Next.js dynamic route segment: `[id]`, `[...path]` or `[[...path]]`.
 DYNAMIC_SEGMENT = re.compile(r"\[\[\.\.\.[\w-]+\]\]|\[(?:\.\.\.)?[\w-]+\]")
 DYNAMIC_FILE = re.compile(rf"(?:{DYNAMIC_SEGMENT.pattern})(?:\.\w+)*")
 PATH_SUFFIX = re.compile(
@@ -177,12 +167,10 @@ def parse_lines(text: str) -> tuple[Line, ...]:
     parsed: list[Line] = []
     section: str | None = None
     key: str | None = None
-    fence: str | None = None  # the opening marker, such as "```" or "~~~~"
+    fence: str | None = None
     after_blank = False
     for number, raw in enumerate(text.splitlines(), start=1):
         marker = FENCE_MARKER.match(raw)
-        # CommonMark: only the same character, at least as long, with nothing
-        # after it, closes a fence.
         is_fence = bool(marker) and (
             fence is None
             or (
@@ -262,14 +250,12 @@ def looks_like_path(token: str, repo: Repo) -> str | None:
     if any(c.isspace() for c in token):
         return None
     path = token.split(":")[0].rstrip("/").rstrip(",")
-    # Keep balanced parentheses: `(app)/index.tsx` is an Expo route group.
     if path.startswith("(") and ")" not in path:
         path = path[1:]
     if path.endswith(")") and "(" not in path:
         path = path[:-1]
     if path.startswith(("http", "/")):
         return None
-    # A bare extension such as `.py` names a file type, not a file.
     if "/" not in path and "." not in path.lstrip(".") and path != "Dockerfile":
         return None
     if candidates(path, repo):
@@ -284,7 +270,6 @@ def looks_like_path(token: str, repo: Repo) -> str | None:
             return None
     if PATH_SUFFIX.search(path) or token.endswith("/"):
         return path
-    # Log files are runtime output, never tracked.
     if path.split("/")[0] in repo.top_dirs and not path.endswith(".log"):
         return path
     return None
@@ -429,7 +414,6 @@ def _check_header(doc: Doc) -> tuple[list[str], str | None]:
             errors.append(f"{rel}: remove `{prefix}`. {reason}")
             fields = [line for line in fields if not line.startswith(prefix)]
     prefixes = ("**Verified against:**", "**Edition:**")
-    # The Edition line may continue on the lines after it.
     if len(fields) < len(prefixes) or any(
         not fields[i].startswith(prefix) for i, prefix in enumerate(prefixes)
     ):
@@ -518,7 +502,6 @@ def _check_symbols(doc: Doc, repo: Repo) -> list[str]:
                     f"{', '.join(files)}. Use the full path."
                 )
             if len(files) != 1:
-                # A path that matches nothing is reported by the path check.
                 continue
             source = (repo.root / files[0]).read_text(errors="ignore")
             errors.extend(
@@ -534,7 +517,6 @@ _ITEM_FORMAT = {
     CONTRACTS: "``N. `kebab-case-key` **Rule.**``",
     RECIPES: "``- `kebab-case-key` **Task.**``",
 }
-# Lines that start an item of the wrong form, at column 0.
 _STRAY_ITEM = {
     CONTRACTS: re.compile(r"^[-*] "),
     RECIPES: re.compile(r"^(\*\*|\d+\. )"),

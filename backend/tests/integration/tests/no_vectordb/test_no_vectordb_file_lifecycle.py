@@ -90,7 +90,6 @@ def test_file_upload_process_delete_lifecycle(
         "File should be listed in project files after processing"
     )
 
-    # Unlink the file from the project so the delete endpoint will proceed
     unlink_resp = client.delete(
         f"{API_SERVER_URL}/user/projects/{project.id}/files/{file_id}",
         headers=admin_user.headers,
@@ -138,7 +137,6 @@ def test_delete_blocked_while_associated(
 
     _poll_file_status(file_id, admin_user, UserFileStatus.COMPLETED)
 
-    # Attempt to delete while still linked
     delete_resp = client.delete(
         f"{API_SERVER_URL}/user/projects/file/{file_id}",
         headers=admin_user.headers,
@@ -148,7 +146,6 @@ def test_delete_blocked_while_associated(
     assert body["has_associations"] is True, "Should report existing associations"
     assert project.name in body["project_names"]
 
-    # File should still be accessible
     get_resp = client.get(
         f"{API_SERVER_URL}/user/projects/file/{file_id}",
         headers=admin_user.headers,

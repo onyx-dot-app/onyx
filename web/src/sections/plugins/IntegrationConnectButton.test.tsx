@@ -36,7 +36,6 @@ test("the sign-in tab opens before the work that runs before sign-in", async () 
     screen.getByRole("button", { name: "Install Linear" })
   );
 
-  // A popup blocker allows only a tab opened inside the click.
   await waitFor(() => expect(onBeforeConnect).toHaveBeenCalled());
   expect(order).toEqual(["open", "before"]);
 });

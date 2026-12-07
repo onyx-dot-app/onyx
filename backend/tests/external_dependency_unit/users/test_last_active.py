@@ -76,7 +76,6 @@ def test_diverges_from_updated_at(db_session: Session) -> None:
     last_active = batch_get_last_active(db_session, [user.id])[user.id]
 
     assert last_active is not None
-    # Chatting left the user row untouched, which is exactly why the page was wrong.
     assert user.updated_at == updated_at_before
     assert last_active > updated_at_before
 
@@ -114,7 +113,6 @@ def test_follow_up_message_advances_last_active(db_session: Session) -> None:
     session_started = batch_get_last_active(db_session, [user.id])[user.id]
     assert session_started is not None
 
-    # A follow-up turn: only a ChatMessage row is written.
     db_session.add(
         ChatMessage(
             chat_session_id=session.id,
@@ -130,6 +128,5 @@ def test_follow_up_message_advances_last_active(db_session: Session) -> None:
     last_active = batch_get_last_active(db_session, [user.id])[user.id]
 
     assert last_active is not None
-    # The session row itself never moved — that is the whole point.
     assert session.time_updated == session_started
     assert last_active > session_started

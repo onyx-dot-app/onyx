@@ -15,13 +15,9 @@ from onyx.connectors.models import ConnectorFailure, Document, HierarchyNode
 class OutlookMailbox(BaseModel):
     model_config = ConfigDict(frozen=True)
 
-    # Entra object id of the user. Stable across renames, so it keys documents.
     id: str
-    # The address an admin recognizes: ``mail`` when set, else the UPN.
     address: str
     display_name: str | None = None
-    # The mailbox's other SMTP addresses, lower-cased, so mail sent to an
-    # alias still names it.
     aliases: tuple[str, ...] = ()
 
 
@@ -37,11 +33,7 @@ class OutlookFolder(BaseModel):
     display_name: str
     parent_folder_id: str | None = None
     child_folder_count: int = 0
-    # Search folders show messages that live elsewhere, so walking them would
-    # index the same conversation twice.
     is_search_folder: bool = False
-    # Hidden folders hold client and system state, never mail a person filed,
-    # so they are excluded like Junk.
     is_hidden: bool = False
 
 
@@ -95,10 +87,7 @@ class OutlookAttachment(BaseModel):
     id: str
     name: str
     size: int = 0
-    # Inline attachments are embedded in the body, almost always signature images.
     is_inline: bool = False
-    # Only file attachments are downloaded. Item attachments are nested
-    # Outlook items and reference attachments are cloud links.
     is_file: bool = False
 
 
@@ -120,7 +109,6 @@ class OutlookDeltaPage(BaseModel):
     next_link: str | None = None
 
 
-# Graph's event.type for one meeting expanded from a recurring series.
 EVENT_OCCURRENCE = "occurrence"
 
 
@@ -128,8 +116,6 @@ class OutlookEvent(BaseModel):
     id: str
     subject: str | None = None
     body_text: str = ""
-    # False when Graph sent no body property at all, which is how
-    # Calendars.ReadBasic.All answers. An empty body arrives as present.
     body_present: bool = True
     start_at: datetime | None = None
     end_at: datetime | None = None
@@ -138,9 +124,7 @@ class OutlookEvent(BaseModel):
     time_zone: str | None = None
     is_all_day: bool = False
     is_cancelled: bool = False
-    # normal, personal, private or confidential.
     sensitivity: str = "normal"
-    # singleInstance, occurrence, exception or seriesMaster.
     event_type: str = "singleInstance"
     series_master_id: str | None = None
     organizer: OutlookRecipient | None = None
@@ -149,7 +133,6 @@ class OutlookEvent(BaseModel):
     web_link: str | None = None
     created_at: datetime | None = None
     last_modified_at: datetime | None = None
-    # A plain-language recurrence pattern, series masters only.
     recurrence: str | None = None
 
 
@@ -162,31 +145,19 @@ class MailboxCursor(BaseModel):
     """Where the walk stands in one mailbox."""
 
     mailbox: OutlookMailbox
-    # False until the mailbox is probed and its folder tree listed.
     opened: bool = False
-    # Set when nothing is left to read. The step drops the cursor.
     finished: bool = False
-    # Folders left to walk, popped from the end.
     folders: list[OutlookFolder] = []
-    # Every folder id under an excluded root, so a conversation message filed
-    # deep inside Deleted Items is dropped like one at its top.
     excluded_folder_ids: list[str] = []
     current_folder: OutlookFolder | None = None
     delta_next_link: str | None = None
-    # Entries seen in the current folder's delta round, to detect the cap.
     folder_change_count: int = 0
-    # True once the current folder is being re-read without the server filter.
     folder_unfiltered: bool = False
-    # True once every folder is listed. The connector then holds the mailbox's
-    # listing and builds its conversations, ``built`` of ``to_build`` so far.
     listed: bool = False
     built: int = 0
     to_build: int = 0
-    # The calendar view round, one page per step after the folders.
     calendar_next_link: str | None = None
     calendar_done: bool = False
-    # Recurring series already resolved for this mailbox in this attempt,
-    # written or not. The connector caps it per mailbox.
     seen_series_ids: set[str] = set()
 
 
@@ -195,15 +166,10 @@ class ThreadListing(BaseModel):
 
     key: str
     conversation_id: str
-    # The Internet Message-ID, or the Graph id when Outlook set none, so a
-    # message without one is never matched across mailboxes.
     message_id: str
     received_at: datetime | None = None
-    # The thread's first message, whose headers choose the builder.
     is_root: bool = False
-    # The sender, when the run walks its mailbox.
     sender: OutlookMailbox | None = None
-    # The walked mailboxes the message names: the sender and the recipients.
     named: list[OutlookMailbox] = []
 
 

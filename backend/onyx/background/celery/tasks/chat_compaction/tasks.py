@@ -61,7 +61,6 @@ def compact_chat_before_cache_expiry(
         if user is None or not user.is_active:
             task_logger.info("Chat %s moved on or has no active owner", session_id)
             return
-        # Usage records charge the compaction to the chat's user.
         user_token = CURRENT_USER_ID_CONTEXTVAR.set(str(user.id))
         try:
             setup = prepare_chat_turn(
@@ -87,8 +86,6 @@ def compact_chat_before_cache_expiry(
             if not isinstance(feature, ChatFeature):
                 raise RuntimeError("Bug: a request rebuild prepares no deep research")
             step_request = agent.step_request(max_steps=feature.max_steps)
-            # Another model configuration, endpoint or request head would
-            # not read the cache entry.
             if prompt_cache_digest(step_request, llm.config) != request_digest:
                 task_logger.info(
                     "Chat %s would send another request head or model; its cache "

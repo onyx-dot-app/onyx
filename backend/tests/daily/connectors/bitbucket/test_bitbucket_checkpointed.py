@@ -50,8 +50,7 @@ def bitbucket_connector_for_checkpoint(
 def test_bitbucket_checkpointed_load(
     bitbucket_connector_for_checkpoint: BitbucketConnector,
 ) -> None:
-    # Use a broad window; results may be empty depending on repository state
-    start = 1755004439  # Tue Aug 12 2025 13:13:59 UTC
+    start = 1755004439
     end = time.time()
 
     docs = load_all_from_connector(
@@ -71,7 +70,6 @@ def test_bitbucket_checkpointed_load(
         assert "title" in doc.metadata
         assert "updated_on" in doc.metadata
 
-        # Basic section checks
         assert len(doc.sections) >= 1
         section = doc.sections[0]
         assert isinstance(section.link, str)

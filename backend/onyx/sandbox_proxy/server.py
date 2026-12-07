@@ -71,15 +71,10 @@ _DB_POOL_SIZE = 4
 _DB_MAX_OVERFLOW = 4
 _DB_APP_NAME = "sandbox_proxy"
 
-# Cap on the SIGTERM drain; only fires if `GateAddon.drain_inflight` hangs.
 _DRAIN_TIMEOUT_S = 10.0
 
-# Startup sync deadline; past it the proxy exits rather than serve traffic with
-# unbacked identity.
 _LOOKUP_INITIAL_SYNC_TIMEOUT_S = 60.0
 
-# Default suits prod (root in /var/run/ tmpfs, K8s-standard); env-tunable so
-# local-dev runs without root can point at /tmp.
 _MITM_CONFDIR = os.environ.get(
     "SANDBOX_PROXY_MITM_CONFDIR",
     "/var/run/sandbox-proxy/mitmproxy-confdir",
@@ -109,8 +104,6 @@ def _build_healthz_handler(
 
         def do_GET(self) -> None:
             if self.path == "/healthz":
-                # is_synced() flips false on watch loss, so a reconnecting
-                # informer reports not-ready even after initial sync.
                 healthy = (
                     readiness.ca_ready
                     and lookup.is_synced()
@@ -138,7 +131,6 @@ class _IPv6HTTPServer(HTTPServer):
     address_family = socket.AF_INET6
 
     def server_bind(self) -> None:
-        # Match mitmproxy: an explicit IPv6 host serves IPv6 clients only.
         self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
         super().server_bind()
 
@@ -204,7 +196,6 @@ def _build_mitm_master() -> DumpMaster:
         with_termlog=False,
         with_dumper=False,
     )
-    # DumpMaster registers block_global; gate still requires pod identity.
     master.options.update(block_global=not SANDBOX_PROXY_ALLOW_GLOBAL_CLIENTS)
     return master
 
@@ -336,12 +327,6 @@ def main() -> int:
     SqlEngine.set_app_name(_DB_APP_NAME)
     SqlEngine.init_engine(pool_size=_DB_POOL_SIZE, max_overflow=_DB_MAX_OVERFLOW)
 
-    # Bind healthz before the blocking CA bootstrap and informer sync below, so
-    # the probe endpoint answers from t=0 — reporting 503 (not connection-refused)
-    # until startup finishes. Otherwise a slow startup k8s call leaves the port
-    # unbound and the liveness probe SIGKILLs the pod mid-boot. ca_ready and
-    # is_synced() are false pre-startup, so /healthz stays not-ready until
-    # genuinely ready.
     lookup = build_ip_lookup()
     healthz_server: HTTPServer | None = None
     try:
@@ -373,7 +358,6 @@ def main() -> int:
             [type(r).__name__ for r in resolvers],
         )
         cache_factory = _build_cache_factory()
-        # Only the Firecracker runtime has a relay that signs VM identity.
         signed_identity = (
             SignedIdentityVerifier(
                 signing_keys=CachedNodeSigningKeyLookup(get_shared_cache_backend),
@@ -394,7 +378,6 @@ def main() -> int:
             credential_dispatcher=CredentialInjectionDispatcher(resolvers),
         )
 
-        # DumpMaster binds to the running event loop in its constructor.
         async def _async_main() -> None:
             master: DumpMaster = _build_mitm_master()
             master.addons.add(gate)

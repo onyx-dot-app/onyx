@@ -8,7 +8,6 @@ import type {
 } from "@/lib/connectors/checks/types";
 
 const RUN_ID = "e2e-check-run";
-// The draft a real run would save a typed account as. Nothing stores it.
 export const MOCK_DRAFT_CREDENTIAL_ID = 999_999;
 
 /**

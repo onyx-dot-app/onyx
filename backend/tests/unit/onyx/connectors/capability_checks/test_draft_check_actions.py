@@ -193,7 +193,6 @@ def harness(
     monkeypatch: pytest.MonkeyPatch,
     one_check_at_a_time: None,  # noqa: ARG001
 ) -> _Harness:
-    # One at a time, so the tests can pin the order checks execute in.
     return _Harness(monkeypatch)
 
 
@@ -252,7 +251,6 @@ def test_skipped_required_check_is_stopped_and_its_dependents_do_not_run(
     assert dependent.blocked_by == _LIST
     assert dependent.summary == f"Not run: Run {_LIST} stopped"
     assert harness.runs == [_SIGN_IN, _EXTRA, _FIND]
-    # The stop is the admin's own; the shared cache holds no result for it.
     run = load_draft_run(snapshot.run_id)
     assert run is not None
     key = run.result_cache_keys[_LIST]
@@ -275,7 +273,6 @@ def test_skipped_optional_check_is_skipped_by_user_and_cached(
     run = load_draft_run(snapshot.run_id)
     assert run is not None
     key = run.result_cache_keys[_EXTRA]
-    # The skip is cached for the admin only, apart from the shared results.
     assert get_cached_draft_result(key) is None
     user_skip = get_user_skip(harness.user.id, key)
     assert user_skip is not None and user_skip.skipped_by_user
@@ -304,10 +301,8 @@ def test_check_ids_reruns_only_the_chosen_checks(harness: _Harness) -> None:
     harness.check(_EXTRA).error = None
     snapshot = harness.run(DraftCheckActions(check_ids=[_SIGN_IN]))
 
-    # Re-run ignores the cached pass of the chosen check.
     assert harness.runs == [_SIGN_IN]
     assert _state(snapshot, _SIGN_IN).from_cache is False
-    # A result the cache does not hold is kept from the latest run.
     kept = _state(snapshot, _EXTRA)
     assert kept.state == DraftCheckStateKind.INCOMPLETE
     assert kept.from_cache is True
@@ -321,7 +316,6 @@ def test_run_check_on_a_stopped_check_runs_it_and_its_dependents(
 
     snapshot = harness.run(DraftCheckActions(check_ids=[_LIST]))
 
-    # The dependent's "Not run" was no result of its own, so it runs too.
     assert harness.runs == [_LIST, _READ]
     assert _state(snapshot, _LIST).state == DraftCheckStateKind.PASSED
     assert _state(snapshot, _READ).state == DraftCheckStateKind.PASSED
@@ -370,7 +364,6 @@ def test_stopping_a_required_check_hides_its_pass_from_that_admin_only(
 
     harness.run(DraftCheckActions(skip_check_ids=[_LIST]))
 
-    # The shared pass stays for other forms; creation by this admin runs it.
     assert get_cached_draft_result(key) is not None
     ran, _ = _create(harness, monkeypatch, harness.user.id)
     assert ran == [_LIST]
@@ -399,7 +392,6 @@ def test_an_older_run_keeps_off_a_newer_skip(
     key = run.result_cache_keys[skipped_id]
     assert get_cached_draft_result(key) is None
     assert get_user_skip(harness.user.id, key) is not None
-    # A check the newer run does not skip keeps the older run's result.
     assert get_cached_draft_result(run.result_cache_keys[_SIGN_IN]) is not None
 
 
@@ -443,7 +435,6 @@ def test_run_order_start_now_moves_discovery_ahead_of_validation() -> None:
 
     ordered = [check.check_id for check in run_order(checks, _FIND)]
 
-    # The admin asked for it: it runs after only the checks it needs.
     assert ordered == [_SIGN_IN, _FIND, _LIST]
 
 
@@ -617,7 +608,6 @@ def test_a_skip_makes_a_cached_dependent_not_run(harness: _Harness) -> None:
     assert dependent.not_run_reason == CheckNotRunReason.DEPENDENCY_SKIPPED
     assert dependent.blocked_by == _LIST
     assert dependent.from_cache is False
-    # The shared pass stays for a run that does not skip the dependency.
     run = load_draft_run(snapshot.run_id)
     assert run is not None
     assert get_cached_draft_result(run.result_cache_keys[_READ]) is not None
@@ -648,11 +638,9 @@ def test_an_any_of_dependent_waits_for_every_member_to_settle(
     ]
     harness.run()
 
-    # One member still passes, so the cached pass stays.
     one_skipped = harness.run(DraftCheckActions(skip_check_ids=[_LIST]))
     assert _state(one_skipped, _READ).state == DraftCheckStateKind.PASSED
 
-    # The pending member decides the group once it settles.
     harness.check(_EXTRA).error = ConnectorValidationError("no access")
     started = harness.start(
         DraftCheckActions(check_ids=[_EXTRA], skip_check_ids=[_LIST])

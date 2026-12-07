@@ -35,7 +35,6 @@ export default function OlderMessagesLoader({
   const isLoading = useIsLoadingOlderMessages();
   const dynamicConversations = useContext(DynamicConversationsContext);
 
-  // Runs again after each page: a loader still in range loads the next.
   useEffect(() => {
     const loader = loaderRef.current;
     if (!loader || isLoading) return;

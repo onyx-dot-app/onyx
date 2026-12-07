@@ -101,7 +101,6 @@ def _to_mcp_dict(result: SearchResult) -> dict[str, Any]:
         "source_type": result.source_type,
         "content": result.content,
         "updated_at": result.updated_at,
-        # Omitted when empty to keep results small.
         **({"metadata": result.metadata} if result.metadata else {}),
     }
 
@@ -138,8 +137,6 @@ def _as_tool_result(payload: dict[str, Any]) -> ToolResult:
     return ToolResult(content=pydantic_core.to_json(payload, fallback=str).decode())
 
 
-# Listing the whole inventory duplicates the matching resource and costs tokens
-# on every failed call, so only name the alternatives while that is cheap.
 _MAX_NAMES_IN_ERROR = 10
 
 
@@ -229,7 +226,6 @@ def _resolve_source_types(
                 "Read the `indexed_sources` resource for the current list.",
             )
         )
-    # Membership in the inventory guarantees these parse.
     return [DocumentSource(source) for source in canonical]
 
 
@@ -262,9 +258,6 @@ async def _resolve_filters(
     A value that cannot be honoured raises rather than being dropped: a silently
     widened search is indistinguishable from a correctly scoped one.
     """
-    # _build_index_filters lets explicit document sets *replace* the agent's own
-    # sets rather than narrow them, so honouring both would silently search
-    # outside the agent's knowledge scope.
     if agent is not None and document_set_names is not None:
         raise _FilterError(
             "Pass either `agent` or `document_set_names`, not both. Explicit "
@@ -272,9 +265,6 @@ async def _resolve_filters(
             "narrowing it, so the results would not be scoped to the agent."
         )
 
-    # Resolve the agent before the indexed-sources guard: a bad name deserves
-    # its own actionable error, and an agent can carry attached documents even
-    # when no connector has indexed anything.
     persona_id = await _resolve_agent(agent, access_token) if agent else None
 
     indexed_sources: list[str] = []
@@ -398,24 +388,18 @@ async def search_indexed_documents(
 
     _record_requested_sources(source_types)
 
-    # Normalize empty inputs to None so "not supplied" is explicit at the
-    # boundary. Retrieval adds no clause for an empty list, so letting one
-    # through as a filter would read as a scoped search that is not scoped.
     source_types = source_types or None
     document_set_names = document_set_names or None
     tags = tags or None
     agent = (agent or "").strip() or None
     time_cutoff = (time_cutoff or "").strip() or None
 
-    # Get authenticated user from FastMCP's access token
     access_token = require_access_token()
     outcome = MCPToolCallStatus.ERROR
     result_count: int | None = None
 
     try:
         try:
-            # fromisoformat, not a pydantic datetime: pydantic also reads a
-            # number such as "2026" as a Unix timestamp.
             parsed_cutoff = (
                 datetime.fromisoformat(time_cutoff) if time_cutoff is not None else None
             )

@@ -35,7 +35,6 @@ from tests.external_dependency_unit.connectors.sharepoint.conftest import (
 
 _SPEED = 20.0
 _SCALE = 1 / _SPEED
-# One minute of the limiter and of the server, in real seconds.
 _MINUTE = 60 * _SCALE
 _THREADS = 16
 _RUN_SECONDS = 30.0
@@ -163,8 +162,6 @@ def test_the_learned_rate_settles_under_the_server_limit(
     fast_limiter: str,  # noqa: ARG001
 ) -> None:
     mock = own_mock_sharepoint
-    # 3,000 RU per minute: 150 RU in each 3-second minute. The limiter's
-    # budget starts at 0.2 of 6,250 RU, which is over that limit.
     limit_per_minute = 150
     mock.patch_config(
         {
@@ -187,11 +184,8 @@ def test_the_learned_rate_settles_under_the_server_limit(
     throttled = end["throttled"] - start["throttled"]
     accepted_ru = _accepted_ru(end) - _accepted_ru(start)
     summary = (requests, throttled, accepted_ru)
-    # Few 429 answers once the rate has settled. The learned rate probes
-    # above the limit now and then; a run measured about 4.5 %.
     assert requests > 0, summary
     assert throttled / requests < 0.1, summary
-    # The rate stays under the limit, and does not starve.
     settled_minutes = _SETTLED_SECONDS / _MINUTE
     assert accepted_ru <= limit_per_minute * settled_minutes * 1.05, summary
     assert accepted_ru >= limit_per_minute * settled_minutes * 0.4, summary
@@ -202,7 +196,6 @@ def test_a_connector_with_a_value_stays_under_it(
     fast_limiter: str,  # noqa: ARG001
 ) -> None:
     mock = own_mock_sharepoint
-    # The server allows far more than the admin's value.
     value = 200
     mock.patch_config(
         {
@@ -228,5 +221,4 @@ def test_a_connector_with_a_value_stays_under_it(
     summary = (throttled, accepted_ru, value * settled_minutes)
     assert throttled == 0, summary
     assert accepted_ru <= value * settled_minutes * 1.05, summary
-    # The value applies from the start: the connector uses most of it.
     assert accepted_ru >= value * settled_minutes * 0.7, summary

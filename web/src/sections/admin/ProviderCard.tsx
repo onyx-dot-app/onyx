@@ -116,9 +116,6 @@ export default function ProviderCard({
   const t = useTranslations("admin.shared");
   const resolvedSelectedLabel =
     selectedLabel ?? t("providerCard.currentDefault.label");
-  // A name to select the card by — one that says which provider it is rather
-  // than what it looks like. Not an accessibility fix: the card is a roleless
-  // div with an onClick, so a label alone leaves it pointer-only.
   const label = ariaLabel ?? title;
   const isDisconnected = status === "disconnected";
   const isConnected = status === "connected";
@@ -134,8 +131,6 @@ export default function ProviderCard({
         padding={2}
         rounding={4}
         aria-label={label}
-        // A connected card without its select or deselect action configures
-        // the provider, as its edit button does.
         onClick={
           isDisconnected
             ? (onReconnect ?? onConnect)

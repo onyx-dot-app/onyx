@@ -57,8 +57,6 @@ export default function CustomizeIntegrationsPage() {
     item.name.toLocaleLowerCase(locale).includes(search)
   );
 
-  // An integration and the add form are subpages; the installed ones are in
-  // the sidebar, so the page itself is the catalog.
   if (Number.isInteger(selected) && selected > 0)
     return <CustomizeIntegrationPage key={selected} integrationId={selected} />;
   if (openAdd) return <AddIntegrationPage />;
@@ -102,7 +100,6 @@ export default function CustomizeIntegrationsPage() {
             .map((integration) => ({
               ...card(integration),
               description: description(integration),
-              // One that needs a sign-in opens its page to connect.
               add: {
                 label: catalogCopy("add", { name: integration.name }),
                 disabled: change.busy,
@@ -170,7 +167,6 @@ export default function CustomizeIntegrationsPage() {
   }
 }
 
-// Organization-wide and shared integrations are both "Shared with you".
 const CATALOG_GROUPS = ["shared", "mine", "onyx"] as const;
 
 function catalogGroup(integration: MemberIntegration): "shared" | "mine" {

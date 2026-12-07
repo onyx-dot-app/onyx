@@ -11,8 +11,6 @@ EXPECTED_QUOTE = (
 )
 
 
-# NOTE(rkuo): we will probably need to adjust this test to point at our own test site
-# to avoid depending on a third party site
 @pytest.fixture
 def quotes_to_scroll_web_connector(request: pytest.FixtureRequest) -> WebConnector:
     scroll_before_scraping = request.param

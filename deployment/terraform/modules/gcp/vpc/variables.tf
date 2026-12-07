@@ -32,9 +32,6 @@ variable "region" {
   }
 }
 
-# Primary range for the nodes. GKE pods and services draw from the two
-# secondary ranges below, so this only has to cover node IPs and internal
-# load balancers.
 variable "subnet_cidr" {
   type        = string
   description = "Primary IPv4 range of the subnet, used for node IPs"
@@ -46,8 +43,6 @@ variable "subnet_cidr" {
   }
 }
 
-# A /14 gives GKE room for about 1000 nodes at the default 110 pods per node,
-# each node taking a /24 from this range.
 variable "pods_cidr" {
   type        = string
   description = "Secondary range for GKE pod IPs"

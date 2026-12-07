@@ -128,7 +128,6 @@ class _AppRegistrationCheck(_PermSyncCheck):
     def __init__(self, capability: CredentialCapability) -> None:
         super().__init__(
             capability=capability,
-            # One id for both capabilities, so the runner runs it once.
             check_id=APP_REGISTRATION_CHECK_ID,
             display_name="The account is an app registration",
             remediation=(
@@ -299,8 +298,6 @@ class _GraphUsersCheck(_PermSyncCheck):
             lambda: gateway.list_users(page_size=_PROBE_PAGE_SIZE).items,
             "The app cannot list Entra users.",
         )
-        # An app without User.Read.All sees users with no address, and every
-        # user then maps to nobody. A disabled user has no address either way.
         enabled: list[EntraUser] = [
             user for user in users if user.account_enabled is not False
         ]

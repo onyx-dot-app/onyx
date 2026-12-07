@@ -82,7 +82,6 @@ LA = "America/Los_Angeles"
             ["RRULE:FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=29;BYHOUR=0;BYMINUTE=0"],
         ),
         ("15 * * 6 1", ["RRULE:FREQ=HOURLY;BYMONTH=6;BYDAY=MO;BYMINUTE=15"]),
-        # Cron fires when either day matches, so each day gets a line.
         (
             "0 0 1,15 * 1",
             [
@@ -102,7 +101,6 @@ def test_cron_converts_to_a_rule_with_the_same_fires_and_back(
     after = datetime(2026, 5, 25, 8, 59, 30, tzinfo=UTC)
     cron_fires = croniter(cron, after)
     expected = [cron_fires.get_next(datetime) for _ in range(200)]
-    # Evaluation looks ten years ahead.
     window_end = after + timedelta(days=3653)
     assert next_fires(rule, "UTC", after, 200) == [
         fire for fire in expected if fire <= window_end
@@ -114,7 +112,6 @@ def test_cron_converts_to_a_rule_with_the_same_fires_and_back(
     [
         ("0 9 * * MON-FRI", "0 9 * * 1-5"),
         ("0-59/20 * * * *", "*/20 * * * *"),
-        # A step reads well only for three or more values.
         ("0-59/30 * * * *", "0,30 * * * *"),
         ("0 9 * 1,12 *", "0 9 * 1,12 *"),
     ],
@@ -187,7 +184,6 @@ def test_an_interval_starts_one_interval_after_the_save_in_the_task_timezone() -
     rule = compile_to_rrule(IntervalPayload(unit="hours", every=2), LA, saved)
 
     assert rule.splitlines()[0] == "DTSTART:20260305T040000"
-    # The offset window does not make the save time a fire.
     task_id = uuid4()
     offset = timedelta(seconds=offset_seconds(task_id))
     assert compute_next_dispatch_at(rule, LA, saved, task_id) == (
@@ -236,7 +232,6 @@ def test_a_local_time_stays_the_same_across_a_daylight_saving_change() -> None:
         datetime(2026, 3, 5, tzinfo=UTC),
     )
 
-    # Clocks in Los Angeles move forward on 2026-03-08.
     assert next_fires(rule, LA, datetime(2026, 3, 6, tzinfo=UTC), 4) == [
         datetime(2026, 3, 6, 17, 0, tzinfo=UTC),
         datetime(2026, 3, 7, 17, 0, tzinfo=UTC),
@@ -247,13 +242,10 @@ def test_a_local_time_stays_the_same_across_a_daylight_saving_change() -> None:
 
 def test_fires_move_forward_through_a_repeated_hour() -> None:
     rule = cron_to_rrule("*/30 * * * *", START)
-    # Clocks in Los Angeles move back at 09:00 UTC on 2026-11-01.
     after = datetime(2026, 11, 1, 8, 10, tzinfo=UTC)
 
     fires = next_fires(rule, LA, after, 6)
 
-    # 01:00 and 01:30 PST (09:00 and 09:30 UTC) repeat local times that
-    # already fired, so they do not fire.
     assert fires == [
         datetime(2026, 11, 1, 8, 30, tzinfo=UTC),
         datetime(2026, 11, 1, 10, 0, tzinfo=UTC),
@@ -298,8 +290,6 @@ def test_a_rule_with_an_old_start_gives_the_same_fires(
     after = datetime(2026, 3, 5, 12, 34, 56)
     reference = rule
     if step is not None:
-        # The reference starts on the same grid just before ``after``, so
-        # dateutil does not step through each period since 2000.
         start = parse_rrule(rule).dtstart
         moved = start + step * ((after - start) // step - 1)
         reference = f"DTSTART:{moved:%Y%m%dT%H%M%S}\n" + rule.split("\n", 1)[1]
@@ -394,7 +384,6 @@ def test_a_timezone_must_be_an_iana_name() -> None:
     ],
 )
 def test_each_rule_part_has_a_description(rule_line: str, description: str) -> None:
-    # 2026-01-05 is a Monday.
     assert describe_rrule(f"DTSTART:20260105T093000\nRRULE:{rule_line}", "UTC") == (
         description
     )
@@ -477,26 +466,22 @@ def test_the_next_dispatch_is_always_after_now(cron: str) -> None:
             assert nxt is not None and nxt > after
 
 
-# offset_seconds(UUID(int=180)) == 180 with the default 300 s window.
 _OFFSET_180 = UUID(int=180)
 
 
 @pytest.mark.parametrize(
     ("cron", "handled", "expected"),
     [
-        # A row saved without an offset fired at its fire time.
         (
             "0 9 * * *",
             datetime(2026, 5, 25, 9, 0, tzinfo=UTC),
             datetime(2026, 5, 26, 9, 3, tzinfo=UTC),
         ),
-        # A row saved with another offset (the window changed).
         (
             "0 9 * * *",
             datetime(2026, 5, 25, 9, 0, 40, tzinfo=UTC),
             datetime(2026, 5, 26, 9, 3, tzinfo=UTC),
         ),
-        # A row saved with this offset.
         (
             "0 9 * * *",
             datetime(2026, 5, 25, 9, 3, tzinfo=UTC),
@@ -524,10 +509,7 @@ def test_a_handled_fire_does_not_fire_again(
 @pytest.mark.parametrize(
     "cron",
     [
-        # croniter reads a W day as the plain day.
         "0 9 1W * *",
-        # croniter combines a day of the month and an ordinal weekday in a
-        # way that no rule gives.
         "0 9 L 2 L5",
         "0 9 1-7 * 1#1",
     ],
@@ -566,7 +548,6 @@ def test_count_is_stored_as_the_until_of_its_last_fire() -> None:
 
 
 def test_a_count_on_an_interval_counts_elapsed_time() -> None:
-    # Clocks in New York move forward on 2026-03-08 at 02:00.
     rule = "DTSTART:20260308T010000\nRRULE:FREQ=HOURLY;COUNT=3"
 
     stored = validate_rrule(rule, "America/New_York", datetime(2026, 3, 8, tzinfo=UTC))
@@ -576,7 +557,6 @@ def test_a_count_on_an_interval_counts_elapsed_time() -> None:
 
 def test_a_rule_with_no_fire_in_the_window_has_no_future_fire() -> None:
     now = datetime(2026, 3, 5, tzinfo=UTC)
-    # Monday, 29 February: the next one is in 2044.
     rule = "DTSTART:20260101T090000\nRRULE:FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=29;BYDAY=MO"
 
     assert next_fires(rule, "UTC", now, 1) == []
@@ -614,8 +594,6 @@ def test_a_rare_rule_finds_its_next_fire_in_the_window(
     ],
 )
 def test_a_rule_that_never_fires_evaluates_fast(rule_line: str) -> None:
-    # Starts on a Wednesday, so the weekly Tuesday rule with INTERVAL=7 never
-    # fires.
     rule = f"DTSTART:20000105T080000\nRRULE:{rule_line}"
 
     with patch.object(
@@ -623,8 +601,6 @@ def test_a_rule_that_never_fires_evaluates_fast(rule_line: str) -> None:
     ) as dateutil_rule:
         assert next_fires(rule, "UTC", datetime(2026, 3, 5, tzinfo=UTC), 3) == []
 
-    # Only the parse check builds a dateutil rule; no day of the window
-    # matches, so evaluation never steps through dateutil.
     assert dateutil_rule.call_count == 1
 
 
@@ -656,7 +632,6 @@ def _random_rule(rng: random.Random, after: datetime) -> str:
     if rng.random() < 0.5:
         minutes = sorted(rng.sample(range(60), rng.randint(1, 3)))
         parts.append("BYMINUTE=" + ",".join(map(str, minutes)))
-    # Near ``after``, so the dateutil reference does not step for long.
     start = after - timedelta(minutes=rng.randint(0, 60 * 24 * 3))
     return f"DTSTART:{start:%Y%m%dT%H%M00}\nRRULE:" + ";".join(parts)
 
@@ -673,7 +648,6 @@ def test_random_rules_give_the_fires_of_dateutil() -> None:
             continue
         fires = next_fires(rule, "UTC", after.replace(tzinfo=UTC), 10)
         if not fires:
-            # dateutil can step to year 9999 for a rule that never fires.
             continue
         expected = [
             fire.replace(tzinfo=UTC)
@@ -690,7 +664,6 @@ NEW_YORK = "America/New_York"
 
 def test_an_interval_counts_elapsed_time_when_clocks_move_forward() -> None:
     rule = "DTSTART:20260308T000000\nRRULE:FREQ=MINUTELY;INTERVAL=30"
-    # Clocks in New York move forward at 07:00 UTC on 2026-03-08.
     fires = next_fires(rule, NEW_YORK, datetime(2026, 3, 8, 5, 50, tzinfo=UTC), 6)
 
     assert fires == [
@@ -701,8 +674,6 @@ def test_an_interval_counts_elapsed_time_when_clocks_move_forward() -> None:
 
 def test_an_interval_counts_elapsed_time_when_clocks_move_back() -> None:
     rule = "DTSTART:20261101T000000\nRRULE:FREQ=MINUTELY;INTERVAL=30"
-    # Clocks in New York move back at 06:00 UTC on 2026-11-01; 01:00 to 02:00
-    # local time occurs two times.
     fires = next_fires(rule, NEW_YORK, datetime(2026, 11, 1, 4, 50, tzinfo=UTC), 6)
 
     assert fires == [
@@ -724,7 +695,6 @@ def test_an_hour_interval_keeps_its_length_across_a_clock_change() -> None:
 
 def test_a_skipped_local_time_fires_one_time_an_hour_later() -> None:
     rule = "DTSTART:20260301T023000\nRRULE:FREQ=DAILY;BYHOUR=2;BYMINUTE=30"
-    # Clocks in Los Angeles move from 02:00 to 03:00 on 2026-03-08.
     fires = next_fires(rule, LA, datetime(2026, 3, 7, 12, 0, tzinfo=UTC), 3)
 
     assert [fire.astimezone(ZoneInfo(LA)).strftime("%d %H:%M") for fire in fires] == [
@@ -750,7 +720,6 @@ def test_a_count_that_does_not_fit_in_the_window_is_rejected() -> None:
 
 
 def test_a_rule_whose_first_fire_is_after_the_window_names_the_window() -> None:
-    # A fifth Monday in February: the next one is in 2044.
     with pytest.raises(ValueError, match="Onyx looks 10 years ahead"):
         validate_rrule(
             "DTSTART:20260101T090000\nRRULE:FREQ=YEARLY;BYMONTH=2;BYDAY=5MO",
@@ -769,7 +738,6 @@ def test_by_parts_that_never_match_give_the_window_message() -> None:
 @pytest.mark.parametrize(
     ("rule", "timezone", "runs"),
     [
-        # 00:30, 01:00, 01:30 PDT and 01:00 PST; 01:00 occurs two times.
         (
             "DTSTART:20261101T003000\nRRULE:FREQ=MINUTELY;INTERVAL=30;COUNT=4",
             LA,
@@ -802,7 +770,6 @@ def test_an_until_instant_is_described_in_the_task_timezone() -> None:
 
 def test_a_skipped_hour_never_gives_the_same_instant_two_times() -> None:
     rule = "DTSTART:20260301T000000\nRRULE:FREQ=MINUTELY;INTERVAL=30;BYDAY=SU"
-    # Clocks in Los Angeles move from 02:00 to 03:00 on 2026-03-08.
     fires = next_fires(rule, LA, datetime(2026, 3, 8, 9, tzinfo=UTC), 6)
 
     assert [fire.strftime("%H:%M") for fire in fires] == [
@@ -818,13 +785,11 @@ def test_a_skipped_hour_never_gives_the_same_instant_two_times() -> None:
 @pytest.mark.parametrize(
     ("payload", "saved", "first"),
     [
-        # Clocks in Los Angeles move back at 09:00 UTC on 2026-11-01.
         (
             IntervalPayload(unit="hours", every=5),
             datetime(2026, 11, 1, 7, tzinfo=UTC),
             datetime(2026, 11, 1, 12, tzinfo=UTC),
         ),
-        # The first fire, 01:25 PST, is a local time that occurs two times.
         (
             IntervalPayload(unit="minutes", every=45),
             datetime(2026, 11, 1, 8, 40, tzinfo=UTC),
@@ -851,8 +816,6 @@ def test_fires_moved_by_a_short_clock_change_stay_in_time_order(
     after: datetime, count: int
 ) -> None:
     rule = cron_to_rrule("0,20,40 2 * * *", START)
-    # Lord Howe clocks move from 02:00 to 02:30 on 2026-10-04 (15:30 UTC):
-    # 02:00 and 02:20 move to 02:30 and 02:50, after 02:40.
     fires = next_fires(rule, "Australia/Lord_Howe", after, count)
 
     assert (
@@ -867,8 +830,6 @@ def test_fires_moved_by_a_short_clock_change_stay_in_time_order(
 
 def test_a_save_does_not_dispatch_a_fire_at_or_before_the_save() -> None:
     saved = datetime(2026, 11, 1, 8, 40, tzinfo=UTC)
-    # The first fire, 01:25 PST, occurs two times, so DTSTART moves back on
-    # the grid to a fire at the save time.
     rule = compile_to_rrule(IntervalPayload(unit="minutes", every=45), LA, saved)
 
     with patch.object(schedule, "SCHEDULED_TASK_FIRE_WINDOW_SECONDS", 300):
@@ -888,8 +849,6 @@ def test_a_save_does_not_dispatch_a_fire_at_or_before_the_save() -> None:
 def test_a_save_after_a_skipped_time_keeps_its_moved_fire(
     payload: EditorPayload,
 ) -> None:
-    # Clocks in Los Angeles move from 02:00 to 03:00 on 2026-03-08 (10:00
-    # UTC); 02:30 fires at 03:30 (10:30 UTC), after a save at 03:05.
     saved = datetime(2026, 3, 8, 10, 5, tzinfo=UTC)
 
     rule = compile_to_rrule(payload, LA, saved)
@@ -899,8 +858,6 @@ def test_a_save_after_a_skipped_time_keeps_its_moved_fire(
 
 def test_a_changed_offset_keeps_the_fires_after_the_handled_one() -> None:
     rule = cron_to_rrule("*/15 2 * * *", START)
-    # Handled at 07:00:40 with an offset of 40 s; the offset is now 180 s.
-    # Clocks in New York move from 02:00 to 03:00 at 07:00 UTC.
     handled = datetime(2026, 3, 8, 7, 0, 40, tzinfo=UTC)
 
     with patch.object(schedule, "SCHEDULED_TASK_FIRE_WINDOW_SECONDS", 300):
@@ -920,7 +877,6 @@ def test_a_dispatch_time_stands_for_its_fire() -> None:
             == dispatch
         )
         assert dispatch_fire(rule, LA, dispatch, _OFFSET_180) == fire
-        # A dispatch saved with another offset still stands for its fire.
         assert (
             dispatch_fire(rule, LA, fire + timedelta(seconds=40), _OFFSET_180) == fire
         )
@@ -934,7 +890,6 @@ def test_a_minute_rule_steps_from_the_search_floor() -> None:
     ) as dateutil_rule:
         next_fires(rule, "UTC", datetime(2026, 5, 25, 23, 58, tzinfo=UTC), 1)
 
-    # The evaluation starts at the grid point of the floor, not at midnight.
     assert dateutil_rule.call_args_list[-1].args[1] == datetime(2026, 5, 25, 23, 58)
 
 
@@ -986,7 +941,6 @@ def test_a_weekday_field_with_only_ordinal_days_keeps_its_days() -> None:
 
 def test_a_skipped_daily_time_fires_when_after_is_in_the_skipped_hour() -> None:
     rule = "DTSTART:20260301T023000\nRRULE:FREQ=DAILY;BYHOUR=2;BYMINUTE=30"
-    # Clocks in Los Angeles move from 02:00 to 03:00 on 2026-03-08 (10:00 UTC).
     after = datetime(2026, 3, 8, 10, 5, tzinfo=UTC)
 
     assert next_fires(rule, LA, after, 1) == [datetime(2026, 3, 8, 10, 30, tzinfo=UTC)]
@@ -1003,7 +957,6 @@ def test_each_fire_in_a_skipped_hour_still_fires_after_an_earlier_one(
     after: datetime,
 ) -> None:
     rule = cron_to_rrule("*/15 2 * * *", START)
-    # Clocks in New York move from 02:00 to 03:00 on 2026-03-08 (07:00 UTC).
     fires = next_fires(rule, "America/New_York", after, 3)
 
     assert fires == [
@@ -1082,7 +1035,6 @@ NOW = datetime(2026, 12, 2, 22, 0, tzinfo=UTC)
 
 
 def test_a_cron_schedule_that_is_not_recurring_runs_once_at_the_next_match() -> None:
-    # 14:30 on Dec 2 in Los Angeles is 22:30 UTC, after NOW (14:00 local).
     rule = cron_schedule_rrule("30 14 * * *", False, LA, NOW)
 
     assert rule == "DTSTART:20261202T143000\nRRULE:FREQ=DAILY;COUNT=1"
@@ -1130,7 +1082,6 @@ def test_a_rule_with_no_dtstart_starts_now_in_the_given_timezone() -> None:
     )
 
     assert timezone == "Asia/Tokyo"
-    # NOW is 07:00 on Dec 3 in Tokyo.
     assert rule == "DTSTART:20261203T070000\nRRULE:FREQ=DAILY;BYHOUR=9;BYMINUTE=0"
 
 
@@ -1152,14 +1103,12 @@ def test_a_utc_dtstart_keeps_its_seconds() -> None:
 
 
 def test_a_utc_dtstart_in_the_second_repeated_hour_is_rejected() -> None:
-    # 09:30Z on Nov 1 2026 is the second 01:30 in Los Angeles.
     with pytest.raises(ValueError, match="second instance"):
         calendar_schedule_rrule(
             "DTSTART:20261101T093000Z\nRRULE:FREQ=DAILY;COUNT=1",
             LA,
             datetime(2026, 11, 1, 6, 0, tzinfo=UTC),
         )
-    # 08:30Z is the first 01:30 and keeps its instant.
     rule, _ = calendar_schedule_rrule(
         "DTSTART:20261101T083000Z\nRRULE:FREQ=DAILY;COUNT=1",
         LA,
@@ -1197,5 +1146,4 @@ def test_an_unknown_timezone_is_a_value_error_for_each_schedule_input() -> None:
     ):
         with pytest.raises(ValueError, match="IANA name") as error:
             convert()
-        # The error names the time zone, not the cron.
         assert "Cron expression" not in str(error.value)

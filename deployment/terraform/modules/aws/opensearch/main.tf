@@ -1,4 +1,3 @@
-# OpenSearch domain security group
 resource "aws_security_group" "opensearch_sg" {
   count       = length(var.security_group_ids) > 0 ? 0 : 1
   name        = "${var.name}-sg"
@@ -21,23 +20,18 @@ resource "aws_security_group" "opensearch_sg" {
   }
 }
 
-# Service-linked role for OpenSearch (required for VPC deployment)
-# This may already exist in your account - if so, import it or set create_service_linked_role = false
 resource "aws_iam_service_linked_role" "opensearch" {
   count            = var.create_service_linked_role ? 1 : 0
   aws_service_name = "opensearchservice.amazonaws.com"
 }
 
-# IAM policy for OpenSearch access
 data "aws_caller_identity" "current" {}
 data "aws_region" "current" {}
 
-# KMS key lookup for encryption at rest
 data "aws_kms_key" "opensearch" {
   key_id = "alias/aws/es"
 }
 
-# Access policy - allows all principals within the VPC (secured by VPC + security groups)
 data "aws_iam_policy_document" "opensearch_access" {
   statement {
     effect = "Allow"
@@ -55,7 +49,6 @@ data "aws_iam_policy_document" "opensearch_access" {
   }
 }
 
-# OpenSearch domain
 resource "aws_opensearch_domain" "main" {
   domain_name    = var.name
   engine_version = "OpenSearch_${var.engine_version}"
@@ -179,15 +172,7 @@ resource "aws_opensearch_domain" "main" {
 
   lifecycle {
     ignore_changes = [
-      # The master password is managed out-of-band (ESO / the app secret). AWS
-      # re-validates it on ANY domain update (even a tag change) and always shows it
-      # as a diff since it can't be read back — so Terraform re-sending it turns an
-      # unrelated tag update into a hard failure whenever the stored value doesn't
-      # meet OpenSearch's current complexity rules. Ignore it here; it's set on
-      # create and rotated externally thereafter.
       advanced_security_options[0].master_user_options[0].master_user_password,
-      # On OpenSearch 3.7 AWS returns override_main_response_version but rejects it
-      # as an input, so a diff on it fails the whole domain update.
       advanced_options["override_main_response_version"],
     ]
     precondition {
@@ -201,7 +186,6 @@ resource "aws_opensearch_domain" "main" {
   }
 }
 
-# CloudWatch log group for OpenSearch
 locals {
   log_group_name = var.log_group_name != null ? var.log_group_name : "/aws/OpenSearchService/domains/${var.name}/search-logs"
 }
@@ -213,7 +197,6 @@ resource "aws_cloudwatch_log_group" "opensearch" {
   tags              = var.tags
 }
 
-# CloudWatch log resource policy for OpenSearch
 data "aws_iam_policy_document" "opensearch_log_policy" {
   count = var.enable_logging ? 1 : 0
 
@@ -240,11 +223,6 @@ resource "aws_cloudwatch_log_resource_policy" "opensearch" {
   policy_document = data.aws_iam_policy_document.opensearch_log_policy[0].json
 }
 
-# ----------------------------------------------------------------------------
-# CloudWatch alarms (AWS/ES). Route to alarm_actions (SNS -> PagerDuty). These
-# cover the managed-domain clusters; clusters that run OpenSearch as an in-cluster
-# pod get their disk/pod failure modes from the kube-level PrometheusRules instead.
-# ----------------------------------------------------------------------------
 
 locals {
   os_dimensions = {
@@ -253,8 +231,6 @@ locals {
   }
 }
 
-# Red = one or more primary shards unallocated -> data unavailable. (Yellow is
-# structural on single-node domains and is intentionally NOT alarmed.)
 resource "aws_cloudwatch_metric_alarm" "cluster_status_red" {
   alarm_name          = "${var.name}-cluster-status-red"
   alarm_description   = "OpenSearch ${var.name} cluster status RED — data unavailable"
@@ -273,8 +249,6 @@ resource "aws_cloudwatch_metric_alarm" "cluster_status_red" {
   tags          = var.tags
 }
 
-# Writes blocked = the flood-stage / disk-full state that surfaces as
-# "IndexWriter is closed" and stalls indexing. Highest-value OpenSearch alarm.
 resource "aws_cloudwatch_metric_alarm" "cluster_index_writes_blocked" {
   alarm_name          = "${var.name}-index-writes-blocked"
   alarm_description   = "OpenSearch ${var.name} is blocking index writes (flood-stage / disk)"
@@ -293,8 +267,6 @@ resource "aws_cloudwatch_metric_alarm" "cluster_index_writes_blocked" {
   tags          = var.tags
 }
 
-# FreeStorageSpace is reported in MB (per node); Minimum catches the fullest node,
-# which is what trips the flood-stage write block above.
 resource "aws_cloudwatch_metric_alarm" "free_storage" {
   alarm_name          = "${var.name}-free-storage"
   alarm_description   = "OpenSearch ${var.name} free storage low"
@@ -313,7 +285,6 @@ resource "aws_cloudwatch_metric_alarm" "free_storage" {
   tags          = var.tags
 }
 
-# Sustained JVM heap pressure -> GC thrash / node instability.
 resource "aws_cloudwatch_metric_alarm" "jvm_memory_pressure" {
   alarm_name          = "${var.name}-jvm-memory-pressure"
   alarm_description   = "OpenSearch ${var.name} JVM memory pressure high"
@@ -332,7 +303,6 @@ resource "aws_cloudwatch_metric_alarm" "jvm_memory_pressure" {
   tags          = var.tags
 }
 
-# Fewer reachable nodes than provisioned = a node dropped out of the cluster.
 resource "aws_cloudwatch_metric_alarm" "nodes" {
   alarm_name          = "${var.name}-nodes-low"
   alarm_description   = "OpenSearch ${var.name} has fewer nodes than expected"

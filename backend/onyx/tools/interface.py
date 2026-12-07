@@ -47,8 +47,6 @@ if TYPE_CHECKING:
 
 logger = setup_logger()
 
-# Starts the model-facing text of a failure the tool did not raise itself.
-# The rest is the raw exception, which can hold SQL or connection details.
 UNEXPECTED_FAILURE_PREFIX = "Tool failed with error: "
 
 CITATIONS_PER_TOOL_CALL = 100
@@ -188,7 +186,6 @@ def _invoke_tool[T: ToolOutcome](
 
 @cache
 def _tool_kind_classes() -> tuple[tuple[type["Tool"], ToolKind], ...]:
-    # Local imports break the Tool / implementation inheritance cycle.
     from onyx.tools.tool_implementations.api_app.rest_tool import RestTool
     from onyx.tools.tool_implementations.code_mode.code_mode_tool import (
         CodeModeTool,
@@ -241,29 +238,17 @@ class Tool(abc.ABC):
     """An application tool with context, tracing, and an SDK binding."""
 
     result_from_children: ToolResultFromChildren | None = None
-    # Continues a call that returned NestedInputWait; see AgentTool.
     resume_with_input: ToolResumeWithInput | None = None
-    # Continues calls whose open requests have answers; see AgentTool.
     continue_open_input: ToolContinueOpenInput | None = None
     # Set by tools that must not run twice: the saved result of a call that
     # stopped before it finished. See AgentTool.
     interrupted_result: ToolResult | None = None
     merge_list_argument: str | None = None
     merge_list_limit: int | None = None
-    # SEQUENTIAL tools of one group take turns, as calls of one tool do.
     sequence_group: str | None = None
-    # Set on tools whose calls can wait for the user's approval: an integration
-    # action that its policy asks for, or a built-in tool's gated action. See
-    # onyx/chat/tool_approvals.py and approval_details.
     approval: ToolApprovalScope | None = None
-    # Set on the tool of an integration action; a preference names it.
     integration_action: IntegrationActionRef | None = None
-    # The tool's slot in the order that the model reads the tools
-    # (onyx/tools/ordering.py). Every concrete tool class sets it.
     rank: ClassVar[ToolRank]
-    # True for tools that call out to a service the tenant added: each run
-    # counts toward the playground's action call limit
-    # (onyx/tools/action_call_limit.py).
     counts_as_action_call: ClassVar[bool] = False
 
     @property
@@ -472,8 +457,6 @@ def tool_definition_from_arguments(
     such as a mapping, is an error too, because strict mode requires every
     object to be closed."""
     schema = arguments.model_json_schema()
-    # Titles repeat the names, and a model's docstring is for developers;
-    # leave both out of the arguments model and its nested models.
     for model_schema in (schema, *schema.get("$defs", {}).values()):
         model_schema.pop("title", None)
         model_schema.pop("description", None)

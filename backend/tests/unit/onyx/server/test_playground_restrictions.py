@@ -64,7 +64,6 @@ def _client(
     def remove() -> dict[str, str]:
         return {"ok": "remove"}
 
-    # This route has its own feature, so the router's does not apply to it.
     @router.post(
         "/own-feature", dependencies=[Depends(restrict_in_playground(ROUTE_FEATURE))]
     )
@@ -185,11 +184,6 @@ def test_restriction_runs_inline_not_in_the_threadpool() -> None:
 def test_every_feature_is_restricted_today() -> None:
     """The ticket restricts the whole list. Allowing one is a deliberate edit here."""
     assert playground.PLAYGROUND_RESTRICTIONS == frozenset(PlaygroundRestrictedFeature)
-
-
-# ---------------------------------------------------------------------------
-# The production routers and the feature each one declares.
-# ---------------------------------------------------------------------------
 
 
 def _router_features(router: APIRouter) -> list[PlaygroundRestrictedFeature]:

@@ -46,16 +46,10 @@ class ConnectorInfo(BaseModel):
 
 _UNKNOWN_CONNECTOR = ConnectorInfo(source="unknown", name="unknown")
 
-# (tenant_id, cc_pair_id) → ConnectorInfo (populated on first encounter).
-# Keyed by tenant to avoid cross-tenant cache poisoning in multi-tenant
-# deployments where different tenants can share the same cc_pair_id value.
 _connector_cache: dict[tuple[str, int], ConnectorInfo] = {}
 
-# Lock protecting _connector_cache — multiple thread-pool workers may
-# resolve connectors concurrently.
 _connector_cache_lock = threading.Lock()
 
-# Only enrich these task types with per-connector labels
 _INDEXING_TASK_NAMES: frozenset[str] = frozenset(
     {
         OnyxCeleryTask.CONNECTOR_DOC_FETCHING_TASK,
@@ -63,7 +57,6 @@ _INDEXING_TASK_NAMES: frozenset[str] = frozenset(
     }
 )
 
-# connector_name is intentionally excluded — see module docstring.
 INDEXING_TASK_STARTED = Counter(
     "onyx_indexing_task_started_total",
     "Indexing tasks started per connector",
@@ -89,11 +82,8 @@ INDEXING_TASK_DURATION = Histogram(
     buckets=[1, 5, 15, 30, 60, 120, 300, 600, 1800, 3600],
 )
 
-# task_id → monotonic start time (for indexing tasks only)
 _indexing_start_times: dict[str, float] = {}
 
-# Lock protecting _indexing_start_times — prerun, postrun, and eviction may
-# run concurrently on thread-pool workers.
 _indexing_start_times_lock = threading.Lock()
 
 

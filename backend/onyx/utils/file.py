@@ -11,9 +11,6 @@ from onyx.utils.logger import setup_logger
 logger = setup_logger()
 
 
-# Caps an uploaded image's raster at about 67 MB RGBA. A small, highly
-# compressed file can declare a much larger raster than its byte size suggests,
-# so uploads check the header size against this before they decode.
 MAX_UPLOAD_IMAGE_PIXELS = 4096 * 4096
 
 
@@ -36,7 +33,6 @@ def sniff_mime_type(header: bytes, allowed_mime_types: frozenset[str]) -> str | 
     try:
         matches = puremagic.magic_string(header)
     except (puremagic.PureError, ValueError):
-        # PureError: nothing matched. ValueError: the body is empty.
         return None
     mime_type: str | None = matches[0].mime_type if matches else None
     if mime_type not in allowed_mime_types:

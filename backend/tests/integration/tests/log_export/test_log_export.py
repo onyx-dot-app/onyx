@@ -11,8 +11,6 @@ from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.test_models import DATestUser
 
-# Comfortably above the server-side 90s collection deadline, which bounds how
-# long an export can stay in ``collecting`` when a worker never reports.
 ASYNC_EXPORT_READY_TIMEOUT_SECONDS = 120
 
 
@@ -22,7 +20,6 @@ ASYNC_EXPORT_READY_TIMEOUT_SECONDS = 120
 )
 class TestLogExport:
     def test_async_export_flow(self, admin_user: DATestUser) -> None:
-        # Start an export.
         response = client.post(
             f"{API_SERVER_URL}/admin/log-export",
             headers=admin_user.headers,
@@ -30,15 +27,12 @@ class TestLogExport:
         assert response.status_code == 200
         export_id = response.json()["export_id"]
 
-        # A second export while one is collecting is rejected.
         conflict = client.post(
             f"{API_SERVER_URL}/admin/log-export",
             headers=admin_user.headers,
         )
         assert conflict.status_code == 429
 
-        # Poll status until ready; bounded by the server-side deadline, so
-        # this terminates even if some worker type never reports.
         poll_deadline = time.monotonic() + ASYNC_EXPORT_READY_TIMEOUT_SECONDS
         while True:
             status = client.get(
@@ -59,7 +53,6 @@ class TestLogExport:
         reported = {receipt["worker_name"] for receipt in body["receipts"]}
         assert "api_server" in reported
 
-        # The downloaded bundle parses and describes itself.
         download = client.get(
             f"{API_SERVER_URL}/admin/log-export/{export_id}/download",
             headers=admin_user.headers,

@@ -178,18 +178,14 @@ export default function AddIntegrationForm({
   const listCrumb = useListCrumb("integrations");
   const refreshIntegrationLists = useRefreshIntegrationLists();
   const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_ACTIONS);
-  // Built-in Apps are added from the Customize catalog too, so a global
-  // action manager can choose the organization from either panel.
   const prefill = start.kind === "prefill" ? start.prefill : null;
   const flow: Flow = start.kind === "prefill" ? "mcp_server" : start.kind;
   const capsT = useTranslations("common.playground.caps");
   const { caps, isLoading: capsLoading } = usePlaygroundCaps();
-  // A link can open a kind the menu greys out at its cap.
   const flowAtCap =
     (flow === "mcp_server" && capReached(caps.mcp_servers)) ||
     (flow === "api" && capReached(caps.custom_apis));
 
-  // A link with a bad URL opens the form with the URL error.
   const badPrefillUrl = prefill !== null && !normalizedUrl(prefill.serverUrl);
   const [step, setStep] = useState<Step>(
     flow === "preset"
@@ -204,7 +200,6 @@ export default function AddIntegrationForm({
   const [readingFile, setReadingFile] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
   const [detectError, setDetectError] = useState<string | null>(null);
-  // The operations of a spec that gave no actions, shown with the error.
   const [skippedAll, setSkippedAll] = useState<string[]>([]);
   const [detection, setDetection] = useState<Detection | null>(null);
   const [signIn, setSignIn] = useState<SignInDraft>(DEFAULT_SIGN_IN);
@@ -212,26 +207,19 @@ export default function AddIntegrationForm({
     prefill?.transport ?? "STREAMABLE_HTTP"
   );
   const [endpoints, setEndpoints] = useState("");
-  // The base URL of a spec with no single server URL.
   const [baseUrl, setBaseUrl] = useState("");
   const [lineErrors, setLineErrors] = useState<EndpointLineError[]>([]);
   const [orgCredentials, setOrgCredentials] = useState<Record<string, string>>(
     {}
   );
-  // Null until the user picks: the prefill decides.
   const [ownerChoice, setOwnerChoice] = useState<boolean | null>(null);
   const forOrganization = ownerChoice ?? prefill?.forOrganization === true;
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [showErrors, setShowErrors] = useState(badPrefillUrl);
   const [busy, setBusy] = useState(false);
-  // Each detection gets a new run; Back and close drop the run in flight.
   const run = useRef<AbortController | null>(null);
-  // Continue with these inputs again returns to the setup step as it was.
-  // Null after a failed check, so Continue checks again.
   const detectedFrom = useRef<DetectionInputs | null>(null);
 
-  // The prefill's server is checked once the caps are known: when the form
-  // opens below the MCP cap, or later if the cap clears while it is open.
   const prefillChecked = useRef(false);
   useEffect(() => {
     if (
@@ -244,7 +232,6 @@ export default function AddIntegrationForm({
       prefillChecked.current = true;
       void probeMcp(prefill.name, prefill.serverUrl);
     }
-    // Only the caps can change: the prefill is where this form starts.
   }, [capsLoading, flowAtCap]);
   useEffect(() => {
     if (start.kind === "preset") pickPreset(start.preset);
@@ -254,7 +241,6 @@ export default function AddIntegrationForm({
       // the setup after this cleanup, and the replay must check again.
       prefillChecked.current = false;
     };
-    // Runs once: the preset is where this form starts.
   }, []);
 
   const shape: Exclude<IntegrationShape, "custom"> =
@@ -303,15 +289,12 @@ export default function AddIntegrationForm({
       );
     } catch (failure) {
       if (controller.signal.aborted) return;
-      // Only admins can check a server. The add still works.
       probe =
         failure instanceof FetchError && failure.status === 403
           ? { kind: "forbidden" }
           : { kind: "unreachable", reason: "connection_failed" };
     }
     if (controller.signal.aborted) return;
-    // A probe with no transport falls back to the default, not to the
-    // transport of the server before Back.
     const found =
       probe.kind !== "unreachable" && probe.kind !== "forbidden"
         ? probe.transport
@@ -341,7 +324,6 @@ export default function AddIntegrationForm({
       detected = await detectApi(apiUrl, file);
     } catch (error) {
       if (controller.signal.aborted) return;
-      // 413: the spec or schema is over the size limit.
       setDetectError(
         isNotThisKind(error) ||
           (error instanceof FetchError && error.status === 413)
@@ -364,13 +346,11 @@ export default function AddIntegrationForm({
       return;
     }
     if (detected.shape === "openapi") setBaseUrl(detected.view.base_url);
-    // A check again of the same REST API keeps the draft.
     const sameRestApi =
       detected.shape === "rest" &&
       detection?.shape === "rest" &&
       detected.baseUrl === detection.baseUrl;
     if (!sameRestApi) setEndpoints("");
-    // Most APIs take a key; the method is ready for a later choice of sign-in.
     enterSetup(
       detected,
       sameRestApi ? signIn : { ...DEFAULT_SIGN_IN, authMethod: "api_key" },
@@ -391,7 +371,6 @@ export default function AddIntegrationForm({
     setDetectError(null);
     if (!name.trim()) return;
     const target = normalizedUrl(url);
-    // A bad URL is not a blank one: never reuse a setup from no URL.
     if (url.trim() && !target) return;
     const last = detectedFrom.current;
     if (last && last.url === target && last.file === file) {
@@ -680,8 +659,6 @@ export default function AddIntegrationForm({
                 : INTEGRATION_SHAPE_ICONS[shape]
             }
             title={name}
-            // The warning below asks to check the URL, so the card shows it;
-            // Back opens it to change.
             description={unreachable ? url : summary(found)}
           />
         </Card>

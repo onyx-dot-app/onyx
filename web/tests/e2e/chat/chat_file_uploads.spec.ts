@@ -310,9 +310,6 @@ test.describe("Chat File Uploads", () => {
       await chat.goto();
       await mockChatEndpoint(page, buildMockStream(SHORT_AI_RESPONSE));
 
-      // Serve our controlled Python source for any chat file fetch so the
-      // preview renders deterministically regardless of the backend-assigned
-      // storage file_id.
       await page.route("**/api/chat/file/**", async (route) => {
         await route.fulfill({
           status: 200,

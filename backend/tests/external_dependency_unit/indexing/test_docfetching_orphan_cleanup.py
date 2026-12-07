@@ -53,10 +53,6 @@ from tests.external_dependency_unit.indexing_helpers import (
     make_cc_pair,
 )
 
-# ---------------------------------------------------------------------------
-# Mock connector that stages a file, yields a doc, then crashes
-# ---------------------------------------------------------------------------
-
 
 class MockCrashingConnector(LoadConnector):
     """LoadConnector that stages one raw file via `raw_file_callback`,
@@ -82,7 +78,6 @@ class MockCrashingConnector(LoadConnector):
         self.payload = payload
         self.doc_id = doc_id
         self.raise_after_first = raise_after_first
-        # Populated when the generator runs. Tests assert on this.
         self.staged_file_id: str | None = None
 
     def load_credentials(
@@ -113,11 +108,6 @@ class MockCrashingConnector(LoadConnector):
             raise RuntimeError("simulated connector crash mid-batch")
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
 def _count_staging_files_for_attempt(attempt_id: int, db_session: Session) -> int:
     db_session.expire_all()
     return (
@@ -128,11 +118,6 @@ def _count_staging_files_for_attempt(attempt_id: int, db_session: Session) -> in
         )
         .count()
     )
-
-
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
 
 
 @pytest.fixture
@@ -176,11 +161,6 @@ def file_cleanup(
                 pass
 
 
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
-
-
 def test_run_one_crashes_after_staging_then_run_two_cleans_up(
     db_session: Session,
     tenant_and_cc_pair_ids: tuple[str, int],
@@ -190,7 +170,6 @@ def test_run_one_crashes_after_staging_then_run_two_cleans_up(
     any `finally` could run. Run 2: start-of-run sweep reaps the orphan."""
     tenant_id, cc_pair_id = tenant_and_cc_pair_ids
 
-    # === Run 1: stage a file, then crash before cleanup can fire ===
     run_1_attempt_id = 1001
     callback_1 = build_raw_file_callback(
         index_attempt_id=run_1_attempt_id,
@@ -204,9 +183,6 @@ def test_run_one_crashes_after_staging_then_run_two_cleans_up(
     )
     connector.set_raw_file_callback(callback_1)
 
-    # Simulate a HARD crash: exhaust the generator without any try/finally
-    # around it — modeling an OOM kill or pod eviction where the attempt-
-    # end cleanup never gets a chance to run.
     with pytest.raises(RuntimeError, match="simulated connector crash"):
         for _ in connector.load_from_state():
             pass
@@ -214,17 +190,12 @@ def test_run_one_crashes_after_staging_then_run_two_cleans_up(
     assert connector.staged_file_id is not None
     file_cleanup.append(connector.staged_file_id)
 
-    # Pre-check: the staged file exists with STAGING origin.
     record = get_filerecord_by_file_id_optional(
         file_id=connector.staged_file_id, db_session=db_session
     )
     assert record is not None
     assert record.file_origin == FileOrigin.INDEXING_STAGING
-    # The JSONB metadata carrying attempt_id is verified implicitly by the
-    # sweep below: if it weren't tagged correctly, the metadata-filtered
-    # query inside `reap_prior_attempt_staged_files` wouldn't match.
 
-    # === Run 2: start-of-run sweep runs before any fetching ===
     run_2_attempt_id = 1002
     reaped = reap_prior_attempt_staged_files(
         current_attempt_id=run_2_attempt_id,
@@ -233,7 +204,6 @@ def test_run_one_crashes_after_staging_then_run_two_cleans_up(
         db_session=db_session,
     )
 
-    # The orphan from run 1 is gone — blob + FileRecord both deleted.
     assert reaped == 1
     assert (
         get_filerecord_by_file_id_optional(
@@ -277,8 +247,6 @@ def test_attempt_end_cleanup_wipes_staged_files(
     assert connector.staged_file_id is not None
     file_cleanup.append(connector.staged_file_id)
 
-    # Simulate the completion-path cleanup (what `check_indexing_completion`
-    # calls once every docprocessing batch has finished).
     cleanup_staged_files_for_attempt(index_attempt_id=attempt_id, db_session=db_session)
 
     assert (
@@ -299,9 +267,6 @@ def test_run_two_sweep_does_not_touch_current_attempts_files(
     retry's own in-flight fetches would get swept out from under it."""
     tenant_id, cc_pair_id = tenant_and_cc_pair_ids
 
-    # Stage a file under the CURRENT attempt id — as if the fetch had
-    # already produced a file before the sweep ran (out of order, but the
-    # filter needs to handle it correctly regardless).
     current_attempt = 3001
     callback = build_raw_file_callback(
         index_attempt_id=current_attempt,
@@ -336,7 +301,6 @@ def test_run_two_sweep_scoped_to_cc_pair(
     tenant_id, cc_pair_id = tenant_and_cc_pair_ids
     other_cc_pair_id = cc_pair_id + 1
 
-    # Orphan under THIS cc_pair (should be swept).
     own_callback = build_raw_file_callback(
         index_attempt_id=4001,
         cc_pair_id=cc_pair_id,
@@ -401,20 +365,12 @@ def test_real_factory_path_with_injected_mock_connector(
     """
     tenant_id, cc_pair_id = tenant_and_cc_pair_ids
 
-    # Register the mock against `DocumentSource.MOCK_CONNECTOR`. The factory's
-    # `_load_connector_class` checks this cache first, so the CONNECTOR_CLASS_MAP
-    # lookup never runs. `monkeypatch.setitem` restores the previous value
-    # (likely absent → KeyError → falls back to the map on next call) after
-    # the test.
     monkeypatch.setitem(
         connector_factory._connector_cache,
         DocumentSource.MOCK_CONNECTOR,
         MockCrashingConnector,
     )
 
-    # Seed the minimum Credential row the factory needs. `credential_json={}`
-    # materializes as a SensitiveValue wrapper once loaded via `expire` +
-    # re-fetch, which is what the factory calls `.get_value` on.
     credential = Credential(
         source=DocumentSource.MOCK_CONNECTOR,
         credential_json={},
@@ -430,7 +386,6 @@ def test_real_factory_path_with_injected_mock_connector(
         tenant_id=tenant_id,
     )
 
-    # Real factory call — resolves the mock via the cache, wires the callback.
     connector = instantiate_connector(
         db_session=db_session,
         source=DocumentSource.MOCK_CONNECTOR,
@@ -442,14 +397,10 @@ def test_real_factory_path_with_injected_mock_connector(
     assert isinstance(connector, MockCrashingConnector)
     assert connector.raw_file_callback is callback
 
-    # Configure the mock after instantiation (the factory called __init__
-    # with empty kwargs, using the defaults).
     connector.payload = b"factory-path payload"
     connector.doc_id = f"doc-{uuid4().hex[:8]}"
     connector.raise_after_first = True
 
-    # Drive the connector, let it crash, then run the completion-path
-    # cleanup directly.
     with pytest.raises(RuntimeError, match="simulated connector crash"):
         for _ in connector.load_from_state():
             pass
@@ -459,8 +410,6 @@ def test_real_factory_path_with_injected_mock_connector(
 
     cleanup_staged_files_for_attempt(index_attempt_id=attempt_id, db_session=db_session)
 
-    # Attempt-end cleanup wiped the staged file, even though the connector
-    # raised after the callback fired.
     assert (
         get_filerecord_by_file_id_optional(
             file_id=connector.staged_file_id, db_session=db_session
@@ -468,7 +417,6 @@ def test_real_factory_path_with_injected_mock_connector(
         is None
     )
 
-    # Clean up the seeded Credential.
     db_session.delete(credential)
     db_session.commit()
 
@@ -499,11 +447,6 @@ def test_run_docfetching_entrypoint_leaves_crash_orphans_for_next_sweep(
     promoting files. Instead, the orphan survives and is picked up by
     the next attempt's start-of-run sweep.
     """
-    # Subclass of the mock connector so we can (a) preset the crash config
-    # at construction time — the factory calls `connector_class(**{})`, so
-    # we don't get to pass args — and (b) peek at the instance afterward.
-    # `_get_connector_runner` keeps the instance internal to the
-    # ConnectorRunner it returns, so we need this side channel.
     doc_id = f"doc-{uuid4().hex[:8]}"
     created_instances: list[MockCrashingConnector] = []
 
@@ -515,15 +458,12 @@ def test_run_docfetching_entrypoint_leaves_crash_orphans_for_next_sweep(
             self.raise_after_first = True
             created_instances.append(self)
 
-    # Register against `DocumentSource.MOCK_CONNECTOR`. `_load_connector_class`
-    # checks this cache first, so our class wins over the normal mapping.
     monkeypatch.setitem(
         connector_factory._connector_cache,
         DocumentSource.MOCK_CONNECTOR,
         _TrackingMock,
     )
 
-    # --- Seed the minimum DB state run_docfetching_entrypoint needs ---
     cc_pair = make_cc_pair(db_session)
     try:
         search_settings = SearchSettings(
@@ -564,8 +504,6 @@ def test_run_docfetching_entrypoint_leaves_crash_orphans_for_next_sweep(
                 connector_credential_pair_id=cc_pair.id,
             )
 
-        # The factory created exactly one connector instance and the real
-        # raw_file_callback flowed into it — confirm a file was staged.
         assert len(created_instances) == 1
         staged_file_id = created_instances[0].staged_file_id
         assert staged_file_id is not None, (
@@ -585,8 +523,6 @@ def test_run_docfetching_entrypoint_leaves_crash_orphans_for_next_sweep(
         )
         assert record.file_origin == FileOrigin.INDEXING_STAGING
 
-        # Now simulate the next attempt starting up — the start-of-run
-        # sweep should reap the orphan from the crashed attempt.
         reaped = reap_prior_attempt_staged_files(
             current_attempt_id=attempt_id + 1,
             cc_pair_id=cc_pair.id,
@@ -602,7 +538,6 @@ def test_run_docfetching_entrypoint_leaves_crash_orphans_for_next_sweep(
         )
 
     finally:
-        # Clean up seeded rows in FK-safe order: attempt → settings → cc_pair.
         db_session.query(IndexAttempt).filter(IndexAttempt.id == attempt_id).delete(
             synchronize_session="fetch"
         )
@@ -630,11 +565,9 @@ def test_attempt_end_cleanup_leaves_promoted_files_alone(
         tenant_id=tenant_id,
     )
 
-    # File 1: staged but not promoted → should be reaped.
     orphan_id = callback(BytesIO(b"orphan"), "application/octet-stream")
     file_cleanup.append(orphan_id)
 
-    # File 2: staged and manually promoted → should survive.
     promoted_id = callback(BytesIO(b"survivor"), "application/octet-stream")
     file_cleanup.append(promoted_id)
     db_session.query(FileRecord).filter(FileRecord.file_id == promoted_id).update(
@@ -653,7 +586,6 @@ def test_attempt_end_cleanup_leaves_promoted_files_alone(
         get_filerecord_by_file_id_optional(file_id=orphan_id, db_session=db_session)
         is None
     )
-    # Promoted file untouched.
     survivor = get_filerecord_by_file_id_optional(
         file_id=promoted_id, db_session=db_session
     )

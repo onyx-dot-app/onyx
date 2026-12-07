@@ -25,8 +25,6 @@ jest.mock("@/lib/scheduledTasks/hooks", () => ({
   revalidateScheduledRunViews: jest.fn().mockResolvedValue(undefined),
 }));
 
-// The runs the fake server holds, newest first. A page ends with a cursor
-// when more runs follow it.
 let serverRuns: ScheduledRunSummary[] = [];
 let pageSize = 50;
 
@@ -98,7 +96,6 @@ it("opens a run's chat and leaves a run without a chat closed", async () => {
   ).toBeInTheDocument();
 
   const rows = screen.getAllByRole("row").slice(1);
-  // A run without a chat is not a click target: no focus, no hover.
   expect(rows[0]).toHaveAttribute("tabindex", "0");
   expect(rows[1]).not.toHaveAttribute("tabindex");
   expect(rows[1]).toHaveAttribute("data-passive");
@@ -210,7 +207,6 @@ it("keeps updating a run that a new run pushes off the first page", async () => 
     summary: "first run",
   });
   serverRuns = [
-    // Unviewed, so Mark all viewed can refresh the history.
     run("two", {
       started_at: at(2),
       summary: "second run",
@@ -228,7 +224,6 @@ it("keeps updating a run that a new run pushes off the first page", async () => 
   await user.click(screen.getByRole("button", { name: "Load more" }));
   await screen.findByText("oldest run");
 
-  // A new run arrives, and the run it pushes off the first page finishes.
   serverRuns = [
     run("three", {
       started_at: at(3),

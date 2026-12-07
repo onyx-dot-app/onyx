@@ -13,8 +13,6 @@ import (
 // ErrUnsupported is returned on systems other than Linux.
 var ErrUnsupported = errors.New("not supported on this system")
 
-// waitDevSize calls read until the size is at least want, at most tries
-// times.
 func waitDevSize(read func() (uint64, error), want uint64, tries int, every time.Duration) (uint64, error) {
 	for i := 1; ; i++ {
 		n, err := read()

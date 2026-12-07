@@ -1,5 +1,3 @@
-# Plans the module against mocked providers, so these run without an Azure
-# subscription or a cluster. Run with `terraform test` from the module directory.
 
 mock_provider "azurerm" {}
 mock_provider "kubernetes" {}
@@ -10,8 +8,6 @@ variables {
   location            = "eastus"
   subnet_id           = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/onyx-rg/providers/Microsoft.Network/virtualNetworks/onyx-vnet/subnets/onyx-aks"
 
-  # The module now refuses a public API server that no range restricts, so every
-  # case below has to say what it wants. This is the ordinary answer.
   api_server_authorized_ip_ranges = ["203.0.113.0/24"]
 }
 
@@ -38,9 +34,6 @@ run "defaults" {
     error_message = "Egress should use the NAT gateway the vnet module puts on the subnet, so it keeps one address."
   }
 
-  # network_policy is Optional+Computed, so a null reads as unknown until apply.
-  # The plugin mode below is set outright, and the rejects_cilium_without_overlay
-  # case covers the constraint that actually matters.
   assert {
     condition     = one(azurerm_kubernetes_cluster.this.network_profile).network_plugin_mode == "overlay"
     error_message = "Overlay keeps pod addresses out of the subnet, so the subnet only has to hold nodes."
@@ -50,8 +43,6 @@ run "defaults" {
 run "the_default_version_is_one_azure_still_builds" {
   command = plan
 
-  # Versions age out of standard support into Long-Term-Support only, and AKS
-  # then refuses to build a cluster on them. 1.33 crossed that line.
   assert {
     condition     = azurerm_kubernetes_cluster.this.kubernetes_version == "1.34"
     error_message = "The default version must be one AKS will still build without an LTS opt-in."
@@ -446,9 +437,6 @@ run "rejects_an_unknown_sandbox_runtime" {
 run "the_cluster_has_an_identity_to_grant_roles_to" {
   command = plan
 
-  # A public IP or subnet held outside the node resource group is only usable
-  # once this identity holds Network Contributor on it. Without an identity
-  # block there is no principal to grant, and the load balancer never attaches.
   assert {
     condition     = one(azurerm_kubernetes_cluster.this.identity).type == "SystemAssigned"
     error_message = "The cluster needs its own identity, or a BYO ingress IP cannot be granted to it."
@@ -458,8 +446,6 @@ run "the_cluster_has_an_identity_to_grant_roles_to" {
 run "upgrade_settings_are_managed_not_left_to_azure" {
   command = plan
 
-  # Azure fills this in itself. Unmanaged, it shows as drift on every plan and
-  # a stray apply changes upgrade behaviour without anyone asking for it.
   assert {
     condition     = one(one(azurerm_kubernetes_cluster.this.default_node_pool).upgrade_settings).max_surge == "10%"
     error_message = "The system pool should declare its surge rather than inherit Azure's."
@@ -522,9 +508,6 @@ run "a_storage_account_federates_the_service_account" {
     error_message = "Azure only exchanges tokens for this audience."
   }
 
-  # Counted, not keyed by id: the ids normally arrive from a storage module in
-  # the same apply and are unknown at plan time. The onyx composition's tests
-  # are what exercise that case, since only there are the ids actually unknown.
   assert {
     condition     = azurerm_role_assignment.workload_storage[0].role_definition_name == "Storage Blob Data Contributor"
     error_message = "The identity should get blob data access on the account, and nothing wider."
@@ -671,7 +654,6 @@ run "rotation_names_are_unique_and_valid_pool_names" {
 run "pools_sharing_a_prefix_still_get_distinct_rotation_names" {
   command = plan
 
-  # Truncating the key alone would give both of these the same rotation name.
   variables {
     node_pools = {
       main    = { vm_size = "Standard_D8ds_v5" }
@@ -704,8 +686,6 @@ run "the_role_assignment_survives_directory_replication_lag" {
 run "a_long_namespace_still_produces_a_valid_credential_name" {
   command = plan
 
-  # Azure caps a federated credential name at 120 characters, and a namespace
-  # and a service account name can each be 63.
   variables {
     storage_account_ids                = ["/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/onyx-rg/providers/Microsoft.Storage/storageAccounts/onyxfilestore"]
     workload_service_account_namespace = "onyx-production-workloads-with-a-deliberately-long-namespace-nm"
@@ -728,7 +708,6 @@ run "a_long_namespace_still_produces_a_valid_credential_name" {
 run "rejects_a_pool_named_after_another_pools_rotation_name" {
   command = plan
 
-  # "mainb28b7a" is the rotation name generated for the "main" pool.
   variables {
     node_pools = {
       main       = { vm_size = "Standard_D8ds_v5" }
@@ -781,8 +760,6 @@ run "a_private_cluster_needs_no_ranges" {
 run "rejects_taints_on_the_system_pool" {
   command = plan
 
-  # AKS accepts no taints on the system pool, and the provider has no argument
-  # to pass them through, so silently dropping them would be worse.
   variables {
     node_pools = {
       main = {

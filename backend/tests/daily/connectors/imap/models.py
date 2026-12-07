@@ -11,7 +11,6 @@ class EmailDoc(BaseModel):
 
     @classmethod
     def from_doc(cls, document: Document) -> "EmailDoc":
-        # Acceptable to perform assertions since this class is only used in tests.
         assert document.title
         assert document.external_access
 

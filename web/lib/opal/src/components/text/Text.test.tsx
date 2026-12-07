@@ -1,7 +1,3 @@
-// Text children are branded (`string | RichStr | RichNodes`), never raw JSX.
-// The `richNodes()` path exists for translated sentences that embed an inline
-// component (next-intl `t.rich`), so what matters is that the nodes render
-// verbatim — handlers intact — while typography still comes from `Text`.
 import { render, screen, userEvent } from "@tests/setup/test-utils";
 import { Text } from "@opal/components";
 import { richNodes } from "@opal/utils";
@@ -37,10 +33,6 @@ describe("Text with RichNodes children", () => {
   });
 });
 
-// `wordWrap` and `textPosition` map their value straight to the utility class,
-// so what is worth pinning is that the mapping happens at all and that nothing
-// is emitted when the caller says nothing. A mistyped value would otherwise
-// reach the DOM as a class that does not exist and fail silently.
 describe("Text wordWrap", () => {
   const LONG_TOKEN = "asdf".repeat(125);
 

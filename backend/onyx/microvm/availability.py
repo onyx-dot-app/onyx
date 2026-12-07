@@ -52,7 +52,6 @@ from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 
-# Below one node report interval (20 s), so tools follow a node within a report.
 SANDBOX_FC_AVAILABILITY_CACHE_SECONDS = 15.0
 
 
@@ -93,12 +92,10 @@ def list_node_statuses(shared_cache: CacheBackend, now: int) -> list[SandboxNode
 
 
 def _serving(node: SandboxNodeStatus) -> bool:
-    # A node that never reported has no info, so it does not serve here.
     return node.live and node.has_template
 
 
 def _accepts_new(node: SandboxNodeStatus) -> bool:
-    # A draining node keeps its VMs but refuses new ones.
     return _serving(node) and not node.draining
 
 
@@ -114,8 +111,6 @@ def nodes_accepting_new_sandboxes(
     return [status for status in statuses if _accepts_new(status)]
 
 
-# Why Firecracker serves no sandbox from the configuration alone; None when
-# nodes decide.
 STATIC_OFF_REASON: SandboxToolsOffReason | None = None
 if not SANDBOX_FIRECRACKER_ENABLED:
     STATIC_OFF_REASON = SandboxToolsOffReason.RUNTIME_WITHOUT_FIRECRACKER

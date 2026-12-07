@@ -14,8 +14,6 @@ from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.test_models import DATestAPIKey, DATestUser
 
-# Representative endpoints that use require_permission(Permission.FULL_ADMIN_PANEL_ACCESS).
-# One per major router file to cover breadth without redundancy.
 ADMIN_ACCESS_ENDPOINTS: list[tuple[str, str]] = [
     ("GET", "/admin/spending-limits"),
     ("GET", "/manage/users/counts"),
@@ -23,11 +21,6 @@ ADMIN_ACCESS_ENDPOINTS: list[tuple[str, str]] = [
     ("GET", "/manage/admin/valid-domains"),
     ("GET", "/manage/users/download"),
 ]
-
-
-# ------------------------------------------------------------------
-# Allowed users: admin only
-# ------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("method,path", ADMIN_ACCESS_ENDPOINTS)
@@ -47,11 +40,6 @@ def test_admin_user_allowed(
     assert resp.status_code < 400, (
         f"Admin should access {method} {path}, got {resp.status_code}"
     )
-
-
-# ------------------------------------------------------------------
-# Denied users: basic, limited service account, bot, ext_perm, anonymous
-# ------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("method,path", ADMIN_ACCESS_ENDPOINTS)

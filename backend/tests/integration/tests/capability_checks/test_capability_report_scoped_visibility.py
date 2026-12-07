@@ -41,7 +41,6 @@ _CONNECTOR_CONFIG: dict[str, Any] = {"channels": ["general"]}
 
 _MOCK_CONFIG: dict[str, Any] = {
     "mock_server_host": "localhost",
-    # A closed local port: instantiation fails fast without leaving the host.
     "mock_server_port": 9,
 }
 
@@ -72,8 +71,6 @@ def _bootstrap_scoped_manager(
         user_performing_action=admin_user,
     )
     assert set_manager_response.status_code == 200
-    # Group edits mark the group as syncing; cc-pair creation refuses to relate
-    # a group mid-sync, so wait again before pairing.
     UserGroupManager.wait_for_sync(
         user_groups_to_check=[managed_group],
         user_performing_action=admin_user,
@@ -119,12 +116,6 @@ def _check_url(credential_id: int) -> str:
 def test_scoped_manager_sees_only_their_groups_pairings(
     admin_user: DATestUser,
 ) -> None:
-    # Precondition.
-    # A scoped manager owning a credential probed against four connectors:
-    # paired in their managed group, paired in a foreign group, paired publicly
-    # (read-visible to everyone, managed by nobody here), and never successfully
-    # paired (failed-creation orphan). Run-unique names keep re-runs against a
-    # shared DB collision-free.
     suffix = uuid4().hex[:8]
     manager, managed_group = _bootstrap_scoped_manager(admin_user, suffix)
     foreign_group = UserGroupManager.create(
@@ -139,15 +130,11 @@ def test_scoped_manager_sees_only_their_groups_pairings(
     )
     credential = CredentialManager.create(
         source=DocumentSource.SLACK,
-        # The admin-side assertions read the same credential; the scoped path
-        # only needs ownership.
         admin_public=True,
         curator_public=False,
         groups=[],
         user_performing_action=manager,
     )
-    # POLL: the Slack connector is checkpoint-based and pairing rejects the
-    # manager's LOAD_STATE default at connector instantiation.
     in_group_connector = ConnectorManager.create(
         source=DocumentSource.SLACK,
         input_type=InputType.POLL,
@@ -172,8 +159,6 @@ def test_scoped_manager_sees_only_their_groups_pairings(
         connector_specific_config=_CONNECTOR_CONFIG,
         user_performing_action=admin_user,
     )
-    # The owner pairs first: another user may reuse a credential only with the
-    # bound settings of a pair that already uses it.
     CCPairManager.create(
         connector_id=in_group_connector.id,
         credential_id=credential.id,
@@ -202,15 +187,10 @@ def test_scoped_manager_sees_only_their_groups_pairings(
     for connector_id in (in_group_connector.id, *hidden_connector_ids):
         _seed_report_row(credential.id, connector_id)
 
-    # Under test and postcondition.
-    # The manager sees only the pairing they manage; everything else -- foreign
-    # group, public (merely read-visible), orphan -- reads as absent, like rows
-    # that never existed.
     assert _get_report(credential.id, in_group_connector.id, manager) is not None
     for connector_id in hidden_connector_ids:
         assert _get_report(credential.id, connector_id, manager) is None
 
-    # The per-source listing applies the same gate.
     response = client.get(
         _REPORTS_FOR_SOURCE_URL,
         params={"source": DocumentSource.SLACK.value},
@@ -240,7 +220,6 @@ def test_scoped_manager_sees_only_their_groups_pairings(
     for connector_id in hidden_connector_ids:
         assert _get_report(credential.id, connector_id, manager) is None
 
-    # Global managers are unaffected, the orphan included (support surface).
     for connector_id in (in_group_connector.id, *hidden_connector_ids):
         assert _get_report(credential.id, connector_id, admin_user) is not None
 
@@ -252,11 +231,6 @@ def test_scoped_manager_sees_only_their_groups_pairings(
 def test_managed_pairing_is_readable_without_credential_visibility(
     admin_user: DATestUser,
 ) -> None:
-    # Precondition.
-    # An admin-created credential paired into the manager's managed group. The
-    # credential filter is creator-only for scoped managers (``admin_public``
-    # notwithstanding), so the credential itself is invisible to them; only
-    # pairing visibility can admit its report.
     suffix = uuid4().hex[:8]
     manager, managed_group = _bootstrap_scoped_manager(admin_user, suffix)
     credential = CredentialManager.create(
@@ -281,10 +255,6 @@ def test_managed_pairing_is_readable_without_credential_visibility(
     )
     _seed_report_row(credential.id, connector.id)
 
-    # Under test and postcondition.
-    # Pairing visibility alone authorizes the connector-scoped read; the
-    # credential scope stays gated on credential visibility and reads as
-    # inaccessible.
     assert _get_report(credential.id, connector.id, manager) is not None
     credential_scope_response = client.get(
         f"{API_SERVER_URL}/manage/admin/credential/{credential.id}/capability-report",
@@ -294,7 +264,6 @@ def test_managed_pairing_is_readable_without_credential_visibility(
     error_code = credential_scope_response.json()["error_code"]
     assert error_code == "CREDENTIAL_NOT_FOUND"
 
-    # The per-source listing admits the managed pairing's row the same way.
     listing_response = client.get(
         _REPORTS_FOR_SOURCE_URL,
         params={"source": DocumentSource.SLACK.value},
@@ -312,9 +281,6 @@ def test_managed_pairing_is_readable_without_credential_visibility(
 def test_scoped_manager_cannot_trigger_foreign_pairings(
     admin_user: DATestUser,
 ) -> None:
-    # Precondition.
-    # Mirrors the read test on the trigger side, on the mock source so the one
-    # legitimately enqueued run needs no external service.
     suffix = uuid4().hex[:8]
     manager, managed_group = _bootstrap_scoped_manager(admin_user, suffix)
     foreign_group = UserGroupManager.create(
@@ -352,8 +318,6 @@ def test_scoped_manager_cannot_trigger_foreign_pairings(
         connector_specific_config=_MOCK_CONFIG,
         user_performing_action=admin_user,
     )
-    # The owner pairs first: another user may reuse a credential only with the
-    # bound settings of a pair that already uses it.
     CCPairManager.create(
         connector_id=in_group_connector.id,
         credential_id=credential.id,
@@ -369,9 +333,6 @@ def test_scoped_manager_cannot_trigger_foreign_pairings(
         user_performing_action=admin_user,
     )
 
-    # Under test and postcondition.
-    # Hidden pairings reject with the same shape as a nonexistent connector, and
-    # nothing gets marked RUNNING.
     for connector_id in (foreign_connector.id, orphan_connector.id):
         response = client.post(
             _check_url(credential.id),
@@ -382,7 +343,6 @@ def test_scoped_manager_cannot_trigger_foreign_pairings(
         assert response.json()["error_code"] == "CONNECTOR_NOT_FOUND"
         assert _get_report(credential.id, connector_id, admin_user) is None
 
-    # The manager's own group's pairing triggers normally.
     response = client.post(
         _check_url(credential.id),
         json={"connector_id": in_group_connector.id},
@@ -401,11 +361,6 @@ def test_scoped_manager_cannot_trigger_foreign_pairings(
 def test_managed_pairing_is_triggerable_without_credential_visibility(
     admin_user: DATestUser,
 ) -> None:
-    # Precondition.
-    # An admin-created credential paired into the manager's managed group: the
-    # trigger-side mirror of the read test above. The credential filter is
-    # creator-only for scoped managers, so only pairing visibility can admit the
-    # run.
     suffix = uuid4().hex[:8]
     manager, managed_group = _bootstrap_scoped_manager(admin_user, suffix)
     credential = CredentialManager.create(
@@ -429,10 +384,6 @@ def test_managed_pairing_is_triggerable_without_credential_visibility(
         user_performing_action=admin_user,
     )
 
-    # Under test and postcondition.
-    # Pairing visibility alone authorizes the connector-scoped trigger; the
-    # credential-scoped trigger stays gated on credential visibility and reads
-    # as inaccessible.
     response = client.post(
         _check_url(credential.id),
         json={"connector_id": connector.id},

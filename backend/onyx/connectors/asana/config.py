@@ -15,7 +15,6 @@ _ASANA_TEAM_ID = "asana_team_id"
 
 
 class AsanaConnectorConfig(ConnectorConfig):
-    # Task gids are global, so a new workspace swaps the fetched set (both).
     asana_workspace_id: Annotated[
         str,
         FieldPolicy(FieldClass.SCOPE, scope=ScopeInclude(empty_means_all=False)),
@@ -24,7 +23,6 @@ class AsanaConnectorConfig(ConnectorConfig):
         str | None,
         FieldPolicy(FieldClass.SCOPE, scope=ScopeInclude(empty_means_all=True)),
     ] = None
-    # Skips private projects of other teams, only when no project ids are set.
     asana_team_id: Annotated[
         str | None,
         FieldPolicy(
@@ -46,7 +44,6 @@ def _has_project_ids(config: AsanaConnectorConfig) -> bool:
 def asana_planning_rule(
     old: AsanaConnectorConfig, new: AsanaConnectorConfig
 ) -> ConnectorChangeOverride | None:
-    # The team filter applies only when no project ids are set.
     if _has_project_ids(old) and _has_project_ids(new):
         return ConnectorChangeOverride(
             scope_directions={_ASANA_TEAM_ID: ScopeDirection.NONE}

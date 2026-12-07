@@ -38,7 +38,6 @@ func TestConsoleCapTruncatesInPlace(t *testing.T) {
 	if n := size(t, path); n != 0 {
 		t.Fatalf("console.log not emptied at the cap: %d bytes", n)
 	}
-	// The writer's next line lands at the new end and ships whole.
 	_, _ = w.WriteString("after\n")
 	f.s.Tick()
 	eq(t, texts(f.lines()), "after")
@@ -60,11 +59,9 @@ func TestConsoleCapKeepsUnreadBytes(t *testing.T) {
 	defer func() { _ = fh.Close() }()
 	s := &Shipper{MaxFileBytes: 100}
 	ft := &fileTail{path: path, off: 150, appendOnly: true}
-	// 30 unread bytes and under twice the cap: wait for the next read.
 	if lost := s.capFile(&vmTail{}, fh, ft); lost != 0 || size(t, path) != 180 || ft.off != 150 {
 		t.Fatalf("truncated with unread bytes: lost %d size %d off %d", lost, size(t, path), ft.off)
 	}
-	// Past twice the cap: empty it anyway and count the unread bytes.
 	if err := os.WriteFile(path, []byte(strings.Repeat("x", 250)), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +105,6 @@ func TestCapFailureIsLoggedOnce(t *testing.T) {
 	if err := os.WriteFile(path, []byte(strings.Repeat("x", 150)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	// A read-only fd makes the hole punch fail on every OS.
 	fh, err := os.Open(path)
 	if err != nil {
 		t.Fatal(err)

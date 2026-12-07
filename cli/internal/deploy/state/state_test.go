@@ -80,7 +80,6 @@ func TestSaveIsAtomic(t *testing.T) {
 	if err := second.Save(root); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
-	// No temp files left behind, and the content is the latest write.
 	entries, err := os.ReadDir(root)
 	if err != nil {
 		t.Fatalf("ReadDir: %v", err)
@@ -166,7 +165,6 @@ func TestUserEdited(t *testing.T) {
 		t.Error("edited file not detected")
 	}
 
-	// No baseline recorded -> treated as edited.
 	edited, err = m.UserEdited(root, "deployment/env.template")
 	if err != nil {
 		t.Fatalf("UserEdited: %v", err)
@@ -175,7 +173,6 @@ func TestUserEdited(t *testing.T) {
 		t.Error("file without baseline should report edited")
 	}
 
-	// Recorded but deleted on disk -> nothing to preserve.
 	if err := os.Remove(onDisk); err != nil {
 		t.Fatalf("remove: %v", err)
 	}

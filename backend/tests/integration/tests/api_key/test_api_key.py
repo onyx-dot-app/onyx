@@ -68,14 +68,12 @@ def test_no_groups(reset: None) -> None:  # noqa: ARG001
         user_performing_action=admin_user,
     )
 
-    # test limited endpoint (accessible without groups)
     response = client.get(
         f"{API_SERVER_URL}/persona/0",
         headers=api_key.headers,
     )
     assert response.status_code == 200
 
-    # test admin endpoints (should be blocked)
     response = client.get(
         f"{API_SERVER_URL}/admin/api-key",
         headers=api_key.headers,
@@ -92,13 +90,11 @@ def test_api_key_no_groups_service_account(reset: None) -> None:  # noqa: ARG001
         user_performing_action=admin_user,
     )
 
-    # Verify account_type
     account_type = _get_service_account_account_type(admin_user, api_key.user_id)
     assert account_type == AccountType.SERVICE_ACCOUNT, (
         f"Expected account_type={AccountType.SERVICE_ACCOUNT}, got {account_type}"
     )
 
-    # Verify no group membership
     admin_ids, basic_ids = _get_default_group_user_ids(admin_user)
     user_id_str = str(api_key.user_id)
     assert user_id_str not in admin_ids, (
@@ -119,13 +115,11 @@ def test_api_key_basic_group_service_account(reset: None) -> None:  # noqa: ARG0
         user_performing_action=admin_user,
     )
 
-    # Verify account_type
     account_type = _get_service_account_account_type(admin_user, api_key.user_id)
     assert account_type == AccountType.SERVICE_ACCOUNT, (
         f"Expected account_type={AccountType.SERVICE_ACCOUNT}, got {account_type}"
     )
 
-    # Verify Basic group membership
     admin_ids, basic_ids = _get_default_group_user_ids(admin_user)
     user_id_str = str(api_key.user_id)
     assert user_id_str in basic_ids, (
@@ -146,13 +140,11 @@ def test_api_key_admin_group_service_account(reset: None) -> None:  # noqa: ARG0
         user_performing_action=admin_user,
     )
 
-    # Verify account_type
     account_type = _get_service_account_account_type(admin_user, api_key.user_id)
     assert account_type == AccountType.SERVICE_ACCOUNT, (
         f"Expected account_type={AccountType.SERVICE_ACCOUNT}, got {account_type}"
     )
 
-    # Verify Admin group membership
     admin_ids, basic_ids = _get_default_group_user_ids(admin_user)
     user_id_str = str(api_key.user_id)
     assert user_id_str in admin_ids, (
@@ -173,7 +165,6 @@ def test_no_groups_key_blocked_by_current_user(reset: None) -> None:  # noqa: AR
         user_performing_action=admin_user,
     )
 
-    # current_limited_user endpoint → should succeed
     resp = client.get(
         f"{API_SERVER_URL}/persona/0",
         headers=limited_key.headers,
@@ -182,7 +173,6 @@ def test_no_groups_key_blocked_by_current_user(reset: None) -> None:  # noqa: AR
         f"No-groups key should access /persona/0, got {resp.status_code}: {resp.text}"
     )
 
-    # current_user endpoint → should be blocked
     resp = client.get(
         f"{API_SERVER_URL}/query/valid-tags",
         headers=limited_key.headers,

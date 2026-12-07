@@ -1,17 +1,9 @@
 import type { OrientationVariants } from "@opal/types";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 export interface SpacerProps {
   rem?: number;
   orientation?: OrientationVariants;
 }
-
-// ---------------------------------------------------------------------------
-// Spacer
-// ---------------------------------------------------------------------------
 
 /**
  * A zero-content element that inserts a fixed-size gap.

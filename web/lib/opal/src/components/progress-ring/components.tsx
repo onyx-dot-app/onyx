@@ -4,10 +4,6 @@ import "@opal/components/progress-ring/styles.css";
 import { cn } from "@opal/utils";
 import { useOpalStrings } from "@opal/strings";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 type ProgressRingColor = "blue" | "neutral" | "warning" | "error";
 
 /** `"tint"`: the arc colour at 20%. `"border"`: the neutral border grey. */
@@ -20,7 +16,6 @@ const STROKE_COLORS = {
   error: "stroke-status-error-05",
 } as const satisfies Record<ProgressRingColor, string>;
 
-// Figma Icon/Progress: a 15px ring with a 1.5px stroke in an 18px box.
 const VIEWBOX = 18;
 const STROKE_WIDTH = 1.5;
 const RADIUS = 7.5;
@@ -45,10 +40,6 @@ interface ProgressRingProps {
   "aria-hidden"?: boolean;
 }
 
-// ---------------------------------------------------------------------------
-// ProgressRing
-// ---------------------------------------------------------------------------
-
 /** Determinate progress ring, clockwise from the top; arc = value / max, clamped to [0, 1]. */
 function ProgressRing({
   value,
@@ -70,7 +61,6 @@ function ProgressRing({
       height={size}
       viewBox={`0 0 ${VIEWBOX} ${VIEWBOX}`}
       className="opal-progress-ring"
-      // Report the drawn fraction as a percent, so the value stays in range.
       {...(ariaHidden
         ? { "aria-hidden": true }
         : {
@@ -94,7 +84,6 @@ function ProgressRing({
             : "stroke-border-03"
         }
       />
-      {/* A zero-length arc with round caps would still draw a dot. */}
       {fraction > 0 && (
         <circle
           cx={CENTER}

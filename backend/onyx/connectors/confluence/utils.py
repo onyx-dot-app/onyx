@@ -53,11 +53,8 @@ def validate_attachment_filetype(
     Validates if the attachment is a supported file type.
     """
     media_type = attachment.get("metadata", {}).get("mediaType", "")
-    # An image media type wins over the title. The match is case-sensitive,
-    # as in process_attachment, which routes on the same prefix.
     if media_type.startswith("image/"):
         return media_type in OnyxMimeTypes.IMAGE_MIME_TYPES
-    # allow_images is applied by the callers.
     return is_indexable_file_type(attachment.get("title", ""), None, allow_images=True)
 
 
@@ -85,9 +82,7 @@ def process_attachment(
     or if it's an image, stores it for later analysis. Returns a structured result.
     """
     try:
-        # Get the media type from the attachment metadata
         media_type: str = attachment.get("metadata", {}).get("mediaType", "")
-        # Validate the attachment type
         if not validate_attachment_filetype(attachment):
             return AttachmentProcessingResult(
                 text=None,
@@ -126,18 +121,15 @@ def process_attachment(
                 text=None, file_name=None, error="attachment.content is None"
             )
 
-        # Process image attachments
         if media_type.startswith("image/"):
             return _process_image_attachment(attachment, raw_bytes, media_type)
 
-        # Process document attachments
         try:
             text = extract_file_text(
                 file=BytesIO(raw_bytes),
                 file_name=attachment["title"],
             )
 
-            # Skip if the text is too long
             if len(text) > CONFLUENCE_CONNECTOR_ATTACHMENT_CHAR_COUNT_THRESHOLD:
                 return AttachmentProcessingResult(
                     text=None,
@@ -166,7 +158,6 @@ def _process_image_attachment(
 ) -> AttachmentProcessingResult:
     """Process an image attachment by saving it without generating a summary."""
     try:
-        # Use the standardized image storage and section creation
         section, file_name = store_image_and_create_section(
             image_data=raw_bytes,
             file_id=Path(attachment["id"]).name,
@@ -176,7 +167,6 @@ def _process_image_attachment(
         )
         logger.info("Stored image attachment with file name: %s", file_name)
 
-        # Return empty text but include the file_name for later processing
         return AttachmentProcessingResult(text="", file_name=file_name, error=None)
     except Exception as e:
         msg = f"Image storage failed for {attachment['title']}: {e}"
@@ -197,7 +187,6 @@ def convert_attachment_to_content(
       3. Returns (content_text, stored_file_name) or None if we should skip it
     """
     media_type = attachment.get("metadata", {}).get("mediaType", "")
-    # Quick check for unsupported types:
     if media_type.startswith("video/") or media_type == "application/gliffy+json":
         logger.warning(
             "Skipping unsupported attachment type: '%s' for %s",
@@ -213,7 +202,6 @@ def convert_attachment_to_content(
         )
         return None
 
-    # Return the text and the file name
     return result.text, result.file_name
 
 
@@ -231,8 +219,6 @@ def build_confluence_document_id(
         str: The document id
     """
 
-    # NOTE: urljoin is tricky and will drop the last segment of the base if it doesn't
-    # end with "/" because it believes that makes it a file.
     final_url = base_url.rstrip("/") + "/"
     if is_cloud and not final_url.endswith("/wiki/"):
         final_url = urljoin(final_url, "wiki") + "/"
@@ -294,12 +280,10 @@ def _handle_http_error(e: requests.HTTPError, attempt: int, max_retries: int) ->
     STARTING_DELAY = 5
     BACKOFF = 2
 
-    # Check if the response or headers are None to avoid potential AttributeError
     if e.response is None or e.response.headers is None:
         logger.warning("HTTPError with `None` as response or as headers")
         raise e
 
-    # Confluence Server returns 403 when rate limited
     if e.response.status_code == 403:
         FORBIDDEN_MAX_RETRY_ATTEMPTS = 7
         FORBIDDEN_RETRY_DELAY = 10
@@ -429,11 +413,9 @@ def extract_text_from_confluence_html(
                 user.attrs,
             )
             continue
-        # Include @ sign for tagging, more clear for LLM
         user.replaceWith("@" + source_operations.get_user_display_name(user_id=user_id))
 
     for html_page_reference in soup.findAll("ac:structured-macro"):
-        # Here, we only want to process page within page macros
         if html_page_reference.attrs.get("ac:name") != "include":
             continue
 
@@ -447,7 +429,6 @@ def extract_text_from_confluence_html(
 
         page_title = page_data.attrs.get("ri:content-title")
         if not page_title:
-            # only fetch pages that have a title
             logger.warning(
                 "Skipping retrieval of %s because it has no title",
                 html_page_reference,
@@ -455,13 +436,11 @@ def extract_text_from_confluence_html(
             continue
 
         if page_title in fetched_titles:
-            # prevent recursive fetching of pages
             logger.debug("Skipping %s because it has already been fetched", page_title)
             continue
 
         fetched_titles.add(page_title)
 
-        # Wrap this in a try-except because there are some pages that might not exist
         try:
             page_contents = source_operations.find_page_by_title(title=page_title)
         except SSRFException:
@@ -486,8 +465,6 @@ def extract_text_from_confluence_html(
         html_page_reference.replaceWith(text_from_page)
 
     for html_link_body in soup.findAll("ac:link-body"):
-        # This extracts the text from inline links in the page so they can be
-        # represented in the document text as plain text
         try:
             text_from_link = html_link_body.text
             html_link_body.replaceWith(f"(LINK TEXT: {text_from_link})")
@@ -495,12 +472,10 @@ def extract_text_from_confluence_html(
             logger.warning("Error processing ac:link-body: %s", e)
 
     for html_attachment in soup.findAll("ri:attachment"):
-        # This extracts the text from inline attachments in the page so they can be
-        # represented in the document text as plain text
         try:
             html_attachment.replaceWith(
                 f"<attachment>{sanitize_attachment_title(html_attachment.attrs['ri:filename'])}</attachment>"
-            )  # to be replaced later
+            )
         except Exception as e:
             logger.warning("Error processing ac:attachment: %s", e)
 

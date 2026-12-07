@@ -110,7 +110,6 @@ class TestCeleryTaskPrerun:
     def test_noop_when_task_id_is_none(self) -> None:
         task = _make_task()
         on_celery_task_prerun(None, task)
-        # Should not crash
 
     def test_handles_missing_delivery_info(self) -> None:
         task = _make_task()
@@ -119,7 +118,7 @@ class TestCeleryTaskPrerun:
         assert "task-1" in _task_start_times
 
     def test_observes_queue_wait_when_enqueued_at_present(self) -> None:
-        enqueued_at = time.time() - 30  # simulates 30s wait
+        enqueued_at = time.time() - 30
         task = _make_task(enqueued_at=enqueued_at)
 
         before = TASK_QUEUE_WAIT.labels(
@@ -134,7 +133,7 @@ class TestCeleryTaskPrerun:
         assert after >= before + 30
 
     def test_skips_queue_wait_when_enqueued_at_missing(self) -> None:
-        task = _make_task()  # no enqueued_at in headers
+        task = _make_task()
 
         before = TASK_QUEUE_WAIT.labels(
             task_name="test_task", queue="test_queue"
@@ -207,7 +206,6 @@ class TestCeleryTaskPostrun:
         after_count = TASK_DURATION.labels(
             task_name="test_task", queue="test_queue"
         )._sum.get()
-        # Duration should have increased (at least slightly)
         assert after_count > before_count
 
     def test_cleans_up_start_time(self) -> None:
@@ -225,7 +223,6 @@ class TestCeleryTaskPostrun:
         """Postrun without prerun should not crash."""
         task = _make_task()
         on_celery_task_postrun("task-1", task, "SUCCESS")
-        # Should not raise
 
 
 class TestBeforeTaskPublish:
@@ -237,4 +234,4 @@ class TestBeforeTaskPublish:
         assert headers["enqueued_at"] >= before
 
     def test_noop_when_headers_is_none(self) -> None:
-        on_before_task_publish(headers=None)  # should not raise
+        on_before_task_publish(headers=None)

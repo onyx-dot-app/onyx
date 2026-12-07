@@ -35,12 +35,7 @@ import {
   nextCodeModeProgram,
 } from "@/lib/timeline/chat/packetHelpers";
 
-// Re-export parseToolKey for consumers that import from this module
 export { parseToolKey };
-
-// ============================================================================
-// Types
-// ============================================================================
 
 export interface PlacedImage extends GeneratedImage {
   turnIndex: number;
@@ -57,54 +52,35 @@ export interface PlacedPublishedFile extends PublishedFile {
 export interface ProcessorState {
   nodeId: number;
   nextPacketIndex: number;
-  // Packets through the latest accepted user message
   acceptedPacketCount: number;
 
-  // Citations
   citations: StreamingCitation[];
   seenCitationDocIds: Set<string>;
   citationMap: CitationMap;
 
-  // Documents
   documentMap: Map<string, OnyxDocument>;
 
-  // Packet grouping
   groupedPacketsMap: Map<string, Packet[]>;
-  // Nested calls of each group by sub_turn_index, placed at parent level once
-  // per packet
   nestedCallsMap: Map<string, Map<number, Packet[]>>;
-  // The last nested-call list built for each group; unchanged calls keep their
-  // objects across batches
   nestedCallSnapshots: Map<string, NestedCall[]>;
   seenGroupKeys: Set<string>;
   groupKeysWithSectionEnd: Set<string>;
-  // Groups whose tool has started: a tool packet other than a streamed
-  // argument arrived
   startedToolGroupKeys: Set<string>;
-  // The program of each code mode group, updated once per packet
   codeModePrograms: Map<string, CodeModeProgram>;
 
-  // Pre-categorized groups (populated during packet processing)
   toolGroupKeys: Set<string>;
   displayGroupKeys: Set<string>;
 
-  // Images from every image generation call, nested calls included, in
-  // arrival order and unique by file_id
   generatedImages: PlacedImage[];
 
-  // Files from every publishing call, nested calls included, in arrival
-  // order and unique by file_id
   publishedFiles: PlacedPublishedFile[];
 
-  // Streaming status
   finalAnswerComing: boolean;
   stopPacketSeen: boolean;
   stopReason: StopReason | undefined;
 
-  // Tool processing duration from backend (captured when MESSAGE_START arrives)
   toolProcessingDuration: number | undefined;
 
-  // Result arrays (built at end of processPackets)
   toolGroups: GroupedPacket[];
   potentialDisplayGroups: GroupedPacket[];
 }
@@ -122,10 +98,6 @@ export interface GroupedPacket {
   /** The program of a code mode group; null for other groups. */
   codeMode: CodeModeProgram | null;
 }
-
-// ============================================================================
-// State Creation
-// ============================================================================
 
 export function createInitialState(nodeId: number): ProcessorState {
   return {
@@ -156,13 +128,9 @@ export function createInitialState(nodeId: number): ProcessorState {
   };
 }
 
-// ============================================================================
-// Helper Functions
-// ============================================================================
-
 function injectSectionEnd(state: ProcessorState, groupKey: string): void {
   if (state.groupKeysWithSectionEnd.has(groupKey)) {
-    return; // Already has SECTION_END
+    return;
   }
 
   const { turn_index, tab_index } = parseToolKey(groupKey);
@@ -235,25 +203,17 @@ const FINAL_ANSWER_PACKET_TYPES_SET = new Set<PacketType>([
   PacketType.MESSAGE_DELTA,
 ]);
 
-// ============================================================================
-// Packet Handlers
-// ============================================================================
-
 function handleTurnTransition(state: ProcessorState, packet: Packet): void {
   const currentTurnIndex = packet.placement.turn_index;
 
-  // Get all previous turn indices from seen group keys
   const previousTurnIndices = new Set(
     Array.from(state.seenGroupKeys).map((key) => parseToolKey(key).turn_index)
   );
 
   const isNewTurnIndex = !previousTurnIndices.has(currentTurnIndex);
 
-  // If we see a new turn_index (not just tab_index), inject SECTION_END for previous groups
   if (isNewTurnIndex && state.seenGroupKeys.size > 0) {
     state.seenGroupKeys.forEach((prevGroupKey) => {
-      // A call that has only streamed its arguments has not started yet; its
-      // start and end come after the provider stream ends.
       const notStarted =
         !state.startedToolGroupKeys.has(prevGroupKey) &&
         (state.groupedPacketsMap.get(prevGroupKey) ?? []).every((p) =>
@@ -273,10 +233,8 @@ function handleCitationPacket(state: ProcessorState, packet: Packet): void {
 
   const citationInfo = packet.obj as CitationInfo;
 
-  // Add to citation map immediately for rendering
   state.citationMap[citationInfo.citation_number] = citationInfo.document_id;
 
-  // Also add to citations array for CitedSourcesToggle (deduplicated)
   if (!state.seenCitationDocIds.has(citationInfo.document_id)) {
     state.seenCitationDocIds.add(citationInfo.document_id);
     state.citations.push({
@@ -288,8 +246,6 @@ function handleCitationPacket(state: ProcessorState, packet: Packet): void {
 
 function handleDocumentPacket(state: ProcessorState, packet: Packet): void {
   if (packet.obj.type === PacketType.MESSAGE_START) {
-    // An answer can cite documents that no step of this response found, such
-    // as those in an agent's result. They arrive only with the answer.
     for (const doc of (packet.obj as MessageStart).final_documents ?? []) {
       if (doc.document_id && !state.documentMap.has(doc.document_id)) {
         state.documentMap.set(doc.document_id, doc);
@@ -341,7 +297,6 @@ function handleImagePacket(state: ProcessorState, packet: Packet): void {
     });
   }
   if (newImages.length > 0) {
-    // A new array, so memoized consumers see the change
     state.generatedImages = [...state.generatedImages, ...newImages];
   }
 }
@@ -361,7 +316,6 @@ function handlePublishedFilesPacket(
     newFiles.push({ ...file, turnIndex: packet.placement.turn_index });
   }
   if (newFiles.length > 0) {
-    // A new array, so memoized consumers see the change
     state.publishedFiles = [...state.publishedFiles, ...newFiles];
   }
 }
@@ -376,7 +330,6 @@ function handleStreamingStatusPacket(
     state.finalAnswerComing = true;
   }
 
-  // Capture pre-answer processing time from MESSAGE_START packet
   if (packet.obj.type === PacketType.MESSAGE_START) {
     const messageStart = packet.obj as MessageStart;
     if (messageStart.pre_answer_processing_seconds !== undefined) {
@@ -386,7 +339,6 @@ function handleStreamingStatusPacket(
 }
 
 function handleStopPacket(state: ProcessorState, packet: Packet): void {
-  // An approval wait pauses the response: it continues after the decisions.
   if (
     packet.obj.type !== PacketType.STOP ||
     packet.obj.stop_reason === StopReason.AWAITING_USER ||
@@ -398,8 +350,6 @@ function handleStopPacket(state: ProcessorState, packet: Packet): void {
   state.stopPacketSeen = true;
   state.stopReason = packet.obj.stop_reason;
 
-  // Nothing follows Stop, so the latest text is the answer, even when its
-  // step also called a tool.
   const latestDisplayKey = Array.from(state.displayGroupKeys).at(-1);
   if (
     latestDisplayKey !== undefined &&
@@ -410,18 +360,15 @@ function handleStopPacket(state: ProcessorState, packet: Packet): void {
     state.finalAnswerComing = true;
   }
 
-  // Inject SECTION_END for all group keys that don't have one
   state.seenGroupKeys.forEach((groupKey) => {
     if (!state.groupKeysWithSectionEnd.has(groupKey)) {
       injectSectionEnd(state, groupKey);
     }
   });
 
-  // Nothing follows Stop, so each open nested call ends with the response.
   state.nestedCallsMap.forEach(endOpenNestedCalls);
 }
 
-// A call that its parent ended gets no end packet of its own: it was stopped.
 function endOpenNestedCalls(calls: Map<number, Packet[]>): void {
   calls.forEach((call) => {
     if (!call.some(isGroupEndPacket)) {
@@ -438,11 +385,6 @@ function handleToolAfterMessagePacket(
   packet: Packet,
   groupKey: string
 ): void {
-  // The model can write a message and then call a tool, so the answer is not
-  // final yet. Every tool packet up to the tool's start is part of a new call,
-  // even when the call's arguments streamed before the message. Packets after
-  // the start (such as a code mode cell's closing record) are not. Reasoning is
-  // not a tool call.
   if (!isActualToolCallPacket(packet)) return;
   if (
     state.finalAnswerComing &&
@@ -474,7 +416,6 @@ function addPacketToGroup(
     state.nestedCallsMap.get(groupKey) ?? new Map<number, Packet[]>();
   state.nestedCallsMap.set(groupKey, calls);
   const call = calls.get(subTurnIndex) ?? [];
-  // Placed at parent level, so the tool's own renderer reads it as a direct call
   call.push({
     ...packet,
     placement: { ...packet.placement, sub_turn_index: null },
@@ -482,29 +423,21 @@ function addPacketToGroup(
   calls.set(subTurnIndex, call);
 }
 
-// ============================================================================
-// Main Processing Function
-// ============================================================================
-
 function processPacket(state: ProcessorState, packet: Packet): void {
   if (!packet) return;
 
-  // Handle turn transitions (inject SECTION_END for previous groups)
   handleTurnTransition(state, packet);
 
-  // Track group key
   const groupKey = getToolKey(
     packet.placement.turn_index,
     packet.placement.tab_index
   );
   state.seenGroupKeys.add(groupKey);
 
-  // Track the packets that end a group (same rule as isToolComplete)
   if (isGroupEndPacket(packet)) {
     state.groupKeysWithSectionEnd.add(groupKey);
   }
 
-  // Add packet to group
   addPacketToGroup(state, packet, groupKey);
 
   if (isCodeModePacket(packet)) {
@@ -514,7 +447,6 @@ function processPacket(state: ProcessorState, packet: Packet): void {
       failed: false,
     };
     state.codeModePrograms.set(groupKey, nextCodeModeProgram(program, packet));
-    // The cell's end (any final status but a yield) cuts off its open calls.
     if (
       packet.obj.type === PacketType.CODE_MODE_DELTA &&
       packet.obj.status != null &&
@@ -524,7 +456,6 @@ function processPacket(state: ProcessorState, packet: Packet): void {
     }
   }
 
-  // Debug and control packets can precede the first rendered packet.
   if (
     !state.toolGroupKeys.has(groupKey) &&
     !state.displayGroupKeys.has(groupKey)
@@ -537,7 +468,6 @@ function processPacket(state: ProcessorState, packet: Packet): void {
     }
   }
 
-  // Handle specific packet types
   handleImagePacket(state, packet);
   handlePublishedFilesPacket(state, packet);
   handleCitationPacket(state, packet);
@@ -556,10 +486,8 @@ export function processPackets(
     state = createInitialState(state.nodeId);
   }
 
-  // Track if we processed any new packets
   const prevProcessedIndex = state.nextPacketIndex;
 
-  // Process only new packets
   for (let i = state.nextPacketIndex; i < rawPackets.length; i++) {
     const packet = rawPackets[i];
     if (packet) {
@@ -571,10 +499,7 @@ export function processPackets(
 
   state.nextPacketIndex = rawPackets.length;
 
-  // Only rebuild result arrays if we processed new packets
-  // This prevents creating new references when nothing changed
   if (prevProcessedIndex !== rawPackets.length) {
-    // Build result arrays after processing new packets
     state.toolGroups = buildGroupsFromKeys(state, state.toolGroupKeys);
     state.potentialDisplayGroups = buildGroupsFromKeys(
       state,
@@ -640,7 +565,6 @@ function buildGroupsFromKeys(
         state.nestedCallSnapshots.get(key)
       );
       state.nestedCallSnapshots.set(key, nestedCalls);
-      // New array references let React detect changes for re-renders
       return {
         turn_index,
         tab_index,

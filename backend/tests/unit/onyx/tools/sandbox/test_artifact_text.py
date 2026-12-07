@@ -48,7 +48,6 @@ def test_a_read_numbers_its_lines_marks_pages_and_cuts_long_lines() -> None:
         "--- page 3 ---\n"
         "     5\tp3 a\n"
     )
-    # Without pages, no page lines; a range past the end stops at the end.
     assert read_lines(["a", "b"], [], 2, 10, 100_000) == ("     2\tb\n", 2)
     assert read_lines(["a", "b"], [], 5, 10, 100_000) == ("", 4)
 
@@ -56,7 +55,6 @@ def test_a_read_numbers_its_lines_marks_pages_and_cuts_long_lines() -> None:
 def test_a_read_stops_before_the_line_that_passes_its_json_limit() -> None:
     lines = ['say "hi"', "b", "c"]
     first = '     1\tsay "hi"\n'
-    # Quotes, the tab and the newline each take two characters in JSON.
     cost = len(json.dumps(first)) - 2
     assert read_lines(lines, [], 1, 3, cost) == (first, 1)
     assert read_lines(lines, [], 1, 3, cost - 1) == ("", 0)
@@ -90,7 +88,6 @@ def test_find_pages_through_matches_with_context_and_pages() -> None:
     assert [(match.line, match.page) for match in matches] == [(6, 1), (9, 2)]
     assert (matches[0].before, matches[0].after) == (["row 5 miss"], ["row 7 miss"])
 
-    # The range limits the search; the last line has no line after it.
     matches, seen, _ = find_lines(
         lines,
         [],
@@ -143,7 +140,6 @@ def test_find_cuts_a_long_line_around_its_match_and_keeps_to_its_limit() -> None
         max_chars=first_cost,
         timeout=5,
     )
-    # The matches past the limit are seen but not shown.
     assert ([match.line for match in limited], seen) == ([1], 3)
 
 

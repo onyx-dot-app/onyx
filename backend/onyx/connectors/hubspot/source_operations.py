@@ -68,23 +68,17 @@ PORTAL_INFO_PATH = "/integrations/v1/me"
 USERS_PATH = "/settings/users/2026-09"
 PERMITTED_USERS_PATH = "/resource-permissions/v3/permitted-users"
 VIEW_ACTION = "crm-object:VIEW"
-# The batch association read reports a record with no links as an error.
 NO_ASSOCIATIONS_SUBCATEGORY = "crm.associations.NO_ASSOCIATIONS_FOUND"
-# The SDK calls' paths, for error details.
 _OBJECTS_PATH = "/crm/v3/objects"
 _ASSOCIATIONS_PATH = "/crm/v4/associations"
 CREDENTIAL_ACCESS_TOKEN = "hubspot_access_token"
 
 HUBSPOT_PAGE_SIZE = 100
-# HubSpot's cap on the records in one batch association read.
 ASSOCIATIONS_BATCH_SIZE = 1_000
 USERS_PAGE_SIZE = 100
-# Measured: HubSpot rejects a permitted-users request naming more resources.
 PERMITTED_USERS_BATCH_SIZE = 20
-# Notes are an engagement, read through their own SDK client.
 NOTES_OBJECT_TYPE = "notes"
 
-# Each generated SDK client raises its own ApiException class.
 _SDK_API_EXCEPTIONS = (
     AssociationsApiException,
     CompaniesApiException,
@@ -93,8 +87,6 @@ _SDK_API_EXCEPTIONS = (
     NotesApiException,
     TicketsApiException,
 )
-# Every gateway call only reads, so a call HubSpot did not answer is sent
-# again. urllib3 drops the timed-out socket, so the resend opens a new one.
 _CONNECTION_TRIES = 3
 _CONNECTION_RETRY_DELAY_SECONDS = 1.0
 _RECORD_VARIANTS = tuple(object_type.value for object_type in HubSpotObjectType)
@@ -134,7 +126,6 @@ class HubSpotApiError(SourceApiError):
 
     @property
     def status(self) -> int | None:
-        # The rate limiter reads `status`, as on the SDK's own exceptions.
         return self.status_code
 
 
@@ -176,7 +167,6 @@ def _next_after(paging: ApiPaging | None) -> str | None:
 
 
 def _utc(moment: datetime) -> datetime:
-    # HubSpot sends UTC, so a naive value is UTC too.
     if moment.tzinfo is None:
         return moment.replace(tzinfo=timezone.utc)
     return moment.astimezone(timezone.utc)
@@ -187,7 +177,6 @@ def _record(raw: ApiRecord) -> HubSpotRecord:
     if raw.associations is not None:
         associations: dict[str, HubSpotAssociationIds] = {
             assoc_type: HubSpotAssociationIds(
-                # One entry per association label, so an id can repeat.
                 ids=list(dict.fromkeys(item.id for item in collection.results)),
                 has_more=_next_after(collection.paging) is not None,
             )
@@ -219,7 +208,6 @@ def _epoch_ms(moment: datetime) -> str:
 class HubSpotSourceOperations(SourceOperations):
     source = DocumentSource.HUBSPOT
     sdk_modules = ("hubspot", "requests")
-    # The gateway reads only the credential. object_types stays in the connector.
     config_keys = frozenset()
 
     _token: str | None = None
@@ -328,7 +316,6 @@ class HubSpotSourceOperations(SourceOperations):
                     params=params,
                     timeout=REQUEST_TIMEOUT_SECONDS,
                 )
-            # Timeout first: a connect timeout is also a ConnectionError.
             except requests.Timeout as e:
                 raise HubSpotConnectionError(
                     operation, timed_out=True, detail=str(e)
@@ -424,7 +411,6 @@ class HubSpotSourceOperations(SourceOperations):
                     value=_epoch_ms(modified_before),
                 )
             )
-        # The request body is the same for every object type.
         request: PublicObjectSearchRequest = PublicObjectSearchRequest(
             filter_groups=[FilterGroup(filters=filters)],
             limit=limit,
@@ -518,7 +504,6 @@ class HubSpotSourceOperations(SourceOperations):
             raise ValueError(
                 f"HubSpot reads at most {HUBSPOT_PAGE_SIZE} records per batch"
             )
-        # The request body is the same for every object type.
         request: BatchReadInputSimplePublicObjectId = (
             BatchReadInputSimplePublicObjectId(
                 properties=properties,
@@ -531,7 +516,6 @@ class HubSpotSourceOperations(SourceOperations):
             f"{_OBJECTS_PATH}/{variant}/batch/read",
             self._crm(variant).batch_api.read,
             batch_read_input_simple_public_object_id=request,
-            # The listing and search skip archived records, so a read by id does too.
             archived=False,
         )
         return [

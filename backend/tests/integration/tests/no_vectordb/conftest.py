@@ -12,10 +12,6 @@ import pytest
 from tests.integration.common_utils.managers.llm_provider import LLMProviderManager
 from tests.integration.common_utils.test_models import DATestLLMProvider, DATestUser
 
-# Skip the entire module when vector DB is enabled. The env var is the
-# source of truth because pytestmark is evaluated at module import time
-# — the api_server fixture hasn't started yet, so querying the server
-# here would raise and (previously) silently disable the whole suite.
 _VECTOR_DB_DISABLED = os.getenv("DISABLE_VECTOR_DB", "false").lower() == "true"
 
 pytestmark = pytest.mark.skipif(

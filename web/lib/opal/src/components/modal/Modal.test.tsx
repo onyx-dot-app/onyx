@@ -20,8 +20,6 @@ function ScopeSelect() {
 
 /** Opens the select and holds the mouse down on "Company". */
 async function pressCompany(): Promise<HTMLInputElement> {
-  // jsdom has no stylesheet to lift Radix's `pointer-events: none` on the
-  // body off the list.
   const user = userEvent.setup({ delay: null, pointerEventsCheck: 0 });
   const trigger = screen.getByRole<HTMLInputElement>("combobox", {
     name: "Scope",

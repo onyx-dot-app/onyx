@@ -31,7 +31,7 @@ from onyx.server.settings.store import load_settings
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
-UNKNOWN_FILENAME = "[unknown_file]"  # More descriptive than empty string
+UNKNOWN_FILENAME = "[unknown_file]"
 
 
 def get_safe_filename(upload: UploadFile) -> str:
@@ -75,7 +75,6 @@ def is_upload_too_large(upload: UploadFile, max_bytes: int) -> bool:
     return size_bytes > max_bytes
 
 
-# Guard against extremely large images
 Image.MAX_IMAGE_PIXELS = 12000 * 12000
 
 
@@ -87,12 +86,9 @@ class RejectedFile(BaseModel):
 class CategorizedFiles(BaseModel):
     acceptable: list[UploadFile] = Field(default_factory=list)
     rejected: list[RejectedFile] = Field(default_factory=list)
-    # The token count of each file of `acceptable`, and whether it is
-    # stored but not indexed, in order (files of one name keep their own).
     acceptable_token_counts: list[int] = Field(default_factory=list)
     acceptable_skip_indexing: list[bool] = Field(default_factory=list)
 
-    # Allow FastAPI UploadFile instances
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
     def accept(
@@ -239,32 +235,20 @@ def categorize_uploaded_files(
     provider_type = default_model.llm_provider.provider if default_model else None
     tokenizer = get_tokenizer(model_name=model_name, provider_type=provider_type)
 
-    # Derive limits from admin-configurable settings.
-    # For upload size: load_settings() resolves 0/None to a positive default.
-    # For token threshold: 0 means "no limit" (converted to None below).
     settings = load_settings()
-    max_upload_size_mb = (
-        settings.user_file_max_upload_size_mb
-    )  # always positive after load_settings()
+    max_upload_size_mb = settings.user_file_max_upload_size_mb
     max_upload_size_bytes = (
         max_upload_size_mb * 1024 * 1024 if max_upload_size_mb else None
     )
     token_threshold_k = settings.file_token_count_threshold_k
-    token_threshold = (
-        token_threshold_k * 1000 if token_threshold_k else None
-    )  # 0 → None = no limit
+    token_threshold = token_threshold_k * 1000 if token_threshold_k else None
 
-    # Running total of embedded images across PDFs in this batch. Once the
-    # aggregate cap is reached, subsequent PDFs in the same upload are
-    # rejected even if they'd individually fit under MAX_EMBEDDED_IMAGES_PER_FILE.
     batch_image_total = 0
 
-    # Hoisted out of the loop to avoid a KV-store lookup per file.
     image_extraction_enabled = get_image_extraction_and_analysis_enabled()
 
     for upload in files:
         try:
-            # `upload_files` stores no file without a name.
             if not upload.filename:
                 results.rejected.append(
                     RejectedFile(filename=UNKNOWN_FILENAME, reason="File has no name")
@@ -272,7 +256,6 @@ def categorize_uploaded_files(
                 continue
             filename = upload.filename
 
-            # Size limit is a hard safety cap.
             if max_upload_size_bytes is not None and is_upload_too_large(
                 upload, max_upload_size_bytes
             ):
@@ -286,7 +269,6 @@ def categorize_uploaded_files(
 
             extension = get_file_ext(filename)
 
-            # If image, estimate tokens via dedicated method first
             if extension in OnyxFileExtensions.IMAGE_EXTENSIONS:
                 try:
                     token_count = estimate_image_tokens_for_upload(upload)
@@ -312,15 +294,12 @@ def categorize_uploaded_files(
                     results.accept(upload, token_count)
                 continue
 
-            # Code and script files: kept for sandboxes, never indexed.
             elif extension in OnyxFileExtensions.SANDBOX_ONLY_EXTENSIONS:
                 _categorize_sandbox_only_file(
                     upload, filename, tokenizer, token_threshold_k, results
                 )
                 continue
 
-            # Handle as text/document: attempt text extraction and count tokens.
-            # Unknown extensions fall back to extract_file_text's text detection.
             else:
                 if is_file_password_protected(
                     file=upload.file,
@@ -335,21 +314,11 @@ def categorize_uploaded_files(
                     )
                     continue
 
-                # Reject documents with an unreasonable number of embedded
-                # images (either per-file or accumulated across this upload
-                # batch). A file with thousands of embedded images can OOM the
-                # user-file-processing celery worker because every image is
-                # decoded with PIL and then sent to the vision LLM. With image
-                # extraction off, no image is ever decoded, so the caps (and
-                # the cost of counting) do not apply.
                 count: int = 0
                 image_bearing_ext = extension in (".pdf", ".docx")
                 if image_bearing_ext and image_extraction_enabled:
                     file_cap = MAX_EMBEDDED_IMAGES_PER_FILE
                     batch_cap = MAX_EMBEDDED_IMAGES_PER_UPLOAD
-                    # Use the larger of the two caps as the short-circuit
-                    # threshold so we get a useful count for both checks.
-                    # These helpers restore the stream position.
                     counter = (
                         count_pdf_embedded_images
                         if extension == ".pdf"
@@ -390,10 +359,6 @@ def categorize_uploaded_files(
                     extension=extension,
                 )
                 if not text_content:
-                    # Documents with embedded images (e.g. scans) have no
-                    # extractable text but can still be indexed via the
-                    # vision-LLM captioning path. `count` is only populated
-                    # when image extraction is enabled.
                     if image_bearing_ext and count > 0:
                         results.accept(upload, 0)
                         try:
@@ -426,9 +391,6 @@ def categorize_uploaded_files(
                     token_threshold is not None and token_count > token_threshold
                 )
                 if exceeds_threshold and _skip_token_threshold(extension):
-                    # Exempt extensions (e.g. spreadsheets) are accepted
-                    # but flagged to skip indexing — only metadata is
-                    # injected into the LLM context.
                     results.accept(upload, token_count, skip_indexing=True)
                 elif exceeds_threshold:
                     results.rejected.append(
@@ -440,7 +402,6 @@ def categorize_uploaded_files(
                 else:
                     results.accept(upload, token_count)
 
-                # Reset file pointer for subsequent upload handling
                 try:
                     upload.file.seek(0)
                 except Exception as e:
