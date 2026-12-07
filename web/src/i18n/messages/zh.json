@@ -10517,6 +10517,21 @@
       "sharing": {
         "title": "共享",
         "description": "成员可以与他人和群组共享技能。技能管理员始终可以共享。"
+      },
+      "hooks": {
+        "title": "插件钩子",
+        "ALL": {
+          "label": "所有插件",
+          "description": "为用户开启的每个插件的钩子都会运行。"
+        },
+        "ORG_INSTALLED": {
+          "label": "仅组织插件",
+          "description": "仅运行已发布且为必需或默认安装的插件的钩子。"
+        },
+        "OFF": {
+          "label": "关闭",
+          "description": "不运行任何插件钩子。"
+        }
       }
     }
   },

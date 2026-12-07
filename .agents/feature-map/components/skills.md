@@ -975,7 +975,13 @@ the app from the same rule
     than `command`). `skills/hook_runtime.py` runs them:
     `active_plugin_hooks` takes the supported hooks of the plugins that are
     on for the user, at the version the user runs (turning a plugin on runs
-    all its hooks, as in Claude Code), and `run_plugin_hooks` installs each
+    all its hooks, as in Claude Code), narrowed by the admin
+    `Settings.plugin_hooks` (ALL, ORG_INSTALLED: published and Required or
+    Installed by default, OFF; set on the admin skills page's
+    `SkillPublishingCard`). Under OPEN publishing,
+    `publish_or_request_review__no_commit` still sends a version to review
+    when it or the published version has a supported hook, because a hook
+    runs any file of its plugin. `run_plugin_hooks` installs each
     plugin's files read-only as the `plugin.<id>.<version>` skill folder
     (`CLAUDE_PLUGIN_ROOT`) and runs the matching hooks at once through
     `HarnessSandbox.run_hook_command`. It refuses a plugin with no skill,

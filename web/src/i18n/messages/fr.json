@@ -10517,6 +10517,21 @@
       "sharing": {
         "title": "Partage",
         "description": "Les membres peuvent partager des skills avec des personnes et des groupes. Les gestionnaires de skills peuvent toujours partager."
+      },
+      "hooks": {
+        "title": "Hooks de plugins",
+        "ALL": {
+          "label": "Tous les plugins",
+          "description": "Les hooks s’exécutent depuis chaque plugin activé pour un utilisateur."
+        },
+        "ORG_INSTALLED": {
+          "label": "Plugins de l’organisation uniquement",
+          "description": "Les hooks s’exécutent uniquement depuis les plugins publiés qui sont requis ou installés par défaut."
+        },
+        "OFF": {
+          "label": "Désactivé",
+          "description": "Aucun hook de plugin ne s’exécute."
+        }
       }
     }
   },

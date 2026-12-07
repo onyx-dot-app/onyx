@@ -1098,6 +1098,16 @@ class PluginPublishingPolicy(str, PyEnum):
     OFF = "OFF"
 
 
+class PluginHooksPolicy(str, PyEnum):
+    """The admin Plugin hooks setting: which plugins' hooks run. Like Claude
+    Code's ``allowManagedHooksOnly`` and ``disableAllHooks``."""
+
+    ALL = "ALL"
+    # Only published plugins that are Required or Installed by default.
+    ORG_INSTALLED = "ORG_INSTALLED"
+    OFF = "OFF"
+
+
 class PluginInstallationPolicy(str, PyEnum):
     """Install setting of a plugin, a group override or a marketplace default.
     A marketplace default cannot be REQUIRED."""

@@ -10517,6 +10517,21 @@
       "sharing": {
         "title": "Sharing",
         "description": "Members can share skills with people and groups. Skill managers can always share."
+      },
+      "hooks": {
+        "title": "Plugin Hooks",
+        "ALL": {
+          "label": "All plugins",
+          "description": "Hooks run from every plugin that is on for a user."
+        },
+        "ORG_INSTALLED": {
+          "label": "Only organization plugins",
+          "description": "Hooks run only from published plugins that are Required or Installed by default."
+        },
+        "OFF": {
+          "label": "Off",
+          "description": "No plugin hook runs."
+        }
       }
     }
   },

@@ -904,6 +904,15 @@ def publish_plugin__no_commit(
     db_session.flush()
 
 
+def _has_hooks(version_ids: Iterable[UUID | None], db_session: Session) -> bool:
+    """Whether any of the versions has a hook that Onyx runs."""
+    hooks = get_versions_hooks(
+        (version_id for version_id in version_ids if version_id is not None),
+        db_session,
+    )
+    return any(hook.supported for version in hooks.values() for hook in version)
+
+
 def publish_or_request_review__no_commit(
     plugin: Plugin,
     version_id: UUID,
@@ -912,7 +921,8 @@ def publish_or_request_review__no_commit(
 ) -> None:
     """Publish a version of a locked plugin, or make it the pending request
     (replacing any older one) when the Publishing setting requires review for
-    ``actor``; OFF raises. The one place the setting applies. ``actor`` None
+    ``actor``, or when the version or the published one has hooks; OFF
+    raises. The one place the setting applies. ``actor`` None
     is a system or approved publish and always publishes. An organization-wide
     plugin manager always publishes. A publish clears the pending request."""
     refuse_if_synced(plugin)
@@ -927,7 +937,11 @@ def publish_or_request_review__no_commit(
                 "Publishing to the organization is turned off. Ask an admin to "
                 "publish this skill.",
             )
-        if policy == PluginPublishingPolicy.REQUIRES_REVIEW:
+        # A hook runs any file of its plugin in each user's sandbox, so a
+        # version of a plugin with hooks needs an admin's review.
+        if policy == PluginPublishingPolicy.REQUIRES_REVIEW or _has_hooks(
+            [version_id, plugin.published_version_id], db_session
+        ):
             plugin.pending_version_id = version_id
             db_session.flush()
             return
