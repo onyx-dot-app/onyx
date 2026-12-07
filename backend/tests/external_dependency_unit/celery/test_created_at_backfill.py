@@ -9,6 +9,7 @@ Validates that the pruning-side collection of a source creation time works:
 Uses a mock SlimConnector plus a real PostgreSQL database.
 """
 
+from collections.abc import Generator, Iterable
 from datetime import datetime, timezone
 from typing import Any
 from uuid import uuid4
@@ -170,6 +171,19 @@ def test_backfill_batches_without_loading_document_rows(
     monkeypatch.setattr(
         document_db, "_CREATED_AT_BACKFILL_BATCH_SIZE", 2, raising=False
     )
+    batch_sizes: list[int] = []
+    original_batches = document_db.batch_generator
+
+    def _recording_batches(
+        items: Iterable[str], batch_size: int
+    ) -> Generator[list[str], None, None]:
+        for batch in original_batches(items, batch_size):
+            batch_sizes.append(len(batch))
+            yield batch
+
+    monkeypatch.setattr(
+        document_db, "batch_generator", _recording_batches, raising=False
+    )
     prefix = f"created-at-batch-{uuid4().hex[:8]}"
     old_modified = datetime(2020, 1, 1, tzinfo=timezone.utc)
     # (chunk_count, doc_created_at) per document; 5 docs span 3 batches.
@@ -203,6 +217,7 @@ def test_backfill_batches_without_loading_document_rows(
             if isinstance(obj, DbDocument)
         ]
         assert loaded == []
+        assert batch_sizes == [2, 2, 1]
         db_session.commit()
 
         db_session.expire_all()
