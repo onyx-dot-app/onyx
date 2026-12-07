@@ -4691,6 +4691,8 @@ class ModelConfiguration(Base):
                 provider.purpose or LLMProviderPurpose.CHAT,
                 self.name,
                 self.stored_flow_types,
+                # A saved row's stored flows are its facts, even when empty.
+                type_default=False,
             ),
             key=lambda flow: flow.value,
         )

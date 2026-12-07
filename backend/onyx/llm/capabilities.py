@@ -209,11 +209,12 @@ def row_model_capabilities(
     purpose: LLMProviderPurpose,
     model_name: str,
     stored: Iterable[LLMModelFlowType] = (),
+    type_default: bool = True,
 ) -> frozenset[LLMModelFlowType]:
     """`model_capabilities`, limited to what the model's row may hold."""
-    return model_capabilities(provider_type, model_name, stored) & row_flow_types(
-        provider_type, purpose
-    )
+    return model_capabilities(
+        provider_type, model_name, stored, type_default=type_default
+    ) & row_flow_types(provider_type, purpose)
 
 
 # Capabilities the static map holds for few, named models. SQL filters match
