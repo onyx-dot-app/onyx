@@ -18,6 +18,7 @@ import { useSettings } from "@/lib/settings/hooks";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import type { MemoryFile } from "@/lib/types";
 import MemoryFileLines from "@/sections/settings/MemoryFileLines";
+import MemoryFileTree from "@/sections/settings/MemoryFileTree";
 
 const MEMORY_INDEX = "MEMORY.md";
 
@@ -101,17 +102,23 @@ export default function MemoriesModal({
             minHeight={28}
             aside={
               <Section gap={0.25} alignItems="stretch" height="auto">
-                {files.map((file) => (
+                {files.some((file) => file.path === MEMORY_INDEX) && (
                   <LineItemButton
-                    key={file.path}
                     icon={SvgFileText}
-                    title={file.path}
+                    title={MEMORY_INDEX}
                     titleMaxLines={1}
-                    state={file.path === shown?.path ? "selected" : "empty"}
+                    state={shown?.path === MEMORY_INDEX ? "selected" : "empty"}
                     selectVariant="select-heavy"
-                    onClick={() => setSelected(file.path)}
+                    onClick={() => setSelected(MEMORY_INDEX)}
                   />
-                ))}
+                )}
+                <MemoryFileTree
+                  paths={files
+                    .map((file) => file.path)
+                    .filter((path) => path !== MEMORY_INDEX)}
+                  selected={shown?.path}
+                  onSelect={setSelected}
+                />
               </Section>
             }
           >
