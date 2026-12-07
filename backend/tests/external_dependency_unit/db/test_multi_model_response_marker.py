@@ -5,10 +5,12 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
+import pytest
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from alembic.script import ScriptDirectory
 from sqlalchemy import (
+    Boolean,
     Column,
     DateTime,
     ForeignKey,
@@ -34,7 +36,12 @@ from onyx.db.chat import (
 from onyx.db.models import ChatMessage, ChatSession
 
 
-def test_backfill_marks_answers_reserved_together(isolated_engine: Engine) -> None:
+@pytest.mark.parametrize("column_committed", [False, True])
+def test_backfill_marks_answers_reserved_together(
+    isolated_engine: Engine, column_committed: bool
+) -> None:
+    """With `column_committed`, an earlier attempt committed the column and then
+    failed in the backfill."""
     schema = f"multi_model_marker_{uuid4().hex}"
     sent = datetime(2026, 12, 1, tzinfo=UTC)
     with isolated_engine.connect() as connection:
@@ -53,6 +60,15 @@ def test_backfill_marks_answers_reserved_together(isolated_engine: Engine) -> No
                 Column("message_type", String(9), nullable=False),
                 Column("time_sent", DateTime(timezone=True), nullable=False),
             )
+            if column_committed:
+                messages.append_column(
+                    Column(
+                        "is_multi_model_response",
+                        Boolean,
+                        nullable=False,
+                        server_default=text("false"),
+                    )
+                )
             metadata.create_all(connection)
 
             def add(id: int, parent: int | None, type: str, at: datetime) -> None:
@@ -82,6 +98,15 @@ def test_backfill_marks_answers_reserved_together(isolated_engine: Engine) -> No
             with Operations.context(MigrationContext.configure(connection)):
                 revision.module.upgrade()
 
+            # Chat reads and writes continue during the backfill.
+            exclusive_locks = connection.execute(
+                text(
+                    "SELECT count(*) FROM pg_locks "
+                    "WHERE pid = pg_backend_pid() AND mode = 'AccessExclusiveLock' "
+                    "AND relation = 'chat_message'::regclass"
+                )
+            ).scalar_one()
+            assert exclusive_locks == 0
             marked = connection.execute(
                 text(
                     "SELECT id FROM chat_message "

@@ -9,6 +9,9 @@ The backfill marks existing answers that share their question and their
 transaction, and `time_sent` defaults to the transaction's start time, so those
 answers share it. Each regeneration reserves its answer in its own transaction.
 
+The backfill runs after the column commits, so chat reads and writes continue
+while it scans chat_message. A retry after a failed backfill finds the column.
+
 Revision ID: b7d4e9a1c2f3
 Revises: a466739e2e2a
 Create Date: 2026-12-07 12:00:00.000000
@@ -18,6 +21,7 @@ Create Date: 2026-12-07 12:00:00.000000
 from alembic import op
 import sqlalchemy as sa
 
+from onyx.db.engine.migration_catalog import column_names
 from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 
@@ -30,19 +34,23 @@ depends_on = None
 
 def upgrade() -> None:
     bind = op.get_bind()
-    with_bounded_lock_wait(
-        bind,
-        lambda: op.add_column(
-            "chat_message",
-            sa.Column(
-                "is_multi_model_response",
-                sa.Boolean(),
-                nullable=False,
-                server_default=sa.false(),
+    if "is_multi_model_response" not in column_names(bind, "chat_message"):
+        with_bounded_lock_wait(
+            bind,
+            lambda: op.add_column(
+                "chat_message",
+                sa.Column(
+                    "is_multi_model_response",
+                    sa.Boolean(),
+                    nullable=False,
+                    server_default=sa.false(),
+                ),
             ),
-        ),
-        "Adding chat_message.is_multi_model_response",
-    )
+            "Adding chat_message.is_multi_model_response",
+        )
+    # Release the ALTER TABLE lock before the backfill. env.py owns the
+    # transaction, so Alembic's autocommit_block cannot be used.
+    bind.commit()
     bind.execute(
         sa.text(
             """
