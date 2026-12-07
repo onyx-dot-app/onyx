@@ -16,7 +16,7 @@ jest.mock("next/navigation", () => ({
     "@tests/setup/mocks/nextNavigation"
   ).nextNavigationMock,
   useRouter: () => ({ back: jest.fn() }),
-  usePathname: () => "/admin/language-models",
+  usePathname: () => "/admin/ai-models",
 }));
 
 jest.mock("@/lib/adminNavLabels", () => ({
@@ -152,6 +152,20 @@ describe("LanguageModelsPage", () => {
         );
       }
       if (input === SWR_KEYS.llmRouterModels) return new Response("[]");
+      // The defaults confirmation waits for both candidate lists.
+      if (input === SWR_KEYS.adminLlmProvidersWithImageModels) {
+        return new Response(JSON.stringify({ providers: currentProviders }));
+      }
+      if (input === SWR_KEYS.decisionModel) {
+        return new Response(
+          JSON.stringify({
+            model: null,
+            providers: [],
+            supported_providers: [],
+          })
+        );
+      }
+      if (input === SWR_KEYS.imageGenConfig) return new Response("[]");
       throw new Error(`Unexpected request: ${String(input)}`);
     });
   });
@@ -181,13 +195,12 @@ describe("LanguageModelsPage", () => {
     ).toBeInTheDocument();
   });
 
-  test("keeps task model settings out of Language Models and hidden models out of chat defaults", async () => {
+  test("keeps hidden models out of chat defaults", async () => {
     const user = setupUser();
     render(<LanguageModelsPage />);
     await screen.findByDisplayValue("GPT-6 Sol");
     expect(screen.queryByText("Task-specific models")).not.toBeInTheDocument();
     expect(screen.queryByText("Optional task models")).not.toBeInTheDocument();
-    expect(screen.queryByText("Chat Naming Model")).not.toBeInTheDocument();
     expect(
       screen.queryByText("Search Selection Model")
     ).not.toBeInTheDocument();

@@ -117,7 +117,12 @@ export function buildValidationSchema(
     is_auto_mode: Yup.boolean().required(),
     groups: Yup.array().of(Yup.number()),
     personas: Yup.array().of(Yup.number()),
-    test_model_name: Yup.string().required(t("validation.modelNameRequired")),
+    // A provider kept only for image models has no chat model to test with.
+    test_model_name: Yup.string().when("model_configurations", {
+      is: (models: ModelConfiguration[] | undefined) =>
+        (models ?? []).some((m) => m.is_visible),
+      then: (schema) => schema.required(t("validation.modelNameRequired")),
+    }),
     ...providerFields,
   });
 }
@@ -139,6 +144,33 @@ export interface BaseLLMFormValues {
   /** The full model list with is_visible set directly by user interaction. */
   model_configurations: ModelConfiguration[];
   custom_config?: Record<string, string>;
+  /**
+   * Image models checked or cleared since the modal opened, by model name.
+   * Absent while nothing changed, so the form stays pristine. Sent with the
+   * provider as `image_models`, in the same save.
+   */
+  image_model_changes?: Record<string, ImageModelChange>;
+  /**
+   * Defaults this save moves or clears, by the backend's role name, set by
+   * the confirmation that a save unchecking a default's model asks for.
+   * Sent with the provider.
+   */
+  default_changes?: Record<string, DefaultModelRequest | null>;
+}
+
+/** A role's new model in a provider save. With no `provider_id`, the model is
+ *  on the provider being saved. */
+export interface DefaultModelRequest {
+  provider_id?: number;
+  model_name: string;
+}
+
+/** A staged change to one image model of the provider. */
+export interface ImageModelChange {
+  connect: boolean;
+  /** A new name: a string, null to restore the catalog name, or undefined
+   *  when unchanged. Saved only if the model is connected. */
+  customDisplayName?: string | null;
 }
 
 /** Bound stored policy by current capability, which can shrink after a save. */
