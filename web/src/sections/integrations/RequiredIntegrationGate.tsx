@@ -2,15 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import * as Dialog from "@radix-ui/react-dialog";
 import { Button, Card, Divider, Text } from "@opal/components";
-import {
-  AuthLayouts,
-  Content,
-  ContentIndent,
-  Section,
-  toast,
-} from "@opal/layouts";
+import { Content, ContentIndent, Section, toast } from "@opal/layouts";
 import { SvgCheckCircle, SvgLogOut, SvgPlug } from "@opal/icons";
 import { useNavigation, usePathname, useSearchParams } from "@opal/navigation";
 import { loginPath } from "@/lib/auth/paths";
@@ -23,6 +16,7 @@ import { isOAuthCallbackPath } from "@/lib/oauth/desktopCallback";
 import { checkUserIsNoAuthUser, logout } from "@/lib/users/svc";
 import { useUser } from "@/providers/UserProvider";
 import IntegrationConnectButton from "@/sections/plugins/IntegrationConnectButton";
+import { BlockingScreen, BlockingScreenTitle } from "@/layouts/BlockingScreen";
 
 const LOGO_SIZE_PX = 44;
 const DISMISSED_KEY = "onyx:required-gate-dismissed";
@@ -199,110 +193,87 @@ function RequiredIntegrationGateView({
   }
 
   return (
-    <Dialog.Root open modal>
-      <Dialog.Portal>
-        <Dialog.Content
-          aria-describedby={undefined}
-          onEscapeKeyDown={(event) => event.preventDefault()}
-          onPointerDownOutside={(event) => event.preventDefault()}
-          onInteractOutside={(event) => event.preventDefault()}
-          ref={containerRef}
-          className="fixed inset-0 z-(--z-modal-overlay) overflow-y-auto bg-background focus:outline-hidden"
-        >
-          <AuthLayouts.Root>
-            <Section height="fit" gap={6} padding={4} className="max-w-[34rem]">
-              <Section height="fit" gap={3}>
-                <Logo size={LOGO_SIZE_PX} />
-                <Dialog.Title asChild>
-                  <div>
-                    <Text
-                      as="h1"
-                      font="heading-headline"
-                      color="text-05"
-                      textPosition="text-center"
-                    >
-                      {t("title")}
-                    </Text>
-                  </div>
-                </Dialog.Title>
-                <Text
-                  as="p"
-                  font="main-ui-body"
-                  color="text-03"
-                  textPosition="text-center"
-                >
-                  {isAdmin ? t("adminDescription") : t("description")}
-                </Text>
+    <BlockingScreen contentRef={containerRef}>
+      <Section height="fit" gap={6} padding={4} className="max-w-[34rem]">
+        <Section height="fit" gap={3}>
+          <Logo size={LOGO_SIZE_PX} />
+          <BlockingScreenTitle>
+            <Text
+              as="h1"
+              font="heading-headline"
+              color="text-05"
+              textPosition="text-center"
+            >
+              {t("title")}
+            </Text>
+          </BlockingScreenTitle>
+          <Text
+            as="p"
+            font="main-ui-body"
+            color="text-03"
+            textPosition="text-center"
+          >
+            {isAdmin ? t("adminDescription") : t("description")}
+          </Text>
+        </Section>
+        <Card padding={2} border="solid">
+          <Section height="fit" gap={0} alignItems="stretch">
+            {integrations.map((integration, index) => (
+              <Section key={integration.id} height="fit" gap={0}>
+                {index > 0 && <Divider paddingParallel={2} />}
+                <GateRow
+                  integration={integration}
+                  returnPath={returnPath}
+                  onConnectFailed={() => onConnectFailed(integration.id)}
+                  onRedirect={() => onRedirect(integration.id)}
+                />
               </Section>
-              <Card padding={2} border="solid">
-                <Section height="fit" gap={0} alignItems="stretch">
-                  {integrations.map((integration, index) => (
-                    <Section key={integration.id} height="fit" gap={0}>
-                      {index > 0 && <Divider paddingParallel={2} />}
-                      <GateRow
-                        integration={integration}
-                        returnPath={returnPath}
-                        onConnectFailed={() => onConnectFailed(integration.id)}
-                        onRedirect={() => onRedirect(integration.id)}
-                      />
-                    </Section>
-                  ))}
-                </Section>
-              </Card>
-              <Section height="fit" gap={2} alignItems="stretch">
-                <Text
-                  as="p"
-                  font="secondary-body"
-                  color="text-03"
-                  textPosition="text-center"
-                >
-                  {t("progress", {
-                    connected: connectedCount,
-                    total: integrations.length,
-                  })}
-                </Text>
-                <Button
-                  width="full"
-                  disabled={!canContinue}
-                  onClick={onContinue}
-                >
-                  {t("continue")}
-                </Button>
-                {failedName !== null && !canContinue && (
-                  <>
-                    <Text
-                      as="p"
-                      font="secondary-body"
-                      color="text-03"
-                      textPosition="text-center"
-                    >
-                      {t("askAdmin", { name: failedName })}
-                    </Text>
-                    <Button
-                      width="full"
-                      prominence="secondary"
-                      onClick={onSkip}
-                    >
-                      {t("skip")}
-                    </Button>
-                  </>
-                )}
-                {!LOGOUT_DISABLED && (
-                  <Button
-                    width="full"
-                    prominence="tertiary"
-                    icon={SvgLogOut}
-                    onClick={() => void signOut()}
-                  >
-                    {t("signOut")}
-                  </Button>
-                )}
-              </Section>
-            </Section>
-          </AuthLayouts.Root>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+            ))}
+          </Section>
+        </Card>
+        <Section height="fit" gap={2} alignItems="stretch">
+          <Text
+            as="p"
+            font="secondary-body"
+            color="text-03"
+            textPosition="text-center"
+          >
+            {t("progress", {
+              connected: connectedCount,
+              total: integrations.length,
+            })}
+          </Text>
+          <Button width="full" disabled={!canContinue} onClick={onContinue}>
+            {t("continue")}
+          </Button>
+          {failedName !== null && !canContinue && (
+            <>
+              <Text
+                as="p"
+                font="secondary-body"
+                color="text-03"
+                textPosition="text-center"
+              >
+                {t("askAdmin", { name: failedName })}
+              </Text>
+              <Button width="full" prominence="secondary" onClick={onSkip}>
+                {t("skip")}
+              </Button>
+            </>
+          )}
+          {!LOGOUT_DISABLED && (
+            <Button
+              width="full"
+              prominence="tertiary"
+              icon={SvgLogOut}
+              onClick={() => void signOut()}
+            >
+              {t("signOut")}
+            </Button>
+          )}
+        </Section>
+      </Section>
+    </BlockingScreen>
   );
 }
 

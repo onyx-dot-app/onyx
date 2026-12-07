@@ -1,18 +1,26 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Section, toast } from "@opal/layouts";
 import { useTranslations } from "next-intl";
 import type { KeyedMutator } from "swr";
 import { BlockingScreen } from "@/layouts/BlockingScreen";
 import { usePlaygroundOnboarding } from "@/lib/playground-onboarding/hooks";
-import { nextStep, previousStep } from "@/lib/playground-onboarding/steps";
-import { updateOnboarding } from "@/lib/playground-onboarding/svc";
+import {
+  ONBOARDING_STEPS,
+  nextStep,
+  previousStep,
+} from "@/lib/playground-onboarding/steps";
+import {
+  runCompanyLookup,
+  updateOnboarding,
+} from "@/lib/playground-onboarding/svc";
 import type {
   OnboardingUpdate,
   PlaygroundOnboarding,
 } from "@/lib/playground-onboarding/types";
 import { useUser } from "@/providers/UserProvider";
+import IndustryStep from "@/sections/playground-onboarding/IndustryStep";
 import OnboardingCard from "@/sections/playground-onboarding/OnboardingCard";
 import QuestionStep from "@/sections/playground-onboarding/QuestionStep";
 
@@ -26,6 +34,12 @@ export default function PlaygroundOnboardingGate() {
   return <Onboarding record={record} mutate={mutate} />;
 }
 
+/** The steps up to industry, which shows the lookup's answer. */
+const LOOKUP_STEPS = ONBOARDING_STEPS.slice(
+  0,
+  ONBOARDING_STEPS.indexOf("industry") + 1
+);
+
 interface OnboardingProps {
   record: PlaygroundOnboarding;
   mutate: KeyedMutator<PlaygroundOnboarding | null>;
@@ -37,6 +51,24 @@ function Onboarding({ record, mutate }: OnboardingProps) {
   // One save at a time: two would race to set the step. The ref also holds
   // back a second click in the same tick.
   const savingRef = useRef(false);
+  const [lookupFailed, setLookupFailed] = useState(false);
+  const lookupStarted = useRef(false);
+
+  // Started at once, so the answer is ready by the industry question. Only
+  // the lookup fields are copied in: a save made meanwhile keeps its step.
+  const lookupNeeded =
+    !record.lookup_done && LOOKUP_STEPS.includes(record.step);
+  useEffect(() => {
+    if (!lookupNeeded || lookupStarted.current) return;
+    lookupStarted.current = true;
+    runCompanyLookup()
+      .then(({ company, lookup_done }) =>
+        mutate((current) => current && { ...current, company, lookup_done }, {
+          revalidate: false,
+        })
+      )
+      .catch(() => setLookupFailed(true));
+  }, [lookupNeeded, mutate]);
 
   async function save(update: OnboardingUpdate): Promise<void> {
     if (savingRef.current) return;
@@ -72,6 +104,15 @@ function Onboarding({ record, mutate }: OnboardingProps) {
       );
       break;
     case "industry":
+      content = (
+        <IndustryStep
+          record={record}
+          lookupPending={!record.lookup_done && !lookupFailed}
+          disabled={saving}
+          onAnswer={answer}
+        />
+      );
+      break;
     case "source":
     case "indexing":
     case "done":

@@ -13,6 +13,17 @@ export type TeamSize =
 
 export type UseCase = "hr" | "engineering" | "support" | "sales" | "other";
 
+/** The industries the creator can pick when no company is confirmed. */
+export type Industry =
+  | "software"
+  | "financial_services"
+  | "healthcare"
+  | "manufacturing"
+  | "retail"
+  | "education"
+  | "professional_services"
+  | "other";
+
 export type OnboardingStep =
   | "role"
   | "team_size"

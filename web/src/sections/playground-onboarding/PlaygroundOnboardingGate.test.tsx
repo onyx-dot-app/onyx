@@ -79,4 +79,65 @@ describe("playground onboarding gate", () => {
     });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
+
+  test("confirming the company found saves its industry", async () => {
+    const fetchMock = mockFetch({
+      [`GET ${ONBOARDING_URL}`]: record({
+        step: "industry",
+        company: {
+          company_name: "Acme",
+          industry: "computer software",
+          employee_count: 120,
+          size: "51-200",
+        },
+      }),
+      [`PATCH ${ONBOARDING_URL}`]: record({ step: "source" }),
+    });
+    const user = setupUser();
+    render(<PlaygroundOnboardingGate />);
+
+    expect(await screen.findByText("Acme")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Yes, that's right" }));
+
+    await waitFor(() =>
+      expect(requestBody(fetchMock, "PATCH", ONBOARDING_URL)).toEqual({
+        company_confirmed: true,
+        industry: "computer software",
+        step: "source",
+      })
+    );
+  });
+
+  test("asks for the industry when no company was found", async () => {
+    const fetchMock = mockFetch({
+      [`GET ${ONBOARDING_URL}`]: record({ step: "industry" }),
+      [`PATCH ${ONBOARDING_URL}`]: record({ step: "source" }),
+    });
+    const user = setupUser();
+    render(<PlaygroundOnboardingGate />);
+
+    await user.click(await screen.findByText("Healthcare"));
+
+    await waitFor(() =>
+      expect(requestBody(fetchMock, "PATCH", ONBOARDING_URL)).toEqual({
+        industry: "healthcare",
+        step: "source",
+      })
+    );
+  });
+
+  test("runs the company lookup when it has not run yet", async () => {
+    const fetchMock = mockFetch({
+      [`GET ${ONBOARDING_URL}`]: record({ lookup_done: false }),
+      [`POST ${ONBOARDING_URL}/company-lookup`]: record({ lookup_done: true }),
+    });
+    render(<PlaygroundOnboardingGate />);
+
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        `${ONBOARDING_URL}/company-lookup`,
+        expect.objectContaining({ method: "POST" })
+      )
+    );
+  });
 });
