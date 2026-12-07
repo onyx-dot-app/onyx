@@ -9,9 +9,9 @@ import type { PickerSections } from "@/lib/skills/picker";
 /** Opens the chat's `@` menu; a picked mention shows as `@name` in the text. */
 export const MENTION_TRIGGER = "@";
 
-/** The `@` menu's match: the skills whose full name or last `:` segment
- * starts with the query, ignoring case. `@rev` and `@review-kit:` both find
- * `review-kit:review`. */
+/** The `@` menu's match: the skills whose name, read from the start of any
+ * `:` segment, starts with the query, ignoring case. `@deep`, `@run` and
+ * `@onyx:deep` all find `onyx:deep-research:run`. */
 export function filterMentionEntries(
   entries: PickerSections,
   query: string
@@ -20,10 +20,9 @@ export function filterMentionEntries(
   return {
     ...entries,
     skills: entries.skills.filter((skill) => {
-      const name = skill.name.toLowerCase();
-      return (
-        name.startsWith(prefix) ||
-        name.slice(name.lastIndexOf(":") + 1).startsWith(prefix)
+      const segments = skill.name.toLowerCase().split(":");
+      return segments.some((_, index) =>
+        segments.slice(index).join(":").startsWith(prefix)
       );
     }),
   };
@@ -74,32 +73,14 @@ export function placeMentions(
   return placed.sort((a, b) => a.index - b.index);
 }
 
-/** The built-in skill that the input bar's Deep Research button
- * sends. The server refuses a question whose pick of it cannot run. */
-export const DEEP_RESEARCH_SKILL_NAME = "onyx:deep-research:run";
-
-/** The mentions with the Deep Research pick, which has no tile, so a
- * message kept outside a request still says that it asked for research. */
-export function withDeepResearchPick(
-  mentions: readonly ComposedMention[]
-): ComposedMention[] {
-  return mentions.some((mention) => mention.name === DEEP_RESEARCH_SKILL_NAME)
-    ? [...mentions]
-    : [...mentions, { type: "skill", name: DEEP_RESEARCH_SKILL_NAME }];
-}
-
-/** Each mention once, in order, capped at `MAX_MENTIONS_PER_MESSAGE`.
- * `deepResearch` puts the deep research skill first, which has no tile in
- * the text, so the cap never cuts it. */
+/** The mentions a request sends: each one once, in order, without its
+ * place in the text, and only the first `MAX_MENTIONS_PER_MESSAGE`. The send
+ * and pending-message requests call it, so every entry path is bounded. */
 export function requestMentions(
-  mentions: readonly ComposedMention[],
-  deepResearch = false
+  mentions: readonly ComposedMention[]
 ): Mention[] {
   const unique = new Map<string, Mention>();
-  const picked: readonly Pick<ComposedMention, "type" | "name">[] = deepResearch
-    ? [{ type: "skill", name: DEEP_RESEARCH_SKILL_NAME }, ...mentions]
-    : mentions;
-  for (const { type, name } of picked) {
+  for (const { type, name } of mentions) {
     if (unique.size === MAX_MENTIONS_PER_MESSAGE) break;
     if (!unique.has(`${type}:${name}`))
       unique.set(`${type}:${name}`, { type, name });

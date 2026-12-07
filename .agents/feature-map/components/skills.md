@@ -289,16 +289,11 @@
   built-in's id (`BuiltInSkillDefinition.id`), with `built_in_skill_id` set.
   In the chat input, `@` at the start of a word opens a picker of these
   skills, with a **Manage skills** row that opens Customize → Skills (`lib/skills/hooks.ts:useChatSkills`, from `GET /api/plugins/chat-skills`),
-  filtered without case by a prefix of the full name or of its last `:`
-  segment. A row with a source prefix also shows the source. In an incognito or multi-model
+  filtered without case by a prefix of the name read from the start of any `:`
+  segment, so `@deep` finds `onyx:deep-research:run`. A row with a source prefix also shows the source. In an incognito or multi-model
   chat the picker leaves built-ins out (`useChatSkills({ builtIns: false })`).
-  The input bar's Deep Research button sends the same pick as `@onyx:deep-research:run`:
-  `lib/chat/mentions.ts:requestMentions` puts it first in the request's
-  `mentions`, with no tile in the text, for a send and for a queued or
-  interrupting message. The web sends no `deep_research` flag. The button is
-  hidden when the setting is off, in a project, for an agent with no search
-  tool and for an anonymous user, and disabled in an incognito or multi-model
-  chat (`sections/input/AppInputBar.tsx:showDeepResearch`).
+  The web starts deep research only by this pick. It has no Deep Research
+  button and sends no `deep_research` flag.
   A row shows the skill's short
   description when it has one, else its description. A skill change in the
   library, the skill editor, a plugin's Skills tab or an app connection
