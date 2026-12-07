@@ -849,8 +849,8 @@ the app from the same rule
     other skills still import.
 10. `built-ins-have-no-rows` **A built-in exists while its
     `skills/built_in.py:_REGISTRY` entry does.** Adding or removing one needs
-    no migration. Its id never changes (`_BUILT_IN_ID_NAMESPACE`,
-    `_FIXED_BUILT_IN_IDS`): saved chats hold it. The `skill` rows that
+    no migration. Its id never changes (`_BUILT_IN_ID_NAMESPACE`): saved
+    chats hold it. The `skill` rows that
     releases before this one seeded stay for a rollback and are not read, so
     the id of such a row finds no skill.
 11. `skill-dir-placeholder` **Skill paths resolve to the sandbox folder.**
