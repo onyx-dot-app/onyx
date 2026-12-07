@@ -30,7 +30,6 @@ import { useAppPosition } from "@/lib/navigation/hooks";
 import { settleChatSession } from "@/lib/chat/settleChatSession";
 import type {
   ChatSessionQueue,
-  ComposedMention,
   ComposedMessage,
   MessageEdit,
   PendingChatMessage,
@@ -51,11 +50,9 @@ import { useChatSkills, useEntryPicker } from "@/lib/skills/hooks";
 import type { PickerEntry } from "@/lib/skills/picker";
 import type { CaretText } from "@/lib/contentEditable";
 import {
-  DEEP_RESEARCH_SKILL_NAME,
   filterMentionEntries,
   MENTION_TRIGGER,
   placeMentions,
-  withDeepResearchPick,
 } from "@/lib/chat/mentions";
 import { cn } from "@opal/utils";
 import { firstStrongTextDir } from "@/lib/rehypeDirection";
@@ -63,11 +60,7 @@ import { Disabled } from "@opal/core";
 import { useUser } from "@/providers/UserProvider";
 import { useSettings } from "@/lib/settings/hooks";
 import { useProjectsContext } from "@/lib/projects/providers";
-import {
-  useActiveProject,
-  useHeldUploadsSettled,
-  useProjects,
-} from "@/lib/projects/hooks";
+import { useHeldUploadsSettled } from "@/lib/projects/hooks";
 import { FileCard } from "@/sections/cards/FileCard";
 import {
   cancelUpload,
@@ -84,14 +77,10 @@ import {
 import FilePickerPopover from "@/refresh-components/popovers/FilePickerPopover";
 import { ToolsPopover } from "@/lib/tools/components";
 import IntegrationConnectPrompt from "@/sections/plugins/IntegrationConnectPrompt";
-import {
-  getIconForAction,
-  hasSearchToolsAvailable,
-} from "@/app/app/services/actionUtils";
+import { getIconForAction } from "@/app/app/services/actionUtils";
 import {
   SvgArrowUp,
   SvgGlobe,
-  SvgHourglass,
   SvgMicrophone,
   SvgPaperclip,
   SvgPlus,
@@ -152,9 +141,7 @@ export interface AppInputBarProps {
   activeAgent: MinimalAgent | undefined;
 
   handleFileUpload: (files: File[]) => void;
-  deepResearchEnabled: boolean;
   setPresentingDocument?: (document: MinimalOnyxDocument) => void;
-  toggleDeepResearch: () => void;
   isMultiModelActive?: boolean;
   disabled: boolean;
   /**
@@ -236,8 +223,6 @@ const AppInputBar = React.memo(
     activeAgent,
     handleFileUpload,
     llmManager,
-    deepResearchEnabled,
-    toggleDeepResearch,
     isMultiModelActive,
     setPresentingDocument,
     disabled,
@@ -332,25 +317,17 @@ const AppInputBar = React.memo(
     });
     // At the limit of distinct mentions, the `@` menu offers only the skills
     // already picked; a menu with no match stays closed.
-    const pickedNames = useMemo(() => {
-      const picked = new Set(mentions.map((mention) => mention.name));
-      // The Deep Research button's pick has no tile but takes a place.
-      if (deepResearchEnabled) picked.add(DEEP_RESEARCH_SKILL_NAME);
-      return picked;
-    }, [mentions, deepResearchEnabled]);
-    const atMentionLimit = pickedNames.size >= MAX_MENTIONS_PER_MESSAGE;
     const mentionEntries = useMemo(() => {
-      return !atMentionLimit
+      const picked = new Set(mentions.map((mention) => mention.name));
+      return picked.size < MAX_MENTIONS_PER_MESSAGE
         ? chatSkills.entries
         : {
             ...chatSkills.entries,
             skills: chatSkills.entries.skills.filter((skill) =>
-              pickedNames.has(skill.name)
+              picked.has(skill.name)
             ),
           };
-    }, [chatSkills.entries, pickedNames, atMentionLimit]);
-    // Turning Deep Research on would push a picked skill past the limit.
-    const deepResearchFull = atMentionLimit && !deepResearchEnabled;
+    }, [chatSkills.entries, mentions]);
     const insertMention = useCallback(
       (entry: PickerEntry, token: CaretText) => {
         // Each mention kind maps its picker entry kind; chat mentions skills.
@@ -490,7 +467,6 @@ const AppInputBar = React.memo(
       setHeldSendKey(null);
       dropHeldUploads(editingRef.current?.stash.files ?? []);
       setEditing(null);
-      editTurnedResearchOn.current = false;
       clearMessage();
       setCurrentMessageFiles([]);
     }, [editorScope, clearMessage, setCurrentMessageFiles]);
@@ -515,8 +491,6 @@ const AppInputBar = React.memo(
       if (draft && !initialMessage && !hasMessage) {
         setMessage(draft.message, draft.mentions, { focus: false });
         setEditing(draft.edit ?? null);
-        const restored = restoreDeepResearch(draft.mentions);
-        if (draft.edit && restored) editTurnedResearchOn.current = true;
       }
     }, [
       chatDraftLoaded,
@@ -538,12 +512,7 @@ const AppInputBar = React.memo(
         skipNextDraftSaveRef.current = false;
         return;
       }
-      // An edit's Deep Research pick has no tile, so the draft records it.
-      const saved =
-        editing && deepResearchEnabled
-          ? { ...composed, mentions: withDeepResearchPick(composed.mentions) }
-          : composed;
-      saveChatDraft(toStoredChatDraft(saved, currentMessageFiles, editing));
+      saveChatDraft(toStoredChatDraft(composed, currentMessageFiles, editing));
     }, [
       composed,
       currentMessageFiles,
@@ -551,7 +520,6 @@ const AppInputBar = React.memo(
       draftGeneration,
       saveChatDraft,
       editing,
-      deepResearchEnabled,
     ]);
 
     const handleRecordingChange = useCallback((nextIsRecording: boolean) => {
@@ -572,20 +540,6 @@ const AppInputBar = React.memo(
     const questionRefusesFiles =
       questionWaits && currentMessageFiles.length > 0;
 
-    // The Deep Research pick has no tile, so the button restores it for a
-    // message that comes back to the composer. True when this turned it on.
-    function restoreDeepResearch(mentions: readonly ComposedMention[]) {
-      const researched = mentions.some(
-        (mention) => mention.name === DEEP_RESEARCH_SKILL_NAME
-      );
-      if (!researched || deepResearchEnabled) return false;
-      toggleDeepResearch();
-      return true;
-    }
-
-    // The edit ends with the choice the draft had, so a cancelled edit does
-    // not leave research on for the draft.
-    const editTurnedResearchOn = useRef(false);
     function beginEdit(
       messageId: number,
       edited: ComposedMessage,
@@ -602,8 +556,6 @@ const AppInputBar = React.memo(
         },
       });
       setMessage(edited.message, edited.mentions);
-      if (restoreDeepResearch(edited.mentions))
-        editTurnedResearchOn.current = true;
       setCurrentMessageFiles(files);
       setCursorToEnd();
     }
@@ -625,9 +577,6 @@ const AppInputBar = React.memo(
     function endEdit(stash: ChatDraft) {
       setHeldSendKey(null);
       setEditing(null);
-      if (editTurnedResearchOn.current && deepResearchEnabled)
-        toggleDeepResearch();
-      editTurnedResearchOn.current = false;
       setMessage(stash.message, stash.mentions);
       setCurrentMessageFiles(releaseUploads(stash.files ?? []));
     }
@@ -667,10 +616,7 @@ const AppInputBar = React.memo(
       // Stop TTS first to prevent overlapping voices.
       stopTTS();
       if (editing) {
-        // The submit resets the composer, which forgets the edit's marker.
-        const researchFromEdit = editTurnedResearchOn.current;
         onSubmit({ ...submitted, messageIdToResend: editing.messageId });
-        editTurnedResearchOn.current = researchFromEdit;
         endEdit(editing.stash);
         return;
       }
@@ -683,7 +629,6 @@ const AppInputBar = React.memo(
       reset: () => {
         dropHeldUploads(editing?.stash.files ?? []);
         setEditing(null);
-        editTurnedResearchOn.current = false;
         clearMessage();
         clearChatDraft();
       },
@@ -696,7 +641,6 @@ const AppInputBar = React.memo(
         // Keep a draft the user started while the failed send was pending.
         if (message.trim() || currentMessageFiles.length > 0) return;
         setMessage(unsent.message, unsent.mentions);
-        restoreDeepResearch(unsent.mentions);
         setCurrentMessageFiles(unsent.files);
         setCursorToEnd();
         // A send that created the chat moved to its URL, so the composer
@@ -765,8 +709,6 @@ const AppInputBar = React.memo(
     });
     const preferredToolId =
       preference?.type === "capability" ? preference.tool_id : null;
-    const { isLoading: isLoadingProjects } = useProjects();
-    const activeProject = useActiveProject();
 
     // A file isn't queryable until processing completes, so gate send on it.
     const hasPendingFiles = useMemo(
@@ -867,7 +809,6 @@ const AppInputBar = React.memo(
       }
       if (!isOpen) return;
       setMessage(combined.message, combined.mentions);
-      restoreDeepResearch(combined.mentions);
       setCursorToEnd();
     }
 
@@ -908,7 +849,6 @@ const AppInputBar = React.memo(
           { ...composed, message: composed.message.trim() },
           delivery,
           {
-            deepResearch: deepResearchEnabled && showDeepResearch,
             // The turn uses the model the picker shows, as a normal send does.
             llmOverride: {
               model_provider: llmManager.currentLlm.name,
@@ -1090,38 +1030,6 @@ const AppInputBar = React.memo(
       return currentMessageFiles.length > 1;
     }, [currentMessageFiles]);
 
-    // Check if the agent has search tools available (internal search or web search)
-    // AND if deep research is globally enabled in admin settings
-    const showDeepResearch = useMemo(() => {
-      const deepResearchGloballyEnabled =
-        combinedSettingsData?.deep_research_enabled ?? true;
-
-      // Resolved from the chat, not the URL. `projectId` is dropped once a chat
-      // opens (`PARAMS_TO_SKIP` in `app/app/services/lib.tsx`), so a project
-      // chat carries no project context in its URL — reading the search param
-      // hid the toggle on the project page and left it showing in the one place
-      // it actually breaks.
-      // Loading counts as "unknown", and unknown withholds: an unloaded
-      // projects list makes a project chat look like a normal one.
-      const isProjectWorkflow = isLoadingProjects || activeProject !== null;
-
-      // TODO(@yuhong): Re-enable Deep Research in Projects workflow once it is fully supported.
-      // https://linear.app/onyx-app/issue/ENG-3818/re-enable-deep-research-in-projects
-      return (
-        !isProjectWorkflow &&
-        deepResearchGloballyEnabled &&
-        // The server lists no built-in skill for an anonymous user.
-        !user?.is_anonymous_user &&
-        hasSearchToolsAvailable(activeAgent?.tools || [])
-      );
-    }, [
-      user?.is_anonymous_user,
-      activeAgent?.tools,
-      combinedSettingsData?.deep_research_enabled,
-      activeProject,
-      isLoadingProjects,
-    ]);
-
     function handleKeyDownForPromptShortcuts(
       e: React.KeyboardEvent<HTMLDivElement>
     ) {
@@ -1230,7 +1138,7 @@ const AppInputBar = React.memo(
                 disabled={disabled}
               />
             )}
-            {onToggleTabReading ? (
+            {onToggleTabReading && (
               <SelectButton
                 disabled={disabled}
                 icon={SvgGlobe}
@@ -1249,35 +1157,6 @@ const AppInputBar = React.memo(
                     : t("appInputBar.tabReadingButton.readingLabel")
                   : t("appInputBar.tabReadingButton.readLabel")}
               </SelectButton>
-            ) : (
-              showDeepResearch && (
-                <SelectButton
-                  disabled={
-                    disabled ||
-                    isMultiModelActive ||
-                    incognitoEnabled ||
-                    deepResearchFull
-                  }
-                  variant="select-light"
-                  icon={SvgHourglass}
-                  onClick={toggleDeepResearch}
-                  state={deepResearchEnabled ? "selected" : "empty"}
-                  foldable={!deepResearchEnabled}
-                  tooltip={
-                    incognitoEnabled
-                      ? t("appInputBar.deepResearchButton.incognitoTooltip")
-                      : isMultiModelActive
-                        ? t("appInputBar.deepResearchButton.disabledTooltip")
-                        : deepResearchFull
-                          ? t(
-                              "appInputBar.deepResearchButton.mentionLimitTooltip"
-                            )
-                          : undefined
-                  }
-                >
-                  {t("appInputBar.deepResearchButton.label")}
-                </SelectButton>
-              )
             )}
 
             {!isSearchMode && !controlsLoading && activeAgent && (

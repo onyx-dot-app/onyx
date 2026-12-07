@@ -62,7 +62,6 @@ export interface MessageEdit extends ComposedMessage {
 
 /** Composer choices that a queued or interrupting message's turn starts with. */
 export interface PendingTurnSettings {
-  deepResearch: boolean;
   /** Null uses the chat's saved model. */
   llmOverride: LLMOverride | null;
 }
@@ -72,7 +71,6 @@ export interface PendingChatMessage {
   message: string;
   delivery: "send" | "queue" | "interrupt";
   target_response_id: number | null;
-  deep_research: boolean;
   llm_override: LLMOverride | null;
   mentions: Mention[];
 }
@@ -145,8 +143,8 @@ export interface ChatSessionQueue {
   needsResponseSelection: boolean;
   /**
    * A queued or interrupting message's turn has `llmOverride` as its model
-   * and picks the deep research skill when `deepResearch` is set. A `send`
-   * gives its mentions to the running response.
+   * and the SKILL.md files of its mentioned skills after its question. A
+   * `send` gives its mentions to the running response.
    */
   submit: (
     composed: ComposedMessage,

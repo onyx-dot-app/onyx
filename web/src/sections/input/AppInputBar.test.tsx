@@ -21,7 +21,6 @@ import { useChatSessionQueue } from "@/lib/chat/hooks";
 import type { MinimalAgent } from "@/lib/agents/types";
 import { Button } from "@opal/components";
 import type { ToolSnapshot } from "@/lib/tools/types";
-import { SEARCH_TOOL_ID } from "@/lib/tools/constants";
 import type { ChatState, Message } from "@/app/app/types";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import { SYSTEM_NODE_ID } from "@/app/app/services/messageTree";
@@ -71,7 +70,6 @@ jest.mock("@/lib/hooks", () => ({
 }));
 let mockUser: {
   id: string;
-  is_anonymous_user?: boolean;
   preferences: { shortcut_enabled: boolean };
 } | null = null;
 jest.mock("@/providers/UserProvider", () => ({
@@ -170,13 +168,6 @@ const mockProjectsContext: {
 jest.mock("@/lib/projects/providers", () => ({
   useProjectsContext: () => mockProjectsContext,
 }));
-jest.mock("@/lib/projects/hooks", () => ({
-  ...jest.requireActual<typeof import("@/lib/projects/hooks")>(
-    "@/lib/projects/hooks"
-  ),
-  useProjects: () => ({ isLoading: false }),
-  useActiveProject: () => null,
-}));
 jest.mock("@/lib/connectors/hooks", () => ({
   useAvailableSources: () => ({ isLoading: true }),
 }));
@@ -215,7 +206,6 @@ function Composer({
   disabled = false,
   onSubmit = jest.fn(),
   queueOverride,
-  toggleDeepResearch = jest.fn(),
 }: {
   agentId?: number;
   tools?: MinimalAgent["tools"];
@@ -224,7 +214,6 @@ function Composer({
   disabled?: boolean;
   onSubmit?: AppInputBarProps["onSubmit"];
   queueOverride?: ChatSessionQueue;
-  toggleDeepResearch?: () => void;
 }) {
   const configuration = useToolConfiguration(agentId);
   const llmManager = useLlmManager();
@@ -250,8 +239,6 @@ function Composer({
         stopGenerating={jest.fn()}
         onSubmit={onSubmit}
         handleFileUpload={jest.fn()}
-        deepResearchEnabled={false}
-        toggleDeepResearch={toggleDeepResearch}
         chatState={chatState}
         disabled={disabled}
         queue={queue}
@@ -272,37 +259,6 @@ beforeEach(() => {
   mockProjectsContext.currentMessageFiles = [];
   mockProjectsContext.setCurrentMessageFiles.mockClear();
   mockChatId = null;
-});
-
-test("incognito greys out Deep Research and explains why", async () => {
-  mockIncognitoEnabled = true;
-  render(
-    <Composer
-      tools={[memberTool({ id: 1, in_code_tool_id: SEARCH_TOOL_ID })]}
-    />
-  );
-  const button = screen.getByRole("button", { name: "Deep Research" });
-  expect(button).toBeDisabled();
-  await setupUser().hover(button);
-  expect(await screen.findByRole("tooltip")).toHaveTextContent(
-    "Deep Research isn't available in incognito mode"
-  );
-});
-
-test("an anonymous user gets no Deep Research button", () => {
-  mockUser = {
-    id: "anonymous",
-    is_anonymous_user: true,
-    preferences: { shortcut_enabled: false },
-  };
-  render(
-    <Composer
-      tools={[memberTool({ id: 1, in_code_tool_id: SEARCH_TOOL_ID })]}
-    />
-  );
-  expect(
-    screen.queryByRole("button", { name: "Deep Research" })
-  ).not.toBeInTheDocument();
 });
 
 test("a large paste becomes a tile when the preference is not set", async () => {
@@ -485,7 +441,6 @@ describe("edit a sent message in the composer", () => {
       message: "queued text",
       delivery: "queue",
       target_response_id: null,
-      deep_research: false,
       llm_override: null,
       mentions: [],
     };
@@ -527,50 +482,6 @@ describe("edit a sent message in the composer", () => {
     expect(
       screen.queryByText("Editing in the composer")
     ).not.toBeInTheDocument();
-  });
-
-  test("turns Deep Research on for a question that was sent with it", () => {
-    const inputBarRef = createRef<AppInputBarHandle>();
-    const toggleDeepResearch = jest.fn();
-    mockProjectsContext.currentMessageFiles = [];
-    render(
-      <Composer
-        inputBarRef={inputBarRef}
-        toggleDeepResearch={toggleDeepResearch}
-      />
-    );
-    act(() => inputBarRef.current?.editMessage({ ...edit, files: [] }));
-    expect(toggleDeepResearch).not.toHaveBeenCalled();
-    act(() =>
-      inputBarRef.current?.editMessage({
-        ...edit,
-        files: [],
-        mentions: [{ type: "skill", name: "onyx:deep-research:run" }],
-      })
-    );
-    expect(toggleDeepResearch).toHaveBeenCalledTimes(1);
-  });
-
-  test("turns Deep Research on for a rejected edit that was sent with it", () => {
-    const inputBarRef = createRef<AppInputBarHandle>();
-    const toggleDeepResearch = jest.fn();
-    mockProjectsContext.currentMessageFiles = [];
-    render(
-      <Composer
-        inputBarRef={inputBarRef}
-        toggleDeepResearch={toggleDeepResearch}
-      />
-    );
-    act(() =>
-      inputBarRef.current?.restore({
-        message: "sent question",
-        mentions: [{ type: "skill", name: "onyx:deep-research:run" }],
-        files: [],
-        messageIdToResend: 5,
-      })
-    );
-    expect(toggleDeepResearch).toHaveBeenCalledTimes(1);
-    expect(screen.getByText("Editing in the composer")).toBeInTheDocument();
   });
 
   test("does not start while a response streams", () => {

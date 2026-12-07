@@ -187,7 +187,6 @@ export interface SendMessageParams {
   // is a preference; invocation is not guaranteed.
   toolOptions: ChatToolOptions;
   signal?: AbortSignal;
-  deepResearch?: boolean;
   // LLM override parameters
   modelProvider?: string;
   modelVersion?: string;
@@ -215,7 +214,6 @@ export async function* sendMessage({
   chatSessionId,
   toolOptions,
   signal,
-  deepResearch,
   modelProvider,
   modelVersion,
   modelConfigurationId,
@@ -230,7 +228,7 @@ export async function* sendMessage({
     chat_session_id: chatSessionId,
     parent_message_id: parentMessageId,
     file_descriptors: fileDescriptors,
-    mentions: requestMentions(mentions ?? [], deepResearch),
+    mentions: requestMentions(mentions ?? []),
     tool_options: toolOptions,
     llm_override:
       temperature || modelVersion || modelConfigurationId != null

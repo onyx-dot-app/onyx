@@ -4,7 +4,6 @@ import {
   ValidSources,
 } from "@/lib/connectors/types/source";
 import { flushToolOptions, useToolConfiguration } from "@/lib/tools/hooks";
-import useDeepResearchToggle from "@/hooks/useDeepResearchToggle";
 import { effectiveChatPreference } from "@/lib/tools/chat";
 import type { MinimalAgent } from "@/lib/agents/types";
 import { DEFAULT_AGENT_ID } from "@/lib/constants";
@@ -39,11 +38,6 @@ jest.mock("@/lib/navigation/hooks", () => ({
 let mockActiveAgent: MinimalAgent | undefined;
 jest.mock("@/lib/agents/hooks", () => ({
   useActiveAgent: () => mockActiveAgent,
-}));
-
-let mockIncognitoEnabled = false;
-jest.mock("@/providers/IncognitoProvider", () => ({
-  useIncognito: () => ({ incognitoEnabled: mockIncognitoEnabled }),
 }));
 
 const SIGNED_IN: Pick<User, "id" | "email" | "is_anonymous_user"> = {
@@ -84,7 +78,6 @@ jest.mock("@/providers/UserProvider", () => ({
 beforeEach(() => {
   sessionStorage.clear();
   mockChatId = "abc";
-  mockIncognitoEnabled = false;
   mockActiveAgent = undefined;
   mockUser = SIGNED_IN;
   mockIntegrationIds = [];
@@ -524,47 +517,6 @@ test("a send's chosen tools carry over to the chat it creates and are saved ther
   const reloaded = renderHook(() => useToolConfiguration());
   expect(reloaded.result.current.preferredToolId).toBe(1);
   expect(reloaded.result.current.disabledToolIds).toEqual([2]);
-});
-
-test("Deep Research and a tool preference are mutually exclusive", () => {
-  openSavedChats();
-  const { result } = renderHook(() => {
-    const configuration = useToolConfiguration();
-    const research = useDeepResearchToggle({
-      chatSessionId: "abc",
-      agentId: 7,
-      toolConfiguration: configuration,
-    });
-    return { configuration, research };
-  });
-  act(() => result.current.configuration.setToolState(1, () => "preferred"));
-  act(() => result.current.research.toggleDeepResearch());
-  expect(result.current.configuration.preferredToolId).toBeNull();
-  expect(result.current.research.deepResearchEnabled).toBe(true);
-  act(() => result.current.configuration.setToolState(2, () => "preferred"));
-  expect(result.current.research.deepResearchEnabled).toBe(false);
-  expect(result.current.configuration.preferredToolId).toBe(2);
-});
-
-test("incognito masks Deep Research and leaving incognito restores it", () => {
-  const { result, rerender } = renderHook(() =>
-    useDeepResearchToggle({
-      chatSessionId: "abc",
-      agentId: 1,
-      toolConfiguration: {
-        preferredToolId: null,
-        clearPreferredTool: jest.fn(),
-      },
-    })
-  );
-  act(() => result.current.toggleDeepResearch());
-  expect(result.current.deepResearchEnabled).toBe(true);
-  mockIncognitoEnabled = true;
-  rerender();
-  expect(result.current.deepResearchEnabled).toBe(false);
-  mockIncognitoEnabled = false;
-  rerender();
-  expect(result.current.deepResearchEnabled).toBe(true);
 });
 
 test("a tool change saves only the tools, so the saved filters stay as they are", async () => {
