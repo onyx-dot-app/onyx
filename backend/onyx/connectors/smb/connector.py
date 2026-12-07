@@ -1,5 +1,5 @@
 from collections.abc import Generator
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 from urllib.parse import quote
 
@@ -60,6 +60,10 @@ SLIM_BATCH_SIZE = 1000
 # A deeper folder is a loop. A link that the server itself follows shows as a
 # plain folder, not as a reparse point, so only the depth gives it away.
 MAX_FOLDER_DEPTH = 100
+# Pruning opens the files that changed this recently. A change of a file's
+# access list changes its change time, so a file whose read access was removed
+# leaves the index. Just over the default prune frequency of 7 days.
+PRUNE_READ_CHECK_LOOKBACK = timedelta(days=8)
 # Office lock files, and the files Explorer writes into folders.
 _LOCK_FILE_PREFIX = "~$"
 _SYSTEM_FILE_NAMES = frozenset({"thumbs.db", "desktop.ini"})
@@ -406,12 +410,30 @@ class SmbConnector(
     def validate_checkpoint_json(self, checkpoint_json: str) -> SmbCheckpoint:
         return SmbCheckpoint.model_validate_json(checkpoint_json)
 
+    def _unreadable(self, path: str, entry: SmbEntry, since: datetime | None) -> bool:
+        """Whether a file that changed after ``since`` may no longer be read.
+        Any other failure raises: a file left out by mistake would be pruned."""
+        if since is None or entry.changed_at < since:
+            return False
+        try:
+            self.ops.check_readable(path=path)
+        except SmbAccessDeniedError:
+            logger.info("Leaving out %s: the service account may not read it", path)
+            return True
+        except SmbNotFoundError:
+            logger.info("%s was deleted after the listing", path)
+            return True
+        return False
+
     def _slim_walk(
         self,
         progress_label: str,
         callback: IndexingHeartbeatInterface | None,
+        read_check_since: datetime | None = None,
     ) -> GenerateSlimDocumentOutput:
-        """Every folder and indexable file in scope, parents first."""
+        """Every folder and indexable file in scope, parents first. A file
+        that changed after ``read_check_since`` is listed only if the service
+        account may still read it."""
         # Pruning keeps only the hierarchy nodes a full listing yields.
         batch: list[SlimDocument | HierarchyNode] = [
             self._folder_node(folder_path)
@@ -437,6 +459,8 @@ class SmbConnector(
                     batch.append(self._folder_node(path))
                     pending.append(path)
                 elif self._is_indexable(entry):
+                    if self._unreadable(path, entry, read_check_since):
+                        continue
                     batch.append(
                         SlimDocument(
                             id=self.document_id(path),
@@ -460,7 +484,12 @@ class SmbConnector(
         end: SecondsSinceUnixEpoch | None = None,  # noqa: ARG002
         callback: IndexingHeartbeatInterface | None = None,
     ) -> GenerateSlimDocumentOutput:
-        yield from self._slim_walk("smb_slim_docs", callback)
+        """The listing that pruning compares with the index."""
+        yield from self._slim_walk(
+            "smb_slim_docs",
+            callback,
+            read_check_since=datetime.now(timezone.utc) - PRUNE_READ_CHECK_LOOKBACK,
+        )
 
     def _path_in_scope(self, document_id: str) -> str | None:
         """The path of a document of this share and path prefix."""

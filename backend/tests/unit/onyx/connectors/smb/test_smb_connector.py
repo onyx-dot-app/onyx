@@ -452,6 +452,50 @@ def test_slim_walk_raises_on_the_stop_signal() -> None:
         _slim(connector, callback)
 
 
+def test_prune_listing_leaves_out_recently_changed_files_it_may_not_read() -> None:
+    recent = datetime.now(timezone.utc) - timedelta(days=1)
+    connector, ops = _connector(
+        {
+            "": [
+                # Content untouched; the access list changed yesterday.
+                _file("revoked.txt", written=OLD, changed=recent),
+                _file("deleted.txt", changed=recent),
+                _file("readable.txt", changed=recent),
+                _file("old.txt", written=OLD),
+            ]
+        }
+    )
+
+    def check_readable(*, path: str) -> None:
+        if path == "revoked.txt":
+            raise SmbAccessDeniedError("denied")
+        if path == "deleted.txt":
+            raise SmbNotFoundError("gone")
+
+    ops.check_readable.side_effect = check_readable
+
+    assert set(_slim(connector)) == {
+        ROOT_ID,
+        f"{ROOT_ID}/readable.txt",
+        f"{ROOT_ID}/old.txt",
+    }
+    # Only the recently changed files are opened.
+    assert {call.kwargs["path"] for call in ops.check_readable.call_args_list} == {
+        "revoked.txt",
+        "deleted.txt",
+        "readable.txt",
+    }
+
+
+def test_prune_listing_raises_when_a_read_check_fails_otherwise() -> None:
+    recent = datetime.now(timezone.utc) - timedelta(days=1)
+    connector, ops = _connector({"": [_file("a.txt", changed=recent)]})
+    ops.check_readable.side_effect = SmbRequestError("server error", status_code=None)
+
+    with pytest.raises(SmbRequestError):
+        _slim(connector)
+
+
 def test_reindex_reads_a_failed_file_again_and_rejects_other_shares() -> None:
     connector, ops = _connector({}, path_prefix="Projects")
     ops.stat.side_effect = lambda *, path: _file(path.rsplit("/", 1)[-1])

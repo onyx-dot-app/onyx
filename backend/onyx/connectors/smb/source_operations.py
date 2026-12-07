@@ -645,6 +645,31 @@ class SmbSourceOperations(SourceOperations):
 
         return self._call(download, f"the file '{unc}'")
 
+    @source_operation(
+        capabilities=(CredentialCapability.INDEXING,),
+        consumes=OperationConsumes.BOTH,
+        untested=(
+            "The same open as read_file, which smb_file_read exercises, "
+            "closed before any read."
+        ),
+    )
+    def check_readable(self, *, path: str) -> None:
+        """Opens the file for reading and closes it, reading nothing.
+        Raises SmbAccessDeniedError when the account may not read it."""
+        unc: str = self._unc(path)
+
+        def open_and_close() -> None:
+            with smbclient.open_file(
+                unc,
+                mode="rb",
+                share_access=_SHARE_ALL,
+                create_options=CreateOptions.FILE_OPEN_REPARSE_POINT,
+                **self._session_kwargs(),
+            ):
+                pass
+
+        self._call(open_and_close, f"the file '{unc}'")
+
 
 def _enable_keepalive(connection: Connection) -> None:
     """Makes TCP close a connection whose peer stopped answering."""
