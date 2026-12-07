@@ -5,15 +5,14 @@ import { useFormatter, useTranslations } from "next-intl";
 import { Button, Dropdown, MessageCard, Text } from "@opal/components";
 import { Section, toast } from "@opal/layouts";
 import { SvgChevronDown, SvgDownload, SvgEdit } from "@opal/icons";
-import { downloadFile } from "@/lib/download";
 import {
   composeSkillMarkdown,
   parseSkillMarkdown,
 } from "@/lib/customize/skillMarkdown";
 import {
+  downloadPluginVersion,
   isSkillVersionStale,
   patchPlugin,
-  pluginVersionBundleUrl,
   removePluginFile,
   uploadPluginFiles,
 } from "@/lib/skills/api";
@@ -350,9 +349,7 @@ export default function SkillContentsTab({
                 aria-label={t("download")}
                 tooltip={t("download")}
                 onClick={() =>
-                  downloadFile(`${name}-v${shownVersion.version_number}.zip`, {
-                    url: pluginVersionBundleUrl(detail.id, shownVersion.id),
-                  })
+                  downloadPluginVersion(detail.id, name, shownVersion)
                 }
               />
             )}

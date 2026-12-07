@@ -16117,17 +16117,18 @@
         "review": "確認"
       },
       "files": {
-        "title": "補助ファイル"
+        "loadError": "このファイルを読み込めませんでした。",
+        "notText": "このファイルはテキストではないか、1 MB を超えています。表示するには ZIP をダウンロードしてください。",
+        "removedNote": "このバージョンでこのファイルは削除されます。"
       },
       "changes": {
-        "fromLine": "{number} 行目から",
-        "lineStats": "+{added} −{removed}",
         "status": {
           "added": "追加",
           "removed": "削除",
           "modified": "変更"
         }
-      }
+      },
+      "download": "ZIP をダウンロード"
     },
     "installationPolicy": {
       "REQUIRED": {

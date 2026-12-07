@@ -106,7 +106,7 @@ from onyx.server.features.skill.models import (
     SkillReviewRequestResponse,
     SkillShareRequest,
     SkillsList,
-    SkillVersionChangesResponse,
+    SkillVersionFileResponse,
     SkillVersionPreviewResponse,
     SkillVersionResponse,
     SkillVersionRestoreRequest,
@@ -126,22 +126,24 @@ from onyx.skills.bundle import (
     check_skill_md_size,
     compute_bundle_manifest,
     compute_bundle_sha256,
+    diff_file_manifests,
     inspect_custom_bundle,
     normalize_custom_bundle,
     open_bundle_zip,
     read_bundle_file,
     read_custom_bundle_instructions,
-    read_stored_bundle,
+    read_stored_bundle_text,
     rewrite_custom_bundle_skill_md,
     strip_skill_md_frontmatter,
     update_custom_bundle_files,
 )
 from onyx.skills.content import (
     read_skill_bundle_blob,
+    read_version_bundle,
     read_version_contents,
+    read_version_manifest,
     read_versions_skill_md,
 )
-from onyx.skills.diff import diff_file_manifests, diff_text
 from onyx.skills.ingest import (
     IngestedBundle,
     delete_bundle_blob,
@@ -150,12 +152,12 @@ from onyx.skills.ingest import (
     stored_plugin_bundle,
 )
 from onyx.skills.limits import SKILL_WRITE_MAX_BYTES, SKILL_WRITE_MAX_FILES
-from onyx.skills.metadata import parse_skill_document, split_skill_md
+from onyx.skills.metadata import parse_skill_document
 from onyx.skills.models import (
     GITHUB_SKILL_MAX_COUNT,
     ChatSkill,
+    FileChange,
     PluginBundle,
-    PluginFileEntry,
     PluginManifest,
     SkillBundleFile,
 )
@@ -981,26 +983,7 @@ def preview_custom_skill_version(
         description=stored.description or "",
         instructions_markdown=contents.instructions_markdown,
         files=contents.files,
-        frontmatter=(
-            split_skill_md(stored.skill_md.encode())[0]
-            if stored.skill_md is not None
-            else ""
-        ),
     )
-
-
-def _diff_inputs(
-    version_id: UUID, skill_name: str, db_session: Session
-) -> tuple[str | None, list[PluginFileEntry]]:
-    """The root SKILL.md and the file manifest of one version. Opens the
-    bundle only for a version copied from a legacy skill row, which stores
-    neither."""
-    stored = get_stored_version_content(version_id, db_session)
-    if stored.file_manifest is not None:
-        return stored.skill_md, stored.file_manifest
-    bundle = read_skill_bundle_blob(stored.bundle_file_id, skill_name)
-    skill_md, _ = read_stored_bundle(bundle)
-    return skill_md, compute_bundle_manifest(bundle)
 
 
 @plugin_router.get("/{plugin_id}/versions/{version_id}/changes")
@@ -1009,20 +992,45 @@ def diff_custom_skill_version(
     version_id: UUID,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
-) -> SkillVersionChangesResponse:
-    """What a version changes from the published version: a line diff of
-    SKILL.md and the supporting files added, removed or modified."""
+) -> list[FileChange]:
+    """The files a version adds, removes or modifies from the published one."""
     skill = _editable_skill(plugin_id, user, db_session, any_plugin=True)
     get_plugin_version(skill.id, version_id, db_session)
     if skill.published_version_id is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "The skill has no published version.")
-    old_md, old_files = _diff_inputs(skill.published_version_id, skill.name, db_session)
-    new_md, new_files = _diff_inputs(version_id, skill.name, db_session)
-    return SkillVersionChangesResponse(
-        skill_md=None
-        if old_md is None or new_md is None
-        else diff_text(old_md, new_md),
-        files=diff_file_manifests(old_files, new_files),
+    return diff_file_manifests(
+        read_version_manifest(skill.published_version_id, db_session),
+        read_version_manifest(version_id, db_session),
+    )
+
+
+@plugin_router.get("/{plugin_id}/versions/{version_id}/file")
+def read_custom_skill_version_file(
+    plugin_id: UUID,
+    version_id: UUID,
+    path: str,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> SkillVersionFileResponse:
+    """The text of one file of a version, and the published version's text
+    at the same path when it differs, for the client to diff."""
+    skill = _editable_skill(plugin_id, user, db_session, any_plugin=True)
+    get_plugin_version(skill.id, version_id, db_session)
+
+    def text(version: UUID) -> str | None:
+        return read_stored_bundle_text(read_version_bundle(version, db_session), path)
+
+    new = text(version_id)
+    published_id = skill.published_version_id
+    old = None
+    if new is not None and published_id not in (None, version_id):
+        try:
+            old = text(published_id)
+        except OnyxError as exc:
+            if exc.error_code != OnyxErrorCode.NOT_FOUND:
+                raise
+    return SkillVersionFileResponse(
+        text=new, published_text=old if old != new else None
     )
 
 
@@ -1037,10 +1045,8 @@ def download_custom_skill_version(
     versions."""
     skill = _editable_skill(plugin_id, user, db_session, any_plugin=True)
     version = get_plugin_version(skill.id, version_id, db_session)
-    stored = get_stored_version_content(version_id, db_session)
-    bundle = read_skill_bundle_blob(stored.bundle_file_id, skill.name)
     return Response(
-        content=bundle,
+        content=read_version_bundle(version_id, db_session),
         media_type="application/zip",
         headers={
             "Content-Disposition": build_content_disposition(

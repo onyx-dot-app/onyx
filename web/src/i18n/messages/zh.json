@@ -16117,17 +16117,18 @@
         "review": "审核"
       },
       "files": {
-        "title": "辅助文件"
+        "loadError": "无法加载此文件。",
+        "notText": "此文件不是文本，或大于 1 MB。请下载 ZIP 查看。",
+        "removedNote": "此版本删除了此文件。"
       },
       "changes": {
-        "fromLine": "从第 {number} 行开始",
-        "lineStats": "+{added} −{removed}",
         "status": {
           "added": "已添加",
           "removed": "已删除",
           "modified": "已修改"
         }
-      }
+      },
+      "download": "下载 ZIP"
     },
     "installationPolicy": {
       "REQUIRED": {

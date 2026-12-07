@@ -16117,17 +16117,18 @@
         "review": "검토"
       },
       "files": {
-        "title": "보조 파일"
+        "loadError": "이 파일을 불러올 수 없습니다.",
+        "notText": "이 파일은 텍스트가 아니거나 1MB보다 큽니다. 보려면 ZIP을 다운로드하세요.",
+        "removedNote": "이 버전에서 이 파일이 제거됩니다."
       },
       "changes": {
-        "fromLine": "{number}번째 줄부터",
-        "lineStats": "+{added} −{removed}",
         "status": {
           "added": "추가됨",
           "removed": "삭제됨",
           "modified": "수정됨"
         }
-      }
+      },
+      "download": "ZIP 다운로드"
     },
     "installationPolicy": {
       "REQUIRED": {

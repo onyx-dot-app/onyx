@@ -16117,17 +16117,18 @@
         "review": "Examiner"
       },
       "files": {
-        "title": "Fichiers associés"
+        "loadError": "Impossible de charger ce fichier.",
+        "notText": "Ce fichier n'est pas du texte ou dépasse 1 Mo. Téléchargez le ZIP pour le voir.",
+        "removedNote": "Cette version supprime ce fichier."
       },
       "changes": {
-        "fromLine": "À partir de la ligne {number}",
-        "lineStats": "+{added} −{removed}",
         "status": {
           "added": "Ajouté",
           "removed": "Supprimé",
           "modified": "Modifié"
         }
-      }
+      },
+      "download": "Télécharger le ZIP"
     },
     "installationPolicy": {
       "REQUIRED": {

@@ -32,6 +32,7 @@ from onyx.skills.metadata import (
 from onyx.skills.models import (
     BundleLayout,
     CustomSkillBundleContents,
+    FileChange,
     PluginFileEntry,
     SkillBundleFile,
 )
@@ -229,6 +230,40 @@ def read_stored_bundle(zip_bytes: bytes) -> tuple[str, list[SkillBundleFile]]:
             "Stored skill bundle SKILL.md must be UTF-8 encoded.",
         ) from exc
     return skill_md, sorted(files, key=lambda entry: entry.path)
+
+
+# Larger files are not shown as text; the ZIP download has them.
+SHOWN_FILE_MAX_BYTES: Final[int] = 1 * _MIB
+
+
+def read_stored_bundle_text(zip_bytes: bytes, path: str) -> str | None:
+    """One file of a stored bundle as text. None when the file is binary or
+    larger than ``SHOWN_FILE_MAX_BYTES``; NOT_FOUND when no file has the path."""
+    with open_bundle_zip(zip_bytes) as zf:
+        info = next(
+            (
+                info
+                for info in zf.infolist()
+                if not info.is_dir() and _validated_bundle_path(info) == path
+            ),
+            None,
+        )
+        if info is None or is_ignored_bundle_path(path):
+            raise OnyxError(OnyxErrorCode.NOT_FOUND, f"No file '{path}' in the skill.")
+        if info.file_size > SHOWN_FILE_MAX_BYTES:
+            return None
+        try:
+            data = zf.read(info)
+        except (zipfile.BadZipFile, zlib.error) as exc:
+            raise OnyxError(
+                OnyxErrorCode.INTERNAL_ERROR, f"Stored file '{path}' is unreadable."
+            ) from exc
+    if b"\x00" in data:
+        return None
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
 
 
 def inspect_custom_bundle(zip_bytes: bytes) -> CustomSkillBundleContents:
@@ -882,3 +917,27 @@ def compute_bundle_manifest(zip_bytes: bytes) -> list[PluginFileEntry]:
                 )
             )
     return sorted(entries, key=lambda entry: entry.path)
+
+
+def diff_file_manifests(
+    old: Iterable[PluginFileEntry], new: Iterable[PluginFileEntry]
+) -> list[FileChange]:
+    """The files added, removed or modified, by path."""
+    before, after = (
+        {e.path: e for e in entries if not is_ignored_bundle_path(e.path)}
+        for entries in (old, new)
+    )
+    changes = [
+        FileChange(path=path, status="removed", size=entry.size)
+        for path, entry in before.items()
+        if path not in after
+    ] + [
+        FileChange(
+            path=path,
+            status="added" if path not in before else "modified",
+            size=entry.size,
+        )
+        for path, entry in after.items()
+        if path not in before or before[path].sha256 != entry.sha256
+    ]
+    return sorted(changes, key=lambda change: change.path)

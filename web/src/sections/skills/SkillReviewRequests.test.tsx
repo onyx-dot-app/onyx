@@ -68,40 +68,38 @@ describe("SkillReviewRequests", () => {
           }),
         ];
       }
-      if (url === "/api/plugins/skill-1/versions/version-1") {
-        return {
+      const files: Record<string, unknown> = {
+        "/api/plugins/skill-1/versions/version-1": {
           description: "Writes reports.",
           instructions_markdown: "Report writer instructions.",
-          frontmatter:
-            "name: report-writer\ndescription: Writes reports.\nlicense: MIT",
-          files: [
-            { path: "SKILL.md", size: 40 },
-            { path: "templates/report.md", size: 2048 },
-          ],
+          files: [{ path: "templates/report.md", size: 2048 }],
           plugin: null,
-        };
-      }
-      if (url === "/api/plugins/skill-2/versions/version-9") {
-        return {
+        },
+        "/api/plugins/skill-2/versions/version-9": {
           description: "Writes the weekly report.",
           instructions_markdown: "Weekly report instructions.",
-          files: [{ path: "SKILL.md", size: 40 }],
+          files: [{ path: "chart.py", size: 300 }],
           plugin: null,
-        };
-      }
-      if (url === "/api/plugins/skill-2/versions/version-9/changes") {
-        return {
-          skill_md: [
-            { kind: "context", text: "# Weekly report", number: 1 },
-            { kind: "removed", text: "Old step.", number: 2 },
-            { kind: "added", text: "New step.", number: 2 },
-          ],
-          files: [
-            { path: "old.csv", status: "removed", size: 10 },
-            { path: "chart.py", status: "added", size: 300 },
-          ],
-        };
-      }
+        },
+        "/api/plugins/skill-2/versions/version-9/changes": [
+          { path: "SKILL.md", status: "modified", size: 40 },
+          { path: "chart.py", status: "added", size: 300 },
+          { path: "old.csv", status: "removed", size: 10 },
+        ],
+        "/api/plugins/skill-1/versions/version-1/file?path=SKILL.md": {
+          text: "---\nname: report-writer\nlicense: MIT\n---\nReport writer instructions.",
+          published_text: null,
+        },
+        "/api/plugins/skill-2/versions/version-9/file?path=SKILL.md": {
+          text: "# Weekly report\nNew step.\n",
+          published_text: "# Weekly report\nOld step.\n",
+        },
+        "/api/plugins/skill-2/versions/version-9/file?path=chart.py": {
+          text: "import csv\nplot()\n",
+          published_text: null,
+        },
+      };
+      if (url in files) return files[url];
       throw new Error(`unexpected ${url}`);
     });
     mockReviewSkillVersion.mockReset().mockResolvedValue({});
@@ -122,11 +120,10 @@ describe("SkillReviewRequests", () => {
     expect(mockFetch).toHaveBeenCalledWith("/api/plugins/review-requests");
   });
 
-  it("opens an update review on its changes from the published version", async () => {
+  it("lists an update's files beside the selected file's diff", async () => {
     const user = setupUser();
     render(<SkillReviewRequests onReviewed={jest.fn()} />);
     await openRequests();
-
     await user.click(
       await screen.findByRole("button", { name: "Review weekly-report" })
     );
@@ -134,42 +131,38 @@ describe("SkillReviewRequests", () => {
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveAccessibleName(/^weekly-report/);
     expect(dialog).toHaveAccessibleDescription("v3 · Update from v2");
+    // SKILL.md, which the preview does not list, opens first on its diff.
+    expect(
+      within(dialog).getByRole("button", { name: /SKILL\.md/ })
+    ).toBeVisible();
     expect(await within(dialog).findByText("New step.")).toBeVisible();
     expect(within(dialog).getByText("Old step.")).toBeVisible();
-    expect(within(dialog).getByText("+1 −1")).toBeVisible();
-    expect(within(dialog).getByText("chart.py")).toBeVisible();
-    expect(within(dialog).getByText("Added")).toBeVisible();
-    expect(within(dialog).getByText("old.csv")).toBeVisible();
-    expect(within(dialog).getByText("Removed")).toBeVisible();
 
-    expect(within(dialog).queryByRole("tab")).not.toBeInTheDocument();
-    expect(mockFetch).not.toHaveBeenCalledWith(
-      "/api/plugins/skill-2/versions/version-9"
-    );
+    await user.click(within(dialog).getByRole("button", { name: /chart\.py/ }));
+    expect(await within(dialog).findByText("plot()")).toBeVisible();
+    await user.click(within(dialog).getByRole("button", { name: /old\.csv/ }));
+    expect(
+      within(dialog).getByText("This version removes this file.")
+    ).toBeVisible();
+    expect(
+      within(dialog).getByRole("button", { name: "Download ZIP" })
+    ).toBeVisible();
     expect(mockReviewSkillVersion).not.toHaveBeenCalled();
   });
 
-  it("shows a first publish in full, with its supporting files", async () => {
+  it("shows a first publish's SKILL.md as stored, with its files", async () => {
     const user = setupUser();
     render(<SkillReviewRequests onReviewed={jest.fn()} />);
     await openRequests();
-
     await user.click(
       await screen.findByRole("button", { name: "Review report-writer" })
     );
 
     const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByText("license: MIT")).toBeVisible();
     expect(
-      await within(dialog).findByText("Report writer instructions.")
+      within(dialog).getByRole("button", { name: /templates\/report\.md/ })
     ).toBeVisible();
-    expect(within(dialog).queryByRole("tab")).not.toBeInTheDocument();
-    expect(within(dialog).getByText("templates/report.md")).toBeVisible();
-    await user.click(
-      within(dialog).getByRole("button", { name: "Frontmatter" })
-    );
-    // The stored frontmatter, with fields beyond the name and description.
-    expect(await within(dialog).findByText(/license: MIT/)).toBeVisible();
-    expect(within(dialog).queryByText("SKILL.md")).not.toBeInTheDocument();
     expect(mockFetch).not.toHaveBeenCalledWith(
       "/api/plugins/skill-1/versions/version-1/changes"
     );

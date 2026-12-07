@@ -16117,17 +16117,18 @@
         "review": "مراجعة"
       },
       "files": {
-        "title": "الملفات المساندة"
+        "loadError": "تعذّر تحميل هذا الملف.",
+        "notText": "هذا الملف ليس نصًا، أو حجمه أكبر من 1 ميغابايت. نزّل ملف ZIP لعرضه.",
+        "removedNote": "يزيل هذا الإصدار هذا الملف."
       },
       "changes": {
-        "fromLine": "من السطر {number}",
-        "lineStats": "+{added} −{removed}",
         "status": {
           "added": "مضاف",
           "removed": "محذوف",
           "modified": "معدّل"
         }
-      }
+      },
+      "download": "تنزيل ZIP"
     },
     "installationPolicy": {
       "REQUIRED": {

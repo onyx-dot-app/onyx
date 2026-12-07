@@ -110,14 +110,6 @@ class PluginFileEntry(BaseModel):
     sha256: str
 
 
-class DiffLine(BaseModel):
-    # "skip" stands for unchanged lines left out; `number` is the next line.
-    kind: Literal["context", "added", "removed", "skip"]
-    text: str
-    # The line in the new text, or in the old text for a removed line.
-    number: int
-
-
 class FileChange(BaseModel):
     path: str
     status: Literal["added", "removed", "modified"]

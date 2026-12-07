@@ -136,11 +136,17 @@ class SkillManager:
         return _response_model(response, SkillVersionPreviewResponse)
 
     @staticmethod
-    def version_changes_response(
-        skill_id: UUID, version_id: UUID, user_performing_action: DATestUser
+    def version_get(
+        skill_id: UUID,
+        version_id: UUID,
+        route: str,
+        user_performing_action: DATestUser,
+        params: dict[str, str] | None = None,
     ) -> httpx.Response:
+        """GET `/plugins/{id}/versions/{version_id}/{route}`."""
         return client.get(
-            f"{API_SERVER_URL}/plugins/{skill_id}/versions/{version_id}/changes",
+            f"{API_SERVER_URL}/plugins/{skill_id}/versions/{version_id}/{route}",
+            params=params,
             headers=user_performing_action.headers,
         )
 

@@ -188,16 +188,6 @@ export interface SkillVersionPreview {
   files: SkillBundleFile[];
   /** The skills, integrations and plugin.json of a plugin version. */
   plugin: PluginDetail | null;
-  /** The SKILL.md frontmatter YAML as stored; empty when unknown. */
-  frontmatter: string;
-}
-
-export interface SkillDiffLine {
-  /** "skip" stands for unchanged lines left out; `number` is the next line. */
-  kind: "context" | "added" | "removed" | "skip";
-  text: string;
-  /** The line in the new text, or in the old text for a removed line. */
-  number: number;
 }
 
 export interface SkillFileChange {
@@ -207,11 +197,12 @@ export interface SkillFileChange {
   size: number;
 }
 
-/** What a version changes from the published version. */
-export interface SkillVersionChanges {
-  /** Null when either version has no root SKILL.md. */
-  skill_md: SkillDiffLine[] | null;
-  files: SkillFileChange[];
+/** One file of a version. */
+export interface SkillVersionFile {
+  /** Null for a binary or very large file. */
+  text: string | null;
+  /** The published version's text at the same path, when it differs. */
+  published_text: string | null;
 }
 
 export interface SkillReviewRequest {

@@ -22,8 +22,6 @@ from onyx.server.models import MinimalUserSnapshot
 from onyx.skills.built_in import BuiltInSkillDefinition
 from onyx.skills.models import (
     GITHUB_SKILL_MAX_COUNT,
-    DiffLine,
-    FileChange,
     PluginManifest,
     SkillBundleFile,
     SkillName,
@@ -310,17 +308,14 @@ class SkillVersionPreviewResponse(BaseModel):
     instructions_markdown: str
     files: list[SkillBundleFile] = Field(default_factory=list)
     plugin: PluginDetail | None = None
-    # The SKILL.md frontmatter YAML as stored. Empty for a plugin version or
-    # a version copied from a legacy skill row.
-    frontmatter: str = ""
 
 
-class SkillVersionChangesResponse(BaseModel):
-    """What a version changes from the published one. `skill_md` is None
-    when either version has no root SKILL.md (a plugin version)."""
+class SkillVersionFileResponse(BaseModel):
+    """`text` is None for a binary or very large file. `published_text` is
+    the published version's text at the same path, when it differs."""
 
-    skill_md: list[DiffLine] | None
-    files: list[FileChange]
+    text: str | None
+    published_text: str | None
 
 
 class PluginSkillInstructions(BaseModel):

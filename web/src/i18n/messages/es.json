@@ -16117,17 +16117,18 @@
         "review": "Revisar"
       },
       "files": {
-        "title": "Archivos de apoyo"
+        "loadError": "No se pudo cargar este archivo.",
+        "notText": "Este archivo no es de texto o supera 1 MB. Descarga el ZIP para verlo.",
+        "removedNote": "Esta versión elimina este archivo."
       },
       "changes": {
-        "fromLine": "Desde la línea {number}",
-        "lineStats": "+{added} −{removed}",
         "status": {
           "added": "Añadido",
           "removed": "Eliminado",
           "modified": "Modificado"
         }
-      }
+      },
+      "download": "Descargar ZIP"
     },
     "installationPolicy": {
       "REQUIRED": {

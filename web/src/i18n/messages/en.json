@@ -16117,17 +16117,18 @@
         "review": "Review"
       },
       "files": {
-        "title": "Supporting Files"
+        "loadError": "Couldn't load this file.",
+        "notText": "This file isn't text, or it's larger than 1 MB. Download the ZIP to see it.",
+        "removedNote": "This version removes this file."
       },
       "changes": {
-        "fromLine": "From line {number}",
-        "lineStats": "+{added} −{removed}",
         "status": {
           "added": "Added",
           "removed": "Removed",
           "modified": "Modified"
         }
-      }
+      },
+      "download": "Download ZIP"
     },
     "installationPolicy": {
       "REQUIRED": {
