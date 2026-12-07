@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 import { markdown } from "@opal/utils";
 import { useSWRConfig } from "swr";
 import { useFormikContext } from "formik";
-import { InputDivider, toast } from "@opal/layouts";
+import { InputDivider } from "@opal/layouts";
 import {
   LLMProviderFormProps,
   LLMProviderName,
@@ -154,11 +154,6 @@ export default function TrueFoundryModal({
               await onSuccess();
             } else {
               await refreshLlmProviderCaches(mutate);
-              toast.success(
-                existingLlmProvider
-                  ? t("toasts.providerUpdated")
-                  : t("toasts.providerEnabled")
-              );
             }
           },
         });
