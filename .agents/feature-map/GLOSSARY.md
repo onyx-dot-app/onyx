@@ -62,9 +62,9 @@ assistant in general.
 
 **"Flow"** means two things.
 - `LLMModelFlowType` (`backend/onyx/db/enums.py`) and the `LLMModelFlow`
-  table (`backend/onyx/db/models.py:LLMModelFlow`): a model capability or a
-  per-task model designation, such as CHAT, VISION or CHAT_NAMING. See
-  [[llm-providers]].
+  table (`backend/onyx/db/models.py:LLMModelFlow`): a model capability, such
+  as CHAT or VISION. `ModelRole` names a job, such as CHAT or CHAT_NAMING, and
+  the `model_role` table assigns one model to each role. See [[llm-providers]].
 - `LLMFlow` (`backend/onyx/tracing/flows.py`): the tag on a tracing span that says
   what an LLM call was for. See [[observability]].
 
