@@ -24,16 +24,11 @@ from onyx.chat.models import (
     ToolApprovalDenial,
     ToolAutoApproval,
 )
+from onyx.chat.research_models import ResearchAgentCallResult
 from onyx.chat.response import tool_arguments_for_display
 from onyx.configs.app_configs import INTEGRATION_TESTS_MODE
 from onyx.context.search.models import SearchDocsResponse
 from onyx.db.enums import QuestionAnsweredVia, QuestionOutcome
-from onyx.deep_research.models import ResearchAgentCallResult
-from onyx.deep_research.tool_definitions import (
-    GENERATE_PLAN_TOOL_NAME,
-    GENERATE_REPORT_TOOL_NAME,
-    RESEARCH_AGENT_TOOL_NAME,
-)
 from onyx.llm.models import (
     AssistantMessage,
     GenerationContentEvent,
@@ -136,6 +131,11 @@ from onyx.tools.tool_implementations.search.search_tool import SearchTool
 from onyx.tools.tool_implementations.web_search.web_search_tool import WebSearchTool
 from onyx.utils.logger import setup_logger
 from onyx.utils.streaming_json import appended_text, parse_partial_object
+
+# The tool names in saved deep research responses. No agent offers them.
+GENERATE_PLAN_TOOL_NAME = "generate_plan"
+GENERATE_REPORT_TOOL_NAME = "generate_report"
+RESEARCH_AGENT_TOOL_NAME = "research_agent"
 
 HIDDEN_TOOLS = frozenset(
     {

@@ -37,7 +37,6 @@ from onyx.chat.chat_utils import (
     capture_chat_history,
     convert_chat_history,
     create_chat_session_from_request,
-    is_last_assistant_message_clarification,
 )
 from onyx.chat.errors import chat_error
 from onyx.chat.execution import chat_turn_work, host_agent_work, start_chat_turn
@@ -131,9 +130,6 @@ from onyx.db.tools import capture_persona_tool_configuration, get_tools
 from onyx.db.user_file import capture_user_file_metadata, prepare_chat_file_inputs
 from onyx.db.user_preferences import fetch_user_preferences
 from onyx.db.users import fetch_user_by_id
-from onyx.deep_research.tool_definitions import (
-    RESEARCH_AGENT_IN_CODE_ID,
-)
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError, log_onyx_error
 from onyx.file_store.utils import verify_user_files
@@ -1148,14 +1144,6 @@ def prepare_chat_turn(
                 base_system_prompt=base_system_prompt,
             )
             tools = get_tools(db_session)
-            research_tool_id = next(
-                (
-                    tool.id
-                    for tool in tools
-                    if tool.in_code_tool_id == RESEARCH_AGENT_IN_CODE_ID
-                ),
-                None,
-            )
             tool_names = {tool.id: tool.name for tool in tools}
             summary_message = find_summary_for_branch(db_session, chat_history)
             checkpoint = checkpoint_from_summary(summary_message)
@@ -1231,7 +1219,6 @@ def prepare_chat_turn(
             reasoning_effort = (
                 chat_session.reasoning_effort_override or ReasoningEffort.AUTO
             )
-            skip_clarification = is_last_assistant_message_clarification(chat_history)
         # File loading can be slow; release the preparation DB session first.
         refresh_admission()
         # Temporary history already owns earlier attachment text. Only new inputs need extraction.
@@ -1363,7 +1350,6 @@ def prepare_chat_turn(
             copy_vm_chat_files=placed_chat_files is not None,
             question_tool=question_tool,
             schedule_tools=schedule_tools,
-            research_tool_id=research_tool_id,
             checkpoint=checkpoint,
             user_message_id=user_message_id,
             auto_name=auto_name,
@@ -1401,7 +1387,6 @@ def prepare_chat_turn(
             search_past_chats=preferences.search_past_chats,
             has_chat_skills=bool(chat_skills),
             skill_authoring=skill_authoring,
-            skip_clarification=skip_clarification,
             cache=get_cache_backend(),
             admission=admission,
             slack_context=slack_context,

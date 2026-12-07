@@ -85,7 +85,7 @@ def _llm_provider(details: dict[str, Any] | None) -> str:
 class QueryMode(str, Enum):
     CHAT = "chat"
     SEARCH = "search"
-    # Runs its own orchestration, so the fleet keeps its latency apart from chat.
+    # A long research turn, so the fleet keeps its latency apart from chat.
     DEEP_RESEARCH = "deep_research"
 
 

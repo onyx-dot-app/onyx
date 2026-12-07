@@ -113,7 +113,7 @@ coupling.
 crawls. It has no indexed retrieval and no link fallback. If web fetch is also
 disabled, `construct_tools` does not build `OpenURLTool`.
 
-**Snippets and citations.** The chat and research agents put snippets from
+**Snippets and citations.** The chat agent puts snippets from
 earlier results (`tools/tool_implementations/web_search/utils.py:extract_url_snippet_map`)
 in `ToolContext.url_snippet_map`, and `open_url` truncates a crawled page around
 the snippet.
@@ -143,10 +143,9 @@ after the session's highest number. Repeated calls merge: `web_search` merges
 its queries, and `open_url` merges its URLs. One `open_url` call reads at most
 `MAX_URLS_PER_CALL` (10) URLs and drops the rest with only a log warning.
 After a `web_search` step with results, the model is told to open the URLs:
-`chat/prompt_utils.py:build_chat_reminder` sends `OPEN_URL_REMINDER`, and
-`deep_research/research_agent.py:ResearchFeature._prepare_step` sends
-`OPEN_URL_REMINDER_RESEARCH_AGENT`. Both do this only when the agent has
-`open_url` and steps remain, and the chat reminder does not replace an
+`chat/prompt_utils.py:build_chat_reminder` sends `OPEN_URL_REMINDER`. It
+does this only when the agent has
+`open_url` and steps remain, and the reminder does not replace an
 image-generation reminder.
 
 **Runtime API.** `server/features/web_search/api.py` builds clients from the

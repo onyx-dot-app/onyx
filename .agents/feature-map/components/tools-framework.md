@@ -2,7 +2,7 @@
 
 > The shared machinery for every tool the chat model can call: the `Tool`
 > interface, the built-in tool registry, per-model tool construction and gating,
-> and research subagents. Concrete tools live in their own
+> and subagents. Concrete tools live in their own
 > components; this one owns the rules that they all depend on.
 
 **Verified against:** `6bac4e012f` (2026-10-29)
@@ -27,13 +27,10 @@ The interface is `tools/interface.py:Tool`, which returns
   [[code-execution]], [[mcp-and-custom-tools]], [[chat-preferences]]
   (`MemoryTool`) and [[file-store-and-user-files]] (`read_file`).
 - **[[core-chat-loop]]** calls `construct_tools` once per model response and
-  gives the tools to `chat/agent.py:ChatFeature` or
-  `deep_research/agent.py:DeepResearchFeature`. `ChatFeature.bind` binds them
+  gives the tools to `chat/agent.py:ChatFeature`. `ChatFeature.bind` binds them
   with its own `ToolContext` for each run.
-- **The sub-agents** run on the same runtime. `DeepResearchFeature` binds
-  `skills_list` and the family's skill read tool in its research phase, and gets the skills
-  catalog ([[skills]]). It passes the tools to each
-  `deep_research/research_agent.py:ResearchFeature` child, which binds them with
+- **The sub-agents** run on the same runtime. Each is a `ChatFeature` that
+  `chat/agent.py:chat_subagent_factory` builds, and it binds the tools with
   its own `ToolContext` for each run.
 - **[[citations]]** gets a block of citation numbers per search-like call.
 
@@ -42,7 +39,7 @@ The interface is `tools/interface.py:Tool`, which returns
 ## Scope
 
 This component owns the `Tool` interface and `ToolContext`, tool construction
-and its gates, the built-in tool registry, and the research-agent features.
+and its gates, and the built-in tool registry.
 
 Neighbours own the rest:
 - Each concrete tool belongs to the component listed in Callers.
@@ -69,7 +66,7 @@ chat/process_message.py:prepare_chat_turn    capture_persona_tool_configuration
                                              (db/tools.py) -> PersonaToolConfiguration
 chat/execution.py:construct_chat_tools       per model response
   construct_tools                            -> {Tool row id: [Tool instances]}
-  ChatFeature.bind / ResearchFeature.bind    per run: Tool.bind(_tool_context) -> AgentTool
+  ChatFeature.bind                           per run: Tool.bind(_tool_context) -> AgentTool
 agents/runtime.py                            a model step returns tool calls
   agents/tool_execution.py:ToolBatch         merge -> run in parallel -> finalize
     Tool.run -> _invoke_tool -> Tool._run    trace, convert errors, check cancel
@@ -160,8 +157,8 @@ can raise `AgentCancelled`; do not catch it. An update sent after `_run`
 returns is dropped, and a result that arrives after the run closes is
 discarded.
 Per-request data, such as chat files, memory and the next citation number,
-comes in `tools/models.py:ToolContext`. `ChatFeature._tool_context` and
-`ResearchFeature._tool_context` build it when the call starts.
+comes in `tools/models.py:ToolContext`. `ChatFeature._tool_context`
+builds it when the call starts.
 
 Code mode reads these `Tool` members: `code_mode_exposure` (abstract: `DIRECT`,
 `IMMEDIATE` or `DEFERRED`; a tool with `result_from_children` must be
@@ -266,9 +263,7 @@ call; the read tool checks that the user can still see the skill and
 returns its SKILL.md, frontmatter included, up to 32,000 characters per call
 (`SKILL_READ_MAX_CHARS`). A longer text ends with a note that gives the
 `start_char` offset of the next call. `skills_read` copies no files; the
-sandbox tool `load_skill` copies a skill into the VM. The Deep Research orchestrator binds
-both in its research phase, its research agents bind both, and each gets the
-skills catalog. The two tools have no
+sandbox tool `load_skill` copies a skill into the VM. The two tools have no
 tool catalog rows. A direct read (`skills_read` or `skill`) or `load_skill`
 call renders as a skill step with the skill icon, titled "Read skill {name}"
 or "Loaded skill {name}"
@@ -281,8 +276,7 @@ functions that return text (`tools.skills_list`, `tools.skills_read` or
 `tools.skill`), and the
 chat agent's skills catalog names them so. SKILL.md text that the program
 prints or returns goes into its `code_mode_delta` packets; the web timeline
-does not show program output ([[chat-frontend]]). Deep Research does not use
-code mode and calls them directly.
+does not show program output ([[chat-frontend]]).
 
 **Chat sandbox tools.** `chat/execution.py:construct_chat_tools` also adds
 `exec_command`, `write_stdin` and the file tools (`apply_patch`, or `edit` and
@@ -323,7 +317,7 @@ delivers follow-up responses, the request sets `accepts_follow_ups`, as the web 
 the turn has one model.
 Mobile, the CLI and other API clients omit the flag. Incognito chats and one-shot callers
 (`chat/process_message.py:run_chat_turn`, used by Slack, evals and the non-streaming API)
-omit these controls. Preparation also rejects deep research in incognito before it saves
+omit these controls. Preparation also rejects the `deep_research` option in incognito before it saves
 the user message (`chat/process_message.py:prepare_chat_turn`). These controls have no
 catalog rows or persona switches. `chat/agent.py:chat_subagent_factory` builds children
 with `build_chat_agent`, the same builder that restores saved children.
@@ -397,11 +391,11 @@ with every chosen label in the question's order,
 or the text that the user typed, after the query hook and with nothing added
 (`chat/tool_questions.py:question_answer`).
 
-**Subagents.** `DeepResearchFeature` spawns a `ResearchFeature` child and returns
-`ChildRunWait`. The runtime calls `result_from_children` when the child ends.
-Research control functions, such as `generate_report`,
-are plain `AgentTool` objects with no `Tool` row, and
-`chat/renderer.py:HIDDEN_TOOLS` keeps them out of the stream.
+**Subagents.** A tool that starts a foreground child returns `ChildRunWait`,
+and the runtime calls `result_from_children` when the child ends. No product
+tool does. Saved deep research responses hold calls of control functions, such
+as `generate_report`, that have no `Tool` row, and
+`chat/renderer.py:HIDDEN_TOOLS` keeps them out of the replay.
 
 ---
 
@@ -680,10 +674,6 @@ are plain `AgentTool` objects with no `Tool` row, and
      packets.
   7. Add its ID to `web/src/lib/tools/constants.ts` and
      `mobile/src/chat/tools.ts`.
-  8. Deep research uses only the tools whose names are in the allowed set of
-     `deep_research/research_agent.py:ResearchFeature.__init__`, which includes
-     the skill tools (`SKILL_TOOL_NAMES`). Add a search tool there if deep research must use it.
-     Nothing reports a tool that is left out.
 - `gate-a-tool` **Gate a tool.** Pick the narrowest gate that matches who decides:
 
   | Who decides | Gate |

@@ -42,11 +42,11 @@ from onyx.chat.presentation import (
     project_response,
     replay_response,
 )
+from onyx.chat.renderer import RESEARCH_AGENT_TOOL_NAME
+from onyx.chat.research_models import ResearchAgentCallResult
 from onyx.chat.run_store import agent_result_message
 from onyx.configs.constants import DocumentSource
 from onyx.context.search.models import SearchDoc, SearchDocsResponse
-from onyx.deep_research.models import ResearchAgentCallResult
-from onyx.deep_research.tool_definitions import RESEARCH_AGENT_TOOL_NAME
 from onyx.file_store.models import ContextFileMetadata, ExtractedContextFiles
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.interfaces import LLM, LLMConfig
