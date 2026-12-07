@@ -323,33 +323,8 @@
   },
   "admin": {
     "decisionModels": {
-      "sharedModelSettings": "إدارة إعدادات الدردشة في نماذج اللغة",
       "decisionModel": {
-        "title": "نموذج القرار",
-        "openAiDecisionsModelName": "قرارات OpenAI (GPT-6 Luna)",
-        "description": "يستخدم البحث الداخلي هذا النموذج لترتيب النتائج وتحديد مقدار السياق المضاف. يمكنك أيضًا تعيينه في تفضيلات الدردشة.",
-        "clear": "مسح",
-        "notConfigured": "غير مُعدّ",
-        "saveFailed": "تعذّر تحديث نموذج القرار"
-      },
-      "header": {
-        "title": "نماذج القرار",
-        "description": "أدر موفري نماذج القرار واختر نموذجًا اختياريًا."
-      },
-      "providers": {
-        "title": "الموفرون",
-        "description": "اربط موفرًا أو أدر نماذج القرار الخاصة به.",
-        "clearBeforeRemoval": "امسح نموذج القرار المحدد قبل إزالة هذا الموفر.",
-        "connect": "ربط"
-      },
-      "loadFailed": "تعذر تحميل نماذج القرار.",
-      "retry": "إعادة المحاولة",
-      "zoom": {
-        "title": "ربط خدمات Zoom AI",
-        "description": "استخدم اتصالاً واحداً لـ Zoom Scribe وZoom AI Decisions. تسري التغييرات على كليهما.",
-        "connection": "اتصال Zoom",
-        "selectConnection": "اختر اتصال Zoom",
-        "removeDescription": "يؤدي هذا إلى إزالة اتصال Zoom المشترك من الصوت ونماذج القرار."
+        "openAiDecisionsModelName": "قرارات OpenAI (GPT-6 Luna)"
       }
     },
     "addConnector": {
@@ -1304,17 +1279,13 @@
         "title": "نموذج تسمية المحادثات"
       },
       "searchDecisionModel": {
-        "description": "يختار المستندات المسترجعة ويحدد مقدار السياق المضاف. يرتبها نموذج القرار في استدعاء واحد. ويختارها نموذج اللغة كما كان من قبل.",
-        "title": "نموذج قرار البحث",
-        "decisionSection": "نماذج القرار"
+        "description": "يختار المستندات المسترجعة التي تستخدمها الإجابة، ومقدار السياق الذي يُضاف.",
+        "title": "نموذج اختيار البحث"
       },
       "taskModels": {
         "loadFailed": "تعذر تحميل نماذج المهام",
         "retry": {
           "label": "إعادة المحاولة"
-        },
-        "addProvider": {
-          "label": "إضافة موفر"
         },
         "chatDefault": {
           "label": "الافتراضي للمحادثة"
@@ -1441,7 +1412,7 @@
       "toasts": {
         "chatNamingUpdateFailed": "تعذر تحديث نموذج تسمية المحادثة",
         "providerResolveFailed": "تعذّر تحديد الموفر",
-        "searchDecisionUpdateFailed": "تعذر تحديث نموذج قرار البحث",
+        "searchDecisionUpdateFailed": "تعذّر تحديث نموذج اختيار البحث",
         "settingsUpdateFailed": "فشل تحديث الإعدادات",
         "systemPromptUpdateFailed": "فشل تحديث مطالبة النظام",
         "toolsUpdateFailed": "فشل تحديث الأدوات",
@@ -3971,6 +3942,7 @@
       },
       "panel": {
         "addButton": {
+          "disabledTooltip": "لم يتم العثور على نماذج لغوية. أعدّ نموذجًا في صفحة [مزودو الذكاء الاصطناعي]({url}) أولاً قبل المتابعة.",
           "label": "إضافة تجاوز"
         },
         "description": "عيّن أسعارًا متفاوضًا عليها لكل نموذج بـ **الدولار لكل مليون رمز**. تتجاوز هذه دفتر الأسعار المدمج في حسابات تكلفة الاستخدام.",
@@ -5415,222 +5387,6 @@
         "endpointUrl": "https://nuqtat-nihayat-api.com"
       }
     },
-    "imageGeneration": {
-      "availableModels": {
-        "description": "نماذج الصور لدى موفري LLM المتصلين. اربط نموذجًا لاستخدامه في الدردشة.",
-        "title": "النماذج المتاحة"
-      },
-      "configureSuccess": {
-        "message": "تم تهيئة الموفر بنجاح"
-      },
-      "connectButton": {
-        "label": "اتصال"
-      },
-      "connectedModels": {
-        "title": "النماذج المتصلة"
-      },
-      "deselectError": {
-        "message": "فشل إلغاء التحديد"
-      },
-      "disconnectButton": {
-        "ariaLabel": "قطع اتصال {title}"
-      },
-      "disconnectError": {
-        "message": "فشل قطع الاتصال"
-      },
-      "disconnectModal": {
-        "connectAnother": {
-          "description": "اربط موفرًا آخر لمواصلة استخدام توليد الصور."
-        },
-        "defaultNoReplacement": {
-          "description": "**{title}** هو حاليًا نموذج توليد الصور الافتراضي."
-        },
-        "defaultWithReplacement": {
-          "description": "**{title}** هو حاليًا نموذج توليد الصور الافتراضي. سيُحتفظ بسجل الجلسات."
-        },
-        "header": {
-          "description": "سيزيل هذا بيانات الاعتماد المخزنة لهذا الموفر.",
-          "title": "قطع الاتصال بـ *{title}*"
-        },
-        "linkedHeader": {
-          "description": "يبقى مزوّد LLM وبيانات اعتماده متصلين."
-        },
-        "noDefaultOption": {
-          "description": "(تعطيل توليد الصور)",
-          "label": "بدون افتراضي"
-        },
-        "nonDefault": {
-          "description": "لن تُستخدم نماذج **{title}** لتوليد الصور بعد الآن."
-        },
-        "replacement": {
-          "label": "تعيين افتراضي جديد",
-          "placeholder": "اختر نموذجًا بديلًا"
-        },
-        "sessionHistory": {
-          "description": "سيُحتفظ بسجل الجلسات."
-        },
-        "submitButton": {
-          "label": "قطع الاتصال"
-        }
-      },
-      "disconnectSuccess": {
-        "message": "تم قطع الاتصال بـ {title}"
-      },
-      "editButton": {
-        "ariaLabel": "تعديل {title}"
-      },
-      "emptyState": {
-        "title": "اربط نموذج توليد صور لاستخدامه في المحادثة."
-      },
-      "form": {
-        "apiKey": {
-          "idle": "أدخل مفتاح API الخاص بك.",
-          "label": "مفتاح API",
-          "placeholder": "أدخل مفتاح API الخاص بك",
-          "required": "مفتاح API مطلوب"
-        },
-        "apiKeyTest": {
-          "error": "مفتاح API غير صالح",
-          "loading": "جارٍ اختبار مفتاح API مع {title}...",
-          "success": "مفتاح API صالح. تم حفظ التهيئة."
-        },
-        "apiKeyValidationFailed": {
-          "message": "فشل التحقق من مفتاح API"
-        },
-        "authMethod": {
-          "idle": "اختر كيف يجب أن يصادق {appName} مع Google Vertex AI.",
-          "label": "طريقة المصادقة",
-          "required": "طريقة المصادقة مطلوبة",
-          "serviceAccount": {
-            "description": "ارفع ملف JSON لمفتاح حساب خدمة GCP",
-            "label": "JSON حساب الخدمة"
-          },
-          "workloadIdentity": {
-            "description": "استخدم بيانات اعتماد GCP المحيطة بالحاوية (GKE Workload Identity)",
-            "label": "Workload Identity ‏(GKE)"
-          }
-        },
-        "azureApiKey": {
-          "idle": "الصق <link>مفتاح API</link> من Azure OpenAI للوصول إلى نماذجك."
-        },
-        "connectHeader": {
-          "title": "ربط {title}"
-        },
-        "credentials": {
-          "idle": "ارفع أو الصق <link>بيانات اعتماد حساب الخدمة</link> من Google Cloud.",
-          "label": "ملف بيانات الاعتماد",
-          "placeholder": "ارفع أو الصق بيانات الاعتماد",
-          "required": "ملف بيانات الاعتماد مطلوب"
-        },
-        "credentialsTest": {
-          "error": "بيانات اعتماد غير صالحة",
-          "loading": "جارٍ اختبار بيانات الاعتماد مع {title}...",
-          "success": "بيانات الاعتماد صالحة. تم حفظ التهيئة."
-        },
-        "editHeader": {
-          "title": "تعديل {title}"
-        },
-        "loading": {
-          "placeholder": "جارٍ التحميل..."
-        },
-        "location": {
-          "idle": "منطقة Google Cloud لنماذج Vertex AI الخاصة بك. راجع <link>وثائق Google</link> للمناطق المتاحة.",
-          "label": "الموقع",
-          "required": "الموقع مطلوب"
-        },
-        "projectId": {
-          "idle": "مشروع GCP الذي فُعّل فيه Vertex AI. يصادق {appName} بحساب الخدمة المرتبط بالحاوية (GKE Workload Identity).",
-          "label": "معرّف مشروع GCP",
-          "required": "معرّف المشروع مطلوب"
-        },
-        "targetUri": {
-          "idle": "الصق عنوان URI الهدف لنقطة النهاية من <link>Azure OpenAI</link> (بما في ذلك عنوان API الأساسي واسم النشر وإصدار API).",
-          "invalid": "يجب أن يكون عنوان URI الهدف عنوان URL صالحًا يتضمن api-version واسم النشر",
-          "label": "عنوان URI الهدف",
-          "required": "عنوان URI الهدف مطلوب"
-        },
-        "unknownError": {
-          "message": "حدث خطأ غير معروف"
-        }
-      },
-      "header": {
-        "description": "إعدادات توليد الصور داخل المحادثة.",
-        "title": "توليد الصور"
-      },
-      "linkError": {
-        "message": "تعذّر ربط النموذج"
-      },
-      "linkSuccess": {
-        "message": "تم ربط {title}"
-      },
-      "linkedModel": {
-        "description": "من {provider}"
-      },
-      "loadError": {
-        "message": "فشل تحميل التهيئة. يرجى تحديث الصفحة."
-      },
-      "model": {
-        "description": "اختر نموذجًا لتوليد الصور في المحادثة.",
-        "placeholder": "اختر نموذجًا افتراضيًا",
-        "title": "نموذج توليد الصور"
-      },
-      "modelFilter": {
-        "all": "الكل",
-        "recommended": "موصى بها"
-      },
-      "noImageModels": {
-        "description": "اربط موفر LLM يقدم نماذج صور في صفحة نماذج اللغة. لعرض كل النماذج لدى الموفرين المتصلين، افتح علامة التبويب الكل.",
-        "title": "لا توجد نماذج صور متاحة"
-      },
-      "providers": {
-        "azureGptImage1": {
-          "description": "نموذج توليد الصور GPT Image 1 مستضاف على Microsoft Azure."
-        },
-        "azureGptImage15": {
-          "description": "نموذج توليد الصور GPT Image 1.5 مستضاف على Microsoft Azure."
-        },
-        "azureGptImage2": {
-          "description": "نموذج توليد الصور GPT Image 2 مستضاف على Microsoft Azure."
-        },
-        "azureGptImage25Flare": {
-          "description": "نموذج توليد الصور GPT Image 2.5 Flare مستضاف على Microsoft Azure."
-        },
-        "azureGptImage25Sunburst": {
-          "description": "نموذج توليد الصور GPT Image 2.5 Sunburst مستضاف على Microsoft Azure."
-        },
-        "gemini25FlashImage": {
-          "description": "نموذج Gemini 2.5 Flash Image ‏(Nano Banana) مصمم للسرعة والكفاءة."
-        },
-        "gemini3ProImage": {
-          "description": "نموذج Gemini 3 Pro Image ‏(Nano Banana Pro) مصمم لإنتاج الأصول الاحترافية."
-        },
-        "gemini3ProImagePreview": {
-          "description": "أوقفته Google Cloud في 17 يوليو 2026. انتقل إلى Gemini 3 Pro Image."
-        },
-        "openaiGptImage1": {
-          "description": "نموذج توليد صور قدير من OpenAI بالتزام قوي بالمطالبات."
-        },
-        "openaiGptImage15": {
-          "description": "نموذج توليد الصور الرائد السابق من OpenAI."
-        },
-        "openaiGptImage2": {
-          "description": "نموذج توليد الصور من الجيل السابق من OpenAI بدقة عالية في الالتزام بالمطالبات."
-        },
-        "openaiGptImage25Flare": {
-          "description": "أحدث نموذج توليد صور من OpenAI بجودة عالية وسرعة توليد كبيرة."
-        },
-        "openaiGptImage25Sunburst": {
-          "description": "نموذج توليد الصور المتميز من OpenAI لأدق عمليات التعديل."
-        }
-      },
-      "retiredModelWarning": {
-        "description": "اربط نموذجًا آخر واجعله الافتراضي، ثم افصل {title}.",
-        "title": "لم يعد {title} متاحًا"
-      },
-      "setDefaultError": {
-        "message": "فشل تعيين الافتراضي"
-      }
-    },
     "indexSettings": {
       "advanced": {
         "title": "خيارات متقدمة",
@@ -6308,6 +6064,10 @@
     },
     "languageModels": {
       "availableProviders": {
+        "empty": {
+          "description": "اربط مزوداً أدناه لإتاحة نماذجه في {appName}.",
+          "title": "لا توجد مزودات متصلة."
+        },
         "title": "الموفرون المتاحون"
       },
       "configurationDisabled": {
@@ -6316,7 +6076,7 @@
       },
       "defaultModel": {
         "description": "يُستخدم للجلسات الجديدة افتراضيًا.",
-        "title": "النموذج الافتراضي"
+        "title": "نموذج الدردشة"
       },
       "deleteModal": {
         "defaultProviderWarning": "لا يمكن حذف الموفر الافتراضي. اختر موفرًا آخر كافتراضي قبل حذف هذا.",
@@ -6337,6 +6097,12 @@
         },
         "selfHosted": {
           "title": "مستضاف ذاتيًا ومخصص"
+        },
+        "decisions": {
+          "title": "القرارات"
+        },
+        "voice": {
+          "title": "الصوت"
         }
       },
       "hideProviderGrouping": {
@@ -6387,15 +6153,13 @@
         },
         "azure": {
           "targetUriField": {
-            "description": "الصق عنوان URI الهدف لنقطة النهاية من Azure OpenAI (بما في ذلك عنوان API الأساسي واسم النشر وإصدار API).",
-            "title": "عنوان URI الهدف"
+            "description": "الصق عنوان URI الهدف لنقطة النهاية من Azure OpenAI (بما في ذلك عنوان API الأساسي واسم النشر وإصدار API)."
           },
           "toasts": {
             "targetUriParseFailed": "فشل تحليل عنوان URI الهدف، وتُستخدم القيم الأصلية."
           },
           "validation": {
-            "targetUriInvalid": "يجب أن يكون عنوان URI الهدف عنوان URL صالحًا: عنوان URL بالشكل ‎/openai/v1/‎، أو عنوان URL يتضمن معامل api-version وإما اسم نشر في المسار أو ‎/openai/responses",
-            "targetUriRequired": "عنوان URI الهدف مطلوب"
+            "targetUriInvalid": "يجب أن يكون عنوان URI الهدف عنوان URL صالحًا: عنوان URL بالشكل ‎/openai/v1/‎، أو عنوان URL يتضمن معامل api-version وإما اسم نشر في المسار أو ‎/openai/responses"
           }
         },
         "bedrock": {
@@ -6462,9 +6226,6 @@
           }
         },
         "custom": {
-          "addModelButton": {
-            "label": "إضافة نموذج"
-          },
           "apiKeyField": {
             "description": "الصق مفتاح API إذا كان موفر النموذج يتطلب مصادقة."
           },
@@ -6507,13 +6268,6 @@
             "name": {
               "header": "اسم النموذج"
             }
-          },
-          "models": {
-            "description": "أدرج نماذج LLM التي تريد استخدامها وتهيئاتها لهذا الموفر. راجع القائمة الكاملة للنماذج في LiteLLM.",
-            "empty": {
-              "title": "لم تُضف نماذج بعد."
-            },
-            "title": "النماذج"
           },
           "providerField": {
             "description": "راجع القائمة الكاملة لموفري LLM المدعومين في [LiteLLM](https://docs.litellm.ai/docs/providers).",
@@ -6582,40 +6336,39 @@
             "placeholder": "أدخل اسم النموذج"
           },
           "autoUpdate": {
-            "description": "تحديث النماذج المتاحة عند صدور نماذج جديدة.",
+            "description": "إضافة نماذج الدردشة الجديدة عند صدورها وإزالة النماذج المتقاعدة تلقائيًا.",
             "title": "تحديث تلقائي"
           },
           "deselectAllButton": {
             "label": "إلغاء تحديد الكل"
           },
           "empty": {
-            "title": "لا توجد نماذج متاحة."
+            "description": "أدخل تفاصيل المزوّد لتحميل نماذجه.",
+            "filteredDescription": "لا توجد نماذج تطابق عوامل التصفية المحددة.",
+            "addDescription": "أضف نموذجًا باسمه أدناه."
           },
+          "item": "نماذج",
           "field": {
-            "description": "اختر النماذج المراد إتاحتها لهذا الموفر.",
+            "description": "اختر النماذج المسموح باستخدامها في جميع أنحاء التطبيق.",
             "title": "النماذج"
           },
-          "foldButton": {
-            "label": "طي النماذج"
+          "filter": {
+            "label": "التصفية حسب القدرة"
           },
-          "moreButton": {
-            "label": "المزيد من النماذج"
+          "search": {
+            "placeholder": "ابحث في النماذج"
           },
           "refetch": {
             "label": "تحديث النماذج",
             "errorToast": "فشل جلب النماذج"
           },
           "row": {
-            "defaultLabel": "النموذج الافتراضي",
             "decisionTag": {
               "decisionOnly": "نموذج لاتخاذ القرارات. غير متاح في قائمة نماذج الدردشة.",
               "chatAndDecision": "يدعم مهام الدردشة واتخاذ القرارات."
             },
             "renameButton": {
               "tooltip": "إعادة تسمية"
-            },
-            "setDefaultButton": {
-              "label": "تعيين كافتراضي"
             }
           },
           "selectAllButton": {
@@ -6689,7 +6442,7 @@
           "description": "اتصل ببوابة Portkey الخاصة بك وأعدّ النماذج المتوافقة.",
           "models": {
             "empty": {
-              "title": "لا توجد نماذج متاحة. قدّم عنوان URL أساسيًا ومفتاحًا صالحين."
+              "description": "أدخل عنوان URL أساسيًا صالحًا لتحميل نماذجه. أضف مفتاحًا إذا كانت البوابة تتطلبه."
             }
           },
           "restoreDefaultButton": {
@@ -6742,23 +6495,24 @@
           },
           "submitButton": {
             "invalidTooltip": "يرجى ملء جميع الحقول المطلوبة.",
-            "pristineTooltip": "لا توجد تغييرات للحفظ."
+            "pristineTooltip": "لا توجد تغييرات للحفظ.",
+            "noModelsTooltip": "اختر نموذج دردشة أو نموذج صور واحدًا على الأقل",
+            "noModelSelectedTooltip": "اختر نموذجًا واحدًا على الأقل."
           },
           "title": {
             "configure": "تهيئة *{provider}*",
-            "create": "إعداد {product}"
+            "create": "تهيئة {product}"
           },
           "updateButton": {
             "label": "تحديث"
+          },
+          "targetUriField": {
+            "title": "عنوان URI الهدف"
           }
         },
         "toasts": {
           "providerEnableFailed": "فشل تفعيل الموفر: {message}",
-          "providerEnabled": "تم تفعيل الموفر بنجاح!",
           "providerUpdateFailed": "فشل تحديث الموفر: {message}",
-          "providerUpdated": "تم تحديث الموفر بنجاح!",
-          "setDefaultFailed": "فشل تعيين الموفر كافتراضي",
-          "setNewDefaultFailed": "فشل تعيين الموفر الجديد كافتراضي",
           "testApiKeyFailed": "حدث خطأ أثناء اختبار مفتاح API.",
           "testCustomProviderFailed": "حدث خطأ أثناء اختبار الموفر المخصص.",
           "testProviderFailed": "حدث خطأ أثناء اختبار الموفر."
@@ -6766,7 +6520,9 @@
         "validation": {
           "apiBaseRequired": "عنوان URL الأساسي لـ API مطلوب",
           "apiKeyRequired": "مفتاح API مطلوب",
-          "modelNameRequired": "اسم النموذج مطلوب"
+          "modelNameRequired": "اسم النموذج مطلوب",
+          "targetUriRequired": "عنوان URI الهدف مطلوب",
+          "apiSecretRequired": "سر API مطلوب"
         },
         "vertexAi": {
           "authMethodField": {
@@ -6816,8 +6572,13 @@
           "label": "ربط"
         }
       },
-      "noProviders": {
-        "title": "أعدّ موفر LLM لبدء المحادثة."
+      "pages": {
+        "aiProviders": {
+          "description": "اربط الخدمات التي تستضيف نماذجك، وأدِر مفاتيحها وصلاحيات الوصول إليها."
+        },
+        "defaultModels": {
+          "description": "اختر النماذج التي يستخدمها {appName} افتراضياً، وحدّد الأسعار التي يستخدمها لحساب تكاليف الاستخدام."
+        }
       },
       "providerCard": {
         "deleteButton": {
@@ -6825,7 +6586,8 @@
         },
         "editButton": {
           "ariaLabel": "تعديل {provider}"
-        }
+        },
+        "defaultsFor": "المزوّد الافتراضي لـ:"
       },
       "toasts": {
         "providerDeleteFailed": "فشل حذف الموفر: {message}",
@@ -6836,14 +6598,15 @@
       },
       "modelRouting": {
         "autoMode": {
-          "title": "الوضع التلقائي",
-          "description": "أضف خيارًا تلقائيًا إلى منتقي النموذج لاختيار النموذج الأنسب لكل رسالة.",
-          "noRoutersTooltip": "لم يتم العثور على نماذج توجيه. قم بتمكين نموذج توجيه على موفر بوابة أولاً.",
-          "noRoutersError": "لم يتم العثور على نماذج توجيه، لذا لا يمكن للمستخدمين اختيار الوضع التلقائي. فعّل نموذج توجيه لدى موفّر بوابة."
+          "noRoutersTooltip": "لم يتم العثور على نماذج توجيه. أعدّ نموذجًا في صفحة [مزودو الذكاء الاصطناعي]({url}) أولاً قبل المتابعة.",
+          "noRoutersError": "لم يتم العثور على نماذج توجيه، لذا لا يمكن للمستخدمين اختيار الوضع التلقائي. فعّل نموذج توجيه لدى موفّر بوابة.",
+          "disable": {
+            "label": "تعطيل الوضع التلقائي"
+          }
         },
         "target": {
-          "title": "نموذج التوجيه",
-          "description": "يتولى توجيه النماذج للوضع التلقائي.",
+          "title": "نموذج التوجيه التلقائي",
+          "description": "أضف خيار \"تلقائي\" إلى منتقي النماذج يختار النموذج الأنسب لكل رسالة.",
           "error": "تعذر تحميل نماذج التوجيه.",
           "retry": "إعادة المحاولة",
           "missing": "اختر نموذج توجيه لتمكين المستخدمين من استخدام وضع التوجيه التلقائي."
@@ -6866,6 +6629,57 @@
       "temperature": {
         "description": "السماح للمستخدمين بتجاوز درجة حرارة النموذج الافتراضية في كل جلسة.",
         "title": "التحكم في درجة الحرارة"
+      },
+      "imageGeneration": {
+        "defaultModel": {
+          "title": "نموذج الصور",
+          "description": "يُستخدم لإنشاء الصور في الجلسات.",
+          "error": "تعذّر تغيير نموذج الصور الافتراضي",
+          "noDefault": {
+            "label": "تعطيل إنشاء الصور"
+          }
+        }
+      },
+      "defaultChanges": {
+        "back": "رجوع",
+        "title": "اختر قيمًا افتراضية جديدة",
+        "description": "يزيل هذا التغيير نماذج مستخدمة كافتراضية. اختر نموذجًا بديلًا لكل منها.",
+        "deleteDescription": "يحتوي هذا المزوّد على نماذج افتراضية. اختر نموذجًا بديلًا لكل منها.",
+        "confirm": "متابعة",
+        "flows": {
+          "chat": {
+            "lost": "لا يوجد نموذج دردشة آخر محدد. تتوقف الدردشة."
+          },
+          "imageGeneration": {
+            "lost": "لا يوجد نموذج صور آخر متصل. يتوقف توليد الصور."
+          },
+          "imageProcessing": {
+            "lost": "لم يتم تحديد نموذج رؤية آخر. يتوقف وصف الصور."
+          },
+          "stt": {
+            "lost": "لم يتم تحديد نموذج آخر لتحويل الكلام إلى نص. سيتم إيقاف الإملاء."
+          },
+          "tts": {
+            "lost": "لم يتم تحديد نموذج آخر لتحويل النص إلى كلام. سيتم إيقاف القراءة بصوت عالٍ."
+          }
+        }
+      },
+      "search": {
+        "item": "المزوّدين"
+      },
+      "sections": {
+        "chat": {
+          "empty": "لم يتم العثور على نماذج دردشة. أعدّ نموذجًا في صفحة [مزودو الذكاء الاصطناعي]({url}) أولاً قبل المتابعة.",
+          "title": "الدردشة"
+        },
+        "imageGeneration": {
+          "empty": "لم يتم العثور على نماذج صور. أعدّ نموذجًا في صفحة [مزودو الذكاء الاصطناعي]({url}) أولاً قبل المتابعة.",
+          "title": "إنشاء الصور"
+        },
+        "voice": {
+          "empty": "لم يتم العثور على نماذج صوت. أعدّ نموذجًا في صفحة [مزودو الذكاء الاصطناعي]({url}) أولاً قبل المتابعة.",
+          "title": "الصوت"
+        }
       }
     },
     "mcpActions": {
@@ -9317,90 +9131,11 @@
       }
     },
     "voice": {
-      "disconnectModal": {
-        "body": {
-          "description": "لن تُستخدم نماذج **{label}** بعد الآن لتحويل الكلام إلى نص أو النص إلى كلام، ولن يكون افتراضيك بعد الآن. سيُحتفظ بسجل الجلسات."
-        },
-        "connectAnother": {
-          "description": "اربط موفرًا آخر لمواصلة استخدام ميزات الصوت."
-        },
-        "disconnectError": {
-          "message": "فشل قطع الاتصال بالموفر."
-        },
-        "disconnectSuccess": {
-          "message": "تم قطع الاتصال بـ {label}"
-        },
-        "header": {
-          "description": "سيزيل هذا بيانات الاعتماد المخزنة لهذا الموفر.",
-          "title": "قطع الاتصال بـ {label}"
-        },
-        "submitButton": {
-          "label": "قطع الاتصال"
-        }
-      },
-      "header": {
-        "description": "هيّئ موفري تحويل الكلام إلى نص والنص إلى كلام للإدخال الصوتي والردود المنطوقة.",
-        "title": "الصوت"
-      },
-      "models": {
-        "azureSpeechStt": {
-          "subtitle": "تحويل الكلام إلى نص في Microsoft Foundry Tools."
-        },
-        "azureSpeechTts": {
-          "subtitle": "تحويل النص إلى كلام في Microsoft Foundry Tools."
-        },
-        "elevenlabsStt": {
-          "subtitle": "واجهة ElevenLabs لتحويل الكلام إلى نص."
-        },
-        "elevenlabsTts": {
-          "subtitle": "واجهة ElevenLabs لتحويل النص إلى كلام."
-        },
-        "zoomScribe": {
-          "subtitle": "واجهة Zoom Scribe لتحويل الكلام إلى نص في الوقت الحقيقي."
-        },
-        "tts1": {
-          "subtitle": "نموذج OpenAI لتحويل النص إلى كلام محسّن للسرعة."
-        },
-        "tts1Hd": {
-          "subtitle": "نموذج OpenAI لتحويل النص إلى كلام محسّن للجودة."
-        },
-        "whisper": {
-          "subtitle": "نموذج OpenAI للتعرف على الكلام للأغراض العامة."
-        }
-      },
       "setupModal": {
-        "apiKey": {
-          "description": "الصق [مفتاح API]({url}) من {provider} للوصول إلى نماذجك.",
-          "label": "مفتاح API",
-          "placeholder": "مفتاح API",
-          "required": "مفتاح API مطلوب"
-        },
         "apiSecret": {
           "description": "الصق [سر API]({url}) من {provider} للوصول إلى خدمات Zoom AI.",
           "label": "سر API",
-          "placeholder": "سر API",
-          "required": "سر API مطلوب"
-        },
-        "cancelButton": {
-          "label": "إلغاء"
-        },
-        "connectButton": {
-          "label": "ربط"
-        },
-        "connectionTestFailed": {
-          "message": "فشل اختبار الاتصال"
-        },
-        "createHeader": {
-          "title": "إعداد {provider}"
-        },
-        "editHeader": {
-          "title": "تهيئة {provider}"
-        },
-        "header": {
-          "description": "اتصل بـ {provider} وأعدّ نماذج الصوت الخاصة بك."
-        },
-        "saveError": {
-          "message": "فشل حفظ الموفر"
+          "placeholder": "سر API"
         },
         "sttLanguages": {
           "azureCapExceeded": "يدعم Azure ما لا يزيد على {cap} لغات منطوقة",
@@ -9415,47 +9150,35 @@
           "label": "اللغة المنطوقة",
           "required": "اللغة المنطوقة مطلوبة"
         },
-        "sttModel": {
-          "label": "نموذج تحويل الكلام إلى نص"
-        },
         "targetUri": {
-          "description": "الصق نقطة النهاية الظاهرة في [بوابة Azure (المفاتيح ونقطة النهاية)]({portalUrl}). يستخرج {appName} منطقة الكلام من هذا العنوان. أمثلة: `https://westus.api.cognitive.microsoft.com/` أو `https://westus.tts.speech.microsoft.com/`.",
-          "label": "عنوان URI الهدف",
-          "required": "عنوان URI الهدف مطلوب"
-        },
-        "ttsModel": {
-          "description": "سيستخدم {appName} هذا النموذج افتراضيًا لتحويل النص إلى كلام.",
-          "label": "النموذج الافتراضي"
-        },
-        "updateButton": {
-          "label": "تحديث"
+          "description": "الصق نقطة النهاية الظاهرة في [بوابة Azure (المفاتيح ونقطة النهاية)]({portalUrl}). يستخرج {appName} منطقة الكلام من هذا العنوان. أمثلة: `https://westus.api.cognitive.microsoft.com/` أو `https://westus.tts.speech.microsoft.com/`."
         },
         "voice": {
           "description": "سيُستخدم هذا الصوت للردود المنطوقة. راجع القائمة الكاملة للغات والأصوات المدعومة في [{docsLabel}]({docsUrl}).",
           "label": "الصوت",
           "loadingPlaceholder": "جارٍ تحميل الأصوات...",
-          "placeholder": "اختر صوتًا أو أدخل معرّف صوت"
+          "placeholder": "اختر صوتًا"
         }
-      },
-      "speechToText": {
-        "description": "اختر نموذجًا لنسخ الكلام إلى نص في المحادثات.",
-        "emptyState": {
-          "title": "اربط موفر تحويل كلام إلى نص لاستخدامه في المحادثة."
-        },
-        "title": "تحويل الكلام إلى نص"
-      },
-      "textToSpeech": {
-        "description": "اختر نموذجًا لنطق ردود المحادثة.",
-        "emptyState": {
-          "title": "اربط موفر تحويل نص إلى كلام لاستخدامه في المحادثة."
-        },
-        "title": "تحويل النص إلى كلام"
-      },
-      "unexpectedError": {
-        "message": "حدث خطأ غير متوقع."
       },
       "placeholders": {
         "languages": "en-US, fr-FR"
+      },
+      "defaultModels": {
+        "error": "تعذّر تغيير نموذج الصوت الافتراضي.",
+        "stt": {
+          "description": "يحوّل الكلام إلى نص في المحادثات.",
+          "noDefault": {
+            "label": "تعطيل تحويل الكلام إلى نص"
+          },
+          "title": "نموذج تحويل الكلام إلى نص"
+        },
+        "tts": {
+          "description": "ينطق ردود المحادثة بصوت عالٍ.",
+          "noDefault": {
+            "label": "تعطيل تحويل النص إلى كلام"
+          },
+          "title": "نموذج تحويل النص إلى كلام"
+        }
       }
     },
     "webSearch": {
@@ -11932,7 +11655,10 @@
           "waitHint": "انتظر حتى ينتهي الرد.",
           "ctrlKey": "Ctrl"
         },
-        "questionAttachmentsHint": "لا يمكن أن تتضمن الإجابات عن أسئلة الوكيل ملفات. أزل الملفات للإجابة."
+        "questionAttachmentsHint": "لا يمكن أن تتضمن الإجابات عن أسئلة الوكيل ملفات. أزل الملفات للإجابة.",
+        "noModels": {
+          "askAdminTooltip": "الدردشة ليست جاهزة بعد. اطلب من المسؤول ربط نموذج ذكاء اصطناعي، وستكون جاهزًا للبدء."
+        }
       },
       "baseInputBar": {
         "input": {
@@ -12362,6 +12088,9 @@
         }
       },
       "rateLimitBanner": {
+        "playground": {
+          "text": "هذا حد خاص بالـ playground. نسخة Onyx الخاصة بك لا تحتوي عليه. <link>تحدث إلى المبيعات</link>."
+        },
         "defaultError": {
           "text": "لقد بلغت حد الاستخدام الخاص بك."
         },
@@ -13441,7 +13170,7 @@
         "tooltip": "تعديل هذا الإعداد غير مدعوم لهذا النموذج."
       },
       "autoItem": {
-        "label": "تلقائي",
+        "label": "النموذج التلقائي",
         "description": "يختار أفضل نموذج لكل رسالة"
       }
     },
@@ -14496,6 +14225,19 @@
       "availableFor": "متاح في {plan}"
     },
     "playground": {
+      "caps": {
+        "connectorsTooltip": "تم الوصول إلى حد موصلات الـ playground. احذف واحدًا أو تحدث إلى المبيعات.",
+        "title": "حدود الـ playground",
+        "connectors": "الموصلات: {used} من {limit} تم إعدادها. نسخة Onyx الخاصة بك لا تحتوي على هذا الحد. [تحدث إلى المبيعات]({salesUrl})",
+        "connectorsReached": "وصل فريقك إلى حد الـ playground البالغ {limit} موصلات. احذف واحدًا، أو [تحدث إلى المبيعات]({salesUrl}) لرفعه.",
+        "sitemapPages": "في الـ playground، يمكن أن تسرد خريطة الموقع لموصل الويب ما يصل إلى {limit} صفحة. نسخة Onyx الخاصة بك لا تحتوي على هذا الحد.",
+        "connectorFileSize": "في الـ playground، يمكن أن يصل حجم كل ملف مرفوع إلى {limit} ميغابايت، ويُحسب كل ملف داخل ملف zip على حدة. نسخة Onyx الخاصة بك لا تحتوي على هذا الحد.",
+        "mcpServers": "خوادم MCP: تمت إضافة {used} من {limit}.",
+        "customApis": "واجهات API مخصصة (OpenAPI أو GraphQL): تمت إضافة {used} من {limit}.",
+        "integrationsFooter": "عندما تبلغ حدًا، احذف عنصرًا كي تضيف آخر. نسخة Onyx الخاصة بك لا تحتوي على هذه الحدود. [تحدث إلى المبيعات]({salesUrl})",
+        "mcpServersTooltip": "تم بلوغ حد خوادم MCP في الـ playground. احذف واحدًا أو تحدث إلى المبيعات.",
+        "customApisTooltip": "تم بلوغ حد واجهات API المخصصة في الـ playground. احذف واحدة أو تحدث إلى المبيعات."
+      },
       "restricted": {
         "enterprise": {
           "description": "هذه ميزة Enterprise وهي غير متاحة في الـ Playground. نسخة Onyx الخاصة بك تتضمنها. [تحدث إلى المبيعات]({salesUrl})"
@@ -14570,9 +14312,22 @@
       "labels": {
         "default": "افتراضي"
       },
-      "modelTypes": {
+      "defaultRoles": {
+        "chat": "الدردشة الافتراضية",
+        "imageGeneration": "الصورة الافتراضية",
+        "imageProcessing": "معالجة الصور الافتراضية",
+        "chatNaming": "تسمية الدردشة الافتراضية",
+        "searchSelection": "اختيار البحث الافتراضي",
+        "stt": "تحويل الكلام إلى نص الافتراضي",
+        "tts": "تحويل النص إلى كلام الافتراضي"
+      },
+      "capabilities": {
+        "chat": "الدردشة",
         "decision": "قرار",
-        "vision": "رؤية"
+        "image": "صورة",
+        "vision": "رؤية",
+        "stt": "تحويل الكلام إلى نص",
+        "tts": "تحويل النص إلى كلام"
       }
     },
     "payloadView": {
@@ -14891,28 +14646,6 @@
         "settingsLoadError": "تعذّر تحميل إعدادات هذا المزوّد. حاول مرة أخرى."
       },
       "title": "اربط نماذج LLM الخاصة بك"
-    },
-    "nameStep": {
-      "description": "سنعرض هذا الاسم في التطبيق.",
-      "edit": {
-        "ariaLabel": "تعديل اسم العرض",
-        "tooltip": "تعديل"
-      },
-      "input": {
-        "placeholder": "اسمك"
-      },
-      "title": "بماذا يناديك {appName}؟"
-    },
-    "nonAdminStep": {
-      "confirmation": {
-        "title": "كل شيء جاهز!"
-      },
-      "save": {
-        "label": "حفظ"
-      },
-      "toasts": {
-        "saveNameFailed": "فشل حفظ الاسم. يرجى المحاولة مرة أخرى."
-      }
     },
     "steps": {
       "llmSetup": {
@@ -15481,7 +15214,7 @@
       "workRole": {
         "description": "شارك دورك الوظيفي لتخصيص الإجابات بشكل أفضل.",
         "placeholder": "اختر دورًا وظيفيًا",
-        "title": "ما الذي يصف عملك على أفضل وجه؟",
+        "title": "الدور",
         "other": {
           "placeholder": "أدخل دورك الوظيفي",
           "title": "عملك"
@@ -15541,7 +15274,7 @@
       "preferredName": {
         "description": "يستخدم {appName} هذا الاسم عندما يتحدث إليك.",
         "placeholder": "أضف اسمًا",
-        "title": "بماذا يجب أن يناديك {appName}؟"
+        "title": "اللقب"
       }
     },
     "promptShortcuts": {
@@ -15716,17 +15449,11 @@
         "hookExtensions": {
           "label": "امتدادات Hook"
         },
-        "imageGeneration": {
-          "label": "توليد الصور"
-        },
         "indexSettings": {
           "label": "إعدادات الفهرس"
         },
         "languageModels": {
-          "label": "نماذج اللغة"
-        },
-        "decisionModels": {
-          "label": "نماذج القرار"
+          "label": "النماذج الافتراضية"
         },
         "llmGateway": {
           "label": "بوابة LLM"
@@ -15761,9 +15488,6 @@
         "users": {
           "label": "المستخدمون"
         },
-        "voice": {
-          "label": "الصوت"
-        },
         "webSearch": {
           "label": "البحث في الويب"
         },
@@ -15790,6 +15514,9 @@
         },
         "sandboxStatus": {
           "label": "حالة بيئة العزل"
+        },
+        "aiProviders": {
+          "label": "مزودو الذكاء الاصطناعي"
         }
       },
       "sections": {
@@ -16228,7 +15955,8 @@
         "peopleTitle": "الأشخاص الذين لديهم حق الوصول",
         "published": {
           "title": "المؤسسة",
-          "description": "منشورة. يمكن لكل شخص في المؤسسة استخدام هذه المهارة."
+          "description": "منشورة. يمكن لكل شخص في المؤسسة استخدام هذه المهارة.",
+          "reviewDescription": "يمكن لكل من في المؤسسة استخدام هذه المهارة بعد موافقة المسؤول."
         },
         "publishWarning": {
           "title": "لا يمكن التراجع عن النشر",
@@ -16262,7 +15990,8 @@
             "description": "اختر طريقة تثبيت هذا المكوّن الإضافي لكل من لديه حق الوصول."
           },
           "published": {
-            "description": "منشور. يمكن لكل من في المؤسسة استخدام هذا المكوّن الإضافي."
+            "description": "منشور. يمكن لكل من في المؤسسة استخدام هذا المكوّن الإضافي.",
+            "reviewDescription": "يمكن لكل من في المؤسسة استخدام هذا المكوّن الإضافي بعد موافقة المسؤول."
           },
           "publishWarning": {
             "description": "بعد الحفظ، يمكن لكل من في المؤسسة استخدام هذا المكوّن الإضافي. لا يمكنك جعله خاصًا مرة أخرى. لا يمكن حذفه إلا لمدير المهارات على مستوى المؤسسة.",
@@ -16276,7 +16005,12 @@
         "groupsRetry": "حاول مرة أخرى",
         "groupSharesLocked": "هذه المهارة مشتركة مع مجموعة لا تديرها، لذا لا يمكنك تغيير مشاركات المجموعات الخاصة بها. اطلب ذلك من مدير مهارات على مستوى المؤسسة.",
         "generalAccessTitle": "الوصول العام",
-        "privateDescription": "يمكن فقط للأشخاص الذين لديهم حق الوصول استخدامه."
+        "privateDescription": "يمكن فقط للأشخاص الذين لديهم حق الوصول استخدامه.",
+        "pendingReview": {
+          "title": "في انتظار مراجعة المسؤول",
+          "firstPublish": "يراجع المسؤول طلب نشر v{number} في المؤسسة. ويبقى خاصًا حتى ذلك الحين.",
+          "update": "يراجع المسؤول v{number}. تستمر المؤسسة في استخدام v{published} حتى تتم الموافقة على الطلب."
+        }
       },
       "tabs": {
         "details": "التفاصيل",
@@ -16284,7 +16018,7 @@
         "versions": "الإصدارات"
       },
       "versions": {
-        "versionLabel": "الإصدار {number}",
+        "versionLabel": "v{number}",
         "currentBadge": "الحالي",
         "unknownAuthor": "غير معروف",
         "restore": {
@@ -16315,7 +16049,9 @@
           "loadError": {
             "title": "تعذّر تحميل هذا الإصدار"
           }
-        }
+        },
+        "tableLabel": "الإصدارات",
+        "open": "فتح الإصدار {number}"
       }
     },
     "page": {
@@ -16470,7 +16206,21 @@
       "banner": {
         "title": "{count, plural, zero {لا توجد مهارات بانتظار النشر} one {مهارة واحدة بانتظار النشر} two {مهارتان بانتظار النشر} few {# مهارات بانتظار النشر} many {# مهارة بانتظار النشر} other {# مهارة بانتظار النشر}}",
         "review": "مراجعة"
-      }
+      },
+      "files": {
+        "loadError": "تعذّر تحميل هذا الملف.",
+        "notText": "هذا الملف ليس نصًا، أو حجمه أكبر من 1 ميغابايت. نزّل ملف ZIP لعرضه.",
+        "removedNote": "يزيل هذا الإصدار هذا الملف.",
+        "truncated": "يتم عرض أول {count, number} سطر. نزّل ملف ZIP لعرض الملف كاملًا."
+      },
+      "changes": {
+        "status": {
+          "added": "مضاف",
+          "removed": "محذوف",
+          "modified": "معدّل"
+        }
+      },
+      "download": "تنزيل ZIP"
     },
     "installationPolicy": {
       "REQUIRED": {
@@ -17232,7 +16982,6 @@
         "instructionsOnly": "تضيف تعليمات للوكيل فقط"
       },
       "contents": {
-        "version": "{name} الإصدار {version} · الحالي",
         "edit": "تعديل",
         "cancel": "إلغاء",
         "saveVersion": "حفظ الإصدار",
@@ -17250,7 +16999,11 @@
         },
         "loadFailed": "تعذّر تحميل محتويات هذه المهارة.",
         "retry": "إعادة المحاولة",
-        "reloadFailed": "تعذّر تحميل أحدث إصدار. تم الاحتفاظ بتغييراتك. جرّب إعادة التحميل مرة أخرى."
+        "reloadFailed": "تعذّر تحميل أحدث إصدار. تم الاحتفاظ بتغييراتك. جرّب إعادة التحميل مرة أخرى.",
+        "versionPicker": "الإصدار",
+        "currentVersion": "v{number} · الحالي",
+        "download": "تنزيل ZIP",
+        "olderVersion": "أنت تعرض الإصدار {number}. لتغيير المهارة، عدّل الإصدار الحالي، أو استعد هذا الإصدار من علامة تبويب الإصدارات."
       }
     },
     "integrationPage": {

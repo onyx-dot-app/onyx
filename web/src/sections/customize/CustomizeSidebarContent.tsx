@@ -30,6 +30,8 @@ import {
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
 import { useChatBuiltInSkillIds } from "@/lib/skills/hooks";
 import { useUser } from "@/providers/UserProvider";
+import { awaitsReview } from "@/lib/skills/sharing";
+import UnseenMarker from "@/refresh-components/UnseenMarker";
 import { skillIcon } from "@/sections/customize/skillIcon";
 import { integrationLogo } from "@/sections/integrations/integrationLogo";
 
@@ -48,6 +50,8 @@ interface InstalledItem {
     | PluginPagePath
     | `/app/customize/integrations/${string}`;
   selected: boolean;
+  /** Shows a dot: a publish request waits for an admin. */
+  pendingReview?: boolean;
 }
 
 /** The sidebar shows this many installed items; View all opens the rest. */
@@ -71,6 +75,7 @@ function InstalledList({
   total = items.length,
 }: InstalledListProps) {
   const t = useTranslations("customize.installed");
+  const pendingCopy = useTranslations("skills.modals.share.pendingReview");
   const navigation = useNavigation();
   const pathname = usePathname();
   if (!loading && total === 0) return null;
@@ -86,6 +91,15 @@ function InstalledList({
               icon={item.icon}
               {...navigation.linkTo(item.href)}
               selected={item.selected}
+              rightChildrenAtRest={item.pendingReview}
+              rightChildren={
+                item.pendingReview ? (
+                  <UnseenMarker
+                    label={pendingCopy("title")}
+                    className="mx-2 block"
+                  />
+                ) : undefined
+              }
             >
               {item.name}
             </SidebarTab>
@@ -139,6 +153,7 @@ function InstalledSkills() {
                 name: item.skill.name,
                 href: skillHref(item.skill.id),
                 selected: pathname === skillHref(item.skill.id),
+                pendingReview: awaitsReview(item.skill),
               }
             : {
                 key: `${item.plugin.id}/${item.entry.path}`,

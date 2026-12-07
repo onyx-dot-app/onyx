@@ -7,7 +7,7 @@
         "output": 0.0
       },
       "limit": {
-        "context": 32768
+        "context": 135168
       },
       "mode": "decisions",
       "name": "decision-models/baseten-bison-latest"
@@ -411,7 +411,6 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2025-08-05",
-      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -592,6 +591,37 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-08-26",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "zai-org/GLM-5.4": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.18,
+        "input": 1.4,
+        "output": 4.4
+      },
+      "family": "glm",
+      "limit": {
+        "context": 1048576,
+        "output": 262144
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "GLM 5.4",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-11-23",
       "structured_output": true,
       "temperature": true,
       "tool_call": true

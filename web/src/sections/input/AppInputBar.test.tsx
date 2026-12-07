@@ -74,7 +74,12 @@ let mockUser: {
   preferences: { shortcut_enabled: boolean };
 } | null = null;
 jest.mock("@/providers/UserProvider", () => ({
-  useUser: () => ({ user: mockUser, isAdmin: false }),
+  useUser: () => ({
+    user: mockUser,
+    isAdmin: false,
+    permissions: [],
+    adminCapabilities: [],
+  }),
 }));
 const NO_SKILLS: PickerSections = { skills: [], apps: [], mcpServers: [] };
 // Null uses the real hook, which fetches the skills.

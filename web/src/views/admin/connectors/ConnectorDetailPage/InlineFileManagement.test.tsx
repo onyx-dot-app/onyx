@@ -5,6 +5,12 @@ import {
   type ConnectorFileInfo,
 } from "@/lib/fileConnector";
 
+// The playground caps read the settings; this test counts file-list requests.
+jest.mock("@/lib/playground/hooks", () => ({
+  ...jest.requireActual("@/lib/playground/hooks"),
+  usePlaygroundCaps: () => ({ caps: {}, isLoading: false }),
+}));
+
 const CONNECTOR_ID = 7;
 const TOTAL_FILES = 1000;
 

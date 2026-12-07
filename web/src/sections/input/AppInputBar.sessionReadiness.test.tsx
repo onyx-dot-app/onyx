@@ -55,6 +55,8 @@ jest.mock("@/providers/UserProvider", () => ({
       preferences: { interrupt_on_send: mockInterruptOnSend },
     },
     isAdmin: false,
+    permissions: [],
+    adminCapabilities: [],
   }),
 }));
 jest.mock("@/providers/IncognitoProvider", () => ({

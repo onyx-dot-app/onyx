@@ -45,11 +45,26 @@ _FIXES = {
         "run it in with_bounded_lock_wait from onyx.db.engine.migration_lock_wait, and add "
         "'# migration-design: allow blocking-index - <expected table size and its writers>'."
     ),
+    "reflect-columns": (
+        "Read column names with column_names from onyx.db.engine.migration_catalog. "
+        "To read one enum or domain, query pg_type or pg_enum for that type name. "
+        "Column, enum, domain and table reflection loads every domain and enum in "
+        "the database from pg_type, once per tenant schema."
+    ),
 }
 _ALLOW = re.compile(r"# migration-design: allow ([a-z-]+) - (\S.*)")
 _CONSTRAINTS = {
     "create_check_constraint": ("table_name", "schema"),
     "create_foreign_key": ("source_table", "source_schema"),
+}
+# Inspector methods and reflection that load all domains and enums of the database.
+_REFLECTS_COLUMNS = {
+    "get_columns",
+    "get_multi_columns",
+    "get_enums",
+    "get_domains",
+    "reflect",
+    "reflect_table",
 }
 _SA_CONSTRAINTS = {
     "CheckConstraint",
@@ -127,6 +142,10 @@ def _operation_rules(
 ) -> Iterator[str]:
     if _is_deferrable(call):
         yield "deferrable"
+    if _call_name(call) in _REFLECTS_COLUMNS or any(
+        keyword.arg == "autoload_with" for keyword in call.keywords
+    ):
+        yield "reflect-columns"
     name = _op_name(call)
     if name in _CONSTRAINTS:
         table_name, schema_name = _CONSTRAINTS[name]

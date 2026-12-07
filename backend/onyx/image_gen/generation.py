@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.image_generation import get_default_image_generation_config
+from onyx.db.models import ImageGenerationConfig
 from onyx.image_gen.exceptions import ImageGenerationNotConfiguredError
 from onyx.image_gen.factory import get_image_generation_provider, validate_credentials
 from onyx.image_gen.interfaces import (
@@ -78,10 +79,16 @@ def generate_images_with_provider(
     return results
 
 
-def _default_provider_and_model(
-    db_session: Session,
-) -> tuple[str, str, ImageGenerationProviderCredentials]:
-    config = get_default_image_generation_config(db_session)
+class ImageModelTarget(BaseModel):
+    """A resolved image model: where to send a generation and with what key."""
+
+    provider_name: str
+    model: str
+    credentials: ImageGenerationProviderCredentials
+
+
+def resolve_image_model(config: ImageGenerationConfig | None) -> ImageModelTarget:
+    """The provider, model and credentials behind an image generation config."""
     if (
         not config
         or not config.model_configuration
@@ -110,18 +117,20 @@ def _default_provider_and_model(
         raise ImageGenerationNotConfiguredError(
             "The configured image generation provider has invalid credentials."
         )
-    return llm_provider.provider, config.model_configuration.name, credentials
+    return ImageModelTarget(
+        provider_name=llm_provider.provider,
+        model=config.model_configuration.name,
+        credentials=credentials,
+    )
 
 
-def ensure_image_generation_configured() -> None:
-    """Raises ImageGenerationNotConfiguredError if no default provider is set up."""
-    with get_session_with_current_tenant() as db_session:
-        _default_provider_and_model(db_session)
+def _default_image_model(db_session: Session) -> ImageModelTarget:
+    return resolve_image_model(get_default_image_generation_config(db_session))
 
 
 def is_image_generation_configured(db_session: Session) -> bool:
     try:
-        _default_provider_and_model(db_session)
+        _default_image_model(db_session)
         return True
     except ImageGenerationNotConfiguredError:
         return False
@@ -138,8 +147,27 @@ def generate_images_with_default_config(
     # before the (slow, minutes-long) provider call, so a pooled DB connection
     # isn't pinned for the whole generation round-trip.
     with get_session_with_current_tenant() as db_session:
-        provider_name, model, credentials = _default_provider_and_model(db_session)
-    provider = get_image_generation_provider(provider_name, credentials)
+        target = _default_image_model(db_session)
+    return generate_images_with_model(
+        target=target,
+        prompt=prompt,
+        shape=shape,
+        n=n,
+        quality=quality,
+        reference_images=reference_images,
+    )
+
+
+def generate_images_with_model(
+    target: ImageModelTarget,
+    prompt: str,
+    shape: ImageShape = ImageShape.SQUARE,
+    n: int = 1,
+    quality: str | None = None,
+    reference_images: list[ReferenceImage] | None = None,
+) -> list[GeneratedImageData]:
+    provider_name, model = target.provider_name, target.model
+    provider = get_image_generation_provider(provider_name, target.credentials)
 
     if reference_images and not provider.supports_reference_images:
         raise ValueError(

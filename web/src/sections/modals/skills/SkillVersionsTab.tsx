@@ -4,8 +4,14 @@ import { useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import useSWR from "swr";
 import { IconLoader } from "@opal/loaders";
-import { Button, MessageCard, Text } from "@opal/components";
-import { ContentAction, Section, toast } from "@opal/layouts";
+import {
+  Button,
+  MessageCard,
+  Table,
+  Text,
+  type TableColumn,
+} from "@opal/components";
+import { Content, Section, toast } from "@opal/layouts";
 import { SvgHistory } from "@opal/icons";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -24,12 +30,15 @@ interface SkillVersionsTabProps {
   canPublish: boolean;
   /** Called after a restore or a publish changes the skill. */
   onChanged: () => void;
+  /** Opens a version in the Contents tab; without it, rows do not open. */
+  onOpenVersion?: (versionId: string) => void;
 }
 
 export default function SkillVersionsTab({
   skill,
   canPublish,
   onChanged,
+  onOpenVersion,
 }: SkillVersionsTabProps) {
   const skillId = skill.id;
   const t = useTranslations("skills.modals.versions");
@@ -185,6 +194,44 @@ export default function SkillVersionsTab({
       .join(" · ");
   }
 
+  const columns: TableColumn<SkillVersion>[] = [
+    {
+      kind: "display",
+      id: "version",
+      width: { weight: 100 },
+      cell: (version) => (
+        <Content
+          title={t("versionLabel", { number: version.version_number })}
+          titleMaxLines={1}
+          badge={[
+            ...(version.is_current
+              ? [{ title: t("currentBadge"), color: "info" as const }]
+              : []),
+            ...(version.review_status === "draft"
+              ? []
+              : [
+                  version.review_status === "published"
+                    ? {
+                        title: t("status.published"),
+                        color: "success" as const,
+                      }
+                    : { title: t("status.pending"), color: "pending" as const },
+                ]),
+          ]}
+          description={versionDetails(version)}
+          descriptionMaxLines={1}
+        />
+      ),
+    },
+    {
+      kind: "actions",
+      showColumnVisibility: false,
+      showSorting: false,
+      cell: (version) =>
+        version.is_current ? publishControl() : restoreButton(version),
+    },
+  ];
+
   if (isLoading) {
     return (
       <Section height="auto" className="min-h-40">
@@ -228,48 +275,19 @@ export default function SkillVersionsTab({
           {t("locked")}
         </Text>
       )}
-      <Section gap={0.25} alignItems="stretch" height="auto" role="list">
-        {versions.map((version) => (
-          <Section
-            key={version.id}
-            alignItems="stretch"
-            height="auto"
-            role="listitem"
-            aria-label={t("versionLabel", { number: version.version_number })}
-          >
-            <ContentAction
-              title={t("versionLabel", { number: version.version_number })}
-              titleMaxLines={1}
-              badge={[
-                ...(version.is_current
-                  ? [{ title: t("currentBadge"), color: "info" as const }]
-                  : []),
-                ...(version.review_status === "published"
-                  ? [
-                      {
-                        title: t("status.published"),
-                        color: "success" as const,
-                      },
-                    ]
-                  : version.review_status === "pending"
-                    ? [
-                        {
-                          title: t("status.pending"),
-                          color: "pending" as const,
-                        },
-                      ]
-                    : []),
-              ]}
-              description={versionDetails(version)}
-              descriptionMaxLines={1}
-              padding={2}
-              rightChildren={
-                version.is_current ? publishControl() : restoreButton(version)
-              }
-            />
-          </Section>
-        ))}
-      </Section>
+      <Table
+        appearance="list"
+        header={false}
+        label={t("tableLabel")}
+        items={versions}
+        columns={columns}
+        getRowId={(version) => version.id}
+        pageSize={false}
+        onRowClick={
+          onOpenVersion ? (version) => onOpenVersion(version.id) : undefined
+        }
+        getRowLabel={(version) => t("open", { number: version.version_number })}
+      />
     </Section>
   );
 }

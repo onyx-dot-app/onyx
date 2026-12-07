@@ -47,10 +47,6 @@ import { Modal } from "@opal/components";
 import { InputSwitch } from "@opal/components";
 import { Disabled, Hoverable } from "@opal/core";
 import { Tier } from "@/lib/tiers/types";
-import {
-  ChatNamingModelSetting,
-  SearchDecisionModelSetting,
-} from "@/views/admin/ChatTaskModelSettings";
 
 import { useDefaultAssistantConfiguration } from "@/lib/agents/hooks";
 
@@ -376,7 +372,6 @@ export default function ChatPreferencesPage() {
                   }}
                 />
               </InputHorizontal>
-              <ChatNamingModelSetting />
               <InputHorizontal
                 title={t("multiModel.title")}
                 description={t("multiModel.description")}
@@ -458,13 +453,6 @@ export default function ChatPreferencesPage() {
                   }}
                 />
               </InputHorizontal>
-            </Section>
-          </Card>
-
-          {/* Search */}
-          <Card border="solid" rounding={4}>
-            <Section alignItems="stretch">
-              <SearchDecisionModelSetting />
             </Section>
           </Card>
 
@@ -618,71 +606,79 @@ export default function ChatPreferencesPage() {
                         </Card>
                       )}
 
-                      <Card border="solid" rounding={4}>
-                        <InputHorizontal
-                          title={t("tools.imageGeneration.title")}
-                          description={t("tools.imageGeneration.description")}
-                          disabled={!imageGenTool}
-                          disabledTooltip={t(
-                            "tools.imageGeneration.disabledTooltip"
-                          )}
-                          withLabel
-                        >
-                          <InputSwitch
-                            checked={
-                              imageGenTool
-                                ? isToolEnabled(imageGenTool.id)
-                                : false
-                            }
-                            onCheckedChange={(checked) =>
-                              imageGenTool &&
-                              void toggleTool(imageGenTool.id, checked)
-                            }
-                          />
-                        </InputHorizontal>
-                      </Card>
+                      {/* The card dims as a whole. allowClick keeps the row's
+                          hover, which shows the reason beside the switch. */}
+                      <Disabled disabled={!imageGenTool} allowClick>
+                        <Card border="solid" rounding={4}>
+                          <InputHorizontal
+                            title={t("tools.imageGeneration.title")}
+                            description={t("tools.imageGeneration.description")}
+                            disabled={!imageGenTool}
+                            disabledTooltip={t(
+                              "tools.imageGeneration.disabledTooltip"
+                            )}
+                            withLabel
+                          >
+                            <InputSwitch
+                              checked={
+                                imageGenTool
+                                  ? isToolEnabled(imageGenTool.id)
+                                  : false
+                              }
+                              onCheckedChange={(checked) =>
+                                imageGenTool &&
+                                void toggleTool(imageGenTool.id, checked)
+                              }
+                            />
+                          </InputHorizontal>
+                        </Card>
+                      </Disabled>
 
-                      <Card border="solid" rounding={4}>
-                        <InputHorizontal
-                          title={t("tools.webSearch.title")}
-                          description={t("tools.webSearch.description")}
-                          disabled={!webSearchTool}
-                          withLabel
-                        >
-                          <InputSwitch
-                            checked={
-                              webSearchTool
-                                ? isToolEnabled(webSearchTool.id)
-                                : false
-                            }
-                            onCheckedChange={(checked) =>
-                              webSearchTool &&
-                              void toggleTool(webSearchTool.id, checked)
-                            }
-                          />
-                        </InputHorizontal>
-                      </Card>
+                      <Disabled disabled={!webSearchTool} allowClick>
+                        <Card border="solid" rounding={4}>
+                          <InputHorizontal
+                            title={t("tools.webSearch.title")}
+                            description={t("tools.webSearch.description")}
+                            disabled={!webSearchTool}
+                            withLabel
+                          >
+                            <InputSwitch
+                              checked={
+                                webSearchTool
+                                  ? isToolEnabled(webSearchTool.id)
+                                  : false
+                              }
+                              onCheckedChange={(checked) =>
+                                webSearchTool &&
+                                void toggleTool(webSearchTool.id, checked)
+                              }
+                            />
+                          </InputHorizontal>
+                        </Card>
+                      </Disabled>
 
-                      <Card border="solid" rounding={4}>
-                        <InputHorizontal
-                          title={t("tools.openUrl.title")}
-                          description={t("tools.openUrl.description")}
-                          disabled={!openURLTool}
-                          withLabel
-                        >
-                          <InputSwitch
-                            checked={
-                              openURLTool
-                                ? isToolEnabled(openURLTool.id)
-                                : false
-                            }
-                            onCheckedChange={(checked) =>
-                              openURLTool &&
-                              void toggleTool(openURLTool.id, checked)
-                            }
-                          />
-                        </InputHorizontal>
-                      </Card>
+                      <Disabled disabled={!openURLTool} allowClick>
+                        <Card border="solid" rounding={4}>
+                          <InputHorizontal
+                            title={t("tools.openUrl.title")}
+                            description={t("tools.openUrl.description")}
+                            disabled={!openURLTool}
+                            withLabel
+                          >
+                            <InputSwitch
+                              checked={
+                                openURLTool
+                                  ? isToolEnabled(openURLTool.id)
+                                  : false
+                              }
+                              onCheckedChange={(checked) =>
+                                openURLTool &&
+                                void toggleTool(openURLTool.id, checked)
+                              }
+                            />
+                          </InputHorizontal>
+                        </Card>
+                      </Disabled>
                     </Section>
 
                     <MessageCard

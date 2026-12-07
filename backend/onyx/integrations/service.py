@@ -28,6 +28,7 @@ from onyx.db.enums import (
     Permission,
     PermissionAuthority,
     PluginInstallationPolicy,
+    UsageType,
 )
 from onyx.db.external_app import associate_built_in_skill__no_commit
 from onyx.db.integration import (
@@ -189,6 +190,7 @@ from onyx.server.features.mcp.ssrf import validate_mcp_url
 from onyx.server.manage.voice.text_utils import strip_markdown_for_tts
 from onyx.server.security.models import outbound_ssrf_params, ssrf_error_hint
 from onyx.server.security.store import get_security_settings
+from onyx.server.usage_limits import check_integration_cap
 from onyx.tools.tool_implementations.api_app.graphql_tool import introspection_to_sdl
 from onyx.tools.tool_implementations.api_app.openapi_parsing import (
     check_nesting_depth,
@@ -216,6 +218,7 @@ from onyx.utils.url import (
     ssrf_safe_get,
 )
 from shared_configs.configs import MULTI_TENANT
+from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 
@@ -1076,6 +1079,14 @@ def _discover_and_sync(
     return None
 
 
+# The shapes the playground caps per tenant, and the cap each counts against.
+_CAPPED_SHAPES: dict[IntegrationShape, UsageType] = {
+    IntegrationShape.MCP_SERVER: UsageType.MCP_SERVERS,
+    IntegrationShape.OPENAPI: UsageType.CUSTOM_APIS,
+    IntegrationShape.GRAPHQL: UsageType.CUSTOM_APIS,
+}
+
+
 def create_integration__no_commit(
     user: User,
     request: IntegrationCreate,
@@ -1255,6 +1266,13 @@ def create_integration__no_commit(
         _save_mcp_actions(integration.id, mcp_actions, db_session)
     elif shape is not IntegrationShape.MCP_SERVER:
         sync_integration_actions__no_commit(integration, db_session)
+
+    capped = _CAPPED_SHAPES.get(shape)
+    if capped is not None:
+        # Last, after every remote call above, so the lock covers only the
+        # count and the caller's commit. The count includes this integration.
+        db_session.flush()
+        check_integration_cap(db_session, get_current_tenant_id(), capped)
     return integration
 
 

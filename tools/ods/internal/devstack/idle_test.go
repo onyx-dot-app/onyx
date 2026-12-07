@@ -13,6 +13,9 @@ func gitRepo(t *testing.T) string {
 	root := t.TempDir()
 	for _, args := range [][]string{
 		{"init", "-q"},
+		// A commit starts a detached `git maintenance` that creates and
+		// removes .git/objects/maintenance.lock while age walks .git.
+		{"config", "maintenance.auto", "false"},
 		{"-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "init"},
 	} {
 		cmd := exec.Command("git", args...)
