@@ -568,6 +568,7 @@ def _model_protocol_flows(
 
 def _validate_provider_model_defaults(
     *,
+    provider_type: str,
     existing_by_name: dict[str, ModelConfiguration],
     roles_by_model_id: dict[int, set[ModelRole]],
     removed_ids: list[int],
@@ -601,8 +602,16 @@ def _validate_provider_model_defaults(
             )
         if name not in merged_capabilities:
             continue
+        # Check what the model can do after the save, as the resolver reads
+        # it: the catalog's capabilities for a model the catalog knows, else
+        # the flows the save stores.
+        resolved = set(
+            model_capabilities(
+                provider_type, name, merged_capabilities[name], type_default=False
+            )
+        )
         for role in held_roles:
-            if not model_can_hold_role(merged_capabilities[name], role):
+            if not model_can_hold_role(resolved, role):
                 raise ValueError(
                     f"Cannot remove the capabilities that the {role.value} "
                     f"role needs from '{name}'. Please change that default first."
@@ -669,17 +678,7 @@ def _provider_model_capabilities(
             (LLMModelFlowType.VISION, mc_request.supports_image_input),
             (LLMModelFlowType.REASONING, mc_request.supports_reasoning),
         ):
-            # Omitted keeps what the model can do: its stored flow, or the
-            # catalog's, so a held role's check sees the catalog capability.
-            keeps = (
-                sent
-                if sent is not None
-                else capability_flow in stored_flows
-                or capability_flow
-                in model_capabilities(
-                    request.provider, mc_request.name, stored_flows, type_default=False
-                )
-            )
+            keeps = sent if sent is not None else capability_flow in stored_flows
             if keeps:
                 merged.add(capability_flow)
         # Voice capabilities: as sent, else stored, else the catalog's. A
@@ -1105,6 +1104,7 @@ def upsert_llm_provider(
     }
 
     _validate_provider_model_defaults(
+        provider_type=llm_provider_upsert_request.provider,
         existing_by_name=existing_by_name,
         roles_by_model_id=roles_by_model_id,
         removed_ids=removed_ids,
