@@ -221,9 +221,10 @@ The first row, **Default for New Actions**, applies to each action with no setti
 and to actions that the integration adds later. Each action shows **Uses default** or **Set by admin**.
 
 The Auto Approval Model is a decision model that an admin picks for this decision,
-in the **Decisions** section of [Default Models](/admins/ai_models/overview). Connect a decision provider first.
-The model reads the tool name, the description, and the arguments of the call.
-Onyx tells the model that these values can be false. The model gives no reason,
+in the **Decisions** section of [Default Models](/admins/ai_models/overview).
+The picker lists each model that can make decisions: the models of a decision provider,
+and chat models that can also make decisions. The model reads the tool name, the description,
+and the arguments of the call. Onyx tells the model that these values can be false. The model gives no reason,
 and a call runs only when the model is very sure that it is safe. Each other call asks.
 
 Turn on **Users Can Save Always Allow** on the **Configuration** tab to let each user save **Always allow** or **Auto**
