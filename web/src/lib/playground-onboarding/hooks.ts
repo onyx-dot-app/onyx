@@ -56,7 +56,7 @@ export function useGettingStarted(): GettingStarted | null {
     record.owner_user_id === user?.id &&
     record.step === "done" &&
     !record.checklist_hidden;
-  const { data } = useSWR<ChecklistStatus>(
+  const { data, mutate: refreshStatus } = useSWR<ChecklistStatus>(
     showsChecklist ? SWR_KEYS.playgroundChecklist : null,
     errorHandlingFetcher,
     {
@@ -66,6 +66,9 @@ export function useGettingStarted(): GettingStarted | null {
   );
   if (!showsChecklist || !data) return null;
   async function hide(): Promise<void> {
+    // A step un-ticked since the last poll keeps the card.
+    const latest = await refreshStatus();
+    if (!latest || checklistProgress(latest).current !== null) return;
     const saved = await updateOnboarding({ checklist_hidden: true });
     await mutate(saved, { revalidate: false });
   }
