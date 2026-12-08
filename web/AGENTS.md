@@ -35,6 +35,16 @@ files that broke a rule when it landed. Remove a file once it is clean. Never ad
 - Production builds run the React Compiler and `next dev` does not. Set `ENABLE_REACT_COMPILER=1`
   to check compiled behavior.
 
+## React effects
+
+Use effects only to sync with systems outside React: subscriptions, DOM nodes, timers and focus.
+Derive values during render, handle actions in event handlers, and key a component to reset its
+state. To keep an effect, say what it syncs with on the line above it:
+
+```ts
+// oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- debounce timer that publishes the value after delayMs
+```
+
 ## i18n
 
 - `web/src/i18n/messages/en.json` is the source of truth. When you add or change a key, add a
