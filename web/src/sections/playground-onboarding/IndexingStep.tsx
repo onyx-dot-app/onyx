@@ -30,10 +30,13 @@ export default function IndexingStep({
   const navigation = useNavigation();
   const { ccPairs, refetch } = useCCPairs();
   const indexed = ccPairs.some((pair) => pair.has_successful_run);
+  // A federated source is searched at query time, so it has no pair and no
+  // run to wait for.
+  const waiting = ccPairs.length > 0 && !indexed;
 
   // The connector list is read once per session, so ask again until a first
   // run finishes.
-  useVisibilityGatedInterval(() => void refetch(), indexed ? null : POLL_MS);
+  useVisibilityGatedInterval(() => void refetch(), waiting ? POLL_MS : null);
 
   const addAnother = withConnectorReturn(
     ADMIN_ROUTES.CONNECTORS.path,
@@ -53,11 +56,12 @@ export default function IndexingStep({
           description={t("description")}
         />
       </BlockingScreenTitle>
-      {indexed ? (
+      {indexed && (
         <Text as="p" font="secondary-body" color="text-03">
           {t("done")}
         </Text>
-      ) : (
+      )}
+      {waiting && (
         <TextLoader font="secondary-body">{t("inProgress")}</TextLoader>
       )}
       <Section flexDirection="row" justifyContent="end" gap={2} height="fit">

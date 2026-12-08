@@ -4,42 +4,26 @@ import { useState } from "react";
 import { Button, InputMultiUpload } from "@opal/components";
 import { SvgArrowRight } from "@opal/icons";
 import { InputVertical, Section } from "@opal/layouts";
+import type { RichStr } from "@opal/types";
 import { useTranslations } from "next-intl";
-import useCCPairs from "@/hooks/useCCPairs";
-import { submitFiles } from "@/lib/connectors/svc";
-import { refreshPlaygroundCaps } from "@/lib/playground/hooks";
 import QuestionHead from "@/sections/playground-onboarding/QuestionHead";
 
 interface UploadStepProps {
-  description: string;
-  disabled: boolean;
-  onUploaded: () => void;
+  description: string | RichStr;
+  /** The files are being sent. */
+  busy: boolean;
+  onStart: (files: File[]) => void;
 }
 
-/** Uploads files as the first source, without leaving onboarding. */
+/** Picks the files for the first source, without leaving onboarding. */
 export default function UploadStep({
   description,
-  disabled,
-  onUploaded,
+  busy,
+  onStart,
 }: UploadStepProps) {
   const t = useTranslations("onboarding.playground.source.upload");
-  const { refetch } = useCCPairs();
   const [files, setFiles] = useState<File[]>([]);
-  const [uploading, setUploading] = useState(false);
 
-  async function startIndexing(): Promise<void> {
-    setUploading(true);
-    // submitFiles shows its own error toast and returns null on a failure.
-    const created = await submitFiles(files, t("connectorName"), "public");
-    if (created) {
-      void refreshPlaygroundCaps();
-      await refetch();
-      onUploaded();
-    }
-    setUploading(false);
-  }
-
-  const busy = disabled || uploading;
   return (
     <>
       <QuestionHead title={t("title")} description={description} />
@@ -56,7 +40,7 @@ export default function UploadStep({
         <Button
           rightIcon={SvgArrowRight}
           disabled={busy || files.length === 0}
-          onClick={() => void startIndexing()}
+          onClick={() => onStart(files)}
         >
           {t("start.label")}
         </Button>
