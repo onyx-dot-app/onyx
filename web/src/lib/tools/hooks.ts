@@ -326,10 +326,11 @@ function parseActionPolicies(entries: Record<string, unknown>): ActionPolicies {
   const policies: Record<number, Record<string, PolicyValue>> = {};
   for (const [integrationId, actions] of Object.entries(entries)) {
     if (!/^\d+$/.test(integrationId) || !isRecord(actions)) continue;
-    const kept: Record<string, PolicyValue> = {};
-    for (const [action, policy] of Object.entries(actions)) {
-      if (isPolicyValue(policy)) kept[action] = policy;
-    }
+    const kept: Record<string, PolicyValue> = Object.fromEntries(
+      Object.entries(actions).filter((entry): entry is [string, PolicyValue] =>
+        isPolicyValue(entry[1])
+      )
+    );
     if (Object.keys(kept).length > 0) policies[Number(integrationId)] = kept;
   }
   return policies;
@@ -645,6 +646,17 @@ function actionPolicyFields(
   return { action_policies: actionPolicyEntries(actionPolicies) };
 }
 
+/** The pick of one action; an inherited property, such as "__proto__", is
+ *  no pick. */
+function ownPolicy(
+  actions: Readonly<Record<string, PolicyValue>> | undefined,
+  action: string
+): PolicyValue | null {
+  return actions !== undefined && Object.hasOwn(actions, action)
+    ? (actions[action] ?? null)
+    : null;
+}
+
 /** The picks with one action set to `policy`, or unset by null. */
 function withActionPolicy(
   actionPolicies: ActionPolicies,
@@ -653,10 +665,12 @@ function withActionPolicy(
   policy: PolicyValue | null
 ): ActionPolicies {
   const current = actionPolicies[integrationId] ?? {};
-  if ((current[action] ?? null) === policy) return actionPolicies;
-  const actions: Record<string, PolicyValue> = { ...current };
-  if (policy === null) delete actions[action];
-  else actions[action] = policy;
+  if (ownPolicy(current, action) === policy) return actionPolicies;
+  // Entries, not assignment: an action can be named "__proto__".
+  const actions: Record<string, PolicyValue> = Object.fromEntries([
+    ...Object.entries(current).filter(([key]) => key !== action),
+    ...(policy === null ? [] : [[action, policy] as const]),
+  ]);
   const next: Record<number, Readonly<Record<string, PolicyValue>>> = {
     ...actionPolicies,
   };
@@ -749,6 +763,53 @@ function saveToolOptionsEdits(
   })();
   toolOptionsSaves.set(chatSessionId, run);
   return run;
+}
+
+/** The chat's per-action picks, with the edits not saved yet. */
+export function chatActionPicks(chatSessionId: string): ChatActionPolicy[] {
+  const session = useChatSessionStore.getState().sessions.get(chatSessionId);
+  return (
+    effectiveOptions(session?.toolOptions, session?.toolOptionsEdits)
+      ?.action_policies ?? []
+  );
+}
+
+/**
+ * Takes the picks a fresh read of the chat's action list found saved, for the
+ * integrations that list covers, so a pick another tab saved shows here. Unsaved
+ * picks win: the read does not replace them.
+ */
+export function adoptSavedChatActionPicks(
+  chatSessionId: string,
+  integrationIds: readonly number[],
+  saved: readonly ChatActionPolicy[]
+): void {
+  const store = useChatSessionStore.getState();
+  const session = store.sessions.get(chatSessionId);
+  const options = session?.toolOptions;
+  if (
+    options === undefined ||
+    options === null ||
+    session?.toolOptionsEdits?.action_policies !== undefined
+  )
+    return;
+  const covered = new Set(integrationIds);
+  const current = options.action_policies ?? [];
+  const kept = current.filter((entry) => !covered.has(entry.integration_id));
+  const next = [...kept, ...saved];
+  const key = (entries: readonly ChatActionPolicy[]) =>
+    JSON.stringify(
+      [...entries]
+        .map((entry) => [entry.integration_id, entry.action, entry.policy])
+        .sort()
+    );
+  if (key(next) === key(current)) return;
+  store.updateSessionData(chatSessionId, {
+    toolOptions: {
+      ...options,
+      action_policies: next.length > 0 ? next : null,
+    },
+  });
 }
 
 /**
@@ -1337,7 +1398,7 @@ export function useToolConfiguration(
                 integrationIds ?? []
               ),
       chatPolicyOf: (integrationId: number, action: string) =>
-        configuration.actionPolicies[integrationId]?.[action] ?? null,
+        ownPolicy(configuration.actionPolicies[integrationId], action),
       setChatPolicy,
       actionPolicies: actionPolicyEntries(configuration.actionPolicies),
       ready,

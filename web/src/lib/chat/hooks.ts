@@ -23,10 +23,12 @@ import { useDocumentSets } from "@/lib/hooks/useDocumentSets";
 import { useTags } from "@/lib/searchFilters/hooks";
 import { normalizeSourceSelection } from "@/lib/searchFilters/utils";
 import {
+  chatActionPicks,
   recordChatActionPick,
   flushToolOptions,
   type ToolConfigurationHandle,
 } from "@/lib/tools/hooks";
+import type { ChatActionPolicy } from "@/lib/tools/types";
 
 import useSWR, { type SWRResponse, useSWRConfig } from "swr";
 import { useTranslations } from "next-intl";
@@ -432,6 +434,8 @@ export function useToolApprovalAutoForChat(
   return useCallback(async () => {
     const { recordStatus } = useToolRequestUi.getState();
     const sessionId = useChatSessionStore.getState().currentSessionId;
+    // A pick the user makes while the model decides wins over this one.
+    const picksBefore = sessionId !== null ? chatActionPicks(sessionId) : [];
     let response: AutoForChatResponse;
     try {
       response = await postChatApprovalAutoForChat(approvalId);
@@ -441,7 +445,16 @@ export function useToolApprovalAutoForChat(
       if (sessionId !== null) await follow.refused(sessionId);
       return;
     }
-    if (sessionId !== null) {
+    const pickOf = (picks: ChatActionPolicy[]) =>
+      picks.find(
+        (entry) =>
+          entry.integration_id === response.integration_id &&
+          entry.action === response.action
+      )?.policy ?? null;
+    if (
+      sessionId !== null &&
+      pickOf(chatActionPicks(sessionId)) === pickOf(picksBefore)
+    ) {
       recordChatActionPick(sessionId, {
         integration_id: response.integration_id,
         action: response.action,

@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useRef } from "react";
+
 import { useTranslations } from "next-intl";
 import { Button, LineItemButton, Popover, Text } from "@opal/components";
 import { SvgChevronLeft, SvgRevert, SvgSettings } from "@opal/icons";
@@ -35,6 +37,12 @@ export default function ChatActionPolicyList({
   onNavigate,
 }: ChatActionPolicyListProps) {
   const t = useTranslations("plugins.chat.popover");
+  // The list replaces the integration list, which held focus, so focus moves
+  // to the list.
+  const backRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    backRef.current?.focus();
+  }, []);
   const { rows, isLoading, error, retry, pick, reset } = useChatActionRows(
     chatSessionId,
     integration.id,
@@ -74,6 +82,7 @@ export default function ChatActionPolicyList({
             prominence="internal"
             size="sm"
             aria-label={t("actions.back.label")}
+            ref={backRef}
             onClick={onBack}
           />
           <Text font="main-ui-action" color="text-04" maxLines={1}>

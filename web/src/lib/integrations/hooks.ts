@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { errorHandlingFetcher, skipRetryOnAuthError } from "@/lib/fetcher";
 import { refreshSkillLists } from "@/lib/skills/cache";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import {
+  adoptSavedChatActionPicks,
   useAvailableTools,
   type ToolConfigurationHandle,
 } from "@/lib/tools/hooks";
@@ -154,6 +155,27 @@ export function useChatActionRows(
     { onErrorRetry: skipRetryOnAuthError }
   );
   const { chatPolicyOf, setChatPolicy } = toolConfiguration;
+  // A fresh read can carry a pick that another tab saved.
+  useEffect(() => {
+    if (chatSessionId === null || data === undefined) return;
+    adoptSavedChatActionPicks(
+      chatSessionId,
+      data.integrations.map((integration) => integration.integration_id),
+      data.integrations.flatMap((integration) =>
+        integration.actions.flatMap((action) =>
+          action.chat_policy === null
+            ? []
+            : [
+                {
+                  integration_id: integration.integration_id,
+                  action: action.key,
+                  policy: action.chat_policy,
+                },
+              ]
+        )
+      )
+    );
+  }, [chatSessionId, data]);
   const views = useMemo(
     () =>
       data?.integrations.find(
