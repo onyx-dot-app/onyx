@@ -333,7 +333,8 @@ curl -H "Authorization: Bearer <token>" \
   -o contract.pdf
 ```
 
-The response is the file content, with the file's content type. The token can be one of these:
+The response is the original file content. Images, PDF, plain text, and Office files keep their stored content type.
+Other files have the content type `application/octet-stream`. The token can be one of these:
 
 | Token | Files it can download |
 | --- | --- |
