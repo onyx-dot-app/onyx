@@ -2,7 +2,7 @@ from typing import Final
 
 from pydantic import BaseModel, Field
 
-from onyx.chat.models import SessionFileSource
+from onyx.file_store.models import SessionFileSource
 
 LIST_FILES_DEFAULT_LIMIT: Final = 100
 LIST_FILES_MAX_LIMIT: Final = 200

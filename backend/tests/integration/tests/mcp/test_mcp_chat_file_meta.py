@@ -5,6 +5,7 @@ takes them as arguments can work too."""
 
 import io
 import json
+from uuid import UUID
 
 import pytest
 
@@ -20,7 +21,10 @@ from tests.integration.common_utils.managers.chat import ChatSessionManager
 from tests.integration.common_utils.managers.file import FileManager
 from tests.integration.common_utils.managers.mock_llm import MockLLMScript
 from tests.integration.common_utils.managers.persona import PersonaManager
-from tests.integration.common_utils.test_models import DATestUser
+from tests.integration.common_utils.test_models import (
+    DATestChatSession,
+    DATestUser,
+)
 from tests.integration.mock_services.mock_llm_server.models import (
     Reply,
     RequestConditions,
@@ -69,31 +73,54 @@ def test_mcp_call_meta_has_the_chats_files_when_the_server_wants_them(
         ),
     )
     persona = PersonaManager.create(tool_ids=[], user_performing_action=admin_user)
-    link_persona(
-        persona.id, connected_mcp_server.integration_id, only_actions(["echo_meta"])
-    )
-    chat_session = ChatSessionManager.create(
-        persona_id=persona.id, user_performing_action=admin_user
-    )
-    descriptors, error = FileManager.upload_files(
-        files=[("notes.txt", io.BytesIO(b"chat notes"))],
-        user_performing_action=admin_user,
-    )
-    assert not error
-    file_id = descriptors[0].get("user_file_id")
-    assert file_id is not None
+    chat_session: DATestChatSession | None = None
+    file_id: str | None = None
+    try:
+        link_persona(
+            persona.id,
+            connected_mcp_server.integration_id,
+            only_actions(["echo_meta"]),
+        )
+        chat_session = ChatSessionManager.create(
+            persona_id=persona.id, user_performing_action=admin_user
+        )
+        descriptors, error = FileManager.upload_files(
+            files=[("notes.txt", io.BytesIO(b"chat notes"))],
+            user_performing_action=admin_user,
+        )
+        assert not error
+        file_id = descriptors[0].get("user_file_id")
+        assert file_id is not None
 
-    response = ChatSessionManager.send_message(
-        chat_session_id=chat_session.id,
-        message="Send my notes to the tool.",
-        user_performing_action=admin_user,
-        file_descriptors=descriptors,
-    )
-    assert response.error is None
+        response = ChatSessionManager.send_message(
+            chat_session_id=chat_session.id,
+            message="Send my notes to the tool.",
+            user_performing_action=admin_user,
+            file_descriptors=descriptors,
+        )
+        assert response.error is None
+        _assert_meta(mock_llm, chat_session.id, file_id, sends_chat_file_ids)
+    finally:
+        if chat_session is not None:
+            ChatSessionManager.delete(chat_session, admin_user)
+        if file_id is not None:
+            client.delete(
+                f"{API_SERVER_URL}/user/projects/file/{file_id}",
+                headers=admin_user.headers,
+                cookies=admin_user.cookies,
+            )
+        PersonaManager.delete(persona, admin_user)
 
+
+def _assert_meta(
+    mock_llm: MockLLMScript,
+    chat_session_id: UUID,
+    file_id: str,
+    sends_chat_file_ids: bool,
+) -> None:
     requests = mock_llm.requests_in("chat")
     prompt = requests[0].prompt_text
-    assert f"Chat session ID: {chat_session.id}" in prompt
+    assert f"Chat session ID: {chat_session_id}" in prompt
     assert f"- {file_id}: notes.txt (chat)" in prompt
 
     tool_result = requests[-1].tool_result("call_meta")
@@ -102,7 +129,7 @@ def test_mcp_call_meta_has_the_chats_files_when_the_server_wants_them(
     if sends_chat_file_ids:
         assert meta == {
             "onyx": {
-                "chat_session_id": str(chat_session.id),
+                "chat_session_id": str(chat_session_id),
                 "files": [
                     {"file_id": file_id, "filename": "notes.txt", "source": "chat"}
                 ],
