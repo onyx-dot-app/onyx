@@ -108,17 +108,12 @@ function ScaledDocument({ layoutWidth, children }: ScaledDocumentProps) {
     <div ref={ref} className="relative h-full w-full overflow-hidden">
       {/* Hidden until measured, which happens before the first paint */}
       <div
-        className={cn(
-          "absolute start-0 top-0 origin-top-left rtl:origin-top-right",
-          scale === 0 && "invisible"
-        )}
+        className={cn("absolute start-0 top-0", scale === 0 && "invisible")}
+        // Zoom, not a transform: text lays out at its shown size, so small
+        // print keeps its letter spacing
         style={
           scale > 0
-            ? {
-                width: layoutWidth,
-                height: height / scale,
-                transform: `scale(${scale})`,
-              }
+            ? { width: layoutWidth, height: height / scale, zoom: scale }
             : { width: layoutWidth }
         }
       >
