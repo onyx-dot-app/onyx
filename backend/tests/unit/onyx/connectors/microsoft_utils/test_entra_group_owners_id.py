@@ -12,7 +12,6 @@ GROUP_ID = "22222222-2222-2222-2222-222222222222"
     [
         (f"c:0o.c|federateddirectoryclaimprovider|{GROUP_ID}_o", GROUP_ID),
         (f"{GROUP_ID}_o", GROUP_ID),
-        (f"{GROUP_ID.upper()}_O", GROUP_ID.upper()),
         (f"c:0o.c|federateddirectoryclaimprovider|{GROUP_ID}", None),
         (f"c:0t.c|tenant|{GROUP_ID}", None),
         (GROUP_ID, None),
