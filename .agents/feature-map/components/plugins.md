@@ -25,7 +25,7 @@ Group or user restriction needs EE.
   `SearchableTable` as Admin Skills and Plugins: the search in the bar above
   the rows, the selected count at its start, and the `AdminBulkMenu` "…"
   with Uninstall, which calls `DELETE /admin/integrations/{id}` per selected
-  row; rows use `AdminNameCell`, and an integration with no brand logo gets
+  row, and a row the admin cannot delete has a disabled checkbox whose tooltip says why; rows use `AdminNameCell`, and an integration with no brand logo gets
   its type icon tinted by `sections/customize/skillIcon.tsx:stableTint`; below it `sections/integrations/RequestedIntegrations.tsx`
   lists `GET /admin/integrations/requested`, from
   `integrations/plugin_needs.py:requested_servers`: the not_added needs of the
@@ -149,7 +149,8 @@ Group or user restriction needs EE.
   plugins in `sections/skills/AdminSkillsTable.tsx`, not in groups; the
   source pills show the group (marketplace, owner, Organization library).
   Rows the admin owns or edits (`lib/skills/sharing.ts:canManageSkill`) can be
-  selected; the others show a disabled checkbox. The selection gets the Admin
+  selected; the others show a disabled checkbox whose tooltip says why
+  (Opal `selectDisabledReason`). The selection gets the Admin
   Skills bulk actions (`sections/skills/usePluginBulkActions.tsx`: Share,
   Enable for me, Disable for me, Delete with a confirm that lists the
   plugins, all through `POST /plugins/bulk`), with plugin copy

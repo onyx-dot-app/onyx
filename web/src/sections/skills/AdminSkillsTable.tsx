@@ -12,7 +12,11 @@ import MoreMenu from "@/sections/customize/MoreMenu";
 import { SvgArrowUpRight, SvgShare, SvgXCircle } from "@opal/icons";
 import { useSkillAudience } from "@/sections/skills/useSkillAudience";
 import useScreenSize from "@/hooks/useScreenSize";
-import { canShareSkill, hasUnpublishedChanges } from "@/lib/skills/sharing";
+import {
+  canManageSkill,
+  canShareSkill,
+  hasUnpublishedChanges,
+} from "@/lib/skills/sharing";
 import type { CustomSkill } from "@/lib/skills/types";
 import { skillIcon } from "@/sections/customize/skillIcon";
 import type { PluginBulkActions } from "@/sections/skills/usePluginBulkActions";
@@ -25,8 +29,6 @@ interface AdminSkillsTableProps {
   onDelete: (skill: CustomSkill) => void;
   /** The table's name. @default "Custom skills" */
   label?: string;
-  /** Whether a row can be selected. @default every row */
-  canSelect?: (skill: CustomSkill) => boolean;
   /** The plugin of a row that is one skill of a plugin; that row only
    * opens, and its plugin page shares and uninstalls it. */
   pluginOf?: (skill: CustomSkill) => string | null;
@@ -44,7 +46,6 @@ export default function AdminSkillsTable({
   onShare,
   onDelete,
   label,
-  canSelect,
   pluginOf = () => null,
   search,
   filters,
@@ -63,8 +64,14 @@ export default function AdminSkillsTable({
     {
       kind: "qualifier",
       selectLabel: (skill) => t("select", { name: skill.name }),
-      canSelect: (skill) =>
-        pluginOf(skill) === null && (canSelect?.(skill) ?? true),
+      // The bulk actions change a whole plugin, and need edit access.
+      selectDisabledReason: (skill) => {
+        const plugin = pluginOf(skill);
+        if (plugin !== null) return t("selectReason.pluginSkill", { plugin });
+        if (!canManageSkill(skill))
+          return t("selectReason.noEditAccess", { kind: skill.kind });
+        return null;
+      },
     },
     {
       kind: "data",

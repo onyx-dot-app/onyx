@@ -445,6 +445,38 @@ test("Select all and Uninstall removes every selected integration", async () => 
   );
 });
 
+test("says why an integration cannot be selected for Uninstall", async () => {
+  mockFetch({
+    "/api/admin/integrations": [
+      makeIntegration({ id: 1, name: "Owned", can_delete: true }),
+      makeIntegration({
+        id: 2,
+        name: "Provided",
+        can_manage: true,
+        can_delete: false,
+      }),
+      makeIntegration({
+        id: 3,
+        name: "Shared",
+        can_manage: false,
+        can_delete: false,
+      }),
+    ],
+    "/api/admin/integrations/requested": [],
+    "/api/integrations": [],
+  });
+  render(<IntegrationsPage />);
+
+  const owned = await screen.findByRole("checkbox", { name: "Select Owned" });
+  expect(owned).not.toHaveAttribute("aria-disabled");
+  expect(
+    screen.getByRole("checkbox", { name: "Select Provided" })
+  ).toHaveAccessibleDescription(copy.selectReason.onyxProvided);
+  expect(
+    screen.getByRole("checkbox", { name: "Select Shared" })
+  ).toHaveAccessibleDescription(copy.selectReason.notManaged);
+});
+
 test("a server that an uninstalled integration served goes back to Requested", async () => {
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   let deleted = false;

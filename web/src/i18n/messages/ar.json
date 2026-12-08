@@ -10335,7 +10335,11 @@
         "deleted": "{count, plural, one {تم إلغاء تثبيت تكامل واحد} other {تم إلغاء تثبيت # تكاملات}}",
         "deleteFailure": "{count, plural, one {تعذر إلغاء تثبيت تكامل واحد} other {تعذر إلغاء تثبيت # تكاملات}}"
       },
-      "select": "تحديد {name}"
+      "select": "تحديد {name}",
+      "selectReason": {
+        "notManaged": "يمكنك حذف التكاملات الخاصة بك فقط.",
+        "onyxProvided": "يوفّر Onyx هذا التطبيق، لذا لا يمكنك حذفه."
+      }
     },
     "plugins": {
       "title": "الإضافات",
@@ -16386,6 +16390,10 @@
       "share": "مشاركة",
       "delete": "حذف",
       "select": "تحديد {name}",
+      "selectReason": {
+        "pluginSkill": "جزء من الإضافة {plugin}. حدّد الإضافة في صفحة الإضافات.",
+        "noEditAccess": "{kind, select, plugin {يمكنك تغيير الإضافات التي تملكها أو يمكنك تعديلها فقط.} other {يمكنك تغيير المهارات التي تملكها أو يمكنك تعديلها فقط.}}"
+      },
       "viewDetails": "عرض التفاصيل"
     },
     "takenName": {

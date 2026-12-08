@@ -546,9 +546,13 @@ describe("admin page", () => {
     });
     render(<CustomizePluginsPage />);
 
-    expect(
-      await screen.findByRole("checkbox", { name: "Select viewed-kit" })
-    ).toHaveAttribute("aria-disabled", "true");
+    const viewed = await screen.findByRole("checkbox", {
+      name: "Select viewed-kit",
+    });
+    expect(viewed).toHaveAttribute("aria-disabled", "true");
+    expect(viewed).toHaveAccessibleDescription(
+      "You can only change plugins you own or can edit."
+    );
     await setupUser().click(
       screen.getByRole("checkbox", { name: "Select all" })
     );

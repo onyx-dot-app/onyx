@@ -10335,7 +10335,11 @@
         "deleted": "{count, plural, one {# Integration deinstalliert} other {# Integrationen deinstalliert}}",
         "deleteFailure": "{count, plural, one {# Integration konnte nicht deinstalliert werden} other {# Integrationen konnten nicht deinstalliert werden}}"
       },
-      "select": "{name} auswählen"
+      "select": "{name} auswählen",
+      "selectReason": {
+        "notManaged": "Sie können nur Ihre eigenen privaten Integrationen löschen.",
+        "onyxProvided": "Onyx stellt diese App bereit, daher können Sie sie nicht löschen."
+      }
     },
     "plugins": {
       "title": "Plugins",
@@ -16386,6 +16390,10 @@
       "share": "Teilen",
       "delete": "Löschen",
       "select": "{name} auswählen",
+      "selectReason": {
+        "pluginSkill": "Teil des Plugins {plugin}. Wählen Sie das Plugin auf der Seite „Plugins“ aus.",
+        "noEditAccess": "{kind, select, plugin {Sie können nur Plugins ändern, die Ihnen gehören oder die Sie bearbeiten dürfen.} other {Sie können nur Skills ändern, die Ihnen gehören oder die Sie bearbeiten dürfen.}}"
+      },
       "viewDetails": "Details anzeigen"
     },
     "takenName": {

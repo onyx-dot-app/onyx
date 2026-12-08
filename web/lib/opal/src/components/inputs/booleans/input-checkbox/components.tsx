@@ -41,6 +41,9 @@ type InputCheckboxProps = WithoutStyles<
    * normal look.
    */
   loading?: boolean;
+  /** Keeps a disabled checkbox in the tab order, so focus can show and read
+   * why it is disabled. It still does not toggle. */
+  focusableWhenDisabled?: boolean;
   /** Ref to the hidden `<input>`. */
   ref?: React.Ref<HTMLInputElement>;
 };
@@ -50,6 +53,7 @@ function InputCheckbox({
   onCheckedChange,
   indeterminate = false,
   disabled: disabledProp,
+  focusableWhenDisabled = false,
   tooltip,
   loading = false,
   onChange,
@@ -138,7 +142,7 @@ function InputCheckbox({
           aria-labelledby={ariaLabelledby}
           aria-describedby={ariaDescribedby}
           aria-disabled={disabled || undefined}
-          tabIndex={disabled ? -1 : 0}
+          tabIndex={disabled && !focusableWhenDisabled ? -1 : 0}
           data-state={state}
           data-disabled={(disabled && !ancestorDims) || undefined}
           className="opal-checkbox-surface"
@@ -149,14 +153,11 @@ function InputCheckbox({
             }
           }}
           onKeyDown={(e) => {
-            if (
-              !disabled &&
-              inputRef.current &&
-              (e.key === " " || e.key === "Enter")
-            ) {
-              e.preventDefault();
-              inputRef.current.click();
-            }
+            if (e.key !== " " && e.key !== "Enter") return;
+            // A focused checkbox owns both keys, so Space never scrolls the
+            // page, even while the checkbox is disabled.
+            e.preventDefault();
+            if (!disabled) inputRef.current?.click();
           }}
         >
           {(checked || indeterminate) && (
