@@ -131,7 +131,6 @@ function createMockPendingGuild(id: number): MockGuild {
   };
 }
 
-// Extend base test with Discord bot fixtures
 export const test = base.extend<{
   adminPage: Page;
   apiClient: OnyxApiClient;
@@ -150,14 +149,12 @@ export const test = base.extend<{
     await use(page);
   },
 
-  // API client fixture - provides access to OnyxApiClient for backend operations
   apiClient: async ({ page }, use) => {
     await authenticateAdmin(page);
     const client = new OnyxApiClient(page.request);
     await use(client);
   },
 
-  // Seeded guild fixture - creates a real pending guild via API
   seededGuild: async ({ page }, use) => {
     await authenticateAdmin(page);
 
@@ -170,7 +167,6 @@ export const test = base.extend<{
       registrationKey: guild.registration_key,
     });
 
-    // Cleanup
     await apiClient.deleteDiscordGuild(guild.id);
   },
 
@@ -183,7 +179,6 @@ export const test = base.extend<{
     let mockGuild = createMockRegisteredGuild(MOCK_GUILD_ID);
     const mockChannels = createMockChannels();
 
-    // Mock the guild list endpoint
     await page.route(
       "**/api/manage/admin/discord-bot/guilds",
       async (route) => {
@@ -191,7 +186,6 @@ export const test = base.extend<{
         if (method === "GET") {
           await route.fulfill(jsonResponse([mockGuild]));
         } else if (method === "POST") {
-          // Allow creating new guilds - return a new pending guild
           const newGuild = createMockPendingGuild(MOCK_GUILD_ID + 1);
           await route.fulfill(jsonResponse(newGuild));
         } else {
@@ -200,7 +194,6 @@ export const test = base.extend<{
       }
     );
 
-    // Mock the specific guild endpoint
     await page.route(
       `**/api/manage/admin/discord-bot/guilds/${MOCK_GUILD_ID}`,
       async (route) => {
@@ -208,7 +201,6 @@ export const test = base.extend<{
         if (method === "GET") {
           await route.fulfill(jsonResponse(mockGuild));
         } else if (method === "PATCH") {
-          // Handle updates - merge with current state and update mockGuild
           const body = (await route.request().postDataJSON()) || {};
           mockGuild = { ...mockGuild, ...body };
           await route.fulfill(jsonResponse(mockGuild));
@@ -220,7 +212,6 @@ export const test = base.extend<{
       }
     );
 
-    // Mock the channels endpoint for this guild
     await page.route(
       `**/api/manage/admin/discord-bot/guilds/${MOCK_GUILD_ID}/channels`,
       async (route) => {
@@ -228,13 +219,11 @@ export const test = base.extend<{
       }
     );
 
-    // Mock channel update endpoint
     await page.route(
       `**/api/manage/admin/discord-bot/guilds/${MOCK_GUILD_ID}/channels/*`,
       async (route) => {
         if (route.request().method() === "PATCH") {
           const body = (await route.request().postDataJSON()) || {};
-          // Extract channel ID from URL: .../channels/{id}
           const urlMatch = route
             .request()
             .url()
@@ -265,11 +254,8 @@ export const test = base.extend<{
       guild: mockGuild,
       channels: mockChannels,
     });
-
-    // No cleanup needed - routes are automatically cleared when page closes
   },
 
-  // Mock bot configuration state
   mockBotConfigured: async ({ page }, use) => {
     const configResponse = {
       configured: true,
@@ -303,7 +289,6 @@ export { expect };
 export async function gotoDiscordBotPage(adminPage: Page): Promise<void> {
   await adminPage.goto("/admin/discord-bot");
   await adminPage.waitForLoadState("networkidle");
-  // Wait for the page title
   await adminPage.waitForSelector("text=Discord Bot", {
     timeout: 15000,
   });
@@ -315,7 +300,6 @@ export async function gotoGuildDetailPage(
 ): Promise<void> {
   await adminPage.goto(`/admin/discord-bot/${guildId}`);
   await adminPage.waitForLoadState("networkidle");
-  // Wait for Channel Configuration section (the main content area on guild detail page)
   await adminPage.waitForSelector("text=Channel Configuration", {
     timeout: 15000,
   });

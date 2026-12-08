@@ -64,20 +64,16 @@ test.describe("Guilds List Page", () => {
   }) => {
     await gotoDiscordBotPage(adminPage);
 
-    // Mock guild should appear in the list
     const guildName = adminPage.locator(`text=${mockRegisteredGuild.name}`);
     await expect(guildName).toBeVisible({ timeout: 10000 });
 
-    // Find the table row containing the guild to scope badges
     const tableRow = adminPage.locator("tr").filter({
       hasText: mockRegisteredGuild.name,
     });
 
-    // Should show Registered badge in the guild's row
     const registeredBadge = tableRow.locator("text=Registered");
     await expect(registeredBadge).toBeVisible();
 
-    // Should show enabled toggle switch in the guild's row (in Enabled column)
     const enabledSwitch = tableRow.locator('[role="switch"]').first();
     await expect(enabledSwitch).toBeVisible();
     await expect(enabledSwitch).toHaveAttribute("aria-checked", "true");
@@ -90,13 +86,11 @@ test.describe("Guilds List Page", () => {
   }) => {
     await gotoDiscordBotPage(adminPage);
 
-    // Find the table row containing the guild
     const tableRow = adminPage.locator("tr").filter({
       hasText: mockRegisteredGuild.name,
     });
     await expect(tableRow).toBeVisible({ timeout: 10000 });
 
-    // Find the enabled toggle switch in that row
     const enabledSwitch = tableRow.locator('[role="switch"]').first();
     await expect(enabledSwitch).toBeVisible({ timeout: 10000 });
     await expect(enabledSwitch).toHaveAttribute("aria-checked", "true");
@@ -114,7 +108,6 @@ test.describe("Guilds List Page", () => {
         response.request().method() === "PATCH"
     );
 
-    // refreshGuilds() calls the list endpoint, not the individual guild endpoint
     const getPromise = adminPage.waitForResponse(
       (response) =>
         response.url().includes(guildsListUrl) &&
@@ -123,11 +116,9 @@ test.describe("Guilds List Page", () => {
 
     await enabledSwitch.click();
 
-    // Wait for PATCH then GET (refreshGuilds) to complete
     await patchPromise;
     await getPromise;
 
-    // Verify the toggle state changed
     await expect(enabledSwitch).toHaveAttribute("aria-checked", expectedState);
   });
 
@@ -137,21 +128,16 @@ test.describe("Guilds List Page", () => {
     const addButton = adminPage.locator('button:has-text("Add Server")');
 
     if (await addButton.isVisible({ timeout: 5000 }).catch(() => false)) {
-      // Button might be disabled if bot not configured
       if (await addButton.isEnabled()) {
         await addButton.click();
 
-        // Should show modal with registration key
         const modal = adminPage.locator('[role="dialog"]');
         await expect(modal).toBeVisible({ timeout: 10000 });
 
-        // Modal should show "Registration Key" title
         await expect(modal.getByText("Registration Key")).toBeVisible();
 
-        // Should show the !register command (scoped to modal)
         await expect(modal.getByText("!register")).toBeVisible();
 
-        // Find and click copy button
         const copyButton = adminPage.locator("button").filter({
           has: adminPage.locator("svg"),
         });
@@ -162,7 +148,6 @@ test.describe("Guilds List Page", () => {
           if (ariaLabel?.toLowerCase().includes("copy")) {
             await btn.click();
 
-            // Toast notification should appear
             const toast = adminPage.locator("text=/copied/i");
             await expect(toast).toBeVisible({ timeout: 5000 });
             break;
@@ -179,15 +164,12 @@ test.describe("Guilds List Page", () => {
   }) => {
     await gotoDiscordBotPage(adminPage);
 
-    // Wait for table to load with mock guild
     await expect(
       adminPage.locator(`text=${mockRegisteredGuild.name}`)
     ).toBeVisible({ timeout: 10000 });
 
-    // Wait for table to be fully loaded and stable
     await adminPage.waitForLoadState("networkidle");
 
-    // Find the table row containing the guild
     const tableRow = adminPage.locator("tr").filter({
       hasText: mockRegisteredGuild.name,
     });
@@ -202,14 +184,12 @@ test.describe("Guilds List Page", () => {
       await deleteButton.scrollIntoViewIfNeeded();
       await deleteButton.waitFor({ state: "visible" });
 
-      // Wait for any animations/transitions to complete
       await adminPage.waitForTimeout(300);
 
       // Use force click to bypass any overlay/interception issues
       // The SettingsLayouts.Body div may be intercepting pointer events
       await deleteButton.click({ force: true });
 
-      // Confirmation modal should appear
       const modal = adminPage.locator('[role="dialog"]');
       await expect(modal).toBeVisible({ timeout: 10000 });
 
@@ -239,7 +219,6 @@ test.describe("Guilds List Page", () => {
     await gotoDiscordBotPage(adminPage);
     await configResponsePromise;
 
-    // Wait for table to load with mock guild
     const guildButton = adminPage.locator(
       `button:has-text("${mockRegisteredGuild.name}")`
     );
@@ -249,23 +228,18 @@ test.describe("Guilds List Page", () => {
     // mockBotConfigured ensures bot is configured, mockRegisteredGuild ensures guild is registered
     await expect(guildButton).toBeEnabled();
 
-    // Click on the guild name to navigate to detail page
     await guildButton.click();
 
-    // Should navigate to guild detail page
     await expect(adminPage).toHaveURL(
       new RegExp(`/admin/discord-bot/${mockRegisteredGuild.id}`)
     );
 
-    // Verify detail page loaded correctly
-    // "Channel Configuration" is in a LineItemLayout in the body content, not the page title
     await expect(
       adminPage.locator("text=Channel Configuration").first()
     ).toBeVisible();
   });
 
   test("loading state shows loader", async ({ adminPage }) => {
-    // Intercept API to delay response
     await adminPage.route(
       "**/api/manage/admin/discord-bot/**",
       async (route) => {
@@ -277,7 +251,6 @@ test.describe("Guilds List Page", () => {
     await adminPage.goto("/admin/discord-bot");
 
     const discordBotPage = new DiscordBotPage(adminPage);
-    // The loader shows while the delayed data is fetched.
     await expect(discordBotPage.loader).toBeVisible({ timeout: 5000 });
 
     await adminPage.waitForLoadState("networkidle");
@@ -285,7 +258,6 @@ test.describe("Guilds List Page", () => {
   });
 
   test("error state shows error message", async ({ adminPage }) => {
-    // Intercept API to return error
     await adminPage.route("**/api/manage/admin/discord-bot/guilds", (route) => {
       route.fulfill({
         status: 500,

@@ -95,7 +95,6 @@ for (const theme of THEMES) {
   });
 }
 
-// Released CLI binaries open these paths.
 test("old settings paths open their tabs", async ({ page }) => {
   await new SettingsAccountPage(page).load("/app/settings/general");
   await new SettingsThirdPartyAccessPage(page).load(
@@ -159,7 +158,6 @@ test("theme buttons switch to dark mode and the choice persists", async ({
   await appearancePage.expectDarkMode(false);
 });
 
-// Uses a fresh user: these preferences are saved on the user row.
 test("overlapping preference saves keep each other, and a failed one shows the saved state", async ({
   page,
 }) => {

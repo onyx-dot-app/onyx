@@ -55,7 +55,6 @@ import SvgXenforo from "@/logos/xenforo";
 import SvgZendesk from "@/logos/zendesk";
 import SvgZulip from "@/logos/zulip";
 
-// The snake_case wire value, e.g. "web", "google_drive", "confluence".
 export type DocumentSource = string;
 
 // Subset of the backend's BaseFilters; the fields we omit default to null there.
@@ -227,7 +226,6 @@ export function applySourcePreferences(
   return { sourcePreferences };
 }
 
-// null when nothing is selected → the backend applies no source filter.
 export function buildInternalSearchFilters(
   selectedSources: DocumentSource[],
 ): InternalSearchFilters | null {

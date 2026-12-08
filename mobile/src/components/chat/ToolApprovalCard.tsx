@@ -59,7 +59,6 @@ function ToolApprovalCardComponent({ approval }: { approval: ToolApproval }) {
   const serverUrl = useSession((state) => state.serverUrl);
   const queryClient = useQueryClient();
   const [isOpen, setIsOpen] = useState(true);
-  // A decided scheduled task's record opens its summary.
   const [recordOpen, setRecordOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(false);
@@ -92,7 +91,6 @@ function ToolApprovalCardComponent({ approval }: { approval: ToolApproval }) {
         : RECORD_PREFIX[status];
   const record =
     prefix === null ? null : `${prefix}: ${task ? header : headline}`;
-  // A paused task already has a page to open, from the request and from its record.
   const openTask =
     task?.kind === "scheduled_task_resume" && serverUrl ? (
       <Button
@@ -282,7 +280,6 @@ function ToolApprovalCardComponent({ approval }: { approval: ToolApproval }) {
         </Pressable>
       )}
       {task || isOpen ? (
-        // Indented under the header text, past the spinner.
         <View
           className={
             task ? "gap-6 pb-8 pl-36 pr-12 pt-12" : "gap-6 pb-8 pl-36 pr-12"

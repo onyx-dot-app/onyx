@@ -8,7 +8,6 @@ import { TextEncoder, TextDecoder, format } from "util";
 // @ts-ignore
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-// Polyfill TextEncoder/TextDecoder (required for some libraries)
 global.TextEncoder = TextEncoder as any;
 global.TextDecoder = TextDecoder as any;
 
@@ -53,10 +52,8 @@ jest.mock("next/navigation", () => ({
 
 // Only set up browser-specific mocks if we're in a jsdom environment
 if (typeof window !== "undefined") {
-  // Request, Response and Headers for jsdom. fetch itself is replaced below.
   require("whatwg-fetch");
 
-  // Mock BroadcastChannel for JSDOM
   global.BroadcastChannel = class BroadcastChannel {
     constructor(public name: string) {}
     postMessage() {}
@@ -85,7 +82,6 @@ if (typeof window !== "undefined") {
     })),
   });
 
-  // Mock IntersectionObserver
   global.IntersectionObserver = class IntersectionObserver {
     constructor() {}
     disconnect() {}
@@ -96,7 +92,6 @@ if (typeof window !== "undefined") {
     unobserve() {}
   } as any;
 
-  // Mock ResizeObserver
   global.ResizeObserver = class ResizeObserver {
     constructor() {}
     disconnect() {}
@@ -104,7 +99,6 @@ if (typeof window !== "undefined") {
     unobserve() {}
   } as any;
 
-  // Mock window.scrollTo
   global.scrollTo = jest.fn();
 }
 
@@ -118,8 +112,6 @@ const MUTED_CONSOLE_MESSAGES = [
   "The current testing environment is not configured to support act",
 ] as const;
 
-// A test fails when it writes to console.error or console.warn. Expected
-// output belongs in the test: spy on the console and assert the call.
 const unexpectedConsoleCalls: string[] = [];
 const consoleMethods = ["log", "info", "warn", "error"] as const;
 const consoleWrappers = new Map<

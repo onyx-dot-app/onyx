@@ -139,7 +139,6 @@ export default function InputNumber({
     (allowsNegative ? "-?" : "") +
     (decimalPlaces === 0 ? "[0-9]*" : `[0-9]*[.]?[0-9]{0,${decimalPlaces}}`);
 
-  // Sync input value when external value changes (e.g., from stepper buttons or reset)
   React.useEffect(() => {
     setInputValue((typed) => textFor(value, typed));
   }, [value]);
@@ -185,7 +184,6 @@ export default function InputNumber({
   // clamps only a typed value, so a stored value outside the bounds stays as is.
   const typedRef = React.useRef(false);
 
-  // Blur and Enter both settle the value: clamp it, sync the text, commit it.
   const settle = () => {
     const typed: boolean = typedRef.current;
     typedRef.current = false;
@@ -216,7 +214,6 @@ export default function InputNumber({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    // Enter that confirms an IME composition is not a commit.
     if (e.key !== "Enter" || e.nativeEvent.isComposing || e.keyCode === 229) {
       return;
     }
@@ -256,7 +253,6 @@ export default function InputNumber({
       ref={inputRef}
       id={id}
       type="text"
-      // Numeric soft keyboards have no minus key.
       inputMode={
         allowsNegative ? undefined : decimalPlaces === 0 ? "numeric" : "decimal"
       }
@@ -275,7 +271,6 @@ export default function InputNumber({
       onKeyDown={handleKeyDown}
       className={cn(
         "w-full h-6 bg-transparent py-0.5 ps-0.5 focus:outline-hidden disabled:cursor-not-allowed placeholder:!font-main-ui-muted placeholder:text-text-02",
-        // Flush against the value suffix.
         valueSuffix ? "pe-0" : "pe-0.5",
         valueFont,
         INNER_CLASSES[variant]
@@ -315,15 +310,12 @@ export default function InputNumber({
           input
         )}
 
-        {/* A pointer press on the controls keeps focus in the input. Otherwise
-          blur commits the typed value just before the control commits its own. */}
         <div
           role="presentation"
           className="flex flex-row items-center gap-1"
           onMouseDown={(e) => e.preventDefault()}
         >
           {suffix && (
-            // The placeholder's style: muted weight in text-02.
             <Text
               font="main-ui-muted"
               color={isDisabled ? "text-01" : "text-02"}

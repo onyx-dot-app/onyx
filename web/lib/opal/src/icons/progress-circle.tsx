@@ -38,7 +38,6 @@ const SvgProgressCircle = ({
       className={className}
       {...props}
     >
-      {/* The ring: the outline of the whole. */}
       <circle
         cx="8"
         cy="8"
@@ -46,12 +45,9 @@ const SvgProgressCircle = ({
         strokeWidth={1.5}
         className={cn(
           "transition-opacity duration-150 ease-out motion-reduce:transition-none",
-          // The fade waits for the pie to fill. Leaving 100, it comes back at once.
           complete && "opacity-0 delay-300"
         )}
       />
-      {/* The pie: the share done, clockwise from the top. The offset is a
-          style, not an attribute, so the CSS transition applies to it. */}
       <circle
         cx="8"
         cy="8"
@@ -69,8 +65,6 @@ const SvgProgressCircle = ({
             : "[transition:stroke-dashoffset_300ms_ease-out]"
         )}
       />
-      {/* The check: grows in once the pie is full, as the ring and pie fade
-          out. */}
       <path
         d="M2.667 8.667L6 12L13.333 4"
         strokeWidth={1.5}

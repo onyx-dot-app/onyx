@@ -6,10 +6,6 @@ import type { ContentColor } from "@opal/layouts/content/components";
 import { Button, Modal, Text } from "@opal/components";
 import { useModalClose } from "@opal/components/modal/context";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 interface ConfirmationModalProps {
   icon: IconFunctionComponent;
   /** Colour mode of the header icon and title, as on `Content`. */
@@ -35,10 +31,6 @@ interface ConfirmationModalProps {
   /** Gray body background separating it from the header and footer. */
   twoTone?: boolean;
 }
-
-// ---------------------------------------------------------------------------
-// ConfirmationModalLayout
-// ---------------------------------------------------------------------------
 
 /**
  * Prebuilt small confirm dialog on `Modal`: icon header, body, Cancel plus

@@ -1,6 +1,5 @@
 import type { IconProps } from "@opal/types";
 
-// Lucide's `earth` (ISC). The 24 viewBox stroke of 2.25 draws 1.5 at 16px.
 const SvgEarth = ({ size, ...props }: IconProps) => (
   <svg
     width={size}

@@ -238,7 +238,6 @@ fn is_file_id(id: &str) -> bool {
 
 /// `multipart/form-data` with one `files` part, as a browser sends it.
 fn multipart_body(boundary: &str, name: &str, mime: &str, bytes: &[u8]) -> Vec<u8> {
-    // Browsers percent-encode these in a part's file name.
     let safe_name = name
         .replace('"', "%22")
         .replace('\r', "%0D")
@@ -679,7 +678,6 @@ impl Api {
             .await
             .map_err(|e| request_failed(&e))?;
         let status = response.status();
-        // A 5xx is the answer, whatever its body does.
         if let Some(reason) = Unreachable::from_status(status) {
             return Err(reason);
         }
@@ -1035,7 +1033,6 @@ impl Api {
                         .find(|r| r.id == row.id)
                         .ok_or_else(|| format!("{} was removed from your files.", row.name))?;
                 }
-                // A short network problem does not fail the file.
                 Err(e) => {
                     failed_polls += 1;
                     if failed_polls >= 5 {
@@ -1539,7 +1536,6 @@ mod tests {
                 Some("/api/auth/oidc/google/authorize".into())
             )]
         );
-        // An older server: its provider routes ignore the app parameters.
         assert_eq!(
             options(&row("")),
             vec![("Continue with Google".into(), false, None)]
@@ -1765,7 +1761,6 @@ mod tests {
     fn a_long_answer_is_not_onyx_and_is_not_read_to_the_end() {
         // Chunked, so there is no Content-Length to reject it early.
         let (server, _) = serve(|_| {
-            // Valid version JSON, made long with whitespace.
             let json = r#"{"backend_version":"5.1.0"}"#;
             let chunk = " ".repeat(16 * 1024);
             let mut response = format!(
@@ -1844,7 +1839,6 @@ mod tests {
         assert_eq!(health(|| OK.to_string()), Ok(()));
         assert_eq!(health(|| redirect_to("/app")), Ok(()));
         assert_eq!(health(|| status("404 Not Found")), Ok(()));
-        // A redirect to another site (cloud landing page) is not followed.
         let (other, other_hits) = serve(|_| status("500 Internal Server Error"));
         assert_eq!(health(move || redirect_to(&other)), Ok(()));
         assert_eq!(other_hits.load(Ordering::SeqCst), 0);

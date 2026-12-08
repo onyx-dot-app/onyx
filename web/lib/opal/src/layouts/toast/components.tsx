@@ -206,7 +206,6 @@ function ToastContainer({ errorAppendix }: ToastContainerProps) {
   );
   const DEEP = MAX_PILE_DEPTH_SHOWN + 1;
 
-  // A gone toast leaves no expanded state behind for a later one with its id.
   useEffect(() => {
     setExpandedIds((prev) => {
       const live = new Set(allToasts.map((t) => t.id));
@@ -226,8 +225,6 @@ function ToastContainer({ errorAppendix }: ToastContainerProps) {
       else next.add(t.id);
       return next;
     });
-    // Restart auto-dismiss with reading time for the full message. Persistent
-    // toasts stay persistent.
     if (t.duration !== Infinity) {
       toast.setAutoDismiss(t.id, EXPANDED_DURATION_MS);
     }
@@ -262,8 +259,6 @@ function ToastContainer({ errorAppendix }: ToastContainerProps) {
           />
         ))}
       </div>
-      {/* The count is not a control: the pile does not expand (see the
-          README's design decisions). */}
       {pileCount > 0 && (
         <div className="opal-toast-pile-count">
           <Section flexDirection="row" gap={0.5}>

@@ -10,15 +10,7 @@ import {
 } from "@opal/components/inputs/disabled";
 import { useAncestorDims } from "@opal/core/disabled/context";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 type CheckboxState = "unchecked" | "checked" | "indeterminate";
-
-// ---------------------------------------------------------------------------
-// InputCheckbox
-// ---------------------------------------------------------------------------
 
 /**
  * Custom checkbox built on a dual-element pattern:
@@ -68,7 +60,6 @@ function InputCheckbox({
   );
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // Merge refs
   useEffect(() => {
     if (ref) {
       if (typeof ref === "function") {
@@ -78,7 +69,6 @@ function InputCheckbox({
       }
     }
 
-    // Cleanup: clear ref on unmount
     return () => {
       if (ref) {
         if (typeof ref === "function") {
@@ -93,7 +83,6 @@ function InputCheckbox({
   const isControlled = controlledChecked !== undefined;
   const checked = isControlled ? controlledChecked : uncontrolledChecked;
 
-  // Set indeterminate state on the DOM element
   useEffect(() => {
     if (inputRef.current) {
       inputRef.current.indeterminate = indeterminate;

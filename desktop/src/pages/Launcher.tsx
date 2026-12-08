@@ -45,13 +45,10 @@ import {
 
 type Mode = "ask" | "search";
 
-// One question and its answer. Follow-ups add turns to the same chat.
 interface Turn {
   question: string;
-  // Names of the files sent with the question.
   files: string[];
   text: string;
-  // What the answer is doing while no text streams (searching, reading).
   status: string | null;
   citations: Citation[];
   streaming: boolean;
@@ -60,7 +57,6 @@ interface Turn {
   approval: { tool: string | null } | null;
 }
 
-// A file for the next question: uploading while `file` and `error` are null.
 interface Attachment {
   key: number;
   name: string;
@@ -69,7 +65,6 @@ interface Attachment {
   error: string | null;
 }
 
-// Cleared on sign-out and server change (launcher.rs `reset`).
 const HISTORY_KEY = "onyx.launcher.history";
 const HISTORY_SIZE = 20;
 const MAX_ATTACHMENTS = 10;
@@ -154,7 +149,6 @@ function megabytes(bytes: number): number {
   return Math.floor(bytes / (1024 * 1024));
 }
 
-// "unchanged": the list was fresh, or a newer refresh replaced this one.
 type AgentRefresh = Agent[] | "failed" | "unchanged";
 
 interface UploadJob {
@@ -185,7 +179,6 @@ function Launcher() {
   const resultsRef = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useState<Mode>("ask");
 
-  // A notification click is for the answer, even if Search was open.
   useEffect(() => {
     const unlisten = listen("launcher-show-answer", () => setMode("ask"));
     return () => {
@@ -205,7 +198,6 @@ function Launcher() {
   // Position in the question history while ↑/↓ browse it; null otherwise.
   const historyAt = useRef<number | null>(null);
 
-  // Agents. null is the server's default agent.
   const [agents, setAgents] = useState<Agent[]>([]);
   const [agentId, setAgentId] = useState<number | null>(null);
   // "Always Start with an Agent": the default agent cannot start a chat.
@@ -233,7 +225,6 @@ function Launcher() {
   // Keys of the chips on screen. A file whose chip is gone is deleted, unless
   // it was sent with a question.
   const liveKeys = useRef(new Set<number>());
-  // Read once each time the launcher shows.
   const uploadLimit = useRef<Promise<number> | null>(null);
   const [dragging, setDragging] = useState(false);
 
@@ -242,7 +233,6 @@ function Launcher() {
   const [sources, setSources] = useState<string[]>([]);
   const [sourceFilter, setSourceFilter] = useState<string | null>(null);
 
-  // A short confirmation ("Copied the answer") in the hint row.
   const [notice, setNotice] = useState<string | null>(null);
   const noticeTimer = useRef<number | undefined>(undefined);
   const serverUrl = useRef<string | null>(null);
@@ -273,7 +263,6 @@ function Launcher() {
       agentsLoadedAt.current = Date.now();
       return result.agents;
     } catch {
-      // The default agent still answers.
       return request === agentsRequest.current ? "failed" : "unchanged";
     } finally {
       if (request === agentsRequest.current) setAgentsPending(false);
@@ -281,13 +270,11 @@ function Launcher() {
   }
 
   useEffect(() => {
-    // Back from hiding: typing replaces the last query, ↓ reaches the answer.
     function focus() {
       inputRef.current?.focus();
       inputRef.current?.select();
       void refreshAgents();
       uploadLimit.current = null;
-      // The server can change while the launcher is hidden (onboarding, sign-in).
       void getPrefs().then(
         (prefs) => (serverUrl.current = prefs.serverUrl),
         () => undefined
@@ -302,7 +289,6 @@ function Launcher() {
     resultsRef.current?.scrollTo({ top: resultsRef.current.scrollHeight });
   }, [turns.length]);
 
-  // Easter egg: five quick clicks on the logo bring Aonyx onto the screen.
   const logoClicks = useRef<number[]>([]);
   function onLogoClick() {
     const now = Date.now();
@@ -352,7 +338,6 @@ function Launcher() {
       sending = true;
     };
     const last = turns.at(-1);
-    // A follow-up continues the chat once its last answer is complete, with the same agent.
     const followUp =
       chatSessionId !== null &&
       last !== undefined &&
@@ -396,7 +381,6 @@ function Launcher() {
               case "status":
                 return { ...t, status: event.text };
               case "restart":
-                // The earlier text was narration ("Retrying with a simpler query.").
                 return {
                   ...t,
                   status: event.text ? null : t.text.trim() || t.status,
@@ -439,7 +423,6 @@ function Launcher() {
     const id = ++searchId.current;
     setSearching(true);
     setSearchError(null);
-    // A new query's filters come from its own results.
     if (text !== lastSearch) setSources([]);
     setLastSearch(text);
     setSourceFilter(filter);
@@ -462,7 +445,6 @@ function Launcher() {
     void runSearch(lastSearch, sourceFilter === source ? null : source);
   }
 
-  // ── Agents ──
 
   const agent = agentId === null ? null : (agents.find((a) => a.id === agentId) ?? null);
   // Stays open when no agent matches, so Enter does not send the filter.
@@ -532,7 +514,6 @@ function Launcher() {
     inputRef.current?.focus();
   }
 
-  // ── Attachments ──
 
   const uploading = attachments.some((a) => a.file === null && a.error === null);
   const failed = attachments.some((a) => a.error !== null);
@@ -546,7 +527,6 @@ function Launcher() {
     return uploadLimit.current;
   }
 
-  // Starts queued uploads while fewer than PARALLEL_UPLOADS run.
   function pumpUploads() {
     while (activeUploads.current.size < PARALLEL_UPLOADS) {
       const job = uploadQueue.current.shift();
@@ -573,7 +553,6 @@ function Launcher() {
       const live = () => liveKeys.current.has(key);
       const uploaded = await uploadFile(file, name, key, live);
       if (liveKeys.current.has(key)) settle(key, { file: uploaded });
-      // Removed while the server finished it.
       else {
         const isImage = file.type.startsWith("image/");
         deleteFile({ key, name, isImage, file: uploaded, error: null });
@@ -622,7 +601,6 @@ function Launcher() {
     });
   }
 
-  // Stops the uploads of chips that go away and deletes their files.
   function discardAttachments(list: Attachment[]) {
     for (const a of list) {
       liveKeys.current.delete(a.key);
@@ -667,12 +645,10 @@ function Launcher() {
     inputRef.current?.focus();
   }
 
-  // ── Result actions ──
 
   const lastTurn = turns.at(-1);
   const answer = lastTurn && !lastTurn.streaming && lastTurn.text ? lastTurn.text : null;
 
-  // The source for ⌘<n>: the answer's citation [n], or the nth search result.
   function sourceLink(n: number): string | null {
     if (mode === "ask") {
       return lastTurn?.citations.find((c) => c.number === n)?.link ?? null;
@@ -682,7 +658,6 @@ function Launcher() {
     return hits?.[n - 1]?.link ?? null;
   }
 
-  // Search results and citations can link to a server path.
   function absoluteLink(link: string): string {
     if (!serverUrl.current) return link;
     try {
@@ -771,7 +746,6 @@ function Launcher() {
     }
   }
 
-  // Answer links, citation buttons, source filters and search result rows (role="button").
   function results(): HTMLElement[] {
     return Array.from(
       resultsRef.current?.querySelectorAll<HTMLElement>(
@@ -783,7 +757,6 @@ function Launcher() {
   function onPanelKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (composing(event)) return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      // Arrow keys move between the input and the citations or results.
       const items = results();
       const at = items.indexOf(document.activeElement as HTMLElement);
       const onInput = document.activeElement === inputRef.current;
@@ -820,7 +793,6 @@ function Launcher() {
     return false;
   }
 
-  // ↑/↓ move through the agent list, Enter or Tab picks.
   function pickerKey(event: KeyboardEvent<HTMLInputElement>): boolean {
     if (!pickerOpen) return false;
     const count = pickerMatches.length;
@@ -860,7 +832,6 @@ function Launcher() {
       flash("Remove the files that could not be attached.");
       return;
     }
-    // Files returned from a refused question can join newer ones.
     if (attachments.length > MAX_ATTACHMENTS) {
       flash(`Remove files to send at most ${MAX_ATTACHMENTS}.`);
       return;
@@ -870,7 +841,6 @@ function Launcher() {
     for (const a of attachments) liveKeys.current.delete(a.key);
     remember(text);
     historyAt.current = null;
-    // The question and its files move into the thread, like a chat input.
     setQuery("");
     setAttachments([]);
     void runAsk(text, sent);
@@ -1000,7 +970,6 @@ function Launcher() {
               setPickerIndex(0);
               if (!next.startsWith("@")) {
                 setPickerDismissed(false);
-                // Deleting ⌘K's "@" closes the picker and brings the draft back.
                 if (pickerDraft.current !== null) {
                   closePicker(true);
                   return;
@@ -1308,7 +1277,6 @@ function SearchView({
   sourceFilter,
   onToggleSource,
 }: SearchViewProps) {
-  // Filters show once results come from more than one source, and stay while one is on.
   const filters =
     sources.length > 1 || sourceFilter !== null ? (
       <div className="flex flex-wrap gap-1 pb-3">

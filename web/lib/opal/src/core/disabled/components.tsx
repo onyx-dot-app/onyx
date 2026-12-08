@@ -8,10 +8,6 @@ import {
   useAncestorDims,
 } from "@opal/core/disabled/context";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 interface DisabledProps extends WithoutStyles<
   React.HTMLAttributes<HTMLDivElement>
 > {
@@ -55,10 +51,6 @@ interface DisabledProps extends WithoutStyles<
 
   children?: React.ReactNode;
 }
-
-// ---------------------------------------------------------------------------
-// Disabled
-// ---------------------------------------------------------------------------
 
 /**
  * Wrapper component that applies baseline disabled CSS (opacity, cursor,

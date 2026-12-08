@@ -395,7 +395,6 @@ test.describe("LLM Runtime Selection", () => {
     await chatPage.chooseModelOption(anthropicModelOption);
 
     await chatPage.openModelList();
-    // Verify the Anthropic option (index 0) is selected.
     await expect(chatPage.selectedModelOptions).toHaveCount(1);
     await chatPage.closeModelPicker();
 

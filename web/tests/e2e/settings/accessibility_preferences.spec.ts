@@ -5,7 +5,6 @@ import { LONG_CHAT_TURNS, serveLongChat } from "@tests/e2e/utils/longChat";
 import { ChatPage } from "@tests/e2e/chat/ChatPage";
 import { SettingsAppearancePage } from "@tests/e2e/pages/SettingsAppearancePage";
 
-// Past the 4 s auto-dismiss and the toast's leave animation.
 const PAST_AUTO_DISMISS_MS = 10_000;
 
 // Each test uses a fresh random user: these preferences apply to every page

@@ -1,6 +1,3 @@
-// Pure selectors over processed citation state: split the turn's documents into the Sources-sheet
-// sections and derive host/favicon strings. No React.
-
 import { SearchDoc } from "@/chat/contracts/documents";
 import { ProcessedMessageState } from "@/chat/messageProcessor";
 

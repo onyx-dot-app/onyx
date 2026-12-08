@@ -22,7 +22,6 @@ interface ProjectFileListProps {
   onRemove: (id: string) => void;
 }
 
-// Vertical document-list shape, deliberately distinct from the composer's chip-style FileCard.
 export function ProjectFileList({ files, onRemove }: ProjectFileListProps) {
   return (
     <View className="overflow-hidden rounded-12 border border-border-01">

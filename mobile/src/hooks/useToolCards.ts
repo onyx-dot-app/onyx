@@ -4,7 +4,6 @@ import { useShallow } from "zustand/react/shallow";
 import { Packet } from "@/chat/streamingModels";
 import type { ToolCardSpec } from "@/chat/toolCards";
 
-// The cards of one kind in one response, each with its status.
 export function useToolCards<Entry, Local, Card>(
   packets: Packet[],
   spec: ToolCardSpec<Entry, Local, Card>,

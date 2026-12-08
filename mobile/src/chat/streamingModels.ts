@@ -15,7 +15,6 @@ export enum PacketType {
   STOP = "stop",
   SECTION_END = "section_end",
   TOP_LEVEL_BRANCHING = "top_level_branching",
-  // Ends the replayed prefix of a continuation stream.
   REPLAY_END = "replay_end",
   ERROR = "error",
 
@@ -72,12 +71,10 @@ export enum PacketType {
   TOOL_QUESTION_RESOLVED = "tool_question_resolved",
 }
 
-// Tool types of the removed Python tool, which saved chats still hold.
 export const CODE_INTERPRETER_TOOL_TYPES = {
   PYTHON: "python",
 } as const;
 
-// tool_type of the argument deltas that stream a code mode program
 export const CODE_MODE_TOOL_TYPE = "execute_code";
 
 export interface MessageStart extends BaseObj {
@@ -100,10 +97,7 @@ export interface MessageEnd extends BaseObj {
 export enum StopReason {
   FINISHED = "finished",
   USER_CANCELLED = "user_cancelled",
-  // The turn reached its execution deadline.
   TIMED_OUT = "timed_out",
-  // The stream ends while the response waits for the user's approval
-  // decisions or answers.
   AWAITING_USER = "awaiting_user",
 }
 
@@ -215,7 +209,6 @@ export interface CustomToolStart extends BaseObj {
   type: "custom_tool_start";
   // Qualified name that identifies the tool; not for display.
   tool_name: string;
-  // Absent from servers that predate it.
   display_name?: string;
   tool_id?: number | null;
 }
@@ -372,11 +365,9 @@ export interface ToolApprovalRequest extends BaseObj {
   tool_name: string;
   display_name: string;
   arguments: Record<string, unknown>;
-  // False when the action asks each time: the card offers no "Approve for this chat".
   can_approve_for_chat?: boolean;
   // The subagent that asks; null or absent for the root agent's own request.
   agent_name?: string | null;
-  // True for a VM command's request: the wider approval covers the rest of the command.
   can_approve_for_command?: boolean;
   app_name?: string | null;
   expires_at?: string | null;
@@ -405,9 +396,7 @@ export interface ToolQuestionOption {
 }
 
 export interface ToolQuestionItem {
-  // The snake_case ID that the answers name.
   id: string;
-  // A short label, at most 12 characters.
   header: string;
   question: string;
   options: ToolQuestionOption[];

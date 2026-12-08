@@ -20,16 +20,11 @@
   @apply flex shrink-0 items-stretch;
 }
 
-/* Form-input rows: the control grows to fill the row, capped at the input
-   column max. The child input keeps its own min-width floor. */
 .opal-content-action-right[data-fill] {
   @apply flex-1 min-w-0;
   max-width: var(--block-width-form-input-column-max);
 }
 
-/* Responsive rows. Mobile-first: the title, the control (e.g. an input)
-   and the description stack full-width. At 724px the grid reflows: title and
-   description on the left, the control on the right spanning both rows. */
 .opal-content-action-responsive {
   display: grid;
   gap: 0.25rem;
@@ -57,8 +52,6 @@
 
 @media (min-width: 724px) {
   .opal-content-action-responsive {
-    /* Title and description sit flush on desktop; the 4px stacking gap only
-       applies to the mobile column. */
     row-gap: 0;
     column-gap: 1rem;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -71,8 +64,6 @@
     min-width: 12rem;
   }
 
-  /* With an icon, the description sits under the title: one icon box (`1lh`
-     of the title font) and the 0.25rem gap in. Flush titles have no gap. */
   .opal-content-action-responsive-description[data-indent] {
     padding-inline-start: calc(1lh + 0.25rem);
   }
@@ -81,8 +72,6 @@
     padding-inline-start: 1lh;
   }
 
-  /* Form-input rows: the control column grows to the input column max
-     instead of hugging its content. */
   .opal-content-action-responsive[data-fill] {
     grid-template-columns:
       minmax(0, 1fr)

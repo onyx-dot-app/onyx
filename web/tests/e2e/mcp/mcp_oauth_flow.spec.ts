@@ -104,7 +104,6 @@ test.describe("MCP OAuth flows", () => {
         `Playwright Curator ${Date.now()}-${suffix}`,
         [record.id]
       );
-      // The manager edge gives scoped manage:actions.
       await adminClient.setGroupManager(groupId, record.id);
       curators.push({ email, password, groupId });
     }
@@ -163,7 +162,6 @@ test.describe("MCP OAuth flows", () => {
     await member.expectInstalled(serverName, true);
 
     await adminClient.refreshIntegrationActions(integrationId);
-    // These tests cover OAuth and invocation, not approval.
     await adminClient.setIntegrationActionPolicies(integrationId, {
       [TOOL_NAME]: "allow",
     });

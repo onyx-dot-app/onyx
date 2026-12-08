@@ -56,7 +56,6 @@ test("folded, hovering a rail tab shows its sidebar and clicking opens it", asyn
 
   await shell.hoverRailTab("agents");
   await shell.expectAgentsSidebar();
-  // The peek does not navigate.
   await shell.expectUrl(/\/app\/customize\/skills$/);
 
   await shell.hoverExploreAgents();
@@ -65,7 +64,6 @@ test("folded, hovering a rail tab shows its sidebar and clicking opens it", asyn
   await shell.hoverPage("Search");
   await shell.expectAgentsSidebar(false);
 
-  // Clicking a rail tab opens its window with the sidebar in place.
   await shell.clickRailTab("agents");
   await shell.expectUrl(/\/app\/agents$/);
   await shell.hoverPage("Search agents");
@@ -91,7 +89,6 @@ test("a window's tab returns to its last page; the shown window's tab goes home"
     await shell.clickRailTab("customize");
     await shell.expectUrl(/\/app\/customize\/plugins$/);
 
-    // The tab of the window shown goes to the window's home.
     await shell.clickRailTab("customize");
     await shell.expectUrl(/\/app\/customize\/skills$/);
     await shell.clickRailTab("chat");
@@ -112,7 +109,6 @@ test("the logo goes to the shown window's home", async ({ page }) => {
   await shell.expectUrl(/\/app\/customize\/skills$/);
   await shell.expectCustomizeSidebar();
 
-  // A peeked sidebar's logo goes to the peeked window's home.
   await shell.foldSidebar();
   await shell.hoverRailTab("agents");
   await shell.expectAgentsSidebar();

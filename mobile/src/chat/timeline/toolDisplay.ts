@@ -1,6 +1,3 @@
-// Pure tool key/name/completion helpers. Port of web's toolDisplayHelpers (its JSX icon factory is
-// deferred to toolIcons.ts).
-
 import {
   CustomToolStart,
   Packet,

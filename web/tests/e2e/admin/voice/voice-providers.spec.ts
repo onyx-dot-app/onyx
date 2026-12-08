@@ -10,7 +10,6 @@ import {
   type RequestBody,
 } from "@tests/e2e/admin/voice/voiceMocks";
 
-// OpenAI's voice provider: a row apart from its chat provider.
 const OPENAI_PROVIDER: MockProvider = {
   id: 5,
   name: "OpenAI (Voice)",
@@ -132,7 +131,6 @@ test.describe("Voice providers", () => {
 
     const voicePage = new AdminVoiceProvidersPage(page);
     await voicePage.goto();
-    // The provider card lists the capabilities it holds defaults for.
     const card = voicePage.providerCard("OpenAI (Voice)");
     await expect(card).toContainText("Default provider for:");
     await expect(card).toContainText("Speech to Text");
@@ -155,7 +153,6 @@ test.describe("Voice providers", () => {
         expect.objectContaining({ name: "whisper-1", is_visible: true }),
       ])
     );
-    // A voice row holds no chat models.
     expect(
       models.every((model) => model.supports_stt || model.supports_tts)
     ).toBe(true);

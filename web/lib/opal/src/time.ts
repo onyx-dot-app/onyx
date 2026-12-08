@@ -12,7 +12,6 @@ function relativeTimeFormatter(locale: string): Intl.RelativeTimeFormat {
   return formatter;
 }
 
-// Narrow unit formatters ("5h") for compact `timeAgo`, reused per locale.
 const compactUnitFormatters = new Map<string, Intl.NumberFormat>();
 
 function compactUnitFormatter(

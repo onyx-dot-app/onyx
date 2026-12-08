@@ -23,18 +23,12 @@ export type QueryHistoryLabel = (typeof QUERY_HISTORY_LABELS)[number];
 export class AdminSecurityPage {
   readonly page: Page;
 
-  // A stable, always-present, tenant-editable toggle — used as the subject for
-  // round-trip persistence checks (visible in both single- and multi-tenant).
   static readonly SESSION_EXPIRY_TOGGLE =
     "Sync Session Expiry with Identity Provider";
 
   constructor(page: Page) {
     this.page = page;
   }
-
-  // ---------------------------------------------------------------------------
-  // Navigation
-  // ---------------------------------------------------------------------------
 
   /** Navigate to the page and wait for it to finish loading. */
   async goto(): Promise<void> {
@@ -54,10 +48,6 @@ export class AdminSecurityPage {
       this.page.getByText(AdminSecurityPage.SESSION_EXPIRY_TOGGLE)
     ).toBeVisible({ timeout: 10000 });
   }
-
-  // ---------------------------------------------------------------------------
-  // Toggle rows
-  // ---------------------------------------------------------------------------
 
   /** The <Switch> control for the toggle row with the given title. */
   toggle(title: string): Locator {
@@ -92,13 +82,8 @@ export class AdminSecurityPage {
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // Audit logs and SIEM
-  // ---------------------------------------------------------------------------
-
   static readonly AUDIT_SECTION_TITLE = "Audit Logs and SIEM";
   static readonly AUDIT_DOCS_PATH = "/admins/auditing/audit_logs";
-  // A user-activity category, off by default.
   static readonly SEARCHES_TOGGLE = "Searches";
 
   get auditSectionTitle(): Locator {
@@ -226,10 +211,6 @@ export class AdminSecurityPage {
     await this.selectRetentionPreset("Forever");
     expect((await saved).ok()).toBeTruthy();
   }
-
-  // ---------------------------------------------------------------------------
-  // Query History Visibility
-  // ---------------------------------------------------------------------------
 
   /** The "Query History Visibility" row on the Admin Controls card. */
   queryHistoryField(): Locator {

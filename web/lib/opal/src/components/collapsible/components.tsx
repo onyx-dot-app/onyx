@@ -103,10 +103,6 @@ function CollapsibleSectionLayout({
   );
 }
 
-// ---------------------------------------------------------------------------
-// Composable parts
-// ---------------------------------------------------------------------------
-
 interface CollapsibleContextValue {
   open: boolean;
   /** The trigger cannot toggle, and says so. */
@@ -323,8 +319,6 @@ function CollapsibleHeader({
         height="fit"
       >
         <div className="opal-collapsible-header-content">{children}</div>
-        {/* Only when it holds something: an empty section would still take
-            the row's gap, short of the header's end. */}
         {hasEnd && (
           <Section
             flexDirection="row"
@@ -346,7 +340,6 @@ function CollapsibleHeader({
                 {rightChildren}
               </Section>
             )}
-            {/* The one control whose keyboard focus shows as hover. */}
             {foldButton !== "none" && (
               <Section
                 width="fit"
@@ -374,7 +367,6 @@ function CollapsibleHeader({
                     onBlur={() => setFocusVisible(false)}
                   />
                 ) : foldLabel !== undefined ? (
-                  // A labelled fold button: its label is its name.
                   <Button
                     rightIcon={open ? SvgFold : SvgExpand}
                     prominence="internal"

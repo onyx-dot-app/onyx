@@ -7,7 +7,6 @@ import { SidebarTab } from "@/components/sidebar/SidebarTab";
 import SvgBubbleText from "@/icons/bubble-text";
 import type { ChatSessionSummary } from "@/api/chat/sessions";
 
-// Web's UNNAMED_CHAT fallback for not-yet-named sessions.
 export const UNNAMED_CHAT = "New Chat";
 
 interface ChatSessionListProps {

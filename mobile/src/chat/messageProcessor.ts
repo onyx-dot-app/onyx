@@ -51,18 +51,14 @@ export interface ProcessedMessageState {
   documentMap: Map<string, SearchDoc>;
 
   groupedPacketsMap: Map<string, Packet[]>;
-  // Nested calls of each group by sub_turn_index, placed at parent level once per packet
   nestedCallsMap: Map<string, Map<number, Packet[]>>;
   seenGroupKeys: Set<string>;
   groupKeysWithSectionEnd: Set<string>;
-  // Groups whose tool has started: a tool packet other than a streamed argument arrived.
   startedToolGroupKeys: Set<string>;
-  // The program of each code mode group, updated once per packet
   codeModePrograms: Map<string, CodeModeProgram>;
   toolGroupKeys: Set<string>;
   displayGroupKeys: Set<string>;
 
-  // Images from every image generation call, nested calls included, unique by file_id
   generatedImages: GeneratedImage[];
 
   finalAnswerComing: boolean;
@@ -81,7 +77,6 @@ export interface GroupedPacket {
   // The group's own packets, without the packets of nested calls. Step kind, renderer, header,
   // and end read only these.
   packets: Packet[];
-  // The tool calls nested under this group, ordered by sub_turn_index.
   nestedCalls: NestedCall[];
   // The program of a code mode group; null for other groups.
   codeMode: CodeModeProgram | null;
@@ -179,7 +174,6 @@ const FINAL_ANSWER_PACKET_TYPES_SET = new Set<PacketType>([
   PacketType.MESSAGE_DELTA,
 ]);
 
-// A new turn_index closes every prior open group (a new tab_index within a seen turn does not).
 function handleTurnTransition(
   state: ProcessedMessageState,
   packet: Packet,

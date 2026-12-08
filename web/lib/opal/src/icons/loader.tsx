@@ -10,8 +10,6 @@ const SvgLoader = ({ size, ...props }: IconProps) => (
     stroke="currentColor"
     {...props}
   >
-    {/* A 3/4 ring: from the bottom, round through the left and top, to the
-    right. Static and unsized; IconLoader spins and sizes it. */}
     <path
       d="M8 14.6667A6.66667 6.66667 0 1 1 14.6667 8"
       strokeWidth={1.5}

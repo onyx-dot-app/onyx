@@ -19,10 +19,6 @@ import {
   useInputDisabled,
 } from "@opal/components/inputs/disabled";
 
-// ---------------------------------------------------------------------------
-// Segment helpers
-// ---------------------------------------------------------------------------
-
 interface Segments {
   month: string;
   day: string;
@@ -39,8 +35,6 @@ const SEGMENT_FIELDS = [
 
 type SegmentField = (typeof SEGMENT_FIELDS)[number];
 
-// The keys that separate date parts, typed or pasted: 10/19/2026,
-// 10-19-2026, 10.19.2026.
 const DATE_SEPARATOR = /[/.-]/;
 
 // Pads a one-digit month or day ("1" → "01"); other lengths stay as is.
@@ -96,10 +90,6 @@ function startOfDay(date: Date): Date {
   normalized.setHours(0, 0, 0, 0);
   return normalized;
 }
-
-// ---------------------------------------------------------------------------
-// InputDatePicker
-// ---------------------------------------------------------------------------
 
 interface InputDatePickerProps {
   /** Selected date, or null when empty. */
@@ -299,7 +289,6 @@ function InputDatePicker({
   }
 
   function handleCalendarSelect(date: Date | undefined) {
-    // The row can disable the input while its calendar is open.
     if (!date || disabled) return;
     onChange(date);
     setOpen(false);
@@ -331,8 +320,6 @@ function InputDatePicker({
               aria-label={strings.date}
               data-placeholder-shown={showPlaceholder || undefined}
             >
-              {/* The segments stay mounted under the placeholder, so a click or
-                Tab still lands in the month segment and reveals them. */}
               {showPlaceholder && (
                 <span className="opal-input-segmented-placeholder">
                   <Text
@@ -346,7 +333,6 @@ function InputDatePicker({
               {SEGMENT_FIELDS.map((field, i) => (
                 <React.Fragment key={field.part}>
                   {i > 0 && separator}
-                  {/* raw-ok: segmented numeric fields have no Opal input primitive. The field chrome is the surrounding .opal-input. */}
                   <input
                     {...SEGMENT_INPUT_PROPS}
                     disabled={disabled}
@@ -390,7 +376,6 @@ function InputDatePicker({
                   disabled={disabled}
                 />
               </Popover.Trigger>
-              {/* The clear action is always the field's last control. */}
               {clearable && value && !disabled && (
                 <Button
                   icon={SvgX}

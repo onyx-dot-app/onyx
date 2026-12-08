@@ -28,15 +28,10 @@ import SvgNotion from "@/logos/notion";
 import SvgSlack from "@/logos/slack";
 import SvgZendesk from "@/logos/zendesk";
 
-// The meta line stacks at most this many integration logos.
 const MAX_STACKED_LOGOS = 3;
-// The prompt preview shows this many lines. A longer prompt offers Show more.
 const PROMPT_PREVIEW_LINES = 2;
-// The sheet lists scroll past this height.
 const SHEET_LIST_MAX_HEIGHT = 400;
 
-// The built-in values of the backend's ExternalAppType. CUSTOM, a type this app does not know,
-// and an integration with no app show the plug.
 const APP_TYPE_LOGOS: Partial<Record<string, IconFunctionComponent>> = {
   SLACK: SvgSlack,
   GOOGLE_CALENDAR: SvgGoogleCalendar,
@@ -71,7 +66,6 @@ interface ScheduledTaskFields {
   // The server's description of the schedule in the task timezone.
   schedule: string;
   timezone: string;
-  // Up to 3 ISO 8601 UTC instants.
   next_runs: string[];
   // null when the server could not look them up.
   integrations: ApprovalIntegration[] | null;
@@ -81,7 +75,6 @@ interface ScheduledTaskFields {
 export type ScheduledTaskApproval = ScheduledTaskFields &
   (
     | { kind: "scheduled_task_create" }
-    // The paused task that the agent turns on again.
     | { kind: "scheduled_task_resume"; task_id: string }
   );
 
@@ -238,7 +231,6 @@ function SheetRow({
   );
 }
 
-// One part of the meta line: a quiet button that opens its list in a bottom sheet.
 function MetaPart({
   label,
   accessibilityLabel,
@@ -378,7 +370,6 @@ function SkillsPart({ skills }: { skills: ApprovalSkill[] | null }) {
   );
 }
 
-// The task's prompt as a short preview that expands in place.
 export function ScheduledTaskPrompt({ prompt }: { prompt: string }) {
   const [promptExpanded, setPromptExpanded] = useState(false);
   // The heights of the two-line preview and of the full prompt at the card's width. Layout events
@@ -433,8 +424,6 @@ export function ScheduledTaskPrompt({ prompt }: { prompt: string }) {
   );
 }
 
-// One quiet line with the integrations and the skills, then any `children` (such as a link).
-// Each part opens its list in a bottom sheet.
 export function ScheduledTaskMeta({
   task,
   children,

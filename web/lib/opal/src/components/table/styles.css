@@ -1,14 +1,6 @@
 @reference "#reference.css";
 
-/* Imports shared timing tokens (--interactive-duration, --interactive-easing) */
 @import "../../core/interactive/shared.css";
-
-/* ---------------------------------------------------------------------------
- * Table primitives — data-attribute driven styling
- * Follows the same pattern as card.css / line-item.css.
- * ------------------------------------------------------------------------- */
-
-/* ---- TableCell ---- */
 
 .tbl-cell[data-size="2.75"] {
   @apply px-1 py-0.5;
@@ -24,8 +16,6 @@
   @apply h-6 px-0;
 }
 
-/* ---- TableHead ---- */
-
 .table-head {
   @apply relative;
 }
@@ -39,7 +29,6 @@
   @apply border-b border-transparent hover:border-border-03;
 }
 
-/* Inner text wrapper */
 .table-head[data-size="2.75"] .table-head-label {
   @apply py-2;
 }
@@ -47,21 +36,15 @@
   @apply py-1;
 }
 
-/* Sort button wrapper */
 .table-head[data-size="2.75"] .table-head-sort {
   @apply py-1.5;
 }
-
-/* ---- TableRow (base) ---- */
 
 .tbl-row > td {
   transition: background-color var(--interactive-duration)
     var(--interactive-easing);
 }
 
-/* A body row is an Interactive.Stateful surface (like AttachmentItemButton):
-   it owns the rest, hover, active, selected and disabled colors, and its
-   cells take them. */
 .tbl-row.interactive > td {
   background-color: inherit;
 }
@@ -70,20 +53,11 @@
   @apply pointer-events-none;
 }
 
-/* Suppress default focus ring on rows — the row bg is the indicator */
 .tbl-row:focus,
 .tbl-row:focus-visible {
   outline: none;
 }
 
-/* ---- Rows: rounded cards with a gap ---- */
-
-/* Rows sit apart like a list of AttachmentItemButtons: radius-12 corners
-   (Interactive.Container's rounding 3) and a 4px gap. The gap is a 2px
-   transparent border above and below every cell, so nothing overflows the
-   table and it never scrolls on its own. The row's Interactive surface
-   paints the <tr> itself, a plain rectangle across those borders, so the
-   row is clipped 2px in from top and bottom, to the cells' radius. */
 table.tbl .tbl-row > td {
   @apply bg-clip-padding border-y-[2px] border-x-0 border-transparent;
 }
@@ -97,7 +71,6 @@ table.tbl .tbl-row > td:last-child {
   @apply rounded-e-12;
 }
 
-/* When a drag handle is present the second-to-last td gets the rounding */
 table.tbl .tbl-row[data-drag-handle] > td:nth-last-child(2) {
   @apply rounded-e-12;
 }
@@ -110,17 +83,12 @@ table.tbl .tbl-row:has(:focus-visible) > td {
   @apply bg-action-selection-01;
 }
 
-/* ---- Rows: a list ---- */
-
-/* appearance="list": the rows rest on the page, with a hairline between
-   them, and take the row surface only on hover, focus and selection. */
 table.tbl[data-appearance="list"] .tbl-row > td {
   @apply border-y-0 border-b border-border-01 rounded-none;
 }
 table.tbl[data-appearance="list"] .tbl-row.interactive {
   clip-path: none;
 }
-/* The footer's top border closes the list; the last row draws none. */
 table.tbl[data-appearance="list"] tbody .tbl-row:last-child > td {
   @apply border-b-0;
 }
@@ -131,10 +99,6 @@ table.tbl[data-appearance="list"]
   background-color: transparent;
 }
 
-/* ---- Qualifier tile ---- */
-
-/* At rest the tile stands apart from its row: tint-01 on a primary (tint-00)
-   row, tint-00 on a secondary (tint-01) row. */
 .tbl-qualifier-tile[data-rest] {
   @apply bg-background-tint-01;
 }
@@ -142,8 +106,6 @@ table.tbl[data-appearance="list"]
   .tbl-qualifier-tile[data-rest] {
   @apply bg-background-tint-00;
 }
-
-/* ---- QualifierContainer ---- */
 
 .tbl-qualifier[data-type="head"] {
   @apply w-px whitespace-nowrap py-1;
@@ -159,16 +121,12 @@ table.tbl[data-appearance="list"]
   @apply py-0.5;
 }
 
-/* ---- ActionsContainer ---- */
-
 .tbl-actions {
   @apply w-px whitespace-nowrap px-1;
 }
 .tbl-actions[data-type="head"] {
   @apply p-1;
 }
-
-/* ---- Footer ---- */
 
 .table-footer[data-size="2.75"] {
   @apply min-h-[2.75rem];

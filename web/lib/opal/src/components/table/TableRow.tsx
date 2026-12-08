@@ -10,10 +10,6 @@ import { useOpalStrings } from "@opal/strings";
 import { Interactive } from "@opal/core";
 import { useAncestorDims } from "@opal/core/disabled/context";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 /** A body row's surface: `"primary"` on `tint-00`, `"secondary"` on `tint-01`. */
 export type TableProminence = "primary" | "secondary";
 
@@ -37,10 +33,6 @@ export interface TableRowProps extends WithoutStyles<
   /** Show drag handle overlay. Defaults to true when sortableId is set. */
   showDragHandle?: boolean;
 }
-
-// ---------------------------------------------------------------------------
-// Internal: the interactive surface
-// ---------------------------------------------------------------------------
 
 interface RowSurfaceProps {
   prominence?: TableProminence;
@@ -74,10 +66,6 @@ function RowSurface({
     </Interactive.Stateful>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Internal: sortable row
-// ---------------------------------------------------------------------------
 
 function SortableTableRow({
   sortableId,
@@ -162,10 +150,6 @@ function SortableTableRow({
     </RowSurface>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Main component
-// ---------------------------------------------------------------------------
 
 export default function TableRow({
   sortableId,

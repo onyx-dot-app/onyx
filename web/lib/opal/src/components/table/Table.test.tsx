@@ -51,7 +51,6 @@ describe("Table header, footer and paging", () => {
     fireEvent.click(screen.getByRole("button", { name: "Next page" }));
     expect(screen.getByText("Row c")).toBeInTheDocument();
 
-    // A search outside the table leaves one row, which is on page 1.
     rerender(
       <Table
         items={ROWS.slice(0, 1)}

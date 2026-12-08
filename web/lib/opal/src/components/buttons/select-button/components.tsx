@@ -24,10 +24,6 @@ import { ChevronIcon } from "@opal/components/buttons/chevron";
 import { resolveTriggerInteraction } from "@opal/components/buttons/trigger-interaction";
 import { useOpalStrings } from "@opal/strings";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 /**
  * Content props — a discriminated union on `foldable` that enforces:
  *
@@ -111,10 +107,6 @@ type SelectButtonProps = InteractiveStatefulProps &
     /** Applies disabled styling and suppresses clicks. */
     disabled?: boolean;
   };
-
-// ---------------------------------------------------------------------------
-// SelectButton
-// ---------------------------------------------------------------------------
 
 function SelectButton({
   icon: Icon,
@@ -232,9 +224,6 @@ function SelectButton({
       {button}
       {showClear && (
         <div className="absolute end-2 top-1/2 -translate-y-1/2">
-          {/* Force hover state so the X stays visually prominent against
-              the inverted selected background — without this it renders
-              dimmed and looks disabled. */}
           <Button
             icon={SvgX}
             size="2xs"

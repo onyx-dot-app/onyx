@@ -12,8 +12,6 @@ const SECTION_SOURCES = new Set([
 ]);
 // Section sets `gap` and `padding` as inline styles, so these classes never apply.
 const DEAD_CLASS = /^(p[xytrblse]?-.+|gap(-[xy])?-.+)$/;
-// These apply (cn uses tailwind-merge), but they bypass the width/height props.
-// min-*/max-* and responsive variants stay allowed: Section has no props for them.
 const SIZE_CLASS = /^(w|h|size)-.+$/;
 
 /**

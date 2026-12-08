@@ -8,7 +8,6 @@ import { runBrowserSso, BrowserSsoCancelledError } from "@/api/auth/browserSso";
 import type { ProviderDescriptor } from "@/api/auth/providers";
 import { openAuthSessionAsync } from "expo-web-browser";
 
-// `jest.mock` is hoisted above the imports by babel-jest.
 jest.mock("@/api/config", () => ({ getApiPrefix: () => "/api" }));
 jest.mock("@/state/session", () => ({
   getStoredServerUrl: () => "https://acme.onyx.app",
@@ -46,7 +45,6 @@ jest.mock("expo-web-browser", () => ({
 }));
 
 jest.mock("expo-linking", () => ({
-  // Mirror expo-linking's parse for a custom-scheme URL: pull the query string.
   parse: (url: string) => ({
     queryParams: Object.fromEntries(new URL(url).searchParams.entries()),
   }),
@@ -79,7 +77,6 @@ beforeEach(() => {
 
 describe("runBrowserSso", () => {
   it("opens the authorize URL with redirect=true + PKCE challenge, and returns the code", async () => {
-    // Echo app_state back, like the backend's 302.
     let openedUrl = "";
     mockOpen.mockImplementation((url) => {
       openedUrl = url;

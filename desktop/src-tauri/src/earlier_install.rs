@@ -96,7 +96,6 @@ pub fn shortcut_points_into(lnk: &[u8], dir: &str) -> bool {
     if ansi.contains(&needle) {
         return true;
     }
-    // UTF-16 text can start at an even or an odd offset.
     [0, 1].iter().any(|&start| {
         let units: Vec<u16> = lnk
             .get(start..)
@@ -116,7 +115,6 @@ fn is_link(meta: &std::fs::Metadata) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
-        // FILE_ATTRIBUTE_REPARSE_POINT: symbolic links and junctions.
         meta.file_attributes() & 0x400 != 0
     }
     #[cfg(not(windows))]
@@ -130,7 +128,6 @@ fn link_is_dir(meta: &std::fs::Metadata) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
-        // FILE_ATTRIBUTE_DIRECTORY: directory symbolic links and junctions.
         meta.file_attributes() & 0x10 != 0
     }
     #[cfg(not(windows))]
@@ -307,7 +304,6 @@ pub fn remove_earlier_files(dir: &Path) -> Removal {
         } else if is_link(&meta) || meta.is_file() {
             std::fs::remove_file(&path)
         } else {
-            // A folder with a listed name is not the earlier app's file.
             continue;
         };
         if removed.is_err() {

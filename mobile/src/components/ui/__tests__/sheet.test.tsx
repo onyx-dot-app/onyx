@@ -63,9 +63,7 @@ describe("Sheet", () => {
     // its descendants from VoiceOver — the sheet would be read as one blob with Close unreachable.
     const flags = accessibleFlags(renderSheet().toJSON());
 
-    // The two outermost are the scrim and the card.
     expect(flags.slice(0, 2)).toEqual([false, false]);
-    // …and a real control inside them stays reachable.
     expect(screen.getByLabelText("Close")).toBeTruthy();
   });
 

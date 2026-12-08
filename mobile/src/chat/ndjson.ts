@@ -1,7 +1,3 @@
-// Pure NDJSON line buffer: holds partial-line state, parses complete lines into
-// packets. No platform coupling — the transport feeds it decoded text and owns
-// the reader/decoder. (web's handleSSEStream internals.)
-
 export interface NdjsonBuffer<T> {
   // Append text; return packets completed by this chunk. The trailing partial
   // line is retained for the next call.

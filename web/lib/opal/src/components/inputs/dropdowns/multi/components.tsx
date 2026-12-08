@@ -20,10 +20,6 @@ import {
 import type { MultiSelectFieldProps } from "../types";
 import { useInputDisabled } from "@opal/components/inputs/disabled";
 
-// ---------------------------------------------------------------------------
-// MultiSelectField
-// ---------------------------------------------------------------------------
-
 /**
  * MultiSelectField — the multi-arity implementation behind the family's two
  * public components. Internal to Opal; app code uses `InputMultiSelect`
@@ -91,8 +87,6 @@ function MultiSelectFieldInner(props: MultiSelectFieldProps) {
     getTriggerProps,
   } = useDropdownContext();
 
-  // A button trigger has no input: its combobox element takes the focus
-  // and the keyboard.
   const inputRef = useRef<HTMLInputElement>(null);
   const triggerRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -186,7 +180,6 @@ function MultiSelectFieldInner(props: MultiSelectFieldProps) {
           onSelectOption(real);
         }
       } else if (selectedValues.has(option.value)) {
-        // A free-form tag's own row: toggle it off.
         onRemoveTag(option.value);
       }
       // Stay open for further picks; reset the filter.
@@ -203,7 +196,6 @@ function MultiSelectFieldInner(props: MultiSelectFieldProps) {
     ]
   );
 
-  // The create row: commit the raw text as a free-form tag.
   const handleCreate = useCallback(
     (text: string) => {
       const trimmed = text.trim();

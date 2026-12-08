@@ -4,13 +4,11 @@ import "@testing-library/jest-dom";
 import userEvent from "@testing-library/user-event";
 import { InputSingleComboBox } from "./components";
 
-// Mock createPortal for dropdown rendering
 jest.mock("react-dom", () => ({
   ...jest.requireActual("react-dom"),
   createPortal: (node: React.ReactNode) => node,
 }));
 
-// Mock scrollIntoView which is not available in jsdom
 Element.prototype.scrollIntoView = jest.fn();
 
 const mockOptions = [
@@ -223,7 +221,6 @@ describe("InputSingleComboBox", () => {
       await user.keyboard("{ArrowDown}");
       await user.keyboard("{ArrowUp}");
 
-      // Highlight should have moved
       expect(screen.getByRole("listbox")).toBeInTheDocument();
     });
 
@@ -263,9 +260,6 @@ describe("InputSingleComboBox", () => {
 
       await user.type(input, "app");
 
-      // In open mode, searching shows:
-      // 1) a create option for the current input and
-      // 2) matched options.
       const options = screen.getAllByRole("option");
       expect(options.length).toBe(2);
       expect(screen.getByLabelText('Create "app"')).toBeInTheDocument();
@@ -346,7 +340,6 @@ describe("InputSingleComboBox", () => {
           options={mockOptions}
         />
       );
-      // Should show "Apple" (label) not "apple" (value)
       expect(screen.getByDisplayValue("Apple")).toBeInTheDocument();
     });
 
@@ -435,7 +428,6 @@ describe("InputSingleComboBox", () => {
 
       await user.type(input, "newvalue");
 
-      // Should show the create option with the typed value
       expect(screen.getByText("newvalue")).toBeInTheDocument();
     });
   });
@@ -450,7 +442,6 @@ describe("InputSingleComboBox", () => {
           isError
         />
       );
-      // The input should have error styling applied
       expect(container.querySelector("input")).toBeInTheDocument();
     });
 
@@ -464,7 +455,6 @@ describe("InputSingleComboBox", () => {
           isError={false}
         />
       );
-      // Internal validation error should not show when isError is explicitly false
       expect(
         screen.queryByText("Please select a valid option from the list")
       ).not.toBeInTheDocument();
@@ -566,7 +556,6 @@ describe("InputSingleComboBox", () => {
       await user.type(input, "app");
       expect(handleValueChange).not.toHaveBeenCalled();
 
-      // Get the Apple option by role and click it
       const options = screen.getAllByRole("option");
       const appleOption = options.find(
         (opt: HTMLElement) => opt.textContent === "Apple"

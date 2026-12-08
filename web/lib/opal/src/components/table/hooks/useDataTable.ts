@@ -20,16 +20,8 @@ import {
   type VisibilityState,
 } from "@tanstack/react-table";
 
-// ---------------------------------------------------------------------------
-// Exported types
-// ---------------------------------------------------------------------------
-
 export type OnyxSortDirection = "none" | "ascending" | "descending";
 export type OnyxSelectionState = "none" | "partial" | "all";
-
-// ---------------------------------------------------------------------------
-// Exported utility
-// ---------------------------------------------------------------------------
 
 /**
  * Convert a TanStack sort direction to an Onyx sort direction string.
@@ -45,18 +37,10 @@ export function toOnyxSortDirection(
   return "none";
 }
 
-// ---------------------------------------------------------------------------
-// Global filter value (combines view-mode + text search)
-// ---------------------------------------------------------------------------
-
 interface GlobalFilterValue {
   selectedIds: Set<string> | null;
   searchTerm: string;
 }
-
-// ---------------------------------------------------------------------------
-// Hook options & return types
-// ---------------------------------------------------------------------------
 
 /** Keys managed internally — callers cannot override these via `tableOptions`. */
 type ManagedKeys =
@@ -170,10 +154,6 @@ interface UseDataTableReturn<TData extends RowData> {
   exitViewMode: () => void;
 }
 
-// ---------------------------------------------------------------------------
-// Hook
-// ---------------------------------------------------------------------------
-
 /**
  * Wraps TanStack `useReactTable` with Onyx-specific defaults and derived
  * state so that consumers only need to provide `data` + `columns`.
@@ -209,10 +189,7 @@ export default function useDataTable<TData extends RowData>(
 
   const isServerSide = !!serverSide;
 
-  // ---- internal state -----------------------------------------------------
   const [sorting, setSorting] = useState<SortingState>(initialSorting);
-  // Controlled when `values` is given: TanStack reads the selection from it
-  // and every change goes out through `onSelectionChange`.
   const isControlled = values !== undefined;
   const [ownRowSelection, setOwnRowSelection] = useState<RowSelectionState>({});
   const rowSelection = useMemo<RowSelectionState>(
@@ -255,7 +232,6 @@ export default function useDataTable<TData extends RowData>(
     searchTerm: "",
   });
 
-  // ---- sync pageSize prop to internal state --------------------------------
   useEffect(() => {
     setPagination((prev) => ({
       ...prev,
@@ -274,11 +250,9 @@ export default function useDataTable<TData extends RowData>(
     const wasSearching = !!globalFilter.searchTerm;
 
     if (!wasSearching && term) {
-      // Entering search — save current page, reset to 0
       preSearchPageRef.current = pagination.pageIndex;
       setPagination((p) => ({ ...p, pageIndex: 0 }));
     } else if (wasSearching && !term) {
-      // Clearing search — restore saved page
       setPagination((p) => ({ ...p, pageIndex: preSearchPageRef.current }));
     }
 
@@ -288,9 +262,6 @@ export default function useDataTable<TData extends RowData>(
     // every filter or page change.
   }, [query, isServerSide]);
 
-  // ---- server-side: 3 separate callbacks -----------------------------------
-  // Single ref for the whole serverSide config — prevents effects from
-  // re-firing when the consumer passes an inline object each render.
   const serverSideRef = useRef(serverSide);
   useEffect(() => {
     serverSideRef.current = serverSide;
@@ -315,7 +286,6 @@ export default function useDataTable<TData extends RowData>(
     serverSideRef.current!.onQueryChange(query ?? "");
   }, [query, isServerSide]);
 
-  // ---- TanStack table instance --------------------------------------------
   const serverPageCount = isServerSide
     ? isFinite(pagination.pageSize) && pagination.pageSize > 0
       ? Math.ceil((serverSide!.totalItems || 0) / pagination.pageSize)
@@ -377,14 +347,12 @@ export default function useDataTable<TData extends RowData>(
       _columnId,
       filterValue: GlobalFilterValue
     ) => {
-      // View-mode filter (selected IDs)
       if (
         filterValue.selectedIds != null &&
         !filterValue.selectedIds.has(row.id)
       ) {
         return false;
       }
-      // Text search filter
       if (filterValue.searchTerm) {
         const term = filterValue.searchTerm.toLowerCase();
         return row.getAllCells().some((cell) => {
@@ -399,7 +367,6 @@ export default function useDataTable<TData extends RowData>(
 
   const table = useReactTable(tableOpts);
 
-  // ---- derived values -----------------------------------------------------
   const isAllPageRowsSelected = table.getIsAllPageRowsSelected();
   const isSomePageRowsSelected = table.getIsSomePageRowsSelected();
 
@@ -417,8 +384,6 @@ export default function useDataTable<TData extends RowData>(
   const totalPages = Math.max(1, table.getPageCount());
   const currentPage = pagination.pageIndex + 1;
 
-  // Rows can shrink under the current page, for example when a caller
-  // filters `data` by its own search: go back to the last page there is.
   useEffect(() => {
     if (!isServerSide && pagination.pageIndex >= totalPages)
       setPagination((p) => ({ ...p, pageIndex: totalPages - 1 }));
@@ -441,7 +406,6 @@ export default function useDataTable<TData extends RowData>(
     if (globalFilter.selectedIds == null) return;
 
     const currentIds = new Set(Object.keys(rowSelection));
-    // Remove any ID from the filter that is no longer selected
     let changed = false;
     const next = new Set<string>();
     globalFilter.selectedIds.forEach((id) => {
@@ -454,7 +418,6 @@ export default function useDataTable<TData extends RowData>(
     if (changed) {
       setGlobalFilter((prev) => ({ ...prev, selectedIds: next }));
     }
-    // selection changes while in view mode
   }, [rowSelection, isServerSide]);
 
   // ---- selection change callback (uncontrolled only) ------------------------
@@ -470,7 +433,6 @@ export default function useDataTable<TData extends RowData>(
     onSelectionChangeRef.current?.(new Set(selectedRowIds));
   }, [selectedRowIds, isControlled]);
 
-  // ---- actions ------------------------------------------------------------
   const setPage = (page: number) => {
     const clamped = Math.max(1, Math.min(page, totalPages));
     setPagination((prev) => ({ ...prev, pageIndex: clamped - 1 }));
@@ -494,7 +456,6 @@ export default function useDataTable<TData extends RowData>(
 
   const isAllRowsSelected = table.getIsAllRowsSelected();
 
-  // ---- view mode (filter to selected rows) --------------------------------
   const isViewingSelected = globalFilter.selectedIds != null;
 
   const enterViewMode = () => {

@@ -4,10 +4,6 @@ import { Tooltip, type TooltipSide } from "@opal/components/tooltip/components";
 import SvgExternalLink from "@opal/icons/external-link";
 import { useAncestorDims } from "@opal/core/disabled/context";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 interface LinkButtonProps {
   /** Visible label. Always rendered as underlined link text. */
   children: string;
@@ -37,10 +33,6 @@ interface LinkButtonProps {
   /** Which side the tooltip appears on. @default "top" */
   tooltipSide?: TooltipSide;
 }
-
-// ---------------------------------------------------------------------------
-// LinkButton
-// ---------------------------------------------------------------------------
 
 /**
  * A bare, anchor-styled link with an optional trailing external-link glyph.

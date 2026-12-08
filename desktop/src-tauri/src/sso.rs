@@ -72,7 +72,6 @@ fn show_login(app: &AppHandle) {
 async fn finish(app: &AppHandle, server: &str, token: &str, epoch: u64) {
     // Stale if a sign-out, server change or password sign-in came first.
     match app.state::<AppState>().commit_sign_in(server, token, epoch) {
-        // The other SSO flow, if the user started both, has nothing to finish.
         Ok(true) => {
             log::info!("signed in with SSO");
             cancel(app);
@@ -101,7 +100,6 @@ pub fn open(app: &AppHandle, server: &str) -> Result<(), String> {
     let login = server_url.join("/auth/login").map_err(|e| e.to_string())?;
     let origin = server_url.origin().ascii_serialization();
     let nav_app = app.clone();
-    // The identity provider can be any HTTPS site, as in an OAuth popup.
     let mut builder = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::External(login))
         .title(window_title(std::env::consts::OS))
         .inner_size(520.0, 720.0)
@@ -122,8 +120,6 @@ pub fn open(app: &AppHandle, server: &str) -> Result<(), String> {
         .build()
         .map_err(|e| e.to_string())?;
     let _ = window.set_focus();
-    // One sign-in window at a time: the login window comes back when the user
-    // closes this one or the sign-in fails.
     #[cfg(not(target_os = "macos"))]
     {
         if let Some(login) = app.get_webview_window(windows::LOGIN) {
@@ -144,8 +140,6 @@ pub fn open(app: &AppHandle, server: &str) -> Result<(), String> {
         loop {
             tokio::time::sleep(Duration::from_millis(700)).await;
             let state = app.state::<AppState>();
-            // Cancelled: `cancel` closed this worker's window, and a window
-            // under the same label now belongs to a newer attempt.
             if state.epoch() != epoch {
                 return;
             }

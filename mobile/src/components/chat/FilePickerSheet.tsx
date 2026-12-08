@@ -21,7 +21,6 @@ interface FilePickerSheetProps {
   onClose: () => void;
   onUploadDocuments: () => void;
   onUploadPhotos: () => void;
-  // Recent library files not already linked to this project.
   recentFiles: ProjectFile[];
   onPickRecent: (fileId: string) => void;
   isLoadingRecent: boolean;

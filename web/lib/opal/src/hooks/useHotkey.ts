@@ -25,7 +25,6 @@ interface ParsedHotkey {
 
 function parseHotkey(hotkey: string): ParsedHotkey {
   const parts = hotkey.split("+");
-  // A bare or trailing "+" is the plus key itself.
   const key =
     hotkey === "+" || hotkey.endsWith("++") ? "+" : (parts.pop() ?? "");
   const modifiers = new Set(parts.map((part) => part.toLowerCase()));
@@ -44,8 +43,6 @@ function isMac(): boolean {
 }
 
 function eventKey(event: KeyboardEvent): string {
-  // Option can change the character. Use the physical digit for
-  // Ctrl+Option and physical letters and digits for Cmd+Option.
   if (event.metaKey && event.altKey) {
     const physical = /^(?:Digit|Key)(.)$/.exec(event.code)?.[1];
     if (physical) return physical;

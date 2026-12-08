@@ -31,7 +31,6 @@ test.describe("Unknown session cookie", () => {
       )
       .toBe(false);
 
-    // The login page stays put once the cookie is gone.
     await loginPage.reload();
     await loginPage.expectVisible();
   });

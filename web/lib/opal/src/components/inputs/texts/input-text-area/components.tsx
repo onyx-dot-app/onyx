@@ -1,7 +1,6 @@
 "use client";
 
 import { InputContainer } from "@opal/components/inputs/container";
-// The field reuses InputTypeIn's .opal-input-field base, color, and placeholder rules.
 import "@opal/components/inputs/texts/input-type-in/styles.css";
 import "@opal/components/inputs/texts/input-text-area/styles.css";
 import React from "react";
@@ -11,10 +10,6 @@ import {
   InputTooltip,
   useInputDisabled,
 } from "@opal/components/inputs/disabled";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
 
 interface InputTextAreaProps extends WithoutStyles<
   Omit<
@@ -47,10 +42,6 @@ interface InputTextAreaProps extends WithoutStyles<
 
   ref?: React.Ref<HTMLTextAreaElement>;
 }
-
-// ---------------------------------------------------------------------------
-// InputTextArea
-// ---------------------------------------------------------------------------
 
 /**
  * Multiline text field on the `.opal-input` chrome.
@@ -113,7 +104,6 @@ function InputTextArea({
   return (
     <InputTooltip tooltip={tooltip}>
       <InputContainer className="opal-input-textarea" variant={variant} grows>
-        {/* raw-ok: Opal ships no textarea element, this component IS the library's textarea */}
         <textarea
           ref={mergeRefs(internalRef, ref)}
           dir="auto"

@@ -77,8 +77,6 @@ describe("Button label change", () => {
   let motion: jest.SpyInstance;
   beforeEach(() => {
     jest.useFakeTimers();
-    // jsdom has no layout and the test setup reduces motion. A width that
-    // follows the text and full motion run every step of the change.
     rect = jest
       .spyOn(HTMLElement.prototype, "getBoundingClientRect")
       .mockImplementation(function (this: HTMLElement) {
@@ -110,7 +108,6 @@ describe("Button label change", () => {
     button.click();
     expect(onClick).not.toHaveBeenCalled();
 
-    // The old text has faded out and the width moves to the new text.
     act(() => jest.advanceTimersByTime(300));
     expect(button).toHaveTextContent("Add marketplace");
     expect(button).toHaveAttribute("aria-disabled", "true");

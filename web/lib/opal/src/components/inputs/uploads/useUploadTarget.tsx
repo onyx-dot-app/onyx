@@ -149,8 +149,6 @@ export default function useUploadTarget({
   // label, so each way of opening the picker is tracked.
   function markPickerOpen() {
     pickerOpenRef.current = true;
-    // Where the picker sends no cancel event, focus returning to the page
-    // marks it closed.
     window.addEventListener("focus", () => setTimeout(closePicker), {
       once: true,
     });
@@ -172,7 +170,6 @@ export default function useUploadTarget({
       onChange={(e) => {
         closePicker();
         takeFiles(Array.from(e.target.files ?? []));
-        // Lets the same file be picked again.
         e.target.value = "";
       }}
       aria-hidden

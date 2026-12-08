@@ -255,7 +255,6 @@ export const InputDateRangePicker = memo(function InputDateRangePicker({
                   setIsOpen(false);
                 }}
                 numberOfMonths={1}
-                // The row can disable the input while its calendar is open.
                 disabled={(date) => disabled || date > new Date()}
               />
             </div>

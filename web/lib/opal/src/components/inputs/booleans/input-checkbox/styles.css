@@ -1,20 +1,5 @@
 @reference "#reference.css";
 
-/* ============================================================================
-   InputCheckbox — state x disabled color matrix
-
-   Visual styling is driven by two data attributes on the root element:
-     - `data-state`: "unchecked" | "checked" | "indeterminate"
-     - `data-disabled`: present when disabled
-
-   Layout and sizing are fixed (16x16 with rounded corners). The check/dash
-   icon inherits stroke color from the container.
-   ============================================================================ */
-
-/* ---------------------------------------------------------------------------
-   Base
-   --------------------------------------------------------------------------- */
-
 .opal-checkbox {
   @apply relative inline-flex shrink-0;
 }
@@ -31,10 +16,6 @@
   @apply h-3 w-3 stroke-text-light-05;
 }
 
-/* ---------------------------------------------------------------------------
-   Unchecked
-   --------------------------------------------------------------------------- */
-
 .opal-checkbox-surface[data-state="unchecked"] {
   @apply bg-background-neutral-00 border border-border-02;
 }
@@ -48,10 +29,6 @@
 ) {
   @apply border-border-05;
 }
-
-/* ---------------------------------------------------------------------------
-   Checked / Indeterminate
-   --------------------------------------------------------------------------- */
 
 .opal-checkbox-surface[data-state="checked"],
 .opal-checkbox-surface[data-state="indeterminate"] {
@@ -69,10 +46,6 @@
 ) {
   @apply border-border-05;
 }
-
-/* ---------------------------------------------------------------------------
-   Disabled
-   --------------------------------------------------------------------------- */
 
 .opal-checkbox-surface[data-disabled] {
   @apply cursor-not-allowed;

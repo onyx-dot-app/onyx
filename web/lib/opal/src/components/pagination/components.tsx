@@ -21,10 +21,6 @@ import useFocusOnMount from "@opal/hooks/useFocusOnMount";
 import { useOpalStrings } from "@opal/strings";
 import { AncestorDimsBoundary } from "@opal/core/disabled/context";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 type PaginationSize = "lg" | "md" | "sm";
 
 /**
@@ -104,10 +100,6 @@ type PaginationProps =
   | CountPaginationProps
   | ListPaginationProps;
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
 /**
  * Computes the page numbers to display.
  *
@@ -135,15 +127,10 @@ function getPageNumbers(
 
   // Always 7 slots. First and last are always page 1 and totalPages.
   // That leaves 5 inner slots.
-
-  // Near the start: no start-ellipsis needed
-  // Slots: 1, 2, 3, 4, 5, ..., totalPages
   if (currentPage <= 4) {
     return [1, 2, 3, 4, 5, "end-ellipsis", totalPages];
   }
 
-  // Near the end: no end-ellipsis needed
-  // Slots: 1, ..., tp-4, tp-3, tp-2, tp-1, tp
   if (currentPage >= totalPages - 3) {
     return [
       1,
@@ -156,8 +143,6 @@ function getPageNumbers(
     ];
   }
 
-  // Middle: both ellipses
-  // Slots: 1, ..., cur-1, cur, cur+1, ..., totalPages
   return [
     1,
     "start-ellipsis",
@@ -176,10 +161,6 @@ const PAGE_NUMBER_FONT: Record<PaginationSize, TextFont> = {
   sm: "secondary-body",
 };
 
-// ---------------------------------------------------------------------------
-// GoToPagePopup
-// ---------------------------------------------------------------------------
-
 interface GoToPagePopupProps {
   totalPages: number;
   onSubmit: (page: number) => void;
@@ -192,7 +173,6 @@ function GoToPagePopup({ totalPages, onSubmit, children }: GoToPagePopupProps) {
   const focusOnMount = useFocusOnMount<HTMLInputElement>();
   const strings = useOpalStrings();
 
-  // The host's parser accepts the digits the page numbers are displayed in.
   const page = strings.parseNumber(value);
   const isValid = page !== null && page >= 1 && page <= totalPages;
 
@@ -269,10 +249,6 @@ function GoToPagePopup({ totalPages, onSubmit, children }: GoToPagePopupProps) {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Nav buttons (shared across all variants)
-// ---------------------------------------------------------------------------
-
 interface NavButtonsProps {
   currentPage: number;
   totalPages: number;
@@ -322,10 +298,6 @@ function NavButtons({
   );
 }
 
-// ---------------------------------------------------------------------------
-// PaginationSimple
-// ---------------------------------------------------------------------------
-
 function PaginationSimple({
   currentPage,
   totalPages,
@@ -359,10 +331,6 @@ function PaginationSimple({
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// PaginationCount
-// ---------------------------------------------------------------------------
 
 function PaginationCount({
   pageSize,
@@ -403,7 +371,6 @@ function PaginationCount({
 
   return (
     <div {...props} className="flex items-center gap-1">
-      {/* Summary: range of total [units] */}
       <Text font={summaryFont} color="text-03">
         {units
           ? richNodes(
@@ -412,7 +379,6 @@ function PaginationCount({
           : summary}
       </Text>
 
-      {/* Buttons: < [page] > */}
       <div className="flex items-center gap-3 px-1">
         <NavButtons
           currentPage={currentPage}
@@ -432,10 +398,6 @@ function PaginationCount({
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// PaginationList (default)
-// ---------------------------------------------------------------------------
 
 function PaginationList({
   currentPage,
@@ -457,8 +419,6 @@ function PaginationList({
         onChange={onChange}
         size={size}
       >
-        {/* Page numbers are plain text: the current page is darker, and the
-            others only change colour on hover. */}
         <div className="flex items-center gap-3">
           {pageNumbers.map((page) => {
             if (typeof page === "string") {
@@ -495,10 +455,6 @@ function PaginationList({
     </div>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Pagination (entry point)
-// ---------------------------------------------------------------------------
 
 /**
  * Page navigation component with three variants:

@@ -63,7 +63,6 @@ test.describe("Message feedback thumbs controls", () => {
     await expect(likeButton).toBeVisible({ timeout: 15000 });
     await expect(dislikeButton).toBeVisible();
 
-    // Thumbs up opens the feedback modal with optional feedback
     await likeButton.click();
     const modalTitle = page.getByText("Feedback").first();
     await expect(modalTitle).toBeVisible({ timeout: 5000 });
@@ -85,7 +84,6 @@ test.describe("Message feedback thumbs controls", () => {
 
     await expect(modalTitle).toBeHidden({ timeout: 5000 });
 
-    // Clicking thumbs up again removes the feedback
     await Promise.all([
       page.waitForRequest("**/api/chat/remove-chat-message-feedback?*"),
       likeButton.click(),
@@ -95,7 +93,6 @@ test.describe("Message feedback thumbs controls", () => {
       String(likedRequest?.chat_message_id)
     );
 
-    // Thumbs down opens the feedback modal with mandatory feedback
     await dislikeButton.click();
     await expect(modalTitle).toBeVisible({ timeout: 5000 });
 
@@ -103,13 +100,11 @@ test.describe("Message feedback thumbs controls", () => {
     const submitButtonDislike = page.getByRole("button", { name: "Submit" });
     await expect(submitButtonDislike).toBeDisabled();
 
-    // Enter feedback (mandatory for thumbs down)
     const feedbackInput = page.getByPlaceholder(
       /What did you .* about this response\?/i
     );
     await feedbackInput.fill("Response missed some details.");
 
-    // Submit button should now be enabled
     await expect(submitButtonDislike).toBeEnabled();
 
     await Promise.all([

@@ -12,7 +12,6 @@ const TRACK_WIDTH = 32;
 const TRACK_HEIGHT = 18;
 const THUMB_SIZE = 14;
 const TRACK_PADDING = 2;
-// Inner track width minus the thumb: 32 − 2·2 − 14 = 14.
 const THUMB_TRAVEL = TRACK_WIDTH - TRACK_PADDING * 2 - THUMB_SIZE;
 const DURATION_MS = 150;
 

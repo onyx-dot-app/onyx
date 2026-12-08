@@ -96,13 +96,6 @@ type KeyValueError = {
   value?: string;
 };
 
-/*
- * CSS Grid is used instead of flexbox so that the key column, value column,
- * and remove button stay perfectly aligned across every row — including the
- * header titles. With flex + width restrictions each row is laid out
- * independently, so columns can drift when content (e.g. validation errors)
- * causes one cell to grow. Grid's shared column tracks prevent that.
- */
 const GRID_COLS = {
   equal: "grid-cols-[1fr_1fr_2.25rem]",
   "key-wide": "grid-cols-[3fr_2fr_2.25rem]",
@@ -265,7 +258,6 @@ export default function KeyValueInput({
   const emptyKeyMessage = strings.keyValueEmptyKey;
   const duplicateKeyMessage = strings.keyValueDuplicateKey;
 
-  // Validation logic
   const errors = useMemo((): KeyValueError[] => {
     if (!items || items.length === 0) return [];
 
@@ -308,7 +300,6 @@ export default function KeyValueInput({
     return errors.some((error) => error.key || error.value);
   }, [errors]);
 
-  // Generate error message for external form libraries (Formik, etc.)
   const errorMessage = useMemo(() => {
     if (!hasAnyError) return null;
 
@@ -326,14 +317,12 @@ export default function KeyValueInput({
     return strings.keyValueValidationSummary(errorCount);
   }, [hasAnyError, errors, duplicateKeyMessage, emptyKeyMessage, strings]);
 
-  // Notify parent of validation changes
   const onValidationErrorRef = useRef(onValidationError);
 
   useEffect(() => {
     onValidationErrorRef.current = onValidationError;
   }, [onValidationError]);
 
-  // Notify parent of error state for form library integration
   useEffect(() => {
     onValidationErrorRef.current?.(errorMessage);
   }, [errorMessage]);
@@ -363,12 +352,11 @@ export default function KeyValueInput({
     [items, onChange]
   );
 
-  // Initialize with at least one item for fixed-line mode
   useEffect(() => {
     if (mode === "fixed-line" && (!items || items.length === 0)) {
       onChange([{ key: "", value: "" }]);
     }
-  }, [mode]); // Only run on mode change
+  }, [mode]);
 
   const gridCols = GRID_COLS[layout];
 
@@ -380,16 +368,9 @@ export default function KeyValueInput({
         aria-label={strings.keyValueGroup(keyTitle, valueTitle)}
         {...rest}
       >
-        {/* The fields read `disabled` from here; the row's reason shows once,
-          on the group, not on each field. */}
         <InputRowProvider disabled={disabled} hovered={false}>
           {items && items.length > 0 ? (
             <div className={cn("grid items-start gap-1", gridCols)}>
-              {/*
-            # NOTE (@raunakab)
-            We add this space below the "title"-row to add some breathing room between the titles and the key-value items.
-            Since we're using a `grid` template, the padding below *one* item in a row applies additional height to *all* items in that row.
-          */}
               <div className="pb-1">
                 <Text font="main-ui-action" color="text-05">
                   {keyTitle}

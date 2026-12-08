@@ -1,11 +1,5 @@
 @reference "#reference.css";
 
-/* ── CodePanel ───────────────────────────────────────────────────────────────
-   A bordered panel for code. Each part after the first draws a divider above
-   itself. Code is always LTR. */
-
-/* Always 0.5rem corners: concentric with a run card (0.75rem corners, 0.25rem
-   padding) around a step's body. The children are clipped to them. */
 .opal-code-panel {
   @apply w-full overflow-hidden rounded-08 border-[0.5px] border-border-01;
   @apply bg-background-tint-00;
@@ -16,7 +10,6 @@
   @apply border-t-[0.5px] border-border-01;
 }
 
-/* Title row: the same fill as the gutter. */
 .opal-code-panel-header {
   @apply px-2 py-0.5 bg-background-tint-01;
 }
@@ -25,7 +18,6 @@
   @apply min-w-0 flex-1;
 }
 
-/* ANSI colors for terminal output: the 16 base colors, per theme. */
 .opal-code-panel {
   --opal-ansi-0: #24292f;
   --opal-ansi-1: #cf222e;
@@ -64,11 +56,9 @@
   --opal-ansi-15: #cdd9e5;
 }
 
-/* Lines */
 .opal-code-panel-lines {
   @apply max-h-96 overflow-auto;
 }
-/* Growing lines show in full; only a too-wide line scrolls sideways. */
 .opal-code-panel-lines[data-grow] {
   @apply max-h-none overflow-y-visible;
 }
@@ -81,7 +71,6 @@
   @apply align-baseline;
 }
 
-/* 0.1875rem above and below each line. */
 .opal-code-panel-number,
 .opal-code-panel-marker,
 .opal-code-panel-code {
@@ -118,7 +107,6 @@
   @apply font-secondary-mono text-text-04;
 }
 
-/* Unwrapped lines keep their length; the panel scrolls sideways. */
 .opal-code-panel-lines[data-nowrap] .opal-code-panel-code {
   @apply whitespace-pre wrap-normal;
 }
@@ -128,7 +116,6 @@
   @apply font-secondary-mono text-text-02;
 }
 
-/* Copy button on hover, for lines without a header. */
 .opal-code-panel-copyable {
   @apply relative;
 }
@@ -137,17 +124,14 @@
   @apply absolute top-1 end-1;
 }
 
-/* Two sets of lines, side by side. */
 .opal-code-panel-columns {
   @apply grid max-h-96 grid-cols-2 divide-x divide-border-01 overflow-auto;
 }
 
-/* The columns scroll together, so the lines inside them do not scroll. */
 .opal-code-panel-columns .opal-code-panel-lines {
   @apply max-h-none overflow-visible;
 }
 
-/* Output */
 .opal-code-panel-output {
   @apply max-h-72 overflow-auto px-2 py-1 bg-background-tint-00;
   @apply whitespace-pre-wrap wrap-break-word;
@@ -157,12 +141,10 @@
   @apply bg-status-error-01;
 }
 
-/* Content: anything that is not code or output. */
 .opal-code-panel-content {
   @apply px-2 py-1;
 }
 
-/* Footer */
 .opal-code-panel-footer {
   @apply px-2 py-0.5 bg-background-tint-00;
 }

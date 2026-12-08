@@ -45,8 +45,6 @@ function ManagedNote({ text = "Managed by your organization" }: ManagedNoteProps
   );
 }
 
-// Keys the global shortcut can use, by KeyboardEvent.code. Letters, digits and
-// F-keys are mapped by pattern below.
 const NAMED_KEYS: Record<string, string> = {
   Space: "Space",
   ArrowUp: "Up",
@@ -138,7 +136,6 @@ interface ShortcutRecorderProps {
   onRecord: (accelerator: string) => void;
 }
 
-// Click, then press the new keys.
 function ShortcutRecorder({ value, disabled, onRecord }: ShortcutRecorderProps) {
   const [recording, setRecording] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -236,7 +233,6 @@ function Preferences() {
     if (accelerator === prefs?.hotkey) return;
     await run(async () => {
       await setHotkey(accelerator);
-      // Also refreshes the shortcut notice.
       await reload();
       setSaved(true);
     });

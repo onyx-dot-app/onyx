@@ -221,7 +221,6 @@ describe("AgentTimeline", () => {
     renderTimeline([start, ...search(true)]);
     expect(screen.getByText("Working")).toBeTruthy();
 
-    // A program that yields runs on, but the model acts next.
     renderTimeline([
       start,
       ...search(true),
@@ -276,7 +275,6 @@ describe("AgentTimeline", () => {
     const view = render(expanded(packets));
     const direct = screen.getByText("direct thinking");
 
-    // The new call takes the turn index that the direct step had.
     view.rerender(expanded([...packets, ...call("lookup_refunds", 1)]));
 
     // The same node: React kept the step and its state, such as expanded.

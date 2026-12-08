@@ -221,7 +221,6 @@ test.describe("Connector runs", () => {
     const chartWindows: string[] = [];
     page.on("request", (request) => {
       const url = new URL(request.url());
-      // The run list reads pages of 10. The activity panel reads the same route 20 at a time, with no window.
       if (
         url.pathname.endsWith(`/cc-pair/${MOCK_SYNC_CC_PAIR_ID}/runs`) &&
         url.searchParams.get("page_size") === "10"
@@ -238,7 +237,6 @@ test.describe("Connector runs", () => {
     await detail.goto(MOCK_SYNC_CC_PAIR_ID, "indexing");
     await detail.expectRunsVisible();
 
-    // Both cards open on the last 24 hours.
     await expect(detail.timeWindowPicker).toHaveText("Last 24 hours");
     await expect(detail.runsTimeFilter).toContainText("Last 24 hours");
     await expect.poll(() => chartWindows.at(-1)).toBe("24h");
@@ -246,7 +244,6 @@ test.describe("Connector runs", () => {
     await expect.poll(lastSince).toBeTruthy();
     const daySince = lastSince();
 
-    // The run list's filter moves the chart.
     await detail.pickTimeWindow(detail.runsTimeFilter, "Last 7 days");
     await expect(detail.timeWindowPicker).toHaveText("Last 7 days");
     await expect.poll(() => chartWindows.at(-1)).toBe("7d");

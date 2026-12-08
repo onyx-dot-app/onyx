@@ -27,7 +27,6 @@ function getScrollContainer(page: Page) {
 }
 
 test.describe("Chat Scroll Behavior", () => {
-  // Configure this suite to run serially to resepect auto-scroll settings
   test.describe.configure({ mode: "serial" });
 
   test.beforeEach(async ({ page }) => {
@@ -35,7 +34,6 @@ test.describe("Chat Scroll Behavior", () => {
     await loginAsRandomUser(page);
     await page.goto("/app");
     await Promise.all([
-      // Wait for sidebar navigation to be visible to indicate page is loaded
       page.getByTestId("AppSidebar/new-session").waitFor(),
       page.getByText("Projects").first().waitFor(),
     ]);
@@ -45,34 +43,27 @@ test.describe("Chat Scroll Behavior", () => {
   test.skip("Opening existing conversation positions correctly", async ({
     page,
   }) => {
-    // Turn off auto-scroll
     await setAutoScroll(page, false);
 
-    // Create a conversation with multiple messages
     await sendMessage(
       page,
       "Message 1: Creating some content to enable scrolling"
     );
     await sendMessage(page, "Message 2: More content for the scroll test");
 
-    // Reload page to simulate opening an existing conversation
     await page.reload();
     await Promise.all([
-      // Wait for sidebar navigation to be visible to indicate page is loaded
       page.getByTestId("AppSidebar/new-session").waitFor(),
       page.getByText("Projects").first().waitFor(),
     ]);
 
-    // Wait for scroll positioning to complete (content becomes visible)
     await page
       .locator('[data-scroll-ready="true"]')
       .waitFor({ timeout: 30000 });
 
-    // Wait for the user messages to be visible
     const lastUserMessage = page.locator("#onyx-human-message").last();
     await lastUserMessage.waitFor({ state: "visible", timeout: 30000 });
 
-    // Verify the last user message is positioned near the top of the viewport
     const isPositionedCorrectly = await lastUserMessage.evaluate(
       (el: HTMLElement) => {
         const scrollContainer = el.closest(".overflow-y-auto");
@@ -81,7 +72,6 @@ test.describe("Chat Scroll Behavior", () => {
         const containerRect = scrollContainer.getBoundingClientRect();
         const elementRect = el.getBoundingClientRect();
 
-        // Check if element is near the top of the container (within 100px)
         return elementRect.top - containerRect.top < 100;
       }
     );
@@ -93,10 +83,8 @@ test.describe("Chat Scroll Behavior", () => {
     // Ensure auto-scroll is ON (default)
     await setAutoScroll(page, true);
 
-    // Send a message
     await sendMessage(page, "Hello, this is a test message");
 
-    // Send another message to create some content
     await sendMessage(page, "Another message to test scrolling behavior");
 
     // The scroll container should settle at the bottom. Poll because the
@@ -144,14 +132,11 @@ test.describe("Turn anchoring - Fresh Chat Effect", () => {
       "This is the first message to establish conversation history"
     );
 
-    // Send a follow-up message - this should trigger the fresh chat effect
     await sendMessage(
       page,
       "This follow-up message should appear near the top of the viewport"
     );
 
-    // The follow-up sits near the top of the container: below its top edge
-    // (above it is not near the top), within ~150px for padding.
     const chat = new ChatPage(page);
     await expect
       .poll(async () => nearTop(await chat.latestHumanMessageOffset()), {
@@ -191,14 +176,11 @@ test.describe("Turn anchoring - Fresh Chat Effect", () => {
   test("User can scroll up to see previous messages after fresh chat effect", async ({
     page,
   }) => {
-    // Create conversation history
     await sendMessage(page, "First message in the conversation");
     await sendMessage(page, "Second message in the conversation");
 
-    // Send a follow-up (triggers fresh chat effect)
     await sendMessage(page, "Third message - should be at top");
 
-    // Now scroll up to verify previous messages are accessible
     const scrollContainer = getScrollContainer(page);
     await scrollContainer.evaluate((el: HTMLElement) => {
       // The chat treats an upward scroll as the user's only after input.
@@ -206,7 +188,6 @@ test.describe("Turn anchoring - Fresh Chat Effect", () => {
       el.scrollTo({ top: 0, behavior: "instant" });
     });
 
-    // Wait for scroll to complete
     await expect
       .poll(() => scrollContainer.evaluate((el: HTMLElement) => el.scrollTop), {
         timeout: 5000,
@@ -224,7 +205,6 @@ test.describe("Turn anchoring - Fresh Chat Effect", () => {
   test("Scroll container remains at bottom after AI response completes", async ({
     page,
   }) => {
-    // Send a message
     await sendMessage(page, "Please respond with a short message");
 
     // After AI response completes, verify we settle at the bottom (poll: the

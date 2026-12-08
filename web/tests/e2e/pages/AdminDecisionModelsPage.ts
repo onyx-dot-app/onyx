@@ -33,7 +33,6 @@ export class AdminDecisionModelsPage {
     await expect(this.modal.getByLabel("API Key")).toBeVisible();
     await expect(this.modal.getByLabel("API Secret")).toBeVisible();
     await expect(this.modelCheckbox("Zoom Decisions")).toBeVisible();
-    // Zoom Scribe is set up from the Voice group.
     await expect(this.modelCheckbox("Zoom Scribe Live")).toHaveCount(0);
   }
 

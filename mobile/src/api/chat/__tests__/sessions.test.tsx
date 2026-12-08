@@ -12,7 +12,6 @@ import {
   type ChatSessionSummary,
 } from "@/api/chat/sessions";
 
-// `jest.mock` is hoisted above the imports by babel-jest.
 jest.mock("@/api/client");
 jest.mock("@/state/session", () => ({
   useSession: (selector: (s: { serverUrl: string | null }) => unknown) =>

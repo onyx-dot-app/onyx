@@ -144,7 +144,6 @@ export function clickOnKeyDown(
     // this one. Only act when the container itself holds focus.
     if (event.target !== event.currentTarget) return;
     if (event.key !== "Enter" && event.key !== " ") return;
-    // A held key repeats, but a real <button> fires one click per press.
     if (event.repeat) return;
     event.preventDefault();
     onClick();
@@ -189,7 +188,6 @@ export function prefersReducedMotion(): boolean {
   return (
     document.documentElement.dataset.motion === "reduced" ||
     (typeof window.matchMedia === "function" &&
-      // A stubbed `matchMedia` (e.g. in tests) can return nothing.
       window.matchMedia("(prefers-reduced-motion: reduce)")?.matches === true)
   );
 }
@@ -260,8 +258,6 @@ export function smoothScrollToCenter(
     options
   );
 }
-
-// Seeded randomness, for a component that picks its own variation.
 
 export type NonEmpty<T> = readonly [T, ...T[]];
 

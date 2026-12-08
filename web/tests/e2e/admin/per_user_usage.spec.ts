@@ -12,7 +12,6 @@ test.use({ storageState: "admin_auth.json" });
 
 test.describe("admin per-user usage table", () => {
   test("usage shows per user", async ({ page }) => {
-    // 1) Accrue usage by sending a chat as the admin.
     const chat = new ChatPage(page);
     await chat.goto();
     await chat.inputBar.fill("hello there");

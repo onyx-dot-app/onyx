@@ -5,10 +5,6 @@ import "@opal/components/cards/fold/styles.css";
 import { Fold } from "@opal/components/fold/components";
 import type { BorderVariants, StatusColor } from "@opal/types";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 /**
  * How tall the fold's body may grow, on Tailwind's spacing scale: `N` is
  * `N / 4` rem, so `80` is `20rem`. `"full"` sets no cap at all.
@@ -45,10 +41,6 @@ interface CardFoldProps {
 
   children?: React.ReactNode;
 }
-
-// ---------------------------------------------------------------------------
-// CardFold
-// ---------------------------------------------------------------------------
 
 /**
  * The animating body of an expandable card, shared by `Card` and
@@ -107,9 +99,5 @@ function CardFold({
     </Fold>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Exports
-// ---------------------------------------------------------------------------
 
 export { CardFold, type CardFoldProps, type CardFoldHeight };

@@ -102,7 +102,6 @@ describe("transformers", () => {
         ...p,
         placement: at(p.placement.turn_index, tab),
       }));
-    // Steps of a stream, grouped as the message processor groups them.
     const stepsOf = (packets: Packet[]) =>
       transformPacketGroups(
         processPackets(createInitialState(0), packets).toolGroups,
@@ -176,18 +175,15 @@ describe("transformers", () => {
       expect(working(observation(0, 1, search(0, 0, false)))).toBe(false);
       expect(working(observation(0, 1, search(0, 0, true)))).toBe(true);
       expect(working(observation(0, 1, [], "completed"))).toBe(false);
-      // A program that yields runs on, but the model acts next.
       expect(working(observation(0, 1, search(0, 0, true), "running"))).toBe(
         false,
       );
-      // A call carried from an earlier observation is still running.
       expect(
         working([
           ...observation(0, 1, search(0, 0, false), "running"),
           ...observation(1, 1, []),
         ]),
       ).toBe(false);
-      // The model is still writing the program.
       expect(
         working([
           {

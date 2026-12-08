@@ -1,20 +1,5 @@
 @reference "#reference.css";
 
-/* ===========================================================================
-   Content — Shared color properties
-
-   Three registered CSS custom properties drive every Content color. Nothing
-   inside a layout hardcodes one: a caller overriding the variables on the
-   wrapper reaches the title, the icon and the secondary text alike.
-   The `data-content-color` attribute on the Content dispatcher's wrapper div
-   selects the color mode. Since the properties use `inherits: true`, all
-   descendant layout elements pick up the values automatically.
-
-   @property registration enables hardware-accelerated color interpolation
-   on the parent — children just read the variable with no independent
-   transitions, guaranteeing perfect sync with Interactive's transitions.
-   =========================================================================== */
-
 @property --content-foreground {
   syntax: "<color>";
   inherits: true;
@@ -27,37 +12,18 @@
   initial-value: transparent;
 }
 
-/* Description and suffix — the muted text beside and below the title. */
 @property --content-foreground-secondary {
   syntax: "<color>";
   inherits: true;
   initial-value: transparent;
 }
 
-/* `titleColor` sets --content-title-color inline on the wrapper. It stays
-   unregistered on purpose: only an unregistered variable honours the var()
-   fallback each colour mode gives the title, and the disabled rule below
-   assigns --content-foreground directly, so it still outranks the override. */
-
-/* ---------------------------------------------------------------------------
-   Color modes — driven by `data-content-color` on the dispatcher wrapper
-   --------------------------------------------------------------------------- */
-
-/* Set once rather than per mode: the secondary text is `text-03` in all of
-   them. A mode that needs its own can still override below. */
 [data-content-color] {
   --content-foreground-secondary: var(--text-03);
-  /* Custom properties inherit, so a nested Content would take an outer
-     titleColor. Reset at every boundary; an override set inline on this
-     element still wins over this rule. */
   --content-title-color: initial;
 }
 
-/* A status colour (`CONTENT_STATUS_COLORS`, set inline as
-   --content-status-color) tints the title and the icon; `titleColor`
-   overrides the title only. */
 [data-content-color]:not([data-content-color="interactive"]) {
-  /* text-04 when no status colour is set, so nothing renders transparent. */
   --content-foreground: var(
     --content-title-color,
     var(--content-status-color, var(--text-04))
@@ -66,8 +32,6 @@
   color: var(--content-foreground);
 }
 
-/* The neutral default has no tone of its own, so its icon follows the
-   title: `titleColor="text-03"` mutes both. */
 [data-content-color="default"] {
   --content-foreground-icon: var(
     --content-title-color,
@@ -75,11 +39,6 @@
   );
 }
 
-/* Interactive is default plus the interactivity: outside an Interactive
-   surface it renders exactly as default. Inside one it hands the icon and
-   text to the interactive foregrounds, so hover, selected and disabled
-   reach them; the registered interactive variables never fall back on
-   their own, which is why the bare case is spelled out. */
 [data-content-color="interactive"] {
   --content-foreground: var(--content-title-color, var(--text-04));
   --content-foreground-icon: var(--text-04);
@@ -91,9 +50,6 @@
   --content-foreground-icon: var(--interactive-foreground-icon);
 }
 
-/* A title override on an interactive Content holds at rest only: any
-   hover, press, focus, selection or disabled state on the surface drops
-   back to the inherited interactive foreground. */
 .interactive:not(:hover):not(:active):not(:focus-visible):not(
     [data-interaction="hover"]
   ):not([data-interaction="active"]):not(
@@ -103,17 +59,6 @@
   color: var(--content-title-color, inherit);
 }
 
-/* Disabled is a state, so it outranks whatever the content normally looks
-   like.
-
-   An interactive surface dims through the interactive colour variables rather
-   than the blanket `opacity-50` that `core/disabled` gives everything else, so
-   a `Content` inside one has to follow those variables. Only the `interactive`
-   mode does on its own — every other mode pins `color` and stops inheriting,
-   which is what left a disabled row still showing its resting colour.
-
-   Keyed off `.interactive[data-disabled]` rather than any one component, so it
-   holds for everything that puts a `Content` inside an interactive surface. */
 .interactive[data-disabled] [data-content-color] {
   --content-foreground: var(--interactive-foreground);
   --content-foreground-icon: var(--interactive-foreground-icon);
@@ -121,20 +66,7 @@
   color: var(--content-foreground);
 }
 
-/* ===========================================================================
-   Content — layout
-
-   Root (0.25rem gap inline, none stacked or for `secondary-*` and
-   `figure-*` titles) > icon row, then the
-   text (no gap)
-   > title row, then description. Every size derives from the title font:
-   an icon box is `1lh` of it, with 2px padding, so the glyph is the line
-   height less 4px.
-   =========================================================================== */
-
 .opal-content {
-  /* items-start: the icon box is one title line tall, so a wrapped title
-     keeps its icon on the first line. */
   @apply flex items-start;
   gap: 0.25rem;
 }
@@ -143,27 +75,20 @@
   @apply flex-row;
 }
 
-/* `secondary-*` and `figure-*` titles put the icon flush against the text. */
 .opal-content[data-flush] {
   gap: 0;
 }
 
-/* Stacked, the icon row sits directly on the title, with no gap. */
 .opal-content[data-orientation="stacked"] {
   @apply flex-col;
   gap: 0;
 }
-
-/* ---------------------------------------------------------------------------
-   Icons
-   --------------------------------------------------------------------------- */
 
 .opal-content-icon-row {
   @apply flex flex-row items-center shrink-0;
   gap: 0.25rem;
 }
 
-/* The box carries the title font only for its `1lh`. */
 .opal-content-icon {
   @apply flex shrink-0 items-center justify-center;
   box-sizing: border-box;
@@ -172,12 +97,10 @@
   padding: 0.125rem;
 }
 
-/* `figure-*` lines are small: 1px padding keeps the glyph readable. */
 .opal-content-icon[data-figure] {
   padding: 1px;
 }
 
-/* `enlargedIcon`: the same box, no padding, so the glyph is the full line. */
 .opal-content-icon[data-enlarged] {
   padding: 0;
 }
@@ -188,11 +111,6 @@
   color: var(--content-foreground-icon);
 }
 
-/* The connector between two marks: a smaller glyph, in the secondary
-   foreground. */
-/* moreIcon1, the connector between two marks: a box 12px smaller than the
-   icon box (`1lh` of the title font), with 2px padding, in the secondary
-   foreground. */
 .opal-content-more-icon {
   @apply flex shrink-0 items-center justify-center;
   box-sizing: border-box;
@@ -205,9 +123,6 @@
   color: var(--content-foreground-secondary);
 }
 
-/* The aux icon is a status mark, not a second icon: a fixed 16px box with
-   2px padding (a 12px glyph) at every title size, centred on the title
-   line by the row. */
 .opal-content-aux-icon {
   @apply flex shrink-0 items-center justify-center;
   box-sizing: border-box;
@@ -221,10 +136,6 @@
   height: 100%;
 }
 
-/* ---------------------------------------------------------------------------
-   Text — the title row, then the description, with no gap
-   --------------------------------------------------------------------------- */
-
 .opal-content-text {
   @apply flex flex-col min-w-0 flex-1;
 }
@@ -234,13 +145,9 @@
 }
 
 .opal-content-title-row {
-  /* min-w-0: the row's automatic minimum width would push a clamped title
-     past the edge, clipping its ellipsis. gap-0: each Text's own 2px inline
-     padding spaces the row. */
   @apply flex items-center min-w-0 gap-0;
 }
 
-/* A title with no spaces, such as a long name, breaks to fit its row. */
 .opal-content-title-row > [data-opal-content-title] {
   min-width: 0;
   overflow-wrap: anywhere;
@@ -255,7 +162,6 @@
   @apply text-start w-full;
 }
 
-/* Stays one line beside the title, edited or not. */
 .opal-content-suffix {
   @apply shrink-0 whitespace-nowrap;
 }
@@ -263,11 +169,6 @@
 .opal-content-badge {
   @apply ms-1 flex shrink-0 gap-1;
 }
-
-/* ---------------------------------------------------------------------------
-   Editing — the edited title sizes to its text (the hidden mirror), and the
-   outline marks only it
-   --------------------------------------------------------------------------- */
 
 .opal-content-input-sizer {
   @apply rounded-04;
@@ -305,8 +206,6 @@
   @apply opacity-0 no-hover:opacity-100;
 }
 
-/* Hover, or keyboard focus on the pencil, reveals it. Inside a
-   `Hoverable.Root`, hovering anywhere in the root does too. */
 .opal-content:hover .opal-content-edit-button[data-show="hover"],
 [data-hover-group]:hover .opal-content-edit-button[data-show="hover"],
 .opal-content-edit-button[data-show="hover"]:focus-within {

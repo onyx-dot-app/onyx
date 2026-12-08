@@ -174,10 +174,6 @@ const Popover = Object.assign(PopoverRoot, {
   Menu: PopoverMenu,
 });
 
-// ============================================================================
-// Common Layouts
-// ============================================================================
-
 function SeparatorHelper() {
   return <Divider paddingPerpendicular={0} />;
 }
@@ -222,7 +218,6 @@ interface PopoverMenuProps {
   footer?: React.ReactNode;
   gap?: Spacing;
 
-  // Ref for the scrollable container (useful for programmatic scrolling)
   scrollContainerRef?: React.RefObject<HTMLDivElement | null>;
 }
 function PopoverMenu({
@@ -257,7 +252,6 @@ function PopoverMenu({
             {child === undefined ? (
               <></>
             ) : child === null ? (
-              // Render `null`s as divider lines
               <SeparatorHelper />
             ) : (
               child

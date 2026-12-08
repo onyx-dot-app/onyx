@@ -1,7 +1,6 @@
 "use client";
 
 import "@opal/components/inputs/shared.css";
-// The inner field reuses InputTypeIn's .opal-input-field styling.
 import "@opal/components/inputs/texts/input-type-in/styles.css";
 import "@opal/components/inputs/texts/input-type-in-tag/styles.css";
 import { useCallback, useEffect, useRef } from "react";
@@ -17,10 +16,6 @@ import {
   InputTooltip,
   useInputDisabled,
 } from "@opal/components/inputs/disabled";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
 
 interface TagItem {
   id: string;
@@ -135,10 +130,6 @@ interface TagFieldProps extends TagFieldBaseProps {
   triggerRef?: React.RefObject<HTMLDivElement | null>;
 }
 
-// ---------------------------------------------------------------------------
-// TagField
-// ---------------------------------------------------------------------------
-
 /**
  * The chips-in-input chrome (Figma `Input/Tags`) that `InputTypeInTag` and
  * `InputMultiSelect` share: `Tag`s inline with a text input on the
@@ -234,8 +225,6 @@ function TagField({
     removeButtons().at(-1)?.focus();
   }
 
-  // The button trigger has no text: Backspace or ArrowLeft arms the last
-  // chip directly.
   function handleTriggerKeyDown(event: React.KeyboardEvent<HTMLElement>) {
     onInputKeyDown?.(event);
     if (event.defaultPrevented) return;
@@ -264,7 +253,6 @@ function TagField({
       return;
     }
     if (value === "") armLastTag(event);
-    // ArrowLeft with the caret at the start walks back onto the chips.
     if (
       event.key === "ArrowLeft" &&
       tags.length > 0 &&
@@ -332,7 +320,6 @@ function TagField({
         data-read-only={readOnly || undefined}
         onKeyDown={handleRootKeyDown}
         onClick={focusField}
-        // Anywhere on the field but its buttons (a tag's ×, the clear button).
         onDoubleClick={(event) => {
           if (disabled || !onInputDoubleClick) return;
           if ((event.target as Element).closest("button")) return;
@@ -392,11 +379,9 @@ function TagField({
                 )}
               </div>
             ) : (
-              /* raw-ok: nesting InputTypeIn double-pads the composite chrome, so the inner field reuses InputTypeIn's .opal-input-field styling directly */
               <input
                 ref={inputRef}
                 type="text"
-                // dir="auto": typed text decides the direction, as in InputTypeIn.
                 dir="auto"
                 className="opal-input-field opal-input-type-in-tag-field"
                 disabled={disabled}
@@ -413,8 +398,6 @@ function TagField({
           </div>
         </InputTitleLine>
         {children}
-        {/* The clear action is the field's last control, but for a
-      trailingAction. */}
         {onClear !== undefined && !disabled && (
           <Button
             prominence="tertiary"

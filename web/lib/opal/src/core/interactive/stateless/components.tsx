@@ -12,10 +12,6 @@ import type {
 } from "@onyx-ai/shared/contracts";
 import { useAncestorDims } from "@opal/core/disabled/context";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
-
 // `variant`/`prominence`/`disabled` come from the shared InteractiveContract. Opal
 // re-exports the unions under its `InteractiveStateless*` names so web code imports
 // the Interactive family from `@opal/core`, not `@onyx-ai/shared`. `interaction`
@@ -85,10 +81,6 @@ interface InteractiveStatelessProps
    */
   download?: string | true;
 }
-
-// ---------------------------------------------------------------------------
-// InteractiveStateless
-// ---------------------------------------------------------------------------
 
 /**
  * Stateless interactive surface primitive.
