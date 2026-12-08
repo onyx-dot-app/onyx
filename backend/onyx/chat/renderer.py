@@ -1471,6 +1471,10 @@ class CodeModeRenderer(ToolRenderer):
             return child.update(details.details, details.content) if child else []
         if isinstance(details, CodeModeCallFinished):
             return self._complete_child(details.call)
+        if isinstance(details, ToolAutoApproval):
+            # A program's call that the Auto Approve Model approved shows on
+            # the program's card, as its approval requests do.
+            return super()._detail_packets(details, content)
         return []
 
     def _child(self, call: CodeModeCall) -> ToolRenderer:
