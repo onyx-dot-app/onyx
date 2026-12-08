@@ -13,7 +13,7 @@ import type { IconFunctionComponent, RichStr } from "@opal/types";
 
 /** The table of the admin Skills, Integrations and Plugins pages: rows
  * resting on the page with dividers, ten to a page, and the search bar above
- * them with the selected count at its start. */
+ * them with the selected count after the search. */
 export default function AdminTable<TData>(props: SearchableTableProps<TData>) {
   const bulkCopy = useTranslations("skills.bulk");
   const selected = props.values?.size ?? 0;

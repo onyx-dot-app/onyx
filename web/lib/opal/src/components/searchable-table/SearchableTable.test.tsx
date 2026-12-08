@@ -35,7 +35,7 @@ test("renders the bar slots above the rows and reports each typed search", async
   expect(onChange).toHaveBeenLastCalledWith("b");
 });
 
-test("the search fills the bar between the summary and the filters", () => {
+test("the search starts the bar and fills it, before the summary and the filters", () => {
   render(
     <SearchableTable
       items={ROWS}
@@ -52,8 +52,9 @@ test("the search fills the bar between the summary and the filters", () => {
     Boolean(
       first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING
     );
-  expect(follows(screen.getByText("2 selected"), search)).toBe(true);
-  expect(follows(search, screen.getByRole("button", { name: "Filter" }))).toBe(
+  const summary = screen.getByText("2 selected");
+  expect(follows(search, summary)).toBe(true);
+  expect(follows(summary, screen.getByRole("button", { name: "Filter" }))).toBe(
     true
   );
   expect(search.closest('[style*="flex-grow: 1"]')).not.toBeNull();
