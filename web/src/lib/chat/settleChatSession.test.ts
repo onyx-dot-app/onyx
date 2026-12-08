@@ -140,6 +140,7 @@ function savedMessage(
     is_agentic: null,
     preferred_response_id: null,
     model_display_name: null,
+    is_multi_model_response: false,
     error: null,
   };
 }
@@ -1387,11 +1388,16 @@ describe("with a scripted fetch", () => {
   test("refresh replays a running multi-model turn into each answer", async () => {
     const raw = [
       savedMessage(1, "user", "Question"),
-      { ...savedMessage(2, "assistant", ""), model_display_name: "First" },
+      {
+        ...savedMessage(2, "assistant", ""),
+        model_display_name: "First",
+        is_multi_model_response: true,
+      },
       {
         ...savedMessage(3, "assistant", ""),
         parent_message: 1,
         model_display_name: "Second",
+        is_multi_model_response: true,
       },
     ];
     // The stream ID is not a message ID; the answers come from its rows.

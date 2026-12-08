@@ -10,7 +10,6 @@ import {
 import { FullChatState } from "@/lib/timeline/chat/message/messageComponents/types";
 import { Message } from "@/app/app/types";
 import { LlmManager } from "@/lib/hooks";
-import { RegenerationFactory } from "@/lib/timeline/chat/message/messageComponents/AgentMessage";
 import MultiModelPanel from "@/lib/timeline/chat/message/MultiModelPanel";
 import { MultiModelResponse } from "@/lib/timeline/chat/message/types";
 import { setPreferredResponse } from "@/app/app/services/lib";
@@ -28,7 +27,6 @@ export interface MultiModelResponseViewProps {
   responses: MultiModelResponse[];
   chatState: FullChatState;
   llmManager: LlmManager | null;
-  onRegenerate?: RegenerationFactory;
   parentMessage?: Message | null;
   otherMessagesCanSwitchTo?: number[];
   onMessageSelection?: (nodeId: number) => void;
@@ -91,7 +89,6 @@ export default function MultiModelResponseView({
   responses,
   chatState,
   llmManager,
-  onRegenerate,
   parentMessage,
   otherMessagesCanSwitchTo,
   onMessageSelection,
@@ -592,7 +589,6 @@ export default function MultiModelResponseView({
       llmManager,
       otherMessagesCanSwitchTo,
       onMessageSelection,
-      onRegenerate,
       parentMessage,
       alwaysShowFooter,
     },

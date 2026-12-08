@@ -84,7 +84,7 @@ _SOURCE_TOKENS = ("redis", "Redis", "eval", "script")
 
 _BASELINE_HEADER = """\
 # Direct uses of Redis in application code, as `<count> <path>` lines.
-# The rule is in backend/AGENTS.md ("Key Rules"): use CacheBackend.
+# Use CacheBackend instead.
 # Do not edit by hand, and do not raise a count. After you move code to
 # CacheBackend, lower the counts with:
 #   python3 backend/lint/check_no_direct_redis.py --write-baseline

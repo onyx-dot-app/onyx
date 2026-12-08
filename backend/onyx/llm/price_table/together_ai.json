@@ -161,7 +161,7 @@
       "family": "minimax-m-flash",
       "limit": {
         "context": 1048576,
-        "output": 512000
+        "output": 524288
       },
       "modalities": {
         "input": [
@@ -627,7 +627,8 @@
     },
     "canopylabs/orpheus-3b-0.1-ft": {
       "mode": "audio_speech",
-      "name": "canopylabs/orpheus-3b-0.1-ft"
+      "name": "canopylabs/orpheus-3b-0.1-ft",
+      "status": "deprecated"
     },
     "cartesia/sonic": {
       "mode": "audio_speech",
@@ -1288,6 +1289,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-10-05",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -1326,6 +1328,37 @@
       },
       "mode": "image_generation",
       "name": "stabilityai/stable-diffusion-xl-base-1.0"
+    },
+    "stepfun-ai/Step-5": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.1,
+        "input": 1,
+        "output": 2.7
+      },
+      "family": "step",
+      "limit": {
+        "context": 1048576,
+        "input": 1000000,
+        "output": 65536
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Step 5",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-12-01",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
     },
     "tencent/Hy4": {
       "attachment": true,
@@ -1400,7 +1433,7 @@
       "family": "inkling-small",
       "limit": {
         "context": 1048576,
-        "output": 131072
+        "output": 262144
       },
       "modalities": {
         "input": [

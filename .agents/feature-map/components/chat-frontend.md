@@ -877,8 +877,9 @@ The toolbar's Sources button
 cited document's icon, else the first found one's; a click opens Sources on
 that answer, or closes it when it shows that answer already; `aria-expanded` marks the answer whose sources the
 panel shows and keeps that answer's footer shown. The toolbar order is copy, feedback, read aloud, Sources, then
-the model control (the regenerate selector or the read-only model label). The model control is last, so its unfolding
-moves no other button. `sections/chat/ChatSidePanel.tsx` is
+the read-only model label or the regenerate button. Regenerate resends the question with the model selected in the
+input bar (`llmManager.currentLlm`). Multi-model panels offer no regenerate.
+`sections/chat/ChatSidePanel.tsx` is
 the sliding panel frame: it returns focus to the opener on close. It records
 the opener in a layout effect, before the covering panel's layout effect
 moves focus to the panel toggle. The chat

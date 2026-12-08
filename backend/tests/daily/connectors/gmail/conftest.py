@@ -60,7 +60,8 @@ def google_gmail_service_acct_connector_factory(
         primary_admin_email: str = "admin@onyx-test.com",
     ) -> GmailConnector:
         print("Creating GmailConnector with service account credentials")
-        connector = GmailConnector()
+        # The delegation of the test Workspace lacks the Groups settings scope.
+        connector = GmailConnector(index_collaborative_inboxes=False)
 
         json_string = test_secrets[TestSecret.GOOGLE_GMAIL_SERVICE_ACCOUNT_JSON_STR]
         refried_json_string = json.dumps(parse_credentials(json_string))

@@ -4,7 +4,6 @@ import { MinimalAgent } from "@/lib/agents/types";
 import { Packet, StopReason } from "@/app/app/services/streamingModels";
 import { OnyxDocument, MinimalOnyxDocument } from "@/lib/search/types";
 import { ProjectFile } from "@/lib/projects/types";
-import { LlmDescriptor } from "@/lib/hooks";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
 import { CitationMap } from "@/app/app/types";
 import { TimelineSurfaceBackground } from "@/lib/timeline/components/primitives/TimelineSurface";
@@ -30,8 +29,6 @@ export interface FullChatState {
   userFiles?: ProjectFile[];
   citations?: CitationMap;
   setPresentingDocument?: (document: MinimalOnyxDocument) => void;
-  // Regenerate functionality
-  regenerate?: (modelOverRide: LlmDescriptor) => Promise<void>;
   overriddenModel?: string;
   /** Provider slug for `overriddenModel`, used to resolve its icon in the
    * read-only (shared) footer where there's no `llmManager` to look it up. */

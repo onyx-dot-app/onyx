@@ -388,7 +388,7 @@ def update_default_multipass_indexing(db_session: Session) -> None:
         # Shares the settings write lock so a concurrent writer cannot merge
         # onto a stale snapshot.
         with settings_write_lock():
-            settings = load_settings()
+            settings = load_settings(raise_on_error=True)
             settings.gpu_enabled = gpu_available
             store_settings(settings)
         logger.notice("Updated settings with GPU availability: %s", gpu_available)

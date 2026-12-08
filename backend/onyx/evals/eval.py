@@ -4,7 +4,7 @@ from contextlib import contextmanager
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Engine, event
+from sqlalchemy import event
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.orm.session import SessionTransaction
 
@@ -12,7 +12,7 @@ from onyx.chat.models import ChatFullResponse
 from onyx.chat.process_message import run_chat_turn
 from onyx.configs.constants import DEFAULT_PERSONA_ID
 from onyx.db.chat import create_chat_session
-from onyx.db.engine.sql_engine import get_sqlalchemy_engine
+from onyx.db.engine.shard_routing import get_engine_for_tenant
 from onyx.db.tools import get_builtin_tool
 from onyx.db.users import get_user_by_email
 from onyx.evals.models import (
@@ -72,16 +72,20 @@ def _tool_options(
 
 
 @contextmanager
-def isolated_ephemeral_session_factory(
-    engine: Engine,
-) -> Generator[Callable[[], Session], None, None]:
+def isolated_ephemeral_session_factory() -> Generator[
+    Callable[[], Session], None, None
+]:
     """
     Create a session factory that creates sessions that run in a transaction that gets rolled back.
     This is useful for running evals without any lasting db side effects.
     """
     tenant_id = get_current_tenant_id()
     schema_translate_map = {None: tenant_id}
-    conn = engine.connect().execution_options(schema_translate_map=schema_translate_map)
+    conn = (
+        get_engine_for_tenant(tenant_id)
+        .connect()
+        .execution_options(schema_translate_map=schema_translate_map)
+    )
     outer_tx = conn.begin()
     Maker = sessionmaker(bind=conn, expire_on_commit=False, future=True)
 
@@ -200,8 +204,7 @@ def _get_answer_with_tools(
         EvalToolResult containing the answer and tool call information
     """
     eval_input = evaluation_input(eval_input)
-    engine = get_sqlalchemy_engine()
-    with isolated_ephemeral_session_factory(engine) as SessionLocal:
+    with isolated_ephemeral_session_factory() as SessionLocal:
         with SessionLocal() as db_session:
             full_configuration = configuration.get_configuration(db_session)
 
@@ -329,8 +332,7 @@ def _get_multi_turn_answer_with_tools(
 
     turn_results: list[EvalToolResult] = []
 
-    engine = get_sqlalchemy_engine()
-    with isolated_ephemeral_session_factory(engine) as SessionLocal:
+    with isolated_ephemeral_session_factory() as SessionLocal:
         with SessionLocal() as db_session:
             full_configuration = configuration.get_configuration(db_session)
 

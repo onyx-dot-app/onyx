@@ -39,6 +39,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from sqlalchemy.dialects import postgresql
 
+from onyx.db.engine.migration_catalog import column_names
 from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 logger = logging.getLogger("alembic.runtime.migration")
@@ -1526,10 +1527,7 @@ def upgrade() -> None:
         with_bounded_lock_wait(
             bind, _alter_old_tables, "Altering the chat and tool tables"
         )
-    has_tool_selection = "tool_selection" in {
-        column["name"]
-        for column in sa.inspect(bind).get_columns("chat_session", schema=schema)
-    }
+    has_tool_selection = "tool_selection" in column_names(bind, "chat_session", schema)
     # Fill and validate only after the ALTER TABLE locks are released.
     bind.commit()
     quoted_schema = bind.dialect.identifier_preparer.quote_identifier(schema)

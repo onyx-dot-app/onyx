@@ -4,7 +4,7 @@ import { SvgArrowUpRight, SvgFilterPlus, SvgUserSync } from "@opal/icons";
 import { ContentAction, Section } from "@opal/layouts";
 import { Button, Card, Text } from "@opal/components";
 import { Hoverable } from "@opal/core";
-import { clickOnKeyDown } from "@opal/utils";
+import { clickOnKeyDown, cn } from "@opal/utils";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 
 // ---------------------------------------------------------------------------
@@ -22,9 +22,10 @@ function StatCell({ value, label, onFilter }: StatCellProps) {
   const locale = useLocale();
   const display = value === null ? "\u2014" : value.toLocaleString(locale);
 
-  const cellClassName = `relative flex flex-col items-start gap-0.5 w-full p-2 rounded-08 transition-colors ${
-    onFilter ? "cursor-pointer hover:bg-background-tint-02" : ""
-  }`;
+  const cellClassName = cn(
+    "relative flex flex-col items-start gap-0.5 w-full p-2 rounded-08 transition-colors",
+    onFilter && "cursor-pointer hover:bg-background-tint-02"
+  );
 
   const cellBody = (
     <>

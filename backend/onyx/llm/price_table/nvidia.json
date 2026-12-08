@@ -744,6 +744,33 @@
       "mode": "embedding",
       "name": "nvidia/embed-qa-4"
     },
+    "nvidia/ising-calibration-1.5-31b": {
+      "attachment": true,
+      "cost": {
+        "input": 0,
+        "output": 0
+      },
+      "limit": {
+        "context": 262144,
+        "output": 32768
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Ising Calibration 1.5 31B",
+      "open_weights": true,
+      "reasoning": false,
+      "release_date": "2026-07-20",
+      "temperature": true,
+      "tool_call": false
+    },
     "nvidia/llama-3.1-nemotron-70b-instruct": {
       "attachment": false,
       "cost": {
@@ -833,33 +860,8 @@
       "name": "nvidia/llama-3_2-nv-rerankqa-1b-v2"
     },
     "nvidia/llama-nemotron-embed-vl-1b-v2": {
-      "attachment": true,
-      "cost": {
-        "input": 0,
-        "output": 0
-      },
-      "family": "nemotron-embed",
-      "limit": {
-        "context": 8192,
-        "output": 2048
-      },
-      "modalities": {
-        "input": [
-          "text",
-          "image"
-        ],
-        "output": [
-          "text"
-        ]
-      },
       "mode": "embedding",
-      "name": "llama-nemotron-embed-vl-1b-v2",
-      "open_weights": true,
-      "reasoning": false,
-      "release_date": "2025-12-18",
-      "status": "deprecated",
-      "temperature": false,
-      "tool_call": false
+      "name": "nvidia/llama-nemotron-embed-vl-1b-v2"
     },
     "nvidia/llama-nemotron-rerank-vl-1b-v2": {
       "attachment": true,
@@ -974,6 +976,34 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-06-04",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "nvidia/nemotron-3.5-bolt-e4b": {
+      "attachment": false,
+      "cost": {
+        "input": 0,
+        "output": 0
+      },
+      "family": "nemotron-bolt",
+      "limit": {
+        "context": 65536,
+        "output": 65536
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Nemotron 3.5 Bolt E4B",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-10-23",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -1157,6 +1187,32 @@
       "release_date": "2025-12-12",
       "status": "deprecated",
       "temperature": false,
+      "tool_call": false
+    },
+    "nvidia/riva-translate-4b-instruct-v2": {
+      "attachment": false,
+      "cost": {
+        "input": 0,
+        "output": 0
+      },
+      "limit": {
+        "context": 8192,
+        "output": 4096
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Riva Translate 4B Instruct v2",
+      "open_weights": true,
+      "reasoning": false,
+      "release_date": "2026-07-27",
+      "temperature": true,
       "tool_call": false
     },
     "nvidia/sparsedrive": {
@@ -1488,6 +1544,35 @@
       "reasoning": true,
       "release_date": "2026-09-16",
       "structured_output": false,
+      "temperature": true,
+      "tool_call": true
+    },
+    "thinkingmachines/inkling-2-small": {
+      "attachment": true,
+      "cost": {
+        "input": 0,
+        "output": 0
+      },
+      "family": "inkling-small",
+      "limit": {
+        "context": 1048576,
+        "output": 131072
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Inkling 2 Small",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-11-05",
+      "structured_output": true,
       "temperature": true,
       "tool_call": true
     },

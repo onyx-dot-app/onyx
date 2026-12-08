@@ -69,16 +69,22 @@ class DocumentIndexClient:
         with get_session_with_current_tenant() as db_session:
             return get_current_search_settings(db_session).index_name
 
+    def refresh(self) -> bool:
+        """Make chunks indexed just before the call visible to searches and
+        id reads. False when the index does not exist yet."""
+        try:
+            self._client.indices.refresh(index=self.index_name)
+        except NotFoundError:
+            return False
+        return True
+
     def get_chunks_by_document_id(
         self, document_ids: list[str], wanted_chunk_count: int = 1_000
     ) -> list[dict[str, Any]]:
         """Returns the stored fields (``_source``) of every chunk that belongs
         to one of the given documents."""
         index_name = self.index_name
-        # Refresh first so chunks indexed just before the call are visible.
-        try:
-            self._client.indices.refresh(index=index_name)
-        except NotFoundError:
+        if not self.refresh():
             return []
 
         body: dict[str, Any] = {

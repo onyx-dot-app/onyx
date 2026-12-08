@@ -499,6 +499,9 @@
         "azureDatalake": {
           "description": "Azure Data Lake Storage コンテナー内のファイル"
         },
+        "smb": {
+          "description": "Windows ファイル共有上のファイル"
+        },
         "r2": {
           "description": "クラウドストレージバケット"
         },
@@ -3065,9 +3068,13 @@
         "gmail": {
           "description": "Gmail コネクターを設定",
           "fields": {
+            "index_collaborative_inboxes": {
+              "label": "共同トレイをインデックスする",
+              "description": "共同トレイが有効になっている Google グループのメールを、グループごとに 1 回だけインデックスします。権限を Gmail と同期している場合は、グループの会話を閲覧できるユーザーがそのメールを検索できます。グループ設定のスコープを持つサービスアカウントが必要です。"
+            },
             "collaborative_inbox_groups": {
               "label": "共同トレイのグループ",
-              "description": "共同トレイが有効になっている Google グループのアドレスを入力します。各グループのメールは 1 回だけインデックスされます。権限を Gmail と同期している場合は、グループの会話を閲覧できるユーザーが検索できます。グループ設定のスコープを持つサービスアカウントが必要です。"
+              "description": "一部のグループだけをインデックスするには、そのアドレスを入力します。空欄のままにすると、Google Workspace 内の共同トレイのグループがすべてインデックスされます。"
             }
           }
         },
@@ -3621,6 +3628,51 @@
             }
           }
         },
+        "smb": {
+          "description": "Windows ファイル共有 (SMB) コネクターを構成",
+          "fields": {
+            "host": {
+              "label": "ファイルサーバー",
+              "description": "ファイルサーバーの DNS 名または IPv4 アドレス（例: fs01.corp.example.com）。共有名は含めないでください。Kerberos には完全修飾 DNS 名が必要です。"
+            },
+            "share": {
+              "label": "共有名",
+              "description": "共有名のみ（例: `\\\\server\\Plans` の場合は `Plans`）。"
+            },
+            "path_prefix": {
+              "label": "パスプレフィックス",
+              "description": "共有内のフォルダー（例: Projects/2026）。共有全体をインデックスする場合は空のままにします。"
+            },
+            "share_permissions_confirmed": {
+              "label": "共有のアクセス許可を確認済み",
+              "description": "共有のアクセス許可が Everyone または Authenticated Users に読み取りを許可し（Domain Users の場合は、有効なすべてのドメイン ユーザーがメンバーである場合）、拒否エントリがない場合にのみオンにしてください。ファイル サーバーの［共有］→［詳細な共有］→［アクセス許可］で確認できます。Onyx は各ファイルの NTFS アクセス許可を読み取ります。共有が人事グループのみなど、より少ないユーザーしか許可しない場合、Onyx は共有が拒否するユーザーにもファイルを表示してしまいます。サービス アカウントがファイル サーバーの管理者である場合、Onyx は共有のアクセス許可を自分で読み取り、この設定を無視します。"
+            },
+            "excluded_paths": {
+              "label": "除外フォルダー",
+              "description": "スキップするフォルダー。共有のルートからのパスで指定します（例: Archive/2019）。Onyx はこれらのフォルダーとその配下のフォルダーをインデックスしません。"
+            },
+            "require_encryption": {
+              "label": "暗号化を必須にする",
+              "description": "SMB 3 暗号化に対応していない古いサーバーの場合にのみオフにします。署名は引き続き必須です。"
+            },
+            "index_offline_files": {
+              "label": "オフラインファイルをインデックス",
+              "description": "階層化ストレージやアーカイブストレージにあるファイルも読み取ります。読み取るたびに、ファイルがそのストレージから呼び戻されます。"
+            },
+            "port": {
+              "label": "ポート",
+              "description": "ファイルサーバーの SMB ポート。既定値は 445 です。"
+            },
+            "email_attribute": {
+              "label": "メール属性",
+              "description": "ユーザーが Onyx へのサインインに使うメールアドレスを保持する Active Directory 属性。権限同期はこの属性でドメインユーザーと Onyx ユーザーを照合します。",
+              "options": {
+                "mail": "mail、次に userPrincipalName",
+                "userPrincipalName": "userPrincipalName のみ"
+              }
+            }
+          }
+        },
         "r2": {
           "description": "R2 コネクターを設定",
           "fields": {
@@ -4057,6 +4109,13 @@
         "password": "{source} パスワード",
         "subdomain": "{source} サブドメイン",
         "domain": "{source} ドメイン",
+        "accountDomain": "アカウントのドメイン",
+        "kerberosRealm": "Kerberos レルム",
+        "kerberosKdc": "Kerberos KDC",
+        "ldapHost": "LDAP ホスト",
+        "ldapTls": "LDAP 暗号化",
+        "ldapPort": "LDAP ポート",
+        "ldapCaCert": "LDAP CA 証明書",
         "enterpriseId": "{source} エンタープライズ ID",
         "teamId": "{source} チーム ID",
         "applicationId": "{source} アプリケーション ID",
@@ -4090,11 +4149,22 @@
         "lumappsServiceUser": "代理でインデックスを作成するユーザーです。",
         "youtrackToken": "インデックスするすべてのプロジェクトを読み取れる YouTrack ユーザーの永久トークン。YouTrack プロフィールの「アカウントのセキュリティ」で作成します。",
         "azureDatalakeAccountKey": "Azure portal でストレージアカウントを開き、[セキュリティとネットワーク]、[アクセスキー] の順に開きます。",
+        "smbDomain": "任意。Active Directory ドメインの NetBIOS 名または DNS 名。ファイルサーバーのローカルアカウントの場合は空のままにします。",
+        "smbKerberosRealm": "Active Directory ドメインの DNS 名（大文字）。例: CORP.EXAMPLE.COM。",
+        "smbKerberosKdc": "チケットを発行するドメインコントローラーのホスト名。Onyx ホストの Kerberos 設定 (/etc/krb5.conf) にレルムの KDC が記載されている場合のみ空欄にしてください。",
+        "smbLdapHost": "権限同期でのみ使用します。ドメインコントローラーの DNS 名（例: dc01.corp.example.com）。ドメインコントローラーの TLS 証明書にある名前と一致する必要があります。",
+        "smbLdapTls": "権限同期でのみ使用します。Onyx がドメインコントローラーへの接続を暗号化する方法。既定値は LDAPS です。",
+        "smbLdapPort": "任意。既定値は LDAPS では 636、StartTLS では 389 です。",
+        "smbLdapCaCert": "任意。ドメインコントローラーの証明書に署名した内部認証局の PEM 証明書。空のままにすると、システムの信頼ストアを使用します。",
         "outlineBaseUrl": "例: https://app.getoutline.com、またはセルフホストの URL。",
         "pfxFile": "アプリ登録の秘密キーを含む `.pfx` ファイルをアップロードしてください。10 KB 未満である必要があります。",
         "testrailBaseUrl": "例: https://yourcompany.testrail.io。",
         "googleServiceAccountKey": "ドメイン全体の委任を設定した Google サービスアカウントの `.json` キーをアップロードまたは貼り付けてください。",
         "confluencePersonalAccessToken": "Confluence 管理者アカウントの[個人用アクセストークン](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html)を貼り付けてください。"
+      },
+      "options": {
+        "ldaps": "LDAPS",
+        "startTls": "StartTLS"
       },
       "methods": {
         "labels": {
@@ -4106,7 +4176,9 @@
           "iamRole": "IAM ロール",
           "assumeRole": "ロールの引き受け",
           "serviceAccount": "サービスアカウント",
-          "oauth": "OAuth"
+          "oauth": "OAuth",
+          "ntlm": "NTLM",
+          "kerberos": "Kerberos"
         },
         "descriptions": {
           "sharepointClientSecret": "このモードでは、SharePoint コネクタはクライアントシークレットで認証します。クライアント ID とクライアントシークレットを入力してください。",
@@ -12685,7 +12757,7 @@
           "tooltip": "良い応答"
         },
         "regenerateButton": {
-          "tooltip": "別のモデルで再試行"
+          "tooltip": "再生成"
         },
         "sourcesTag": {
           "label": "ソース"
@@ -15864,7 +15936,8 @@
         "peopleTitle": "アクセスできるユーザー",
         "published": {
           "title": "組織",
-          "description": "公開済み。組織内の全員がこのスキルを使用できます。"
+          "description": "公開済み。組織内の全員がこのスキルを使用できます。",
+          "reviewDescription": "管理者が承認すると、組織の全員がこのスキルを使用できます。"
         },
         "publishWarning": {
           "title": "公開は取り消せません",
@@ -15898,7 +15971,8 @@
             "description": "アクセス権を持つすべての人に対するこのプラグインのインストール方法を選択します。"
           },
           "published": {
-            "description": "公開済み。組織の全員がこのプラグインを使用できます。"
+            "description": "公開済み。組織の全員がこのプラグインを使用できます。",
+            "reviewDescription": "管理者が承認すると、組織の全員がこのプラグインを使用できます。"
           },
           "publishWarning": {
             "description": "保存すると、組織の全員がこのプラグインを使用できるようになります。非公開に戻すことはできません。削除できるのは組織全体のスキル管理者だけです。",
@@ -15912,7 +15986,12 @@
         "groupsRetry": "再試行",
         "groupSharesLocked": "このスキルは管理していないグループと共有されているため、グループの共有を変更できません。組織全体のスキル管理者に依頼してください。",
         "generalAccessTitle": "一般的なアクセス",
-        "privateDescription": "アクセス権を持つユーザーのみが使用できます。"
+        "privateDescription": "アクセス権を持つユーザーのみが使用できます。",
+        "pendingReview": {
+          "title": "管理者のレビュー待ち",
+          "firstPublish": "管理者が v{number} を組織に公開するリクエストをレビューしています。それまでは非公開のままです。",
+          "update": "管理者が v{number} をレビューしています。リクエストが承認されるまで、組織は v{published} を使用します。"
+        }
       },
       "tabs": {
         "details": "詳細",
@@ -15920,7 +15999,7 @@
         "versions": "バージョン"
       },
       "versions": {
-        "versionLabel": "バージョン {number}",
+        "versionLabel": "v{number}",
         "currentBadge": "現在",
         "unknownAuthor": "不明",
         "restore": {
@@ -15951,7 +16030,9 @@
           "loadError": {
             "title": "このバージョンを読み込めませんでした"
           }
-        }
+        },
+        "tableLabel": "バージョン",
+        "open": "バージョン {number} を開く"
       }
     },
     "page": {
@@ -16106,7 +16187,21 @@
       "banner": {
         "title": "{count, plural, other {# 件のスキルが公開を待っています}}",
         "review": "確認"
-      }
+      },
+      "files": {
+        "loadError": "このファイルを読み込めませんでした。",
+        "notText": "このファイルはテキストではないか、1 MB を超えています。表示するには ZIP をダウンロードしてください。",
+        "removedNote": "このバージョンでこのファイルは削除されます。",
+        "truncated": "最初の {count, number} 行を表示しています。ファイル全体を見るには ZIP をダウンロードしてください。"
+      },
+      "changes": {
+        "status": {
+          "added": "追加",
+          "removed": "削除",
+          "modified": "変更"
+        }
+      },
+      "download": "ZIP をダウンロード"
     },
     "installationPolicy": {
       "REQUIRED": {
@@ -16868,7 +16963,6 @@
         "instructionsOnly": "エージェントへの指示のみを追加します"
       },
       "contents": {
-        "version": "{name} v{version} · 現在",
         "edit": "編集",
         "cancel": "キャンセル",
         "saveVersion": "バージョンを保存",
@@ -16886,7 +16980,11 @@
         },
         "loadFailed": "このスキルの内容を読み込めませんでした。",
         "retry": "再試行",
-        "reloadFailed": "最新バージョンを読み込めませんでした。変更は保持されています。もう一度再読み込みしてください。"
+        "reloadFailed": "最新バージョンを読み込めませんでした。変更は保持されています。もう一度再読み込みしてください。",
+        "versionPicker": "バージョン",
+        "currentVersion": "v{number} · 現在",
+        "download": "ZIP をダウンロード",
+        "olderVersion": "バージョン {number} を表示しています。スキルを変更するには、現在のバージョンを編集するか、[バージョン] タブでこのバージョンを復元してください。"
       }
     },
     "integrationPage": {

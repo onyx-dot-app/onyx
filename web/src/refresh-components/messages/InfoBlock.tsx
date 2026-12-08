@@ -13,10 +13,10 @@ export interface InfoBlockProps extends React.HTMLAttributes<HTMLDivElement> {
 }
 
 const InfoBlockInner = React.forwardRef<HTMLDivElement, InfoBlockProps>(
-  (
+  function InfoBlockInner(
     { icon: Icon, title, description, iconClassName, className, ...props },
     ref
-  ) => {
+  ) {
     return (
       <div
         ref={ref}
