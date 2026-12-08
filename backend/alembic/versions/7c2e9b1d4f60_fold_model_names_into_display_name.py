@@ -258,8 +258,10 @@ def _readable_name(
 ) -> str:
     # The voice catalog lookup ignored a provider prefix on the saved name.
     voice_key = (provider, model_name.removeprefix(f"{provider}/"))
-    if voice_only and voice_key in _VOICE_NAMES:
-        return _VOICE_NAMES[voice_key]
+    if voice_only:
+        # A voice model showed its catalog name, else its own name; no name
+        # was ever built for it.
+        return _VOICE_NAMES.get(voice_key, model_name)
     key = (
         model_name
         if model_name.startswith(f"{provider}/")

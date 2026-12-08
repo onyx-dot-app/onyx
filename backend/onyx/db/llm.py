@@ -2234,10 +2234,14 @@ def _apply_legacy_custom_name(
     before the names were folded together."""
     if not model_config.legacy_custom_name_sent:
         return
+    cleared = not (model_config.custom_display_name or "").strip()
+    # Only clear a name the older provider set: compare its stored form, so a
+    # different admin rename survives.
     if (
-        model_config.custom_display_name is None
+        cleared
         and existing.custom_display_name is not None
-        and existing.display_name == existing.custom_display_name
+        and existing.display_name
+        == stored_display_name(existing.name, existing.custom_display_name)
     ):
         existing.display_name = None
     existing.custom_display_name = model_config.custom_display_name
