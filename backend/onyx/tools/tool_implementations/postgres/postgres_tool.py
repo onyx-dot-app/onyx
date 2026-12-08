@@ -168,11 +168,12 @@ def _any_of_prop(
 _PARAMETER_SCHEMA: dict[str, dict[str, Any]] = {
     "table": _prop("string", "Which table to query.", [t.value for t in PostgresToolTable]),
     "count": _prop("boolean", "Return only the number of matching rows (default false)."),
-    "group_by": _prop("string", "Only with count=true: break the count down. document: 'source' or 'owner'.", ["source", "owner"]),
+    "group_by": _prop("string", "Only with count=true: break the count down. document: 'source' or 'owner'. Not with content_contains.", ["source", "owner"]),
     "limit": _prop("integer", f"Max rows to return (default {POSTGRES_TOOL_DEFAULT_LIMIT}, max {POSTGRES_TOOL_MAX_LIMIT}). For document listings, the page size."),
     "cursor": _prop("string", "document listings only: the next_cursor value from the previous page, to get the next page. Use the same filters and order_by as that call."),
     "order_by": _prop("string", "document listings only: row order (default 'updated_desc', newest first). With limit, gives the first N in that order in one call, e.g. the 10 oldest docs. Docs with no value sort last.", [o.value for o in DocumentOrder]),
-    "source_type": _any_of_prop("string", "document/hierarchy_node: connector source id, e.g. 'confluence', 'google_drive', 'slack', 'web'."),
+    # Every source id validation accepts, so the model picks one, not a guess.
+    "source_type": _any_of_prop("string", "document/hierarchy_node: connector source id.", [s.value for s in DocumentSource]),
     "title_contains": _any_of_prop("string", "document: case-insensitive title substring, matched literally (% and _ are not wildcards; do not escape them)."),
     "updated_after": _prop("string", "document: ISO date lower bound on when the doc changed at its source. Docs with unknown source timestamps never match date filters."),
     "updated_before": _prop("string", "document: ISO date upper bound, exclusive (use the next day's date to include a whole day)."),
