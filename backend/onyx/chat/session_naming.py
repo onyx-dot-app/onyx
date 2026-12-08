@@ -123,12 +123,21 @@ def generate_chat_session_name_or_fallback(
             check_model_spend_limits(user, llm.config.model_configuration_id)
 
         token_counter = get_llm_token_counter(llm)
-        simple_chat_history = convert_chat_history_basic(
-            chat_history=chat_history,
+        convert = partial(
+            convert_chat_history_basic,
             token_counter=token_counter,
             max_individual_message_tokens=_MAX_TOKENS_FOR_NAMING,
             max_total_tokens=_MAX_TOKENS_FOR_NAMING,
         )
+        # A reply in another language pulls the name into that language, so
+        # the replies are read only when no question fits.
+        simple_chat_history = convert(
+            chat_history=[
+                message
+                for message in chat_history
+                if message.message_type == MessageType.USER
+            ]
+        ) or convert(chat_history=chat_history)
         with ensure_trace(
             "chat_session_naming",
             group_id=str(chat_session_id),
