@@ -681,6 +681,7 @@ const CURSOR_SCRIPT = `function (phase, x, y, fromX, fromY) {
     clearTimeout(cursor.timer);
     clearTimeout(cursor.idle);
     cursor.host.remove();
+    cursor.frame.remove();
     delete globalThis.__onyxCursor;
   };
   if (phase === "remove") {
@@ -689,7 +690,30 @@ const CURSOR_SCRIPT = `function (phase, x, y, fromX, fromY) {
   }
   if (!alive) {
     // Only cursors that the driver made: a page may use the same tag name
-    for (const old of document.querySelectorAll("onyx-agent-cursor[data-onyx-driver]")) old.remove();
+    for (const old of document.querySelectorAll(
+      "onyx-agent-cursor[data-onyx-driver], onyx-agent-frame[data-onyx-driver]"
+    ))
+      old.remove();
+    // A glow around the page while the agent works in it. Its own top layer
+    // element: inside the cursor's moving host it would move too.
+    const frame = document.createElement("onyx-agent-frame");
+    frame.setAttribute("data-onyx-driver", "");
+    frame.setAttribute("aria-hidden", "true");
+    frame.setAttribute("popover", "manual");
+    frame.style.cssText =
+      "all: initial; position: fixed; inset: 0; width: 100vw; height: 100vh; " +
+      "z-index: 2147483646; pointer-events: none; opacity: 0; " +
+      "transition: opacity 300ms ease-out;";
+    const glow = document.createElement("div");
+    glow.style.cssText = "position: absolute; inset: 0; pointer-events: none;";
+    frame.attachShadow({ mode: "closed" }).append(glow);
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
+      glow.animate([{ opacity: 0.55 }, { opacity: 1 }], {
+        duration: 1600,
+        iterations: Infinity,
+        direction: "alternate",
+        easing: "ease-in-out",
+      });
     const host = document.createElement("onyx-agent-cursor");
     host.setAttribute("data-onyx-driver", "");
     host.setAttribute("aria-hidden", "true");
@@ -701,36 +725,35 @@ const CURSOR_SCRIPT = `function (phase, x, y, fromX, fromY) {
     const root = host.attachShadow({ mode: "closed" });
     const ring = document.createElement("div");
     ring.style.cssText =
-      "position: absolute; left: -24px; top: -24px; width: 48px; height: 48px; " +
+      "position: absolute; left: -16px; top: -16px; width: 32px; height: 32px; " +
       "box-sizing: border-box; border-radius: 50%; border: 2px solid; opacity: 0;";
     const svgNs = "http://www.w3.org/2000/svg";
     const svg = document.createElementNS(svgNs, "svg");
-    svg.setAttribute("width", "64");
-    svg.setAttribute("height", "64");
+    svg.setAttribute("width", "43");
+    svg.setAttribute("height", "43");
     svg.setAttribute("viewBox", "0 0 24 24");
-    // The arrow's tip (4, 3 in the view box, 2.67 px a unit) is at the point.
+    // The arrow's tip (4, 3 in the view box, 1.79 px a unit) is at the point.
     svg.style.cssText =
-      "position: absolute; left: -10.67px; top: -8px; overflow: visible; " +
-      "filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.3));";
+      "position: absolute; left: -7.17px; top: -5.38px; overflow: visible; " +
+      "filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.28));";
     const path = document.createElementNS(svgNs, "path");
     path.setAttribute(
       "d",
       "M4 3L19.2 9.6C20.1 10 20 11.3 19.1 11.6L13.2 13.5L11.2 19.4C10.9 20.3 9.6 20.4 9.2 19.5L4 3Z"
     );
-    path.setAttribute("stroke-width", "1.1");
+    path.setAttribute("stroke-width", "1.2");
     path.setAttribute("stroke-linejoin", "round");
     svg.append(path);
-    // The Onyx mark in a round badge at the arrow's top right.
+    // The Onyx mark on a small chip below the arrow's right side, clear of it.
     const badge = document.createElement("div");
     badge.style.cssText =
-      "position: absolute; left: 28px; top: -18px; width: 26px; height: 26px; " +
-      "box-sizing: border-box; border-radius: 50%; border: 2px solid; display: flex; " +
-      "align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);";
+      "position: absolute; left: 22px; top: 25px; width: 18px; height: 18px; " +
+      "box-sizing: border-box; border-radius: 5px; display: flex; " +
+      "align-items: center; justify-content: center; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);";
     const mark = document.createElementNS(svgNs, "svg");
-    mark.setAttribute("width", "14");
-    mark.setAttribute("height", "14");
+    mark.setAttribute("width", "13");
+    mark.setAttribute("height", "13");
     mark.setAttribute("viewBox", "0 0 16 16");
-    mark.setAttribute("fill", "none");
     for (const d of [
       "M8 4L4.5 2.5L8 1L11.5 2.5L8 4Z",
       "M8 12L11.5 13.5L8 15L4.5 13.5L8 12Z",
@@ -739,20 +762,31 @@ const CURSOR_SCRIPT = `function (phase, x, y, fromX, fromY) {
     ]) {
       const part = document.createElementNS(svgNs, "path");
       part.setAttribute("d", d);
-      part.setAttribute("stroke-width", "1.5");
-      part.setAttribute("stroke-linecap", "round");
-      part.setAttribute("stroke-linejoin", "round");
       mark.append(part);
     }
     badge.append(mark);
     root.append(ring, svg, badge);
-    document.documentElement.append(host);
-    cursor = globalThis.__onyxCursor = { host, ring, path, badge, mark, placed: false, timer: 0, idle: 0 };
+    document.documentElement.append(frame, host);
+    cursor = globalThis.__onyxCursor = {
+      host,
+      frame,
+      glow,
+      ring,
+      path,
+      badge,
+      mark,
+      placed: false,
+      timer: 0,
+      idle: 0,
+    };
   }
-  const { host, ring, path, badge, mark } = cursor;
+  const { host, frame, glow, ring, path, badge, mark } = cursor;
   // Shown again, it is the newest top layer element, above any opened since.
   try {
     if (host.matches(":popover-open")) host.hidePopover();
+    // The glow under the cursor
+    if (frame.matches(":popover-open")) frame.hidePopover();
+    frame.showPopover();
     host.showPopover();
   } catch {}
   // Onyx's primary color: dark gray on a light page, light gray on a dark one.
@@ -778,8 +812,16 @@ const CURSOR_SCRIPT = `function (phase, x, y, fromX, fromY) {
   path.setAttribute("fill", fill);
   path.setAttribute("stroke", edge);
   badge.style.background = fill;
-  badge.style.borderColor = edge;
-  mark.setAttribute("stroke", edge);
+  // Onyx's theme blue (theme-blue-05): blue-50 on a light page, blue-45 on a dark one
+  const tint = dark ? "57, 123, 255" : "40, 109, 248";
+  glow.style.boxShadow =
+    "inset 0 0 0 2px rgba(" + tint + ", 0.75), inset 0 0 36px 8px rgba(" + tint + ", 0.32)";
+  frame.style.opacity = "1";
+  clearTimeout(cursor.idle);
+  cursor.idle = setTimeout(remove, ${CURSOR_IDLE_MS});
+  // "glow" shows the frame only: the agent works in the page without the pointer
+  if (phase === "glow") return { visible: document.visibilityState === "visible", wait: 0 };
+  mark.setAttribute("fill", edge);
   ring.style.borderColor = fill;
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   // A new document's cursor starts where the last page left it.
@@ -807,8 +849,6 @@ const CURSOR_SCRIPT = `function (phase, x, y, fromX, fromY) {
   cursor.placed = true;
   clearTimeout(cursor.timer);
   cursor.timer = setTimeout(() => (host.style.opacity = "0.6"), ${CURSOR_ACTIVE_MS});
-  clearTimeout(cursor.idle);
-  cursor.idle = setTimeout(remove, ${CURSOR_IDLE_MS});
   if (phase === "click" && !still) {
     ring.animate(
       [{ opacity: 0.6, transform: "scale(0.6)" }, { opacity: 0, transform: "scale(1.8)" }],
@@ -886,6 +926,12 @@ async function settle(ctx, target, point, { follow = true } = {}) {
 
 function isConnected() {
   return this.isConnected;
+}
+
+/** Glow around the page while the agent works in the tab. Not awaited:
+ * the call never waits for it. */
+function glowTab(tabId) {
+  void cursorCall(tabId, ["glow", 0, 0]);
 }
 
 /** Show the agent's cursor at the point. When the user can see the tab and
@@ -1079,6 +1125,8 @@ export async function call(grant, method, params, hooks, commandDeadline = Infin
         await sharedTab(grant, tabId, { leaving: url !== undefined || history !== "reload", writable: true });
         await hooks.setCurrent(tabId);
         await navigateTab(grant, tabId, url === undefined ? { history } : { url: normalizeUrl(url) }, "load", deadline);
+        // The new page has no glow yet
+        glowTab(tabId);
       } catch (error) {
         // A refused move from a page that the chat may not use leaves no
         // attachment behind.
@@ -1099,6 +1147,7 @@ export async function call(grant, method, params, hooks, commandDeadline = Infin
       if (optString(params, "screenshotPath") !== undefined)
         throw invalid("screenshot_path is not available in the user's Chrome.");
       await hooks.setCurrent(tabId);
+      glowTab(tabId);
       // A snapshot that ran past its deadline may end after a newer one; only
       // the newest snapshot that is still in time changes the tab's refs.
       const late = () =>
@@ -1131,6 +1180,7 @@ export async function call(grant, method, params, hooks, commandDeadline = Infin
       const tabId = resolveTab(grant, params);
       await sharedTab(grant, tabId, { writable: true });
       await hooks.setCurrent(tabId);
+      glowTab(tabId);
       const message = await act({ grant, tabId, deadline }, params);
       return result(tabId, message === undefined ? {} : { message });
     }
