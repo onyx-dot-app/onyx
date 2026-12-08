@@ -93,3 +93,17 @@ export function resolveFilePreviewFormat(
   if (mimeLanguage) return { kind: "code", language: mimeLanguage };
   return { kind: "unsupported" };
 }
+
+// An HTML preview is a static page: its inline styles and its data or blob
+// images, fonts and media. No script runs and nothing loads from the network,
+// so a page cannot send its contents to another site. Without scripts the
+// sandbox also refuses a meta refresh, the one way a static page navigates
+// itself without a click.
+const HTML_PREVIEW_POLICY =
+  "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; form-action 'none'";
+
+// A fixed prologue, so no text in the file can move the policy: before any
+// of the file's content, the parser puts the meta in the document's head.
+// Its own doctype keeps the page out of quirks mode; a later doctype in the
+// file is ignored.
+export const HTML_PREVIEW_PROLOGUE = `<!DOCTYPE html><meta http-equiv="Content-Security-Policy" content="${HTML_PREVIEW_POLICY}">`;

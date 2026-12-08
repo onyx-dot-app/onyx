@@ -9,7 +9,11 @@ import { Section } from "@opal/layouts";
 import { SvgCode, SvgEye } from "@opal/icons";
 import type { RichStr } from "@opal/types";
 import type { ChatFilePreviewState } from "@/lib/filePreview/hooks";
-import { resolveFilePreviewFormat, svgDataUrl } from "@/lib/filePreview/format";
+import {
+  HTML_PREVIEW_PROLOGUE,
+  resolveFilePreviewFormat,
+  svgDataUrl,
+} from "@/lib/filePreview/format";
 import FloatingFooter from "@/sections/file-preview/FloatingFooter";
 import { DownloadButton } from "@/sections/file-preview/DownloadButton";
 import { PreviewUnavailable } from "@/sections/file-preview/PreviewUnavailable";
@@ -18,20 +22,6 @@ import { CodeFilePreview } from "@/sections/file-preview/CodeFilePreview";
 import { MarkdownFilePreview } from "@/sections/file-preview/MarkdownFilePreview";
 import { SpreadsheetPreview } from "@/sections/file-preview/SpreadsheetPreview";
 import { ImagePreview } from "@/sections/file-preview/ImagePreview";
-
-// An HTML preview is a static page: its inline styles and its data or blob
-// images, fonts and media. No script runs and nothing loads from the network,
-// so a page cannot send its contents to another site. Without scripts the
-// sandbox also refuses a meta refresh, the one way a static page navigates
-// itself without a click.
-const HTML_PREVIEW_POLICY =
-  "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; form-action 'none'";
-
-// A fixed prologue, so no text in the file can move the policy: before any
-// of the file's content, the parser puts the meta in the document's head.
-// Its own doctype keeps the page out of quirks mode; a later doctype in the
-// file is ignored.
-const HTML_PREVIEW_PROLOGUE = `<!DOCTYPE html><meta http-equiv="Content-Security-Policy" content="${HTML_PREVIEW_POLICY}">`;
 
 const MAX_RENDERED_MARKDOWN_CHARACTERS = 200_000;
 
@@ -166,7 +156,7 @@ export const FilePreviewBody = memo(function FilePreviewBody({
               srcDoc={HTML_PREVIEW_PROLOGUE + data.text}
               sandbox=""
               referrerPolicy="no-referrer"
-              className="h-full w-full border-0 bg-background-neutral-00"
+              className="h-full w-full border-0 bg-background-neutral-light-00"
             />
           );
           footer = <FloatingFooter right={actions} />;
