@@ -8,6 +8,8 @@ jest.mock("@/lib/tools/hooks", () => ({
       { id: 1, name: "alpha", display_name: "Alpha" },
       { id: 2, name: "beta", display_name: "Beta" },
       { id: 3, name: "gamma", display_name: "Gamma" },
+      // A built-in tool, which sits in a group of its own above the rest.
+      { id: 4, name: "SearchTool", display_name: "Internal Search" },
     ],
   }),
 }));
@@ -35,7 +37,7 @@ function FilterButton() {
   return <>{useAgentsFilters(AGENTS).filterButton}</>;
 }
 
-function CreatorFilter() {
+function FilterBar() {
   return <>{useAgentsFilters(AGENTS).filterBar}</>;
 }
 
@@ -66,6 +68,7 @@ describe("useAgentsFilters", () => {
       expect.stringContaining("ann@example.com"),
       expect.stringContaining("bob@example.com"),
       expect.stringContaining("Gamma"),
+      expect.stringContaining("Internal Search"),
       expect.stringContaining("Alpha"),
       expect.stringContaining("Beta"),
     ]);
@@ -73,7 +76,7 @@ describe("useAgentsFilters", () => {
 
   it("leads a single filter's list with the rows picked before it opened", async () => {
     const user = setupUser();
-    render(<CreatorFilter />);
+    render(<FilterBar />);
 
     await user.click(screen.getByRole("button", { name: /Everyone/ }));
     await user.click(screen.getByRole("option", { name: /bob@example.com/ }));
@@ -82,5 +85,29 @@ describe("useAgentsFilters", () => {
     await user.keyboard("{Escape}");
     await user.click(screen.getByRole("button", { name: /bob@example.com/ }));
     expect(optionNames()[0]).toContain("bob@example.com");
+  });
+
+  it("lifts a picked action out of its group when the list opens again", async () => {
+    const user = setupUser();
+    render(<FilterBar />);
+
+    await user.click(screen.getByRole("button", { name: /All Actions/ }));
+    expect(optionNames()).toEqual([
+      expect.stringContaining("Internal Search"),
+      expect.stringContaining("Alpha"),
+      expect.stringContaining("Beta"),
+      expect.stringContaining("Gamma"),
+    ]);
+    await user.click(screen.getByRole("option", { name: /Gamma/ }));
+
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: /Gamma/ }));
+    // Each action shows once: the pick leads, the groups keep the rest.
+    expect(optionNames()).toEqual([
+      expect.stringContaining("Gamma"),
+      expect.stringContaining("Internal Search"),
+      expect.stringContaining("Alpha"),
+      expect.stringContaining("Beta"),
+    ]);
   });
 });
