@@ -1443,13 +1443,16 @@ def fetch_chat_session_file(
     chat_session_id: UUID,
     file_id: str,
     request: Request,
-    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    # A read:chat token can download its owner's chat files. Scoped tokens
+    # cannot carry read:mcp_chat_files; that grant is for full-access tokens
+    # and API keys.
+    user: User = Depends(require_permission(Permission.READ_CHAT)),
 ) -> Response:
     """Download a file of a chat: an attachment of its messages, a file of its
-    project, or a file of its agent. `file_id` is a user file's ID or a stored
-    file's ID. You need to be able to read the chat, or to hold
-    `read:mcp_chat_files`. Otherwise, and for a file that is not the chat's,
-    the answer is 404."""
+    project, or a file of its agent while the chat's owner can use the agent.
+    `file_id` is a user file's ID or a stored file's ID. You need to be able
+    to read the chat, or to hold `read:mcp_chat_files`. Otherwise, and for a
+    file that is not the chat's, the answer is 404."""
     with get_session_with_current_tenant() as db_session:
         file_record = _chat_session_file_record(
             chat_session_id, file_id, user, request, db_session

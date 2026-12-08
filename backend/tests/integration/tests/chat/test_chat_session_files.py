@@ -1,12 +1,15 @@
 """GET /chat/sessions/{chat_session_id}/files/{file_id} serves a chat's
-attachments, project files and agent files to the chat's owner and to an
-explicit holder of read:mcp_chat_files, only the attachments to a reader of a
-publicly shared chat, and nothing to anyone else."""
+attachments, project files and agent files to the chat's owner (also with a
+read:chat token) and to an explicit holder of read:mcp_chat_files, only the
+attachments to a reader of a publicly shared chat, and nothing to anyone
+else."""
 
 import io
+from collections.abc import Generator
 from uuid import UUID
 
 import httpx
+import pytest
 
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import ChatSessionSharedStatus, Permission
@@ -23,6 +26,7 @@ from tests.integration.common_utils.managers.persona import PersonaManager
 from tests.integration.common_utils.managers.project import ProjectManager
 from tests.integration.common_utils.managers.user import UserManager
 from tests.integration.common_utils.managers.user_group import UserGroupManager
+from tests.integration.common_utils.reset import reset_all
 from tests.integration.common_utils.test_models import DATestUser
 
 
@@ -46,8 +50,15 @@ def _upload(name: str, content: bytes, owner: DATestUser) -> tuple[FileDescripto
     return descriptors[0], user_file_id
 
 
+@pytest.fixture
+def _reset_before_and_after() -> Generator[None, None, None]:
+    reset_all()
+    yield
+    reset_all()
+
+
 def test_chat_session_files_are_served_to_chat_readers_and_scoped_keys(
-    reset: None,  # noqa: ARG001
+    _reset_before_and_after: None,
 ) -> None:
     admin = UserManager.create(name="admin_user")
     LLMProviderManager.create(user_performing_action=admin)
@@ -59,10 +70,16 @@ def test_chat_session_files_are_served_to_chat_readers_and_scoped_keys(
         project.id, [("plan.txt", b"project plan")], owner
     ).user_files[0]
     _, agent_file_id = _upload("agent.txt", b"agent notes", owner)
+    # A private agent that the owner can use through a group.
+    agent_users = UserGroupManager.create(
+        admin, name="agent-users", user_ids=[owner.id]
+    )
     agent = PersonaManager.create(
         name="Files agent",
         description="An agent with a file",
         user_file_ids=[agent_file_id],
+        is_public=False,
+        groups=[agent_users.id],
         user_performing_action=admin,
     )
     chat_session = ChatSessionManager.create(
@@ -95,6 +112,14 @@ def test_chat_session_files_are_served_to_chat_readers_and_scoped_keys(
     )
     assert owner_pat.token is not None
     owner_pat_headers = PATManager.get_auth_headers(owner_pat.token)
+    read_chat_pat = PATManager.create(
+        name="owner-read-chat",
+        expiration_days=None,
+        user_performing_action=owner,
+        scopes=[Permission.READ_CHAT],
+    )
+    assert read_chat_pat.token is not None
+    read_chat_headers = PATManager.get_auth_headers(read_chat_pat.token)
 
     # Each file by its user file ID, and the attachment by its stored ID too.
     session_files = {
@@ -104,7 +129,7 @@ def test_chat_session_files_are_served_to_chat_readers_and_scoped_keys(
         agent_file_id: b"agent notes",
     }
     for file_id, content in session_files.items():
-        for headers in (owner_pat_headers, reader_key.headers):
+        for headers in (owner_pat_headers, read_chat_headers, reader_key.headers):
             served = _fetch(chat_session.id, file_id, headers)
             assert served.status_code == 200, file_id
             assert served.content == content
