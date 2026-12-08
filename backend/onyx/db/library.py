@@ -312,6 +312,22 @@ def _require_free_name(
         raise LibraryNameTaken(f"'{name}' already exists in this folder")
 
 
+def require_free_file_name(db_session: Session, file_id: UUID, name: str) -> str:
+    """`name`, checked (`check_library_name`), when no other live file of the
+    file's folder has it; else LibraryNameTaken. A rename that races this
+    one still hits the unique index, which `rename_library_file__no_commit`
+    and `save_chat_artifact` turn into LibraryNameTaken too."""
+    name = check_library_name(name)
+    folder_id = db_session.scalar(
+        select(ChatArtifact.folder_id).where(ChatArtifact.id == file_id)
+    )
+    if folder_id is not None:
+        _require_free_name(
+            db_session, folder_id, name, LibraryItemKind.FILE, exclude_id=file_id
+        )
+    return name
+
+
 # --- Placement of new files -------------------------------------------------
 
 

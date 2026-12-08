@@ -31,7 +31,7 @@ from sqlalchemy import (
     update,
 )
 from sqlalchemy.dialects import postgresql
-from sqlalchemy.exc import MultipleResultsFound
+from sqlalchemy.exc import IntegrityError, MultipleResultsFound
 from sqlalchemy.orm import Session, aliased, joinedload, load_only, selectinload
 from sqlalchemy.sql.expression import ColumnElement
 from sqlalchemy.sql.selectable import CTE, LateralFromClause, Select
@@ -73,12 +73,14 @@ from onyx.db.enums import (
 )
 from onyx.db.library import (
     INDEX_PENDING,
+    LibraryNameTaken,
     delete_chat_artifact_files,
     delete_versionless_artifacts,
     file_is_searchable,
     library_root_id,
     lock_folder_for_new_file,
     newest_available_version,
+    require_free_file_name,
 )
 from onyx.db.models import (
     ChatArtifact,
@@ -1137,7 +1139,9 @@ def save_chat_artifact(
     the save holds the file's row lock; the new version is still the highest
     number plus one. A file that is gone or in the Trash raises
     ArtifactNotFound, and a trashed or foreign `folder_id` raises a
-    LibraryError. KeptTitle.NEWEST takes the title of that newest available
+    LibraryError. Only a new or unplaced file takes the folder lock; a placed
+    file at the path only locks its row. A `rename` to a name that another
+    live file of its folder has raises LibraryNameTaken. KeptTitle.NEWEST takes the title of that newest available
     version.
 
     The version records the chat that wrote it, `writer_chat_session_id` (by
@@ -1198,11 +1202,33 @@ def save_chat_artifact(
     stale_ids: list[UUID] = []
 
     def add_version(db_session: Session) -> None:
-        # The upsert or update locks the file's row until the commit, so
+        # The update or upsert locks the file's row until the commit, so
         # concurrent publishes of one file take turns, and the next
         # statements read the versions they committed.
-        locked: Row[tuple[UUID, UUID | None, str | None, str | None]] | None
+        locked: Row[tuple[UUID, UUID | None, str | None, str | None]] | None = None
+        returned = (
+            ChatArtifact.id,
+            ChatArtifact.chat_session_id,
+            ChatArtifact.path,
+            ChatArtifact.name,
+        )
         if isinstance(target, ArtifactAtPath):
+            # A placed file at the path only gets a version: no folder lock
+            # and no name, so re-publishes of one drive do not take turns.
+            locked = db_session.execute(
+                update(ChatArtifact)
+                .where(
+                    ChatArtifact.chat_session_id == target.chat_session_id,
+                    ChatArtifact.path == target.path,
+                    ChatArtifact.folder_id.is_not(None),
+                    select(ChatArtifactVersion.artifact_id)
+                    .where(ChatArtifactVersion.artifact_id == ChatArtifact.id)
+                    .exists(),
+                )
+                .values(updated_at=_ARTIFACT_CHANGED_AT, **INDEX_PENDING)
+                .returning(*returned)
+            ).one_or_none()
+        if isinstance(target, ArtifactAtPath) and locked is None:
             owner_id = db_session.scalar(
                 select(ChatSession.user_id).where(
                     ChatSession.id == target.chat_session_id
@@ -1250,40 +1276,43 @@ def save_chat_artifact(
                             else_=ChatArtifact.name,
                         ),
                     },
-                ).returning(
-                    ChatArtifact.id,
-                    ChatArtifact.chat_session_id,
-                    ChatArtifact.path,
-                    ChatArtifact.name,
-                )
+                ).returning(*returned)
             ).one()
-        else:
-            locked = db_session.execute(
-                update(ChatArtifact)
-                .where(
-                    ChatArtifact.id == target.artifact_id,
-                    # Rechecked under the row lock, so a trash that commits
-                    # first wins.
-                    ChatArtifact.trashed_at.is_(None),
-                    # A row without a version is a deleted file (as above).
-                    select(ChatArtifactVersion.artifact_id)
-                    .where(ChatArtifactVersion.artifact_id == ChatArtifact.id)
-                    .exists(),
-                )
-                .values(
-                    updated_at=_ARTIFACT_CHANGED_AT,
-                    **INDEX_PENDING,
-                    **({"name": name} if rename else {}),
-                )
-                .returning(
-                    ChatArtifact.id,
-                    ChatArtifact.chat_session_id,
-                    ChatArtifact.path,
-                    ChatArtifact.name,
-                )
-            ).one_or_none()
+        elif isinstance(target, ArtifactById):
+            new_name = (
+                require_free_file_name(db_session, target.artifact_id, name)
+                if rename
+                else None
+            )
+            try:
+                with db_session.begin_nested():
+                    locked = db_session.execute(
+                        update(ChatArtifact)
+                        .where(
+                            ChatArtifact.id == target.artifact_id,
+                            # Rechecked under the row lock, so a trash that commits
+                            # first wins.
+                            ChatArtifact.trashed_at.is_(None),
+                            # A row without a version is a deleted file (as above).
+                            select(ChatArtifactVersion.artifact_id)
+                            .where(ChatArtifactVersion.artifact_id == ChatArtifact.id)
+                            .exists(),
+                        )
+                        .values(
+                            updated_at=_ARTIFACT_CHANGED_AT,
+                            **INDEX_PENDING,
+                            **({} if new_name is None else {"name": new_name}),
+                        )
+                        .returning(*returned)
+                    ).one_or_none()
+            except IntegrityError as error:
+                raise LibraryNameTaken(
+                    f"'{name}' already exists in this folder"
+                ) from error
             if locked is None:
                 raise ArtifactNotFound(target.artifact_id)
+        if locked is None:
+            raise RuntimeError("Bug: the save locked no file row")
         newest = newest_available_version()
         if expected_version is not None:
             current = db_session.scalar(
