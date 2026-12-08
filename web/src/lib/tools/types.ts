@@ -104,6 +104,13 @@ export interface ChatActionPolicy {
 }
 
 /**
+ * How a chat decides the actions that need approval: each action follows its
+ * policy (`default`), the Auto Approve Model decides each action that would
+ * ask (`auto`), or the chat's `action_policies` apply (`custom`).
+ */
+export type ChatApprovalMode = "default" | "auto" | "custom";
+
+/**
  * The tools, integrations and search filters of a chat. A send carries them, and
  * the server saves them on an existing chat: the chat-session detail returns
  * them, and the tool-options PATCH is their only writer. Turns the server
@@ -114,6 +121,8 @@ export interface ChatToolOptions {
   preferred: ToolPreference | null;
   internal_search_filters: SearchFiltersRequest | null;
   /** The actions whose policy the user changed for this chat; each other
-   * action follows its global policy. */
+   * action follows its global policy. They apply only in the custom mode. */
   action_policies?: ChatActionPolicy[] | null;
+  /** Null is `default`. */
+  approval_mode?: ChatApprovalMode | null;
 }

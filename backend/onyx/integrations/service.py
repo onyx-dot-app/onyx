@@ -2421,7 +2421,14 @@ def chat_action_policies(
                     is STORED_TO_EFFECTIVE[value]
                 ]
             )
-            effective = shown(decide(action.key, action, chat_value=chat_value))
+            effective = shown(
+                decide(
+                    action.key,
+                    action,
+                    chat_value=chat_value,
+                    chat_auto=agent_integration.chat_auto,
+                )
+            )
             views.append(
                 ChatActionPolicyView(
                     key=action.key,

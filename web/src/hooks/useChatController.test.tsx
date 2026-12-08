@@ -138,8 +138,8 @@ const toolConfiguration: ToolConfigurationHandle = {
   isIntegrationEnabled: jest.fn(() => true),
   setIntegrationEnabled: jest.fn(),
   allowed: null,
-  chatPolicyOf: () => null,
-  setChatPolicy: jest.fn(),
+  approvalMode: "default",
+  setApprovalMode: jest.fn(),
   actionPolicies: null,
   ready: true,
   optionsLoaded: true,
@@ -1106,6 +1106,7 @@ test.each([false, true])(
           preferred: { type: "capability", tool_id: 3 },
           internal_search_filters: expect.anything(),
           action_policies: null,
+          approval_mode: "default",
         },
       })
     );

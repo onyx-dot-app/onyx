@@ -530,7 +530,6 @@
   "POST /auth/saml/logout": "none",
   "POST /auth/sso/discover": "none",
   "POST /auth/verify": "none",
-  "POST /chat/approvals/{approval_id}/auto-for-chat": "write:chat",
   "POST /chat/approvals/{approval_id}/decision": "write:chat",
   "POST /chat/browser/extension/token": "basic",
   "POST /chat/chat-session/{session_id}/pending-messages": "current_chat_accessible_user, write:chat",

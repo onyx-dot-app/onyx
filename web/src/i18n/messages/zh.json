@@ -11906,6 +11906,40 @@
           "label": "取消",
           "ariaLabel": "取消编辑消息"
         }
+      },
+      "approvalMode": {
+        "tooltip": "审批：{mode}",
+        "modes": {
+          "auto": {
+            "title": "自动",
+            "description": "模型批准安全的操作，其余操作由您批准。",
+            "noModel": "管理员必须先设置自动审批模型。"
+          },
+          "default": {
+            "title": "默认",
+            "description": "每个操作遵循其策略。"
+          },
+          "custom": {
+            "title": "自定义",
+            "description": "为此聊天设置每个操作的策略。",
+            "noChat": "请先发送一条消息，再为此聊天设置操作。"
+          }
+        },
+        "modal": {
+          "title": "此聊天的审批",
+          "description": "设置每个操作在此聊天中的运行方式。您的默认策略不会改变。",
+          "loadError": "无法加载操作。",
+          "retry": "重试",
+          "empty": "此聊天没有集成操作。",
+          "approvedForChat": "已为此聊天批准",
+          "reset": {
+            "label": "使用默认策略",
+            "ariaLabel": "对 {name} 使用默认策略"
+          },
+          "choice": "{name} 在此聊天中的策略",
+          "cancel": "取消",
+          "save": "保存"
+        }
       }
     },
     "messages": {
@@ -12751,12 +12785,7 @@
       },
       "toolApproval": {
         "agentRequest": "{agent} 想要运行 {tool}",
-        "autoApprovedReason": "自动批准模型：{reason}",
-        "autoForChat": {
-          "label": "此聊天自动",
-          "failed": "无法为此聊天开启自动。",
-          "notSafe": "自动批准模型未批准此调用。它仍在等待您的决定。"
-        }
+        "autoApprovedReason": "自动批准模型：{reason}"
       },
       "toolConnect": {
         "refresh": {
@@ -16507,27 +16536,6 @@
         },
         "search": {
           "placeholder": "搜索集成"
-        },
-        "actions": {
-          "open": {
-            "label": "为此聊天设置操作",
-            "ariaLabel": "为此聊天设置 {name} 的操作"
-          },
-          "back": {
-            "label": "返回集成"
-          },
-          "loadError": "无法加载操作。",
-          "empty": "此集成没有操作。",
-          "changed": "已为此聊天更改",
-          "approvedForChat": "已为此聊天批准",
-          "reset": {
-            "label": "使用默认策略",
-            "ariaLabel": "为 {name} 使用默认策略"
-          },
-          "choice": "{name} 在此聊天中的策略",
-          "defaults": {
-            "label": "在集成中更改默认值"
-          }
         }
       },
       "connectPrompt": {

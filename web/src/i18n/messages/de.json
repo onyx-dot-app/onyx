@@ -11906,6 +11906,40 @@
           "label": "Abbrechen",
           "ariaLabel": "Bearbeiten der Nachricht abbrechen"
         }
+      },
+      "approvalMode": {
+        "tooltip": "Genehmigungen: {mode}",
+        "modes": {
+          "auto": {
+            "title": "Auto",
+            "description": "Ein Modell genehmigt sichere Aktionen. Die anderen genehmigen Sie.",
+            "noModel": "Ein Admin muss zuerst ein Auto-Genehmigungsmodell festlegen."
+          },
+          "default": {
+            "title": "Standard",
+            "description": "Jede Aktion folgt ihrer Richtlinie."
+          },
+          "custom": {
+            "title": "Benutzerdefiniert",
+            "description": "Legen Sie die Richtlinie jeder Aktion für diesen Chat fest.",
+            "noChat": "Senden Sie zuerst eine Nachricht, um Aktionen für diesen Chat festzulegen."
+          }
+        },
+        "modal": {
+          "title": "Genehmigungen für diesen Chat",
+          "description": "Legen Sie fest, wie jede Aktion in diesem Chat ausgeführt wird. Ihre Standardrichtlinien ändern sich nicht.",
+          "loadError": "Die Aktionen konnten nicht geladen werden.",
+          "retry": "Erneut versuchen",
+          "empty": "Dieser Chat hat keine Integrationsaktionen.",
+          "approvedForChat": "Für diesen Chat genehmigt",
+          "reset": {
+            "label": "Standardrichtlinie verwenden",
+            "ariaLabel": "Standardrichtlinie für {name} verwenden"
+          },
+          "choice": "Richtlinie von {name} in diesem Chat",
+          "cancel": "Abbrechen",
+          "save": "Speichern"
+        }
       }
     },
     "messages": {
@@ -12751,12 +12785,7 @@
       },
       "toolApproval": {
         "agentRequest": "{agent} möchte {tool} ausführen",
-        "autoApprovedReason": "Modell für automatische Freigabe: {reason}",
-        "autoForChat": {
-          "label": "Auto für diesen Chat",
-          "failed": "Auto konnte für diesen Chat nicht aktiviert werden.",
-          "notSafe": "Das Modell für automatische Freigabe hat diesen Aufruf nicht freigegeben. Er wartet weiter auf Sie."
-        }
+        "autoApprovedReason": "Modell für automatische Freigabe: {reason}"
       },
       "toolConnect": {
         "refresh": {
@@ -16507,27 +16536,6 @@
         },
         "search": {
           "placeholder": "Integrationen suchen"
-        },
-        "actions": {
-          "open": {
-            "label": "Aktionen für diesen Chat festlegen",
-            "ariaLabel": "Aktionen von {name} für diesen Chat festlegen"
-          },
-          "back": {
-            "label": "Zurück zu den Integrationen"
-          },
-          "loadError": "Die Aktionen konnten nicht geladen werden.",
-          "empty": "Diese Integration hat keine Aktionen.",
-          "changed": "Für diesen Chat geändert",
-          "approvedForChat": "Für diesen Chat genehmigt",
-          "reset": {
-            "label": "Standardrichtlinie verwenden",
-            "ariaLabel": "Standardrichtlinie für {name} verwenden"
-          },
-          "choice": "Richtlinie für {name} in diesem Chat",
-          "defaults": {
-            "label": "Standards in Integrationen ändern"
-          }
         }
       },
       "connectPrompt": {

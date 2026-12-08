@@ -11906,6 +11906,40 @@
           "label": "Cancel",
           "ariaLabel": "Cancel editing message"
         }
+      },
+      "approvalMode": {
+        "tooltip": "Approvals: {mode}",
+        "modes": {
+          "auto": {
+            "title": "Auto",
+            "description": "A model approves safe actions. You approve the others.",
+            "noModel": "An admin must set an Auto Approval Model first."
+          },
+          "default": {
+            "title": "Default",
+            "description": "Each action follows its policy."
+          },
+          "custom": {
+            "title": "Custom",
+            "description": "Set the policy of each action for this chat.",
+            "noChat": "Send a message first to set actions for this chat."
+          }
+        },
+        "modal": {
+          "title": "Approvals for This Chat",
+          "description": "Set how each action runs in this chat. Your default policies do not change.",
+          "loadError": "Could not load the actions.",
+          "retry": "Retry",
+          "empty": "This chat has no integration actions.",
+          "approvedForChat": "Approved for this chat",
+          "reset": {
+            "label": "Use the default policy",
+            "ariaLabel": "Use the default policy for {name}"
+          },
+          "choice": "Policy of {name} in this chat",
+          "cancel": "Cancel",
+          "save": "Save"
+        }
       }
     },
     "messages": {
@@ -12751,12 +12785,7 @@
       },
       "toolApproval": {
         "agentRequest": "{agent} wants to run {tool}",
-        "autoApprovedReason": "Auto Approve Model: {reason}",
-        "autoForChat": {
-          "label": "Auto for this chat",
-          "failed": "Could not turn on Auto for this chat.",
-          "notSafe": "The Auto Approval Model did not approve this call. It still waits for you."
-        }
+        "autoApprovedReason": "Auto Approve Model: {reason}"
       },
       "toolConnect": {
         "refresh": {
@@ -16507,27 +16536,6 @@
         },
         "search": {
           "placeholder": "Search integrations"
-        },
-        "actions": {
-          "open": {
-            "label": "Set actions for this chat",
-            "ariaLabel": "Set the actions of {name} for this chat"
-          },
-          "back": {
-            "label": "Back to integrations"
-          },
-          "loadError": "Could not load the actions.",
-          "empty": "This integration has no actions.",
-          "changed": "Changed for this chat",
-          "approvedForChat": "Approved for this chat",
-          "reset": {
-            "label": "Use the default policy",
-            "ariaLabel": "Use the default policy for {name}"
-          },
-          "choice": "Policy of {name} in this chat",
-          "defaults": {
-            "label": "Change defaults in Integrations"
-          }
         }
       },
       "connectPrompt": {

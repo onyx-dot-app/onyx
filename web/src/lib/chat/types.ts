@@ -1,4 +1,3 @@
-import type { ChatToolOptions } from "@/lib/tools/types";
 import type { ChatStream, FileDescriptor, Message } from "@/app/app/types";
 import type { LLMOverride } from "@/app/app/services/lib";
 import type { ToolQuestionAnswer } from "@/app/app/services/streamingModels";
@@ -179,21 +178,5 @@ export interface ApprovalDecisionResponse {
   // "COMMAND_GRANT": approved for the rest of a VM command.
   decided_via: "USER" | "SESSION_GRANT" | "POLICY" | "COMMAND_GRANT";
   /** The stream that continues the suspended response, when it runs. */
-  continuation: ChatStream | null;
-}
-
-/** The outcome of "Auto for this chat". A null decision: the Auto Approve
- * Model did not find the call safe, so it still waits for the user. */
-export interface AutoForChatResponse {
-  approval_id: string;
-  /** The action that is now Auto for the chat. */
-  integration_id: number;
-  action: string;
-  decision: "APPROVED" | "REJECTED" | null;
-  /** Another decision saved first keeps its own source. */
-  decided_via: ApprovalDecisionResponse["decided_via"] | "AUTO_MODEL" | null;
-  reason: string | null;
-  /** The chat's stored tool options, with the action now Auto. */
-  tool_options: ChatToolOptions | null;
   continuation: ChatStream | null;
 }

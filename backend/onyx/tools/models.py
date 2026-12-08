@@ -252,6 +252,8 @@ class IntegrationChatRequest(BaseModel):
     # From the tool options: the policies that the user picked for this chat,
     # by integration id and action key.
     chat_action_policies: dict[int, dict[str, IntegrationActionPolicyValue]] = {}
+    # From the tool options: the chat's approval mode is Auto.
+    chat_auto: bool = False
 
 
 class PersonaToolConfiguration(BaseModel):
@@ -315,6 +317,17 @@ class ChatActionPolicy(BaseModel):
     policy: IntegrationActionPolicyValue
 
 
+class ChatApprovalMode(str, Enum):
+    """How one chat decides the actions that need approval."""
+
+    # Each action follows its policy.
+    DEFAULT = "default"
+    # The Auto Approve Model decides each action that would ask.
+    AUTO = "auto"
+    # The chat's `action_policies` apply.
+    CUSTOM = "custom"
+
+
 ToolOptionsEntry = Annotated[
     CapabilityEntry | IntegrationEntry, Field(discriminator="type")
 ]
@@ -335,6 +348,8 @@ class ToolOptions(BaseModel):
     preferred: ToolPreference | None = None
     internal_search_filters: BaseFilters | None = None
     action_policies: list[ChatActionPolicy] | None = None
+    # None is DEFAULT.
+    approval_mode: ChatApprovalMode | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -370,11 +385,18 @@ class ToolOptions(BaseModel):
     def chat_action_policies(
         self,
     ) -> dict[int, dict[str, IntegrationActionPolicyValue]]:
-        """The chat's policies by integration id and action key."""
+        """The chat's policies by integration id and action key. They apply
+        only in the Custom mode; the chat keeps them in each other mode."""
         policies: dict[int, dict[str, IntegrationActionPolicyValue]] = {}
+        if self.approval_mode is not ChatApprovalMode.CUSTOM:
+            return policies
         for entry in self.action_policies or []:
             policies.setdefault(entry.integration_id, {})[entry.action] = entry.policy
         return policies
+
+    def chat_auto(self) -> bool:
+        """The chat's approval mode is Auto."""
+        return self.approval_mode is ChatApprovalMode.AUTO
 
     def allowed_integrations(self) -> dict[int, frozenset[str] | None] | None:
         """The allowed integrations, each with the action keys to keep (None

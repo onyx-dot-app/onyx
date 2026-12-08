@@ -82,6 +82,7 @@ import {
   isFilePending,
 } from "@/lib/projects/utils";
 import FilePickerPopover from "@/refresh-components/popovers/FilePickerPopover";
+import ChatApprovalModePopover from "@/sections/approvals/ChatApprovalModePopover";
 import { ToolsPopover } from "@/lib/tools/components";
 import IntegrationConnectPrompt from "@/sections/plugins/IntegrationConnectPrompt";
 import {
@@ -1162,6 +1163,13 @@ const AppInputBar = React.memo(function AppInputBar({
             <ToolsPopover
               key={activeAgent.id}
               agent={activeAgent}
+              toolConfiguration={toolConfiguration}
+              disabled={disabled}
+            />
+          )}
+          {activeAgent && (
+            <ChatApprovalModePopover
+              chatSessionId={chatSessionId}
               toolConfiguration={toolConfiguration}
               disabled={disabled}
             />

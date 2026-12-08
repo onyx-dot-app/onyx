@@ -1,7 +1,6 @@
 import { fetchErrorFrom } from "@/lib/fetcher";
 import type {
   ApprovalDecisionResponse,
-  AutoForChatResponse,
   QuestionAnswersBody,
   QuestionAnswersResponse,
 } from "@/lib/chat/types";
@@ -71,28 +70,6 @@ export async function postChatApprovalDecision(
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ decision }),
-    }
-  );
-  if (!response.ok) {
-    throw await fetchErrorFrom(
-      response,
-      `Failed to submit the approval decision: ${response.status}`
-    );
-  }
-  return response.json();
-}
-
-/** Sets the request's action to Auto for its chat and lets the Auto Approve
- * Model decide the request. */
-export async function postChatApprovalAutoForChat(
-  approvalId: string
-): Promise<AutoForChatResponse> {
-  const response = await fetch(
-    `/api/chat/approvals/${encodeURIComponent(approvalId)}/auto-for-chat`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({}),
     }
   );
   if (!response.ok) {

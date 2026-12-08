@@ -69,6 +69,7 @@ def _integration_tools(
     policy_rows: PolicyRows | None = None,
     granted_actions: set[str] | None = None,
     chat_policies: Mapping[str, IntegrationActionPolicyValue] | None = None,
+    chat_auto: bool = False,
     config: IntegrationConfig | None = None,
     has_auto_approval_model: bool,
 ) -> list[Tool]:
@@ -90,6 +91,7 @@ def _integration_tools(
         policy_rows=policy_rows,
         granted_actions=granted_actions,
         chat_policies=chat_policies,
+        chat_auto=chat_auto,
     )
     if not has_auto_approval_model:
         policies = {
@@ -201,6 +203,7 @@ def build_integration_chat_tools(
             keep_required=not user.is_anonymous,
         ),
         request.chat_action_policies,
+        auto=request.chat_auto,
     )
     selected = {
         integration_id: agent_integration
@@ -253,6 +256,7 @@ def build_integration_chat_tools(
                 ),
                 granted_actions=grants[integration_id],
                 chat_policies=agent_integration.chat_policies,
+                chat_auto=agent_integration.chat_auto,
                 config=config,
                 has_auto_approval_model=has_auto_approval_model,
             )

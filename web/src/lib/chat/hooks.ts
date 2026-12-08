@@ -23,12 +23,9 @@ import { useDocumentSets } from "@/lib/hooks/useDocumentSets";
 import { useTags } from "@/lib/searchFilters/hooks";
 import { normalizeSourceSelection } from "@/lib/searchFilters/utils";
 import {
-  chatActionPicks,
-  recordChatActionPick,
   flushToolOptions,
   type ToolConfigurationHandle,
 } from "@/lib/tools/hooks";
-import type { ChatActionPolicy } from "@/lib/tools/types";
 
 import useSWR, { type SWRResponse, useSWRConfig } from "swr";
 import { useTranslations } from "next-intl";
@@ -50,15 +47,10 @@ import {
   readChatSessionStatus,
   waitForChatResponseEnd,
 } from "@/lib/chat/sessionReadiness";
-import {
-  postChatApprovalAutoForChat,
-  postChatApprovalDecision,
-  postQuestionAnswers,
-} from "@/lib/chat/svc";
+import { postChatApprovalDecision, postQuestionAnswers } from "@/lib/chat/svc";
 import type { ApprovalSubmitDecision } from "@/lib/approvals/types";
 import { requestMentions } from "@/lib/chat/mentions";
 import type {
-  AutoForChatResponse,
   ChatSessionQueue,
   ChatSessionStatus,
   ChatSubagent,
@@ -419,66 +411,6 @@ export function useToolApprovalDecision(
     },
     [approvalId, follow]
   );
-}
-
-/**
- * "Auto for this chat": sets the request's action to Auto for the chat, and
- * the Auto Approve Model decides the request. A call that the model does not
- * find safe still waits for the user's decision.
- */
-export function useToolApprovalAutoForChat(
-  approvalId: string
-): () => Promise<void> {
-  const follow = useFollowUserInput();
-  const t = useTranslations("chat.messages.toolApproval");
-  return useCallback(async () => {
-    const { recordStatus } = useToolRequestUi.getState();
-    const sessionId = useChatSessionStore.getState().currentSessionId;
-    // A pick the user makes while the model decides wins over this one.
-    const picksBefore = sessionId !== null ? chatActionPicks(sessionId) : [];
-    let response: AutoForChatResponse;
-    try {
-      response = await postChatApprovalAutoForChat(approvalId);
-    } catch (cause) {
-      if (!isClosedRequestError(cause)) throw cause;
-      recordStatus(approvalId, "closed");
-      if (sessionId !== null) await follow.refused(sessionId);
-      return;
-    }
-    const pickOf = (picks: ChatActionPolicy[]) =>
-      picks.find(
-        (entry) =>
-          entry.integration_id === response.integration_id &&
-          entry.action === response.action
-      )?.policy ?? null;
-    if (
-      sessionId !== null &&
-      pickOf(chatActionPicks(sessionId)) === pickOf(picksBefore)
-    ) {
-      recordChatActionPick(sessionId, {
-        integration_id: response.integration_id,
-        action: response.action,
-        policy: "auto",
-      });
-    }
-    if (response.decision === null) {
-      toast.info(t("autoForChat.notSafe"));
-      return;
-    }
-    recordStatus(
-      approvalId,
-      response.decided_via === "AUTO_MODEL"
-        ? "autoApproved"
-        : decidedStatus({
-            approval_id: response.approval_id,
-            decision: response.decision,
-            decided_via: response.decided_via ?? "USER",
-            continuation: response.continuation,
-          })
-    );
-    if (sessionId !== null)
-      await follow.continued(sessionId, response.continuation);
-  }, [approvalId, follow, t]);
 }
 
 /** Sends a card's answers to a question request and follows the response
