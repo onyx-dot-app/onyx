@@ -57,8 +57,18 @@
   (`db/chat.py:save_chat_artifact`, `db/library.py:lock_folder_for_new_file`).
   A row left unplaced by old code is placed by its next publish or by
   `adopt_unplaced_files`, which the artifact indexing beat runs each tick.
-- **Locks.** Root, then folders, then files, then versions. Move, trash,
-  restore and purge collection lock the root FOR UPDATE first.
+  A file of a soft-deleted chat, which old code hid, is placed already in
+  the Trash, by the migration and by adopt.
+- **Locks.** Root, then folders, then files, then versions. Folder create,
+  rename, move, Searchable, trash, restore and purge collection lock the
+  root FOR UPDATE first. A new file locks only its folder.
+- **Folder paths.** A folder's `ancestor_ids` lists its ancestors, root
+  first. A move rewrites the arrays of the subtree in one statement
+  (`_rebase_descendants`); its slice needs an explicit upper bound, because
+  an open `[n:]` slice compiles to `[n:NULL]`, which is NULL.
+- **Listings** of a folder, the Trash and the recent files are keyset pages
+  (`next_cursor`). A folder page and a Trash page give every folder before
+  the first file.
 - **Trash** sets `trashed_at` and `trash_root_id` on the item's subtree,
   clears the files' VM path (so a republish at that path makes a new file)
   and marks them REMOVED. Purge deletes each file through
@@ -97,8 +107,10 @@
 ## Verification
 
 - `backend/tests/integration/tests/library/`: owner-only routes, chat delete,
-  the version rule, trash, restore, purge and user delete.
+  the version rule, trash, restore, purge, user delete, the subtree paths
+  after a folder move and restore, and paged listings.
 - `backend/tests/integration/tests/migrations/test_library_migration.py`: the
-  backfill, the clashes that adopt places, and the downgrade.
+  backfill, files of deleted chats in the Trash, the clashes that adopt
+  places, and the downgrade.
 - `backend/tests/external_dependency_unit/opensearch/test_chat_artifact_search.py`:
   chat deletes keep documents; trash and Searchable off remove them.

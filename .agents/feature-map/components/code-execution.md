@@ -567,10 +567,16 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         the default, which an upsert never moves back;
                                         created_at; name and size of the newest
                                         version) and sort_order (default desc), the
-                                        artifact ID breaking ties. Only modified_at
-                                        reads the index (user_id, updated_at DESC) and
-                                        stops at the limit; the other sorts read and
-                                        sort all the user's matching artifacts.
+                                        artifact ID breaking ties. Every sort reads
+                                        the user's matching files (drive files and
+                                        their unplaced files, which no one index
+                                        orders). Each entry has its folder_id and
+                                        folder_path ("My Library/Reports",
+                                        db/library.library_folder_path). folder_id
+                                        lists one folder's files; the first page also
+                                        gives `folder` (the listed folder, by default
+                                        My Library) and `folders`, its child folders
+                                        by name (at most 50, more_folders when cut).
                                         filters: created/modified after (inclusive) and
                                         before (exclusive), naive times in UTC;
                                         include/exclude_file_types and category by the
@@ -747,7 +753,8 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         file store only (never the VM), one ManageResult
                                         each ({operation, ok, error?, library_file_id,
                                         file_id, version_number, file_name, url,
-                                        version_reason, trashed, folder_id, folder_name});
+                                        version_reason, trashed, folder_id, folder_name,
+                                        moved_folder_id});
                                         the call fails
                                         only when none succeeds. It checks the Stop before
                                         each operation, as materialize does: a Stop ends
@@ -772,7 +779,10 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         later publish of the path makes a new file.
                                         create_folder runs
                                         db/library.create_library_folder__no_commit;
-                                        move runs move_library_file__no_commit. A row
+                                        move runs move_library_file__no_commit, or
+                                        for target {kind: "folder", folder_id}
+                                        move_library_folder__no_commit (the artifact
+                                        tool's move_folder_id). A row
                                         without a version (a purge that stopped after
                                         its last file): a publish at its path replaces
                                         the row with a new artifact and removes the
