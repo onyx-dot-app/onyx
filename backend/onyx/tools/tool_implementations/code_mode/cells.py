@@ -1709,6 +1709,13 @@ class CodeCell:
             if isinstance(decided, NestedInputRequest):
                 with self._lock:
                     self._requests[external.index] = decided
+                    if decided.request.approval:
+                        # The call keeps its request's ID through its end, so
+                        # replay shows the request on the call.
+                        waiting = self._calls[external.index]
+                        waiting.call = waiting.call.model_copy(
+                            update={"approval_id": decided.request.request_id}
+                        )
                 return AWAITS_INPUT
             return self._run_call(
                 function, started, arguments, context, source, decided

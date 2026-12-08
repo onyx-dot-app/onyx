@@ -50,6 +50,7 @@ from onyx.chat.models import (
     ResponseRecord,
 )
 from onyx.chat.presentation import ResponsePresenter, replay_response
+from onyx.chat.response import response_record
 from onyx.chat.run_store import (
     RESUME_FAILED_MESSAGE,
     RESUME_UPDATED_MESSAGE,
@@ -136,6 +137,7 @@ from onyx.tools.tool_implementations.code_mode.code_mode_tool import (
     CodeModeTool,
     WaitCodeTool,
 )
+from onyx.tools.tool_implementations.code_mode.models import CodeModeExecutionResult
 from onyx.tools.tool_implementations.code_mode.shapes import OPENAI_CODE_MODE
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
 from onyx.tools.tool_implementations.question.models import ToolQuestionAnswer
@@ -2064,12 +2066,42 @@ def test_a_builtin_program_call_asks_the_same_way(
     )
     [card] = _approval_requests(live)
     assert (card.display_name, card.arguments) == (row.display_name, row.arguments)
+    [card_packet] = [
+        packet for packet in live if isinstance(packet.obj, ToolApprovalRequest)
+    ]
+    # The program's second call waits, and its card shows on that call.
+    assert card_packet.placement.sub_turn_index == 1
 
     chat.decide(db_session, row.id, ApprovalChoice.APPROVE_ONCE)
     owned.owner.poll_control()
 
     assert owned.run.result(timeout=20).output.text == "done"
     assert ran == ["list notes.pdf", "delete report.pdf"]
+    # The saved call keeps its request's ID, so a reload shows the request
+    # on the call too.
+    snapshot = owned.run.snapshot()
+    details = snapshot.steps[0].tools["program"].result
+    assert details is not None and isinstance(details.details, CodeModeExecutionResult)
+    assert [
+        (program_call.index, program_call.approval_id)
+        for program_call in details.details.calls
+    ] == [(0, None), (1, str(row.id))]
+    response = response_record(snapshot)
+    requests = load_chat_approvals(
+        db_session, chat.chat_session_id, [chat.response_id]
+    ).requests[chat.response_id]
+    replayed = [
+        packet
+        for packet in replay_response(
+            response,
+            {},
+            {},
+            {},
+            approvals={(response.run_id, "program"): requests},
+        )
+        if isinstance(packet.obj, (ToolApprovalRequest, ToolApprovalResolved))
+    ]
+    assert [packet.placement.sub_turn_index for packet in replayed] == [1, 1]
 
 
 def test_a_resumed_run_ends_the_requests_an_earlier_process_opened(

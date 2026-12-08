@@ -56,6 +56,7 @@ from onyx.llm.models import (
 from onyx.server.query_and_chat.models import MessageResponseIDInfo
 from onyx.server.query_and_chat.placement import Placement
 from onyx.server.query_and_chat.streaming_models import (
+    CodeModeStart,
     CustomToolDelta,
     CustomToolStart,
     OverallStop,
@@ -65,7 +66,11 @@ from onyx.server.query_and_chat.streaming_models import (
     ToolApprovalRequest,
     ToolApprovalResolved,
 )
-from onyx.tools.tool_implementations.code_mode.models import nested_call_id
+from onyx.tools.tool_implementations.code_mode.models import (
+    CodeModeCall,
+    CodeModeExecutionResult,
+    nested_call_id,
+)
 from onyx.tracing.flows import LLMFlow
 from tests.unit.onyx.agents.fakes import FakeModelClient
 
@@ -99,14 +104,13 @@ def _saved(
     decided_via: ApprovalDecidedVia | None = None,
     *,
     approval_id: UUID = APPROVAL_ID,
-    nested_call_index: int | None = None,
+    tool_call_id: str = CALL.id,
 ) -> SavedToolApproval:
     created_at = datetime(2026, 11, 13, tzinfo=UTC)
     return SavedToolApproval(
         id=approval_id,
         chat_message_id=1,
-        tool_call_id=CALL.id,
-        nested_call_index=nested_call_index,
+        tool_call_id=tool_call_id,
         action_id="send_email",
         tool_name=CALL.name,
         display_name="Send email",
@@ -316,36 +320,166 @@ def test_a_saved_response_shows_each_request_as_its_stream_ended_it(
     )
 
 
-def test_a_saved_request_of_a_program_call_shows_on_that_call() -> None:
+@pytest.mark.parametrize("asked", [True, False], ids=["saved_id", "older_result"])
+def test_a_saved_request_of_a_program_call_shows_on_that_call(asked: bool) -> None:
     """A request that a code mode program's call made shows on the call, at
-    its index in the program, so the call's step reads how the request
-    ended."""
+    its index in the program, by the request's ID that the saved call keeps.
+    A result saved before calls kept it shows the request on the program."""
+    program = ToolCall(id="program", name="execute_code", arguments={"code": "x"})
+    blocked = CodeModeCall(
+        index=2,
+        id=nested_call_id(program.id, 2),
+        tool_name=CALL.name,
+        function_name=CALL.name,
+        arguments={"to": "team"},
+        approval_id=str(APPROVAL_ID) if asked else None,
+        content="blocked",
+        state="error",
+    )
+    response = ResponseRecord(
+        run_id="1",
+        status=RunStatus.COMPLETE,
+        steps=[
+            StepRecord(
+                message=AssistantMessage(id="message", content=[program]),
+                generation_status=ExecutionStatus.COMPLETE,
+                tools={
+                    program.id: ToolExecutionRecord(
+                        status=ExecutionStatus.COMPLETE,
+                        result=ToolResultMessage(
+                            tool_call_id=program.id,
+                            tool_name=program.name,
+                            content="done",
+                            details=CodeModeExecutionResult(
+                                cell_id=1,
+                                observation=0,
+                                code="x",
+                                status="completed",
+                                calls=[blocked],
+                                tool_call_count=1,
+                            ),
+                        ),
+                    )
+                },
+            )
+        ],
+    )
     packets = replay_response(
-        _response(RunStatus.CANCELLED),
+        response,
         {},
         {},
         {},
         approvals={
-            ("1", CALL.id): [
+            ("1", program.id): [
                 _saved(
                     ApprovalDecision.REJECTED,
                     ApprovalDecidedVia.POLICY,
-                    nested_call_index=2,
+                    tool_call_id=program.id,
                 )
             ]
         },
     )
 
-    [start] = [packet for packet in packets if isinstance(packet.obj, CustomToolStart)]
-    program_call = start.placement.model_copy(update={"sub_turn_index": 2})
+    [start] = [packet for packet in packets if isinstance(packet.obj, CodeModeStart)]
+    shown_on = (
+        start.placement.model_copy(update={"sub_turn_index": 2})
+        if asked
+        else start.placement
+    )
     assert [
         (packet.placement, type(packet.obj))
         for packet in packets
         if isinstance(packet.obj, (ToolApprovalRequest, ToolApprovalResolved))
     ] == [
-        (program_call, ToolApprovalRequest),
-        (program_call, ToolApprovalResolved),
+        (shown_on, ToolApprovalRequest),
+        (shown_on, ToolApprovalResolved),
     ]
+
+
+def test_a_request_of_a_call_that_a_wait_call_reports_shows_on_that_call() -> None:
+    """The program's call asks after a wait call continued the program: the
+    request belongs to the call that started the program, and the wait
+    call's result reports the call. The request still shows on the call."""
+    program = ToolCall(id="program", name="execute_code", arguments={"code": "x"})
+    wait = ToolCall(id="wait", name="wait", arguments={"cell_id": 1})
+
+    def step(call: ToolCall, result: CodeModeExecutionResult) -> StepRecord:
+        return StepRecord(
+            message=AssistantMessage(id=f"message-{call.id}", content=[call]),
+            generation_status=ExecutionStatus.COMPLETE,
+            tools={
+                call.id: ToolExecutionRecord(
+                    status=ExecutionStatus.COMPLETE,
+                    result=ToolResultMessage(
+                        tool_call_id=call.id,
+                        tool_name=call.name,
+                        content="",
+                        details=result,
+                    ),
+                )
+            },
+        )
+
+    blocked = CodeModeCall(
+        index=1,
+        id=nested_call_id(program.id, 1),
+        tool_name=CALL.name,
+        function_name=CALL.name,
+        arguments={"to": "team"},
+        approval_id=str(APPROVAL_ID),
+        content="blocked",
+        state="error",
+    )
+    response = ResponseRecord(
+        run_id="1",
+        status=RunStatus.COMPLETE,
+        steps=[
+            step(
+                program,
+                CodeModeExecutionResult(
+                    cell_id=1, observation=0, code="x", status="running"
+                ),
+            ),
+            step(
+                wait,
+                CodeModeExecutionResult(
+                    cell_id=1,
+                    observation=1,
+                    status="completed",
+                    calls=[blocked],
+                    tool_call_count=1,
+                ),
+            ),
+        ],
+    )
+
+    packets = replay_response(
+        response,
+        {},
+        {},
+        {},
+        approvals={
+            ("1", program.id): [
+                _saved(
+                    ApprovalDecision.REJECTED,
+                    ApprovalDecidedVia.USER,
+                    tool_call_id=program.id,
+                )
+            ]
+        },
+    )
+
+    program_card = next(
+        packet.placement
+        for packet in packets
+        if isinstance(packet.obj, CodeModeStart) and packet.obj.code == "x"
+    )
+    on_call = program_card.model_copy(update={"sub_turn_index": 1})
+    assert [
+        packet.placement
+        for packet in packets
+        if isinstance(packet.obj, (ToolApprovalRequest, ToolApprovalResolved))
+    ] == [on_call, on_call]
 
 
 @pytest.mark.parametrize("decided", [False, True], ids=["waiting", "decided"])

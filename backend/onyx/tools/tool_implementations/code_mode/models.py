@@ -65,11 +65,13 @@ def nested_call_id(program_call_id: str, index: int) -> str:
     return f"{program_call_id}:{index}"
 
 
-def nested_call_index(program_call_id: str, call_id: str) -> int | None:
-    """The index of `call_id` in the program that `program_call_id` runs, or
-    None when it is not one of that program's calls."""
-    index = call_id.removeprefix(f"{program_call_id}:")
-    return int(index) if index != call_id and index.isdigit() else None
+def nested_call_index(call_id: str) -> int | None:
+    """The index in its program of a call that `nested_call_id` named, or None
+    for another ID. A program that a `wait` or `poll` call continues keeps
+    the IDs of the `execute_code` call that started it, so the index does not
+    depend on the ID of the call that observes the program."""
+    _program_call_id, separator, index = call_id.rpartition(":")
+    return int(index) if separator and index.isdigit() else None
 
 
 class CodeModeCall(BaseModel):
@@ -86,6 +88,10 @@ class CodeModeCall(BaseModel):
     # a valid identifier.
     function_name: str
     arguments: dict[str, JsonValue]
+    # The ID of the call's approval request (`approval_request.id`), once the
+    # call asked for approval. Replay places the request's packets on the call
+    # by it.
+    approval_id: str | None = None
     # Saved calls keep a bounded copy of the text; the program received all of it.
     content: str = ""
     state: CodeModeCallState

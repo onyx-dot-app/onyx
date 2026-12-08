@@ -8,21 +8,16 @@ from onyx.tools.tool_implementations.code_mode.models import (
 )
 
 
-@pytest.mark.parametrize("index", [0, 1, 12])
-def test_a_program_call_id_gives_back_its_index(index: int) -> None:
-    assert nested_call_index("toolu_1", nested_call_id("toolu_1", index)) == index
-
-
 @pytest.mark.parametrize(
-    "call_id",
-    [
-        "toolu_1",
-        "toolu_2:0",
-        "toolu_1:",
-        "toolu_1:x",
-        "toolu_1:-1",
-        "send-call",
-    ],
+    ("program_call_id", "index"),
+    [("toolu_1", 0), ("toolu_1", 12), ("call:with:colons", 3)],
 )
-def test_another_call_has_no_index_in_the_program(call_id: str) -> None:
-    assert nested_call_index("toolu_1", call_id) is None
+def test_a_program_call_id_gives_back_its_index(
+    program_call_id: str, index: int
+) -> None:
+    assert nested_call_index(nested_call_id(program_call_id, index)) == index
+
+
+@pytest.mark.parametrize("call_id", ["toolu_1", "toolu_1:", "toolu_1:x", "toolu_1:-1"])
+def test_another_id_has_no_index(call_id: str) -> None:
+    assert nested_call_index(call_id) is None
