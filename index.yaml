@@ -4,6 +4,63 @@ entries:
   - annotations:
       artifacthub.io/changes: |
         - kind: added
+          description: The light worker also consumes the memory_dreaming queue,
+            which runs the daily memory consolidation of each user.
+      category: Productivity
+      images: |
+        - name: webserver
+          image: docker.io/onyxdotapp/onyx-web-server:latest
+        - name: background
+          image: docker.io/onyxdotapp/onyx-backend:latest
+      licenses: MIT
+      org.opencontainers.image.source: https://github.com/onyx-dot-app/onyx
+    apiVersion: v2
+    appVersion: v5.2.2
+    created: "2026-12-08T17:22:33.912755238Z"
+    dependencies:
+    - alias: postgresql
+      condition: postgresqlOperator.enabled,postgresql.enabled
+      name: cloudnative-pg
+      repository: https://cloudnative-pg.github.io/charts
+      version: 0.26.0
+    - condition: postgresql.installCRDs,postgresqlOperator.enabled,postgresql.enabled
+      name: onyx-cnpg-crds
+      repository: file://../onyx-cnpg-crds
+      version: 0.1.0
+    - condition: opensearch.enabled
+      name: opensearch
+      repository: https://opensearch-project.github.io/helm-charts
+      version: 3.11.0
+    - alias: nginx
+      condition: nginx.enabled
+      name: ingress-nginx
+      repository: https://kubernetes.github.io/ingress-nginx
+      version: 4.13.3
+    - condition: redisOperator.enabled,redis.enabled
+      name: redis-operator
+      repository: https://ot-container-kit.github.io/helm-charts
+      version: 0.24.0
+    - condition: redis.enabled
+      name: redis
+      repository: https://ot-container-kit.github.io/helm-charts
+      version: 0.16.6
+    - condition: minio.enabled
+      name: minio
+      repository: https://charts.min.io/
+      version: 5.4.0
+    description: Onyx application and sandbox deployment chart
+    digest: a311273d9057a2b3daa178a3cbc8f9b20bf4b1901ea94a9d4a17babc4f3a1646
+    home: https://www.onyx.app/
+    name: onyx
+    sources:
+    - https://github.com/onyx-dot-app/onyx
+    type: application
+    urls:
+    - https://github.com/onyx-dot-app/onyx/releases/download/helm/onyx-0.14.4/onyx-0.14.4.tgz
+    version: 0.14.4
+  - annotations:
+      artifacthub.io/changes: |
+        - kind: added
           description: configMap values SMB_PERMISSION_DOC_SYNC_FREQUENCY,
             SMB_PERMISSION_GROUP_SYNC_FREQUENCY and SMB_ACL_READ_CONCURRENCY tune
             permission sync for Windows file shares. Empty uses the defaults.
@@ -13372,4 +13429,4 @@ entries:
     urls:
     - https://github.com/onyx-dot-app/onyx/releases/download/onyx-stack-0.2.4/onyx-stack-0.2.4.tgz
     version: 0.2.4
-generated: "2026-12-08T00:04:14.513091964Z"
+generated: "2026-12-08T17:22:33.913235823Z"
