@@ -106,7 +106,8 @@ You can upload a Claude Code or Codex plugin. Onyx uses these parts of the plugi
 - the skills in `skills/<name>/SKILL.md` and in the folders that `skills` in `plugin.json` names,
 - the commands in `commands/`. Each command becomes a skill with the name of its file, and its `description` and
   `argument-hint`. In the command text, `$ARGUMENTS` is the text that you give with the request.
-  A skill of the plugin with the same name wins over the command.
+  If a skill of the plugin has the same name, both load:
+  the skill keeps the name and the command gets a suffix of 6 characters.
   Onyx skips a command that uses `${CLAUDE_PLUGIN_ROOT}`,
   because a command skill cannot read the other files of the plugin,
 - the hooks in `hooks/hooks.json` or in `hooks` of `plugin.json`. See [Plugin hooks](#plugin-hooks),
