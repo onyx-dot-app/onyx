@@ -91,7 +91,7 @@ def open_tool_approval(
                 chat_session_id=chat_session_id,
             ):
                 return None
-            return _disabled_result(tool_name)
+            return _disabled_result(details.display_name or tool_name)
         approval_id = create_approval_request__no_commit(
             db_session,
             chat_session_id=chat_session_id,
@@ -147,10 +147,12 @@ def action_now_blocked(
     )
 
 
-def _disabled_result(tool_name: str) -> ToolResult:
-    """The result of a call whose action the policies now disable."""
+def _disabled_result(display_name: str) -> ToolResult:
+    """The result of a call whose action the policies now disable. It names
+    the action as its approval card does: the model may quote it to the user,
+    and the internal tool name (custom__<id>__<action>) means nothing to them."""
     return ToolResult(
-        content=f"The {tool_name} tool is disabled, so this call did not run.",
+        content=f'"{display_name}" is blocked, so this call did not run.',
         is_error=True,
         metadata=ToolApprovalDenial(outcome="disabled"),
     )
@@ -173,7 +175,7 @@ def tool_answer(
                 metadata=ToolApprovalDenial(outcome="disabled"),
             ),
         )
-    name = approval.tool_name
+    name = approval.display_name or approval.tool_name
     if approval.decision == ApprovalDecision.APPROVED:
         return HumanToolAnswer(
             request_id=request_id,
@@ -184,7 +186,7 @@ def tool_answer(
         result = _disabled_result(name)
     else:
         result = ToolResult(
-            content=f"The user rejected this {name} call, so it did not run.",
+            content=f'The user rejected "{name}", so it did not run.',
             is_error=True,
             metadata=ToolApprovalDenial(outcome="rejected"),
         )

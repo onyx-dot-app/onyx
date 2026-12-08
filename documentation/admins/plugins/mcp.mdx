@@ -208,7 +208,7 @@ To end the wait, the user rejects the call. An API client that sends a stop ther
 The stop pauses the chat's queued messages until the user sends a new message.
 
 If a tool becomes **Blocked** while its card waits, an approval saves a rejection. The call does not run,
-the record shows **Disabled**, and the agent is told that the tool is disabled.
+the record shows **Disabled**, and the agent is told that the action is blocked, by the name its card shows.
 If the tool is removed or its parameters change while the card waits, the call does not run after the decision.
 The agent is told that the tool is no longer available, and the answer continues.
 

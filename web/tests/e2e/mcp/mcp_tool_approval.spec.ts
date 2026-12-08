@@ -311,7 +311,9 @@ test.describe("MCP tool approval in chat @code-mode", () => {
         .some(
           (message) =>
             message.role === "tool" &&
-            /The user rejected this/i.test(message.content)
+            /The user rejected \\?".+?\\?", so it did not run/.test(
+              message.content
+            )
         )
     ).toBe(true);
   });

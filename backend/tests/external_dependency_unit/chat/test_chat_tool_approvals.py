@@ -872,7 +872,7 @@ def test_a_call_whose_integration_was_deleted_is_disabled(
     assert resumed is not None
     assert resumed.run.result(timeout=10).output.text == "done"
     assert resumed.first_result("send") == (
-        f"The {tool.name} tool is disabled, so this call did not run."
+        '"Send email" is blocked, so this call did not run.'
     )
     assert sent == []
 
@@ -1918,7 +1918,7 @@ def test_a_builtin_call_that_asks_waits_with_its_tools_card(
     else:
         assert ran == []
         assert resumed.first_result("report") == (
-            "The user rejected this library call, so it did not run."
+            'The user rejected "Delete report.pdf", so it did not run.'
         )
 
 
