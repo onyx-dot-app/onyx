@@ -2,6 +2,7 @@ import {
   CHROME_MESSAGE,
   CHROME_SPECIFIC_STORAGE_KEYS,
   WEB_MESSAGE,
+  IFRAME_LOAD_TIMEOUT_MS,
 } from "../utils/constants.js";
 import {
   showErrorModal,
@@ -76,7 +77,7 @@ import {
           showErrorModal(mainIframe.src);
         }
       }
-    }, 2500);
+    }, IFRAME_LOAD_TIMEOUT_MS);
   }
 
   function showLoginPage() {

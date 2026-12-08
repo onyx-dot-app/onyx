@@ -7,6 +7,7 @@ import {
   SIDE_PANEL_PATH,
   BROWSER_MESSAGES,
   SIDE_PANEL_PORT,
+  IFRAME_LOAD_TIMEOUT_MS,
 } from "../utils/constants.js";
 import { getInstallationId } from "../utils/storage.js";
 (function () {
@@ -87,7 +88,7 @@ import { getInstallationId } from "../utils/storage.js";
           showErrorModal(iframe.src);
         }
       }
-    }, 2500);
+    }, IFRAME_LOAD_TIMEOUT_MS);
   }
 
   function handleMessage(event) {
@@ -166,7 +167,10 @@ import { getInstallationId } from "../utils/storage.js";
   let panelWindowId = null;
   async function sendBrowserContext() {
     if (panelWindowId === null || !iframe.src) return;
-    const [tab] = await chrome.tabs.query({ active: true, windowId: panelWindowId });
+    const [tab] = await chrome.tabs.query({
+      active: true,
+      windowId: panelWindowId,
+    });
     if (!tab) return;
     iframe.contentWindow?.postMessage(
       {

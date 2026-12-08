@@ -7,6 +7,10 @@ export const DEFAULT_ONYX_DOMAIN = "http://localhost:3000";
 
 export const SIDE_PANEL_PATH = "/nrf/side-panel";
 
+// How long the Onyx page may take to report that it loaded before a page
+// shows an error. A dev server or a slow network can take several seconds.
+export const IFRAME_LOAD_TIMEOUT_MS = 15_000;
+
 export const ACTIONS = {
   GET_SELECTED_TEXT: "getSelectedText",
   GET_CURRENT_ONYX_DOMAIN: "getCurrentOnyxDomain",
