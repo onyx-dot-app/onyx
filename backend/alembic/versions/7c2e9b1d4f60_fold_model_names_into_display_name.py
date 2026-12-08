@@ -1,7 +1,7 @@
 """fold model names into display_name
 
 Revision ID: 7c2e9b1d4f60
-Revises: d26d57de2b06
+Revises: fdd2317444f2
 Create Date: 2026-12-07 14:10:00.000000
 
 `model_configuration.display_name` is now the admin's name for a model, or
@@ -19,7 +19,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision = "7c2e9b1d4f60"
-down_revision = "d26d57de2b06"
+down_revision = "fdd2317444f2"
 branch_labels = None
 depends_on = None
 
