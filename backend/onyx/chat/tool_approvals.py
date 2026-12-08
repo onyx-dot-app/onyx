@@ -75,6 +75,7 @@ from onyx.tools.interface import Tool
 from onyx.tools.models import (
     ToolApprovalDetails,
     ToolApprovalScope,
+    ToolOptions,
     is_builtin_action,
 )
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
@@ -228,8 +229,11 @@ class StorelessAutoApprovals(ToolApprovals):
         chat_session_id: UUID,
         tools: Sequence[Tool],
         auto_approval_llm: AutoApprovalClientFactory,
+        tool_options: ToolOptions | None,
     ) -> None:
         self._tenant_id = tenant_id
+        # The turn's options: this chat saves none.
+        self._tool_options = tool_options
         self._user_id = user_id
         self._chat_session_id = chat_session_id
         self._gated = {
@@ -276,6 +280,7 @@ class StorelessAutoApprovals(ToolApprovals):
                 scope=scope,
                 user_id=self._user_id,
                 chat_session_id=self._chat_session_id,
+                tool_options=self._tool_options,
             )
         if policy is EffectivePolicy.BLOCKED:
             return _disabled_result(call.name)
@@ -305,10 +310,13 @@ def current_auto_policy(
     scope: ToolApprovalScope,
     user_id: UUID,
     chat_session_id: UUID,
+    tool_options: ToolOptions | None = None,
 ) -> EffectivePolicy:
     """The action's policy when the Auto Approve Model has answered, because
     an admin can change it while the model decides. Blocked when the
-    integration is gone or turned off. No policy covers a built-in action."""
+    integration is gone or turned off. No policy covers a built-in action.
+    `tool_options` stands for the chat's saved options in a turn that saves
+    none."""
     if is_builtin_action(scope.integration_id, scope.action_id):
         return EffectivePolicy.AUTO
     policies = current_chat_action_policies(
@@ -317,6 +325,7 @@ def current_auto_policy(
         action_keys=[scope.action_id],
         user_id=user_id,
         chat_session_id=chat_session_id,
+        tool_options=tool_options,
     )
     if policies is None:
         return EffectivePolicy.BLOCKED

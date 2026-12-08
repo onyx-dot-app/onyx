@@ -62,6 +62,7 @@ from onyx.integrations.models import (
     LinkValue,
     PolicyRows,
 )
+from onyx.tools.models import ToolOptions
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -473,10 +474,14 @@ def with_chat_policies(
 
 
 def chat_session_integrations(
-    db_session: Session, user_id: UUID, chat_session_id: UUID
+    db_session: Session,
+    user_id: UUID,
+    chat_session_id: UUID,
+    tool_options: ToolOptions | None = None,
 ) -> dict[int, AgentIntegration] | None:
     """``chat_integrations`` of the agent of the chat, narrowed by the chat's
-    saved tool options as its tools are. None when the chat is not a chat of
+    saved tool options as its tools are, or by `tool_options` for a turn that
+    saves none (usage-only incognito). None when the chat is not a chat of
     the user that is not deleted. Empty when the user can no longer use the
     custom agent of the chat."""
     chat_session = get_chat_session_for_user(db_session, chat_session_id, user_id)
@@ -488,7 +493,7 @@ def chat_session_integrations(
         db_session, chat_session.persona_id, chat_session.user
     ):
         return {}
-    options = chat_session.tool_options
+    options = tool_options if tool_options is not None else chat_session.tool_options
     return with_chat_policies(
         apply_tool_options(
             chat_integrations(
@@ -512,6 +517,7 @@ def resolve_chat_action_policies(
     action_keys: Collection[str],
     user_id: UUID,
     chat_session_id: UUID,
+    tool_options: ToolOptions | None = None,
 ) -> dict[str, EffectivePolicy]:
     """The current policy of each action for the agent of a chat, before the
     chat grants and with no run mode: an Ask stays Ask. The approval check
@@ -519,9 +525,10 @@ def resolve_chat_action_policies(
     uses it for a request from the VM of the chat. It reads the integrations
     that chat tool construction reads, so an integration the user cannot use
     on the agent is Blocked."""
-    held = (chat_session_integrations(db_session, user_id, chat_session_id) or {}).get(
-        integration.id
-    )
+    held = (
+        chat_session_integrations(db_session, user_id, chat_session_id, tool_options)
+        or {}
+    ).get(integration.id)
     return resolve_action_policies(
         db_session,
         integration=integration,
@@ -542,6 +549,7 @@ def current_chat_action_policies(
     action_keys: Collection[str],
     user_id: UUID,
     chat_session_id: UUID,
+    tool_options: ToolOptions | None = None,
 ) -> dict[str, EffectivePolicy] | None:
     """`resolve_chat_action_policies` for a decision on a waiting request, or
     None when the integration is gone (a deleted one leaves the request
@@ -559,6 +567,7 @@ def current_chat_action_policies(
         action_keys=action_keys,
         user_id=user_id,
         chat_session_id=chat_session_id,
+        tool_options=tool_options,
     )
 
 
