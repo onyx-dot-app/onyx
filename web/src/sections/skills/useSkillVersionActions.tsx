@@ -56,10 +56,7 @@ export default function useSkillVersionActions({
   canPublish,
   onChanged,
   refreshVersions,
-  reloadStale = async () => {
-    await onChanged();
-    return true;
-  },
+  reloadStale = async () => (await onChanged()) !== false,
 }: SkillVersionActionsOptions): SkillVersionActions {
   const t = useTranslations("skills.modals.versions");
   const editorCopy = useTranslations("skills.editor");

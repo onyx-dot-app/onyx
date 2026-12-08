@@ -337,3 +337,70 @@ test("a second choice on the same action saves after the first one", async () =>
     ).toHaveAttribute("aria-pressed", "true")
   );
 });
+
+test("a choice on another row keeps the one still saving, and a failed save shows what the server saved", async () => {
+  let saved: MemberActionPolicies = {
+    users_can_save_always_allow: true,
+    actions: [
+      { ...makeAction({ effective_admin_policy: "ask" }), user_policy: null },
+      {
+        ...makeAction({
+          key: "create_issue",
+          display_name: "Create issue",
+          effective_admin_policy: "ask",
+        }),
+        user_policy: null,
+      },
+    ],
+  };
+  const replies: Array<(ok: boolean) => void> = [];
+  mockFetch({
+    [URL_POLICIES]: () => saved,
+    [`PUT ${URL_POLICIES}`]: (init?: RequestInit) =>
+      new Promise<MemberActionPolicies | Response>((resolve) =>
+        replies.push((ok) => {
+          if (!ok) return resolve(new Response("{}", { status: 500 }));
+          const body = JSON.parse(String(init?.body)) as {
+            actions: Record<string, PolicyValue>;
+          };
+          saved = {
+            ...saved,
+            actions: saved.actions.map((action) =>
+              action.key in body.actions
+                ? { ...action, user_policy: body.actions[action.key] ?? null }
+                : action
+            ),
+          };
+          resolve(saved);
+        })
+      ),
+  });
+  const u = setupUser();
+  render(<AlwaysAllowList integrationId={1} />);
+
+  const listIssues = await screen.findByRole("group", { name: choiceName });
+  const createIssue = screen.getByRole("group", {
+    name: copy.choice.replace("{name}", "Create issue"),
+  });
+  await u.click(within(listIssues).getByRole("button", { name: "Allow" }));
+  await u.click(within(createIssue).getByRole("button", { name: "Blocked" }));
+  expect(
+    within(listIssues).getByRole("button", { name: "Allow" })
+  ).toHaveAttribute("aria-pressed", "true");
+
+  await waitFor(() => expect(replies).toHaveLength(1));
+  replies[0]?.(true);
+  await waitFor(() => expect(replies).toHaveLength(2));
+  replies[1]?.(false);
+
+  await waitFor(() =>
+    expect(
+      within(createIssue).getByRole("button", { name: "Ask" })
+    ).toHaveAttribute("aria-pressed", "true")
+  );
+  await waitFor(() =>
+    expect(
+      within(listIssues).getByRole("button", { name: "Allow" })
+    ).toHaveAttribute("aria-pressed", "true")
+  );
+});

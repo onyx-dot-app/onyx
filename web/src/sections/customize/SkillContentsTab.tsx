@@ -158,7 +158,8 @@ export default function SkillContentsTab({
     skill: edit?.detail,
     versions: edit?.versions ?? [],
     canPublish: edit?.canPublish ?? false,
-    // A restore shows the current version only once its contents loaded.
+    // Reloads the skill after a restore or a publish; a restore shows the
+    // current version only once it loaded.
     onChanged: async () => {
       const loaded = (await edit?.onSaved()) ?? false;
       if (!loaded) toast.error(t("loadFailed"));
@@ -461,19 +462,18 @@ export default function SkillContentsTab({
       )}
 
       {edit?.versionsFailed && !editing && (
-        <MessageCard
-          variant="error"
-          title={versionsCopy("loadError.title")}
-          rightChildren={
-            <Button
-              type="button"
-              prominence="secondary"
-              onClick={() => void edit.refreshVersions()}
-            >
-              {t("retry")}
-            </Button>
-          }
-        />
+        <Section alignItems="start" gap={2} height="auto">
+          <MessageCard
+            variant="error"
+            title={versionsCopy("loadError.title")}
+          />
+          <Button
+            prominence="secondary"
+            onClick={() => void edit.refreshVersions()}
+          >
+            {t("retry")}
+          </Button>
+        </Section>
       )}
 
       {versionActions.staleNotice}

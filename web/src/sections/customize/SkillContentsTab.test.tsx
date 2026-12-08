@@ -6,6 +6,7 @@ import {
   setupUser,
   waitFor,
 } from "@tests/setup/test-utils";
+import { toast } from "@opal/layouts";
 import SkillContentsTab from "@/sections/customize/SkillContentsTab";
 import { FetchError } from "@/lib/fetcher";
 import type { SkillEditableDetail, SkillVersion } from "@/lib/skills/types";
@@ -188,49 +189,54 @@ test("a save refused for a newer version shows one stale notice, which also stop
   ).toBeDisabled();
 });
 
-test("a restore that ends after the user left Contents does not navigate", async () => {
-  const user = setupUser();
-  const restore = deferred<{ current_version_id: string }>();
-  mockRestorePluginVersion.mockReturnValue(restore.promise);
-  const onVersionChange = jest.fn();
-  const refreshVersions = jest.fn(async () => versions);
-  const { unmount } = render(
-    <SkillContentsTab
-      name={detail.name}
-      description={detail.description}
-      versionNumber={1}
-      instructions={detail.instructions_markdown}
-      files={detail.files}
-      edit={{
-        detail,
-        locked: false,
-        editing: false,
-        onEditingChange: () => {},
-        onDirtyChange: () => {},
-        confirmLeave: (leave) => leave(),
-        onSaved: async () => true,
-        versions,
-        versionsFailed: false,
-        refreshVersions,
-        canPublish: false,
-        shownVersionId: "v0",
-        onVersionChange,
-      }}
-    />
-  );
-  await user.click(
-    screen.getByRole("button", {
-      name: messages.skills.modals.versions.restore.ariaLabel.replace(
-        "{number}",
-        "1"
-      ),
-    })
-  );
-  unmount();
+test.each([
+  { left: true, expected: 0 },
+  { left: false, expected: 1 },
+])(
+  "a restore that ends with Contents left=$left navigates $expected times",
+  async ({ left, expected }) => {
+    const user = setupUser();
+    const restore = deferred<{ current_version_id: string }>();
+    mockRestorePluginVersion.mockReturnValue(restore.promise);
+    const onVersionChange = jest.fn();
+    const { unmount } = render(
+      <SkillContentsTab
+        name={detail.name}
+        description={detail.description}
+        versionNumber={1}
+        instructions={detail.instructions_markdown}
+        files={detail.files}
+        edit={{
+          detail,
+          locked: false,
+          editing: false,
+          onEditingChange: () => {},
+          onDirtyChange: () => {},
+          confirmLeave: (leave) => leave(),
+          onSaved: async () => true,
+          versions,
+          versionsFailed: false,
+          refreshVersions: async () => versions,
+          canPublish: false,
+          shownVersionId: "v0",
+          onVersionChange,
+        }}
+      />
+    );
+    const success = jest.spyOn(toast, "success");
+    await user.click(
+      screen.getByRole("button", {
+        name: messages.skills.modals.versions.restore.ariaLabel.replace(
+          "{number}",
+          "1"
+        ),
+      })
+    );
+    if (left) unmount();
 
-  restore.resolve({ current_version_id: "v2" });
-  await waitFor(() => expect(refreshVersions).toHaveBeenCalled());
-  // Every step after the restore is a resolved mock: let them all run.
-  for (let step = 0; step < 20; step += 1) await Promise.resolve();
-  expect(onVersionChange).not.toHaveBeenCalled();
-});
+    restore.resolve({ current_version_id: "v2" });
+    // waitFor settles the pending promises before it returns.
+    await waitFor(() => expect(success).toHaveBeenCalled());
+    expect(onVersionChange).toHaveBeenCalledTimes(expected);
+  }
+);

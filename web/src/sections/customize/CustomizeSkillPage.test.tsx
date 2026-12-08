@@ -966,7 +966,13 @@ test("a restore whose new contents fail to load stays on the older version", asy
   await waitFor(() =>
     expect(failed).toHaveBeenCalledWith(copy.contents.loadFailed)
   );
+  await waitFor(() =>
+    expect(
+      screen.getByRole("button", { name: "Restore version 1" })
+    ).toBeEnabled()
+  );
   expect(window.location.search).toBe("?tab=contents&version=version-1");
+  expect(screen.getByText("Viewing version 1")).toBeVisible();
 });
 
 test("versions that fail to load show an error and Retry on Contents", async () => {

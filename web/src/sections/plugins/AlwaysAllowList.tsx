@@ -55,8 +55,8 @@ export default function AlwaysAllowList({
     );
   }
 
-  // A choice shows at once and goes back if its save fails; the other rows
-  // stay usable while it saves.
+  // A choice shows at once, over the choices still saving, and goes back if
+  // its save fails; the other rows stay usable while it saves.
   async function save(choices: Record<string, PolicyValue>) {
     const request = lastSave.current
       .catch(() => undefined)
@@ -64,9 +64,9 @@ export default function AlwaysAllowList({
     lastSave.current = request;
     try {
       await mutate(request, {
-        optimisticData: (current = loaded) => ({
-          ...current,
-          actions: current.actions.map((action) =>
+        optimisticData: (_committed, shown = loaded) => ({
+          ...shown,
+          actions: shown.actions.map((action) =>
             action.key in choices
               ? { ...action, user_policy: choices[action.key] ?? null }
               : action
@@ -76,6 +76,9 @@ export default function AlwaysAllowList({
         revalidate: false,
       });
     } catch (saveError) {
+      // The rollback drops the earlier saves still waiting for a reply, so
+      // reload what the server saved.
+      void mutate();
       toast.error(
         saveError instanceof Error ? saveError.message : t("saveFailed")
       );
