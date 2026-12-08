@@ -75,6 +75,11 @@ import NavigateToAiModels from "/snippets/navigate-to-ai-models.mdx";
     type the name of the model behind your deployment (for example, `gpt-4.1`) and click **Add Model**.
 
     Repeat for each deployment that shares this resource and API key.
+
+    For an image deployment, do not use **Add Model**. **Add Model** adds a chat model,
+    and the connection test fails for an image model. Instead,
+    select the image model behind your deployment (for example, `gpt-image-1-mini`) in the **Models** list.
+    Image models show the **Image** badge.
   </Step>
 
   <Step title="Set Models Access">
