@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import type {
+  ChatActionPolicy,
   ChatSearchFilters,
   ChatToolOptions,
   ActionPreference,
@@ -15,6 +16,8 @@ import type {
 } from "@/lib/tools/types";
 export type { ChatSearchFilters } from "@/lib/tools/types";
 import type { TagSelection } from "@/lib/searchFilters/types";
+import type { PolicyValue } from "@/lib/integrations/types";
+import { POLICY_ORDER } from "@/lib/integrations/utils";
 import type { MinimalAgent } from "@/lib/agents/types";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import { useActiveAgent } from "@/lib/agents/hooks";
@@ -81,12 +84,20 @@ type IntegrationConfiguration = Readonly<Record<number, "disabled">>;
  * options another client saved and go back unchanged.
  */
 type IntegrationActions = Readonly<Record<number, readonly string[]>>;
+/**
+ * The policies that the user picked for this chat, by integration id and
+ * action key. An action not listed follows its global policy.
+ */
+type ActionPolicies = Readonly<
+  Record<number, Readonly<Record<string, PolicyValue>>>
+>;
 
 /** Everything a chat's next message is configured with. */
 interface ChatConfiguration {
   tools: ToolConfiguration;
   integrations: IntegrationConfiguration;
   integrationActions: IntegrationActions;
+  actionPolicies: ActionPolicies;
   /** Applies only while no built-in tool is preferred. */
   preferredAction: ActionPreference | null;
   filters: ChatSearchFilters;
@@ -103,6 +114,7 @@ const NEUTRAL: ChatConfiguration = {
   tools: {},
   integrations: {},
   integrationActions: {},
+  actionPolicies: {},
   preferredAction: null,
   filters: NEUTRAL_FILTERS,
 };
@@ -121,6 +133,7 @@ function isNeutralConfiguration(configuration: ChatConfiguration): boolean {
     Object.keys(configuration.tools).length === 0 &&
     Object.keys(configuration.integrations).length === 0 &&
     Object.keys(configuration.integrationActions).length === 0 &&
+    Object.keys(configuration.actionPolicies).length === 0 &&
     configuration.preferredAction === null &&
     isNeutralFilters(configuration.filters)
   );
@@ -132,6 +145,7 @@ const EMPTY_OPTIONS: ChatToolOptions = {
   allowed: null,
   preferred: null,
   internal_search_filters: null,
+  action_policies: null,
 };
 // The halves of the options that change together: the tool and integration
 // controls own the first, the search filters the second. A save sends only the
@@ -139,6 +153,7 @@ const EMPTY_OPTIONS: ChatToolOptions = {
 const OPTION_HALVES: readonly (readonly (keyof ChatToolOptions)[])[] = [
   ["allowed", "preferred"],
   ["internal_search_filters"],
+  ["action_policies"],
 ];
 
 // One save loop per chat, shared by every composer: it sends the chat's
@@ -303,6 +318,23 @@ function parsePreferredAction(
  * still read: an object without a `tools` key is taken as the tool map, with
  * the filters at their defaults.
  */
+function isPolicyValue(value: unknown): value is PolicyValue {
+  return POLICY_ORDER.some((policy) => policy === value);
+}
+
+function parseActionPolicies(entries: Record<string, unknown>): ActionPolicies {
+  const policies: Record<number, Record<string, PolicyValue>> = {};
+  for (const [integrationId, actions] of Object.entries(entries)) {
+    if (!/^\d+$/.test(integrationId) || !isRecord(actions)) continue;
+    const kept: Record<string, PolicyValue> = {};
+    for (const [action, policy] of Object.entries(actions)) {
+      if (isPolicyValue(policy)) kept[action] = policy;
+    }
+    if (Object.keys(kept).length > 0) policies[Number(integrationId)] = kept;
+  }
+  return policies;
+}
+
 function parseConfiguration(raw: string): ChatConfiguration {
   let value: unknown;
   try {
@@ -319,6 +351,9 @@ function parseConfiguration(raw: string): ChatConfiguration {
         ? parseIntegrations(value.integrations)
         : {},
       integrationActions: {},
+      actionPolicies: isRecord(value.actionPolicies)
+        ? parseActionPolicies(value.actionPolicies)
+        : {},
       preferredAction: parsePreferredAction(value),
       filters: isRecord(value.filters)
         ? parseFilters(value.filters)
@@ -329,6 +364,7 @@ function parseConfiguration(raw: string): ChatConfiguration {
     tools: parseTools(value),
     integrations: {},
     integrationActions: {},
+    actionPolicies: {},
     preferredAction: null,
     filters: NEUTRAL_FILTERS,
   };
@@ -442,10 +478,18 @@ function configurationFrom(
   for (const [integrationId, actions] of Object.entries(integrationActions)) {
     if (actions !== null) limited[Number(integrationId)] = actions;
   }
+  const actionPolicies: Record<number, Record<string, PolicyValue>> = {};
+  for (const entry of options.action_policies ?? []) {
+    actionPolicies[entry.integration_id] = {
+      ...actionPolicies[entry.integration_id],
+      [entry.action]: entry.policy,
+    };
+  }
   return {
     tools,
     integrations,
     integrationActions: limited,
+    actionPolicies,
     preferredAction:
       options.preferred?.type === "action" ? options.preferred : null,
     filters: {
@@ -580,6 +624,47 @@ function filterFields(
   };
 }
 
+/** The chat's picks as the options list them; null when there are none. */
+function actionPolicyEntries(
+  actionPolicies: ActionPolicies
+): ChatActionPolicy[] | null {
+  const entries = Object.entries(actionPolicies).flatMap(
+    ([integrationId, actions]) =>
+      Object.entries(actions).map(([action, policy]) => ({
+        integration_id: Number(integrationId),
+        action,
+        policy,
+      }))
+  );
+  return entries.length > 0 ? entries : null;
+}
+
+function actionPolicyFields(
+  actionPolicies: ActionPolicies
+): Pick<ChatToolOptions, "action_policies"> {
+  return { action_policies: actionPolicyEntries(actionPolicies) };
+}
+
+/** The picks with one action set to `policy`, or unset by null. */
+function withActionPolicy(
+  actionPolicies: ActionPolicies,
+  integrationId: number,
+  action: string,
+  policy: PolicyValue | null
+): ActionPolicies {
+  const current = actionPolicies[integrationId] ?? {};
+  if ((current[action] ?? null) === policy) return actionPolicies;
+  const actions: Record<string, PolicyValue> = { ...current };
+  if (policy === null) delete actions[action];
+  else actions[action] = policy;
+  const next: Record<number, Readonly<Record<string, PolicyValue>>> = {
+    ...actionPolicies,
+  };
+  if (Object.keys(actions).length === 0) delete next[integrationId];
+  else next[integrationId] = actions;
+  return next;
+}
+
 /**
  * Applies a save's outcome: `stored` is what the server keeps (null when the
  * chat keeps nothing, which leaves the tab's copy), undefined when the save
@@ -666,6 +751,20 @@ function saveToolOptionsEdits(
   return run;
 }
 
+/** Takes options that the server stored for the chat by another route as the
+ * chat's saved copy. */
+export function adoptStoredToolOptions(
+  chatSessionId: string,
+  stored: ChatToolOptions
+): void {
+  const store = useChatSessionStore.getState();
+  const session = store.sessions.get(chatSessionId);
+  store.updateSessionData(chatSessionId, {
+    toolOptions: stored,
+    toolOptionsVersion: (session?.toolOptionsVersion ?? 0) + 1,
+  });
+}
+
 /**
  * Resolves once the chat's tool-options save has finished, so a turn the
  * server starts next reads the user's latest choice.
@@ -720,6 +819,18 @@ export interface ToolConfigurationHandle {
    * integration of the agent.
    */
   allowed: ToolOptionsEntry[] | null;
+  /** The policy that the user picked for an action in this chat, or null
+   * when the action follows its global policy. */
+  chatPolicyOf: (integrationId: number, action: string) => PolicyValue | null;
+  /** Picks a policy for an action in this chat; null follows the global
+   * policy again. */
+  setChatPolicy: (
+    integrationId: number,
+    action: string,
+    policy: PolicyValue | null
+  ) => void;
+  /** The chat's picks that a send carries, or null when there are none. */
+  actionPolicies: ChatActionPolicy[] | null;
 
   /**
    * Whether writes land yet: the composer's key has resolved and its
@@ -910,6 +1021,8 @@ export function useToolConfiguration(
       toolOptionsEdits: {
         ...toolFields(handedOff, activeAgent, integrationIds),
         ...filterFields(handedOff.filters),
+        ...(Object.keys(handedOff.actionPolicies).length > 0 &&
+          actionPolicyFields(handedOff.actionPolicies)),
       },
     });
   }, [key, chatSessionId, activeAgent, integrationIds]);
@@ -1117,6 +1230,39 @@ export function useToolConfiguration(
     [key, editChat]
   );
 
+  const setChatPolicy = useCallback(
+    (integrationId: number, action: string, policy: PolicyValue | null) => {
+      if (key === null) return;
+      if (isChatKey(key)) {
+        editChat((current) => {
+          const actionPolicies = withActionPolicy(
+            current.actionPolicies,
+            integrationId,
+            action,
+            policy
+          );
+          return actionPolicies === current.actionPolicies
+            ? null
+            : actionPolicyFields(actionPolicies);
+        });
+        return;
+      }
+      setEntry((previous) => {
+        if (previous.key !== key) return previous;
+        const current = previous.configuration;
+        const actionPolicies = withActionPolicy(
+          current.actionPolicies,
+          integrationId,
+          action,
+          policy
+        );
+        if (actionPolicies === current.actionPolicies) return previous;
+        return { key, configuration: { ...current, actionPolicies } };
+      });
+    },
+    [key, editChat]
+  );
+
   // Lands before the position that follows reaches this hook, so the key
   // change picks the configuration up.
   const handOffTo = useCallback(
@@ -1174,6 +1320,10 @@ export function useToolConfiguration(
                 activeAgent,
                 integrationIds ?? []
               ),
+      chatPolicyOf: (integrationId: number, action: string) =>
+        configuration.actionPolicies[integrationId]?.[action] ?? null,
+      setChatPolicy,
+      actionPolicies: actionPolicyEntries(configuration.actionPolicies),
       ready,
       // The allow-list names the agent's integrations, so a send also waits
       // for them: without them it would leave each integration out.
@@ -1197,6 +1347,7 @@ export function useToolConfiguration(
     setToolState,
     setIntegrationEnabled,
     setFilters,
+    setChatPolicy,
     handOffTo,
     handOffToNewChatWith,
   ]);

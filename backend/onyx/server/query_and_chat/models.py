@@ -442,6 +442,8 @@ class AutoForChatResponse(BaseModel):
     decided_via: ApprovalDecidedVia | None
     # The model's reason; None when it gave none.
     reason: str | None = None
+    # The chat's stored tool options, with the action now Auto.
+    tool_options: ToolOptions | None = None
     continuation: CurrentStreamInfo | None = None
 
 

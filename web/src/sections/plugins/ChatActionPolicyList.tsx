@@ -1,0 +1,189 @@
+"use client";
+
+import { useTranslations } from "next-intl";
+import { Button, LineItemButton, Popover, Text } from "@opal/components";
+import { SvgChevronLeft, SvgRevert, SvgSettings } from "@opal/icons";
+import { Section } from "@opal/layouts";
+import { IconLoader } from "@opal/loaders";
+import { useNavigation } from "@opal/navigation";
+import { integrationHref } from "@/lib/customize/paths";
+import {
+  useChatActionRows,
+  type ChatActionRow,
+} from "@/lib/integrations/hooks";
+import type { MemberIntegration } from "@/lib/integrations/types";
+import type { ToolConfigurationHandle } from "@/lib/tools/hooks";
+import PolicyToggle from "@/sections/actions/PolicyToggle";
+
+interface ChatActionPolicyListProps {
+  chatSessionId: string;
+  integration: MemberIntegration;
+  toolConfiguration: ToolConfigurationHandle;
+  onBack: () => void;
+  /** Called before the footer link leaves the chat. */
+  onNavigate: () => void;
+}
+
+/** The actions of one integration, each with the policy that applies in this
+ * chat. A change applies to this chat only. */
+export default function ChatActionPolicyList({
+  chatSessionId,
+  integration,
+  toolConfiguration,
+  onBack,
+  onNavigate,
+}: ChatActionPolicyListProps) {
+  const t = useTranslations("plugins.chat.popover");
+  const { rows, isLoading, error, retry, pick, reset } = useChatActionRows(
+    chatSessionId,
+    integration.id,
+    toolConfiguration
+  );
+  const defaultsLink = useNavigation().linkTo(integrationHref(integration.id));
+
+  return (
+    <Popover.Menu
+      gap={1}
+      footer={
+        <LineItemButton
+          font="main-ui-action"
+          title={t("actions.defaults.label")}
+          icon={SvgSettings}
+          href={defaultsLink.href}
+          onClick={(event) => {
+            onNavigate();
+            defaultsLink.onClick(event);
+          }}
+          padding={0}
+          rounding={2}
+        />
+      }
+    >
+      {[
+        <Section
+          key="header"
+          flexDirection="row"
+          justifyContent="start"
+          alignItems="center"
+          height="auto"
+          gap={0.5}
+        >
+          <Button
+            icon={SvgChevronLeft}
+            prominence="internal"
+            size="sm"
+            aria-label={t("actions.back.label")}
+            onClick={onBack}
+          />
+          <Text font="main-ui-action" color="text-04" maxLines={1}>
+            {integration.name}
+          </Text>
+        </Section>,
+        isLoading && (
+          <Section
+            key="loading"
+            role="status"
+            flexDirection="row"
+            justifyContent="start"
+            height="auto"
+            gap={2}
+            padding={2}
+          >
+            <IconLoader size={16} />
+            <Text font="secondary-body" color="text-03">
+              {t("loading")}
+            </Text>
+          </Section>
+        ),
+        error && (
+          <Section
+            key="error"
+            role="alert"
+            alignItems="start"
+            height="auto"
+            gap={2}
+            padding={2}
+          >
+            <Text font="secondary-body" color="status-error-05">
+              {t("actions.loadError")}
+            </Text>
+            <Button size="sm" prominence="secondary" onClick={retry}>
+              {t("retry.label")}
+            </Button>
+          </Section>
+        ),
+        ...rows.map((row) => (
+          <ActionRow
+            key={row.key}
+            row={row}
+            onPick={(policy) => pick(row.key, policy)}
+            onReset={() => reset(row.key)}
+          />
+        )),
+        !isLoading && !error && rows.length === 0 && (
+          <Section key="empty" alignItems="start" height="auto" padding={2}>
+            <Text font="secondary-body" color="text-03">
+              {t("actions.empty")}
+            </Text>
+          </Section>
+        ),
+      ]}
+    </Popover.Menu>
+  );
+}
+
+interface ActionRowProps {
+  row: ChatActionRow;
+  onPick: (policy: ChatActionRow["value"]) => void;
+  onReset: () => void;
+}
+
+function ActionRow({ row, onPick, onReset }: ActionRowProps) {
+  const t = useTranslations("plugins.chat.popover");
+  return (
+    <Section
+      flexDirection="row"
+      justifyContent="between"
+      alignItems="center"
+      height="auto"
+      gap={1}
+      padding={1}
+    >
+      <Section alignItems="start" height="auto" grow={1} basis={0}>
+        <Text
+          font="main-ui-body"
+          color="text-04"
+          maxLines={1}
+          tooltip={
+            row.description && row.description !== row.displayName
+              ? row.description
+              : undefined
+          }
+        >
+          {row.displayName}
+        </Text>
+        {row.changed && (
+          <Text font="secondary-body" color="text-03" maxLines={1}>
+            {t("actions.changed")}
+          </Text>
+        )}
+      </Section>
+      {row.changed && (
+        <Button
+          size="sm"
+          prominence="tertiary"
+          icon={SvgRevert}
+          tooltip={t("actions.reset.label")}
+          aria-label={t("actions.reset.ariaLabel", { name: row.displayName })}
+          onClick={onReset}
+        />
+      )}
+      <PolicyToggle
+        label={t("actions.choice", { name: row.displayName })}
+        value={row.value}
+        disabledValues={row.disabledValues}
+        onChange={onPick}
+      />
+    </Section>
+  );
+}

@@ -2417,7 +2417,7 @@ def auto_approve_for_chat(
         for entry in (saved.action_policies if saved is not None else None) or []
         if (entry.integration_id, entry.action) != (integration_id, approval.action_id)
     ]
-    set_chat_session_tool_options__no_commit(
+    tool_options = set_chat_session_tool_options__no_commit(
         db_session,
         approval.chat_session_id,
         ToolOptions(
@@ -2490,6 +2490,7 @@ def auto_approve_for_chat(
             decision=None,
             decided_via=None,
             reason=verdict.reason,
+            tool_options=tool_options,
         )
     return AutoForChatResponse(
         approval_id=approval_id,
@@ -2500,6 +2501,7 @@ def auto_approve_for_chat(
         ),
         decided_via=approval.decided_via,
         reason=verdict.reason,
+        tool_options=tool_options,
         continuation=_continue_response(
             db_session,
             request,
