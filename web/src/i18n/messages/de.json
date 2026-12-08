@@ -17102,7 +17102,8 @@
     },
     "catalog": {
       "all": "Alle",
-      "install": "{name} installieren"
+      "install": "{name} installieren",
+      "viewAll": "Alle anzeigen ({count})"
     }
   },
   "scheduledTasks": {

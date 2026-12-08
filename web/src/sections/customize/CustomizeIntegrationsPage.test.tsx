@@ -275,3 +275,39 @@ test("a search with no match says so and can be cleared", async () => {
   );
   expect(screen.getByRole("button", { name: "Open Box" })).toBeVisible();
 });
+
+test("a source with more than its preview shows View all, which opens the rest", async () => {
+  const shared = Array.from({ length: 12 }, (_, i) =>
+    makeMemberIntegration({
+      id: 100 + i,
+      name: `Shared ${String(i + 1).padStart(2, "0")}`,
+      status: connected,
+      access: makeAccess({
+        state: "turn_on",
+        user_choice: null,
+        user_enabled: false,
+      }),
+    })
+  );
+  mockFetch({ "/api/integrations": shared });
+  const user = setupUser();
+  render(<CustomizeIntegrationsPage />);
+
+  const section = await screen.findByRole("region", {
+    name: "Shared with you",
+  });
+  expect(
+    within(section).getAllByRole("button", { name: /^Open Shared/ })
+  ).toHaveLength(9);
+
+  await user.click(
+    within(section).getByRole("button", { name: "View all (12)" })
+  );
+
+  expect(
+    await screen.findAllByRole("button", { name: /^Open Shared/ })
+  ).toHaveLength(12);
+  expect(
+    screen.queryByRole("button", { name: /^View all/ })
+  ).not.toBeInTheDocument();
+});

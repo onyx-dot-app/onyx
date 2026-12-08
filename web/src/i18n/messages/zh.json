@@ -17102,7 +17102,8 @@
     },
     "catalog": {
       "all": "全部",
-      "install": "安装 {name}"
+      "install": "安装 {name}",
+      "viewAll": "查看全部 ({count})"
     }
   },
   "scheduledTasks": {

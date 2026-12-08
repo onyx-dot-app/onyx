@@ -17102,7 +17102,8 @@
     },
     "catalog": {
       "all": "전체",
-      "install": "{name} 설치"
+      "install": "{name} 설치",
+      "viewAll": "모두 보기 ({count})"
     }
   },
   "scheduledTasks": {
