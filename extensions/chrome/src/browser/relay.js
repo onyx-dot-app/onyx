@@ -169,7 +169,7 @@ export async function connect() {
 
 /** Connect now when the user is looking, for example after an admin turns
  * the feature back on, instead of at the end of the backoff. */
-export function wake() {
+function wake() {
   if (socket || connecting || Date.now() - lastWake < WAKE_MS) return;
   lastWake = Date.now();
   failures = 0;
