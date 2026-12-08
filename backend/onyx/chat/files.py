@@ -184,20 +184,29 @@ def chat_session_stored_file_ids(
     owner = chat_session.user
     if attachments_only or owner is None:
         return attachment_ids
-    context_files = resolve_context_user_files(
-        chat_session.persona, chat_session.project_id, owner.id, db_session
-    )
-    agent_ids = (
-        {user_file.file_id for user_file in context_files.agent}
-        if chat_session.persona_id is not None
-        and user_can_access_persona(db_session, chat_session.persona_id, owner)
+    # Read the project's files on their own: `resolve_context_user_files`
+    # leaves out a project file that is also an agent file.
+    project_ids = (
+        {
+            user_file.file_id
+            for user_file in get_user_files_from_project(
+                project_id=chat_session.project_id,
+                user_id=owner.id,
+                db_session=db_session,
+            )
+        }
+        if chat_session.project_id
         else set()
     )
-    return (
-        attachment_ids
-        | {user_file.file_id for user_file in context_files.project}
-        | agent_ids
+    persona = chat_session.persona
+    agent_ids = (
+        {user_file.file_id for user_file in persona.user_files}
+        if persona is not None
+        and persona.id != DEFAULT_PERSONA_ID
+        and user_can_access_persona(db_session, persona.id, owner)
+        else set()
     )
+    return attachment_ids | project_ids | agent_ids
 
 
 def build_session_files_prompt(
