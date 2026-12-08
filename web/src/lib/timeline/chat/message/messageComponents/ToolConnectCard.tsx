@@ -61,6 +61,7 @@ export default function ToolConnectCard({
     const read = await mutate(SWR_KEYS.integrations).catch(() => undefined);
     return Array.isArray(read);
   }, [mutate]);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- refreshes the integration status from the server when the card opens
   useEffect(() => {
     if (!pending) return;
     let shown = true;
@@ -105,9 +106,9 @@ export default function ToolConnectCard({
   const connected = state === "connected";
   const [sawNotConnected, setSawNotConnected] = useState(false);
   const continued = useRef(false);
-  useEffect(() => {
-    if (state !== null && state !== "connected") setSawNotConnected(true);
-  }, [state]);
+  if (!sawNotConnected && state !== null && !connected)
+    setSawNotConnected(true);
+  // oxlint-disable-next-line anti-slop/no-unreasoned-state-sync -- sends the pending tool answer after sign-in connects the integration
   useEffect(() => {
     if (!pending || !connected || !sawNotConnected || continued.current) return;
     continued.current = true;
