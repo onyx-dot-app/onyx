@@ -23,7 +23,13 @@ import {
   type DropdownMenuItem,
 } from "@opal/components";
 import { CardGrid, IllustrationContent, Section } from "@opal/layouts";
-import { SvgChevronRight, SvgFilter, SvgPlus, SvgSettings } from "@opal/icons";
+import {
+  SvgArrowRight,
+  SvgChevronRight,
+  SvgFilter,
+  SvgPlus,
+  SvgSettings,
+} from "@opal/icons";
 import { richNodes } from "@opal/utils";
 import { useNavigation, usePathname } from "@opal/navigation";
 import { customizeTabHref, type CustomizeTab } from "@/lib/customize/paths";
@@ -187,7 +193,8 @@ function CatalogPills({
   );
 }
 
-/** Items a source shows under All before its title link opens the rest. */
+/** Items a source shows under All before its title link or View all opens
+ * the rest. */
 const SECTION_PREVIEW = 9;
 
 interface CatalogItemProps {
@@ -460,6 +467,22 @@ export function CustomizeCatalog({
                   <CatalogItem key={item.id} {...item} />
                 ))}
               </CardGrid>
+              {preview && group.items.length > SECTION_PREVIEW && (
+                <Section
+                  flexDirection="row"
+                  justifyContent="start"
+                  height="auto"
+                >
+                  <Button
+                    prominence="tertiary"
+                    size="sm"
+                    rightIcon={SvgArrowRight}
+                    onClick={() => setSource(group.title)}
+                  >
+                    {t("catalog.viewAll", { count: group.items.length })}
+                  </Button>
+                </Section>
+              )}
             </Section>
           );
         })

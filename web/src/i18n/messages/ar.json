@@ -17102,7 +17102,8 @@
     },
     "catalog": {
       "all": "الكل",
-      "install": "تثبيت {name}"
+      "install": "تثبيت {name}",
+      "viewAll": "عرض الكل ({count})"
     }
   },
   "scheduledTasks": {

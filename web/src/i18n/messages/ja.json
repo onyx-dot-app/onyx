@@ -17102,7 +17102,8 @@
     },
     "catalog": {
       "all": "すべて",
-      "install": "{name} をインストール"
+      "install": "{name} をインストール",
+      "viewAll": "すべて表示 ({count})"
     }
   },
   "scheduledTasks": {
