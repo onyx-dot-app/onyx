@@ -15028,11 +15028,11 @@
           "agent": {
             "title": "Build an agent",
             "hint": {
-              "hr": "HR helper, filled in for your team",
-              "engineering": "Engineering helper, filled in for your team",
-              "support": "Support helper, filled in for your team",
-              "sales": "Deal assistant, filled in for your team",
-              "other": "Knowledge assistant, filled in for your team"
+              "hr": "An HR helper that answers from your handbook",
+              "engineering": "An engineering helper that answers from your docs",
+              "support": "A support helper that answers from your help articles",
+              "sales": "A deal assistant that answers from your account notes",
+              "other": "A knowledge assistant that answers from your documents"
             }
           },
           "scheduledTask": {

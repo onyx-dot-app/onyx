@@ -15028,11 +15028,11 @@
           "agent": {
             "title": "Agent erstellen",
             "hint": {
-              "hr": "HR-Assistent, für Ihr Team ausgefüllt",
-              "engineering": "Engineering-Assistent, für Ihr Team ausgefüllt",
-              "support": "Support-Assistent, für Ihr Team ausgefüllt",
-              "sales": "Deal-Assistent, für Ihr Team ausgefüllt",
-              "other": "Wissensassistent, für Ihr Team ausgefüllt"
+              "hr": "Ein HR-Assistent, der aus Ihrem Handbuch antwortet",
+              "engineering": "Ein Engineering-Assistent, der aus Ihrer Dokumentation antwortet",
+              "support": "Ein Support-Assistent, der aus Ihren Hilfeartikeln antwortet",
+              "sales": "Ein Deal-Assistent, der aus Ihren Account-Notizen antwortet",
+              "other": "Ein Wissensassistent, der aus Ihren Dokumenten antwortet"
             }
           },
           "scheduledTask": {

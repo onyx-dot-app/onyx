@@ -8,7 +8,12 @@ from uuid import uuid4
 
 from sqlalchemy.orm import Session
 
-from onyx.configs.constants import DEFAULT_PERSONA_ID, DocumentSource, MessageType
+from onyx.configs.constants import (
+    DEFAULT_PERSONA_ID,
+    DocumentSource,
+    FederatedConnectorSource,
+    MessageType,
+)
 from onyx.connectors.models import InputType
 from onyx.db.chat import (
     create_chat_session,
@@ -18,12 +23,14 @@ from onyx.db.chat import (
 )
 from onyx.db.connector_credential_pair import has_added_cc_pairs
 from onyx.db.enums import AccessType, ConnectorCredentialPairStatus
+from onyx.db.federated import has_federated_connectors
 from onyx.db.models import (
     ChatArtifact,
     ChatSession,
     Connector,
     ConnectorCredentialPair,
     Credential,
+    FederatedConnector,
     User,
 )
 from onyx.db.persona import has_custom_personas
@@ -152,15 +159,31 @@ def test_a_connector_ticks_the_source_step(db_session: Session) -> None:
     credential = Credential(credential_json={}, source=DocumentSource.FILE)
     db_session.add_all([connector, credential])
     db_session.flush()
-    db_session.add(
-        ConnectorCredentialPair(
-            connector_id=connector.id,
-            credential_id=credential.id,
-            name=connector.name,
-            status=ConnectorCredentialPairStatus.PAUSED,
-            access_type=AccessType.PUBLIC,
-        )
+    pair = ConnectorCredentialPair(
+        connector_id=connector.id,
+        credential_id=credential.id,
+        name=connector.name,
+        status=ConnectorCredentialPairStatus.PAUSED,
+        access_type=AccessType.PUBLIC,
     )
+    db_session.add(pair)
     db_session.commit()
+    try:
+        assert has_added_cc_pairs(db_session)
+    finally:
+        for row in (pair, connector, credential):
+            db_session.delete(row)
+        db_session.commit()
 
-    assert has_added_cc_pairs(db_session)
+
+def test_a_federated_source_ticks_the_source_step(db_session: Session) -> None:
+    federated = FederatedConnector(
+        source=FederatedConnectorSource.FEDERATED_SLACK, credentials={}, config={}
+    )
+    db_session.add(federated)
+    db_session.commit()
+    try:
+        assert has_federated_connectors(db_session)
+    finally:
+        db_session.delete(federated)
+        db_session.commit()

@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from onyx.auth.invited_users import get_invited_users
 from onyx.db.connector_credential_pair import has_added_cc_pairs
+from onyx.db.federated import has_federated_connectors
 from onyx.db.persona import has_custom_personas
 from onyx.db.playground_checklist import (
     has_asked_question,
@@ -24,7 +25,9 @@ from onyx.server.features.playground_onboarding.models import (
 def checklist_status(db_session: Session, owner_user_id: UUID) -> ChecklistStatus:
     return ChecklistStatus(
         steps=ChecklistSteps(
-            source=has_added_cc_pairs(db_session),
+            # A federated source is searched live, so it has no pair.
+            source=has_added_cc_pairs(db_session)
+            or has_federated_connectors(db_session),
             question=has_asked_question(db_session, owner_user_id),
             file=has_published_file(db_session, owner_user_id),
             agent=has_custom_personas(db_session),

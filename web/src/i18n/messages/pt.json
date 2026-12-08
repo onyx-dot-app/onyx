@@ -15028,11 +15028,11 @@
           "agent": {
             "title": "Criar um agente",
             "hint": {
-              "hr": "Assistente de RH, preenchido para sua equipe",
-              "engineering": "Assistente de engenharia, preenchido para sua equipe",
-              "support": "Assistente de suporte, preenchido para sua equipe",
-              "sales": "Assistente de negócios, preenchido para sua equipe",
-              "other": "Assistente de conhecimento, preenchido para sua equipe"
+              "hr": "Um Assistente de RH que responde com base no seu manual",
+              "engineering": "Um Assistente de engenharia que responde com base na sua documentação",
+              "support": "Um Assistente de suporte que responde com base nos seus artigos de ajuda",
+              "sales": "Um Assistente de negócios que responde com base nas suas notas de contas",
+              "other": "Um Assistente de conhecimento que responde com base nos seus documentos"
             }
           },
           "scheduledTask": {
