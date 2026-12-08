@@ -58,3 +58,6 @@ function MyAgentsPage() {
 | ---------- | ------------- | ---------------------------------------------------------------------------------- |
 | Created By | "Everyone"    | Agent creator (current user pinned to top)                                         |
 | Actions    | "All Actions" | System tools (individually), MCP servers (grouped), OpenAPI actions (individually) |
+
+When a list opens, the rows that were already selected move to the top. A row
+picked while the list is open stays in place until the list opens again.
