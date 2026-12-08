@@ -38,12 +38,6 @@ DREAM_RUN_INTERVAL_SECONDS = 23 * 60 * 60
 _LAST_RUN_KEY = "memory_dreaming:last_run"
 
 
-def _users_to_dream(now: datetime) -> list[UUID]:
-    """Users who chatted in the day before `now`."""
-    with get_session_with_current_tenant() as db_session:
-        return users_with_recent_chats(now - DREAM_WINDOW, db_session)
-
-
 def run_user_dream(tenant_id: str, user_id: UUID, now: datetime) -> None:
     """One user's dream over the day before `now`, the time the day's dreams
     were picked, so a dream that waits in a queue reads the same chats. It
@@ -87,27 +81,30 @@ def run_user_dream(tenant_id: str, user_id: UUID, now: datetime) -> None:
     )
 
 
-def _claim_todays_run() -> bool:
-    """True for the one run a day that dreams, while memory is on. Both
-    schedulers claim the same key, so a Lite deployment that also runs Celery
-    dreams once."""
-    return load_memory_enabled() and get_cache_backend().set_if_absent(
+def _todays_users() -> tuple[datetime, list[UUID]] | None:
+    """The time and the users of the one run a day that dreams, while memory
+    is on: users who chatted in the day before then. Both schedulers claim the
+    same key, so a Lite deployment that also runs Celery dreams once. A run
+    that fails to pick its users releases the key, so the next check retries."""
+    if not load_memory_enabled() or not get_cache_backend().set_if_absent(
         _LAST_RUN_KEY, 1, ex=DREAM_RUN_INTERVAL_SECONDS
-    )
+    ):
+        return None
+    now = datetime.now(timezone.utc)
+    try:
+        with get_session_with_current_tenant() as db_session:
+            return now, users_with_recent_chats(now - DREAM_WINDOW, db_session)
+    except Exception:
+        get_cache_backend().delete(_LAST_RUN_KEY)
+        raise
 
 
 def run_memory_dreaming_inline(tenant_id: str) -> None:
     """The day's dreams one after another, for a deployment with no Celery
     workers (Onyx Lite)."""
-    if not _claim_todays_run():
+    if (todays := _todays_users()) is None:
         return
-    now = datetime.now(timezone.utc)
-    try:
-        user_ids = _users_to_dream(now)
-    except Exception:
-        # The next hourly check retries the day.
-        get_cache_backend().delete(_LAST_RUN_KEY)
-        raise
+    now, user_ids = todays
     for user_id in user_ids:
         try:
             run_user_dream(tenant_id, user_id, now)
@@ -122,11 +119,10 @@ def run_memory_dreaming_inline(tenant_id: str) -> None:
 )
 def check_for_memory_dreaming(self: Task, *, tenant_id: str) -> None:
     """Queue a dream for each user who chatted in the last day, once a day."""
-    if not _claim_todays_run():
+    if (todays := _todays_users()) is None:
         return
-    now = datetime.now(timezone.utc)
+    now, user_ids = todays
     try:
-        user_ids = _users_to_dream(now)
         for user_id in user_ids:
             self.app.send_task(
                 OnyxCeleryTask.DREAM_USER_MEMORY,

@@ -29,7 +29,6 @@ from onyx.db.models import Memory
 from onyx.llm.constants import APPROX_CHARS_PER_TOKEN
 from onyx.llm.interfaces import LLM, GenerationContext
 from onyx.llm.models import (
-    AssistantMessage,
     GenerationOptions,
     GenerationRequest,
     ReasoningEffort,
@@ -350,12 +349,33 @@ def dream_user_memory(
             metadata={"user_id": str(user_id)},
             content_mode=TraceContentMode.METADATA_ONLY,
         ):
-            response = _invoke(
-                llm,
-                today,
-                since,
-                memory,
-                chats,
+            response = llm.invoke(
+                GenerationRequest(
+                    messages=[
+                        SystemMessage(
+                            content=DREAMING_SYSTEM_PROMPT.format(
+                                today=today, max_operations=MAX_DREAM_OPERATIONS
+                            )
+                        ),
+                        UserMessage(
+                            content=DREAMING_USER_PROMPT.format(
+                                today=today,
+                                since=f"{since:%Y-%m-%d %H:%M} UTC",
+                                memory=memory,
+                                chats=chats,
+                            )
+                        ),
+                    ],
+                    # Bookkeeping, not reasoning: keep a frontier model's
+                    # thinking (and its cost) small.
+                    options=GenerationOptions(
+                        reasoning_effort=ReasoningEffort.LOW,
+                        structured_response_format={"type": "json_object"},
+                    ),
+                ),
+                context=GenerationContext(
+                    flow=LLMFlow.MEMORY_DREAMING, total_timeout_s=DREAM_LLM_TIMEOUT_S
+                ),
             )
     finally:
         CURRENT_USER_ID_CONTEXTVAR.reset(user_token)
@@ -405,40 +425,3 @@ def _remove_duplicate_entries(edit: MemoryEdit, read: dict[str, str | None]) -> 
     for path, text in list(edit.files.items()):
         if edit.hashes.get(path) == read.get(path) and text is not None:
             edit.files[path] = _without_duplicate_entries(text)
-
-
-def _invoke(
-    llm: LLM,
-    today: str,
-    since: datetime,
-    memory: str,
-    chats: str,
-) -> AssistantMessage:
-    return llm.invoke(
-        GenerationRequest(
-            messages=[
-                SystemMessage(
-                    content=DREAMING_SYSTEM_PROMPT.format(
-                        today=today, max_operations=MAX_DREAM_OPERATIONS
-                    )
-                ),
-                UserMessage(
-                    content=DREAMING_USER_PROMPT.format(
-                        today=today,
-                        since=f"{since:%Y-%m-%d %H:%M} UTC",
-                        memory=memory,
-                        chats=chats,
-                    )
-                ),
-            ],
-            options=GenerationOptions(
-                # Bookkeeping, not reasoning: keep a frontier model's thinking
-                # (and its cost) small.
-                reasoning_effort=ReasoningEffort.LOW,
-                structured_response_format={"type": "json_object"},
-            ),
-        ),
-        context=GenerationContext(
-            flow=LLMFlow.MEMORY_DREAMING, total_timeout_s=DREAM_LLM_TIMEOUT_S
-        ),
-    )
