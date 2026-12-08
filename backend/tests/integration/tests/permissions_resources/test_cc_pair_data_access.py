@@ -241,9 +241,6 @@ def test_legacy_group_patch_writes_manage_and_data_access(
     assert CCPairManager.get_data_access_group_ids(pair.id, admin) == set()
 
 
-# --- SYNC_RESTRICTED --------------------------------------------------------
-
-
 def _set_group_restrictions(enabled: bool | None, admin: DATestUser) -> None:
     client.put(
         f"{API_SERVER_URL}/admin/security",
@@ -307,7 +304,6 @@ def test_restricted_data_access_keeps_a_group(
     scoped_other_group: DATestUserGroup,
 ) -> None:
     admin = permission_admin_user
-    # A syncing group refuses group-side writes.
     UserGroupManager.wait_for_sync(
         user_performing_action=admin,
         user_groups_to_check=[scoped_managed_group, scoped_other_group],

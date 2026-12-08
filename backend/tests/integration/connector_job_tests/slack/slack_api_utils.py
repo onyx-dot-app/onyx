@@ -28,7 +28,6 @@ _RATE_LIMIT_MAX_RETRIES = 7
 _LEGACY_TEST_CHANNEL_PREFIXES = ("public_channel-", "private_channel-")
 # Older than any test run can last, so a sweep never archives a channel in use.
 _SWEEP_MIN_CHANNEL_AGE_SECONDS = 60 * 60
-# conversations.archive allows about 20 calls per minute.
 _SWEEP_MAX_CHANNELS = 100
 
 

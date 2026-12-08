@@ -48,7 +48,6 @@ pytestmark = pytest.mark.skipif(
 _GROUP_LIST_PATH = "/manage/admin/user-group"
 _RENAME_PATH = "/manage/admin/user-group/rename"
 _ME_PERMISSIONS_PATH = "/me/permissions"
-# Exactly what the Edit Group page's member picker requests.
 _USERS_PATH = "/manage/users?include_api_keys=true"
 
 
@@ -231,7 +230,6 @@ def _insert_stale_cc_pair_junction(group_id: int, cc_pair_id: int) -> None:
         db_session.commit()
 
 
-# Manager-assignment endpoint — GATE 2 = admin or manager-of-that-group.
 def test_admin_assigns_manager(isolated_env: _ScopedEnv) -> None:
     path = _manager_path(isolated_env.managed_group.id)
     resp = call_endpoint(
@@ -445,7 +443,6 @@ def test_manager_cannot_patch_unmanaged_group(env: _ScopedEnv) -> None:
     assert_response(resp, "PATCH", path, "manager", "denied")
 
 
-# Group-side connector attach — the junction-rewrite escalation vector.
 def test_manager_cannot_attach_public_cc_pair(env: _ScopedEnv) -> None:
     public_cc_pair = CCPairManager.create_from_scratch(
         user_performing_action=env.admin, access_type=AccessType.PUBLIC, groups=[]
@@ -476,7 +473,6 @@ def test_manager_cannot_attach_public_cc_pair(env: _ScopedEnv) -> None:
 
 
 def test_manager_cannot_attach_unmanaged_cc_pair(isolated_env: _ScopedEnv) -> None:
-    # Admin owns a PRIVATE cc_pair in a group the manager does not manage.
     unmanaged_cc_pair = CCPairManager.create_from_scratch(
         user_performing_action=isolated_env.admin,
         access_type=AccessType.PRIVATE,

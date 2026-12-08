@@ -185,7 +185,6 @@ def test_a_rollback_of_the_migration_transaction_undoes_each_step(
         assert _existing(conn, columns, indexes) == after
         # Later revisions in the transaction keep the default lock timeout.
         assert conn.execute(text("SHOW lock_timeout")).scalar_one() == lock_timeout
-        # A later revision of the same deploy fails.
         conn.rollback()
         assert _existing(conn, columns, indexes) == before
 
@@ -263,8 +262,6 @@ def test_a_writer_that_holds_the_table_past_the_lock_wait_fails_the_migration(
     assert len(retries) == migration_lock_wait.LOCK_ATTEMPTS - 1
 
 
-# (revision, index the old concurrent build can leave behind, its table, the
-# NOT VALID constraints an interrupted run leaves).
 PARTIAL_RUNS = [
     pytest.param(
         "c828aae2888b",

@@ -143,8 +143,6 @@ def test_save_chat_turn_keeps_the_row_but_writes_no_text(
     assert stored.message == ""
     assert stored.reasoning_tokens is None
     assert stored.token_count > 0
-    # Conversation-derived artifacts stay out too: no tool calls, no search
-    # docs, no citations for a content-free turn.
     assert not stored.tool_calls
     assert not stored.search_docs
     assert not stored.citations

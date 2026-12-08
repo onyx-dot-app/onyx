@@ -19,10 +19,6 @@ from onyx.sandbox_proxy.approval_cache import (
 )
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 
-# ---------------------------------------------------------------------------
-# announce_approval / pop_announcement
-# ---------------------------------------------------------------------------
-
 
 def test_announce_then_pop_round_trip() -> None:
     cache = get_cache_backend(tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE)
@@ -58,11 +54,6 @@ def test_pop_announcement_unparseable_returns_none() -> None:
 
     cache.rpush(announce_key(session_id), b"not-a-uuid")
     assert pop_announcement(session_id, timeout_s=1, cache=cache) is None
-
-
-# ---------------------------------------------------------------------------
-# wait_for_wake / send_wake
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.asyncio
@@ -111,11 +102,6 @@ def test_send_wake_applies_ttl() -> None:
     remaining = cache.ttl(_wake_key(approval_id))
 
     assert 0 < remaining <= 30
-
-
-# ---------------------------------------------------------------------------
-# Decision value encoding round-trip.
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.asyncio

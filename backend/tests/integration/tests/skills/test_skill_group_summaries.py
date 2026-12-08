@@ -154,7 +154,6 @@ def test_group_settings_from_the_share_dialog(
     assert _summaries(hidden.group_summaries) == {
         group.id: (None, PluginInstallationPolicy.NOT_AVAILABLE)
     }
-    # The setting replaces the company setting for the group's members.
     assert first.id not in _listed(member)
 
     cleared = _share(

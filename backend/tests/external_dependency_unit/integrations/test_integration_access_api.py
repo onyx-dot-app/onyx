@@ -210,9 +210,6 @@ def _persona(
     return persona
 
 
-# Integrations an agent runs
-
-
 @pytest.mark.parametrize("for_everyone_only", [False, True])
 def test_agent_integrations_keep_the_settings_of_their_links(
     db_session: Session,
@@ -245,8 +242,6 @@ def test_agent_integrations_keep_the_settings_of_their_links(
         }
 
     private = {} if for_everyone_only else {private_id: ActionSettings()}
-    # The owner has the private integration on. No user turned on the
-    # available ones.
     assert settings(DEFAULT_PERSONA_ID) == private
     assert settings(7) == {available_id: blocked, **private}
 
@@ -263,7 +258,6 @@ def test_default_agent_runs_the_integrations_the_user_turned_on(
     assert integration_id in api.get_agent_integration_ids(
         DEFAULT_PERSONA_ID, member, db_session
     )
-    # The released mobile app reads the same ids as text.
     assert str(integration_id) in api.get_agent_integration_ids_for_mobile(
         DEFAULT_PERSONA_ID, member, db_session
     )
@@ -310,9 +304,6 @@ def test_agent_integrations_of_a_hidden_agent_are_not_found(
         _status(lambda: api.get_agent_integration_ids(agent.id, member, db_session))
         == 404
     )
-
-
-# On/off switch
 
 
 def test_member_turns_an_organization_integration_on_and_off(
@@ -364,9 +355,6 @@ def test_member_cannot_switch_an_integration_with_no_access(
         db_session.rollback()
 
 
-# Member states
-
-
 def test_a_row_gives_each_of_the_five_states(
     db_session: Session,
     admin: User,
@@ -386,7 +374,6 @@ def test_a_row_gives_each_of_the_five_states(
     assert _set_enabled(member, no_sign_in, True, db_session).state is (
         MemberIntegrationState.ON
     )
-    # On for the user, with no working connection.
     assert _set_enabled(member, needs_key, True, db_session).state is (
         MemberIntegrationState.SIGN_IN
     )
@@ -396,8 +383,6 @@ def test_a_row_gives_each_of_the_five_states(
     )
     assert state(no_sign_in) is MemberIntegrationState.TURNED_OFF
 
-    # A member with no access gets no row. An organization-wide manager sees
-    # the integration and has no access to it.
     assert state(private_id) is None
     admin_rows = {
         row.id: row for row in admin_api.list_integrations_admin(admin, db_session)
@@ -411,15 +396,11 @@ def test_a_row_gives_each_of_the_five_states(
     assert private.installation_policy is PluginInstallationPolicy.NOT_AVAILABLE
     assert admin_rows[needs_key].access.shared_with_everyone is True
     assert admin_rows[needs_key].access.is_owner is True
-    # The owner of a private integration has it on.
     owner_rows = {
         row.id: row for row in api.list_integrations_for_member(scoped, db_session)
     }
     assert owner_rows[private_id].access.state is MemberIntegrationState.ON
     assert owner_rows[private_id].access.is_owner is True
-
-
-# Install setting
 
 
 def test_admin_sets_each_install_setting(
@@ -446,9 +427,6 @@ def test_install_setting_opens_a_private_integration(
 
     _set_policy(admin, integration_id, PluginInstallationPolicy.DEFAULT, db_session)
     assert _enabled_in_member_list(member, integration_id, db_session) is True
-
-
-# Shares and publishing
 
 
 def _share(
@@ -479,8 +457,6 @@ def test_owner_shares_a_private_integration(
     ]
     assert _enabled_in_member_list(member, integration_id, db_session) is False
 
-    # A person with a share uses the integration but does not read or change
-    # its shares.
     assert _status(lambda: _share(member, integration_id, [], db_session)) == 403
     db_session.rollback()
     assert (
@@ -508,7 +484,6 @@ def test_a_scoped_manager_shares_only_its_own_integration(
     assert _status(lambda: _share(scoped, of_admin, [member.id], db_session)) == 403
     db_session.rollback()
 
-    # An organization-wide manager shares the integration of another owner.
     of_scoped = _create(scoped, db_session, created, for_organization=False)
     _share(admin, of_scoped, [member.id], db_session)
     assert _enabled_in_member_list(member, of_scoped, db_session) is False
@@ -545,7 +520,6 @@ def test_making_a_private_integration_available_keeps_its_shares(
     )
     assert _enabled_in_member_list(member, integration_id, db_session) is False
 
-    # An integration of the organization has an install setting, not shares.
     assert (
         _status(lambda: _share(admin, integration_id, [member.id], db_session)) == 400
     )
@@ -626,7 +600,6 @@ def test_a_group_setting_gives_the_group_access_and_others_see_no_access(
         if row.id == integration_id
     ]
     assert row.access.state is MemberIntegrationState.NO_ACCESS
-    # A No access row shows no configuration and no owner.
     assert (row.access.owner_email, row.credential_fields, row.server_url) == (
         None,
         [],

@@ -94,9 +94,6 @@ def test_conversion_makes_the_documents_of_the_fetching_path(
     for document_id, document in converted.items():
         assert _comparable(document) == _comparable(fetched[document_id])
 
-    # One download for each file from its fresh listed link, which is no
-    # Graph call, one read for each page, and no metadata call, listing call
-    # or permission read.
     stats = mock_sharepoint.stats()
     files = mock_sharepoint.supported_file_ids()
     assert stats["item_downloads"] == dict.fromkeys(files, 1)
@@ -173,7 +170,6 @@ def test_a_refused_listed_link_falls_back_to_content(
     stats = own_mock_sharepoint.stats()
     assert stats["item_downloads"] == dict.fromkeys(files, 1)
     assert stats["ops"]["graph.item.content"]["count"] == len(files)
-    # Each file: one refused listed link, then the redirect of /content.
     assert stats["ops"]["download_url.get"]["errors"] == len(files)
     assert stats["ops"]["download_url.get"]["count"] == 2 * len(files)
 
@@ -389,7 +385,6 @@ def test_every_entry_point_gives_the_same_documents_and_access(
     assert {
         doc_id: doc.external_access for doc_id, doc in converted.items()
     } == expected
-    # The listing yields the same hierarchy nodes with the same access.
     assert {node.raw_node_id: node.external_access for node in listing.nodes} == {
         node.raw_node_id: node.external_access for node in fetching.hierarchy_nodes
     }
@@ -453,7 +448,6 @@ def test_a_second_run_downloads_only_the_changed_files(
     assert set(converted) == set(changed)
     stats = own_mock_sharepoint.stats()
     assert set(stats["item_downloads"]) == set(changed)
-    # The listing read no canvas, and no page changed.
     assert stats["ops"]["graph.site.pages.list"]["canvas_expanded"] == 0
     assert "graph.site.page.get" not in stats["ops"]
 
@@ -487,7 +481,6 @@ def test_a_target_with_no_payload_goes_through_reindex(
     converted = list(mock_sharepoint.build_connector().resolve_targets([target]))
 
     assert [item.id for item in converted if isinstance(item, Document)] == [file_id]
-    # `reindex` reads the item's metadata to find it. Conversion does not.
     assert mock_sharepoint.op_count("graph.item.get") >= 1
 
 

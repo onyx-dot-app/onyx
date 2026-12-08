@@ -56,7 +56,6 @@ def db_session() -> Generator[Session, None, None]:
                     "user_group",
                     "user",
                     "user_preferences",
-                    # Provider saves check the Contextual Retrieval model.
                     "embedding_provider",
                     "search_settings",
                 )

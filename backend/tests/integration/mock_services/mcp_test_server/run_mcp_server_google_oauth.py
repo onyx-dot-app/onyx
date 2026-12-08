@@ -28,7 +28,6 @@ from fastmcp import FastMCP
 from fastmcp.server.auth import AccessToken, TokenVerifier
 from fastmcp.server.dependencies import get_access_token
 
-# Google's tokeninfo endpoint for validating access tokens
 GOOGLE_TOKENINFO_URL = "https://oauth2.googleapis.com/tokeninfo"
 
 
@@ -82,34 +81,28 @@ class GoogleOAuthTokenVerifier(TokenVerifier):
         try:
             client = await self._get_http_client()
 
-            # Call Google's tokeninfo endpoint
             response = await client.get(
                 GOOGLE_TOKENINFO_URL,
                 params={"access_token": token},
             )
 
             if response.status_code != 200:
-                # Token is invalid or expired
                 return None
 
             token_info = response.json()
 
-            # Check if token has an error (Google returns 200 with error field sometimes)
             if "error" in token_info:
                 return None
 
-            # Extract scopes from the token
             scopes_str = token_info.get("scope", "")
             scopes = scopes_str.split() if scopes_str else []
 
-            # Check required scopes if configured
             if self.required_scopes:
                 token_scopes = set(scopes)
                 required = set(self.required_scopes)
                 if not required.issubset(token_scopes):
                     return None
 
-            # Extract client/user ID - prefer email for user identification
             client_id = (
                 token_info.get("email")
                 or token_info.get("sub")
@@ -117,7 +110,6 @@ class GoogleOAuthTokenVerifier(TokenVerifier):
                 or "unknown"
             )
 
-            # Extract expiration time
             expires_in = token_info.get("expires_in")
             expires_at = None
             if expires_in:
@@ -137,7 +129,6 @@ class GoogleOAuthTokenVerifier(TokenVerifier):
             # Network error or timeout
             return None
         except Exception:
-            # Any other error during validation
             return None
 
     async def close(self) -> None:
@@ -186,7 +177,6 @@ def make_tools(mcp: FastMCP) -> None:
 if __name__ == "__main__":
     port = int(sys.argv[1] if len(sys.argv) > 1 else "8006")
 
-    # Get configuration from environment
     bind_host = os.getenv("MCP_SERVER_HOST", "127.0.0.1")
     public_host = os.getenv("MCP_SERVER_PUBLIC_HOST", bind_host)
     public_url = os.getenv("MCP_SERVER_PUBLIC_URL")
@@ -208,29 +198,23 @@ if __name__ == "__main__":
     else:
         print("No specific scopes required - any valid Google token accepted")
 
-    # Create the auth verifier
     auth = GoogleOAuthTokenVerifier(required_scopes=required_scopes)
 
-    # Create FastMCP instance with auth
     mcp = FastMCP("Google OAuth Test MCP Server", auth=auth)
     make_tools(mcp)
 
-    # Get the MCP HTTP app
     mcp_app = mcp.http_app()
 
-    # Create wrapper FastAPI app
     app = FastAPI(
         title="MCP Google OAuth Test Server",
         description="MCP server that authenticates using Google OAuth tokens passed through from Onyx",
         lifespan=mcp_app.lifespan,
     )
 
-    # Health check (unprotected)
     @app.get("/healthz")
     def health() -> PlainTextResponse:
         return PlainTextResponse("ok")
 
-    # Info endpoint (unprotected) - useful for debugging
     @app.get("/info")
     def info() -> dict[str, Any]:
         return {
@@ -241,8 +225,6 @@ if __name__ == "__main__":
             "required_scopes": required_scopes,
         }
 
-    # Mount MCP app at root
     app.mount("/", mcp_app)
 
-    # Run the server
     uvicorn.run(app, host=bind_host, port=port)

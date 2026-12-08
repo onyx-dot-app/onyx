@@ -64,11 +64,9 @@ def test_last_indexed_first_page_all_errors(reset: None) -> None:  # noqa: ARG00
     cc_pair = CCPairManager.create_from_scratch(user_performing_action=admin)
     _wait_for_real_success(cc_pair, admin)
 
-    # Baseline: last_success should be set from the initial successful run
     listing_before = _get_listing(cc_pair.id, admin)
     assert listing_before.last_success is not None
 
-    # 10 recent failures push the success off page 1
     IndexAttemptManager.create_test_index_attempts(
         num_attempts=10,
         cc_pair_id=cc_pair.id,
@@ -153,7 +151,6 @@ def test_last_indexed_mixed_statuses(reset: None) -> None:  # noqa: ARG001
 
     now = datetime.now(tz=timezone.utc)
 
-    # Success 5 hours ago
     IndexAttemptManager.create_test_index_attempts(
         num_attempts=1,
         cc_pair_id=cc_pair.id,
@@ -161,7 +158,6 @@ def test_last_indexed_mixed_statuses(reset: None) -> None:  # noqa: ARG001
         base_time=now - timedelta(hours=5),
     )
 
-    # Failures 3 hours ago
     IndexAttemptManager.create_test_index_attempts(
         num_attempts=3,
         cc_pair_id=cc_pair.id,
@@ -170,7 +166,6 @@ def test_last_indexed_mixed_statuses(reset: None) -> None:  # noqa: ARG001
         base_time=now - timedelta(hours=3),
     )
 
-    # In-progress 1 hour ago
     IndexAttemptManager.create_test_index_attempts(
         num_attempts=1,
         cc_pair_id=cc_pair.id,
@@ -200,7 +195,6 @@ def test_last_indexed_completed_with_errors(reset: None) -> None:  # noqa: ARG00
 
     now = datetime.now(tz=timezone.utc)
 
-    # COMPLETED_WITH_ERRORS 2 hours ago
     IndexAttemptManager.create_test_index_attempts(
         num_attempts=1,
         cc_pair_id=cc_pair.id,

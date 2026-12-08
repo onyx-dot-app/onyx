@@ -82,7 +82,6 @@ def test_list_users_with_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
         source_operations, "CONFLUENCE_CONNECTOR_USER_PROFILES_OVERRIDE", overrides
     )
 
-    # Overrides are primarily for Server/DC
     with patch.object(_OnyxConfluence, "_paginate_url") as mock_paginate:
         retrieved_users = list(
             _gateway(is_cloud=False).list_users(variant=ConfluenceUserListVariant.DC)
@@ -104,7 +103,6 @@ def test_list_users_no_overrides_server(monkeypatch: pytest.MonkeyPatch) -> None
         source_operations, "CONFLUENCE_CONNECTOR_USER_PROFILES_OVERRIDE", None
     )
 
-    # Mock the internal pagination method to check if it's called
     with patch.object(_OnyxConfluence, "_paginate_url") as mock_paginate:
         mock_paginate.return_value = iter([])  # Return an empty iterator
 
@@ -121,7 +119,6 @@ def test_list_users_no_overrides_cloud(monkeypatch: pytest.MonkeyPatch) -> None:
         source_operations, "CONFLUENCE_CONNECTOR_USER_PROFILES_OVERRIDE", None
     )
 
-    # Mock the internal pagination method to check if it's called
     with patch.object(_OnyxConfluence, "_paginate_url") as mock_paginate:
         mock_paginate.return_value = iter([])  # Return an empty iterator
 
@@ -129,7 +126,6 @@ def test_list_users_no_overrides_cloud(monkeypatch: pytest.MonkeyPatch) -> None:
             _gateway(is_cloud=True).list_users(variant=ConfluenceUserListVariant.CLOUD)
         )
 
-        # Check that the cloud-specific user search URL is called
         mock_paginate.assert_called_once_with(
             "rest/api/search/user?cql=type=user",
             None,

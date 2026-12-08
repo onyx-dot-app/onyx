@@ -169,7 +169,6 @@ def test_followup_reuses_cached_tool_evidence_after_agent_reconstruction(
     assert expected in retained.output.text
     assert retained.output.usage is not None
 
-    # Controlled comparison: replace old evidence to measure the previous policy.
     omitted = [
         message.model_copy(
             update={"content": "The earlier tool result is unavailable."}

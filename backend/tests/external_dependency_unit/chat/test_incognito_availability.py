@@ -72,7 +72,6 @@ def _workspace(
         (IncognitoAvailability.EVERYONE, None, True),
         (IncognitoAvailability.GROUPS, True, True),
         (IncognitoAvailability.GROUPS, False, False),
-        # No group at all, which is the case a membership join can get wrong.
         (IncognitoAvailability.GROUPS, None, False),
     ],
 )

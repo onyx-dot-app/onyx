@@ -87,12 +87,10 @@ def test_create_each_shape(admin_user: DATestUser) -> None:
             "upstream_url_patterns": ["https://api.custom.example.com/*"],
         },
     }
-    # A URL-pattern app can no longer be added.
     assert IntegrationManager.create_raw(custom_body, admin_user).status_code == 422
     presets = {preset.id: preset for preset in IntegrationManager.presets(admin_user)}
     # An external app does not need Craft: chat runs it.
     github = presets["GITHUB"]
-    # The setup panel shows the redirect URI the sign-in sends.
     assert github.callback_url is not None
     assert github.callback_url.endswith("/craft/v1/apps/oauth/callback")
     assert github.scopes == ["repo", "read:org", "read:user"]
@@ -119,7 +117,6 @@ def test_create_each_shape(admin_user: DATestUser) -> None:
     }
 
 
-# Each admin route, with "{id}" for an integration that exists.
 _ADMIN_ROUTES = [
     ("GET", ""),
     ("GET", "/presets"),
@@ -373,7 +370,6 @@ TOOL_SNAPSHOT_KEYS = {
     "default_action_policy",
     # Added for chat integration toggles; new fields keep old callers working.
     "integration_id",
-    # The integration id as text, for the released mobile app.
     "plugin_ids",
 }
 
@@ -532,7 +528,6 @@ def test_integration_switch_and_install_setting(
     )
     assert agent_ids.status_code == 200, agent_ids.text
     assert detail.id in agent_ids.json()
-    # The released mobile app reads the same ids as text.
     mobile_ids = client.get(
         f"{API_SERVER_URL}/plugins/agents/0", headers=basic_user.headers
     )

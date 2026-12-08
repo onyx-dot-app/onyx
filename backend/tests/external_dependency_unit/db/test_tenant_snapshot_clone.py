@@ -156,7 +156,6 @@ def test_parity_catches_a_dropped_trigger(shard: str, clone: str) -> None:
 
 
 def test_parity_ignores_the_migration_date_seed(shard: str, clone: str) -> None:
-    # The knowledge graph config is seeded with the migration's run date.
     with get_engine_for_shard(shard).begin() as connection:
         connection.execute(
             text(

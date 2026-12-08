@@ -135,11 +135,6 @@ class TestGetDocumentIdToFileIdMap:
         assert result == {doc_a: "file-a", doc_b: "file-b", doc_c: "file-c"}
 
 
-# ---------------------------------------------------------------------------
-# `populate_file_ids_on_sections` — helpers for InferenceChunk fabrication
-# ---------------------------------------------------------------------------
-
-
 def _make_chunk(document_id: str, chunk_id: int = 0) -> InferenceChunk:
     return InferenceChunk(
         document_id=document_id,
@@ -258,7 +253,6 @@ class TestPopulateFileIdsOnSections:
         db_session: Session,
         tenant_context: None,  # noqa: ARG002
     ) -> None:
-        # Shouldn't raise, shouldn't query the DB meaningfully.
         populate_file_ids_on_sections([], db_session)
 
     def test_all_chunks_unknown_shortcircuits_cleanly(

@@ -776,7 +776,6 @@ def test_the_marketplace_download_and_each_build_renew_the_sync_lock(
         )
 
     assert [type(entry) for entry in built] == [ReadyPlugin, ReadyPlugin]
-    # The lock was renewed while the marketplace archive downloaded.
     assert events[: events.index("downloaded")].count("heartbeat") >= 2
     builds = [index for index, event in enumerate(events) if event == "build"]
     assert len(builds) == 2
@@ -840,7 +839,6 @@ def test_a_remote_branch_with_a_slash_syncs(
         {"skills/slashed/SKILL.md": skill_md("slashed")},
         ref="release/v1",
     )
-    # A later commit on the default branch has no skills.
     fake_github.push(_UPSTREAM, "slashed", {"README.md": b"main"})
     source = {"source": "github", "repo": f"{_UPSTREAM}/slashed", "ref": "release/v1"}
     fake_github.push(

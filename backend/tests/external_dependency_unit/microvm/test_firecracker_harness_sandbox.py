@@ -179,9 +179,6 @@ class _Hold:
         return True
 
 
-# Lifecycle
-
-
 def test_ensure_running_is_idempotent_with_one_init_per_boot(
     tenant_cache: CacheBackend,
     sandbox: FirecrackerHarnessSandbox,
@@ -202,7 +199,6 @@ def test_ensure_running_is_idempotent_with_one_init_per_boot(
     assert node.agent.create_calls == 1
     assert len(node.agent.init_requests) == 1
 
-    # A running VM whose daemon has no Init (an adopted VM): Init it.
     node.agent.daemon_inits.pop(str(ref.sandbox_id))
     sandbox.ensure_running(ref)
     assert node.agent.create_calls == 1
@@ -219,7 +215,6 @@ def test_concurrent_wakes_of_an_uninitialized_vm_run_one_init(
     node.agent.daemon_inits.pop(str(ref.sandbox_id))
     node.agent.init_delay_seconds = 0.3
 
-    # Two "API pods" wake the same VM at once.
     with ThreadPoolExecutor(max_workers=2) as pool:
         for future in [
             pool.submit(make_sandbox().ensure_running, ref) for _ in range(2)
@@ -257,7 +252,6 @@ def test_a_full_node_is_retried_with_backoff_then_the_wake_succeeds(
     node.agent.refuse_create_times = 2
     ref = new_ref()
     sandbox.ensure_running(ref)
-    # Two refused Creates, then one that starts the VM.
     assert node.agent.create_calls == 3
     assert str(ref.sandbox_id) in node.agent.daemon_inits
 
@@ -313,7 +307,6 @@ def test_each_node_runs_its_own_newest_template_of_the_image_tag(
     first.agent.templates = [
         template("dev-build-adf9a87-0123456789ab", 100),
         template("dev-build-adf9a87-ba9876543210", 200),
-        # Newer, but its key does not fit the node.
         template("dev-build-adf9a87-cccccccccccc", 300, compatible=False),
         template("dev-build-old-dddddddddddd", 400),
     ]
@@ -335,9 +328,6 @@ def test_each_node_runs_its_own_newest_template_of_the_image_tag(
     assert vm.template == "dev-build-adf9a87-fedcba987654"
 
 
-# Exec
-
-
 def test_exec_command_returns_the_exit_and_output_of_a_short_command(
     sandbox: FirecrackerHarnessSandbox,
     node: RunningFakeAgent,
@@ -356,7 +346,6 @@ def test_exec_command_returns_the_exit_and_output_of_a_short_command(
     executions = node.agent.executions[str(ref.sandbox_id)].values()
     command = next(e for e in executions if e.argv[:2] == ["bash", "-c"])
     assert command.argv == ["bash", "-c", "echo hi there"]
-    # The daemon makes the session directory and uses it as the default cwd.
     assert command.session_id == str(ref.session_id)
     assert command.cwd == ""
     # The proxy URL of the command carries the chat session, so the egress
@@ -408,7 +397,6 @@ def test_a_running_command_gets_an_exec_session_that_another_pod_serves(
     assert session is not None
     assert harness_state.get_exec_session(tenant_cache, ref.sandbox_id, session)
 
-    # Another pod writes stdin and streams the new output.
     deltas, result = _run(pod_b.write_stdin(ref, session, "hello "))
     assert "".join(deltas) == "hello " and _output(result) == "hello "
     assert result.session_id == session
@@ -444,7 +432,6 @@ def test_an_empty_write_polls_until_the_command_ends(
     assert time.monotonic() - started >= 0.3
     assert polled.session_id == session and _output(polled) == ""
 
-    # The command ends between polls: the poll returns its exit at once.
     sandbox_daemon(client_factory, sandbox._place(ref)).interact(
         execution_id, data=b"bye", close_stdin=True
     )
@@ -736,7 +723,6 @@ def test_a_stop_that_the_consumer_sees_first_still_kills_the_command(
         events = sandbox.exec_command(ref, "say partial", yield_time_ms=30_000)
         assert next(events) == ExecOutputDelta(text="partial\n")
         signal.cancel()
-        # The consumer stops reading: the generator gets GeneratorExit.
         events.close()
 
     [killed] = node.agent.cancel_calls
@@ -815,7 +801,6 @@ def test_ctrl_c_sends_sigint_to_the_command(
         if e.argv[-1:] == ["cat"]
     )
     assert node.agent.cancel_calls == [execution.execution_id]
-    # SIGINT (Ctrl-C), not a kill of the cgroup.
     assert execution.signaled == sandboxd_pb2.CANCEL_SIGNAL_SIGINT
     assert result.completion == "canceled"
     assert result.exit_code is None and result.session_id is None
@@ -889,17 +874,14 @@ def test_the_output_buffer_keeps_head_and_tail_bytes() -> None:
     assert buffer.add(OutputStream.STDOUT, b"456789abcdef") == "4"
     assert buffer.truncated
     assert (buffer.head, buffer.tail, buffer.omitted_chars) == ("01234", "bcdef", 6)
-    # A multibyte character split across chunks streams whole.
     split = ExecOutputBuffer()
     assert split.add(OutputStream.STDERR, "é".encode()[:1]) == ""
     assert split.add(OutputStream.STDERR, "é".encode()[1:]) == "é"
-    # A character split between the head and the tail stays whole.
     mixed = ExecOutputBuffer()
     mixed.add(OutputStream.STDOUT, "é".encode()[:1])
     mixed.add(OutputStream.STDERR, b"err")
     mixed.add(OutputStream.STDOUT, "é".encode()[1:])
     assert mixed.head + mixed.tail == "erré"
-    # A command that ends inside a character still shows the bytes.
     cut = ExecOutputBuffer()
     cut.add(OutputStream.STDOUT, b"ok\xc3")
     assert cut.finish() == "\ufffd"
@@ -916,9 +898,6 @@ def test_the_output_buffer_keeps_head_and_tail_bytes() -> None:
     assert not boundary.truncated and boundary.head + boundary.tail == "aé"
 
 
-# Files
-
-
 @pytest.mark.usefixtures("node")
 def test_files_round_trip_in_the_session_directory(
     sandbox: FirecrackerHarnessSandbox,
@@ -933,7 +912,6 @@ def test_files_round_trip_in_the_session_directory(
     assert sandbox.read_file(ref, "notes/./a.txt", max_bytes=5) == b"alpha"
     with pytest.raises(SandboxFileTooLargeError):
         sandbox.read_file(ref, "notes/a.txt", max_bytes=2)
-    # Files of one chat session are not in another's directory.
     with pytest.raises(SandboxFileNotFoundError):
         sandbox.read_file(_session_ref(ref), "notes/a.txt", max_bytes=10)
     # The guest daemon cannot write mode 000; the call fails, not writes 0644.
@@ -966,7 +944,6 @@ def test_stat_files_maps_the_daemon_facts_of_each_path(
     root = session_workspace(ref.session_id)
     [a_info] = sandbox.stat_files(ref, ["a.txt"])
     assert a_info.identity is not None
-    # The daemon's facts of each link (its os.Root rules have Go tests).
     targets = {
         "link": sandboxd_pb2.PathStat(
             target_type=sandboxd_pb2.FILE_TYPE_REGULAR,
@@ -984,7 +961,6 @@ def test_stat_files_maps_the_daemon_facts_of_each_path(
         stat.link_target = {"link": "a.txt", "loop": "loop", "out": "/mnt/x"}[name]
         node.agent.path_stats[(str(ref.sandbox_id), str(ref.session_id), name)] = stat
 
-    # More paths than one daemon call takes.
     paths = ["a.txt", f"{root}/link", "missing", "out", "loop"]
     paths += [f"many/{i}" for i in range(1000)]
     a, link, missing, out, loop, *many = sandbox.stat_files(ref, paths)
@@ -1007,7 +983,6 @@ def test_stat_files_maps_the_daemon_facts_of_each_path(
     assert (out.is_link, out.type, out.error) == (True, None, "escapes")
     assert (loop.type, loop.error) == (None, "loop")
     assert len(many) == 1000 and not any(info.exists for info in many)
-    # An older root drive's daemon has no StatFiles.
     node.agent.stat_files_supported = False
     with pytest.raises(HarnessSandboxError, match="older image"):
         sandbox.stat_files(ref, ["a.txt"])
@@ -1039,7 +1014,6 @@ def test_read_file_reads_the_session_and_the_onyx_root_and_only_regular_files(
         )
         == b"a,b\n"
     )
-    # Other absolute paths, and other sessions' directories, are refused.
     for path in (
         "/tmp/elsewhere.svg",
         f"{session_workspace(_session_ref(ref).session_id)}/out/report.csv",
@@ -1082,7 +1056,6 @@ def test_file_store_files_stream_into_the_vm_and_its_sessions(
     assert node.agent.files[(sandbox_id, "", vm_path)] == data
     session_file = (sandbox_id, str(ref.session_id), "attachments/big.bin")
     assert node.agent.files[session_file] == data
-    # Both writes streamed in data messages of at most 1 MiB.
     chunked = [1 << 20, 1 << 20, len(data) - (2 << 20)]
     assert node.agent.write_chunk_sizes[-2:] == [chunked, chunked]
 
@@ -1127,7 +1100,6 @@ def test_onyx_root_file_calls_set_up_no_session(
     sandbox.delete_listed_files(
         ref, f"{ONYX_VM_FILES_ROOT}/tool-results", pick, max_entries=10
     )
-    # One VM lookup for the listing and its deletes.
     assert places == 1
     assert not listings[-1].truncated
     assert sorted((entry.path, entry.size) for entry in listings[-1].entries) == [
@@ -1138,7 +1110,6 @@ def test_onyx_root_file_calls_set_up_no_session(
     assert not sandbox.delete_file(ref, path)
     outside = f"{ONYX_VM_FILES_ROOT}/keep.txt"
     sandbox.write_file(ref, outside, b"keep")
-    # A selected path that the listing did not return stays.
     sandbox.delete_listed_files(
         ref, f"{ONYX_VM_FILES_ROOT}/tool-results", lambda _: [outside], max_entries=10
     )
@@ -1168,7 +1139,6 @@ def test_a_tool_result_written_after_its_session_purge_leaves_nothing(
         tenant_id=ref.tenant_id, sandbox_id=ref.sandbox_id, session_id=ref.session_id
     )
 
-    # A write that the purge missed, for example one that was in flight.
     with pytest.raises(HarnessSandboxError, match="was deleted"):
         sandbox.write_file(
             ref, f"{session_tool_results(ref.session_id)}/late.txt", b"late"
@@ -1268,9 +1238,6 @@ def test_file_calls_refuse_paths_outside_the_session_and_the_onyx_root(
         sandbox.delete_listed_files(ref, path, lambda _listing: [], max_entries=10)
     # Refused before the sandbox starts.
     assert node.agent.create_calls == 0
-
-
-# Activity
 
 
 def test_busy_while_a_command_runs_a_turn_is_open_or_an_approval_waits(
@@ -1497,7 +1464,6 @@ def test_a_skill_copies_once_per_version_and_vm(
     assert sandbox.install_skill(ref, "report", "v2", {"report/SKILL.md": b"# v2"})
     assert copied() == {"report/SKILL.md": b"# v2", "report/.version": b"v2"}
 
-    # A new VM instance has no skills.
     vm = node.agent.vms[sandbox_id]
     sandbox._client_factory.client(node.address).stop(
         sandbox_id=sandbox_id, attempt=vm.attempt, generation=vm.generation

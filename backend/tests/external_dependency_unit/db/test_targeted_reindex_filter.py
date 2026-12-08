@@ -68,7 +68,6 @@ def cc_pair(
         cleanup_cc_pair(db_session, pair)
 
 
-# A finished attempt always has the window docfetching set.
 _POLL_RANGE_START = datetime(2026, 1, 1, tzinfo=timezone.utc)
 _POLL_RANGE_END = datetime(2026, 1, 2, tzinfo=timezone.utc)
 

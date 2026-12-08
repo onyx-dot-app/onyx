@@ -34,8 +34,6 @@ class TestOnyxWebCrawler:
         assert "content" in result
         content = result["content"]
 
-        # example.com is a static page maintained by IANA with known content
-        # Verify exact expected text from the page
         assert "Example Domain" in content
         assert "This domain is for use in" in content
         assert "documentation" in content or "illustrative" in content
@@ -241,7 +239,6 @@ class TestSsrfProtection:
             assert "token" not in content.lower() or "example" in content.lower()
 
 
-# Mark the Exa-dependent tests to skip if no API key
 pytestmark_exa = pytest.mark.skipif(
     not os.environ.get("EXA_API_KEY"),
     reason="EXA_API_KEY not set; live web search tests require real credentials",

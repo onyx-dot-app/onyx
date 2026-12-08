@@ -176,7 +176,6 @@ def test_search_flow_classification_holds_no_connection_during_llm_call(
         during.append(held())
         return True
 
-    # The cost check reads the tenant usage of an Onyx-managed key.
     with (
         patch.object(usage_limits, "USAGE_LIMITS_ENABLED", True),
         patch.object(usage_limits, "_ONYX_MANAGED_API_KEYS", {llm.config.api_key}),
@@ -245,7 +244,6 @@ def test_chat_file_preview_holds_no_connection_during_render_and_reads(
         assert stored.status_code == 200
         assert stored.content == pdf
         assert renders == [0]
-        # The source read of the conversion, then the stored PDF read.
         assert reads == [0, 0]
     finally:
         db_session.refresh(upload)
@@ -294,7 +292,6 @@ def test_incognito_chat_delete_holds_no_connection_during_file_deletes(
         incognito_record_mode=IncognitoRecordMode.USAGE_ONLY,
     )
     store = get_default_file_store()
-    # A blob that a tool saves in the incognito chat.
     token = CURRENT_CONTENT_FREE_SESSION_ID_CONTEXTVAR.set(str(chat.id))
     try:
         file_id = store.save_file(

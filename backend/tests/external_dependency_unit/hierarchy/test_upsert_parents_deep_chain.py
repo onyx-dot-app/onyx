@@ -47,7 +47,6 @@ def test_upsert_parents_handles_deep_chain(
 ) -> None:
     """A 1500-deep parent chain must upsert without RecursionError."""
     tag = uuid4().hex[:8]
-    # Build chain: root -> n1 -> n2 -> ... -> n{DEPTH-1}
     nodes: list[PydanticHierarchyNode] = [
         PydanticHierarchyNode(
             raw_node_id=f"deep_{tag}_{i}",
@@ -68,7 +67,6 @@ def test_upsert_parents_handles_deep_chain(
         commit=False,
     )
 
-    # Spot-check head, middle, tail.
     head = get_hierarchy_node_by_raw_id(
         db_session, f"deep_{tag}_0", DocumentSource.NOTION
     )
@@ -81,7 +79,6 @@ def test_upsert_parents_handles_deep_chain(
     assert head is not None
     assert middle is not None
     assert tail is not None
-    # Tail's parent should be the second-to-last node.
     parent_of_tail = get_hierarchy_node_by_raw_id(
         db_session, f"deep_{tag}_{DEEP_CHAIN_DEPTH - 2}", DocumentSource.NOTION
     )

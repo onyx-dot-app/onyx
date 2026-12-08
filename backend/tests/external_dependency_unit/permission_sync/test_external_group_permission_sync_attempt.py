@@ -96,7 +96,6 @@ class TestExternalGroupPermissionSyncAttempt:
         assert attempt_id is not None
         assert isinstance(attempt_id, int)
 
-        # Verify the attempt was created with correct defaults
         attempt = get_external_group_sync_attempt(db_session, attempt_id)
         assert attempt is not None
         assert attempt.connector_credential_pair_id == cc_pair.id
@@ -113,14 +112,13 @@ class TestExternalGroupPermissionSyncAttempt:
     ) -> None:
         """Test creating a new global external group sync attempt."""
         attempt_id = create_external_group_sync_attempt(
-            connector_credential_pair_id=None,  # Global sync
+            connector_credential_pair_id=None,
             db_session=db_session,
         )
 
         assert attempt_id is not None
         assert isinstance(attempt_id, int)
 
-        # Verify the attempt was created as global
         attempt = get_external_group_sync_attempt(db_session, attempt_id)
         assert attempt is not None
         assert attempt.connector_credential_pair_id is None
@@ -131,12 +129,10 @@ class TestExternalGroupPermissionSyncAttempt:
         cc_pair = _create_test_connector_credential_pair(db_session)
         attempt_id = create_external_group_sync_attempt(cc_pair.id, db_session)
 
-        # Test basic retrieval
         attempt = get_external_group_sync_attempt(db_session, attempt_id)
         assert attempt is not None
         assert attempt.id == attempt_id
 
-        # Test with eager loading
         attempt_with_connector = get_external_group_sync_attempt(
             db_session, attempt_id, eager_load_connector=True
         )
@@ -144,7 +140,6 @@ class TestExternalGroupPermissionSyncAttempt:
         assert attempt_with_connector.connector_credential_pair is not None
         assert attempt_with_connector.connector_credential_pair.id == cc_pair.id
 
-        # Test non-existent ID
         non_existent_attempt = get_external_group_sync_attempt(db_session, 99999)
         assert non_existent_attempt is None
 
@@ -155,7 +150,6 @@ class TestExternalGroupPermissionSyncAttempt:
         cc_pair = _create_test_connector_credential_pair(db_session)
         attempt_id = create_external_group_sync_attempt(cc_pair.id, db_session)
 
-        # Mark as in progress
         updated_attempt = mark_external_group_sync_attempt_in_progress(
             attempt_id, db_session
         )
@@ -164,7 +158,6 @@ class TestExternalGroupPermissionSyncAttempt:
         assert updated_attempt.time_started is not None
         assert updated_attempt.time_finished is None
 
-        # Verify it fails if already in progress
         with pytest.raises(RuntimeError, match="not in NOT_STARTED status"):
             mark_external_group_sync_attempt_in_progress(attempt_id, db_session)
 
@@ -179,11 +172,10 @@ class TestExternalGroupPermissionSyncAttempt:
             attempt_id, db_session, error_message=error_msg_1
         )
 
-        # Verify the status and timestamps
         attempt = get_external_group_sync_attempt(db_session, attempt_id)
         assert attempt is not None
         assert attempt.status == PermissionSyncStatus.FAILED
-        assert attempt.time_started is not None  # Should be set if not already set
+        assert attempt.time_started is not None
         assert attempt.time_finished is not None
         assert attempt.error_message == error_msg_1
         # Default-omitted full_exception_trace should be None — guards
@@ -191,14 +183,12 @@ class TestExternalGroupPermissionSyncAttempt:
         # (e.g. ``_fail_external_group_sync_attempt``) keep working.
         assert attempt.full_exception_trace is None
 
-        # Test with error message
         attempt_id_2 = create_external_group_sync_attempt(cc_pair.id, db_session)
         error_msg = "Connection timeout to external service"
         mark_external_group_sync_attempt_failed(
             attempt_id_2, db_session, error_message=error_msg
         )
 
-        # Verify the error message was stored
         attempt_2 = get_external_group_sync_attempt(db_session, attempt_id_2)
         assert attempt_2 is not None
         assert attempt_2.status == PermissionSyncStatus.FAILED
@@ -239,20 +229,17 @@ class TestExternalGroupPermissionSyncAttempt:
         cc_pair = _create_test_connector_credential_pair(db_session)
         attempt_id = create_external_group_sync_attempt(cc_pair.id, db_session)
 
-        # Test NOT_STARTED status
         attempt = get_external_group_sync_attempt(db_session, attempt_id)
         assert attempt is not None
         assert not attempt.status.is_terminal()
         assert not attempt.status.is_successful()
 
-        # Test IN_PROGRESS status
         mark_external_group_sync_attempt_in_progress(attempt_id, db_session)
         attempt = get_external_group_sync_attempt(db_session, attempt_id)
         assert attempt is not None
         assert not attempt.status.is_terminal()
         assert not attempt.status.is_successful()
 
-        # Test SUCCESS status via complete function
         complete_external_group_sync_attempt(
             db_session=db_session,
             attempt_id=attempt_id,
@@ -266,7 +253,6 @@ class TestExternalGroupPermissionSyncAttempt:
         assert attempt.status.is_terminal()
         assert attempt.status.is_successful()
 
-        # Test FAILED status (create new attempt)
         failed_attempt_id = create_external_group_sync_attempt(cc_pair.id, db_session)
         mark_external_group_sync_attempt_failed(
             failed_attempt_id, db_session, error_message="Test failure"
@@ -276,7 +262,6 @@ class TestExternalGroupPermissionSyncAttempt:
         assert failed_attempt.status.is_terminal()
         assert not failed_attempt.status.is_successful()
 
-        # Test COMPLETED_WITH_ERRORS status via complete function (create new attempt)
         error_attempt_id = create_external_group_sync_attempt(cc_pair.id, db_session)
         mark_external_group_sync_attempt_in_progress(error_attempt_id, db_session)
         complete_external_group_sync_attempt(
@@ -290,9 +275,7 @@ class TestExternalGroupPermissionSyncAttempt:
         error_attempt = get_external_group_sync_attempt(db_session, error_attempt_id)
         assert error_attempt is not None
         assert error_attempt.status.is_terminal()
-        assert (
-            error_attempt.status.is_successful()
-        )  # Completed with errors is still "successful"
+        assert error_attempt.status.is_successful()
 
     def test_complete_external_group_sync_attempt_success(
         self, db_session: Session
@@ -330,7 +313,6 @@ class TestExternalGroupPermissionSyncAttempt:
         # Mark as in progress first
         mark_external_group_sync_attempt_in_progress(attempt_id, db_session)
 
-        # Complete with errors
         completed_attempt = complete_external_group_sync_attempt(
             db_session=db_session,
             attempt_id=attempt_id,
@@ -387,10 +369,8 @@ class TestExternalGroupPermissionSyncAttempt:
         """
         cc_pair = _create_test_connector_credential_pair(db_session)
 
-        # Create an attempt (simulating the start of a sync task)
         attempt_id = create_external_group_sync_attempt(cc_pair.id, db_session)
 
-        # Verify it starts in NOT_STARTED
         attempt = get_external_group_sync_attempt(db_session, attempt_id)
         assert attempt is not None
         assert attempt.status == PermissionSyncStatus.NOT_STARTED
@@ -403,12 +383,11 @@ class TestExternalGroupPermissionSyncAttempt:
             attempt_id, db_session, error_message=error_msg
         )
 
-        # Verify the attempt transitions to FAILED (not stuck in NOT_STARTED)
         attempt = get_external_group_sync_attempt(db_session, attempt_id)
         assert attempt is not None
         assert attempt.status == PermissionSyncStatus.FAILED
         assert attempt.error_message == error_msg
-        assert attempt.time_started is not None  # Should be set even on early failure
+        assert attempt.time_started is not None
         assert attempt.time_finished is not None
         assert attempt.status.is_terminal()
         assert not attempt.status.is_successful()

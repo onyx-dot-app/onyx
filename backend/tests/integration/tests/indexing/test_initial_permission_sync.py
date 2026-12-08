@@ -124,7 +124,6 @@ def test_mock_connector_initial_permission_sync(
         assert db_doc.external_user_emails is not None
         assert db_doc.external_user_group_ids is not None
         assert set(db_doc.external_user_emails) == EXTERNAL_USER_EMAILS
-        # Storage adds the source prefix to the connector's bare ids.
         assert set(db_doc.external_user_group_ids) == {
             build_ext_group_name_for_onyx(group_id, DocumentSource.MOCK_CONNECTOR)
             for group_id in EXTERNAL_USER_GROUP_IDS

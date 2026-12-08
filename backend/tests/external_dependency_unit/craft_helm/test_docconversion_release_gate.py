@@ -59,12 +59,10 @@ def _worker_kinds(docs: list[Any]) -> set[str]:
 @pytest.mark.parametrize(
     "args,app_version",
     [
-        # The published chart with the default global.version "latest".
         ([], "v5.2.0"),
         (["--set-string", "global.version=v5.2.0"], None),
         (["--set-string", "global.version=v5.1.3-dev"], None),
         (["--set-string", "celery_shared.image.tag=v5.2.0"], None),
-        # The worker runs the Celery image, whatever the other tags are.
         (
             [
                 "--set-string",

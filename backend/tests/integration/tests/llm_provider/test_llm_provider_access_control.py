@@ -128,7 +128,6 @@ def test_can_user_access_llm_provider_or_logic(
     admin_user, basic_user = users
 
     with get_session_with_current_tenant() as db_session:
-        # Public provider - accessible to everyone
         default_provider = _create_llm_provider(
             db_session,
             name="default-provider",
@@ -136,7 +135,6 @@ def test_can_user_access_llm_provider_or_logic(
             is_public=True,
             is_default=True,
         )
-        # Locked provider - is_public=False with no restrictions
         locked_provider = _create_llm_provider(
             db_session,
             name="locked-provider",
@@ -144,7 +142,6 @@ def test_can_user_access_llm_provider_or_logic(
             is_public=False,
             is_default=False,
         )
-        # Restricted provider - has both group AND persona restrictions (AND logic)
         restricted_provider = _create_llm_provider(
             db_session,
             name="restricted-provider",
@@ -170,7 +167,6 @@ def test_can_user_access_llm_provider_or_logic(
         db_session.add(access_group)
         db_session.flush()
 
-        # Add both group and persona restrictions to restricted_provider
         db_session.add(
             LLMProvider__UserGroup(
                 llm_provider_id=restricted_provider.id,
@@ -201,16 +197,13 @@ def test_can_user_access_llm_provider_or_logic(
         assert admin_model is not None
         assert basic_model is not None
 
-        # Fetch user group IDs for both users
         admin_group_ids = fetch_user_group_ids(db_session, admin_model)
         basic_group_ids = fetch_user_group_ids(db_session, basic_model)
 
-        # Test is_public flag
         assert default_provider.is_public
         assert not locked_provider.is_public
         assert not restricted_provider.is_public
 
-        # Public provider - everyone can access
         assert can_user_access_llm_provider(
             default_provider,
             admin_group_ids,
@@ -222,7 +215,6 @@ def test_can_user_access_llm_provider_or_logic(
             blocked_persona,
         )
 
-        # Locked provider (is_public=False, no restrictions) - nobody can access
         assert not can_user_access_llm_provider(
             locked_provider,
             admin_group_ids,
@@ -234,29 +226,24 @@ def test_can_user_access_llm_provider_or_logic(
             allowed_persona,
         )
 
-        # Restricted provider with AND logic (both groups AND personas set)
-        # admin_user in group + allowed_persona whitelisted → SUCCESS (both conditions met)
         assert can_user_access_llm_provider(
             restricted_provider,
             admin_group_ids,
             allowed_persona,
         )
 
-        # admin_user in group + blocked_persona not whitelisted → FAIL (persona not allowed)
         assert not can_user_access_llm_provider(
             restricted_provider,
             admin_group_ids,
             blocked_persona,
         )
 
-        # basic_user not in group + allowed_persona whitelisted → FAIL (user not in group)
         assert not can_user_access_llm_provider(
             restricted_provider,
             basic_group_ids,
             allowed_persona,
         )
 
-        # basic_user not in group + blocked_persona not whitelisted → FAIL (neither condition met)
         assert not can_user_access_llm_provider(
             restricted_provider,
             basic_group_ids,
@@ -276,7 +263,6 @@ def test_public_provider_with_persona_restrictions(
     admin_user, _basic_user = users
 
     with get_session_with_current_tenant() as db_session:
-        # Public provider with persona restrictions
         public_restricted = _create_llm_provider(
             db_session,
             name="public-persona-restricted",
@@ -310,14 +296,12 @@ def test_public_provider_with_persona_restrictions(
         assert admin_model is not None
         admin_group_ids = fetch_user_group_ids(db_session, admin_model)
 
-        # Whitelisted persona — should be allowed
         assert can_user_access_llm_provider(
             public_restricted,
             admin_group_ids,
             whitelisted_persona,
         )
 
-        # Non-whitelisted persona — should be denied despite is_public=True
         assert not can_user_access_llm_provider(
             public_restricted,
             admin_group_ids,
@@ -362,7 +346,6 @@ def test_public_provider_without_persona_restrictions(
         admin_group_ids = fetch_user_group_ids(db_session, admin_model)
         basic_group_ids = fetch_user_group_ids(db_session, basic_model)
 
-        # Any user, any persona — all allowed
         assert can_user_access_llm_provider(
             public_unrestricted, admin_group_ids, any_persona
         )
@@ -463,7 +446,6 @@ def test_list_llm_provider_basics_excludes_non_public_unrestricted(
     """
     admin_user, basic_user = users
 
-    # Create a public provider (should be visible to all)
     public_provider = LLMProviderManager.create(
         name="public-provider",
         is_public=True,
@@ -482,7 +464,6 @@ def test_list_llm_provider_basics_excludes_non_public_unrestricted(
         user_performing_action=admin_user,
     )
 
-    # Non-admin user calls the /llm/provider endpoint
     response = client.get(
         f"{API_SERVER_URL}/llm/provider",
         headers=basic_user.headers,
@@ -491,13 +472,10 @@ def test_list_llm_provider_basics_excludes_non_public_unrestricted(
     providers = response.json()["providers"]
     provider_names = [p["name"] for p in providers]
 
-    # Public provider should be visible
     assert public_provider.name in provider_names
 
-    # Non-public provider with no restrictions should NOT be visible to non-admin
     assert non_public_provider.name not in provider_names
 
-    # Admin user should see both providers
     admin_response = client.get(
         f"{API_SERVER_URL}/llm/provider",
         headers=admin_user.headers,
@@ -545,7 +523,6 @@ def test_provider_delete_clears_persona_references(
         user_performing_action=admin_user,
     )
 
-    # Verify the persona now falls back to default (default_model_configuration_id cleared)
     persona_response = client.get(
         f"{API_SERVER_URL}/persona/{persona.id}",
         headers=admin_user.headers,

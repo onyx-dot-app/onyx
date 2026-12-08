@@ -71,11 +71,9 @@ def test_the_key_is_the_directory_and_the_client_and_holds_no_secret() -> None:
     key = microsoft_app_key(DocumentSource.SHAREPOINT, _credential("sp"))
 
     assert key == f"microsoft:{_DIRECTORY.lower()}:{_CLIENT.lower()}"
-    # Every Microsoft Graph source on the app has the same key.
     assert microsoft_app_key(DocumentSource.TEAMS, _credential("teams")) == key
     assert microsoft_app_key(DocumentSource.ONEDRIVE, _credential("onedrive")) == key
     assert microsoft_app_key(DocumentSource.OUTLOOK, _credential("outlook")) == key
-    # Other sources, and a credential with no app, have none.
     assert microsoft_app_key(DocumentSource.GOOGLE_DRIVE, _credential("sp")) is None
     assert microsoft_app_key(DocumentSource.AZURE_DATALAKE, _credential("adls")) is None
     assert microsoft_app_key(DocumentSource.SHAREPOINT, {}) is None
@@ -100,7 +98,6 @@ def test_connectors_on_one_app_share_the_budget(tenant_id: str) -> None:
     teams = _build(DocumentSource.TEAMS, "teams")
     other_app = _build(DocumentSource.SHAREPOINT, "sp", client_id=str(uuid4()))
 
-    # The window is 10 s of the minute budget, at the start share.
     budget = source_api_limiter.MICROSOFT_GRAPH_BUDGETS[_API]
     assert budget.per_credential is not None and budget.window_seconds is not None
     room = int(
@@ -126,7 +123,6 @@ def test_a_retry_after_pauses_every_caller_on_the_app(tenant_id: str) -> None:  
     other_app = _build(DocumentSource.SHAREPOINT, "sp", client_id=str(uuid4()))
 
     sharepoint.report_retry_after(_API, 1.0)
-    # A shorter wait does not end the pause sooner.
     onedrive.report_retry_after(_API, 0.1)
 
     started = time.monotonic()
@@ -156,9 +152,7 @@ def test_a_pause_keeps_the_later_end(tenant_id: str) -> None:
 
     assert windows.pause_left(key) == 0
     assert 9 < windows.pause(key, 10) <= 10
-    # A shorter pause does not end the pause sooner.
     assert 9 < windows.pause(key, 1) <= 10
-    # A longer pause ends later.
     assert 19 < windows.pause(key, 20) <= 20
     assert 19 < windows.pause_left(key) <= 20
 
@@ -239,9 +233,6 @@ def test_the_drive_limiter_has_no_pause(tenant_id: str) -> None:  # noqa: ARG001
     assert time.monotonic() - started < 1
 
 
-# A connector with its own RU per minute.
-
-
 def _build_with_value(
     cc_pair_id: int, ru_per_minute: int, client_id: str = _CLIENT
 ) -> RedisSourceApiLimiter:
@@ -264,7 +255,6 @@ def test_a_connector_with_a_value_has_its_own_window_at_the_full_value(
     second = _build_with_value(cc_pair_id=2, ru_per_minute=600)
     learned = _build(DocumentSource.SHAREPOINT, "sp")
 
-    # 600 RU a minute is 100 in each 10 s window, with no start share.
     assert first.try_acquire(_API, 100) == 0
     assert same_pair_other_pod.try_acquire(_API, 1) > 0
     # The other connectors on the app keep their budgets.
@@ -293,13 +283,11 @@ def test_a_connector_with_a_value_obeys_the_pause_of_the_app(
     with_value = _build_with_value(cc_pair_id=3, ru_per_minute=600)
     learned = _build(DocumentSource.TEAMS, "teams")
 
-    # A 429 for the connector with a value pauses every connector on the app.
     with_value.report_retry_after(_API, 1.0)
 
     started = time.monotonic()
     learned.acquire(_API, 1)
     assert time.monotonic() - started >= 0.8
-    # The pause is over for both.
     with_value.acquire(_API, 1)
     assert time.monotonic() - started < 3
 
@@ -337,7 +325,6 @@ def test_the_day_budget_is_960_times_the_value(
         connector_specific_config={"ru_per_minute": 60},
     )
     assert isinstance(limiter, RedisSourceApiLimiter)
-    # 60 RU a minute is 10 in each 10 s window, and here 60 in the day.
     client = get_redis_client(tenant_id=tenant_id)
     for _ in range(6):
         limiter.acquire(_API, 10)
@@ -353,7 +340,6 @@ def test_the_day_budget_is_960_times_the_value(
     with pytest.raises(ConnectorStopSignal):
         limiter.acquire(_API, 10)
     assert 0.3 <= time.monotonic() - started < 5
-    # The refused call took nothing: one more unit still does not fit 60.
     day_key = "source_api_limit:microsoft:cc_pair:5:graph:all:day"
     assert limiter._windows.try_take_from_day(day_key, 1, 60) > 0
     assert limiter._windows.try_take_from_day(day_key, 1, 61) == 0
@@ -373,8 +359,6 @@ def test_the_day_budget_refunds_a_refused_call_and_drops_old_hours(
         fields: dict[bytes, bytes] = pipe.hgetall(key).execute()[0]
     assert list(fields.values()) == [b"4"]
     hour = int(next(iter(fields)))
-    # An hour that left the day long ago, and one that stays in the day for
-    # the next hours.
     client.hset(key, mapping={str(hour - 30): "1000", str(hour - 10): "5"})
 
     # 9 units are in the day, so 2 more are over the limit of 10.

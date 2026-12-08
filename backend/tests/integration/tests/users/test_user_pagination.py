@@ -60,7 +60,6 @@ def test_user_pagination(reset: None) -> None:  # noqa: ARG001
         name="admin_performing_action"
     )
 
-    # 9 more admins → 10 admin users total (including the performing user).
     admin_users: list[DATestUser] = UserManager.create_test_users(
         user_name_prefix="admin",
         count=9,
@@ -95,34 +94,29 @@ def test_user_pagination(reset: None) -> None:  # noqa: ARG001
     for user in all_users:
         assert UserManager.is_status(user, user.is_active)
 
-    # Full pagination — 40 users, page_size 5 → 8 full pages.
     _verify_user_pagination(
         users=all_users,
         user_performing_action=user_performing_action,
     )
 
-    # Active filter — 27 users, page_size 5 → partial last page of 2.
     _verify_user_pagination(
         users=active_users,
         is_active_filter=True,
         user_performing_action=user_performing_action,
     )
 
-    # Inactive filter — 13 users, page_size 5 → partial last page of 3.
     _verify_user_pagination(
         users=inactive_users,
         is_active_filter=False,
         user_performing_action=user_performing_action,
     )
 
-    # Search query (substring match on email).
     _verify_user_pagination(
         users=searchable_users,
         search_query="search_user",
         user_performing_action=user_performing_action,
     )
 
-    # Combining status and search filters.
     _verify_user_pagination(
         users=inactive_users,
         is_active_filter=False,
@@ -142,9 +136,7 @@ def test_user_pagination_edge_cases(reset: None) -> None:  # noqa: ARG001
         count=3,
         user_performing_action=admin,
     )
-    # accepted users now: admin + 3 search users = 4 total.
 
-    # page_size greater than total → single page returns everything.
     oversized = UserManager.get_user_page(
         page_num=0,
         page_size=100,
@@ -202,7 +194,6 @@ def test_user_pagination_account_types_filter(reset: None) -> None:  # noqa: ARG
     # seeding one would not show up — BOT is the only non-STANDARD account
     # type that does surface in this endpoint.
 
-    # No filter → all accepted users are returned (admin + bot).
     unfiltered = UserManager.get_user_page(
         page_num=0,
         page_size=100,

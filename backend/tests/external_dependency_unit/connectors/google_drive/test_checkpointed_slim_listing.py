@@ -96,7 +96,6 @@ def list_with_resume(
                 listing.failures.append(item)
             else:
                 raise AssertionError("The indexing listing must yield stubs")
-        # Docfetching stores the checkpoint as JSON between connector calls.
         checkpoint = connector.validate_checkpoint_json(
             next_checkpoint.model_dump_json()
         )
@@ -149,9 +148,7 @@ def test_stub_goes_through_json_with_its_payload(mock_drive: MockDrive) -> None:
     assert payload.drive_file is not None
     assert DriveListingPayload.model_validate(dumped["listing_payload"]) == payload
     assert dumped["mime_type"] == stub.mime_type
-    # Pruning and permission sync read a stub as a slim document.
     assert SlimDocument.model_validate(dumped).id == stub.id
-    # A later step loads the stub and reads the payload as the Drive type.
     loaded = SlimDocumentStub.model_validate_json(stub.model_dump_json())
     assert loaded.listing_payload is not None
     payload = loaded.listing_payload.as_type(DriveListingPayload)

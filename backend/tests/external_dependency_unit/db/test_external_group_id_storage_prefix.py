@@ -47,8 +47,6 @@ from tests.external_dependency_unit.indexing_helpers import (
 
 BARE_SOURCE = DocumentSource.BOX
 
-# Ids a connector can yield: mixed case, the prefix text itself, and the
-# separators other sources use.
 RAW_GROUP_IDS = {
     "Eng-Team",
     "box_lookalike",
@@ -243,7 +241,6 @@ def test_every_writer_stores_the_group_sync_form(
     stored = writer(synced, _access(RAW_GROUP_IDS))
 
     assert set(stored or []) == _stored(RAW_GROUP_IDS, BARE_SOURCE)
-    # A raw id that starts with the prefix text is still prefixed.
     assert "box_box_lookalike" in (stored or [])
 
 

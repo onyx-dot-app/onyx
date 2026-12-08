@@ -57,7 +57,6 @@ UNRELATED_ARGUMENTS = {
     "question": "Kept?",
     "options": [],
     "multi_select": True,
-    # Another tool's result that has a "question" type and answers.
     "survey": {
         "type": "question",
         "answers": [{"option_label": "kept"}, {"question_id": "q2"}],
@@ -94,7 +93,6 @@ def test_saved_answers_name_their_options_in_a_list(engine: Engine) -> None:
         chat = ChatSession()
         session.add(chat)
         session.flush()
-        # Plain SQL: the model has columns that later revisions add.
         message_id = session.execute(
             text(
                 "INSERT INTO chat_message (chat_session_id, message, token_count, "

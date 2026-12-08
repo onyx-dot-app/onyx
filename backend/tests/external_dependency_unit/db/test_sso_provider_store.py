@@ -77,7 +77,6 @@ def test_create_and_fetch_roundtrip(db_session: Session, provider_name: str) -> 
     fetched = fetch_sso_provider_by_name(db_session, provider_name)
     assert fetched is not None
     assert fetched.id == created.id
-    # domains are deduped and lowercased
     assert fetched.allowed_email_domains == ["companya.com"]
     # config decrypts to the original and masks the secret by default
     assert fetched.config is not None
@@ -144,7 +143,6 @@ def test_saml_config_validates_and_roundtrips(
     assert fetched.config is not None
     stored = fetched.config.get_value(apply_mask=False)
     assert stored["idp_entity_id"] == _SAML_CONFIG["idp_entity_id"]
-    # optional field defaults to None and is persisted
     assert stored["email_attribute"] is None
 
 

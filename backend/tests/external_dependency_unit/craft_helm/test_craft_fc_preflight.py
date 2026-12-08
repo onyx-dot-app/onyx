@@ -76,7 +76,6 @@ def test_preflight_schedules_like_sandbox_pods_without_runtime_class() -> None:
         "onyx.app/workload": "sandbox",
         "onyx.app/kvm": "true",
     }
-    # Also the Firecracker nodes, which Terraform taints onyx.app/kvm.
     assert preflight["tolerations"] == [
         {
             "key": "workload",

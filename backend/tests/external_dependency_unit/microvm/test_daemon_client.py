@@ -338,7 +338,6 @@ def test_write_read_and_delete_an_absolute_path_with_no_session(guest: Guest) ->
         guest.daemon.read_file(session_id=SESSION, path="tmp/onyx/tool-results/c1.txt")
     assert missing.value.reason is SandboxDaemonErrorReason.FILE_NOT_FOUND
     assert guest.daemon.delete_file(session_id="", path=path)
-    # Cleaned as the daemon does.
     guest.daemon.write_file(session_id="", path="/tmp/onyx/a/../b.txt", data=b"b")
     assert guest.agent.files[(SANDBOX_ID, "", "/tmp/onyx/b.txt")] == b"b"
     for bad in ("tmp/onyx/x.txt", "/proc/1/environ", "/run/craft-fc/key", "/a/../"):

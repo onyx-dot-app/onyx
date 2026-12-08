@@ -36,7 +36,6 @@ pytestmark = pytest.mark.secrets(
     TestSecret.PERM_SYNC_SHAREPOINT_DIRECTORY_ID,
 )
 
-# NOTE: Sharepoint site for tests is "sharepoint-tests"
 SCALE_TEST_SITE_URL = "https://danswerai.sharepoint.com/sites/OnyxTesting2"
 PERMISSION_SYNC_SITE_URL = "https://danswerai.sharepoint.com/sites/Permisisonsync"
 # SharePoint strips "&" from the library URL, so this library lives at "RD Library".
@@ -250,7 +249,6 @@ def test_sharepoint_connector_all_sites__docs_only(
             include_site_documents=True,
         )
 
-        # Load credentials
         connector.load_credentials(sharepoint_credentials)
 
         # Not asserting expected sites because that can change in test tenant at any time
@@ -278,7 +276,6 @@ def test_sharepoint_connector_all_sites__pages_only(
             include_site_documents=False,
         )
 
-        # Load credentials
         connector.load_credentials(sharepoint_credentials)
 
         # Not asserting expected sites because that can change in test tenant at any time
@@ -300,17 +297,14 @@ def test_sharepoint_connector_specific_folder(
         "onyx.connectors.microsoft_utils.drive_items.store_image_and_create_section",
         mock_store_image,
     ):
-        # Initialize connector with the test site URL and specific folder
         connector = SharepointConnector(
             sites=[os.environ["SHAREPOINT_SITE"] + "/Shared Documents/test"],
             include_site_pages=False,
             include_site_documents=True,
         )
 
-        # Load credentials
         connector.load_credentials(sharepoint_credentials)
 
-        # Get all documents
         found_documents: list[Document] = load_all_from_connector(
             connector=connector,
             start=0,
@@ -327,7 +321,6 @@ def test_sharepoint_connector_specific_folder(
             "Should only find documents in test folder"
         )
 
-        # Verify each expected document
         for expected in test_folder_docs:
             doc = find_document(found_documents, expected.semantic_identifier)
             verify_document_content(doc, expected)
@@ -342,17 +335,14 @@ def test_sharepoint_connector_root_folder__docs_only(
         "onyx.connectors.microsoft_utils.drive_items.store_image_and_create_section",
         mock_store_image,
     ):
-        # Initialize connector with the base site URL
         connector = SharepointConnector(
             sites=[os.environ["SHAREPOINT_SITE"]],
             include_site_pages=False,
             include_site_documents=True,
         )
 
-        # Load credentials
         connector.load_credentials(sharepoint_credentials)
 
-        # Get all documents
         found_documents: list[Document] = load_all_from_connector(
             connector=connector,
             start=0,
@@ -363,7 +353,6 @@ def test_sharepoint_connector_root_folder__docs_only(
             "Should find all documents in main library"
         )
 
-        # Verify each expected document
         for expected in EXPECTED_DOCUMENTS:
             doc = find_document(found_documents, expected.semantic_identifier)
             verify_document_content(doc, expected)
@@ -378,7 +367,6 @@ def test_sharepoint_connector_other_library(
         "onyx.connectors.microsoft_utils.drive_items.store_image_and_create_section",
         mock_store_image,
     ):
-        # Initialize connector with the other library
         connector = SharepointConnector(
             sites=[
                 os.environ["SHAREPOINT_SITE"] + "/Other Library",
@@ -387,10 +375,8 @@ def test_sharepoint_connector_other_library(
             include_site_documents=True,
         )
 
-        # Load credentials
         connector.load_credentials(sharepoint_credentials)
 
-        # Get all documents
         found_documents: list[Document] = load_all_from_connector(
             connector=connector,
             start=0,
@@ -400,12 +386,10 @@ def test_sharepoint_connector_other_library(
             doc for doc in EXPECTED_DOCUMENTS if doc.library == "Other Library"
         ]
 
-        # Should find all documents in `Other Library`
         assert len(found_documents) == len(expected_documents), (
             "Should find all documents in `Other Library`"
         )
 
-        # Verify each expected document
         for expected in expected_documents:
             doc = find_document(found_documents, expected.semantic_identifier)
             verify_document_content(doc, expected)
@@ -420,10 +404,8 @@ def test_sharepoint_connector_poll(
         "onyx.connectors.microsoft_utils.drive_items.store_image_and_create_section",
         mock_store_image,
     ):
-        # Initialize connector with the base site URL
         connector = SharepointConnector(sites=[os.environ["SHAREPOINT_SITE"]])
 
-        # Load credentials
         connector.load_credentials(sharepoint_credentials)
 
         # Set time window to only capture test1.docx (modified at 2025-01-28 20:51:42+00:00)
@@ -432,7 +414,6 @@ def test_sharepoint_connector_poll(
         )  # 12 seconds before
         end = datetime(2025, 1, 28, 20, 51, 50, tzinfo=timezone.utc)  # 8 seconds after
 
-        # Get documents within the time window
         found_documents: list[Document] = load_all_from_connector(
             connector=connector,
             start=start.timestamp(),
@@ -496,22 +477,18 @@ def verify_hierarchy_nodes(
     expected_site_url: str,
 ) -> None:
     """Verify hierarchy nodes have correct structure and relationships."""
-    # Build a set of all raw_node_ids for parent validation
     all_node_ids = {node.raw_node_id for node in hierarchy_nodes}
 
-    # Track nodes by type
     site_nodes = [n for n in hierarchy_nodes if n.node_type == HierarchyNodeType.SITE]
     drive_nodes = [n for n in hierarchy_nodes if n.node_type == HierarchyNodeType.DRIVE]
     folder_nodes = [
         n for n in hierarchy_nodes if n.node_type == HierarchyNodeType.FOLDER
     ]
 
-    # Verify we have at least one site node
     assert len(site_nodes) >= 1, "Should have at least one SITE hierarchy node"
     assert len(drive_nodes) >= 1, "Should have at least one DRIVE hierarchy node"
     assert len(folder_nodes) >= 1, "Should have at least one FOLDER hierarchy node"
 
-    # Verify expected site is in hierarchy
     site_node_ids = {n.raw_node_id for n in site_nodes}
     assert expected_site_url in site_node_ids, (
         f"Expected site {expected_site_url} not found in hierarchy nodes. Found sites: {site_node_ids}"
@@ -522,7 +499,6 @@ def verify_hierarchy_nodes(
         "Should not have duplicate hierarchy nodes"
     )
 
-    # Verify all hierarchy nodes have required fields
     for node in hierarchy_nodes:
         assert node.raw_node_id, "All nodes should have raw_node_id"
         assert node.display_name, "All nodes should have display_name"
@@ -533,25 +509,20 @@ def verify_hierarchy_nodes(
             HierarchyNodeType.FOLDER,
         ], f"Unexpected node type: {node.node_type}"
 
-    # Verify parent relationships
     for node in hierarchy_nodes:
         if node.node_type == HierarchyNodeType.SITE:
-            # Sites should have no parent (direct child of SOURCE)
             assert node.raw_parent_id is None, "SITE nodes should have no parent"
         elif node.node_type == HierarchyNodeType.DRIVE:
-            # Drives should have a site as parent
             assert node.raw_parent_id is not None, "DRIVE nodes should have a parent"
             assert node.raw_parent_id in site_node_ids, (
                 f"DRIVE parent {node.raw_parent_id} should be a SITE node"
             )
         elif node.node_type == HierarchyNodeType.FOLDER:
-            # Folders should have either a drive or another folder as parent
             assert node.raw_parent_id is not None, "FOLDER nodes should have a parent"
             assert node.raw_parent_id in all_node_ids, (
                 f"FOLDER parent {node.raw_parent_id} should exist in hierarchy"
             )
 
-    # Verify documents have parent_hierarchy_raw_node_id set
     for doc in documents:
         if doc.parent_hierarchy_raw_node_id:
             assert doc.parent_hierarchy_raw_node_id in all_node_ids, (
@@ -571,17 +542,14 @@ def test_sharepoint_connector_hierarchy_nodes(
     ):
         site_url = os.environ["SHAREPOINT_SITE"]
 
-        # Initialize connector with the test site
         connector = SharepointConnector(
             sites=[site_url],
             include_site_pages=True,
             include_site_documents=True,
         )
 
-        # Load credentials
         connector.load_credentials(sharepoint_credentials)
 
-        # Get all documents and hierarchy nodes
         result = load_all_from_connector(
             connector=connector,
             start=0,
@@ -591,25 +559,20 @@ def test_sharepoint_connector_hierarchy_nodes(
         found_documents = result.documents
         hierarchy_nodes = result.hierarchy_nodes
 
-        # Should have hierarchy nodes
         assert len(hierarchy_nodes) > 0, "Should have hierarchy nodes"
 
-        # Verify hierarchy structure
         verify_hierarchy_nodes(hierarchy_nodes, found_documents, site_url)
 
-        # Verify we have the expected node types
         node_types = {n.node_type for n in hierarchy_nodes}
         assert HierarchyNodeType.SITE in node_types, "Should have SITE nodes"
         assert HierarchyNodeType.DRIVE in node_types, "Should have DRIVE nodes"
 
-        # Should have folder nodes if documents are in folders
         docs_in_folders = [d for d in EXPECTED_DOCUMENTS if d.folder_path]
         if docs_in_folders:
             assert HierarchyNodeType.FOLDER in node_types, (
                 "Should have FOLDER nodes since documents are in folders"
             )
 
-        # Verify all documents have parent_hierarchy_raw_node_id set
         for doc in found_documents:
             assert doc.parent_hierarchy_raw_node_id is not None, (
                 f"Document {doc.semantic_identifier} should have parent_hierarchy_raw_node_id set"
@@ -870,11 +833,6 @@ def test_resolve_tenant_domain_from_root_site(
 
     assert tenant_domain is not None
     assert len(tenant_domain) > 0
-
-
-# ---------------------------------------------------------------------------
-# Targeted reindex (Resolver.reindex)
-# ---------------------------------------------------------------------------
 
 
 def _failure_for(doc: Document) -> ConnectorFailure:

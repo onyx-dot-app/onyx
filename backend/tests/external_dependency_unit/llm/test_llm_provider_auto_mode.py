@@ -376,7 +376,6 @@ def test_playground_sync_shows_exactly_the_models_its_price_rule_offers(
         "gpt-new": False,
     }
 
-    # The list now includes it, and gpt-b stops qualifying.
     _sync_on_playground(catalog, {"gpt-a", "gpt-new"}, None)
     assert _visibility(db_session, provider_name) == {
         "gpt-a": True,
@@ -563,7 +562,6 @@ def test_playground_sync_applies_the_rule_to_openrouter_without_a_catalog(
     ):
         sync_auto_update_providers()
 
-    # OpenRouter has no lab catalog to fetch.
     catalog_fetch.assert_not_called()
     assert _visibility(db_session, provider_name) == {
         "z-ai/glm-cheap": True,

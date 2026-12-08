@@ -19,7 +19,6 @@ from tests.integration.tests.llm_workflows.test_nightly_provider_chat_workflow i
     validate_provider_config,
 )
 
-# Azure serves images from per-model deployments, which the chat matrix does not configure.
 _PROVIDERS_WITHOUT_SHARED_IMAGE_ACCESS = frozenset({"azure"})
 _GENERATE_TIMEOUT_S = 300
 

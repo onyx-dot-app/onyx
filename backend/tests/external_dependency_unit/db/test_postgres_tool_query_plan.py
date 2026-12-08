@@ -153,8 +153,6 @@ def test_planner_sees_the_size_of_a_large_pair(
     finally:
         raw.close()
         db_session.rollback()
-    # Joined to the pair table, each pair was estimated from the two key
-    # columns alone, about 40x below the large pair's size.
     ratios = _pair_row_underestimates(plan)
     assert ratios
     assert max(ratios) < 10

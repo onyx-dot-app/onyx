@@ -59,7 +59,6 @@ def salesforce_connector(
     return connector
 
 
-# TODO: make the credentials not expire
 @pytest.mark.skip(
     reason=(
         "Credentials change over time, so this test will fail if run when the credentials expire."
@@ -85,23 +84,18 @@ def test_salesforce_connector_basic(salesforce_connector: SalesforceConnector) -
 
     assert target_test_doc is not None
 
-    # Set of received links
     received_links: set[str] = set()
-    # List of received text fields, which contain key-value pairs seperated by newlines
     received_text: list[str] = []
 
-    # Iterate over the sections of the target test doc to extract the links and text
     for section in target_test_doc.sections:
         assert section.link
         assert section.text
         received_links.add(section.link)
         received_text.append(section.text)
 
-    # Check that the received links match the expected links from the test data json
     expected_links = set(test_data["expected_links"])
     assert received_links == expected_links
 
-    # Check that the received key-value pairs from the text fields match the expected key-value pairs from the test data json
     expected_text = test_data["expected_text"]
     if not isinstance(expected_text, list):
         raise ValueError("Expected text is not a list")
@@ -113,7 +107,6 @@ def test_salesforce_connector_basic(salesforce_connector: SalesforceConnector) -
     )
     assert received_key_value_pairs == expected_key_value_pairs
 
-    # Check that the rest of the fields match the expected fields from the test data json
     assert target_test_doc.source == DocumentSource.SALESFORCE
     assert target_test_doc.semantic_identifier == test_data["semantic_identifier"]
     assert target_test_doc.metadata == test_data["metadata"]
@@ -159,15 +152,8 @@ def test_salesforce_connector_poll_source(
 
     len_1 = len(all_docs_1)
 
-    # NOTE: this is the correct document count.
-    # If you were to inspect the underlying db, however, the partial download results in
-    #  an incomplete set of object relationships. This is expected.
-
     assert len_1 > 85 and len_1 < 100
     print(f"all_docs_1 length: {len(all_docs_1)}")
-
-    # assert len_1 > 1100 and len_1 < 1200
-    # print(f"all_docs_1 length: {len(all_docs_1)}")
 
     # leave this out for the moment because it's slow to process 30k docs
     # all_docs_2: list[Document] = []
@@ -177,32 +163,23 @@ def test_salesforce_connector_poll_source(
     #     for doc in doc_batch:
     #         all_docs_2.append(doc)
 
-    # len_2 = len(all_docs_2)
-    # assert len_2 > 31000
 
-    # print(f"all_docs_2 length: {len(all_docs_2)}")
-
-
-# TODO: make the credentials not expire
 @pytest.mark.skip(
     reason=(
         "Credentials change over time, so this test will fail if run when the credentials expire."
     )
 )
 def test_salesforce_connector_slim(salesforce_connector: SalesforceConnector) -> None:
-    # Get all doc IDs from the full connector
     all_full_doc_ids = set()
     for doc_batch in salesforce_connector.load_from_state():
         all_full_doc_ids.update(
             [doc.id for doc in doc_batch if not isinstance(doc, HierarchyNode)]
         )
 
-    # Get all doc IDs from the slim connector
     all_slim_doc_ids = set()
     for slim_doc_batch in salesforce_connector.retrieve_all_slim_docs_perm_sync():
         all_slim_doc_ids.update(
             [doc.id for doc in slim_doc_batch if not isinstance(doc, HierarchyNode)]
         )
 
-    # The set of full doc IDs should be always be a subset of the slim doc IDs
     assert all_full_doc_ids.issubset(all_slim_doc_ids)

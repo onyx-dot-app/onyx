@@ -62,23 +62,16 @@ FIXTURE_USERS = [
     "eu_org_peer",  # member of the sharing organization
 ]
 
-# Articles by title, tickets by subject, each with the fixture users who can
-# open it in Zendesk.
 EXPECTED_ARTICLE_READERS: dict[str, set[str]] = {
-    # Segment: signed-in users tagged onyx_ps_vip in the organization.
     "onyx_ps_article vip and org": {"agent_all", "eu_vip"},
-    # Segment: staff in the private group.
     "onyx_ps_article staff private": {"agent_all", "agent_groups"},
 }
 EXPECTED_TICKET_READERS: dict[str, set[str]] = {
-    # Private group and the sharing organization, with an internal note: no
-    # end user, though Zendesk shows the requester the public comments.
     "onyx_ps_ticket private group with note": {
         "agent_all",
         "agent_groups",
         "agent_r_groups",  # follower
     },
-    # Public group, the sharing organization, an end-user CC, no internal note.
     "onyx_ps_ticket public group clean": {
         "agent_all",
         "agent_r_groups",
@@ -86,7 +79,6 @@ EXPECTED_TICKET_READERS: dict[str, set[str]] = {
         "eu_plain",  # CC
         "eu_org_peer",  # organization shares its tickets
     },
-    # Private group, assigned to agent_groups, no internal note.
     "onyx_ps_ticket assigned private": {"agent_all", "agent_groups", "eu_plain"},
 }
 
@@ -98,7 +90,6 @@ class ZendeskSyncEnv(BaseModel):
     users: dict[str, DATestUser]
     articles_pair: DATestCCPair
     tickets_pair: DATestCCPair
-    # Onyx document id by fixture article title or ticket subject.
     doc_ids: dict[str, str]
 
 

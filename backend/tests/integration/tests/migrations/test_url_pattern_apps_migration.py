@@ -248,7 +248,6 @@ def test_a_prefix_pattern_app_becomes_a_rest_app_in_place(
             assert integration is not None
             config = ApiKindHandler().load_config(integration, db_session)
             assert (config.shape, config.base_url) == (ApiShape.OPENAPI, base_url)
-            # The saved sign-in still goes on each request.
             credentials = resolve_call_credentials(integration, user, db_session)
             assert isinstance(credentials, CallCredentials), credentials
             assert dict(credentials.headers) == {"X-Token": f"{integration.name}-token"}

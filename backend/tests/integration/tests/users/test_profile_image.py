@@ -170,7 +170,6 @@ def test_anonymous_user_cannot_set_a_profile_photo(admin_user: DATestUser) -> No
     # Every anonymous visitor shares one user row, so none of them may set its photo.
     settings, settings_error = SettingsManager.get_settings(admin_user)
     assert not settings_error, settings_error
-    # Unset means disabled.
     was_enabled = bool(settings.get("anonymous_user_enabled"))
     _set_anonymous_access(admin_user, True)
     try:

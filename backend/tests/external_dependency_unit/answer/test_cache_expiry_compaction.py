@@ -123,7 +123,6 @@ class CachedClaude(ScriptedLLM):
         context: GenerationContext | None = None,
     ) -> AssistantMessage:
         self.summaries.append(request)
-        # Who the usage records charge, and the call's time budget.
         self.summary_contexts.append(
             (get_current_user_id(), context.total_timeout_s if context else None)
         )
@@ -228,7 +227,6 @@ def test_idle_chat_is_compacted_before_its_cache_expires(
         kwargs = call.kwargs["kwargs"]
         assert kwargs["tenant_id"] == get_current_tenant_id()
         assert kwargs["chat_session_id"] == str(session.id)
-        # The 300 s Claude entry counts from the turn's last request.
         assert sent_at - 1 <= kwargs["deadline"] - 300 <= time.time()
         assert call.kwargs["queue"] == OnyxCeleryQueues.CHAT_COMPACTION
         assert call.kwargs["expires"] == datetime.fromtimestamp(kwargs["deadline"], UTC)
@@ -248,7 +246,6 @@ def test_idle_chat_is_compacted_before_its_cache_expires(
             assert not summaries
             return
 
-        # The summary request extends the next turn's request.
         assert len(model.summaries) == 1
         charged_user, timeout = model.summary_contexts[0]
         assert charged_user == str(user.id)
@@ -343,7 +340,6 @@ def test_compaction_skips_a_chat_whose_cache_entry_no_longer_applies(
         if change == "model-switch":
             model.model_name = "claude-sonnet-4-5"
         elif change == "provider-switch":
-            # The same model through another saved provider configuration.
             model.model_configuration_id = 2
         elif change == "instructions":
             instructions = "Write for the finance team."
@@ -365,7 +361,6 @@ def test_compaction_skips_a_chat_whose_cache_entry_no_longer_applies(
             _run_task(kwargs, **overrides)
     assert not model.summaries
     assert not _summaries(db_session, session.id)
-    # An expected outcome, not a failure.
     assert not [record for record in caplog.records if record.levelname == "ERROR"]
 
 
@@ -436,7 +431,6 @@ def test_a_rebuild_keeps_the_sandbox_copy_generation(
         tools, turn = construct_chat_tools(setup, user, 0, CancellationSignal(), False)
         assert turn is not None and any(tool.name for tool in tools)
         assert cache.get(key) == before
-        # A turn that runs its tools takes the next generation.
         construct_chat_tools(
             setup.model_copy(update={"request_rebuild": False}),
             user,

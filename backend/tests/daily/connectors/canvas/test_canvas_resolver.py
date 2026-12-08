@@ -114,7 +114,6 @@ def test_reindex_unknown_item_yields_failure(
         f"canvas-page-{course_id}-999999999",
         f"canvas-assignment-{course_id}-999999999",
         f"canvas-announcement-{course_id}-999999999",
-        # Course outside the connector's scope.
         "canvas-page-999999999-1",
     ]
 

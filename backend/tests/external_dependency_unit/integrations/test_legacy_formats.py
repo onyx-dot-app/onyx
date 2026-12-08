@@ -402,7 +402,6 @@ def test_mcp_config_registration_saves_new_format(
     )
     asyncio.run(storage.get_tokens())
     assert provider.context.oauth_metadata is not None
-    # A token save with the metadata rewrites the client in the new format.
     asyncio.run(storage.set_tokens(OAuthToken(access_token="a1")))
 
     db_session.refresh(oauth_client)

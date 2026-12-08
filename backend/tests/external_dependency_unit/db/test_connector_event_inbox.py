@@ -205,7 +205,6 @@ def test_successive_changes_to_one_document_are_both_kept(
     db_session.commit()
     assert record_events(db_session, cc_pair_id, SOURCE, [second])
     db_session.commit()
-    # The same change again is a redelivery, and still collapses.
     assert record_events(db_session, cc_pair_id, SOURCE, [second]) == []
     db_session.commit()
 
@@ -320,7 +319,6 @@ def test_claiming_stamps_the_attempt_and_counts_the_try(
     assert claimed[0].index_attempt_id == attempt_id
     assert claimed[0].attempt_count == 1
 
-    # A claimed row is no longer available to the next claimer.
     assert claim_events(db_session, cc_pair_id, attempt_id, limit=10) == ([], [])
 
 
@@ -373,13 +371,11 @@ def test_two_sweeps_do_not_undo_each_other(
     engine = SqlEngine.get_engine()
     with Session(engine) as session_a, Session(engine) as session_b:
         first = settle_events_from_finished_attempts(session_a, cc_pair_id)
-        # session_a holds the rows here.
         second = settle_events_from_finished_attempts(session_b, cc_pair_id)
         session_a.commit()
         session_b.commit()
 
     assert first == (0, 3)
-    # The second sweep saw nothing to settle rather than releasing them again.
     assert second == (0, 0)
 
 

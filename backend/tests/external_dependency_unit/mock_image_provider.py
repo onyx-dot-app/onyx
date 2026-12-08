@@ -78,7 +78,6 @@ class MockImageGenerationProvider(
                     future = executor.submit(time.sleep, delay)
                     future.result()
             except RuntimeError:
-                # No running event loop, use regular thread sleep
                 time.sleep(delay)
 
         return ImageResponse(
@@ -114,7 +113,6 @@ def use_mock_image_generation_provider() -> Generator[
     image_gen_provider = MockImageGenerationProvider()
 
     with (
-        # Mock the image generation provider factory
         patch(
             "onyx.tools.tool_implementations.images.image_generation_tool.get_image_generation_provider",
             return_value=image_gen_provider,
@@ -124,7 +122,6 @@ def use_mock_image_generation_provider() -> Generator[
             "onyx.tools.tool_implementations.images.image_generation_tool.ImageGenerationTool.is_available",
             return_value=True,
         ),
-        # Mock the config lookup in tool_constructor to return a valid LLMConfig
         patch(
             "onyx.tools.tool_constructor._get_image_generation_config",
             return_value=_create_mock_image_generation_llm_config(),

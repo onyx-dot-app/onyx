@@ -40,8 +40,6 @@ class DocumentSearchManager:
         result_json = result.json()
         search_response = SearchFullResponse(**result_json)
 
-        # Return the blurbs as the document content
-        # For small documents (like test docs), the blurb should contain the full content
         document_content_list: list[str] = [
             doc.blurb for doc in search_response.search_docs
         ]

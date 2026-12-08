@@ -47,7 +47,6 @@ CRONS = (
     "0 9 1-7 * 1#1",
     "0 9 1-3 * 1#1",
 )
-# The cron that a converted rule gives back, where it is not the stored cron.
 CANONICAL_CRONS: dict[str, str | None] = {
     "0,* 9 * * *": "* 9 * * *",
     "0 9 1-7 * 1#1": "0 9 * * 1#1",
@@ -202,7 +201,6 @@ def test_cron_tasks_keep_their_fire_times(engine: Engine) -> None:
                 )
             }
         after = datetime(2026, 12, 2, 10, 0, tzinfo=UTC)
-        # Evaluation looks ten years ahead.
         window_end = after + timedelta(days=3653)
         for (mode, cron), task_id in task_ids.items():
             row = rows[task_id]
@@ -217,7 +215,6 @@ def test_cron_tasks_keep_their_fire_times(engine: Engine) -> None:
                 continue
             rule, payload, step, _, _ = INTERVAL_CRONS[cron]
             assert row.rrule == rule
-            # The pending dispatch stays.
             assert row.next_run_at == dispatches.get(task_ids[(mode, cron)]), cron
             assert decode_editor_state(row.rrule, "interval") == EditorState(
                 mode="interval", payload=payload

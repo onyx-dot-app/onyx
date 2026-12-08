@@ -345,7 +345,6 @@ def test_try_creating_pending_backfill_attempt(
         celery_app.send_task.assert_not_called()
         return
 
-    # Recorded in the transaction that created the attempt.
     assert pending.attempt_id == attempt_id
 
     assert attempt_id is not None
@@ -427,8 +426,6 @@ def test_backfill_and_normal_runs_keep_separate_windows_and_checkpoints(
         poll_range_start=normal_window_start,
     )
 
-    # the backfill runs exactly its window with the override config, starts
-    # fresh, and leaves the failed normal attempt's checkpoint alone
     backfill = _create_backfill(db_session, cc_pair.id, search_settings.id)
     backfill.status = IndexingStatus.IN_PROGRESS
     db_session.commit()

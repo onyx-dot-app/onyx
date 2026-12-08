@@ -580,7 +580,6 @@ def test_a_preset_app_gives_a_tool_for_each_action_and_a_request_tool(
     read = f"app__{app.id}__linear_issues_read"
     create = f"app__{app.id}__linear_issues_create"
     request = f"app__{app.id}__request"
-    # The agent allows each action, and the user saved Always allow for each.
     configuration = _configuration({app.id: {"default": "allow"}})
     set_policy(
         db_session,
@@ -601,7 +600,6 @@ def test_a_preset_app_gives_a_tool_for_each_action_and_a_request_tool(
 
     assert interactive[read].approval is None
     assert interactive[create].approval is None
-    # No setting makes the other-request action run with no question.
     assert interactive[request].approval == ToolApprovalScope(
         integration_id=app.id, action_id="unspecified"
     )
@@ -648,7 +646,6 @@ def test_an_app_with_no_sign_in_gives_one_tool_that_asks_the_user_to_connect(
         auth_method=IntegrationAuthMethod.API_KEY,
         header_template={"Authorization": "Bearer {api_key}"},
     )
-    # A URL-pattern custom app gives no chat tool.
     url_glob = app(IntegrationAuthMode.INDIVIDUAL, ExternalAppType.CUSTOM)
     _access(db_session, [personal, shared, rejected, rest, url_glob])
 
@@ -828,7 +825,6 @@ def test_the_default_agent_uses_the_integrations_that_are_on(
     tools = _build(
         db_session,
         user,
-        # The persona 0 link holds the bot freeze of the integration.
         _configuration(
             {on.id: {"actions": {"update": "blocked"}}},
             persona_id=DEFAULT_PERSONA_ID,

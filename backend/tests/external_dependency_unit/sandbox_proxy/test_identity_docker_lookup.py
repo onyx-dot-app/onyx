@@ -212,7 +212,6 @@ def test_lookup_discovers_container_started_after_via_events(
     cleanup_test_containers.append(container)
 
     ip = _container_ip(container, test_network)
-    # Events propagate within a few ms but allow generous slack for CI.
     deadline = time.time() + 10.0
     identity = None
     while time.time() < deadline:
@@ -251,7 +250,6 @@ def test_lookup_evicts_container_on_destroy(
         time.sleep(0.05)
     assert fresh_lookup.lookup(ip) is not None
 
-    # Now destroy and assert eviction.
     container.remove(force=True, v=False)
     deadline = time.time() + 10.0
     while time.time() < deadline:
@@ -286,6 +284,5 @@ def test_lookup_ignores_unlabeled_containers(
     container.reload()
     ip = _container_ip(container, test_network)
 
-    # Give events stream time to (not) propagate.
     time.sleep(1.0)
     assert fresh_lookup.lookup(ip) is None

@@ -87,7 +87,6 @@ def test_auto_and_pod_render_harness_pods_without_craft(runtime: str) -> None:
     assert data["SANDBOX_RUNTIME"] == runtime
     assert data["SANDBOX_HARNESS_IMAGE"] == "onyxdotapp/craft-runtime:v6.0.0-container"
     assert data["SANDBOX_HARNESS_DAEMON_PORT"] == "8052"
-    # No Craft pod parts.
     assert _find(docs, "PodTemplate", "sandbox-pod") is None
     assert _find(docs, "NetworkPolicy", "onyx-sandbox-push") is None
 
@@ -109,7 +108,6 @@ def test_auto_and_pod_render_harness_pods_without_craft(runtime: str) -> None:
         ["--set", "harnessSandbox.enabled=false"],
         # A release before v6 has no container backend.
         ["--set-string", "global.version=v5.2.0"],
-        # Lite: no beat or heavy worker to stop idle pods.
         ["--set", "vectorDB.enabled=false"],
     ],
     ids=["firecracker", "off", "disabled", "pre-v6", "lite"],
@@ -170,7 +168,6 @@ def test_pod_shape_shares_the_proxy_ca() -> None:
         "mountPath": "/etc/ssl/sandbox",
         "readOnly": True,
     }
-    # The entrypoint adds this file to Chrome's NSS database.
     assert mounts["sandbox-ca-source"]["mountPath"] == "/sandbox-ca"
     volumes = {v["name"]: v for v in spec["volumes"]}
     assert volumes["sandbox-ca-bundle"] == {"name": "sandbox-ca-bundle", "emptyDir": {}}
@@ -265,12 +262,10 @@ def test_pod_runtime_builds_a_pod_from_the_rendered_template() -> None:
     assert daemon.command == ["/usr/local/bin/sandbox-entrypoint"]
     assert daemon.ports[0].container_port == 8052
     mounts = {m.name: m.mount_path for m in daemon.volume_mounts}
-    # The template's mounts stay beside the overlay's.
     assert mounts["sandbox-ca-bundle"] == "/etc/ssl/sandbox"
     assert mounts["daemon-files"] == "/run/craft-fc/daemon"
     assert [c.name for c in pod.spec.init_containers] == ["sandbox-init"]
     assert pod.spec.restart_policy == "Always"
-    # Commands get the proxy the pod's own environment names, with their tag.
     env = {e.name: e.value for e in daemon.env}
     for name in ("HTTPS_PROXY", "HTTP_PROXY"):
         assert env[name] == f"http://{runtime.egress_proxy_address}"

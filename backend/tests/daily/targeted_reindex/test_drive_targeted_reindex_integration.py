@@ -170,7 +170,6 @@ def test_targeted_reindex_marks_still_failing_for_nonexistent_doc(
         assert job.still_failing_count == 1
         assert job.resolved_summary == []
 
-        # No DB document row should have been written for the bogus link.
         doc_row = (
             db_session.query(DBDocument).filter(DBDocument.id == bogus_link).first()
         )

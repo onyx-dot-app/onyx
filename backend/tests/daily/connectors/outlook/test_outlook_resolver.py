@@ -34,7 +34,6 @@ TEST_MAILBOX = "test@danswerai.onmicrosoft.com"
 CALENDAR_WINDOW_DAYS = 3650
 # Threads a multi-document reindex reads, so the test stays quick.
 MAX_THREADS = 5
-# A well-formed thread key no conversation index produces.
 BOGUS_KEY = base64.urlsafe_b64encode(b"\x01" + bytes(21)).decode().rstrip("=")
 
 
@@ -207,7 +206,6 @@ def test_well_formed_ids_of_missing_documents_fail(
         f"{THREAD_DOCUMENT_ID_PREFIX}{BOGUS_KEY}:{mailbox_id}",
         f"{THREAD_DOCUMENT_ID_PREFIX}{BOGUS_KEY}:{mailbox_id}{OWN_DOCUMENT_SUFFIX}",
         f"{EVENT_DOCUMENT_ID_PREFIX}{mailbox_id}:AAMkAGU3NDcyY2U5LWJvZ3VzAAA=",
-        # A mailbox outside the connector's configuration.
         f"{THREAD_DOCUMENT_ID_PREFIX}{BOGUS_KEY}:00000000-0000-0000-0000-000000000000"
         f"{OWN_DOCUMENT_SUFFIX}",
     ]

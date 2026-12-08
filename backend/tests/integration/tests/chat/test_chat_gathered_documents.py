@@ -47,8 +47,6 @@ def test_two_searches_show_each_document_once_live_and_on_reload(
     seeded_ids = {document.id for document in seeded}
     DocumentManager.wait_until_searchable(contents, admin_user)
 
-    # The model searches, searches again for the same documents, then answers
-    # with citations.
     first = ToolCall(
         id="call_search_1", name="internal_search", arguments={"queries": [term]}
     )
@@ -80,7 +78,6 @@ def test_two_searches_show_each_document_once_live_and_on_reload(
         )
         assert response.error is None
 
-        # Live: the answer shows every found document once.
         live = _answer_documents(response.packets)
         assert seeded_ids <= set(live)
         assert len(live) == len(set(live))
@@ -93,7 +90,6 @@ def test_two_searches_show_each_document_once_live_and_on_reload(
         assert set(live_citations) == {1, 2}
         assert set(live_citations.values()) <= set(live)
 
-        # Reload: the saved answer replays the same documents and citations.
         loaded = client.get(
             f"{API_SERVER_URL}/chat/get-chat-session/{chat_session.id}",
             headers=admin_user.headers,

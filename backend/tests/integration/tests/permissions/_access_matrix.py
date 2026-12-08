@@ -28,12 +28,9 @@ import pytest
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 
-# (method, path, json body or None)
 Endpoint = tuple[str, str, dict[str, Any] | None]
 
 
-# User-kind + expected-outcome pairs parametrized into every test file.
-# Each test file's local ``holder_user`` fixture supplies the "holder" kind.
 USER_KINDS: list[tuple[str, str]] = [
     ("admin", "allowed"),
     ("holder", "allowed"),

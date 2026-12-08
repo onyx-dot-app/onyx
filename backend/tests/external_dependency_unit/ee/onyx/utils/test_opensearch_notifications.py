@@ -312,7 +312,6 @@ def test_a_failed_dismissal_is_retried_on_the_next_check(
         _check()
     [red] = _notifications(db_session, admin.id)
     assert not red.dismissed
-    # The next healthy check still finds the open banner and clears it.
     monkeypatch.setattr(
         opensearch_notifications,
         "dismiss_notifications_by_additional_data",
@@ -351,7 +350,6 @@ def test_a_failed_state_save_does_not_hide_a_returning_issue(
     with pytest.raises(ConnectionError):
         _check()
     monkeypatch.setattr(cache_class, "set", real_set)
-    # Red is back, and an admin still has an open alert for it.
     _check()
     assert [n for n in _notifications(db_session, admin.id) if not n.dismissed]
 
@@ -375,7 +373,5 @@ def test_a_generated_node_name_reads_as_a_data_node(
     cluster.extend([status, status])
     _check()
     _check()
-    # Not the hash, and not "Node 1": the page's numbering can change while
-    # the notification stays.
     [notification] = _notifications(db_session, admin.id)
     assert notification.title == "Vector memory at 260% on a data node"

@@ -138,7 +138,6 @@ def _search_result(
             ]
         ],
     )
-    # The search's documents and the answer's documents.
     streamed = [
         document.file_id
         for part in parts

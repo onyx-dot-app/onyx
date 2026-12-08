@@ -311,8 +311,6 @@ def test_each_pickup_counts_and_the_last_one_marks_the_artifact_failed(
     artifact_id = _artifact_id(_publish(_chat(db_session, owner), b"Report\n"))
 
     for pickup in range(1, CHAT_ARTIFACT_INDEX_MAX_ATTEMPTS + 1):
-        # SystemExit is not an Exception: like a worker the kernel kills, it
-        # skips every except clause.
         with (
             patch.object(tasks, "get_or_extract_artifact_text", side_effect=SystemExit),
             pytest.raises(SystemExit),
@@ -531,7 +529,6 @@ def test_the_beat_sends_each_pending_artifact_once(
             ),
             patch.object(tasks, "celery_get_broker_client"),
             patch.object(tasks, "celery_get_queue_length", return_value=0),
-            # Every PENDING artifact of the shared database fits one tick.
             patch.object(tasks, "USER_FILE_PROCESSING_MAX_QUEUE_DEPTH", 1_000_000),
         ):
             check_for_chat_artifact_indexing.run(
@@ -560,7 +557,6 @@ def test_the_beat_sends_each_pending_artifact_once(
             "priority": OnyxCeleryPriority.LOW,
             "expires": CELERY_USER_FILE_PROCESSING_TASK_EXPIRES,
         }
-        # Its task is still queued.
         assert str(pending) not in beat()
     finally:
         for artifact_id in reserved:
@@ -625,8 +621,6 @@ def test_a_model_swap_makes_every_artifact_pending_again(
     db_session.commit()
 
     try:
-        # Not committed: the statement covers every artifact of the shared
-        # database.
         flag_chat_artifacts_for_reindex__no_commit(db_session)
 
         for artifact_id in artifact_ids:
@@ -709,7 +703,6 @@ def test_a_changed_artifact_is_indexed_again(
     assert _artifact(db_session, artifact_id).index_status == (
         ChatArtifactIndexStatus.INDEXED
     )
-    # The status that a new session reads when each task goes out.
     sent: list[ChatArtifactIndexStatus] = []
 
     def send_task(name: str, *, kwargs: dict[str, str], **_options: object) -> None:

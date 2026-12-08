@@ -217,7 +217,6 @@ def _park_agent(
         if len(rows) != 1:
             return None
         agent_id = rows[0].chat_message_id
-        # Its own session: the agent's run reads the chat's user meanwhile.
         with get_session_with_tenant(
             tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
         ) as session:
@@ -228,7 +227,6 @@ def _park_agent(
     agent_response_id = parked_agent()
     assert agent_response_id is not None
     assert owned.run.result(timeout=10).output.text == "done"
-    # Every object of this process lets go of the agent.
     owned.run.cancel()
     assert owned.coordinator.close(timeout=10)
     owned_runs.remove(owned)
@@ -252,7 +250,6 @@ def test_a_parked_agent_resumes_in_another_process(
     prefix = f"agent-checkpoint/{chat.chat_session_id}/"
     try:
         agent_response_id = _park_agent(db_session, chat, owned_runs, sent)
-        # The program's dump is saved under the root session, as a root's is.
         assert len(file_store.list_files_by_prefix(prefix)) == 1
 
         # A parked agent that waits for the user is not active; once decided,
@@ -287,7 +284,6 @@ def test_a_parked_agent_resumes_in_another_process(
         assert response is not None and response.response_status == RunStatus.COMPLETE
         assert db_session.get(ChatResponseCheckpoint, agent_response_id) is None
         db_session.rollback()
-        # The resumed program deleted its dump once it loaded it.
         assert file_store.list_files_by_prefix(prefix) == []
     finally:
         for record in file_store.list_files_by_prefix(prefix):
@@ -348,7 +344,6 @@ def test_a_decided_agent_resumes_only_in_a_store_with_its_saved_model(
             bound_store(None, 0.9),
             bound_store(None, None, ToolOptions(allowed=[])),
         ]
-        # Polls through several dispatch scans.
         deadline = time.monotonic() + 3 * INPUT_POLL_SECONDS
 
         def polled_past_scans() -> bool:
@@ -460,7 +455,6 @@ def test_a_resumed_agent_streams_its_saved_output_and_its_continuation(
     assert not read.gap
     assert read.done
     text = "".join(read.blocks)
-    # The saved program call, then its result and the finished stop
     assert '"replay_end"' in text
     assert "sent" in text
     assert '"finished"' in text
@@ -515,7 +509,6 @@ def test_a_decided_agent_whose_host_cannot_start_ends(
     monkeypatch.setattr(process_message, "prepare_chat_turn", recorded_prepare)
     try:
         agent_response_id = _park_agent(db_session, chat, owned_runs, sent)
-        # The agent ran on a model other than the chat's current one.
         with get_session_with_tenant(
             tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
         ) as session:
@@ -559,7 +552,6 @@ def test_a_decided_agent_whose_host_cannot_start_ends(
             assert error.error_code == OnyxErrorCode.NOT_FOUND
         assert not _has_active_subagents(chat)
         assert sent == []
-        # Its checkpoint and its program's dump go with it.
         assert file_store.list_files_by_prefix(prefix) == []
     finally:
         for record in file_store.list_files_by_prefix(prefix):
@@ -645,7 +637,6 @@ def test_a_host_that_cannot_start_ends_only_the_agents_of_its_model(
     until(lambda: status(first) == RunStatus.ERROR, timeout=30)
     assert chat_turn_work.wait_idle(timeout=30)
     assert requested == [4242]
-    # The other agent stays decided and parked, for a host on its own model.
     assert status(second) == RunStatus.SUSPENDED
     assert [run.response_id for run in _inbox(chat).resumable_runs] == [second]
     assert sent == []

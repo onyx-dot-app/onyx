@@ -934,7 +934,6 @@ def test_competing_resume_claims_and_stale_writer(
             release_checkpoint_claim__no_commit(session, branch[1], winners[0])
             session.commit()
     finally:
-        # The test leaves a published checkpoint, not a live remote worker.
         coordinator.close(timeout=1)
 
 
@@ -1304,8 +1303,6 @@ def test_root_start_failure_releases_reserved_response_for_retry(
 def test_resumed_child_keeps_its_original_response_tree(
     branch: tuple[UUID, int], db_session: Session, user_message: UserMessage
 ) -> None:
-    # Neither store polls: a polled store resumes a parked run once no approval
-    # request of it waits, and this child waits for an answer.
     owner = unpolled_store(branch)
     first, second = AgentCoordinator(), AgentCoordinator()
     child_ids: list[str] = []
@@ -1644,7 +1641,6 @@ def test_background_agent_tools_work_from_later_turn_and_preserve_branch_access(
         ]
         assert later_owner.delegated_runs(later_agent.id) == {}
         if action == "cancel":
-            # An interrupted run reports no result.
             assert received == []
         else:
             assert len(received) == 1
@@ -1663,7 +1659,6 @@ def test_background_agent_tools_work_from_later_turn_and_preserve_branch_access(
             message for step in restored.steps for message in step.input_messages
         ] == received
         if not cancel_child:
-            # Each step holds the citation numbers new to the run.
             sources = {
                 number: document
                 for step in later.snapshot().steps
@@ -1671,7 +1666,6 @@ def test_background_agent_tools_work_from_later_turn_and_preserve_branch_access(
                 for number, document in step.message.metadata.sources.items()
             }
             assert sources[1].document_id == "child-source"
-            # A child's cited documents can be attached to its root response.
             db_session.execute(
                 update(ChatMessage__SearchDoc)
                 .where(ChatMessage__SearchDoc.chat_message_id == int(child.run_id))
@@ -2004,7 +1998,6 @@ def test_message_from_an_earlier_turn_continues_the_recipients_latest_run(
         c_ids.append(agents["/root/c"].id)
         first_coordinator.completion(c_first).result(timeout=10)
 
-        # Turn 2: the root messages C, which runs under the turn-2 root.
         later_question, later_response = add_turn(
             db_session, branch[0], branch[1], "Continue C"
         )
@@ -2055,7 +2048,6 @@ def test_message_from_an_earlier_turn_continues_the_recipients_latest_run(
         c_second = dispatch_next_c_run(later_owner, c_first)
         later_coordinator.completion(c_second).result(timeout=10)
 
-        # X, still running from turn 1, now messages C.
         send_from_x.set()
         first_coordinator.completion(x_run).result(timeout=10)
         c_third = dispatch_next_c_run(first_owner, c_second)
@@ -2296,7 +2288,6 @@ def test_input_acceptance_failure_preserves_committed_history(
                 )
             )
         )
-        # Acceptance consumes the pending row in the transaction that saves the step.
         assert len(pending) == int(not commit_before_error)
         if commit_before_error:
             item = db_session.get(ChatResponseItem, f"{run.id}:1")
@@ -2433,7 +2424,6 @@ def test_follow_ups_answer_unread_results_under_a_hidden_question(
             ).latest_run_id
             == child.id
         )
-        # An idle child with an unread result answers it in a follow-up run.
         result_id = f"{AGENT_RESULT_MESSAGE_PREFIX}{leaf.latest_run_id}"
         db_session.add(
             ChatInput(
@@ -2587,7 +2577,6 @@ def test_chat_parent_works_while_its_child_runs_and_reads_the_result(
         rebuilt_previous = rebuilt[rebuilt_index - 1]
         assert isinstance(rebuilt_previous, ToolResultMessage)
         assert rebuilt_previous.tool_call_id == "work"
-        # The child sees its instruction, not the parent's conversation.
         assert len(child_requests) == 1
         assert all(
             message.text != user_message.text for message in child_requests[0].messages
@@ -2702,7 +2691,6 @@ def test_interrupt_stops_one_run_without_a_result_or_follow_up(
         for call_id in ("root", "self"):
             rejected = child.steps[0].tools[call_id].result
             assert rejected is not None and rejected.is_error
-        # The interrupt does not reach the agents below the child.
         assert not coordinator.run(leaf_run_id).status.is_terminal
         release_leaf.set()
         assert (
@@ -2785,7 +2773,6 @@ def test_agent_message_to_the_root_waits_for_its_next_run(
         assert first.wait_for_idle(timeout=10)
         assert sent.wait(10)
         monkeypatch.setattr("onyx.chat.run_store.INPUT_POLL_SECONDS", 0)
-        # One inbox scan leaves the message in the root's inbox and starts no root response.
         with patch("onyx.db.chat_inputs.pending_inputs", wraps=pending_inputs) as scan:
             owner.poll_control()
         scan.assert_called_once()
@@ -3108,11 +3095,9 @@ def test_results_follow_up_restores_through_the_spawner_after_another_sender(
                 break
             threading.Event().wait(0.02)
         assert coordinator.run(message_run_id).wait_for_idle(timeout=10)
-        # The queued run answered under B's invocation, not its spawner's.
         sender_run_id = coordinator.completion(message_run_id).result(0).parent_run_id
         assert sender_run_id is not None
         assert coordinator.completion(sender_run_id).result(10).agent_id == worker.id
-        # A late unread result for A wakes it while its sender B is idle.
         db_session.add(
             ChatInput(
                 recipient_session_id=UUID(research.id),
@@ -3266,7 +3251,6 @@ def test_spawn_takes_the_chat_lock_before_its_parent_response(
             ) as sending,
             patch.object(run_store, "lock_agent", side_effect=signal_lock),
         ):
-            # The user's send holds the chat lock while the spawn starts.
             lock_agent(sending, str(branch[0]))
             run = root.start(messages=[user_message], max_steps=3, coordinator=view)
             assert spawn_locking.wait(10)

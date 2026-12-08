@@ -180,7 +180,6 @@ def test_editor_cannot_flip_public_visibility(db_session: Session) -> None:
     share_persona_with_user(db_session, persona, editor, PersonaSharePermission.EDITOR)
     assert not persona.is_public
 
-    # Editor's attempt to go public is ignored.
     update_persona_shared(
         persona_id=persona.id,
         user=editor,
@@ -192,7 +191,6 @@ def test_editor_cannot_flip_public_visibility(db_session: Session) -> None:
     db_session.refresh(persona)
     assert not persona.is_public
 
-    # Owner can still flip it.
     update_persona_shared(
         persona_id=persona.id,
         user=owner,

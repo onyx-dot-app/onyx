@@ -115,7 +115,6 @@ class DocumentSetManager:
         user_performing_action: DATestUser,
         document_sets_to_check: list[DATestDocumentSet] | None = None,
     ) -> None:
-        # wait for document sets to be synced
         start = time.time()
         while True:
             doc_sets = DocumentSetManager.get_all(user_performing_action)

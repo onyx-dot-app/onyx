@@ -72,20 +72,17 @@ def test_tool_seeding_migration() -> None:
         revision="b7ec9b5b505f",  # Revision before tool seeding
     )
 
-    # Verify no tools exist yet
     with get_session_with_current_tenant() as db_session:
         result = db_session.execute(text("SELECT COUNT(*) FROM tool"))
         count = result.scalar()
         assert count == 0, "No tools should exist before migration"
 
-    # Upgrade to head
     upgrade_postgres(
         database="postgres",
         config_name="alembic",
         revision="head",
     )
 
-    # Verify tools were created
     with get_session_with_current_tenant() as db_session:
         result = db_session.execute(
             text("""
@@ -117,23 +114,16 @@ def test_tool_seeding_migration() -> None:
                 f"{expected.name} enabled should be {expected.enabled}"
             )
 
-        # Check SearchTool
         validate_tool(EXPECTED_TOOLS["SearchTool"])
 
-        # Check ImageGenerationTool
         validate_tool(EXPECTED_TOOLS["ImageGenerationTool"])
 
-        # Check WebSearchTool
         validate_tool(EXPECTED_TOOLS["WebSearchTool"])
 
-        # Check KnowledgeGraphTool
         validate_tool(EXPECTED_TOOLS["KnowledgeGraphTool"])
 
-        # Check ResearchAgent (Deep Research as a tool)
         validate_tool(EXPECTED_TOOLS["ResearchAgent"])
 
-        # Check FileReaderTool
         validate_tool(EXPECTED_TOOLS["FileReaderTool"])
 
-        # Check MemoryTool
         validate_tool(EXPECTED_TOOLS["MemoryTool"])

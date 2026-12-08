@@ -313,7 +313,6 @@ def test_the_pause_waits_for_sync_writes_before_it_locks_the_pair(
         )
         try:
             pause.wait_until_blocked()
-            # Foreign key checks on the pair go on while the pause waits
             assert not _times_out_on_a_lock(_take_key_share_lock_on_pair(cc_pair_id))
         finally:
             write_may_commit.set()

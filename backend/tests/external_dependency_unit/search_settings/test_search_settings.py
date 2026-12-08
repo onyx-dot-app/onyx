@@ -142,7 +142,6 @@ def _run_indexing_pipeline_with_mocks(
         tenant_id="public",
         adapter=MagicMock(),
         chunker=MagicMock(chunk_token_limit=512),
-        # What a caller resolves when its batch starts: the live PRESENT row.
         written_search_settings_id=get_current_search_settings(db_session).id,
     )
 
@@ -154,8 +153,6 @@ def baseline_search_settings(
 ) -> None:
     """Ensure a baseline PRESENT search settings row exists in the DB,
     which is required before set_new_search_settings can be called."""
-    # A freshly migrated database still holds the bootstrap FUTURE row, and
-    # set_new_search_settings refuses to re-index while any FUTURE row exists.
     while (stale_future := get_secondary_search_settings(db_session)) is not None:
         update_search_settings_status(
             search_settings=stale_future,
@@ -540,7 +537,6 @@ def test_indexing_pipeline_uses_contextual_rag_settings_from_create(
 
     _run_indexing_pipeline_with_mocks(mock_get_llm, mock_index_handler, db_session)
 
-    # now resolved from the SearchSettings object, not a bare model-config id
     mock_get_llm.assert_called_once()
     (called_settings,) = mock_get_llm.call_args.args
     assert called_settings.contextual_rag_model_configuration_id == mc_id
@@ -577,7 +573,6 @@ def test_indexing_pipeline_uses_updated_contextual_rag_settings(
         model_name=UPDATED_MODEL_NAME,
     )
 
-    # Create FUTURE settings with contextual RAG enabled
     set_new_search_settings(
         search_settings_new=_make_creation_request(model_configuration_id=mc_id),
         _=MagicMock(),
@@ -590,7 +585,6 @@ def test_indexing_pipeline_uses_updated_contextual_rag_settings(
     old_settings = check_and_perform_index_swap(db_session)
     assert old_settings is not None, "Swap should have occurred"
 
-    # Update the PRESENT model configuration
     current_settings = get_current_search_settings(db_session)
     with patch(
         "onyx.server.manage.search_settings.emit_audit_event"
@@ -623,7 +617,6 @@ def test_indexing_pipeline_uses_updated_contextual_rag_settings(
 
     _run_indexing_pipeline_with_mocks(mock_get_llm, mock_index_handler, db_session)
 
-    # resolved from the updated PRESENT SearchSettings
     mock_get_llm.assert_called_once()
     (called_settings,) = mock_get_llm.call_args.args
     assert called_settings.contextual_rag_model_configuration_id == updated_mc_id
@@ -670,7 +663,6 @@ def test_create_search_settings_coerces_none_prefixes(
     NULL, so create_search_settings must coerce None -> "" instead of raising
     a NotNullViolation. Regression test for the v4.0.x embedding-switch bug."""
     saved = _make_saved_search_settings(enable_contextual_rag=False)
-    # Explicitly force the None path the failing customer hit.
     saved.query_prefix = None
     saved.passage_prefix = None
 

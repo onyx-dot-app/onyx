@@ -58,7 +58,6 @@ def _engine() -> Engine:
             port=POSTGRES_PORT,
             db_api=SYNC_DB_API,
         ),
-        # The tests run migrations in-process and set session state.
         poolclass=NullPool,
     )
 
@@ -224,7 +223,6 @@ def test_backfill_index_swap_and_downgrade(engine: Engine) -> None:
         engine, "usage-migration-anthropic-main", "anthropic"
     )
     sonnet_id = _insert_model(engine, unique_provider_id, "claude-sonnet")
-    # Two openai providers both configure gpt-5: (model, provider) is ambiguous.
     for provider_name in ("usage-migration-openai-a", "usage-migration-openai-b"):
         _insert_model(
             engine, _insert_provider(engine, provider_name, "openai"), "gpt-5"
@@ -235,7 +233,6 @@ def test_backfill_index_swap_and_downgrade(engine: Engine) -> None:
     this_month = _insert_usage(
         engine, user_id, "claude-sonnet", "anthropic", month_start, 10
     )
-    # A week that began last month is still covered.
     this_week = _insert_usage(
         engine, user_id, "claude-sonnet", "anthropic", week_start, 10, flow="SEARCH"
     )
@@ -265,7 +262,6 @@ def test_backfill_index_swap_and_downgrade(engine: Engine) -> None:
     assert len(index_defs) == 2
     assert all("COALESCE(model_configuration_id, 0)" in d for d in index_defs)
 
-    # The same dims and id still collide, for users and for the system.
     for actor in (user_id, None):
         with pytest.raises(IntegrityError):
             _insert_usage(
@@ -278,7 +274,6 @@ def test_backfill_index_swap_and_downgrade(engine: Engine) -> None:
                 model_configuration_id=sonnet_id,
             )
 
-    # A second configuration with the same (model, provider) gets its own row.
     other_sonnet_id = _insert_model(
         engine,
         _insert_provider(engine, "usage-migration-anthropic-alt", "anthropic"),
@@ -667,7 +662,6 @@ def test_upgrade_rebuilds_while_a_writer_updates_a_backfilled_row(
         if description == "Rebuilding the user_usage dedup indexes":
             writer_thread.start()
             with engine.connect() as observer:
-                # The writer holds the row, or waits for the migration's lock.
                 for _ in range(1000):
                     if updated.wait(timeout=0.01) or (
                         writer_pid

@@ -17,7 +17,6 @@ from tests.integration.common_utils.reset import downgrade_postgres, upgrade_pos
 )
 def test_fix_capitalization_migration() -> None:
     """Test that the be2ab2aa50ee migration correctly lowercases external_user_group_ids"""
-    # Reset the database and run migrations up to the second to last migration
     downgrade_postgres(
         database="postgres", config_name="alembic", revision="base", clear_data=True
     )
@@ -28,7 +27,6 @@ def test_fix_capitalization_migration() -> None:
         revision="369644546676",
     )
 
-    # Insert test data with mixed case group IDs
     test_data = [
         {
             "id": "test_doc_1",
@@ -50,7 +48,6 @@ def test_fix_capitalization_migration() -> None:
         },
     ]
 
-    # Insert the test data
     with get_session_with_current_tenant() as db_session:
         for doc in test_data:
             db_session.execute(
@@ -86,7 +83,6 @@ def test_fix_capitalization_migration() -> None:
             )
         db_session.commit()
 
-    # Verify the data was inserted correctly
     with get_session_with_current_tenant() as db_session:
         results = db_session.execute(
             text("""
@@ -97,17 +93,14 @@ def test_fix_capitalization_migration() -> None:
                 """)
         ).fetchall()
 
-        # Verify initial state
         assert len(results) == 2
         assert results[0].external_user_group_ids == ["Group1", "GROUP2", "group3"]
         assert results[1].external_user_group_ids == ["UPPER1", "upper2", "UPPER3"]
 
-    # Run migrations again to apply the fix
     upgrade_postgres(
         database="postgres", config_name="alembic", revision="be2ab2aa50ee"
     )
 
-    # Verify the fix was applied
     with get_session_with_current_tenant() as db_session:
         results = db_session.execute(
             text("""
@@ -118,7 +111,6 @@ def test_fix_capitalization_migration() -> None:
                 """)
         ).fetchall()
 
-        # Verify all group IDs are lowercase
         assert len(results) == 2
         assert results[0].external_user_group_ids == ["group1", "group2", "group3"]
         assert results[1].external_user_group_ids == ["upper1", "upper2", "upper3"]
@@ -137,7 +129,6 @@ def test_jira_connector_migration() -> None:
         revision="f13db29f3101",
     )
 
-    # Insert test data with various Jira connector configurations
     test_data = [
         {
             "id": 1,
@@ -169,7 +160,6 @@ def test_jira_connector_migration() -> None:
         },
     ]
 
-    # Insert the test data
     with get_session_with_current_tenant() as db_session:
         for connector in test_data:
             db_session.execute(
@@ -196,7 +186,6 @@ def test_jira_connector_migration() -> None:
             )
         db_session.commit()
 
-    # Verify the data was inserted correctly
     with get_session_with_current_tenant() as db_session:
         results = db_session.execute(
             text("""
@@ -207,7 +196,6 @@ def test_jira_connector_migration() -> None:
                 """)
         ).fetchall()
 
-        # Verify initial state
         assert len(results) == 3
         assert (
             results[0].connector_specific_config
@@ -222,11 +210,9 @@ def test_jira_connector_migration() -> None:
             == test_data[2]["connector_specific_config"]
         )
 
-    # Run migrations again to apply the Jira connector change
     upgrade_postgres(
         database="postgres", config_name="alembic", revision="da42808081e3"
     )
-    # Verify the upgrade was applied correctly
     with get_session_with_current_tenant() as db_session:
         results = db_session.execute(
             text("""
@@ -237,7 +223,6 @@ def test_jira_connector_migration() -> None:
                 """)
         ).fetchall()
 
-        # Verify new format
         assert len(results) == 3
 
         # First connector - full config
@@ -248,7 +233,6 @@ def test_jira_connector_migration() -> None:
         assert config_0["batch_size"] == 100
         assert config_0["labels_to_skip"] == ["skip-me"]
 
-        # Second connector - minimal config
         config_1 = results[1].connector_specific_config
         assert config_1["jira_base_url"] == "https://other.atlassian.net"
         assert config_1["project_key"] == "OTHER"
@@ -256,7 +240,6 @@ def test_jira_connector_migration() -> None:
         assert "batch_size" not in config_1
         assert "labels_to_skip" not in config_1
 
-        # Third connector - partial config
         config_2 = results[2].connector_specific_config
         assert config_2["jira_base_url"] == "https://example.atlassian.net"
         assert config_2["project_key"] == "TEST"
@@ -264,12 +247,10 @@ def test_jira_connector_migration() -> None:
         assert "comment_email_blacklist" not in config_2
         assert "labels_to_skip" not in config_2
 
-    # Test downgrade path
     downgrade_postgres(
         database="postgres", config_name="alembic", revision="f13db29f3101"
     )
 
-    # Verify the downgrade was applied correctly
     with get_session_with_current_tenant() as db_session:
         results = db_session.execute(
             text("""
@@ -280,7 +261,6 @@ def test_jira_connector_migration() -> None:
                 """)
         ).fetchall()
 
-        # Verify reverted to old format
         assert len(results) == 3
 
         # First connector - full config
@@ -293,13 +273,11 @@ def test_jira_connector_migration() -> None:
         assert config_0["batch_size"] == 100
         assert config_0["labels_to_skip"] == ["skip-me"]
 
-        # Second connector - minimal config
         config_1 = results[1].connector_specific_config
         assert (
             config_1["jira_project_url"] == "https://other.atlassian.net/projects/OTHER"
         )
 
-        # Third connector - partial config
         config_2 = results[2].connector_specific_config
         assert (
             config_2["jira_project_url"]
@@ -420,7 +398,6 @@ def test_anonymous_user_migration_collision_with_existing_anonymous_notification
                 """),
             {"id": ANONYMOUS_USER_UUID},
         )
-        # Insert an anonymous-owned notification (already migrated in a prior partial run)
         db_session.execute(
             text("""
                 INSERT INTO notification (

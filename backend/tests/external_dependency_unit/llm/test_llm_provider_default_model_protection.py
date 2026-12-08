@@ -122,7 +122,6 @@ class TestDefaultModelProtection:
             model_name="gpt-6-sol",
         )
 
-        # Try to hide the default model
         with pytest.raises(ValueError, match="Cannot hide the default model"):
             upsert_llm_provider(
                 LLMProviderUpsertRequest(
@@ -150,7 +149,6 @@ class TestDefaultModelProtection:
     ) -> None:
         """Removing the default vision model from a provider should raise ValueError."""
         provider = _create_test_provider(db_session, provider_name)
-        # Set gpt-6-sol as both the text and vision default
         set_role_model(
             db_session=db_session,
             role=ModelRole.CHAT,
@@ -159,7 +157,6 @@ class TestDefaultModelProtection:
         )
         update_default_vision_provider(provider.id, "gpt-6-sol", db_session)
 
-        # Try to remove the default vision model
         with pytest.raises(ValueError, match="Cannot remove the default model"):
             upsert_llm_provider(
                 LLMProviderUpsertRequest(
@@ -191,7 +188,6 @@ class TestDefaultModelProtection:
             model_name="gpt-6-sol",
         )
 
-        # Remove gpt-6-luna (not default) — should succeed
         updated = upsert_llm_provider(
             LLMProviderUpsertRequest(
                 id=provider.id,
@@ -226,7 +222,6 @@ class TestDefaultModelProtection:
             model_name="gpt-6-sol",
         )
 
-        # Hide gpt-6-luna (not default) — should succeed
         updated = upsert_llm_provider(
             LLMProviderUpsertRequest(
                 id=provider.id,

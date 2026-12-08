@@ -273,5 +273,4 @@ def test_upgrade_makes_a_new_relay_set(kube_api: FakeKubeApi, change: str) -> No
     new_ca = second[_PROXY_SECRET]["data"]["ca.crt"]
     assert new_ca != first[_PROXY_SECRET]["data"]["ca.crt"]
     assert new_ca == second[_RELAY_SECRET]["data"]["ca.crt"]
-    # The proxy restarts: its annotation is the new set's revision.
     assert revision == "1"

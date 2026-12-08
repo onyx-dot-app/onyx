@@ -118,21 +118,18 @@ def test_zendesk_connector_basic(
     )
 )
 def test_zendesk_connector_slim(zendesk_article_connector: ZendeskConnector) -> None:
-    # Get full doc IDs
     all_full_doc_ids = set()
     for doc in load_all_from_connector(
         zendesk_article_connector, 0, time.time()
     ).documents:
         all_full_doc_ids.add(doc.id)
 
-    # Get slim doc IDs
     all_slim_doc_ids = set()
     for slim_doc_batch in zendesk_article_connector.retrieve_all_slim_docs_perm_sync():
         all_slim_doc_ids.update(
             [doc.id for doc in slim_doc_batch if not isinstance(doc, HierarchyNode)]
         )
 
-    # Full docs should be subset of slim docs
     assert all_full_doc_ids.issubset(all_slim_doc_ids), (
         f"Full doc IDs {all_full_doc_ids} not subset of slim doc IDs {all_slim_doc_ids}"
     )

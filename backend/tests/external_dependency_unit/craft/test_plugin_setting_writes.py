@@ -138,7 +138,6 @@ def test_one_name_in_two_marketplaces(
         )
     )
     assert [plugin.name for plugin in plugins] == [name, name, name]
-    # A second one in the same marketplace takes the next free name.
     assert (
         _create(
             db_session,

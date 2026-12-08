@@ -60,7 +60,7 @@ def _create_test_connector_credential_pair(
     connector_config = {}
     if source == DocumentSource.GOOGLE_DRIVE:
         connector_config = {
-            "include_shared_drives": True,  # At least one of these is required
+            "include_shared_drives": True,
         }
 
     connector = Connector(
@@ -73,7 +73,7 @@ def _create_test_connector_credential_pair(
         indexing_start=None,
     )
     db_session.add(connector)
-    db_session.flush()  # To get the connector ID
+    db_session.flush()
 
     credential = Credential(
         source=source,
@@ -81,8 +81,7 @@ def _create_test_connector_credential_pair(
         user_id=None,
     )
     db_session.add(credential)
-    db_session.flush()  # To get the credential ID
-    # Expire the credential so it reloads from DB with SensitiveValue wrapper
+    db_session.flush()
     db_session.expire(credential)
 
     cc_pair = ConnectorCredentialPair(
@@ -128,13 +127,11 @@ def _get_public_external_groups(
 class TestPerformExternalGroupSync:
     def test_initial_group_sync(self, db_session: Session) -> None:
         """Test syncing external groups for the first time (initial sync)"""
-        # Create test data
         user1 = _create_ext_perm_user(db_session, "user1")
         user2 = _create_ext_perm_user(db_session, "user2")
         user3 = _create_ext_perm_user(db_session, "user3")
         cc_pair = _create_test_connector_credential_pair(db_session)
 
-        # Mock external groups data as a generator that yields the expected groups
         mock_groups = [
             ExternalUserGroup(id="group1", user_emails=[user1.email, user2.email]),
             ExternalUserGroup(id="group2", user_emails=[user2.email, user3.email]),
@@ -150,14 +147,12 @@ class TestPerformExternalGroupSync:
             for group in mock_groups:
                 yield group
 
-        # Verify no groups exist initially
         assert len(_get_user_external_groups(db_session, cc_pair.id)) == 0
         assert len(_get_public_external_groups(db_session, cc_pair.id)) == 0
 
         with patch(
             "ee.onyx.background.celery.tasks.external_group_syncing.tasks.get_source_perm_sync_config"
         ) as mock_config:
-            # Mock sync config
             mock_group_config = Mock()
             mock_group_config.group_sync_func = mock_group_sync_func
 
@@ -166,16 +161,11 @@ class TestPerformExternalGroupSync:
 
             mock_config.return_value = mock_sync_config
 
-            # Run the sync
             _run_group_sync(cc_pair.id)
 
-            # Verify user groups were created
             user_groups = _get_user_external_groups(db_session, cc_pair.id)
-            assert (
-                len(user_groups) == 5
-            )  # user1+2 in group1, user2+3 in group2, user1 in public_group
+            assert len(user_groups) == 5
 
-            # Verify group names are properly prefixed
             expected_group1_id = build_ext_group_name_for_onyx(
                 "group1", DocumentSource.GOOGLE_DRIVE
             )
@@ -191,7 +181,6 @@ class TestPerformExternalGroupSync:
             assert expected_group2_id in group_ids
             assert expected_public_group_id in group_ids
 
-            # Verify public group was created
             public_groups = _get_public_external_groups(db_session, cc_pair.id)
             assert len(public_groups) == 1
             assert public_groups[0].external_user_group_id == expected_public_group_id
@@ -203,13 +192,11 @@ class TestPerformExternalGroupSync:
 
     def test_update_existing_groups(self, db_session: Session) -> None:
         """Test updating existing groups (adding/removing users)"""
-        # Create test data
         user1 = _create_ext_perm_user(db_session, "user1")
         user2 = _create_ext_perm_user(db_session, "user2")
         user3 = _create_ext_perm_user(db_session, "user3")
         cc_pair = _create_test_connector_credential_pair(db_session)
 
-        # Initial sync with original groups
         def initial_group_sync_func(
             tenant_id: str,  # noqa: ARG001
             cc_pair: ConnectorCredentialPair,  # noqa: ARG001
@@ -217,13 +204,11 @@ class TestPerformExternalGroupSync:
             yield ExternalUserGroup(id="group1", user_emails=[user1.email, user2.email])
             yield ExternalUserGroup(id="group2", user_emails=[user2.email])
 
-        # For now, verify test setup is working
         assert len(_get_user_external_groups(db_session, cc_pair.id)) == 0
 
         with patch(
             "ee.onyx.background.celery.tasks.external_group_syncing.tasks.get_source_perm_sync_config"
         ) as mock_config:
-            # Mock sync config
             mock_group_config = Mock()
             mock_group_config.group_sync_func = initial_group_sync_func
 
@@ -232,42 +217,29 @@ class TestPerformExternalGroupSync:
 
             mock_config.return_value = mock_sync_config
 
-            # Run initial sync
             _run_group_sync(cc_pair.id)
 
-            # Verify initial state
             initial_user_groups = _get_user_external_groups(db_session, cc_pair.id)
-            assert (
-                len(initial_user_groups) == 3
-            )  # user1+user2 in group1, user2 in group2
+            assert len(initial_user_groups) == 3
 
-            # Updated sync with modified groups
             def updated_group_sync_func(
                 tenant_id: str,  # noqa: ARG001
                 cc_pair: ConnectorCredentialPair,  # noqa: ARG001
             ) -> Generator[ExternalUserGroup, None, None]:
-                # group1 now has user1 and user3 (user2 removed, user3 added)
                 yield ExternalUserGroup(
                     id="group1", user_emails=[user1.email, user3.email]
                 )
-                # group2 now has all three users (user1 and user3 added)
                 yield ExternalUserGroup(
                     id="group2", user_emails=[user1.email, user2.email, user3.email]
                 )
 
-            # Update the mock function
             mock_group_config.group_sync_func = updated_group_sync_func
 
-            # Run updated sync
             _run_group_sync(cc_pair.id)
 
-            # Verify updated state
             updated_user_groups = _get_user_external_groups(db_session, cc_pair.id)
-            assert (
-                len(updated_user_groups) == 5
-            )  # user1+user3 in group1, user1+user2+user3 in group2
+            assert len(updated_user_groups) == 5
 
-            # Verify specific user-group mappings
             expected_group1_id = build_ext_group_name_for_onyx(
                 "group1", DocumentSource.GOOGLE_DRIVE
             )
@@ -287,7 +259,7 @@ class TestPerformExternalGroupSync:
             }
 
             assert user1.id in group1_users and user3.id in group1_users
-            assert user2.id not in group1_users  # user2 was removed from group1
+            assert user2.id not in group1_users
             assert (
                 user1.id in group2_users
                 and user2.id in group2_users
@@ -300,12 +272,10 @@ class TestPerformExternalGroupSync:
 
     def test_remove_groups(self, db_session: Session) -> None:
         """Test removing groups (groups that no longer exist in external system)"""
-        # Create test data
         user1 = _create_ext_perm_user(db_session, "user1")
         user2 = _create_ext_perm_user(db_session, "user2")
         cc_pair = _create_test_connector_credential_pair(db_session)
 
-        # Initial sync with multiple groups
         def initial_group_sync_func(
             tenant_id: str,  # noqa: ARG001
             cc_pair: ConnectorCredentialPair,  # noqa: ARG001
@@ -322,7 +292,6 @@ class TestPerformExternalGroupSync:
         with patch(
             "ee.onyx.background.celery.tasks.external_group_syncing.tasks.get_source_perm_sync_config"
         ) as mock_config:
-            # Mock sync config
             mock_group_config = Mock()
             mock_group_config.group_sync_func = initial_group_sync_func
 
@@ -331,15 +300,11 @@ class TestPerformExternalGroupSync:
 
             mock_config.return_value = mock_sync_config
 
-            # Run initial sync
             _run_group_sync(cc_pair.id)
 
-            # Verify initial state
             initial_user_groups = _get_user_external_groups(db_session, cc_pair.id)
             initial_public_groups = _get_public_external_groups(db_session, cc_pair.id)
-            assert (
-                len(initial_user_groups) == 4
-            )  # 2 in group1, 1 in group2, 1 in public_group
+            assert len(initial_user_groups) == 4
             assert len(initial_public_groups) == 1
 
             # Updated sync with only one group remaining
@@ -352,18 +317,15 @@ class TestPerformExternalGroupSync:
                     id="group1", user_emails=[user1.email, user2.email]
                 )
 
-            # Update the mock function
             mock_group_config.group_sync_func = updated_group_sync_func
 
-            # Run updated sync
             _run_group_sync(cc_pair.id)
 
-            # Verify updated state
             updated_user_groups = _get_user_external_groups(db_session, cc_pair.id)
             updated_public_groups = _get_public_external_groups(db_session, cc_pair.id)
 
-            assert len(updated_user_groups) == 2  # Only group1 mappings remain
-            assert len(updated_public_groups) == 0  # Public group was removed
+            assert len(updated_user_groups) == 2
+            assert len(updated_public_groups) == 0
 
             # Verify only group1 exists
             expected_group1_id = build_ext_group_name_for_onyx(
@@ -380,16 +342,14 @@ class TestPerformExternalGroupSync:
                 db_session, cc_pair.id, include_stale=True
             )
 
-            assert len(all_user_groups_including_stale) == 2  # Only group1 mappings
-            assert len(all_public_groups_including_stale) == 0  # Public group deleted
+            assert len(all_user_groups_including_stale) == 2
+            assert len(all_public_groups_including_stale) == 0
 
     def test_empty_group_sync(self, db_session: Session) -> None:
         """Test syncing when no groups are returned (all groups removed)"""
-        # Create test data
         user1 = _create_ext_perm_user(db_session, "user1")
         cc_pair = _create_test_connector_credential_pair(db_session)
 
-        # Initial sync with groups
         def initial_group_sync_func(
             tenant_id: str,  # noqa: ARG001
             cc_pair: ConnectorCredentialPair,  # noqa: ARG001
@@ -399,7 +359,6 @@ class TestPerformExternalGroupSync:
         with patch(
             "ee.onyx.background.celery.tasks.external_group_syncing.tasks.get_source_perm_sync_config"
         ) as mock_config:
-            # Mock sync config
             mock_group_config = Mock()
             mock_group_config.group_sync_func = initial_group_sync_func
 
@@ -408,29 +367,22 @@ class TestPerformExternalGroupSync:
 
             mock_config.return_value = mock_sync_config
 
-            # Run initial sync
             _run_group_sync(cc_pair.id)
 
-            # Verify initial state
             initial_user_groups = _get_user_external_groups(db_session, cc_pair.id)
             assert len(initial_user_groups) == 1
 
-            # Updated sync with no groups
             def empty_group_sync_func(
                 tenant_id: str,  # noqa: ARG001
                 cc_pair: ConnectorCredentialPair,  # noqa: ARG001
             ) -> Generator[ExternalUserGroup, None, None]:
-                # No groups yielded
                 return
-                yield  # This line is never reached but satisfies the generator type
+                yield
 
-            # Update the mock function
             mock_group_config.group_sync_func = empty_group_sync_func
 
-            # Run updated sync
             _run_group_sync(cc_pair.id)
 
-            # Verify all groups were removed
             updated_user_groups = _get_user_external_groups(db_session, cc_pair.id)
             updated_public_groups = _get_public_external_groups(db_session, cc_pair.id)
 
@@ -439,13 +391,10 @@ class TestPerformExternalGroupSync:
 
     def test_batch_processing(self, db_session: Session) -> None:
         """Test that large numbers of groups are processed in batches"""
-        # Create many test users
-        # More than the batch size of 100
         users = [_create_ext_perm_user(db_session, f"user{i}") for i in range(150)]
 
         cc_pair = _create_test_connector_credential_pair(db_session)
 
-        # Create a large group with many users
         def large_group_sync_func(
             tenant_id: str,  # noqa: ARG001
             cc_pair: ConnectorCredentialPair,  # noqa: ARG001
@@ -457,7 +406,6 @@ class TestPerformExternalGroupSync:
         with patch(
             "ee.onyx.background.celery.tasks.external_group_syncing.tasks.get_source_perm_sync_config"
         ) as mock_config:
-            # Mock sync config
             mock_group_config = Mock()
             mock_group_config.group_sync_func = large_group_sync_func
 
@@ -466,10 +414,8 @@ class TestPerformExternalGroupSync:
 
             mock_config.return_value = mock_sync_config
 
-            # Run the sync
             _run_group_sync(cc_pair.id)
 
-            # Verify all users were added to the group
             user_groups = _get_user_external_groups(db_session, cc_pair.id)
             assert len(user_groups) == 150
 
@@ -479,7 +425,6 @@ class TestPerformExternalGroupSync:
 
     def test_mixed_regular_and_public_groups(self, db_session: Session) -> None:
         """Test syncing a mix of regular and public groups"""
-        # Create test data
         user1 = _create_ext_perm_user(db_session, "user1")
         user2 = _create_ext_perm_user(db_session, "user2")
         cc_pair = _create_test_connector_credential_pair(db_session)
@@ -496,14 +441,13 @@ class TestPerformExternalGroupSync:
             )
             yield ExternalUserGroup(
                 id="public_group2",
-                user_emails=[],  # Empty user list for public group
+                user_emails=[],
                 gives_anyone_access=True,
             )
 
         with patch(
             "ee.onyx.background.celery.tasks.external_group_syncing.tasks.get_source_perm_sync_config"
         ) as mock_config:
-            # Mock sync config
             mock_group_config = Mock()
             mock_group_config.group_sync_func = mixed_group_sync_func
 
@@ -512,10 +456,8 @@ class TestPerformExternalGroupSync:
 
             mock_config.return_value = mock_sync_config
 
-            # Run the sync
             _run_group_sync(cc_pair.id)
 
-            # Verify user groups
             user_groups = _get_user_external_groups(db_session, cc_pair.id)
             expected_regular_group_id = build_ext_group_name_for_onyx(
                 "regular_group", DocumentSource.GOOGLE_DRIVE
@@ -524,7 +466,6 @@ class TestPerformExternalGroupSync:
                 "public_group1", DocumentSource.GOOGLE_DRIVE
             )
 
-            # Should have 2 users in regular_group + 1 user in public_group1 = 3 total
             assert len(user_groups) == 3
 
             regular_group_users = [
@@ -541,9 +482,8 @@ class TestPerformExternalGroupSync:
             assert len(regular_group_users) == 2
             assert len(public_group1_users) == 1
 
-            # Verify public groups
             public_groups = _get_public_external_groups(db_session, cc_pair.id)
-            assert len(public_groups) == 2  # public_group1 and public_group2
+            assert len(public_groups) == 2
 
             public_group_ids = {pg.external_user_group_id for pg in public_groups}
             expected_public_group2_id = build_ext_group_name_for_onyx(

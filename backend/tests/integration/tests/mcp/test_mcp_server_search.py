@@ -31,7 +31,6 @@ from tests.integration.common_utils.managers.user import UserManager
 from tests.integration.common_utils.managers.user_group import UserGroupManager
 from tests.integration.common_utils.test_models import DATestCCPair, DATestUser
 
-# Constants
 MCP_SEARCH_TOOL = "search_indexed_documents"
 INDEXED_SOURCES_RESOURCE_URI = "resource://indexed_sources"
 DOCUMENT_SETS_RESOURCE_URI = "resource://document_sets"
@@ -120,7 +119,6 @@ def test_mcp_document_search_flow(
     admin_user: DATestUser,
 ) -> None:
     """Test the complete MCP search flow: initialization, resources, tools, and search."""
-    # LLM provider is required for the document-search endpoint
     LLMProviderManager.create(user_performing_action=admin_user)
 
     api_key = APIKeyManager.create(user_performing_action=admin_user)
@@ -145,21 +143,17 @@ def test_mcp_document_search_flow(
         headers, _full_flow
     )
 
-    # Verify resources are available
     resource_uris = {str(resource.uri) for resource in resources_result.resources}
     assert INDEXED_SOURCES_RESOURCE_URI in resource_uris
 
-    # Verify tools are available
     tool_names = {tool.name for tool in tools_result.tools}
     assert MCP_SEARCH_TOOL in tool_names
 
-    # Verify search results
     payload = _extract_tool_payload(search_result)
     assert isinstance(payload["results"], list)
     assert len(payload["results"]) > 0
     assert any(doc_text in (doc.get("content") or "") for doc in payload["results"])
 
-    # Verify document structure
     for doc in payload["results"]:
         assert isinstance(doc, dict)
         # Verify expected fields exist (may be None)
@@ -176,7 +170,6 @@ def test_mcp_search_respects_acl_filters(
     admin_user: DATestUser,
 ) -> None:
     """Test that search respects ACL filters - privileged users can access, others cannot."""
-    # LLM provider is required for the document-search endpoint
     LLMProviderManager.create(user_performing_action=admin_user)
 
     user_without_access = UserManager.create(name="mcp-acl-user-a")
@@ -214,7 +207,6 @@ def test_mcp_search_respects_acl_filters(
     privileged_headers = auth_headers(privileged_user, "mcp-acl-allowed")
     restricted_headers = auth_headers(user_without_access, "mcp-acl-blocked")
 
-    # Privileged user should find the document
     allowed_result = _call_search_tool(privileged_headers, restricted_doc_content)
     allowed_payload = _extract_tool_payload(allowed_result)
     assert len(allowed_payload["results"]) >= 1

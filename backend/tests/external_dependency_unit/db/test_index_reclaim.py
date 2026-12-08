@@ -129,9 +129,6 @@ def _make_cc_pair_with_status(
     return pair
 
 
-# --- compute_wont_port_cc_pair_ids ---------------------------------------------
-
-
 def test_invalid_cc_pair_wont_port_under_every_switchover(
     db_session: Session,
     tenant_context: None,  # noqa: ARG001
@@ -271,9 +268,6 @@ def test_mark_deleting_clears_the_invalid_alert_for_transitioned_pairs(
         db_session.commit()
 
 
-# --- transitions ----------------------------------------------------------------
-
-
 def test_advance_to_soaking_is_noop_off_source_state(
     db_session: Session,
     tenant_context: None,  # noqa: ARG001
@@ -323,9 +317,6 @@ def test_clear_reclaim_intent_resets_fields(
         db_session.commit()
 
 
-# --- fetch_reclaimable_past_settings --------------------------------------------
-
-
 def test_fetch_reclaimable_includes_actionable_excludes_blocked(
     db_session: Session,
     tenant_context: None,  # noqa: ARG001
@@ -364,9 +355,6 @@ def test_fetch_reclaimable_respects_limit(
         db_session.commit()
 
 
-# --- name-reuse guard (server/manage/search_settings.py) ------------------------
-
-
 def test_case_variant_model_gets_the_alt_index_not_the_live_one(
     db_session: Session,
     tenant_context: None,  # noqa: ARG001
@@ -383,8 +371,6 @@ def test_case_variant_model_gets_the_alt_index_not_the_live_one(
         status=IndexModelStatus.PRESENT,
     )
     live.model_name = model
-    # A secondary is refused earlier by the one-reindex-at-a-time check, and the database
-    # ships with a seeded FUTURE row.
     futures = list(
         db_session.query(SearchSettings).filter(
             SearchSettings.status == IndexModelStatus.FUTURE
@@ -611,9 +597,6 @@ def test_find_unreclaimed_excludes_both_stored_forms_of_reclaimed(
         for row in (reclaimed, short_reclaimed):
             db_session.delete(row)
         db_session.commit()
-
-
-# --- consent resolution + capture -----------------------------------------------
 
 
 def test_resolve_consent_nothing_wont_port_reclaims_only() -> None:

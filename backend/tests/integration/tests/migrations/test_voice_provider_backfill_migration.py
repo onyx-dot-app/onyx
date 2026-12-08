@@ -261,7 +261,6 @@ def test_voice_providers_move_into_llm_providers(engine: Engine, suffix: str) ->
         assert elevenlabs_row.voice_config is None
         assert _models(conn, elevenlabs_row.id) == {
             "eleven_v3": (True, {"TTS"}),
-            # No STT model named: the client used scribe_v1.
             "scribe_v1": (True, {"STT"}),
         }
 

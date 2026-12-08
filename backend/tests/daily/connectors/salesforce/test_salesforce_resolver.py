@@ -41,7 +41,6 @@ def salesforce_connector(
             }
         )
     except SalesforceAuthenticationFailed:
-        # same reason the other Salesforce daily tests are skipped
         pytest.skip(
             "Salesforce test credentials are expired or invalid; "
             "credentials change over time."
@@ -115,7 +114,6 @@ def test_reindex_multiple_records_of_each_type(
 def test_reindex_include_permissions_leaves_access_unset(
     salesforce_connector: SalesforceConnector,
 ) -> None:
-    # Salesforce access is enforced by query-time censoring, not doc sync
     target = _list_doc_ids(salesforce_connector, ACCOUNT_OBJECT_TYPE, 1)[0]
 
     docs, failures = _split(
@@ -134,7 +132,6 @@ def test_reindex_include_permissions_leaves_access_unset(
 def test_reindex_unknown_record_yields_failure(
     salesforce_connector: SalesforceConnector,
 ) -> None:
-    # well-formed Account id that does not exist
     bogus = f"{ID_PREFIX}001000000000000AAA"
 
     docs, failures = _split(

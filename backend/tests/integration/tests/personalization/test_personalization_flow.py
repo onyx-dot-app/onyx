@@ -63,16 +63,13 @@ def test_enable_memory_tool_round_trip(
     user = user_factory()
     headers, cookies = _get_auth_headers(user)
 
-    # default should be True
     me_initial = _get_me(headers, cookies)
     assert me_initial["personalization"]["enable_memory_tool"] is True
 
-    # disable enable_memory_tool
     _patch_personalization(headers, cookies, {"enable_memory_tool": False})
     me_after = _get_me(headers, cookies)
     assert me_after["personalization"]["enable_memory_tool"] is False
 
-    # re-enable
     _patch_personalization(headers, cookies, {"enable_memory_tool": True})
     me_reenabled = _get_me(headers, cookies)
     assert me_reenabled["personalization"]["enable_memory_tool"] is True
@@ -84,7 +81,6 @@ def test_enable_memory_tool_independent_of_use_memories(
     user = user_factory()
     headers, cookies = _get_auth_headers(user)
 
-    # set use_memories=False and enable_memory_tool=True simultaneously
     _patch_personalization(
         headers, cookies, {"use_memories": False, "enable_memory_tool": True}
     )
@@ -92,7 +88,6 @@ def test_enable_memory_tool_independent_of_use_memories(
     assert me["personalization"]["use_memories"] is False
     assert me["personalization"]["enable_memory_tool"] is True
 
-    # reverse: use_memories=True and enable_memory_tool=False
     _patch_personalization(
         headers, cookies, {"use_memories": True, "enable_memory_tool": False}
     )

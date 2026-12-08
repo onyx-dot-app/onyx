@@ -295,16 +295,13 @@ def test_the_search_matches_words_in_the_name_title_or_chat_title_in_any_case(
     assert found("q3_report") == [report.file_id]
     assert found("BUDGET") == [budget.file_id]
     assert found("sales review") == [in_sales.file_id]
-    # Every word, each in any of the three.
     assert found("review x.txt") == [in_sales.file_id]
     assert found("budget review") == []
     assert found("final") == [renamed.file_id]
     assert found("old draft") == []
-    # LIKE wildcards are plain characters.
     assert found("%") == [budget.file_id]
     assert found("_") == [report.file_id]
     assert found("nothing like it") == []
-    # No words match no file.
     assert found("") == []
 
 
@@ -357,7 +354,6 @@ def test_each_sort_pages_through_every_artifact_once_in_its_order(
     assert len(expected) == 5
     assert _ids(entries) == expected
 
-    # Five files in pages of two: three pages, and the last has no cursor.
     paged: list[str] = []
     cursor: ArtifactCursor | None = None
     for page_number in range(3):
@@ -376,7 +372,6 @@ def test_each_sort_pages_through_every_artifact_once_in_its_order(
     assert cursor is None
     assert paged == expected
 
-    # A last page that is full has no cursor.
     entries, after = _list(db_session, owner, sort=sort, sort_order=sort_order, limit=5)
     assert len(entries) == 5
     assert after is None
@@ -450,7 +445,6 @@ def test_the_filters_keep_files_by_time_extension_and_category(
         "report": set(),
         "other": {bare.file_id, data.file_id},
     }
-    # The filter and the entries' artifact_type agree.
     assert all(
         entry.artifact_type == category
         for category, entries in by_category.items()
@@ -730,7 +724,6 @@ def test_the_artifact_route_says_how_each_user_may_open_a_version(
     assert only_file is not None
     assert (only_file.file_id, only_file.access) == (first.file_id, "file_only")
 
-    # Every user reads it once the chat is shared.
     db_session.execute(
         update(ChatSession)
         .where(ChatSession.id == chat.id)
@@ -751,7 +744,6 @@ def test_the_artifact_route_says_how_each_user_may_open_a_version(
     assert fallback is not None and fallback.file_id == first.file_id
     assert opened(owner, 2) is None
 
-    # A deleted chat's files open for no one.
     db_session.execute(
         update(ChatSession).where(ChatSession.id == chat.id).values(deleted=True)
     )
