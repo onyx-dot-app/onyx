@@ -9049,7 +9049,8 @@
         "toasts": {
           "inviteFailed": "사용자를 초대하지 못했습니다",
           "invited": "{count, plural, one {사용자 #명을 초대했습니다} other {사용자 #명을 초대했습니다}}",
-          "noValidEmails": "유효한 이메일 주소를 하나 이상 추가하세요"
+          "noValidEmails": "유효한 이메일 주소를 하나 이상 추가하세요",
+          "talkToSales": "영업팀에 문의"
         }
       },
       "modals": {

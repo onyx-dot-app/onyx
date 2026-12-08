@@ -337,12 +337,20 @@ def create_app() -> FastAPI:
 
 @contextmanager
 def run_in_thread(
-    host: str = "127.0.0.1", port: int = 0, startup_timeout_s: float = 30.0
+    host: str = "127.0.0.1",
+    port: int = 0,
+    startup_timeout_s: float = 30.0,
+    app: FastAPI | None = None,
 ) -> Iterator[str]:
-    """Serve the app in a daemon thread and yield its base URL."""
+    """Serve the app in a daemon thread and yield its base URL. The app is the
+    mock LLM server unless another mock passes its own."""
     server = uvicorn.Server(
         uvicorn.Config(
-            create_app(), host=host, port=port, log_level="warning", lifespan="off"
+            app or create_app(),
+            host=host,
+            port=port,
+            log_level="warning",
+            lifespan="off",
         )
     )
     thread = threading.Thread(target=server.run, daemon=True)
@@ -350,9 +358,9 @@ def run_in_thread(
     deadline = time.monotonic() + startup_timeout_s
     while not server.started:
         if not thread.is_alive():
-            raise RuntimeError("mock LLM server exited during startup")
+            raise RuntimeError("mock server exited during startup")
         if time.monotonic() > deadline:
-            raise TimeoutError("mock LLM server did not start in time")
+            raise TimeoutError("mock server did not start in time")
         time.sleep(0.05)
     bound_port = server.servers[0].sockets[0].getsockname()[1]
     try:
