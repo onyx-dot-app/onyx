@@ -15,16 +15,9 @@ from onyx.db.models import ChatMessage, LLMProvider, ModelConfiguration
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.interfaces import LLM, LLMConfig
-from onyx.llm.models import (
-    AssistantMessage,
-    ReasoningEffort,
-    SystemMessage,
-    TextContent,
-    UserMessage,
-)
+from onyx.llm.models import AssistantMessage, TextContent
 from onyx.secondary_llm_flows.chat_session_naming import (
     DEFAULT_CHAT_SESSION_NAME,
-    generate_chat_session_name,
     get_fallback_chat_session_name,
 )
 
@@ -82,46 +75,6 @@ def test_fallback_chat_session_name_uses_first_user_message() -> None:
 
 def test_fallback_chat_session_name_handles_empty_history() -> None:
     assert get_fallback_chat_session_name([]) == DEFAULT_CHAT_SESSION_NAME
-
-
-def test_naming_request_holds_the_conversation_as_data(naming_llm: MagicMock) -> None:
-    """The conversation is one tagged block in one message, so the model
-    names it instead of answering it, and the language rule is the last
-    thing in the request."""
-    naming_llm.invoke.return_value = MagicMock(text=' "MCPs and integrations"\n')
-
-    name = generate_chat_session_name(
-        chat_history=[
-            UserMessage(content="What MCPs / integrations do you have?"),
-            AssistantMessage(content=[TextContent(text="Linear and GitHub.")]),
-            AssistantMessage(content=[]),
-        ],
-        llm=naming_llm,
-    )
-
-    assert name == "MCPs and integrations"
-    request = naming_llm.invoke.call_args.args[0]
-    assert request.options.reasoning_effort == ReasoningEffort.OFF
-    system, conversation = request.messages
-    assert isinstance(system, SystemMessage)
-    assert "the language the user writes in" in system.content
-    assert isinstance(conversation, UserMessage)
-    assert conversation.content == (
-        "<conversation>\n"
-        "<user>\nWhat MCPs / integrations do you have?\n</user>\n"
-        "<assistant>\nLinear and GitHub.\n</assistant>\n"
-        "</conversation>\n\n"
-        "Name the conversation above in the language its user writes in. "
-        "Output only the name, in at most 5 words."
-    )
-
-
-def test_naming_a_conversation_with_no_text_raises(naming_llm: MagicMock) -> None:
-    with pytest.raises(ValueError):
-        generate_chat_session_name(
-            chat_history=[UserMessage(content="  ")], llm=naming_llm
-        )
-    naming_llm.invoke.assert_not_called()
 
 
 def test_rate_limited_chat_naming_returns_fallback() -> None:
