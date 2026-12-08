@@ -160,6 +160,22 @@ export const AgentTimeline = React.memo(function AgentTimeline({
       if (kind) counts.set(kind, (counts.get(kind) ?? 0) + 1);
     }
     if (counts.size === 0) return undefined;
+    // A run of only knowledge-base queries says so. Among other kinds, the
+    // queries count as commands, as they always have.
+    if (counts.size > 1 && counts.has("query")) {
+      const queries = counts.get("query") ?? 0;
+      const commands = counts.get("command") ?? 0;
+      const merged = new Map<RunStepKind, number>();
+      for (const [kind, count] of counts) {
+        if (kind === "query" || kind === "command") {
+          if (!merged.has("command")) merged.set("command", queries + commands);
+        } else {
+          merged.set(kind, count);
+        }
+      }
+      counts.clear();
+      for (const [kind, count] of merged) counts.set(kind, count);
+    }
     const summary = format.list(
       Array.from(counts, ([kind, count]) => tSummary(kind, { count })),
       { type: "unit", style: "short" }

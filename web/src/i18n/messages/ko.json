@@ -12467,6 +12467,7 @@
         "runSummary": {
           "webSearch": "웹 검색",
           "search": "문서 검색",
+          "query": "지식 베이스 조회",
           "read": "웹 페이지 읽음",
           "browser": "브라우저 사용",
           "command": "{count, plural, other {명령 #개 실행}}",

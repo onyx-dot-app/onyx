@@ -12467,6 +12467,7 @@
         "runSummary": {
           "webSearch": "ウェブを検索",
           "search": "ドキュメントを検索",
+          "query": "ナレッジベースを照会",
           "read": "ウェブページを閲覧",
           "browser": "ブラウザを使用",
           "command": "{count, plural, other {コマンドを#件実行}}",

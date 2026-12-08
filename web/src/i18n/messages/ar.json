@@ -12467,6 +12467,7 @@
         "runSummary": {
           "webSearch": "بحث في الويب",
           "search": "بحث في مستنداتك",
+          "query": "استعلم عن قاعدة المعرفة",
           "read": "قرأ صفحات ويب",
           "browser": "استخدم المتصفح",
           "command": "{count, plural, one {نفّذ أمرًا} other {نفّذ # أوامر}}",

@@ -12467,6 +12467,7 @@
         "runSummary": {
           "webSearch": "pesquisou na web",
           "search": "pesquisou nos seus documentos",
+          "query": "consultou a base de conhecimento",
           "read": "leu páginas web",
           "browser": "usou o navegador",
           "command": "{count, plural, one {executou um comando} other {executou # comandos}}",

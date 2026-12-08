@@ -12467,6 +12467,7 @@
         "runSummary": {
           "webSearch": "搜索了网页",
           "search": "搜索了您的文档",
+          "query": "查询了知识库",
           "read": "阅读了网页",
           "browser": "使用了浏览器",
           "command": "{count, plural, other {运行了 # 条命令}}",

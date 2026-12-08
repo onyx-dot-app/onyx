@@ -196,6 +196,67 @@ describe("AgentTimeline's collapsed run card", () => {
     expect(screen.getByText("Searched the web, ran a command")).toBeVisible();
   });
 
+  // A query step that read `table`, as its own turn.
+  function queryTurn(turnIndex: number, table: string): TurnGroup {
+    const placement = { turn_index: turnIndex, tab_index: 0 };
+    const packets: Packet[] = [
+      {
+        placement,
+        obj: { type: PacketType.POSTGRES_TOOL_START, query: { table } },
+      },
+      {
+        placement,
+        obj: { type: PacketType.POSTGRES_TOOL_DOCUMENTS, documents: [] },
+      },
+      { placement, obj: { type: PacketType.SECTION_END } },
+    ];
+    return {
+      turnIndex,
+      steps: [
+        {
+          key: `query-${turnIndex}`,
+          groupKey: `query-${turnIndex}`,
+          turnIndex,
+          tabIndex: 0,
+          packets,
+          nestedCalls: [],
+          streamPackets: packets,
+          codeMode: null,
+        },
+      ],
+    };
+  }
+
+  it("names the query tool when a run only queried", () => {
+    // Knowledge-base and chat-history queries are the same tool.
+    const queries = Array.from({ length: MAX_HOISTED_STEPS + 1 }, (_, i) =>
+      queryTurn(i, i % 2 === 0 ? "document" : "chat_message")
+    );
+    render(
+      <AgentTimeline
+        turnGroups={queries}
+        chatState={{ agent }}
+        stopPacketSeen
+      />
+    );
+
+    expect(screen.getByText("Queried the knowledge base")).toBeVisible();
+  });
+
+  it("counts queries as commands among other kinds", () => {
+    // Web searches, a command, then two queries.
+    const mixed = [
+      ...longRun,
+      queryTurn(MAX_HOISTED_STEPS + 1, "document"),
+      queryTurn(MAX_HOISTED_STEPS + 2, "chat_message"),
+    ];
+    render(
+      <AgentTimeline turnGroups={mixed} chatState={{ agent }} stopPacketSeen />
+    );
+
+    expect(screen.getByText("Searched the web, ran 3 commands")).toBeVisible();
+  });
+
   it("leaves a poll of a running command out of the summary", () => {
     const turnIndex = MAX_HOISTED_STEPS + 1;
     const poll: Packet[] = [
