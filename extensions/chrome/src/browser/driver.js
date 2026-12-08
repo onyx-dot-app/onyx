@@ -169,6 +169,10 @@ export function attach(tabId) {
     }
     // Runtime.enable exposes the binding to WORLD in each new document.
     for (const domain of ["Page", "DOM", "Runtime"]) await send(tabId, `${domain}.enable`);
+    // A tab behind another one is hidden and runs no animation frames, so a
+    // page that handles a click or Enter in one would do nothing. Focus
+    // emulation keeps it visible and rendering while the driver is attached.
+    await send(tabId, "Emulation.setFocusEmulationEnabled", { enabled: true });
     await send(tabId, "Runtime.addBinding", { name: HUMAN_BINDING, executionContextName: WORLD });
     await send(tabId, "Page.addScriptToEvaluateOnNewDocument", { source: HUMAN_INPUT_SCRIPT, worldName: WORLD });
     const frames = await frameUrls(tabId);
@@ -891,8 +895,12 @@ function isConnected() {
 /** Show the agent's cursor at the point. When the user can see the tab and
  * `glide` is set, wait for the glide, so they can follow it to the input.
  * Returns whether the user can see the tab. */
-async function showCursor(ctx, point, phase, { glide = true } = {}) {
+async function showCursor(ctx, point, phase, { glide: wantGlide = true } = {}) {
   const state = stateOf(ctx.tabId);
+  // Focus emulation makes a tab behind another one report itself visible:
+  // only the active tab gets the glide wait.
+  const front = (await chrome.tabs.get(ctx.tabId).catch(() => null))?.active === true;
+  const glide = wantGlide && front;
   const from = state.cursorAt;
   state.cursorAt = point;
   // The input keeps its share of the call's time.
@@ -906,7 +914,7 @@ async function showCursor(ctx, point, phase, { glide = true } = {}) {
   if (typeof shown !== "object" || !shown) return false;
   if (glide && shown.wait > 0)
     await sleep(Math.min(shown.wait, Math.max(ctx.deadline - Date.now() - CURSOR_INPUT_RESERVE_MS, 0)));
-  return shown.visible === true;
+  return front && shown.visible === true;
 }
 
 const KEY_CODES = {
